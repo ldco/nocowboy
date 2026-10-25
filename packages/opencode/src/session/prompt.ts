@@ -2542,9 +2542,15 @@ export const layer = Layer.effect(
         if (handled.arguments !== undefined) commandArguments = handled.arguments
       }
       if (input.command === "roadmap") {
+        // The palette entry and the [FINISH ROADMAP] button are reachable from
+        // any project. Read the roadmap once here and hand the fact to the
+        // handler, so a project without one gets a local "nothing to run"
+        // answer instead of an armed unbounded goal that judge-loops.
+        const roadmapForCommand = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRoot))
         const handled = NoCowboySessionPrompt.handleRoadmapCommand({
           sessionID: input.sessionID,
           arguments: input.arguments,
+          hasRoadmap: roadmapForCommand.hasFeatures,
         })
         yield* publishGoalState()
         if (handled.kind === "handled") {
@@ -2558,8 +2564,7 @@ export const layer = Layer.effect(
         if (handled.arguments !== undefined) commandArguments = handled.arguments
         const goal = GoalService.get(input.sessionID)
         if (goal?.roadmap) {
-          const summary = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRoot))
-          GoalService.ensureAuditBase(input.sessionID, summary.done)
+          GoalService.ensureAuditBase(input.sessionID, roadmapForCommand.done)
         }
       }
       const cmd = yield* commands.get(input.command)

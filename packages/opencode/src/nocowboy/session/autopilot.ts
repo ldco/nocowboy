@@ -316,7 +316,8 @@ export namespace Autopilot {
     if (input.dirty && input.dirty.length > 0) {
       lines.push(
         `WARNING: the main workspace has uncommitted changes outside roadmap metadata: ${input.dirty.slice(0, 12).join(", ")}${input.dirty.length > 12 ? ", …" : ""}.`,
-        "Isolation requires the work to live in the worktree. Move those changes into the item directory (patch or re-apply them there) and restore the main workspace before finishing — finish refuses to merge over them.",
+        "finish refuses to merge over them, and they may be the human's own uncommitted work.",
+        "Do NOT move, stash, revert or commit changes you did not make yourself. If YOU created edits in the trunk by mistake, move only those into the item worktree. Otherwise stop and report the blocking files so the human can commit or stash them.",
       )
     }
     lines.push(

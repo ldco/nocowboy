@@ -605,9 +605,18 @@ export namespace NoCowboySessionPrompt {
    * judge) and the run is unbounded by turn count unless the caller asked for a
    * budget — so it crosses every roadmap stage instead of stopping at the first.
    */
-  export function handleRoadmapCommand(input: { sessionID: SessionID; arguments: string }):
-    | { kind: "handled"; output: string }
-    | { kind: "run"; arguments?: string } {
+  export function handleRoadmapCommand(input: {
+    sessionID: SessionID
+    arguments: string
+    /**
+     * Whether the project has a readable roadmap with at least one feature.
+     * The command is reachable from every project (command palette / [FINISH
+     * ROADMAP]), so the caller supplies the fact it already read; `undefined`
+     * keeps the historical behaviour for callers that do not have a project
+     * (tests, plain command wiring).
+     */
+    hasRoadmap?: boolean
+  }): { kind: "handled"; output: string } | { kind: "run"; arguments?: string } {
     const arg = input.arguments.trim()
     if (arg === "status") {
       const goal = GoalService.get(input.sessionID)
@@ -623,6 +632,17 @@ export namespace NoCowboySessionPrompt {
     if (arg === "clear" || arg === "cancel" || arg === "stop") {
       GoalService.clear(input.sessionID)
       return { kind: "handled", output: "Roadmap run stopped. Returning to normal interactive mode." }
+    }
+    // Refuse to arm an unbounded roadmap goal in a project without a readable
+    // roadmap. There is no deterministic completion signal there, so the run
+    // would either judge-loop or let the conductor invent work in the human's
+    // tree. `status`/`clear` above still work, so a stale goal can be cleared.
+    if (input.hasRoadmap === false) {
+      return {
+        kind: "handled",
+        output:
+          "No roadmap to run: docs/roadmap.json is missing, unreadable, or has no features in this project. Create one with `nocowboy roadmap init`, or start a bounded run with /autopilot <scope>.",
+      }
     }
     if (arg === "resume") {
       const goal = GoalService.get(input.sessionID)

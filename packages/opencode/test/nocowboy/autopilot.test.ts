@@ -163,6 +163,10 @@ describe("Autopilot.isolationInstruction", () => {
     expect(text).toContain("WARNING: the main workspace has uncommitted changes")
     expect(text).toContain("packages/app/src/main.ts")
     expect(text).toContain("finish refuses to merge over them")
+    // The human's WIP must never be relocated/committed by the conductor.
+    expect(text).toContain("Do NOT move, stash, revert or commit changes you did not make yourself")
+    expect(text).toContain("move only those into the item worktree")
+    expect(text).toContain("stop and report the blocking files")
   })
 
   it("allows parallel workers and still serialises merges", () => {

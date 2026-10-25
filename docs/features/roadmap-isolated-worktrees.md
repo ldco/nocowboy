@@ -23,6 +23,13 @@ task/<item-id>                    branch, based on the trunk at start
 The directory is added to `.git/info/exclude` on first use (no tracked
 `.gitignore` edit), so the worktree never shows up as repository noise.
 
+The command palette entry and the [FINISH ROADMAP] button are reachable from
+every project, so `/roadmap` first checks that `docs/roadmap.json` exists and
+has features. Without it the command answers locally ("no roadmap to run") and
+arms no goal — otherwise an unbounded run would have no deterministic completion
+signal and could judge-loop or invent work. `status` and `clear` still work, so
+a stale goal can always be cleared.
+
 The base branch is recorded in git config (`branch.<name>.nocowboyBase`), the
 same way the sandbox orchestration records it. A branch created with
 `git worktree add -b` has no memory of its origin, and guessing `main` is how
@@ -67,6 +74,11 @@ records a stage that did not merge. The conductor resolves inside the worktree
 and calls `finish` again. A dirty trunk is refused unless every change is
 roadmap metadata, so unrelated uncommitted work is never silently committed.
 
+The isolation instruction reinforces that rule: the conductor must never move,
+stash, revert, or commit changes it did not make. If it created edits in the
+trunk by mistake, it may move only those into the item worktree; otherwise it
+stops and reports the blocking files so the human can commit or stash them.
+
 ### Two post-merge audits
 
 Both run automatically; neither is a step the conductor may skip.
@@ -91,7 +103,10 @@ refuses to start new work and the autopilot continuation replaces "start the
 next item" with the audit result or a "run the audit" instruction. Items already
 in flight may still finish and merge; the next audit covers every merge since the
 last passing one. A failed attempt at the same HEAD/done state is not re-run by the harness, so a
-fix must be committed (new HEAD) or the tool run manually. A passing audit
+fix must be committed (new HEAD) or the tool run manually. When no verifier can
+be resolved at all the audit fails closed and the continuation tells the
+conductor to re-run `roadmap_audit(action="run", command="<project check>")`
+with the project's full verification command. A passing audit
 records its done count and clears the merge debt; a failed audit leaves the gate
 closed.
 

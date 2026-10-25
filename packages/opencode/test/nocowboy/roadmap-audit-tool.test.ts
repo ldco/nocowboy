@@ -116,6 +116,33 @@ describe("RoadmapAudit.runIfDue", () => {
     }),
   )
 
+  it.live("fails closed with an actionable instruction when no verifier resolves", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      // A roadmap with no scripts/verify-roadmap.ts and no in-tree CLI: the
+      // audit cannot even start. The run must stay blocked but told exactly
+      // how to unblock it (pass the project check command).
+      process.env.NOCOWBOY_GOALS_DIR = path.join(root, ".goals")
+      mkdirSync(path.join(root, "docs"), { recursive: true })
+      writeFileSync(path.join(root, "docs", "roadmap.json"), JSON.stringify({ features: [{ id: "a", status: "done" }] }))
+      const session = "audit-no-verifier"
+      GoalService.clear(session)
+      GoalService.set(session, "roadmap", 0, true, true)
+      GoalService.ensureAuditBase(session, 0)
+      GoalService.markMerged(session)
+
+      const result = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session), done: 1, inProgress: [] }),
+      )
+      expect(result.pending).toBe(true)
+      expect(result.ran).toBe(false)
+      expect(result.text).toContain("AUDIT #2 could not run")
+      expect(result.text).toContain("no roadmap verifier found")
+      expect(result.text).toContain('roadmap_audit(action="run", command=')
+      expect(result.text).toContain("Do not mark the stage done")
+    }),
+  )
+
   it.live("waits for the in-progress stage to be marked done", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })

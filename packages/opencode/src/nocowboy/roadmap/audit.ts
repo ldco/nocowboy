@@ -183,7 +183,21 @@ export async function runIfDue(input: {
   }
 
   const result = await run({ root: input.root })
-  if (result.error) return { pending: true, ran: false, text: `AUDIT #2 could not run: ${result.error}` }
+  if (result.error) {
+    // Not a failing verifier — the audit could not even start (no roadmap, no
+    // verifier). Fail closed, but tell the conductor the one action that can
+    // unblock it: run the tool with the project's full check command.
+    return {
+      pending: true,
+      ran: false,
+      text: [
+        `AUDIT #2 could not run: ${result.error}`,
+        "Pick the project's full verification command and run the audit yourself:",
+        'roadmap_audit(action="run", command="<e.g. bun run test, npm test, make check>").',
+        "Do not mark the stage done and do not start new work until it passes.",
+      ].join("\n"),
+    }
+  }
 
   GoalService.setAudit(input.sessionID, {
     done: result.done,

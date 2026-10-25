@@ -132,6 +132,52 @@ describe("NoCowboySessionPrompt.handleRoadmapCommand", () => {
     expect(goal?.react).toBe(0)
   })
 
+  it("refuses to arm an unbounded run in a project without a roadmap", () => {
+    const refused = NoCowboySessionPrompt.handleRoadmapCommand({
+      sessionID: "roadmap-cmd-session" as never,
+      arguments: "",
+      hasRoadmap: false,
+    })
+    expect(refused.kind).toBe("handled")
+    if (refused.kind === "handled") {
+      expect(refused.output).toContain("No roadmap to run")
+      expect(refused.output).toContain("docs/roadmap.json")
+      expect(refused.output).toContain("/autopilot <scope>")
+    }
+    // No goal was armed: pressing "finish roadmap" in any project is safe.
+    expect(GoalService.get("roadmap-cmd-session")).toBeUndefined()
+
+    const resume = NoCowboySessionPrompt.handleRoadmapCommand({
+      sessionID: "roadmap-cmd-session" as never,
+      arguments: "resume",
+      hasRoadmap: false,
+    })
+    expect(resume.kind).toBe("handled")
+    expect(GoalService.get("roadmap-cmd-session")).toBeUndefined()
+  })
+
+  it("still reports and clears a stale run when the roadmap disappeared", () => {
+    NoCowboySessionPrompt.handleRoadmapCommand({
+      sessionID: "roadmap-cmd-session" as never,
+      arguments: "",
+    })
+    const status = NoCowboySessionPrompt.handleRoadmapCommand({
+      sessionID: "roadmap-cmd-session" as never,
+      arguments: "status",
+      hasRoadmap: false,
+    })
+    expect(status.kind).toBe("handled")
+    if (status.kind === "handled") expect(status.output).toContain("Roadmap run")
+
+    const stop = NoCowboySessionPrompt.handleRoadmapCommand({
+      sessionID: "roadmap-cmd-session" as never,
+      arguments: "stop",
+      hasRoadmap: false,
+    })
+    expect(stop.kind).toBe("handled")
+    expect(GoalService.get("roadmap-cmd-session")).toBeUndefined()
+  })
+
   it("reports status and clears the run", () => {
     const none = NoCowboySessionPrompt.handleRoadmapCommand({
       sessionID: "roadmap-cmd-session" as never,
