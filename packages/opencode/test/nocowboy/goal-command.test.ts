@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "bun:test"
-import { GoalService, UNBOUNDED_MAX_TURNS } from "@/nocowboy/session/goal"
+import { DEFAULT_ROADMAP_PARALLEL, GoalService, UNBOUNDED_MAX_TURNS } from "@/nocowboy/session/goal"
 import { NoCowboySessionPrompt } from "@/nocowboy/session/prompt"
 
 describe("NoCowboySessionPrompt.handleRoadmapCommand", () => {
@@ -23,28 +23,70 @@ describe("NoCowboySessionPrompt.handleRoadmapCommand", () => {
     expect(goal?.maxTurns).toBe(UNBOUNDED_MAX_TURNS)
     expect(goal?.condition).toContain("Autopilot run complete")
     expect(goal?.condition).toContain(NoCowboySessionPrompt.DEFAULT_ROADMAP_SCOPE)
-    // Isolation is the default for a roadmap run; parallel starts sequential.
+    // Isolation is the default, and a roadmap run is a parallel batch by
+    // default: the palette/[FINISH ROADMAP] entry passes no flags, and a
+    // sequential conductor there was the bug this default fixes.
     expect(goal?.isolate).toBe(true)
-    expect(goal?.parallel).toBe(1)
+    expect(goal?.parallel).toBe(DEFAULT_ROADMAP_PARALLEL)
+    expect(DEFAULT_ROADMAP_PARALLEL).toBeGreaterThan(1)
+    // The first turn carries the batch width before any continuation exists.
+    if (result.kind === "run") expect(result.arguments).toContain(`PARALLEL ${DEFAULT_ROADMAP_PARALLEL}`)
     // Unbounded: the turn budget never stops a roadmap run mid-roadmap.
     expect(GoalService.exhausted("roadmap-cmd-session")).toBe(false)
     GoalService.bumpReact("roadmap-cmd-session")
     expect(GoalService.exhausted("roadmap-cmd-session")).toBe(false)
   })
 
-  it("can opt out of isolation or widen parallelism", () => {
+  it("opts out of isolation and forces the run sequential", () => {
+    const result = NoCowboySessionPrompt.handleRoadmapCommand({
+      sessionID: "roadmap-cmd-session" as never,
+      arguments: "--no-isolate",
+    })
+    const goal = GoalService.get("roadmap-cmd-session")
+    expect(goal?.isolate).toBe(false)
+    // Parallelism without worktrees means workers overwriting each other in
+    // the human's tree — --no-isolate is always sequential. No width is stored,
+    // so re-enabling isolation later restores the default batch.
+    expect(goal?.parallel).toBeUndefined()
+    if (result.kind === "run") {
+      expect(result.arguments).toContain("ISOLATION OFF")
+      expect(result.arguments).not.toContain("PARALLEL")
+    }
+    const status = NoCowboySessionPrompt.handleRoadmapCommand({
+      sessionID: "roadmap-cmd-session" as never,
+      arguments: "status",
+    })
+    if (status.kind === "handled") expect(status.output).toContain("parallel: 1")
+  })
+
+  it("stores an explicit width but never advertises it without isolation", () => {
     const result = NoCowboySessionPrompt.handleRoadmapCommand({
       sessionID: "roadmap-cmd-session" as never,
       arguments: "--no-isolate --parallel 3",
     })
     const goal = GoalService.get("roadmap-cmd-session")
     expect(goal?.isolate).toBe(false)
+    // The requested width is kept for when isolation is re-enabled, but the
+    // conductor is not told to batch while it has no worktrees.
     expect(goal?.parallel).toBe(3)
     expect(goal?.roadmap).toBe(true)
-    // The first turn must know the mode, before any continuation can carry it.
     if (result.kind === "run") {
       expect(result.arguments).toContain("ISOLATION OFF")
-      expect(result.arguments).toContain("PARALLEL 3")
+      expect(result.arguments).toContain("sequential")
+      expect(result.arguments).not.toContain("PARALLEL 3")
+    }
+  })
+
+  it("clamps --parallel 0/negative to sequential instead of the new default", () => {
+    for (const flag of ["0", "-2"]) {
+      GoalService.clear("roadmap-cmd-session")
+      NoCowboySessionPrompt.handleRoadmapCommand({
+        sessionID: "roadmap-cmd-session" as never,
+        arguments: `--parallel ${flag}`,
+      })
+      const goal = GoalService.get("roadmap-cmd-session")
+      expect(goal?.parallel).toBe(1)
+      expect(goal?.roadmap).toBe(true)
     }
   })
 
@@ -64,6 +106,9 @@ describe("NoCowboySessionPrompt.handleRoadmapCommand", () => {
     expect(goal?.isolate).toBe(false)
     expect(goal?.parallel).toBe(2)
     expect(goal?.auto).toBe(true)
+    // The mode line reports the EFFECTIVE width: without isolation the run is
+    // sequential even though 2 is stored.
+    if (updated.kind === "handled") expect(updated.output).toContain("parallel: 1")
   })
 
   it("honours an explicit turn budget", () => {

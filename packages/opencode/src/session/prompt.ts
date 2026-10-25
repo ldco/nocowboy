@@ -9,7 +9,7 @@ import { Activity } from "@/nocowboy/session/activity" // nocowboy_change
 import { ToolBusy } from "@/nocowboy/session/tool-busy" // nocowboy_change - idle watchdog vs in-flight tools
 import { subagentStallTimeoutMs, toolHeartbeatIntervalMs } from "@/nocowboy/session/watchdog" // nocowboy_change
 import { KiloCostPropagation } from "@/nocowboy/session/cost-propagation"
-import { GoalService, isRestoredFromPreviousRun, restoredGoalNotice } from "@/nocowboy/session/goal"
+import { GoalService, isRestoredFromPreviousRun, restoredGoalNotice, roadmapParallel } from "@/nocowboy/session/goal"
 import { Autopilot, AUTO_CONTINUE_MAX } from "@/nocowboy/session/autopilot" // nocowboy_change - unattended autopilot continuation
 import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
 import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
@@ -2290,12 +2290,22 @@ export const layer = Layer.effect(
               // twice in one turn.
               const contGoal = GoalService.get(sessionID) ?? goal
               const isolated = goal.roadmap === true && goal.isolate !== false
-              const parallel = Math.max(1, Math.min(8, Math.floor(goal.parallel ?? 1)))
+              // Roadmap runs work in batches: width comes from the goal, and
+              // a custom goal is always sequential. The stored value may be
+              // absent for a run started by an older build. Parallelism
+              // requires isolation — --no-isolate runs sequential whatever the
+              // goal stores, because workers without worktrees would overwrite
+              // each other in the human's tree.
+              const parallel = isolated ? roadmapParallel(goal.parallel) : 1
               const worktrees: TaskWorktree.TaskWorktreeInfo[] = []
               let worktreeError: string | undefined
               let dirty: string[] = []
               let insideWorktree = false
-              if (isolated && !auditDue) {
+              // While audit #2 is pending, no NEW work may start, but items
+              // already in flight must still finish and merge. Re-attach their
+              // worktrees so the continuation carries the directories even when
+              // the pending audit suppresses starting a new batch.
+              if (isolated && (!auditDue || inProgress.length > 0)) {
                 const repoRoot = ctx.worktree !== "/" ? ctx.worktree : ctx.directory
                 const alreadyInside = TaskWorktree.isTaskWorktreeRoot(repoRoot, ctx.directory)
                 insideWorktree = alreadyInside
@@ -2303,6 +2313,8 @@ export const layer = Layer.effect(
                   // The harness provisions the worktrees — the conductor should
                   // never have to remember a git command. Idempotent: an existing
                   // branch/worktree from an interrupted run is re-attached.
+                  // Entering with auditDue is only possible for in-flight items,
+                  // so no new work starts while the audit is pending.
                   const items = inProgress.length > 0 ? inProgress : summary.actionable.slice(0, parallel)
                   for (const item of items) {
                     const prepared = yield* Effect.sync(() => TaskWorktree.ensure({ root: roadmapRootForRun, id: item }))
@@ -2313,17 +2325,19 @@ export const layer = Layer.effect(
                   if (changes.ok) dirty = changes.blocked
                 }
               }
-              const isolation = auditDue
-                ? ""
-                : Autopilot.isolationInstruction({
-                    enabled: isolated,
-                    parallel,
-                    inProgress,
-                    worktrees,
-                    ...(worktreeError ? { error: worktreeError } : {}),
-                    ...(dirty.length > 0 ? { dirty } : {}),
-                    ...(insideWorktree ? { inside: true } : {}),
-                  })
+              const isolation =
+                isolated && (!auditDue || inProgress.length > 0)
+                  ? Autopilot.isolationInstruction({
+                      enabled: isolated,
+                      parallel,
+                      inProgress,
+                      worktrees,
+                      ...(worktreeError ? { error: worktreeError } : {}),
+                      ...(dirty.length > 0 ? { dirty } : {}),
+                      ...(insideWorktree ? { inside: true } : {}),
+                      ...(auditDue ? { auditDue: true } : {}),
+                    })
+                  : ""
               const continuation = Autopilot.buildContinuation({
                 sessionID,
                 goal: contGoal,

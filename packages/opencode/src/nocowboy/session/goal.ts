@@ -34,8 +34,9 @@ export type Goal = {
   isolate?: boolean
   /**
    * How many independent roadmap items a single run may work on at once. The
-   * conductor still merges one at a time; parallel workers each get their own
-   * worktree. Default 1 (sequential).
+   * conductor dispatches one worker per item in the same message and still
+   * merges one at a time; each worker gets its own worktree and branch. Absent
+   * means DEFAULT_ROADMAP_PARALLEL; `/roadmap --parallel 1` is sequential.
    */
   parallel?: number
   /** Done-count when this run started; any increase requires an audit. */
@@ -60,6 +61,28 @@ export const Verdict = z.object({
 export type Verdict = z.infer<typeof Verdict>
 
 export const DEFAULT_MAX_TURNS = 20
+
+/**
+ * Default batch width of a roadmap run: how many independent items the
+ * conductor works on at once, one worker and one worktree per item. Four is
+ * wide enough to matter and small enough that the token cost and the merge
+ * serialization stay bounded. `/roadmap --parallel 1` opts back into the old
+ * sequential mode.
+ */
+export const DEFAULT_ROADMAP_PARALLEL = 4
+
+/** Hard cap on a roadmap batch, matching the worktree/worker capacity. */
+export const ROADMAP_PARALLEL_MAX = 8
+
+/**
+ * Clamp a stored or parsed parallelism value to a usable batch width. An absent
+ * value means the default; a value below 1 or not finite means sequential.
+ */
+export function roadmapParallel(value?: number): number {
+  const width = Math.floor(value ?? DEFAULT_ROADMAP_PARALLEL)
+  if (!Number.isFinite(width) || width < 1) return 1
+  return Math.min(width, ROADMAP_PARALLEL_MAX)
+}
 
 /**
  * Sentinel for "no turn budget": a roadmap autopilot run keeps going until the

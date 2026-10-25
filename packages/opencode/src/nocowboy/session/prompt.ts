@@ -22,7 +22,15 @@ import { Filesystem } from "@/util/filesystem"
 import { InstanceState } from "@/effect/instance-state"
 import NATIVE_PLAN_PROMPT from "@/nocowboy/session/native-plan-prompt.txt"
 import CODE_SWITCH from "@/session/prompt/code-switch.txt"
-import { DEFAULT_MAX_TURNS, GoalService, UNBOUNDED_MAX_TURNS, formatMaxTurns } from "@/nocowboy/session/goal"
+import {
+  DEFAULT_MAX_TURNS,
+  DEFAULT_ROADMAP_PARALLEL,
+  GoalService,
+  ROADMAP_PARALLEL_MAX,
+  UNBOUNDED_MAX_TURNS,
+  formatMaxTurns,
+  roadmapParallel,
+} from "@/nocowboy/session/goal"
 import { Provider } from "@/provider/provider"
 import * as Log from "@nocowboy/core/util/log"
 import {
@@ -583,10 +591,23 @@ export namespace NoCowboySessionPrompt {
   export const DEFAULT_ROADMAP_SCOPE =
     "the roadmap (docs/roadmap.json): every planned and in-progress item is implemented, reviewer-verified, and marked done"
 
+  /**
+   * Effective batch width. Parallel batches need one isolated worktree per
+   * item; without isolation (`--no-isolate`) the run is always sequential,
+   * whatever `--parallel` says — workers sharing the human's tree overwrite
+   * each other. The stored `parallel` is kept so re-enabling isolation brings
+   * the requested width back.
+   */
+  function roadmapWidth(isolate?: boolean, parallel?: number): number {
+    return isolate === false ? 1 : roadmapParallel(parallel)
+  }
+
   /** The run target plus the non-default isolation mode for the first turn. */
   function roadmapTarget(isolate?: boolean, parallel?: number): string {
     const mode = [
-      ...(isolate === false ? ["ISOLATION OFF (--no-isolate): implement in the current workspace"] : []),
+      ...(isolate === false
+        ? ["ISOLATION OFF (--no-isolate): implement in the current workspace; parallel batches need isolation, so this run is sequential"]
+        : []),
       ...(parallel && parallel > 1 ? [`PARALLEL ${parallel}: independent items may run at the same time, merges one at a time`] : []),
     ]
     return mode.length > 0 ? `${DEFAULT_ROADMAP_SCOPE}\n\nRun mode: ${mode.join("; ")}.` : DEFAULT_ROADMAP_SCOPE
@@ -626,7 +647,7 @@ export namespace NoCowboySessionPrompt {
       const status = GoalService.exhausted(input.sessionID) ? "stopped (budget exhausted)" : "active"
       return {
         kind: "handled",
-        output: `Roadmap run: "${goal.condition}" — ${status} — turns: ${goal.react}/${formatMaxTurns(goal.maxTurns)} — isolation: ${goal.isolate === false ? "off" : "on"} — parallel: ${goal.parallel ?? 1}`,
+        output: `Roadmap run: "${goal.condition}" — ${status} — turns: ${goal.react}/${formatMaxTurns(goal.maxTurns)} — isolation: ${goal.isolate === false ? "off" : "on"} — parallel: ${roadmapWidth(goal.isolate, goal.parallel)}`,
       }
     }
     if (arg === "clear" || arg === "cancel" || arg === "stop") {
@@ -647,7 +668,7 @@ export namespace NoCowboySessionPrompt {
     if (arg === "resume") {
       const goal = GoalService.get(input.sessionID)
       if (!goal?.roadmap) return { kind: "handled", output: "No active roadmap run to resume." }
-      return { kind: "run", arguments: roadmapTarget(goal.isolate, goal.parallel) }
+      return { kind: "run", arguments: roadmapTarget(goal.isolate, roadmapWidth(goal.isolate, goal.parallel)) }
     }
 
     const parsed = parseRoadmapOptions(arg.split(/\s+/).filter(Boolean))
@@ -668,7 +689,7 @@ export namespace NoCowboySessionPrompt {
           ...(parsed.isolate !== undefined ? { isolate: parsed.isolate } : {}),
           ...(parsed.parallel !== undefined ? { parallel: parsed.parallel } : {}),
         })
-        const mode = `isolation: ${updated?.isolate === false ? "off" : "on"} — parallel: ${updated?.parallel ?? 1}`
+        const mode = `isolation: ${updated?.isolate === false ? "off" : "on"} — parallel: ${roadmapWidth(updated?.isolate, updated?.parallel)}`
         if (existing.auto) {
           return {
             kind: "handled",
@@ -676,7 +697,7 @@ export namespace NoCowboySessionPrompt {
           }
         }
         GoalService.setAuto(input.sessionID, true)
-        return { kind: "run", arguments: roadmapTarget(updated?.isolate, updated?.parallel) }
+        return { kind: "run", arguments: roadmapTarget(updated?.isolate, roadmapWidth(updated?.isolate, updated?.parallel)) }
       }
       if (existing.auto) {
         return {
@@ -685,20 +706,26 @@ export namespace NoCowboySessionPrompt {
         }
       }
       GoalService.setAuto(input.sessionID, true)
-      return { kind: "run", arguments: roadmapTarget(existing.isolate, existing.parallel) }
+      return { kind: "run", arguments: roadmapTarget(existing.isolate, roadmapWidth(existing.isolate, existing.parallel)) }
     }
+    const isolate = parsed.isolate ?? true
+    // Without isolation the run is sequential. An explicit --parallel is still
+    // stored (it becomes effective when isolation is re-enabled), but no width
+    // is invented when the user only opted out of isolation — storing nothing
+    // keeps `--isolate` later restoring the default batch.
+    const parallel = parsed.parallel ?? (isolate ? DEFAULT_ROADMAP_PARALLEL : undefined)
     GoalService.set(
       input.sessionID,
       `Autopilot run complete: ${DEFAULT_ROADMAP_SCOPE}.`,
       maxTurns ?? UNBOUNDED_MAX_TURNS,
       true,
       true,
-      parsed.isolate ?? true,
-      parsed.parallel ?? 1,
+      isolate,
+      parallel,
     )
     // The template's `$ARGUMENTS` is the run's target, so the conductor gets the
     // roadmap description even though `/roadmap` was invoked with no argument.
-    return { kind: "run", arguments: roadmapTarget(parsed.isolate, parsed.parallel) }
+    return { kind: "run", arguments: roadmapTarget(isolate, roadmapWidth(isolate, parallel)) }
   }
 
   /**
@@ -821,7 +848,12 @@ export namespace NoCowboySessionPrompt {
         const value = inline ?? argv[i + 1]
         if (inline === undefined) i++
         const parsed = Number(value)
-        if (Number.isFinite(parsed) && parsed >= 1) parallel = Math.min(Math.floor(parsed), 8)
+        // Any finite value is explicit user intent: clamp it instead of
+        // silently falling back to the new default. 0 or negative floors to
+        // sequential, matching roadmapParallel(); > max clamps to the cap.
+        if (Number.isFinite(parsed)) {
+          parallel = Math.max(1, Math.min(Math.floor(parsed), ROADMAP_PARALLEL_MAX))
+        }
         continue
       }
       words.push(token)

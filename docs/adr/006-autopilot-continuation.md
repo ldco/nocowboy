@@ -31,17 +31,21 @@ default:
   structural failure must not drive an unbounded run.
 - `/autopilot [scope]` records the goal deterministically and runs the built-in
   conductor command (`nocowboy/autopilot/command.ts` + `autopilot.txt`, shipped
-  with the code, agent `auto`), which drives one stage per turn: pick the next
-  roadmap item → `task(worker)` → update `docs/roadmap.json` → `task(reviewer)` →
-  gate → mark done or block → stop the turn.
+  with the code, agent `auto`), which drives one batch per turn: pick up to W
+  independent roadmap items → one worktree per item → dispatch all
+  `task(worker)` calls in one assistant message (same-message tool calls run
+  concurrently) → review the batch the same way → finish and merge one item at a
+  time → mark done or block → stop the turn. W is the goal's `parallel` width,
+  default 4 (`DEFAULT_ROADMAP_PARALLEL`), and `--parallel 1` keeps the old
+  sequential mode.
 
 ### Review gate — the roadmap reviews with the code
 
 A stage is not finished until a read-only reviewer confirms **both** the feature
 (acceptance criteria met, proving tests actually run green) **and** that the
 roadmap is current for it (status matches reality, `bun run
-scripts/verify-roadmap.ts` passes, no stale or false `done`). The next stage does
-not start before that gate passes; a failure re-runs the worker with the
+scripts/verify-roadmap.ts` passes, no stale or false `done`). The next batch
+does not start before that gate passes; a failure re-runs the worker with the
 reviewer's concerns. This keeps `docs/roadmap.json` up to date as a first-class
 deliverable of every stage, not an afterthought.
 

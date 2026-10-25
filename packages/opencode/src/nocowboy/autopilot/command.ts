@@ -33,7 +33,7 @@ export function roadmapCommand(): Command.Info {
   return {
     name: "roadmap",
     description:
-      "Finish the roadmap — unattended run to completion (worker → reviewer → next), no human 'continue'. Items run in isolated worktrees by default; --no-isolate, --parallel N",
+      "Finish the roadmap — unattended run to completion (worker → reviewer → next), no human 'continue'. Items run in isolated worktrees in parallel batches (default 4); --parallel N, --no-isolate",
     agent: "auto",
     template: AUTOPILOT,
     hints: ["$ARGUMENTS"],

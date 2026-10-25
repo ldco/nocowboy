@@ -1,5 +1,13 @@
 import { describe, expect, it, beforeEach } from "bun:test"
-import { GoalService, DEFAULT_MAX_TURNS, auditAttemptNeeded, auditPending } from "@/nocowboy/session/goal"
+import {
+  DEFAULT_MAX_TURNS,
+  DEFAULT_ROADMAP_PARALLEL,
+  GoalService,
+  ROADMAP_PARALLEL_MAX,
+  auditAttemptNeeded,
+  auditPending,
+  roadmapParallel,
+} from "@/nocowboy/session/goal"
 
 describe("GoalService", () => {
   beforeEach(() => {
@@ -119,5 +127,21 @@ describe("GoalService", () => {
         last: { done: 5, head: "def", ok: false, at: 1 },
       }),
     ).toBe(true)
+  })
+})
+
+describe("roadmapParallel", () => {
+  it("defaults a roadmap batch to more than one worker", () => {
+    expect(DEFAULT_ROADMAP_PARALLEL).toBeGreaterThan(1)
+    expect(roadmapParallel(undefined)).toBe(DEFAULT_ROADMAP_PARALLEL)
+  })
+
+  it("clamps stored and parsed widths to a usable range", () => {
+    expect(roadmapParallel(1)).toBe(1)
+    expect(roadmapParallel(0)).toBe(1)
+    expect(roadmapParallel(-3)).toBe(1)
+    expect(roadmapParallel(Number.NaN)).toBe(1)
+    expect(roadmapParallel(3.9)).toBe(3)
+    expect(roadmapParallel(ROADMAP_PARALLEL_MAX + 5)).toBe(ROADMAP_PARALLEL_MAX)
   })
 })

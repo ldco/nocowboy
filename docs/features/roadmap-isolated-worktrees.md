@@ -127,12 +127,32 @@ Cost, measured in this repo: a full `scripts/verify-roadmap.ts` run is ~2.5 min
 the command (`roadmap_audit(action="run", command="...")`) or set
 `NOCOWBOY_ROADMAP_AUDIT_TIMEOUT_MS` to trade strictness for speed.
 
-### Concurrency
+### Concurrency — a parallel batch by default
 
-`/roadmap --parallel N` (clamped to 8, default 1) lets independent items run in
-background workers at the same time, each in its own worktree. Finishes are
-serialized one item at a time, in roadmap order: each merge rebases on the
-previous one, so later items cannot silently drop earlier work.
+A roadmap run works in batches. `/roadmap --parallel N` (clamped to 8) sets the
+batch width; the default is 4, and `--parallel 1` restores the sequential mode.
+Every item in the batch gets its own worktree and branch, and its own worker.
+**Parallelism requires isolation**: `--no-isolate` forces the sequential path
+regardless of `--parallel`, because workers without their own worktrees would
+overwrite each other in the human's tree (an explicit `--parallel` is still
+stored and becomes effective when isolation is re-enabled).
+
+The concurrency comes from the conductor issuing **one `task(worker)` call per
+item in the same assistant message**: same-message tool calls execute
+concurrently (the AI SDK runs them with `Promise.all`), so the batch is genuinely
+parallel without the experimental background-subagent flag. The conductor then
+issues the reviewers the same way and finally calls `finish` one item at a time,
+in roadmap order: each merge rebases on the previous one, so later items cannot
+silently drop earlier work. The old protocol said "wait for its report" and
+"one stage per turn", which is exactly the sequential behaviour this replaces —
+the continuation and the `autopilot.txt` conductor now state the batch rule in
+the imperative and carry the width (`PARALLEL W`) into every turn.
+
+Roadmap metadata (`docs/roadmap.json` and the generated docs) stays in the
+trunk. The conductor marks the batched items `in_progress` in the main
+workspace and does not run `scripts/generate-docs.ts` inside an item worktree,
+so parallel branches only bring code and `docs/features/<id>.md` to the merge
+and do not all fight over the same roadmap file.
 
 `/roadmap --no-isolate` keeps the old in-place behaviour for projects where git
 worktrees are unavailable. If provisioning fails, the continuation says

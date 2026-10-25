@@ -14,7 +14,7 @@
 import path from "path"
 import { MessageID, PartID, type SessionID } from "@/session/schema"
 import type { MessageV2 } from "@/session/message-v2"
-import type { Goal } from "./goal"
+import { ROADMAP_PARALLEL_MAX, type Goal } from "./goal"
 import { roadmapGate } from "./stage-machine" // nocowboy_change - deterministic stage gate
 import type { TaskWorktreeInfo } from "@/nocowboy/roadmap/task-worktree"
 
@@ -30,6 +30,16 @@ export const AUTO_CONTINUE_MAX = 8
 export const STALL_ESCALATE = 6
 /** Consecutive continuations on one unchanged stage before the run stops. */
 export const STALL_STOP = 12
+
+/**
+ * Width used in instruction text. Absent/zero/non-finite means sequential;
+ * the stored goal's default (DEFAULT_ROADMAP_PARALLEL) is applied by callers.
+ */
+function batchWidth(parallel?: number): number {
+  const width = Math.floor(parallel ?? 1)
+  if (!Number.isFinite(width) || width < 1) return 1
+  return Math.min(width, ROADMAP_PARALLEL_MAX)
+}
 
 export namespace Autopilot {
   /**
@@ -246,13 +256,14 @@ export namespace Autopilot {
         'Run roadmap_audit(action="run") in the trunk now. Do NOT start a new worktree; items already in flight may finish and merge.',
       ].join("\n")
     }
-    const width = Math.max(1, Math.min(8, Math.floor(parallel)))
+    const width = batchWidth(parallel)
     if (inProgress.length > 0) {
       if (width > 1) {
         return [
           `Stages in progress in docs/roadmap.json: ${inProgress.join(", ")}.`,
-          `This run may work up to ${width} independent items at once, each in its own worktree.`,
-          "Finish and merge them one at a time; do not start more than the parallel width.",
+          `This run works in batches of up to ${width} independent items, one worker and one worktree per item.`,
+          "Dispatch a worker now for any listed item that has none yet; for workers already finished, review the result instead of launching them again. Issue the whole batch's worker calls in ONE assistant message so they run concurrently.",
+          "Review the batch together, then finish and merge the items one at a time in roadmap order. Do not start a new batch before the audit passes.",
         ].join("\n")
       }
       return [
@@ -261,10 +272,16 @@ export namespace Autopilot {
         "Do NOT start another roadmap item until this stage is confirmed and done.",
       ].join("\n")
     }
+    if (width > 1) {
+      return [
+        `No roadmap item is in progress. Start the next batch of up to ${width} independent items:`,
+        "one worker and one worktree per item, all worker task calls in ONE assistant message so they run concurrently,",
+        "then review the batch, and finish/merge the items one at a time in roadmap order.",
+      ].join("\n")
+    }
     return [
       "No roadmap item is in progress. Start the next planned item as a full stage:",
       "implement (worker) → update docs/roadmap.json → reviewer gate → done.",
-      ...(width > 1 ? [`Up to ${width} independent items may run in parallel, each in its own worktree.`] : []),
     ].join("\n")
   }
 
@@ -286,11 +303,14 @@ export namespace Autopilot {
     dirty?: string[]
     /** The session already runs inside an isolated task worktree. */
     inside?: boolean
+    /** Whole-roadmap audit is pending: in-flight items may finish, no new work. */
+    auditDue?: boolean
   }): string {
     if (!input.enabled) {
       return [
         "ISOLATION OFF (--no-isolate): implement in the current workspace.",
         "Keep the roadmap gate unchanged: implement → reviewer → mark done.",
+        "Parallel batches need one worktree per item, so without isolation this run is sequential.",
       ].join("\n")
     }
     if (input.inside) {
@@ -306,9 +326,12 @@ export namespace Autopilot {
       ].join("\n")
     }
     if (input.worktrees.length === 0) {
-      return "ISOLATED WORKTREES: none prepared yet. Start the next item; the harness will provision it on the next continuation."
+      const width = batchWidth(input.parallel)
+      return width > 1
+        ? `ISOLATED WORKTREES: none prepared yet. Start up to ${width} independent items; call worktree(action="start", id="<item>") for each and dispatch all their workers in ONE assistant message.`
+        : "ISOLATED WORKTREES: none prepared yet. Start the next item; the harness will provision it on the next continuation."
     }
-    const width = Math.max(1, Math.min(8, Math.floor(input.parallel)))
+    const width = batchWidth(input.parallel)
     const lines = ["ISOLATED TASK WORKTREES (mandatory):"]
     for (const item of input.worktrees) {
       lines.push(`- ${item.id}: directory="${item.directory}" branch="${item.branch}"${item.base ? ` base="${item.base}"` : ""}`)
@@ -325,9 +348,17 @@ export namespace Autopilot {
       "A worker without `directory` edits the human's working tree — that is a failed stage, not isolation.",
       `After the reviewer passes, call worktree(action="finish", id="<item>") BEFORE marking the roadmap item done.`,
       'If finish reports a rebase conflict, resolve it inside the worktree and call finish again. If the item is blocked/abandoned, call worktree(action="abort", id="<item>").',
-      width > 1
-        ? `Parallel width ${width}: independent items may run in background workers at the same time, but finish/merge them one at a time.`
-        : "Sequential run: finish and merge this item before starting the next one.",
+      input.auditDue
+        ? [
+            "AUDIT #2 IS PENDING: do not start new items or worktrees. These items are already in flight; the harness audits the whole roadmap over all their merges.",
+            "Review the existing worker results now (one reviewer call per item in ONE message). Re-run a worker only for an item that has no completed worker yet — never launch a second worker for work that already ran. Then finish/merge the items one at a time in roadmap order.",
+          ].join("\n")
+        : width > 1
+          ? [
+              `BATCH DISPATCH (width ${width}): launch one worker per item listed above in ONE assistant message. Task calls in the same message run concurrently — launching one worker, waiting for its report, and only then launching the next makes the batch sequential and wastes the width.`,
+              `Review the batch the same way (one reviewer call per item in one message), then finish/merge the items one at a time in roadmap order.`,
+            ].join("\n")
+          : "Sequential run: finish and merge this item before starting the next one.",
     )
     return lines.join("\n")
   }
@@ -462,7 +493,11 @@ export namespace Autopilot {
     inProgress?: string[]
     /** Add the strong stall nudge (see stallAction). */
     escalate?: boolean
-    /** Parallel width for a roadmap run (default 1). */
+    /**
+     * Parallel width for a roadmap run. The harness passes the goal width
+     * (DEFAULT_ROADMAP_PARALLEL for a new run); omitting it means sequential,
+     * which is what a custom judged goal always is.
+     */
     parallel?: number
     /** Pre-rendered isolated-worktree protocol (see isolationInstruction). */
     isolation?: string

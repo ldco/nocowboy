@@ -70,11 +70,11 @@ describe("autopilotCommand", () => {
     expect(cmd.hints).toContain("$ARGUMENTS")
   })
 
-  it("enforces the reviewer gate: feature + tests + an up-to-date roadmap before the next stage", () => {
+  it("enforces the reviewer gate: feature + tests + an up-to-date roadmap before the next batch", () => {
     const template = autopilotCommand().template as string
-    // The gate is explicit and blocks the next stage.
+    // The gate is explicit and blocks the next batch.
     expect(template).toContain("A stage is NOT finished")
-    expect(template).toContain("The next stage does not start before that")
+    expect(template).toContain("The next batch does not start before that")
     // The reviewer must confirm the roadmap is current, not just the code.
     expect(template).toContain("the roadmap is up to date for it")
     expect(template).toContain("bun run scripts/verify-roadmap.ts")
@@ -83,6 +83,23 @@ describe("autopilotCommand", () => {
     expect(template).toContain("Do not mark `done` yet")
     // Never ask the human to continue.
     expect(template).toContain("end a turn by asking the user to continue")
+  })
+
+  it("dispatches a roadmap batch in ONE message so the workers really run in parallel", () => {
+    const template = autopilotCommand().template as string
+    // The parallel design is only real if the conductor emits all worker
+    // calls into one assistant message (same-message tool calls run
+    // concurrently). The old protocol said "wait for its report", which is
+    // exactly the sequential behaviour this run must not fall back to.
+    const flat = template.replace(/\s+/g, " ")
+    expect(flat).toContain("Dispatch all workers in ONE message")
+    expect(flat).toContain("same assistant message")
+    expect(flat).toContain("Do NOT launch one worker, wait for its report")
+    expect(template).toContain("Review the whole batch in ONE message")
+    expect(flat).toContain("Never merge two items concurrently")
+    expect(template).not.toContain("One stage per turn")
+    // Default width is part of the protocol, not an optional footnote.
+    expect(template).toContain("default 4")
   })
 
   it("never tells the conductor to block an in-flight merge on the audit (no deadlock)", () => {
@@ -121,9 +138,47 @@ describe("Autopilot.isolationInstruction", () => {
     expect(text).toContain("Sequential run: finish and merge this item")
   })
 
+  it("tells a parallel run to dispatch its batch in one message and merge serially", () => {
+    const text = Autopilot.isolationInstruction({
+      enabled: true,
+      parallel: 4,
+      inProgress: [],
+      worktrees: [
+        info,
+        { id: "item-2", directory: "/repo/.nocowboy/worktrees/item-2", branch: "task/item-2" },
+      ],
+    })
+    expect(text).toContain("BATCH DISPATCH (width 4)")
+    expect(text).toContain("ONE assistant message")
+    expect(text).toContain("run concurrently")
+    expect(text).toContain("one at a time in roadmap order")
+    expect(text).not.toContain("Sequential run")
+  })
+
+  it("keeps the in-flight worktree paths when audit #2 is pending", () => {
+    const text = Autopilot.isolationInstruction({
+      enabled: true,
+      parallel: 4,
+      inProgress: ["item-1"],
+      worktrees: [info],
+      auditDue: true,
+    })
+    // The directories must survive the pending audit: an in-flight worker still
+    // has to be reviewed and merged before the harness can audit.
+    expect(text).toContain('directory="/repo/.nocowboy/worktrees/item-1"')
+    expect(text).toContain("AUDIT #2 IS PENDING")
+    expect(text).toContain("do not start new items or worktrees")
+    // A pending audit must never carry the dispatch imperative: the in-flight
+    // workers already ran, and a second worker would edit the same worktree.
+    expect(text).not.toContain("launch one worker")
+    expect(text).toContain("Review the existing worker results")
+    expect(text).toContain("never launch a second worker")
+  })
+
   it("says isolation is off instead of pretending", () => {
     const text = Autopilot.isolationInstruction({ enabled: false, parallel: 1, inProgress: [], worktrees: [] })
     expect(text).toContain("ISOLATION OFF")
+    expect(text).toContain("without isolation this run is sequential")
     expect(text).not.toContain("ISOLATED TASK WORKTREES")
   })
 
@@ -176,9 +231,12 @@ describe("Autopilot.isolationInstruction", () => {
       inProgress: [],
       worktrees: [info],
     })
-    expect(text).toContain("Parallel width 3")
-    expect(text).toContain("background workers")
+    expect(text).toContain("BATCH DISPATCH (width 3)")
     expect(text).toContain("one at a time")
+    // Same-message foreground calls are the mechanism; background subagents
+    // are an experimental flag and cannot be the default way to parallelise.
+    expect(text).toContain("same message run concurrently")
+    expect(text).not.toContain("background workers")
   })
 })
 
@@ -295,7 +353,8 @@ describe("Autopilot.stallAction", () => {
     })
     expect(part.text).toContain("ISOLATED TASK WORKTREES")
     expect(part.text).toContain("/tmp/wt/item-1")
-    expect(part.text).toContain("work up to 2 independent items at once")
+    expect(part.text).toContain("batches of up to 2 independent items")
+    expect(part.text).toContain("ONE assistant message")
   })
 
   it("carries the stall warning into the continuation when escalating", () => {
