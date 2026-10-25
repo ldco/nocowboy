@@ -46,12 +46,32 @@ function portMapFile(): string {
   return path.join(MCP_DIR, "ports.json")
 }
 
-async function isRunning(pid: number): Promise<boolean> {
+/**
+ * True only when `pid` is alive AND is the MCP proxy for THIS server.
+ *
+ * `process.kill(pid, 0)` alone is not enough: the pid file survives reboots and
+ * Linux reuses PIDs, so an unrelated process can make a dead proxy look
+ * "running". `startOne()` then returns without spawning, the port never
+ * listens, and the remote MCP client fails once at bootstrap and never retries —
+ * the session silently loses its nutausik_* tools.
+ *
+ * On Linux the proxy's own argv is the fingerprint
+ * (`<port> <child command>`), so both the script name and the port are checked.
+ * Platforms without /proc keep the plain liveness signal.
+ */
+export function proxyArgvMatches(argv: string[], port: number): boolean {
+  return argv.some((arg) => arg.endsWith("proxy-standalone.mjs")) && argv.includes(String(port))
+}
+
+async function isRunning(pid: number, port: number): Promise<boolean> {
   try {
-    return process.kill(pid, 0)
+    process.kill(pid, 0)
   } catch {
     return false
   }
+  const cmdline = await fsp.readFile(`/proc/${pid}/cmdline`, "utf-8").catch(() => "")
+  if (!cmdline) return true
+  return proxyArgvMatches(cmdline.split("\0").filter(Boolean), port)
 }
 
 export namespace McpLifecycle {
@@ -61,7 +81,7 @@ export namespace McpLifecycle {
     const url = port ? `http://127.0.0.1:${port}/mcp` : ""
     const pidStr = await fsp.readFile(pidFile(name), "utf-8").catch(() => "")
     const pid = pidStr.trim() ? Number(pidStr.trim()) : null
-    const running = pid ? await isRunning(pid) : false
+    const running = pid ? await isRunning(pid, port) : false
     return { name, pid, running, port, url }
   }
 
