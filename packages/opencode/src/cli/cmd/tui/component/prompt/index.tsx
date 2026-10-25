@@ -28,7 +28,7 @@ import { MessageID, PartID } from "@/session/schema"
 import { createStore, produce, unwrap } from "solid-js/store"
 import { usePromptHistory, type PromptInfo } from "./history"
 import { computePromptTraits } from "./traits"
-import { assign } from "./part"
+import { assign, sendFailureMessage } from "./part"
 import { usePromptStash } from "./stash"
 import { DialogStash } from "../dialog-stash"
 import { DialogFilePicker } from "@/nocowboy/components/dialog-file-picker"
@@ -1099,6 +1099,33 @@ export function Prompt(props: PromptProps) {
       return false
     }
 
+    // Refuse attachments the selected model cannot read. The server silently
+    // replaces such parts with an "ERROR: Cannot read" text, so without this
+    // check the prompt cleared and the attachment simply never reached the
+    // model.
+    const mediaParts = store.prompt.parts.filter(
+      (part): part is Extract<PromptInfo["parts"][number], { type: "file" }> =>
+        part.type === "file" && (part.mime?.startsWith("image/") || part.mime === "application/pdf"),
+    )
+    if (mediaParts.length > 0) {
+      const provider = sync.data.provider.find((x) => x.id === selectedModel.providerID)
+      const model = provider?.models?.[selectedModel.modelID]
+      const capabilities = model?.capabilities?.input
+      const blocked = capabilities
+        ? mediaParts.find((part) =>
+            part.mime === "application/pdf" ? capabilities.pdf === false : capabilities.image === false,
+          )
+        : undefined
+      if (blocked) {
+        const kind = blocked.mime === "application/pdf" ? "PDF" : "image"
+        toast.show({
+          variant: "error",
+          message: `${provider?.name ?? selectedModel.providerID} / ${model?.name ?? selectedModel.modelID} does not accept ${kind} input. Choose a model that supports ${kind} attachments.`,
+        })
+        return false
+      }
+    }
+
     const workspaceSession = props.sessionID ? sync.session.get(props.sessionID) : undefined
     const workspaceID = workspaceSession?.workspaceID
     const workspaceStatus = workspaceID ? (project.workspace.status(workspaceID) ?? "error") : undefined
@@ -1201,16 +1228,70 @@ export function Prompt(props: PromptProps) {
           ]
         : []
 
+    // Snapshot the prompt before the send so a rejected request can restore
+    // it. Image attachments are validated on the server, which answers with an
+    // empty 400 body; the old code ignored that result and kept the cleared
+    // prompt, so the message vanished without a trace.
+    const submitted = {
+      input: store.prompt.input,
+      // Shallow-copy the parts: base64 attachment URLs are immutable strings and
+      // must not be duplicated on every send (up to ATTACH_MAX_BYTES each).
+      // Only `source` is mutated in place by syncExtmarksWithPromptParts.
+      parts: unwrap(store.prompt.parts).map((part) => ({
+        ...part,
+        source: part.source ? structuredClone(part.source) : undefined,
+      })) as typeof store.prompt.parts,
+    }
+
+    function restoreSubmitted() {
+      // The prompt may already be unmounted: a new session is created before the
+      // send resolves and route.navigate fires after 50ms, while a rejected
+      // first image can take longer than that to validate.
+      if (!input || input.isDestroyed) return
+      if (submitted.input === "" && submitted.parts.length === 0) return
+      // Do not clobber text the user started typing after the send.
+      if (store.prompt.input) return
+      input.setText(submitted.input)
+      setStore("prompt", { input: submitted.input, parts: submitted.parts })
+      restoreExtmarksFromParts(submitted.parts)
+      input.gotoBufferEnd()
+    }
+
+    function watchSend(request: Promise<{ response?: { ok: boolean; status: number } }>) {
+      void request
+        .then((result) => {
+          const response = result.response
+          if (!response || response.ok) return
+          toast.show({
+            variant: "error",
+            message: sendFailureMessage({ status: response.status, parts: submitted.parts }),
+          })
+          // 4xx means the request was rejected before a message was created, so
+          // restoring cannot duplicate an accepted prompt. 5xx may arrive after
+          // the message was persisted; keep it in history for manual recovery.
+          if (response.status < 500) restoreSubmitted()
+        })
+        .catch(() => {
+          toast.show({
+            variant: "error",
+            message: sendFailureMessage({ parts: submitted.parts }),
+          })
+          restoreSubmitted()
+        })
+    }
+
     if (store.mode === "shell") {
-      void sdk.client.session.shell({
-        sessionID,
-        agent: local.agent.current()?.name ?? "",
-        model: {
-          providerID: selectedModel.providerID,
-          modelID: selectedModel.modelID,
-        },
-        command: inputText,
-      })
+      watchSend(
+        sdk.client.session.shell({
+          sessionID,
+          agent: local.agent.current()?.name ?? "",
+          model: {
+            providerID: selectedModel.providerID,
+            modelID: selectedModel.modelID,
+          },
+          command: inputText,
+        }),
+      )
       setStore("mode", "normal")
     } else if (
       inputText.startsWith("/") &&
@@ -1227,24 +1308,26 @@ export function Prompt(props: PromptProps) {
       const restOfInput = firstLineEnd === -1 ? "" : inputText.slice(firstLineEnd + 1)
       const args = firstLineArgs.join(" ") + (restOfInput ? "\n" + restOfInput : "")
 
-      void sdk.client.session.command({
-        sessionID,
-        command: command.slice(1),
-        arguments: args,
-        agent: local.agent.current()?.name ?? "",
-        model: `${selectedModel.providerID}/${selectedModel.modelID}`,
-        messageID,
-        variant,
-        parts: nonTextParts
-          .filter((x) => x.type === "file")
-          .map((x) => ({
-            id: PartID.ascending(),
-            ...x,
-          })),
-      })
+      watchSend(
+        sdk.client.session.command({
+          sessionID,
+          command: command.slice(1),
+          arguments: args,
+          agent: local.agent.current()?.name ?? "",
+          model: `${selectedModel.providerID}/${selectedModel.modelID}`,
+          messageID,
+          variant,
+          parts: nonTextParts
+            .filter((x) => x.type === "file")
+            .map((x) => ({
+              id: PartID.ascending(),
+              ...x,
+            })),
+        }),
+      )
     } else {
-      sdk.client.session
-        .prompt({
+      watchSend(
+        sdk.client.session.prompt({
           sessionID,
           ...selectedModel,
           messageID,
@@ -1260,8 +1343,8 @@ export function Prompt(props: PromptProps) {
             },
             ...nonTextParts.map(assign),
           ],
-        })
-        .catch(() => {})
+        }),
+      )
       if (editorParts.length > 0) editor.markSelectionSent()
     }
     toast.dismiss()
