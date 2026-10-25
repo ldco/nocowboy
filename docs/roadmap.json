@@ -202,6 +202,11 @@
       "tag": "v1.5.0",
       "date": "2026-10-25",
       "description": "Roadmap isolation — every item runs on its own task branch/worktree, passes a merge-integrity audit and a whole-roadmap functional audit, and is fast-forward merged before it can be marked done"
+    },
+    {
+      "tag": "v1.5.1",
+      "date": "2026-10-25",
+      "description": "Roadmap finish safety — /roadmap refuses projects without a roadmap, never relocates the human's uncommitted work into a stage, and a missing whole-roadmap verifier fails closed with an actionable instruction"
     }
   ],
   "features": [
@@ -5891,6 +5896,45 @@
         {
           "type": "test",
           "path": "packages/opencode/test/nocowboy/autopilot.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "roadmap-finish-entry-safety",
+      "title": "Roadmap finish entry safety — no roadmap, no run; human WIP stays untouched; a missing verifier fails closed with a path forward",
+      "status": "done",
+      "version": "v1.5.1",
+      "changelog": "Fixes",
+      "phase": "harness",
+      "priority": "P1",
+      "tags": [
+        "harness",
+        "roadmap",
+        "autopilot",
+        "safety",
+        "git"
+      ],
+      "description": "Pressing the [FINISH ROADMAP] palette entry in an arbitrary project armed an unbounded roadmap goal even when docs/roadmap.json was missing: there is no deterministic completion signal there, so the run judge-looped for up to eight autonomous turns and could invent work in the human's tree. /roadmap now receives the summary the dispatcher already read and refuses to arm or resume without a roadmap; status and clear still work so a stale goal can always be cleared. The dirty-trunk warning no longer tells the conductor to move the human's uncommitted changes into the item worktree; it forbids touching edits it did not make and asks it to stop and report the blocking files so the human can commit or stash them. When audit #2 cannot resolve a whole-roadmap verifier it fails closed with the exact unblock action: re-run roadmap_audit with the project's full check command.",
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/goal-command.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/autopilot.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/roadmap-audit-tool.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/roadmap-finish-entry-safety.md"
+        },
+        {
+          "type": "file",
+          "path": "docs/releases/1.5.1.md"
         }
       ]
     }

@@ -793,3 +793,14 @@
   `verify:test packages/opencode/test/nocowboy/roadmap-audit-tool.test.ts`
   `verify:test packages/opencode/test/nocowboy/goal.test.ts`
   `verify:test packages/opencode/test/nocowboy/autopilot.test.ts`
+
+## v1.5.1 — Roadmap finish safety — /roadmap refuses projects without a roadmap, never relocates the human's uncommitted work into a stage, and a missing whole-roadmap verifier fails closed with an actionable instruction (2026-10-25)
+
+### Fixes
+
+- **DONE** Roadmap finish entry safety — no roadmap, no run; human WIP stays untouched; a missing verifier fails closed with a path forward
+  `verify:test packages/opencode/test/nocowboy/goal-command.test.ts`
+  `verify:test packages/opencode/test/nocowboy/autopilot.test.ts`
+  `verify:test packages/opencode/test/nocowboy/roadmap-audit-tool.test.ts`
+  `verify:file docs/features/roadmap-finish-entry-safety.md`
+  `verify:file docs/releases/1.5.1.md`
