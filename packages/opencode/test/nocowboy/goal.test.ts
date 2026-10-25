@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from "bun:test"
-import { GoalService, DEFAULT_MAX_TURNS } from "@/nocowboy/session/goal"
+import { GoalService, DEFAULT_MAX_TURNS, auditAttemptNeeded, auditPending } from "@/nocowboy/session/goal"
 
 describe("GoalService", () => {
   beforeEach(() => {
@@ -66,5 +66,58 @@ describe("GoalService", () => {
     expect(GoalService.exhausted("test-session-1")).toBe(true)
     expect(GoalService.exhausted("test-session-2")).toBe(false)
     expect(GoalService.get("test-session-2")?.condition).toBe("goal two")
+  })
+
+  it("requires a roadmap audit after a merge and clears it only on PASS", () => {
+    GoalService.set("test-session-1", "roadmap", 0, true, true)
+    GoalService.ensureAuditBase("test-session-1", 5)
+    expect(auditPending(GoalService.get("test-session-1")!, 5)).toBe(false)
+
+    GoalService.markMerged("test-session-1")
+    expect(auditPending(GoalService.get("test-session-1")!, 5)).toBe(true)
+
+    GoalService.setAudit("test-session-1", { done: 5, head: "abc", ok: true })
+    const passed = GoalService.get("test-session-1")!
+    expect(auditPending(passed, 5)).toBe(false)
+    expect(passed.mergedSinceAudit).toBeUndefined()
+    // A new done item re-opens the gate even without a recorded merge.
+    expect(auditPending(passed, 6)).toBe(true)
+  })
+
+  it("keeps the gate closed after a failed audit", () => {
+    GoalService.set("test-session-1", "roadmap", 0, true, true)
+    GoalService.ensureAuditBase("test-session-1", 5)
+    GoalService.markMerged("test-session-1")
+    GoalService.setAudit("test-session-1", { done: 5, head: "abc", ok: false, command: "verify" })
+    const goal = GoalService.get("test-session-1")!
+    expect(goal.audit?.ok).toBe(false)
+    expect(goal.mergedSinceAudit).toBe(1)
+    expect(auditPending(goal, 5)).toBe(true)
+  })
+
+  it("does not move the audit baseline once set", () => {
+    GoalService.set("test-session-1", "roadmap", 0, true, true)
+    GoalService.ensureAuditBase("test-session-1", 5)
+    GoalService.ensureAuditBase("test-session-1", 9)
+    expect(GoalService.get("test-session-1")?.auditBase).toBe(5)
+  })
+
+  it("decides when the harness may run audit #2 itself", () => {
+    const base = { pending: true, inProgress: [] as string[], head: "abc", done: 5 }
+    expect(auditAttemptNeeded(base)).toBe(true)
+    expect(auditAttemptNeeded({ ...base, pending: false })).toBe(false)
+    expect(auditAttemptNeeded({ ...base, inProgress: ["item"] })).toBe(false)
+    expect(
+      auditAttemptNeeded({
+        ...base,
+        last: { done: 5, head: "abc", ok: false, at: 1 },
+      }),
+    ).toBe(false)
+    expect(
+      auditAttemptNeeded({
+        ...base,
+        last: { done: 5, head: "def", ok: false, at: 1 },
+      }),
+    ).toBe(true)
   })
 })

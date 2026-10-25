@@ -50,7 +50,7 @@ export const GoalSetTool = Tool.define(
           const explicit =
             params.max_turns !== undefined && params.max_turns > 0 ? params.max_turns : undefined
           const maxTurns = explicit ?? (roadmap ? existing?.maxTurns : undefined)
-          GoalService.set(ctx.sessionID, params.condition, maxTurns, auto, roadmap)
+          GoalService.set(ctx.sessionID, params.condition, maxTurns, auto, roadmap, existing?.isolate, existing?.parallel)
           const goal = GoalService.get(ctx.sessionID)
           const mode = goal?.auto ? "autopilot" : "manual"
           return {

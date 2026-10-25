@@ -1,4 +1,6 @@
 import { afterEach, describe, expect } from "bun:test"
+import fs from "node:fs"
+import path from "node:path"
 import { Effect, Exit, Fiber, Layer } from "effect"
 import { Agent } from "../../src/agent/agent"
 import { BackgroundJob } from "@/background/job"
@@ -19,6 +21,9 @@ import { TaskTool, type TaskPromptOps } from "../../src/tool/task"
 import { Truncate } from "@/tool/truncate"
 import { ToolRegistry } from "@/tool/registry"
 import { RuntimeFlags } from "@/effect/runtime-flags"
+import { InstanceStore } from "@/project/instance-store"
+import { InstanceRef } from "@/effect/instance-ref"
+import { InstanceState } from "@/effect/instance-state"
 import { disposeAllInstances, provideTmpdirInstance } from "../fixture/fixture"
 import { testEffect } from "../lib/effect"
 
@@ -31,8 +36,19 @@ const ref = {
   modelID: ModelID.make("test-model"),
 }
 
+const StoreStub = Layer.succeed(InstanceStore.Service, {
+  provide: (input: InstanceStore.LoadInput, effect: Effect.Effect<unknown>) =>
+    Effect.gen(function* () {
+      const parent = yield* InstanceState.context
+      return yield* effect.pipe(
+        Effect.provideService(InstanceRef, { ...parent, directory: input.directory }),
+      )
+    }),
+} as unknown as InstanceStore.Interface)
+
 const layer = (flags: Partial<RuntimeFlags.Info> = {}) =>
   Layer.mergeAll(
+    StoreStub,
     Activity.defaultLayer,
     Agent.defaultLayer,
     BackgroundJob.defaultLayer,
@@ -91,6 +107,7 @@ const seed = Effect.fn("TaskToolTest.seed")(function* (title = "Pinned") {
 // kilocode_change start - stub signature + prompt body extended to persist assistant cost for propagation tests
 function stubOps(opts?: {
   onPrompt?: (input: SessionPrompt.PromptInput) => void
+  onInstance?: (ctx: { directory: string }, input: SessionPrompt.PromptInput) => void
   text?: string
   sessions?: Session.Interface
   childCost?: number
@@ -101,6 +118,7 @@ function stubOps(opts?: {
     prompt: (input) =>
       Effect.gen(function* () {
         opts?.onPrompt?.(input)
+        if (opts?.onInstance) opts.onInstance(yield* InstanceState.context, input)
         const rep = reply(input, opts?.text ?? "done")
         if (opts?.sessions && opts?.childCost != null) {
           yield* opts.sessions.updateMessage({ ...rep.info, cost: opts.childCost })
@@ -214,6 +232,72 @@ describe("tool.task", () => {
         },
       },
     },
+  )
+
+  it.instance("execute runs a subagent in an isolated directory", () =>
+    Effect.gen(function* () {
+      const parent = yield* InstanceState.context
+      const directory = path.join(parent.directory, ".nocowboy", "worktrees", "item-1")
+      fs.mkdirSync(directory, { recursive: true })
+      const sessions = yield* Session.Service
+      const { chat, assistant } = yield* seed()
+      const tool = yield* TaskTool
+      const def = yield* tool.init()
+      let seen: string | undefined
+      const promptOps = stubOps({ onInstance: (ctx) => (seen = ctx.directory) })
+
+      yield* def.execute(
+        {
+          description: "isolated task",
+          prompt: "work in the worktree",
+          subagent_type: "general",
+          directory,
+        },
+        {
+          sessionID: chat.id,
+          messageID: assistant.id,
+          agent: "build",
+          abort: new AbortController().signal,
+          extra: { promptOps },
+          messages: [],
+          metadata: () => Effect.void,
+          ask: () => Effect.void,
+        },
+      )
+
+      expect(seen).toBe(directory)
+      const child = (yield* sessions.children(chat.id))[0]
+      expect(child?.directory).toBe(directory)
+    }),
+  )
+
+  it.instance("rejects a subagent directory outside the project", () =>
+    Effect.gen(function* () {
+      const { chat, assistant } = yield* seed()
+      const tool = yield* TaskTool
+      const def = yield* tool.init()
+      const exit = yield* def
+        .execute(
+          {
+            description: "escape",
+            prompt: "x",
+            subagent_type: "general",
+            directory: "/tmp",
+          },
+          {
+            sessionID: chat.id,
+            messageID: assistant.id,
+            agent: "build",
+            abort: new AbortController().signal,
+            extra: { promptOps: stubOps() },
+            messages: [],
+            metadata: () => Effect.void,
+            ask: () => Effect.void,
+          },
+        )
+        .pipe(Effect.exit)
+      expect(exit._tag).toBe("Failure")
+    }),
   )
 
   it.instance("execute resumes an existing task session from task_id", () =>
@@ -800,6 +884,51 @@ describe("tool.task", () => {
       expect(waited.timedOut).toBe(false)
       expect(waited.info?.status).toBe("completed")
       expect(waited.info?.output).toBe("background done")
+    }),
+  )
+
+  background.instance("background subagent in a directory works there and injects in the parent", () =>
+    Effect.gen(function* () {
+      const parent = yield* InstanceState.context
+      const directory = path.join(parent.directory, ".nocowboy", "worktrees", "item-bg")
+      fs.mkdirSync(directory, { recursive: true })
+      const jobs = yield* BackgroundJob.Service
+      const { chat, assistant } = yield* seed()
+      const tool = yield* TaskTool
+      const def = yield* tool.init()
+      const seen: { directory: string; sessionID: string }[] = []
+      const promptOps = stubOps({
+        text: "background done",
+        onInstance: (ctx, input) => seen.push({ directory: ctx.directory, sessionID: String(input.sessionID) }),
+      })
+
+      const result = yield* def.execute(
+        {
+          description: "isolated background",
+          prompt: "work in the worktree",
+          subagent_type: "general",
+          background: true,
+          directory,
+        },
+        {
+          sessionID: chat.id,
+          messageID: assistant.id,
+          agent: "build",
+          abort: new AbortController().signal,
+          extra: { promptOps },
+          messages: [],
+          metadata: () => Effect.void,
+          ask: () => Effect.void,
+        },
+      )
+
+      const waited = yield* jobs.wait({ id: result.metadata.sessionId, timeout: 2_000 })
+      expect(waited.timedOut).toBe(false)
+      expect(waited.info?.status).toBe("completed")
+      // The child's work ran in the worktree...
+      expect(seen[0]).toEqual({ directory, sessionID: result.metadata.sessionId })
+      // ...while the completion was injected into the parent session in its own workspace.
+      expect(seen.some((item) => item.sessionID === chat.id && item.directory === parent.directory)).toBe(true)
     }),
   )
 

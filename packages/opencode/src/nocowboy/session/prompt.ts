@@ -583,6 +583,15 @@ export namespace NoCowboySessionPrompt {
   export const DEFAULT_ROADMAP_SCOPE =
     "the roadmap (docs/roadmap.json): every planned and in-progress item is implemented, reviewer-verified, and marked done"
 
+  /** The run target plus the non-default isolation mode for the first turn. */
+  function roadmapTarget(isolate?: boolean, parallel?: number): string {
+    const mode = [
+      ...(isolate === false ? ["ISOLATION OFF (--no-isolate): implement in the current workspace"] : []),
+      ...(parallel && parallel > 1 ? [`PARALLEL ${parallel}: independent items may run at the same time, merges one at a time`] : []),
+    ]
+    return mode.length > 0 ? `${DEFAULT_ROADMAP_SCOPE}\n\nRun mode: ${mode.join("; ")}.` : DEFAULT_ROADMAP_SCOPE
+  }
+
   /**
    * `/roadmap [--max-turns N]` — the *target* "finish the roadmap".
    *
@@ -608,7 +617,7 @@ export namespace NoCowboySessionPrompt {
       const status = GoalService.exhausted(input.sessionID) ? "stopped (budget exhausted)" : "active"
       return {
         kind: "handled",
-        output: `Roadmap run: "${goal.condition}" — ${status} — turns: ${goal.react}/${formatMaxTurns(goal.maxTurns)}`,
+        output: `Roadmap run: "${goal.condition}" — ${status} — turns: ${goal.react}/${formatMaxTurns(goal.maxTurns)} — isolation: ${goal.isolate === false ? "off" : "on"} — parallel: ${goal.parallel ?? 1}`,
       }
     }
     if (arg === "clear" || arg === "cancel" || arg === "stop") {
@@ -618,10 +627,11 @@ export namespace NoCowboySessionPrompt {
     if (arg === "resume") {
       const goal = GoalService.get(input.sessionID)
       if (!goal?.roadmap) return { kind: "handled", output: "No active roadmap run to resume." }
-      return { kind: "run", arguments: DEFAULT_ROADMAP_SCOPE }
+      return { kind: "run", arguments: roadmapTarget(goal.isolate, goal.parallel) }
     }
 
-    const { maxTurns } = parseMaxTurns(arg.split(/\s+/).filter(Boolean))
+    const parsed = parseRoadmapOptions(arg.split(/\s+/).filter(Boolean))
+    const { maxTurns } = parseMaxTurns(parsed.words)
     // Re-invoking `/roadmap` on a live run must never restart it (the same rule
     // as re-arming autopilot): an already-active roadmap run is left untouched —
     // only re-armed if it was paused. An explicit `--max-turns` is the one way to
@@ -629,6 +639,25 @@ export namespace NoCowboySessionPrompt {
     // the [FINISH ROADMAP] button safe to press from any chat.
     const existing = GoalService.get(input.sessionID)
     if (existing?.roadmap && maxTurns === undefined) {
+      // Isolation and parallelism are modes, not a new target: changing them on
+      // a live run updates the goal in place instead of restarting it. Any
+      // other re-invocation stays a no-op (the [FINISH ROADMAP] button must be
+      // safe to press from any chat).
+      if (parsed.isolate !== undefined || parsed.parallel !== undefined) {
+        const updated = GoalService.setRoadmapOptions(input.sessionID, {
+          ...(parsed.isolate !== undefined ? { isolate: parsed.isolate } : {}),
+          ...(parsed.parallel !== undefined ? { parallel: parsed.parallel } : {}),
+        })
+        const mode = `isolation: ${updated?.isolate === false ? "off" : "on"} — parallel: ${updated?.parallel ?? 1}`
+        if (existing.auto) {
+          return {
+            kind: "handled",
+            output: `Roadmap run mode updated — ${mode}. Turns: ${existing.react}/${formatMaxTurns(existing.maxTurns)}.`,
+          }
+        }
+        GoalService.setAuto(input.sessionID, true)
+        return { kind: "run", arguments: roadmapTarget(updated?.isolate, updated?.parallel) }
+      }
       if (existing.auto) {
         return {
           kind: "handled",
@@ -636,7 +665,7 @@ export namespace NoCowboySessionPrompt {
         }
       }
       GoalService.setAuto(input.sessionID, true)
-      return { kind: "run", arguments: DEFAULT_ROADMAP_SCOPE }
+      return { kind: "run", arguments: roadmapTarget(existing.isolate, existing.parallel) }
     }
     GoalService.set(
       input.sessionID,
@@ -644,10 +673,12 @@ export namespace NoCowboySessionPrompt {
       maxTurns ?? UNBOUNDED_MAX_TURNS,
       true,
       true,
+      parsed.isolate ?? true,
+      parsed.parallel ?? 1,
     )
     // The template's `$ARGUMENTS` is the run's target, so the conductor gets the
     // roadmap description even though `/roadmap` was invoked with no argument.
-    return { kind: "run", arguments: DEFAULT_ROADMAP_SCOPE }
+    return { kind: "run", arguments: roadmapTarget(parsed.isolate, parsed.parallel) }
   }
 
   /**
@@ -743,6 +774,39 @@ export namespace NoCowboySessionPrompt {
     // decides and the default turn budget bounds the run.
     GoalService.set(input.sessionID, `Autopilot run complete: ${scope}.`, maxTurns ?? DEFAULT_MAX_TURNS, true, false)
     return { kind: "run", arguments: scope }
+  }
+
+  /**
+   * Roadmap isolation flags. `--isolate` is the default and exists so a run can
+   * be explicit; `--no-isolate` works in the human's tree; `--parallel N`
+   * permits N independent items at once (clamped to 8). Anything else is left
+   * in `words` for the turn-budget parser.
+   */
+  function parseRoadmapOptions(argv: string[]): { isolate?: boolean; parallel?: number; words: string[] } {
+    let isolate: boolean | undefined
+    let parallel: number | undefined
+    const words: string[] = []
+    for (let i = 0; i < argv.length; i++) {
+      const token = argv[i]
+      if (token === "--isolate") {
+        isolate = true
+        continue
+      }
+      if (token === "--no-isolate") {
+        isolate = false
+        continue
+      }
+      if (token === "--parallel" || token.startsWith("--parallel=")) {
+        const inline = token.includes("=") ? token.slice(token.indexOf("=") + 1) : undefined
+        const value = inline ?? argv[i + 1]
+        if (inline === undefined) i++
+        const parsed = Number(value)
+        if (Number.isFinite(parsed) && parsed >= 1) parallel = Math.min(Math.floor(parsed), 8)
+        continue
+      }
+      words.push(token)
+    }
+    return { isolate, parallel, words }
   }
 
   /**

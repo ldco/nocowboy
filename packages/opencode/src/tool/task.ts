@@ -30,6 +30,13 @@ import { secondPhasePrompt } from "@/nocowboy/review/cascade"
 import { resumeDiagnostic } from "@/nocowboy/tool/resume" // nocowboy_change - resume diagnostics
 import { TuiEvent } from "@/cli/cmd/tui/event"
 import { Cause, Duration, Effect, Exit, Option, Schema, Scope } from "effect"
+import path from "path"
+import { realpathSync } from "node:fs"
+import { AppFileSystem } from "@nocowboy/core/filesystem"
+import { InstanceState } from "@/effect/instance-state"
+import { InstanceRef } from "@/effect/instance-ref"
+import { InstanceStore } from "@/project/instance-store"
+import type { InstanceContext } from "@/project/instance-context"
 import { EffectBridge } from "@/effect/bridge"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import * as Log from "@nocowboy/core/util/log" // nocowboy_change
@@ -63,6 +70,12 @@ const BaseParameters = Schema.Struct({
       "This should only be set if you mean to resume a previous task (you can pass a prior task_id and the task will continue the same subagent session as before instead of creating a fresh one)",
   }),
   command: Schema.optional(Schema.String).annotate({ description: "The command that triggered this task" }),
+  directory: Schema.optional(
+    Schema.String.annotate({
+      description:
+        "Run the subagent in this directory inside the project (e.g. an isolated task worktree). Paths resolve against the current workspace. Use this to keep a roadmap stage out of the human's working tree.",
+    }),
+  ),
 })
 
 export const Parameters = Schema.Struct({
@@ -74,6 +87,12 @@ export const Parameters = Schema.Struct({
       "This should only be set if you mean to resume a previous task (you can pass a prior task_id and the task will continue the same subagent session as before instead of creating a fresh one)",
   }),
   command: Schema.optional(Schema.String).annotate({ description: "The command that triggered this task" }),
+  directory: Schema.optional(
+    Schema.String.annotate({
+      description:
+        "Run the subagent in this directory inside the project (e.g. an isolated task worktree). Paths resolve against the current workspace. Use this to keep a roadmap stage out of the human's working tree.",
+    }),
+  ),
   background: Schema.optional(Schema.Boolean).annotate({
     description: "When true, launch the subagent in the background and return immediately",
   }),
@@ -144,10 +163,23 @@ export const TaskTool = Tool.define(
     const flags = yield* RuntimeFlags.Service
     const activity = yield* Activity.Service // nocowboy_change
 
-    const run = Effect.fn("TaskTool.execute")(function* (
+    const storeOption = yield* Effect.serviceOption(InstanceStore.Service)
+
+    type Isolation = { parent: InstanceContext; worktree: InstanceContext }
+
+    const runIn = Effect.fn("TaskTool.execute")(function* (
       params: Schema.Schema.Type<typeof Parameters>,
       ctx: Tool.Context,
+      isolation?: Isolation,
     ) {
+      // Completion injection and background-job registration belong to the
+      // parent workspace; the work itself belongs to the isolated directory.
+      // Effects resolve InstanceRef at execution time, so each side is wrapped
+      // explicitly instead of relying on the ambient context.
+      const asParent = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        isolation ? effect.pipe(Effect.provideService(InstanceRef, isolation.parent)) : effect
+      const asWorktree = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        isolation ? effect.pipe(Effect.provideService(InstanceRef, isolation.worktree)) : effect
       const cfg = yield* config.get()
       // A delegation without the five-part spec contract is a discipline gap, not
       // a hard error: warn so it is visible, then proceed.
@@ -445,28 +477,32 @@ export const TaskTool = Tool.define(
         state: "completed" | "error",
         text: string,
       ) {
-        const currentParent = yield* sessions.get(ctx.sessionID)
-        const message = yield* ops.prompt({
-          sessionID: ctx.sessionID,
-          noReply: true,
-          agent: currentParent.agent ?? ctx.agent,
-          parts: [
-            {
-              type: "text",
-              synthetic: true,
-              text: backgroundMessage({
-                sessionID: nextSession.id,
-                description: params.description,
-                state,
-                text,
-              }),
-            },
-          ],
-        })
-        yield* continueIfIdle({ userID: message.info.id, state })
+        yield* asParent(
+          Effect.gen(function* () {
+            const currentParent = yield* sessions.get(ctx.sessionID)
+            const message = yield* ops.prompt({
+              sessionID: ctx.sessionID,
+              noReply: true,
+              agent: currentParent.agent ?? ctx.agent,
+              parts: [
+                {
+                  type: "text",
+                  synthetic: true,
+                  text: backgroundMessage({
+                    sessionID: nextSession.id,
+                    description: params.description,
+                    state,
+                    text,
+                  }),
+                },
+              ],
+            })
+            yield* continueIfIdle({ userID: message.info.id, state })
+          }),
+        )
       })
 
-      const existing = yield* background.get(nextSession.id)
+      const existing = yield* asParent(background.get(nextSession.id))
       if (existing?.status === "running") {
         return yield* Effect.fail(
           new Error(`Task ${nextSession.id} is already running. Use task_status to check progress.`),
@@ -474,30 +510,32 @@ export const TaskTool = Tool.define(
       }
 
       if (runInBackground) {
-        const info = yield* background.start({
+        const info = yield* asParent(background.start({
           id: nextSession.id,
           type: id,
           title: params.description,
           metadata,
-          run: Effect.acquireUseRelease(
-            KiloCostPropagation.childCost(sessions, nextSession.id),
-            () =>
-              runTaskGuarded().pipe(
-                Effect.tap((text) => inject("completed", text).pipe(Effect.ignore)),
-                Effect.catchCause((cause) =>
-                  (Cause.hasInterruptsOnly(cause)
-                    ? Effect.void
-                    : inject("error", errorText(Cause.squash(cause))).pipe(Effect.ignore)
-                  ).pipe(Effect.andThen(Effect.failCause(cause))),
+          run: asWorktree(
+            Effect.acquireUseRelease(
+              KiloCostPropagation.childCost(sessions, nextSession.id),
+              () =>
+                runTaskGuarded().pipe(
+                  Effect.tap((text) => inject("completed", text).pipe(Effect.ignore)),
+                  Effect.catchCause((cause) =>
+                    (Cause.hasInterruptsOnly(cause)
+                      ? Effect.void
+                      : inject("error", errorText(Cause.squash(cause))).pipe(Effect.ignore)
+                    ).pipe(Effect.andThen(Effect.failCause(cause))),
+                  ),
                 ),
-              ),
-            (costBefore) =>
-              Effect.gen(function* () {
-                const costAfter = yield* KiloCostPropagation.childCost(sessions, nextSession.id)
-                yield* KiloCostPropagation.propagate(sessions, ctx.sessionID, ctx.messageID, costAfter - costBefore)
-              }),
+              (costBefore) =>
+                Effect.gen(function* () {
+                  const costAfter = yield* KiloCostPropagation.childCost(sessions, nextSession.id)
+                  yield* KiloCostPropagation.propagate(sessions, ctx.sessionID, ctx.messageID, costAfter - costBefore)
+                }),
+            ),
           ),
-        })
+        }))
 
         return {
           title: params.description,
@@ -549,6 +587,46 @@ export const TaskTool = Tool.define(
             ),
           ),
       )
+    })
+
+    // Run a subagent in another instance directory (an isolated task worktree).
+    // The instance store supplies the InstanceRef that every InstanceState
+    // consumer resolves its directory/session from, so the child's tools edit
+    // the worktree while the parent stays in the human's workspace.
+    const run = Effect.fn("TaskTool.execute")(function* (
+      params: Schema.Schema.Type<typeof Parameters>,
+      ctx: Tool.Context,
+    ) {
+      const raw = params.directory?.trim()
+      if (!raw) return yield* runIn(params, ctx)
+
+      const parent = yield* InstanceState.context
+      const directory = path.resolve(parent.directory, raw)
+      // Symlinks are a trust boundary: a path that lexically lives inside the
+      // project but resolves outside must be rejected.
+      const canonical = (value: string) => {
+        try {
+          return realpathSync(value)
+        } catch {
+          return value
+        }
+      }
+      const target = canonical(directory)
+      // A non-git instance sets worktree to "/", which would match every path;
+      // only the opened directory is authoritative there.
+      const inside =
+        AppFileSystem.contains(canonical(parent.directory), target) ||
+        (parent.worktree !== "/" && AppFileSystem.contains(canonical(parent.worktree), target))
+      if (!inside) {
+        return yield* Effect.fail(new Error(`The subagent directory must be inside the project: ${directory}`))
+      }
+      if (Option.isNone(storeOption)) {
+        return yield* Effect.fail(
+          new Error("Isolated subagent directories are unavailable in this runtime (no instance store)."),
+        )
+      }
+      const worktree: InstanceContext = { directory, worktree: parent.worktree, project: parent.project }
+      return yield* storeOption.value.provide({ directory }, runIn(params, ctx, { parent, worktree }))
     })
 
     return {

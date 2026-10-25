@@ -1,0 +1,217 @@
+import { afterEach, describe, expect, test } from "bun:test"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { Effect, Layer } from "effect"
+import { CrossSpawnSpawner } from "@nocowboy/core/cross-spawn-spawner"
+import { Agent } from "../../src/agent/agent"
+import * as Truncate from "../../src/tool/truncate"
+import * as Tool from "../../src/tool/tool"
+import { InstanceRef } from "../../src/effect/instance-ref"
+import { GoalService } from "../../src/nocowboy/session/goal"
+import { RoadmapAuditTool, resolveAuditCommand } from "../../src/nocowboy/tool/roadmap-audit"
+import { runIfDue } from "../../src/nocowboy/roadmap/audit"
+import { tmpdirScoped } from "../fixture/fixture"
+import { testEffect } from "../lib/effect"
+
+const it = testEffect(
+  Layer.mergeAll(
+    CrossSpawnSpawner.defaultLayer,
+    Layer.succeed(Truncate.Service, {
+      output: (text: string) => Effect.succeed({ content: text, truncated: false }),
+    } as unknown as Truncate.Interface),
+    Layer.succeed(Agent.Service, { get: () => Effect.succeed(undefined) } as unknown as Agent.Interface),
+  ),
+)
+
+const originalGoals = process.env.NOCOWBOY_GOALS_DIR
+afterEach(() => {
+  if (originalGoals === undefined) delete process.env.NOCOWBOY_GOALS_DIR
+  else process.env.NOCOWBOY_GOALS_DIR = originalGoals
+})
+
+function setup(root: string, features: { id: string; status: string }[]): string {
+  const goals = path.join(root, ".goals")
+  process.env.NOCOWBOY_GOALS_DIR = goals
+  mkdirSync(path.join(root, "docs"), { recursive: true })
+  writeFileSync(path.join(root, "docs", "roadmap.json"), JSON.stringify({ versions: [], features }))
+  mkdirSync(path.join(root, "scripts"), { recursive: true })
+  writeFileSync(
+    path.join(root, "scripts", "verify-roadmap.ts"),
+    'import { readFileSync } from "node:fs"\nprocess.exit(Number(readFileSync(".audit-exit", "utf8").trim()))\n',
+  )
+  writeFileSync(path.join(root, ".audit-exit"), "0")
+  return goals
+}
+
+const context = (sessionID: string) =>
+  ({
+    sessionID,
+    messageID: "msg_test",
+    agent: "auto",
+    abort: new AbortController().signal,
+    messages: [],
+    metadata: () => Effect.void,
+    ask: () => Effect.void,
+  }) as never
+
+const instance = (directory: string) =>
+  ({ directory, worktree: directory, project: { id: "test", vcs: "git" } }) as never
+
+describe("resolveAuditCommand", () => {
+  test("prefers an explicit command, then the repo verifier, then the in-tree CLI", () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "ncb-audit-cmd-"))
+    try {
+      expect(resolveAuditCommand(root, "custom verify")).toBe("custom verify")
+      expect(resolveAuditCommand(root)).toBeUndefined()
+
+      mkdirSync(path.join(root, "scripts"), { recursive: true })
+      writeFileSync(path.join(root, "scripts", "verify-roadmap.ts"), "")
+      expect(resolveAuditCommand(root)).toBe("bun run scripts/verify-roadmap.ts")
+
+      rmSync(path.join(root, "scripts"), { recursive: true, force: true })
+      mkdirSync(path.join(root, "packages", "opencode", "src"), { recursive: true })
+      writeFileSync(path.join(root, "packages", "opencode", "src", "index.ts"), "")
+      expect(resolveAuditCommand(root)).toBe("bun run --cwd packages/opencode src/index.ts roadmap verify")
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+describe("RoadmapAudit.runIfDue", () => {
+  it.live("runs when due and does not repeat a failed attempt at the same HEAD/done", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "done" }])
+      const session = "audit-due"
+      GoalService.clear(session)
+      GoalService.set(session, "roadmap", 0, true, true)
+      GoalService.ensureAuditBase(session, 1)
+      GoalService.markMerged(session)
+
+      const pass = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session), done: 1, inProgress: [] }),
+      )
+      expect(pass.pending).toBe(false)
+      expect(pass.ran).toBe(true)
+      expect(pass.text).toContain("AUDIT #2 PASSED")
+      expect(GoalService.get(session)?.audit?.ok).toBe(true)
+
+      writeFileSync(path.join(root, ".audit-exit"), "1")
+      GoalService.markMerged(session)
+      const fail = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session), done: 1, inProgress: [] }),
+      )
+      expect(fail.pending).toBe(true)
+      expect(fail.ran).toBe(true)
+      expect(fail.text).toContain("AUDIT #2 FAILED")
+
+      const manual = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session), done: 1, inProgress: [] }),
+      )
+      expect(manual.pending).toBe(true)
+      expect(manual.ran).toBe(false)
+      expect(manual.text).toContain("will not re-run it unchanged")
+    }),
+  )
+
+  it.live("waits for the in-progress stage to be marked done", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "done" }, { id: "b", status: "in_progress" }])
+      const session = "audit-inprogress-gate"
+      GoalService.clear(session)
+      GoalService.set(session, "roadmap", 0, true, true)
+      GoalService.ensureAuditBase(session, 1)
+      GoalService.markMerged(session)
+
+      const result = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session), done: 1, inProgress: ["b"] }),
+      )
+      expect(result.pending).toBe(true)
+      expect(result.ran).toBe(false)
+      expect(result.text).toContain("still in_progress")
+    }),
+  )
+})
+
+describe("roadmap_audit tool", () => {
+  it.live("runs the full roadmap verifier in the trunk and records a passing audit", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "done" }, { id: "b", status: "planned" }])
+      const session = "audit-pass"
+      GoalService.clear(session)
+      GoalService.set(session, "roadmap", 0, true, true)
+      GoalService.ensureAuditBase(session, 1)
+      GoalService.markMerged(session)
+
+      const info = yield* RoadmapAuditTool
+      const tool = yield* Tool.init(info)
+      const result = yield* tool.execute({ action: "run" }, context(session)).pipe(
+        Effect.provideService(InstanceRef, instance(root)),
+      )
+
+      expect(result.metadata.ok).toBe(true)
+      expect(result.output).toContain("audit #2")
+      expect(result.output).toContain("PASS")
+      expect(result.output).toContain("bun run scripts/verify-roadmap.ts")
+      const goal = GoalService.get(session)!
+      expect(goal.audit?.ok).toBe(true)
+      expect(goal.mergedSinceAudit).toBeUndefined()
+    }),
+  )
+
+  it.live("keeps the gate closed when the whole-roadmap verifier fails", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "done" }])
+      writeFileSync(path.join(root, ".audit-exit"), "1")
+      const session = "audit-fail"
+      GoalService.clear(session)
+      GoalService.set(session, "roadmap", 0, true, true)
+      GoalService.ensureAuditBase(session, 1)
+      GoalService.markMerged(session)
+
+      const info = yield* RoadmapAuditTool
+      const tool = yield* Tool.init(info)
+      const result = yield* tool.execute({ action: "run" }, context(session)).pipe(
+        Effect.provideService(InstanceRef, instance(root)),
+      )
+
+      expect(result.metadata.ok).toBe(false)
+      expect(result.output).toContain("FAIL")
+      const goal = GoalService.get(session)!
+      expect(goal.audit?.ok).toBe(false)
+      expect(goal.mergedSinceAudit).toBe(1)
+    }),
+  )
+
+  it.live("refuses to audit while an item is in_progress unless forced", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "done" }, { id: "b", status: "in_progress" }])
+      const session = "audit-in-progress"
+      GoalService.clear(session)
+      GoalService.set(session, "roadmap", 0, true, true)
+      GoalService.ensureAuditBase(session, 1)
+      GoalService.markMerged(session)
+
+      const info = yield* RoadmapAuditTool
+      const tool = yield* Tool.init(info)
+      const refused = yield* tool.execute({ action: "run" }, context(session)).pipe(
+        Effect.provideService(InstanceRef, instance(root)),
+      )
+      expect(refused.metadata.ok).toBe(false)
+      expect(refused.output).toContain("in_progress")
+      expect(GoalService.get(session)?.audit).toBeUndefined()
+
+      const forced = yield* tool.execute({ action: "run", force: true }, context(session)).pipe(
+        Effect.provideService(InstanceRef, instance(root)),
+      )
+      expect(forced.metadata.ok).toBe(true)
+      expect(forced.output).toContain("FORCED")
+    }),
+  )
+})

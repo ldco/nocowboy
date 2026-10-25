@@ -85,12 +85,179 @@ describe("autopilotCommand", () => {
     expect(template).toContain("end a turn by asking the user to continue")
   })
 
+  it("never tells the conductor to block an in-flight merge on the audit (no deadlock)", () => {
+    const template = autopilotCommand().template as string
+    // The audit runs only when nothing is in_progress; if the prompt also forbade
+    // merging an in-flight item, the roadmap could never drain to that state.
+    expect(template).toContain("never **merging** one already in flight")
+    expect(template).not.toContain("second parallel branch")
+  })
+
   it("registers the finish-the-roadmap target as a separate command", () => {
     const cmd = roadmapCommand()
     expect(cmd.name).toBe("roadmap")
     expect(cmd.agent).toBe("auto")
     expect(cmd.template).toContain("$ARGUMENTS")
     expect(cmd.hints).toContain("$ARGUMENTS")
+  })
+})
+
+describe("Autopilot.isolationInstruction", () => {
+  const info = { id: "item-1", directory: "/repo/.nocowboy/worktrees/item-1", branch: "task/item-1", base: "main" }
+
+  it("names the exact worktree and mandates directory + finish-before-done", () => {
+    const text = Autopilot.isolationInstruction({
+      enabled: true,
+      parallel: 1,
+      inProgress: ["item-1"],
+      worktrees: [info],
+    })
+    expect(text).toContain("ISOLATED TASK WORKTREES")
+    expect(text).toContain('directory="/repo/.nocowboy/worktrees/item-1"')
+    expect(text).toContain('branch="task/item-1"')
+    expect(text).toContain("directory=")
+    expect(text).toContain('worktree(action="finish", id="<item>")')
+    expect(text).toContain("BEFORE marking the roadmap item done")
+    expect(text).toContain("Sequential run: finish and merge this item")
+  })
+
+  it("says isolation is off instead of pretending", () => {
+    const text = Autopilot.isolationInstruction({ enabled: false, parallel: 1, inProgress: [], worktrees: [] })
+    expect(text).toContain("ISOLATION OFF")
+    expect(text).not.toContain("ISOLATED TASK WORKTREES")
+  })
+
+  it("degrades honestly when the harness could not create a worktree", () => {
+    const text = Autopilot.isolationInstruction({
+      enabled: true,
+      parallel: 1,
+      inProgress: [],
+      worktrees: [],
+      error: "not a git repository",
+    })
+    expect(text).toContain("ISOLATED WORKTREE UNAVAILABLE")
+    expect(text).toContain("not a git repository")
+    expect(text).toContain("Do not fake isolation")
+  })
+
+  it("recognises a session that is already inside a task worktree", () => {
+    const text = Autopilot.isolationInstruction({
+      enabled: true,
+      parallel: 1,
+      inProgress: ["item-1"],
+      worktrees: [],
+      inside: true,
+    })
+    expect(text).toContain("already runs inside an isolated task worktree")
+    expect(text).toContain("do not create a nested worktree")
+  })
+
+  it("warns when the trunk holds code changes that isolation would strand", () => {
+    const text = Autopilot.isolationInstruction({
+      enabled: true,
+      parallel: 1,
+      inProgress: ["item-1"],
+      worktrees: [info],
+      dirty: ["packages/app/src/main.ts", "README.md"],
+    })
+    expect(text).toContain("WARNING: the main workspace has uncommitted changes")
+    expect(text).toContain("packages/app/src/main.ts")
+    expect(text).toContain("finish refuses to merge over them")
+  })
+
+  it("allows parallel workers and still serialises merges", () => {
+    const text = Autopilot.isolationInstruction({
+      enabled: true,
+      parallel: 3,
+      inProgress: [],
+      worktrees: [info],
+    })
+    expect(text).toContain("Parallel width 3")
+    expect(text).toContain("background workers")
+    expect(text).toContain("one at a time")
+  })
+})
+
+describe("Autopilot.runShouldEnd", () => {
+  const summary = (over: Partial<Autopilot.RoadmapSummary>) => ({
+    hasFeatures: true,
+    inProgress: [] as string[],
+    remaining: [] as string[],
+    actionable: [] as string[],
+    done: 10,
+    total: 10,
+    ...over,
+  })
+
+  it("ends a roadmap run only when it is complete AND the audit is not due", () => {
+    expect(Autopilot.runShouldEnd({ ...goal, roadmap: true }, summary({}), false)).toBe(true)
+    // The exact hole: the last item merged, the whole-roadmap audit is still
+    // pending — the run must NOT be declared complete.
+    expect(Autopilot.runShouldEnd({ ...goal, roadmap: true }, summary({}), true)).toBe(false)
+  })
+
+  it("keeps running while items remain actionable or in progress", () => {
+    expect(Autopilot.runShouldEnd({ ...goal, roadmap: true }, summary({ actionable: ["b"] }), false)).toBe(false)
+    expect(Autopilot.runShouldEnd({ ...goal, roadmap: true }, summary({ inProgress: ["b"], actionable: ["b"] }), false)).toBe(false)
+  })
+
+  it("never ends a non-roadmap run from the roadmap gate", () => {
+    expect(Autopilot.runShouldEnd({ ...goal, roadmap: false }, summary({}), false)).toBe(false)
+  })
+})
+
+describe("Autopilot.auditInstruction", () => {
+  it("blocks the next stage with a mandatory whole-roadmap audit", () => {
+    const text = Autopilot.auditInstruction({ pending: true, merged: 2 })
+    expect(text).toContain("POST-MERGE AUDIT REQUIRED")
+    expect(text).toContain('roadmap_audit(action="run")')
+    expect(text).toContain("2 merge(s)")
+    expect(text).toContain("before you start a new worktree")
+  })
+
+  it("tells the conductor to mark the stage done before auditing", () => {
+    const text = Autopilot.auditInstruction({ pending: true, inProgress: ["item-1"] })
+    expect(text).toContain("still in_progress")
+    expect(text).toContain("mark only a reviewer-verified merged stage done")
+    expect(text).toContain("never an unmerged item")
+  })
+
+  it("does not pretend to re-run a failed audit at an unchanged HEAD", () => {
+    const text = Autopilot.auditInstruction({ pending: true, manual: true })
+    expect(text).toContain("harness will not re-run it unchanged")
+    expect(text).toContain("roadmap_audit")
+  })
+
+  it("reports a harness-run audit pass and failure", () => {
+    expect(Autopilot.auditPassedText({ done: 201, total: 201, durationMs: 12_000 })).toContain(
+      "AUDIT #2 PASSED — 201/201",
+    )
+    const failed = Autopilot.auditFailedText({ done: 201, total: 201, output: "boom\n" })
+    expect(failed).toContain("AUDIT #2 FAILED")
+    expect(failed).toContain("boom")
+  })
+
+  it("is empty when no audit is due", () => {
+    expect(Autopilot.auditInstruction({ pending: false })).toBe("")
+  })
+
+  it("replaces the next-item instruction while the audit is pending", () => {
+    const text = Autopilot.stageInstruction([], 1, true)
+    expect(text).toContain("whole-roadmap audit is pending")
+    expect(text).toContain("Do NOT start a new worktree")
+    expect(text).not.toContain("Start the next planned item")
+  })
+
+  it("carries the audit block in the continuation", () => {
+    const { part } = Autopilot.buildContinuation({
+      sessionID: "ses_auto" as never,
+      goal: { ...goal, roadmap: true },
+      previous: { agent: "auto", model: { providerID: "test", modelID: "m" } as never, tools: undefined },
+      auditDue: true,
+      audit: Autopilot.auditInstruction({ pending: true, merged: 1 }),
+    })
+    expect(part.text).toContain("POST-MERGE AUDIT REQUIRED")
+    expect(part.text).toContain("roadmap_audit")
   })
 })
 
@@ -111,6 +278,20 @@ describe("Autopilot.stallAction", () => {
   it("escalates then stops as the stage stays unchanged", () => {
     expect(Autopilot.stallAction({ key: "a", previous: { key: "a", count: STALL_ESCALATE - 1 } }).action).toBe("escalate")
     expect(Autopilot.stallAction({ key: "a", previous: { key: "a", count: STALL_STOP - 1 } }).action).toBe("stop")
+  })
+
+  it("carries the isolation protocol into the continuation", () => {
+    const { part } = Autopilot.buildContinuation({
+      sessionID: "ses_auto" as never,
+      goal: { ...goal, roadmap: true },
+      previous: { agent: "worker", model: { providerID: "test", modelID: "m" } as never, tools: undefined },
+      inProgress: ["item-1"],
+      parallel: 2,
+      isolation: "ISOLATED TASK WORKTREES (mandatory):\n- item-1: directory=\"/tmp/wt/item-1\"",
+    })
+    expect(part.text).toContain("ISOLATED TASK WORKTREES")
+    expect(part.text).toContain("/tmp/wt/item-1")
+    expect(part.text).toContain("work up to 2 independent items at once")
   })
 
   it("carries the stall warning into the continuation when escalating", () => {

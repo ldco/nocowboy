@@ -778,3 +778,18 @@
   `verify:grep packaging/mcp-servers/puppetmaster/src/tools/knowledge.ts function projectState`
   `verify:file docs/features/puppetmaster-mcp-no-rule-injection.md`
   `verify:file docs/releases/1.4.4.md`
+
+## v1.5.0 — Roadmap isolation — every item runs on its own task branch/worktree, passes a merge-integrity audit and a whole-roadmap functional audit, and is fast-forward merged before it can be marked done (2026-10-25)
+
+### Features
+
+- **DONE** Roadmap isolation — branch/worktree per item with merge-integrity and whole-roadmap audits
+  `verify:test packages/opencode/test/nocowboy/task-worktree.test.ts`
+  `verify:test packages/opencode/test/nocowboy/worktree-tool.test.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/task-worktree.ts`
+  `verify:file packages/opencode/src/nocowboy/tool/worktree.ts`
+  `verify:file packages/opencode/src/nocowboy/autopilot/autopilot.txt`
+  `verify:file docs/features/roadmap-isolated-worktrees.md`
+  `verify:test packages/opencode/test/nocowboy/roadmap-audit-tool.test.ts`
+  `verify:test packages/opencode/test/nocowboy/goal.test.ts`
+  `verify:test packages/opencode/test/nocowboy/autopilot.test.ts`

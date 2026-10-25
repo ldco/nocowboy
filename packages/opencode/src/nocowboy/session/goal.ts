@@ -25,6 +25,31 @@ export type Goal = {
    * roadmap stage instead of stopping at a fixed turn count.
    */
   roadmap?: boolean
+  /**
+   * Roadmap isolation: implement each item on its own branch in its own
+   * worktree (.nocowboy/worktrees/<item>) instead of the human's working tree.
+   * Absent means "on" for a roadmap goal (the default); `--no-isolate` stores
+   * false.
+   */
+  isolate?: boolean
+  /**
+   * How many independent roadmap items a single run may work on at once. The
+   * conductor still merges one at a time; parallel workers each get their own
+   * worktree. Default 1 (sequential).
+   */
+  parallel?: number
+  /** Done-count when this run started; any increase requires an audit. */
+  auditBase?: number
+  /** Merges completed since the last passing roadmap-wide audit. */
+  mergedSinceAudit?: number
+  /** The last roadmap-wide audit and the state it verified. */
+  audit?: {
+    done: number
+    head: string
+    ok: boolean
+    at: number
+    command?: string
+  }
 }
 
 export const Verdict = z.object({
@@ -58,6 +83,40 @@ export function isUnbounded(goal: Pick<Goal, "maxTurns" | "roadmap">): boolean {
 /** Human-readable budget: "∞" for an unbounded run, otherwise the number. */
 export function formatMaxTurns(maxTurns: number): string {
   return maxTurns >= UNBOUNDED_MAX_TURNS ? "∞" : String(maxTurns)
+}
+
+/**
+ * Whether a roadmap-wide audit is due before the next stage may start.
+ *
+ * Two independent signals: a finish that merged code since the last passing
+ * audit, and a done-count above the baseline (covers a stage marked done without
+ * a recorded merge). Failing audits keep the gate closed.
+ */
+export function auditPending(goal: Goal, done: number): boolean {
+  if (!goal.roadmap) return false
+  if ((goal.mergedSinceAudit ?? 0) > 0) return true
+  const baseline = goal.audit?.ok ? goal.audit.done : goal.auditBase
+  if (baseline === undefined) return false
+  return done > baseline
+}
+
+/**
+ * Whether the harness should run audit #2 by itself right now. It skips while a
+ * stage is in_progress (that item's verify would be omitted), and it does not
+ * repeat a failed attempt at the same HEAD/done state — a fix must either
+ * commit (new HEAD) or the conductor must re-run the tool manually.
+ */
+export function auditAttemptNeeded(input: {
+  pending: boolean
+  inProgress: string[]
+  head: string
+  done: number
+  last?: Goal["audit"]
+}): boolean {
+  if (!input.pending) return false
+  if (input.inProgress.length > 0) return false
+  if (input.last && !input.last.ok && input.last.head === input.head && input.last.done === input.done) return false
+  return true
 }
 
 /**
@@ -113,6 +172,27 @@ function read(sessionID: string): Goal | undefined {
       createdAt: typeof parsed.createdAt === "number" ? parsed.createdAt : Date.now(),
       auto: parsed.auto === true,
       roadmap: parsed.roadmap === true,
+      ...(typeof parsed.isolate === "boolean" ? { isolate: parsed.isolate } : {}),
+      ...(typeof parsed.parallel === "number" && parsed.parallel > 0 ? { parallel: parsed.parallel } : {}),
+      ...(typeof parsed.auditBase === "number" ? { auditBase: parsed.auditBase } : {}),
+      ...(typeof parsed.mergedSinceAudit === "number" && parsed.mergedSinceAudit > 0
+        ? { mergedSinceAudit: parsed.mergedSinceAudit }
+        : {}),
+      ...(parsed.audit &&
+      typeof parsed.audit === "object" &&
+      typeof parsed.audit.done === "number" &&
+      typeof parsed.audit.head === "string" &&
+      typeof parsed.audit.ok === "boolean"
+        ? {
+            audit: {
+              done: parsed.audit.done,
+              head: parsed.audit.head,
+              ok: parsed.audit.ok,
+              at: typeof parsed.audit.at === "number" ? parsed.audit.at : Date.now(),
+              ...(typeof parsed.audit.command === "string" ? { command: parsed.audit.command } : {}),
+            },
+          }
+        : {}),
     }
   } catch {
     // No goal for this session, or an unreadable file — either way, no goal.
@@ -146,6 +226,8 @@ export namespace GoalService {
     maxTurns: number = DEFAULT_MAX_TURNS,
     auto = false,
     roadmap = false,
+    isolate?: boolean,
+    parallel?: number,
   ): void {
     write(sessionID, {
       condition,
@@ -154,7 +236,56 @@ export namespace GoalService {
       createdAt: Date.now(),
       auto,
       roadmap,
+      ...(isolate !== undefined ? { isolate } : {}),
+      ...(parallel !== undefined ? { parallel } : {}),
     })
+  }
+
+  /**
+   * Change the isolation/parallelism knobs of a live roadmap run without
+   * resetting its target, budget or turn count. Used by `/roadmap --no-isolate`
+   * and `--parallel N` when the run is already active.
+   */
+  export function setRoadmapOptions(
+    sessionID: string,
+    options: { isolate?: boolean; parallel?: number },
+  ): Goal | undefined {
+    const goal = read(sessionID)
+    if (!goal) return undefined
+    if (options.isolate !== undefined) goal.isolate = options.isolate
+    if (options.parallel !== undefined) goal.parallel = options.parallel
+    write(sessionID, goal)
+    return goal
+  }
+  /**
+   * Record the done-count at the start of a run. Only the first call writes, so
+   * a restored run keeps its original baseline.
+   */
+  export function ensureAuditBase(sessionID: string, done: number): void {
+    const goal = read(sessionID)
+    if (!goal?.roadmap || typeof goal.auditBase === "number") return
+    goal.auditBase = done
+    write(sessionID, goal)
+  }
+
+  /** Record that a stage was merged; the next roadmap-wide audit is due. */
+  export function markMerged(sessionID: string): void {
+    const goal = read(sessionID)
+    if (!goal?.roadmap) return
+    goal.mergedSinceAudit = (goal.mergedSinceAudit ?? 0) + 1
+    write(sessionID, goal)
+  }
+
+  /** Store a roadmap-wide audit. A passing audit clears the merge debt. */
+  export function setAudit(
+    sessionID: string,
+    audit: { done: number; head: string; ok: boolean; command?: string },
+  ): void {
+    const goal = read(sessionID)
+    if (!goal?.roadmap) return
+    goal.audit = { ...audit, at: Date.now() }
+    if (audit.ok) goal.mergedSinceAudit = 0
+    write(sessionID, goal)
   }
 
   export function get(sessionID: string): Goal | undefined {

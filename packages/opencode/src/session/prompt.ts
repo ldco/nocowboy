@@ -11,6 +11,8 @@ import { subagentStallTimeoutMs, toolHeartbeatIntervalMs } from "@/nocowboy/sess
 import { KiloCostPropagation } from "@/nocowboy/session/cost-propagation"
 import { GoalService, isRestoredFromPreviousRun, restoredGoalNotice } from "@/nocowboy/session/goal"
 import { Autopilot, AUTO_CONTINUE_MAX } from "@/nocowboy/session/autopilot" // nocowboy_change - unattended autopilot continuation
+import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
+import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
 import { NoCowboySessionProcessor } from "@/nocowboy/session/processor"
 import { ACVerificationHook } from "@/nocowboy/task/ac-verification-hook"
 import { StopHooks, STOP_HOOK_MAX } from "@/nocowboy/session/stop-hooks" // nocowboy_change - real turn-level stop continuation
@@ -2136,9 +2138,38 @@ export const layer = Layer.effect(
             // whole roadmap, so its completion is decided from docs/roadmap.json
             // — the LLM judge only sees the transcript and can false-positive
             // "met" while later items are still pending (the R01 → R02 stop).
-            const summary = yield* Effect.promise(() => Autopilot.readRoadmap(ctx.directory))
-            if (goal.roadmap && Autopilot.roadmapComplete(summary)) {
-              yield* Effect.logInfo("roadmap complete, stopping autopilot")
+            const roadmapRootForRun = ctx.worktree !== "/" ? ctx.worktree : ctx.directory
+            const summary = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRootForRun))
+            // Audit #2 runs BEFORE the completion decision, not after. The last
+            // merged item must be checked against the whole roadmap too; ending
+            // the run on `roadmapComplete` alone would declare success while the
+            // final merge stays unaudited. ensureAuditBase first so a restored or
+            // legacy goal has a baseline, then run the audit when one is due.
+            GoalService.ensureAuditBase(sessionID, summary.done)
+            const auditState = GoalService.get(sessionID) ?? goal
+            const auditResult = goal.roadmap
+              ? yield* Effect.promise(() =>
+                  RoadmapAudit.runIfDue({
+                    root: roadmapRootForRun,
+                    sessionID,
+                    goal: auditState,
+                    done: summary.done,
+                    inProgress: summary.inProgress,
+                  }),
+                )
+              : { pending: false, ran: false, text: "" }
+            let auditDue = auditResult.pending
+            let audit = auditResult.text
+            if (auditDue && !audit) {
+              audit = Autopilot.auditInstruction({
+                pending: true,
+                merged: auditState.mergedSinceAudit,
+                last: auditState.audit,
+                inProgress: summary.inProgress,
+              })
+            }
+            if (Autopilot.runShouldEnd(goal, summary, auditDue)) {
+              yield* Effect.logInfo("roadmap complete and audited, stopping autopilot")
               GoalService.clear(sessionID)
               yield* bus.publish(NoCowboySession.Event.Goal, { sessionID, goal: null })
               return "break" as const
@@ -2254,12 +2285,54 @@ export const layer = Layer.effect(
               })
             ) {
               autoContinues++
-              const bumped = GoalService.get(sessionID) ?? goal
+              // The audit was already evaluated above (before the completion
+              // check); reuse that result so the expensive verifier never runs
+              // twice in one turn.
+              const contGoal = GoalService.get(sessionID) ?? goal
+              const isolated = goal.roadmap === true && goal.isolate !== false
+              const parallel = Math.max(1, Math.min(8, Math.floor(goal.parallel ?? 1)))
+              const worktrees: TaskWorktree.TaskWorktreeInfo[] = []
+              let worktreeError: string | undefined
+              let dirty: string[] = []
+              let insideWorktree = false
+              if (isolated && !auditDue) {
+                const repoRoot = ctx.worktree !== "/" ? ctx.worktree : ctx.directory
+                const alreadyInside = TaskWorktree.isTaskWorktreeRoot(repoRoot, ctx.directory)
+                insideWorktree = alreadyInside
+                if (!alreadyInside) {
+                  // The harness provisions the worktrees — the conductor should
+                  // never have to remember a git command. Idempotent: an existing
+                  // branch/worktree from an interrupted run is re-attached.
+                  const items = inProgress.length > 0 ? inProgress : summary.actionable.slice(0, parallel)
+                  for (const item of items) {
+                    const prepared = yield* Effect.sync(() => TaskWorktree.ensure({ root: roadmapRootForRun, id: item }))
+                    if (prepared.ok) worktrees.push(prepared.info)
+                    else worktreeError ??= prepared.error
+                  }
+                  const changes = TaskWorktree.trunkChanges(roadmapRootForRun)
+                  if (changes.ok) dirty = changes.blocked
+                }
+              }
+              const isolation = auditDue
+                ? ""
+                : Autopilot.isolationInstruction({
+                    enabled: isolated,
+                    parallel,
+                    inProgress,
+                    worktrees,
+                    ...(worktreeError ? { error: worktreeError } : {}),
+                    ...(dirty.length > 0 ? { dirty } : {}),
+                    ...(insideWorktree ? { inside: true } : {}),
+                  })
               const continuation = Autopilot.buildContinuation({
                 sessionID,
-                goal: bumped,
+                goal: contGoal,
                 inProgress,
                 escalate: stall.action === "escalate",
+                parallel,
+                isolation,
+                audit,
+                auditDue,
                 previous: {
                   agent: agent.name,
                   model: {
@@ -2275,7 +2348,7 @@ export const layer = Layer.effect(
               // The queued synthetic message is hidden by scope() unless it is
               // retargeted as an owned follow-up, so the next turn sees it.
               NoCowboySessionPromptQueue.retarget(sessionID, continuation.info.id)
-              yield* Effect.logInfo("autopilot injected a continuation", { turn: bumped.react })
+              yield* Effect.logInfo("autopilot injected a continuation", { turn: contGoal.react })
             }
           }
 
@@ -2417,14 +2490,18 @@ export const layer = Layer.effect(
       // Enriched with the current roadmap stage and progress so the TUI
       // indicator can name the step the run is on. Best-effort: an unreadable
       // roadmap omits stage/done/total rather than inventing them.
-      const directory = (yield* InstanceState.context).directory
+      const instance = yield* InstanceState.context
+      const directory = instance.directory
+      // The roadmap lives at the repository root even when the session opened a
+      // subdirectory; reading it from `directory` would silently see no features.
+      const roadmapRoot = instance.worktree !== "/" ? instance.worktree : instance.directory
       const publishGoalState = Effect.fnUntraced(function* () {
         const goal = GoalService.get(input.sessionID)
         if (!goal) {
           yield* bus.publish(NoCowboySession.Event.Goal, { sessionID: input.sessionID, goal: null })
           return
         }
-        const stage = yield* Effect.promise(() => Autopilot.goalStage(directory, goal))
+        const stage = yield* Effect.promise(() => Autopilot.goalStage(roadmapRoot, goal))
         yield* bus.publish(NoCowboySession.Event.Goal, {
           sessionID: input.sessionID,
           goal: stage ? { ...goal, ...stage } : goal,
@@ -2479,6 +2556,11 @@ export const layer = Layer.effect(
           })
         }
         if (handled.arguments !== undefined) commandArguments = handled.arguments
+        const goal = GoalService.get(input.sessionID)
+        if (goal?.roadmap) {
+          const summary = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRoot))
+          GoalService.ensureAuditBase(input.sessionID, summary.done)
+        }
       }
       const cmd = yield* commands.get(input.command)
       if (!cmd) {

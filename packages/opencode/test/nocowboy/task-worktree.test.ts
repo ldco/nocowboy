@@ -1,0 +1,362 @@
+import { afterEach, describe, expect, it } from "bun:test"
+import { chmodSync, mkdtempSync, rmSync, writeFileSync, existsSync, mkdirSync, readFileSync } from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import {
+  TASK_BRANCH_PREFIX,
+  WORKTREE_DIR,
+  abort,
+  classifyTrunkChanges,
+  conflictsFromOutput,
+  ensure,
+  finish,
+  isTaskWorktreeRoot,
+  normalizeID,
+  parseStatus,
+  parseWorktreeList,
+  planCreate,
+  planFinish,
+  evaluateMergeAudit,
+  start,
+  status,
+  taskBranch,
+  trunkChanges,
+  taskWorktrees,
+  worktreePath,
+} from "@/nocowboy/roadmap/task-worktree"
+
+const roots: string[] = []
+
+function tmpRepo(): string {
+  const root = mkdtempSync(path.join(os.tmpdir(), "nocowboy-task-wt-"))
+  roots.push(root)
+  git(root, "init", "-b", "main")
+  git(root, "config", "user.email", "test@example.com")
+  git(root, "config", "user.name", "Test")
+  writeFileSync(path.join(root, "README.md"), "initial\n")
+  mkdirSync(path.join(root, "docs"), { recursive: true })
+  writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[]}\n')
+  writeFileSync(path.join(root, "docs", "ROADMAP.md"), "# Roadmap\n")
+  writeFileSync(path.join(root, "docs", "CHANGELOG.md"), "# Changelog\n")
+  writeFileSync(path.join(root, "docs", "BACKLOG.md"), "# Backlog\n")
+  git(root, "add", "-A")
+  git(root, "commit", "-m", "initial")
+  return root
+}
+
+function git(cwd: string, ...args: string[]): string {
+  const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" })
+  if (result.exitCode !== 0) {
+    throw new Error(`git ${args.join(" ")} failed: ${new TextDecoder().decode(result.stderr)}`)
+  }
+  return new TextDecoder().decode(result.stdout).trim()
+}
+
+function read(cwd: string, file: string): string {
+  return readFileSync(path.join(cwd, file), "utf-8")
+}
+
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
+})
+
+describe("normalizeID", () => {
+  it("sanitizes a roadmap id into a safe path and ref segment", () => {
+    expect(normalizeID(" Roadmap Isolated Worktrees ")).toBe("roadmap-isolated-worktrees")
+    expect(normalizeID("P2-A3: branch-per-task")).toBe("p2-a3-branch-per-task")
+  })
+
+  it("rejects empty and git-invalid ids instead of mangling them", () => {
+    expect(normalizeID("")).toBeUndefined()
+    expect(normalizeID("..")).toBeUndefined()
+    expect(normalizeID("a..b")).toBeUndefined()
+    expect(normalizeID("foo.lock")).toBeUndefined()
+    expect(normalizeID("...")).toBeUndefined()
+  })
+})
+
+describe("plans", () => {
+  it("puts every task worktree under .nocowboy/worktrees and branches task/<id>", () => {
+    const plan = planCreate({ root: "/repo", id: "item", base: "main" })
+    expect(plan.info.directory).toBe(path.join("/repo", WORKTREE_DIR, "item"))
+    expect(plan.info.branch).toBe(`${TASK_BRANCH_PREFIX}item`)
+    expect(taskBranch("item")).toBe("task/item")
+    expect(worktreePath("/repo", "item")).toBe(path.join("/repo", WORKTREE_DIR, "item"))
+    expect(plan.steps[0].args).toEqual(["worktree", "add", "-b", "task/item", plan.info.directory, "main"])
+    expect(plan.steps[1].args).toContain("branch.task/item.nocowboyBase")
+  })
+
+  it("rebases onto the trunk's current HEAD, then fast-forward merges and cleans up", () => {
+    const plan = planFinish({ root: "/repo", id: "item", rebaseOnto: "abc123" })
+    expect(plan.steps.map((step) => step.args[0])).toEqual(["rebase", "merge", "worktree", "branch"])
+    expect(plan.steps[0].args).toEqual(["rebase", "abc123"])
+    expect(plan.steps[1].args).toEqual(["merge", "--ff-only", "task/item"])
+  })
+})
+
+describe("parsers", () => {
+  it("recognises only task worktrees inside the managed directory", () => {
+    const text = [
+      "worktree /repo",
+      "HEAD abc",
+      "branch refs/heads/main",
+      "",
+      "worktree /repo/.nocowboy/worktrees/item-1",
+      "HEAD def",
+      "branch refs/heads/task/item-1",
+      "",
+      "worktree /repo/.nocowboy/worktrees/other",
+      "HEAD 123",
+      "branch refs/heads/feature/other",
+      "",
+      "worktree /tmp/linked",
+      "HEAD 456",
+      "branch refs/heads/task/outside",
+    ].join("\n")
+    const listed = parseWorktreeList(text)
+    expect(listed).toHaveLength(4)
+    expect(taskWorktrees("/repo", listed).map((item) => item.id)).toEqual(["item-1"])
+    expect(isTaskWorktreeRoot("/repo", "/repo/.nocowboy/worktrees/item-1")).toBe(true)
+    expect(isTaskWorktreeRoot("/repo", "/repo/src")).toBe(false)
+  })
+
+  it("classifies trunk changes: roadmap metadata may be committed, code may not", () => {
+    const entries = parseStatus(
+      [" M docs/roadmap.json", "?? docs/features/item.md", " M src/app.ts", "R  old.ts -> docs/features/moved.md"].join("\n"),
+    )
+    const classified = classifyTrunkChanges(entries)
+    expect(classified.allowed.map((entry) => entry.path)).toEqual(["docs/roadmap.json", "docs/features/item.md"])
+    expect(classified.blocked.map((entry) => entry.path)).toEqual(["src/app.ts", "docs/features/moved.md"])
+    expect(classifyTrunkChanges(parseStatus("R  src/a.ts -> src/b.ts")).blocked).toHaveLength(1)
+  })
+
+  it("extracts conflicted files from rebase output", () => {
+    const text = [
+      "CONFLICT (content): Merge conflict in src/a.ts",
+      "CONFLICT (modify/delete): docs/roadmap.json deleted in HEAD and modified in task/item.",
+      "some unrelated line",
+    ].join("\n")
+    expect(conflictsFromOutput(text)).toEqual(["src/a.ts", "docs/roadmap.json"])
+  })
+})
+
+describe("evaluateMergeAudit", () => {
+  it("passes only when HEAD is the branch tip, in history, with the same tree and a clean trunk", () => {
+    const ok = evaluateMergeAudit({
+      head: "abc",
+      branchTip: "abc",
+      ancestor: true,
+      treeEqual: true,
+      trunkDirty: [],
+    })
+    expect(ok.ok).toBe(true)
+
+    const mismatch = evaluateMergeAudit({
+      head: "def",
+      branchTip: "abc",
+      ancestor: true,
+      treeEqual: true,
+      trunkDirty: [],
+    })
+    expect(mismatch.ok).toBe(false)
+    expect(mismatch.checks.find((check) => check.name === "head-is-branch-tip")?.ok).toBe(false)
+
+    const dirty = evaluateMergeAudit({
+      head: "abc",
+      branchTip: "abc",
+      ancestor: true,
+      treeEqual: true,
+      trunkDirty: ["src/a.ts"],
+    })
+    expect(dirty.ok).toBe(false)
+  })
+})
+
+describe("trunkChanges", () => {
+  it("reports code changes but not roadmap metadata", () => {
+    const root = tmpRepo()
+    mkdirSync(path.join(root, "docs"), { recursive: true })
+    writeFileSync(path.join(root, "docs", "roadmap.json"), "{}\n")
+    writeFileSync(path.join(root, "src.ts"), "x\n")
+    const changes = trunkChanges(root)
+    expect(changes.ok).toBe(true)
+    if (changes.ok) expect(changes.blocked).toEqual(["src.ts"])
+
+    rmSync(path.join(root, "src.ts"), { force: true })
+    const clean = trunkChanges(root)
+    expect(clean.ok).toBe(true)
+    if (clean.ok) expect(clean.blocked).toEqual([])
+  })
+})
+
+describe("task worktree lifecycle", () => {
+  it("starts, re-attaches idempotently, and is listed", () => {
+    const root = tmpRepo()
+    const first = start({ root, id: "item-1" })
+    expect(first.ok).toBe(true)
+    if (!first.ok) return
+    expect(first.created).toBe(true)
+    expect(existsSync(first.info.directory)).toBe(true)
+    expect(git(root, "rev-parse", "--abbrev-ref", first.info.branch)).toBe("task/item-1")
+
+    const again = ensure({ root, id: "item-1" })
+    expect(again.ok).toBe(true)
+    if (again.ok) expect(again.created).toBe(false)
+
+    const listed = status({ root })
+    expect(listed.ok).toBe(true)
+    if (listed.ok) {
+      expect(listed.items.map((item) => item.id)).toEqual(["item-1"])
+      expect(listed.items[0].base).toBe("main")
+    }
+  })
+
+  it("commits the work, rebases, fast-forward merges, and removes the worktree", () => {
+    const root = tmpRepo()
+    const started = start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+    mkdirSync(path.join(root, "docs"), { recursive: true })
+    writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"done"}]}\n')
+
+    const result = finish({ root, id: "item-1", message: "feat(item-1): value" })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.committed).toBe(true)
+    expect(result.audit.ok).toBe(true)
+    expect(result.audit.checks.map((check) => check.name)).toContain("head-is-branch-tip")
+    expect(read(root, "feature.ts")).toBe("export const value = 1\n")
+    expect(read(root, "docs/roadmap.json")).toContain('"status":"done"')
+    expect(existsSync(started.info.directory)).toBe(false)
+    expect(Bun.spawnSync(["git", "show-ref", "--verify", "--quiet", "refs/heads/task/item-1"], { cwd: root }).exitCode).not.toBe(0)
+    expect(git(root, "log", "--oneline", "--max-count=4")).toContain("record item-1 stage metadata")
+  })
+
+  it("commits tracked roadmap metadata (including generated docs) with its real paths", () => {
+    const root = tmpRepo()
+    const started = start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+    // Tracked modifications produce a leading-space porcelain line. This is the
+    // exact shape that used to be corrupted by trimming.
+    writeFileSync(path.join(root, "docs", "ROADMAP.md"), "# Roadmap\nv1.5.0\n")
+    writeFileSync(path.join(root, "docs", "CHANGELOG.md"), "# Changelog\nnews\n")
+    writeFileSync(path.join(root, "docs", "BACKLOG.md"), "# Backlog\nidea\n")
+
+    const result = finish({ root, id: "item-1" })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(read(root, "docs/ROADMAP.md")).toContain("v1.5.0")
+    expect(read(root, "docs/CHANGELOG.md")).toContain("news")
+    expect(read(root, "docs/BACKLOG.md")).toContain("idea")
+  })
+
+  it("rolls the trunk back when audit #1 fails and preserves uncommitted trunk edits", () => {
+    const root = tmpRepo()
+    // A post-merge hook dirties the trunk after the ff merge, so audit #1 fails.
+    // Override any global core.hooksPath so this repo's hook is the one git runs.
+    git(root, "config", "core.hooksPath", ".git/hooks")
+    mkdirSync(path.join(root, ".git", "hooks"), { recursive: true })
+    const hook = path.join(root, ".git", "hooks", "post-merge")
+    writeFileSync(hook, "#!/bin/sh\ntouch post-merge-dirt\n")
+    chmodSync(hook, 0o755)
+
+    const started = start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+    writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"in_progress"}]}\n')
+
+    const result = finish({ root, id: "item-1" })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.audit?.ok).toBe(false)
+    expect(result.rolledBack).toBe(true)
+    expect(result.error).toContain("trunk was rolled back")
+    expect(result.error).toContain("metadata commit was uncommitted")
+
+    // The merge is undone, the branch/worktree survive for a retry...
+    expect(existsSync(path.join(root, "feature.ts"))).toBe(false)
+    expect(existsSync(started.info.directory)).toBe(true)
+    expect(Bun.spawnSync(["git", "show-ref", "--verify", "--quiet", "refs/heads/task/item-1"], { cwd: root }).exitCode).toBe(0)
+    // ...the metadata commit is gone, and its content is back as a dirty file...
+    expect(git(root, "log", "--oneline", "--max-count=5")).not.toContain("record item-1 stage metadata")
+    expect(read(root, "docs/roadmap.json")).toContain('"status":"in_progress"')
+    // ...and the edit the audit detected is preserved, not destroyed by reset --hard.
+    expect(existsSync(path.join(root, "post-merge-dirt"))).toBe(true)
+  })
+
+  it("runs the verification gate in the worktree and refuses to merge on failure", () => {
+    const root = tmpRepo()
+    const started = start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+
+    const failed = finish({ root, id: "item-1", verify: ["test -f missing.txt"] })
+    expect(failed.ok).toBe(false)
+    if (!failed.ok) expect(failed.error).toContain("verification failed")
+    expect(existsSync(path.join(root, "feature.ts"))).toBe(false)
+    expect(existsSync(started.info.directory)).toBe(true)
+
+    const passed = finish({ root, id: "item-1", verify: ["test -f feature.ts"] })
+    expect(passed.ok).toBe(true)
+    expect(existsSync(path.join(root, "feature.ts"))).toBe(true)
+  })
+
+  it("aborts a directory left behind before git registered the worktree", () => {
+    const root = tmpRepo()
+    const leftover = path.join(root, WORKTREE_DIR, "item-leftover")
+    mkdirSync(leftover, { recursive: true })
+    writeFileSync(path.join(leftover, "partial.txt"), "partial\n")
+
+    const result = abort({ root, id: "item-leftover" })
+    expect(result.ok).toBe(true)
+    expect(existsSync(leftover)).toBe(false)
+  })
+
+  it("refuses to finish over unrelated trunk changes and leaves the worktree intact", () => {
+    const root = tmpRepo()
+    const started = start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "x\n")
+    writeFileSync(path.join(root, "README.md"), "human work in progress\n")
+
+    const result = finish({ root, id: "item-1" })
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error).toContain("outside roadmap metadata")
+    expect(existsSync(started.info.directory)).toBe(true)
+    expect(existsSync(path.join(root, "feature.ts"))).toBe(false)
+  })
+
+  it("returns the conflicted files on rebase conflict and can be aborted cleanly", () => {
+    const root = tmpRepo()
+    const started = start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "README.md"), "task branch\n")
+    writeFileSync(path.join(root, "README.md"), "trunk change\n")
+    writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"in_progress"}]}\n')
+    git(root, "add", "README.md")
+    git(root, "commit", "-m", "trunk competes")
+
+    const result = finish({ root, id: "item-1" })
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.conflicts).toContain("README.md")
+      expect(result.error).toContain("README.md")
+    }
+    // The metadata commit for a stage that did not merge must be rolled back.
+    expect(git(root, "log", "--oneline", "--max-count=5")).not.toContain("record item-1 stage metadata")
+    expect(read(root, "docs/roadmap.json")).toContain("in_progress")
+
+    const cleaned = abort({ root, id: "item-1" })
+    expect(cleaned.ok).toBe(true)
+    expect(existsSync(started.info.directory)).toBe(false)
+    expect(read(root, "README.md")).toBe("trunk change\n")
+  })
+})

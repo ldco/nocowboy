@@ -355,6 +355,10 @@ exports[`tool parameters JSON Schema (wire shape) task 1`] = `
       "description": "A short (3-5 words) description of the task",
       "type": "string",
     },
+    "directory": {
+      "description": "Run the subagent in this directory inside the project (e.g. an isolated task worktree). Paths resolve against the current workspace. Use this to keep a roadmap stage out of the human's working tree.",
+      "type": "string",
+    },
     "prompt": {
       "description": "The task for the agent to perform",
       "type": "string",

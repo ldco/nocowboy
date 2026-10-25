@@ -32,7 +32,8 @@ export function autopilotCommand(): Command.Info {
 export function roadmapCommand(): Command.Info {
   return {
     name: "roadmap",
-    description: "Finish the roadmap — unattended run to completion (worker → reviewer → next), no human 'continue'",
+    description:
+      "Finish the roadmap — unattended run to completion (worker → reviewer → next), no human 'continue'. Items run in isolated worktrees by default; --no-isolate, --parallel N",
     agent: "auto",
     template: AUTOPILOT,
     hints: ["$ARGUMENTS"],

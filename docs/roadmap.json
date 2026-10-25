@@ -197,6 +197,11 @@
       "tag": "v1.4.4",
       "date": "2026-10-22",
       "description": "PuppetMaster MCP stops injecting a drifting rule cache — the PM4 system prompt carries only project name, mode and module switches; AGENTS.md is the sole rule authority"
+    },
+    {
+      "tag": "v1.5.0",
+      "date": "2026-10-25",
+      "description": "Roadmap isolation — every item runs on its own task branch/worktree, passes a merge-integrity audit and a whole-roadmap functional audit, and is fast-forward merged before it can be marked done"
     }
   ],
   "features": [
@@ -5787,6 +5792,105 @@
         {
           "type": "file",
           "path": "docs/releases/1.4.4.md"
+        }
+      ]
+    },
+    {
+      "id": "roadmap-isolated-worktrees",
+      "title": "Roadmap isolation — branch/worktree per item with merge-integrity and whole-roadmap audits",
+      "status": "done",
+      "version": "v1.5.0",
+      "changelog": "Features",
+      "phase": "harness",
+      "priority": "P1",
+      "tags": [
+        "harness",
+        "roadmap",
+        "autopilot",
+        "worktree",
+        "git",
+        "parallel"
+      ],
+      "description": "The /roadmap conductor implemented every item in the human's working tree: stages leaked into each other, parallel workers overwrote code, and a roadmap item could be marked done while its work was never merged. Each item now gets an isolated worktree (.nocowboy/worktrees/<id>) and branch (task/<id>), provisioned by the harness and passed to the worker and reviewer through the task tool's new directory parameter. worktree finish runs an optional verification command in the branch, commits roadmap metadata, rebases onto the trunk's current HEAD, fast-forward merges, and removes the worktree; conflicts leave the branch intact. The trunk refuses unrelated uncommitted changes. /roadmap --parallel N runs independent items in background workers (job state and completion injection stay in the parent workspace); --no-isolate keeps the old behaviour. Every finish now runs audit #1 (HEAD equals branch tip, tip in history, same tree, clean trunk) and rolls the trunk back on failure. After the item is marked done, audit #2 (roadmap_audit) runs the full roadmap verifier in the trunk against every done feature; pending audit state blocks starting new worktrees and the next stage until it passes; in-flight items may finish and merge.",
+      "notes": "Implemented 2026-10-25. Pure planner/runner in src/nocowboy/roadmap/task-worktree.ts; tool in src/nocowboy/tool/worktree.ts registered through NocowboyToolRegistry; task tool accepts directory and wraps the child in an InstanceStore-provided instance, with background completion injected in the parent context. /roadmap parses --isolate/--no-isolate/--parallel N and the harness provisions worktrees before each continuation. Tests: task-worktree (17), worktree-tool (3 incl. audit barrier), roadmap-audit-tool (6), goal (13), task tool (29 incl. foreground/background isolation), autopilot/goal-command. Audit #1 runs inside every finish; audit #2 is roadmap_audit (full roadmap verifier in the trunk, goal-persisted, hard barrier; the harness auto-runs it when due and no stage is in progress). The autopilot loop runs audit #2 BEFORE the completion decision and gates the goal-clear on runShouldEnd(complete && !auditDue), so the final merged item is always audited. Full verify-roadmap costs ~2.5 min and runs once per merged item (debt-cleared), not per turn. Root typecheck passed; 365 nocowboy+tool+session tests green; changes are uncommitted.",
+      "acceptance_criteria": [
+        {
+          "check": "Each roadmap item is provisioned in .nocowboy/worktrees/<id> on branch task/<id>, idempotently",
+          "verify": "bun test test/nocowboy/task-worktree.test.ts",
+          "critical": true
+        },
+        {
+          "check": "finish commits the branch, rebases onto the trunk HEAD, fast-forward merges, and removes the worktree/branch",
+          "verify": "bun test test/nocowboy/task-worktree.test.ts",
+          "critical": true
+        },
+        {
+          "check": "A failing verification command or a rebase conflict blocks the merge and preserves the worktree",
+          "verify": "bun test test/nocowboy/task-worktree.test.ts",
+          "critical": true
+        },
+        {
+          "check": "The task tool runs worker and reviewer in the item directory, including background subagents",
+          "verify": "bun test test/tool/task.test.ts",
+          "critical": true
+        },
+        {
+          "check": "/roadmap defaults to isolation, accepts --no-isolate and --parallel N, and the continuation carries the exact worktree and finish-before-done protocol",
+          "verify": "bun test test/nocowboy/autopilot.test.ts test/nocowboy/goal-command.test.ts",
+          "critical": true
+        },
+        {
+          "check": "Audit #1 runs inside finish, verifies HEAD/tip/history/tree/trunk, and rolls the trunk back on failure",
+          "verify": "bun test test/nocowboy/task-worktree.test.ts",
+          "critical": true
+        },
+        {
+          "check": "Audit #2 runs the full roadmap verifier in the trunk (the harness auto-runs it when due; roadmap_audit for manual re-runs), records pass/fail in the goal, refuses while an item is in_progress, and blocks starting new worktrees until it passes (in-flight items may finish and merge)",
+          "verify": "bun test test/nocowboy/roadmap-audit-tool.test.ts test/nocowboy/worktree-tool.test.ts",
+          "critical": true
+        },
+        {
+          "check": "The run cannot declare the roadmap complete until audit #2 has covered the last merge (runShouldEnd gates on !auditDue), including the final item",
+          "verify": "bun test test/nocowboy/autopilot.test.ts",
+          "critical": true
+        }
+      ],
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/task-worktree.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/worktree-tool.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/roadmap/task-worktree.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/tool/worktree.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/autopilot/autopilot.txt"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/roadmap-isolated-worktrees.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/roadmap-audit-tool.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/goal.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/autopilot.test.ts"
         }
       ]
     }

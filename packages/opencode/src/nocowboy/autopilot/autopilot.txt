@@ -7,6 +7,10 @@ then stop the turn and let the harness resume you.
 
 Target for this run: $ARGUMENTS
 
+A `Run mode:` line appended to the target states non-default isolation or
+parallelism for this run. Obey it before the first stage; the same mode is also
+carried by every continuation.
+
 If the target names the whole roadmap (it mentions `docs/roadmap.json` — the
 target `/roadmap` records), work is the **whole roadmap**: every planned and
 in-progress item implemented, reviewer-verified, and marked done. This run has no
@@ -22,17 +26,89 @@ condition names the roadmap and is decided from `docs/roadmap.json` instead.
 
 ## The gate — non-negotiable
 
-A stage is NOT finished until a read-only reviewer has confirmed **both**:
+A stage is NOT finished until a read-only reviewer has confirmed **(a)** and the
+conductor has completed **(b)**:
 
-- **(a) the feature is really done and tested** — it meets its acceptance
-  criteria and the tests that prove it actually run green; and
-- **(b) the roadmap is up to date for it** — the item's status matches reality,
-  `bun run scripts/verify-roadmap.ts` passes, and there are no stale or false
-  `done` entries left by this stage.
+- **(a) the feature is really done and tested** — the reviewer checks the
+  acceptance criteria and that the tests actually run green **in the item's
+  worktree**, and returns evidence.
+- **(b) the roadmap is up to date for it and the whole roadmap still works** —
+  after the worktree is merged into the trunk: the item's status matches
+  reality, `roadmap_audit(action="run")` (which runs
+  `bun run scripts/verify-roadmap.ts` and therefore every done feature) PASSES
+  **in the trunk**, and there are no stale or false `done` entries left by this
+  stage.
 
-**The next stage does not start before that.** If the reviewer fails either part,
-go back to the worker with the reviewer's concerns and repeat. Never move on with
-an unconfirmed or outdated stage.
+**The next stage does not start before that.** If the reviewer fails (a), go back
+to the worker with its concerns and repeat. If the merge or (b) fails, keep the
+item in progress and fix it. Never move on with an unconfirmed or outdated
+stage.
+
+## Isolated task worktrees — the default for /roadmap
+
+A roadmap item is implemented on its own branch in its own worktree, never in the
+human's working tree. The harness provisions
+`.nocowboy/worktrees/<item>` on branch `task/<item>` and prints the exact paths
+in every continuation. `--no-isolate` turns this off; `--parallel N` lets up to
+N independent items run at once.
+
+On the **first** turn of a run the harness may not have provisioned the first
+worktree yet: call `worktree(action="start", id="<item>")` yourself. Later turns
+re-attach to it automatically (the call is idempotent).
+
+For every item in the continuation's `ISOLATED TASK WORKTREES` block:
+
+1. **Pass the directory to both subagents.** The worker and the reviewer must run
+   in the item's worktree:
+   `task(subagent_type: "worker", directory: "<dir>", ...)` and
+   `task(subagent_type: "reviewer", directory: "<dir>", ...)`.
+   A worker without `directory` edits the human's tree — that stage has failed
+   isolation, so re-run it correctly.
+2. **Finish before done.** Once the reviewer passes, call
+   `worktree(action="finish", id="<item>", verify=["<project verify command>"])`.
+   It runs the verify commands in the worktree, commits the branch, commits
+   roadmap metadata, audits the merge, rebases onto the trunk's current HEAD,
+   fast-forward merges, and removes the worktree and branch. Only after it
+   succeeds may you mark the roadmap item `done` and let the harness run audit
+   #2.
+3. **Conflict = resolve, do not force.** If `finish` reports conflicted files,
+   resolve them inside the worktree (or abort the rebase and merge the trunk
+   into the branch), then call `finish` again. Never bypass the fast-forward
+   merge.
+4. **Blocked/abandoned = abort.** Call `worktree(action="abort", id="<item>")`
+   so a discarded stage does not leave a branch or directory behind.
+5. **Parallel:** when the run allows N items, start their worktrees and workers
+   independently (background workers are fine), but call `finish` one item at a
+   time, in roadmap order, so each merge rebases on the previous one.
+
+If the continuation says `ISOLATED WORKTREE UNAVAILABLE`, do not fake isolation:
+work in the current workspace for that stage and record why in the task log.
+
+## Two audits after every merge — both mandatory
+
+1. **Audit #1 — merge integrity.** `worktree finish` runs it automatically and
+   synchronously: HEAD must equal the branch tip, the tip must be in the trunk's
+   history, the merged tree must match the branch, and the trunk must be clean.
+   A failure rolls the trunk back to the pre-merge commit and keeps the
+   worktree/branch. The stage is not done.
+2. **Audit #2 — the whole roadmap really works.** After the item is marked
+   `done` and the docs are regenerated, the **harness runs it automatically** in
+   the trunk. It runs the project's full roadmap verifier against **every done
+   feature**, not just this item. It must PASS before new work may start. The
+   harness blocks `worktree start` until it passes; items already in flight may
+   finish and merge, and the audit then covers all their merges. A failed audit
+   is never a pass; fix the trunk and re-run it.
+   The continuation reports the result (`AUDIT #2 PASSED/FAILED`). Call
+   `roadmap_audit(action="run")` yourself only when the continuation says the
+   audit could not run, or that a failed audit must be re-run manually after a
+   fix at the same HEAD.
+
+Do not run audit #2 while an item is still `in_progress` — its own verify
+directives would be skipped, so finish and merge that item first. A pending audit
+blocks **starting** a new item, never **merging** one already in flight: in-flight
+items must finish and merge so the roadmap can drain to "nothing in progress",
+which is exactly when the harness runs the audit over all their merges. Do not
+start a new worktree before audit #2 passes.
 
 ## One stage per turn
 
@@ -43,27 +119,38 @@ an unconfirmed or outdated stage.
 2. **Ensure a task exists.** If the item has no NUTAUSIK task, create one with a
    concrete goal and acceptance criteria.
 3. **Implement** with `task(subagent_type: "worker", ...)`: pass the item id, the
-   acceptance criteria, and the files in scope. Wait for its report.
+   acceptance criteria, the files in scope, and `directory` from the isolated
+   worktree block. Wait for its report.
 4. **Bring the roadmap up to date.** Move the item to `in_progress` (if needed)
    in `docs/roadmap.json`, run `bun run scripts/generate-docs.ts`, and record the
    evidence (the tests you ran and their result). Do not mark `done` yet — that
    is the reviewer's call.
-5. **Review** with `task(subagent_type: "reviewer", ...)` (read-only). Ask it to
-   check all three and return pass/fail with evidence:
+5. **Review** with `task(subagent_type: "reviewer", ...)` (read-only) in the same
+   `directory` as the worker. Ask it to check and return pass/fail with evidence:
    - the feature meets its acceptance criteria;
-   - the tests that prove it actually pass (cite the command and output);
-   - the roadmap is accurate: this item's status matches reality,
-     `bun run scripts/verify-roadmap.ts` passes, and this stage introduced no
-     stale or false `done` entry.
+   - the tests that prove it actually pass (cite the command and output, run in
+     the worktree);
+   - the diff is limited to the item — no unrelated refactors or shortcuts.
+   The reviewer does not judge the roadmap status: the trunk is the source of
+   truth, and the item is not merged into it yet.
 6. **Gate the result.**
-   - fail (any of the three) -> call `task(worker, ...)` again with the
-     reviewer's concerns and repeat from step 4. The stage is not done; do NOT
-     start the next item.
-   - pass (all three) -> finish the NUTAUSIK task, set the item `done` in
-     `docs/roadmap.json`, regenerate the docs, make sure
-     `docs/features/<id>.md` exists, and only then is the stage complete.
-7. **Stop the turn.** Do not start the next item in the same turn — the harness
-   resumes you.
+   - fail (the feature, the tests, or the diff) -> call `task(worker, ...)` again
+     with the reviewer's concerns and repeat from step 4. The stage is not done;
+     do NOT start the next item.
+   - pass -> call `worktree(action="finish", id="<item>")` (with the project's
+     verify commands when the reviewer did not run them). Audit #1 runs inside
+     finish and must pass; if it fails the trunk is rolled back and the worktree
+     is kept — fix and finish again. Once it merges, in THIS turn: set the item
+     `done` in `docs/roadmap.json`, regenerate the docs, make sure
+     `docs/features/<id>.md` exists, and finish the NUTAUSIK task. The harness
+     then runs audit #2 (the whole roadmap) as a final gate and cannot end the
+     run until it passes. If a continuation reports `AUDIT #2 FAILED`, set the
+     item back to `in_progress`, reopen the NUTAUSIK task, fix the trunk, and
+     re-merge/re-audit — never leave a failed audit marked done.
+7. **Stop the turn.** Do not start the next sequential item in the same turn —
+   the harness resumes you. With `--parallel N`, you may launch background
+   workers for the other ready items in the same turn, but still stop and let
+   the harness resume you; merge each item one at a time.
 
 ## When to stop for real
 

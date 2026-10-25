@@ -4,6 +4,8 @@ import { AgentManagerTool } from "./agent-manager"
 import { BackgroundProcessTool } from "./background-process"
 import { GoalSetTool, GoalClearTool } from "./goal"
 import { TeamSpawnTool } from "./team"
+import { WorktreeTool } from "./worktree"
+import { RoadmapAuditTool } from "./roadmap-audit"
 import * as Tool from "../../tool/tool"
 import { Flag } from "@nocowboy/core/flag/flag"
 import { Effect } from "effect"
@@ -41,7 +43,9 @@ export namespace NocowboyToolRegistry {
       const goalSet = yield* GoalSetTool
       const goalClear = yield* GoalClearTool
       const teamSpawn = yield* TeamSpawnTool
-      return { codebase, recall, manager, process, goalSet, goalClear, teamSpawn }
+      const worktree = yield* WorktreeTool
+      const roadmapAudit = yield* RoadmapAuditTool
+      return { codebase, recall, manager, process, goalSet, goalClear, teamSpawn, worktree, roadmapAudit }
     })
   }
 
@@ -56,6 +60,8 @@ export namespace NocowboyToolRegistry {
       goalSet: Tool.Info
       goalClear: Tool.Info
       teamSpawn: Tool.Info
+      worktree?: Tool.Info
+      roadmapAudit?: Tool.Info
     },
     deps: Deps,
     loaders: Loaders = {},
@@ -70,8 +76,10 @@ export namespace NocowboyToolRegistry {
         goalClear: Tool.init(tools.goalClear),
         teamSpawn: Tool.init(tools.teamSpawn),
       })
+      const worktree = tools.worktree ? yield* Tool.init(tools.worktree) : undefined
+      const roadmapAudit = tools.roadmapAudit ? yield* Tool.init(tools.roadmapAudit) : undefined
       const semantic = yield* semanticTool(deps, loaders)
-      return { ...base, semantic }
+      return { ...base, worktree, roadmapAudit, semantic }
     })
   }
 
@@ -123,6 +131,8 @@ export namespace NocowboyToolRegistry {
       goalSet: Tool.Def
       goalClear: Tool.Def
       teamSpawn: Tool.Def
+      worktree?: Tool.Def
+      roadmapAudit?: Tool.Def
     },
     cfg: { experimental?: { codebase_search?: boolean } },
   ): Tool.Def[] {
@@ -133,6 +143,8 @@ export namespace NocowboyToolRegistry {
       tools.goalSet,
       tools.goalClear,
       tools.teamSpawn,
+      ...(tools.worktree ? [tools.worktree] : []),
+      ...(tools.roadmapAudit ? [tools.roadmapAudit] : []),
       ...(Flag.NOCOWBOY_CLIENT === "cli" || Flag.NOCOWBOY_CLIENT === "vscode" ? [tools.process] : []),
       // The extension is the only client that can consume the Agent Manager start event.
       ...(Flag.NOCOWBOY_CLIENT === "vscode" ? [tools.manager] : []),

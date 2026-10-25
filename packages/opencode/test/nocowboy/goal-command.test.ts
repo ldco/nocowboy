@@ -23,10 +23,47 @@ describe("NoCowboySessionPrompt.handleRoadmapCommand", () => {
     expect(goal?.maxTurns).toBe(UNBOUNDED_MAX_TURNS)
     expect(goal?.condition).toContain("Autopilot run complete")
     expect(goal?.condition).toContain(NoCowboySessionPrompt.DEFAULT_ROADMAP_SCOPE)
+    // Isolation is the default for a roadmap run; parallel starts sequential.
+    expect(goal?.isolate).toBe(true)
+    expect(goal?.parallel).toBe(1)
     // Unbounded: the turn budget never stops a roadmap run mid-roadmap.
     expect(GoalService.exhausted("roadmap-cmd-session")).toBe(false)
     GoalService.bumpReact("roadmap-cmd-session")
     expect(GoalService.exhausted("roadmap-cmd-session")).toBe(false)
+  })
+
+  it("can opt out of isolation or widen parallelism", () => {
+    const result = NoCowboySessionPrompt.handleRoadmapCommand({
+      sessionID: "roadmap-cmd-session" as never,
+      arguments: "--no-isolate --parallel 3",
+    })
+    const goal = GoalService.get("roadmap-cmd-session")
+    expect(goal?.isolate).toBe(false)
+    expect(goal?.parallel).toBe(3)
+    expect(goal?.roadmap).toBe(true)
+    // The first turn must know the mode, before any continuation can carry it.
+    if (result.kind === "run") {
+      expect(result.arguments).toContain("ISOLATION OFF")
+      expect(result.arguments).toContain("PARALLEL 3")
+    }
+  })
+
+  it("changes isolation/parallelism on a live run without resetting its turns", () => {
+    NoCowboySessionPrompt.handleRoadmapCommand({
+      sessionID: "roadmap-cmd-session" as never,
+      arguments: "",
+    })
+    GoalService.bumpReact("roadmap-cmd-session")
+    const updated = NoCowboySessionPrompt.handleRoadmapCommand({
+      sessionID: "roadmap-cmd-session" as never,
+      arguments: "--no-isolate --parallel=2",
+    })
+    expect(updated.kind).toBe("handled")
+    const goal = GoalService.get("roadmap-cmd-session")
+    expect(goal?.react).toBe(1)
+    expect(goal?.isolate).toBe(false)
+    expect(goal?.parallel).toBe(2)
+    expect(goal?.auto).toBe(true)
   })
 
   it("honours an explicit turn budget", () => {

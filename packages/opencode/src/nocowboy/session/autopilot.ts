@@ -16,6 +16,7 @@ import { MessageID, PartID, type SessionID } from "@/session/schema"
 import type { MessageV2 } from "@/session/message-v2"
 import type { Goal } from "./goal"
 import { roadmapGate } from "./stage-machine" // nocowboy_change - deterministic stage gate
+import type { TaskWorktreeInfo } from "@/nocowboy/roadmap/task-worktree"
 
 /**
  * Default cap on automatic continuations within one turn, used when a goal does
@@ -151,6 +152,18 @@ export namespace Autopilot {
     return { stage, done: summary.done, total: summary.total, items: actionItems(summary) }
   }
 
+  /**
+   * Whether a roadmap autopilot run may end. It is not enough that every item
+   * is terminal: the whole-roadmap audit (audit #2) must have covered the last
+   * merge. `auditDue` is true while a merge is unaudited or the done-count has
+   * moved past the last passing audit, so a run that finishes its final item
+   * still has to pass the audit before the goal is cleared. This is the gate
+   * that prevents "roadmap complete" from hiding an unaudited final merge.
+   */
+  export function runShouldEnd(goal: Goal, summary: RoadmapSummary, auditDue: boolean): boolean {
+    return goal.roadmap === true && roadmapComplete(summary) && !auditDue
+  }
+
   /** True when a readable roadmap has no actionable items left. */
   export function roadmapComplete(summary: RoadmapSummary): boolean {
     return roadmapGate({
@@ -219,8 +232,29 @@ export namespace Autopilot {
     ].join("\n")
   }
 
-  export function stageInstruction(inProgress: string[]): string {
+  export function stageInstruction(inProgress: string[], parallel = 1, auditDue = false): string {
+    if (auditDue) {
+      if (inProgress.length > 0) {
+        return [
+          `A merged stage is awaiting the whole-roadmap audit, but these items are still in_progress: ${inProgress.join(", ")}.`,
+          "Finish and merge any in-flight work; mark only a reviewer-verified merged stage done (never an unmerged item).",
+          "Then run the audit. Do NOT start a new item.",
+        ].join("\n")
+      }
+      return [
+        "The merged stage is complete, but the whole-roadmap audit is pending.",
+        'Run roadmap_audit(action="run") in the trunk now. Do NOT start a new worktree; items already in flight may finish and merge.',
+      ].join("\n")
+    }
+    const width = Math.max(1, Math.min(8, Math.floor(parallel)))
     if (inProgress.length > 0) {
+      if (width > 1) {
+        return [
+          `Stages in progress in docs/roadmap.json: ${inProgress.join(", ")}.`,
+          `This run may work up to ${width} independent items at once, each in its own worktree.`,
+          "Finish and merge them one at a time; do not start more than the parallel width.",
+        ].join("\n")
+      }
       return [
         `A stage is still in progress in docs/roadmap.json: ${inProgress.join(", ")}.`,
         "Finish it — implement, test, get it reviewer-confirmed, then mark it done.",
@@ -230,6 +264,127 @@ export namespace Autopilot {
     return [
       "No roadmap item is in progress. Start the next planned item as a full stage:",
       "implement (worker) → update docs/roadmap.json → reviewer gate → done.",
+      ...(width > 1 ? [`Up to ${width} independent items may run in parallel, each in its own worktree.`] : []),
+    ].join("\n")
+  }
+
+  /**
+   * The deterministic isolation protocol carried by every continuation. The
+   * harness prepares the worktrees (see TaskWorktree.ensure at the call site);
+   * this text only tells the conductor where they are and what must happen
+   * before the item may be marked done. It is explicit because the default
+   * failure mode — a worker editing the human's working tree because nobody
+   * passed `directory` — is exactly what isolation exists to prevent.
+   */
+  export function isolationInstruction(input: {
+    enabled: boolean
+    parallel: number
+    inProgress: string[]
+    worktrees: TaskWorktreeInfo[]
+    error?: string
+    /** Uncommitted trunk changes outside roadmap metadata. */
+    dirty?: string[]
+    /** The session already runs inside an isolated task worktree. */
+    inside?: boolean
+  }): string {
+    if (!input.enabled) {
+      return [
+        "ISOLATION OFF (--no-isolate): implement in the current workspace.",
+        "Keep the roadmap gate unchanged: implement → reviewer → mark done.",
+      ].join("\n")
+    }
+    if (input.inside) {
+      return [
+        "This session already runs inside an isolated task worktree.",
+        "Work here; do not create a nested worktree. Finish the item from the primary worktree (worktree finish refuses a linked worktree).",
+      ].join("\n")
+    }
+    if (input.error) {
+      return [
+        `ISOLATED WORKTREE UNAVAILABLE: ${input.error}`,
+        "Do not fake isolation. Work in the current workspace for this stage and record the reason in the task log.",
+      ].join("\n")
+    }
+    if (input.worktrees.length === 0) {
+      return "ISOLATED WORKTREES: none prepared yet. Start the next item; the harness will provision it on the next continuation."
+    }
+    const width = Math.max(1, Math.min(8, Math.floor(input.parallel)))
+    const lines = ["ISOLATED TASK WORKTREES (mandatory):"]
+    for (const item of input.worktrees) {
+      lines.push(`- ${item.id}: directory="${item.directory}" branch="${item.branch}"${item.base ? ` base="${item.base}"` : ""}`)
+    }
+    if (input.dirty && input.dirty.length > 0) {
+      lines.push(
+        `WARNING: the main workspace has uncommitted changes outside roadmap metadata: ${input.dirty.slice(0, 12).join(", ")}${input.dirty.length > 12 ? ", …" : ""}.`,
+        "Isolation requires the work to live in the worktree. Move those changes into the item directory (patch or re-apply them there) and restore the main workspace before finishing — finish refuses to merge over them.",
+      )
+    }
+    lines.push(
+      'Pass the item directory to BOTH subagents: task(subagent_type: "worker", directory: "<dir>", ...) and the same for reviewer.',
+      "A worker without `directory` edits the human's working tree — that is a failed stage, not isolation.",
+      `After the reviewer passes, call worktree(action="finish", id="<item>") BEFORE marking the roadmap item done.`,
+      'If finish reports a rebase conflict, resolve it inside the worktree and call finish again. If the item is blocked/abandoned, call worktree(action="abort", id="<item>").',
+      width > 1
+        ? `Parallel width ${width}: independent items may run in background workers at the same time, but finish/merge them one at a time.`
+        : "Sequential run: finish and merge this item before starting the next one.",
+    )
+    return lines.join("\n")
+  }
+
+  /**
+   * Audit #2 of the two-stage post-merge audit. Audit #1 (merge integrity) is
+   * inside worktree finish and always runs; this one is the expensive
+   * whole-roadmap functional check in the merged trunk. The harness blocks
+   * starting new work until it passes (in-flight items may still finish), so the
+   * text is not a suggestion.
+   */
+  export function auditInstruction(input: {
+    pending: boolean
+    merged?: number
+    last?: Goal["audit"]
+    inProgress?: string[]
+    /** The harness already failed this audit at the same HEAD/done state. */
+    manual?: boolean
+  }): string {
+    if (!input.pending) return ""
+    if (input.inProgress && input.inProgress.length > 0) {
+      return [
+        `POST-MERGE AUDIT PENDING: a merged stage is awaiting the audit, but these items are still in_progress: ${input.inProgress.join(", ")}.`,
+        "Finish and merge any in-flight work; mark only a reviewer-verified merged stage done — never an unmerged item.",
+        "Then run roadmap_audit(action=\"run\"). Its verify directives are skipped while an item is in_progress, so an audit now would be a false pass.",
+      ].join("\n")
+    }
+    if (input.manual) {
+      return [
+        "POST-MERGE AUDIT REQUIRED (audit #2 of 2):",
+        "The last audit FAILED at this exact HEAD and done-count; the harness will not re-run it unchanged.",
+        "Fix the trunk, then run roadmap_audit(action=\"run\") manually. Do not start new worktrees; in-flight items may finish and merge.",
+      ].join("\n")
+    }
+    return [
+      "POST-MERGE AUDIT REQUIRED (audit #2 of 2):",
+      ...(input.merged ? [`${input.merged} merge(s) have landed since the last passing roadmap audit.`] : []),
+      'Run roadmap_audit(action="run") in the trunk now. It must PASS before you start a new worktree; in-flight items may finish and merge.',
+      "If it fails, fix the trunk and run it again. Never mark a failed audit as passed, and do not mark the stage done on a failed audit.",
+      ...(input.last && !input.last.ok ? ["The last recorded audit FAILED."] : []),
+    ].join("\n")
+  }
+
+  /** The harness ran audit #2 itself and it passed. */
+  export function auditPassedText(input: { done: number; total: number; durationMs: number }): string {
+    return [
+      `AUDIT #2 PASSED — ${input.done}/${input.total} done features verified in the trunk (${(input.durationMs / 1000).toFixed(1)}s).`,
+      "The post-merge gate is clear; you may start the next roadmap item.",
+    ].join("\n")
+  }
+
+  /** The harness ran audit #2 itself and it failed. */
+  export function auditFailedText(input: { done: number; total: number; output?: string; timedOut?: boolean }): string {
+    const tail = (input.output ?? "").trimEnd().split("\n").slice(-40).join("\n")
+    return [
+      `AUDIT #2 FAILED — the whole-roadmap verifier failed in the trunk (${input.done}/${input.total} done)${input.timedOut ? " (timeout)" : ""}.`,
+      "Do NOT start new work. Fix the trunk, then run roadmap_audit(action=\"run\") again.",
+      ...(tail ? ["", "--- last audit output ---", tail] : []),
     ].join("\n")
   }
 
@@ -240,6 +395,10 @@ export namespace Autopilot {
     maxTurns: number
     inProgress?: string[]
     escalate?: boolean
+    parallel?: number
+    isolation?: string
+    audit?: string
+    auditDue?: boolean
   }): string {
     return [
       `<autopilot-continue turn="${input.turn}/${input.maxTurns}">`,
@@ -247,7 +406,9 @@ export namespace Autopilot {
       "Continue working autonomously toward it. Do the next concrete step now.",
       "- Do not ask the user to continue and do not stop to confirm.",
       "- Verify progress with real commands (tests, lint, build) when relevant.",
-      stageInstruction(input.inProgress ?? []),
+      stageInstruction(input.inProgress ?? [], input.parallel ?? 1, input.auditDue === true),
+      ...(input.isolation ? [input.isolation] : []),
+      ...(input.audit ? [input.audit] : []),
       ...(input.escalate ? [escalationText()] : []),
       "- If the goal is genuinely impossible or blocked, say exactly why and stop.",
       "</autopilot-continue>",
@@ -300,6 +461,14 @@ export namespace Autopilot {
     inProgress?: string[]
     /** Add the strong stall nudge (see stallAction). */
     escalate?: boolean
+    /** Parallel width for a roadmap run (default 1). */
+    parallel?: number
+    /** Pre-rendered isolated-worktree protocol (see isolationInstruction). */
+    isolation?: string
+    /** Pre-rendered whole-roadmap audit instruction (see auditInstruction). */
+    audit?: string
+    /** Whether the harness is blocking the next stage on the audit. */
+    auditDue?: boolean
     now?: number
   }): { info: MessageV2.User; part: MessageV2.TextPart } {
     return buildMessage({
@@ -312,6 +481,10 @@ export namespace Autopilot {
         maxTurns: input.goal.maxTurns,
         inProgress: input.inProgress,
         escalate: input.escalate,
+        parallel: input.parallel,
+        isolation: input.isolation,
+        audit: input.audit,
+        auditDue: input.auditDue,
       }),
     })
   }
