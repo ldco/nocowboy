@@ -804,3 +804,14 @@
   `verify:test packages/opencode/test/nocowboy/roadmap-audit-tool.test.ts`
   `verify:file docs/features/roadmap-finish-entry-safety.md`
   `verify:file docs/releases/1.5.1.md`
+
+## v1.5.2 — Roadmap parallel batches — finish roadmap dispatches one isolated worker per ready item in a single assistant message (default width 4), keeps in-flight worktree paths across the pending audit, and forces sequential under --no-isolate (2026-10-25)
+
+### Fixes
+
+- **DONE** Roadmap parallel batches — the conductor dispatches one isolated worker per ready item in ONE message
+  `verify:test packages/opencode/test/nocowboy/goal-command.test.ts`
+  `verify:test packages/opencode/test/nocowboy/autopilot.test.ts`
+  `verify:test packages/opencode/test/nocowboy/goal.test.ts`
+  `verify:file docs/features/roadmap-parallel-batch-dispatch.md`
+  `verify:file docs/releases/1.5.2.md`

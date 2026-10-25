@@ -207,6 +207,11 @@
       "tag": "v1.5.1",
       "date": "2026-10-25",
       "description": "Roadmap finish safety — /roadmap refuses projects without a roadmap, never relocates the human's uncommitted work into a stage, and a missing whole-roadmap verifier fails closed with an actionable instruction"
+    },
+    {
+      "tag": "v1.5.2",
+      "date": "2026-10-25",
+      "description": "Roadmap parallel batches — finish roadmap dispatches one isolated worker per ready item in a single assistant message (default width 4), keeps in-flight worktree paths across the pending audit, and forces sequential under --no-isolate"
     }
   ],
   "features": [
@@ -5935,6 +5940,45 @@
         {
           "type": "file",
           "path": "docs/releases/1.5.1.md"
+        }
+      ]
+    },
+  {
+      "id": "roadmap-parallel-batch-dispatch",
+      "title": "Roadmap parallel batches — the conductor dispatches one isolated worker per ready item in ONE message",
+      "status": "done",
+      "version": "v1.5.2",
+      "changelog": "Fixes",
+      "phase": "harness",
+      "priority": "P1",
+      "tags": [
+        "harness",
+        "roadmap",
+        "autopilot",
+        "parallel",
+        "git"
+      ],
+      "description": "\"Finish the roadmap\" implemented items one at a time even though the v1.5 isolation design promised parallel batches: /roadmap defaulted parallel to 1 and the palette/[FINISH ROADMAP] entry sends no flags; the conductor protocol was written sequentially (\"One stage per turn\", \"Wait for its report\") and its only parallel hint pointed at background subagents, which sit behind an experimental flag that is off by default — although same-message foreground task calls already run concurrently (the AI SDK executes tool calls with Promise.all). /roadmap now defaults to a batch of 4 independent items (DEFAULT_ROADMAP_PARALLEL, roadmapParallel() clamp, --parallel N/1, --parallel 0/negative floors to 1); the conductor protocol is \"One batch per turn\" — one worktree and one worker per ready item, all worker calls in ONE assistant message, reviewers the same, merges serialized in roadmap order. Roadmap metadata stays in the trunk and the branch carries code plus docs/features/<id>.md, so parallel branches never fight over roadmap.json at merge time. Audit-pending continuations keep the in-flight worktree paths and switch to review-and-merge-only text — never a second worker for work that already ran. Parallelism requires isolation: --no-isolate forces the sequential path regardless of any stored --parallel.",
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/goal-command.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/autopilot.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/goal.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/roadmap-parallel-batch-dispatch.md"
+        },
+        {
+          "type": "file",
+          "path": "docs/releases/1.5.2.md"
         }
       ]
     }
