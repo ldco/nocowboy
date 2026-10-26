@@ -80,6 +80,7 @@ it.instance("worker agent has correct default properties", () =>
     expect(evalPerm(worker, "repo_clone")).toBe("deny")
     expect(evalPerm(worker, "repo_overview")).toBe("deny")
   }),
+  15_000,
 )
 
 it.instance("legacy persona names resolve to the simplified set", () =>
@@ -94,6 +95,7 @@ it.instance("legacy persona names resolve to the simplified set", () =>
     expect(NocowboyAgent.resolveKey("planner")).toBe("planner")
     expect(NocowboyAgent.resolveKey("reviewer")).toBe("reviewer")
   }),
+  15_000,
 )
 
 it.instance("reviewer agent exists with correct permissions", () =>

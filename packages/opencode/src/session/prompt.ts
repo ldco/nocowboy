@@ -2297,6 +2297,15 @@ export const layer = Layer.effect(
               // goal stores, because workers without worktrees would overwrite
               // each other in the human's tree.
               const parallel = isolated ? roadmapParallel(goal.parallel) : 1
+              // The batch is the set of items that may START now: actionable,
+              // dependency-satisfied, in roadmap order, capped by the stored
+              // width. In-flight items keep the batch. Width is reported as the
+              // real batch size, so a roadmap where every item waits on the
+              // previous one gets sequential instructions instead of a batch
+              // prompt (and no worktrees for work whose prerequisites are not
+              // done — the abort loop that made parallel runs slower).
+              const batch = inProgress.length > 0 ? inProgress : Autopilot.batch(summary, parallel)
+              const width = Math.max(1, batch.length)
               const worktrees: TaskWorktree.TaskWorktreeInfo[] = []
               let worktreeError: string | undefined
               let dirty: string[] = []
@@ -2315,8 +2324,7 @@ export const layer = Layer.effect(
                   // branch/worktree from an interrupted run is re-attached.
                   // Entering with auditDue is only possible for in-flight items,
                   // so no new work starts while the audit is pending.
-                  const items = inProgress.length > 0 ? inProgress : summary.actionable.slice(0, parallel)
-                  for (const item of items) {
+                  for (const item of batch) {
                     const prepared = yield* Effect.sync(() => TaskWorktree.ensure({ root: roadmapRootForRun, id: item }))
                     if (prepared.ok) worktrees.push(prepared.info)
                     else worktreeError ??= prepared.error
@@ -2329,7 +2337,7 @@ export const layer = Layer.effect(
                 isolated && (!auditDue || inProgress.length > 0)
                   ? Autopilot.isolationInstruction({
                       enabled: isolated,
-                      parallel,
+                      parallel: width,
                       inProgress,
                       worktrees,
                       ...(worktreeError ? { error: worktreeError } : {}),
@@ -2343,7 +2351,7 @@ export const layer = Layer.effect(
                 goal: contGoal,
                 inProgress,
                 escalate: stall.action === "escalate",
-                parallel,
+                parallel: width,
                 isolation,
                 audit,
                 auditDue,

@@ -70,7 +70,8 @@ export namespace Autopilot {
 
   /**
    * A roadmap read reduced to what the autopilot needs to decide whether the
-   * run is finished and whether it is making progress.
+   * run is finished, whether it is making progress, and which items may be
+   * started together.
    */
   export interface RoadmapSummary {
     /** Whether the file actually carries a `features` array (a real roadmap). */
@@ -79,44 +80,109 @@ export namespace Autopilot {
     inProgress: string[]
     /** Features not yet `done`, in any status. */
     remaining: string[]
-    /** Features with a non-terminal status (not done/blocked/abandoned) — the work left. */
+    /** Features with a non-terminal status (not done/blocked/abandoned/removed/cancelled) — the work left. */
     actionable: string[]
+    /**
+     * The actionable features whose declared `depends_on` are all `done`, in
+     * roadmap order. This is the only set a run may start: dispatching an item
+     * whose prerequisite is unfinished produces a worktree that has to be
+     * abandoned — the failure that made a "parallel" run strictly sequential
+     * while still paying for the batch.
+     */
+    ready: string[]
     /** How many features are `done` — shown in the live run indicator. */
     done: number
     /** Total feature count — shown in the live run indicator. */
     total: number
   }
 
-  const EMPTY_ROADMAP: RoadmapSummary = { hasFeatures: false, inProgress: [], remaining: [], actionable: [], done: 0, total: 0 }
+  const EMPTY_ROADMAP: RoadmapSummary = {
+    hasFeatures: false,
+    inProgress: [],
+    remaining: [],
+    actionable: [],
+    ready: [],
+    done: 0,
+    total: 0,
+  }
 
   /**
    * Statuses that end an item's life for a run: `done` is finished, `blocked`
-   * needs a human, and `abandoned` was decided against. None of them is work the
-   * run should keep trying — if `abandoned` counted as actionable, a roadmap
-   * with a single abandoned item could never be complete and an unbounded run
-   * would never stop (the project's own `docs/roadmap.json` has one).
+   * needs a human, `abandoned` was decided against, and `removed`/`cancelled`
+   * were taken out of the plan (PuppetMaster4's roadmap carries a `removed`
+   * phase, and while it counted as actionable the run could never be complete
+   * and every continuation provisioned a worktree for work that no longer
+   * exists — one worktree created and aborted per stage, 22 times in one run).
    */
-  const TERMINAL_STATUSES = new Set(["done", "blocked", "abandoned"])
+  const TERMINAL_STATUSES = new Set(["done", "blocked", "abandoned", "removed", "cancelled"])
+
+  /** A feature row we care about: its id, status and declared prerequisites. */
+  type RoadmapRow = { id: string; status?: unknown; deps: string[] }
+
+  /**
+   * The prerequisites a feature declares. Both spellings are accepted because
+   * roadmaps in the wild use `depends_on` (the NoCowboy roadmap schema) and
+   * `dependsOn` (the ralph story schema); anything else is treated as "no
+   * declared prerequisites" rather than as an error that stops the run.
+   */
+  function depsOf(feature: unknown): string[] {
+    if (!feature || typeof feature !== "object") return []
+    const item = feature as { depends_on?: unknown; dependsOn?: unknown }
+    const raw = item.depends_on ?? item.dependsOn
+    if (!Array.isArray(raw)) return []
+    return raw.filter((dep): dep is string => typeof dep === "string" && dep.length > 0)
+  }
 
   /**
    * Reduce a parsed roadmap to its summary. A roadmap is "complete" for an
    * autopilot run once there are features and none are actionable — every item
-   * is either done, blocked, or abandoned, so there is nothing left to run.
+   * is terminal, so there is nothing left to run.
    */
   export function roadmapSummaryFrom(json: unknown): RoadmapSummary {
     const features = (json as { features?: unknown } | undefined)?.features
     if (!Array.isArray(features)) return EMPTY_ROADMAP
-    const rows = features.filter((f): f is { id: string; status?: unknown } => {
-      if (!f || typeof f !== "object") return false
-      const item = f as { id?: unknown }
-      return typeof item.id === "string"
-    })
+    const rows = features
+      .filter((f): f is { id?: unknown } => {
+        if (!f || typeof f !== "object") return false
+        return typeof (f as { id?: unknown }).id === "string"
+      })
+      .map((f): RoadmapRow => ({ id: (f as { id: string }).id, status: (f as { status?: unknown }).status, deps: depsOf(f) }))
     if (rows.length === 0) return EMPTY_ROADMAP
     const byStatus = (status: string) => rows.filter((f) => f.status === status).map((f) => f.id)
     const remaining = rows.filter((f) => f.status !== "done").map((f) => f.id)
     const actionable = rows.filter((f) => !TERMINAL_STATUSES.has(String(f.status))).map((f) => f.id)
-    const done = rows.filter((f) => f.status === "done").length
-    return { hasFeatures: true, inProgress: byStatus("in_progress"), remaining, actionable, done, total: rows.length }
+    const doneIDs = new Set(byStatus("done"))
+    const ready = rows
+      .filter((f) => !TERMINAL_STATUSES.has(String(f.status)))
+      .filter((f) => f.deps.every((dep) => doneIDs.has(dep)))
+      .map((f) => f.id)
+    const done = doneIDs.size
+    return {
+      hasFeatures: true,
+      inProgress: byStatus("in_progress"),
+      remaining,
+      actionable,
+      ready,
+      done,
+      total: rows.length,
+    }
+  }
+
+  /**
+   * The items a run may start right now, in roadmap order, at most `width`.
+   *
+   * Width is a cap, not a promise: a roadmap where every item depends on the
+   * previous one has exactly one ready item, and the harness must say so
+   * instead of provisioning a batch of worktrees whose prerequisites are not
+   * done. When nothing is ready (an unfinished prerequisite that is blocked or
+   * abandoned, a dependency id that does not exist, or a cycle) the run falls
+   * back to ONE item so it never wedges — a cycle is a roadmap bug, not a
+   * reason to stop, and never a reason to dispatch four doomed worktrees.
+   */
+  export function batch(summary: RoadmapSummary, width: number): string[] {
+    const w = batchWidth(width)
+    if (summary.ready.length > 0) return summary.ready.slice(0, w)
+    return summary.actionable.slice(0, 1)
   }
 
   /**

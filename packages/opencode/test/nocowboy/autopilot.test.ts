@@ -102,6 +102,34 @@ describe("autopilotCommand", () => {
     expect(template).toContain("default 4")
   })
 
+  it("takes the harness-chosen batch instead of deciding independence itself", () => {
+    const template = autopilotCommand().template as string
+    const flat = template.replace(/\s+/g, " ")
+    // The batch comes from the depends_on graph in the harness; the conductor
+    // must not re-derive readiness from a heuristic (that heuristic is what
+    // turned every "parallel" run into a sequential one and made it abort the
+    // worktrees it had been given).
+    expect(flat).toContain("The harness chooses the batch")
+    expect(flat).toContain("depends_on")
+    expect(flat).toContain("never abort a prepared worktree")
+    expect(flat).not.toContain("Pick up to W ready items")
+    expect(flat).not.toContain("Take the highest-priority")
+  })
+
+  it("dispatches whole items only: a partial delivery is a fail, and re-reviews are scoped", () => {
+    const template = autopilotCommand().template as string
+    const flat = template.replace(/\s+/g, " ")
+    // Splitting an item into "stage 1 of 2" doubled the worker count in the
+    // 2026-10-26 run and made every second worker re-read the whole project.
+    expect(flat).toContain("Pass the WHOLE item, never a stage")
+    expect(flat).toContain("partial delivery is a FAIL")
+    expect(flat).toContain("Never start a second worker for the other half of an item")
+    // A re-review resumes the same reviewer with its own findings plus the diff
+    // instead of paying for a second full audit.
+    expect(flat).toContain("resume the SAME reviewer with `task_id`")
+    expect(flat).toContain("Two review cycles per item is the budget")
+  })
+
   it("never tells the conductor to block an in-flight merge on the audit (no deadlock)", () => {
     const template = autopilotCommand().template as string
     // The audit runs only when nothing is in_progress; if the prompt also forbade
@@ -246,6 +274,7 @@ describe("Autopilot.runShouldEnd", () => {
     inProgress: [] as string[],
     remaining: [] as string[],
     actionable: [] as string[],
+    ready: [] as string[],
     done: 10,
     total: 10,
     ...over,
@@ -462,7 +491,15 @@ describe("Autopilot stage gate", () => {
           { id: "d", status: "blocked" },
         ],
       }),
-    ).toEqual({ hasFeatures: true, inProgress: ["b"], remaining: ["b", "c", "d"], actionable: ["b", "c"], done: 1, total: 4 })
+    ).toEqual({
+      hasFeatures: true,
+      inProgress: ["b"],
+      remaining: ["b", "c", "d"],
+      actionable: ["b", "c"],
+      ready: ["b", "c"],
+      done: 1,
+      total: 4,
+    })
   })
 
   it("treats abandoned as terminal, so an abandoned item never blocks completion", () => {
@@ -514,6 +551,7 @@ describe("Autopilot stage gate", () => {
       inProgress: ["x"],
       remaining: ["x"],
       actionable: ["x"],
+      ready: ["x"],
       done: 1,
       total: 2,
     })
@@ -528,6 +566,7 @@ describe("Autopilot stage gate", () => {
       inProgress: [],
       remaining: [],
       actionable: [],
+      ready: [],
       done: 0,
       total: 0,
     })
@@ -542,6 +581,110 @@ describe("Autopilot stage gate", () => {
   })
 })
 
+describe("Autopilot roadmap batch", () => {
+  it("treats a removed item as terminal, so it never blocks completion or provisions a worktree", () => {
+    const summary = Autopilot.roadmapSummaryFrom({
+      features: [
+        { id: "a", status: "done" },
+        { id: "gone", status: "removed" },
+      ],
+    })
+    expect(summary.actionable).toEqual([])
+    expect(summary.ready).toEqual([])
+    expect(Autopilot.batch(summary, 4)).toEqual([])
+    expect(Autopilot.roadmapComplete(summary)).toBe(true)
+    // The phantom item must not reappear in the live indicator either.
+    expect(Autopilot.currentStage(summary)).toBeUndefined()
+    expect(Autopilot.actionItems(summary)).toEqual([])
+  })
+
+  it("starts only items whose depends_on are all done", () => {
+    expect(
+      Autopilot.batch(
+        Autopilot.roadmapSummaryFrom({
+          features: [
+            { id: "a", status: "planned", depends_on: [] },
+            { id: "b", status: "planned", depends_on: ["a"] },
+            { id: "c", status: "planned", depends_on: ["a", "b"] },
+          ],
+        }),
+        4,
+      ),
+    ).toEqual(["a"])
+  })
+
+  it("widens the batch as the dependencies complete", () => {
+    const summary = Autopilot.roadmapSummaryFrom({
+      features: [
+        { id: "base", status: "done" },
+        { id: "a", status: "planned", depends_on: ["base"] },
+        { id: "b", status: "planned", depends_on: ["base"] },
+        { id: "c", status: "planned", depends_on: ["base"] },
+      ],
+    })
+    expect(summary.ready).toEqual(["a", "b", "c"])
+    expect(Autopilot.batch(summary, 2)).toEqual(["a", "b"])
+    expect(Autopilot.batch(summary, 4)).toEqual(["a", "b", "c"])
+  })
+
+  it("accepts the dependsOn spelling used by the story schema", () => {
+    expect(
+      Autopilot.batch(
+        Autopilot.roadmapSummaryFrom({
+          features: [
+            { id: "a", status: "done" },
+            { id: "b", status: "planned", dependsOn: ["a"] },
+            { id: "c", status: "planned", dependsOn: ["a"] },
+          ],
+        }),
+        4,
+      ),
+    ).toEqual(["b", "c"])
+  })
+
+  it("does not offer a dependent while its prerequisite is blocked", () => {
+    const summary = Autopilot.roadmapSummaryFrom({
+      features: [
+        { id: "base", status: "blocked" },
+        { id: "after", status: "planned", depends_on: ["base"] },
+        { id: "other", status: "planned" },
+      ],
+    })
+    expect(summary.ready).toEqual(["other"])
+    expect(Autopilot.batch(summary, 4)).toEqual(["other"])
+  })
+
+  it("falls back to ONE item when nothing is ready, so a cycle can never wedge or fan out", () => {
+    const summary = Autopilot.roadmapSummaryFrom({
+      features: [
+        { id: "a", status: "planned", depends_on: ["b"] },
+        { id: "b", status: "planned", depends_on: ["a"] },
+        { id: "c", status: "planned", depends_on: ["b"] },
+      ],
+    })
+    expect(summary.ready).toEqual([])
+    expect(Autopilot.batch(summary, 4)).toEqual(["a"])
+  })
+
+  it("clamps the width and yields no batch for an unreadable roadmap", () => {
+    const summary = Autopilot.roadmapSummaryFrom({
+      features: [
+        { id: "a", status: "planned" },
+        { id: "b", status: "planned" },
+      ],
+    })
+    expect(Autopilot.batch(summary, 0)).toEqual(["a"])
+    expect(Autopilot.batch(summary, -2)).toEqual(["a"])
+    expect(Autopilot.batch(Autopilot.roadmapSummaryFrom(undefined), 4)).toEqual([])
+  })
+
+  it("describes a one-item batch sequentially and a real batch as a batch", () => {
+    expect(Autopilot.stageInstruction([], 1)).toContain("Start the next planned item")
+    expect(Autopilot.stageInstruction([], 1)).not.toContain("batch")
+    expect(Autopilot.stageInstruction([], 2)).toContain("batch of up to 2")
+  })
+})
+
 describe("Autopilot.currentStage", () => {
   it("prefers the in-progress item, else the first actionable one", () => {
     expect(
@@ -550,6 +693,7 @@ describe("Autopilot.currentStage", () => {
         inProgress: ["b"],
         remaining: ["b", "c"],
         actionable: ["b", "c"],
+        ready: ["b", "c"],
         done: 1,
         total: 3,
       }),
@@ -560,6 +704,7 @@ describe("Autopilot.currentStage", () => {
         inProgress: [],
         remaining: ["c"],
         actionable: ["c"],
+        ready: ["c"],
         done: 2,
         total: 3,
       }),

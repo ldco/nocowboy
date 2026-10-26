@@ -815,3 +815,18 @@
   `verify:test packages/opencode/test/nocowboy/goal.test.ts`
   `verify:file docs/features/roadmap-parallel-batch-dispatch.md`
   `verify:file docs/releases/1.5.2.md`
+
+## v1.5.3 — Roadmap run economy — batches are built from depends_on (a chain runs sequentially and says so, `removed` is terminal), and one item is one worker end to end: no stage splitting, scoped re-reviews resumed with task_id, no sleeping reviewers (2026-10-27)
+
+### Fixes
+
+- **DONE** Roadmap run economy — one worker per item, scoped re-reviews, no dead waits
+  `verify:test packages/opencode/test/agent/prompt-contracts.test.ts`
+  `verify:test packages/opencode/test/nocowboy/autopilot.test.ts`
+  `verify:file packages/opencode/src/nocowboy/autopilot/autopilot.txt`
+  `verify:file docs/features/roadmap-stage-discipline.md`
+  `verify:file docs/releases/1.5.3.md`
+- **DONE** Roadmap batches honour depends_on — a chain runs sequentially and says so
+  `verify:test packages/opencode/test/nocowboy/autopilot.test.ts`
+  `verify:file docs/features/roadmap-batch-dependencies.md`
+  `verify:file docs/releases/1.5.3.md`

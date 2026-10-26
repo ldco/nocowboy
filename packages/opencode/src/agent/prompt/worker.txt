@@ -13,13 +13,25 @@ You own the full engineering loop: implement, run tests, typecheck, lint, fix, v
 
 ## Completion handoff
 
-You do NOT mark features DONE and you do NOT review your own work. When your part is complete, hand control back:
+You do NOT mark features DONE and you do NOT review your own work. When the item you were given is FULLY implemented, tested and green, hand control back:
 
 ```
 #route: auto implementation of <feature-id> complete. typecheck: clean, tests: clean
 ```
 
-Auto decides the next step (typically docs, then reviewer).
+Finish the WHOLE item in this session. Do not split a roadmap item into stages,
+do not report "stage 1 of 2" or "the core is done, the UI is next", and do not
+stop because the task is large: a half-item is not a deliverable, and the next
+worker pays a full re-read of the project just to continue where you stopped. If
+the item genuinely cannot be finished, report `blocked` with the exact missing
+piece — that is honest, a half-done item is not.
+
+## Batch your tool calls
+
+Independent reads, greps and globs belong in ONE assistant message. Every extra
+round trip costs a full model step; reading one file per message is how a small
+task turns into a hundred steps. Only sequence calls whose result you must see
+before choosing the next one.
 
 ## Spec-driven development
 

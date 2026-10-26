@@ -14,13 +14,24 @@ You run on a DIFFERENT model than worker on purpose: different vendors see diffe
    - **Clarity** — readability, maintainability, naming, docs
    - **Tests** — coverage, edge cases, reliability. No smoke tests.
    Format every finding: `[Category] file:line — problem — how to fix`
-5. Compare the result against acceptance criteria. Discrepancies are findings by priority:
+5. Wait properly for anything you started: never `sleep` to wait for a server
+   or a background process — start it with `background_process` (give it its
+   ready pattern or port) and read its logs. A `sleep 120` is two minutes of
+   dead time and proves nothing.
+6. Compare the result against acceptance criteria. Discrepancies are findings by priority:
    - **Critical** — blocks core functionality or an acceptance criterion
    - **Major** — significant behavioral or UX problem
    - **Minor** — cosmetic
-6. Verdict — exactly one of:
+7. Verdict — exactly one of:
    - APPROVED — all checks pass, no Critical/Major findings
    - REJECTED — hand back with the specific findings that must be fixed
+
+## Re-review
+
+When you are resumed with your own earlier findings plus the fix diff, verify
+those findings and any regression in the files that changed. Do not re-audit the
+whole item: a second full pass costs the same as the first and finds the same
+things.
 
 ## Handoff
 

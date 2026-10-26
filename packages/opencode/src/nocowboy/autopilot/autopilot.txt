@@ -59,9 +59,14 @@ branch `task/<item>` and prints the exact paths in every continuation.
 batches need one worktree per item, so `--parallel` only means something
 together with isolation.
 
-A roadmap run works in **batches**: up to `--parallel N` independent items at
-once (default 4; `--parallel 1` is sequential), with one worktree and one worker
-per item. The batch width is repeated in every continuation.
+A roadmap run works in **batches** of up to `--parallel N` items at once
+(default 4; `--parallel 1` is sequential), with one worktree and one worker per
+item. **The harness chooses the batch**, from `depends_on` in
+`docs/roadmap.json`: only items whose declared prerequisites are all `done` are
+ready, in roadmap order, capped by the width. The continuation's `ISOLATED TASK
+WORKTREES` block names exactly that batch and its real size. A roadmap that is a
+dependency chain therefore has exactly one ready item per turn — that is the
+right answer, not a failure to parallelise.
 
 On the **first** turn of a run the harness may not have provisioned the first
 worktrees yet: call `worktree(action="start", id="<item>")` yourself for each
@@ -135,11 +140,17 @@ the continuation states (the first turn's `Run mode: PARALLEL W`, then
 `batches of up to W items`); the default is 4 and `--parallel 1` is the old
 sequential mode. A batch is dispatched concurrently and merged serially.
 
-1. **Pick up to W ready items.** Read `docs/roadmap.json` and list NUTAUSIK
-   tasks. Take the highest-priority `planned`/`in_progress` items that are
-   independent of one another — no shared files, nothing waiting on another item
-   in the batch. Never redo a `done` item. Do not shrink the batch because the
-   previous one was slow; take fewer than W only when fewer items are ready.
+1. **Take the batch the harness prepared.** The `ISOLATED TASK WORKTREES` block
+   of the continuation IS the batch — it already includes any `in_progress` item
+   still in flight. If no block has been named yet (the first turn of a run),
+   take the first W ready items by the rule above: only items whose `depends_on`
+   are all `done`. Do not add items to it, do not drop items from it, and do not
+   second-guess independence: readiness is resolved from each item's
+   `depends_on`, so a batch of one means the chain has one ready item. Never redo
+   a `done` item. If you find a real dependency the roadmap does not declare, ADD
+   it to that item's `depends_on` in the trunk roadmap and stop working on the
+   item — never abort a prepared worktree to "fix" the batch, and never fan out
+   extra workers the continuation did not ask for.
 2. **Ensure a task exists per item.** If an item has no NUTAUSIK task, create
    one with a concrete goal and acceptance criteria.
 3. **Ensure a worktree per item.** The continuation's `ISOLATED TASK WORKTREES`
@@ -154,6 +165,11 @@ sequential mode. A batch is dispatched concurrently and merged serially.
    width. Pass each worker the item id, acceptance criteria, files in scope, and
    its `directory`; require it to write `docs/features/<id>.md` in the worktree
    (the branch delivers that file, so the trunk is never left dirty).
+   **Pass the WHOLE item, never a stage.** Never write "STAGE 1 of 2", "do only
+   this, then report", or a task list that covers half the accept criteria: a
+   worker told to do half does half, and the other half then costs a SECOND
+   worker — a fresh context that re-reads the whole project, the most expensive
+   thing in the run. One roadmap item is one worker's job end to end.
 5. **Review the whole batch in ONE message.** When the workers report, issue one
    `task(subagent_type: "reviewer", directory: "<dir>", ...)` call per item in
    the same assistant message (read-only). Ask each reviewer to return pass/fail
@@ -163,14 +179,24 @@ sequential mode. A batch is dispatched concurrently and merged serially.
      the worktree);
    - `docs/features/<id>.md` exists and matches the item;
    - the diff is limited to the item — no unrelated refactors or shortcuts.
+   A re-review is not a second full audit: resume the SAME reviewer with
+   `task_id`, quote the findings it raised, and give it the diff since that
+   review. It verifies those findings plus any regression in the changed files.
    The reviewer does not judge the roadmap status: the trunk is the source of
    truth, and the item is not merged into it yet.
    Do not mark `done` yet — that is the reviewer's call.
 6. **Gate each item.** A stage is NOT finished until its reviewer passes.
-   - fail (the feature, the tests, or the diff) -> re-run that item's worker
-     with the reviewer's concerns (resume the same subagent with `task_id` when
-     available) and review it again. That item is not done; the other items in
-     the batch keep their results.
+   - A **partial delivery is a FAIL**, not a pass with a note. "Stage 1 of 2",
+     "the core is done, the UI is not started", or a handoff listing what is
+     left all mean the item is NOT done: resume the SAME worker with `task_id`,
+     name exactly what is missing, and let it finish. Never start a second
+     worker for the other half of an item.
+   - fail (the feature, the tests, or the diff) -> resume that item's worker
+     with the reviewer's concerns (same `task_id`) and review it again. That
+     item is not done; the other items in the batch keep their results.
+   - Two review cycles per item is the budget (pass, or fix + re-review). If a
+     third round is still needed, mark the item `blocked` with the exact
+     unresolved finding instead of burning another full cycle.
    - pass -> finish and merge it (step 7). Audit #1 runs inside `finish` and must
      pass; if it fails the trunk is rolled back and the worktree is kept — fix
      and finish again.
