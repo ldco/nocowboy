@@ -212,6 +212,11 @@
       "tag": "v1.5.2",
       "date": "2026-10-25",
       "description": "Roadmap parallel batches — finish roadmap dispatches one isolated worker per ready item in a single assistant message (default width 4), keeps in-flight worktree paths across the pending audit, and forces sequential under --no-isolate"
+    },
+    {
+      "tag": "v1.5.3",
+      "date": "2026-10-27",
+      "description": "Roadmap run economy — batches are built from depends_on (a chain runs sequentially and says so, `removed` is terminal), and one item is one worker end to end: no stage splitting, scoped re-reviews resumed with task_id, no sleeping reviewers"
     }
   ],
   "features": [
@@ -5943,7 +5948,7 @@
         }
       ]
     },
-  {
+    {
       "id": "roadmap-parallel-batch-dispatch",
       "title": "Roadmap parallel batches — the conductor dispatches one isolated worker per ready item in ONE message",
       "status": "done",
@@ -5979,6 +5984,78 @@
         {
           "type": "file",
           "path": "docs/releases/1.5.2.md"
+        }
+      ]
+    },
+    {
+      "id": "roadmap-stage-discipline",
+      "title": "Roadmap run economy — one worker per item, scoped re-reviews, no dead waits",
+      "status": "done",
+      "version": "v1.5.3",
+      "changelog": "Fixes",
+      "phase": "harness",
+      "priority": "P1",
+      "tags": [
+        "harness",
+        "roadmap",
+        "autopilot",
+        "subagents",
+        "prompt"
+      ],
+      "description": "A 7-item roadmap run in PuppetMaster4 cost 31 subagent calls (18 workers, 13 reviewers): the conductor wrote worker prompts that said \"STAGE 1 of 2 — do only this, then report\", so one item consumed 3-4 workers and every new worker re-read the whole project (0.2-1.9M input tokens each); re-reviews were fresh full audits (3 reviews on one item = 50 min, one 45-min review spent 5 min in sleep 120/90/75 waiting for a background server); and workers issued ~1.3 tool calls per assistant message at ~16 s per step. Fix: one roadmap item is one worker end to end (\"Pass the WHOLE item, never a stage\"), a partial delivery is an automatic reviewer FAIL that resumes the SAME worker with task_id, a re-review resumes the SAME reviewer with its own findings plus the fix diff (two review cycles per item is the budget, then blocked), reviewers never sleep waiting for a server (background_process ready/logs), and workers put independent reads in ONE message. Pinned by prompt contract tests in both English and Russian.",
+      "notes": "Implemented 2026-10-26 from a measured run (session ses_e8891ad2): 31 task calls, 9.91 h of task time with zero overlap, 22 worktree aborts. The width was not the bottleneck — the per-item protocol was. Rules live in src/nocowboy/autopilot/autopilot.txt (steps 4-6) and src/agent/prompt/{worker,reviewer}{,.ru}.txt; tests: test/agent/prompt-contracts.test.ts + the conductor contract block in test/nocowboy/autopilot.test.ts.",
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/agent/prompt-contracts.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/autopilot.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/autopilot/autopilot.txt"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/roadmap-stage-discipline.md"
+        },
+        {
+          "type": "file",
+          "path": "docs/releases/1.5.3.md"
+        }
+      ]
+    },
+    {
+      "id": "roadmap-batch-dependencies",
+      "title": "Roadmap batches honour depends_on — a chain runs sequentially and says so",
+      "status": "done",
+      "version": "v1.5.3",
+      "changelog": "Fixes",
+      "phase": "harness",
+      "priority": "P1",
+      "tags": [
+        "harness",
+        "roadmap",
+        "autopilot",
+        "parallel",
+        "depends_on"
+      ],
+      "description": "The 1.5.2 parallel batches never executed: the harness built the batch as actionable.slice(0, parallel) — the first N rows in file order — while every feature declares depends_on. Measured on the PuppetMaster4 run (11.9 h, 31 task calls): zero messages carried more than one task call, the union of task intervals equalled their sum (zero overlap), and 22 worktrees were created and aborted, because the conductor was handed worktrees for items whose prerequisites were not done and correctly refused them. A feature in status `removed` was also still counted as actionable, so it stayed in every batch forever and the run could never complete. Now: RoadmapSummary carries `ready` (actionable items whose declared depends_on/dependsOn are all done); Autopilot.batch(summary, width) returns that ready set in roadmap order capped by the width, and falls back to ONE item when nothing is ready (blocked or unknown prerequisite, cycle) so a roadmap bug can neither wedge the run nor fan out doomed worktrees. `removed` and `cancelled` are terminal statuses. prompt.ts provisions and describes exactly the ready batch and reports its REAL size, so a dependency chain gets sequential instructions instead of a batch prompt; the conductor prompt now says the continuation's ISOLATED TASK WORKTREES block IS the batch and forbids re-deriving independence (and aborting prepared worktrees).",
+      "notes": "Implemented 2026-10-26/27. Diagnosis from the session DB (ses_e8891ad2): 31 task calls, 9.91 h sum vs 9.91 h union, 0 batched dispatches, 22 worktree aborts, one phantom `removed` item re-provisioned every cycle. Code: session/autopilot.ts (ready, batch, TERMINAL_STATUSES), session/prompt.ts (batch provisioning + real width), autopilot/autopilot.txt (harness-chosen batch). Tests: test/nocowboy/autopilot.test.ts — depends_on gating, dependsOn alias, widening as prerequisites complete, blocked prerequisite excluded, cycle → one item, width clamp, removed/cancelled terminal, conductor batch contract.",
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/autopilot.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/roadmap-batch-dependencies.md"
+        },
+        {
+          "type": "file",
+          "path": "docs/releases/1.5.3.md"
         }
       ]
     }
