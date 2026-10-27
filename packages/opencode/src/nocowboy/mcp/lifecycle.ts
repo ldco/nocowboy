@@ -132,10 +132,19 @@ export namespace McpLifecycle {
     if (!pidStr.trim()) return
     const pid = Number(pidStr.trim())
     if (!pid) return
-    try {
-      process.kill(pid, "SIGTERM")
-      setTimeout(() => { try { process.kill(pid, "SIGKILL") } catch { /* best-effort kill */ } }, 3000)
-    } catch { /* best-effort kill */ }
+    // The proxy is spawned detached, so its pid is a process-group leader and
+    // the MCP child inherits the group. Killing only the proxy leaves the child
+    // orphaned (measured: a 65 MB server survived every stop/start). Signal the
+    // whole group, with a direct-pid fallback for platforms without groups.
+    const signal = (sig: NodeJS.Signals) => {
+      try {
+        process.kill(-pid, sig)
+      } catch {
+        try { process.kill(pid, sig) } catch { /* already gone */ }
+      }
+    }
+    signal("SIGTERM")
+    setTimeout(() => signal("SIGKILL"), 3000)
     await fsp.unlink(pf).catch(() => {})
   }
 
