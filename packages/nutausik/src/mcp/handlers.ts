@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync } from 'fs'
-import { isNutausikProject, findProjectRoot, nutausikDir } from '../config.js'
+import { isNutausikProject, findProjectRoot, nutausikDir, loadConfig } from '../config.js'
 import { initFreshSchema } from '../backend/init.js'
 import { openSqlite } from '../backend/sqlite.js'
 import { ftsSearch } from '../backend/fts.js'
@@ -83,9 +83,10 @@ async function dispatch(name: string, args: Record<string, unknown>, be: SQLiteB
   switch (name) {
     // ── Status & diagnostics ──
     case 'nutausik_status': {
+      const cfg = loadConfig(findProjectRoot())
       const s = {
-        project: 'default',
-        version: '0.1.0',
+        project: cfg.project || 'default',
+        version: String(cfg.version ?? '?'),
         tasks: queries.taskCounts(be),
         session: crud.sessionCurrent(be) ? 'active' : 'none',
         epics: queries.epicCount(be),

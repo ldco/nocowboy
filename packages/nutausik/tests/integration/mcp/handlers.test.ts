@@ -37,10 +37,12 @@ describe('MCP — health & diagnostics', () => {
     expect(result).toContain('OK')
   })
 
-  it('nutausik_status returns JSON with version', async () => {
+  it('nutausik_status returns the real project metadata', async () => {
     const result = await viaHandler('nutausik_status', {})
-    expect(result).toContain('version')
-    expect(result).toContain('tasks')
+    const parsed = JSON.parse(result) as { project: string; version: string; tasks: unknown }
+    expect(parsed.project).toBe('mcp-test')
+    expect(parsed.version).toBe('1')
+    expect(parsed.tasks).toBeDefined()
   })
 
   it('nutausik_status --compact returns JSON', async () => {
