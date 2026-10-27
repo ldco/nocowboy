@@ -22,6 +22,6 @@ The package shrank from 89 source files / 7,635 lines to 37 / 4,735, and from 50
 ## Verification
 - `bun run --cwd packages/nutausik typecheck` — clean.
 - `bun run --cwd packages/nutausik lint` — clean.
-- `bun run --cwd packages/nutausik test` — 22 files / 289 tests.
+- `bun run --cwd packages/nutausik test` — 22 files / 290 tests.
 - MCP `tools/list` — 55 tools, zero web tools.
 - Usage basis: 6,859 calls, 71 distinct tools, measured in `~/.local/share/nocowboy/nocowboy-dev.db`.
