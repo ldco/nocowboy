@@ -102,12 +102,20 @@ export namespace Launcher {
   }
 
   async function resolveInstalled(name: string): Promise<string | null> {
-    try {
-      const bin = _require.resolve(`${FIRST_PARTY_MCP_PREFIX}${name}/dist/index.js`)
-      return `node ${bin}`
-    } catch {
-      return null
+    // `@nocowboy/mcp-<name>` is the published first-party convention; the
+    // bare `@nocowboy/<name>` form covers packages that ship their own name
+    // (nutausik is `@nocowboy/nutausik`, not `@nocowboy/mcp-nutausik`).
+    for (const specifier of [
+      `${FIRST_PARTY_MCP_PREFIX}${name}/dist/index.js`,
+      `@nocowboy/${name}/dist/index.js`,
+    ]) {
+      try {
+        return `node ${_require.resolve(specifier)}`
+      } catch {
+        // Try the next convention.
+      }
     }
+    return null
   }
 
   export async function command(name: string): Promise<string | null> {

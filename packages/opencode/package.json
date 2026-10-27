@@ -101,6 +101,7 @@
     "@nocowboy/engine-adapter": "workspace:*",
     "@nocowboy/gateway": "workspace:*",
     "@nocowboy/indexing": "workspace:*",
+    "@nocowboy/nutausik": "workspace:*",
     "@nocowboy/plugin": "workspace:*",
     "@nocowboy/runtime": "workspace:*",
     "@nocowboy/sdk": "workspace:*",
