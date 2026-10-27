@@ -217,6 +217,11 @@
       "tag": "v1.5.3",
       "date": "2026-10-27",
       "description": "Roadmap run economy — batches are built from depends_on (a chain runs sequentially and says so, `removed` is terminal), and one item is one worker end to end: no stage splitting, scoped re-reviews resumed with task_id, no sleeping reviewers"
+    },
+    {
+      "tag": "v1.6.0",
+      "date": "2026-10-27",
+      "description": "NUTAUSIK lives in the monorepo and ships inside the release binary; web search works for every model provider"
     }
   ],
   "features": [
@@ -6056,6 +6061,104 @@
         {
           "type": "file",
           "path": "docs/releases/1.5.3.md"
+        }
+      ]
+    },
+    {
+      "id": "nutausik-monorepo",
+      "title": "NUTAUSIK lives in the monorepo and the release binary serves it",
+      "status": "done",
+      "version": "v1.6.0",
+      "changelog": "Features",
+      "phase": "platform",
+      "priority": "P0",
+      "tags": [
+        "mcp",
+        "nutausik",
+        "monorepo",
+        "release",
+        "sqlite",
+        "bun"
+      ],
+      "description": "NUTAUSIK was a runtime dependency with no version contract: 34 calls across 10 NoCowboy source files, and an absolute path in ~/.nocowboy/mcp/launch.json pointing at a separate nutausik-js checkout. The TypeScript port had no CI (the old repo's CI ran only the original Python suite), and the release binary could not find the MCP server at all. The package now lives in packages/nutausik as a workspace member and an opencode dependency. The launcher resolves @nocowboy/<name> as well as the published mcp-<name> convention. A release binary no longer needs a node package or an absolute path: it serves the server itself through a hidden `__nutausik` entrypoint. SQLite goes through a small runtime adapter — bun:sqlite inside the binary, better-sqlite3 for the standalone Node package. dev.sh and packaging/publish.sh build the package before use.",
+      "notes": "Implemented 2026-10-27. Commits: 6beb924421 import packages/nutausik (files only — a history graft broke engine-manifest root detection), 359e57a32b workspace + launcher, 7a55f48946 embedded __nutausik entrypoint + sqlite adapter, 4154e9184f ownership. Verified: 508 NUTAUSIK tests on Node, 43 targeted NoCowboy tests, typecheck 12/12, compiled binary and proxy serve 126 tools with 0 web tools, real nutausik_status call, ~0.10 s startup. The old nutausik-js repository is historical.",
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/nutausik-sqlite.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/mcp-launcher.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/nutausik/package.json"
+        },
+        {
+          "type": "file",
+          "path": "packages/nutausik/src/backend/sqlite.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/mcp/launcher.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/index.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/nutausik-monorepo.md"
+        },
+        {
+          "type": "file",
+          "path": "docs/releases/1.6.0.md"
+        }
+      ]
+    },
+    {
+      "id": "websearch-all-providers",
+      "title": "Web search works for every model provider",
+      "status": "done",
+      "version": "v1.6.0",
+      "changelog": "Fixes",
+      "phase": "tools",
+      "priority": "P1",
+      "tags": [
+        "tools",
+        "websearch",
+        "providers",
+        "nutausik",
+        "exa",
+        "parallel"
+      ],
+      "description": "The native websearch tool was gated behind the built-in provider, so the common case — an external provider such as deepseek, openrouter or kimi — had no web search at all. The documented fallback was worse: DuckDuckGo lite answers automated requests with HTTP 202 and a CAPTCHA challenge, and NUTAUSIK's scraper swallowed that into an empty result list. The provider gate is gone: provider choice selects the Exa/Parallel backend, it does not hide the tool. The four dead NUTAUSIK web tools, src/providers/ and five dependencies were removed; the capability belongs to the host, not to the durable-state MCP server.",
+      "notes": "Measured 2026-10-27: lite/html DuckDuckGo returned 202 + 'Select all squares containing a duck' for six user agents; the first webfetch of the day succeeded and the second was challenged, so it is rate/IP-based. Exa and Parallel free MCP endpoints both returned real results. Commits: b5bde83df0 (provider gate removed, regression test), 7513823 in the old repo (web tools removed, NUTAUSIK 0.4.0). Verified: 27 targeted tool tests, 508 NUTAUSIK tests, live MCP tools/list reports 126 tools and zero web tools.",
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/tool/websearch.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/tool/registry.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/tool/websearch.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/tool/registry.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/websearch-all-providers.md"
+        },
+        {
+          "type": "file",
+          "path": "docs/releases/1.6.0.md"
         }
       ]
     }

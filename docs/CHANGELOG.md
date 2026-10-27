@@ -830,3 +830,27 @@
   `verify:test packages/opencode/test/nocowboy/autopilot.test.ts`
   `verify:file docs/features/roadmap-batch-dependencies.md`
   `verify:file docs/releases/1.5.3.md`
+
+## v1.6.0 — NUTAUSIK lives in the monorepo and ships inside the release binary; web search works for every model provider (2026-10-27)
+
+### Features
+
+- **DONE** NUTAUSIK lives in the monorepo and the release binary serves it
+  `verify:test packages/opencode/test/nocowboy/nutausik-sqlite.test.ts`
+  `verify:test packages/opencode/test/nocowboy/mcp-launcher.test.ts`
+  `verify:file packages/nutausik/package.json`
+  `verify:file packages/nutausik/src/backend/sqlite.ts`
+  `verify:file packages/opencode/src/nocowboy/mcp/launcher.ts`
+  `verify:file packages/opencode/src/index.ts`
+  `verify:file docs/features/nutausik-monorepo.md`
+  `verify:file docs/releases/1.6.0.md`
+
+### Fixes
+
+- **DONE** Web search works for every model provider
+  `verify:test packages/opencode/test/tool/websearch.test.ts`
+  `verify:test packages/opencode/test/tool/registry.test.ts`
+  `verify:file packages/opencode/src/tool/websearch.ts`
+  `verify:file packages/opencode/src/tool/registry.ts`
+  `verify:file docs/features/websearch-all-providers.md`
+  `verify:file docs/releases/1.6.0.md`
