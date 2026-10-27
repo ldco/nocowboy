@@ -54,6 +54,7 @@ export const DEFAULT_OWNERSHIP_MANIFEST: OwnershipManifest = {
       "packages/opencode/test/nocowboy/**",
       "packages/opencode/test/kilocode/**",
       "packages/nocowboy-*/**",
+      "packages/nutausik/**",
       "scripts/**",
       "packaging/**",
       ".nocowboy/**",

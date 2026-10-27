@@ -15,6 +15,7 @@
       "packages/opencode/test/nocowboy/**",
       "packages/opencode/test/kilocode/**",
       "packages/nocowboy-*/**",
+      "packages/nutausik/**",
       "scripts/**",
       "packaging/**",
       ".nocowboy/**",
