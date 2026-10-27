@@ -2,8 +2,6 @@ import { describe, expect, test } from "bun:test"
 import { Effect } from "effect"
 import { parseResponse } from "../../src/tool/mcp-websearch"
 import { selectWebSearchProvider, webSearchModelName, webSearchProviderLabel } from "../../src/tool/websearch"
-import { ProviderID } from "../../src/provider/schema"
-import { webSearchEnabled } from "../../src/tool/registry"
 import { it } from "../lib/effect"
 
 const SESSION_ID = "ses_0196aabbccddeeff001122334455"
@@ -34,14 +32,6 @@ describe("websearch provider", () => {
 
   test("routes to Parallel when the Parallel flag is enabled", () => {
     expect(selectWebSearchProvider(SESSION_ID, { exa: false, parallel: true })).toBe("parallel")
-  })
-
-  test("is only enabled for kilo or explicit websearch provider flags", () => {
-    // kilocode_change
-    expect(webSearchEnabled(ProviderID.nocowboy, { exa: false, parallel: false })).toBe(true) // kilocode_change
-    expect(webSearchEnabled(ProviderID.openai, { exa: false, parallel: false })).toBe(false)
-    expect(webSearchEnabled(ProviderID.openai, { exa: true, parallel: false })).toBe(true)
-    expect(webSearchEnabled(ProviderID.openai, { exa: false, parallel: true })).toBe(true)
   })
 
   test("uses branded labels", () => {

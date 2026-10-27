@@ -29,7 +29,6 @@ import { WebSearchTool } from "./websearch"
 import { NocowboyToolRegistry } from "../nocowboy/tool/registry"
 import { RepoCloneTool } from "./repo_clone"
 import { RepoOverviewTool } from "./repo_overview"
-import { Flag } from "@nocowboy/core/flag/flag"
 import * as Log from "@nocowboy/core/util/log"
 import { LspTool } from "./lsp"
 import * as Truncate from "./truncate"
@@ -63,13 +62,6 @@ import { Activity } from "@/nocowboy/session/activity" // nocowboy_change
 import { RuntimeFlags } from "@/effect/runtime-flags"
 
 const log = Log.create({ service: "tool.registry" })
-
-export function webSearchEnabled(
-  providerID: ProviderID,
-  flags = { exa: Flag.NOCOWBOY_ENABLE_EXA, parallel: Flag.NOCOWBOY_ENABLE_PARALLEL },
-) {
-  return providerID === ProviderID.nocowboy || flags.exa || flags.parallel
-}
 
 type TaskDef = Tool.InferDef<typeof TaskTool>
 type ReadDef = Tool.InferDef<typeof ReadTool>
@@ -348,10 +340,6 @@ export const layer: Layer.Layer<
       })
       const usePatch = editCapability === "apply_patch"
       const filtered = (yield* all()).filter((tool) => {
-        if (tool.id === WebSearchTool.id) {
-          return webSearchEnabled(input.providerID, { exa: flags.enableExa, parallel: flags.enableParallel })
-        }
-
         if (tool.id === ApplyPatchTool.id) return usePatch
         if (tool.id === EditTool.id) return !usePatch
 

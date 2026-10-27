@@ -120,6 +120,22 @@ describe("tool.registry", () => {
     }),
   )
 
+  it.instance("offers web search to every provider, not just the built-in one", () =>
+    Effect.gen(function* () {
+      const registry = yield* ToolRegistry.Service
+      const agent = yield* Agent.Service
+      const build = yield* agent.get("build")
+      if (!build) throw new Error("build agent not found")
+      const ids = (yield* registry.tools({
+        providerID: ProviderID.openai,
+        modelID: ModelID.make("test"),
+        agent: build,
+      })).map((tool) => tool.id)
+
+      expect(ids).toContain("websearch")
+    }),
+  )
+
   it.instance("hides task background parameter unless experimental background subagents are enabled", () =>
     Effect.gen(function* () {
       const registry = yield* ToolRegistry.Service
