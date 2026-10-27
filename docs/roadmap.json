@@ -219,7 +219,7 @@
       "description": "Roadmap run economy — batches are built from depends_on (a chain runs sequentially and says so, `removed` is terminal), and one item is one worker end to end: no stage splitting, scoped re-reviews resumed with task_id, no sleeping reviewers"
     },
     {
-      "tag": "v1.6.0",
+      "tag": "v1.6.1",
       "date": "2026-10-27",
       "description": "NUTAUSIK lives in the monorepo and ships inside the release binary; web search works for every model provider"
     }
@@ -6068,7 +6068,7 @@
       "id": "nutausik-monorepo",
       "title": "NUTAUSIK lives in the monorepo and the release binary serves it",
       "status": "done",
-      "version": "v1.6.0",
+      "version": "v1.6.1",
       "changelog": "Features",
       "phase": "platform",
       "priority": "P0",
@@ -6113,7 +6113,7 @@
         },
         {
           "type": "file",
-          "path": "docs/releases/1.6.0.md"
+          "path": "docs/releases/1.6.1.md"
         }
       ]
     },
@@ -6121,7 +6121,7 @@
       "id": "websearch-all-providers",
       "title": "Web search works for every model provider",
       "status": "done",
-      "version": "v1.6.0",
+      "version": "v1.6.1",
       "changelog": "Fixes",
       "phase": "tools",
       "priority": "P1",
@@ -6158,7 +6158,7 @@
         },
         {
           "type": "file",
-          "path": "docs/releases/1.6.0.md"
+          "path": "docs/releases/1.6.1.md"
         }
       ]
     },
@@ -6166,7 +6166,7 @@
       "id": "nutausik-purge",
       "title": "NUTAUSIK serves only the tools that are used",
       "status": "done",
-      "version": "v1.6.0",
+      "version": "v1.6.1",
       "changelog": "Features",
       "phase": "platform",
       "priority": "P0",
@@ -6194,7 +6194,7 @@
         },
         {
           "type": "file",
-          "path": "docs/releases/1.6.0.md"
+          "path": "docs/releases/1.6.1.md"
         }
       ]
     }

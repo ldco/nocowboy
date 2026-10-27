@@ -831,7 +831,7 @@
   `verify:file docs/features/roadmap-batch-dependencies.md`
   `verify:file docs/releases/1.5.3.md`
 
-## v1.6.0 — NUTAUSIK lives in the monorepo and ships inside the release binary; web search works for every model provider (2026-10-27)
+## v1.6.1 — NUTAUSIK lives in the monorepo and ships inside the release binary; web search works for every model provider (2026-10-27)
 
 ### Features
 
@@ -843,12 +843,12 @@
   `verify:file packages/opencode/src/nocowboy/mcp/launcher.ts`
   `verify:file packages/opencode/src/index.ts`
   `verify:file docs/features/nutausik-monorepo.md`
-  `verify:file docs/releases/1.6.0.md`
+  `verify:file docs/releases/1.6.1.md`
 - **DONE** NUTAUSIK serves only the tools that are used
   `verify:test packages/opencode/test/nocowboy/nutausik-surface.test.ts`
   `verify:file packages/nutausik/src/mcp/tools.ts`
   `verify:file docs/features/nutausik-purge.md`
-  `verify:file docs/releases/1.6.0.md`
+  `verify:file docs/releases/1.6.1.md`
 
 ### Fixes
 
@@ -858,4 +858,4 @@
   `verify:file packages/opencode/src/tool/websearch.ts`
   `verify:file packages/opencode/src/tool/registry.ts`
   `verify:file docs/features/websearch-all-providers.md`
-  `verify:file docs/releases/1.6.0.md`
+  `verify:file docs/releases/1.6.1.md`
