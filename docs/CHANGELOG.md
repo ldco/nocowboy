@@ -844,6 +844,11 @@
   `verify:file packages/opencode/src/index.ts`
   `verify:file docs/features/nutausik-monorepo.md`
   `verify:file docs/releases/1.6.0.md`
+- **DONE** NUTAUSIK serves only the tools that are used
+  `verify:test packages/opencode/test/nocowboy/nutausik-surface.test.ts`
+  `verify:file packages/nutausik/src/mcp/tools.ts`
+  `verify:file docs/features/nutausik-purge.md`
+  `verify:file docs/releases/1.6.0.md`
 
 ### Fixes
 

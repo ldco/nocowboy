@@ -1,6 +1,6 @@
 {
   "name": "@nocowboy/nutausik",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -13,9 +13,7 @@
     "tausik": "dist/index.js"
   },
   "files": [
-    "dist/",
-    "stacks/",
-    "skills/"
+    "dist/"
   ],
   "scripts": {
     "build": "tsc",
@@ -34,16 +32,8 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.15.0",
-    "@noble/ed25519": "^2.1.0",
-    "@noble/hashes": "^2.2.0",
     "better-sqlite3": "^12.11.1",
-    "commander": "^12.0.0",
-    "execa": "^9.0.0",
-    "pino": "^9.0.0",
-    "sql.js": "^1.14.1"
-  },
-  "optionalDependencies": {
-    "@libsql/client": "^0.17.4"
+    "commander": "^12.0.0"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.0",
@@ -54,7 +44,8 @@
     "tsx": "^4.20.0",
     "typescript": "^5.7.0",
     "typescript-eslint": "^8.0.0",
-    "vitest": "^3.0.0"
+    "vitest": "^3.0.0",
+    "@eslint/js": "^9.0.0"
   },
   "allowScripts": {
     "better-sqlite3@12.11.1": true

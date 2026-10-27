@@ -256,11 +256,6 @@ describe('nutausik verify, doctor, metrics, search', () => {
     expect(r.stdout).toContain('DB')
   })
 
-  it('AC-5.19: metrics SENAR KPI', async () => {
-    const r = await run('metrics')
-    expect(r.exitCode).toBe(0)
-    expect(r.stdout).toContain('Total tasks')
-  })
 })
 
 describe('AC-5.2: nutausik status', () => {

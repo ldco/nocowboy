@@ -17,4 +17,4 @@ The provider gate is gone. Provider choice selects the Exa/Parallel backend; it 
 - DuckDuckGo lite/html returns 202 + CAPTCHA for six user agents; a first fetch succeeds and a second is challenged — rate/IP based.
 - Exa and Parallel free MCP endpoints both returned real results.
 - `packages/opencode/test/tool/registry.test.ts` asserts `websearch` is offered for `ProviderID.openai`.
-- Live MCP: 126 tools, zero web tools.
+- Live MCP: 55 tools, zero web tools.

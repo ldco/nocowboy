@@ -37,11 +37,6 @@ describe('MCP — health & diagnostics', () => {
     expect(result).toContain('OK')
   })
 
-  it('nutausik_self_check returns OK', async () => {
-    const result = await viaHandler('nutausik_self_check', {})
-    expect(result).toBe('OK')
-  })
-
   it('nutausik_status returns JSON with version', async () => {
     const result = await viaHandler('nutausik_status', {})
     expect(result).toContain('version')
@@ -136,15 +131,6 @@ describe('MCP — task lifecycle', () => {
     expect(r).toContain('Logged')
   })
 
-  it('nutausik_task_move moves to story', async () => {
-    // First create an epic and story
-    await viaHandler('nutausik_epic_add', { slug: 'e1', title: 'Epic 1' })
-    await viaHandler('nutausik_story_add', { epic_slug: 'e1', slug: 's1', title: 'Story 1' })
-    await viaHandler('nutausik_task_add', { slug: 't1', title: 'T1', story_slug: 's1' })
-    const r = await viaHandler('nutausik_task_move', { slug: 't1', story_slug: 's1' })
-    expect(r).toContain('moved')
-  })
-
   it('nutausik_task_claim and unclaim', async () => {
     await viaHandler('nutausik_task_add', { slug: 't1', title: 'T1' })
     let r = await viaHandler('nutausik_task_claim', { slug: 't1', agent_id: 'agent-1' })
@@ -153,22 +139,11 @@ describe('MCP — task lifecycle', () => {
     expect(r).toContain('released')
   })
 
-  it('nutausik_task_next suggests a task', async () => {
-    await viaHandler('nutausik_task_add', { slug: 't1', title: 'T1', goal: 'G', acceptance_criteria: 'AC' })
-    await viaHandler('nutausik_task_start', { slug: 't1' })
-    // Create another task in planning
-    await viaHandler('nutausik_task_add', { slug: 't2', title: 'T2', goal: 'G', acceptance_criteria: 'AC' })
-    const r = await viaHandler('nutausik_task_next', {})
-    expect(r).toContain('t2')
-  })
-
-  it('nutausik_session_start/end/current/list', async () => {
+  it('nutausik_session_start/end/current', async () => {
     let r = await viaHandler('nutausik_session_start', {})
     expect(r).toContain('started')
     r = await viaHandler('nutausik_session_current', {})
     expect(r).toContain('Session #')
-    r = await viaHandler('nutausik_session_list', {})
-    expect(r).toContain('#')
     r = await viaHandler('nutausik_session_end', {})
     expect(r).toContain('ended')
   })
@@ -203,12 +178,10 @@ describe('MCP — epic & story management', () => {
   })
   afterEach(() => { rmSync(tmpDir, { recursive: true, force: true }) })
 
-  it('nutausik_epic_add/list/show', async () => {
+  it('nutausik_epic_add/list', async () => {
     let r = await viaHandler('nutausik_epic_add', { slug: 'e1', title: 'Epic 1' })
     expect(r).toContain('created')
     r = await viaHandler('nutausik_epic_list', {})
-    expect(r).toContain('e1')
-    r = await viaHandler('nutausik_epic_show', { slug: 'e1' })
     expect(r).toContain('e1')
   })
 
@@ -253,10 +226,6 @@ describe('MCP — memory & knowledge', () => {
     expect(r).toContain('[pattern]')
   })
 
-  it('nutausik_dead_end records event', async () => {
-    const r = await viaHandler('nutausik_dead_end', { approach: 'test-approach', reason: 'did not work' })
-    expect(Number(r)).toBeGreaterThan(0)
-  })
 })
 
 describe('MCP — gates & verify', () => {
@@ -271,18 +240,6 @@ describe('MCP — gates & verify', () => {
     expect(r).toContain('filesize')
   })
 
-  it('nutausik_gates_enable/disable', async () => {
-    let r = await viaHandler('nutausik_gates_enable', { name: 'ruff' })
-    expect(r).toContain('enabled')
-    r = await viaHandler('nutausik_gates_disable', { name: 'ruff' })
-    expect(r).toContain('disabled')
-  })
-
-  it('nutausik_gates_reset', async () => {
-    const r = await viaHandler('nutausik_gates_reset', {})
-    expect(r).toContain('default')
-  })
-
   it('nutausik_verify runs gates on a task', async () => {
     await viaHandler('nutausik_task_add', { slug: 't1', title: 'T1', goal: 'G', acceptance_criteria: 'AC' })
     await viaHandler('nutausik_task_start', { slug: 't1' })
@@ -290,40 +247,6 @@ describe('MCP — gates & verify', () => {
     expect(r).toContain('gates')
   })
 
-  it('nutausik_qg0_dimensions_score', async () => {
-    await viaHandler('nutausik_task_add', { slug: 't1', title: 'T1', goal: 'Long enough goal text here', acceptance_criteria: 'Long enough AC text here' })
-    const r = await viaHandler('nutausik_qg0_dimensions_score', { slug: 't1' })
-    expect(r).toContain('QG-0')
-    expect(r).toContain('t1')
-  })
-})
-
-describe('MCP — config & roles', () => {
-  beforeEach(async () => {
-    tmpDir = mkdtempSync(join(tmpdir(), 'mcp-cfg-'))
-    await initProject()
-  })
-  afterEach(() => { rmSync(tmpDir, { recursive: true, force: true }) })
-
-  it('nutausik_config_get/set', async () => {
-    let r = await viaHandler('nutausik_config_get', { key: 'project' })
-    expect(r).toBe('mcp-test')
-    r = await viaHandler('nutausik_config_set', { key: 'test_key', value: 'test_val' })
-    expect(r).toContain('set')
-  })
-
-  it('nutausik_config_show', async () => {
-    const r = await viaHandler('nutausik_config_show', {})
-    expect(r).toContain('project')
-  })
-
-  it('nutausik_role_add/list/show', async () => {
-    await viaHandler('nutausik_role_add', { slug: 'dev', title: 'Developer', description: 'Writes code' })
-    let r = await viaHandler('nutausik_role_list', {})
-    expect(r).toContain('dev')
-    r = await viaHandler('nutausik_role_show', { slug: 'dev' })
-    expect(r).toContain('Developer')
-  })
 })
 
 describe('MCP — search', () => {
@@ -344,75 +267,6 @@ describe('MCP — search', () => {
     expect(r).toBe('No results')
   })
 
-  it('nutausik_events_list returns events', async () => {
-    await viaHandler('nutausik_task_add', { slug: 't1', title: 'T1' })
-    const r = await viaHandler('nutausik_events_list', {})
-    expect(r).toContain('created')
-  })
-
-  it('nutausik_metrics returns counts', async () => {
-    await viaHandler('nutausik_task_add', { slug: 't1', title: 'T1' })
-    const r = await viaHandler('nutausik_metrics', {})
-    expect(r).toContain('"total"')
-  })
-})
-
-describe('MCP — explore', () => {
-  beforeEach(async () => {
-    tmpDir = mkdtempSync(join(tmpdir(), 'mcp-expl-'))
-    await initProject()
-  })
-  afterEach(() => { rmSync(tmpDir, { recursive: true, force: true }) })
-
-  it('nutausik_explore_start/list', async () => {
-    await viaHandler('nutausik_task_add', { slug: 't1', title: 'T1' })
-    const r = await viaHandler('nutausik_explore_start', { title: 'Test exploration', task_slug: 't1', time_limit_min: 30 })
-    const id = Number(r)
-    expect(id).toBeGreaterThan(0)
-  })
-})
-
-describe('MCP — receipts & keys', () => {
-  beforeEach(async () => {
-    tmpDir = mkdtempSync(join(tmpdir(), 'mcp-krp-'))
-    await initProject()
-  })
-  afterEach(() => { rmSync(tmpDir, { recursive: true, force: true }) })
-
-  it('nutausik_key_generate returns fingerprint', async () => {
-    const r = await viaHandler('nutausik_key_generate', {})
-    expect(typeof r).toBe('string')
-    expect(r.length).toBeGreaterThan(0)
-  })
-
-  it('nutausik_key_fingerprint returns same key', async () => {
-    const r1 = await viaHandler('nutausik_key_generate', {})
-    const r2 = await viaHandler('nutausik_key_fingerprint', {})
-    expect(r1).toBe(r2)
-  })
-})
-
-describe('MCP — skills & stacks', () => {
-  beforeEach(async () => {
-    tmpDir = mkdtempSync(join(tmpdir(), 'mcp-ss-'))
-    await initProject()
-  })
-  afterEach(() => { rmSync(tmpDir, { recursive: true, force: true }) })
-
-  it('nutausik_skill_list', async () => {
-    const r = await viaHandler('nutausik_skill_list', {})
-    expect(typeof r).toBe('string')
-  })
-
-  it('nutausik_stack_list', async () => {
-    const r = await viaHandler('nutausik_stack_list', {})
-    expect(typeof r).toBe('string')
-  })
-
-  it('nutausik_stack_info', async () => {
-    const r = await viaHandler('nutausik_stack_info', { name: 'typescript' })
-    expect(r).toContain('typescript')
-  })
 })
 
 describe('MCP — error handling', () => {

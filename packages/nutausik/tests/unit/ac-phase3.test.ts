@@ -7,8 +7,6 @@ import { initFreshSchema } from '../../src/backend/init.js'
 import * as crud from '../../src/backend/crud.js'
 import { lookupRecent, recordRun } from '../../src/verify/cache.js'
 import { filesizeGate } from '../../src/gates/filesize.js'
-import { checkQG0 } from '../../src/gates/qg0.js'
-import { checkAC } from '../../src/gates/ac.js'
 import { gatesForFiles } from '../../src/gates/stack-dispatch.js'
 
 function makeBe() {
@@ -82,28 +80,6 @@ describe('Phase 3 — Verify + Gates AC items', () => {
       writeFileSync(path, Array(10).fill('line\n').join(''))
       const result = filesizeGate([path], 400)
       expect(result.passed).toBe(true)
-    })
-  })
-
-  describe('AC-3.10/3.11: QG-0 check', () => {
-    it('AC-3.10: rejects without goal', () => {
-      const { be: b } = makeBe()
-      crud.taskAdd(b, 't1', 'T1', { acceptance_criteria: 'AC' })
-      expect(checkQG0(b, 't1').passed).toBe(false)
-    })
-
-    it('AC-3.11: rejects without acceptance_criteria', () => {
-      const { be: b } = makeBe()
-      crud.taskAdd(b, 't1', 'T1', { goal: 'Goal here' })
-      expect(checkQG0(b, 't1').passed).toBe(false)
-    })
-  })
-
-  describe('AC-3.12: AC check', () => {
-    it('validates tier-based length', () => {
-      const { be: b } = makeBe()
-      crud.taskAdd(b, 't1', 'T1', { acceptance_criteria: 'x', tier: 'deep' })
-      expect(checkAC(b, 't1').passed).toBe(false)
     })
   })
 })

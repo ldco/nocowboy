@@ -6,7 +6,6 @@ import { isNutausikProject, findProjectRoot, loadConfig } from '../config.js'
 import { initFreshSchema } from '../backend/init.js'
 import { openSqlite } from '../backend/sqlite.js'
 import { ftsSearch } from '../backend/fts.js'
-import { projectKeypair } from '../crypto/keys.js'
 import type { SQLiteBackend } from '../backend/database.js'
 import * as serviceTask from '../service/task.js'
 import * as serviceSession from '../service/session.js'
@@ -392,45 +391,6 @@ export function main(): void {
       for (const e of events) console.log(`  [${e.created_at}] ${e.action} ${e.entity_type}:${e.entity_id}${e.actor ? ` by ${e.actor}` : ''}`)
     })
 
-  // ── metrics ─────────────────────────────────────────────────────
-  program.command('metrics')
-    .description('SENAR metrics')
-    .action(() => {
-      const be = openBackend()
-      const counts = queries.taskCounts(be)
-      const total = Object.values(counts).reduce((a: number, b: number) => a + b, 0)
-      const done = counts.done ?? 0
-      console.log(`Total tasks: ${total}`)
-      console.log(`Done: ${done}`)
-      console.log(`Active: ${counts.active ?? 0}`)
-      console.log(`Throughput: ${done} tasks total`)
-      be.close()
-    })
-
-  // ── key ──────────────────────────────────────────────────────────
-  program.command('key')
-    .description('Crypto key management')
-    .command('generate')
-    .action(() => {
-      const dir = findProjectRoot()
-      const kp = projectKeypair(dir)
-      console.log(`Key: ${kp.fingerprint}`)
-    })
-    .command('fingerprint')
-    .action(() => {
-      const dir = findProjectRoot()
-      const kp = projectKeypair(dir)
-      console.log(kp.fingerprint)
-    })
-
-  // ── receipt ─────────────────────────────────────────────────────
-  program.command('receipt')
-    .description('Receipt operations')
-    .command('show')
-    .action(() => console.log('Receipt operations not implemented in CLI. Use MCP.'))
-    .command('verify')
-    .action(() => console.log('Receipt verify not implemented in CLI. Use MCP.'))
-
   // ── context_inject ──────────────────────────────────────────────
   program.command('context-inject')
     .description('Generate NUTAUSIK context block for agent prompt injection')
@@ -499,54 +459,6 @@ export function main(): void {
         console.log(m.loopClose(be, opts.slug))
         be.close()
       })
-    })
-
-  // ── turso ──────────────────────────────────────────────────────
-  const turso = program.command('turso')
-    .description('Turso remote sync management')
-
-  turso.command('setup')
-    .description('Configure Turso remote sync')
-    .requiredOption('-u, --url <url>', 'Turso database URL (e.g. libsql://my-org.turso.io)')
-    .requiredOption('-t, --token <token>', 'Turso auth token')
-    .option('-i, --interval <seconds>', 'Sync interval in seconds', '300')
-    .action((opts) => {
-      import('../sync/turso-sync.js').then((m) => {
-        m.tursoSetup(opts.url, opts.token, parseInt(opts.interval))
-        console.log('Turso configured.')
-        console.log(`  URL: ${opts.url}`)
-        console.log(`  Sync interval: ${opts.interval}s`)
-      })
-    })
-
-  turso.command('sync')
-    .description('Sync local data with Turso remote')
-    .action(async () => {
-      const { tursoSync } = await import('../sync/turso-sync.js')
-      console.log('Syncing with Turso...')
-      const result = await tursoSync()
-      if (result.ok) {
-        console.log(`Sync complete: ${result.pushed} pushed, ${result.pulled} pulled, ${result.conflicts} conflicts`)
-      } else {
-        console.error('Sync failed:')
-        result.errors.forEach(e => console.error(`  - ${e}`))
-        process.exit(1)
-      }
-    })
-
-  turso.command('status')
-    .description('Show Turso sync status')
-    .action(async () => {
-      const { tursoStatus } = await import('../sync/turso-sync.js')
-      const status = tursoStatus()
-      if (status.configured) {
-        console.log(`Turso: configured`)
-        console.log(`  URL: ${status.url}`)
-        console.log(`  Last sync: ${status.syncedAt ?? 'never'}`)
-      } else {
-        console.log('Turso: not configured.')
-        console.log('  Run `tausik turso setup` to configure.')
-      }
     })
 
   program.parse(process.argv)

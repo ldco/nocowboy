@@ -18,8 +18,8 @@ The import is files-only. A `git subtree` of the old history added a second root
 - `packaging/publish.sh`, `dev.sh`
 
 ## Verification
-- `bun run --cwd packages/nutausik test` — 46 files / 508 tests.
+- `bun run --cwd packages/nutausik test` — 22 files / 289 tests.
 - `packages/opencode/test/nocowboy/nutausik-sqlite.test.ts` — `bun:sqlite` CRUD, pragmas, transaction.
-- Compiled binary and `proxy-standalone.mjs` — 126 tools, 0 web tools, real `nutausik_status` call.
+- Compiled binary and `proxy-standalone.mjs` — 55 tools after the purge, 0 web tools, real `nutausik_status` call.
 - `bun turbo typecheck --force` — 12/12 packages.
-- Startup unchanged (~0.10 s); binary grew 143 MB → 163 MB.
+- Startup unchanged (~0.10 s); release binary 144 MB.
