@@ -1,7 +1,7 @@
 import type { Prompt, GetPromptResult, PromptMessage } from '@modelcontextprotocol/sdk/types.js'
-import Database from 'better-sqlite3'
 import { isNutausikProject, findProjectRoot } from '../config.js'
 import { initFreshSchema } from '../backend/init.js'
+import { openSqlite } from '../backend/sqlite.js'
 import type { SQLiteBackend } from '../backend/database.js'
 import * as crud from '../backend/crud.js'
 
@@ -45,7 +45,7 @@ function openBackend(): SQLiteBackend {
   const dir = process.cwd()
   if (!isNutausikProject(dir)) throw new Error('Not a nutausik project')
   const dbPath = findProjectRoot(dir) + '/.nutausik/nutausik.db'
-  const db = new Database(dbPath, { timeout: 10_000 })
+  const db = openSqlite(dbPath)
   db.pragma('journal_mode = WAL')
   db.pragma('foreign_keys = ON')
   initFreshSchema(db)

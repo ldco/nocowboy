@@ -17,6 +17,11 @@ NAME=$(node -p "require('./package.json').name")
 # stayed on the previous version.
 export NOCOWBOY_RELEASE=true
 
+echo "=== NUTAUSIK typecheck + build ==="
+bun run --cwd ../nutausik typecheck
+bun run --cwd ../nutausik build
+echo "NUTAUSIK OK"
+
 echo "=== Typecheck ==="
 bun run typecheck
 echo "Typecheck OK"

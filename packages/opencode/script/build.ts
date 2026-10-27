@@ -286,7 +286,7 @@ for (const item of targets) {
     // nocowboy_change start - skip sourcemaps for release builds (each .js.map adds ~50 MB per target → ~600 MB total)
     sourcemap: Script.release ? "none" : "external",
     // nocowboy_change end
-    external: ["node-gyp", ...LanceDBRuntime.external], // nocowboy_change
+    external: ["node-gyp", "better-sqlite3", ...LanceDBRuntime.external], // nocowboy_change
     format: "esm",
     // nocowboy_change start - code-splitting restores fast startup.
     // A compiled binary pays for every module in its bundle: with splitting off, the whole

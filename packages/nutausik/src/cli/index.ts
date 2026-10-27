@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import { Command } from 'commander'
-import Database from 'better-sqlite3'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { NUTAUSIK_VERSION } from '../version.js'
 import { isNutausikProject, findProjectRoot, loadConfig } from '../config.js'
 import { initFreshSchema } from '../backend/init.js'
+import { openSqlite } from '../backend/sqlite.js'
 import { ftsSearch } from '../backend/fts.js'
 import { projectKeypair } from '../crypto/keys.js'
 import type { SQLiteBackend } from '../backend/database.js'
@@ -23,7 +23,7 @@ function openBackend(projectDir?: string): SQLiteBackend {
     process.exit(1)
   }
   const dbPath = findProjectRoot(dir) + '/.nutausik/nutausik.db'
-  const db = new Database(dbPath, { timeout: 10_000 })
+  const db = openSqlite(dbPath)
   db.pragma('journal_mode = WAL')
   db.pragma('foreign_keys = ON')
   initFreshSchema(db)
@@ -44,7 +44,7 @@ export function main(): void {
       const nutausikDir = dir + '/.nutausik'
       mkdirSync(nutausikDir, { recursive: true })
       writeFileSync(nutausikDir + '/config.json', JSON.stringify({ project: name, version: 1 }, null, 2) + '\n')
-      const db = new Database(nutausikDir + '/nutausik.db')
+      const db = openSqlite(nutausikDir + '/nutausik.db')
       db.pragma('journal_mode = WAL')
       db.pragma('foreign_keys = ON')
       initFreshSchema(db)

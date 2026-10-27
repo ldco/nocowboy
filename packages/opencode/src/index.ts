@@ -27,6 +27,17 @@ process.on("uncaughtException", (e) => {
 
 const args = hideBin(process.argv)
 
+// Hidden MCP entrypoint for the bundled NUTAUSIK server. It runs before yargs
+// and the heavy bootstrap so the process is a clean stdio MCP peer; the
+// launcher spawns the same binary with `__nutausik` in a release build.
+if (args[0] === "__nutausik") {
+  const { startMcpServer } = await import("@nocowboy/nutausik/mcp")
+  await startMcpServer()
+  // The stdio transport owns the process from here: keep the module from
+  // falling through to yargs, and let stdin close terminate it naturally.
+  await new Promise<never>(() => {})
+}
+
 function show(out: string) {
   const text = out.trimStart()
   if (!text.startsWith("nocowboy ")) {

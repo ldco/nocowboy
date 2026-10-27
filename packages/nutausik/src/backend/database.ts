@@ -1,16 +1,16 @@
-import Database from 'better-sqlite3'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { initSchema } from './init.js'
+import { openSqlite, type SqlDatabase } from './sqlite.js'
 
 export class SQLiteBackend {
-  db: Database.Database
+  db: SqlDatabase
   dbPath: string
 
   constructor(dbPath: string) {
     this.dbPath = dbPath
     mkdirSync(join(dbPath, '..'), { recursive: true })
-    this.db = new Database(dbPath, { timeout: 10_000 })
+    this.db = openSqlite(dbPath)
     this.db.pragma('journal_mode = WAL')
     this.db.pragma('foreign_keys = ON')
     this.db.pragma('busy_timeout = 5000')

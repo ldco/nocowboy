@@ -56,6 +56,7 @@ export const DEFAULT_OWNERSHIP_MANIFEST: OwnershipManifest = {
       "packages/nocowboy-*/**",
       "packages/nutausik/**",
       "scripts/**",
+      "dev.sh",
       "packaging/**",
       ".nocowboy/**",
       "docs/**",

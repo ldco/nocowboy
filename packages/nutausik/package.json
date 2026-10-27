@@ -58,5 +58,11 @@
   },
   "allowScripts": {
     "better-sqlite3@12.11.1": true
+  },
+  "exports": {
+    ".": "./dist/index.js",
+    "./mcp": "./dist/mcp/index.js",
+    "./package.json": "./package.json",
+    "./dist/index.js": "./dist/index.js"
   }
 }

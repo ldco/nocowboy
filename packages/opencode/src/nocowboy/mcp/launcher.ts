@@ -89,6 +89,16 @@ export function resolveCommand(name: string, deps: LaunchDeps): string | null {
 export namespace Launcher {
   const log = Log.create({ service: "mcp.launcher" })
 
+  /**
+   * The release binary serves the bundled NUTAUSIK MCP server itself
+   * (`nocowboy __nutausik`), so a release never needs a separate node process,
+   * a package on disk, or an absolute launch.json path. In a source checkout
+   * `process.execPath` is `bun`, and the installed-package branch is used.
+   */
+  function isCompiledNoCowboy(): boolean {
+    return path.basename(process.execPath).replace(/\.exe$/i, "") === "nocowboy"
+  }
+
   async function readLaunchJson(name: string): Promise<string | null | undefined> {
     try {
       const raw = await fsp.readFile(LAUNCH_FILE, "utf-8")
@@ -127,6 +137,10 @@ export namespace Launcher {
     if (fromJson && !launchJson) {
       log.warn("launch.json command points at a missing path, falling through", { name, command: fromJson })
     }
+    if (!launchJson && name === "nutausik" && isCompiledNoCowboy()) {
+      return `"${process.execPath}" __nutausik`
+    }
+
     const installed = await resolveInstalled(name)
     return resolveCommand(name, {
       launchJson: () => launchJson,

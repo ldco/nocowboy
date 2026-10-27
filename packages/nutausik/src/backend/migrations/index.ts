@@ -1,6 +1,6 @@
-import type Database from 'better-sqlite3'
+import type { SqlDatabase } from '../sqlite.js'
 
-const MIGRATIONS: Record<number, (db: Database.Database) => void> = {
+const MIGRATIONS: Record<number, (db: SqlDatabase) => void> = {
   34: (db) => {
     db.exec(`
       ALTER TABLE tasks ADD COLUMN started_model_id TEXT;
@@ -134,7 +134,7 @@ const MIGRATIONS: Record<number, (db: Database.Database) => void> = {
   },
 }
 
-export function runMigrations(db: Database.Database, fromVersion: number, toVersion: number): void {
+export function runMigrations(db: SqlDatabase, fromVersion: number, toVersion: number): void {
   for (let v = fromVersion + 1; v <= toVersion; v++) {
     const fn = MIGRATIONS[v]
     if (fn) {

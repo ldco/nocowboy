@@ -17,6 +17,7 @@
       "packages/nocowboy-*/**",
       "packages/nutausik/**",
       "scripts/**",
+      "dev.sh",
       "packaging/**",
       ".nocowboy/**",
       "docs/**"
