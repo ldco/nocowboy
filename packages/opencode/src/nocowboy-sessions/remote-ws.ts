@@ -15,6 +15,12 @@ export namespace RemoteWS {
     onMessage?: (msg: RemoteProtocol.Inbound) => void
     onOpen?: () => void
     onDisconnect?: () => void
+    /** Called with a human-readable reason whenever the relay fails or drops. */
+    onError?: (message: string) => void
+    /** Called before every reconnect attempt with the bounded delay. */
+    onReconnect?: (info: { attempt: number; delayMs: number; maxDelayMs: number }) => void
+    /** Reconnect backoff bounds. Defaults: 1000ms initial, 60000ms cap. */
+    backoff?: { initial?: number; max?: number }
     heartbeat?: number
     /** Wraps callbacks that need to run in a specific async context (e.g. Instance.provide) */
     withContext?: <R>(fn: () => R) => Promise<R> | R
@@ -34,18 +40,48 @@ export namespace RemoteWS {
 
   type Timer = ReturnType<typeof setTimeout>
 
+  function errorText(error: unknown): string {
+    if (error instanceof Error) return error.message || error.name
+    return String(error)
+  }
+
+  function closeText(event: { code: number; reason: string }): string {
+    return event.reason ? `code ${event.code}: ${event.reason}` : `code ${event.code}`
+  }
+
   export function connect(options: Options): Connection {
+    let parsedUrl: URL
+    try {
+      parsedUrl = new URL(options.url)
+    } catch {
+      throw new Error(
+        `RemoteWS: invalid gateway URL "${options.url}". Expected an absolute ws:// or wss:// URL.`,
+      )
+    }
+    if ((parsedUrl.protocol !== "ws:" && parsedUrl.protocol !== "wss:") || !parsedUrl.hostname) {
+      throw new Error(
+        `RemoteWS: invalid gateway URL "${options.url}". Expected an absolute ws:// or wss:// URL.`,
+      )
+    }
+
     const interval = options.heartbeat ?? 10_000
     const connectionId = crypto.randomUUID()
     const withContext = options.withContext ?? ((fn) => fn())
+    const initialBackoff = Math.max(1, Math.floor(options.backoff?.initial ?? 1_000))
+    const maxBackoff = Math.max(initialBackoff, Math.floor(options.backoff?.max ?? 60_000))
     let ws: WebSocket | undefined
-    let backoff = 1000
+    let backoff = initialBackoff
+    let attempt = 0
     let timer: Timer | undefined
     let beat: Timer | undefined
     let closed = false
     const buffer: string[] = []
     let beating: Promise<void> | undefined
     let queued = false
+
+    function reportError(message: string) {
+      options.onError?.(message)
+    }
 
     function heartbeat(): Promise<void> {
       queued = true
@@ -64,7 +100,9 @@ export namespace RemoteWS {
         beating = undefined
         if (!queued || closed) return
         void heartbeat().catch((err) => {
-          options.log.error("remote-ws heartbeat failed", { error: String(err) })
+          const message = errorText(err)
+          options.log.error("remote-ws heartbeat failed", { error: message })
+          reportError(`heartbeat failed: ${message}`)
         })
       })
       beating = current
@@ -75,7 +113,9 @@ export namespace RemoteWS {
       stopHeartbeat()
       beat = setInterval(() => {
         void heartbeat().catch((err) => {
-          options.log.error("remote-ws heartbeat failed", { error: String(err) })
+          const message = errorText(err)
+          options.log.error("remote-ws heartbeat failed", { error: message })
+          reportError(`heartbeat failed: ${message}`)
         })
       }, interval)
     }
@@ -110,21 +150,42 @@ export namespace RemoteWS {
 
     async function open() {
       if (closed) return
-      const token = await options.getToken()
+      attempt += 1
+      options.log.info("remote-ws connect attempt", {
+        attempt,
+        backoffMs: backoff,
+        maxBackoffMs: maxBackoff,
+      })
+
+      let token: string | undefined
+      try {
+        token = await options.getToken()
+      } catch (err) {
+        const message = `credential lookup failed: ${errorText(err)}`
+        options.log.error("remote-ws token lookup failed", { error: errorText(err) })
+        reportError(message)
+        schedule()
+        return
+      }
       if (closed) return
       if (!token) {
-        options.log.warn("remote-ws no token, will retry")
+        options.log.warn("remote-ws no token, will retry", { attempt })
+        reportError("no NoCowboy credentials available for the relay")
         schedule()
         return
       }
       const endpoint = `${options.url}/api/user/cli?token=${encodeURIComponent(token)}&connectionId=${connectionId}`
-      options.log.info("remote-ws connecting", { connectionId, endpoint: endpoint.replace(/token=[^&]+/, "token=***") })
+      options.log.info("remote-ws connecting", {
+        attempt,
+        connectionId,
+        endpoint: endpoint.replace(/token=[^&]+/, "token=***"),
+      })
       ws = new WebSocket(endpoint)
 
       ws.onopen = () => {
-        options.log.info("remote-ws connected", { buffered: buffer.length })
+        options.log.info("remote-ws connected", { attempt, buffered: buffer.length })
         void withContext(() => options.onOpen?.())
-        backoff = 1000
+        backoff = initialBackoff
         for (const msg of buffer) ws!.send(msg)
         buffer.length = 0
         activity = Date.now()
@@ -163,22 +224,41 @@ export namespace RemoteWS {
             code: event.code,
             reason: event.reason,
           })
+          reportError(`relay closed permanently (${closeText(event)})`)
           void withContext(() => options.onClose?.(event.code, event.reason))
           return
         }
+        reportError(`relay disconnected (${closeText(event)}); reconnecting`)
         void withContext(() => options.onDisconnect?.())
         schedule()
       }
 
       ws.onerror = (event) => {
-        options.log.error("remote-ws error", { error: event })
+        if (closed) return
+        const message =
+          typeof (event as ErrorEvent).message === "string" && (event as ErrorEvent).message
+            ? (event as ErrorEvent).message
+            : "WebSocket error"
+        options.log.error("remote-ws error", { error: message })
+        reportError(`relay socket error: ${message}`)
       }
     }
 
     function schedule() {
-      if (closed) return
-      timer = setTimeout(() => open(), backoff)
-      backoff = Math.min(backoff * 2, 60000)
+      if (closed || timer) return
+      const delayMs = Math.min(backoff, maxBackoff)
+      const nextAttempt = attempt + 1
+      timer = setTimeout(() => {
+        timer = undefined
+        void open()
+      }, delayMs)
+      options.log.info("remote-ws reconnect scheduled", {
+        attempt: nextAttempt,
+        delayMs,
+        maxDelayMs: maxBackoff,
+      })
+      options.onReconnect?.({ attempt: nextAttempt, delayMs, maxDelayMs: maxBackoff })
+      backoff = Math.min(delayMs * 2, maxBackoff)
     }
 
     function send(msg: RemoteProtocol.Outbound) {
@@ -197,10 +277,11 @@ export namespace RemoteWS {
       stopHeartbeat()
       stopWatchdog()
       if (timer) clearTimeout(timer)
+      timer = undefined
       if (ws) ws.close()
     }
 
-    open()
+    void open()
 
     return {
       connectionId,

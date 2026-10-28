@@ -13164,6 +13164,16 @@
                     },
                     "connected": {
                       "type": "boolean"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": ["env", "legacy-env", "config", "default"]
+                    },
+                    "lastError": {
+                      "type": "string"
                     }
                   },
                   "required": ["enabled", "connected"],
@@ -13172,9 +13182,39 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "RemoteEnableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteEnableError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RemoteAuthError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteAuthError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "RemoteFailureError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteFailureError"
+                }
+              }
+            }
           }
         },
-        "description": "Enable WebSocket connection to UserConnectionDO for real-time session relay and commands.",
+        "description": "Enable the WebSocket connection to the configured NoCowboy relay gateway for real-time session relay and commands.",
         "summary": "Enable remote connection",
         "x-codeSamples": [
           {
@@ -13219,6 +13259,16 @@
                     },
                     "connected": {
                       "type": "boolean"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": ["env", "legacy-env", "config", "default"]
+                    },
+                    "lastError": {
+                      "type": "string"
                     }
                   },
                   "required": ["enabled", "connected"],
@@ -13229,7 +13279,7 @@
             }
           }
         },
-        "description": "Close the remote WebSocket connection to UserConnectionDO.",
+        "description": "Close the remote WebSocket connection to the NoCowboy relay gateway.",
         "summary": "Disable remote connection",
         "x-codeSamples": [
           {
@@ -13274,6 +13324,16 @@
                     },
                     "connected": {
                       "type": "boolean"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": ["env", "legacy-env", "config", "default"]
+                    },
+                    "lastError": {
+                      "type": "string"
                     }
                   },
                   "required": ["enabled", "connected"],
@@ -13284,7 +13344,7 @@
             }
           }
         },
-        "description": "Get the current state of the remote WebSocket connection.",
+        "description": "Get the configured relay gateway, connection state, and last error.",
         "summary": "Get remote connection status",
         "x-codeSamples": [
           {
@@ -18651,6 +18711,9 @@
           "remote_control": {
             "type": "boolean"
           },
+          "gateway_url": {
+            "type": "string"
+          },
           "auto_collapse_reasoning": {
             "type": "boolean"
           },
@@ -20851,6 +20914,69 @@
           "name": {
             "type": "string",
             "enum": ["WorkspaceWarpError"]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": ["message"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["name", "data"],
+        "additionalProperties": false
+      },
+      "RemoteEnableError": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": ["RemoteEnableError"]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": ["message"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["name", "data"],
+        "additionalProperties": false
+      },
+      "RemoteAuthError": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": ["RemoteAuthError"]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": ["message"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["name", "data"],
+        "additionalProperties": false
+      },
+      "RemoteFailureError": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": ["RemoteFailureError"]
           },
           "data": {
             "type": "object",

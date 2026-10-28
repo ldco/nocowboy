@@ -1,5 +1,6 @@
 {
-  "$schema": "https://app.kilo.ai/config.json",
+  "$schema": "https://nocowboy.dev/config.json",
+  "gateway_url": "https://relay.nocowboy.dev",
   "mcp": {
     "plugin-registry": {
       "type": "remote",

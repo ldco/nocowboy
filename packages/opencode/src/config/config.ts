@@ -211,6 +211,12 @@ export const Info = Schema.Struct({
   remote_control: Schema.optional(Schema.Boolean).annotate({
     description: "Enable remote control of sessions via NoCowboy Cloud. Equivalent to running /remote on startup.",
   }),
+  gateway_url: Schema.optional(Schema.String).annotate({
+    description:
+      "NoCowboy relay gateway base URL used by remote control and session share/ingest. " +
+      "Defaults to https://relay.nocowboy.dev. Override with NOCOWBOY_GATEWAY_URL " +
+      "(legacy: NOCOWBOY_SESSION_INGEST_URL). An empty or invalid value fails with an actionable error.",
+  }),
   auto_collapse_reasoning: Schema.optional(Schema.Boolean).annotate({
     description: "Automatically collapse reasoning blocks after the agent finishes writing them",
   }),

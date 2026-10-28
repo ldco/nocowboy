@@ -16,7 +16,6 @@ import { clearInFlightCache, withInFlightCache } from "@/nocowboy-sessions/infli
 import type * as SDK from "@nocowboy/sdk/v2"
 import z from "zod"
 import { Context, Effect, Layer, Schema, Stream } from "effect"
-const KILO_API_BASE = ""
 import { Config } from "@/config/config"
 import { EffectBridge } from "@/effect/bridge"
 import { InstanceState } from "@/effect/instance-state"
@@ -24,6 +23,7 @@ import { Instance } from "@/nocowboy/instance"
 import { Vcs } from "@/project/vcs"
 import simpleGit from "simple-git"
 import { RemoteWS } from "@/nocowboy-sessions/remote-ws"
+import { Gateway } from "@/nocowboy-sessions/gateway"
 import { RemoteSender } from "@/nocowboy-sessions/remote-sender"
 import { SessionStatus } from "@/session/status"
 import { Telemetry } from "@nocowboy/telemetry"
@@ -79,7 +79,7 @@ export namespace Sessions {
     clearInFlightCache(gitUrlKeyPrefix + Instance.worktree)
   }
 
-  async function authValid(token: string) {
+  async function authValid(token: string, base: string) {
     const newTokenValidKey = tokenValidKeyTemplate + token
 
     if (newTokenValidKey !== tokenValidKey) {
@@ -89,7 +89,7 @@ export namespace Sessions {
     }
 
     return withInFlightCache(tokenValidKey, 15 * 60_000, async () => {
-      const response = await fetch(`${KILO_API_BASE}/api/user`, {
+      const response = await fetch(`${base}/api/user`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -165,15 +165,58 @@ export namespace Sessions {
     }
   }
 
+  function errorMessage(error: unknown): string {
+    if (error instanceof Error) return error.message || error.name
+    return String(error)
+  }
+
+  let configService: Config.Interface | undefined
+
+  async function configGatewayUrl(): Promise<string | undefined> {
+    // Prefer the instance-scoped Config service captured by Sessions.layer.
+    // Running through the global AppRuntime here would re-load config (plugins
+    // and remote config) on a hot ingest path and could stall session bootstrap.
+    if (configService) {
+      return Effect.runPromise(configService.get()).then(
+        (config) => config.gateway_url,
+        (error) => {
+          log.warn("failed to read relay gateway config", { error: errorMessage(error) })
+          return undefined
+        },
+      )
+    }
+
+    const { AppRuntime } = await import("@/effect/app-runtime")
+    const config = await AppRuntime.runPromise(Config.Service.use((svc) => svc.get())).catch((error) => {
+      log.warn("failed to read relay gateway config", { error: errorMessage(error) })
+      return undefined
+    })
+    return config?.gateway_url
+  }
+
+  async function resolveGateway(): Promise<Gateway.Resolved> {
+    return Gateway.resolve({ env: process.env, config: await configGatewayUrl() })
+  }
+
+  async function resolveGatewaySafe(): Promise<Gateway.Resolved | undefined> {
+    return resolveGateway().catch((error) => {
+      log.error("relay gateway configuration invalid", { error: errorMessage(error) })
+      return undefined
+    })
+  }
+
   async function getClient(): Promise<Client | undefined> {
     return withInFlightCache(clientKey, ttlMs, async () => {
+      const gateway = await resolveGatewaySafe()
+      if (!gateway) return undefined
+      const base = gateway.url
+
       const token = await ncowboyToken()
       if (!token) return undefined
 
-      const valid = await authValid(token)
+      const valid = await authValid(token, base)
       if (!valid) return undefined
 
-      const base = process.env["NOCOWBOY_SESSION_INGEST_URL"] ?? ""
       const baseHeaders: Record<string, string> = {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
@@ -233,6 +276,8 @@ export namespace Sessions {
   let remote: { conn: RemoteWS.Connection; sender: RemoteSender.Sender } | undefined
   let enabling: Promise<void> | undefined
   let remoteSeq = 0
+  let gatewayInfo: Gateway.Resolved | undefined
+  let lastRemoteError: string | undefined
   const focused = new Set<string>()
   const opened = new Set<string>()
   const statusSyncs = new Map<string, { running: boolean; dirty: boolean }>()
@@ -272,6 +317,7 @@ export namespace Sessions {
     Effect.gen(function* () {
       const bus = yield* Bus.Service
       const config = yield* Config.Service
+      configService = config
       const sessions = yield* Session.Service
       const state = yield* InstanceState.make(
         Effect.fn("Sessions.state")(function* () {
@@ -403,22 +449,34 @@ export namespace Sessions {
     if (ingestDisabled) return
     if (enabling) return enabling
     const seq = ++remoteSeq
-    void Bus.publish(Instance.current, Event.RemoteStatusChanged, { enabled: true, connected: false })
+
     enabling = (async () => {
+      // Resolve the gateway before touching the network. An empty or malformed
+      // setting must surface as an actionable configuration error, never as a
+      // WebSocket pointed at "" (which dies silently).
+      const gateway = await resolveGateway()
+      gatewayInfo = gateway
+      lastRemoteError = undefined
+
       const token = await ncowboyToken()
       if (!token) {
         throw new Error("Unable to enable remote: no NoCowboy credentials found. Run `nocowboy auth login`.")
       }
 
-      const valid = await authValid(token)
+      const valid = await authValid(token, gateway.url)
       if (valid === false) {
         throw new Error("Unable to enable remote: invalid or expired NoCowboy credentials. Run `nocowboy auth login`.")
       }
-      if (valid === undefined) throw new Error("Unable to enable remote: failed to verify NoCowboy credentials.")
+      if (valid === undefined)
+        throw new Error(
+          `Unable to enable remote: failed to verify NoCowboy credentials against ${gateway.url}. ` +
+            "Check network access to the relay gateway or run `nocowboy auth login`.",
+        )
 
-      const url = (process.env["NOCOWBOY_SESSION_INGEST_URL"] ?? "")
-        .replace(/^https:\/\//, "wss://")
-        .replace(/^http:\/\//, "ws://")
+      if (seq !== remoteSeq) return
+      void Bus.publish(Instance.current, Event.RemoteStatusChanged, { enabled: true, connected: false })
+
+      const url = Gateway.toWebSocket(gateway.url)
 
       // Capture directory so the heartbeat timer can re-enter the Instance context
       // (setInterval runs outside AsyncLocalStorage scope)
@@ -468,10 +526,15 @@ export namespace Sessions {
         getSessions,
         log,
         onOpen: () => {
+          lastRemoteError = undefined
           void Bus.publish(Instance.current, Event.RemoteStatusChanged, { enabled: true, connected: true })
         },
         onDisconnect: () => {
           void Bus.publish(Instance.current, Event.RemoteStatusChanged, { enabled: !!remote, connected: false })
+        },
+        onError: (message) => {
+          lastRemoteError = message
+          log.warn("remote relay error", { error: message })
         },
         onMessage: (msg) => {
           // Must run inside Instance.provide so Bus.subscribeAll can access
@@ -494,11 +557,12 @@ export namespace Sessions {
       }
 
       remote = { conn, sender }
-      log.info("remote connection enabled", { connected: conn.connected })
+      log.info("remote connection enabled", { connected: conn.connected, gateway: gateway.url, source: gateway.source })
       Telemetry.trackRemoteConnectionOpened()
       void Bus.publish(Instance.current, Event.RemoteStatusChanged, { enabled: true, connected: conn.connected })
     })()
       .catch((err) => {
+        lastRemoteError = errorMessage(err)
         if (remoteSeq === seq && !remote)
           void Bus.publish(Instance.current, Event.RemoteStatusChanged, { enabled: false, connected: false })
         throw err
@@ -525,10 +589,28 @@ export namespace Sessions {
     void Bus.publish(Instance.current, Event.RemoteStatusChanged, { enabled: false, connected: false })
   }
 
-  export function remoteStatus() {
+  export function remoteStatus(): Gateway.StatusView {
     return {
       enabled: !!remote || !!enabling,
       connected: remote?.conn.connected ?? false,
+      url: gatewayInfo?.url,
+      source: gatewayInfo?.source,
+      lastError: lastRemoteError,
+    }
+  }
+
+  /**
+   * Full status report for `nocowboy remote --status` and the HTTP status
+   * endpoint: resolves the configured gateway even before a connection has
+   * been attempted.
+   */
+  export async function remoteStatusReport(): Promise<Gateway.StatusView> {
+    const current = remoteStatus()
+    try {
+      const gateway = await resolveGateway()
+      return { ...current, url: gateway.url, source: gateway.source }
+    } catch (error) {
+      return { ...current, lastError: current.lastError ?? errorMessage(error) }
     }
   }
   export function setViewedSessions(input: { focused: readonly string[]; open?: readonly string[] }) {

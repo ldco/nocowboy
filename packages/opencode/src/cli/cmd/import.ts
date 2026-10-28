@@ -2,6 +2,8 @@ import type { Session as SDKSession, Message, Part } from "@nocowboy/sdk/v2"
 import { Session } from "@/session/session"
 import { MessageV2 } from "../../session/message-v2"
 import { CliError, effectCmd } from "../effect-cmd"
+import { Config } from "@/config/config"
+import { Gateway } from "@/nocowboy-sessions/gateway"
 import { Database } from "@/storage/db"
 import { SessionTable, MessageTable, PartTable } from "../../session/session.sql"
 import { InstanceRef } from "@/effect/instance-ref"
@@ -23,9 +25,19 @@ export type ShareData =
   | { type: "session_diff"; data: unknown }
   | { type: "model"; data: unknown }
 
-/** Extract share ID from a Kilo share URL like https://app.nocowboy.dev/s/abc123 */
+const SHARE_HOSTS = new Set(["app.nocowboy.dev", "nocowboy.dev"])
+
+/** Extract the share ID from a NoCowboy share URL like https://app.nocowboy.dev/s/abc123 */
 export function parseShareUrl(url: string): string | null {
-  const match = url.match(/^https?:\/\/app\.kilo\.ai\/s\/([a-zA-Z0-9_-]+)$/)
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return null
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null
+  if (!SHARE_HOSTS.has(parsed.hostname)) return null
+  const match = parsed.pathname.match(/^\/s\/([a-zA-Z0-9_-]+)$/)
   return match ? match[1] : null
 }
 
@@ -146,7 +158,19 @@ const runImport = Effect.fn("Cli.import.body")(function* (file: string, projectI
       return
     }
 
-    const base = process.env["NOCOWBOY_SESSION_INGEST_URL"] ?? "https://ingest.kilosessions.ai"
+    const config = yield* Config.Service
+    const gatewayConfig = yield* config.get()
+    let gateway: Gateway.Resolved
+    try {
+      gateway = Gateway.resolve({ env: process.env, config: gatewayConfig.gateway_url })
+    } catch (error) {
+      return yield* Effect.fail(
+        new CliError({
+          message: error instanceof Error ? error.message : String(error),
+        }),
+      )
+    }
+    const base = gateway.url
     const response = yield* Effect.tryPromise({
       try: () => fetch(`${base}/session/${encodeURIComponent(slug)}`),
       catch: (e) =>
