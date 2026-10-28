@@ -30,6 +30,7 @@ import { NocowboyApi } from "@/nocowboy/server/httpapi/groups/nocowboy"
 import { RemoteApi } from "@/nocowboy/server/httpapi/groups/remote"
 import { SessionImportApi } from "@/nocowboy/server/httpapi/groups/session-import"
 import { SuggestionApi } from "@/nocowboy/server/httpapi/groups/suggestion"
+import { WebPushApi } from "@/nocowboy/server/httpapi/groups/webpush"
 import { Authorization } from "./middleware/authorization"
 import { SchemaErrorMiddleware } from "./middleware/schema-error"
 
@@ -69,6 +70,7 @@ export const InstanceHttpApi = HttpApi.make("nocowboy-instance")
   .addHttpApi(RemoteApi)
   .addHttpApi(SessionImportApi)
   .addHttpApi(SuggestionApi)
+  .addHttpApi(WebPushApi)
   .middleware(SchemaErrorMiddleware)
 
 export const OpenCodeHttpApi = HttpApi.make("nocowboy")

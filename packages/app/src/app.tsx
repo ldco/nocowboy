@@ -1,6 +1,7 @@
 import { A, Route, Router } from "@solidjs/router"
 import type { JSX } from "solid-js"
 import ApprovalsTray from "./components/approvals-tray"
+import NotificationToggle from "./components/notification-toggle"
 import Home from "./routes/home"
 import NotFound from "./routes/not-found"
 import SessionView from "./routes/session"
@@ -23,6 +24,7 @@ function Shell(props: { children?: JSX.Element }) {
           </A>
           <A href="/sessions">Sessions</A>
         </nav>
+        <NotificationToggle />
       </header>
       <main class="app-main">{props.children}</main>
       <ApprovalsTray />

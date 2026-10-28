@@ -85,6 +85,7 @@ import { v2Handlers } from "./handlers/v2"
 import { workspaceHandlers } from "./handlers/workspace"
 import { provide as provideKiloHttpApiHandlers } from "@/nocowboy/server/httpapi/server"
 import { Voice } from "@/nocowboy/voice"
+import { WebPush } from "@/nocowboy/webpush"
 import { instanceContextLayer, instanceRouterMiddleware } from "./middleware/instance-context"
 import { workspaceRouterMiddleware, workspaceRoutingLayer } from "./middleware/workspace-routing"
 import { disposeMiddleware } from "./lifecycle"
@@ -247,6 +248,7 @@ export function createRoutes(
       Workspace.defaultLayer,
       Worktree.appLayer,
       Bus.layer,
+      WebPush.defaultLayer,
       AppFileSystem.defaultLayer,
       FetchHttpClient.layer,
       HttpServer.layerServices,

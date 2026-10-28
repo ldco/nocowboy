@@ -1,8 +1,21 @@
+import { useSearchParams } from "@solidjs/router"
 import { For, Show, createSignal } from "solid-js"
 import type { QuestionRequest } from "../api/types"
 import { useControl } from "../state/context"
 
-function QuestionApproval(props: { request: QuestionRequest; onAnswer: (answers: string[][]) => Promise<void>; onReject: () => void }) {
+function scrollIntoViewWhenFocused(active: boolean) {
+  return (element: HTMLElement) => {
+    if (!active) return
+    queueMicrotask(() => element.scrollIntoView?.({ block: "center", behavior: "smooth" }))
+  }
+}
+
+function QuestionApproval(props: {
+  request: QuestionRequest
+  focused?: boolean
+  onAnswer: (answers: string[][]) => Promise<void>
+  onReject: () => void
+}) {
   const [selected, setSelected] = createSignal<string[][]>(props.request.questions.map(() => []))
   const [pending, setPending] = createSignal(false)
   // One question with one answer is the common approval: tapping an option
@@ -29,7 +42,11 @@ function QuestionApproval(props: { request: QuestionRequest; onAnswer: (answers:
   }
 
   return (
-    <li class="approval question-approval">
+    <li
+      class="approval question-approval"
+      data-focused={props.focused ? "true" : undefined}
+      ref={scrollIntoViewWhenFocused(Boolean(props.focused))}
+    >
       <For each={props.request.questions}>
         {(question, index) => (
           <div class="question">
@@ -71,6 +88,10 @@ function QuestionApproval(props: { request: QuestionRequest; onAnswer: (answers:
 
 export default function ApprovalsTray() {
   const { control, snapshot } = useControl()
+  // Pushes deep-link to /sessions/:id?request=<id>&kind=<kind>; highlight and
+  // scroll to the exact approval instead of leaving the user to hunt for it.
+  const [search] = useSearchParams()
+  const focusedRequest = () => (search.request as string | undefined)
   const [open, setOpen] = createSignal(true)
   const total = () => snapshot().permissions.length + snapshot().questions.length
   const visible = () => total() > 0 || Boolean(snapshot().openSessionID)
@@ -103,7 +124,11 @@ export default function ApprovalsTray() {
           <ul class="approval-list">
             <For each={snapshot().permissions}>
               {(request) => (
-                <li class="approval">
+                <li
+                  class="approval"
+                  data-focused={request.id === focusedRequest() ? "true" : undefined}
+                  ref={scrollIntoViewWhenFocused(request.id === focusedRequest())}
+                >
                   <p class="approval-title">
                     <code>{request.permission}</code> on{" "}
                     <code>{request.patterns.join(", ") || "the workspace"}</code>
@@ -141,6 +166,7 @@ export default function ApprovalsTray() {
               {(request) => (
                 <QuestionApproval
                   request={request}
+                  focused={request.id === focusedRequest()}
                   onAnswer={(answers) => control.answerQuestion(request.id, answers)}
                   onReject={() =>
                     control.rejectQuestion(request.id).catch(() => {

@@ -698,6 +698,11 @@ pre.diff {
   min-width: 0;
 }
 
+.approval[data-focused="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
 .approval-title {
   margin: 0;
   overflow-wrap: anywhere;

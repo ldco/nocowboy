@@ -10,6 +10,7 @@ import { nocowboyHandlers } from "./handlers/nocowboy"
 import { remoteHandlers } from "./handlers/remote"
 import { sessionImportHandlers } from "./handlers/session-import"
 import { suggestionHandlers } from "./handlers/suggestion"
+import { webPushHandlers } from "./handlers/webpush"
 
 export const provide = Layer.provide([
   agentBuilderHandlers,
@@ -22,4 +23,5 @@ export const provide = Layer.provide([
   remoteHandlers,
   sessionImportHandlers,
   suggestionHandlers,
+  webPushHandlers,
 ])

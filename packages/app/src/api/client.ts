@@ -33,6 +33,12 @@ export type VoiceUpload = {
   readonly name?: string
 }
 
+export type PushSubscriptionInput = {
+  readonly endpoint: string
+  readonly keys: { readonly p256dh: string; readonly auth: string }
+  readonly userAgent?: string
+}
+
 export type ApiClient = {
   readonly baseUrl: string
   getDirectory(): string | undefined
@@ -53,6 +59,12 @@ export type ApiClient = {
   transcribeVoice(input: VoiceUpload): Promise<{ text: string }>
   /** Opens GET /event and resolves when the stream closes. */
   subscribeEvents(onEvent: EventHandler, signal?: AbortSignal): Promise<void>
+  /** GET /webpush/vapid: the server-local VAPID public key. */
+  vapidPublicKey(): Promise<{ publicKey: string }>
+  /** POST /webpush/subscribe: persist this device's endpoint and keys. */
+  subscribePush(input: PushSubscriptionInput): Promise<{ id: string; endpoint: string; createdAt: number }>
+  /** POST /webpush/unsubscribe: forget this device. */
+  unsubscribePush(endpoint: string): Promise<{ removed: boolean }>
 }
 
 export type ApiClientOptions = {
@@ -130,6 +142,17 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         text: string
       }
     },
+    vapidPublicKey: () => json<{ publicKey: string }>("/webpush/vapid"),
+    subscribePush: (input) =>
+      json<{ id: string; endpoint: string; createdAt: number }>("/webpush/subscribe", {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    unsubscribePush: (endpoint) =>
+      json<{ removed: boolean }>("/webpush/unsubscribe", {
+        method: "POST",
+        body: JSON.stringify({ endpoint }),
+      }),
     async subscribeEvents(onEvent, signal) {
       const response = await request("/event", {
         headers: { accept: "text/event-stream" },

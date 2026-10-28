@@ -220,6 +220,12 @@ type Harness = {
   install: () => Promise<void>
   activate: () => Promise<void>
   fetch: (request: Request) => { responded: Promise<Response> | undefined; waitUntil: Promise<unknown>[] }
+  push: (data: unknown) => Promise<void>
+  click: (data: unknown) => Promise<void>
+  notifications: { title: string; options: Record<string, unknown> }[]
+  opened: string[]
+  closed: number
+  windows: { url: string; focus(): Promise<unknown>; navigate?(url: string): Promise<unknown> }[]
   calls: { skipWaiting: number; claim: number }
   network: { requests: Request[] }
 }
@@ -230,6 +236,10 @@ function harness(handler: (request: Request) => Response | Promise<Response>): H
   const opens: string[] = []
   const calls = { skipWaiting: 0, claim: 0 }
   const network = { requests: [] as Request[] }
+  const notifications: { title: string; options: Record<string, unknown> }[] = []
+  const opened: string[] = []
+  const windows: { url: string; focus(): Promise<unknown>; navigate?(url: string): Promise<unknown> }[] = []
+  const state = { closed: 0 }
 
   const store = (name: string) => {
     let existing = stores.get(name)
@@ -293,6 +303,15 @@ function harness(handler: (request: Request) => Response | Promise<Response>): H
       claim: async () => {
         calls.claim++
       },
+      matchAll: async () => windows,
+      openWindow: async (url: string) => {
+        opened.push(url)
+      },
+    },
+    registration: {
+      showNotification: async (title: string, options: Record<string, unknown>) => {
+        notifications.push({ title, options })
+      },
     },
     skipWaiting: async () => {
       calls.skipWaiting++
@@ -316,11 +335,41 @@ function harness(handler: (request: Request) => Response | Promise<Response>): H
     await Promise.all(pending)
   }
 
+  const dispatch = async (type: string, build: (waitUntil: (promise: Promise<unknown>) => void) => unknown) => {
+    const pending: Promise<unknown>[] = []
+    const waitUntil = (promise: Promise<unknown>) => {
+      pending.push(promise)
+    }
+    for (const listener of listeners.get(type) ?? []) listener(build(waitUntil))
+    await Promise.all(pending)
+  }
+
   return {
     scope,
     opens,
     calls,
     network,
+    notifications,
+    opened,
+    windows,
+    get closed() {
+      return state.closed
+    },
+    push: (data: unknown) =>
+      dispatch("push", (waitUntil) => ({
+        data: data === undefined ? null : { json: () => data, text: () => JSON.stringify(data) },
+        waitUntil,
+      })),
+    click: (data: unknown) =>
+      dispatch("notificationclick", (waitUntil) => ({
+        notification: {
+          data,
+          close: () => {
+            state.closed++
+          },
+        },
+        waitUntil,
+      })),
     cacheUrls: (name = CACHE) => [...(stores.get(name)?.entries.keys() ?? [])],
     install: () => lifecycle("install"),
     activate: () => lifecycle("activate"),
@@ -456,6 +505,83 @@ describe("service worker", () => {
 
     expect(await (await responded!).text()).toContain("live")
     expect(app.cacheUrls()).not.toContain(`${ORIGIN}/sessions/ses_1`)
+  })
+
+  test("push shows a notification with a generic payload and exact deep link", async () => {
+    const app = harness(shellNetwork())
+    createWorker(app.scope, { version: "v1", precache: PRECACHE })
+
+    await app.push({
+      title: "Fix the parser",
+      body: "Permission needed",
+      url: "/sessions/ses_1?request=per_1&kind=permission",
+      requestID: "per_1",
+      kind: "permission",
+      prompt: "SECRET PROMPT TEXT",
+    })
+
+    expect(app.notifications).toHaveLength(1)
+    expect(app.notifications[0]!.title).toBe("Fix the parser")
+    expect(app.notifications[0]!.options.body).toBe("Permission needed")
+    expect(app.notifications[0]!.options.tag).toBe("per_1")
+    expect(app.notifications[0]!.options.data).toEqual({
+      url: "/sessions/ses_1?request=per_1&kind=permission",
+    })
+    // Only the whitelisted notification fields survive: extra prompt text is
+    // dropped before it ever reaches the Notification API.
+    expect(JSON.stringify(app.notifications[0]!.options)).not.toContain("SECRET")
+    expect(app.cacheUrls()).toEqual([])
+  })
+
+  test("notificationclick focuses the app and navigates to the exact approval", async () => {
+    const app = harness(shellNetwork())
+    createWorker(app.scope, { version: "v1", precache: PRECACHE })
+    const navigated: string[] = []
+    let focused = 0
+    app.windows.push({
+      url: `${ORIGIN}/sessions`,
+      focus: async () => {
+        focused++
+      },
+      navigate: async (url: string) => {
+        navigated.push(url)
+      },
+    })
+
+    await app.click({ url: "/sessions/ses_1?request=per_1&kind=permission" })
+
+    expect(focused).toBe(1)
+    expect(navigated).toEqual([`${ORIGIN}/sessions/ses_1?request=per_1&kind=permission`])
+    expect(app.opened).toEqual([])
+    expect(app.closed).toBe(1)
+  })
+
+  test("notificationclick opens a window when the app is not running", async () => {
+    const app = harness(shellNetwork())
+    createWorker(app.scope, { version: "v1", precache: PRECACHE })
+
+    await app.click({ url: "/sessions/ses_2?request=que_2&kind=question" })
+
+    expect(app.opened).toEqual([`${ORIGIN}/sessions/ses_2?request=que_2&kind=question`])
+  })
+
+  test("a cross-origin notification URL falls back to the app root", async () => {
+    const app = harness(shellNetwork())
+    createWorker(app.scope, { version: "v1", precache: PRECACHE })
+
+    await app.click({ url: "https://evil.example/steal" })
+    expect(app.opened).toEqual([`${ORIGIN}/`])
+
+    await app.push({ title: "x", body: "y", url: "https://evil.example/steal", requestID: "per_3" })
+    expect((app.notifications[0]!.options.data as { url: string }).url).toBe("/")
+  })
+
+  test("push without a JSON payload shows nothing", async () => {
+    const app = harness(shellNetwork())
+    createWorker(app.scope, { version: "v1", precache: PRECACHE })
+
+    await app.push(undefined)
+    expect(app.notifications).toEqual([])
   })
 })
 

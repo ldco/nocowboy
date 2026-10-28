@@ -11,6 +11,7 @@ import { createWorkspaceProvider } from "@/nocowboy/session-export/workspace-pro
 import { Instance } from "@/nocowboy/instance"
 import { Identity } from "@nocowboy/telemetry"
 import { ensureNutausikRunning } from "@/nocowboy/nutausik-auto-wire"
+import { WebPush } from "@/nocowboy/webpush"
 
 const log = Log.create({ service: "kilocode-bootstrap" })
 
@@ -28,6 +29,9 @@ export namespace NocowboyBootstrap {
 
       const init = Effect.fn("NocowboyBootstrap.init")(function* () {
         yield* sessions.init()
+        // Web Push listens on the process-wide GlobalBus, so one subscriber per
+        // server process covers every project and survives a client-less boot.
+        yield* Effect.sync(() => WebPush.init())
         // Start the NUTAUSIK proxy before MCP state is built. MCP connects to
         // http://127.0.0.1:9210 at instance start; if the proxy is not listening
         // yet the client fails once and never retries, leaving the session

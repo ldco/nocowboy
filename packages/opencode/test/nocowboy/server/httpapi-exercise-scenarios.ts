@@ -1,4 +1,5 @@
 import { Effect } from "effect"
+import { createECDH, randomBytes } from "node:crypto"
 import { mkdir, rm } from "fs/promises"
 import path from "path"
 import { array, check, object } from "../../server/httpapi-exercise/assertions"
@@ -401,6 +402,69 @@ export const kiloScenarios: Scenario[] = [
       body: { event: "httpapi_exercise", properties: { source: "httpapi" } },
     }))
     .json(200, (body) => check(body === true, "telemetry capture should return true")),
+  http.protected.get("/webpush/vapid", "webpush.vapid").json(200, (body) => {
+    object(body)
+    check(typeof body.publicKey === "string" && body.publicKey.length > 0, "vapid should return a public key")
+  }),
+  http.protected
+    .post("/webpush/subscribe", "webpush.subscribe")
+    .seeded(() =>
+      Effect.sync(() => {
+        const ecdh = createECDH("prime256v1")
+        ecdh.generateKeys()
+        return {
+          endpoint: "https://push.example.test/httpapi-device",
+          keys: {
+            p256dh: ecdh.getPublicKey().toString("base64url"),
+            auth: randomBytes(16).toString("base64url"),
+          },
+        }
+      }),
+    )
+    .at((ctx) => ({ path: "/webpush/subscribe", headers: ctx.headers(), body: ctx.state }))
+    .json(200, (body) => {
+      object(body)
+      check(body.endpoint === "https://push.example.test/httpapi-device", "subscribe should store the endpoint")
+      check(typeof body.id === "string" && body.id.length > 0, "subscribe should return a device id")
+    }),
+  http.protected
+    .post("/webpush/subscribe", "webpush.subscribe.rejectsInsecure")
+    .seeded(() =>
+      Effect.sync(() => {
+        const ecdh = createECDH("prime256v1")
+        ecdh.generateKeys()
+        return {
+          endpoint: "http://example.com/push",
+          keys: {
+            p256dh: ecdh.getPublicKey().toString("base64url"),
+            auth: randomBytes(16).toString("base64url"),
+          },
+        }
+      }),
+    )
+    .at((ctx) => ({ path: "/webpush/subscribe", headers: ctx.headers(), body: ctx.state }))
+    .status(
+      400,
+      (_ctx, result) =>
+        Effect.sync(() => {
+          check(
+            result.text.includes("must use https"),
+            `insecure endpoint should be rejected with an actionable message, got: ${result.text}`,
+          )
+        }),
+      "status",
+    ),
+  http.protected
+    .post("/webpush/unsubscribe", "webpush.unsubscribe")
+    .at((ctx) => ({
+      path: "/webpush/unsubscribe",
+      headers: ctx.headers(),
+      body: { endpoint: "https://push.example.test/httpapi-missing" },
+    }))
+    .json(200, (body) => {
+      object(body)
+      check(body.removed === false, "unsubscribe of an unknown device should report false")
+    }),
   http.protected
     .post("/telemetry/setEnabled", "telemetry.setEnabled")
     .at((ctx) => ({ path: "/telemetry/setEnabled", headers: ctx.headers(), body: { enabled: true } }))
