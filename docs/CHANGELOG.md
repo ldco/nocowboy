@@ -869,3 +869,10 @@
   `verify:test packages/opencode/test/nocowboy/config/shipped-mcp-ports.test.ts`
   `verify:test packages/opencode/test/tool/complete-task-url.test.ts`
   `verify:file docs/features/chrome-devtools-mcp-optin.md`
+
+## v1.7.0 — Mobile: NoCowboy is operable from a phone — an embedded responsive client with typed and dictated prompts, an installable PWA shell, safe non-local access over a tailnet, and a resumable event stream
+
+- **DONE** Embedded web UI bundle: the binary serves a real SPA at /
+  `verify:file packages/app/package.json`
+  `verify:grep packages/opencode/script/build.ts buildWebConsole`
+  `verify:test packages/opencode/test/nocowboy/web-ui-embed.test.ts`

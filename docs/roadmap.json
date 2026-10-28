@@ -6268,7 +6268,7 @@
     {
       "id": "embedded-web-ui-bundle",
       "title": "Embedded web UI bundle: the binary serves a real SPA at /",
-      "status": "in_progress",
+      "status": "done",
       "version": "v1.7.0",
       "phase": "mobile",
       "priority": "P0",

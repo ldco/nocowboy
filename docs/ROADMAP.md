@@ -101,11 +101,6 @@
 
 ## v1.7.0 — Mobile: NoCowboy is operable from a phone — an embedded responsive client with typed and dictated prompts, an installable PWA shell, safe non-local access over a tailnet, and a resumable event stream
 
-- ⬜ Embedded web UI bundle: the binary serves a real SPA at /
-  > Checked before adding (2026-10-28): serveUIEffect exists at src/server/shared/ui.ts:56 and imports nocowboy-web-ui.gen.ts; ConsoleAssets only matches /console; script/build.ts:88-91 are stubs; packages/app is absent; no index.html exists anywhere outside node_modules; src/cli/cmd/web.ts opens localhost and would show 404.
-  `verify:file packages/app/package.json`
-  `verify:grep packages/opencode/script/build.ts buildWebConsole`
-  `verify:test packages/opencode/test/nocowboy/web-ui-embed.test.ts`
 - ⬜ Responsive web client: run and approve sessions from a phone
   > Checked before adding (2026-10-28): the HTTP surface is complete (groups/session.ts, permission.ts, question.ts, project.ts, event.ts) and the SDK client exists at packages/sdk/js. packages/ui has the components but no application; packages/app was removed. No responsive client, no approval UI and no project switcher exist anywhere in the repo.
   `verify:file packages/app/src/app.tsx`
