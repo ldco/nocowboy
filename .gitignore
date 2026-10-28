@@ -10,7 +10,6 @@ node_modules
 .changeset/
 kilo.json
 # Orphaned packages
-packages/http-recorder/
 packages/kilo-indexing/
 .sst
 .env
@@ -81,7 +80,6 @@ packages/kilo-vscode/
 packages/kilo-jetbrains/
 .nocowboy/
 packages/nocowboy-indexing
-packages/nocowboy-telemetry
 packages/nocowboy-vscode
 .kilo/
 .kilocode/
