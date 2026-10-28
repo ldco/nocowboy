@@ -897,3 +897,7 @@
 - **DONE** Wake the workstation from the phone (WoL sidecar)
   `verify:file packages/wol-agent/src/index.ts`
   `verify:test packages/wol-agent/test/wake.test.ts`
+- **DONE** Voice prompts from the phone: record, transcribe, edit, send
+  `verify:file packages/opencode/src/server/routes/instance/httpapi/handlers/voice.ts`
+  `verify:test packages/opencode/test/nocowboy/voice-transcribe.test.ts`
+  `verify:test packages/app/test/voice-input.test.ts`

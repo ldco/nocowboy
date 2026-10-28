@@ -105,11 +105,6 @@
   > Checked before adding (2026-10-28): no webpush, VAPID, PushSubscription or notification service exists in packages/. Existing SSE events for these kinds are already emitted (bus events permission.asked, question.asked, suggestion.shown), so only delivery is missing.
   `verify:file packages/opencode/src/nocowboy/webpush.ts`
   `verify:test packages/opencode/test/nocowboy/web-push.test.ts`
-- ⬜ Voice prompts from the phone: record, transcribe, edit, send
-  > Checked before adding (2026-10-28): voice-input is DONE but TUI-only — src/nocowboy/components/voice-button.tsx spawns `ffmpeg -f pulse` and `ostt transcribe`, wired only from cli/cmd/tui/routes/{home,session}. experimental.speech_to_text_model is declared once (config.ts:403) and read nowhere. No audio/multipart endpoint exists in server/routes/instance/httpapi/groups; MediaRecorder, getUserMedia and SpeechRecognition appear nowhere in packages/. The `ai` SDK is already a dependency, so provider transcription needs no new package. Reuses the existing prompt submission path; does not duplicate voice-input.
-  `verify:file packages/opencode/src/server/routes/instance/httpapi/handlers/voice.ts`
-  `verify:test packages/opencode/test/nocowboy/voice-transcribe.test.ts`
-  `verify:test packages/app/test/voice-input.test.ts`
 - ⬜ Type a task from the phone: compose, keep the draft, send and walk away
   > Checked before adding (2026-10-28): both endpoints already exist — session.create (POST /session) and session.prompt_async (POST /session/{id}/prompt_async, returns 204 and starts the session if needed) in groups/session.ts; PromptPayload carries text/file/agent/subtask parts plus model and agent. No composer, draft persistence, visualViewport handling or attachment UI exists because packages/app is absent; the TUI input is not reusable in a browser.
   `verify:file packages/app/src/routes/composer.tsx`

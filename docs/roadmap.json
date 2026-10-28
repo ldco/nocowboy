@@ -6757,7 +6757,7 @@
     {
       "id": "voice-prompt-mobile",
       "title": "Voice prompts from the phone: record, transcribe, edit, send",
-      "status": "in_progress",
+      "status": "done",
       "version": "v1.7.0",
       "phase": "mobile",
       "priority": "P1",
