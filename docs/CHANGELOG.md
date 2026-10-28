@@ -885,6 +885,10 @@
 - **DONE** Phone access without opening a port: tailnet detection and QR handoff
   `verify:file packages/opencode/src/cli/cmd/web.ts`
   `verify:test packages/opencode/test/nocowboy/web-access-tailnet.test.ts`
+- **DONE** Installable PWA shell for the mobile client
+  `verify:file packages/app/public/manifest.webmanifest`
+  `verify:file packages/app/public/sw.js`
+  `verify:test packages/app/test/pwa.test.ts`
 - **DONE** Event stream survives mobile reconnects (Last-Event-ID)
   `verify:test packages/opencode/test/nocowboy/event-resume.test.ts`
 - **DONE** Remote relay fails loudly and has a real default gateway

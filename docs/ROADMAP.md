@@ -101,11 +101,6 @@
 
 ## v1.7.0 — Mobile: NoCowboy is operable from a phone — an embedded responsive client with typed and dictated prompts, an installable PWA shell, safe non-local access over a tailnet, and a resumable event stream
 
-- ⬜ Installable PWA shell for the mobile client
-  > Checked before adding (2026-10-28): no manifest.json, no service worker and no PWA references exist outside ownership-manifest.ts and engine-manifest.ts (unrelated files).
-  `verify:file packages/app/public/manifest.webmanifest`
-  `verify:file packages/app/public/sw.js`
-  `verify:test packages/app/test/pwa.test.ts`
 - ⬜ Push notifications when a session needs a human
   > Checked before adding (2026-10-28): no webpush, VAPID, PushSubscription or notification service exists in packages/. Existing SSE events for these kinds are already emitted (bus events permission.asked, question.asked, suggestion.shown), so only delivery is missing.
   `verify:file packages/opencode/src/nocowboy/webpush.ts`
