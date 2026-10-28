@@ -6607,7 +6607,7 @@
     {
       "id": "sse-event-resume",
       "title": "Event stream survives mobile reconnects (Last-Event-ID)",
-      "status": "in_progress",
+      "status": "done",
       "version": "v1.7.0",
       "phase": "mobile",
       "priority": "P1",

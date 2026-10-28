@@ -122,9 +122,6 @@
   > Checked before adding (2026-10-28): no webpush, VAPID, PushSubscription or notification service exists in packages/. Existing SSE events for these kinds are already emitted (bus events permission.asked, question.asked, suggestion.shown), so only delivery is missing.
   `verify:file packages/opencode/src/nocowboy/webpush.ts`
   `verify:test packages/opencode/test/nocowboy/web-push.test.ts`
-- ⬜ Event stream survives mobile reconnects (Last-Event-ID)
-  > Checked before adding (2026-10-28): handlers/event.ts:eventData() sets id: undefined; no Last-Event-ID read and no event buffer exist in src/bus or src/server; the client-side refetch in web-control-client is still required as a second line of defence.
-  `verify:test packages/opencode/test/nocowboy/event-resume.test.ts`
 - ⬜ Remote relay fails loudly and has a real default gateway
   > Checked before adding (2026-10-28): sessions.ts:419 uses `?? ""`; import.ts:149 falls back to https://ingest.kilosessions.ai (foreign host); remote.ts handler turns any failure into a bare 401. Occurs regardless of the mobile UI work and blocks the no-VPN path.
   `verify:file packages/opencode/src/nocowboy-sessions/sessions.ts`

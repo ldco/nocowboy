@@ -876,3 +876,5 @@
   `verify:file packages/app/package.json`
   `verify:grep packages/opencode/script/build.ts buildWebConsole`
   `verify:test packages/opencode/test/nocowboy/web-ui-embed.test.ts`
+- **DONE** Event stream survives mobile reconnects (Last-Event-ID)
+  `verify:test packages/opencode/test/nocowboy/event-resume.test.ts`
