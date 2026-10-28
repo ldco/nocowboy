@@ -36,7 +36,7 @@ export const NOCOWBOY_DEFAULT_EVENT_SERVICE_URL = ""
 export const NOCOWBOY_EVENT_SERVICE_URL = process.env[NOCOWBOY_EVENT_SERVICE_URL_ENV] || NOCOWBOY_DEFAULT_EVENT_SERVICE_URL
 
 /** OpenRouter-compatible base, derived from the configured API base. */
-export const NOCOWBOY_OPENROUTER_BASE = NOCOWBOY_API_BASE ? `${NOCOWBOY_API_BASE}/api/openrouter` : ""
+export const NOCOWBOY_OPENROUTER_BASE: string = NOCOWBOY_API_BASE ? `${NOCOWBOY_API_BASE}/api/openrouter` : ""
 
 /** Device auth polling interval in milliseconds */
 export const NOCOWBOY_POLL_INTERVAL_MS = 3000

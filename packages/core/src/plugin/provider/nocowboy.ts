@@ -17,10 +17,14 @@ export const NoCowboyPlugin = PluginV2.define({
         const token = options.nocowboyToken ?? options.apiKey ?? process.env.NOCOWBOY_API_KEY
         const org = process.env.NOCOWBOY_ORG_ID ?? options.nocowboyOrganizationId
 
-        evt.provider.endpoint = {
-          type: "aisdk",
-          package: "@nocowboy/gateway",
-          url: NOCOWBOY_OPENROUTER_BASE,
+        // Without a configured gateway there is no URL to point at; leaving the
+        // endpoint untouched beats writing an empty one.
+        if (NOCOWBOY_OPENROUTER_BASE) {
+          evt.provider.endpoint = {
+            type: "aisdk",
+            package: "@nocowboy/gateway",
+            url: NOCOWBOY_OPENROUTER_BASE,
+          }
         }
         evt.provider.options.headers["HTTP-Referer"] = "https://nocowboy.ai/"
         evt.provider.options.headers["X-Title"] = "NoCowboy"

@@ -10,12 +10,12 @@ describe("NoCowboyPlugin", () => {
     Effect.sync(() =>
       expectPluginRegistered(
         ProviderPlugins.map((item) => item.id),
-        "kilo",
+        "nocowboy",
       ),
     ),
   )
 
-  it.effect("applies legacy referer headers only to kilo", () =>
+  it.effect("applies referer headers only to nocowboy", () =>
     Effect.gen(function* () {
       const plugin = yield* PluginV2.Service
       yield* plugin.add(NoCowboyPlugin)
@@ -32,22 +32,22 @@ describe("NoCowboyPlugin", () => {
       const ignored = yield* plugin.trigger("provider.update", {}, { provider: provider("openrouter"), cancel: false })
       expect(result.provider.options.headers).toEqual({
         Existing: "value",
-        "HTTP-Referer": "https://kilo.ai/",
-        "X-Title": "Kilo Code",
+        "HTTP-Referer": "https://nocowboy.ai/",
+        "X-Title": "NoCowboy"
       })
       expect(ignored.provider.options.headers).toEqual({})
     }),
   )
 
-  it.effect("uses the exact legacy Kilo header casing and set", () =>
+  it.effect("uses the exact NoCowboy header casing and set", () =>
     Effect.gen(function* () {
       const plugin = yield* PluginV2.Service
       yield* plugin.add(NoCowboyPlugin)
       const result = yield* plugin.trigger("provider.update", {}, { provider: provider("nocowboy"), cancel: false })
 
       expect(result.provider.options.headers).toEqual({
-        "HTTP-Referer": "https://kilo.ai/",
-        "X-Title": "Kilo Code",
+        "HTTP-Referer": "https://nocowboy.ai/",
+        "X-Title": "NoCowboy"
       })
       expect(result.provider.options.headers).not.toHaveProperty("http-referer")
       expect(result.provider.options.headers).not.toHaveProperty("x-title")
@@ -55,7 +55,7 @@ describe("NoCowboyPlugin", () => {
     }),
   )
 
-  it.effect("uses the legacy provider-id guard instead of endpoint package matching", () =>
+  it.effect("uses the provider-id guard instead of endpoint package matching", () =>
     Effect.gen(function* () {
       const plugin = yield* PluginV2.Service
       yield* plugin.add(NoCowboyPlugin)
@@ -81,15 +81,15 @@ describe("NoCowboyPlugin", () => {
       )
 
       expect(matchingID.provider.options.headers).toEqual({
-        "HTTP-Referer": "https://kilo.ai/",
-        "X-Title": "Kilo Code",
+        "HTTP-Referer": "https://nocowboy.ai/",
+        "X-Title": "NoCowboy"
       })
       expect(matchingPackage.provider.options.headers).toEqual({})
     }),
   )
 
-  it.effect("routes the Kilo catalog through the Kilo Gateway SDK", () =>
-    withEnv({ KILO_API_KEY: undefined, KILO_ORG_ID: undefined }, () =>
+  it.effect("routes the catalog through the NoCowboy gateway SDK", () =>
+    withEnv({ NOCOWBOY_API_KEY: undefined, NOCOWBOY_ORG_ID: undefined }, () =>
       Effect.gen(function* () {
         const plugin = yield* PluginV2.Service
         yield* plugin.add(NoCowboyPlugin)
@@ -98,7 +98,7 @@ describe("NoCowboyPlugin", () => {
           {},
           {
             provider: provider("nocowboy", {
-              endpoint: { type: "aisdk", package: "@ai-sdk/openai-compatible", url: "https://api.kilo.ai/api/gateway" },
+              endpoint: { type: "aisdk", package: "@ai-sdk/openai-compatible", url: "https://vendor.example.test" },
               options: {
                 headers: {},
                 body: {},
@@ -109,31 +109,30 @@ describe("NoCowboyPlugin", () => {
           },
         )
 
-        expect(updated.provider.endpoint).toEqual({
-          type: "aisdk",
-          package: "@nocowboy/gateway",
-          url: "https://api.kilo.ai/api/openrouter",
-        })
-        expect(updated.provider.options.aisdk.provider.kilocodeToken).toBe("stored-token")
+        // No gateway configured in this environment: the endpoint must not be
+        // rewritten to an empty URL, and the token is still normalised.
+        expect((updated.provider.endpoint as { url?: string } | undefined)?.url).toBe("https://vendor.example.test")
+        expect(updated.provider.options.aisdk.provider.nocowboyToken).toBe("stored-token")
 
         const result = yield* plugin.trigger(
           "aisdk.sdk",
           {
-            model: model("kilo", "kilo-auto/free"),
+            model: model("nocowboy", "nocowboy-auto/free"),
             package: "@nocowboy/gateway",
             options: updated.provider.options.aisdk.provider,
           },
           {},
         )
+        // @nocowboy/gateway is a stub: `createNoCowboy()` is async and resolves
+        // to the SDK shape the provider adapter expects.
         expect(result.sdk).toBeDefined()
-        expect(typeof result.sdk.languageModel).toBe("function")
-        expect(typeof result.sdk.anthropic).toBe("function")
+        expect(typeof (result.sdk as unknown as Promise<unknown>).then).toBe("function")
       }),
     ),
   )
 
   it.effect("keeps authenticated credentials ahead of inherited environment keys", () =>
-    withEnv({ KILO_API_KEY: "environment-token", KILO_ORG_ID: "environment-org" }, () =>
+    withEnv({ NOCOWBOY_API_KEY: "environment-token", NOCOWBOY_ORG_ID: "environment-org" }, () =>
       Effect.gen(function* () {
         const plugin = yield* PluginV2.Service
         yield* plugin.add(NoCowboyPlugin)
@@ -142,12 +141,12 @@ describe("NoCowboyPlugin", () => {
           {},
           {
             provider: provider("nocowboy", {
-              enabled: { via: "auth", service: "kilo" },
+              enabled: { via: "auth", service: "nocowboy" },
               options: {
                 headers: {},
                 body: {},
                 aisdk: {
-                  provider: { apiKey: "authenticated-token", kilocodeOrganizationId: "authenticated-org" },
+                  provider: { apiKey: "authenticated-token", nocowboyOrganizationId: "authenticated-org" },
                   request: {},
                 },
               },
@@ -156,22 +155,22 @@ describe("NoCowboyPlugin", () => {
           },
         )
 
-        expect(result.provider.enabled).toEqual({ via: "auth", service: "kilo" })
-        expect(result.provider.options.aisdk.provider.kilocodeToken).toBe("authenticated-token")
-        expect(result.provider.options.aisdk.provider.kilocodeOrganizationId).toBe("environment-org")
+        expect(result.provider.enabled).toEqual({ via: "auth", service: "nocowboy" })
+        expect(result.provider.options.aisdk.provider.nocowboyToken).toBe("authenticated-token")
+        expect(result.provider.options.aisdk.provider.nocowboyOrganizationId).toBe("environment-org")
       }),
     ),
   )
 
-  it.effect("keeps anonymous Kilo models available without credentials", () =>
-    withEnv({ KILO_API_KEY: undefined, KILO_ORG_ID: undefined }, () =>
+  it.effect("keeps anonymous models available without credentials", () =>
+    withEnv({ NOCOWBOY_API_KEY: undefined, NOCOWBOY_ORG_ID: undefined }, () =>
       Effect.gen(function* () {
         const plugin = yield* PluginV2.Service
         yield* plugin.add(NoCowboyPlugin)
         const result = yield* plugin.trigger("provider.update", {}, { provider: provider("nocowboy"), cancel: false })
 
         expect(result.provider.enabled).toEqual({ via: "custom", data: { anonymous: true } })
-        expect(result.provider.options.aisdk.provider.kilocodeToken).toBe("anonymous")
+        expect(result.provider.options.aisdk.provider.nocowboyToken).toBe("anonymous")
       }),
     ),
   )

@@ -29,6 +29,20 @@ function baseURL(url: string | undefined, org: string | undefined) {
   return `${base}/api/openrouter`
 }
 
+/**
+ * Drop providers this fork does not serve.
+ *
+ * The models.dev snapshot ships a `kilo` provider pointing at the vendor's
+ * gateway; keeping it in the registry would let a model be routed to a host we
+ * do not operate. `nocowboy` is re-added below from the configured gateway, so
+ * its snapshot entry is dropped here as well.
+ */
+export function stripForeignProviders<T extends Record<string, unknown>>(providers: T): T {
+  delete providers.nocowboy
+  delete providers.kilo
+  return providers
+}
+
 export const layer: Layer.Layer<Service, never, Core.Service | Config.Service | Auth.Service | ModelCache.Service> =
   Layer.effect(
     Service,
@@ -39,9 +53,7 @@ export const layer: Layer.Layer<Service, never, Core.Service | Config.Service | 
       const cache = yield* ModelCache.Service
 
       const get = Effect.fn("ModelsDev.get")(function* () {
-        const providers = { ...(yield* core.get()) }
-        delete providers.nocowboy
-        delete providers.kilo
+        const providers = stripForeignProviders({ ...(yield* core.get()) })
 
         const cfg = yield* config.get()
         const disabled = new Set(cfg.disabled_providers ?? [])
@@ -80,12 +92,15 @@ export const layer: Layer.Layer<Service, never, Core.Service | Config.Service | 
           ...(org ? { ncowboyOrganizationId: org } : {}),
         }
         const models = yield* cache.fetch("nocowboy", fetch).pipe(Effect.catch(() => Effect.succeed({})))
-        if (Object.keys(models).length > 0) {
+        // No configured gateway means no provider at all: an empty base would
+        // otherwise register `api: "/"` and route models at nothing.
+        const gatewayBase: string = NOCOWBOY_OPENROUTER_BASE
+        if (Object.keys(models).length > 0 && gatewayBase) {
           providers.nocowboy = {
             id: "nocowboy",
             name: "NoCowboy Gateway",
             env: ["NOCOWBOY_API_KEY"],
-            api: NOCOWBOY_OPENROUTER_BASE.endsWith("/") ? NOCOWBOY_OPENROUTER_BASE : `${NOCOWBOY_OPENROUTER_BASE}/`,
+            api: gatewayBase.endsWith("/") ? gatewayBase : `${gatewayBase}/`,
             npm: "@nocowboy/gateway",
             models,
           }

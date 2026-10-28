@@ -40,12 +40,9 @@ export function formatProfileInfo(
     content += `Balance: $${balance.balance.toFixed(2)}\n`
   }
 
-  // Add usage details link
-  const usageUrl = currentOrgId
-    ? `https://app.kilo.ai/organizations/${currentOrgId}/usage-details`
-    : "https://app.kilo.ai/usage"
-  content += `\nUsage Details: ${usageUrl}`
-
+  // No vendor usage link: the account lives on the configured gateway, and
+  // pointing a user at a host this project does not operate is worse than
+  // showing nothing.
   return content
 }
 
