@@ -6,6 +6,7 @@ import { effectCmd } from "../effect-cmd"
 import { withNetworkOptions, resolveNetworkOptions } from "../network"
 import { InstanceRuntime } from "../../project/instance-runtime"
 import { Sessions } from "../../nocowboy-sessions/sessions" // nocowboy_change - T0.7 shutdown drain
+import { planAccess, formatAccess, probeTailscale } from "../web-access"
 import open from "open"
 import { networkInterfaces } from "os"
 
@@ -33,14 +34,20 @@ function getNetworkIPs() {
 
 export const WebCommand = effectCmd({
   command: "web",
-  builder: (yargs) => withNetworkOptions(yargs),
+  builder: (yargs) =>
+    withNetworkOptions(yargs).option("qr", {
+      type: "boolean" as const,
+      describe: "print a QR code for the phone access URL",
+      default: false,
+    }),
   describe: "start nocowboy server and open web interface",
   // Server loads instances per-request via x-nocowboy-directory header — no
   // ambient project InstanceContext needed at startup.
   instance: false,
   handler: Effect.fn("Cli.web")(function* (args) {
     const opts = yield* resolveNetworkOptions(args)
-    if (!ServerAuth.resolvePassword() && ServerAuth.isLoopbackHostname(opts.hostname)) {
+    const password = ServerAuth.resolvePassword()
+    if (!password && ServerAuth.isLoopbackHostname(opts.hostname)) {
       UI.println(
         UI.Style.TEXT_WARNING_BOLD + "!  NOCOWBOY_SERVER_PASSWORD is not set; server is reachable from this machine only.",
       )
@@ -50,38 +57,31 @@ export const WebCommand = effectCmd({
     UI.println(UI.logo("  "))
     UI.empty()
 
-    if (opts.hostname === "0.0.0.0") {
-      // Show localhost for local access
-      const localhostUrl = `http://localhost:${server.port}`
-      UI.println(UI.Style.TEXT_INFO_BOLD + "  Local access:      ", UI.Style.TEXT_NORMAL, localhostUrl)
+    // Injectable/probe-failure-safe: no Tailscale simply means the LAN fallback.
+    const tailnet = yield* Effect.promise(() => probeTailscale())
+    const plan = planAccess({
+      hostname: opts.hostname,
+      port: server.port,
+      lanAddresses: getNetworkIPs(),
+      tailnet,
+      passwordSet: Boolean(password),
+    })
 
-      // Show network IPs for remote access
-      const networkIPs = getNetworkIPs()
-      if (networkIPs.length > 0) {
-        for (const ip of networkIPs) {
-          UI.println(
-            UI.Style.TEXT_INFO_BOLD + "  Network access:    ",
-            UI.Style.TEXT_NORMAL,
-            `http://${ip}:${server.port}`,
-          )
-        }
+    for (const line of formatAccess(plan, {
+      qr: args.qr,
+      mdns: opts.mdns ? `${opts.mdnsDomain}:${server.port}` : undefined,
+    })) {
+      if (line.tone === "warning") {
+        UI.println(UI.Style.TEXT_WARNING_BOLD + "!  " + line.text)
+      } else if (line.tone === "label" && line.label) {
+        UI.println(UI.Style.TEXT_INFO_BOLD + "  " + line.label + ": ", UI.Style.TEXT_NORMAL, line.text)
+      } else {
+        UI.println(line.text)
       }
-
-      if (opts.mdns) {
-        UI.println(
-          UI.Style.TEXT_INFO_BOLD + "  mDNS:              ",
-          UI.Style.TEXT_NORMAL,
-          `${opts.mdnsDomain}:${server.port}`,
-        )
-      }
-
-      // Open localhost in browser
-      open(localhostUrl).catch(() => {})
-    } else {
-      const displayUrl = server.url.toString()
-      UI.println(UI.Style.TEXT_INFO_BOLD + "  Web interface:    ", UI.Style.TEXT_NORMAL, displayUrl)
-      open(displayUrl).catch(() => {})
     }
+
+    // 0.0.0.0 is not a browsable address; a specific bind is its own URL.
+    open(plan.boundUrl ?? plan.localUrl).catch(() => {})
 
     yield* Effect.promise(
       () =>
