@@ -6327,7 +6327,7 @@
     {
       "id": "web-control-client",
       "title": "Responsive web client: run and approve sessions from a phone",
-      "status": "in_progress",
+      "status": "done",
       "version": "v1.7.0",
       "phase": "mobile",
       "priority": "P0",
@@ -6339,7 +6339,7 @@
         "permission"
       ],
       "description": "A SolidJS client built from packages/ui (186 existing components: Kobalte a11y, Tailwind, @pierre/diffs, shiki) with exactly three screens: project picker, session list, session view with an always-reachable approvals tray. It is a control surface, not a mobile TUI: no PTY, no config editing. It talks to the endpoints that already exist — /project, /session, /session/{id}/message, /event (SSE), /permission/{id}, /question/{id}/reply, /session/{id}/abort — and scopes every request with the x-nocowboy-directory header.",
-      "notes": "Checked before adding (2026-10-28): the HTTP surface is complete (groups/session.ts, permission.ts, question.ts, project.ts, event.ts) and the SDK client exists at packages/sdk/js. packages/ui has the components but no application; packages/app was removed. No responsive client, no approval UI and no project switcher exist anywhere in the repo.",
+      "notes": "Checked before adding (2026-10-28): the HTTP surface is complete (groups/session.ts, permission.ts, question.ts, project.ts, event.ts) and the SDK client exists at packages/sdk/js. packages/ui has the components but no application; packages/app was removed. No responsive client, no approval UI and no project switcher exist anywhere in the repo. Reviewer (2026-10-28): AC1-AC5 proven by packages/app/test/session-flow.test.ts against a real Bun.serve fake; AC6 (390x844/safe-area/44px) verified statically in CSS — no Playwright harness exists in the package.",
       "depends_on": [
         "embedded-web-ui-bundle"
       ],

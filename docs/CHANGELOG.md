@@ -876,6 +876,9 @@
   `verify:file packages/app/package.json`
   `verify:grep packages/opencode/script/build.ts buildWebConsole`
   `verify:test packages/opencode/test/nocowboy/web-ui-embed.test.ts`
+- **DONE** Responsive web client: run and approve sessions from a phone
+  `verify:file packages/app/src/app.tsx`
+  `verify:test packages/app/test/session-flow.test.ts`
 - **DONE** Non-local server access is safe by default
   `verify:file packages/opencode/src/server/auth.ts`
   `verify:test packages/opencode/test/nocowboy/server-auth-hardening.test.ts`
