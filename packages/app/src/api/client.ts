@@ -26,6 +26,13 @@ export class ApiError extends Error {
 
 export type EventHandler = (event: WireEvent) => void
 
+export type VoiceUpload = {
+  readonly audio: Uint8Array
+  readonly mimeType: string
+  readonly durationMs: number
+  readonly name?: string
+}
+
 export type ApiClient = {
   readonly baseUrl: string
   getDirectory(): string | undefined
@@ -40,6 +47,10 @@ export type ApiClient = {
   replyQuestion(requestID: string, answers: string[][]): Promise<boolean>
   rejectQuestion(requestID: string): Promise<boolean>
   abortSession(sessionID: string): Promise<boolean>
+  /** Send an edited prompt. Only the explicit Send tap calls this. */
+  sendPrompt(sessionID: string, text: string): Promise<boolean>
+  /** POST /voice/transcribe; the server returns the transcript, never audio. */
+  transcribeVoice(input: VoiceUpload): Promise<{ text: string }>
   /** Opens GET /event and resolves when the stream closes. */
   subscribeEvents(onEvent: EventHandler, signal?: AbortSignal): Promise<void>
 }
@@ -64,7 +75,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     // The server decodes this header in instance-context.ts, so encode the
     // path — a raw non-ASCII worktree path would be rejected by fetch().
     if (directory) headers.set(DIRECTORY_HEADER, encodeURIComponent(directory))
-    if (init.body !== undefined) headers.set("content-type", "application/json")
+    // FormData sets its own multipart boundary; only JSON bodies get this header.
+    if (typeof init.body === "string") headers.set("content-type", "application/json")
     const response = await fetchImpl(`${baseUrl}${path}`, { ...init, headers })
     if (!response.ok) {
       const body = await response.text().catch(() => "")
@@ -103,6 +115,21 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       json<boolean>(`/question/${encodeURIComponent(requestID)}/reject`, { method: "POST" }),
     abortSession: (sessionID) =>
       json<boolean>(`/session/${encodeURIComponent(sessionID)}/abort`, { method: "POST" }),
+    async sendPrompt(sessionID, text) {
+      await request(`/session/${encodeURIComponent(sessionID)}/prompt_async`, {
+        method: "POST",
+        body: JSON.stringify({ parts: [{ type: "text", text }] }),
+      })
+      return true
+    },
+    async transcribeVoice(input) {
+      const form = new FormData()
+      form.set("audio", new File([input.audio.slice().buffer as ArrayBuffer], input.name ?? "voice.webm", { type: input.mimeType }))
+      form.set("duration_ms", String(Math.max(0, Math.round(input.durationMs))))
+      return (await (await request("/voice/transcribe", { method: "POST", body: form })).json()) as {
+        text: string
+      }
+    },
     async subscribeEvents(onEvent, signal) {
       const response = await request("/event", {
         headers: { accept: "text/event-stream" },

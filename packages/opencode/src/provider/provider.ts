@@ -7,7 +7,7 @@ import * as Log from "@nocowboy/core/util/log"
 import { Npm } from "@nocowboy/core/npm"
 import { Hash } from "@nocowboy/core/util/hash"
 import { Plugin } from "../plugin"
-import { type LanguageModelV3 } from "@ai-sdk/provider"
+import { type LanguageModelV3, type TranscriptionModelV3 } from "@ai-sdk/provider"
 import * as ModelsDev from "./models"
 import { Auth } from "../auth"
 import { Env } from "../env"
@@ -1015,6 +1015,7 @@ export interface Interface {
   readonly getProvider: (providerID: ProviderID) => Effect.Effect<Info>
   readonly getModel: (providerID: ProviderID, modelID: ModelID) => Effect.Effect<Model, ModelNotFoundError>
   readonly getLanguage: (model: Model) => Effect.Effect<LanguageModelV3, ModelNotFoundError>
+  readonly getTranscription: (model: Model) => Effect.Effect<TranscriptionModelV3, ModelNotFoundError>
   readonly closest: (
     providerID: ProviderID,
     query: string[],
@@ -1025,6 +1026,7 @@ export interface Interface {
 
 interface State {
   models: Map<string, LanguageModelV3>
+  transcriptions: Map<string, TranscriptionModelV3>
   providers: Record<ProviderID, Info>
   catalog: Record<ProviderID, Info>
   sdk: Map<string, BundledSDK>
@@ -1534,6 +1536,7 @@ export const layer = Layer.effect(
 
         return {
           models: languages,
+          transcriptions: new Map<string, TranscriptionModelV3>(),
           providers,
           catalog,
           sdk,
@@ -1750,6 +1753,34 @@ export const layer = Layer.effect(
       )
     })
 
+    const getTranscription = Effect.fn("Provider.getTranscription")(function* (model: Model) {
+      const s = yield* InstanceState.get(state)
+      const envs = yield* env.all()
+      const key = `${model.providerID}/${model.id}`
+      const cached = s.transcriptions.get(key)
+      if (cached) return cached
+
+      return yield* EffectPromise.refineRejection(
+        async () => {
+          const sdk = await resolveSDK(model, s, envs)
+          const sdkRecord = sdk as unknown as Record<string, ((id: string) => TranscriptionModelV3) | undefined>
+          // `transcriptionModel` is the ProviderV3 name; some AI SDK providers
+          // still expose the shorter `transcription` accessor.
+          const load = sdkRecord.transcriptionModel?.bind(sdk) ?? sdkRecord.transcription?.bind(sdk)
+          if (!load) {
+            throw new NoSuchModelError({ modelId: model.api.id, modelType: "transcriptionModel" })
+          }
+          const transcription = load(model.api.id)
+          s.transcriptions.set(key, transcription)
+          return transcription
+        },
+        (cause) =>
+          cause instanceof NoSuchModelError
+            ? new ModelNotFoundError({ modelID: model.id, providerID: model.providerID, cause })
+            : undefined,
+      )
+    })
+
     const closest = Effect.fn("Provider.closest")(function* (providerID: ProviderID, query: string[]) {
       const s = yield* InstanceState.get(state)
       const provider = s.providers[providerID]
@@ -1861,7 +1892,7 @@ export const layer = Layer.effect(
       }
     })
 
-    return Service.of({ list, getProvider, getModel, getLanguage, closest, getSmallModel, defaultModel })
+    return Service.of({ list, getProvider, getModel, getLanguage, getTranscription, closest, getSmallModel, defaultModel })
   }),
 )
 

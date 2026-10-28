@@ -384,6 +384,18 @@ export class ControlPlane {
     this.#emit()
   }
 
+  /** Explicit Send tap from the voice composer; never called by the recorder. */
+  async sendPrompt(sessionID: string, text: string): Promise<void> {
+    try {
+      await this.api.sendPrompt(sessionID, text)
+      this.#error = undefined
+    } catch (error) {
+      this.#fail(error)
+      throw error
+    }
+    this.#emit()
+  }
+
   dispose(): void {
     this.#disposed = true
     this.#streamGeneration++

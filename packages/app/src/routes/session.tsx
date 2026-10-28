@@ -1,15 +1,36 @@
 import { A, useParams } from "@solidjs/router"
-import { For, Show, createMemo, onCleanup, onMount } from "solid-js"
+import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js"
 import { Part } from "../components/session-parts"
 import StatusPill from "../components/status-pill"
 import { useControl } from "../state/context"
+import { createBrowserVoice } from "../state/media-recorder"
+import { createVoiceInput, type VoiceInput, type VoiceSnapshot } from "../state/voice-input"
 
 export default function SessionView() {
   const params = useParams<{ id: string }>()
   const { control, snapshot } = useControl()
 
-  onMount(() => void control.openSession(params.id))
-  onCleanup(() => control.closeSession())
+  const [voiceState, setVoiceState] = createSignal<VoiceSnapshot>({ status: "idle", prompt: "" })
+  let voice: VoiceInput | undefined
+  let unsubscribe: (() => void) | undefined
+
+  onMount(() => {
+    const ports = createBrowserVoice({ api: control.api })
+    const input = createVoiceInput({
+      ...ports,
+      // Explicit Send tap only: the recorder never submits anything.
+      submit: (prompt) => control.sendPrompt(params.id, prompt),
+    })
+    voice = input
+    setVoiceState(input.getSnapshot())
+    unsubscribe = input.subscribe(() => setVoiceState(input.getSnapshot()))
+    void control.openSession(params.id)
+  })
+  onCleanup(() => {
+    unsubscribe?.()
+    voice?.dispose()
+    control.closeSession()
+  })
 
   const row = createMemo(() => snapshot().sessions.find((item) => item.id === params.id))
   const session = createMemo(() => snapshot().sessionInfo ?? row())
@@ -75,6 +96,78 @@ export default function SessionView() {
             </article>
           )}
         </For>
+      </div>
+
+      <div class="composer">
+        <Show when={voiceState().error}>
+          <p class="error" role="alert">
+            {voiceState().error}
+          </p>
+        </Show>
+        <Show when={voiceState().status === "transcribing"}>
+          <p class="muted" role="status">
+            Transcribing…
+          </p>
+        </Show>
+        <textarea
+          class="prompt-input"
+          rows={3}
+          placeholder="Type a prompt, or hold the microphone and speak."
+          aria-label="Prompt"
+          value={voiceState().prompt}
+          onInput={(event) => voice?.setPrompt(event.currentTarget.value)}
+        />
+        <div class="composer-actions">
+          <button
+            type="button"
+            class="button voice-button"
+            data-recording={voiceState().status === "recording"}
+            aria-pressed={voiceState().status === "recording"}
+            disabled={voiceState().status === "transcribing"}
+            onPointerDown={(event) => {
+              event.preventDefault()
+              // Keep pointerup on this button even if the finger drifts out.
+              event.currentTarget.setPointerCapture?.(event.pointerId)
+              void voice?.start()
+            }}
+            onPointerUp={(event) => {
+              event.currentTarget.releasePointerCapture?.(event.pointerId)
+              void voice?.stop()
+            }}
+            onPointerCancel={() => voice?.cancel()}
+            onBlur={() => {
+              if (voiceState().status === "recording") void voice?.stop()
+            }}
+            onKeyDown={(event) => {
+              if (event.key === " " || event.key === "Enter") {
+                event.preventDefault()
+                void voice?.start()
+              }
+            }}
+            onKeyUp={(event) => {
+              if (event.key === " " || event.key === "Enter") void voice?.stop()
+            }}
+          >
+            {voiceState().status === "recording"
+              ? "● Release to stop"
+              : voiceState().status === "transcribing"
+                ? "Transcribing…"
+                : "🎙 Hold to talk"}
+          </button>
+          <Show when={voiceState().status !== "idle"}>
+            <button type="button" class="button button-secondary" onClick={() => voice?.cancel()}>
+              Cancel
+            </button>
+          </Show>
+          <button
+            type="button"
+            class="button button-primary"
+            disabled={voiceState().prompt.trim().length === 0 || voiceState().status !== "idle"}
+            onClick={() => void voice?.submit()}
+          >
+            Send
+          </button>
+        </div>
       </div>
     </section>
   )

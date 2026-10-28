@@ -772,3 +772,45 @@ pre.diff {
     transition: filter 120ms ease, border-color 120ms ease;
   }
 }
+
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.9rem 0 1.2rem;
+  border-top: 1px solid var(--line);
+}
+
+.prompt-input {
+  width: 100%;
+  resize: vertical;
+  min-height: 4.5rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--bg-elevated);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.45;
+}
+
+.prompt-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.composer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.voice-button {
+  touch-action: none;
+  user-select: none;
+}
+
+.voice-button[data-recording="true"] {
+  border-color: var(--danger, #b42318);
+  background: color-mix(in srgb, var(--danger, #b42318) 12%, transparent);
+}
