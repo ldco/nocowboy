@@ -65,6 +65,9 @@ export default function Sessions() {
             <span class="status-dot" aria-hidden="true" />
             {snapshot().reconnecting ? "Reconnecting…" : snapshot().streaming ? "Live" : "Offline"}
           </span>
+          <A class="button button-primary" href="/compose">
+            New task
+          </A>
           <A class="button button-secondary" href="/">
             Change project
           </A>

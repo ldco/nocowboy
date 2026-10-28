@@ -2,6 +2,7 @@ import { A, Route, Router } from "@solidjs/router"
 import type { JSX } from "solid-js"
 import ApprovalsTray from "./components/approvals-tray"
 import NotificationToggle from "./components/notification-toggle"
+import ComposeView from "./routes/composer"
 import Home from "./routes/home"
 import NotFound from "./routes/not-found"
 import SessionView from "./routes/session"
@@ -40,6 +41,7 @@ export default function App() {
         <Route path="/" component={Home} />
         <Route path="/sessions" component={Sessions} />
         <Route path="/sessions/:id" component={SessionView} />
+        <Route path="/compose" component={ComposeView} />
         <Route path="*" component={NotFound} />
       </Router>
     </ControlPlaneProvider>

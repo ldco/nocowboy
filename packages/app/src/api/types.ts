@@ -124,3 +124,95 @@ export type WireEvent = {
   type: string
   properties: Record<string, any>
 }
+
+/** Exact `PromptPayload` shape from
+ *  `packages/opencode/src/session/prompt.ts` (`PromptInput` without
+ *  `sessionID`, which is carried by the path). */
+export type PromptModelRef = { providerID: string; modelID: string }
+
+export type PromptTextPart = {
+  type: "text"
+  text: string
+  synthetic?: boolean
+  ignored?: boolean
+}
+
+export type PromptFilePart = {
+  type: "file"
+  mime: string
+  filename?: string
+  /** `data:` URL for a phone attachment; the server normalises images. */
+  url: string
+}
+
+export type PromptAgentPart = {
+  type: "agent"
+  name: string
+  source?: { value: string; start: number; end: number }
+}
+
+export type PromptSubtaskPart = {
+  type: "subtask"
+  prompt: string
+  description: string
+  agent: string
+  model?: PromptModelRef
+  command?: string
+}
+
+export type PromptPart = PromptTextPart | PromptFilePart | PromptAgentPart | PromptSubtaskPart
+
+export type PromptPayload = {
+  parts: PromptPart[]
+  model?: PromptModelRef
+  agent?: string
+  messageID?: string
+  noReply?: boolean
+  variant?: string
+}
+
+export type SessionCreateModel = {
+  id: string
+  providerID: string
+  variant?: string
+}
+
+export type SessionCreateInput = {
+  title?: string
+  agent?: string
+  model?: SessionCreateModel
+  parentID?: string
+  platform?: string
+}
+
+/** `Provider.ListResult` from `provider/provider.ts`. */
+export type ProviderModelInfo = {
+  id: string
+  name?: string
+  [key: string]: unknown
+}
+
+export type ProviderInfo = {
+  id: string
+  name: string
+  models: Record<string, ProviderModelInfo>
+  [key: string]: unknown
+}
+
+export type ProviderCatalog = {
+  all: ProviderInfo[]
+  default: Record<string, string>
+  connected: string[]
+  failed: string[]
+}
+
+/** `Agent.Info` from `agent/agent.ts`. */
+export type AgentInfo = {
+  name: string
+  displayName?: string
+  description?: string
+  mode: "subagent" | "primary" | "all" | string
+  hidden?: boolean
+  model?: { providerID: string; modelID: string }
+  [key: string]: unknown
+}

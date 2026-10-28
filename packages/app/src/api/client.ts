@@ -1,9 +1,13 @@
 import { createSseParser } from "./sse"
 import type {
+  AgentInfo,
   PermissionReply,
   PermissionRequest,
   ProjectInfo,
+  PromptPayload,
+  ProviderCatalog,
   QuestionRequest,
+  SessionCreateInput,
   SessionInfo,
   SessionStatusMap,
   WireEvent,
@@ -53,8 +57,14 @@ export type ApiClient = {
   replyQuestion(requestID: string, answers: string[][]): Promise<boolean>
   rejectQuestion(requestID: string): Promise<boolean>
   abortSession(sessionID: string): Promise<boolean>
-  /** Send an edited prompt. Only the explicit Send tap calls this. */
+  /** POST /session — `Session.CreateInput` is optional, so `{}` is valid. */
+  createSession(input?: SessionCreateInput): Promise<SessionInfo>
+  /** POST /session/{id}/prompt_async. Resolves on the 204, never on the reply. */
+  sendPromptParts(sessionID: string, payload: PromptPayload): Promise<void>
+  /** Send text only. Only the explicit Send tap calls this. */
   sendPrompt(sessionID: string, text: string): Promise<boolean>
+  listProviders(): Promise<ProviderCatalog>
+  listAgents(): Promise<AgentInfo[]>
   /** POST /voice/transcribe; the server returns the transcript, never audio. */
   transcribeVoice(input: VoiceUpload): Promise<{ text: string }>
   /** Opens GET /event and resolves when the stream closes. */
@@ -127,6 +137,16 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       json<boolean>(`/question/${encodeURIComponent(requestID)}/reject`, { method: "POST" }),
     abortSession: (sessionID) =>
       json<boolean>(`/session/${encodeURIComponent(sessionID)}/abort`, { method: "POST" }),
+    createSession: (input) =>
+      json<SessionInfo>("/session", { method: "POST", body: JSON.stringify(input ?? {}) }),
+    async sendPromptParts(sessionID, payload) {
+      // prompt_async answers 204 as soon as the prompt is accepted; the
+      // assistant reply arrives over GET /event. Never await it here.
+      await request(`/session/${encodeURIComponent(sessionID)}/prompt_async`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      })
+    },
     async sendPrompt(sessionID, text) {
       await request(`/session/${encodeURIComponent(sessionID)}/prompt_async`, {
         method: "POST",
@@ -134,6 +154,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       })
       return true
     },
+    listProviders: () => json<ProviderCatalog>("/provider"),
+    listAgents: () => json<AgentInfo[]>("/agent"),
     async transcribeVoice(input) {
       const form = new FormData()
       form.set("audio", new File([input.audio.slice().buffer as ArrayBuffer], input.name ?? "voice.webm", { type: input.mimeType }))

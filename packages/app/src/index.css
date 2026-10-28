@@ -778,25 +778,138 @@ pre.diff {
   }
 }
 
+/*
+ * The composer sits above the virtual keyboard. `--nb-keyboard-inset` is
+ * written by `state/keyboard.ts` from `visualViewport`; the safe-area inset
+ * covers the home indicator. The field grows to 11rem (176px, the same cap as
+ * `resolveInputHeight`) and then scrolls, so it never pushes the transcript
+ * off screen.
+ */
 .composer {
+  position: sticky;
+  bottom: var(--nb-keyboard-inset, 0px);
+  z-index: 15;
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
-  padding: 0.9rem 0 1.2rem;
+  margin-top: 1rem;
+  padding: 0.9rem 0 calc(1.2rem + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 96%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+.compose-screen {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 9rem);
+}
+
+.compose-screen .composer {
+  margin-top: auto;
 }
 
 .prompt-input {
   width: 100%;
-  resize: vertical;
+  resize: none;
   min-height: 4.5rem;
+  max-height: 11rem;
+  overflow-y: hidden;
   padding: 0.75rem 0.85rem;
   border: 1px solid var(--line);
   border-radius: 0.75rem;
   background: var(--bg-elevated);
   color: var(--ink);
   font: inherit;
+  font-size: 1rem;
   line-height: 1.45;
+}
+
+.prompt-input[data-scrolls="true"] {
+  overflow-y: auto;
+}
+
+.composer-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.composer-select {
+  display: flex;
+  flex: 1 1 10rem;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.composer-select select {
+  min-height: 44px;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: var(--bg-elevated);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.92rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.notice-inline {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line));
+  border-radius: 0.6rem;
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  color: var(--warn);
+  font-size: 0.88rem;
+}
+
+.attachment-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attachment-chip {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  max-width: 100%;
+  padding: 0.25rem 0.3rem 0.25rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+
+.attachment-remove {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.attachment-remove:hover,
+.attachment-remove:focus-visible {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
 }
 
 .prompt-input:focus-visible {
