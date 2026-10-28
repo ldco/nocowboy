@@ -889,6 +889,9 @@
   `verify:file packages/app/public/manifest.webmanifest`
   `verify:file packages/app/public/sw.js`
   `verify:test packages/app/test/pwa.test.ts`
+- **DONE** Push notifications when a session needs a human
+  `verify:file packages/opencode/src/nocowboy/webpush.ts`
+  `verify:test packages/opencode/test/nocowboy/web-push.test.ts`
 - **DONE** Event stream survives mobile reconnects (Last-Event-ID)
   `verify:test packages/opencode/test/nocowboy/event-resume.test.ts`
 - **DONE** Remote relay fails loudly and has a real default gateway

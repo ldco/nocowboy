@@ -6549,7 +6549,7 @@
     {
       "id": "web-push-approvals",
       "title": "Push notifications when a session needs a human",
-      "status": "in_progress",
+      "status": "done",
       "version": "v1.7.0",
       "phase": "mobile",
       "priority": "P2",
