@@ -2,39 +2,44 @@ import { Bus } from "@/bus"
 import * as Log from "@nocowboy/core/util/log"
 import { Effect } from "effect"
 import * as Stream from "effect/Stream"
-import { HttpServerResponse } from "effect/unstable/http"
+import { HttpServerRequest, HttpServerResponse } from "effect/unstable/http"
 import { HttpApiBuilder } from "effect/unstable/httpapi"
 import * as Sse from "effect/unstable/encoding/Sse"
+import { EventReplay } from "../event-replay"
 import { EventApi } from "../groups/event"
 
 const log = Log.create({ service: "server" })
 
-function eventData(data: unknown): Sse.Event {
+function eventData(frame: EventReplay.Frame): Sse.Event {
   return {
     _tag: "Event",
     event: "message",
-    id: undefined,
-    data: JSON.stringify(data),
+    id: frame.id,
+    data: JSON.stringify(frame.data),
   }
 }
 
-function eventResponse(bus: Bus.Interface) {
-  return Effect.gen(function* () {
-    const context = yield* Effect.context()
+function frameType(frame: EventReplay.Frame): string | undefined {
+  const data = frame.data as { type?: unknown } | null
+  return typeof data?.type === "string" ? data.type : undefined
+}
 
-    const events = bus.subscribeAll().pipe(
-      Stream.provideContext(context),
-      Stream.takeUntil((event) => event.type === Bus.InstanceDisposed.type),
-    )
-    const heartbeat = Stream.tick("10 seconds").pipe(
-      Stream.drop(1),
-      Stream.map(() => ({ id: Bus.createID(), type: "server.heartbeat", properties: {} })),
-    )
+function lastEventID(request: HttpServerRequest.HttpServerRequest): string | undefined {
+  const headers = request.headers as Record<string, string | undefined>
+  const value = headers["last-event-id"] ?? headers["Last-Event-ID"]
+  if (value === undefined) return undefined
+  const trimmed = value.trim()
+  return trimmed === "" ? undefined : trimmed
+}
+
+function eventResponse(replay: EventReplay.Interface, resumeFrom: string | undefined) {
+  return Effect.gen(function* () {
+    const frames = yield* replay.connect(resumeFrom)
 
     log.info("event connected")
     return HttpServerResponse.stream(
-      Stream.make({ id: Bus.createID(), type: "server.connected", properties: {} }).pipe(
-        Stream.concat(events.pipe(Stream.merge(heartbeat, { haltStrategy: "left" }))),
+      frames.pipe(
+        Stream.takeUntil((frame) => frameType(frame) === "server.instance.disposed"),
         Stream.map(eventData),
         Stream.pipeThroughChannel(Sse.encode()),
         Stream.encodeText,
@@ -55,10 +60,11 @@ function eventResponse(bus: Bus.Interface) {
 export const eventHandlers = HttpApiBuilder.group(EventApi, "event", (handlers) =>
   Effect.gen(function* () {
     const bus = yield* Bus.Service
+    const replay = EventReplay.make(bus)
     return handlers.handleRaw(
       "subscribe",
-      Effect.fn("EventHttpApi.subscribe")(function* () {
-        return yield* eventResponse(bus)
+      Effect.fn("EventHttpApi.subscribe")(function* (ctx: { request: HttpServerRequest.HttpServerRequest }) {
+        return yield* eventResponse(replay, lastEventID(ctx.request))
       }),
     )
   }),

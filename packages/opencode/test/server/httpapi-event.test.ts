@@ -66,10 +66,20 @@ async function readFirstEvent(response: Response) {
   }
 }
 
+function eventDataFromChunk(value: Uint8Array) {
+  const raw = new TextDecoder()
+    .decode(value)
+    .split("\n")
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice(5).replace(/^ /, ""))
+    .join("\n")
+  return Schema.decodeUnknownSync(EventData)(JSON.parse(raw))
+}
+
 async function readEvent(reader: ReadableStreamDefaultReader<Uint8Array>) {
   const result = await readChunk(reader)
   if (result.done || !result.value) throw new Error("event stream closed")
-  return Schema.decodeUnknownSync(EventData)(JSON.parse(new TextDecoder().decode(result.value).replace(/^data: /, "")))
+  return eventDataFromChunk(result.value)
 }
 
 async function expectOpen(reader: ReadableStreamDefaultReader<Uint8Array>, delay: number) {
@@ -107,7 +117,7 @@ async function readEventWithin(reader: ReadableStreamDefaultReader<Uint8Array>, 
   if (delay <= 0) throw new Error("timed out waiting for event")
   const result = await readChunk(reader, delay)
   if (result.done || !result.value) throw new Error("event stream closed")
-  return Schema.decodeUnknownSync(EventData)(JSON.parse(new TextDecoder().decode(result.value).replace(/^data: /, "")))
+  return eventDataFromChunk(result.value)
 }
 
 // kilocode_change start - read transformed values from the global SSE wire payload
