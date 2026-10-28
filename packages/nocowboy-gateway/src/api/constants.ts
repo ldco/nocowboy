@@ -1,37 +1,42 @@
 /**
- * Kilo Gateway Configuration Constants
- * Centralized configuration for all API endpoints, headers, and settings
+ * NoCowboy gateway configuration constants.
+ *
+ * There is deliberately NO default host here. This package is a stub inherited
+ * from the upstream fork, and a shipped default pointed every install at the
+ * vendor's API (including data handled with the user's key). The base URL now
+ * comes only from configuration or the environment; a missing base is an
+ * explicit error, never a silent request to somebody else's server.
  */
 
-/** Environment variable for custom Kilo API URL */
+/** Environment variable for the NoCowboy API base URL */
 export const ENV_NOCOWBOY_API_URL = "NOCOWBOY_API_URL"
 
-/** Default Kilo API URL */
-export const DEFAULT_NOCOWBOY_API_URL = "https://api.kilo.ai"
+/** No default: a base URL must be configured explicitly. */
+export const DEFAULT_NOCOWBOY_API_URL = ""
 
-/** Base URL for Kilo API - can be overridden by NOCOWBOY_API_URL env var */
+/** Base URL for the NoCowboy API — set NOCOWBOY_API_URL to use it. */
 export const NOCOWBOY_API_BASE = process.env[ENV_NOCOWBOY_API_URL] || DEFAULT_NOCOWBOY_API_URL
 
-/** Environment variable for custom Kilo Chat URL */
+/** Environment variable for a custom chat URL */
 export const NOCOWBOY_CHAT_URL_ENV = "NOCOWBOY_CHAT_URL"
 
-/** Default Kilo Chat URL (REST endpoint for messages, conversations, etc.) */
-export const NOCOWBOY_DEFAULT_CHAT_URL = "https://chat.kiloapps.io"
+/** No default chat host. */
+export const NOCOWBOY_DEFAULT_CHAT_URL = ""
 
-/** Base URL for Kilo Chat - can be overridden by NOCOWBOY_CHAT_URL env var */
+/** Chat base URL — set NOCOWBOY_CHAT_URL to use it. */
 export const NOCOWBOY_CHAT_URL = process.env[NOCOWBOY_CHAT_URL_ENV] || NOCOWBOY_DEFAULT_CHAT_URL
 
-/** Environment variable for custom Event Service URL */
+/** Environment variable for a custom event-service URL */
 export const NOCOWBOY_EVENT_SERVICE_URL_ENV = "EVENT_SERVICE_URL"
 
-/** Default Event Service URL (WebSocket endpoint for kilo-chat events) */
-export const NOCOWBOY_DEFAULT_EVENT_SERVICE_URL = "wss://events.kiloapps.io"
+/** No default event-service host. */
+export const NOCOWBOY_DEFAULT_EVENT_SERVICE_URL = ""
 
-/** Base URL for Event Service - can be overridden by EVENT_SERVICE_URL env var */
+/** Event-service URL — set EVENT_SERVICE_URL to use it. */
 export const NOCOWBOY_EVENT_SERVICE_URL = process.env[NOCOWBOY_EVENT_SERVICE_URL_ENV] || NOCOWBOY_DEFAULT_EVENT_SERVICE_URL
 
-/** Default base URL for OpenRouter-compatible endpoint */
-export const NOCOWBOY_OPENROUTER_BASE = `${NOCOWBOY_API_BASE}/api/openrouter`
+/** OpenRouter-compatible base, derived from the configured API base. */
+export const NOCOWBOY_OPENROUTER_BASE = NOCOWBOY_API_BASE ? `${NOCOWBOY_API_BASE}/api/openrouter` : ""
 
 /** Device auth polling interval in milliseconds */
 export const NOCOWBOY_POLL_INTERVAL_MS = 3000

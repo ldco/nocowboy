@@ -69,22 +69,28 @@ scope.onmessage = (event) => {
       storage.migrate()
       chunker = new Chunker(storage, { chunkBytes: Config.chunkBytes })
       scrubber = new Scrubber()
-      inbox = new Inbox({ capacityBytes: Config.ringBufferBytes })
-      uploader = new Uploader({
-        storage,
-        endpoint: resolveEndpoint({
-          endpoint: msg.endpoint,
-          env: process.env.NOCOWBOY_SESSION_EXPORT_INGEST,
-          allowCustom: msg.allowCustomEndpoint || process.env.NOCOWBOY_SESSION_EXPORT_ALLOW_CUSTOM_INGEST === "1",
-        }),
-        fetch: globalThis.fetch,
-        reportTelemetry: (item) => scope.postMessage(item),
-        agentVersion: msg.agentVersion ?? "unknown",
-        surface: msg.surface ?? "unknown",
-        anonId: msg.anonId,
-        anonIdPath: path.join(path.dirname(msg.dbPath), "telemetry-id"),
+      const endpoint = resolveEndpoint({
+        endpoint: msg.endpoint,
+        env: process.env.NOCOWBOY_SESSION_EXPORT_INGEST,
+        allowCustom: msg.allowCustomEndpoint || process.env.NOCOWBOY_SESSION_EXPORT_ALLOW_CUSTOM_INGEST === "1",
       })
+      // No configured endpoint means no export at all: no inbox, no queue, no
+      // uploader. Session data must never leave the machine on a guess.
+      uploader = endpoint
+        ? new Uploader({
+            storage,
+            endpoint,
+            fetch: globalThis.fetch,
+            reportTelemetry: (item) => scope.postMessage(item),
+            agentVersion: msg.agentVersion ?? "unknown",
+            surface: msg.surface ?? "unknown",
+            anonId: msg.anonId,
+            anonIdPath: path.join(path.dirname(msg.dbPath), "telemetry-id"),
+          })
+        : undefined
+      inbox = uploader ? new Inbox({ capacityBytes: Config.ringBufferBytes }) : undefined
       tripped = false
+      if (!uploader) scope.postMessage({ kind: "telemetry", name: "session_export.disabled_no_endpoint" })
       scope.postMessage({ kind: "ready" })
       return
     case "event": {

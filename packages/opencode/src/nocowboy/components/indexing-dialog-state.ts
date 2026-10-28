@@ -8,7 +8,18 @@ export type IndexingScope = "global" | "project"
 const log = Log.create({ service: "indexing-model-catalog" })
 
 export async function loadNocowboyEmbeddingModels(onError?: (message: string) => void) {
-  const baseUrl = resolveGatewayBaseUrl()
+  // The gateway ships no default host: without NOCOWBOY_API_URL the resolver
+  // refuses. That is not an error the dialog should crash on — there is simply
+  // no managed catalog to offer until the operator configures a gateway.
+  let baseUrl: string
+  try {
+    baseUrl = resolveGatewayBaseUrl()
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    log.info("NoCowboy gateway is not configured; managed embedding models are unavailable", { message })
+    onError?.(message)
+    return { models: [], issues: [], aliases: {}, defaultModel: "" }
+  }
   const endpoint = baseUrl ? new URL("embedding-models", baseUrl).toString() : "none"
   log.info("loading NoCowboy embedding model catalog", { endpoint })
   const catalog = await fetchEmbeddingModelCatalog({

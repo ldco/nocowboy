@@ -25,9 +25,18 @@ describe("gateway stub surface", () => {
     expect(await fetchNoCowboyModels()).toEqual({ models: {} })
   })
 
-  test("base URL resolvers are exported under the NoCowboy names", () => {
-    expect(typeof resolveNoCowboyGatewayBaseUrl()).toBe("string")
-    expect(typeof resolveNoCowboyOpenRouterBaseUrl()).toBe("string")
+  test("base URL resolvers require an explicit configuration and ship no default host", () => {
+    // No NOCOWBOY_API_URL in the test environment and no baseURL: the resolver
+    // must refuse instead of pointing at a host this project does not operate.
+    expect(() => resolveNoCowboyGatewayBaseUrl()).toThrow(/not configured/)
+    expect(() => resolveNoCowboyOpenRouterBaseUrl()).toThrow(/not configured/)
+
+    expect(resolveNoCowboyGatewayBaseUrl({ baseURL: "https://gateway.example.test" })).toBe(
+      "https://gateway.example.test/api/gateway/",
+    )
+    expect(resolveNoCowboyOpenRouterBaseUrl({ baseURL: "https://gateway.example.test" })).toBe(
+      "https://gateway.example.test/api/openrouter/",
+    )
   })
 
   test("route factory and helpers exist with the stub contract", () => {

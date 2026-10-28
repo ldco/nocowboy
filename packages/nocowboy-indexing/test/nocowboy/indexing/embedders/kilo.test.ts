@@ -21,6 +21,7 @@ describe("KiloEmbedder", () => {
 
     const embedder = new KiloEmbedder({
       apiKey: "test-token",
+      baseUrl: "https://gateway.example.test",
       organizationId: "org_123",
       modelId: "mistralai/mistral-embed-2312",
     })
@@ -28,7 +29,7 @@ describe("KiloEmbedder", () => {
     await embedder.createEmbeddings(["hello"])
 
     expect(seen[0]).toEqual({
-      baseURL: "https://api.kilo.ai/api/gateway/",
+      baseURL: "https://gateway.example.test/api/gateway/",
       apiKey: "test-token",
       defaultHeaders: {
         "X-NOCOWBOY-FEATURE": NOCOWBOY_INDEXING_FEATURE,
@@ -40,6 +41,18 @@ describe("KiloEmbedder", () => {
       model: "mistralai/mistral-embed-2312",
       encoding_format: "base64",
     })
+  })
+
+  test("refuses to build an embedder without a configured gateway", () => {
+    // No baseUrl and no NOCOWBOY_API_URL: the gateway must not fall back to a
+    // vendor host, because the request carries the user's API key.
+    expect(
+      () =>
+        new KiloEmbedder({
+          apiKey: "test-token",
+          modelId: "mistralai/mistral-embed-2312",
+        }),
+    ).toThrow(/gateway base URL is not configured/)
   })
 
   test("normalizes custom gateway base URLs", () => {
