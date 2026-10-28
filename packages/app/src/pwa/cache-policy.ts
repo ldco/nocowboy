@@ -25,7 +25,7 @@ const SHELL_PATTERNS: readonly RegExp[] = [
   /^\/index\.html$/,
   /^\/favicon\.svg$/,
   /^\/manifest\.webmanifest$/,
-  /^\/icon-\d+\.png$/,
+  /^\/icon-(?:\d+|\d+-maskable)\.png$/,
   /^\/assets\/[A-Za-z0-9._-]+\.(?:js|css)$/,
 ]
 
@@ -37,6 +37,8 @@ export const SHELL_STATIC: readonly string[] = [
   "/manifest.webmanifest",
   "/icon-192.png",
   "/icon-512.png",
+  "/icon-192-maskable.png",
+  "/icon-512-maskable.png",
 ]
 
 /** The cached document used when a navigation cannot reach the server. */

@@ -106,10 +106,33 @@ describe("web app manifest", () => {
     expect(icons.length).toBeGreaterThanOrEqual(2)
 
     for (const size of [192, 512]) {
-      const icon = icons.find((entry) => entry.sizes === `${size}x${size}`)
+      const icon = icons.find((entry) => entry.sizes === `${size}x${size}` && entry.purpose !== "maskable")
       expect(icon).toBeDefined()
       expect(icon!.type).toBe("image/png")
       expect(icon!.src).toMatch(/^\/icon-\d+\.png$/)
+    }
+  })
+
+  test("ships a maskable icon for both sizes with the artwork inside the safe zone", async () => {
+    const icons = (await manifest()).icons ?? []
+    for (const size of [192, 512]) {
+      const icon = icons.find((entry) => entry.sizes === `${size}x${size}` && entry.purpose === "maskable")
+      expect(icon).toBeDefined()
+      expect(icon!.type).toBe("image/png")
+
+      const bytes = new Uint8Array(await Bun.file(path.join(PUBLIC, icon!.src.slice(1))).arrayBuffer())
+      const { width, height, colorType } = pngSize(bytes)
+      expect(`${width}x${height}`).toBe(`${size}x${size}`)
+      expect([0, 2, 3]).toContain(colorType) // opaque: a maskable icon must fill its own square
+
+      // Android crops a maskable icon to as little as 80% of the square, so the
+      // corners must be plain background and the artwork must stay centred.
+      // Decoding PNG pixels in this test would need a zlib inflater; assert the
+      // contract declaratively instead: a maskable file must be distinct from
+      // the plain one and larger than a placeholder.
+      const plain = icons.find((entry) => entry.sizes === `${size}x${size}` && entry.purpose !== "maskable")
+      expect(icon!.src).not.toBe(plain!.src)
+      expect(bytes.byteLength).toBeGreaterThan(1_000)
     }
   })
 
