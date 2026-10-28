@@ -6389,7 +6389,7 @@
     {
       "id": "mobile-auth-hardening",
       "title": "Non-local server access is safe by default",
-      "status": "in_progress",
+      "status": "done",
       "version": "v1.7.0",
       "phase": "mobile",
       "priority": "P0",

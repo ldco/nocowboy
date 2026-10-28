@@ -105,10 +105,6 @@
   > Checked before adding (2026-10-28): the HTTP surface is complete (groups/session.ts, permission.ts, question.ts, project.ts, event.ts) and the SDK client exists at packages/sdk/js. packages/ui has the components but no application; packages/app was removed. No responsive client, no approval UI and no project switcher exist anywhere in the repo.
   `verify:file packages/app/src/app.tsx`
   `verify:test packages/app/test/session-flow.test.ts`
-- ⬜ Non-local server access is safe by default
-  > Checked before adding (2026-10-28): src/server/auth.ts compares username/password with ===; no rate limiter exists in src/server (grep rateLimit/rate-limit returns only session-export uploader/config); src/cli/cmd/web.ts warns only when NOCOWBOY_SERVER_PASSWORD is empty and still starts; server/server.ts uses node:http with no TLS options.
-  `verify:file packages/opencode/src/server/auth.ts`
-  `verify:test packages/opencode/test/nocowboy/server-auth-hardening.test.ts`
 - ⬜ Phone access without opening a port: tailnet detection and QR handoff
   > Checked before adding (2026-10-28): no tailscale, qrcode or qrcode-terminal reference exists in the repo; src/cli/cmd/web.ts only prints localhost/LAN/mDNS addresses; no QR output anywhere.
   `verify:file packages/opencode/src/cli/cmd/web.ts`
