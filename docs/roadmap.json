@@ -6549,7 +6549,7 @@
     {
       "id": "web-push-approvals",
       "title": "Push notifications when a session needs a human",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.7.0",
       "phase": "mobile",
       "priority": "P2",
@@ -6829,7 +6829,7 @@
     {
       "id": "text-prompt-composer",
       "title": "Type a task from the phone: compose, keep the draft, send and walk away",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.7.0",
       "phase": "mobile",
       "priority": "P0",
