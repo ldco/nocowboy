@@ -6327,7 +6327,7 @@
     {
       "id": "web-control-client",
       "title": "Responsive web client: run and approve sessions from a phone",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.7.0",
       "phase": "mobile",
       "priority": "P0",
