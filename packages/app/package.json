@@ -7,7 +7,7 @@
   "description": "NoCowboy web client embedded in the release binary",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && bun run script/build-sw.ts",
     "typecheck": "tsgo --noEmit"
   },
   "dependencies": {

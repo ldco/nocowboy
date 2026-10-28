@@ -45,6 +45,9 @@ function embeddedUIResponse(file: string, body: Uint8Array) {
   if (mime.startsWith("text/html")) {
     headers.set("content-security-policy", cspForHtml(new TextDecoder().decode(body)))
   }
+  // The service worker decides which shell is cached, so the browser must
+  // revalidate it instead of heuristically reusing an older build.
+  if (/[/\\]sw\.js$/.test(file)) headers.set("cache-control", "no-cache")
   return HttpServerResponse.raw(body, { headers })
 }
 

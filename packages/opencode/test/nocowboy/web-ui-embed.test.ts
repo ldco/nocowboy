@@ -226,6 +226,43 @@ describe("embedded web UI bundle", () => {
     }),
   )
 
+  it.live("serves the installable PWA shell from the embedded bundle", () =>
+    Effect.gen(function* () {
+      const app = uiApp()
+
+      for (const [asset, type] of [
+        ["/manifest.webmanifest", "application/manifest+json"],
+        ["/sw.js", "text/javascript"],
+        ["/icon-192.png", "image/png"],
+        ["/icon-512.png", "image/png"],
+      ] as const) {
+        const response = yield* app.request(asset)
+        expect(response.status).toBe(200)
+        expect(response.headers.get("content-type")).toContain(type)
+
+        const served = yield* bytes(response)
+        const expected = yield* Effect.promise(() => Bun.file(path.join(distDir, asset.slice(1))).arrayBuffer())
+        expect(sha(served)).toBe(sha(expected))
+      }
+
+      // The worker is revalidated instead of served from a heuristic HTTP cache.
+      const worker = yield* app.request("/sw.js")
+      expect(worker.headers.get("cache-control")).toBe("no-cache")
+
+      // A browser asking for the worker with `Accept: text/html` still gets the
+      // worker, not the SPA shell: `/sw.js` is a direct embedded hit.
+      const typed = yield* app.request("/sw.js", { headers: { accept: "text/html" } })
+      expect(typed.headers.get("content-type")).toContain("text/javascript")
+      expect(yield* html(typed)).not.toContain('id="root"')
+
+      // The shipped worker carries the generated precache list, not placeholders.
+      const source = yield* html(worker)
+      expect(source).not.toContain("__SW_VERSION__")
+      expect(source).not.toContain("__SW_PRECACHE__")
+      expect(source).toContain("nocowboy-shell-")
+    }),
+  )
+
   it.live("NOCOWBOY_DISABLE_EMBEDDED_WEB_UI=1 restores the JSON 404", () =>
     Effect.gen(function* () {
       process.env.NOCOWBOY_DISABLE_EMBEDDED_WEB_UI = "1"
