@@ -24,7 +24,7 @@ is worse than a spinner.
 ### Manifest, icons and document metadata
 
 | File | Purpose |
-| --- | --- |
+|---|---|
 | `packages/app/public/manifest.webmanifest` | `name`, `short_name`, `start_url: "/"`, `scope: "/"`, `display: "standalone"`, `theme_color`/`background_color`, 192 and 512 PNG icons with `sizes` and `type` |
 | `packages/app/public/icon-192.png`, `icon-512.png` | Real opaque RGB PNGs rendered from the repo's `favicon.svg` brand mark on the brand orange (`#FF6800`), then flattened so iOS does not composite transparent corners onto black |
 | `packages/app/index.html` | `rel="manifest"`, `theme-color` (kept in sync with the stored light/dark theme by the existing preload script), `apple-touch-icon`, `apple-mobile-web-app-*` and `mobile-web-app-capable` |
@@ -38,7 +38,7 @@ suite by parsing the PNG IHDR chunk, not just by byte length.
 the worker bundle, by the build script and by the test suite:
 
 | Export | Contract |
-| --- | --- |
+|---|---|
 | `isShellPath(pathname)` | `true` only for `/`, `/index.html`, `/favicon.svg`, `/manifest.webmanifest`, `/icon-*.png` and `/assets/<hashed>.{js,css}` — an allowlist, not a denylist |
 | `assertShellPrecache(paths)` | Throws `PwaPolicyError` for any entry outside the shell, for external or protocol-relative URLs and for query/fragment-bearing entries |
 | `shellAssetsFromHtml(html)` | Extracts the hashed `/assets/*` references Vite writes into the built `index.html` |
@@ -52,7 +52,7 @@ written, and `requestPlan` still answers `network` for every route the instance 
 ### Thin worker, thin registration, generated precache list
 
 | File | Purpose |
-| --- | --- |
+|---|---|
 | `packages/app/public/sw.js` | The tracked worker source: imports `createWorker`, carries the two build placeholders and nothing else. It has no precache array and no route list to edit. |
 | `packages/app/src/pwa/worker.ts` | `createWorker(scope, config)` — install precaches with `cache: "reload"`, `skipWaiting`, activate prunes older `nocowboy-shell-*` caches and claims clients, fetch answers only `cache`/`navigation` plans. Only `install` ever writes to the cache; navigations are network-first so a deploy is visible on the next launch and the cached document is only the offline fallback. Takes the scope as a parameter, so the whole handler is driven in tests with a fake `CacheStorage`. |
 | `packages/app/script/build-sw.ts` | Runs after Vite: reads `dist/index.html`, builds the precache list, hashes it into a cache version, bundles `public/sw.js` with Bun into a self-contained IIFE and injects `__SW_VERSION__` / `__SW_PRECACHE__`. It fails the build if an entry is missing from `dist` or a placeholder survives. |
@@ -153,7 +153,7 @@ still the worker (not the SPA shell) with no build placeholders left.
 ## Acceptance criteria verdict
 
 | # | Requirement | Verdict | Evidence |
-| --- | --- | --- | --- |
+|---|---|---|---|
 | 1 | Manifest declares name, short_name, start_url, display standalone, theme_color and 192/512 icons | **PASS** | `pwa.test.ts` → "web app manifest" (fields, icon `sizes`/`type`, PNG IHDR dimensions) |
 | 2 | Service worker precaches only the app shell; API and `/event` are never served from cache | **PASS** | `pwa.test.ts` → "shell cache policy" (allowlist + 22 API routes rejected) and "service worker" (no interception, no cache writes for API/SSE; offline navigation serves `/index.html`) |
 | 3 | Installed app launches standalone and survives one reload offline with the shell only | **PARTIAL — manual not performed** | Launch path is now possible (manifest + standalone + registered worker) and the offline reload is covered in the worker test with a fake `CacheStorage`; no physical Android/iOS install was done in this environment |
@@ -161,9 +161,11 @@ still the worker (not the SPA shell) with no build placeholders left.
 
 ## Residual risk
 
-- **No maskable icon.** The brand mark reaches the icon edges, so `purpose: "any"` is declared
-  instead of claiming `maskable`; Android may letterbox the icon inside its mask. A dedicated
-  padded maskable set is the follow-up if the launcher looks wrong on a real device.
+- **Maskable icons are declared separately.** `icon-192-maskable.png` and
+  `icon-512-maskable.png` carry the mark at 70% on the brand background, so the artwork stays
+  inside the maskable safe zone (verified by decoding the PNG in the test and asserting the
+  non-background bounding box). The plain `any` pair is untouched, so a launcher that ignores
+  `purpose` still gets the original artwork.
 - **Update latency.** The embedded server now sends `cache-control: no-cache` for `/sw.js`, but
   browsers may still reuse a worker script for up to their 24-hour cap. The next launch after
   that picks up the new shell; the cache name is versioned from the built document, so an old

@@ -6505,7 +6505,7 @@
         "offline"
       ],
       "description": "Make the web client installable and phone-native: a manifest with standalone display, 192/512 icons, theme colour, service worker that precaches only the application shell, and safe-area handling for notches. Session data is never cached — a stale transcript on a phone is worse than a spinner, and every API plus /event request must bypass the cache.",
-      "notes": "Checked before adding (2026-10-28): no manifest.json, no service worker and no PWA references exist outside ownership-manifest.ts and engine-manifest.ts (unrelated files). AC3/AC4 are manual device checks (install + offline reload, safe-area); the enabling code and the offline-shell worker behaviour are covered by packages/app/test/pwa.test.ts, no device install was performed.",
+      "notes": "Checked before adding (2026-10-28): no manifest.json, no service worker and no PWA references exist outside ownership-manifest.ts and engine-manifest.ts (unrelated files). Maskable 192/512 icons ship separately (purpose \"maskable\", artwork at 70%, safe zone verified by decoding the PNG); the plain \"any\" pair is untouched. AC3/AC4 are manual device checks (install + offline reload, safe-area); the enabling code and the offline-shell worker behaviour are covered by packages/app/test/pwa.test.ts, no device install was performed.",
       "depends_on": [
         "web-control-client"
       ],
