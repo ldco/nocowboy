@@ -904,3 +904,6 @@
   `verify:file packages/opencode/src/server/routes/instance/httpapi/handlers/voice.ts`
   `verify:test packages/opencode/test/nocowboy/voice-transcribe.test.ts`
   `verify:test packages/app/test/voice-input.test.ts`
+- **DONE** Type a task from the phone: compose, keep the draft, send and walk away
+  `verify:file packages/app/src/routes/composer.tsx`
+  `verify:test packages/app/test/prompt-composer.test.ts`

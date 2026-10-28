@@ -6829,7 +6829,7 @@
     {
       "id": "text-prompt-composer",
       "title": "Type a task from the phone: compose, keep the draft, send and walk away",
-      "status": "in_progress",
+      "status": "done",
       "version": "v1.7.0",
       "phase": "mobile",
       "priority": "P0",
@@ -6842,7 +6842,7 @@
         "pwa"
       ],
       "description": "Typing a task is the primary way to start work, and on a phone it is also the easiest thing to get wrong: the keyboard covers the field, switching apps loses the draft, and a blocking request dies when the radio drops. The composer must create a session (POST /session) and submit through POST /session/{id}/prompt_async, which accepts the prompt and returns immediately, so the phone can be locked right after the tap while output arrives over /event. It must survive what phones actually do: draft per session persisted locally, the field kept above the virtual keyboard via visualViewport and safe-area insets, auto-growing up to a limit then scrolling, camera/file attachments as file parts, optional model and agent choice from /provider and /agent, and no silent loss of the typed text when the network fails.",
-      "notes": "Checked before adding (2026-10-28): both endpoints already exist — session.create (POST /session) and session.prompt_async (POST /session/{id}/prompt_async, returns 204 and starts the session if needed) in groups/session.ts; PromptPayload carries text/file/agent/subtask parts plus model and agent. No composer, draft persistence, visualViewport handling or attachment UI exists because packages/app is absent; the TUI input is not reusable in a browser.",
+      "notes": "Checked before adding (2026-10-28): both endpoints already exist — session.create (POST /session) and session.prompt_async (POST /session/{id}/prompt_async, returns 204 and starts the session if needed) in groups/session.ts; PromptPayload carries text/file/agent/subtask parts plus model and agent. No composer, draft persistence, visualViewport handling or attachment UI exists because packages/app is absent; the TUI input is not reusable in a browser. AC3 keyboard/safe-area verified by the pure visualViewport inset calculation + CSS consumption; no physical iOS/Android device was available. Attachments are intentionally not persisted in the draft.",
       "depends_on": [
         "web-control-client"
       ],
