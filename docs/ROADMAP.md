@@ -98,3 +98,54 @@
   `verify:cmd npm view @nocowboy/nocowboy version 2>/dev/null`
 
 ---
+
+## v1.7.0 — Mobile: NoCowboy is operable from a phone — an embedded responsive client with typed and dictated prompts, an installable PWA shell, safe non-local access over a tailnet, and a resumable event stream
+
+- ⬜ Embedded web UI bundle: the binary serves a real SPA at /
+  > Checked before adding (2026-10-28): serveUIEffect exists at src/server/shared/ui.ts:56 and imports nocowboy-web-ui.gen.ts; ConsoleAssets only matches /console; script/build.ts:88-91 are stubs; packages/app is absent; no index.html exists anywhere outside node_modules; src/cli/cmd/web.ts opens localhost and would show 404.
+  `verify:file packages/app/package.json`
+  `verify:grep packages/opencode/script/build.ts buildWebConsole`
+  `verify:test packages/opencode/test/nocowboy/web-ui-embed.test.ts`
+- ⬜ Responsive web client: run and approve sessions from a phone
+  > Checked before adding (2026-10-28): the HTTP surface is complete (groups/session.ts, permission.ts, question.ts, project.ts, event.ts) and the SDK client exists at packages/sdk/js. packages/ui has the components but no application; packages/app was removed. No responsive client, no approval UI and no project switcher exist anywhere in the repo.
+  `verify:file packages/app/src/app.tsx`
+  `verify:test packages/app/test/session-flow.test.ts`
+- ⬜ Non-local server access is safe by default
+  > Checked before adding (2026-10-28): src/server/auth.ts compares username/password with ===; no rate limiter exists in src/server (grep rateLimit/rate-limit returns only session-export uploader/config); src/cli/cmd/web.ts warns only when NOCOWBOY_SERVER_PASSWORD is empty and still starts; server/server.ts uses node:http with no TLS options.
+  `verify:file packages/opencode/src/server/auth.ts`
+  `verify:test packages/opencode/test/nocowboy/server-auth-hardening.test.ts`
+- ⬜ Phone access without opening a port: tailnet detection and QR handoff
+  > Checked before adding (2026-10-28): no tailscale, qrcode or qrcode-terminal reference exists in the repo; src/cli/cmd/web.ts only prints localhost/LAN/mDNS addresses; no QR output anywhere.
+  `verify:file packages/opencode/src/cli/cmd/web.ts`
+  `verify:test packages/opencode/test/nocowboy/web-access-tailnet.test.ts`
+- ⬜ Installable PWA shell for the mobile client
+  > Checked before adding (2026-10-28): no manifest.json, no service worker and no PWA references exist outside ownership-manifest.ts and engine-manifest.ts (unrelated files).
+  `verify:file packages/app/public/manifest.webmanifest`
+  `verify:file packages/app/public/sw.js`
+  `verify:test packages/app/test/pwa.test.ts`
+- ⬜ Push notifications when a session needs a human
+  > Checked before adding (2026-10-28): no webpush, VAPID, PushSubscription or notification service exists in packages/. Existing SSE events for these kinds are already emitted (bus events permission.asked, question.asked, suggestion.shown), so only delivery is missing.
+  `verify:file packages/opencode/src/nocowboy/webpush.ts`
+  `verify:test packages/opencode/test/nocowboy/web-push.test.ts`
+- ⬜ Event stream survives mobile reconnects (Last-Event-ID)
+  > Checked before adding (2026-10-28): handlers/event.ts:eventData() sets id: undefined; no Last-Event-ID read and no event buffer exist in src/bus or src/server; the client-side refetch in web-control-client is still required as a second line of defence.
+  `verify:test packages/opencode/test/nocowboy/event-resume.test.ts`
+- ⬜ Remote relay fails loudly and has a real default gateway
+  > Checked before adding (2026-10-28): sessions.ts:419 uses `?? ""`; import.ts:149 falls back to https://ingest.kilosessions.ai (foreign host); remote.ts handler turns any failure into a bare 401. Occurs regardless of the mobile UI work and blocks the no-VPN path.
+  `verify:file packages/opencode/src/nocowboy-sessions/sessions.ts`
+  `verify:test packages/opencode/test/nocowboy/remote-gateway.test.ts`
+- ⬜ Wake the workstation from the phone (WoL sidecar)
+  > Checked before adding (2026-10-28): no wake-on-lan, wakeonlan or magic-packet code exists in the repo, and no always-on sidecar package exists. Deliberately last: it only matters once the client and remote access work.
+  `verify:file packages/wol-agent/src/index.ts`
+  `verify:test packages/wol-agent/test/wake.test.ts`
+- ⬜ Voice prompts from the phone: record, transcribe, edit, send
+  > Checked before adding (2026-10-28): voice-input is DONE but TUI-only — src/nocowboy/components/voice-button.tsx spawns `ffmpeg -f pulse` and `ostt transcribe`, wired only from cli/cmd/tui/routes/{home,session}. experimental.speech_to_text_model is declared once (config.ts:403) and read nowhere. No audio/multipart endpoint exists in server/routes/instance/httpapi/groups; MediaRecorder, getUserMedia and SpeechRecognition appear nowhere in packages/. The `ai` SDK is already a dependency, so provider transcription needs no new package. Reuses the existing prompt submission path; does not duplicate voice-input.
+  `verify:file packages/opencode/src/server/routes/instance/httpapi/handlers/voice.ts`
+  `verify:test packages/opencode/test/nocowboy/voice-transcribe.test.ts`
+  `verify:test packages/app/test/voice-input.test.ts`
+- ⬜ Type a task from the phone: compose, keep the draft, send and walk away
+  > Checked before adding (2026-10-28): both endpoints already exist — session.create (POST /session) and session.prompt_async (POST /session/{id}/prompt_async, returns 204 and starts the session if needed) in groups/session.ts; PromptPayload carries text/file/agent/subtask parts plus model and agent. No composer, draft persistence, visualViewport handling or attachment UI exists because packages/app is absent; the TUI input is not reusable in a browser.
+  `verify:file packages/app/src/routes/composer.tsx`
+  `verify:test packages/app/test/prompt-composer.test.ts`
+
+---

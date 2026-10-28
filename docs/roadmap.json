@@ -227,6 +227,10 @@
       "tag": "v1.6.2",
       "date": "2026-10-28",
       "description": "MCP defaults: Chrome DevTools is a known opt-in server with privacy flags, the shipped config stops binding nutausik and contract-guard to one port, and complete_task resolves the constitution server from the live port map"
+    },
+    {
+      "tag": "v1.7.0",
+      "description": "Mobile: NoCowboy is operable from a phone — an embedded responsive client with typed and dictated prompts, an installable PWA shell, safe non-local access over a tailnet, and a resumable event stream"
     }
   ],
   "features": [
@@ -6203,7 +6207,7 @@
         }
       ]
     },
-{
+    {
       "id": "chrome-devtools-mcp-optin",
       "title": "Chrome DevTools MCP is a known opt-in server, never an auto-start",
       "status": "done",
@@ -6258,6 +6262,635 @@
         {
           "type": "file",
           "path": "docs/features/chrome-devtools-mcp-optin.md"
+        }
+      ]
+    },
+    {
+      "id": "embedded-web-ui-bundle",
+      "title": "Embedded web UI bundle: the binary serves a real SPA at /",
+      "status": "planned",
+      "version": "v1.7.0",
+      "phase": "mobile",
+      "priority": "P0",
+      "tags": [
+        "web",
+        "server",
+        "build",
+        "embed",
+        "mobile"
+      ],
+      "description": "The server already owns the whole embedding path: server/shared/ui.ts resolves nocowboy-web-ui.gen.ts, applies a CSP, falls back to index.html for client routes and honours NOCOWBOY_DISABLE_EMBEDDED_WEB_UI. What the fork removed is the app itself: packages/app is gone and script/build.ts replaces buildWebConsole()/copyWebConsole() with empty stubs, so a release binary answers / with 404 and `nocowboy web` opens a blank page. Restore the app package, the generated asset manifest and the build/install step so one binary serves the client with no CDN and no network fetch.",
+      "notes": "Checked before adding (2026-10-28): serveUIEffect exists at src/server/shared/ui.ts:56 and imports nocowboy-web-ui.gen.ts; ConsoleAssets only matches /console; script/build.ts:88-91 are stubs; packages/app is absent; no index.html exists anywhere outside node_modules; src/cli/cmd/web.ts opens localhost and would show 404.",
+      "verify": [
+        {
+          "type": "file",
+          "path": "packages/app/package.json"
+        },
+        {
+          "type": "grep",
+          "path": "packages/opencode/script/build.ts",
+          "pattern": "buildWebConsole"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/web-ui-embed.test.ts"
+        }
+      ],
+      "acceptance_criteria": [
+        {
+          "check": "GET / returns 200 text/html from the embedded bundle and carries the content-security-policy header",
+          "verify": "bun test test/nocowboy/web-ui-embed.test.ts",
+          "critical": true
+        },
+        {
+          "check": "Every hashed asset referenced by index.html resolves with 200 and the correct content-type",
+          "verify": "bun test test/nocowboy/web-ui-embed.test.ts",
+          "critical": true
+        },
+        {
+          "check": "Unknown client routes fall back to index.html while unknown API routes still return 404 JSON",
+          "verify": "bun test test/nocowboy/web-ui-embed.test.ts",
+          "critical": true
+        },
+        {
+          "check": "NOCOWBOY_DISABLE_EMBEDDED_WEB_UI=1 restores the 404 behaviour",
+          "verify": "bun test test/nocowboy/web-ui-embed.test.ts",
+          "critical": false
+        },
+        {
+          "check": "A release build embeds the assets: the packaged binary serves / without reading the working tree",
+          "verify": "bash: build the target binary and curl / from an empty directory",
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "web-control-client",
+      "title": "Responsive web client: run and approve sessions from a phone",
+      "status": "planned",
+      "version": "v1.7.0",
+      "phase": "mobile",
+      "priority": "P0",
+      "tags": [
+        "web",
+        "mobile",
+        "ui",
+        "session",
+        "permission"
+      ],
+      "description": "A SolidJS client built from packages/ui (186 existing components: Kobalte a11y, Tailwind, @pierre/diffs, shiki) with exactly three screens: project picker, session list, session view with an always-reachable approvals tray. It is a control surface, not a mobile TUI: no PTY, no config editing. It talks to the endpoints that already exist — /project, /session, /session/{id}/message, /event (SSE), /permission/{id}, /question/{id}/reply, /session/{id}/abort — and scopes every request with the x-nocowboy-directory header.",
+      "notes": "Checked before adding (2026-10-28): the HTTP surface is complete (groups/session.ts, permission.ts, question.ts, project.ts, event.ts) and the SDK client exists at packages/sdk/js. packages/ui has the components but no application; packages/app was removed. No responsive client, no approval UI and no project switcher exist anywhere in the repo.",
+      "depends_on": [
+        "embedded-web-ui-bundle"
+      ],
+      "verify": [
+        {
+          "type": "file",
+          "path": "packages/app/src/app.tsx"
+        },
+        {
+          "type": "test",
+          "path": "packages/app/test/session-flow.test.ts"
+        }
+      ],
+      "acceptance_criteria": [
+        {
+          "check": "The project picker lists projects from /project and every later request carries x-nocowboy-directory for the chosen project",
+          "verify": "bun test packages/app/test/session-flow.test.ts",
+          "critical": true
+        },
+        {
+          "check": "The session list shows live status, model, cost and pending approval count",
+          "verify": "bun test packages/app/test/session-flow.test.ts",
+          "critical": true
+        },
+        {
+          "check": "The session view renders streamed assistant output from /event, including tool calls and diffs, without polling",
+          "verify": "bun test packages/app/test/session-flow.test.ts",
+          "critical": true
+        },
+        {
+          "check": "Permission allow/reject, question answer and abort are reachable in one tap from any screen and hit the same endpoints the TUI uses",
+          "verify": "bun test packages/app/test/session-flow.test.ts",
+          "critical": true
+        },
+        {
+          "check": "After a dropped SSE connection the client refetches the open session and dedupes by part id — no duplicated or truncated text",
+          "verify": "bun test packages/app/test/session-flow.test.ts",
+          "critical": true
+        },
+        {
+          "check": "Usable at 390x844 with safe-area insets: no horizontal scroll, touch targets at least 44px, and no PTY screen",
+          "verify": "manual + Playwright viewport check",
+          "critical": false
+        }
+      ]
+    },
+    {
+      "id": "mobile-auth-hardening",
+      "title": "Non-local server access is safe by default",
+      "status": "planned",
+      "version": "v1.7.0",
+      "phase": "mobile",
+      "priority": "P0",
+      "tags": [
+        "security",
+        "server",
+        "auth",
+        "mobile"
+      ],
+      "description": "Binding to 0.0.0.0 is the first step of every mobile setup, and today it is silently unsafe: the password is optional, Basic auth is compared with ===, there is no rate limit and no TLS in the Node http server. Anyone on the same Wi-Fi who guesses or sniffs the password gets full shell-level control of an agent. Refuse non-loopback binds without a password unless --allow-insecure is passed explicitly, rate-limit failed authentication, compare secrets in constant time, and print the tunnel hint instead of pretending plain HTTP is fine.",
+      "notes": "Checked before adding (2026-10-28): src/server/auth.ts compares username/password with ===; no rate limiter exists in src/server (grep rateLimit/rate-limit returns only session-export uploader/config); src/cli/cmd/web.ts warns only when NOCOWBOY_SERVER_PASSWORD is empty and still starts; server/server.ts uses node:http with no TLS options.",
+      "verify": [
+        {
+          "type": "file",
+          "path": "packages/opencode/src/server/auth.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/server-auth-hardening.test.ts"
+        }
+      ],
+      "acceptance_criteria": [
+        {
+          "check": "Listening on a non-loopback hostname without a password fails unless --allow-insecure is passed",
+          "verify": "bun test test/nocowboy/server-auth-hardening.test.ts",
+          "critical": true
+        },
+        {
+          "check": "The insecure-startup path prints an explicit warning naming the risk and the tunnel alternative",
+          "verify": "bun test test/nocowboy/server-auth-hardening.test.ts",
+          "critical": false
+        },
+        {
+          "check": "Repeated failed Basic auth attempts are rate limited and answered with 429 and Retry-After",
+          "verify": "bun test test/nocowboy/server-auth-hardening.test.ts",
+          "critical": true
+        },
+        {
+          "check": "Password comparison uses a timing-safe comparison",
+          "verify": "bun test test/nocowboy/server-auth-hardening.test.ts",
+          "critical": true
+        },
+        {
+          "check": "Loopback development with no password keeps working unchanged",
+          "verify": "bun test test/nocowboy/server-auth-hardening.test.ts",
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "web-access-tailnet",
+      "title": "Phone access without opening a port: tailnet detection and QR handoff",
+      "status": "planned",
+      "version": "v1.7.0",
+      "phase": "mobile",
+      "priority": "P1",
+      "tags": [
+        "mobile",
+        "network",
+        "tailscale",
+        "qr",
+        "ux"
+      ],
+      "description": "Getting the URL onto a phone is the part users get wrong. `nocowboy web` should detect a local Tailscale, recommend `tailscale serve --bg <port>` (HTTPS certificate, ACLs, no inbound port, no VPS to administer) and print the resulting https URL, or fall back to LAN addresses with an explicit insecurity warning. `--qr` renders a scannable code containing only the URL — never the password. Deliberately no built-in VPS + reverse proxy stack: that is three more moving parts to operate.",
+      "notes": "Checked before adding (2026-10-28): no tailscale, qrcode or qrcode-terminal reference exists in the repo; src/cli/cmd/web.ts only prints localhost/LAN/mDNS addresses; no QR output anywhere.",
+      "depends_on": [
+        "mobile-auth-hardening"
+      ],
+      "verify": [
+        {
+          "type": "file",
+          "path": "packages/opencode/src/cli/cmd/web.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/web-access-tailnet.test.ts"
+        }
+      ],
+      "acceptance_criteria": [
+        {
+          "check": "`nocowboy web --qr` prints a scannable QR code encoding the selected URL",
+          "verify": "bun test test/nocowboy/web-access-tailnet.test.ts",
+          "critical": true
+        },
+        {
+          "check": "With Tailscale installed and logged in, the output recommends `tailscale serve` and prints the https tailnet URL",
+          "verify": "bun test test/nocowboy/web-access-tailnet.test.ts",
+          "critical": true
+        },
+        {
+          "check": "Without Tailscale, the output lists LAN addresses together with an explicit insecure warning",
+          "verify": "bun test test/nocowboy/web-access-tailnet.test.ts",
+          "critical": false
+        },
+        {
+          "check": "The QR payload never contains the password or credentials",
+          "verify": "bun test test/nocowboy/web-access-tailnet.test.ts",
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "pwa-installable",
+      "title": "Installable PWA shell for the mobile client",
+      "status": "planned",
+      "version": "v1.7.0",
+      "phase": "mobile",
+      "priority": "P1",
+      "tags": [
+        "pwa",
+        "mobile",
+        "ui",
+        "offline"
+      ],
+      "description": "Make the web client installable and phone-native: a manifest with standalone display, 192/512 icons, theme colour, service worker that precaches only the application shell, and safe-area handling for notches. Session data is never cached — a stale transcript on a phone is worse than a spinner, and every API plus /event request must bypass the cache.",
+      "notes": "Checked before adding (2026-10-28): no manifest.json, no service worker and no PWA references exist outside ownership-manifest.ts and engine-manifest.ts (unrelated files).",
+      "depends_on": [
+        "web-control-client"
+      ],
+      "verify": [
+        {
+          "type": "file",
+          "path": "packages/app/public/manifest.webmanifest"
+        },
+        {
+          "type": "file",
+          "path": "packages/app/public/sw.js"
+        },
+        {
+          "type": "test",
+          "path": "packages/app/test/pwa.test.ts"
+        }
+      ],
+      "acceptance_criteria": [
+        {
+          "check": "manifest.webmanifest declares name, short_name, start_url, display standalone, theme_color and 192/512 icons",
+          "verify": "bun test packages/app/test/pwa.test.ts",
+          "critical": true
+        },
+        {
+          "check": "The service worker precaches only the app shell; API and /event requests are never served from cache",
+          "verify": "bun test packages/app/test/pwa.test.ts",
+          "critical": true
+        },
+        {
+          "check": "The installed app launches standalone and survives one reload offline with the shell only",
+          "verify": "manual install on Android/iOS + offline reload",
+          "critical": false
+        },
+        {
+          "check": "Safe-area insets are respected: no content under the status bar or the home indicator",
+          "verify": "manual device check",
+          "critical": false
+        }
+      ]
+    },
+    {
+      "id": "web-push-approvals",
+      "title": "Push notifications when a session needs a human",
+      "status": "planned",
+      "version": "v1.7.0",
+      "phase": "mobile",
+      "priority": "P2",
+      "tags": [
+        "mobile",
+        "push",
+        "notification",
+        "permission",
+        "pwa"
+      ],
+      "description": "The whole point of a phone is that you are not looking at it. When a session blocks on permission.asked, question.asked or suggestion.shown, send a Web Push so the phone lights up; tapping it deep-links to the exact approval. VAPID keys stay local, subscriptions are per device, invalid endpoints (410) are pruned, and payloads carry no prompt text or file contents — only session title and kind.",
+      "notes": "Checked before adding (2026-10-28): no webpush, VAPID, PushSubscription or notification service exists in packages/. Existing SSE events for these kinds are already emitted (bus events permission.asked, question.asked, suggestion.shown), so only delivery is missing.",
+      "depends_on": [
+        "pwa-installable",
+        "web-control-client"
+      ],
+      "verify": [
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/webpush.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/web-push.test.ts"
+        }
+      ],
+      "acceptance_criteria": [
+        {
+          "check": "A device subscription is stored with endpoint and keys and survives a server restart",
+          "verify": "bun test test/nocowboy/web-push.test.ts",
+          "critical": true
+        },
+        {
+          "check": "permission.asked and question.asked each produce exactly one push per request, deduped by request id",
+          "verify": "bun test test/nocowboy/web-push.test.ts",
+          "critical": true
+        },
+        {
+          "check": "Tapping the notification opens the exact session and approval",
+          "verify": "bun test test/nocowboy/web-push.test.ts",
+          "critical": true
+        },
+        {
+          "check": "410 Gone endpoints are pruned automatically and unsubscribe removes the device",
+          "verify": "bun test test/nocowboy/web-push.test.ts",
+          "critical": true
+        },
+        {
+          "check": "No push payload contains prompt text, file contents or diffs",
+          "verify": "bun test test/nocowboy/web-push.test.ts",
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "sse-event-resume",
+      "title": "Event stream survives mobile reconnects (Last-Event-ID)",
+      "status": "planned",
+      "version": "v1.7.0",
+      "phase": "mobile",
+      "priority": "P1",
+      "tags": [
+        "server",
+        "sse",
+        "events",
+        "mobile",
+        "reliability"
+      ],
+      "description": "GET /event currently emits every SSE frame with id: undefined and keeps no history (handlers/event.ts). A phone that backgrounds the tab or crosses a cell boundary loses everything between disconnect and reconnect: streamed tokens, permission prompts, status changes. Give events monotonic ids and a bounded replay buffer keyed by Last-Event-ID, and signal overflow explicitly so the client refetches instead of silently diverging; heartbeats stay out of the buffer.",
+      "notes": "Checked before adding (2026-10-28): handlers/event.ts:eventData() sets id: undefined; no Last-Event-ID read and no event buffer exist in src/bus or src/server; the client-side refetch in web-control-client is still required as a second line of defence.",
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/event-resume.test.ts"
+        }
+      ],
+      "acceptance_criteria": [
+        {
+          "check": "Every SSE event carries a monotonic id",
+          "verify": "bun test test/nocowboy/event-resume.test.ts",
+          "critical": true
+        },
+        {
+          "check": "Reconnecting with Last-Event-ID replays every missed event exactly once and in order",
+          "verify": "bun test test/nocowboy/event-resume.test.ts",
+          "critical": true
+        },
+        {
+          "check": "Buffer overflow is reported explicitly (a resync event) instead of dropping events silently",
+          "verify": "bun test test/nocowboy/event-resume.test.ts",
+          "critical": true
+        },
+        {
+          "check": "Heartbeat frames are not stored in the replay buffer",
+          "verify": "bun test test/nocowboy/event-resume.test.ts",
+          "critical": false
+        },
+        {
+          "check": "The buffer is bounded in memory and old events are evicted",
+          "verify": "bun test test/nocowboy/event-resume.test.ts",
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "relay-default-gateway",
+      "title": "Remote relay fails loudly and has a real default gateway",
+      "status": "planned",
+      "version": "v1.7.0",
+      "phase": "mobile",
+      "priority": "P2",
+      "tags": [
+        "remote",
+        "relay",
+        "gateway",
+        "mobile",
+        "fix"
+      ],
+      "description": "The relay protocol is fully implemented (heartbeat, subscribe, send_message, question_reply, permission_respond), but it cannot actually connect: sessions.ts reads NOCOWBOY_SESSION_INGEST_URL with an empty-string default and feeds that to RemoteWS, so `nocowboy remote` and the remote enable endpoint die silently. The only default in the tree still points at kilosessions.ai, inherited from Kilo. Give the gateway a documented default, fail with an actionable error when it is unset, and expose the configured URL and last error through status.",
+      "notes": "Checked before adding (2026-10-28): sessions.ts:419 uses `?? \"\"`; import.ts:149 falls back to https://ingest.kilosessions.ai (foreign host); remote.ts handler turns any failure into a bare 401. Occurs regardless of the mobile UI work and blocks the no-VPN path.",
+      "verify": [
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy-sessions/sessions.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/remote-gateway.test.ts"
+        }
+      ],
+      "acceptance_criteria": [
+        {
+          "check": "Enabling remote without a configured gateway returns an actionable error naming the setting, not a dead socket",
+          "verify": "bun test test/nocowboy/remote-gateway.test.ts",
+          "critical": true
+        },
+        {
+          "check": "The gateway URL comes from config with a documented default and no kilo hostname remains anywhere in the tree",
+          "verify": "bun test test/nocowboy/remote-gateway.test.ts",
+          "critical": true
+        },
+        {
+          "check": "`nocowboy remote --status` reports the configured URL, connection state and last error",
+          "verify": "bun test test/nocowboy/remote-gateway.test.ts",
+          "critical": false
+        },
+        {
+          "check": "Reconnect backoff is bounded and every attempt is logged",
+          "verify": "bun test test/nocowboy/remote-gateway.test.ts",
+          "critical": false
+        }
+      ]
+    },
+    {
+      "id": "wake-on-lan-agent",
+      "title": "Wake the workstation from the phone (WoL sidecar)",
+      "status": "planned",
+      "version": "v1.7.0",
+      "phase": "mobile",
+      "priority": "P3",
+      "tags": [
+        "mobile",
+        "wol",
+        "sidecar",
+        "remote"
+      ],
+      "description": "If the workstation is asleep, the control server is unreachable and no web client can help. Ship a deliberately tiny sidecar that runs on an always-on host (a Raspberry Pi), exposes an authenticated POST /wake and emits a standard magic packet to one configured MAC and broadcast address. The PWA shows the Wake button only when the control server is unreachable, and rate-limits it. It is a separate package, not part of the main binary, and it accepts no arbitrary packet payloads.",
+      "notes": "Checked before adding (2026-10-28): no wake-on-lan, wakeonlan or magic-packet code exists in the repo, and no always-on sidecar package exists. Deliberately last: it only matters once the client and remote access work.",
+      "depends_on": [
+        "web-control-client"
+      ],
+      "verify": [
+        {
+          "type": "file",
+          "path": "packages/wol-agent/src/index.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/wol-agent/test/wake.test.ts"
+        }
+      ],
+      "acceptance_criteria": [
+        {
+          "check": "The sidecar exposes an authenticated POST /wake and sends a standard magic packet",
+          "verify": "bun test packages/wol-agent/test/wake.test.ts",
+          "critical": true
+        },
+        {
+          "check": "Only the configured MAC and broadcast address are accepted; there is no arbitrary payload path",
+          "verify": "bun test packages/wol-agent/test/wake.test.ts",
+          "critical": true
+        },
+        {
+          "check": "The PWA shows Wake workstation only while the control server is unreachable",
+          "verify": "bun test packages/wol-agent/test/wake.test.ts",
+          "critical": false
+        },
+        {
+          "check": "Repeated wakes are rate limited to one per 30 seconds",
+          "verify": "bun test packages/wol-agent/test/wake.test.ts",
+          "critical": false
+        }
+      ]
+    },
+    {
+      "id": "voice-prompt-mobile",
+      "title": "Voice prompts from the phone: record, transcribe, edit, send",
+      "status": "planned",
+      "version": "v1.7.0",
+      "phase": "mobile",
+      "priority": "P1",
+      "tags": [
+        "mobile",
+        "voice",
+        "stt",
+        "speech",
+        "input",
+        "pwa"
+      ],
+      "description": "Dictating a task is the difference between using the phone and not using it: typing a paragraph of technical Russian on a touch keyboard is slower than waiting for a laptop. Voice input exists today but only in the TUI: voice-button.tsx records through ffmpeg on a PulseAudio device and shells out to the external `ostt` CLI. A browser cannot open PulseAudio, cannot write /tmp on the workstation and cannot spawn ostt, so the phone needs a different path. Add POST /voice/transcribe (Basic auth, multipart) that accepts the recorded clip and transcribes it through experimental.speech_to_text_model — declared in config.ts but currently read by nothing — or a local whisper/ostt fallback. The client records push-to-talk with MediaRecorder, shows the transcript in the prompt field and sends only on an explicit tap: never auto-send, because dictation of code terms is wrong often enough to need a fix.",
+      "notes": "Checked before adding (2026-10-28): voice-input is DONE but TUI-only — src/nocowboy/components/voice-button.tsx spawns `ffmpeg -f pulse` and `ostt transcribe`, wired only from cli/cmd/tui/routes/{home,session}. experimental.speech_to_text_model is declared once (config.ts:403) and read nowhere. No audio/multipart endpoint exists in server/routes/instance/httpapi/groups; MediaRecorder, getUserMedia and SpeechRecognition appear nowhere in packages/. The `ai` SDK is already a dependency, so provider transcription needs no new package. Reuses the existing prompt submission path; does not duplicate voice-input.",
+      "depends_on": [
+        "web-control-client"
+      ],
+      "verify": [
+        {
+          "type": "file",
+          "path": "packages/opencode/src/server/routes/instance/httpapi/handlers/voice.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/voice-transcribe.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/app/test/voice-input.test.ts"
+        }
+      ],
+      "acceptance_criteria": [
+        {
+          "check": "POST /voice/transcribe accepts a browser recording (webm/opus and mp4/aac) and returns the transcript from the configured speech-to-text model",
+          "verify": "bun test test/nocowboy/voice-transcribe.test.ts",
+          "critical": true
+        },
+        {
+          "check": "Corrupt, empty or oversized payloads return 400/413 with an actionable message, never 500",
+          "verify": "bun test test/nocowboy/voice-transcribe.test.ts",
+          "critical": true
+        },
+        {
+          "check": "The uploaded audio is deleted after transcription and its content never reaches logs or session storage",
+          "verify": "bun test test/nocowboy/voice-transcribe.test.ts",
+          "critical": true
+        },
+        {
+          "check": "The phone client records with push-to-talk, allows cancel, and puts the transcript in the prompt field for editing; nothing is sent without an explicit tap",
+          "verify": "bun test packages/app/test/voice-input.test.ts",
+          "critical": true
+        },
+        {
+          "check": "A project vocabulary built from file names and symbols is passed as a transcription hint, so terms like typecheck, OAuth and SSE survive",
+          "verify": "bun test test/nocowboy/voice-transcribe.test.ts",
+          "critical": false
+        },
+        {
+          "check": "Without a configured speech-to-text model the client falls back to the browser Web Speech API or states plainly that voice is not configured",
+          "verify": "bun test packages/app/test/voice-input.test.ts",
+          "critical": false
+        },
+        {
+          "check": "Uploads are rate limited and capped by duration and size",
+          "verify": "bun test test/nocowboy/voice-transcribe.test.ts",
+          "critical": false
+        }
+      ]
+    },
+    {
+      "id": "text-prompt-composer",
+      "title": "Type a task from the phone: compose, keep the draft, send and walk away",
+      "status": "planned",
+      "version": "v1.7.0",
+      "phase": "mobile",
+      "priority": "P0",
+      "tags": [
+        "mobile",
+        "prompt",
+        "composer",
+        "input",
+        "session",
+        "pwa"
+      ],
+      "description": "Typing a task is the primary way to start work, and on a phone it is also the easiest thing to get wrong: the keyboard covers the field, switching apps loses the draft, and a blocking request dies when the radio drops. The composer must create a session (POST /session) and submit through POST /session/{id}/prompt_async, which accepts the prompt and returns immediately, so the phone can be locked right after the tap while output arrives over /event. It must survive what phones actually do: draft per session persisted locally, the field kept above the virtual keyboard via visualViewport and safe-area insets, auto-growing up to a limit then scrolling, camera/file attachments as file parts, optional model and agent choice from /provider and /agent, and no silent loss of the typed text when the network fails.",
+      "notes": "Checked before adding (2026-10-28): both endpoints already exist — session.create (POST /session) and session.prompt_async (POST /session/{id}/prompt_async, returns 204 and starts the session if needed) in groups/session.ts; PromptPayload carries text/file/agent/subtask parts plus model and agent. No composer, draft persistence, visualViewport handling or attachment UI exists because packages/app is absent; the TUI input is not reusable in a browser.",
+      "depends_on": [
+        "web-control-client"
+      ],
+      "verify": [
+        {
+          "type": "file",
+          "path": "packages/app/src/routes/composer.tsx"
+        },
+        {
+          "type": "test",
+          "path": "packages/app/test/prompt-composer.test.ts"
+        }
+      ],
+      "acceptance_criteria": [
+        {
+          "check": "The composer creates a session and sends typed text through prompt_async, so the request returns immediately and the phone can be locked",
+          "verify": "bun test packages/app/test/prompt-composer.test.ts",
+          "critical": true
+        },
+        {
+          "check": "A draft is persisted per session in local storage and restored after backgrounding, reload or app switch, including after a failed send",
+          "verify": "bun test packages/app/test/prompt-composer.test.ts",
+          "critical": true
+        },
+        {
+          "check": "The field stays above the virtual keyboard and safe-area insets on iOS and Android; it grows to a limit and then scrolls instead of pushing the session view away",
+          "verify": "manual device check + visualViewport test",
+          "critical": true
+        },
+        {
+          "check": "A network failure keeps the text, shows a retry, and never marks the prompt as sent",
+          "verify": "bun test packages/app/test/prompt-composer.test.ts",
+          "critical": true
+        },
+        {
+          "check": "A photo from the camera or a chosen file is sent as a file part and appears in the transcript",
+          "verify": "bun test packages/app/test/prompt-composer.test.ts",
+          "critical": false
+        },
+        {
+          "check": "Model and agent can be chosen per prompt from /provider and /agent, defaulting to the project configuration",
+          "verify": "bun test packages/app/test/prompt-composer.test.ts",
+          "critical": false
+        },
+        {
+          "check": "Sending while the session is busy either queues the prompt or refuses with a visible explanation — it never drops the message silently",
+          "verify": "bun test packages/app/test/prompt-composer.test.ts",
+          "critical": true
         }
       ]
     }
