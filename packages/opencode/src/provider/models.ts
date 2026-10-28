@@ -3,7 +3,7 @@ import { Auth } from "@/auth"
 import { ModelCache } from "./model-cache"
 import * as Core from "@nocowboy/core/models"
 import { Context, Effect, Layer } from "effect"
-import { AI_SDK_PROVIDERS, NOCOWBOY_OPENROUTER_BASE, PROMPTS } from "@nocowboy/gateway"
+import { AI_SDK_PROVIDERS, NOCOWBOY_OPENROUTER_BASE, PROMPTS, resolveOpenRouterBase } from "@nocowboy/gateway"
 
 export const Model = Core.Model
 export type Model = Core.Model
@@ -37,6 +37,18 @@ function baseURL(url: string | undefined, org: string | undefined) {
  * do not operate. `nocowboy` is re-added below from the configured gateway, so
  * its snapshot entry is dropped here as well.
  */
+/**
+ * Which base URL the `nocowboy` provider entry should advertise.
+ *
+ * The environment wins (that is the documented override), then the provider's
+ * own `options.baseURL`, and an empty result means "do not register a provider"
+ * — never a fallback host.
+ */
+export function resolveGatewayBase(envBase: string, configured?: string): string {
+  if (envBase) return envBase
+  return configured ? resolveOpenRouterBase(configured) : ""
+}
+
 export function stripForeignProviders<T extends Record<string, unknown>>(providers: T): T {
   delete providers.nocowboy
   delete providers.kilo
@@ -83,7 +95,7 @@ export const layer: Layer.Layer<Service, never, Core.Service | Config.Service | 
           return providers
         }
 
-        const opts = cfg.provider?.ncowboy?.options
+        const opts = cfg.provider?.nocowboy?.options
         const info = yield* auth.get("nocowboy").pipe(Effect.catch(() => Effect.succeed(undefined)))
         const org = opts?.ncowboyOrganizationId ?? (info?.type === "oauth" ? info.accountId : undefined)
         const url = baseURL(opts?.baseURL, org)
@@ -93,8 +105,11 @@ export const layer: Layer.Layer<Service, never, Core.Service | Config.Service | 
         }
         const models = yield* cache.fetch("nocowboy", fetch).pipe(Effect.catch(() => Effect.succeed({})))
         // No configured gateway means no provider at all: an empty base would
-        // otherwise register `api: "/"` and route models at nothing.
-        const gatewayBase: string = NOCOWBOY_OPENROUTER_BASE
+        // otherwise register `api: "/"` and route models at nothing. The base
+        // may come from the environment or from the provider's config entry;
+        // both are first-class, otherwise a config-only setup silently
+        // registers no provider.
+        const gatewayBase: string = resolveGatewayBase(NOCOWBOY_OPENROUTER_BASE, opts?.baseURL)
         if (Object.keys(models).length > 0 && gatewayBase) {
           providers.nocowboy = {
             id: "nocowboy",

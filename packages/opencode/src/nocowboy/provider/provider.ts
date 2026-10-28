@@ -62,11 +62,11 @@ export function patchModelsDevModel(providerID: string, source: Record<string, u
   return {
     variants: providerID === "nocowboy" ? (source.variants ?? {}) : {},
     recommendedIndex: source.recommendedIndex,
-    prompt: source.prompt,
+    prompt: source.prompt as PromptName | undefined,
     isFree: source.isFree,
     mayTrainOnYourPrompts: source.mayTrainOnYourPrompts,
     terminalBench: source.terminalBench,
-    ai_sdk_provider: source.ai_sdk_provider as string | undefined,
+    ai_sdk_provider: source.ai_sdk_provider as AISdkProvider | undefined,
     options: source.options ?? {},
   }
 }
