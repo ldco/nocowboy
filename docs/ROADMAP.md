@@ -118,10 +118,6 @@
   > Checked before adding (2026-10-28): no webpush, VAPID, PushSubscription or notification service exists in packages/. Existing SSE events for these kinds are already emitted (bus events permission.asked, question.asked, suggestion.shown), so only delivery is missing.
   `verify:file packages/opencode/src/nocowboy/webpush.ts`
   `verify:test packages/opencode/test/nocowboy/web-push.test.ts`
-- ⬜ Remote relay fails loudly and has a real default gateway
-  > Checked before adding (2026-10-28): sessions.ts:419 uses `?? ""`; import.ts:149 falls back to https://ingest.kilosessions.ai (foreign host); remote.ts handler turns any failure into a bare 401. Occurs regardless of the mobile UI work and blocks the no-VPN path.
-  `verify:file packages/opencode/src/nocowboy-sessions/sessions.ts`
-  `verify:test packages/opencode/test/nocowboy/remote-gateway.test.ts`
 - ⬜ Wake the workstation from the phone (WoL sidecar)
   > Checked before adding (2026-10-28): no wake-on-lan, wakeonlan or magic-packet code exists in the repo, and no always-on sidecar package exists. Deliberately last: it only matters once the client and remote access work.
   `verify:file packages/wol-agent/src/index.ts`

@@ -881,3 +881,6 @@
   `verify:test packages/opencode/test/nocowboy/server-auth-hardening.test.ts`
 - **DONE** Event stream survives mobile reconnects (Last-Event-ID)
   `verify:test packages/opencode/test/nocowboy/event-resume.test.ts`
+- **DONE** Remote relay fails loudly and has a real default gateway
+  `verify:file packages/opencode/src/nocowboy-sessions/sessions.ts`
+  `verify:test packages/opencode/test/nocowboy/remote-gateway.test.ts`

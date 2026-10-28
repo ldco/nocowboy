@@ -6657,7 +6657,7 @@
     {
       "id": "relay-default-gateway",
       "title": "Remote relay fails loudly and has a real default gateway",
-      "status": "in_progress",
+      "status": "done",
       "version": "v1.7.0",
       "phase": "mobile",
       "priority": "P2",
@@ -6669,7 +6669,7 @@
         "fix"
       ],
       "description": "The relay protocol is fully implemented (heartbeat, subscribe, send_message, question_reply, permission_respond), but it cannot actually connect: sessions.ts reads NOCOWBOY_SESSION_INGEST_URL with an empty-string default and feeds that to RemoteWS, so `nocowboy remote` and the remote enable endpoint die silently. The only default in the tree still points at kilosessions.ai, inherited from Kilo. Give the gateway a documented default, fail with an actionable error when it is unset, and expose the configured URL and last error through status.",
-      "notes": "Checked before adding (2026-10-28): sessions.ts:419 uses `?? \"\"`; import.ts:149 falls back to https://ingest.kilosessions.ai (foreign host); remote.ts handler turns any failure into a bare 401. Occurs regardless of the mobile UI work and blocks the no-VPN path.",
+      "notes": "Checked before adding (2026-10-28): sessions.ts:419 uses `?? \"\"`; import.ts:149 falls back to https://ingest.kilosessions.ai (foreign host); remote.ts handler turns any failure into a bare 401. Occurs regardless of the mobile UI work and blocks the no-VPN path. Residual (reviewer finding, tracked as NUTAUSIK task purge-foreign-kilo-hosts): the relay/ingest path has no Kilo host, but non-relay Kilo hosts remain in the @nocowboy/gateway provider constants and the session-export uploader default; they are a separate subsystem and need their own item.",
       "verify": [
         {
           "type": "file",
