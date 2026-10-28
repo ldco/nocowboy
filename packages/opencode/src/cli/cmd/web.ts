@@ -1,9 +1,9 @@
 import { Effect } from "effect"
 import { Server } from "../../server/server"
+import { ServerAuth } from "../../server/auth"
 import { UI } from "../ui"
 import { effectCmd } from "../effect-cmd"
 import { withNetworkOptions, resolveNetworkOptions } from "../network"
-import { Flag } from "@nocowboy/core/flag/flag"
 import { InstanceRuntime } from "../../project/instance-runtime"
 import { Sessions } from "../../nocowboy-sessions/sessions" // nocowboy_change - T0.7 shutdown drain
 import open from "open"
@@ -39,10 +39,12 @@ export const WebCommand = effectCmd({
   // ambient project InstanceContext needed at startup.
   instance: false,
   handler: Effect.fn("Cli.web")(function* (args) {
-    if (!Flag.NOCOWBOY_SERVER_PASSWORD) {
-      UI.println(UI.Style.TEXT_WARNING_BOLD + "!  NOCOWBOY_SERVER_PASSWORD is not set; server is unsecured.")
-    }
     const opts = yield* resolveNetworkOptions(args)
+    if (!ServerAuth.resolvePassword() && ServerAuth.isLoopbackHostname(opts.hostname)) {
+      UI.println(
+        UI.Style.TEXT_WARNING_BOLD + "!  NOCOWBOY_SERVER_PASSWORD is not set; server is reachable from this machine only.",
+      )
+    }
     const server = yield* Effect.promise(() => Server.listen(opts))
     UI.empty()
     UI.println(UI.logo("  "))

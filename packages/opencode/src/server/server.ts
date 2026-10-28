@@ -7,6 +7,7 @@ import { HttpRouter, HttpServer } from "effect/unstable/http"
 import { OpenApi } from "effect/unstable/httpapi"
 import { createServer } from "node:http"
 import { MDNS } from "./mdns"
+import { ServerAuth } from "./auth"
 import { HttpApiApp } from "./routes/instance/httpapi/server"
 import { disposeMiddleware } from "./routes/instance/httpapi/lifecycle"
 import { WebSocketTracker } from "./routes/instance/httpapi/websocket-tracker"
@@ -38,6 +39,8 @@ type ListenOptions = CorsOptions & {
   username?: string
   mdns?: boolean
   mdnsDomain?: string
+  /** Explicit opt-in to an unauthenticated non-loopback bind. Never use in production. */
+  allowInsecure?: boolean
 }
 type ListenerState = {
   scope: Scope.Scope
@@ -86,6 +89,13 @@ export async function listen(opts: ListenOptions): Promise<Listener> {
 
 const listenEffect: (opts: ListenOptions) => Effect.Effect<EffectListener, unknown> = Effect.fn("Server.listen")(
   function* (opts: ListenOptions) {
+    const password = ServerAuth.resolvePassword(opts.password)
+    yield* Effect.sync(() =>
+      ServerAuth.assertSafeBind({ hostname: opts.hostname, password, allowInsecure: opts.allowInsecure }),
+    )
+    if (!password && !ServerAuth.isLoopbackHostname(opts.hostname)) {
+      console.warn(ServerAuth.insecureStartupWarning(opts.hostname, opts.port || undefined))
+    }
     const state = yield* startWithPortFallback(opts)
     const address = yield* tcpAddress(state)
     const listenerUrl = makeURL(opts.hostname, address.port)
@@ -104,8 +114,12 @@ const listenEffect: (opts: ListenOptions) => Effect.Effect<EffectListener, unkno
 
 function listenerLayer(opts: ListenOptions, port: number) {
   const env: Record<string, string | undefined> = { ...(process.env as Record<string, string | undefined>) }
-  if (opts.password) {
-    env["NOCOWBOY_SERVER_PASSWORD"] = opts.password
+  // Keep the auth layer's password identical to the one the bind policy saw, so
+  // "a password is configured" can never be true for the policy and false for
+  // the middleware (or vice versa).
+  const password = ServerAuth.resolvePassword(opts.password)
+  if (password) {
+    env["NOCOWBOY_SERVER_PASSWORD"] = password
   }
   if (opts.username) {
     env["NOCOWBOY_SERVER_USERNAME"] = opts.username
