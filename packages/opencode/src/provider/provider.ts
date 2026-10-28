@@ -1279,7 +1279,7 @@ export const layer = Layer.effect(
                   providerID,
                 },
               ]),
-            )
+            ) as typeof provider.models
           })
         }
 

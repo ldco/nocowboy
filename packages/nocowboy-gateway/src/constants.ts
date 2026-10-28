@@ -1,30 +1,12 @@
-export const ENV_NOCOWBOY_API_URL = "NOCOWBOY_API_URL"
-export const DEFAULT_NOCOWBOY_API_URL = ""
-export const NOCOWBOY_API_BASE = ""
-export const NOCOWBOY_CHAT_URL = ""
-export const NOCOWBOY_EVENT_SERVICE_URL = ""
-export const NOCOWBOY_OPENROUTER_BASE = ""
-export const NOCOWBOY_POLL_INTERVAL_MS = 3000
-export const NOCOWBOY_DEFAULT_MODEL = "deepseek-v4"
-export const NOCOWBOY_DEFAULT_FREE_MODEL = ""
-export const NOCOWBOY_TOKEN_EXPIRATION_MS = 0
-export const NOCOWBOY_USER_AGENT_BASE = ""
-export const NOCOWBOY_CONTENT_TYPE = ""
-export const NOCOWBOY_DEFAULT_PROVIDER_NAME = ""
-export const NOCOWBOY_ANONYMOUS_API_KEY = ""
-export const NOCOWBOY_MODELS_FETCH_TIMEOUT_MS = 5000
-export const HEADER_NOCOWBOY_ORGANIZATIONID = "x-organization-id"
-export const HEADER_TASKID = "x-task-id"
-export const HEADER_PARENT_TASKID = "x-parent-task-id"
-export const HEADER_PROJECTID = "x-project-id"
-export const HEADER_TESTER = "x-tester"
-export const HEADER_EDITORNAME = "x-editor-name"
-export const HEADER_MACHINEID = "x-machine-id"
-export const HEADER_FEATURE = "x-feature"
-export const NOCOWBOY_DEFAULT_EDITOR_NAME = "nocowboy"
-export const ENV_EDITOR_NAME = "NOCOWBOY_EDITOR_NAME"
-export const ENV_VERSION = "NOCOWBOY_VERSION"
-export const TESTER_SUPPRESS_VALUE = ""
-export const ENV_FEATURE = "NOCOWBOY_FEATURE"
-export const PROMPTS: string[] = []
-export const AI_SDK_PROVIDERS: string[] = []
+/**
+ * Backwards-compatible entrypoint for the package's constants.
+ *
+ * There used to be two hand-maintained tables here: this file with empty
+ * values (provider name "", empty PROMPTS/AI_SDK_PROVIDERS, lowercase
+ * `x-organization-id` headers) and `./api/constants` with the real ones. Because
+ * `index.ts` re-exported *this* file, `NOCOWBOY_API_URL` never reached the
+ * provider registry and the config schemas were built from empty literal lists.
+ *
+ * Keep exactly one source of truth: everything comes from `./api/constants`.
+ */
+export * from "./api/constants"

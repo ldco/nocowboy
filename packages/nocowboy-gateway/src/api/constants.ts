@@ -14,17 +14,11 @@ export const ENV_NOCOWBOY_API_URL = "NOCOWBOY_API_URL"
 /** No default: a base URL must be configured explicitly. */
 export const DEFAULT_NOCOWBOY_API_URL = ""
 
-/** Base URL for the NoCowboy API — set NOCOWBOY_API_URL to use it. */
-export const NOCOWBOY_API_BASE = process.env[ENV_NOCOWBOY_API_URL] || DEFAULT_NOCOWBOY_API_URL
-
 /** Environment variable for a custom chat URL */
 export const NOCOWBOY_CHAT_URL_ENV = "NOCOWBOY_CHAT_URL"
 
 /** No default chat host. */
 export const NOCOWBOY_DEFAULT_CHAT_URL = ""
-
-/** Chat base URL — set NOCOWBOY_CHAT_URL to use it. */
-export const NOCOWBOY_CHAT_URL = process.env[NOCOWBOY_CHAT_URL_ENV] || NOCOWBOY_DEFAULT_CHAT_URL
 
 /** Environment variable for a custom event-service URL */
 export const NOCOWBOY_EVENT_SERVICE_URL_ENV = "EVENT_SERVICE_URL"
@@ -32,11 +26,53 @@ export const NOCOWBOY_EVENT_SERVICE_URL_ENV = "EVENT_SERVICE_URL"
 /** No default event-service host. */
 export const NOCOWBOY_DEFAULT_EVENT_SERVICE_URL = ""
 
+type Env = Record<string, string | undefined>
+
+function envValue(env: Env, key: string, fallback: string): string {
+  return env[key]?.trim() || fallback
+}
+
+/**
+ * Resolve the API base from an environment map.
+ *
+ * Pure on purpose: the exported constant is computed once at import time, so
+ * the only way to test the environment behaviour is to call this with an
+ * explicit map instead of mutating `process.env` after the module loaded.
+ */
+export function resolveApiBase(env: Env = process.env): string {
+  return envValue(env, ENV_NOCOWBOY_API_URL, DEFAULT_NOCOWBOY_API_URL)
+}
+
+/** Resolve the chat base from an environment map (no default host). */
+export function resolveChatUrl(env: Env = process.env): string {
+  return envValue(env, NOCOWBOY_CHAT_URL_ENV, NOCOWBOY_DEFAULT_CHAT_URL)
+}
+
+/** Resolve the event-service URL from an environment map (no default host). */
+export function resolveEventServiceUrl(env: Env = process.env): string {
+  return envValue(env, NOCOWBOY_EVENT_SERVICE_URL_ENV, NOCOWBOY_DEFAULT_EVENT_SERVICE_URL)
+}
+
+/**
+ * OpenRouter-compatible base derived from the API base, with the trailing
+ * slash collapsed so `${base}api/openrouter` never doubles it.
+ */
+export function resolveOpenRouterBase(apiBase: string): string {
+  const base = apiBase.trim().replace(/\/+$/, "")
+  return base ? `${base}/api/openrouter` : ""
+}
+
+/** Base URL for the NoCowboy API — set NOCOWBOY_API_URL to use it. */
+export const NOCOWBOY_API_BASE: string = resolveApiBase()
+
+/** Chat base URL — set NOCOWBOY_CHAT_URL to use it. */
+export const NOCOWBOY_CHAT_URL: string = resolveChatUrl()
+
 /** Event-service URL — set EVENT_SERVICE_URL to use it. */
-export const NOCOWBOY_EVENT_SERVICE_URL = process.env[NOCOWBOY_EVENT_SERVICE_URL_ENV] || NOCOWBOY_DEFAULT_EVENT_SERVICE_URL
+export const NOCOWBOY_EVENT_SERVICE_URL: string = resolveEventServiceUrl()
 
 /** OpenRouter-compatible base, derived from the configured API base. */
-export const NOCOWBOY_OPENROUTER_BASE: string = NOCOWBOY_API_BASE ? `${NOCOWBOY_API_BASE}/api/openrouter` : ""
+export const NOCOWBOY_OPENROUTER_BASE: string = resolveOpenRouterBase(NOCOWBOY_API_BASE)
 
 /** Device auth polling interval in milliseconds */
 export const NOCOWBOY_POLL_INTERVAL_MS = 3000
@@ -57,7 +93,7 @@ export const NOCOWBOY_USER_AGENT_BASE = "nocowboy-provider"
 export const NOCOWBOY_CONTENT_TYPE = "application/json"
 
 /** Default provider name */
-export const NOCOWBOY_DEFAULT_PROVIDER_NAME = "kilo"
+export const NOCOWBOY_DEFAULT_PROVIDER_NAME = "nocowboy"
 
 /** Default API key for anonymous requests */
 export const NOCOWBOY_ANONYMOUS_API_KEY = "anonymous"
@@ -113,3 +149,9 @@ export const AI_SDK_PROVIDERS = [
   "openai-compatible",
   "openrouter",
 ] as const
+
+/** Literal union of the AI-SDK provider names the config schema accepts. */
+export type AISdkProvider = (typeof AI_SDK_PROVIDERS)[number]
+
+/** Literal union of the prompt names the config schema accepts. */
+export type PromptName = (typeof PROMPTS)[number]

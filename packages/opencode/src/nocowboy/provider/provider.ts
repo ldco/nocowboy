@@ -11,6 +11,7 @@ import { ProviderID, ModelID } from "@/provider/schema"
 import { optionalOmitUndefined } from "@nocowboy/core/schema"
 import { Effect, Schema } from "effect"
 import type { LanguageModelV3 } from "@ai-sdk/provider"
+import type { AISdkProvider, PromptName } from "@nocowboy/gateway"
 
 type NoCowboySDK = {
   languageModel(modelId: string): LanguageModelV3
@@ -80,11 +81,11 @@ export function patchConfigModel(cfg: Record<string, unknown>, existing: Record<
   const variants = cfg.variants as Record<string, VariantEntry> | undefined
   return {
     recommendedIndex: cfg.recommendedIndex as number | undefined,
-    prompt: cfg.prompt as string | undefined,
+    prompt: cfg.prompt as PromptName | undefined,
     isFree: cfg.isFree as boolean | undefined,
     mayTrainOnYourPrompts: cfg.mayTrainOnYourPrompts as boolean | undefined,
     terminalBench: existing?.terminalBench as { overallScore: number; avgAttemptCostUsd: number } | undefined,
-    ai_sdk_provider: cfg.ai_sdk_provider as string | undefined,
+    ai_sdk_provider: cfg.ai_sdk_provider as AISdkProvider | undefined,
     variants: variants
       ? mapValues(
           pickBy(variants, (v) => !!v && !v.disabled),
