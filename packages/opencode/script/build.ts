@@ -10,6 +10,7 @@ import { createRequire } from "module" // nocowboy_change
 import { prepareModelsSnapshot } from "./nocowboy/models-snapshot" // nocowboy_change
 import { resolveBuildVersion } from "./nocowboy/build-version" // nocowboy_change
 import { copyReleaseSidecars, writeSidecarManifest } from "./nocowboy/release-sidecars" // nocowboy_change
+import { buildEmbeddedWebUI, manifestPath } from "./web-ui" // nocowboy_change
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -63,7 +64,6 @@ const baselineFlag = process.argv.includes("--baseline")
 const skipInstall = process.argv.includes("--skip-install")
 const sourcemapsFlag = process.argv.includes("--sourcemaps")
 const plugin = createSolidTransformPlugin()
-// nocowboy_change - packages/app was removed; the web UI embed step is no longer applicable
 
 // nocowboy_change start - codebase indexing
 async function copyTreeSitterWasms(outputDir: string) {
@@ -85,9 +85,11 @@ async function copyTreeSitterWasms(outputDir: string) {
 }
 // nocowboy_change end
 
-// nocowboy_change start - web console not in this fork
-async function buildWebConsole() { return undefined }
-async function copyWebConsole(_input: string, _outputDir: string) {}
+// nocowboy_change start - build the SPA and emit the asset manifest Bun embeds into the binary
+async function buildWebConsole() {
+  const files = await buildEmbeddedWebUI()
+  console.log(`Embedded web UI: ${files.length} files`)
+}
 // nocowboy_change end
 
 // nocowboy_change start - validate compiled binaries load the sidecar models snapshot
@@ -114,33 +116,6 @@ async function smokeModels(binaryPath: string) {
       .catch((err) => console.warn(`Failed to remove smoke test directory ${root}`, err))
   }
 }
-// nocowboy_change end
-
-// nocowboy_change start - upstream Kilo had a web UI package; removed from this fork
-// can see the deliberate divergence rather than treating a re-add as a clean re-introduction.
-// const createEmbeddedWebUIBundle = async () => {
-//   console.log(`Building Web UI to embed in the binary`)
-//   const appDir = path.join(import.meta.dirname, "../../app")
-//   const dist = path.join(appDir, "dist")
-//   await $`bun run --cwd ${appDir} build`
-//   const files = (await Array.fromAsync(new Bun.Glob("**/*").scan({ cwd: dist })))
-//     .map((file) => file.replaceAll("\\", "/"))
-//     .filter((file) => !file.endsWith(".map"))
-//     .sort()
-//   const imports = files.map((file, i) => {
-//     const spec = path.relative(dir, path.join(dist, file)).replaceAll("\\", "/")
-//     return `import file_${i} from ${JSON.stringify(spec.startsWith(".") ? spec : `./${spec}`)} with { type: "file" };`
-//   })
-//   const entries = files.map((file, i) => `  ${JSON.stringify(file)}: file_${i},`)
-//   return [
-//     `// Import all files as file_$i with type: "file"`,
-//     ...imports,
-//     `// Export with original mappings`,
-//     `export default {`,
-//     ...entries,
-//     `}`,
-//   ].join("\n")
-// }
 // nocowboy_change end
 
 const allTargets: {
@@ -239,7 +214,7 @@ console.log(
 // nocowboy_change end
 
 await $`rm -rf dist`
-const consoleDist = await buildWebConsole() // nocowboy_change
+await buildWebConsole() // nocowboy_change
 
 const binaries: Record<string, string> = {}
 if (!skipInstall) {
@@ -312,9 +287,17 @@ for (const item of targets) {
       execArgv: [`--user-agent=nocowboy/${Script.version}`, "--use-system-ca", "--"], // nocowboy_change
       windows: {},
     },
-    // nocowboy_change start - packages/app was removed; no embedded web UI
-    files: {},
-    entrypoints: ["./src/index.ts", parserWorker, workerPath, sessionExportWorker, indexingWorker], // nocowboy_change
+    // nocowboy_change start - the generated manifest is a real module in the graph;
+    // listing it as an entrypoint keeps it in the bundle even if the dynamic import in
+    // server/shared/ui.ts is ever made non-literal.
+    entrypoints: [
+      "./src/index.ts",
+      parserWorker,
+      workerPath,
+      sessionExportWorker,
+      indexingWorker,
+      path.relative(dir, manifestPath).replaceAll("\\", "/"),
+    ],
     // nocowboy_change end
     define: {
       NOCOWBOY_VERSION: `'${Script.version}'`,
@@ -358,7 +341,6 @@ for (const item of targets) {
     path.resolve(dir, `dist/${name}/bin/proxy-standalone.mjs`),
   )
   await copyTreeSitterWasms(path.resolve(dir, `dist/${name}/bin`)) // nocowboy_change
-  if (consoleDist) await copyWebConsole(consoleDist, path.resolve(dir, `dist/${name}/bin`)) // nocowboy_change
 
   // nocowboy_change start - fix Nix-specific ELF interpreter paths for Linux binaries
   if (item.os === "linux") {

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+    <meta name="color-scheme" content="light dark" />
+    <title>NoCowboy</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script id="oc-theme-preload-script">
+      // Runs before Solid mounts so the first paint already has the right theme.
+      // Served with a CSP sha256 of exactly this body (see server/shared/ui.ts).
+      ;(() => {
+        try {
+          const stored = localStorage.getItem("nocowboy-theme")
+          const dark = stored ? stored === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches
+          document.documentElement.dataset.theme = dark ? "dark" : "light"
+        } catch {
+          // localStorage can throw in private mode; the CSS light default is safe.
+        }
+      })()
+    </script>
+  </head>
+  <body>
+    <noscript>You need to enable JavaScript to run the NoCowboy web client.</noscript>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

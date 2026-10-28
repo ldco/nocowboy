@@ -9,3 +9,4 @@ src/provider/models-snapshot.json
 script/build-*.ts
 temporary-*.md
 .artifacts
+/src/nocowboy/generated/web-ui.gen.ts

@@ -21,13 +21,22 @@ export function cspForHtml(body: string) {
 
 export function embeddedUI(disableEmbeddedWebUi: boolean) {
   if (disableEmbeddedWebUi) return Promise.resolve(null)
-  return (embeddedUIPromise ??=
-    // @ts-expect-error - generated file at build time
-    import("nocowboy-web-ui.gen.ts").then((module) => module.default as Record<string, string>).catch(() => null))
+  return (embeddedUIPromise ??= import("../../nocowboy/generated/web-ui.gen")
+    .then((module) => module.default as Record<string, string>)
+    .catch(() => null))
 }
 
 function notFound() {
   return HttpServerResponse.jsonUnsafe({ error: "Not Found" }, { status: 404 })
+}
+
+/**
+ * SPA fallback is for browser navigation. API clients that ask for JSON (or
+ * curl an unknown endpoint with `Accept: application/json`) must keep the 404
+ * JSON contract instead of receiving an HTML shell with status 200.
+ */
+function prefersHTML(request: HttpServerRequest.HttpServerRequest) {
+  return (request.headers.accept ?? "").toLowerCase().includes("text/html")
 }
 
 function embeddedUIResponse(file: string, body: Uint8Array) {
@@ -70,7 +79,17 @@ export function serveUIEffect(
     }
     if (asset?.missing) return notFound()
 
-    if (embeddedWebUI) return yield* serveEmbeddedUIEffect(path, services.fs, embeddedWebUI)
+    if (embeddedWebUI) {
+      const key = path.replace(/^\//, "")
+      const direct = key === "" || embeddedWebUI[key] !== undefined
+      if (!direct) {
+        // A missing hashed asset is a deployment error, not a client route.
+        if (key.startsWith("assets/")) return notFound()
+        // Only browser navigation gets the SPA shell; API callers keep JSON 404.
+        if (!prefersHTML(request)) return notFound()
+      }
+      return yield* serveEmbeddedUIEffect(path, services.fs, embeddedWebUI)
+    }
 
     return notFound()
   })
