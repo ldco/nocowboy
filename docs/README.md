@@ -21,6 +21,7 @@ BACKLOG  →  ROADMAP  →  CHANGELOG
 
 - [autopilot.md](guides/autopilot.md) — автопилот и roadmap-прогон: как пользоваться.
 - [publish.md](guides/publish.md) — сборка и npm-публикация.
+- [mobile-1.7.0.md](guides/mobile-1.7.0.md) — как пользоваться клиентом с телефона: доступ, PWA, голос, push, WoL.
 
 ## Проектирование и решения
 
