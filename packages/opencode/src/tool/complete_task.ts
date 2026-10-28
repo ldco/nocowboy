@@ -7,12 +7,35 @@
 // complete_task вместо nutausik_task_done.
 
 import * as Tool from "./tool"
+import * as fs from "node:fs"
+import * as os from "node:os"
+import * as path from "node:path"
 import { LSP } from "@/lsp/lsp"
 import { AppFileSystem } from "@nocowboy/core/filesystem"
 import { Effect, Schema } from "effect"
 import { filterDiagnostics } from "./diagnostics"
 
 const NUTAUSIK_DEFAULT = "http://127.0.0.1:9210/mcp"
+
+/**
+ * First-party MCP servers get ports dynamically (`mcpServerPort`): hardcoding
+ * one in the caller means the call silently misses whenever the port map
+ * differs. The port lifecycle wrote to `ports.json` is the only runtime truth.
+ */
+export function resolveMcpUrl(server: string, env: string | undefined, home: string = os.homedir()): string | null {
+  if (env) return env
+  try {
+    const ports = JSON.parse(fs.readFileSync(path.join(home, ".nocowboy", "mcp", "ports.json"), "utf-8")) as Record<
+      string,
+      unknown
+    >
+    const port = ports[server]
+    if (typeof port === "number" && port > 0) return `http://127.0.0.1:${port}/mcp`
+  } catch {
+    // No port map yet — the server has never been started.
+  }
+  return null
+}
 
 export const Parameters = Schema.Struct({
   slug: Schema.String.annotate({
@@ -96,45 +119,46 @@ export const CompleteTaskTool = Tool.define(
 
           // Step 3: Run Constitution check on changed files (optional — skip if unavailable)
           let constitutionWarnings: string[] = []
-          try {
-            const constitutionUrl =
-              process.env.CONSTITUTION_MCP_URL ?? "http://127.0.0.1:9216/mcp"
-            const response: Response = yield* Effect.tryPromise({
-              try: () =>
-                fetch(constitutionUrl, {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    jsonrpc: "2.0",
-                    id: 1,
-                    method: "tools/call",
-                    params: {
-                      name: "constitution_constitution_check_project",
-                      arguments: {
-                        glob: "src/**/*.{ts,tsx}",
-                        max_files: 50,
+          const constitutionUrl = resolveMcpUrl("constitution", process.env.CONSTITUTION_MCP_URL)
+          if (constitutionUrl) {
+            try {
+              const response: Response = yield* Effect.tryPromise({
+                try: () =>
+                  fetch(constitutionUrl, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      jsonrpc: "2.0",
+                      id: 1,
+                      method: "tools/call",
+                      params: {
+                        name: "constitution_constitution_check_project",
+                        arguments: {
+                          glob: "src/**/*.{ts,tsx}",
+                          max_files: 50,
+                        },
                       },
-                    },
+                    }),
+                    signal: AbortSignal.timeout(10000),
                   }),
-                  signal: AbortSignal.timeout(10000),
-                }),
-              catch: () => null,
-            })
+                catch: () => null,
+              })
 
-            if (response && response.ok) {
-              const data: any = yield* Effect.tryPromise(() => response.json()).pipe(
-                Effect.catch(() => Effect.succeed(undefined)),
-              )
-              const text = data?.result?.content?.[0]?.text ?? ""
-              if (text && text.includes("violation")) {
-                constitutionWarnings = text
-                  .split("\n")
-                  .filter((l: string) => l.includes("violation"))
-                  .slice(0, 10)
+              if (response && response.ok) {
+                const data: any = yield* Effect.tryPromise(() => response.json()).pipe(
+                  Effect.catch(() => Effect.succeed(undefined)),
+                )
+                const text = data?.result?.content?.[0]?.text ?? ""
+                if (text && text.includes("violation")) {
+                  constitutionWarnings = text
+                    .split("\n")
+                    .filter((l: string) => l.includes("violation"))
+                    .slice(0, 10)
+                }
               }
+            } catch {
+              // Constitution unavailable — skip check
             }
-          } catch {
-            // Constitution unavailable — skip check
           }
 
           // Step 4: No errors → forward to nutausik_task_done

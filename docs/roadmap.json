@@ -222,6 +222,11 @@
       "tag": "v1.6.1",
       "date": "2026-10-27",
       "description": "NUTAUSIK lives in the monorepo and ships inside the release binary; web search works for every model provider"
+    },
+    {
+      "tag": "v1.6.2",
+      "date": "2026-10-28",
+      "description": "MCP defaults: Chrome DevTools is a known opt-in server with privacy flags, the shipped config stops binding nutausik and contract-guard to one port, and complete_task resolves the constitution server from the live port map"
     }
   ],
   "features": [
@@ -6195,6 +6200,64 @@
         {
           "type": "file",
           "path": "docs/releases/1.6.1.md"
+        }
+      ]
+    },
+{
+      "id": "chrome-devtools-mcp-optin",
+      "title": "Chrome DevTools MCP is a known opt-in server, never an auto-start",
+      "status": "done",
+      "version": "v1.6.2",
+      "changelog": "Features",
+      "phase": "platform",
+      "priority": "P2",
+      "tags": [
+        "mcp",
+        "browser",
+        "chrome-devtools",
+        "privacy"
+      ],
+      "description": "ChromeDevTools/chrome-devtools-mcp is the official browser server: 32 tools for navigation, network, console with source maps, performance traces, Lighthouse audits and memory debugging. It is now a known third-party launch default (`Launcher.command(\"chrome-devtools\")`) so users can opt in by name, but it is deliberately absent from packaging/config/nocowboy.json: it needs a local Chrome, an idle browser proxy costs a process, and its defaults send usage statistics and CrUX trace URLs to Google. The default launch pins --isolated --headless --no-usage-statistics --no-performance-crux; a launch.json entry overrides any of them.",
+      "notes": "Smoke-tested end to end on 2026-10-28 through the MCP proxy on 127.0.0.1:9219: initialize returned serverInfo chrome_devtools 1.12.0, tools/list returned 32 tools, list_pages started headless Chrome and navigate_page reached https://example.com. Also found and fixed while auditing MCP ports: packaging/config/nocowboy.json bound both nutausik and contract-guard to 9210 (new installs lose one server), and complete_task hardcoded the constitution server at 9216 while real ports are dynamic.",
+      "depends_on": [],
+      "acceptance_criteria": [
+        {
+          "check": "chrome-devtools resolves as a known default with isolated, headless and Google reporting disabled",
+          "verify": "bun test test/nocowboy/mcp-launcher.test.ts",
+          "critical": true
+        },
+        {
+          "check": "The shipped default config does not auto-start chrome-devtools and gives every remote MCP server a unique port",
+          "verify": "bun test test/nocowboy/config/shipped-mcp-ports.test.ts",
+          "critical": true
+        },
+        {
+          "check": "complete_task resolves the constitution server from the live port map instead of a hardcoded port",
+          "verify": "bun test test/tool/complete-task-url.test.ts",
+          "critical": true
+        }
+      ],
+      "subfeatures": [
+        "Known opt-in default with privacy flags",
+        "Shipped config port uniqueness guard",
+        "Live port map lookup for complete_task"
+      ],
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/mcp-launcher.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/config/shipped-mcp-ports.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/tool/complete-task-url.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/chrome-devtools-mcp-optin.md"
         }
       ]
     }

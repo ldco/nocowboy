@@ -859,3 +859,13 @@
   `verify:file packages/opencode/src/tool/registry.ts`
   `verify:file docs/features/websearch-all-providers.md`
   `verify:file docs/releases/1.6.1.md`
+
+## v1.6.2 — MCP defaults: Chrome DevTools is a known opt-in server with privacy flags, the shipped config stops binding nutausik and contract-guard to one port, and complete_task resolves the constitution server from the live port map (2026-10-28)
+
+### Features
+
+- **DONE** Chrome DevTools MCP is a known opt-in server, never an auto-start
+  `verify:test packages/opencode/test/nocowboy/mcp-launcher.test.ts`
+  `verify:test packages/opencode/test/nocowboy/config/shipped-mcp-ports.test.ts`
+  `verify:test packages/opencode/test/tool/complete-task-url.test.ts`
+  `verify:file docs/features/chrome-devtools-mcp-optin.md`

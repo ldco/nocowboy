@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { commandExists, commandPaths, isFirstPartyMcp, resolveCommand } from "@/nocowboy/mcp/launcher"
+import { DEFAULT_LAUNCHES, commandExists, commandPaths, isFirstPartyMcp, resolveCommand } from "@/nocowboy/mcp/launcher"
 
 describe("resolveCommand — first-party MCP launch precedence", () => {
   test("launch.json wins over installed package and defaults", () => {
@@ -153,10 +153,22 @@ describe("isFirstPartyMcp", () => {
     expect(isFirstPartyMcp("context7")).toBe(false)
     expect(isFirstPartyMcp("sqlite")).toBe(false)
     expect(isFirstPartyMcp("git")).toBe(false)
+    expect(isFirstPartyMcp("chrome-devtools")).toBe(false)
   })
 
   test("an empty name is not first-party", () => {
     expect(isFirstPartyMcp("  ")).toBe(false)
+  })
+})
+
+describe("DEFAULT_LAUNCHES — chrome-devtools privacy posture", () => {
+  test("resolves an isolated, headless server with Google reporting disabled", () => {
+    const cmd = resolveCommand("chrome-devtools", { defaults: DEFAULT_LAUNCHES })
+    expect(cmd).toContain("chrome-devtools-mcp")
+    expect(cmd).toContain("--isolated")
+    expect(cmd).toContain("--headless")
+    expect(cmd).toContain("--no-usage-statistics")
+    expect(cmd).toContain("--no-performance-crux")
   })
 })
 

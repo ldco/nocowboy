@@ -64,7 +64,7 @@
     "contract-guard": {
       "type": "remote",
       "vendor": "nocowboy",
-      "url": "http://127.0.0.1:9210/mcp",
+      "url": "http://127.0.0.1:9213/mcp",
       "enabled": true
     },
     "score-engine": {
