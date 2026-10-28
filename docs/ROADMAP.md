@@ -105,10 +105,6 @@
   > Checked before adding (2026-10-28): no webpush, VAPID, PushSubscription or notification service exists in packages/. Existing SSE events for these kinds are already emitted (bus events permission.asked, question.asked, suggestion.shown), so only delivery is missing.
   `verify:file packages/opencode/src/nocowboy/webpush.ts`
   `verify:test packages/opencode/test/nocowboy/web-push.test.ts`
-- ⬜ Wake the workstation from the phone (WoL sidecar)
-  > Checked before adding (2026-10-28): no wake-on-lan, wakeonlan or magic-packet code exists in the repo, and no always-on sidecar package exists. Deliberately last: it only matters once the client and remote access work.
-  `verify:file packages/wol-agent/src/index.ts`
-  `verify:test packages/wol-agent/test/wake.test.ts`
 - ⬜ Voice prompts from the phone: record, transcribe, edit, send
   > Checked before adding (2026-10-28): voice-input is DONE but TUI-only — src/nocowboy/components/voice-button.tsx spawns `ffmpeg -f pulse` and `ostt transcribe`, wired only from cli/cmd/tui/routes/{home,session}. experimental.speech_to_text_model is declared once (config.ts:403) and read nowhere. No audio/multipart endpoint exists in server/routes/instance/httpapi/groups; MediaRecorder, getUserMedia and SpeechRecognition appear nowhere in packages/. The `ai` SDK is already a dependency, so provider transcription needs no new package. Reuses the existing prompt submission path; does not duplicate voice-input.
   `verify:file packages/opencode/src/server/routes/instance/httpapi/handlers/voice.ts`

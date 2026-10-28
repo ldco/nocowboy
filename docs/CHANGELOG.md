@@ -894,3 +894,6 @@
 - **DONE** Remote relay fails loudly and has a real default gateway
   `verify:file packages/opencode/src/nocowboy-sessions/sessions.ts`
   `verify:test packages/opencode/test/nocowboy/remote-gateway.test.ts`
+- **DONE** Wake the workstation from the phone (WoL sidecar)
+  `verify:file packages/wol-agent/src/index.ts`
+  `verify:test packages/wol-agent/test/wake.test.ts`

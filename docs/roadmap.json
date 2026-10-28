@@ -6706,7 +6706,7 @@
     {
       "id": "wake-on-lan-agent",
       "title": "Wake the workstation from the phone (WoL sidecar)",
-      "status": "in_progress",
+      "status": "done",
       "version": "v1.7.0",
       "phase": "mobile",
       "priority": "P3",
