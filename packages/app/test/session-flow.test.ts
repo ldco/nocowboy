@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { createApiClient } from "../src/api/client"
-import { ControlPlane } from "../src/state/control-plane"
+import { ControlPlane, type WakeOptions } from "../src/state/control-plane"
 import type { Part, PermissionRequest, QuestionRequest, SessionInfo, SessionStatusMap, WithParts } from "../src/api/types"
 
 const WORKTREE = "/tmp/nocowboy-demo"
@@ -132,7 +132,10 @@ function defaultQuestions(): QuestionRequest[] {
   ]
 }
 
-function createHarness(scenario: Scenario) {
+function createHarness(
+  scenario: Scenario,
+  options: { wake?: WakeOptions; now?: () => number } = {},
+) {
   const requests: Received[] = []
   const controllers = new Set<ReadableStreamDefaultController<Uint8Array>>()
   const encoder = new TextEncoder()
@@ -179,89 +182,89 @@ function createHarness(scenario: Scenario) {
     controllers.clear()
   }
 
-  const server = Bun.serve({
-    port: 0,
-    async fetch(request) {
-      const url = new URL(request.url)
-      const rawBody = request.method === "POST" ? await request.text() : ""
-      requests.push({
-        method: request.method,
-        path: url.pathname,
-        headers: Object.fromEntries(request.headers.entries()),
-        body: rawBody ? JSON.parse(rawBody) : undefined,
+  async function handleFetch(request: Request): Promise<Response> {
+    const url = new URL(request.url)
+    const rawBody = request.method === "POST" ? await request.text() : ""
+    requests.push({
+      method: request.method,
+      path: url.pathname,
+      headers: Object.fromEntries(request.headers.entries()),
+      body: rawBody ? JSON.parse(rawBody) : undefined,
+    })
+
+    if (request.method === "GET" && url.pathname === "/project") {
+      return json([
+        {
+          id: "prj_1",
+          worktree: WORKTREE,
+          name: "NoCowboy demo",
+          time: { created: 1, updated: 2 },
+          sandboxes: [],
+        },
+        {
+          id: "prj_2",
+          worktree: "/tmp/nocowboy-other",
+          name: "Second workspace",
+          time: { created: 1, updated: 2 },
+          sandboxes: [],
+        },
+      ])
+    }
+
+    if (request.method === "GET" && url.pathname === "/session") return json(sessions)
+    if (request.method === "GET" && url.pathname === "/session/status") return json(statuses)
+    if (request.method === "GET" && url.pathname === "/permission") return json(permissions)
+    if (request.method === "GET" && url.pathname === "/question") return json(questions)
+
+    if (request.method === "GET" && url.pathname === "/session/ses_1/message") {
+      messageReads++
+      return json(messages(serverText, extraParts))
+    }
+
+    if (request.method === "POST" && url.pathname === "/permission/per_1/reply") {
+      permissions = permissions.filter((item) => item.id !== "per_1")
+      return json(true)
+    }
+    if (request.method === "POST" && url.pathname === "/permission/per_2/reply") {
+      permissions = permissions.filter((item) => item.id !== "per_2")
+      return json(true)
+    }
+    if (request.method === "POST" && url.pathname === "/question/que_1/reply") {
+      questions = questions.filter((item) => item.id !== "que_1")
+      return json(true)
+    }
+    if (request.method === "POST" && url.pathname === "/session/ses_1/abort") return json(true)
+
+    if (request.method === "GET" && url.pathname === "/event") {
+      streamConnections++
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controllers.add(controller)
+          controller.enqueue(encoder.encode(frame({ type: "server.connected", properties: {} })))
+        },
+        cancel() {
+          // client went away
+        },
       })
+      return new Response(stream, {
+        headers: {
+          "content-type": "text/event-stream",
+          "cache-control": "no-cache",
+        },
+      })
+    }
 
-      if (request.method === "GET" && url.pathname === "/project") {
-        return json([
-          {
-            id: "prj_1",
-            worktree: WORKTREE,
-            name: "NoCowboy demo",
-            time: { created: 1, updated: 2 },
-            sandboxes: [],
-          },
-          {
-            id: "prj_2",
-            worktree: "/tmp/nocowboy-other",
-            name: "Second workspace",
-            time: { created: 1, updated: 2 },
-            sandboxes: [],
-          },
-        ])
-      }
+    return new Response("not found", { status: 404 })
+  }
 
-      if (request.method === "GET" && url.pathname === "/session") return json(sessions)
-      if (request.method === "GET" && url.pathname === "/session/status") return json(statuses)
-      if (request.method === "GET" && url.pathname === "/permission") return json(permissions)
-      if (request.method === "GET" && url.pathname === "/question") return json(questions)
-
-      if (request.method === "GET" && url.pathname === "/session/ses_1/message") {
-        messageReads++
-        return json(messages(serverText, extraParts))
-      }
-
-      if (request.method === "POST" && url.pathname === "/permission/per_1/reply") {
-        permissions = permissions.filter((item) => item.id !== "per_1")
-        return json(true)
-      }
-      if (request.method === "POST" && url.pathname === "/permission/per_2/reply") {
-        permissions = permissions.filter((item) => item.id !== "per_2")
-        return json(true)
-      }
-      if (request.method === "POST" && url.pathname === "/question/que_1/reply") {
-        questions = questions.filter((item) => item.id !== "que_1")
-        return json(true)
-      }
-      if (request.method === "POST" && url.pathname === "/session/ses_1/abort") return json(true)
-
-      if (request.method === "GET" && url.pathname === "/event") {
-        streamConnections++
-        const stream = new ReadableStream<Uint8Array>({
-          start(controller) {
-            controllers.add(controller)
-            controller.enqueue(encoder.encode(frame({ type: "server.connected", properties: {} })))
-          },
-          cancel() {
-            // client went away
-          },
-        })
-        return new Response(stream, {
-          headers: {
-            "content-type": "text/event-stream",
-            "cache-control": "no-cache",
-          },
-        })
-      }
-
-      return new Response("not found", { status: 404 })
-    },
-  })
+  let server = Bun.serve({ port: 0, fetch: handleFetch })
 
   const api = createApiClient({ baseUrl: `http://127.0.0.1:${server.port}` })
-  const control = new ControlPlane({ api, reconnectDelayMs: 0 })
+  const control = new ControlPlane({ api, reconnectDelayMs: 0, ...options })
 
   return {
     server,
+    port: () => server.port,
     api,
     control,
     requests,
@@ -272,9 +275,19 @@ function createHarness(scenario: Scenario) {
     setText(text: string) {
       serverText = text
     },
+    shutdown() {
+      server.stop(true)
+    },
+    restart(port: number) {
+      server = Bun.serve({ port, fetch: handleFetch })
+    },
     async dispose() {
       control.dispose()
-      server.stop(true)
+      try {
+        server.stop(true)
+      } catch {
+        // already stopped by a test
+      }
     },
   }
 }
@@ -292,8 +305,8 @@ afterEach(async () => {
   await Promise.all(harnesses.splice(0).map((harness) => harness.dispose()))
 })
 
-function harness(scenario: Scenario) {
-  const created = createHarness(scenario)
+function harness(scenario: Scenario, options: { wake?: WakeOptions; now?: () => number } = {}) {
+  const created = createHarness(scenario, options)
   harnesses.push(created)
   return created
 }
@@ -518,5 +531,85 @@ describe("web control client — session flow", () => {
     expect(snapshot.timeline.messages[0].partIDs).toEqual(["prt_text"])
     expect(Object.keys(snapshot.timeline.parts)).toEqual(["prt_text"])
     expect(h.messageReads()).toBe(2)
+  })
+})
+
+describe("wake workstation — unreachable control server", () => {
+  test("offers Wake only while unreachable and posts one authenticated wake per cooldown", async () => {
+    const sidecarRequests: Array<{ method: string; path: string; headers: Record<string, string> }> = []
+    const sidecar = Bun.serve({
+      port: 0,
+      async fetch(request) {
+        const url = new URL(request.url)
+        if (request.method !== "POST" || url.pathname !== "/wake") {
+          return new Response("not found", { status: 404 })
+        }
+        sidecarRequests.push({
+          method: request.method,
+          path: url.pathname,
+          headers: Object.fromEntries(request.headers.entries()),
+        })
+        return Response.json({ sent: true })
+      },
+    })
+
+    const clock = { value: 1_000_000 }
+    const token = "phone-wake-secret-0123"
+    const h = harness(
+      { messagesText: "" },
+      { wake: { url: `http://127.0.0.1:${sidecar.port}`, token }, now: () => clock.value },
+    )
+
+    try {
+      await h.control.loadProjects()
+      await h.control.selectProject(h.control.getSnapshot().projects[0])
+      await until(() => h.control.getSnapshot().sessionsLoaded, "session list")
+      expect(h.control.getSnapshot().unreachable).toBe(false)
+      expect(h.control.getSnapshot().wake.available).toBe(false)
+
+      // The workstation went to sleep: every control request now fails below HTTP.
+      h.shutdown()
+      await h.control.refreshSessions()
+      expect(h.control.getSnapshot().unreachable).toBe(true)
+      expect(h.control.getSnapshot().wake.available).toBe(true)
+
+      await h.control.wakeWorkstation()
+      expect(sidecarRequests).toHaveLength(1)
+      expect(sidecarRequests[0].method).toBe("POST")
+      expect(sidecarRequests[0].path).toBe("/wake")
+      expect(sidecarRequests[0].headers.authorization).toBe(`Bearer ${token}`)
+      expect(h.control.getSnapshot().wake.phase).toBe("sent")
+      expect(h.control.getSnapshot().wake.retryAfterSeconds).toBe(30)
+
+      // Client-side cooldown: repeated taps never reach the sidecar.
+      await h.control.wakeWorkstation()
+      expect(sidecarRequests).toHaveLength(1)
+
+      clock.value += 30_000
+      expect(h.control.getSnapshot().wake.retryAfterSeconds).toBe(0)
+      await h.control.wakeWorkstation()
+      expect(sidecarRequests).toHaveLength(2)
+    } finally {
+      sidecar.stop(true)
+    }
+  })
+
+  test("hides Wake again on the first successful control request", async () => {
+    const h = harness({ messagesText: "" }, { wake: { url: "http://127.0.0.1:1", token: "t" } })
+    await h.control.loadProjects()
+    await h.control.selectProject(h.control.getSnapshot().projects[0])
+    await until(() => h.control.getSnapshot().sessionsLoaded, "session list")
+    expect(h.control.getSnapshot().wake.available).toBe(false)
+
+    const port = h.port()
+    h.shutdown()
+    await h.control.refreshSessions()
+    expect(h.control.getSnapshot().unreachable).toBe(true)
+    expect(h.control.getSnapshot().wake.available).toBe(true)
+
+    h.restart(port)
+    await h.control.refreshSessions()
+    expect(h.control.getSnapshot().unreachable).toBe(false)
+    expect(h.control.getSnapshot().wake.available).toBe(false)
   })
 })

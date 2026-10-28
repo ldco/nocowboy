@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@nocowboy/wol-agent",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tiny authenticated Wake-on-LAN sidecar for an always-on host",
+  "bin": {
+    "nocowboy-wol": "./src/index.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./packet": "./src/packet.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "start": "bun src/index.ts",
+    "typecheck": "tsgo --noEmit",
+    "test": "bun test"
+  }
+}

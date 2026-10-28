@@ -436,6 +436,13 @@
         "vite-plugin-solid": "catalog:",
       },
     },
+    "packages/wol-agent": {
+      "name": "@nocowboy/wol-agent",
+      "version": "0.0.0",
+      "bin": {
+        "nocowboy-wol": "./src/index.ts",
+      },
+    },
   },
   "overrides": {
     "@babel/core": "7.29.7",
@@ -1031,6 +1038,8 @@
     "@nocowboy/telemetry": ["@nocowboy/telemetry@workspace:packages/nocowboy-telemetry"],
 
     "@nocowboy/ui": ["@nocowboy/ui@workspace:packages/ui"],
+
+    "@nocowboy/wol-agent": ["@nocowboy/wol-agent@workspace:packages/wol-agent"],
 
     "@npm/types": ["@npm/types@1.0.2", "", {}, "sha512-KXZccTDEnWqNrrx6JjpJKU/wJvNeg9BDgjS0XhmlZab7br921HtyVbsYzJr4L+xIvjdJ20Wh9dgxgCI2a5CEQw=="],
 

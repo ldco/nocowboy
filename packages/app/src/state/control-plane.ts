@@ -23,6 +23,29 @@ export type SessionRow = {
   updated: number
 }
 
+/** Mirrors the sidecar's `WAKE_COOLDOWN_MS`; the server is the authority. */
+const DEFAULT_WAKE_COOLDOWN_MS = 30_000
+
+export type WakePhase = "idle" | "sending" | "sent" | "failed"
+
+export type WakeStatus = {
+  /** The Wake button exists only while the control server is unreachable. */
+  available: boolean
+  phase: WakePhase
+  /** Whole seconds until another wake is allowed; 0 when allowed now. */
+  retryAfterSeconds: number
+  error?: string
+}
+
+export type WakeOptions = {
+  /** Base URL of the WoL sidecar, e.g. `http://raspberrypi.local:4098`. */
+  url: string
+  /** Shared secret sent as `Authorization: Bearer <token>`. */
+  token: string
+  /** Client-side cooldown mirroring the sidecar's 30s limit. */
+  cooldownMs?: number
+}
+
 export type ControlSnapshot = {
   projects: ProjectInfo[]
   projectsLoaded: boolean
@@ -37,6 +60,9 @@ export type ControlSnapshot = {
   questions: QuestionRequest[]
   streaming: boolean
   reconnecting: boolean
+  /** True when a request failed below HTTP: the control server is unreachable. */
+  unreachable: boolean
+  wake: WakeStatus
   error?: string
 }
 
@@ -45,10 +71,33 @@ export type ControlPlaneOptions = {
   directory?: string
   reconnectDelayMs?: number
   onDirectoryChange?: (directory: string | undefined) => void
+  wake?: WakeOptions
+  now?: () => number
 }
 
 function sessionStatus(statuses: Record<string, SessionStatus>, id: string): SessionStatus {
   return statuses[id] ?? { type: "idle" }
+}
+
+/** Browsers reject failed fetches with TypeError; Bun throws Error with a
+ *  socket code. Both mean the control server could not be reached at all. */
+const TRANSPORT_ERROR_CODES = new Set([
+  "ConnectionRefused",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ETIMEDOUT",
+  "FailedToOpenSocket",
+])
+
+function isTransportError(error: unknown): boolean {
+  if (error instanceof TypeError) return true
+  if (!(error instanceof Error)) return false
+  const code = (error as { code?: unknown }).code
+  return typeof code === "string" && TRANSPORT_ERROR_CODES.has(code)
 }
 
 export function deriveSessions(
@@ -82,6 +131,9 @@ export class ControlPlane {
   readonly #timeline = new SessionTimeline()
   readonly #reconnectDelayMs: number
   readonly #onDirectoryChange?: (directory: string | undefined) => void
+  readonly #wake?: WakeOptions
+  readonly #wakeCooldownMs: number
+  readonly #now: () => number
 
   #projects: ProjectInfo[] = []
   #projectsLoaded = false
@@ -96,6 +148,11 @@ export class ControlPlane {
   #sessionInfo?: SessionInfo
   #streaming = false
   #reconnecting = false
+  #unreachable = false
+  #wakePhase: WakePhase = "idle"
+  #wakeError?: string
+  #wakeCooldownUntil = 0
+  #wakeTimer?: ReturnType<typeof setTimeout>
   #streamAbort?: AbortController
   #streamGeneration = 0
   #disposed = false
@@ -106,6 +163,9 @@ export class ControlPlane {
     this.api = options.api ?? createApiClient()
     this.#reconnectDelayMs = options.reconnectDelayMs ?? 750
     this.#onDirectoryChange = options.onDirectoryChange
+    this.#wake = options.wake
+    this.#wakeCooldownMs = options.wake?.cooldownMs ?? DEFAULT_WAKE_COOLDOWN_MS
+    this.#now = options.now ?? (() => Date.now())
     if (options.directory) {
       this.#directory = options.directory
       this.api.setDirectory(options.directory)
@@ -132,6 +192,13 @@ export class ControlPlane {
       questions: this.#questions,
       streaming: this.#streaming,
       reconnecting: this.#reconnecting,
+      unreachable: this.#unreachable,
+      wake: {
+        available: this.#unreachable && this.#wake !== undefined,
+        phase: this.#wakePhase,
+        retryAfterSeconds: this.#wakeRetryAfterSeconds(),
+        error: this.#wakeError,
+      },
       error: this.#error,
     }
   }
@@ -140,7 +207,7 @@ export class ControlPlane {
     try {
       this.#projects = await this.api.listProjects()
       this.#projectsLoaded = true
-      this.#error = undefined
+      this.#reachable()
     } catch (error) {
       this.#fail(error)
     }
@@ -204,7 +271,7 @@ export class ControlPlane {
       this.#permissions = permissions
       this.#questions = questions
       this.#sessionsLoaded = true
-      this.#error = undefined
+      this.#reachable()
       if (this.#openSessionID) {
         this.#sessionInfo = sessions.find((session) => session.id === this.#openSessionID)
       }
@@ -244,7 +311,7 @@ export class ControlPlane {
     try {
       await this.api.replyQuestion(requestID, answers)
       this.#questions = this.#questions.filter((item) => item.id !== requestID)
-      this.#error = undefined
+      this.#reachable()
     } catch (error) {
       this.#fail(error)
       throw error
@@ -256,7 +323,7 @@ export class ControlPlane {
     try {
       await this.api.rejectQuestion(requestID)
       this.#questions = this.#questions.filter((item) => item.id !== requestID)
-      this.#error = undefined
+      this.#reachable()
     } catch (error) {
       this.#fail(error)
       throw error
@@ -267,7 +334,7 @@ export class ControlPlane {
   async abortSession(sessionID: string): Promise<void> {
     try {
       await this.api.abortSession(sessionID)
-      this.#error = undefined
+      this.#reachable()
     } catch (error) {
       this.#fail(error)
       throw error
@@ -280,6 +347,43 @@ export class ControlPlane {
     await this.abortSession(this.#openSessionID)
   }
 
+  /**
+   * Asks the always-on sidecar to send one magic packet. Deliberately only
+   * offered while the control server is unreachable; the sidecar re-checks
+   * auth and its own 30s rate limit, so this client-side guard is convenience.
+   */
+  async wakeWorkstation(): Promise<void> {
+    const wake = this.#wake
+    if (!wake || !this.#unreachable) return
+    if (this.#wakeRetryAfterSeconds() > 0) return
+    this.#wakePhase = "sending"
+    this.#wakeError = undefined
+    this.#emit()
+    try {
+      const response = await fetch(`${wake.url.replace(/\/+$/, "")}/wake`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${wake.token}` },
+        cache: "no-store",
+      })
+      if (response.status === 429) {
+        const retryAfter = Number(response.headers.get("retry-after"))
+        this.#startWakeCooldown(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : this.#wakeCooldownMs)
+        this.#wakePhase = "failed"
+        this.#wakeError = `The wake sidecar is rate limiting requests; retrying in ${this.#wakeRetryAfterSeconds()}s.`
+      } else if (!response.ok) {
+        this.#wakePhase = "failed"
+        this.#wakeError = `The wake sidecar refused the request (${response.status}).`
+      } else {
+        this.#wakePhase = "sent"
+        this.#startWakeCooldown(this.#wakeCooldownMs)
+      }
+    } catch {
+      this.#wakePhase = "failed"
+      this.#wakeError = "Could not reach the wake sidecar."
+    }
+    this.#emit()
+  }
+
   dispose(): void {
     this.#disposed = true
     this.#streamGeneration++
@@ -288,6 +392,8 @@ export class ControlPlane {
     if (this.#reconnectTimer !== undefined) clearTimeout(this.#reconnectTimer)
     this.#reconnectTimer = undefined
     this.#streaming = false
+    if (this.#wakeTimer !== undefined) clearTimeout(this.#wakeTimer)
+    this.#wakeTimer = undefined
     this.#listeners.clear()
   }
 
@@ -295,7 +401,7 @@ export class ControlPlane {
     try {
       await this.api.replyPermission(requestID, reply)
       this.#permissions = this.#permissions.filter((item) => item.id !== requestID)
-      this.#error = undefined
+      this.#reachable()
     } catch (error) {
       this.#fail(error)
       throw error
@@ -311,7 +417,7 @@ export class ControlPlane {
       // A close/open race can switch the session while the request is in flight.
       if (this.#openSessionID !== sessionID) return
       this.#timeline.hydrate(messages)
-      this.#error = undefined
+      this.#reachable()
     } catch (error) {
       this.#fail(error)
     }
@@ -441,7 +547,29 @@ export class ControlPlane {
     if (changed) this.#emit()
   }
 
+  #reachable() {
+    this.#error = undefined
+    this.#unreachable = false
+  }
+
+  #wakeRetryAfterSeconds(): number {
+    const remaining = this.#wakeCooldownUntil - this.#now()
+    return remaining > 0 ? Math.ceil(remaining / 1000) : 0
+  }
+
+  #startWakeCooldown(ms: number) {
+    this.#wakeCooldownUntil = this.#now() + ms
+    if (this.#wakeTimer !== undefined) clearTimeout(this.#wakeTimer)
+    this.#wakeTimer = setTimeout(() => {
+      this.#wakeTimer = undefined
+      this.#emit()
+    }, ms)
+  }
+
+  /** An HTTP error or an unreadable body still proves the server is up: only a
+   *  transport-level rejection means the control server is unreachable. */
   #fail(error: unknown) {
+    this.#unreachable = isTransportError(error)
     this.#error = error instanceof ApiError ? error.message : error instanceof Error ? error.message : String(error)
   }
 

@@ -240,6 +240,11 @@ h1 {
   margin-left: auto;
 }
 
+.wake-notice {
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
+  background: color-mix(in srgb, var(--warn) 10%, var(--bg-elevated));
+}
+
 .button {
   display: inline-flex;
   align-items: center;

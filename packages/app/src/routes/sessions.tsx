@@ -22,6 +22,29 @@ export default function Sessions() {
       <p class="eyebrow">Step 2 of 3</p>
       <h1>Sessions</h1>
 
+      <Show when={snapshot().wake.available}>
+        <div class="notice wake-notice">
+          <span>Control server unreachable</span>
+          <button
+            type="button"
+            class="button"
+            disabled={snapshot().wake.phase === "sending" || snapshot().wake.retryAfterSeconds > 0}
+            onClick={() => void control.wakeWorkstation()}
+          >
+            {snapshot().wake.phase === "sending"
+              ? "Waking…"
+              : snapshot().wake.retryAfterSeconds > 0
+                ? `Wake workstation (${snapshot().wake.retryAfterSeconds}s)`
+                : "Wake workstation"}
+          </button>
+        </div>
+        <Show when={snapshot().wake.error}>
+          <p class="error" role="alert">
+            {snapshot().wake.error}
+          </p>
+        </Show>
+      </Show>
+
       <Show
         when={snapshot().directory}
         fallback={

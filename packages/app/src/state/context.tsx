@@ -1,5 +1,5 @@
 import { createContext, createSignal, onCleanup, onMount, useContext, type JSX } from "solid-js"
-import { createControlPlane, type ControlPlane, type ControlSnapshot } from "./control-plane"
+import { createControlPlane, type ControlPlane, type ControlSnapshot, type WakeOptions } from "./control-plane"
 
 const DIRECTORY_STORAGE_KEY = "nocowboy-web-directory"
 
@@ -11,6 +11,15 @@ function storedDirectory(): string | undefined {
   } catch {
     return undefined
   }
+}
+
+/** Build-time configuration of the WoL sidecar (see docs/features/wake-on-lan-agent.md). */
+function wakeFromEnv(): WakeOptions | undefined {
+  const env = import.meta.env
+  const url = env.VITE_WOL_AGENT_URL
+  const token = env.VITE_WOL_AGENT_TOKEN
+  if (!url || !token) return undefined
+  return { url, token }
 }
 
 function rememberDirectory(directory: string | undefined) {
@@ -26,6 +35,7 @@ export function ControlPlaneProvider(props: { children: JSX.Element }) {
   const control = createControlPlane({
     directory: storedDirectory(),
     onDirectoryChange: rememberDirectory,
+    wake: wakeFromEnv(),
   })
   onCleanup(() => control.dispose())
   return <ControlContext.Provider value={control}>{props.children}</ControlContext.Provider>
