@@ -6442,7 +6442,7 @@
     {
       "id": "web-access-tailnet",
       "title": "Phone access without opening a port: tailnet detection and QR handoff",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.7.0",
       "phase": "mobile",
       "priority": "P1",
@@ -6494,7 +6494,7 @@
     {
       "id": "pwa-installable",
       "title": "Installable PWA shell for the mobile client",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.7.0",
       "phase": "mobile",
       "priority": "P1",
@@ -6706,7 +6706,7 @@
     {
       "id": "wake-on-lan-agent",
       "title": "Wake the workstation from the phone (WoL sidecar)",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.7.0",
       "phase": "mobile",
       "priority": "P3",
@@ -6757,7 +6757,7 @@
     {
       "id": "voice-prompt-mobile",
       "title": "Voice prompts from the phone: record, transcribe, edit, send",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.7.0",
       "phase": "mobile",
       "priority": "P1",
