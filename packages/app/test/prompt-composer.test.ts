@@ -273,6 +273,64 @@ describe("prompt composer — send path", () => {
     expect(h.promptPosts()).toHaveLength(1)
   })
 
+  test("text typed while the send is in flight survives the 204 and is never auto-sent", async () => {
+    const h = harness()
+    const storage = memoryStorage()
+    const composer = new PromptComposer({
+      api: h.api,
+      draftKey: BASE_KEY,
+      store: createDraftStore(storage),
+      sessionID: "ses_1",
+    })
+    composer.setText("first prompt")
+    const release = h.holdPrompts()
+
+    const pending = composer.submit()
+    await until(() => h.prompts.length === 1, "prompt post")
+    // Typing is not disabled while sending: this is the text that used to be
+    // wiped by the 204 handler.
+    composer.setText("second thought")
+    release()
+
+    expect(await pending).toBe(true)
+    const snapshot = composer.getSnapshot()
+    expect(snapshot.status).toBe("sent")
+    expect(snapshot.text).toBe("second thought")
+    expect(h.prompts[0].payload.parts).toEqual([{ type: "text", text: "first prompt" }])
+
+    const draft = JSON.parse(storage.values[draftKeyFor("ses_1")])
+    expect(draft.text).toBe("second thought")
+    expect(draft.queued).toBeUndefined()
+
+    // The newer text is a draft, not a queued prompt: the idle flush sends
+    // nothing and the request count stays at one.
+    expect(await composer.flushQueued()).toBe(false)
+    expect(h.promptPosts()).toHaveLength(1)
+  })
+
+  test("an unedited send still clears the field and the saved draft", async () => {
+    const h = harness()
+    const storage = memoryStorage()
+    const composer = new PromptComposer({
+      api: h.api,
+      draftKey: BASE_KEY,
+      store: createDraftStore(storage),
+      sessionID: "ses_1",
+    })
+    composer.setText("only prompt")
+    expect(JSON.parse(storage.values[draftKeyFor("ses_1")]).text).toBe("only prompt")
+    const release = h.holdPrompts()
+
+    const pending = composer.submit()
+    await until(() => h.prompts.length === 1, "prompt post")
+    release()
+
+    expect(await pending).toBe(true)
+    expect(composer.getSnapshot().text).toBe("")
+    expect(composer.getSnapshot().status).toBe("sent")
+    expect(storage.values[draftKeyFor("ses_1")]).toBeUndefined()
+  })
+
   test("a send that finishes after unmount still clears the draft", async () => {
     const h = harness()
     const storage = memoryStorage()

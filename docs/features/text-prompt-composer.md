@@ -21,9 +21,12 @@ screen while the answer streams in.
    `nocowboy.prompt-draft:new:<directory>` before the first send. The first
    send creates the session (`POST /session`) and writes the draft under both
    keys, so a reload of `/compose` or of the new session restores the same text.
-   Both keys are cleared only after the `204`. A failed send leaves them
-   untouched. Corrupt JSON is dropped and ignored; a quota or private-mode
-   rejection flips `draftSaved` and shows a warning without breaking the field.
+   A `204` clears both keys only when the field still holds what was submitted.
+   Text typed (or a file attached) while the request is in flight is kept and
+   persisted as the new draft, without `queued`, so the idle flush never
+   re-sends it. A failed send leaves the keys untouched. Corrupt JSON is
+   dropped and ignored; a quota or private-mode rejection flips `draftSaved`
+   and shows a warning without breaking the field.
 3. **Above the keyboard.** `state/keyboard.ts` computes the keyboard inset from
    `visualViewport.height + offsetTop` against `window.innerHeight` (zero on
    Android with `interactive-widget=resizes-content`, which already shrinks the
@@ -87,6 +90,11 @@ The state machine is tested against a real `Bun.serve` fake that implements
   `{"parts":[{"type":"text","text":"…"}]}`; the fake answers `204` and never
   produces an assistant reply, and `submit()` still resolves `true`. A second
   Send while the first request is held open issues no second request.
+- In-flight edits — the `prompt_async` POST is held open, `second thought` is
+  typed, then the fake answers `204`: the field keeps `second thought`, the
+  session-key draft holds it without `queued`, `flushQueued()` sends nothing and
+  the request count stays at one. With no typing the same `204` still clears the
+  field and the draft.
 - AC2 — the draft survives a dispose/reload, is keyed per session, is ignored
   and removed when the stored JSON is corrupt, and does not break typing or
   sending when `setItem` throws `QuotaExceededError`. After a failed send the
@@ -115,16 +123,22 @@ The state machine is tested against a real `Bun.serve` fake that implements
   `flushQueued()` when idle. The refuse policy reports `BUSY_REFUSED` and keeps
   the text.
 - Regression — the existing session-flow and voice suites (17) and the PWA
-  suite (22) still pass, and the app typechecks and builds.
+  suite (27) still pass, and the app typechecks and builds.
 
 ## Command output
 
 ```
 $ cd packages/app && bun test test/prompt-composer.test.ts
- 18 pass
+ 20 pass
  0 fail
- 107 expect() calls
-Ran 18 tests across 1 file.
+ 120 expect() calls
+Ran 20 tests across 1 file.
+
+$ cd packages/app && bun test
+ 64 pass
+ 0 fail
+ 473 expect() calls
+Ran 64 tests across 4 files.
 
 $ cd packages/app && bun test test/session-flow.test.ts test/voice-input.test.ts
  17 pass

@@ -299,6 +299,10 @@ export class PromptComposer {
 
   async #send(text: string): Promise<boolean> {
     const generation = ++this.#generation
+    // Freeze exactly what this request submits. The field stays editable while
+    // the request is in flight, so a later 204 may only clear this snapshot.
+    const submittedText = this.#snapshot.text
+    const submittedAttachments = this.#snapshot.attachments
     this.#update({ status: "sending", error: undefined, notice: undefined, attachmentError: undefined })
 
     let sessionID = this.#snapshot.sessionID
@@ -312,8 +316,24 @@ export class PromptComposer {
         this.#persist(false)
       }
 
-      await this.#api.sendPromptParts(sessionID, this.#payload(text))
+      await this.#api.sendPromptParts(sessionID, this.#payload(text, submittedAttachments))
       if (generation !== this.#generation) return false
+
+      if (this.#snapshot.text !== submittedText || this.#snapshot.attachments !== submittedAttachments) {
+        // Text or files arrived while the request was in flight. Keep them and
+        // persist the draft without a `queued` flag: the user's newest text is
+        // neither dropped nor sent by the idle flush.
+        this.#update({
+          status: "sent",
+          error: undefined,
+          notice: undefined,
+          attachmentError: undefined,
+          retryable: false,
+          sentAt: this.#now(),
+        })
+        this.#persist(false)
+        return true
+      }
 
       this.#clearDrafts()
       this.#update({
@@ -344,10 +364,10 @@ export class PromptComposer {
     }
   }
 
-  #payload(text: string): PromptPayload {
+  #payload(text: string, attachments: readonly ComposerAttachment[]): PromptPayload {
     const parts: PromptPart[] = []
     if (text) parts.push({ type: "text", text })
-    for (const attachment of this.#snapshot.attachments) {
+    for (const attachment of attachments) {
       parts.push({
         type: "file",
         mime: attachment.mime,
