@@ -6442,7 +6442,7 @@
     {
       "id": "web-access-tailnet",
       "title": "Phone access without opening a port: tailnet detection and QR handoff",
-      "status": "in_progress",
+      "status": "done",
       "version": "v1.7.0",
       "phase": "mobile",
       "priority": "P1",

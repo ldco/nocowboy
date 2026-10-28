@@ -101,10 +101,6 @@
 
 ## v1.7.0 — Mobile: NoCowboy is operable from a phone — an embedded responsive client with typed and dictated prompts, an installable PWA shell, safe non-local access over a tailnet, and a resumable event stream
 
-- ⬜ Phone access without opening a port: tailnet detection and QR handoff
-  > Checked before adding (2026-10-28): no tailscale, qrcode or qrcode-terminal reference exists in the repo; src/cli/cmd/web.ts only prints localhost/LAN/mDNS addresses; no QR output anywhere.
-  `verify:file packages/opencode/src/cli/cmd/web.ts`
-  `verify:test packages/opencode/test/nocowboy/web-access-tailnet.test.ts`
 - ⬜ Installable PWA shell for the mobile client
   > Checked before adding (2026-10-28): no manifest.json, no service worker and no PWA references exist outside ownership-manifest.ts and engine-manifest.ts (unrelated files).
   `verify:file packages/app/public/manifest.webmanifest`
