@@ -625,6 +625,29 @@ export function createClient(options: Options = {}): Client {
   }
 }
 
+const UNUSABLE_IDS = new Set(["undefined", "null"])
+
+/**
+ * A bus field is usable as a deep-link identifier only when it is a non-empty
+ * string that is not a stringified absence. `GlobalBus` carries `payload: any`,
+ * so this is the trust boundary: validating here means `handle()` — and the
+ * dedupe ring it writes — never sees an event that would produce
+ * `/sessions/undefined?request=undefined`.
+ */
+function usableID(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined
+  const trimmed = value.trim()
+  if (trimmed.length === 0) return undefined
+  if (UNUSABLE_IDS.has(trimmed)) return undefined
+  return trimmed
+}
+
+const KIND_BY_EVENT = new Map<string, Kind>([
+  [Permission.Event.Asked.type, "permission"],
+  [Question.Event.Asked.type, "question"],
+  [Suggestion.Event.Shown.type, "suggestion"],
+])
+
 /**
  * Subscribes one client to every bus publication in the process.
  *
@@ -636,29 +659,26 @@ export function createClient(options: Options = {}): Client {
  */
 export function startGlobal(client: Client): () => void {
   const listener = (event: GlobalEvent) => {
-    const payload = event.payload
-    if (!payload || typeof payload !== "object") return
-    const properties = payload.properties ?? {}
     try {
-      if (payload.type === Permission.Event.Asked.type) {
-        void client.handle({
-          kind: "permission",
-          requestID: String(properties.id),
+      const payload = event.payload
+      if (!payload || typeof payload !== "object") return
+      const kind = KIND_BY_EVENT.get(payload.type)
+      if (!kind) return
+
+      const properties = payload.properties ?? {}
+      const sessionID = usableID(properties.sessionID)
+      const requestID = usableID(properties.id)
+      if (!sessionID || !requestID) {
+        // Skip before `handle()`: no push, and no dedupe slot consumed, so a
+        // later well-formed event for the same request still delivers.
+        log.warn("skipping push event without a usable session or request id", {
+          type: payload.type,
           sessionID: properties.sessionID,
+          requestID: properties.id,
         })
-      } else if (payload.type === Question.Event.Asked.type) {
-        void client.handle({
-          kind: "question",
-          requestID: String(properties.id),
-          sessionID: properties.sessionID,
-        })
-      } else if (payload.type === Suggestion.Event.Shown.type) {
-        void client.handle({
-          kind: "suggestion",
-          requestID: String(properties.id),
-          sessionID: properties.sessionID,
-        })
+        return
       }
+      void client.handle({ kind, requestID, sessionID })
     } catch (error) {
       log.warn("webpush listener failed", { err: error })
     }

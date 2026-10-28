@@ -65,7 +65,13 @@ data directory does not break server boot.
 instance bootstrap even if no browser has connected yet, and one subscriber covers every project
 the process hosts (an instance-scoped `Bus.Service` would bind the subscription to whichever
 directory happened to load first). It maps `Permission.Event.Asked`, `Question.Event.Asked` and
-`Suggestion.Event.Shown` to `{ kind, requestID: properties.id, sessionID: properties.sessionID }`.
+`Suggestion.Event.Shown` to `{ kind, sessionID, requestID }`, but only after a `usableID` boundary
+check on both ids: each must be a non-empty trimmed string, and the stringified absences
+`"undefined"` / `"null"` are rejected. `GlobalBus` hands the listener `payload: any`, so the
+listener — not the callers — is the trust boundary. An event that fails validation is logged with
+`log.warn` and skipped **before** `client.handle()`: no payload is built (so no
+`/sessions/undefined?request=…` deep link) and no `${kind}:${requestID}` dedupe slot is consumed, so
+a later well-formed event for the same request still delivers.
 `WebPush.init()` starts it once per process from `NocowboyBootstrap` — but only when the state file
 already exists, so a pure TUI process never creates a listener or a VAPID key. On a cold server the
 first `POST /webpush/subscribe` calls `push.ensureStarted()` right after writing the file (the same per-file guard as `init()`).
@@ -134,10 +140,10 @@ deep link is a same-origin SPA path (`/sessions/:id`), which the existing router
 $ cd packages/opencode && bun test test/nocowboy/web-push.test.ts
 bun test v1.3.14 (0d9b296a)
 
- 10 pass
+ 11 pass
  0 fail
- 109 expect() calls
-Ran 10 tests across 1 file. [2.04s]
+ 119 expect() calls
+Ran 11 tests across 1 file. [1439.00ms]
 ```
 
 What it proves:
@@ -169,6 +175,12 @@ What it proves:
    second case seeds *only* the invalid row and asserts no send at all and an emptied file. Both
    `validSubscription()` (load) and `handle()` (immediately before each POST) call
    `validateEndpoint()`, so a row that somehow became invalid in memory is refused and pruned too.
+10. **Bus boundary rejects unusable ids** — a `permission.asked`-shaped event with a missing
+    `sessionID`, one carrying the literal string `"undefined"` (the stringified absence that used
+    to reach the deep link) and one with a missing `id` all produce no send and leave the persisted
+    `delivered` ring empty. A valid event published afterwards still pushes, with
+    `/sessions/<id>?request=per_boundary_ok&kind=permission` in the payload and exactly
+    `permission:per_boundary_ok` in the ring.
 
 ### Service worker suite
 

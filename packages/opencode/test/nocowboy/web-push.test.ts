@@ -237,6 +237,72 @@ describe("web push", () => {
   )
 
   it.instance(
+    "skips events without a usable session or request id and still pushes a valid one",
+    () =>
+      Effect.gen(function* () {
+        const { directory } = yield* TestInstance
+        const bus = yield* Bus.Service
+        const file = path.join(directory, "webpush.json")
+        const target = device(ENDPOINT_A)
+        const sends: PushRequest[] = []
+        const client = WebPush.createClient({
+          file,
+          send: async (request) => {
+            sends.push(request)
+            return { status: 201 }
+          },
+          titleOf: () => "Boundary session",
+        })
+        client.subscribe({ endpoint: target.endpoint, keys: target.keys })
+        const dispose = WebPush.startGlobal(client)
+
+        try {
+          // A permission.asked-shaped event with no sessionID used to put the
+          // literal `undefined` into the deep link (`/sessions/undefined`).
+          yield* bus.publish(Permission.Event.Asked, {
+            ...permissionRequest("safe"),
+            id: PermissionID.make("per_missing_session"),
+            sessionID: undefined,
+          } as any)
+          // A stringified absence is not an id either.
+          yield* bus.publish(Permission.Event.Asked, {
+            ...permissionRequest("safe"),
+            id: PermissionID.make("per_stringified_session"),
+            sessionID: "undefined",
+          } as any)
+          // A missing request id would deep-link to `?request=undefined`.
+          yield* bus.publish(Permission.Event.Asked, {
+            ...permissionRequest("safe"),
+            id: undefined,
+          } as any)
+
+          // None of them may push, and none may consume a dedupe slot.
+          yield* Effect.sleep("100 millis")
+          expect(sends).toEqual([])
+          expect(JSON.parse(readFileSync(file, "utf8")).delivered).toEqual([])
+
+          // A well-formed event after the skipped ones still reaches the device.
+          yield* bus.publish(Permission.Event.Asked, {
+            ...permissionRequest("safe"),
+            id: PermissionID.make("per_boundary_ok"),
+          })
+          yield* pollWithTimeout(
+            Effect.sync(() => (sends.length >= 1 ? true : undefined)),
+            "valid event after skipped ones did not push",
+          )
+
+          expect(sends).toHaveLength(1)
+          expect(sends[0]!.requestID).toBe("per_boundary_ok")
+          const payload = decrypt(sends[0]!.body, target.keys, target.private).payload
+          expect(payload.url).toBe(`/sessions/${SESSION}?request=per_boundary_ok&kind=permission`)
+          expect(JSON.parse(readFileSync(file, "utf8")).delivered).toEqual(["permission:per_boundary_ok"])
+        } finally {
+          dispose()
+        }
+      }),
+  )
+
+  it.instance(
     "tapping the notification deep-links to the exact session and request",
     () =>
       Effect.gen(function* () {
