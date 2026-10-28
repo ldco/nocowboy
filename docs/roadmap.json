@@ -6268,7 +6268,7 @@
     {
       "id": "embedded-web-ui-bundle",
       "title": "Embedded web UI bundle: the binary serves a real SPA at /",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.7.0",
       "phase": "mobile",
       "priority": "P0",
@@ -6389,7 +6389,7 @@
     {
       "id": "mobile-auth-hardening",
       "title": "Non-local server access is safe by default",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.7.0",
       "phase": "mobile",
       "priority": "P0",
@@ -6607,7 +6607,7 @@
     {
       "id": "sse-event-resume",
       "title": "Event stream survives mobile reconnects (Last-Event-ID)",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.7.0",
       "phase": "mobile",
       "priority": "P1",
@@ -6657,7 +6657,7 @@
     {
       "id": "relay-default-gateway",
       "title": "Remote relay fails loudly and has a real default gateway",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.7.0",
       "phase": "mobile",
       "priority": "P2",
