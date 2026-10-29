@@ -1,10 +1,19 @@
-// Static UI assets the browser fetches without app-managed credentials, e.g.
-// the manifest link in <head>. These bypass auth so the page can install/render
-// the manifest icons even when a server password is configured.
+// Static UI assets the browser fetches outside page-auth control, e.g. the
+// `<link rel="manifest">` request, the service worker script and the launcher
+// icons. They bypass auth so a password-protected server can still install and
+// update the PWA; they carry no session data.
+//
+// The names must match what `packages/app/dist` actually ships — a stale entry
+// is invisible to the server (it just 404s after passing the allowlist), so keep
+// them in sync with `packages/app/public`.
 export const PUBLIC_UI_PATHS = new Set<string>([
-  "/site.webmanifest",
-  "/web-app-manifest-192x192.png",
-  "/web-app-manifest-512x512.png",
+  "/manifest.webmanifest",
+  "/sw.js",
+  "/favicon.svg",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/icon-192-maskable.png",
+  "/icon-512-maskable.png",
 ])
 
 export function isPublicUIPath(method: string, pathname: string) {

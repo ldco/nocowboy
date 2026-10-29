@@ -329,22 +329,33 @@ describe("HttpApi UI fallback", () => {
     }),
   )
 
-  // Regression for #25698 (Ope): the browser fetches the PWA manifest and
-  // its icons via flows that don't carry app-managed credentials (the
-  // `<link rel="manifest">` request is not under page-auth control), so the
-  // server returning 401 breaks PWA install. These specific public assets
-  // should bypass auth.
-  it.live("serves the PWA manifest without auth even when a server password is set", () =>
+  // The browser fetches the PWA manifest, the service worker and the launcher
+  // icons via flows that don't carry app-managed credentials (the
+  // `<link rel="manifest">` request is not under page-auth control), so a 401
+  // there breaks PWA install and push on a password-protected server. These
+  // exact shell assets must bypass auth — and the list must match what
+  // `packages/app/dist` ships, or it silently protects nothing.
+  it.live("serves the PWA shell assets without auth even when a server password is set", () =>
     Effect.gen(function* () {
-      for (const path of ["/site.webmanifest", "/web-app-manifest-192x192.png", "/web-app-manifest-512x512.png"]) {
-        const response = yield* uiApp({
-          password: "secret",
-          username: "kilo", // kilocode_change
-          disableEmbeddedWebUi: true,
-          client: httpClient(new Response("ok")),
-        }).request(path)
-        expect(response.status).not.toBe(401)
+      const secured = (path: string) =>
+        uiApp({ password: "secret", username: "kilo" }).request(path) // kilocode_change
+
+      // Served from the embedded bundle, so a 404 here also means the allowlist
+      // and `packages/app/dist` have drifted apart.
+      for (const path of [
+        "/manifest.webmanifest",
+        "/sw.js",
+        "/favicon.svg",
+        "/icon-192.png",
+        "/icon-512.png",
+        "/icon-192-maskable.png",
+        "/icon-512-maskable.png",
+      ]) {
+        expect([path, (yield* secured(path)).status]).toEqual([path, 200])
       }
+
+      // The allowlist is not a blanket bypass: the page itself still needs auth.
+      expect((yield* secured("/")).status).toBe(401)
     }),
   )
 

@@ -12,6 +12,7 @@ import {
 import { AppFileSystem } from "@nocowboy/core/filesystem"
 import { RuntimeFlags } from "../../src/effect/runtime-flags"
 import { serveUIEffect } from "../../src/server/shared/ui"
+import { isPublicUIPath } from "../../src/server/shared/public-ui"
 import { HttpApiApp } from "../../src/server/routes/instance/httpapi/server"
 import { buildEmbeddedWebUI, distDir } from "../../script/web-ui"
 import { testEffect } from "../lib/effect"
@@ -260,6 +261,26 @@ describe("embedded web UI bundle", () => {
       expect(source).not.toContain("__SW_VERSION__")
       expect(source).not.toContain("__SW_PRECACHE__")
       expect(source).toContain("nocowboy-shell-")
+    }),
+  )
+
+  it.live("keeps the auth-bypassing allowlist in sync with the shipped PWA assets", () =>
+    Effect.gen(function* () {
+      // Derived from the built manifest rather than a hand-written list: rename
+      // an icon in `packages/app/public` without updating the server and this
+      // fails here instead of silently 401-ing the browser during install.
+      const manifest = (yield* Effect.promise(() =>
+        Bun.file(path.join(distDir, "manifest.webmanifest")).json(),
+      )) as { icons?: { src: string }[] }
+      const icons = (manifest.icons ?? []).map((icon) => icon.src)
+      expect(icons.length).toBeGreaterThanOrEqual(4)
+
+      for (const pathname of ["/manifest.webmanifest", "/sw.js", "/favicon.svg", ...icons]) {
+        expect([pathname, isPublicUIPath("GET", pathname)]).toEqual([pathname, true])
+      }
+
+      // The exemption is read-only: nothing may write through it.
+      expect(isPublicUIPath("POST", "/manifest.webmanifest")).toBe(false)
     }),
   )
 

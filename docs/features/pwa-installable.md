@@ -173,3 +173,42 @@ still the worker (not the SPA shell) with no build placeholders left.
 - **No queue/background sync.** Offline is read-shell-only by design: API calls simply fail and
   the control plane shows its existing offline state. Nothing is replayed later.
 - **Manual device checks outstanding** for AC 3 and AC 4 (see table above).
+
+## Post-1.7.2 fixes
+
+### A password-protected server returned 401 for the manifest and icons
+
+`server/shared/public-ui.ts` kept the upstream asset names (`/site.webmanifest`,
+`/web-app-manifest-192x192.png`, `/web-app-manifest-512x512.png`) while the mobile
+shell ships `/manifest.webmanifest`, `/sw.js`, `/favicon.svg` and `/icon-*.png`.
+Those stale entries were dead at the root path, so the real shell assets went
+through basic auth — and a browser fetches the manifest **without** credentials
+even on the same origin (it needs `crossorigin="use-credentials"` otherwise), so
+the install prompt never appeared on a password-protected server, which is the
+only supported phone deployment.
+
+| Before | After |
+|---|---|
+| `GET /manifest.webmanifest` → `401`, `/sw.js` → `401`, `/icon-192.png` → `401` | `200` `application/manifest+json`, `200` `text/javascript`, `200` `image/png` |
+| `GET /site.webmanifest` → `404` (public, but nothing there) | removed |
+| `/` and `/session*` → `401` | unchanged (`401`) |
+
+The allowlist is still read-only (`GET` only) and still contains shell files
+only — no session data. Two tests guard it:
+
+- `test/server/httpapi-ui.test.ts` → "serves the PWA shell assets without auth
+  even when a server password is set" (fails on the pre-fix code) and asserts
+  `/` still requires auth.
+- `test/nocowboy/web-ui-embed.test.ts` → "keeps the auth-bypassing allowlist in
+  sync with the shipped PWA assets" derives the icon list from the built
+  `manifest.webmanifest`, so renaming an icon without updating the server fails
+  the suite instead of silently 401-ing the browser.
+
+### Installation is impossible over plain-HTTP LAN, and the guide said otherwise
+
+A service worker and the install prompt require a **secure context**: `https://`
+or `localhost`. `http://192.168.1.5:4096` is neither, so the phone gets a
+bookmark-style shortcut on Android (with browser chrome), no offline shell, and
+no Web Push. Only the tailnet (or another TLS endpoint) yields a real installed
+app. `docs/guides/mobile-1.7.0.md` now says this explicitly instead of listing
+"Install app" right after the LAN instructions.
