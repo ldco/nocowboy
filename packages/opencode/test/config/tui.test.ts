@@ -147,9 +147,10 @@ it.instance("resolves attention config defaults and overrides", () =>
       const test = yield* TestInstance
 
       expect((yield* getTuiConfig(test.directory)).attention).toEqual({
-        enabled: false,
+        enabled: true,
         notifications: true,
-        sound: true,
+        desktop: true,
+        sound: false,
         volume: 0.4,
         sound_pack: "nocowboy.default", // kilocode_change
         sounds: {},
@@ -159,6 +160,7 @@ it.instance("resolves attention config defaults and overrides", () =>
         attention: {
           enabled: false,
           notifications: false,
+          desktop: false,
           sound: false,
           volume: 0.7,
           sound_pack: "acme.soft",
@@ -174,6 +176,7 @@ it.instance("resolves attention config defaults and overrides", () =>
       expect((yield* getTuiConfig(test.directory)).attention).toEqual({
         enabled: false,
         notifications: false,
+        desktop: false,
         sound: false,
         volume: 0.7,
         sound_pack: "acme.soft",

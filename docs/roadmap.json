@@ -231,6 +231,11 @@
     {
       "tag": "v1.7.0",
       "description": "Mobile: NoCowboy is operable from a phone — an embedded responsive client with typed and dictated prompts, an installable PWA shell, safe non-local access over a tailnet, and a resumable event stream"
+    },
+    {
+      "tag": "v1.7.4",
+      "date": "2026-10-29",
+      "description": "Desktop notifications: a finished turn, a question, a permission prompt or an error reaches the OS notification daemon (KDE/GNOME/XFCE/...), with the terminal as fallback"
     }
   ],
   "features": [
@@ -6890,6 +6895,60 @@
         {
           "check": "Sending while the session is busy either queues the prompt or refuses with a visible explanation — it never drops the message silently",
           "verify": "bun test packages/app/test/prompt-composer.test.ts",
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "desktop-notifications-linux",
+      "title": "Desktop (system) notifications — KDE first, all Linux distros",
+      "status": "done",
+      "version": "v1.7.4",
+      "phase": "desktop",
+      "priority": "P1",
+      "tags": [
+        "tui",
+        "notifications",
+        "linux",
+        "kde",
+        "dbus"
+      ],
+      "description": "The TUI's attention plugin only used terminal OSC notifications, invisible when the terminal is behind another window. Deliver the same events (turn done, question, permission, error) through org.freedesktop.Notifications via notify-send, falling back to gdbus, and to the terminal when no D-Bus session exists. Non-blocking, argv-only (no shell), configurable per event family.",
+      "notes": "Implemented 2026-10-29. New pure module cli/cmd/tui/desktop-notification.ts; createTuiAttention accepts an injected desktop host and prefers it over renderer.triggerNotification; attention defaults are enabled=true, notifications=true, desktop=true, sound=false so notifications work out of the box; focus-unknown no longer suppresses delivery (tmux/ssh); NOCOWBOY_DESKTOP_NOTIFICATIONS=0 disables the desktop backend; desktop.dispose is wired. Verification: 18 desktop-notification tests, 338 TUI/config/server tests green, typecheck 14/14, live notify-send and gdbus (with urgency hint) calls accepted by the KDE Plasma 6 daemon, full roadmap verifier 220/220. Reviewer provider returned HTTP 429; an independent read-only architect attestation approved with four minor findings, all fixed, and a local uncommitted review added the notify-send \"--\" option terminator (verified live: a \"--help\" title no longer prints help) plus parallel desktop/sound dispatch and a single resolveAttention default source; re-attest with the real reviewer when its provider recovers.",
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/cli/cmd/tui/desktop-notification.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/desktop-notifications-linux.md"
+        }
+      ],
+      "acceptance_criteria": [
+        {
+          "check": "Linux sends through notify-send and falls back to gdbus, never to a shell",
+          "verify": "bun test test/cli/cmd/tui/desktop-notification.test.ts",
+          "critical": true
+        },
+        {
+          "check": "No D-Bus session or NOCOWBOY_DESKTOP_NOTIFICATIONS=0 means no desktop call",
+          "verify": "bun test test/cli/cmd/tui/desktop-notification.test.ts",
+          "critical": true
+        },
+        {
+          "check": "A failed desktop send falls back to the terminal notification instead of dropping the event",
+          "verify": "bun test test/cli/cmd/tui/attention.test.ts",
+          "critical": true
+        },
+        {
+          "check": "Turn done, question, permission and error carry icon/urgency; subagents stay sound-only",
+          "verify": "bun test test/cli/cmd/tui/notifications.test.ts",
+          "critical": false
+        },
+        {
+          "check": "attention.desktop is part of the resolved TUI config",
+          "verify": "bun test test/config/tui.test.ts",
           "critical": true
         }
       ]

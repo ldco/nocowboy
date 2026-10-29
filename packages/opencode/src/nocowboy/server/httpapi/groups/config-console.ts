@@ -118,6 +118,7 @@ const TuiConfigShape = {
     Schema.Struct({
       enabled: Schema.optional(Schema.Boolean),
       notifications: Schema.optional(Schema.Boolean),
+      desktop: Schema.optional(Schema.Boolean),
       sound: Schema.optional(Schema.Boolean),
       volume: Schema.optional(Schema.Number),
     }),

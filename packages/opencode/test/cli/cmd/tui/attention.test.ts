@@ -87,6 +87,7 @@ function config(attention: Partial<AttentionConfig["attention"]> = {}): Attentio
     attention: {
       enabled: true,
       notifications: true,
+      desktop: true,
       sound: true,
       volume: 0.4,
       sound_pack: "kilo.default", // kilocode_change
@@ -104,10 +105,10 @@ describe("createTuiAttention", () => {
 
     expect(await attention.notify({ message: "hello" })).toEqual({
       ok: true,
-      notification: false,
+      notification: true,
       sound: true,
     })
-    expect(renderer.notifications).toHaveLength(0)
+    expect(renderer.notifications).toEqual([{ title: "NoCowboy", message: "hello" }])
     expect(audio.playCalls).toBe(1)
   })
 
@@ -116,11 +117,11 @@ describe("createTuiAttention", () => {
     const audio = new FakeAudioEngine()
     const attention = createTuiAttention({ renderer, config: config(), audio })
 
+    // Unknown focus must not swallow the notification: tmux/ssh never report focus.
     expect(await attention.notify({ message: "unknown", sound: { when: "blurred" } })).toEqual({
-      ok: false,
-      notification: false,
-      sound: false,
-      skipped: "focus_unknown",
+      ok: true,
+      notification: true,
+      sound: true,
     })
     renderer.emit("focus")
     expect(await attention.notify({ message: "focused", sound: { when: "blurred" } })).toEqual({
@@ -135,7 +136,7 @@ describe("createTuiAttention", () => {
       notification: true,
       sound: true,
     })
-    expect(audio.playCalls).toBe(1)
+    expect(audio.playCalls).toBe(2)
   })
 
   test("supports focused-only requests", async () => {
@@ -143,10 +144,9 @@ describe("createTuiAttention", () => {
     const attention = createTuiAttention({ renderer, config: config(), audio: new FakeAudioEngine() })
 
     expect(await attention.notify({ message: "unknown", notification: { when: "focused" }, sound: false })).toEqual({
-      ok: false,
-      notification: false,
+      ok: true,
+      notification: true,
       sound: false,
-      skipped: "focus_unknown",
     })
     renderer.emit("blur")
     expect(await attention.notify({ message: "blurred", notification: { when: "focused" }, sound: false })).toEqual({
@@ -161,7 +161,10 @@ describe("createTuiAttention", () => {
       notification: true,
       sound: false,
     })
-    expect(renderer.notifications).toEqual([{ title: "NoCowboy", message: "focused" }]) // kilocode_change
+    expect(renderer.notifications).toEqual([
+      { title: "NoCowboy", message: "unknown" },
+      { title: "NoCowboy", message: "focused" },
+    ]) // kilocode_change
   })
 
   test("notification can deliver while focused when requested", async () => {
@@ -314,7 +317,8 @@ describe("createTuiAttention", () => {
     const audio = new FakeAudioEngine()
     const attention = createTuiAttention({ renderer, config: config(), audio })
 
-    await attention.notify({ message: "unknown", sound: { when: "blurred" } })
+    renderer.emit("focus")
+    await attention.notify({ message: "focused", sound: { when: "blurred" } })
     expect(audio.loadCalls).toBe(0)
 
     renderer.emit("blur")
@@ -457,6 +461,104 @@ describe("createTuiAttention", () => {
     })
 
     expect(renderer.notifications).toEqual([{ title: "danger title", message: "hello world" }])
+  })
+
+  test("prefers the desktop notifier and skips the terminal escape", async () => {
+    const renderer = new FakeRenderer()
+    const sent: unknown[] = []
+    const desktop = {
+      backend: () => "notify-send" as const,
+      async send(input: unknown) {
+        sent.push(input)
+        return { ok: true, backend: "notify-send" as const }
+      },
+      dispose() {},
+    }
+    const attention = createTuiAttention({ renderer, config: config(), audio: new FakeAudioEngine(), desktop })
+    renderer.emit("blur")
+
+    expect(
+      await attention.notify({
+        title: "Demo",
+        message: "Session done",
+        sound: false,
+        icon: "dialog-information",
+        urgency: "critical",
+      }),
+    ).toEqual({ ok: true, notification: true, sound: false })
+    expect(sent).toEqual([
+      { title: "Demo", message: "Session done", icon: "dialog-information", urgency: "critical" },
+    ])
+    expect(renderer.notifications).toHaveLength(0)
+  })
+
+  test("starts sound before a slow desktop send resolves", async () => {
+    const renderer = new FakeRenderer()
+    const audio = new FakeAudioEngine()
+    let release!: () => void
+    const desktop = {
+      backend: () => "notify-send" as const,
+      send: () =>
+        new Promise<{ ok: boolean; backend: "notify-send" }>((resolve) => {
+          release = () => resolve({ ok: true, backend: "notify-send" })
+        }),
+      dispose() {},
+    }
+    const attention = createTuiAttention({ renderer, config: config(), audio, desktop })
+    renderer.emit("blur")
+
+    const pending = attention.notify({ message: "hello", sound: true })
+    expect(audio.loadCalls).toBe(1)
+    release()
+    expect(await pending).toEqual({ ok: true, notification: true, sound: true })
+  })
+
+  test("falls back to the terminal notification when the desktop daemon fails", async () => {
+    const renderer = new FakeRenderer()
+    const desktop = {
+      backend: () => "none" as const,
+      async send() {
+        return { ok: false, backend: "notify-send" as const, error: "no daemon" }
+      },
+      dispose() {},
+    }
+    const attention = createTuiAttention({ renderer, config: config(), audio: new FakeAudioEngine(), desktop })
+    renderer.emit("blur")
+
+    expect(await attention.notify({ title: "Demo", message: "Session done", sound: false })).toEqual({
+      ok: true,
+      notification: true,
+      sound: false,
+    })
+    expect(renderer.notifications).toEqual([{ title: "Demo", message: "Session done" }])
+  })
+
+  test("attention.desktop=false never touches the desktop notifier", async () => {
+    const renderer = new FakeRenderer()
+    let calls = 0
+    const desktop = {
+      backend: () => "notify-send" as const,
+      async send() {
+        calls += 1
+        return { ok: true, backend: "notify-send" as const }
+      },
+      dispose() {},
+    }
+    const attention = createTuiAttention({
+      renderer,
+      config: config({ desktop: false }),
+      audio: new FakeAudioEngine(),
+      desktop,
+    })
+    renderer.emit("blur")
+
+    expect(await attention.notify({ message: "hello", sound: false })).toEqual({
+      ok: true,
+      notification: true,
+      sound: false,
+    })
+    expect(calls).toBe(0)
+    expect(renderer.notifications).toEqual([{ title: "NoCowboy", message: "hello" }])
   })
 
   test("disposes renderer listeners", async () => {

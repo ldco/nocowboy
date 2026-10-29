@@ -1,12 +1,23 @@
 import type { Event } from "@nocowboy/sdk/v2"
-import type { TuiAttentionSoundName, TuiPlugin, TuiPluginApi } from "@nocowboy/plugin/tui"
+import type {
+  TuiAttentionSoundName,
+  TuiAttentionUrgency,
+  TuiPlugin,
+  TuiPluginApi,
+} from "@nocowboy/plugin/tui"
 import type { InternalTuiPlugin } from "../../plugin/internal"
 
 const id = "internal:notifications"
 
 type SessionError = Extract<Event, { type: "session.error" }>["properties"]["error"]
 
-function notify(api: TuiPluginApi, sessionID: string | undefined, message: string, sound: TuiAttentionSoundName) {
+function notify(
+  api: TuiPluginApi,
+  sessionID: string | undefined,
+  message: string,
+  sound: TuiAttentionSoundName,
+  desktop: { icon: string; urgency?: TuiAttentionUrgency },
+) {
   const session = sessionID ? api.state.session.get(sessionID) : undefined
   const isSubagent = session?.parentID !== undefined
   void api.attention.notify({
@@ -14,6 +25,8 @@ function notify(api: TuiPluginApi, sessionID: string | undefined, message: strin
     message,
     notification: isSubagent ? false : { when: "blurred" },
     sound: { name: sound, when: "always" },
+    icon: desktop.icon,
+    urgency: desktop.urgency,
   })
 }
 
@@ -35,7 +48,7 @@ const tui: TuiPlugin = async (api) => {
   api.event.on("question.asked", (event) => {
     if (questions.has(event.properties.id)) return
     questions.add(event.properties.id)
-    notify(api, event.properties.sessionID, "Question needs input", "question")
+    notify(api, event.properties.sessionID, "Question needs input", "question", { icon: "dialog-question" })
   })
 
   api.event.on("question.replied", (event) => {
@@ -49,7 +62,10 @@ const tui: TuiPlugin = async (api) => {
   api.event.on("permission.asked", (event) => {
     if (permissions.has(event.properties.id)) return
     permissions.add(event.properties.id)
-    notify(api, event.properties.sessionID, "Permission needs input", "permission")
+    notify(api, event.properties.sessionID, "Permission needs input", "permission", {
+      icon: "dialog-password",
+      urgency: "critical",
+    })
   })
 
   api.event.on("permission.replied", (event) => {
@@ -69,7 +85,9 @@ const tui: TuiPlugin = async (api) => {
     if (errored.delete(sessionID)) return
     if (event.properties.reason !== "completed") return
     const session = api.state.session.get(sessionID)
-    notify(api, sessionID, "Session done", session?.parentID ? "subagent_done" : "done")
+    notify(api, sessionID, "Session done", session?.parentID ? "subagent_done" : "done", {
+      icon: "dialog-information",
+    })
   })
 
   api.event.on("session.error", (event) => {
@@ -78,7 +96,10 @@ const tui: TuiPlugin = async (api) => {
     if (!active.has(sessionID)) return
     errored.add(sessionID)
     if (event.properties.error?.name === "MessageAbortedError") return
-    notify(api, sessionID, sessionErrorMessage(event.properties.error), "error")
+    notify(api, sessionID, sessionErrorMessage(event.properties.error), "error", {
+      icon: "dialog-error",
+      urgency: "critical",
+    })
   })
 }
 

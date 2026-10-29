@@ -40,6 +40,7 @@ export type Resolved = Omit<Info, "attention" | "keybinds" | "leader_timeout"> &
   attention: {
     enabled: boolean
     notifications: boolean
+    desktop: boolean
     sound: boolean
     volume: number
     sound_pack: string
@@ -49,6 +50,24 @@ export type Resolved = Omit<Info, "attention" | "keybinds" | "leader_timeout"> &
   leader_timeout: number
   // Internal resolved plugin list used by runtime loading.
   plugin_origins?: ConfigPlugin.Origin[]
+}
+
+/**
+ * Single source of truth for resolved attention defaults. The startup loader and
+ * the reactive (hot-reload) store must not drift apart.
+ */
+export function resolveAttention(input?: Info["attention"]): Resolved["attention"] {
+  return {
+    // Notifications are useful out of the box; sound is opt-in so the TUI does
+    // not beep at every finished turn.
+    enabled: input?.enabled ?? true,
+    notifications: input?.notifications ?? true,
+    desktop: input?.desktop ?? true,
+    sound: input?.sound ?? false,
+    volume: input?.volume ?? 0.4,
+    sound_pack: input?.sound_pack ?? "nocowboy.default",
+    sounds: input?.sounds ?? {},
+  }
 }
 
 export interface Interface {
@@ -250,14 +269,7 @@ const loadState = Effect.fn("TuiConfig.loadState")(function* (ctx: { directory: 
   const info = acc.result
   const result: Resolved = {
     ...info,
-    attention: {
-      enabled: acc.result.attention?.enabled ?? false,
-      notifications: acc.result.attention?.notifications ?? true,
-      sound: acc.result.attention?.sound ?? true,
-      volume: acc.result.attention?.volume ?? 0.4,
-      sound_pack: acc.result.attention?.sound_pack ?? "nocowboy.default",
-      sounds: acc.result.attention?.sounds ?? {},
-    },
+    attention: resolveAttention(acc.result.attention),
     keybinds: createBindingLookup(TuiKeybind.toBindingConfig(parsedKeybinds), {
       commandMap: TuiKeybind.CommandMap,
       bindingDefaults: TuiKeybind.bindingDefaults(),

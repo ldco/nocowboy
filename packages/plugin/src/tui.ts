@@ -270,11 +270,17 @@ export type TuiAttentionSoundboard = {
   list(): ReadonlyArray<TuiAttentionSoundPackInfo>
 }
 
+export type TuiAttentionUrgency = "low" | "normal" | "critical"
+
 export type TuiAttentionNotifyInput = {
   title?: string
   message: string
   notification?: TuiAttentionNotification
   sound?: TuiAttentionSound
+  /** Desktop notification urgency. Defaults to "normal". */
+  urgency?: TuiAttentionUrgency
+  /** Freedesktop icon name or absolute path for the desktop notification. */
+  icon?: string
 }
 
 export type TuiAttentionNotifySkipReason =

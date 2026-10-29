@@ -88,6 +88,8 @@ const questionNotification: TuiAttentionNotifyInput = {
   message: "Question needs input",
   notification: { when: "blurred" },
   sound: { name: "question", when: "always" },
+  icon: "dialog-question",
+  urgency: undefined,
 }
 
 const permissionNotification: TuiAttentionNotifyInput = {
@@ -95,6 +97,8 @@ const permissionNotification: TuiAttentionNotifyInput = {
   message: "Permission needs input",
   notification: { when: "blurred" },
   sound: { name: "permission", when: "always" },
+  icon: "dialog-password",
+  urgency: "critical",
 }
 
 describe("internal notifications TUI plugin", () => {
@@ -167,6 +171,8 @@ describe("internal notifications TUI plugin", () => {
         message: "Session done",
         notification: { when: "blurred" },
         sound: { name: "done", when: "always" },
+        icon: "dialog-information",
+        urgency: undefined,
       },
     ])
   })
@@ -219,12 +225,16 @@ describe("internal notifications TUI plugin", () => {
         message: "Question needs input",
         notification: false,
         sound: { name: "question", when: "always" },
+        icon: "dialog-question",
+        urgency: undefined,
       },
       {
         title: "Subagent session",
         message: "Session done",
         notification: false,
         sound: { name: "subagent_done", when: "always" },
+        icon: "dialog-information",
+        urgency: undefined,
       },
     ])
   })
@@ -254,6 +264,8 @@ describe("internal notifications TUI plugin", () => {
         message: "Session error",
         notification: { when: "blurred" },
         sound: { name: "error", when: "always" },
+        icon: "dialog-error",
+        urgency: "critical",
       },
     ])
   })
@@ -298,6 +310,8 @@ describe("internal notifications TUI plugin", () => {
         message: "Model stopped responding",
         notification: { when: "blurred" },
         sound: { name: "error", when: "always" },
+        icon: "dialog-error",
+        urgency: "critical",
       },
     ])
   })

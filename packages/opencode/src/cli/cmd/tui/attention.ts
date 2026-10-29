@@ -13,6 +13,7 @@ import stripAnsi from "strip-ansi"
 import type { TuiConfig } from "./config/tui"
 import { isAttentionSoundName } from "./config/tui-schema"
 import * as TuiAudio from "@tui/util/audio"
+import type { DesktopNotificationHost } from "./desktop-notification"
 import defaultSoundPath from "@nocowboy/ui/audio/bip-bop-01.mp3" with { type: "file" }
 import questionSoundPath from "@nocowboy/ui/audio/bip-bop-03.mp3" with { type: "file" }
 import permissionSoundPath from "@nocowboy/ui/audio/staplebops-06.mp3" with { type: "file" }
@@ -108,7 +109,10 @@ function normalizePack(pack: TuiAttentionSoundPack): RegisteredSoundPack | undef
 
 function focusSkip(when: TuiAttentionWhen, focus: FocusState) {
   if (when === "always") return
-  if (focus === "unknown") return "focus_unknown"
+  // Focus tracking is a terminal feature (DECSET 1004) and is commonly absent in
+  // tmux/ssh sessions. Delivering the notification is better than losing it, so
+  // "unknown" does not suppress anything.
+  if (focus === "unknown") return
   if (when === "blurred" && focus === "focused") return "focused"
   if (when === "focused" && focus === "blurred") return "blurred"
 }
@@ -118,6 +122,8 @@ export function createTuiAttention(input: {
   config: Pick<TuiConfig.Resolved, "attention">
   kv?: TuiKV
   audio?: Pick<typeof TuiAudio, "loadSoundFile" | "play">
+  /** Desktop (system) notification backend. Omitted in tests and headless hosts. */
+  desktop?: DesktopNotificationHost
 }): TuiAttentionHost {
   let focus: FocusState = "unknown"
   let disposed = false
@@ -181,35 +187,56 @@ export function createTuiAttention(input: {
         const notificationSkip = focusSkip(requestedNotification?.when ?? "blurred", focus)
         const notificationRequested = input.config.attention.notifications && request.notification !== false
         const shouldNotify = notificationRequested && !notificationSkip
-        const notification = shouldNotify
-          ? (() => {
-              try {
-                return input.renderer.triggerNotification(
-                  message,
-                  normalizeText(request.title, DEFAULT_TITLE, TITLE_LIMIT),
-                )
-              } catch (error) {
-                log.debug("failed to trigger attention notification", { error })
-                return false
-              }
-            })()
-          : false
+        const title = normalizeText(request.title, DEFAULT_TITLE, TITLE_LIMIT)
+        // Start the desktop call and the sound together; neither should wait for
+        // the other, and a hung daemon must not delay the audible cue.
+        const desktop =
+          shouldNotify && input.config.attention.desktop && input.desktop
+            ? input.desktop.send({
+                title,
+                message,
+                urgency: request.urgency,
+                icon: request.icon,
+              })
+            : undefined
         const volume = soundVolume(request, input.config)
         const requestedSound = typeof request.sound === "object" ? request.sound : undefined
         const soundSkip = volume === undefined ? undefined : focusSkip(requestedSound?.when ?? "always", focus)
         const soundName =
           requestedSound?.name && isAttentionSoundName(requestedSound.name) ? requestedSound.name : "default"
-        const sound = volume === undefined || soundSkip ? false : await playSound(soundName, volume)
+        const sound = volume === undefined || soundSkip ? undefined : playSound(soundName, volume)
 
-        if (!notification && !sound) {
+        let notification = false
+        if (desktop) {
+          // Prefer the desktop notification daemon (KDE/GNOME/...); the terminal
+          // escape sequence stays as the fallback for SSH and bare TTYs.
+          const result = await desktop.catch((error) => ({
+            ok: false,
+            backend: "none" as const,
+            error: error instanceof Error ? error.message : String(error),
+          }))
+          notification = result.ok
+          if (!notification) log.debug("desktop notification failed", { backend: result.backend, error: result.error })
+        }
+        if (shouldNotify && !notification) {
+          try {
+            notification = input.renderer.triggerNotification(message, title)
+          } catch (error) {
+            log.debug("failed to trigger attention notification", { error })
+            notification = false
+          }
+        }
+        const soundPlayed = sound === undefined ? false : await sound
+
+        if (!notification && !soundPlayed) {
           if (notificationRequested && notificationSkip) return skipped(notificationSkip)
           if (soundSkip) return skipped(soundSkip)
         }
 
         return {
-          ok: notification || sound,
+          ok: notification || soundPlayed,
           notification,
-          sound,
+          sound: soundPlayed,
         }
       } catch (error) {
         log.debug("failed to handle attention notification", { error })
@@ -257,6 +284,7 @@ export function createTuiAttention(input: {
       disposed = true
       input.renderer.off("focus", onFocus)
       input.renderer.off("blur", onBlur)
+      input.desktop?.dispose()
     },
   }
 }

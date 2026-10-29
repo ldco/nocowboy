@@ -7,7 +7,7 @@
  */
 import { createContext, useContext, type ParentProps } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
-import { TuiConfig } from "@/cli/cmd/tui/config/tui"
+import { TuiConfig, resolveAttention } from "@/cli/cmd/tui/config/tui"
 import { TuiKeybind } from "@/cli/cmd/tui/config/keybind"
 import { KeymapLeaderTimeoutDefault } from "@/cli/cmd/tui/config/tui-schema"
 import { createBindingLookup } from "@opentui/keymap/extras"
@@ -27,14 +27,7 @@ export namespace NoCowboyTuiConfig {
       const config: TuiConfig.Resolved = {
         ...next,
         title_icon: next.title_icon ?? TitleIcon.Default,
-        attention: {
-          enabled: next.attention?.enabled ?? false,
-          notifications: next.attention?.notifications ?? true,
-          sound: next.attention?.sound ?? true,
-          volume: next.attention?.volume ?? 0.4,
-          sound_pack: next.attention?.sound_pack ?? "kilo.default",
-          sounds: next.attention?.sounds ?? {},
-        },
+        attention: resolveAttention(next.attention),
         keybinds: createBindingLookup(TuiKeybind.toBindingConfig(keybinds), {
           commandMap: TuiKeybind.CommandMap,
           bindingDefaults: TuiKeybind.bindingDefaults(),

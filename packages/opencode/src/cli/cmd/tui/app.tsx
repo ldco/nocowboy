@@ -76,6 +76,7 @@ import { TuiPluginRuntime } from "@/cli/cmd/tui/plugin/runtime"
 import { createTuiApi } from "@/cli/cmd/tui/plugin/api"
 import type { RouteMap } from "@/cli/cmd/tui/plugin/api"
 import { createTuiAttention } from "@/cli/cmd/tui/attention"
+import { createDesktopNotifier } from "@/cli/cmd/tui/desktop-notification"
 import { FormatError, FormatUnknownError } from "@/cli/error"
 import { kitty, resetTerminalState } from "@/nocowboy/cli/cmd/tui/util/terminal"
 import * as AppExit from "@/nocowboy/tui/app-exit"
@@ -308,7 +309,7 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
     routeRev()
     return routes.get(name)?.at(-1)?.render
   }
-  const attention = createTuiAttention({ renderer, config: tuiConfig, kv })
+  const attention = createTuiAttention({ renderer, config: tuiConfig, kv, desktop: createDesktopNotifier() })
 
   const api = createTuiApi({
     tuiConfig,

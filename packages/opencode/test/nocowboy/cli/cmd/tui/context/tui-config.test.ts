@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test"
 import { createEffect, createRoot } from "solid-js"
 import { createBindingLookup } from "@opentui/keymap/extras"
 import { TuiKeybind } from "@/cli/cmd/tui/config/keybind"
-import { TuiConfig } from "@/cli/cmd/tui/config/tui"
+import { TuiConfig, resolveAttention } from "@/cli/cmd/tui/config/tui"
 import { NoCowboyTuiConfig } from "@/nocowboy/cli/cmd/tui/context/tui-config"
 import { TerminalTitle as KiloTerminalTitle } from "@/nocowboy/cli/cmd/tui/terminal-title"
 
@@ -20,14 +20,7 @@ function resolve(input: TuiConfig.Info): TuiConfig.Resolved {
   return {
     ...input,
     title_icon: input.title_icon ?? "none",
-    attention: {
-      enabled: input.attention?.enabled ?? false,
-      notifications: input.attention?.notifications ?? true,
-      sound: input.attention?.sound ?? true,
-      volume: input.attention?.volume ?? 0.4,
-      sound_pack: input.attention?.sound_pack ?? "kilo.default",
-      sounds: input.attention?.sounds ?? {},
-    },
+    attention: resolveAttention(input.attention),
     keybinds: createBindingLookup(TuiKeybind.toBindingConfig(keybinds), {
       commandMap: TuiKeybind.CommandMap,
       bindingDefaults: TuiKeybind.bindingDefaults(),

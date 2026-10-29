@@ -56,6 +56,9 @@ export const DiffStyle = Schema.Literals(["auto", "stacked"]).annotate({
 export const Attention = Schema.Struct({
   enabled: Schema.optional(Schema.Boolean),
   notifications: Schema.optional(Schema.Boolean),
+  desktop: Schema.optional(Schema.Boolean).annotate({
+    description: "Use the OS notification daemon (KDE/GNOME/XFCE) when a D-Bus session is available; falls back to terminal notifications",
+  }),
   sound: Schema.optional(Schema.Boolean),
   volume: Schema.optional(Schema.Number.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(1))),
   sound_pack: Schema.optional(Schema.String),

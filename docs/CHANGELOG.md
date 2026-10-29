@@ -907,3 +907,9 @@
 - **DONE** Type a task from the phone: compose, keep the draft, send and walk away
   `verify:file packages/app/src/routes/composer.tsx`
   `verify:test packages/app/test/prompt-composer.test.ts`
+
+## v1.7.4 — Desktop notifications: a finished turn, a question, a permission prompt or an error reaches the OS notification daemon (KDE/GNOME/XFCE/...), with the terminal as fallback (2026-10-29)
+
+- **DONE** Desktop (system) notifications — KDE first, all Linux distros
+  `verify:test packages/opencode/test/cli/cmd/tui/desktop-notification.test.ts`
+  `verify:file docs/features/desktop-notifications-linux.md`

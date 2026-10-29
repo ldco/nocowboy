@@ -321,6 +321,13 @@ Toggle animations, Toggle diff wrapping, Toggle sidebar (`<leader>b`), Toggle th
 
 Notification settings are managed through `nocowboy console` under **Settings > CLI > Notifications**, or through `attention` in `tui.json` / `tui.jsonc`. There is no notification slash command or command-palette toggle.
 
+Defaults: `enabled: true`, `notifications: true`, `desktop: true`, `sound: false`.
+`desktop` sends OS notifications through the freedesktop notification daemon
+(`notify-send`, then `gdbus`) on Linux and `osascript` on macOS; without a D-Bus
+session (SSH, bare TTY) the TUI falls back to terminal notifications. Set
+`desktop: false` or `NOCOWBOY_DESKTOP_NOTIFICATIONS=0` to keep only terminal
+notifications, e.g. in CI. Subagent sessions remain sound-only.
+
 ### System
 
 | Action | Slash |
