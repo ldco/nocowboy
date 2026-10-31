@@ -34,6 +34,17 @@ function requireBase(opts?: { baseURL?: string }): string {
   return base
 }
 
+/**
+ * Configured API root, without any gateway route appended.
+ *
+ * Callers that build their own path (for example the embedding catalog
+ * endpoint) need this base: passing the already-routed
+ * `resolveNoCowboyGatewayBaseUrl()` result would duplicate `/api/gateway/`.
+ */
+export function resolveNoCowboyApiBaseUrl(opts?: { baseURL?: string }): string {
+  return requireBase(opts)
+}
+
 export function resolveNoCowboyGatewayBaseUrl(opts?: { baseURL?: string; token?: string }): string {
   if (opts?.token) {
     const tokenUrl = getNoCowboyUrlFromToken(opts.token)

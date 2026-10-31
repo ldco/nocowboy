@@ -10,7 +10,7 @@ export { migrateLegacyNoCowboyAuth, LEGACY_CONFIG_PATH } from "./auth/legacy-mig
 export { fetchProfile, fetchBalance, fetchProfileWithBalance, fetchDefaultModel, getNoCowboyProfile, getNoCowboyBalance, getNoCowboyDefaultModel, promptOrganizationSelection } from "./api/profile"
 export { fetchNoCowboyModels } from "./api/models"
 export { EMPTY_KILO_EMBEDDING_MODEL_CATALOG, fetchNoCowboyEmbeddingModelCatalog } from "./api/embedding-models"
-export { resolveNoCowboyGatewayBaseUrl, resolveNoCowboyOpenRouterBaseUrl } from "./api/url"
+export { resolveNoCowboyApiBaseUrl, resolveNoCowboyGatewayBaseUrl, resolveNoCowboyOpenRouterBaseUrl } from "./api/url"
 export { AUTOCOMPLETE_MODELS, DEFAULT_AUTOCOMPLETE_MODEL, getAutocompleteModel, getAutocompleteModelById, validAutocompleteModel, validAutocompleteProvider } from "./autocomplete"
 export { fetchOrganizationModes, clearModesCache } from "./api/modes"
 export { fetchNoCowboycodeNotifications } from "./api/notifications"

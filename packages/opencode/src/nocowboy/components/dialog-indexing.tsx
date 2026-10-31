@@ -219,7 +219,7 @@ function NocowboyModelSelect(props: SubDialogProps) {
   const toast = useToast()
   const indexing = props.indexing
   const [error, setError] = createSignal<string>()
-  const [catalog] = createResource(() => loadNocowboyEmbeddingModels(setError))
+  const [catalog] = createResource(() => loadNocowboyEmbeddingModels({ onError: setError }))
   const seen = { error: undefined as string | undefined, state: "" }
   createEffect(() => {
     const message = error()

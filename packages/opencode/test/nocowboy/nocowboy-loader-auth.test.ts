@@ -69,7 +69,11 @@ function load(data?: { auth?: object; config?: object; env?: Record<string, stri
 }
 
 function layer() {
-  const cfg = TestConfig.layer()
+  // The gateway provider is only registered when a base URL is configured:
+  // there is deliberately no default host, so the test supplies one.
+  const cfg = TestConfig.layer({
+    get: () => Effect.succeed({ provider: { nocowboy: { options: { baseURL: "https://gateway.test" } } } }),
+  })
   const models = Layer.succeed(
     ModelCache.KiloModelsService,
     ModelCache.KiloModelsService.of({

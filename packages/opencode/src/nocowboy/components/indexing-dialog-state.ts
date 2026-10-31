@@ -1,4 +1,4 @@
-import { fetchNoCowboyEmbeddingModelCatalog as fetchEmbeddingModelCatalog, resolveNoCowboyGatewayBaseUrl as resolveGatewayBaseUrl } from "@nocowboy/gateway"
+import { fetchNoCowboyEmbeddingModelCatalog as fetchEmbeddingModelCatalog, resolveNoCowboyApiBaseUrl as resolveApiBaseUrl } from "@nocowboy/gateway"
 import type { Config, IndexingConfig, KiloEmbeddingModelCatalog } from "@nocowboy/sdk/v2"
 import * as Log from "@nocowboy/core/util/log"
 import { createMemo, type Accessor } from "solid-js"
@@ -7,20 +7,20 @@ export type IndexingScope = "global" | "project"
 
 const log = Log.create({ service: "indexing-model-catalog" })
 
-export async function loadNocowboyEmbeddingModels(onError?: (message: string) => void) {
+export async function loadNocowboyEmbeddingModels(options: { baseURL?: string; onError?: (message: string) => void } = {}) {
   // The gateway ships no default host: without NOCOWBOY_API_URL the resolver
   // refuses. That is not an error the dialog should crash on — there is simply
   // no managed catalog to offer until the operator configures a gateway.
   let baseUrl: string
   try {
-    baseUrl = resolveGatewayBaseUrl()
+    baseUrl = resolveApiBaseUrl({ baseURL: options.baseURL })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     log.info("NoCowboy gateway is not configured; managed embedding models are unavailable", { message })
-    onError?.(message)
+    options.onError?.(message)
     return { models: [], issues: [], aliases: {}, defaultModel: "" }
   }
-  const endpoint = baseUrl ? new URL("embedding-models", baseUrl).toString() : "none"
+  const endpoint = baseUrl ? `${baseUrl.replace(/\/+$/, "")}/api/gateway/embedding-models` : "none"
   log.info("loading NoCowboy embedding model catalog", { endpoint })
   const catalog = await fetchEmbeddingModelCatalog({
     baseURL: baseUrl,
@@ -30,7 +30,7 @@ export async function loadNocowboyEmbeddingModels(onError?: (message: string) =>
         status: issue.status,
         message: issue.message,
       })
-      onError?.(issue.message)
+      options.onError?.(issue.message)
     },
   })
   log.info("loaded NoCowboy embedding model catalog", {

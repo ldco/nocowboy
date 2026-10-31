@@ -31,12 +31,12 @@ describe("indexing dialog state", () => {
     }) as typeof global.fetch
 
     try {
-      const catalog = await loadNocowboyEmbeddingModels()
+      const catalog = await loadNocowboyEmbeddingModels({ baseURL: "https://catalog.test" })
 
       expect(catalog.models).toHaveLength(1)
       expect(catalog.defaultModel).toBe("kilo/default")
       expect(calls).toHaveLength(1)
-      expect(new URL(calls[0] ?? "https://invalid.test").pathname).toEndWith("/embedding-models")
+      expect(new URL(calls[0] ?? "https://invalid.test").pathname).toBe("/api/gateway/embedding-models")
     } finally {
       global.fetch = original
     }
