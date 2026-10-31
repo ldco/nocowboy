@@ -29,10 +29,29 @@ worker. Boilerplate путал модель и подталкивал её к н
   merge permissions (`guardPermissions` / `hardPermissions`). Reviewer
   остаётся в этом наборе.
 - `planning()` — **plan-like** агенты, которым вставляется plan-file
-  boilerplate. Reviewer из этого набора **исключён**: теперь возвращает
-  `true` только для `architect` и `planner`.
+  boilerplate. Reviewer из этого набора **исключён**.
 
 Плюс у reviewer убраны `plan_enter` и `plan_exit` из permissions.
+
+## Продолжение: план принадлежит только planner (2026-10-31)
+
+Тот же класс ошибки повторился на `architect`: он получал plan-file
+boilerplate на каждый ход, видел инструмент `plan_exit` и на простой
+архитектурный вопрос тратил токены на «использовать план или нет».
+Поэтому контракт сужен до одного агента и закреплён в одном месте:
+
+- `packages/opencode/src/nocowboy/agent/roles.ts` — единственный предикат
+  `isPlanningAgent()`; `planning()` и выдача инструментов читают его, а не
+  дублируют список агентов.
+- `packages/opencode/src/nocowboy/session/prompt.ts` — `planning()` возвращает
+  `true` только для `planner`.
+- `packages/opencode/src/tool/registry.ts` — `plan_exit` вообще не попадает в
+  список инструментов никому, кроме `planner`.
+- `packages/opencode/src/nocowboy/agent/index.ts` — у architect убраны
+  `plan_enter` и право писать `.nocowboy/plans/*.md`; его артефакты — `docs/`.
+- `packages/opencode/src/agent/prompt/architect.{txt,ru.txt}` — два режима:
+  ответ по умолчанию, полная церемония дизайна только по запросу, и явное
+  «plan-контракта в этой роли нет».
 
 ## Ключевые файлы
 
@@ -41,14 +60,19 @@ worker. Boilerplate путал модель и подталкивал её к н
 - `packages/opencode/src/nocowboy/agent/index.ts` — reviewer без
   `plan_enter`/`plan_exit`.
 - `packages/opencode/test/nocowboy/plan-exit-detection.test.ts` —
-  regression-тест «reviewer is NOT a planning agent».
+  regression-тесты «reviewer is NOT a planning agent» и «architect is NOT a
+  planning agent».
+- `packages/opencode/test/nocowboy/plan-tool-exposure.test.ts` —
+  `plan_exit` выдан только `planner`.
 
 ## Верификация
 
 - `bun run typecheck` — чисто.
-- `bun test test/nocowboy/plan-exit-detection.test.ts` — тест подтверждает,
-  что для `agent: { name: "reviewer" }` в промпт **не** попадают строки
-  `Plan File`, `plan_exit`, `main plan file`.
+- `bun test test/nocowboy/plan-exit-detection.test.ts` — тесты подтверждают,
+  что для `agent: { name: "reviewer" }` и `agent: { name: "architect" }` в
+  промпт **не** попадают строки `Plan File`, `plan_exit`, `main plan file`.
+- `bun test test/nocowboy/plan-tool-exposure.test.ts` — `plan_exit` есть у
+  `planner` и отсутствует у `architect`, `worker`, `reviewer`, `auto`.
 - `bun run scripts/verify-roadmap.ts` — grep-директивы проверяют, что
-  `planning()` матчит только `architect`/`planner` и что в файле есть
-  поясняющий комментарий.
+  `planning()` делегирует в `isPlanningAgent()`, а `plan_exit` фильтруется по
+  тому же предикату.

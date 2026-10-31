@@ -117,7 +117,9 @@ it.instance(
       const architect = yield* load((svc) => svc.get("architect"))
       expect(architect).toBeDefined()
       expect(Permission.evaluate("edit", "src/app.ts", architect!.permission).action).toBe("deny")
-      expect(Permission.evaluate("edit", ".nocowboy/plans/plan.md", architect!.permission).action).toBe("allow")
+      // Design artifacts stay writable; plan files are the planner's contract.
+      expect(Permission.evaluate("edit", "docs/adr/0001-decision.md", architect!.permission).action).toBe("allow")
+      expect(Permission.evaluate("edit", ".nocowboy/plans/plan.md", architect!.permission).action).toBe("deny")
     }),
   { config: { permission: { edit: { "*": "allow" } } } },
 )

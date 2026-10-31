@@ -12,6 +12,7 @@ import type { SessionStatus } from "@/session/status"
 import { Flag } from "@nocowboy/core/flag/flag"
 import { PlanFollowup } from "@/nocowboy/plan-followup"
 import { PlanFile } from "@/nocowboy/plan-file"
+import { isPlanningAgent } from "@/nocowboy/agent/roles"
 import { NoCowboySession } from "@/nocowboy/session"
 import { NoCowboySessionMessageOrder } from "@/nocowboy/session/message-order"
 import { Permission } from "@/permission"
@@ -55,11 +56,12 @@ export namespace NoCowboySessionPrompt {
   }
 
   function planning(input: { name: string; options?: Record<string, unknown> }) {
-    const name = mode(input.name)
-    // Only architect and planner are plan-like agents. `reviewer` is NOT: it
-    // verifies other agents' output and must never receive the plan-file /
-    // plan_exit boilerplate meant for the planning stage.
-    return name === "architect" || name === "planner"
+    // Only `planner` owns the plan-file / plan_exit contract. `architect` is NOT
+    // plan-like: it designs and answers architecture questions, so receiving
+    // "write the plan file, then call plan_exit" on every turn made it debate
+    // whether to use a plan at all instead of answering the question. `reviewer`
+    // only verifies other agents' output and stays out of the plan stage too.
+    return isPlanningAgent(mode(input.name))
   }
 
   /**

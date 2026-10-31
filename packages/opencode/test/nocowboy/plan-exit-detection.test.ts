@@ -815,6 +815,46 @@ describe("plan_exit detection", () => {
       expect(text).toContain("Review the worker's changes")
     }))
 
+  test("architect is NOT a planning agent — no plan boilerplate is injected", () =>
+    withInstance(async () => {
+      const session = await sessions.create({})
+      const id = MessageID.ascending()
+      const user: MessageV2.WithParts = {
+        info: {
+          id,
+          role: "user",
+          sessionID: session.id,
+          time: { created: Date.now() },
+          agent: "architect",
+          model,
+        },
+        parts: [
+          {
+            id: PartID.ascending(),
+            messageID: id,
+            sessionID: session.id,
+            type: "text",
+            text: "Why does the tool registry expose every tool to every agent?",
+          },
+        ],
+      }
+
+      await NoCowboySessionPrompt.insertPlanReminders({
+        agent: { name: "architect", options: {} },
+        session,
+        userMessage: user,
+        messages: [user],
+      })
+
+      const text = content(user)
+      // A plain architecture question must stay a question: no plan-file
+      // contract, no plan_exit nudge, no "finalize the plan" boilerplate.
+      expect(text).not.toContain("Plan File")
+      expect(text).not.toContain("plan_exit")
+      expect(text).not.toContain("main plan file")
+      expect(text).toContain("Why does the tool registry expose every tool to every agent?")
+    }))
+
   test("PlanFollowup.ask shows prompt when plan text is on earlier assistant and last assistant is empty", () =>
     withInstance(async () => {
       const session = await sessions.create({})

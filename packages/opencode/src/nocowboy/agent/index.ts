@@ -459,7 +459,7 @@ export function patchAgents(
 
   // Add architect — system design stage. Designs the shape of the system
   // (ADRs, C4, ISO 25010 trade-offs) and hands the approved design to planner.
-  // Read-only beyond design artifacts (docs/ and .nocowboy/plans/).
+  // Read-only beyond design artifacts (docs/): plan files belong to the planner.
   agents.architect = {
     name: "architect",
     description: "Senior architect — system design, ADRs, trade-offs, NFR analysis. Read-only.",
@@ -477,13 +477,13 @@ export function patchAgents(
       META_TOOLS,
       Permission.fromConfig({
         suggest: "allow",
-        plan_enter: "allow",
+        // No plan_enter/plan_exit here: the plan contract is the planner's.
+        // Design artifacts live in docs/; `.nocowboy/plans/` is not ours.
         bash: readOnlyBash,
         edit: {
           "*": "deny",
           "docs/*.md": "allow",
           "docs/*.json": "allow",
-          ".nocowboy/plans/*.md": "allow",
         },
       }),
     ),

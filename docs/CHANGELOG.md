@@ -538,10 +538,12 @@
 ## v1.0.8-alpha — Reviewer no longer receives planner boilerplate — the reviewer agent was misclassified as a plan-like agent, so its prompt got the plan-file / plan_exit system-reminder meant for the planning stage; planning() now matches only architect/planner, and reviewer lost its plan_enter/plan_exit permissions (2026-10-01)
 
 - **DONE** Reviewer больше не получает boilerplate планировщика
-  `verify:grep packages/opencode/src/nocowboy/session/prompt.ts return name === "architect" || name === "planner"`
-  `verify:grep packages/opencode/src/nocowboy/session/prompt.ts Only architect and planner are plan-like`
+  `verify:grep packages/opencode/src/nocowboy/session/prompt.ts return isPlanningAgent(mode(input.name))`
+  `verify:grep packages/opencode/src/nocowboy/agent/roles.ts export function isPlanningAgent`
+  `verify:grep packages/opencode/src/tool/registry.ts if (tool.id === PlanExitTool.id) return isPlanningAgent(input.agent.name)`
   `verify:file packages/opencode/test/nocowboy/plan-exit-detection.test.ts`
   `verify:test packages/opencode/test/nocowboy/plan-exit-detection.test.ts`
+  `verify:test packages/opencode/test/nocowboy/plan-tool-exposure.test.ts`
   `verify:file docs/features/reviewer-planning-boilerplate.md`
 
 ## v1.0.9-alpha — Autonomous work no longer dead-ends — suggest/question never block in a subagent or an autopilot/roadmap session (no human at the other end), YOLO now lifts the built-in read-only agent ceilings (architect/planner/reviewer) while external-directory safety, config protection and explicit top-level config denies stay absolute, and the built-in auto prompt tells Auto to work itself and delegate only for real parallelism (2026-10-02)

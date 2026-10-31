@@ -4025,18 +4025,23 @@
         "prompt",
         "permission"
       ],
-      "description": "В review-режиме агент reviewer получал планировочный boilerplate: функция planning() в nocowboy/session/prompt.ts ошибочно включала reviewer (наряду с architect/planner), поэтому insertPlanReminders вставлял в промпт reviewer <system-reminder> \"## Plan File ... call plan_exit\" — инструкции писать план и завершать планирование, бессмысленные для ревьюера. Дополнительно у reviewer в nocowboy/agent/index.ts были plan_enter: allow и plan_exit: allow (планировочные инструменты). Исправлено: planning() возвращает true только для architect/planner (reviewer исключён), у reviewer убраны plan_enter/plan_exit permissions. Regression-тест «reviewer is NOT a planning agent» добавлен в test/nocowboy/plan-exit-detection.test.ts.",
+      "description": "В review-режиме агент reviewer получал планировочный boilerplate: функция planning() в nocowboy/session/prompt.ts ошибочно включала reviewer, поэтому insertPlanReminders вставлял в промпт reviewer <system-reminder> \"## Plan File ... call plan_exit\". Исправлено: planning() больше не включает reviewer. Продолжение (2026-10-31): план-контракт сужен до одного агента. planning() возвращает true только для planner через общий предикат isPlanningAgent (nocowboy/agent/roles.ts), architect тоже исключён — он отвечает на архитектурные вопросы и не ведёт план; instrument plan_exit фильтруется в tool/registry.ts и выдаётся только planner. Regression-тесты: «reviewer is NOT a planning agent» и «architect is NOT a planning agent» в test/nocowboy/plan-exit-detection.test.ts, «exposes plan_exit to the planner only» в test/nocowboy/plan-tool-exposure.test.ts.",
       "done_at": "2026-10-01",
       "verify": [
         {
           "type": "grep",
           "path": "packages/opencode/src/nocowboy/session/prompt.ts",
-          "pattern": "return name === \"architect\" || name === \"planner\""
+          "pattern": "return isPlanningAgent(mode(input.name))"
         },
         {
           "type": "grep",
-          "path": "packages/opencode/src/nocowboy/session/prompt.ts",
-          "pattern": "Only architect and planner are plan-like"
+          "path": "packages/opencode/src/nocowboy/agent/roles.ts",
+          "pattern": "export function isPlanningAgent"
+        },
+        {
+          "type": "grep",
+          "path": "packages/opencode/src/tool/registry.ts",
+          "pattern": "if (tool.id === PlanExitTool.id) return isPlanningAgent(input.agent.name)"
         },
         {
           "type": "file",
@@ -4045,6 +4050,10 @@
         {
           "type": "test",
           "path": "packages/opencode/test/nocowboy/plan-exit-detection.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/plan-tool-exposure.test.ts"
         },
         {
           "type": "file",

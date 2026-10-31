@@ -27,6 +27,7 @@ import { Provider } from "@/provider/provider"
 import { ProviderID, type ModelID } from "../provider/schema"
 import { WebSearchTool } from "./websearch"
 import { NocowboyToolRegistry } from "../nocowboy/tool/registry"
+import { isPlanningAgent } from "@/nocowboy/agent/roles"
 import { RepoCloneTool } from "./repo_clone"
 import { RepoOverviewTool } from "./repo_overview"
 import * as Log from "@nocowboy/core/util/log"
@@ -342,6 +343,11 @@ export const layer: Layer.Layer<
       const filtered = (yield* all()).filter((tool) => {
         if (tool.id === ApplyPatchTool.id) return usePatch
         if (tool.id === EditTool.id) return !usePatch
+        // The plan contract belongs to the planner alone. Exposing plan_exit to
+        // the architect (or any other agent) turns a plain architecture question
+        // into a "should I finalize a plan?" deliberation, because the tool
+        // description says when planning is complete.
+        if (tool.id === PlanExitTool.id) return isPlanningAgent(input.agent.name)
 
         return true
       })
