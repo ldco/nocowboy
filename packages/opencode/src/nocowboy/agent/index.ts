@@ -578,7 +578,7 @@ export async function remove(input: { name: string; agent?: AgentInfo; dirs: str
   const { ModesMigrator } = await import("@/nocowboy/modes-migrator")
   const { NocowboyPaths } = await import("@/nocowboy/paths")
   const os = await import("os")
-  const matter = (await import("gray-matter")).default
+  const { Frontmatter } = await import("@/util/frontmatter")
   const home = os.default.homedir()
   const modesFiles = [
     path.join(NocowboyPaths.vscodeGlobalStorage(), "settings", "custom_modes.yaml"),
@@ -595,8 +595,7 @@ export async function remove(input: { name: string; agent?: AgentInfo; dirs: str
     if (filtered.length === modes.length) continue
 
     // Rewrite the file without the removed mode
-    const yaml = matter
-      .stringify("", { customModes: filtered })
+    const yaml = Frontmatter.stringify("", { customModes: filtered })
       .replace(/^---\n/, "")
       .replace(/\n---\n?$/, "")
     await writeFile(file, yaml)

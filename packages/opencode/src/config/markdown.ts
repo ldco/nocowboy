@@ -1,8 +1,8 @@
 import { NamedError } from "@nocowboy/core/util/error"
-import matter from "gray-matter"
 import { Schema } from "effect"
 import { Filesystem } from "@/util/filesystem"
 import { NoCowboyMarkdown } from "../nocowboy/config/markdown"
+import { Frontmatter } from "@/util/frontmatter"
 
 export const FILE_REGEX = /(?<![\w`])@(\.?[^\s`,.]*(?:\.[^\s`,.]+)*)/g
 export const SHELL_REGEX = /!`([^`]+)`/g
@@ -75,12 +75,12 @@ export async function parse(filePath: string, options: NoCowboyMarkdown.Options)
   // nocowboy_change end
 
   try {
-    const md = matter(template)
+    const md = Frontmatter.parse(template)
     md.content = await NoCowboyMarkdown.substitute(md.content, filePath, options)
     return md
   } catch {
     try {
-      const md = matter(fallbackSanitization(template))
+      const md = Frontmatter.parse(fallbackSanitization(template))
       md.content = await NoCowboyMarkdown.substitute(md.content, filePath, options)
       return md
     } catch (err) {

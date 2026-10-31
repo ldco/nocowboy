@@ -1,4 +1,4 @@
-import matter from "gray-matter"
+import { Frontmatter } from "@/util/frontmatter"
 import * as fs from "fs/promises"
 import * as path from "path"
 import os from "os"
@@ -139,9 +139,9 @@ export namespace ModesMigrator {
   export async function readModesFile(filepath: string): Promise<NoCowboyMode[]> {
     try {
       const content = await fs.readFile(filepath, "utf-8")
-      // Wrap YAML content in frontmatter delimiters so gray-matter can parse it
+      // Wrap the YAML body in frontmatter delimiters so the YAML parser accepts it
       const wrapped = `---\n${content}\n---`
-      const parsed = matter(wrapped).data as NoCowboyModesFile
+      const parsed = Frontmatter.parse<NoCowboyModesFile>(wrapped).data
       return parsed?.customModes ?? []
     } catch (err: unknown) {
       if ((err as { code?: string }).code === "ENOENT") return []

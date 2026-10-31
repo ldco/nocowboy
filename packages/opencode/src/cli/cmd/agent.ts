@@ -7,7 +7,7 @@ import { Provider } from "@/provider/provider"
 import path from "path"
 import fs from "fs/promises"
 import { Filesystem } from "@/util/filesystem"
-import matter from "gray-matter"
+import { Frontmatter } from "@/util/frontmatter"
 import { InstanceRef } from "@/effect/instance-ref"
 import { EOL } from "os"
 import type { Argv } from "yargs"
@@ -208,7 +208,7 @@ const AgentCreateCommand = effectCmd({
       }
 
       // Write file
-      const content = matter.stringify(generated.systemPrompt, frontmatter)
+      const content = Frontmatter.stringify(generated.systemPrompt, frontmatter)
       const filePath = path.join(targetPath, `${generated.identifier}.md`)
 
       await fs.mkdir(targetPath, { recursive: true })
