@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
-  "version": "1.7.5",
+  "version": "1.7.6",
   "name": "nocowboy-tui",
   "type": "module",
   "license": "MIT",
@@ -143,8 +143,8 @@
     "htmlparser2": "8.0.2",
     "iconv-lite": "0.7.2",
     "ignore": "7.0.5",
-    "js-yaml": "4.3.2",
     "immer": "11.1.4",
+    "js-yaml": "4.3.2",
     "jsonc-parser": "3.3.1",
     "mammoth": "1.12.0",
     "mime-types": "3.0.2",
