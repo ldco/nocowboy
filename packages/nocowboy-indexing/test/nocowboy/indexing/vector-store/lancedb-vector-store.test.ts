@@ -260,6 +260,67 @@ describe("LocalVectorStore", () => {
       await expect(store.initialize()).rejects.toThrow()
     })
 
+    test("deletes and rebuilds a corrupt dataset instead of failing", async () => {
+      const corrupt = new Error(
+        "lance error: LanceError(IO): Generic memory error: Invalid range 0..0 for object of size 0 bytes",
+      )
+      mockDb.tableNames.mockRejectedValueOnce(corrupt).mockResolvedValueOnce([])
+      const removed = spyOn(fs, "rmSync").mockImplementation(() => undefined as any)
+
+      try {
+        await expect(store.initialize()).resolves.toBe(true)
+        expect(removed).toHaveBeenCalledWith(store["dbPath"], { recursive: true, force: true })
+        expect(mockDb.createTable).toHaveBeenCalled()
+      } finally {
+        removed.mockRestore()
+      }
+    })
+
+    test("rebuilds when the existing vector table cannot be opened", async () => {
+      const corrupt = new Error(
+        "lance error: LanceError(IO): Generic memory error: Invalid range 0..0 for object of size 0 bytes",
+      )
+      mockDb.tableNames.mockResolvedValueOnce(["vector", "metadata"]).mockResolvedValueOnce([])
+      mockDb.openTable.mockRejectedValueOnce(corrupt)
+      const removed = spyOn(fs, "rmSync").mockImplementation(() => undefined as any)
+
+      try {
+        await expect(store.initialize()).resolves.toBe(true)
+        expect(removed).toHaveBeenCalledTimes(1)
+        expect(mockDb.createTable).toHaveBeenCalled()
+      } finally {
+        removed.mockRestore()
+      }
+    })
+
+    test("does not delete the dataset on an unrelated failure", async () => {
+      mockDb.tableNames.mockRejectedValue(new Error("permission denied"))
+      const removed = spyOn(fs, "rmSync")
+
+      try {
+        await expect(store.initialize()).rejects.toThrow(
+          "Failed to initialize LanceDB store: permission denied",
+        )
+        expect(removed).not.toHaveBeenCalled()
+      } finally {
+        removed.mockRestore()
+      }
+    })
+
+    test("surfaces the failure when the rebuilt store cannot be created", async () => {
+      mockDb.tableNames
+        .mockRejectedValueOnce(new Error("lance error: LanceError(IO): corrupt manifest"))
+        .mockRejectedValueOnce(new Error("disk full"))
+      const removed = spyOn(fs, "rmSync").mockImplementation(() => undefined as any)
+
+      try {
+        await expect(store.initialize()).rejects.toThrow("Failed to initialize LanceDB store: disk full")
+        expect(removed).toHaveBeenCalledTimes(1)
+      } finally {
+        removed.mockRestore()
+      }
+    })
+
     test("does not recreate when vector metadata cannot be read", async () => {
       store["_getStoredVectorSize"] = mock().mockRejectedValue(new Error("metadata unavailable"))
 

@@ -203,6 +203,7 @@ describe("CodeIndexServiceFactory", () => {
       embedderProvider: "kilo",
       openAiKey: undefined,
       kiloApiKey: "kilo-token",
+      kiloBaseUrl: "https://gateway.example.test",
       kiloOrganizationId: "org_123",
       modelId: "mistralai/mistral-embed-2312",
       modelDimension: 1024,

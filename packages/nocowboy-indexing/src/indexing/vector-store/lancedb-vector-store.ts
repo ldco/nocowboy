@@ -21,6 +21,17 @@ function native<T>(run: () => Promise<T>): Promise<T> {
   return task
 }
 
+/**
+ * Native LanceDB failures that mean the on-disk dataset itself is unusable
+ * (partial writes from a killed process, truncated fragments, broken manifests).
+ * Only these trigger a destructive rebuild; transient or permission failures
+ * are surfaced to the caller untouched.
+ */
+function isCorruptStoreError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  return /lance error|invalid range \d+\.\.\d+|corrupt|invalid manifest|no such file or directory/i.test(message)
+}
+
 const SCHEMA = "2"
 const KEY = {
   schema: "index_schema",
@@ -282,7 +293,49 @@ export class LanceDBVectorStore implements IVectorStore {
 
   async initialize(): Promise<boolean> {
     try {
-      await this.closeConnect()
+      return await this.createOrOpen()
+    } catch (error) {
+      if (!isCorruptStoreError(error)) {
+        log.error("Failed to initialize LanceDB store", { error })
+        throw new Error(`Failed to initialize LanceDB store: ${(error as Error).message}`, { cause: error })
+      }
+
+      log.warn("LanceDB store is unreadable — deleting the corrupt index and rebuilding it", {
+        workspacePath: this.workspacePath,
+        dbPath: this.dbPath,
+        error,
+      })
+      await this.resetStore().catch((resetError) => {
+        log.error("Failed to reset unreadable LanceDB store", { error: resetError, dbPath: this.dbPath })
+      })
+
+      try {
+        await this.createOrOpen()
+        log.info("LanceDB store rebuilt after corruption", {
+          workspacePath: this.workspacePath,
+          dbPath: this.dbPath,
+        })
+        return true
+      } catch (retryError) {
+        log.error("Failed to initialize LanceDB store", { error: retryError })
+        throw new Error(`Failed to initialize LanceDB store: ${(retryError as Error).message}`, { cause: error })
+      }
+    }
+  }
+
+  /**
+   * Opens the existing store or creates a fresh one.
+   *
+   * Kept separate from {@link initialize} so that recovery from an unreadable
+   * dataset can retry the exact same path after the directory has been removed.
+   */
+  private async createOrOpen(): Promise<boolean> {
+    try {
+      await this.closeConnect().catch((error) => {
+        log.warn("failed to close LanceDB connection before reopening", { error, dbPath: this.dbPath })
+        this.db = null
+        this.table = null
+      })
       const db = await this.getDb()
 
       const tableNames = await db.tableNames()
@@ -345,9 +398,27 @@ export class LanceDBVectorStore implements IVectorStore {
       })
       return false
     } catch (error) {
-      log.error("Failed to initialize LanceDB store", { error })
-      throw new Error(`Failed to initialize LanceDB store: ${(error as Error).message}`, { cause: error })
+      log.error("Failed to open LanceDB store", { error })
+      throw error
     }
+  }
+
+  /**
+   * Deletes the on-disk dataset so the next open starts from scratch.
+   *
+   * A corrupt Lance dataset cannot be repaired fragment by fragment, and the
+   * index is derived data: a full re-index is always cheaper than a permanently
+   * broken store that blocks codebase indexing for the workspace.
+   */
+  private async resetStore(): Promise<void> {
+    await this.closeConnect().catch((error) => {
+      log.warn("failed to close unreadable LanceDB connection", { error, dbPath: this.dbPath })
+      this.db = null
+      this.table = null
+    })
+    await native(async () => {
+      fs.rmSync(this.dbPath, { recursive: true, force: true })
+    })
   }
 
   async upsertPoints(
