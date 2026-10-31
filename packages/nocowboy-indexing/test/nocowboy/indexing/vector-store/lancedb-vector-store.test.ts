@@ -265,7 +265,7 @@ describe("LocalVectorStore", () => {
         "lance error: LanceError(IO): Generic memory error: Invalid range 0..0 for object of size 0 bytes",
       )
       mockDb.tableNames.mockRejectedValueOnce(corrupt).mockResolvedValueOnce([])
-      const removed = spyOn(fs, "rmSync").mockImplementation(() => undefined as any)
+      const removed = spyOn(fs.promises, "rm").mockResolvedValue(undefined)
 
       try {
         await expect(store.initialize()).resolves.toBe(true)
@@ -282,7 +282,7 @@ describe("LocalVectorStore", () => {
       )
       mockDb.tableNames.mockResolvedValueOnce(["vector", "metadata"]).mockResolvedValueOnce([])
       mockDb.openTable.mockRejectedValueOnce(corrupt)
-      const removed = spyOn(fs, "rmSync").mockImplementation(() => undefined as any)
+      const removed = spyOn(fs.promises, "rm").mockResolvedValue(undefined)
 
       try {
         await expect(store.initialize()).resolves.toBe(true)
@@ -295,7 +295,7 @@ describe("LocalVectorStore", () => {
 
     test("does not delete the dataset on an unrelated failure", async () => {
       mockDb.tableNames.mockRejectedValue(new Error("permission denied"))
-      const removed = spyOn(fs, "rmSync")
+      const removed = spyOn(fs.promises, "rm")
 
       try {
         await expect(store.initialize()).rejects.toThrow(
@@ -311,7 +311,7 @@ describe("LocalVectorStore", () => {
       mockDb.tableNames
         .mockRejectedValueOnce(new Error("lance error: LanceError(IO): corrupt manifest"))
         .mockRejectedValueOnce(new Error("disk full"))
-      const removed = spyOn(fs, "rmSync").mockImplementation(() => undefined as any)
+      const removed = spyOn(fs.promises, "rm").mockResolvedValue(undefined)
 
       try {
         await expect(store.initialize()).rejects.toThrow("Failed to initialize LanceDB store: disk full")

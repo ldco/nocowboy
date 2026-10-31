@@ -417,7 +417,7 @@ export class LanceDBVectorStore implements IVectorStore {
       this.table = null
     })
     await native(async () => {
-      fs.rmSync(this.dbPath, { recursive: true, force: true })
+      await fs.promises.rm(this.dbPath, { recursive: true, force: true })
     })
   }
 
