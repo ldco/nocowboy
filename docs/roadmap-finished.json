@@ -236,6 +236,11 @@
       "tag": "v1.7.4",
       "date": "2026-10-29",
       "description": "Desktop notifications: a finished turn, a question, a permission prompt or an error reaches the OS notification daemon (KDE/GNOME/XFCE/...), with the terminal as fallback"
+    },
+    {
+      "tag": "v1.8.7",
+      "date": "2026-11-01",
+      "description": "Autonomous-run reliability — silent reasoning (think in tool calls, not in the response) and roadmap run scope/resume of interrupted work"
     }
   ],
   "features": [
@@ -6629,7 +6634,7 @@
       "id": "roadmap-resume-and-backlog-scope",
       "title": "Roadmap run: the backlog is not the roadmap, and interrupted work resumes",
       "status": "done",
-      "version": "v1.9.0",
+      "version": "v1.8.7",
       "changelog": "Fixes",
       "phase": "harness",
       "priority": "P1",
@@ -6670,7 +6675,7 @@
       "id": "silent-reasoning",
       "title": "Silent reasoning — think in tool calls, not in the response",
       "status": "done",
-      "version": "v1.9.0",
+      "version": "v1.8.7",
       "changelog": "Fixes",
       "phase": "harness",
       "priority": "P1",
