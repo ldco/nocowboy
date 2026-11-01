@@ -2,13 +2,15 @@
 description: "Promote a feature from backlog to roadmap with acceptance criteria"
 mode: all
 ---
-Promote a feature from BACKLOG.md or a free-form description into docs/roadmap.json with automatically generated acceptance criteria.
+Promote a feature from `docs/backlog/` or a free-form description into docs/roadmap.json with automatically generated acceptance criteria.
 
-`docs/BACKLOG.md` is human-owned input: read from it, never generate or rewrite it.
-The only legal write direction is BACKLOG → roadmap.json.
+`docs/backlog/` is human-owned input: read from it, never rewrite its files.
+The only legal write direction is backlog → roadmap.json; the import command moves
+imported files to `docs/backlog/working/` and the harness moves them to
+`finished/` when the feature is done.
 
 Process:
-1. Read the feature description (from BACKLOG.md or conversation context)
+1. Read the feature description (from docs/backlog/ or conversation context)
 2. Architect агент (you) анализирует описание фичи И существующий код
 3. Architect генерирует acceptance_criteria (check/verify/critical) на основе:
    - Формального шаблона: check (что работает), verify (как проверить), critical (блокирует ли DONE)

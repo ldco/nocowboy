@@ -2,7 +2,7 @@
 /**
  * generate-docs.ts — Генерирует ROADMAP.md и CHANGELOG.md из roadmap.json.
  *
- * BACKLOG.md НЕ генерируется: это человеческий вход, а roadmap.json — план,
+ * Бэклог — это папка `docs/backlog/`, человеческий вход; roadmap.json — план,
  * который из него вырастает. Генерация бэклога из плана переворачивала
  * направление и затирала идеи, написанные человеком.
  *
@@ -15,7 +15,7 @@
  * попадали в коммит, а не оставались в рабочем дереве.
  *
  * ROADMAP.md и CHANGELOG.md вручную не редактируют: их источник — docs/roadmap.json.
- * BACKLOG.md — исключение: его пишет человек, генератор его не трогает.
+ * `docs/backlog/**` — исключение: это вход, генератор его не трогает.
  */
 
 import { readFileSync, writeFileSync, existsSync, copyFileSync } from "node:fs";
@@ -26,12 +26,13 @@ import {
   type Version,
   type RoadmapData,
   type FeatureStatus,
+  loadRoadmapPair,
   sortVersions,
   validateRoadmap,
 } from "./lib/roadmap-types";
 
-const DATA_PATH = join(import.meta.dir, "..", "docs", "roadmap.json");
-const OUTPUT_DIR = join(import.meta.dir, "..", "docs");
+const ROOT = join(import.meta.dir, "..");
+const OUTPUT_DIR = join(ROOT, "docs");
 
 /** Present in every generated file; its absence means the file was edited by hand. */
 const GENERATED_MARKER = "AUTO-GENERATED from docs/roadmap.json";
@@ -66,12 +67,18 @@ function formatVerify(d: VerifyDef): string {
   }
 }
 
-function loadData(): RoadmapData {
-  const raw = readFileSync(DATA_PATH, "utf-8");
-  const data: RoadmapData = JSON.parse(raw);
-  
-  // Validate before proceeding
-  const errors = validateRoadmap(data);
+function loadData(): { active: RoadmapData; merged: RoadmapData } {
+  let pair;
+  try {
+    pair = loadRoadmapPair(ROOT);
+  } catch (error: any) {
+    console.error(`roadmap.json not found or unreadable: ${error?.message ?? error}`);
+    process.exit(1);
+  }
+
+  // Validate the merged view: a finished feature must still reference a real
+  // version and its verify directives must still be runnable.
+  const errors = validateRoadmap(pair.merged);
   if (errors.length > 0) {
     console.error("❌ Roadmap validation errors:");
     for (const err of errors) {
@@ -81,15 +88,15 @@ function loadData(): RoadmapData {
   }
 
   // Sort versions by tag order (v0.6.1, v0.7.0, ..., v0.10.0, v1.0.0)
-  data.versions = sortVersions(data.versions);
-
-  return data;
+  const active = { ...pair.active, versions: sortVersions(pair.active.versions) };
+  const merged = { ...pair.merged, versions: sortVersions(pair.merged.versions) };
+  return { active, merged };
 }
 
 function generateRoadmap(data: RoadmapData): string {
   const lines: string[] = [];
   lines.push("# NoCowboy — Roadmap\n");
-  lines.push("> **Только планируемое.** Что уже сделано → [CHANGELOG.md](CHANGELOG.md). Идеи на будущее → [BACKLOG.md](BACKLOG.md) (пишет человек, не генератор).");
+  lines.push("> **Только планируемое.** Что уже сделано → [CHANGELOG.md](CHANGELOG.md). Идеи на будущее → [backlog/](backlog/) (папка человека, не генератор).");
   lines.push("> **Версионирование:** x.y.z — z только для багфиксов. Роадмап планирует x.y.0.");
   lines.push("> **Единственный источник:** `docs/roadmap.json`. `.md` файлы генерируются автоматически.");
   lines.push("> **Правило:** DONE-пункт обязан иметь verify-директивы. Если регрессия ломает verify — DONE недействителен.");
@@ -199,17 +206,12 @@ function generateChangelog(data: RoadmapData): string {
 }
 
 function main(): number {
-  if (!existsSync(DATA_PATH)) {
-    console.error(`roadmap.json not found at ${DATA_PATH}`);
-    return 1;
-  }
+  const { active, merged } = loadData();
+  console.log(`Loaded ${merged.features.length} features across ${merged.versions.length} versions (${active.features.length} active)`);
 
-  const data = loadData();
-  console.log(`Loaded ${data.features.length} features across ${data.versions.length} versions`);
-
-  // Only ROADMAP.md and CHANGELOG.md are derived documents.
-  const roadmap = generateRoadmap(data);
-  const changelog = generateChangelog(data);
+  // ROADMAP shows the active plan; CHANGELOG is the merged history.
+  const roadmap = generateRoadmap(active);
+  const changelog = generateChangelog(merged);
 
   // ── --check: verify the committed docs match roadmap.json, do not write ──
   if (process.argv.includes("--check")) {
@@ -238,8 +240,8 @@ function main(): number {
   const stats = {
     roadmap: roadmap.split("\n").length,
     changelog: changelog.split("\n").length,
-    done: data.features.filter(f => f.status === "done").length,
-    planned: data.features.filter(f => f.status === "planned" || f.status === "in_progress").length,
+    done: merged.features.filter(f => f.status === "done").length,
+    planned: active.features.filter(f => f.status === "planned" || f.status === "in_progress").length,
   };
 
   console.log(`\nGenerated:`);

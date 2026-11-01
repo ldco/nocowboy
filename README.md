@@ -291,7 +291,7 @@ Permission and branching flags: `--auto` (auto-approve all), `--dangerously-skip
 | `nocowboy mcp add \| list \| start \| stop \| status \| logs \| install \| remove` | Manage MCP servers. |
 | `nocowboy session list \| delete` | Manage sessions. |
 | `nocowboy config check` | Validate configuration. |
-| `nocowboy roadmap init \| generate \| verify` | Manage `docs/roadmap.json`. |
+| `nocowboy roadmap init \| generate \| verify \| import \| archive` | Manage the roadmap: import `docs/backlog/`, archive finished features, regenerate docs, verify. |
 | `nocowboy stats` | Token usage and cost statistics. |
 | `nocowboy repomap` | Generate an Aider-style repository map. |
 | `nocowboy export [sessionID]` / `nocowboy import <file>` | Move session data as JSON. |
@@ -364,7 +364,7 @@ Add MCP servers in the `mcp` config key (or `nocowboy mcp add`). Each server is 
 
 - [`docs/README.md`](docs/README.md) — documentation index.
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) · [`docs/CHANGELOG.md`](docs/CHANGELOG.md) — generated from `docs/roadmap.json`.
-- [`docs/BACKLOG.md`](docs/BACKLOG.md) — human-owned backlog; never generated, archived or deleted by automation.
+- [`docs/backlog/`](docs/backlog) — human-owned backlog: one file per idea, with `working/` and `finished/` archives managed by the harness.
 - [`docs/features/`](docs/features) — one page per shipped feature.
 - [`docs/reference/`](docs/reference) — fork playbook, engine manifest, glossary, architecture notes.
 - [`docs/releases/1.8.0.md`](docs/releases/1.8.0.md) — latest release notes.
@@ -382,7 +382,7 @@ bun scripts/verify-roadmap.ts          # verify every DONE roadmap feature again
 bun run docs:check                     # ensure generated docs are in sync
 ```
 
-`docs/roadmap.json` is the single source of truth for `ROADMAP.md` and `CHANGELOG.md` — regenerate with `bun run docs:gen`, never hand-edit the generated files. `docs/BACKLOG.md` (and `docs/human_backlog/`) is the human-owned input the roadmap is derived from; automation must never generate, archive or delete it.
+`docs/roadmap.json` is the single source of truth for `ROADMAP.md` and `CHANGELOG.md` — regenerate with `bun run docs:gen`, never hand-edit the generated files. Terminal features move to `docs/roadmap-finished.json`; every reader merges both, so archiving is a storage split, not a deletion. `docs/backlog/` is the human-owned input the roadmap is derived from; automation must never generate or delete it.
 
 ---
 

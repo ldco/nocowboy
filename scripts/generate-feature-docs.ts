@@ -2,14 +2,16 @@
 // Usage: bun run scripts/generate-feature-docs.ts
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "fs"
-import { join, dirname } from "path"
+import { join } from "path"
+import { loadRoadmapPair } from "./lib/roadmap-types"
 
 const ROOT = process.cwd()
-const ROADMAP = join(ROOT, "docs", "roadmap.json")
 const FEATURES_DIR = join(ROOT, "docs", "features")
 
-const data = JSON.parse(readFileSync(ROADMAP, "utf-8"))
-const done = data.features.filter((f: any) => f.status === "done")
+// Done features may live in either file after archiving; merge them. The
+// feature objects are shared references, so mutating `done` updates the pair.
+const pair = loadRoadmapPair(ROOT)
+const done = pair.merged.features.filter((f: any) => f.status === "done")
 
 if (!existsSync(FEATURES_DIR)) mkdirSync(FEATURES_DIR, { recursive: true })
 
@@ -63,7 +65,10 @@ ${files.length > 0 ? files.map((f: string) => `- \`${f}\``).join("\n") : "_No fi
   }
 }
 
-// Write back roadmap.json with added verify directives
-writeFileSync(ROADMAP, JSON.stringify(data, null, 2) + "\n", "utf-8")
+// Write both files back: the directives landed on shared feature objects.
+writeFileSync(join(ROOT, "docs", "roadmap.json"), JSON.stringify(pair.active, null, 2) + "\n", "utf-8")
+if (pair.finished) {
+  writeFileSync(join(ROOT, "docs", "roadmap-finished.json"), JSON.stringify(pair.finished, null, 2) + "\n", "utf-8")
+}
 
 console.log(`\nDone: ${updated} docs created/updated, ${skipped} skipped (existing), ${done.length} total done features`)

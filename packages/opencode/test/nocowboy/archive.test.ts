@@ -1,0 +1,122 @@
+import { afterEach, describe, expect, it } from "bun:test"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import {
+  archiveTerminalFeatures,
+  mergeRoadmaps,
+  readRoadmapMerged,
+} from "@/nocowboy/roadmap/archive"
+
+const roots: string[] = []
+
+function tmpProject(): string {
+  const root = mkdtempSync(path.join(os.tmpdir(), "nocowboy-archive-"))
+  roots.push(root)
+  mkdirSync(path.join(root, "docs", "backlog", "working"), { recursive: true })
+  return root
+}
+
+function writeJSON(file: string, data: unknown): void {
+  mkdirSync(path.dirname(file), { recursive: true })
+  writeFileSync(file, JSON.stringify(data, null, 2) + "\n")
+}
+
+function readJSON(file: string): any {
+  return JSON.parse(readFileSync(file, "utf-8"))
+}
+
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
+})
+
+describe("mergeRoadmaps", () => {
+  it("puts active first, then history, without duplicate ids", () => {
+    const merged = mergeRoadmaps(
+      { versions: [{ tag: "v1.0.0" }], features: [{ id: "a", title: "A", status: "planned" }] },
+      { versions: [{ tag: "v0.9.0" }, { tag: "v1.0.0" }], features: [{ id: "a", title: "A old", status: "done" }, { id: "b", title: "B", status: "done" }] },
+    )
+    expect(merged.features?.map((feature) => feature.id)).toEqual(["a", "b"])
+    expect(merged.versions?.map((version) => version.tag)).toEqual(["v1.0.0", "v0.9.0"])
+  })
+})
+
+describe("archiveTerminalFeatures", () => {
+  it("moves done/abandoned out of the active roadmap and finishes their backlog files", () => {
+    const root = tmpProject()
+    writeJSON(path.join(root, "docs", "roadmap.json"), {
+      versions: [{ tag: "v1.0.0", description: "one" }],
+      features: [
+        { id: "done-a", title: "Done A", status: "done", source: "docs/backlog/working/done-a.md" },
+        { id: "plan-b", title: "Plan B", status: "planned" },
+        { id: "gone-c", title: "Gone C", status: "abandoned", source: "docs/backlog/working/gone-c.md" },
+      ],
+    })
+    writeJSON(path.join(root, "docs", "roadmap-finished.json"), {
+      versions: [{ tag: "v1.0.0" }],
+      features: [{ id: "old-d", title: "Old D", status: "done" }],
+    })
+    writeFileSync(path.join(root, "docs", "backlog", "working", "done-a.md"), "# Done A\n")
+    writeFileSync(path.join(root, "docs", "backlog", "working", "gone-c.md"), "# Gone C\n")
+
+    const result = archiveTerminalFeatures(root)
+    expect(result.ok).toBe(true)
+    expect(result.moved).toBe(2)
+    expect(result.backlogFilesMoved).toBe(2)
+
+    const active = readJSON(path.join(root, "docs", "roadmap.json"))
+    expect(active.features.map((feature: any) => feature.id)).toEqual(["plan-b"])
+
+    const finished = readJSON(path.join(root, "docs", "roadmap-finished.json"))
+    expect(finished.features.map((feature: any) => feature.id)).toEqual(["old-d", "done-a", "gone-c"])
+    expect(finished.features.find((feature: any) => feature.id === "done-a").source).toBe("docs/backlog/finished/done-a.md")
+
+    expect(readdirSync(path.join(root, "docs", "backlog", "working"))).toEqual([])
+    expect(readdirSync(path.join(root, "docs", "backlog", "finished")).sort()).toEqual(["done-a.md", "gone-c.md"])
+    expect(existsSync(path.join(root, "docs", "backlog", "finished", "done-a.md"))).toBe(true)
+  })
+
+  it("is idempotent and merges both files for readers", () => {
+    const root = tmpProject()
+    writeJSON(path.join(root, "docs", "roadmap.json"), {
+      versions: [{ tag: "v1.0.0" }],
+      features: [{ id: "done-a", title: "Done A", status: "done" }],
+    })
+    const first = archiveTerminalFeatures(root)
+    expect(first.moved).toBe(1)
+    const second = archiveTerminalFeatures(root)
+    expect(second.ok).toBe(true)
+    expect(second.moved).toBe(0)
+
+    const merged = readRoadmapMerged(root)
+    expect(merged.data?.features?.map((feature) => feature.id)).toEqual(["done-a"])
+    const active = readJSON(path.join(root, "docs", "roadmap.json"))
+    expect(active.features).toEqual([])
+  })
+
+  it("warns instead of silently dropping a duplicate id", () => {
+    const root = tmpProject()
+    writeJSON(path.join(root, "docs", "roadmap.json"), {
+      versions: [{ tag: "v1.0.0" }],
+      features: [{ id: "a", title: "A", status: "done", notes: "active copy" }],
+    })
+    writeJSON(path.join(root, "docs", "roadmap-finished.json"), {
+      versions: [{ tag: "v1.0.0" }],
+      features: [{ id: "a", title: "A", status: "done", notes: "history copy" }],
+    })
+
+    const result = archiveTerminalFeatures(root)
+    expect(result.ok).toBe(true)
+    expect(result.warnings.join("\n")).toContain('duplicate id "a"')
+    expect(readJSON(path.join(root, "docs", "roadmap.json")).features).toEqual([])
+    const kept = readJSON(path.join(root, "docs", "roadmap-finished.json")).features.filter((f: any) => f.id === "a")
+    expect(kept).toHaveLength(1)
+  })
+
+  it("fails with a readable message when the active roadmap is missing", () => {
+    const root = tmpProject()
+    const result = archiveTerminalFeatures(root)
+    expect(result.ok).toBe(false)
+    expect(result.error).toContain("docs/roadmap.json")
+  })
+})

@@ -7,9 +7,10 @@
 // audit is due and no stage is in progress; the roadmap_audit tool exposes the
 // same runner for manual re-runs and status.
 
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync } from "node:fs"
 import path from "node:path"
 import { Autopilot } from "@/nocowboy/session/autopilot"
+import { readRoadmapMerged } from "@/nocowboy/roadmap/archive"
 import { GoalService, auditAttemptNeeded, auditPending, type Goal } from "@/nocowboy/session/goal"
 
 export interface AuditRun {
@@ -42,11 +43,10 @@ export function resolveAuditCommand(root: string, explicit?: string): string | u
 }
 
 export function readRoadmapFile(root: string): { json: unknown; error?: string } {
-  try {
-    return { json: JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8")) as unknown }
-  } catch (error) {
-    return { json: undefined, error: error instanceof Error ? error.message : String(error) }
-  }
+  // Active + finished: the audit checks every done feature, archived or not.
+  const merged = readRoadmapMerged(root)
+  if (merged.error) return { json: undefined, error: merged.error }
+  return { json: merged.data }
 }
 
 export function summarize(root: string):

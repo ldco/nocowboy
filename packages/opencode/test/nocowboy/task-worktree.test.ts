@@ -39,12 +39,11 @@ function tmpRepo(): string {
   git(root, "config", "user.name", "Test")
   writeFileSync(path.join(root, "README.md"), "initial\n")
   mkdirSync(path.join(root, "docs"), { recursive: true })
-  mkdirSync(path.join(root, "docs", "human_backlog"), { recursive: true })
-  writeFileSync(path.join(root, "docs", "human_backlog", "TASK-human-idea.md"), "# human idea\n")
+  mkdirSync(path.join(root, "docs", "backlog"), { recursive: true })
+  writeFileSync(path.join(root, "docs", "backlog", "TASK-human-idea.md"), "# human idea\n")
   writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[]}\n')
   writeFileSync(path.join(root, "docs", "ROADMAP.md"), "# Roadmap\n")
   writeFileSync(path.join(root, "docs", "CHANGELOG.md"), "# Changelog\n")
-  writeFileSync(path.join(root, "docs", "BACKLOG.md"), "# Backlog\n")
   git(root, "add", "-A")
   git(root, "commit", "-m", "initial")
   return root
@@ -136,20 +135,22 @@ describe("parsers", () => {
     expect(classifyTrunkChanges(parseStatus("R  src/a.ts -> src/b.ts")).blocked).toHaveLength(1)
   })
 
-  it("recognises human backlog paths, including the hyphen/underscore variants", () => {
-    expect(isHumanBacklogPath("docs/BACKLOG.md")).toBe(true)
-    expect(isHumanBacklogPath("docs/human_backlog/TASK idea.md")).toBe(true)
-    expect(isHumanBacklogPath("docs/human-backlog/CM-00.md")).toBe(true)
-    expect(isHumanBacklogPath("./docs/human_backlog/TASK idea.md")).toBe(true)
-    expect(isHumanBacklogPath("docs/BACKLOG-notes.md")).toBe(false)
-    expect(isHumanBacklogPath("docs/legacy/human-backlog-2026-11/x.md")).toBe(false)
+  it("recognises the one backlog folder and its archives", () => {
+    expect(isHumanBacklogPath("docs/backlog")).toBe(true)
+    expect(isHumanBacklogPath("docs/backlog/TASK idea.md")).toBe(true)
+    expect(isHumanBacklogPath("docs/backlog/working/idea.md")).toBe(true)
+    expect(isHumanBacklogPath("docs/backlog/finished/idea.md")).toBe(true)
+    expect(isHumanBacklogPath("./docs/backlog/idea.md")).toBe(true)
+    expect(isHumanBacklogPath("docs/BACKLOG.md")).toBe(false)
+    expect(isHumanBacklogPath("docs/backlogs/idea.md")).toBe(false)
+    expect(isHumanBacklogPath("docs/legacy/backlog/x.md")).toBe(false)
   })
 
-  it("flags deletion and rename-away of human backlog entries, not additions", () => {
-    const deleted = parseStatus(" D docs/human_backlog/TASK idea.md")
-    const renamedAway = parseStatus("R  docs/human_backlog/TASK idea.md -> docs/legacy/TASK idea.md")
-    const renamedIn = parseStatus("R  docs/notes.md -> docs/human_backlog/note.md")
-    const appended = parseStatus(" M docs/BACKLOG.md\n?? docs/human_backlog/new.md")
+  it("flags deletion and rename-away of backlog entries, not additions", () => {
+    const deleted = parseStatus(" D docs/backlog/TASK idea.md")
+    const renamedAway = parseStatus("R  docs/backlog/TASK idea.md -> docs/legacy/TASK idea.md")
+    const renamedIn = parseStatus("R  docs/notes.md -> docs/backlog/note.md")
+    const appended = parseStatus(" M docs/backlog/working/idea.md\n?? docs/backlog/new.md")
     expect(humanBacklogDestroyed(deleted)).toHaveLength(1)
     expect(humanBacklogDestroyed(renamedAway)).toHaveLength(1)
     expect(humanBacklogDestroyed(renamedIn)).toHaveLength(0)
@@ -157,9 +158,9 @@ describe("parsers", () => {
   })
 
   it("parses git diff --name-status, including rename arrows", () => {
-    const entries = parseNameStatus(["D\tdocs/human_backlog/TASK idea.md", "R100\tdocs/a.md\tdocs/b.md", "M\tREADME.md"].join("\n"))
+    const entries = parseNameStatus(["D\tdocs/backlog/TASK idea.md", "R100\tdocs/a.md\tdocs/b.md", "M\tREADME.md"].join("\n"))
     expect(entries).toEqual([
-      { code: "D", path: "docs/human_backlog/TASK idea.md" },
+      { code: "D", path: "docs/backlog/TASK idea.md" },
       { code: "R100", path: "docs/b.md", from: "docs/a.md" },
       { code: "M", path: "README.md" },
     ])
@@ -263,7 +264,8 @@ describe("task worktree lifecycle", () => {
     expect(result.audit.ok).toBe(true)
     expect(result.audit.checks.map((check) => check.name)).toContain("head-is-branch-tip")
     expect(read(root, "feature.ts")).toBe("export const value = 1\n")
-    expect(read(root, "docs/roadmap.json")).toContain('"status":"done"')
+    expect(read(root, "docs/roadmap.json")).not.toContain('"status"')
+    expect(JSON.parse(read(root, "docs/roadmap-finished.json")).features[0].status).toBe("done")
     expect(existsSync(started.info.directory)).toBe(false)
     expect(Bun.spawnSync(["git", "show-ref", "--verify", "--quiet", "refs/heads/task/item-1"], { cwd: root }).exitCode).not.toBe(0)
     expect(git(root, "log", "--oneline", "--max-count=4")).toContain("record item-1 stage metadata")
@@ -287,21 +289,39 @@ describe("task worktree lifecycle", () => {
     expect(read(root, "docs/CHANGELOG.md")).toContain("news")
   })
 
-  it("never auto-commits a human edit to docs/BACKLOG.md", () => {
+  it("never auto-commits a human file in the backlog inbox", () => {
     const root = tmpRepo()
     const started = start({ root, id: "item-1" })
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
-    writeFileSync(path.join(root, "docs", "BACKLOG.md"), "# Backlog\nmy idea\n")
+    writeFileSync(path.join(root, "docs", "backlog", "my-idea.md"), "# My idea\n")
 
     const result = finish({ root, id: "item-1" })
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.error).toContain("outside roadmap metadata")
-    // The human's edit is untouched and uncommitted.
-    expect(read(root, "docs/BACKLOG.md")).toContain("my idea")
+    // The human's file is untouched and uncommitted.
+    expect(read(root, "docs/backlog/my-idea.md")).toContain("My idea")
     expect(git(root, "log", "--oneline", "--max-count=1")).not.toContain("stage metadata")
+  })
+
+  it("does not mistake a trunk backlog addition for a stage deletion", () => {
+    const root = tmpRepo()
+    const started = start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+    // The human commits a new idea to the trunk while the stage is open. The
+    // branch simply does not have it yet — that is not a deletion.
+    writeFileSync(path.join(root, "docs", "backlog", "trunk-idea.md"), "# trunk idea\n")
+    git(root, "add", "docs/backlog/trunk-idea.md")
+    git(root, "commit", "-m", "docs(backlog): human adds an idea")
+
+    const result = finish({ root, id: "item-1" })
+    expect(result.ok).toBe(true)
+    if (!result.ok) expect(result.error).toBe("")
+    expect(read(root, "docs/backlog/trunk-idea.md")).toBe("# trunk idea\n")
   })
 
   it("refuses to finish a stage that deletes the human backlog", () => {
@@ -309,7 +329,7 @@ describe("task worktree lifecycle", () => {
     const started = start({ root, id: "item-1" })
     expect(started.ok).toBe(true)
     if (!started.ok) return
-    rmSync(path.join(started.info.directory, "docs", "human_backlog"), { recursive: true, force: true })
+    rmSync(path.join(started.info.directory, "docs", "backlog"), { recursive: true, force: true })
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
 
     const before = git(root, "rev-parse", "HEAD")
@@ -321,7 +341,7 @@ describe("task worktree lifecycle", () => {
     // worktree is kept for the user to restore the archive.
     expect(git(root, "rev-parse", "HEAD")).toBe(before)
     expect(existsSync(started.info.directory)).toBe(true)
-    expect(read(root, "docs/human_backlog/TASK-human-idea.md")).toBe("# human idea\n")
+    expect(read(root, "docs/backlog/TASK-human-idea.md")).toBe("# human idea\n")
   })
 
   it("rolls the trunk back when audit #1 fails and preserves uncommitted trunk edits", () => {

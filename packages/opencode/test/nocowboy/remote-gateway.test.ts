@@ -301,12 +301,15 @@ describe("tree-wide relay host audit", () => {
     // necessarily quote the bug being fixed.
     const skipFiles = new Set([
       path.join(root, "docs/roadmap.json"),
+      path.join(root, "docs/roadmap-finished.json"),
       path.join(root, "docs/ROADMAP.md"),
       path.join(root, "docs/CHANGELOG.md"),
-      path.join(root, "docs/BACKLOG.md"),
     ])
+    // The human backlog is input and may quote the bug being fixed; it is not
+    // shipped code.
+    const skipDirs = new Set(["node_modules", ".git", ".nocowboy", ".turbo", "dist", "build", "backlog"])
 
-    expect(findRelayHostOffenders(root, { skipFiles })).toEqual([])
+    expect(findRelayHostOffenders(root, { skipFiles, skipDirs })).toEqual([])
   })
 
   test("detects bare and ingest/relay-prefixed legacy hosts", async () => {

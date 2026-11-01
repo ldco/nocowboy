@@ -55,23 +55,46 @@ actionable-пункта (`done` / `blocked` / `abandoned` — терминаль
 | Иконка | Что делает | Клик |
 |---|---|---|
 | замок | YOLO: закрыт = промпты включены, открыт = YOLO ON | переключить YOLO |
-| стрелка-импорт | **добавить всё из `docs/BACKLOG.md` и `docs/human_backlog/` в `docs/roadmap.json`** | импорт бэклога |
+| стрелка-импорт | **спланировать всё из `docs/backlog/` в `docs/roadmap.json`, затем перенести файлы в `docs/backlog/working/`** | импорт бэклога |
 | флажок | **finish roadmap** — доделать весь roadmap | запустить roadmap-прогон |
 | молния | режим автопилота (`▶` включён, `⏸` пауза, без значка — цели нет) | пауза/продолжить |
 | скрепка / буфер / микрофон | вложение, вставка из буфера, голос | — |
 
-Импорт бэклога — **детерминированный**, без модели: харнесс сам читает
-`docs/BACKLOG.md` (секции `##`, пункты `- [ ]`, `- `) и каждый `.md` в
-`docs/human_backlog/` (или `docs/human-backlog/`), добавляет новое в
-`docs/roadmap.json` как `planned` **без версии** (в `ROADMAP.md` такие пункты
-идут в секцию «Unscheduled» — импорт идей не выдумывает релиз) и отвечает в чате
-списком добавленного. Повторное нажатие ничего не дублирует. Исходные файлы не
-перемещаются и не редактируются.
+Бэклог — это **одна папка**: `docs/backlog/`, один `.md` на идею. Жизненный
+цикл строго односторонний:
+
+```
+docs/backlog/<name>.md          очередь: ждёт импорта
+docs/backlog/working/<name>.md  импортировано, фича ещё не done
+docs/backlog/finished/<name>.md фича done или abandoned
+```
+
+Импорт — **детерминированный**, без модели. Харнесс:
+
+1. читает `.md` верхнего уровня `docs/backlog/` (README и архивы пропускаются);
+2. добавляет новое в `docs/roadmap.json` как `planned` **без версии** (в
+   `ROADMAP.md` такие пункты идут в секцию «Unscheduled» — импорт идей не
+   выдумывает релиз);
+3. **только после успешной записи** переносит импортированные файлы в
+   `docs/backlog/working/` и коммитит свой переход (`docs/roadmap.json`,
+   перемещённые файлы, перегенерированные доки) — незакоммиченный `working/`
+   иначе блокировал бы следующий `worktree finish` как грязный трип;
+4. перегенерирует доки, если в проекте есть `scripts/generate-docs.ts`.
+
+Повторное нажатие ничего не дублирует. Содержимое файлов не редактируется.
+Старые `docs/BACKLOG.md` и `docs/human_backlog/` больше не читаются — импорт
+просто предупреждает, если они есть.
+
+Когда фича становится терминальной (`done`/`abandoned`), `worktree finish`
+переносит её из `docs/roadmap.json` в `docs/roadmap-finished.json`, а её файл —
+из `working/` в `finished/`. Поэтому активный roadmap не растёт бесконечно, а
+история не теряется: verify и CHANGELOG читают оба файла.
 
 То же самое из терминала:
 
 ```bash
-nocowboy roadmap import
+nocowboy roadmap import     # backlog/ → roadmap.json → backlog/working/
+nocowboy roadmap archive    # done/abandoned → roadmap-finished.json + backlog/finished/
 ```
 
 ## Индикатор прогона
@@ -104,7 +127,7 @@ Roadmap  84/146
 … +N more
 ```
 
-- заголовок — прогресс `done/total` по `docs/roadmap.json`;
+- заголовок — прогресс `done/total` по `docs/roadmap.json` + `docs/roadmap-finished.json`;
 - `▶` — пункт, который выполняется сейчас;
 - ниже — оставшиеся actionable-пункты чек-листом; клик по заголовку
   сворачивает/разворачивает длинный список.

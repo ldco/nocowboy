@@ -5,7 +5,8 @@ import { join, dirname } from "path"
 import { readFileSync, writeFileSync, existsSync, statSync, mkdirSync, copyFileSync } from "fs"
 import { execSync, spawnSync } from "child_process"
 import { runShellCommand } from "@/nocowboy/roadmap/shell"
-import { formatImportResult, importBacklog } from "@/nocowboy/roadmap/backlog-import"
+import { commitBacklogImport, formatImportResult, importBacklog } from "@/nocowboy/roadmap/backlog-import"
+import { archiveTerminalFeatures, readRoadmapMerged, readRoadmapPair } from "@/nocowboy/roadmap/archive"
 import { cmd } from "./cmd"
 import { UI } from "../ui"
 
@@ -81,8 +82,13 @@ const VALID_VERIFY_TYPES = ["file", "grep", "test", "typecheck", "cmd", "agent",
 const VALID_STATUSES = ["done", "planned", "in_progress", "backlog", "abandoned", "blocked"]
 
 function loadRoadmap(): RoadmapData | null {
-  if (!existsSync(DATA_PATH)) return null
-  return JSON.parse(readFileSync(DATA_PATH, "utf-8"))
+  const pair = readRoadmapPair(PROJECT_ROOT)
+  return (pair.active as RoadmapData | undefined) ?? null
+}
+
+/** Active + finished: the built-in generator and verifier must see history. */
+function loadRoadmapMerged(): RoadmapData | null {
+  return (readRoadmapMerged(PROJECT_ROOT).data as RoadmapData | undefined) ?? null
 }
 
 function resolvePath(ref: string): string {
@@ -203,7 +209,7 @@ function generateDocs(): boolean {
     process.stderr.write(`⚠️  ${repoGenerator} failed, falling back to the built-in generator${EOL}`)
   }
 
-  const data = loadRoadmap()
+  const data = loadRoadmapMerged()
   if (!data) {
     process.stderr.write(`❌ Not found: ${DATA_PATH}. Run \`nocowboy roadmap init\` first.${EOL}`)
     return false
@@ -267,9 +273,9 @@ function generateDocs(): boolean {
   }
   safeWriteGenerated(join(PROJECT_ROOT, "docs", "ROADMAP.md"), roadmap)
 
-  // BACKLOG.md is intentionally NOT generated. The backlog is the human-owned
-  // input; roadmap.json is the plan derived from it. Generating the backlog from
-  // the plan inverted that direction and let automation overwrite human ideas.
+  // The backlog is intentionally NOT generated. `docs/backlog/` is the
+  // human-owned input; roadmap.json is the plan derived from it. Generating the
+  // backlog from the plan inverted that direction and overwrote human ideas.
 
   process.stdout.write(`Generated:\n  ROADMAP.md   — ${plannedFeatures.length + blockedFeatures.length} planned\n  CHANGELOG.md — ${doneFeatures.length} done\n`)
   return true
@@ -381,7 +387,7 @@ function verifyRoadmap(): number {
     return result.ok ? 0 : 1
   }
 
-  const data = loadRoadmap()
+  const data = loadRoadmapMerged()
   if (!data) {
     process.stdout.write(`No roadmap.json found at ${DATA_PATH} — skipping verification.${EOL}`)
     return 0
@@ -439,7 +445,7 @@ export const RoadmapCommand = cmd({
       })
       .command({
         command: "generate",
-        describe: "regenerate ROADMAP.md and CHANGELOG.md from roadmap.json (BACKLOG.md is human-owned)",
+        describe: "regenerate ROADMAP.md and CHANGELOG.md from roadmap.json (docs/backlog/ is human-owned)",
         handler: () => { process.exit(generateDocs() ? 0 : 1) },
       })
       .command({
@@ -449,12 +455,33 @@ export const RoadmapCommand = cmd({
       })
       .command({
         command: "import",
-        describe: "add new items from docs/BACKLOG.md and docs/human_backlog/ to docs/roadmap.json (safe to re-run)",
+        describe: "add new items from docs/backlog/ to docs/roadmap.json and move them to backlog/working/",
         handler: () => {
           const result = importBacklog(PROJECT_ROOT)
           process.stdout.write(formatImportResult(result) + EOL)
           if (!result.ok) process.exit(1)
-          if (result.added > 0) generateDocs()
+          if (result.added > 0) {
+            generateDocs()
+            const commit = commitBacklogImport(PROJECT_ROOT, result.sources)
+            if (commit.error) process.stderr.write(`⚠️  ${commit.error}${EOL}`)
+          }
+          process.exit(0)
+        },
+      })
+      .command({
+        command: "archive",
+        describe: "move done/abandoned features from docs/roadmap.json to docs/roadmap-finished.json (and backlog files to backlog/finished/)",
+        handler: () => {
+          const result = archiveTerminalFeatures(PROJECT_ROOT)
+          if (!result.ok) {
+            process.stderr.write(`❌ ${result.error ?? "archive failed"}${EOL}`)
+            process.exit(1)
+          }
+          for (const warning of result.warnings) process.stderr.write(`⚠️  ${warning}${EOL}`)
+          process.stdout.write(
+            `Archived ${result.moved} feature(s) to docs/roadmap-finished.json; moved ${result.backlogFilesMoved} backlog file(s) to docs/backlog/finished/.${EOL}`,
+          )
+          if (result.moved > 0) generateDocs()
           process.exit(0)
         },
       })

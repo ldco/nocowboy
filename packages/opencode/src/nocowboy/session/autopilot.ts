@@ -12,6 +12,7 @@
  *    confused with something the human typed.
  */
 import path from "path"
+import { readRoadmapMerged } from "@/nocowboy/roadmap/archive"
 import { MessageID, PartID, type SessionID } from "@/session/schema"
 import type { MessageV2 } from "@/session/message-v2"
 import { ROADMAP_PARALLEL_MAX, type Goal } from "./goal"
@@ -266,12 +267,11 @@ export namespace Autopilot {
    * works (same degradation as ADR-005).
    */
   export async function readRoadmap(root: string): Promise<RoadmapSummary> {
-    try {
-      const text = await Bun.file(path.join(root, "docs", "roadmap.json")).text()
-      return roadmapSummaryFrom(JSON.parse(text))
-    } catch {
-      return EMPTY_ROADMAP
-    }
+    // Active + finished: progress and the audit baseline count the whole
+    // history, so archiving done features cannot rewind the run.
+    const merged = readRoadmapMerged(root)
+    if (merged.error || !merged.data) return EMPTY_ROADMAP
+    return roadmapSummaryFrom(merged.data)
   }
 
   /**

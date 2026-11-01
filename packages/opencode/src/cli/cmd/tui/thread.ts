@@ -89,11 +89,24 @@ async function start(input: TuiInput) {
 
         generateIfMissing(roadmapMd, `# ROADMAP.md\n${genNotice}_No features planned yet. Add them to \`docs/roadmap.json\`._\n`)
         generateIfMissing(changelogMd, `# CHANGELOG.md\n${genNotice}_No releases yet._\n`)
-        // docs/BACKLOG.md is human-owned input, never generated. Create it only
-        // as an empty human template — and never touch an existing one.
+        // The backlog is a folder of human-written files. Create only its
+        // legend on a fresh project; never touch existing files.
+        const backlogReadme = join(docsDir, "backlog", "README.md")
+        mkdirSync(join(docsDir, "backlog"), { recursive: true })
         generateIfMissing(
-          join(docsDir, "BACKLOG.md"),
-          "# BACKLOG.md\n> Human-owned backlog. Automation never generates, archives or deletes this file.\n\n",
+          backlogReadme,
+          [
+            "# Backlog",
+            "",
+            "One markdown file per idea. This folder is human-owned input.",
+            "",
+            "- `docs/backlog/<name>.md` — waiting to be imported into `docs/roadmap.json`",
+            "- `docs/backlog/working/` — imported, feature not done yet (managed by the harness)",
+            "- `docs/backlog/finished/` — the feature is done/abandoned (managed by the harness)",
+            "",
+            "Run `nocowboy roadmap import` (or the import icon in the TUI) to plan the inbox.",
+            "",
+          ].join("\n"),
         )
       }
     }

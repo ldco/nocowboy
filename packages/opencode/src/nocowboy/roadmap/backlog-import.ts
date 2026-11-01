@@ -1,26 +1,46 @@
-// One-click backlog → roadmap import.
+// Backlog → roadmap, and the backlog's own lifecycle.
 //
-// The direction is fixed and one-way: humans write `docs/BACKLOG.md` and
-// `docs/human_backlog/` (ideas, research, TODO). `docs/roadmap.json` is the
-// plan. This module reads the human files, turns every item into a roadmap
-// feature with status "planned", and never touches the sources — importing is
-// not archiving. Re-running it is safe: entries already in the roadmap (by title
-// or id) are skipped.
+// One input surface: `docs/backlog/`. Each markdown file is one idea.
 //
-// Synchronous on purpose: it runs behind a TUI button and a CLI command on a
-// handful of small markdown files. A background task would only make the click
-// non-deterministic.
+//   docs/backlog/<name>.md          waiting to be planned
+//   docs/backlog/working/<name>.md  imported into roadmap.json, not done yet
+//   docs/backlog/finished/<name>.md its feature reached done/abandoned
+//
+// The order is fixed and one-way:
+//   1. read the inbox and append new features to `docs/roadmap.json`;
+//   2. ONLY after the roadmap was written, move the imported files to `working/`;
+//   3. when the feature becomes terminal, `archiveTerminalFeatures` moves the
+//      file from `working/` to `finished/`.
+//
+// Nothing here edits a backlog file's contents, and a failed write never moves
+// a file: the roadmap is the source of truth for "was this imported?".
+//
+// `docs/BACKLOG.md` and the old `docs/human_backlog/` folders are no longer read.
+// They are reported as legacy so a project can migrate, never deleted.
 
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs"
 import { spawnSync } from "node:child_process"
 import path from "node:path"
 
+export const BACKLOG_DIR = "docs/backlog"
+export const BACKLOG_WORKING = "docs/backlog/working"
+export const BACKLOG_FINISHED = "docs/backlog/finished"
+export const BACKLOG_README = "README.md"
+
+/** Paths that used to be inputs. Reported, never read, never deleted. */
+export const LEGACY_BACKLOG_PATHS = ["docs/BACKLOG.md", "docs/human_backlog", "docs/human-backlog"]
+
+const NOTES_LIMIT = 800
+const H1 = /^#\s+(.+)$/m
+
 export interface BacklogEntry {
-  /** Stable slug, used as the roadmap feature id (made unique at merge time). */
+  /** Stable slug from the filename, made unique at merge time. */
   id: string
   title: string
   notes?: string
-  /** Repo-relative origin, e.g. `docs/BACKLOG.md`. */
+  /** Repo-relative inbox path the file had before the import. */
+  originalSource: string
+  /** Repo-relative path the file will have in `working/` after the import. */
   source: string
 }
 
@@ -30,6 +50,7 @@ export interface RoadmapFeature {
   status: string
   version?: string
   notes?: string
+  source?: string
   [key: string]: unknown
 }
 
@@ -43,20 +64,13 @@ export interface ImportResult {
   ok: boolean
   added: number
   skipped: number
-  /** Sources that were read (repo-relative). */
+  /** Files moved from the inbox to `docs/backlog/working/`. */
+  moved: number
   sources: string[]
-  /** Titles that were added. */
   features: string[]
+  warnings: string[]
   message: string
 }
-
-const GENERIC_SECTION = /^(идеи|идея|ideas|idea|backlog|бэклог|задачи|tasks|todo|todo list)$/i
-const CHECKBOX = /^[-*]\s+\[( |x|X)\]\s+(.+)$/
-const BULLET = /^[-*]\s+(.+)$/
-const H3 = /^###\s+(.+)$/
-const H2 = /^##\s+(.+)$/
-const H1 = /^#\s+(.+)$/m
-const NOTES_LIMIT = 800
 
 /** URL-safe-ish slug; keeps unicode letters (Russian titles are common). */
 export function slugifyTitle(title: string): string {
@@ -80,99 +94,26 @@ function capNotes(text: string): string | undefined {
   return trimmed.slice(0, NOTES_LIMIT).trimEnd() + "…"
 }
 
-function entry(title: string, source: string, body?: string): BacklogEntry | undefined {
-  const clean = title.trim().replace(/\s+/g, " ")
-  if (!clean) return undefined
-  const notes = body ? capNotes(body) : undefined
-  return { id: slugifyTitle(clean), title: clean, ...(notes ? { notes } : {}), source }
-}
-
-/** Items from a generic container (`## Идеи`): H3 headings or top-level bullets. */
-function parseContainer(body: string[], source: string): BacklogEntry[] {
-  const out: BacklogEntry[] = []
-  let heading: { title: string; body: string[] } | undefined
-  const flush = () => {
-    if (!heading) return
-    const item = entry(heading.title, source, heading.body.join("\n"))
-    if (item) out.push(item)
-    heading = undefined
-  }
-  for (const line of body) {
-    const h3 = H3.exec(line)
-    if (h3) {
-      flush()
-      heading = { title: h3[1], body: [] }
-      continue
-    }
-    if (heading) {
-      heading.body.push(line)
-      continue
-    }
-    const checkbox = CHECKBOX.exec(line)
-    if (checkbox) {
-      // Checked boxes are done ideas — importing them as planned work would
-      // resurrect finished items.
-      if (checkbox[1].toLowerCase() === "x") continue
-      const item = entry(checkbox[2], source)
-      if (item) out.push(item)
-      continue
-    }
-    const bullet = BULLET.exec(line)
-    if (bullet) {
-      const item = entry(bullet[1], source)
-      if (item) out.push(item)
-    }
-  }
-  flush()
-  return out
-}
-
-/**
- * Parse `docs/BACKLOG.md`.
- *
- * Shape: one entry per `## Heading`; a generic container (`## Идеи`) instead
- * groups entries as `### Subheadings` or top-level `- bullets` / `- [ ]` boxes.
- * Prose under a real heading becomes the feature notes.
- */
-export function parseBacklogMarkdown(text: string, source = "docs/BACKLOG.md"): BacklogEntry[] {
-  const lines = text.split(/\r?\n/)
-  const out: BacklogEntry[] = []
-  let section: { title: string; body: string[] } | undefined
-  const flush = () => {
-    if (!section) return
-    if (GENERIC_SECTION.test(section.title.trim())) {
-      out.push(...parseContainer(section.body, source))
-    } else {
-      const item = entry(section.title, source, section.body.join("\n"))
-      if (item) out.push(item)
-    }
-    section = undefined
-  }
-  for (const line of lines) {
-    const h2 = H2.exec(line)
-    if (h2) {
-      flush()
-      section = { title: h2[1], body: [] }
-      continue
-    }
-    if (section) section.body.push(line)
-  }
-  flush()
-  return out
-}
-
-/** One entry per markdown file; the first `# Heading` names it. */
-export function parseHumanBacklogFile(input: { name: string; text: string; source: string }): BacklogEntry | undefined {
+/** One markdown file = one idea; the first `# Heading` names it. */
+export function parseBacklogFile(input: { name: string; text: string; source: string }): BacklogEntry | undefined {
   const stem = input.name.replace(/\.md$/i, "")
-  if (/^readme$/i.test(stem)) return undefined
+  if (!stem || /^readme$/i.test(stem)) return undefined
   const h1 = H1.exec(input.text)
-  const title = (h1?.[1] ?? stem.replace(/[-_]+/g, " ")).trim()
+  const title = (h1?.[1] ?? stem.replace(/[-_]+/g, " ")).trim().replace(/\s+/g, " ")
+  if (!title) return undefined
   const body = h1 ? input.text.replace(H1, "").trim() : input.text.trim()
-  const item = entry(title, input.source, body)
-  if (!item) return undefined
-  // The filename is the stable key even when the heading is edited.
-  const id = slugifyTitle(stem)
-  return id ? { ...item, id } : item
+  const notes = capNotes(body)
+  const id = slugifyTitle(stem) || slugifyTitle(title)
+  if (!id) return undefined
+  return {
+    id,
+    title,
+    ...(notes ? { notes } : {}),
+    originalSource: input.source,
+    // readInbox overrides this with a collision-free name; the slug is the
+    // right default for a direct parse.
+    source: `${BACKLOG_WORKING}/${id}.md`,
+  }
 }
 
 export interface MergeResult {
@@ -183,11 +124,9 @@ export interface MergeResult {
 
 /**
  * Append entries as `planned` features. Dedupe is by title (case/punctuation
- * insensitive) — re-clicking the button must never duplicate work.
- *
- * Imported items get NO version: importing ideas must not silently attribute
- * them to a release. The roadmap renders versionless planned features under
- * "Unscheduled" until a human schedules them.
+ * insensitive); ids are namespaced on collision. Imported items get NO version:
+ * importing ideas must not silently attribute them to a release. The roadmap
+ * renders versionless planned features under "Unscheduled".
  */
 export function mergeBacklogEntries(data: RoadmapData, entries: BacklogEntry[]): MergeResult {
   const features = [...(data.features ?? [])]
@@ -211,6 +150,7 @@ export function mergeBacklogEntries(data: RoadmapData, entries: BacklogEntry[]):
       title: item.title,
       status: "planned",
       notes,
+      source: item.source,
     }
     features.push(feature)
     ids.add(id)
@@ -221,82 +161,149 @@ export function mergeBacklogEntries(data: RoadmapData, entries: BacklogEntry[]):
   return { data: { ...data, features }, added, skipped }
 }
 
-function walkMarkdown(dir: string, prefix = ""): string[] {
-  const out: string[] = []
-  for (const name of readdirSync(path.join(dir, prefix)).sort()) {
-    if (name.startsWith(".") || name === "node_modules") continue
-    const rel = prefix ? path.join(prefix, name) : name
-    const full = path.join(dir, rel)
-    if (statSync(full).isDirectory()) {
-      out.push(...walkMarkdown(dir, rel))
-      continue
-    }
-    if (/\.md$/i.test(name)) out.push(rel)
-  }
-  return out
+function uniqueTarget(dir: string, name: string, reserved?: Set<string>): string {
+  const ext = path.extname(name)
+  const stem = name.slice(0, name.length - ext.length)
+  let candidate = path.join(dir, name)
+  let n = 2
+  while (existsSync(candidate) || reserved?.has(candidate)) candidate = path.join(dir, `${stem}-${n++}${ext}`)
+  return candidate
 }
 
-/** Read the human backlog directories that are live (never `docs/legacy/*`). */
-function backlogEntries(root: string): { entries: BacklogEntry[]; sources: string[] } {
+/** Top-level markdown files only: `working/` and `finished/` are archives. */
+function inboxFiles(root: string): Array<{ name: string; rel: string }> {
+  const dir = path.join(root, BACKLOG_DIR)
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) return []
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && /\.md$/i.test(entry.name) && !/^readme\.md$/i.test(entry.name))
+    .map((entry) => ({ name: entry.name, rel: `${BACKLOG_DIR}/${entry.name}` }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+function legacyWarnings(root: string): string[] {
+  const warnings: string[] = []
+  for (const legacy of LEGACY_BACKLOG_PATHS) {
+    if (!existsSync(path.join(root, legacy))) continue
+    warnings.push(
+      `${legacy} is no longer read. Move its ideas into ${BACKLOG_DIR}/<name>.md (one file per idea); the legacy path was not deleted.`,
+    )
+  }
+  return warnings
+}
+
+/** Read the inbox and compute the `working/` destination of every entry. */
+function readInbox(root: string): { entries: BacklogEntry[]; sources: string[] } {
   const entries: BacklogEntry[] = []
   const sources: string[] = []
-
-  const backlog = path.join(root, "docs", "BACKLOG.md")
-  if (existsSync(backlog)) {
-    entries.push(...parseBacklogMarkdown(readFileSync(backlog, "utf-8"), "docs/BACKLOG.md"))
-    sources.push("docs/BACKLOG.md")
+  const targetDir = path.join(root, BACKLOG_WORKING)
+  const reserved = new Set<string>()
+  for (const file of inboxFiles(root)) {
+    const text = readFileSync(path.join(root, file.rel), "utf-8")
+    const entry = parseBacklogFile({ name: file.name, text, source: file.rel })
+    if (!entry) continue
+    const target = uniqueTarget(targetDir, `${entry.id}.md`, reserved)
+    reserved.add(target)
+    entry.source = `${BACKLOG_WORKING}/${path.basename(target)}`
+    entries.push(entry)
+    sources.push(file.rel)
   }
-
-  for (const dirName of ["human_backlog", "human-backlog"]) {
-    const dir = path.join(root, "docs", dirName)
-    if (!existsSync(dir) || !statSync(dir).isDirectory()) continue
-    let read = false
-    for (const rel of walkMarkdown(dir)) {
-      const source = `docs/${dirName}/${rel.split(path.sep).join("/")}`
-      const item = parseHumanBacklogFile({
-        name: path.basename(rel),
-        text: readFileSync(path.join(dir, rel), "utf-8"),
-        source,
-      })
-      if (item) entries.push(item)
-      read = true
-    }
-    if (read) sources.push(`docs/${dirName}/`)
-  }
-
   return { entries, sources }
 }
 
 export function formatImportResult(result: ImportResult): string {
   if (!result.ok) return `Backlog import failed: ${result.message}`
+
+  const lines: string[] = []
   if (result.sources.length === 0) {
-    return "Backlog import: no docs/BACKLOG.md and no docs/human_backlog/ in this project — nothing to read."
+    lines.push(`Backlog import: ${BACKLOG_DIR}/ has no .md files — nothing to read.`)
+  } else if (result.added === 0) {
+    lines.push(
+      result.skipped > 0
+        ? `Backlog import: nothing new — all ${result.skipped} item(s) are already in docs/roadmap.json.`
+        : `Backlog import: nothing to import — ${result.sources.join(", ")} has no items.`,
+    )
+  } else {
+    lines.push(
+      `Backlog import: added ${result.added} feature(s) to docs/roadmap.json and moved ${result.moved} file(s) to ${BACKLOG_WORKING}/.`,
+    )
+    lines.push("")
+    for (const title of result.features) lines.push(`  + ${title}`)
+    if (result.skipped > 0) lines.push("", `  skipped ${result.skipped} already present (left in ${BACKLOG_DIR}/)`)
+    lines.push("", `Sources: ${result.sources.join(", ")}. Contents were not edited.`)
   }
-
-  const where = "docs/roadmap.json"
-  if (result.added === 0 && result.skipped === 0) {
-    return `Backlog import: nothing to import — ${result.sources.join(", ")} has no items.`
-  }
-  if (result.added === 0) {
-    return `Backlog import: nothing new — all ${result.skipped} item(s) from ${result.sources.join(", ")} are already in ${where}.`
-  }
-
-  return [
-    `Backlog import: added ${result.added} feature(s) to ${where}${result.skipped > 0 ? `, skipped ${result.skipped} already present` : ""}.`,
-    "",
-    ...result.features.map((title) => `  + ${title}`),
-    "",
-    `Sources: ${result.sources.join(", ")}. The files were not moved or edited.`,
-  ].join("\n")
+  for (const warning of result.warnings) lines.push("", `⚠️  ${warning}`)
+  return lines.join("\n")
 }
 
 /**
- * Import everything from the human backlog into `docs/roadmap.json`.
- * Returns `ok: false` (never throws) when the roadmap is missing/unreadable, so
- * the TUI button and the CLI can report the exact reason.
+ * Commit what the import changed (roadmap.json, the moved inbox files, and the
+ * regenerated docs if they exist). The harness owns these transitions — the
+ * same way `worktree finish` commits roadmap metadata — and an uncommitted
+ * `working/` file would otherwise block the next stage's finish as dirty trunk
+ * changes. Outside git, or with nothing staged, this is a silent no-op.
+ */
+export function commitBacklogImport(root: string, sources: string[] = []): { committed: boolean; error?: string } {
+  const inGit = spawnSync("git", ["rev-parse", "--is-inside-work-tree"], { cwd: root, encoding: "utf-8" })
+  if (inGit.status !== 0) return { committed: false }
+
+  // Only the harness's own paths. The inbox itself is never staged wholesale:
+  // a human's uncommitted idea file must not be swept into a harness commit.
+  const paths = [
+    "docs/roadmap.json",
+    "docs/backlog/working",
+    "docs/backlog/finished",
+    "docs/ROADMAP.md",
+    "docs/CHANGELOG.md",
+  ].filter((rel) => existsSync(path.join(root, rel)))
+  spawnSync("git", ["add", "-A", "--", ...paths], { cwd: root, encoding: "utf-8" })
+  // Best effort: an imported file that was tracked in git leaves a deletion at
+  // its inbox path; untracked files simply fail this and have nothing to stage.
+  for (const source of sources) spawnSync("git", ["add", "-A", "--", source], { cwd: root, encoding: "utf-8" })
+
+  const staged = spawnSync("git", ["diff", "--cached", "--quiet"], { cwd: root })
+  if (staged.status === 0) return { committed: false }
+
+  const commit = spawnSync("git", ["commit", "--no-verify", "-m", "docs(roadmap): import backlog items"], {
+    cwd: root,
+    encoding: "utf-8",
+  })
+  if (commit.status !== 0) return { committed: false, error: (commit.stderr || commit.stdout).trim() }
+  return { committed: true }
+}
+
+/**
+ * Regenerate ROADMAP.md/CHANGELOG.md after an import, using the project's own
+ * generator when it ships one. Returns `skipped: true` for projects without
+ * `scripts/generate-docs.ts`.
+ */
+export function regenerateRoadmapDocs(root: string): { ok: boolean; skipped: boolean; error?: string } {
+  const script = path.join(root, "scripts", "generate-docs.ts")
+  if (!existsSync(script)) return { ok: true, skipped: true }
+  const result = spawnSync("bun", ["run", script], { cwd: root, encoding: "utf-8", timeout: 60_000 })
+  if (result.status === 0) return { ok: true, skipped: false }
+  return {
+    ok: false,
+    skipped: false,
+    error: (result.stderr || result.stdout || `exit code ${result.status}`).trim(),
+  }
+}
+
+/**
+ * Import everything from `docs/backlog/*.md` into `docs/roadmap.json`, then move
+ * the imported files to `docs/backlog/working/`. Returns `ok: false` (never
+ * throws) when the roadmap is missing/unreadable.
  */
 export function importBacklog(root: string): ImportResult {
-  const empty = { ok: false, added: 0, skipped: 0, sources: [] as string[], features: [] as string[] }
+  const empty: ImportResult = {
+    ok: false,
+    added: 0,
+    skipped: 0,
+    moved: 0,
+    sources: [],
+    features: [],
+    warnings: [],
+    message: "",
+  }
   const dataPath = path.join(root, "docs", "roadmap.json")
   if (!existsSync(dataPath)) {
     return { ...empty, message: `docs/roadmap.json not found at ${dataPath}. Run \`nocowboy roadmap init\` first.` }
@@ -312,35 +319,45 @@ export function importBacklog(root: string): ImportResult {
     return { ...empty, message: "docs/roadmap.json has no features array." }
   }
 
-  const { entries, sources } = backlogEntries(root)
+  const warnings = legacyWarnings(root)
+  const { entries, sources } = readInbox(root)
   const merged = mergeBacklogEntries(data, entries)
+
+  // 1. The roadmap is written BEFORE any file moves. If this throws, the inbox
+  //    is untouched and the next click retries the same batch.
   if (merged.added.length > 0) {
     writeFileSync(dataPath, JSON.stringify(merged.data, null, 2) + "\n", "utf-8")
   }
+
+  // 2. Only then move the imported files. A move failure corrects the feature's
+  //    `source` back to the inbox path instead of leaving a dangling pointer.
+  let moved = 0
+  let corrected = false
+  for (const entry of entries) {
+    const feature = merged.added.find((item) => item.source === entry.source)
+    if (!feature) continue
+    const from = path.join(root, entry.originalSource)
+    const to = path.join(root, entry.source)
+    try {
+      mkdirSync(path.dirname(to), { recursive: true })
+      renameSync(from, to)
+      moved++
+    } catch (error: any) {
+      feature.source = entry.originalSource
+      corrected = true
+      warnings.push(`could not move ${entry.originalSource} to ${entry.source}: ${error?.message ?? error}`)
+    }
+  }
+  if (corrected) writeFileSync(dataPath, JSON.stringify(merged.data, null, 2) + "\n", "utf-8")
 
   return {
     ok: true,
     added: merged.added.length,
     skipped: merged.skipped,
+    moved,
     sources,
     features: merged.added.map((feature) => feature.title),
+    warnings,
     message: "ok",
-  }
-}
-
-/**
- * Regenerate ROADMAP.md/CHANGELOG.md after an import, using the project's own
- * generator when it ships one. Returns `skipped: true` for projects without
- * `scripts/generate-docs.ts` (the built-in CLI generator can do it later).
- */
-export function regenerateRoadmapDocs(root: string): { ok: boolean; skipped: boolean; error?: string } {
-  const script = path.join(root, "scripts", "generate-docs.ts")
-  if (!existsSync(script)) return { ok: true, skipped: true }
-  const result = spawnSync("bun", ["run", script], { cwd: root, encoding: "utf-8", timeout: 60_000 })
-  if (result.status === 0) return { ok: true, skipped: false }
-  return {
-    ok: false,
-    skipped: false,
-    error: (result.stderr || result.stdout || `exit code ${result.status}`).trim(),
   }
 }

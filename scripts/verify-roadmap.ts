@@ -12,7 +12,7 @@
 import { readFileSync, existsSync, statSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { execSync, spawnSync } from "node:child_process";
-import { type VerifyDef, type Feature, type RoadmapData, type AcceptanceCriterion, validateRoadmap } from "./lib/roadmap-types";
+import { type VerifyDef, type Feature, type RoadmapData, type AcceptanceCriterion, loadRoadmapPair, validateRoadmap } from "./lib/roadmap-types";
 
 // Project root detection: works for both NoCowboy and generic projects
 const SCRIPT_DIR = import.meta.dir;
@@ -211,9 +211,15 @@ function main(): number {
     return 1;
   }
 
-  const raw = readFileSync(DATA_PATH, "utf-8");
-  const data: RoadmapData = JSON.parse(raw);
-  
+  let data: RoadmapData;
+  try {
+    // Active + finished: archiving a done feature must not stop verifying it.
+    data = loadRoadmapPair(PROJECT_ROOT).merged;
+  } catch (error: any) {
+    console.error(`roadmap.json is not readable: ${error?.message ?? error}`);
+    return 1;
+  }
+
   // Validate before proceeding
   const errors = validateRoadmap(data);
   if (errors.length > 0) {

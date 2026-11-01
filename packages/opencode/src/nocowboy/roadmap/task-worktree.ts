@@ -22,6 +22,7 @@
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
+import { archiveTerminalFeatures } from "./archive"
 
 /** Every task branch shares this prefix. */
 export const TASK_BRANCH_PREFIX = "task/"
@@ -35,6 +36,7 @@ export const BASE_CONFIG_KEY = "nocowboyBase"
 /** Files a roadmap stage may leave dirty in the trunk and that `finish` commits. */
 export const ROADMAP_DOC_PATHS = [
   "docs/roadmap.json",
+  "docs/roadmap-finished.json",
   "docs/ROADMAP.md",
   "docs/CHANGELOG.md",
   "docs/features",
@@ -42,15 +44,15 @@ export const ROADMAP_DOC_PATHS = [
 ]
 
 /**
- * Human-owned backlog inputs: `docs/BACKLOG.md` and the `docs/human_backlog/`
- * (or `docs/human-backlog/`) directory.
+ * The human-owned backlog: one folder, with the inbox at its root and the
+ * harness-managed `working/` and `finished/` archives inside it.
  *
  * The direction is fixed: humans write the backlog, `docs/roadmap.json` is the
- * plan derived from it. Automation may append ideas, but it must never delete,
- * rename away, or archive these paths — a stage that "consolidates docs" has no
- * business destroying the user's research.
+ * plan derived from it. Automation may append ideas and move a file along
+ * inbox → working → finished, but a stage must never delete or rename one away
+ * — a "docs consolidation" has no business destroying the user's research.
  */
-export const HUMAN_BACKLOG_PATHS = ["docs/BACKLOG.md", "docs/human_backlog", "docs/human-backlog"]
+export const HUMAN_BACKLOG_PATHS = ["docs/backlog"]
 
 /** True for a file or directory inside the human-owned backlog. */
 export function isHumanBacklogPath(file: string): boolean {
@@ -281,7 +283,10 @@ export function humanBacklogGuard(
   const violations = humanBacklogDestroyed(parseStatus(pending.stdout))
 
   if (base) {
-    const diff = git(directory, ["diff", "--name-status", base, "HEAD"])
+    // Three-dot, not two: `base HEAD` would also show files the TRUNK added
+    // after the branch was created, and a new human backlog file landing in
+    // the trunk mid-stage would look like the stage deleted it.
+    const diff = git(directory, ["diff", "--name-status", `${base}...HEAD`])
     if (diff.ok) violations.push(...humanBacklogDestroyed(parseNameStatus(diff.stdout)))
   }
 
@@ -292,7 +297,7 @@ export function humanBacklogGuard(
       "refusing to finish: this stage deletes or archives human-owned backlog files.",
       ...violations.map((entry) => `  ${entry.code} ${entry.from ? `${entry.from} -> ${entry.path}` : entry.path}`),
       "",
-      "`docs/BACKLOG.md` and `docs/human_backlog/` are input. `docs/roadmap.json` is the plan",
+      "`docs/backlog/` is input. `docs/roadmap.json` is the plan",
       "that comes AFTER them — never their source. Restore the files and finish again.",
       "Nothing was committed.",
     ].join("\n"),
@@ -775,6 +780,31 @@ export function finish(input: {
       merged: true,
       rolledBack,
       audit,
+    }
+  }
+
+  // Archive before cleanup: terminal features leave the active roadmap (so it
+  // does not grow without bound) and their backlog files move from `working/`
+  // to `finished/`. The merge audit above already passed, and this commit is
+  // roadmap metadata, not stage work.
+  const archived = existsSync(path.join(root, "docs", "roadmap.json"))
+    ? archiveTerminalFeatures(root)
+    : undefined
+  if (archived && !archived.ok) {
+    warnings.push(`roadmap archive failed: ${archived.error ?? "unknown error"}`)
+  } else if (archived) {
+    warnings.push(...archived.warnings)
+    if (archived.moved > 0) {
+      const paths = [
+        "docs/roadmap.json",
+        "docs/roadmap-finished.json",
+        ...(existsSync(path.join(root, "docs", "backlog")) ? ["docs/backlog"] : []),
+      ]
+      const add = git(root, ["add", "--", ...paths])
+      const commit = add.ok
+        ? git(root, ["commit", "--no-verify", "-m", `docs(roadmap): archive ${archived.moved} finished feature(s)`])
+        : add
+      if (!commit.ok) warnings.push(`could not commit the roadmap archive: ${failure(commit, "git commit failed")}`)
     }
   }
 

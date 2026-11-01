@@ -124,10 +124,10 @@ export function RoadmapButton() {
 }
 
 /**
- * One click: import everything from the human backlog (`docs/BACKLOG.md` and
- * `docs/human_backlog/`) into `docs/roadmap.json` as planned features. The
- * harness does the work deterministically — no model, no explanation needed —
- * and answers in the session with what was added. Safe to press repeatedly.
+ * One click: plan every file in `docs/backlog/` into `docs/roadmap.json`, then
+ * move the imported files to `docs/backlog/working/`. The harness does the work
+ * deterministically — no model, no explanation needed — and answers in the
+ * session with what was added. Safe to press repeatedly.
  */
 export function BacklogImportButton() {
   const { theme } = useTheme()

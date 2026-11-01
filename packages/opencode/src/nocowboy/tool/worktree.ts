@@ -1,7 +1,8 @@
 import * as Tool from "@/tool/tool"
 import { Effect, Schema } from "effect"
 import path from "node:path"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync } from "node:fs"
+import { readRoadmapMerged } from "@/nocowboy/roadmap/archive"
 import { InstanceState } from "@/effect/instance-state"
 import { GoalService, auditPending } from "@/nocowboy/session/goal"
 import { Autopilot } from "@/nocowboy/session/autopilot"
@@ -75,12 +76,11 @@ function auditBlock(directory: string, worktree: string, sessionID: string): str
   const goal = GoalService.get(sessionID)
   if (!goal?.roadmap) return undefined
   const root = roadmapRoot(directory, worktree)
-  let summary
-  try {
-    summary = Autopilot.roadmapSummaryFrom(JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8")))
-  } catch {
-    return undefined
-  }
+  // The ledger is active + finished: archiving done features must not make the
+  // audit look complete before it ran.
+  const roadmap = readRoadmapMerged(root)
+  if (!roadmap.data) return undefined
+  const summary = Autopilot.roadmapSummaryFrom(roadmap.data)
   if (!auditPending(goal, summary.done)) return undefined
   return [
     "A previous merge has not passed the roadmap-wide audit (audit #2).",

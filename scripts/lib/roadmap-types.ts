@@ -3,7 +3,14 @@
  *
  * Used by: generate-docs.ts, verify-roadmap.ts
  * Single source of truth for Feature interfaces.
+ *
+ * `docs/roadmap.json` holds the active plan; `docs/roadmap-finished.json` holds
+ * terminal features (done/abandoned). Every reader merges both: archiving is a
+ * storage split, not a deletion.
  */
+
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
 /** Valid verify directive types. Keep in sync with VALID_VERIFY_TYPES in
  *  packages/opencode/src/cli/cmd/roadmap.ts. "reviewer" is a legacy alias for
@@ -37,6 +44,8 @@ export interface Feature {
   title: string;
   status: string;
   version?: string;
+  /** Repo-relative backlog file this feature was imported from. */
+  source?: string;
   changelog?: string;
   notes?: string;
   blocker?: string;
@@ -55,6 +64,47 @@ export interface Version {
 export interface RoadmapData {
   versions: Version[];
   features: Feature[];
+}
+
+export const ROADMAP_FILE = "roadmap.json";
+export const FINISHED_ROADMAP_FILE = "roadmap-finished.json";
+
+export interface RoadmapPair {
+  active: RoadmapData;
+  finished?: RoadmapData;
+  /** Active + finished: what verification, changelogs and progress must see. */
+  merged: RoadmapData;
+}
+
+/** Union of versions (by tag) and features (by id); active wins. */
+export function mergeRoadmapData(active: RoadmapData, finished?: RoadmapData): RoadmapData {
+  const versions = [...(active.versions ?? [])];
+  const tags = new Set(versions.map((version) => version.tag));
+  for (const version of finished?.versions ?? []) {
+    if (!version?.tag || tags.has(version.tag)) continue;
+    tags.add(version.tag);
+    versions.push(version);
+  }
+  const features = [...(active.features ?? [])];
+  const ids = new Set(features.map((feature) => feature.id));
+  for (const feature of finished?.features ?? []) {
+    if (!feature?.id || ids.has(feature.id)) continue;
+    ids.add(feature.id);
+    features.push(feature);
+  }
+  return { ...active, versions, features };
+}
+
+/** Read both roadmap files from `<root>/docs`. Throws on unreadable JSON. */
+export function loadRoadmapPair(root: string): RoadmapPair {
+  const activePath = join(root, "docs", ROADMAP_FILE);
+  if (!existsSync(activePath)) throw new Error(`roadmap.json not found at ${activePath}`);
+  const active = JSON.parse(readFileSync(activePath, "utf-8")) as RoadmapData;
+  const finishedPath = join(root, "docs", FINISHED_ROADMAP_FILE);
+  const finished = existsSync(finishedPath)
+    ? (JSON.parse(readFileSync(finishedPath, "utf-8")) as RoadmapData)
+    : undefined;
+  return { active, ...(finished ? { finished } : {}), merged: mergeRoadmapData(active, finished) };
 }
 
 /** Version sort: v0.6.1 → [0,6,1,1], v0.10.0 → [0,10,0,1], v1.0.0-alpha → [1,0,0,-2], v1.0.0-rc → [1,0,0,-1], v1.0.0 → [1,0,0,1] */

@@ -5,7 +5,7 @@ import { NoCowboySessionPrompt } from "@/nocowboy/session/prompt"
 import { NoCowboySessionMessageOrder } from "@/nocowboy/session/message-order"
 import { NoCowboySessionPromptQueue } from "@/nocowboy/session/prompt-queue"
 import { NoCowboySession } from "@/nocowboy/session"
-import { formatImportResult, importBacklog, regenerateRoadmapDocs } from "@/nocowboy/roadmap/backlog-import"
+import { commitBacklogImport, formatImportResult, importBacklog, regenerateRoadmapDocs } from "@/nocowboy/roadmap/backlog-import"
 import { Activity } from "@/nocowboy/session/activity" // nocowboy_change
 import { ToolBusy } from "@/nocowboy/session/tool-busy" // nocowboy_change - idle watchdog vs in-flight tools
 import { subagentStallTimeoutMs, toolHeartbeatIntervalMs } from "@/nocowboy/session/watchdog" // nocowboy_change
@@ -2599,6 +2599,8 @@ export const layer = Layer.effect(
         if (result.ok && result.added > 0) {
           const regenerated = regenerateRoadmapDocs(roadmapRoot)
           if (!regenerated.ok) text.push("", `Warning: roadmap docs were not regenerated: ${regenerated.error}`)
+          const commit = commitBacklogImport(roadmapRoot, result.sources)
+          if (commit.error) text.push("", `Warning: the import was not committed: ${commit.error}`)
         }
         return yield* emitLocalMessage({
           sessionID: input.sessionID,

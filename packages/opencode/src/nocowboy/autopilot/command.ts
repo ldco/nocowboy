@@ -42,8 +42,8 @@ export function roadmapCommand(): Command.Info {
 }
 
 /**
- * /backlog-import — one click: everything in the human backlog becomes planned
- * roadmap work. The harness performs the import itself (SessionPrompt.command
+ * /backlog-import — one click: every file in `docs/backlog/` becomes planned
+ * roadmap work, then the imported files move to `docs/backlog/working/`. The harness performs the import itself (SessionPrompt.command
  * intercepts it) and answers with a local summary; the template below is only
  * the fallback text if that interception is ever unreachable.
  */
@@ -51,7 +51,7 @@ export function backlogImportCommand(): Command.Info {
   return {
     name: "backlog-import",
     description:
-      "Add every new item from docs/BACKLOG.md and docs/human_backlog/ to docs/roadmap.json — deterministic, no LLM, safe to re-run",
+      "Plan every file in docs/backlog/ into docs/roadmap.json and move imported files to docs/backlog/working/ — deterministic, no LLM, safe to re-run",
     agent: "auto",
     template: BACKLOG_IMPORT,
     hints: [],
