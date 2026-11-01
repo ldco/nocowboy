@@ -599,7 +599,7 @@
     {
       "id": "block-writes-outside-working-dir",
       "title": "blockWritesOutsideWorkingDirectories — запрет записи вне рабочего каталога",
-      "status": "in_progress",
+      "status": "done",
       "version": "v1.9.0",
       "notes": "Write, Edit и файловые мутации должны отклонять пути вне рабочих каталогов во ВСЕХ\nрежимах разрешений, а не только спрашивать. Заимствовано из Claude Code 2.1.314\n(`permissions.blockWritesOutsideWorkingDirectories`).\n\nУ нас близко: `external_directory: \"ask\"`, read-only агенты (architect/reviewer) и защита\nконфига. Не хватает жёсткого запрета записи вне рабочего каталога, не зависящего от\nрежима разрешений (YOLO его не должен поднимать, как не поднимает внеш-каталог-безопасность).\n\n## Что делает\n- Правило `blockWritesOutsideWorkingDirectories`: Write/Edit/NotebookEdit отклоняют путь\n  вне рабочих каталогов в любом mode (включая YOLO/auto).\n- Явные allow-правила на конкретный внешний путь остаются способом разрешить (не блокирует насовсем).\n- Инвариант: защита конфига и внеш-каталог-безопасность не регрессируют.\n\n## Точки кода\n- `packages/opencode/src/permission/` — движок разрешений (`fromConfig`, external_directory).\n- `packages/opencode/src/tool/` — Write/Edit (точки мутации).\n- `packages/opencode/src/nocowboy/blocked-tools.ts` — смежная блокировка.\n\n## AC\n- Запись вне рабочего каталога отклоняется во всех режимах, включая YOLO.\n- Явный allow на внешний путь работает.\n- Read-only агенты не затронуты; тесты permission зелёные.\n\nSource: docs/backlog/working/1.9.0/block-writes-outside-working-dir.md",
       "source": "docs/backlog/working/1.9.0/block-writes-outside-working-dir.md"
