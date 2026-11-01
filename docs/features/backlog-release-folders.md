@@ -8,7 +8,7 @@ release: every idea inside it is imported into `docs/roadmap.json` with that
 release's version. Files in the backlog root belong to the next release.
 
 ```
-docs/backlog/fix-typo.md          -> next release (1.8.6 -> v1.8.7)
+docs/backlog/fix-typo.md          -> next release (1.8.7 -> v1.8.8)
 docs/backlog/1.8.6/dev-mode.md    -> v1.8.6
 docs/backlog/v1.9.0/lancedb.md    -> v1.9.0
 docs/backlog/working/1.8.6/...    -> imported, still open

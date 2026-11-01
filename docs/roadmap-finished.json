@@ -239,7 +239,7 @@
     },
     {
       "tag": "v1.8.7",
-      "date": "2026-11-01",
+      "date": "2026-11-02",
       "description": "Autonomous-run reliability — silent reasoning (think in tool calls, not in the response) and roadmap run scope/resume of interrupted work"
     }
   ],

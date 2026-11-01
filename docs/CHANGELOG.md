@@ -917,7 +917,7 @@
   `verify:test packages/opencode/test/cli/cmd/tui/desktop-notification.test.ts`
   `verify:file docs/features/desktop-notifications-linux.md`
 
-## v1.8.7 — Autonomous-run reliability — silent reasoning (think in tool calls, not in the response) and roadmap run scope/resume of interrupted work (2026-11-01)
+## v1.8.7 — Autonomous-run reliability — silent reasoning (think in tool calls, not in the response) and roadmap run scope/resume of interrupted work (2026-11-02)
 
 ### Fixes
 
