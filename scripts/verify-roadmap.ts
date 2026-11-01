@@ -12,7 +12,7 @@
 import { readFileSync, existsSync, statSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { execSync, spawnSync } from "node:child_process";
-import { type VerifyDef, type Feature, type RoadmapData, type AcceptanceCriterion, loadRoadmapPair, validateRoadmap } from "./lib/roadmap-types";
+import { type VerifyDef, type Feature, type RoadmapData, type AcceptanceCriterion, loadRoadmapPair, validateRoadmap, targetedDirectives } from "./lib/roadmap-types";
 
 // Project root detection: works for both NoCowboy and generic projects
 const SCRIPT_DIR = import.meta.dir;
@@ -232,16 +232,26 @@ function main(): number {
   
   const doneFeatures = data.features.filter((f: Feature) => f.status === "done" && f.verify && f.verify.length > 0);
 
-  if (doneFeatures.length === 0) {
-    console.log("No done features with verify directives to check.");
+  // Level-A targeted audit: `--changed=a,b,c` runs only the file/grep/test
+  // directives of done features that point into those files. Everything else
+  // (typecheck/cmd/agent/overseer) is level B — the full audit.
+  const changedFlag = args.find((a) => a.startsWith("--changed="));
+  const changedFiles = changedFlag ? changedFlag.slice("--changed=".length).split(",").map((s) => s.trim()).filter(Boolean) : [];
+  const targeted = changedFiles.length > 0;
+  const runs: { feature: Feature; directives: VerifyDef[] }[] = targeted
+    ? targetedDirectives(changedFiles, doneFeatures)
+    : doneFeatures.map((f) => ({ feature: f, directives: (f.verify ?? []) as VerifyDef[] }));
+
+  if (runs.length === 0) {
+    console.log(targeted ? "No done features intersect the changed files." : "No done features with verify directives to check.");
     return 0;
   }
 
   if (dryRun) {
-    console.log(`\n📋 Dry run — ${doneFeatures.length} features would be checked:\n`);
-    for (const feat of doneFeatures) {
-      console.log(`  📌 ${feat.title} [${feat.version ?? "?"}]`);
-      for (const v of feat.verify!) {
+    console.log(`\n📋 Dry run — ${runs.length} features would be checked:\n`);
+    for (const { feature, directives } of runs) {
+      console.log(`  📌 ${feature.title} [${feature.version ?? "?"}]`);
+      for (const v of directives) {
         const label = `${v.type} ${v.path ?? v.pattern ?? v.command ?? ""}`;
         console.log(`     ${label}`);
       }
@@ -251,21 +261,25 @@ function main(): number {
     return 0;
   }
 
-  console.log(`\n📋 Verifying ${doneFeatures.length} done features against code\n`);
+  console.log(
+    targeted
+      ? `\n📋 Targeted audit (level A) — ${runs.length} features intersect the changed files\n`
+      : `\n📋 Verifying ${doneFeatures.length} done features against code\n`,
+  );
 
   let passed = 0;
   let failed = 0;
   let totalDirs = 0;
   let passedDirs = 0;
 
-  for (const feat of doneFeatures) {
-    console.log(`  📌 ${feat.title} [${feat.version ?? "?"}]`);
+  for (const { feature, directives } of runs) {
+    console.log(`  📌 ${feature.title} [${feature.version ?? "?"}]`);
     let featOk = true;
 
-    for (const v of feat.verify!) {
+    for (const v of directives) {
       totalDirs++;
       const label = `${v.type} ${v.path ?? v.pattern ?? v.command ?? ""}`;
-      const err = runVerify(v, feat);
+      const err = runVerify(v, feature);
       if (err) {
         console.error(`    ❌ ${label}`);
         console.error(`       ${err}`);
@@ -279,14 +293,18 @@ function main(): number {
     if (featOk) passed++; else failed++;
   }
 
-  console.log(`\n📊 ${passed}/${doneFeatures.length} features passed (${passedDirs}/${totalDirs} directives)`);
+  console.log(`\n📊 ${passed}/${runs.length} features passed (${passedDirs}/${totalDirs} directives)`);
 
   if (failed > 0) {
-    console.error(`\n❌ ${failed} feature(s) FAILED verification. Commit blocked.\n`);
+    console.error(
+      targeted
+        ? `\n❌ ${failed} feature(s) FAILED the targeted audit.\n`
+        : `\n❌ ${failed} feature(s) FAILED verification. Commit blocked.\n`,
+    );
     return 1;
   }
 
-  console.log(`\n✅ All ${passed} done features verified.\n`);
+  console.log(targeted ? `\n✅ Targeted audit passed (${passed} features).\n` : `\n✅ All ${passed} done features verified.\n`);
   return 0;
 }
 

@@ -32,6 +32,8 @@ import { NoCowboySession, nocowboySessionFork } from "@/nocowboy/session"
 import { SessionExport } from "@/nocowboy/session-export"
 import { baseKey, cumulativeSessionDiff } from "@/nocowboy/session-portability/cumulative-diff"
 import { onSessionCreated, onSessionEnded } from "@/nocowboy/nutausik-auto-wire"
+import { sumStepTokens } from "@/nocowboy/phase-cost"
+import { recordPhase } from "@/nocowboy/phase-cost-store"
 import { Effect, Layer, Option, Context, Schema, Types } from "effect"
 import { NonNegativeInt, optionalOmitUndefined } from "@nocowboy/core/schema"
 import { RuntimeFlags } from "@/effect/runtime-flags"
@@ -631,6 +633,12 @@ export const layer: Layer.Layer<
 
         yield* Effect.promise(() => NoCowboySession.removeSession(sessionID)).pipe(Effect.ignore)
         NoCowboySession.clearPlatformOverride(sessionID)
+        // nocowboy_change — phase-cost: record the main session's own turns as the
+        // `conductor` phase (subagent turns are recorded in the task tool). Best-effort.
+        if (!session.parentID) {
+          const msgs = yield* messages({ sessionID }).pipe(Effect.catchCause(() => Effect.succeed([])))
+          recordPhase({ phase: "conductor", tokens: sumStepTokens(msgs), wallMs: session.time?.created ? Date.now() - session.time.created : 0 })
+        }
         onSessionEnded(sessionID, session.directory)
         if (hasInstance) {
           yield* Effect.promise(() => BackgroundProcess.stopSession(sessionID)).pipe(Effect.ignore)

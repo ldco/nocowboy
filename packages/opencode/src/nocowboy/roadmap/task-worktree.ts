@@ -591,6 +591,30 @@ function commitTrunkDocs(root: string, id: string): { ok: true; committed: boole
  * worktree and branch. A conflict leaves everything in place and returns the
  * conflicted files.
  */
+/**
+ * Level-A targeted audit: after a merge, run the roadmap verifier scoped to the
+ * files that merge changed. It is a cheap early signal, not the final gate —
+ * the whole-roadmap audit (level B) still runs after the batch. A failure here
+ * means a done feature regressed, so the merge must not be marked done.
+ */
+function runLevelAAudit(root: string, onto: string, tip: string): { ran: boolean; ok: boolean; files: string[]; output: string } {
+  const verifier = path.join(root, "scripts", "verify-roadmap.ts")
+  if (!existsSync(verifier)) return { ran: false, ok: true, files: [], output: "" }
+  const diff = git(root, ["diff", "--name-only", onto, tip])
+  const files = diff.ok ? diff.stdout.split("\n").map((s) => s.trim()).filter(Boolean) : []
+  if (files.length === 0) return { ran: false, ok: true, files: [], output: "" }
+
+  const flag = `--changed=${files.join(",")}`
+  const proc = Bun.spawnSync(["bun", "run", "scripts/verify-roadmap.ts", flag], {
+    cwd: root,
+    stdout: "pipe",
+    stderr: "pipe",
+  })
+  const decoder = new TextDecoder()
+  const output = `${decoder.decode(proc.stdout)}${decoder.decode(proc.stderr)}`.trim()
+  return { ran: true, ok: proc.exitCode === 0, files, output }
+}
+
 export function finish(input: {
   root: string
   id: string
@@ -779,6 +803,26 @@ export function finish(input: {
       ].join("\n"),
       merged: true,
       rolledBack,
+      audit,
+    }
+  }
+
+  // Level A: a cheap early signal that this merge regressed a done feature. It
+  // is not the final gate (level B, whole-roadmap, runs after the batch), but a
+  // regression must not silently pass into the next item — so a failure fails
+  // the finish (the merge stays, the item is not marked done).
+  const levelA = runLevelAAudit(root, onto, tip)
+  if (!levelA.ok) {
+    return {
+      ok: false,
+      merged: true,
+      error: [
+        "level-A audit failed: this merge regressed a done feature.",
+        `changed files: ${levelA.files.join(", ")}`,
+        "",
+        "--- level-A output (tail) ---",
+        levelA.output.slice(-2000),
+      ].join("\n"),
       audit,
     }
   }

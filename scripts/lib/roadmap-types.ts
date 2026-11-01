@@ -142,6 +142,46 @@ export function sortVersions(versions: Version[]): Version[] {
   });
 }
 
+// ── Level-A audit: targeted verify selection ──────────────────────────────
+
+/** One feature and the subset of its verify directives a level-A audit runs. */
+export interface TargetedRun {
+  feature: Feature
+  directives: VerifyDef[]
+}
+
+/**
+ * The level-A (per-merge) audit scope. Given the files a single merge changed,
+ * return the done features whose `verify:file` / `verify:grep` / `verify:test`
+ * directives point into those files, together with only those directives.
+ *
+ * Unmappable types (`typecheck`, `cmd`, `agent`, `overseer`, `reviewer`) are
+ * excluded by construction — they are covered only by the full level-B audit,
+ * because they carry no file path to intersect with the diff.
+ */
+export function targetedDirectives(changedFiles: string[], features: Feature[]): TargetedRun[] {
+  const files = changedFiles.map((f) => f.replace(/^\.\//, "")).filter(Boolean)
+  const out: TargetedRun[] = []
+  for (const feat of features) {
+    if (feat.status !== "done") continue
+    const directives = (feat.verify ?? []).filter((v) => {
+      if (v.type !== "file" && v.type !== "grep" && v.type !== "test") return false
+      const p = (v.path ?? "").replace(/^\.\//, "")
+      if (!p) return false
+      return files.some((changed) => intersects(changed, p))
+    })
+    if (directives.length > 0) out.push({ feature: feat, directives })
+  }
+  return out
+}
+
+function intersects(changed: string, verifyPath: string): boolean {
+  if (changed === verifyPath) return true
+  if (changed.startsWith(verifyPath + "/")) return true
+  if (verifyPath.startsWith(changed + "/")) return true
+  return false
+}
+
 /**
  * Validate roadmap.json structure. Returns list of error messages.
  * Empty array = no errors.

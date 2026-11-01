@@ -12,6 +12,8 @@ import path from "node:path"
 import { Autopilot } from "@/nocowboy/session/autopilot"
 import { readRoadmapMerged } from "@/nocowboy/roadmap/archive"
 import { GoalService, auditAttemptNeeded, auditPending, type Goal } from "@/nocowboy/session/goal"
+import { emptyTokens } from "@/nocowboy/phase-cost"
+import { recordPhase } from "@/nocowboy/phase-cost-store"
 
 export interface AuditRun {
   /** The verifier exited 0. */
@@ -124,6 +126,7 @@ export async function run(input: {
 
   const timeoutMs = input.timeoutMs ?? timeoutFromEnv()
   const result = await runVerifier({ root: input.root, command, timeoutMs })
+  recordPhase({ phase: "audit", tokens: emptyTokens(), calls: 1, wallMs: result.durationMs })
   return {
     ok: result.ok,
     command,

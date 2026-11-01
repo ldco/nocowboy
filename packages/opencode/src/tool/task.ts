@@ -15,6 +15,8 @@ import { Config } from "@/config/config"
 import { Provider } from "@/provider/provider"
 import { KiloTask } from "../nocowboy/tool/task"
 import { KiloCostPropagation } from "../nocowboy/session/cost-propagation"
+import { sumStepTokens } from "../nocowboy/phase-cost"
+import { recordPhase } from "../nocowboy/phase-cost-store"
 import { NoCowboySessionProcessor } from "../nocowboy/session/processor"
 import * as SpecContract from "../nocowboy/spec/contract" // nocowboy_change - delegation contract warning
 import { NoCowboySession } from "../nocowboy/session"
@@ -384,6 +386,7 @@ export const TaskTool = Tool.define(
         | { kind: "max" }
       const guardedRun = Effect.fn("TaskTool.guardedRun")(function* () {
         yield* activity.touch(nextSession.id)
+        const startedAt = Date.now()
         const watchers: Array<Effect.Effect<WatchdogOutcome, unknown>> = [
           runTask().pipe(
             Effect.map((text): WatchdogOutcome => ({ kind: "done", text })),
@@ -406,7 +409,18 @@ export const TaskTool = Tool.define(
         // immediate runTask error surfaces right away instead of waiting for the
         // stall window.
         const outcome: WatchdogOutcome = yield* Effect.raceAllFirst(watchers)
-        if (outcome.kind === "done") return outcome.text
+        if (outcome.kind === "done") {
+          if (params.subagent_type === "worker" || params.subagent_type === "reviewer") {
+            const msgs = yield* sessions.messages({ sessionID: nextSession.id })
+            recordPhase({
+              phase: params.subagent_type,
+              tokens: sumStepTokens(msgs),
+              item: params.description,
+              wallMs: Date.now() - startedAt,
+            })
+          }
+          return outcome.text
+        }
         if (outcome.kind === "failed") return yield* Effect.failCause(outcome.cause)
 
         const idle = yield* activity.idleFor(nextSession.id)
