@@ -50,9 +50,10 @@ extensibility, and operability (packaging, tests, releases).
 
 10. **Ecosystem and community (🟡).** Distribution, integrations and third-party
     content are far smaller. This is a function of age, not design.
-11. **Multi-agent orchestration (🟡).** We have teams and background subagents,
-    but no durable, resumable long-horizon workflow engine across process
-    restarts. The closest mainstream analogues ship visual/UIs for this.
+11. **Multi-agent orchestration (🟢, superseded).** Teams, background subagents,
+    and a durable, resumable long-horizon workflow engine (autopilot / roadmap
+    runner with zero-input resume, `session/autopilot.ts`) now exist. This gap
+    was closed after this assessment was written (v1.0.3+, v1.5.x).
 12. **Model-agnostic cost governance (🟡).** We show balance for a few providers
     (DeepSeek, Kimi, OpenRouter). Budget caps per task and automatic downgrade
     are not yet enforced end-to-end (task rows carry budget columns; enforcement

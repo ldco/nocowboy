@@ -1,6 +1,6 @@
 # Known Issues
 
-Текущая версия: **1.3.1** (`packages/opencode/package.json`).
+Текущая версия: **1.8.4** (`packages/opencode/package.json`).
 Этот файл описывает состояние движка, а не историю релизов — историю см. в
 [CHANGELOG.md](CHANGELOG.md).
 
@@ -24,6 +24,7 @@ bun run docs:check                     # сгенерированные доки
 | Turso — production SQLite для multi-machine sync | blocked | `drizzle-orm` не экспортирует `libsql` subpath, поэтому `@libsql/client` нельзя подключить через ORM. |
 | Vector store switcher UI | blocked | Нужен корректный rollback старого индекса + live-верификация; наивный reload нарушает инвариант «старый индекс не удаляется до успешной сборки нового». |
 | Obsidian MCP | blocked | Требуется живой Obsidian + плагин `obsidian-local-rest-api` для ручной проверки. |
+| SkillOpt integration | blocked | Внешний пакет Microsoft SkillOpt (v0.2.0) отсутствует; AC требуют ручной валидации и внешнего раннера. |
 
 ## История
 

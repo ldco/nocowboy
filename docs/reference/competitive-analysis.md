@@ -1,6 +1,11 @@
 # NoCowboy — Competitive Analysis
 
 **Date:** 2026-06-24 (verified against code)
+
+> **УСТАРЕВШИЙ СНИМОК** (зафиксировано 2026-11-01, v1.8.1). Ряд утверждений
+> ниже уже не соответствует коду: «no sandbox» → есть `sandbox.ts` + `/sandbox`;
+> «no web UI» → web/PWA-клиент (v1.7.0); «no enforced loop closure» → autopilot
+> + двойной roadmap-аудит (`roadmap/audit.ts`). Читать как историю, сверять с кодом.
 **Sources merged:** reality-check + advantages + differentiation + landscape research
 
 ---
