@@ -236,6 +236,10 @@
       "tag": "v1.7.4",
       "date": "2026-10-29",
       "description": "Desktop notifications: a finished turn, a question, a permission prompt or an error reaches the OS notification daemon (KDE/GNOME/XFCE/...), with the terminal as fallback"
+    },
+    {
+      "tag": "v1.8.7",
+      "description": "Imported from the backlog"
     }
   ],
   "features": [
@@ -580,6 +584,206 @@
       "phase": "post-v1.0",
       "priority": "P3",
       "depends_on": []
+    },
+    {
+      "id": "adr-independent-harness",
+      "title": "ADR: независимость + ownership-политика",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Зафиксировать решение «больше не клон» и правила владения кодом.\n\n## Scope\n- `docs/adr/00X-independent-harness.md`, раздельно:\n  - **Provenance** — declared, не byte-verified (факт из `engine-manifest.json`).\n  - **Ownership-политика** — своё / platform-общая / adapted; правило\n    «feature-код — в `nocowboy/`, platform — общий».\n- Синхрон с генератором ownership-манифеста (иначе ADR разойдётся с `ownership-manifest.json`).\n\n## Dependencies\n- `tui-assembly.md` (граница platform/feature должна быть установлена до политики).\n\n## Guardrails\n- Перегенерация ownership-манифеста после ADR даёт согласованный результат.\n\nSource: docs/backlog/working/1.8.7/adr-independent-harness.md",
+      "source": "docs/backlog/working/1.8.7/adr-independent-harness.md"
+    },
+    {
+      "id": "architect-offers-options",
+      "title": "Architect предлагает опции, а не действует сразу",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Architect по итогу обсуждения (когда решение созрело) НЕ записывает и НЕ действует\nсразу — он показывает 3 опции следующего шага через инструмент `suggest`, по\nконтексту. Одна из типичных опций — «записать тикет в backlog», остальные — по\nсмыслу разговора.\n\nМеханизм `suggest` уже есть: `tool/suggest.ts` → `nocowboy/suggestion/tool`,\nзарегистрирован в `tool/registry.ts`, обрабатывается в `session/processor.ts`\n(`part.tool === \"suggest\"`). Architect уже имеет `suggest: \"allow\"` в правах.\n\n## Что делает\n- Инструкция в `architect.txt`: завершать обсуждение тремя вариантами через\n  `suggest`, по контексту (примеры наборов):\n  - решение принято → «записать тикет в docs/backlog» / «оформить ADR» / «route на worker».\n  - вопрос остался → «углубить тему» / «показать альтернативы» / «свериться с кодом».\n- НЕ выполнять действие самому — только предложить, пользователь выбирает.\n- Добавить `docs/backlog/*.md` в allowed-пути architect (сейчас только `docs/adr/`, `docs/architecture/`).\n- Формат тикета — существующий шаблон backlog: H1-заголовок + тело.\n\n## Точки кода\n- `packages/opencode/src/agent/prompt/architect.txt` — инструкция завершения.\n- `packages/opencode/src/nocowboy/suggestion/tool` — инструмент suggest.\n- `packages/opencode/src/nocowboy/agent/index.ts` — регистрация architect + права (allowed-пути).\n\n## AC\n- После обсуждения architect заканчивает ответ тремя опциями через suggest, не действует сам.\n- При выборе «записать в backlog» пишет тикет в `docs/backlog/<name>.md` в заданном формате.\n- Без выбора опции architect НЕ пишет в backlog.\n- Число опций — ровно три, по контексту, не шаблонные.\n\nSource: docs/backlog/working/1.8.7/architect-offers-options.md",
+      "source": "docs/backlog/working/1.8.7/architect-offers-options.md"
+    },
+    {
+      "id": "auto-routes-not-task",
+      "title": "auto рутится через #route, а не через task",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Auto (диспетчер) должен переключаться на нужного primary-агента внутри той же сессии\nчерез `#route`, а не спавнить изолированные субагенты через `task`. Субагент-спавн\nзависает и не меняет видимого агента в UI — пользователь вечно видит «auto».\n\nКорень: `auto.txt` в «Routing rules» и «Feature loop» инструктирует\n`task(subagent_type: ...)`. Механизм `#route` уже есть: `session/prompt.ts:2843`\n(`agentOverride` в `LoopInput`), и `router.txt` его описывает, но auto им не пользуется.\n\n## Что делает\n- Переписать `auto.txt`: каскад architect → worker → reviewer идёт как\n  последовательность `#route: <agent>`, а не `task(subagent_type)`.\n- `task` оставить только для реального параллелизма (2+ независимых потока)\n  и изолированного отчёта — как auto.txt и требует.\n- Проверить, что `#route` реально передаёт turn с правами/моделью целевого\n  агента (worker=dеepseek-v4-flash, reviewer=moonshotai kimi-k3).\n\n## Точки кода\n- `packages/opencode/src/agent/prompt/auto.txt` — правило делегирования.\n- `packages/opencode/src/session/prompt.ts` — `LoopInput.agentOverride` (#route).\n- `packages/opencode/src/nocowboy/agent/index.ts` — регистрация агентов.\n- `packages/opencode/src/agent/prompt/router.txt` — описание `#route`.\n\n## AC\n- Auto по «сделай фичу» рутится по каскаду через `#route`, не спавнит субагентов.\n- Один линейный шаг (edit→test→commit) auto делает сам, без переключений.\n- Субагент (`task`) поднимается только при доказанном параллелизме или изоляции.\n\nSource: docs/backlog/working/1.8.7/auto-routes-not-task.md",
+      "source": "docs/backlog/working/1.8.7/auto-routes-not-task.md"
+    },
+    {
+      "id": "baseline-freeze",
+      "title": "Baseline и заморозка грязного рабочего дерева",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Первый, самый дешёвый шаг любой волны: зафиксировать стартовое состояние на проверяемом основании.\n\n## Scope\n- Зафиксировать грязное дерево — **46 файлов** (17 tracked + 29 untracked, включая\n  незавершённый `tui-headless.test.ts`). По каждому набору — решение владельца:\n  коммит / откат / перенос в отдельную ветку. Массовый откат без решения запрещён.\n- Снять baseline: `bun turbo typecheck` + `bun run --cwd packages/opencode test` +\n  `bun scripts/verify-roadmap.ts`; зафиксировать SHA и результат (вкл. число ретраев/flaky).\n- Зафиксировать точку перф-протокола (baseline метрик снимет `perf-gate.md`).\n\n## Out of scope\n- Никаких правок кода. Только фиксация состояния.\n\n## Guardrails\n- После фиксации `git status --short` пуст, есть единый baseline SHA.\n- Политика known-flaky: известные flaky не маскируют регрессию (записать счётчик).\n\nSource: docs/backlog/working/1.8.7/baseline-freeze.md",
+      "source": "docs/backlog/working/1.8.7/baseline-freeze.md"
+    },
+    {
+      "id": "block-writes-outside-working-dir",
+      "title": "blockWritesOutsideWorkingDirectories — запрет записи вне рабочего каталога",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Write, Edit и файловые мутации должны отклонять пути вне рабочих каталогов во ВСЕХ\nрежимах разрешений, а не только спрашивать. Заимствовано из Claude Code 2.1.314\n(`permissions.blockWritesOutsideWorkingDirectories`).\n\nУ нас близко: `external_directory: \"ask\"`, read-only агенты (architect/reviewer) и защита\nконфига. Не хватает жёсткого запрета записи вне рабочего каталога, не зависящего от\nрежима разрешений (YOLO его не должен поднимать, как не поднимает внеш-каталог-безопасность).\n\n## Что делает\n- Правило `blockWritesOutsideWorkingDirectories`: Write/Edit/NotebookEdit отклоняют путь\n  вне рабочих каталогов в любом mode (включая YOLO/auto).\n- Явные allow-правила на конкретный внешний путь остаются способом разрешить (не блокирует насовсем).\n- Инвариант: защита конфига и внеш-каталог-безопасность не регрессируют.\n\n## Точки кода\n- `packages/opencode/src/permission/` — движок разрешений (`fromConfig`, external_directory).\n- `packages/opencode/src/tool/` — Write/Edit (точки мутации).\n- `packages/opencode/src/nocowboy/blocked-tools.ts` — смежная блокировка.\n\n## AC\n- Запись вне рабочего каталога отклоняется во всех режимах, включая YOLO.\n- Явный allow на внешний путь работает.\n- Read-only агенты не затронуты; тесты permission зелёные.\n\nSource: docs/backlog/working/1.8.7/block-writes-outside-working-dir.md",
+      "source": "docs/backlog/working/1.8.7/block-writes-outside-working-dir.md"
+    },
+    {
+      "id": "changed-files-tab",
+      "title": "Изменённые файлы — в отдельный таб Changed",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Сейчас список изменённых файлов (`feature-plugins/sidebar/files.tsx`, order 500) — одна\nиз шести секций Info-таба, из-за чего Info переполнен. Вынести полный список диффа\nв отдельный таб, в Info оставить компактную строку-сводку.\n\n## Что делает\n- Новый таб `changed` в `SidebarTab` (сейчас `\"info\" | \"history\" | \"commands\" | \"settings\"`).\n- Таб `changed` = полный список изменённых файлов с +add/-del, скролл, по файлу — открытие диффа.\n- В Info секции `files.tsx` заменить на компактную строку: «N файлов изменено (+X/-Y)».\n- Коллапс (>2) убрать из Info полностью — компактная строка не занимает места.\n\n## Точки кода\n- `packages/opencode/src/cli/cmd/tui/routes/session/sidebar.tsx` — `SidebarTab`, TabBar, рендер табов.\n- `packages/opencode/src/cli/cmd/tui/feature-plugins/sidebar/files.tsx` — источник списка (`session.diff`).\n- `packages/opencode/src/cli/cmd/tui/routes/session/dialog-timeline.tsx` — образец полноценного дифф-списка.\n\n## AC\n- Полный список изменённых файлов виден в табе `changed`, не в Info.\n- В Info — однострочная сводка «N файлов (+X/-Y)», без разворачивания длинного списка.\n- По клику на файл в `changed` открывается дифф (или хотя бы переход к существующему дифф-просмотру).\n\nSource: docs/backlog/working/1.8.7/changed-files-tab.md",
+      "source": "docs/backlog/working/1.8.7/changed-files-tab.md"
+    },
+    {
+      "id": "chinese-model-toolcalling",
+      "title": "Надёжность tool-calling на китайских моделях (DeepSeek/Kimi/Qwen/GLM)",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Нормализация tool-calling под китайские модели + self-correct + eval-сюита.\n\nПроблема: движок унаследован от OpenCode-линии, тюнированной под Claude/GPT-класс.\nModel-specific адаптации в коде почти нет (единственное — `isLing` в `model-match.ts`).\n\nЗависит от: dev-mode (измерение исходов — вход этой фичи).\n\n## Что делает\n- Слой нормализации в `provider/transform.ts` на семью:\n  - DeepSeek — `reasoning_content` отдельно от ответа, флаги под v4.\n  - Kimi/Moonshot — fallback-парсер tool-call из `content` (JSON/XML) → строгий `tool_calls`.\n  - Qwen/GLM — system-prompt паттерны + thinking-флаги.\n- Self-correct петля: `malformed tool-call` становится retryable-причиной в `session/retry.ts` — repro-промпт «верни вызов инструмента в корректном формате» вместо падения.\n- Eval-сюита: offline unit-тесты (mock-ответы каждой семьи → нормализатор) + живой dogfood-прогон (read→write→bash→multitool).\n\n## Точки кода\n- `packages/opencode/src/provider/transform.ts` — слой трансформации (уже использует `ncowboyProviderOptions`, `isLing`).\n- `packages/opencode/src/session/retry.ts` — retry-петля с backoff.\n- `packages/opencode/src/session/llm.ts` — токен стрима.\n\n## AC\n- Доля корректно распознанных tool-call на китайских моделях > 99% на живой сюите.\n- Malformed → retry → успех или явный лог причины (без молчаливого падения).\n- Offline-тесты детерминированы (не зависят от сети/ключа); живые — отдельный dogfood-флаг.\n\nSource: docs/backlog/working/1.8.7/chinese-model-toolcalling.md",
+      "source": "docs/backlog/working/1.8.7/chinese-model-toolcalling.md"
+    },
+    {
+      "id": "commands-skills-catalog-modal",
+      "title": "Модал-каталог команд и скилов с полной карточкой",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Таб templates (CommandsTab) показывает только имя + однострочный description, из-за чего\nнепонятно, что делает каждая команда/скил и зачем она нужна. Нужен модал с полной карточкой.\n\nДанные для карточки уже есть в `Command.Info`: `description`, `template` (полный промпт),\n`hints` (аргументы $1/$2/$ARGUMENTS), `agent`, `model`, `source` — сейчас не рендерятся.\n\n## Что делает\n- Сделать каждую строку в tab templates кликабельной → открывается модал с полной карточкой:\n  description, «когда использовать» (поле `when`), аргументы из `hints`, источник\n  (команда / скил / MCP), привязанные agent/model, превью полного `template`.\n- Образец модала: `dialog-mcp.tsx` / `dialog-agent-model.tsx` (существующие dialog-паттерны).\n- Карточка читает те же `sync.data.command`, без новых backend-точек — чистый UI.\n\n## Точки кода\n- `packages/opencode/src/cli/cmd/tui/routes/session/sidebar.tsx` — `CommandsTab`.\n- `packages/opencode/src/command/index.ts` — `Command.Info` (description/template/hints/agent/model/source).\n- `packages/opencode/src/cli/cmd/tui/component/dialog-mcp.tsx` — образец модала.\n\n## AC\n- Клик по команде/скилу в templates открывает модал с полной карточкой.\n- В карточке видно: что делает, когда использовать, аргументы, источник, agent/model, превью промпта.\n- Модал закрывается Esc и не блокирует сессию.\n\nSource: docs/backlog/working/1.8.7/commands-skills-catalog-modal.md",
+      "source": "docs/backlog/working/1.8.7/commands-skills-catalog-modal.md"
+    },
+    {
+      "id": "commands-skills-cleanup",
+      "title": "Вычистить дубли/легаси команд и скилов, нормализовать description + when",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "В tab templates ~40 позиций вперемешку (команды + скилы + MCP-промпты), многие дублируют\nдруг друга или легаси, description короткие и не поясняют «когда использовать».\nВычистить и нормализовать.\n\n## Что делает\n- Вычистить дубли/легаси:\n  - sandbox (start/apply/diff/abort + shipped sandbox + sandbox-docker) → одна запись с режимами.\n  - ponytail-review / ponytail-audit / ponytail-debt → оставить review, слить audit+debt.\n  - ralph-tui-* (4: beads/beads-rust/json/prd) → слить в 1 «tui-design» или удалить.\n  - frontend-design + web-design-guidelines → 1 скил (пересечение).\n- Нормализовать frontmatter каждой команды/скила: обязательные `description`\n  (человеческое «что делает») + `when` (одна строка «когда использовать»).\n- Оставить: базовые (init/commit/plan/resume/route/share/verify/mcp/ollama/forget/act/json),\n  pipeline, spec-contract, to-spec, backlog-promote, backlog-spec, commitment-review,\n  wayfinder, russian-it-law, memory-manager, skill-evaluator.\n\n## Точки кода\n- `packages/opencode/src/command/index.ts` — `Command.Info` (схема description).\n- `.nocowboy/command/*.md` — проектные команды (frontmatter).\n- `packaging/config/command/*.md` и `packaging/config/skills/*` — shipped команды/скилы.\n- `packages/opencode/src/skill/discovery.ts` — чтение скилов (поле description).\n\n## AC\n- Ни одна пара команд/скилов не дублирует смысл (sandbox одна, ponytail review один, ralph сведён).\n- У каждой оставшейся команды/скила заполнены `description` и `when`.\n- `nocowboy roadmap generate` / `docs:check` не ломаются после правки frontmatter.\n\nSource: docs/backlog/working/1.8.7/commands-skills-cleanup.md",
+      "source": "docs/backlog/working/1.8.7/commands-skills-cleanup.md"
+    },
+    {
+      "id": "dev-mode",
+      "title": "Dev mode — сбор статистики исходов tool-call, UI-панель и JSON-файл",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Флаг режима разработчика (`NOCOWBOY_DEV_MODE`), при включении которого харнесс\nсобирает статистику исходов tool-call и показывает её в UI + пишет в JSON.\n\nЗачем: измерить, где именно китайские модели (DeepSeek/Kimi/Qwen/GLM) ломаются\nна tool-calling — фундамент для фичи надёжности. Не гадать, а видеть карту.\n\n## Что делает\n- Флаг `NOCOWBOY_DEV_MODE` в `RuntimeFlags` (по образцу `NOCOWBOY_EXPERIMENTAL`).\n- Тег исхода каждого хода: `clean` / `loose` / `no-call` / `malformed` — расширить `LLM_COMPLETION` / `TOOL_USED` в `@nocowboy/telemetry`.\n- Запись в файл: JSONL append на событие + атомарный агрегированный `stats.json`.\n- UI-панель `/stats-dev` (по образцу `score-widget.tsx`): счётчик ходов, доля успешных tool-call по семье моделей, последние ошибки парсинга.\n\n## Точки кода\n- `packages/opencode/src/effect/runtime-flags.ts` — флаг.\n- `packages/nocowboy-telemetry/src/events.ts` — события исходов.\n- `packages/opencode/src/nocowboy/session-metrics.ts` — накопление.\n- `packages/opencode/src/storage/json-migration.ts` — паттерн записи JSON.\n- `packages/opencode/src/cli/cmd/tui/.../score-widget.tsx` — образец виджета.\n\n## Решения (зафиксированы)\n- Файл: JSONL (поток событий) + `stats.json` (агрегат для просмотра), не один цельный JSON.\n- Путь по умолчанию: глобально `~/.local/share/nocowboy/dev/`, в проект — опционально через конфиг.\n- UI: отдельная команда `/stats-dev`, не постоянный виджет.\n\n## AC\n- Включение флага начинает сбор; выключение останавливает, файлы остаются.\n- `/stats-dev` показывает долю успешных tool-call по семье моделей.\n- Запись атомарная: обрыв процесса не бьёт уже записанные события.\n\nSource: docs/backlog/working/1.8.7/dev-mode.md",
+      "source": "docs/backlog/working/1.8.7/dev-mode.md"
+    },
+    {
+      "id": "docs-sync-with-code",
+      "title": "Привести документацию в синхрон с кодом (v1.8.1)",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Документация местами отстаёт от кода. Источник истины — код и `docs/roadmap.json`,\nаналитические `.md` — вторичны. Версия проставляется по `packages/opencode/package.json`\n(сейчас `1.8.1`), не по памяти доков.\n\n## Инвентарь рассинхронов\n\n| Файл | Заявление | Реальность |\n|---|---|---|\n| `docs/known-issues.md` | «Текущая версия: 1.3.1» | 1.8.1 |\n| `docs/plans/autonomous-agent-loop.md` | статус «Proposed» | реализовано: `session/autopilot.ts`, `session/goal.ts`, `agent-teams/`, `roadmap/audit.ts` |\n| `docs/reference/competitive-analysis.md` | «no sandbox», «no web UI», «no enforced loop closure» | `sandbox.ts`+`/sandbox`, web/PWA (v1.7.0), autopilot+двойной audit |\n| `docs/analysis/harness-comparison.md` | «no durable resumable workflow engine» | roadmap-runner resumable (v1.0.3 zero-input resume) |\n\n## Что сделать\n\n1. Обновить `known-issues.md` под 1.8.1 (версия + актуальные блокеры из `roadmap.json`).\n2. Пометить исторические анализы (`competitive-analysis.md`, `harness-comparison.md`,\n   `plans/*`) устаревшими или обновить до состояния 1.8.1 — они датированные снэпшоты.\n3. Перевести `autonomous-agent-loop.md` из «Proposed» в «Implemented» (с указанием кода).\n4. **Процессный фикс**: версия доков не должна снова уезжать — добавить в `verify-roadmap`\n   или `docs:check` проверку, что заявляемая в `known-issues.md` версия равна `package.json`.\n\nSource: docs/backlog/working/1.8.7/docs-sync-with-code.md",
+      "source": "docs/backlog/working/1.8.7/docs-sync-with-code.md"
+    },
+    {
+      "id": "go-runtime-offload",
+      "title": "Go/Rust offload рендер-ядра и индексации (по профилю)",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Ветка Б тех-плана. НЕтотальный реврайт: переписывать 190k строк на Go = 6–9 месяцев и потеря\nпродукта. Смысл Go/Rust только в latency-чувствительных местах, где профиль покажет красное.\n\n## Триггер\n- `perf-gate.md` снял baseline; профиль показал красное в TUI-рендере или индексации.\n- Решение принимается отдельно, не в рамках текущих волн.\n\n## Scope (только эти два места)\n- **Рендер-ядро TUI** — самый latency-чувствительный путь. Если OpenTUI/SolidJS узкое место.\n- **Индексация** — CPU-heavy, кандидат на sidecar (Go/Rust).\n- НЕ agent-loop (упирается в LLM-сеть, язык не решает).\n\n## Что оценивается\n- Рендер-ядро: заменить на Go/Rust (subprocess/FFI) — цена: месяцы, только рендер.\n- Индексация: Go/Rust sidecar на векторы/индекс — месяцы, изоляция CPU.\n- Выигрыш: меньший RSS, мгновенный старт, дешёвая конкурентность.\n\n## Out of scope\n- Переписывание session/tool/config/agent-loop.\n\n## Guardrails\n- Сначала метрика+порог и owner из perf-gate; без профиля не начинать.\n- Изолированный spike (time-box), с rollback; решение фиксируется ADR.\n\nSource: docs/backlog/working/1.8.7/go-runtime-offload.md",
+      "source": "docs/backlog/working/1.8.7/go-runtime-offload.md"
+    },
+    {
+      "id": "headless-tui-test-harness",
+      "title": "Headless TUI-тест-харнесс — двухъярусный контракт + seam",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Рендер-тесты TUI требуют реального TTY и не идут headless, поэтому рефакторинг слоёв TUI\nне защищён автотестами. `@opentui/solid` уже даёт `testRender` / `createTestRenderer`\n(`captureCharFrame`, `waitForFrame`, mock input/mouse) — это уровень детерминированного рендера.\n\n## Что делает\n- **Уровень 1 (unit, in-memory, детерминированный)**: `@opentui/solid.testRender` — mount app,\n  sidebar + табы (info/history/commands/settings) + 1–2 диалога, без реального TTY.\n- **Уровень 2 (E2E, PTY через `@lydell/node-pty`)**: реальный launch → ready-frame, в CI.\n- **Seam**: сейчас `tui()` сам создаёт `createCliRenderer`; ввести factory/injection рендерера,\n  чтобы testRender и реальный рендерер входили через один интерфейс.\n- `skipIf(...)` запрещён — отсутствие PTY/зависимости = fail, не тихий skip.\n- Заменить untracked Python/pty `tui-headless.test.ts` (18.5s) на node-pty deterministic path.\n\n## Точки кода\n- `packages/opencode/src/cli/cmd/tui/` + `@opentui/solid` (`testRender`, `createTestRenderer`).\n- `packages/opencode/src/cli/cmd/tui/worker.ts` — точка создания `createCliRenderer` (seam).\n- `@lydell/node-pty` (catalog) — уровень 2.\n- `docs/reference/known-test-failures.md` — зафиксированный gap.\n\n## AC\n- Уровень 1 проходит headless в CI, детерминированно (нет escape-интервалов/интервалов).\n- Уровень 2 запускает реальный TUI в PTY и определяет ready-frame, без `skipIf`.\n- Рендерер инъецируется через factory — тест и прод используют один seam.\n- Регрессия рендера после вычистки слоёв ловится уровнем 1.\n\nSource: docs/backlog/working/1.8.7/headless-tui-test-harness.md",
+      "source": "docs/backlog/working/1.8.7/headless-tui-test-harness.md"
+    },
+    {
+      "id": "idle-compaction",
+      "title": "Idle compaction — свёртка простаивающего длинного контекста",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Долгий диалог (200K+ токенов), оставленный на простое, автоматически сворачивается в\nsummary, и этот summary используется при следующем сообщении, если prompt-cache истёк.\nЗаимствовано из Claude Code 2.1.314 (idle compaction). У нас есть `compaction.auto`/`prune`,\nно нет триггера по простою.\n\n## Что делает\n- Триггер: сессия N секунд простаивает и превышает порог контекста → сжатие в summary.\n- Summary используется на следующем сообщении, если кэш промпта истёк (не платим за повтор).\n- Раздельный порог главная сессия vs сабагент (сабагент может только ПОНИЖАТЬ окно, не повышать).\n\n## Точки кода\n- `packages/opencode/src/session/compaction.ts` — текущее сжатие.\n- `packages/opencode/src/session/processor.ts` — точка вставки summary.\n- `packages/opencode/src/nocowboy/watchdog.ts` — idle-детекция (переиспользовать для триггера).\n\n## AC\n- Простаивающая 200K+ сессия сворачивается; следующее сообщение использует summary.\n- Компакция не зацикливается на моделях без известного лимита контекста.\n- Сабагент не может повысить окно сжатия родительской сессии.\n\nSource: docs/backlog/working/1.8.7/idle-compaction.md",
+      "source": "docs/backlog/working/1.8.7/idle-compaction.md"
+    },
+    {
+      "id": "lancedb-migration",
+      "title": "Миграция lancedb → SQLite",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Не мёртвый код: `lancedb.ts`, `data-migration*` и ссылки живы — `app-runtime.ts` кладёт\n`DataMigration.defaultLayer`, `indexing.ts` зовёт `LanceDBRuntime.ensure()`, `init.ts` пишет\n`vectorStore: \"lancedb\"`. Миграция частично сделана (`turso-database-adoption` Phase 2) — добить.\n\n## Scope\n- Reachability-анализ lancedb/DataMigration (что реально вызывается, что уже заменено SQLite).\n- Добить перенос на SQLite-векторы, удалить `lancedb.ts`, `data-migration*` и ссылки.\n- Data-migration-анализ: сохранение/перенос старых векторов и схемы без потери.\n\n## Dependencies\n- `baseline-freeze.md`. Независима от остальных волн — может идти параллельно или отдельно.\n\n## Guardrails\n- Индексация не ломается (индексация + семантический поиск работают после удаления).\n- Typecheck/тесты зелёные; старые векторы либо мигрируют, либо явно переиндексируются.\n\nSource: docs/backlog/working/1.8.7/lancedb-migration.md",
+      "source": "docs/backlog/working/1.8.7/lancedb-migration.md"
+    },
+    {
+      "id": "mcp-cross-origin-redirect-protection",
+      "title": "MCP cross-origin redirect protection",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Remote MCP-сервер, чей URL редиректит на другой origin (или отвечает 301/302/303 на POST),\nдолжен отклоняться с внятной ошибкой, а не подключаться. Заимствовано из Kilo Code v7.8.18\n(MCP SDK TS 1.32.1 — блок cross-origin redirects, HTTP/OAuth).\n\nЗачем: безопасность — OAuth/HTTP-редиректы на чужой origin это классический вектор\nперехвата токена. Актуально и для 152-ФЗ-позиции: не пускаем данные на непреднамеренный хост.\n\n## Что делает\n- Блокировать remote MCP, чей URL редиректит на другой origin (HTTP/OAuth redirect).\n- При `301/302/303` на POST — не подключаться, показать ошибку с финальным URL и просьбой указать его явно.\n- SSE-probe изолировать от чужих redirects (как в jetbrains-релизе Kilo).\n\n## Точки кода\n- `packages/opencode/src/mcp/` — клиенты MCP, подключение remote-серверов.\n- `npm` — `@modelcontextprotocol/sdk` (обновить/проверить версию с redirect-блоком).\n\n## AC\n- Remote MCP с cross-origin redirect не подключается; ошибка называет финальный URL.\n- Redirect на тот же origin — работает как раньше.\n- Тест: mock-сервер с 302 на другой origin → отказ; 302 на тот же origin → ок.\n\nSource: docs/backlog/working/1.8.7/mcp-cross-origin-redirect-protection.md",
+      "source": "docs/backlog/working/1.8.7/mcp-cross-origin-redirect-protection.md"
+    },
+    {
+      "id": "mcp-minimize",
+      "title": "Свернуть MCP к минимуму: nutausik ядром, легаси убрать, community → opt-in",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Конфиг `packaging/config/nocowboy.json` заявляет 13 MCP с `enabled: true`, но установлен только\n`nutausik`; `git` живёт через npx/uvx, `hooks` падает (-32000 connection closed), остальные first-party\n(`@nocowboy/mcp-<name>`) не установлены → Disabled. Цель: минимум процессов и точек отказа на старте,\nмаксимальный коэффициент цена/эффективность.\n\n## Что делает\n- `enabled: true` по умолчанию оставить **только `nutausik`** (ядро NoCowboy: память/задачи/сессии).\n- **git** — убрать MCP-обёртку, оставить native `src/git/*` (покрывает без отдельного процесса).\n- **Убрать легаси** из конфига и `packaging/mcp-servers/`: ralph, puppetmaster, score-engine,\n  ncp-validator, plugin-registry (каскад не использует; puppetmaster уже пустышка после v1.4.4).\n- **constitution + contract-guard** — решить: встроить проверки в native (`complete_task`) или удалить.\n  Пакет не установлен → сейчас это мёртвая декларация.\n- **hooks** — чинить порт 9212 или признать native hooks достаточными и убрать `hooks` из конфига.\n- **community (context7/sqlite/puppeteer)** — `enabled: false`, запуск on-demand **из TUI** (start/stop в\n  Info-табе/диалоге MCP), а не только CLI. Сейчас в TUI есть только `toggle` (enable/disable-флаг),\n  процесс поднимается лишь через `nocowboy mcp start <name>` — нужна кнопка start/stop процесса.\n\n## Точки кода\n- `packaging/config/nocowboy.json` — дефолтный MCP-список (13 серверов, порты 9200–9213).\n- `packaging/mcp-servers/` — first-party (constitution, contract-guard, git, hooks, ncp-validator, plugin-registry, puppetmaster, ralph, score-engine).\n- `packages/opencode/src/nocowboy/mcp/{launcher,ports}.ts` — автодетект first-party через `require.resolve`.\n- `packages/opencode/src/nocowboy/nutausik-auto-wire.ts` — авто-wire nutausik.\n\n## AC\n- Холодный старт поднимает максимум 1–2 MCP-процесса (nutausik + по необходимости), не 13.\n- Легаси-серверы удалены из конфига и `packaging/mcp-servers/`; конфиг не врёт про «работает».\n- `git` работает native-инструментом, MCP-обёртка не порождает процесс.\n- community-серверы стартуют on-demand **из TUI** (start/stop), не занимают порт в простое; `toggle` не подменяет запуск процесса.\n- `nocowboy mcp status` отражает реальность (нет Disabled-деклараций без пакета).\n\nSource: docs/backlog/working/1.8.7/mcp-minimize.md",
+      "source": "docs/backlog/working/1.8.7/mcp-minimize.md"
+    },
+    {
+      "id": "multi-instance-low-rss",
+      "title": "Мульти-инстанс: максимум проектов на одном лэптопе без фриза",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Задача-цель: запускать как можно больше проектов/сессий NoCowboy на одном лэптопе без\nзависания. Сейчас лэптоп фризится. Причина составная: высокий RSS на процесс + N×MCP-процессов\n+ несколько отдельных TUI-процессов.\n\nЭто критический путь — память/конкурентность сейчас важнее косметики.\n\n## Что делает\n- Жёсткий memory budget на сессию/инстанс (потолок RSS, отдача weak с превышением — как budget on_exceed).\n- Продвигать одну серверную инстанцию + много сессий (`nocowboy serve`/`attach`/`web`),\n  а не N отдельных TUI-процессов на проект.\n- MCP минимизирован до 1–2 (см. `mcp-minimize.md`); shared MCP уже есть — держать один набор.\n- Индексация/фоновые worker'ы не блокируют event loop и уступают память в idle.\n- Метрика: N одновременных сессий при пиковом RSS < порога; замер в `perf-gate.md`.\n\n## Точки кода\n- `packages/opencode/src/server/` — серверная инстанция (много сессий).\n- `packages/opencode/src/nocowboy/session-metrics.ts`, `budget.ts` — замер/потолки.\n- `packages/opencode/src/indexing-worker.ts` — фоновый worker (память/блокировка).\n- `packages/opencode/src/nocowboy/mcp/proxy-standalone.mjs` — shared MCP.\n\n## AC\n- N сессий (цель: 5–10) работают одновременно на целевом лэптопе без фриза.\n- Пик суммарного RSS укладывается в бюджет (порог задаётся baseline в perf-gate).\n- Вторая сессия не поднимает второй набор MCP (shared), не удваивает память пустыми процессами.\n\nSource: docs/backlog/working/1.8.7/multi-instance-low-rss.md",
+      "source": "docs/backlog/working/1.8.7/multi-instance-low-rss.md"
+    },
+    {
+      "id": "perf-gate",
+      "title": "Perf-гейт: cold-start, RSS, первый кадр TUI — воспроизводимый протокол с baseline",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Харнесс должен «летать». Сейчас скорость — ощущение, а не воспроизводимое свойство.\n`scripts/perf-check.ts` на сегодня **не существует**; `runtime-flags.ts` — feature-flags,\nне instrumentation. Гейт строится по протоколу с baseline.\n\n## Что делает\n- Новый perf-протокол, две цели раздельно: dev-source (`bun run --conditions=browser src/index.ts`)\n  и compiled artifact. Метрики не смешиваются.\n- Метрики: cold-start, `--version`, первый *usable*-кадр TUI (machine-readable ready-marker,\n  не ANSI PTY handshake и не loading frame), пик RSS по дереву процессов (родитель + worker/child),\n  серия прогонов с агрегацией.\n- **Baseline** снимается на закреплённом runner до старта; пороги выводятся из baseline + запас.\n  Стартовая гипотеза: `--version` < 150ms, кадр TUI < 300ms, RSS < 150MB.\n- Честный exit-code: промах/отсутствие зависимости → fail.\n- Интеграция в CI/гейт-цепочку: регрессия → fail, не warning.\n\n## Точки кода\n- `scripts/` — новый `perf-check.ts` (не существует → создать).\n- `packages/opencode/src/effect/runtime-flags.ts` — feature-flags (нужен отдельный instrumentation-путь).\n- `docs/roadmap.json` — feature `rc-performance-test` (пороги 500ms/200MB → ужесточить по baseline).\n- `packages/opencode/src/nocowboy/startup-checks.ts` — кандидат для ready-marker.\n\n## AC\n- perf-check измеряет cold-start, usable-кадр TUI, RSS по дереву процессов, возвращает реальный exit code.\n- Пороги получены из baseline закреплённого runner, не с потолка; превышение → провал гейта.\n- Первый кадр определяется machine-readable маркером, а не handshake/loading-фреймом.\n- `--version` не платит за телеметрию/DB (lazy registry не регрессирует); source и compiled мерятся раздельно.\n\nSource: docs/backlog/working/1.8.7/perf-gate.md",
+      "source": "docs/backlog/working/1.8.7/perf-gate.md"
+    },
+    {
+      "id": "roadmap-checklist",
+      "title": "Roadmap-чеклист — скрывать done, mark-done, живой source",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Sidebar Roadmap-чеклист (`plugins/sidebar-roadmap.tsx`) сырой и глючный:\n- completed items остаются в списке (с чеком), не убираются;\n- нет действия «пометить done», есть только collapse (▼/▶), который читается как «убрать»;\n- источник — только `session.goal` event, который не пересчитывает items после завершения фичи → список залипает.\n\nПривести до идеала.\n\n## Что делает\n- Показывать только активные items (planned/in_progress); done скрывать в свернутый блок «✓ done N».\n- Добавить интерактив на item: «пометить done» и «убрать» из текущего вида (в отличие от бессмысленного collapse-всего).\n- Источник сделать живым: читать `docs/roadmap.json` (merged, `readRoadmapMerged`) как базовый,\n  `session.goal` — только как оверлей текущего шага/стадии. Список не залипает после завершения.\n- Выбранные действия писать обратно в roadmap (mark done → terminal -> archive), а не только в локальный сигнал.\n\n## Точки кода\n- `packages/opencode/src/nocowboy/plugins/sidebar-roadmap.tsx` — сам чеклист.\n- `packages/opencode/src/nocowboy/roadmap/archive.ts` — `readRoadmapMerged` (активный + finished).\n- `packages/opencode/src/cli/cmd/tui/context/sync.tsx` — `session.goal` event (overlay).\n- `packages/opencode/src/nocowboy/roadmap/shell.ts` + `task-worktree.ts` — mark done/archive.\n\n## AC\n- Completed фича не маячит в активном списке (уходит в «✓ done N»), а при автономном прогоне — из списка.\n- Есть явные действия «пометить done» / «убрать», отличимые от collapse.\n- Список читается из roadmap.json и обновляется после завершения item, не залипает на session.goal.\n\nSource: docs/backlog/working/1.8.7/roadmap-checklist.md",
+      "source": "docs/backlog/working/1.8.7/roadmap-checklist.md"
+    },
+    {
+      "id": "scheduled-cron-tasks",
+      "title": "Scheduled / cron задачи — автономный запуск по расписанию",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Возможность запускать цель/roadmap по расписанию без человека. Заимствовано из Kilo Code\n(v7.8.23 scheduled wakeup/cron) и Claude Code (scheduled tasks). Сейчас автономность —\nтолько ручной запуск autopilot/roadmap.\n\n## Что делает\n- Планировщик: задача «запустить цель/команду в N» или cron-выражение.\n- Гарантия однократного срабатывания даже при нескольких NoCowboy-процессах на одном\n  data-dir (как в Kilo: не плодить повторных срабатываний, отменённая не воскресает).\n- CLI + TUI: `nocowboy schedule add/list/remove`, `/schedule` в TUI.\n- Корректная отмена и сохранение exit-code фонового запуска.\n\n## Точки кода\n- `packages/opencode/src/nocowboy/autopilot/` — существующий запускатель целей.\n- `packages/opencode/src/background/job.ts` — фоновые задачи (основа планировщика).\n- `packages/opencode/src/sync/` — мультипроцесс-целостность (ledger/локи).\n\n## AC\n- Задача по cron срабатывает ровно один раз, даже при двух процессах на одном data-dir.\n- Отменённая задача не срабатывает позже в другом процессе.\n- Сохраняется exit-code результата фонового запуска.\n- `schedule list` показывает статус; отсутствие зависимостей → честная ошибка.\n\nSource: docs/backlog/working/1.8.7/scheduled-cron-tasks.md",
+      "source": "docs/backlog/working/1.8.7/scheduled-cron-tasks.md"
+    },
+    {
+      "id": "settings-config-editor",
+      "title": "Settings — полноценный редактор конфига без дубля с Info",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Settings-таб (`SettingsTab` в `routes/session/sidebar.tsx`) сырой: лимитирован\nLanguageRow, provider-connect, indexing-диалогом, agent-models-диалогом, lsp-toggle\nи MCP-add. Реальных полей конфига нет — всё уезжает в модалки, и он дублирует Info\n(indexing/MCP статусы есть и там и там). Переделать в читаемый редактор конфига.\n\n## Что делает\n- Прямая правка ключей конфига — не модалки: `model`, `small_model`, `agent`,\n  `permission`, `compaction`, `context_profile`, `budget` (max_cost/max_tokens),\n  `tools` (webfetch/websearch/lsp/indexing).\n- Каждый ключ — редактируемое поле с сохранением через существующий `sdk.client.config.update`.\n- Разделённые секции: Model / Agent / Permissions / Compaction & Budget / Tools.\n- Убрать дубль с Info: indexing/MCP — это статус (read-only) и остаётся в Info;\n  в Settings — только их настройка (enable/toggle), не дубль статуса.\n\n## Точки кода\n- `packages/opencode/src/cli/cmd/tui/routes/session/sidebar.tsx` — `SettingsTab`.\n- `packages/opencode/src/cli/cmd/tui/component/language-row.tsx` — образец редактируемого поля (конфиг-правка).\n- `packages/opencode/src/config/config.ts` — `Config.Info` (авторитетная схема ключей).\n- `packages/opencode/src/cli/cmd/tui/feature-plugins/sidebar/{mcp,lsp}.tsx` — статус в Info.\n\n## AC\n- Из Settings настраиваются model / agent / permission / compaction / budget / tools без модалок.\n- Изменение применяется сразу (config.update) и переживает рестарт.\n- Indexing/MCP статус больше не дублируется между Info и Settings (статус — Info, настройка — Settings).\n\nSource: docs/backlog/working/1.8.7/settings-config-editor.md",
+      "source": "docs/backlog/working/1.8.7/settings-config-editor.md"
+    },
+    {
+      "id": "tui-active-agent-indicator",
+      "title": "Живой индикатор текущего агента в TUI",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Когда auto рутится через `#route` на другого агента, в UI должно быть видно, кто\nсейчас активен (worker/reviewer/architect), а не вечное «auto». Пользователь хочет\nвсегда понимать, в каком режиме работает харнесс.\n\nКорень: `agentOverride` (`session/prompt.ts:2843`) уже прокидывает смену агента\nв цикл, но не проверено, что TUI подхватывает это и отображает активного агента.\n\n## Что делает\n- Убедиться, что после `#route: worker` промпт-бар/статус-бар показывает «worker».\n- Если рут не меняет видимое имя агента — добавить живой индикатор текущего\n  агента (источник — `agentOverride` / событие смены агента, не начальное имя сессии).\n- Индикатор должен возвращаться на «auto» после того, как routed-агент вернул результат.\n\n## Точки кода\n- `packages/opencode/src/session/prompt.ts` — `LoopInput.agentOverride`.\n- `packages/opencode/src/nocowboy/cli/cmd/tui/` — промпт-бар, статус, thread.ts.\n\n## AC\n- При `#route: worker` в TUI виден «worker» на время его turn, затем снова «auto».\n- При ручном выборе агента (Tab) индикатор показывает выбор пользователя.\n- Имя агента нигде не «залипает» на начальном после смены.\n\nSource: docs/backlog/working/1.8.7/tui-active-agent-indicator.md",
+      "source": "docs/backlog/working/1.8.7/tui-active-agent-indicator.md"
+    },
+    {
+      "id": "tui-assembly",
+      "title": "Сборка TUI: platform общая, feature — свой (вариант А)",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Свой feature-слой TUI поверх общей platform. Самый рискованный перенос — под headless-харнессом.\n\n## Scope\n- Feature-слой (routes/session, sidebar, контентные диалоги, feature-plugins, roadmap)\n  собирается в `src/nocowboy/cli/cmd/tui/`.\n- Platform (render-пламбинг `@tui/*`: keymap/scroll/dialog-примитивы) остаётся.\n- Импорт только nocowboy → `@tui`; убрать все upstream→nocowboy импорты.\n- Карта модулей и граница **до** переноса; поэлементно под гейтом headless-харнесса.\n\n## Out of scope\n- Рендер-ядро (`@tui/*`) — не переносится (вариант А, платформа общая).\n\n## Dependencies\n- `unreachable-cleanup.md`, `headless-tui-test-harness.md` (защита рендера).\n\n## Guardrails\n- Нет циклов импортов, `bun turbo typecheck` зелёный после каждого переноса.\n- Уровень 1 headless-харнесса ловит регрессию рендера; без skip.\n\nSource: docs/backlog/working/1.8.7/tui-assembly.md",
+      "source": "docs/backlog/working/1.8.7/tui-assembly.md"
+    },
+    {
+      "id": "unreachable-cleanup",
+      "title": "Вычистка подтверждённо-unreachable кода",
+      "status": "planned",
+      "version": "v1.8.7",
+      "notes": "Мёртвый код, но строго по reachability-анализу — не «нулевой риск», а «подтверждённый».\n\n## Scope\n- Reachability-анализ: найти код без живых импортов/вызовов.\n- Удалить **только подтверждённо-unreachable** код + 30 маркеров-призраков `nocowboy_change` внутри `src/nocowboy/`.\n- Гейт (headless-харнесс + perf-гейт из backlog) после каждого удаления.\n\n## Out of scope\n- `lancedb.ts`, `data-migration*` — это `lancedb-migration.md` (живой код, отдельная задача).\n- Перенос TUI (`tui-assembly.md`), `config/*`, `session/*`, `tool/*`.\n\n## Dependencies\n- `baseline-freeze.md`, `headless-tui-test-harness.md`, `perf-gate.md` (защита до вычистки).\n\n## Guardrails\n- `git diff` каждого удаления — только удаления unreachable, без правок поведения.\n- `bun turbo typecheck` зелёный после каждого шага.\n\nSource: docs/backlog/working/1.8.7/unreachable-cleanup.md",
+      "source": "docs/backlog/working/1.8.7/unreachable-cleanup.md"
     }
   ]
 }
