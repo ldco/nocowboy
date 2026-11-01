@@ -118,25 +118,6 @@
   > - Перегенерация ownership-манифеста после ADR даёт согласованный результат.
   >
   > Source: docs/backlog/working/1.9.0/adr-independent-harness.md
-- ⬜ Baseline и заморозка грязного рабочего дерева
-  > Первый, самый дешёвый шаг любой волны: зафиксировать стартовое состояние на проверяемом основании.
-  >
-  > ## Scope
-  > - Зафиксировать грязное дерево — **46 файлов** (17 tracked + 29 untracked, включая
-  >   незавершённый `tui-headless.test.ts`). По каждому набору — решение владельца:
-  >   коммит / откат / перенос в отдельную ветку. Массовый откат без решения запрещён.
-  > - Снять baseline: `bun turbo typecheck` + `bun run --cwd packages/opencode test` +
-  >   `bun scripts/verify-roadmap.ts`; зафиксировать SHA и результат (вкл. число ретраев/flaky).
-  > - Зафиксировать точку перф-протокола (baseline метрик снимет `perf-gate.md`).
-  >
-  > ## Out of scope
-  > - Никаких правок кода. Только фиксация состояния.
-  >
-  > ## Guardrails
-  > - После фиксации `git status --short` пуст, есть единый baseline SHA.
-  > - Политика known-flaky: известные flaky не маскируют регрессию (записать счётчик).
-  >
-  > Source: docs/backlog/working/1.9.0/baseline-freeze.md
 - ⬜ blockWritesOutsideWorkingDirectories — запрет записи вне рабочего каталога
   > Write, Edit и файловые мутации должны отклонять пути вне рабочих каталогов во ВСЕХ
   > режимах разрешений, а не только спрашивать. Заимствовано из Claude Code 2.1.314

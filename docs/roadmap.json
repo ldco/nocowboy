@@ -599,7 +599,7 @@
     {
       "id": "baseline-freeze",
       "title": "Baseline и заморозка грязного рабочего дерева",
-      "status": "in_progress",
+      "status": "done",
       "version": "v1.9.0",
       "notes": "Первый, самый дешёвый шаг любой волны: зафиксировать стартовое состояние на проверяемом основании.\n\n## Scope\n- Зафиксировать грязное дерево — **46 файлов** (17 tracked + 29 untracked, включая\n  незавершённый `tui-headless.test.ts`). По каждому набору — решение владельца:\n  коммит / откат / перенос в отдельную ветку. Массовый откат без решения запрещён.\n- Снять baseline: `bun turbo typecheck` + `bun run --cwd packages/opencode test` +\n  `bun scripts/verify-roadmap.ts`; зафиксировать SHA и результат (вкл. число ретраев/flaky).\n- Зафиксировать точку перф-протокола (baseline метрик снимет `perf-gate.md`).\n\n## Out of scope\n- Никаких правок кода. Только фиксация состояния.\n\n## Guardrails\n- После фиксации `git status --short` пуст, есть единый baseline SHA.\n- Политика known-flaky: известные flaky не маскируют регрессию (записать счётчик).\n\nSource: docs/backlog/working/1.9.0/baseline-freeze.md",
       "source": "docs/backlog/working/1.9.0/baseline-freeze.md"
