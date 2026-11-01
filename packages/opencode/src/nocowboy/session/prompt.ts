@@ -679,12 +679,12 @@ export namespace NoCowboySessionPrompt {
     // as re-arming autopilot): an already-active roadmap run is left untouched —
     // only re-armed if it was paused. An explicit `--max-turns` is the one way to
     // deliberately restart with a new budget. This makes the palette entry and
-    // the [FINISH ROADMAP] button safe to press from any chat.
+    // the finish-roadmap (flag icon) button safe to press from any chat.
     const existing = GoalService.get(input.sessionID)
     if (existing?.roadmap && maxTurns === undefined) {
       // Isolation and parallelism are modes, not a new target: changing them on
       // a live run updates the goal in place instead of restarting it. Any
-      // other re-invocation stays a no-op (the [FINISH ROADMAP] button must be
+      // other re-invocation stays a no-op (the finish-roadmap (flag icon) button must be
       // safe to press from any chat).
       if (parsed.isolate !== undefined || parsed.parallel !== undefined) {
         const updated = GoalService.setRoadmapOptions(input.sessionID, {

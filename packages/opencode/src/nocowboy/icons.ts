@@ -31,6 +31,13 @@ export const icons = {
   // Monochrome Nerd Font glyphs (no emoji, follow the theme colour):
   attach: "\uf0c6", // fa-paperclip
   paste: "\uf0ea", // fa-clipboard
+  lockClosed: "\uf023", // fa-lock — YOLO off
+  lockOpen: "\uf09c", // fa-unlock — YOLO on
+  flag: "\uf11e", // fa-flag-checkered — finish roadmap
+  fileImport: "\uf56f", // fa-file-import — import the backlog
+  bolt: "\uf0e7", // fa-bolt — autopilot
+  microphone: "\uf130", // fa-microphone
+  stopSquare: "\uf04d", // fa-stop
 
   // Indicators
   check: "✓",

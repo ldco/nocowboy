@@ -1,6 +1,11 @@
 # NoCowboy — Backlog
 
-> Идеи, которые мы накидываем. Не в роадмапе, не в работе.
-> Когда идея созрела → переносим в `docs/roadmap.json` (status: planned → ROADMAP).
+> **Человеческий вход, не генератор.** Идеи живут здесь раньше, чем попадают в
+> `docs/roadmap.json`. Направление одно: `BACKLOG → ROADMAP → CHANGELOG`.
+> Автоматика никогда не генерирует, не архивирует и не удаляет этот файл.
+> Когда идея созрела — переносим её в `docs/roadmap.json` (`/backlog-promote`),
+> и оттуда уже генерируется `ROADMAP.md`.
 
-<!-- AUTO-GENERATED from docs/roadmap.json. Do not edit manually. -->
+## Идеи
+
+_Пока пусто._

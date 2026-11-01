@@ -4,6 +4,7 @@ import { useSDK } from "@tui/context/sdk"
 import { useSync } from "@tui/context/sync"
 import { useToast } from "@tui/ui/toast"
 import { isAllowEverythingConfig } from "@/nocowboy/permission/allow-everything-config"
+import { icons } from "@/nocowboy/icons"
 
 export function YoloButton() {
   const { theme } = useTheme()
@@ -44,7 +45,7 @@ export function YoloButton() {
       paddingRight={1}
       onMouseUp={() => toggle()}
     >
-      {active() ? "[YOLO ON]" : "[YOLO]"}
+      {active() ? icons.lockOpen : icons.lockClosed}
     </text>
   )
 }

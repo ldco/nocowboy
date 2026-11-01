@@ -7,6 +7,7 @@ import { useSync } from "@tui/context/sync"
 import { useLocal } from "@tui/context/local"
 import { createAutopilotSessionFromLocal, launchAutopilot } from "@/nocowboy/cli/cmd/tui/component/autopilot-row"
 import { runLabel } from "@/nocowboy/components/run-label"
+import { icons } from "@/nocowboy/icons"
 
 /**
  * Autopilot toggle and live run indicator, styled like the YOLO badge. It
@@ -19,7 +20,7 @@ import { runLabel } from "@/nocowboy/components/run-label"
  * continuation on or off for the goal the session already has. Clicking OFF
  * pauses (the goal is kept, so a click is never destructive and never restarts
  * a run); clicking ON arms it. To start "finish the roadmap" use the sidebar
- * row / command palette, or the [FINISH ROADMAP] badge on the home screen.
+ * row / command palette, or the finish-roadmap (flag icon) badge on the home screen.
  * A custom scope stays available via `/autopilot <scope>`.
  */
 export function AutopilotButton() {
@@ -117,7 +118,45 @@ export function RoadmapButton() {
 
   return (
     <text fg={theme.accent} paddingLeft={1} paddingRight={1} onMouseUp={() => void launch()}>
-      [FINISH ROADMAP ▶]
+      {icons.flag}
+    </text>
+  )
+}
+
+/**
+ * One click: import everything from the human backlog (`docs/BACKLOG.md` and
+ * `docs/human_backlog/`) into `docs/roadmap.json` as planned features. The
+ * harness does the work deterministically — no model, no explanation needed —
+ * and answers in the session with what was added. Safe to press repeatedly.
+ */
+export function BacklogImportButton() {
+  const { theme } = useTheme()
+  const toast = useToast()
+  const route = useRoute()
+  const sdk = useSDK()
+  const local = useLocal()
+
+  const run = () =>
+    launchAutopilot({
+      sdk,
+      toast,
+      command: "backlog-import",
+      sessionID: route.data.type === "session" ? route.data.sessionID : undefined,
+      createSession: () =>
+        createAutopilotSessionFromLocal({
+          sdk,
+          toast,
+          currentAgent: () => local.agent.current(),
+          currentModel: () => local.model.current(),
+          currentVariant: () => local.model.variant.current(),
+          navigate: (sessionID) => route.navigate({ type: "session", sessionID }),
+        }),
+      successMessage: "Backlog checked — see the chat for what was added",
+    })
+
+  return (
+    <text fg={theme.textMuted} paddingLeft={1} paddingRight={1} onMouseUp={() => void run()}>
+      {icons.fileImport}
     </text>
   )
 }

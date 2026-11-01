@@ -1,5 +1,6 @@
 import type { Command } from "@/command"
 import AUTOPILOT from "./autopilot.txt"
+import BACKLOG_IMPORT from "./backlog-import.txt"
 
 /**
  * /autopilot [scope] — the unattended *mode*.
@@ -37,5 +38,22 @@ export function roadmapCommand(): Command.Info {
     agent: "auto",
     template: AUTOPILOT,
     hints: ["$ARGUMENTS"],
+  }
+}
+
+/**
+ * /backlog-import — one click: everything in the human backlog becomes planned
+ * roadmap work. The harness performs the import itself (SessionPrompt.command
+ * intercepts it) and answers with a local summary; the template below is only
+ * the fallback text if that interception is ever unreachable.
+ */
+export function backlogImportCommand(): Command.Info {
+  return {
+    name: "backlog-import",
+    description:
+      "Add every new item from docs/BACKLOG.md and docs/human_backlog/ to docs/roadmap.json — deterministic, no LLM, safe to re-run",
+    agent: "auto",
+    template: BACKLOG_IMPORT,
+    hints: [],
   }
 }

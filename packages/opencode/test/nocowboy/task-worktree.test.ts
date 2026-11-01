@@ -10,8 +10,12 @@ import {
   conflictsFromOutput,
   ensure,
   finish,
+  humanBacklogDestroyed,
+  humanBacklogGuard,
+  isHumanBacklogPath,
   isTaskWorktreeRoot,
   normalizeID,
+  parseNameStatus,
   parseStatus,
   parseWorktreeList,
   planCreate,
@@ -35,6 +39,8 @@ function tmpRepo(): string {
   git(root, "config", "user.name", "Test")
   writeFileSync(path.join(root, "README.md"), "initial\n")
   mkdirSync(path.join(root, "docs"), { recursive: true })
+  mkdirSync(path.join(root, "docs", "human_backlog"), { recursive: true })
+  writeFileSync(path.join(root, "docs", "human_backlog", "TASK-human-idea.md"), "# human idea\n")
   writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[]}\n')
   writeFileSync(path.join(root, "docs", "ROADMAP.md"), "# Roadmap\n")
   writeFileSync(path.join(root, "docs", "CHANGELOG.md"), "# Changelog\n")
@@ -128,6 +134,35 @@ describe("parsers", () => {
     expect(classified.allowed.map((entry) => entry.path)).toEqual(["docs/roadmap.json", "docs/features/item.md"])
     expect(classified.blocked.map((entry) => entry.path)).toEqual(["src/app.ts", "docs/features/moved.md"])
     expect(classifyTrunkChanges(parseStatus("R  src/a.ts -> src/b.ts")).blocked).toHaveLength(1)
+  })
+
+  it("recognises human backlog paths, including the hyphen/underscore variants", () => {
+    expect(isHumanBacklogPath("docs/BACKLOG.md")).toBe(true)
+    expect(isHumanBacklogPath("docs/human_backlog/TASK idea.md")).toBe(true)
+    expect(isHumanBacklogPath("docs/human-backlog/CM-00.md")).toBe(true)
+    expect(isHumanBacklogPath("./docs/human_backlog/TASK idea.md")).toBe(true)
+    expect(isHumanBacklogPath("docs/BACKLOG-notes.md")).toBe(false)
+    expect(isHumanBacklogPath("docs/legacy/human-backlog-2026-11/x.md")).toBe(false)
+  })
+
+  it("flags deletion and rename-away of human backlog entries, not additions", () => {
+    const deleted = parseStatus(" D docs/human_backlog/TASK idea.md")
+    const renamedAway = parseStatus("R  docs/human_backlog/TASK idea.md -> docs/legacy/TASK idea.md")
+    const renamedIn = parseStatus("R  docs/notes.md -> docs/human_backlog/note.md")
+    const appended = parseStatus(" M docs/BACKLOG.md\n?? docs/human_backlog/new.md")
+    expect(humanBacklogDestroyed(deleted)).toHaveLength(1)
+    expect(humanBacklogDestroyed(renamedAway)).toHaveLength(1)
+    expect(humanBacklogDestroyed(renamedIn)).toHaveLength(0)
+    expect(humanBacklogDestroyed(appended)).toHaveLength(0)
+  })
+
+  it("parses git diff --name-status, including rename arrows", () => {
+    const entries = parseNameStatus(["D\tdocs/human_backlog/TASK idea.md", "R100\tdocs/a.md\tdocs/b.md", "M\tREADME.md"].join("\n"))
+    expect(entries).toEqual([
+      { code: "D", path: "docs/human_backlog/TASK idea.md" },
+      { code: "R100", path: "docs/b.md", from: "docs/a.md" },
+      { code: "M", path: "README.md" },
+    ])
   })
 
   it("extracts conflicted files from rebase output", () => {
@@ -234,7 +269,7 @@ describe("task worktree lifecycle", () => {
     expect(git(root, "log", "--oneline", "--max-count=4")).toContain("record item-1 stage metadata")
   })
 
-  it("commits tracked roadmap metadata (including generated docs) with its real paths", () => {
+  it("commits tracked generated roadmap docs with their real paths", () => {
     const root = tmpRepo()
     const started = start({ root, id: "item-1" })
     expect(started.ok).toBe(true)
@@ -244,14 +279,49 @@ describe("task worktree lifecycle", () => {
     // exact shape that used to be corrupted by trimming.
     writeFileSync(path.join(root, "docs", "ROADMAP.md"), "# Roadmap\nv1.5.0\n")
     writeFileSync(path.join(root, "docs", "CHANGELOG.md"), "# Changelog\nnews\n")
-    writeFileSync(path.join(root, "docs", "BACKLOG.md"), "# Backlog\nidea\n")
 
     const result = finish({ root, id: "item-1" })
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(read(root, "docs/ROADMAP.md")).toContain("v1.5.0")
     expect(read(root, "docs/CHANGELOG.md")).toContain("news")
-    expect(read(root, "docs/BACKLOG.md")).toContain("idea")
+  })
+
+  it("never auto-commits a human edit to docs/BACKLOG.md", () => {
+    const root = tmpRepo()
+    const started = start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+    writeFileSync(path.join(root, "docs", "BACKLOG.md"), "# Backlog\nmy idea\n")
+
+    const result = finish({ root, id: "item-1" })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error).toContain("outside roadmap metadata")
+    // The human's edit is untouched and uncommitted.
+    expect(read(root, "docs/BACKLOG.md")).toContain("my idea")
+    expect(git(root, "log", "--oneline", "--max-count=1")).not.toContain("stage metadata")
+  })
+
+  it("refuses to finish a stage that deletes the human backlog", () => {
+    const root = tmpRepo()
+    const started = start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    rmSync(path.join(started.info.directory, "docs", "human_backlog"), { recursive: true, force: true })
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+
+    const before = git(root, "rev-parse", "HEAD")
+    const result = finish({ root, id: "item-1" })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error).toContain("human-owned backlog")
+    // Nothing was committed anywhere: trunk and branch are untouched, the
+    // worktree is kept for the user to restore the archive.
+    expect(git(root, "rev-parse", "HEAD")).toBe(before)
+    expect(existsSync(started.info.directory)).toBe(true)
+    expect(read(root, "docs/human_backlog/TASK-human-idea.md")).toBe("# human idea\n")
   })
 
   it("rolls the trunk back when audit #1 fails and preserves uncommitted trunk edits", () => {

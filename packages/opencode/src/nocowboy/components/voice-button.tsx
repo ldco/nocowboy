@@ -3,6 +3,7 @@ import { useTheme } from "@tui/context/theme"
 import { RGBA } from "@opentui/core"
 import { Process } from "@/util/process"
 import { unlink } from "node:fs/promises"
+import { icons } from "@/nocowboy/icons"
 
 const brand = RGBA.fromInts(0xff, 0x68, 0x00)
 
@@ -91,7 +92,7 @@ export function VoiceButton(props: {
       paddingRight={1}
       onMouseUp={() => record()}
     >
-      {state() === "recording" ? "[⏹ Stop]" : state() === "transcribing" ? `Transcribing${dotFrames[dotIdx()]}` : "[🎙 Voice]"}
+      {state() === "recording" ? icons.stopSquare : state() === "transcribing" ? `${icons.microphone}${dotFrames[dotIdx()]}` : icons.microphone}
     </text>
   )
 }

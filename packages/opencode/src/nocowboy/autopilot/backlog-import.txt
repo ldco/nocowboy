@@ -1,0 +1,7 @@
+The harness handles /backlog-import deterministically: it reads docs/BACKLOG.md
+and docs/human_backlog/**/*.md (or docs/human-backlog/**/*.md), appends every new
+item to docs/roadmap.json as a `planned` feature, and reports what was added.
+
+If you are reading this template, the deterministic handler is unavailable in
+this session. Run `nocowboy roadmap import` instead. Never edit docs/roadmap.json
+by hand and never move or delete the human backlog files — they are the input.

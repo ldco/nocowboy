@@ -1,17 +1,18 @@
 /**
- * Mode badge label.
+ * Mode badge glyphs (icons, not words — the prompt bar has no room for labels).
  *
  * The badge answers only "which mode is this session in and is it armed":
- *  - `[AUTOPILOT]`      — no goal
- *  - `[ROADMAP ▶]`      — a roadmap run, armed
- *  - `[ROADMAP ⏸]`      — a roadmap run, paused
- *  - `[AUTOPILOT ▶]`    — a custom goal, armed (paused → ⏸)
+ *  - bolt               — no goal
+ *  - bolt + ▶ / ⏸        — a custom autopilot goal, armed / paused
+ *  - flag + ▶ / ⏸        — a roadmap run, armed / paused
  *
- * The *step* and *progress* are deliberately not inlined here: a long badge
- * crowds the prompt bar. They live in the sidebar's "Roadmap" section, which
- * lists the remaining steps and shows `done/total` (see `sidebar-roadmap.tsx`).
- * Kept free of TUI imports so it can be unit-tested on its own.
+ * Colour carries the same state (accent when armed, muted when paused), so the
+ * click target stays one or two cells wide. The *step* and *progress* live in
+ * the sidebar's "Roadmap" section (`sidebar-roadmap.tsx`). Kept free of TUI
+ * runtime imports (icons are plain constants) so it can be unit-tested alone.
  */
+import { icons } from "@/nocowboy/icons"
+
 export function runLabel(
   goal:
     | {
@@ -20,7 +21,7 @@ export function runLabel(
       }
     | undefined,
 ): string {
-  if (!goal) return "[AUTOPILOT]"
-  const mode = goal.roadmap === true ? "ROADMAP" : "AUTOPILOT"
-  return `[${mode} ${goal.auto ? "▶" : "⏸"}]`
+  if (!goal) return icons.bolt
+  const icon = goal.roadmap === true ? icons.flag : icons.bolt
+  return `${icon}${goal.auto ? "▶" : "⏸"}`
 }

@@ -37,10 +37,26 @@ export const ROADMAP_DOC_PATHS = [
   "docs/roadmap.json",
   "docs/ROADMAP.md",
   "docs/CHANGELOG.md",
-  "docs/BACKLOG.md",
   "docs/features",
   "docs/attestations",
 ]
+
+/**
+ * Human-owned backlog inputs: `docs/BACKLOG.md` and the `docs/human_backlog/`
+ * (or `docs/human-backlog/`) directory.
+ *
+ * The direction is fixed: humans write the backlog, `docs/roadmap.json` is the
+ * plan derived from it. Automation may append ideas, but it must never delete,
+ * rename away, or archive these paths — a stage that "consolidates docs" has no
+ * business destroying the user's research.
+ */
+export const HUMAN_BACKLOG_PATHS = ["docs/BACKLOG.md", "docs/human_backlog", "docs/human-backlog"]
+
+/** True for a file or directory inside the human-owned backlog. */
+export function isHumanBacklogPath(file: string): boolean {
+  const normalized = file.replace(/\\/g, "/").replace(/^\.\//, "")
+  return HUMAN_BACKLOG_PATHS.some((entry) => normalized === entry || normalized.startsWith(entry + "/"))
+}
 
 export interface TaskWorktreeInfo {
   id: string
@@ -221,6 +237,66 @@ function unquote(value: string): string {
     }
   }
   return v
+}
+
+/** Changes that destroy human backlog entries: deletions and renames away. */
+export function humanBacklogDestroyed(entries: StatusEntry[]): StatusEntry[] {
+  return entries.filter((entry) => {
+    const deleted = entry.code.includes("D")
+    const fromProtected = entry.from !== undefined && isHumanBacklogPath(entry.from)
+    if (deleted) return isHumanBacklogPath(entry.path) || fromProtected
+    // `R` moves the entry elsewhere: from the human backlog is a loss even
+    // though the destination exists under a different name.
+    return entry.code.includes("R") && fromProtected && !isHumanBacklogPath(entry.path)
+  })
+}
+
+/** Parse `git diff --name-status` lines (A/M/D/R100<TAB>paths...). */
+export function parseNameStatus(text: string): StatusEntry[] {
+  const out: StatusEntry[] = []
+  for (const raw of text.split("\n")) {
+    const line = raw.trim()
+    if (!line) continue
+    const parts = line.split("\t")
+    if (parts.length < 2) continue
+    const code = parts[0].trim()
+    const first = unquote(parts[1])
+    const second = parts[2] ? unquote(parts[2]) : undefined
+    out.push(second ? { code, path: second, from: first } : { code, path: first })
+  }
+  return out
+}
+
+/**
+ * Refuse to finish a stage that deletes or archives the human backlog. Both the
+ * worktree's pending changes and the commits already on the task branch are
+ * checked, so a deletion cannot slip in either before or during `finish`.
+ */
+export function humanBacklogGuard(
+  directory: string,
+  base: string | undefined,
+): { ok: true } | { ok: false; error: string } {
+  const pending = git(directory, ["status", "--porcelain", "--untracked-files=all"])
+  if (!pending.ok) return { ok: false, error: failure(pending, "failed to read worktree status") }
+  const violations = humanBacklogDestroyed(parseStatus(pending.stdout))
+
+  if (base) {
+    const diff = git(directory, ["diff", "--name-status", base, "HEAD"])
+    if (diff.ok) violations.push(...humanBacklogDestroyed(parseNameStatus(diff.stdout)))
+  }
+
+  if (violations.length === 0) return { ok: true }
+  return {
+    ok: false,
+    error: [
+      "refusing to finish: this stage deletes or archives human-owned backlog files.",
+      ...violations.map((entry) => `  ${entry.code} ${entry.from ? `${entry.from} -> ${entry.path}` : entry.path}`),
+      "",
+      "`docs/BACKLOG.md` and `docs/human_backlog/` are input. `docs/roadmap.json` is the plan",
+      "that comes AFTER them — never their source. Restore the files and finish again.",
+      "Nothing was committed.",
+    ].join("\n"),
+  }
 }
 
 /** True when the path may be auto-committed by `finish` (roadmap metadata only). */
@@ -540,6 +616,12 @@ export function finish(input: {
       error: `the main workspace is on "${branchNow ?? "detached HEAD"}", but the task was based on "${recorded}". Switch back to "${recorded}" before finishing.`,
     }
   }
+
+  // The human backlog is input, not an output: a stage may append to it, but a
+  // delete/rename means it is being archived behind the user's back. Refuse
+  // before committing anything.
+  const backlogGuard = humanBacklogGuard(directory, recorded ?? branchNow)
+  if (!backlogGuard.ok) return backlogGuard
 
   const warnings: string[] = []
   const status = git(directory, ["status", "--porcelain", "--untracked-files=all"])

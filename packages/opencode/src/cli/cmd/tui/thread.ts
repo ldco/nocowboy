@@ -85,12 +85,16 @@ async function start(input: TuiInput) {
         }
         const roadmapMd = join(docsDir, "ROADMAP.md")
         const changelogMd = join(docsDir, "CHANGELOG.md")
-        const backlogMd = join(docsDir, "BACKLOG.md")
         const genNotice = "> generated from docs/roadmap.json — do not edit directly. Run `nocowboy roadmap generate`.\n\n"
 
         generateIfMissing(roadmapMd, `# ROADMAP.md\n${genNotice}_No features planned yet. Add them to \`docs/roadmap.json\`._\n`)
         generateIfMissing(changelogMd, `# CHANGELOG.md\n${genNotice}_No releases yet._\n`)
-        generateIfMissing(backlogMd, `# BACKLOG.md\n${genNotice}_Nothing in backlog._\n`)
+        // docs/BACKLOG.md is human-owned input, never generated. Create it only
+        // as an empty human template — and never touch an existing one.
+        generateIfMissing(
+          join(docsDir, "BACKLOG.md"),
+          "# BACKLOG.md\n> Human-owned backlog. Automation never generates, archives or deletes this file.\n\n",
+        )
       }
     }
   } catch {

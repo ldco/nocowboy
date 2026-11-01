@@ -5,6 +5,7 @@ import { join, dirname } from "path"
 import { readFileSync, writeFileSync, existsSync, statSync, mkdirSync, copyFileSync } from "fs"
 import { execSync, spawnSync } from "child_process"
 import { runShellCommand } from "@/nocowboy/roadmap/shell"
+import { formatImportResult, importBacklog } from "@/nocowboy/roadmap/backlog-import"
 import { cmd } from "./cmd"
 import { UI } from "../ui"
 
@@ -210,7 +211,6 @@ function generateDocs(): boolean {
 
   const doneFeatures = data.features.filter(f => f.status === "done")
   const plannedFeatures = data.features.filter(f => f.status === "planned" || f.status === "in_progress")
-  const backlogFeatures = data.features.filter(f => f.status === "backlog")
   const blockedFeatures = data.features.filter(f => f.status === "blocked")
 
   // CHANGELOG.md
@@ -267,18 +267,11 @@ function generateDocs(): boolean {
   }
   safeWriteGenerated(join(PROJECT_ROOT, "docs", "ROADMAP.md"), roadmap)
 
-  // BACKLOG.md
-  let backlog = "# BACKLOG.md\n> generated from docs/roadmap.json — do not edit directly.\n\n"
-  if (backlogFeatures.length === 0) {
-    backlog += "_Nothing in backlog._\n"
-  } else {
-    for (const f of backlogFeatures) {
-      backlog += `- ${f.title}${f.version ? ` (${f.version})` : ""}\n`
-    }
-  }
-  safeWriteGenerated(join(PROJECT_ROOT, "docs", "BACKLOG.md"), backlog)
+  // BACKLOG.md is intentionally NOT generated. The backlog is the human-owned
+  // input; roadmap.json is the plan derived from it. Generating the backlog from
+  // the plan inverted that direction and let automation overwrite human ideas.
 
-  process.stdout.write(`Generated:\n  ROADMAP.md   — ${plannedFeatures.length + blockedFeatures.length} planned\n  CHANGELOG.md — ${doneFeatures.length} done\n  BACKLOG.md   — ${backlogFeatures.length} ideas\n`)
+  process.stdout.write(`Generated:\n  ROADMAP.md   — ${plannedFeatures.length + blockedFeatures.length} planned\n  CHANGELOG.md — ${doneFeatures.length} done\n`)
   return true
 }
 
@@ -446,13 +439,24 @@ export const RoadmapCommand = cmd({
       })
       .command({
         command: "generate",
-        describe: "regenerate ROADMAP.md, CHANGELOG.md, BACKLOG.md from roadmap.json",
+        describe: "regenerate ROADMAP.md and CHANGELOG.md from roadmap.json (BACKLOG.md is human-owned)",
         handler: () => { process.exit(generateDocs() ? 0 : 1) },
       })
       .command({
         command: "verify",
         describe: "verify all DONE features against code (pre-commit check)",
         handler: () => { process.exit(verifyRoadmap()) },
+      })
+      .command({
+        command: "import",
+        describe: "add new items from docs/BACKLOG.md and docs/human_backlog/ to docs/roadmap.json (safe to re-run)",
+        handler: () => {
+          const result = importBacklog(PROJECT_ROOT)
+          process.stdout.write(formatImportResult(result) + EOL)
+          if (!result.ok) process.exit(1)
+          if (result.added > 0) generateDocs()
+          process.exit(0)
+        },
       })
       .demandCommand(),
   async handler() {},

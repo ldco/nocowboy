@@ -5,6 +5,7 @@ import { NoCowboySessionPrompt } from "@/nocowboy/session/prompt"
 import { NoCowboySessionMessageOrder } from "@/nocowboy/session/message-order"
 import { NoCowboySessionPromptQueue } from "@/nocowboy/session/prompt-queue"
 import { NoCowboySession } from "@/nocowboy/session"
+import { formatImportResult, importBacklog, regenerateRoadmapDocs } from "@/nocowboy/roadmap/backlog-import"
 import { Activity } from "@/nocowboy/session/activity" // nocowboy_change
 import { ToolBusy } from "@/nocowboy/session/tool-busy" // nocowboy_change - idle watchdog vs in-flight tools
 import { subagentStallTimeoutMs, toolHeartbeatIntervalMs } from "@/nocowboy/session/watchdog" // nocowboy_change
@@ -2564,7 +2565,7 @@ export const layer = Layer.effect(
         if (handled.arguments !== undefined) commandArguments = handled.arguments
       }
       if (input.command === "roadmap") {
-        // The palette entry and the [FINISH ROADMAP] button are reachable from
+        // The palette entry and the finish-roadmap (flag icon) button are reachable from
         // any project. Read the roadmap once here and hand the fact to the
         // handler, so a project without one gets a local "nothing to run"
         // answer instead of an armed unbounded goal that judge-loops.
@@ -2588,6 +2589,23 @@ export const layer = Layer.effect(
         if (goal?.roadmap) {
           GoalService.ensureAuditBase(input.sessionID, roadmapForCommand.done)
         }
+      }
+      if (input.command === "backlog-import") {
+        // The one-click button must work without explaining anything to the
+        // model: read the human backlog, append planned features to
+        // docs/roadmap.json, and answer with a deterministic summary.
+        const result = importBacklog(roadmapRoot)
+        const text = [formatImportResult(result)]
+        if (result.ok && result.added > 0) {
+          const regenerated = regenerateRoadmapDocs(roadmapRoot)
+          if (!regenerated.ok) text.push("", `Warning: roadmap docs were not regenerated: ${regenerated.error}`)
+        }
+        return yield* emitLocalMessage({
+          sessionID: input.sessionID,
+          messageID: input.messageID,
+          agent: "auto",
+          text: text.join("\n"),
+        })
       }
       const cmd = yield* commands.get(input.command)
       if (!cmd) {

@@ -4,6 +4,9 @@ mode: all
 ---
 Promote a feature from BACKLOG.md or a free-form description into docs/roadmap.json with automatically generated acceptance criteria.
 
+`docs/BACKLOG.md` is human-owned input: read from it, never generate or rewrite it.
+The only legal write direction is BACKLOG → roadmap.json.
+
 Process:
 1. Read the feature description (from BACKLOG.md or conversation context)
 2. Architect агент (you) анализирует описание фичи И существующий код

@@ -1,6 +1,10 @@
 #!/usr/bin/env bun
 /**
- * generate-docs.ts — Генерирует ROADMAP.md, CHANGELOG.md, BACKLOG.md из roadmap.json.
+ * generate-docs.ts — Генерирует ROADMAP.md и CHANGELOG.md из roadmap.json.
+ *
+ * BACKLOG.md НЕ генерируется: это человеческий вход, а roadmap.json — план,
+ * который из него вырастает. Генерация бэклога из плана переворачивала
+ * направление и затирала идеи, написанные человеком.
  *
  * Запуск: bun run scripts/generate-docs.ts
  * Проверка (не пишет): bun run scripts/generate-docs.ts --check
@@ -10,7 +14,8 @@
  * пишет файлы; pre-commit вызывает его и затем `git add`, чтобы свежие доки
  * попадали в коммит, а не оставались в рабочем дереве.
  *
- * Никто не редактирует .md вручную. Единственный источник — docs/roadmap.json.
+ * ROADMAP.md и CHANGELOG.md вручную не редактируют: их источник — docs/roadmap.json.
+ * BACKLOG.md — исключение: его пишет человек, генератор его не трогает.
  */
 
 import { readFileSync, writeFileSync, existsSync, copyFileSync } from "node:fs";
@@ -84,7 +89,7 @@ function loadData(): RoadmapData {
 function generateRoadmap(data: RoadmapData): string {
   const lines: string[] = [];
   lines.push("# NoCowboy — Roadmap\n");
-  lines.push("> **Только планируемое.** Что уже сделано → [CHANGELOG.md](CHANGELOG.md). Идеи на будущее → [BACKLOG.md](BACKLOG.md).");
+  lines.push("> **Только планируемое.** Что уже сделано → [CHANGELOG.md](CHANGELOG.md). Идеи на будущее → [BACKLOG.md](BACKLOG.md) (пишет человек, не генератор).");
   lines.push("> **Версионирование:** x.y.z — z только для багфиксов. Роадмап планирует x.y.0.");
   lines.push("> **Единственный источник:** `docs/roadmap.json`. `.md` файлы генерируются автоматически.");
   lines.push("> **Правило:** DONE-пункт обязан иметь verify-директивы. Если регрессия ломает verify — DONE недействителен.");
@@ -93,6 +98,28 @@ function generateRoadmap(data: RoadmapData): string {
   lines.push("");
 
   const activeStatuses: FeatureStatus[] = ["planned", "in_progress", "blocked"];
+  const renderFeature = (feat: Feature): string[] => {
+    const out: string[] = [];
+    const prefix = feat.status === "blocked" ? "🚫" : "⬜";
+    out.push(`- ${prefix} ${feat.title}`);
+    if (feat.notes) {
+      out.push(`  > ${feat.notes}`);
+    }
+    if (feat.blocker) {
+      out.push(`  > **Блокер:** ${feat.blocker}`);
+    }
+    if (feat.subfeatures) {
+      for (const sub of feat.subfeatures) {
+        out.push(`  - ${sub}`);
+      }
+    }
+    if (feat.verify && feat.verify.length > 0) {
+      for (const d of feat.verify) {
+        out.push(`  ${formatVerify(d)}`);
+      }
+    }
+    return out;
+  };
   const activeVersions = data.versions.filter(v => {
     const features = data.features.filter(f => f.version === v.tag && activeStatuses.includes(f.status as FeatureStatus));
     return features.length > 0;
@@ -106,27 +133,22 @@ function generateRoadmap(data: RoadmapData): string {
     lines.push("");
 
     for (const feat of features) {
-      const prefix = feat.status === "blocked" ? "🚫" : "⬜";
-      lines.push(`- ${prefix} ${feat.title}`);
-      if (feat.notes) {
-        lines.push(`  > ${feat.notes}`);
-      }
-      if (feat.blocker) {
-        lines.push(`  > **Блокер:** ${feat.blocker}`);
-      }
-      if (feat.subfeatures) {
-        for (const sub of feat.subfeatures) {
-          lines.push(`  - ${sub}`);
-        }
-      }
-      if (feat.verify && feat.verify.length > 0) {
-        for (const d of feat.verify) {
-          lines.push(`  ${formatVerify(d)}`);
-        }
-      }
+      lines.push(...renderFeature(feat));
     }
     lines.push("");
     lines.push("---");
+    lines.push("");
+  }
+
+  // Imported backlog items carry no version: attributing them to a release
+  // would be an invention. They stay visible here until a human schedules them.
+  const unscheduled = data.features.filter(f => !f.version && activeStatuses.includes(f.status as FeatureStatus));
+  if (unscheduled.length > 0) {
+    lines.push("## Unscheduled — imported from the backlog");
+    lines.push("");
+    for (const feat of unscheduled) {
+      lines.push(...renderFeature(feat));
+    }
     lines.push("");
   }
 
@@ -176,31 +198,6 @@ function generateChangelog(data: RoadmapData): string {
   return lines.join("\n");
 }
 
-function generateBacklog(data: RoadmapData): string {
-  const lines: string[] = [];
-  lines.push("# NoCowboy — Backlog\n");
-  lines.push("> Идеи, которые мы накидываем. Не в роадмапе, не в работе.");
-  lines.push("> Когда идея созрела → переносим в `docs/roadmap.json` (status: planned → ROADMAP).");
-  lines.push("");
-  lines.push("<!-- AUTO-GENERATED from docs/roadmap.json. Do not edit manually. -->");
-  lines.push("");
-
-  const backlogItems = data.features.filter(f => f.status === "backlog");
-
-  for (const feat of backlogItems) {
-    lines.push(`## ${feat.title}`);
-    if (feat.notes) {
-      lines.push("");
-      lines.push(feat.notes);
-    }
-    lines.push("");
-    lines.push("---");
-    lines.push("");
-  }
-
-  return lines.join("\n");
-}
-
 function main(): number {
   if (!existsSync(DATA_PATH)) {
     console.error(`roadmap.json not found at ${DATA_PATH}`);
@@ -210,17 +207,15 @@ function main(): number {
   const data = loadData();
   console.log(`Loaded ${data.features.length} features across ${data.versions.length} versions`);
 
-  // Generate all three documents
+  // Only ROADMAP.md and CHANGELOG.md are derived documents.
   const roadmap = generateRoadmap(data);
   const changelog = generateChangelog(data);
-  const backlog = generateBacklog(data);
 
   // ── --check: verify the committed docs match roadmap.json, do not write ──
   if (process.argv.includes("--check")) {
     const generated: [string, string][] = [
       ["ROADMAP.md", roadmap],
       ["CHANGELOG.md", changelog],
-      ["BACKLOG.md", backlog],
     ];
     const stale = generated
       .filter(([name, content]) => {
@@ -239,21 +234,17 @@ function main(): number {
 
   writeGenerated("ROADMAP.md", roadmap);
   writeGenerated("CHANGELOG.md", changelog);
-  writeGenerated("BACKLOG.md", backlog);
 
   const stats = {
     roadmap: roadmap.split("\n").length,
     changelog: changelog.split("\n").length,
-    backlog: backlog.split("\n").length,
     done: data.features.filter(f => f.status === "done").length,
     planned: data.features.filter(f => f.status === "planned" || f.status === "in_progress").length,
-    backlogCount: data.features.filter(f => f.status === "backlog").length,
   };
 
   console.log(`\nGenerated:`);
   console.log(`  ROADMAP.md   — ${stats.roadmap} lines (${stats.planned} planned)`);
   console.log(`  CHANGELOG.md — ${stats.changelog} lines (${stats.done} done)`);
-  console.log(`  BACKLOG.md   — ${stats.backlog} lines (${stats.backlogCount} ideas)`);
 
   return 0;
 }

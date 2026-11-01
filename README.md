@@ -363,7 +363,8 @@ Add MCP servers in the `mcp` config key (or `nocowboy mcp add`). Each server is 
 ## Documentation
 
 - [`docs/README.md`](docs/README.md) — documentation index.
-- [`docs/ROADMAP.md`](docs/ROADMAP.md) · [`docs/CHANGELOG.md`](docs/CHANGELOG.md) · [`docs/BACKLOG.md`](docs/BACKLOG.md) — generated from `docs/roadmap.json`.
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) · [`docs/CHANGELOG.md`](docs/CHANGELOG.md) — generated from `docs/roadmap.json`.
+- [`docs/BACKLOG.md`](docs/BACKLOG.md) — human-owned backlog; never generated, archived or deleted by automation.
 - [`docs/features/`](docs/features) — one page per shipped feature.
 - [`docs/reference/`](docs/reference) — fork playbook, engine manifest, glossary, architecture notes.
 - [`docs/releases/1.7.6.md`](docs/releases/1.7.6.md) — latest release notes.
@@ -381,7 +382,7 @@ bun scripts/verify-roadmap.ts          # verify every DONE roadmap feature again
 bun run docs:check                     # ensure generated docs are in sync
 ```
 
-`docs/roadmap.json` is the single source of truth for `ROADMAP.md`, `CHANGELOG.md` and `BACKLOG.md` — regenerate with `bun run docs:gen`, never hand-edit the generated files.
+`docs/roadmap.json` is the single source of truth for `ROADMAP.md` and `CHANGELOG.md` — regenerate with `bun run docs:gen`, never hand-edit the generated files. `docs/BACKLOG.md` (and `docs/human_backlog/`) is the human-owned input the roadmap is derived from; automation must never generate, archive or delete it.
 
 ---
 
