@@ -76,6 +76,25 @@ describe("archiveTerminalFeatures", () => {
     expect(existsSync(path.join(root, "docs", "backlog", "finished", "done-a.md"))).toBe(true)
   })
 
+  it("keeps the release folder when finishing a backlog file", () => {
+    const root = tmpProject()
+    writeJSON(path.join(root, "docs", "roadmap.json"), {
+      versions: [{ tag: "v1.8.6" }],
+      features: [{ id: "dev-mode", title: "Dev mode", status: "done", source: "docs/backlog/working/1.8.6/dev-mode.md" }],
+    })
+    const from = path.join(root, "docs", "backlog", "working", "1.8.6", "dev-mode.md")
+    mkdirSync(path.dirname(from), { recursive: true })
+    writeFileSync(from, "# Dev mode\n")
+
+    const result = archiveTerminalFeatures(root)
+    expect(result.backlogFilesMoved).toBe(1)
+    expect(existsSync(path.join(root, "docs", "backlog", "finished", "1.8.6", "dev-mode.md"))).toBe(true)
+    expect(existsSync(from)).toBe(false)
+
+    const finished = readJSON(path.join(root, "docs", "roadmap-finished.json"))
+    expect(finished.features[0].source).toBe("docs/backlog/finished/1.8.6/dev-mode.md")
+  })
+
   it("is idempotent and merges both files for readers", () => {
     const root = tmpProject()
     writeJSON(path.join(root, "docs", "roadmap.json"), {

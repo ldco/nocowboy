@@ -27,6 +27,14 @@ export const BACKLOG_WORKING = "docs/backlog/working"
 export const BACKLOG_FINISHED = "docs/backlog/finished"
 export const BACKLOG_README = "README.md"
 
+/** Archive folders inside the backlog. Every other folder is a release. */
+export const BACKLOG_ARCHIVE_DIRS = ["working", "finished"] as const
+
+/** `1.8.6`, `v1.8.6`, `1.9.0-rc.1` — the only folder names read as releases. */
+const VERSION = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.]+))?$/
+const PACKAGE_JSON = path.join("packages", "opencode", "package.json")
+const IMPORTED_VERSION_DESCRIPTION = "Imported from the backlog"
+
 /** Paths that used to be inputs. Reported, never read, never deleted. */
 export const LEGACY_BACKLOG_PATHS = ["docs/BACKLOG.md", "docs/human_backlog", "docs/human-backlog"]
 
@@ -36,6 +44,8 @@ export interface BacklogEntry {
   /** Stable slug from the filename, made unique at merge time. */
   id: string
   title: string
+  /** Roadmap version tag this idea belongs to (`v1.8.6`). */
+  version?: string
   notes?: string
   /** Repo-relative inbox path the file had before the import. */
   originalSource: string
@@ -67,6 +77,8 @@ export interface ImportResult {
   moved: number
   sources: string[]
   features: string[]
+  /** Imported ideas per release tag, in first-seen order. */
+  releases: Array<{ tag: string; count: number }>
   warnings: string[]
   message: string
 }
@@ -86,8 +98,84 @@ function normalizeTitle(title: string): string {
   return title.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()
 }
 
+/** `1.8.6` and `v1.8.6` both become the roadmap tag `v1.8.6`. */
+export function versionTag(name: string): string | undefined {
+  const trimmed = name.trim()
+  if (!VERSION.test(trimmed)) return undefined
+  return `v${trimmed.replace(/^v/i, "")}`
+}
+
+/** Directory name used for a tag: the tag without its `v` prefix. */
+export function releaseDirName(tag: string): string {
+  return tag.replace(/^v/i, "")
+}
+
+function parseVersion(tag: string): [number, number, number] | undefined {
+  const match = VERSION.exec(tag.trim())
+  if (!match) return undefined
+  return [Number(match[1]), Number(match[2]), Number(match[3])]
+}
+
+/** Semver order with the same prerelease rule npm uses: 1.0.0-rc < 1.0.0. */
+export function compareVersions(a: string, b: string): number {
+  const left = parseVersion(a)
+  const right = parseVersion(b)
+  if (!left || !right) return a.localeCompare(b)
+  for (let i = 0; i < 3; i++) {
+    if (left[i] !== right[i]) return left[i] - right[i]
+  }
+  const leftPre = VERSION.exec(a.trim())?.[4]
+  const rightPre = VERSION.exec(b.trim())?.[4]
+  if (leftPre === rightPre) return 0
+  if (!leftPre) return 1
+  if (!rightPre) return -1
+  return leftPre.localeCompare(rightPre)
+}
+
+/** Current release, read from the package the binary is built from. */
+function currentVersion(root: string): string | undefined {
+  const file = path.join(root, PACKAGE_JSON)
+  if (!existsSync(file)) return undefined
+  try {
+    const version = (JSON.parse(readFileSync(file, "utf-8")) as { version?: unknown }).version
+    return typeof version === "string" && VERSION.test(version) ? version : undefined
+  } catch {
+    // A malformed package.json means "no current version" — the import simply
+    // leaves root ideas unscheduled instead of guessing a release.
+    return undefined
+  }
+}
+
+function bumpPatch(version: string): string | undefined {
+  const parsed = parseVersion(version)
+  if (!parsed) return undefined
+  return `${parsed[0]}.${parsed[1]}.${parsed[2] + 1}`
+}
+
+/**
+ * The release that ideas in the inbox root belong to: the earliest release
+ * folder newer than the current package version, or a patch bump of it when no
+ * newer folder exists. It never invents a minor or major release.
+ */
+export function nextReleaseVersion(root: string, releaseTags: string[]): string | undefined {
+  const current = currentVersion(root)
+  const future = releaseTags
+    .filter((tag) => (current ? compareVersions(tag, `v${current}`) > 0 : true))
+    .sort(compareVersions)
+  if (future.length > 0) return future[0]
+  if (!current) return undefined
+  const bumped = bumpPatch(current)
+  return bumped ? `v${bumped}` : undefined
+}
+
 /** One markdown file = one idea; the first `# Heading` names it. */
-export function parseBacklogFile(input: { name: string; text: string; source: string }): BacklogEntry | undefined {
+export function parseBacklogFile(input: {
+  name: string
+  text: string
+  source: string
+  /** Release tag the file's folder schedules it for. */
+  version?: string
+}): BacklogEntry | undefined {
   const stem = input.name.replace(/\.md$/i, "")
   if (!stem || /^readme$/i.test(stem)) return undefined
   const h1 = H1.exec(input.text)
@@ -100,14 +188,16 @@ export function parseBacklogFile(input: { name: string; text: string; source: st
   const notes = h1 ? input.text.replace(H1, "").trim() : input.text.trim()
   const id = slugifyTitle(stem) || slugifyTitle(title)
   if (!id) return undefined
+  const releaseDir = input.version ? `${releaseDirName(input.version)}/` : ""
   return {
     id,
     title,
+    ...(input.version ? { version: input.version } : {}),
     ...(notes ? { notes } : {}),
     originalSource: input.source,
     // readInbox overrides this with a collision-free name; the slug is the
     // right default for a direct parse.
-    source: `${BACKLOG_WORKING}/${id}.md`,
+    source: `${BACKLOG_WORKING}/${releaseDir}${id}.md`,
   }
 }
 
@@ -119,12 +209,18 @@ export interface MergeResult {
 
 /**
  * Append entries as `planned` features. Dedupe is by title (case/punctuation
- * insensitive); ids are namespaced on collision. Imported items get NO version:
- * importing ideas must not silently attribute them to a release. The roadmap
- * renders versionless planned features under "Unscheduled".
+ * insensitive); ids are namespaced on collision.
+ *
+ * An idea's release comes from where the human put the file: a release folder
+ * (`docs/backlog/1.8.6/`) schedules its ideas for `v1.8.6`; a root file is
+ * scheduled for the next release (see `nextReleaseVersion`). A release that is
+ * not in `versions` yet is registered with a neutral description — inventing
+ * release prose here would put words in the human's mouth.
  */
 export function mergeBacklogEntries(data: RoadmapData, entries: BacklogEntry[]): MergeResult {
   const features = [...(data.features ?? [])]
+  const releases = [...(data.versions ?? [])]
+  const knownReleases = new Set(releases.map((release) => release.tag))
   const ids = new Set(features.map((feature) => feature.id))
   const titles = new Set(features.map((feature) => normalizeTitle(feature.title)))
   const added: RoadmapFeature[] = []
@@ -140,10 +236,15 @@ export function mergeBacklogEntries(data: RoadmapData, entries: BacklogEntry[]):
     let n = 2
     while (ids.has(id)) id = `${item.id}-${n++}`
     const notes = item.notes ? `${item.notes}\n\nSource: ${item.source}` : `Source: ${item.source}`
+    if (item.version && !knownReleases.has(item.version)) {
+      releases.push({ tag: item.version, description: IMPORTED_VERSION_DESCRIPTION })
+      knownReleases.add(item.version)
+    }
     const feature: RoadmapFeature = {
       id,
       title: item.title,
       status: "planned",
+      ...(item.version ? { version: item.version } : {}),
       notes,
       source: item.source,
     }
@@ -153,7 +254,9 @@ export function mergeBacklogEntries(data: RoadmapData, entries: BacklogEntry[]):
     added.push(feature)
   }
 
-  return { data: { ...data, features }, added, skipped }
+  const next: RoadmapData = { ...data, features }
+  if (data.versions !== undefined || releases.length > 0) next.versions = releases
+  return { data: next, added, skipped }
 }
 
 function uniqueTarget(dir: string, name: string, reserved?: Set<string>): string {
@@ -165,14 +268,50 @@ function uniqueTarget(dir: string, name: string, reserved?: Set<string>): string
   return candidate
 }
 
-/** Top-level markdown files only: `working/` and `finished/` are archives. */
-function inboxFiles(root: string): Array<{ name: string; rel: string }> {
+interface InboxFile {
+  name: string
+  rel: string
+  /** Release tag inherited from the folder the file sits in. */
+  version?: string
+}
+
+function isIdeaFile(name: string): boolean {
+  return /\.md$/i.test(name) && !/^readme\.md$/i.test(name)
+}
+
+export function isBacklogArchiveDir(name: string): boolean {
+  return (BACKLOG_ARCHIVE_DIRS as ReadonlyArray<string>).includes(name)
+}
+
+/**
+ * Inbox files: markdown in the backlog root, plus markdown one level down in
+ * release folders (`docs/backlog/1.8.6/`). `working/` and `finished/` are
+ * archives. A folder that is not a version is somebody's scratch space — its
+ * files are skipped and reported, never silently attributed to a release.
+ */
+function inboxFiles(root: string): { files: InboxFile[]; skippedDirs: string[] } {
   const dir = path.join(root, BACKLOG_DIR)
-  if (!existsSync(dir) || !statSync(dir).isDirectory()) return []
-  return readdirSync(dir, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && /\.md$/i.test(entry.name) && !/^readme\.md$/i.test(entry.name))
-    .map((entry) => ({ name: entry.name, rel: `${BACKLOG_DIR}/${entry.name}` }))
-    .sort((a, b) => a.name.localeCompare(b.name))
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) return { files: [], skippedDirs: [] }
+  const files: InboxFile[] = []
+  const skippedDirs: string[] = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isFile()) {
+      if (isIdeaFile(entry.name)) files.push({ name: entry.name, rel: `${BACKLOG_DIR}/${entry.name}` })
+      continue
+    }
+    if (!entry.isDirectory() || isBacklogArchiveDir(entry.name)) continue
+    const version = versionTag(entry.name)
+    if (!version) {
+      skippedDirs.push(`${BACKLOG_DIR}/${entry.name}`)
+      continue
+    }
+    const groupDir = path.join(dir, entry.name)
+    for (const inner of readdirSync(groupDir, { withFileTypes: true })) {
+      if (!inner.isFile() || !isIdeaFile(inner.name)) continue
+      files.push({ name: inner.name, rel: `${BACKLOG_DIR}/${entry.name}/${inner.name}`, version })
+    }
+  }
+  return { files: files.sort((a, b) => a.rel.localeCompare(b.rel)), skippedDirs: skippedDirs.sort() }
 }
 
 function legacyWarnings(root: string): string[] {
@@ -186,23 +325,37 @@ function legacyWarnings(root: string): string[] {
   return warnings
 }
 
-/** Read the inbox and compute the `working/` destination of every entry. */
-function readInbox(root: string): { entries: BacklogEntry[]; sources: string[] } {
+/**
+ * Read the inbox and compute the `working/` destination of every entry. The
+ * release folder is mirrored into `working/` (`working/1.8.6/<id>.md`) so the
+ * grouping survives the import and lands in `finished/` unchanged.
+ */
+function readInbox(root: string): {
+  entries: BacklogEntry[]
+  sources: string[]
+  releases: string[]
+  skippedDirs: string[]
+} {
   const entries: BacklogEntry[] = []
   const sources: string[] = []
-  const targetDir = path.join(root, BACKLOG_WORKING)
   const reserved = new Set<string>()
-  for (const file of inboxFiles(root)) {
+  const { files, skippedDirs } = inboxFiles(root)
+  const releases = [...new Set(files.flatMap((file) => (file.version ? [file.version] : [])))]
+  const fallback = nextReleaseVersion(root, releases)
+  const workingRoot = path.join(root, BACKLOG_WORKING)
+  for (const file of files) {
     const text = readFileSync(path.join(root, file.rel), "utf-8")
-    const entry = parseBacklogFile({ name: file.name, text, source: file.rel })
+    const version = file.version ?? fallback
+    const entry = parseBacklogFile({ name: file.name, text, source: file.rel, ...(version ? { version } : {}) })
     if (!entry) continue
-    const target = uniqueTarget(targetDir, `${entry.id}.md`, reserved)
+    const releaseDir = entry.version ? releaseDirName(entry.version) : ""
+    const target = uniqueTarget(releaseDir ? path.join(workingRoot, releaseDir) : workingRoot, `${entry.id}.md`, reserved)
     reserved.add(target)
-    entry.source = `${BACKLOG_WORKING}/${path.basename(target)}`
+    entry.source = `${BACKLOG_WORKING}/${releaseDir ? `${releaseDir}/` : ""}${path.posix.basename(target)}`
     entries.push(entry)
     sources.push(file.rel)
   }
-  return { entries, sources }
+  return { entries, sources, releases, skippedDirs }
 }
 
 export function formatImportResult(result: ImportResult): string {
@@ -223,6 +376,9 @@ export function formatImportResult(result: ImportResult): string {
     )
     lines.push("")
     for (const title of result.features) lines.push(`  + ${title}`)
+    if (result.releases.length > 0) {
+      lines.push("", `  releases: ${result.releases.map((release) => `${release.tag} (${release.count})`).join(", ")}`)
+    }
     if (result.skipped > 0) lines.push("", `  skipped ${result.skipped} already present (left in ${BACKLOG_DIR}/)`)
     lines.push("", `Sources: ${result.sources.join(", ")}. Contents were not edited.`)
   }
@@ -296,6 +452,7 @@ export function importBacklog(root: string): ImportResult {
     moved: 0,
     sources: [],
     features: [],
+    releases: [],
     warnings: [],
     message: "",
   }
@@ -315,7 +472,10 @@ export function importBacklog(root: string): ImportResult {
   }
 
   const warnings = legacyWarnings(root)
-  const { entries, sources } = readInbox(root)
+  const { entries, sources, skippedDirs } = readInbox(root)
+  for (const dir of skippedDirs) {
+    warnings.push(`${dir}/ is not a release folder (expected ${BACKLOG_DIR}/<x.y.z>/); its files were skipped.`)
+  }
   const merged = mergeBacklogEntries(data, entries)
 
   // 1. The roadmap is written BEFORE any file moves. If this throws, the inbox
@@ -345,6 +505,12 @@ export function importBacklog(root: string): ImportResult {
   }
   if (corrected) writeFileSync(dataPath, JSON.stringify(merged.data, null, 2) + "\n", "utf-8")
 
+  const counts = new Map<string, number>()
+  for (const feature of merged.added) {
+    const tag = typeof feature.version === "string" ? feature.version : undefined
+    if (tag) counts.set(tag, (counts.get(tag) ?? 0) + 1)
+  }
+
   return {
     ok: true,
     added: merged.added.length,
@@ -352,6 +518,7 @@ export function importBacklog(root: string): ImportResult {
     moved,
     sources,
     features: merged.added.map((feature) => feature.title),
+    releases: [...counts].map(([tag, count]) => ({ tag, count })),
     warnings,
     message: "ok",
   }

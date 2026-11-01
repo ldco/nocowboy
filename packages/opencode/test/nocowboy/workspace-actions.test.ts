@@ -1,5 +1,10 @@
 import { describe, expect, it } from "bun:test"
-import { computeWorkspaceActions, hasBacklogInbox, hasUnfinishedRoadmap } from "@/nocowboy/components/workspace-actions"
+import {
+  backlogGroupDirectories,
+  computeWorkspaceActions,
+  hasBacklogInbox,
+  hasUnfinishedRoadmap,
+} from "@/nocowboy/components/workspace-actions"
 
 const roadmap = (statuses: string[]) => JSON.stringify({ features: statuses.map((status, i) => ({ id: `f${i}`, status })) })
 
@@ -45,6 +50,37 @@ describe("hasBacklogInbox", () => {
   it("is false when the folder is missing", () => {
     expect(hasBacklogInbox(undefined)).toBe(false)
     expect(hasBacklogInbox([])).toBe(false)
+  })
+})
+
+describe("backlogGroupDirectories", () => {
+  it("returns release folders and skips the archives", () => {
+    expect(
+      backlogGroupDirectories([
+        { name: "working", type: "directory", path: "docs/backlog/working" },
+        { name: "finished", type: "directory", path: "docs/backlog/finished" },
+        { name: "1.8.6", type: "directory", path: "docs/backlog/1.8.6" },
+        { name: ".scratch", type: "directory", path: "docs/backlog/.scratch" },
+        { name: "README.md", type: "file", path: "docs/backlog/README.md" },
+      ]),
+    ).toEqual(["docs/backlog/1.8.6"])
+  })
+
+  it("is empty for a missing listing", () => {
+    expect(backlogGroupDirectories(undefined)).toEqual([])
+    expect(backlogGroupDirectories([])).toEqual([])
+  })
+})
+
+describe("hasBacklogInbox with release folders", () => {
+  it("sees an idea that lives one level down", () => {
+    // The toolbar merges the release-folder listing into the same flat list.
+    expect(
+      hasBacklogInbox([
+        { name: "1.8.6", type: "directory" },
+        { name: "dev-mode.md", type: "file" },
+      ]),
+    ).toBe(true)
   })
 })
 

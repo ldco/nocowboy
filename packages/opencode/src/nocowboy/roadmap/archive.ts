@@ -129,11 +129,19 @@ function finishBacklogFile(root: string, feature: RoadmapFeature, warnings: stri
   const from = path.join(root, source)
   if (!existsSync(from)) return 0
   try {
-    const targetDir = path.join(root, "docs", "backlog", "finished")
+    // Keep the release folder: working/1.8.6/x.md -> finished/1.8.6/x.md.
+    const rel = path.posix.relative("docs/backlog/working", source)
+    const releaseDir = path.posix.dirname(rel)
+    const targetDir = releaseDir === "."
+      ? path.join(root, "docs", "backlog", "finished")
+      : path.join(root, "docs", "backlog", "finished", releaseDir)
     mkdirSync(targetDir, { recursive: true })
-    const to = uniqueTarget(targetDir, path.basename(source))
+    const to = uniqueTarget(targetDir, path.posix.basename(rel))
     renameSync(from, to)
-    feature.source = `docs/backlog/finished/${path.basename(to)}`
+    const name = path.posix.basename(to)
+    feature.source = releaseDir === "."
+      ? `docs/backlog/finished/${name}`
+      : `docs/backlog/finished/${releaseDir}/${name}`
     return 1
   } catch (error: any) {
     warnings.push(`could not move ${source} to docs/backlog/finished/: ${error?.message ?? error}`)

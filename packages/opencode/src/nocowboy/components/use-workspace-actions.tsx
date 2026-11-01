@@ -3,6 +3,7 @@ import { useProject } from "@tui/context/project"
 import { useSDK } from "@tui/context/sdk"
 import {
   NO_WORKSPACE_ACTIONS,
+  backlogGroupDirectories,
   hasBacklogInbox,
   hasUnfinishedRoadmap,
   type WorkspaceActions,
@@ -37,12 +38,30 @@ export function useWorkspaceActions() {
     return paths.worktree && paths.worktree !== "/" ? paths.worktree : paths.directory
   }
 
+  /**
+   * The backlog listing plus its release folders. `file.list` is one level
+   * deep, so `docs/backlog/1.8.6/` is listed a second time — otherwise the
+   * toolbar would claim there is nothing to import while a whole release sits
+   * in a folder.
+   */
+  const readBacklog = async (dir: string) => {
+    const top = await sdk.client.file.list({ directory: dir, path: "docs/backlog" }).catch(() => undefined)
+    if (!top) return undefined
+    const nodes = [...(top.data ?? [])]
+    const groups = backlogGroupDirectories(nodes)
+    const nested = await Promise.all(
+      groups.map((path) => sdk.client.file.list({ directory: dir, path }).catch(() => undefined)),
+    )
+    for (const inner of nested) if (inner?.data) nodes.push(...inner.data)
+    return nodes
+  }
+
   const refresh = async () => {
     const dir = directory()
     if (!dir) return
     const [roadmap, backlog, status] = await Promise.all([
       sdk.client.file.read({ directory: dir, path: "docs/roadmap.json" }).catch(() => undefined),
-      sdk.client.file.list({ directory: dir, path: "docs/backlog" }).catch(() => undefined),
+      readBacklog(dir),
       sdk.client.file.status({ directory: dir }).catch(() => undefined),
     ])
     if (!roadmap && !backlog && !status) return
@@ -51,7 +70,7 @@ export function useWorkspaceActions() {
     const roadmapText = roadmap?.data?.type === "text" ? roadmap.data.content : undefined
     setActions({
       commit: status ? (status.data?.length ?? 0) > 0 : previous.commit,
-      importBacklog: backlog ? hasBacklogInbox(backlog.data) : previous.importBacklog,
+      importBacklog: backlog ? hasBacklogInbox(backlog) : previous.importBacklog,
       finishRoadmap: roadmap ? hasUnfinishedRoadmap(roadmapText) : previous.finishRoadmap,
     })
   }

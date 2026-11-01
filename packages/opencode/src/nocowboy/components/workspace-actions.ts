@@ -5,8 +5,9 @@
  * These decisions are pure so they are testable without a TUI or a server:
  *  - "finish roadmap" needs at least one non-terminal feature in
  *    docs/roadmap.json (otherwise there is nothing to finish);
- *  - "import backlog" needs at least one inbox file in docs/backlog/
- *    (README is the folder legend, not an idea);
+ *  - "import backlog" needs at least one inbox file in docs/backlog/ or in one
+ *    of its release folders (`docs/backlog/1.8.6/`); README is the folder
+ *    legend, not an idea;
  *  - "commit clean" needs a dirty working tree.
  *
  * The UI fetches the raw inputs (roadmap JSON text, backlog listing, git
@@ -25,10 +26,29 @@ export type WorkspaceActions = {
 
 const NONE: WorkspaceActions = { commit: false, importBacklog: false, finishRoadmap: false }
 
-/** Backlog inbox: `.md` files directly in the folder, README excluded. */
+export const BACKLOG_ARCHIVE_DIRS = ["working", "finished"]
+
+/** Backlog inbox: `.md` files anywhere in the listing, README excluded. */
 export function hasBacklogInbox(nodes: ReadonlyArray<{ name: string; type: string }> | undefined): boolean {
   if (!nodes) return false
   return nodes.some((node) => node.type === "file" && node.name.endsWith(".md") && node.name !== "README.md")
+}
+
+/**
+ * Release folders whose contents the toolbar must read before it can answer
+ * "is there anything to import?". `working/` and `finished/` are archives;
+ * hidden folders are tooling scratch space.
+ */
+export function backlogGroupDirectories(
+  nodes: ReadonlyArray<{ name: string; type: string; path?: string }> | undefined,
+): string[] {
+  if (!nodes) return []
+  return nodes
+    .filter(
+      (node) =>
+        node.type === "directory" && !BACKLOG_ARCHIVE_DIRS.includes(node.name) && !node.name.startsWith("."),
+    )
+    .map((node) => node.path ?? `docs/backlog/${node.name}`)
 }
 
 /** True when the roadmap JSON parses and holds a feature that is not terminal. */

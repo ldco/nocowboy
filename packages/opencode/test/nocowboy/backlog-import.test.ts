@@ -5,12 +5,16 @@ import path from "node:path"
 import {
   BACKLOG_WORKING,
   commitBacklogImport,
+  compareVersions,
   formatImportResult,
   importBacklog,
   mergeBacklogEntries,
+  nextReleaseVersion,
   parseBacklogFile,
   regenerateRoadmapDocs,
+  releaseDirName,
   slugifyTitle,
+  versionTag,
 } from "@/nocowboy/roadmap/backlog-import"
 
 const roots: string[] = []
@@ -31,8 +35,16 @@ function tmpProject(): string {
 
 function writeIdea(root: string, name: string, text: string): string {
   const file = path.join(root, "docs", "backlog", name)
+  mkdirSync(path.dirname(file), { recursive: true })
   writeFileSync(file, text)
   return file
+}
+
+/** The current release the import patches forward from. */
+function writePackageVersion(root: string, version: string): void {
+  const dir = path.join(root, "packages", "opencode")
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "nocowboy-tui", version }, null, 2) + "\n")
 }
 
 function readRoadmap(root: string): any {
@@ -47,6 +59,79 @@ describe("slugifyTitle", () => {
   it("keeps unicode letters so Russian filenames get stable ids", () => {
     expect(slugifyTitle("YandexGPT / GigaChat провайдеры")).toBe("yandexgpt-gigachat-провайдеры")
     expect(slugifyTitle("  ")).toBe("")
+  })
+})
+
+describe("release folders", () => {
+  it("reads 1.8.6 and v1.8.6 as the same tag", () => {
+    expect(versionTag("1.8.6")).toBe("v1.8.6")
+    expect(versionTag("v1.8.6")).toBe("v1.8.6")
+    expect(versionTag("notes")).toBeUndefined()
+    expect(versionTag("1.8")).toBeUndefined()
+    expect(releaseDirName("v1.8.6")).toBe("1.8.6")
+  })
+
+  it("orders versions numerically, prerelease before release", () => {
+    expect(compareVersions("v1.9.0", "v1.10.0")).toBeLessThan(0)
+    expect(compareVersions("v1.10.0", "v1.9.0")).toBeGreaterThan(0)
+    expect(compareVersions("v2.0.0-rc.1", "v2.0.0")).toBeLessThan(0)
+    expect(compareVersions("v2.0.0", "v2.0.0")).toBe(0)
+  })
+
+  it("sends root ideas to the earliest future folder, else a patch bump", () => {
+    const root = tmpProject()
+    writePackageVersion(root, "1.8.5")
+    expect(nextReleaseVersion(root, [])).toBe("v1.8.6")
+    expect(nextReleaseVersion(root, ["v1.9.0", "v1.8.6"])).toBe("v1.8.6")
+    // A folder that is already released does not attract root ideas.
+    expect(nextReleaseVersion(root, ["v1.8.4"])).toBe("v1.8.6")
+    // Without a package there is no current release to patch.
+    const bare = mkdtempSync(path.join(os.tmpdir(), "nocowboy-backlog-bare-"))
+    roots.push(bare)
+    expect(nextReleaseVersion(bare, [])).toBeUndefined()
+  })
+
+  it("schedules a folder's ideas for that release and mirrors it into working/", () => {
+    const root = tmpProject()
+    writeIdea(root, "1.8.6/dev-mode.md", "# Dev mode\nNotes.\n")
+    writeIdea(root, "1.9.0/lancedb.md", "# LanceDB\nNotes.\n")
+
+    const result = importBacklog(root)
+    expect(result.added).toBe(2)
+    expect(result.moved).toBe(2)
+    expect(result.releases).toEqual([{ tag: "v1.8.6", count: 1 }, { tag: "v1.9.0", count: 1 }])
+
+    const roadmap = readRoadmap(root)
+    expect(roadmap.versions.map((v: any) => v.tag)).toContain("v1.8.6")
+    expect(roadmap.versions.map((v: any) => v.tag)).toContain("v1.9.0")
+    expect(roadmap.features.find((f: any) => f.id === "dev-mode")).toMatchObject({
+      status: "planned",
+      version: "v1.8.6",
+      source: "docs/backlog/working/1.8.6/dev-mode.md",
+    })
+    expect(readdirSync(path.join(root, "docs", "backlog", "working", "1.8.6"))).toEqual(["dev-mode.md"])
+    expect(readdirSync(path.join(root, "docs", "backlog", "working", "1.9.0"))).toEqual(["lancedb.md"])
+  })
+
+  it("schedules a root idea for the next release", () => {
+    const root = tmpProject()
+    writePackageVersion(root, "1.8.5")
+    writeIdea(root, "root-idea.md", "# Root idea\nNotes.\n")
+
+    const result = importBacklog(root)
+    expect(result.releases).toEqual([{ tag: "v1.8.6", count: 1 }])
+    const feature = readRoadmap(root).features.find((f: any) => f.id === "root-idea")
+    expect(feature).toMatchObject({ version: "v1.8.6", source: "docs/backlog/working/1.8.6/root-idea.md" })
+  })
+
+  it("skips a folder that is not a release and says so", () => {
+    const root = tmpProject()
+    writeIdea(root, "scratch/idea.md", "# Scratch idea\n")
+
+    const result = importBacklog(root)
+    expect(result.added).toBe(0)
+    expect(result.warnings.join("\n")).toContain("docs/backlog/scratch/ is not a release folder")
+    expect(existsSync(path.join(root, "docs", "backlog", "scratch", "idea.md"))).toBe(true)
   })
 })
 
