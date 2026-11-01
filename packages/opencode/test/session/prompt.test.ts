@@ -315,6 +315,33 @@ function providerCfg(url: string) {
   }
 }
 
+// nocowboy_change: a `#route:` turn must run with the TARGET agent's model, not
+// the model of the agent whose turn started. A second provider model plus an
+// agent-level override makes that observable in the request body.
+function routedCfg(url: string) {
+  const base = providerCfg(url)
+  return {
+    ...base,
+    provider: {
+      ...base.provider,
+      test: {
+        ...base.provider.test,
+        models: {
+          ...base.provider.test.models,
+          "routed-model": {
+            ...base.provider.test.models["test-model"],
+            id: "routed-model",
+            name: "Routed Model",
+          },
+        },
+      },
+    },
+    agent: {
+      architect: { model: "test/routed-model" },
+    },
+  }
+}
+
 const user = Effect.fn("test.user")(function* (sessionID: SessionID, text: string) {
   const session = yield* Session.Service
   const msg = yield* session.updateMessage({
@@ -463,6 +490,134 @@ it.live("loop runs an assistant turn under an explicit agent override", () =>
         const parts = result.parts.filter((p) => p.type === "text")
         expect(parts.some((p) => p.type === "text" && p.text === "routed reply")).toBe(true)
       }
+    }),
+    { git: true, config: providerCfg },
+  ),
+  30_000,
+)
+
+// nocowboy_change: `#route:` hands the current turn to another agent. The loop
+// must run under the routed agent instead of the agent recorded on the last
+// user message, which is what a bare loop restart used to fall back to.
+it.live("loop runs a routed turn with the target agent's model and system prompt", () =>
+  provideTmpdirServer(
+    Effect.fnUntraced(function* ({ llm }) {
+      const prompt = yield* SessionPrompt.Service
+      const sessions = yield* Session.Service
+      const chat = yield* sessions.create({
+        title: "Routed model",
+        permission: [{ permission: "*", pattern: "*", action: "allow" }],
+      })
+      yield* prompt.prompt({
+        sessionID: chat.id,
+        agent: "build",
+        noReply: true,
+        parts: [{ type: "text", text: "hand off" }],
+      })
+      yield* llm.text("routed reply")
+
+      const result = yield* prompt.loop({ sessionID: chat.id, agentOverride: "architect" })
+      expect(result.info.role).toBe("assistant")
+      if (result.info.role !== "assistant") return
+      expect(result.info.agent).toBe("architect")
+      // The routed agent's model, not the caller's `test-test-model`.
+      expect(result.info.modelID).toBe(ModelID.make("routed-model"))
+      const inputs = yield* llm.inputs
+      expect(inputs).toHaveLength(1)
+      expect(inputs[0]?.model).toBe("routed-model")
+      // ...and its own system prompt.
+      expect(JSON.stringify(inputs[0]?.messages)).toContain("acting as the `architect` agent")
+    }),
+    { git: true, config: routedCfg },
+  ),
+  30_000,
+)
+
+// nocowboy_change: rights follow the routed agent too. `architect` denies
+// `edit` by default, so a write the caller may perform must be refused when the
+// turn is routed to architect — and must succeed when routed to `build`.
+it.live("loop runs a routed turn with the target agent's permissions", () =>
+  provideTmpdirServer(
+    Effect.fnUntraced(function* ({ dir, llm }) {
+      const prompt = yield* SessionPrompt.Service
+      const sessions = yield* Session.Service
+      const permission = [{ permission: "*", pattern: "*", action: "allow" as const }]
+      const request = (title: string) =>
+        sessions.create({ title, permission }).pipe(
+          Effect.flatMap((chat) =>
+            prompt.prompt({
+              sessionID: chat.id,
+              agent: "build",
+              noReply: true,
+              parts: [{ type: "text", text: "write the probe file" }],
+            }).pipe(Effect.as(chat)),
+          ),
+        )
+
+      const denied = yield* request("Routed deny")
+      const allowed = yield* request("Routed allow")
+
+      yield* llm.tool("write", { filePath: "architect-probe.txt", content: "denied" })
+      yield* llm.text("denied done")
+      yield* llm.tool("write", { filePath: "build-probe.txt", content: "allowed" })
+      yield* llm.text("allowed done")
+
+      const deniedResult = yield* prompt.loop({ sessionID: denied.id, agentOverride: "architect" })
+      expect(deniedResult.info.role).toBe("assistant")
+      if (deniedResult.info.role === "assistant") expect(deniedResult.info.agent).toBe("architect")
+      const architectMessages = yield* MessageV2.filterCompactedEffect(denied.id)
+      const architectWrite = architectMessages.flatMap((m) => m.parts).find((p) => p.type === "tool")
+      expect(architectWrite?.type === "tool" ? architectWrite.state.status : undefined).toBe("error")
+      expect(yield* Effect.promise(() => Bun.file(path.join(dir, "architect-probe.txt")).exists())).toBe(false)
+
+      const allowedResult = yield* prompt.loop({ sessionID: allowed.id, agentOverride: "worker" })
+      expect(allowedResult.info.role).toBe("assistant")
+      const buildMessages = yield* MessageV2.filterCompactedEffect(allowed.id)
+      const buildWrite = buildMessages.flatMap((m) => m.parts).find((p) => p.type === "tool")
+      expect(buildWrite?.type === "tool" ? buildWrite.state.status : undefined).toBe("completed")
+      expect(yield* Effect.promise(() => Bun.file(path.join(dir, "build-probe.txt")).exists())).toBe(true)
+    }),
+    { git: true, config: providerCfg },
+  ),
+  30_000,
+)
+
+// nocowboy_change: the architect → planner → worker cascade is a CHAIN of
+// `#route:` directives in ONE session. Each hop must produce an assistant
+// message under the target agent and must NOT create a child (subagent)
+// session — that is what used to hang and never switch the visible agent.
+it.live("prompt runs a #route cascade in the same session, without subagent sessions", () =>
+  provideTmpdirServer(
+    Effect.fnUntraced(function* ({ llm }) {
+      const prompt = yield* SessionPrompt.Service
+      const sessions = yield* Session.Service
+      const chat = yield* sessions.create({
+        title: "Route cascade",
+        permission: [{ permission: "*", pattern: "*", action: "allow" }],
+      })
+      yield* llm.push(
+        reply().text("#route: architect design it\nDesign the cache.").stop(),
+        reply().text("#route: worker implement it\nImplement per the design.").stop(),
+        reply().text("done").stop(),
+      )
+
+      const result = yield* prompt.prompt({
+        sessionID: chat.id,
+        agent: "auto",
+        parts: [{ type: "text", text: "build the cache" }],
+      })
+
+      expect(result.info.role).toBe("assistant")
+      if (result.info.role === "assistant") expect(result.info.agent).toBe("worker")
+      const msgs = yield* MessageV2.filterCompactedEffect(chat.id)
+      expect(
+        msgs
+          .filter((m) => m.info.role === "assistant")
+          .map((m) => (m.info.role === "assistant" ? m.info.agent : "")),
+      ).toEqual(["auto", "architect", "worker"])
+      // Every hop ran as a turn of THIS session: one user message, no child sessions.
+      expect(msgs.filter((m) => m.info.role === "user")).toHaveLength(1)
+      expect(yield* sessions.children(chat.id)).toHaveLength(0)
     }),
     { git: true, config: providerCfg },
   ),

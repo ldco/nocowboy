@@ -136,7 +136,7 @@ const ROADMAP_TEMPLATE_MD = `# ROADMAP.md
 >
 > 📋 Roadmap-верификация NoCowboy. Как пользоваться:
 >   • \`/backlog-promote "feature"\` → добавить фичу с acceptance criteria
->   • Разработать → \`#route reviewer: verify\` → attestation
+>   • Разработать → \`#route: reviewer verify\` → attestation
 >   • Только PASS → DONE → коммит с \`nocowboy roadmap verify\`
 
 _No features planned yet. Add them to \`docs/roadmap.json\`._

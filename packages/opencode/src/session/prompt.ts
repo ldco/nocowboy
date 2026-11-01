@@ -108,6 +108,12 @@ export const shouldAskPlanFollowup = NoCowboySessionPrompt.shouldAskPlanFollowup
 
 const REQUEST_PRUNE_BYTES = 1_250_000
 
+// `#route: <agent>` switches the session to another primary agent. The
+// architect → planner → worker → reviewer → auto chain is a sequence of such
+// directives, so one user prompt may run several routed turns. The cap keeps a
+// routing loop (auto → worker → auto → …) from spinning forever.
+const MAX_ROUTE_HOPS = 8
+
 const log = Log.create({ service: "session.prompt" })
 const elog = EffectLogger.create({ service: "session.prompt" })
 
@@ -1687,25 +1693,46 @@ export const layer = Layer.effect(
           ),
           bridge.run(lastAssistant(input.sessionID)),
         )
-        const routeText = loopResult.parts
-          .filter((p) => p.type === "text")
-          .map((p) => (p as any).text ?? "")
-          .join("\n")
         // nocowboy_change: the internal handoff is a structured Handoff; the
-        // textual `#route:` directive is supported through a compatibility adapter.
-        const handoff = parseHandoffAny(routeText)
-        if (handoff && !session.parentID) {
-          const exit = yield* Effect.exit(agents.get(handoff.target))
-          const nextAgent: Agent.Info | undefined = exit._tag === "Success" ? exit.value : undefined
-          if (nextAgent && nextAgent.mode !== "subagent") {
+        // textual `#route:` directive is supported through a compatibility
+        // adapter. A routed turn may itself hand off, so the cascade
+        // (architect → planner → worker → reviewer → auto) is a CHAIN of
+        // directives executed in this same session — never subagents.
+        let result = loopResult
+        if (!session.parentID) {
+          for (let hop = 0; hop < MAX_ROUTE_HOPS; hop++) {
+            const routeText = result.parts
+              .filter((p) => p.type === "text")
+              .map((p) => (p as any).text ?? "")
+              .join("\n")
+            const handoff = parseHandoffAny(routeText)
+            if (!handoff) break
+            // The agent that just finished, under its canonical name (the
+            // message records `build` as `worker`, so comparing raw tokens
+            // would miss a self-route and spin the chain).
+            const current = result.info.role === "assistant" ? result.info.agent : undefined
+            const exit = yield* Effect.exit(agents.get(handoff.target))
+            const nextAgent: Agent.Info | undefined = exit._tag === "Success" ? exit.value : undefined
+            // Only user-facing agents take over the session: subagents and
+            // hidden internal agents (title/summary/compaction) are never a
+            // valid `#route:` target.
+            if (!nextAgent || nextAgent.mode === "subagent" || nextAgent.hidden) break
+            // Routing back to the agent that just finished would only replay
+            // the same turn; a self-route is a loop, not a switch.
+            if (nextAgent.name === current) break
             const rebridge = yield* runner()
-            return yield* NoCowboySessionPromptQueue.enqueue(
+            // The queue scopes messages relative to a USER message: the routed
+            // turn has no user message of its own, so it is scoped to the prompt
+            // that started the chain. Passing the assistant id here would hide
+            // nothing meaningful and could swallow a prompt queued mid-turn.
+            const anchor = result.info.role === "assistant" ? result.info.parentID : result.info.id
+            result = yield* NoCowboySessionPromptQueue.enqueue(
               input.sessionID,
-              loopResult.info.id,
+              anchor,
               rebridge.run(
                 loop({
                   sessionID: input.sessionID,
-                  agentOverride: handoff.target,
+                  agentOverride: nextAgent.name,
                   snapshotInitialization: undefined,
                 }).pipe(Effect.orDie),
               ),
@@ -1713,7 +1740,7 @@ export const layer = Layer.effect(
             )
           }
         }
-        return loopResult
+        return result
       },
       Effect.catchTag("NotFoundError", Effect.die),
     )
@@ -1748,6 +1775,14 @@ export const layer = Layer.effect(
       let step = 0
       const session = yield* sessions.get(sessionID).pipe(Effect.orDie)
 
+      // nocowboy_change: resolve the routed agent ONCE, before the loop. The
+      // recorded assistant agent is the canonical name (`build` resolves to
+      // `worker`), so both the `routed` guard below and the message we create
+      // must compare against the resolved name, not the raw directive token.
+      const overrideAgent = input.agentOverride
+        ? yield* agents.get(input.agentOverride)
+        : undefined
+
       while (true) {
         yield* status.set(sessionID, { type: "busy" })
         yield* activity.touch(sessionID) // nocowboy_change — step boundary is progress
@@ -1781,7 +1816,23 @@ export const layer = Layer.effect(
         const hasToolCalls =
           lastAssistantMsg?.parts.some((part) => part.type === "tool" && !part.metadata?.providerExecuted) ?? false
 
+        // nocowboy_change: a routed turn is a NEW turn explicitly requested by
+        // the previous agent. The "previous assistant already finished" guards
+        // below exist to stop a re-entrant loop() from duplicating a completed
+        // turn; without this exemption they fired before the routed turn made
+        // its first LLM call, so `#route` never actually switched anything.
+        //
+        // The exemption is scoped to the START of the routed turn — while the
+        // newest assistant message still belongs to the previous agent. Once
+        // the routed agent has produced its own step the normal end-of-turn
+        // guards apply again, otherwise the loop never terminates.
+        const routed =
+          overrideAgent !== undefined &&
+          lastAssistantMsg?.info.role === "assistant" &&
+          lastAssistantMsg.info.agent !== overrideAgent.name
+
         if (
+          !routed &&
           lastAssistant?.finish &&
           hasToolCalls &&
           lastAssistant.parentID === lastUser.id &&
@@ -1797,6 +1848,7 @@ export const layer = Layer.effect(
         }
 
         if (
+          !routed &&
           lastAssistant?.finish &&
           !["tool-calls"].includes(lastAssistant.finish) &&
           !hasToolCalls &&
@@ -1822,11 +1874,8 @@ export const layer = Layer.effect(
 
         // nocowboy_change: a routed turn runs under the routed agent, not the
         // agent from the last user message. Model, variant, system prompt and
-        // permission all follow `msg.agent` (processor → llm), so applying the
-        // override here is enough for the whole loop.
-        const overrideAgent = input.agentOverride
-          ? yield* agents.get(input.agentOverride)
-          : undefined
+        // permission all follow `msg.agent` (processor → llm), so the override
+        // resolved above is enough for the whole loop.
         // The routed agent brings its own model; if that model is not available
         // in this environment, fall back to the model on the last user message
         // instead of failing the whole turn.

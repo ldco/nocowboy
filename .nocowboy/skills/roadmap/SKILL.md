@@ -40,7 +40,7 @@ TUI старт ──(нет roadmap.json)──→ docs/roadmap.json созда
                                         │
                           agent ──→ /backlog-promote → Architect пишет acceptance_criteria
                                         │
-                          agent ──→ #route overseer: verify feature
+                          agent ──→ #route: reviewer verify feature
                                         │
                                         ▼
                               docs/attestations/<version>/<id>.md

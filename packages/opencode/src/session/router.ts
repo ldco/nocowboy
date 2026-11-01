@@ -16,6 +16,15 @@ export interface RouteDirective {
 }
 
 /**
+ * The agent token of a directive. Models routinely write `#route: worker: do
+ * it`, so a trailing colon is part of the syntax, not part of the agent name —
+ * otherwise the lookup fails and the handoff is silently dropped.
+ */
+function agentName(token: string): string {
+  return token.trim().replace(/:+$/, "").trim()
+}
+
+/**
  * Parse a #route: directive from assistant text.
  *
  * Format:
@@ -36,12 +45,13 @@ export function parseRoute(text: string): RouteDirective | null {
   const spaceIdx = rest.indexOf(" ")
   if (spaceIdx === -1) {
     // Single line: "#route: agent" (use description as prompt)
-    const agent = rest.trim()
+    const agent = agentName(rest)
     if (!agent) return null
     return { agent, description: "", prompt: `Route to ${agent}.` }
   }
 
-  const agent = rest.slice(0, spaceIdx)
+  const agent = agentName(rest.slice(0, spaceIdx))
+  if (!agent) return null
   const description = rest.slice(spaceIdx + 1)
   const prompt = lines.slice(routeIdx + 1).join("\n").trim()
 

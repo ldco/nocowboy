@@ -1,0 +1,39 @@
+# Auto рутится через `#route`, а не через `task`
+
+> Generated from docs/roadmap.json — part of NoCowboy verification system.
+
+## Description
+Auto (диспетчер) переключает агента ВНУТРИ текущей сессии директивой `#route: <agent>`
+и больше не спавнит изолированные субагенты через `task` для шагов каскада
+architect → planner → worker → reviewer → auto. Субагент-спавн зависал и не менял
+видимого агента в UI.
+
+Механика: `LoopInput.agentOverride` в `session/prompt.ts` применяет модель, вариант,
+системный промпт и permission целевого агента к routed-ходу; `session/router.ts`
+разбирает директиву (`#route:` и структурированный `handoff`). Цепочка директив
+выполняется в одной сессии, ограничена `MAX_ROUTE_HOPS`, self-route и переход на
+subagent/hidden-агента не выполняются.
+
+Правила в промптах:
+- одиночный линейный шаг (edit → test → commit) auto делает сам, без переключений;
+- `task` — только для доказанного параллелизма (2+ независимых потока) или изоляции.
+
+## Key files
+- `packages/opencode/src/agent/prompt/auto.txt`
+- `packages/opencode/src/agent/prompt/auto.ru.txt`
+- `packages/opencode/src/agent/prompt/router.txt`
+- `packages/opencode/src/agent/prompt/router.ru.txt`
+- `packages/opencode/src/session/prompt.ts`
+- `packages/opencode/src/session/router.ts`
+- `packages/opencode/test/session/prompt.test.ts`
+- `packages/opencode/test/nocowboy/auto-route-prompt.test.ts`
+
+## Verification
+- Промпты не содержат `task(subagent_type`; каждый шаг каскада достижим через `#route` —
+  `auto-route-prompt.test.ts`.
+- `#route`-ход идёт под моделью и permission целевого агента — тесты
+  «routed turn with the target agent's model and system prompt» /
+  «... permissions» в `test/session/prompt.test.ts`.
+- Каскад выполняется в одной сессии, без дочерних сессий — тест
+  «prompt runs a #route cascade in the same session, without subagent sessions».
+- typecheck: `bun run --cwd packages/opencode typecheck` — чисто.
