@@ -28,7 +28,7 @@ import {
   subagentStallTimeoutMs,
 } from "../nocowboy/session/watchdog" // nocowboy_change
 import { errorMessage } from "@/util/error"
-import { secondPhasePrompt } from "@/nocowboy/review/cascade"
+import { secondPhasePrompt, reviewNeedsEscalation } from "@/nocowboy/review/cascade"
 import { resumeDiagnostic } from "@/nocowboy/tool/resume" // nocowboy_change - resume diagnostics
 import { TuiEvent } from "@/cli/cmd/tui/event"
 import { Cause, Duration, Effect, Exit, Option, Schema, Scope } from "effect"
@@ -357,6 +357,9 @@ export const TaskTool = Tool.define(
         // failing the whole task.
         const second = selected.second
         if (!second) return first
+        // Cross-model cascade is an escalation: a clean APPROVED first review
+        // ends here; only a REJECTED/ambiguous review pays the second phase.
+        if (!reviewNeedsEscalation(first)) return first
         const secondReview = yield* attempt(second, undefined, secondPhasePrompt(params.prompt, first)).pipe(
           Effect.catchCause(() => Effect.succeed("")),
         )

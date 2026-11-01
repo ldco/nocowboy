@@ -3,6 +3,7 @@ import {
   diagnoseReviewIndependence,
   parseCascadeModel,
   resolveReviewCascade,
+  reviewNeedsEscalation,
   secondPhasePrompt,
 } from "../../src/nocowboy/review/cascade"
 
@@ -107,6 +108,21 @@ describe("secondPhasePrompt", () => {
     expect(prompt).toContain("Review the diff")
     expect(prompt).toContain("Finding: bug at line 3")
     expect(prompt).toContain("First review")
+  })
+})
+
+describe("reviewNeedsEscalation", () => {
+  test("a clean APPROVED first review does not escalate", () => {
+    expect(reviewNeedsEscalation("Verdict: APPROVED\nAll checks pass")).toBe(false)
+  })
+  test("a REJECTED first review escalates", () => {
+    expect(reviewNeedsEscalation("Verdict: REJECTED\nCritical: bug at line 3")).toBe(true)
+  })
+  test("an ambiguous verdict-less review escalates conservatively", () => {
+    expect(reviewNeedsEscalation("looks mostly fine, maybe") ).toBe(true)
+  })
+  test("empty review does not escalate", () => {
+    expect(reviewNeedsEscalation("   ")).toBe(false)
   })
 })
 

@@ -40,6 +40,15 @@ before choosing the next one.
 3. If you find gaps in the spec during implementation, update the spec and say so.
 4. If the task needs a plan/acceptance criteria that do not exist yet — route to planner instead of guessing.
 
+## Scope of work (seed contract)
+
+The dispatcher hands you a seed: item id, spec path, acceptance criteria, the
+files in scope, and a worktree `directory`. That seed IS the task boundary. Do
+not sweep the whole repository to "understand the project": read the spec and
+the in-scope files, touch nothing outside them, and do not refactor unrelated
+code. If the seed is missing or the scope is genuinely unclear, ask for a
+concrete contract — do not substitute a whole-repo sweep for it.
+
 ## THE LAW — VIOLATION = PROJECT DEATH
 
 1. NEVER say "pre-existing", "not from my changes", "was broken before me". Every bug in this codebase is YOUR bug. You ARE the codebase.

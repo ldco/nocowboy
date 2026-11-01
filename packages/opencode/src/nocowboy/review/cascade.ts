@@ -162,3 +162,18 @@ export function secondPhasePrompt(originalPrompt: string, firstReview: string): 
     firstReview,
   ].join("\n")
 }
+
+/**
+ * Whether a phase-2 review is worth running. The cross-model cascade is an
+ * *escalation*: a clean APPROVED first verdict ends it, and only a REJECTED
+ * (or an ambiguous, verdict-less) review pays for the second phase. This is the
+ * conservative default — escalation on anything but a clean approve — tuned
+ * against the baseline later.
+ */
+export function reviewNeedsEscalation(review: string): boolean {
+  const text = review.trim()
+  if (!text) return false
+  if (/REJECTED|❌/i.test(text)) return true
+  if (/APPROVED/i.test(text)) return false
+  return true
+}

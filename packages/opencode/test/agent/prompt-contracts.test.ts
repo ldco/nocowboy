@@ -38,6 +38,15 @@ describe("worker prompt contract", () => {
     expect(flat(WORKER_RU)).toContain("Доведи WHOLE item за эту сессию")
     expect(flat(WORKER_RU)).not.toContain("Когда твоя часть готова")
   })
+
+  it("bounds the worker to the seed scope, no whole-repo sweep", () => {
+    expect(flat(WORKER)).toContain("That seed IS the task boundary")
+    expect(flat(WORKER)).toContain("Do not")
+    expect(flat(WORKER)).toContain("sweep the whole repository")
+    expect(flat(WORKER_RU)).toContain("Этот seed И ЕСТЬ граница задачи")
+    expect(flat(WORKER_RU)).toContain("Не обходи весь")
+    expect(flat(WORKER_RU)).toContain("репозиторий")
+  })
 })
 
 describe("reviewer prompt contract", () => {
