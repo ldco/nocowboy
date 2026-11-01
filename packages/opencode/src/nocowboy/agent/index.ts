@@ -482,6 +482,12 @@ export function patchAgents(
         bash: readOnlyBash,
         edit: {
           "*": "deny",
+          // Design artifacts the architect may write. `docs/backlog/*.md` is a
+          // ticket the user explicitly chose from the closing `suggest` call —
+          // never something the architect writes on its own (see architect.txt).
+          "docs/adr/*.md": "allow",
+          "docs/architecture/*.md": "allow",
+          "docs/backlog/*.md": "allow",
           "docs/*.md": "allow",
           "docs/*.json": "allow",
         },

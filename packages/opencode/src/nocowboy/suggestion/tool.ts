@@ -13,7 +13,7 @@ const log = Log.create({ service: "tool.suggest" })
 const Params = Schema.Struct({
   suggest: Schema.String.annotate({ description: "Short suggestion text shown to the user" }),
   actions: Schema.Array(Suggestion.ActionSchema)
-    .check(Schema.isMinLength(1), Schema.isMaxLength(2))
+    .check(Schema.isMinLength(1), Schema.isMaxLength(3))
     .annotate({ description: "Available actions the user can take" }),
 })
 

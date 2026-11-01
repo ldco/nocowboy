@@ -42,7 +42,7 @@ export namespace Suggestion {
   export const Info = z
     .object({
       text: z.string().describe("Suggestion text shown to the user"),
-      actions: z.array(Action).min(1).max(2).describe("Available actions the user can take"),
+      actions: z.array(Action).min(1).max(3).describe("Available actions the user can take"),
     })
     .meta({
       ref: "SuggestionInfo",
@@ -54,7 +54,7 @@ export namespace Suggestion {
       id: SuggestionID,
       sessionID: SessionIDZod,
       text: z.string().describe("Suggestion text shown to the user"),
-      actions: z.array(Action).min(1).max(2).describe("Available actions the user can take"),
+      actions: z.array(Action).min(1).max(3).describe("Available actions the user can take"),
       blocking: z
         .boolean()
         .optional()
@@ -77,7 +77,7 @@ export namespace Suggestion {
     id: SuggestionIDSchema,
     sessionID: SessionID,
     text: Schema.String,
-    actions: Schema.Array(ActionSchema).check(Schema.isMinLength(1), Schema.isMaxLength(2)),
+    actions: Schema.Array(ActionSchema).check(Schema.isMinLength(1), Schema.isMaxLength(3)),
     blocking: Schema.optional(Schema.Boolean),
     tool: Schema.optional(
       Schema.Struct({
