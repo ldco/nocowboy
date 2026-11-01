@@ -1,0 +1,7 @@
+Commit the entire working tree in one step.
+
+Run `git add -A`, write a clear conventional commit message for the staged
+changes, and commit without `--no-verify` so the repository hooks still run.
+Do not delete or discard anything: no `git clean`, no `git reset --hard`.
+If a credential file such as `.env` or a private key is staged, stop and report
+it instead of committing. Finish by reporting the short SHA and the subject.

@@ -16,12 +16,13 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import path from "node:path"
+import { TERMINAL_STATUSES } from "./status"
 
 export const ACTIVE_ROADMAP_PATH = "docs/roadmap.json"
 export const FINISHED_ROADMAP_PATH = "docs/roadmap-finished.json"
 
 /** Statuses that never need to stay in the active roadmap. */
-export const TERMINAL_STATUSES = new Set(["done", "abandoned"])
+export { TERMINAL_STATUSES } from "./status"
 
 export interface RoadmapVersion {
   tag: string

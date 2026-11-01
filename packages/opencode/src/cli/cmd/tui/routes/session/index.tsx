@@ -61,8 +61,7 @@ import type { PromptInfo } from "../../component/prompt/history"
 import { DialogConfirm } from "@tui/ui/dialog-confirm"
 import { ErrorBlock } from "@/nocowboy/components/error-display"
 import { VoiceButton } from "@/nocowboy/components/voice-button"
-import { YoloButton } from "@/nocowboy/components/yolo-button"
-import { AutopilotButton, BacklogImportButton } from "@/nocowboy/components/autopilot-button"
+import { NocowboyToolbar } from "@/nocowboy/components/prompt-toolbar"
 import { PasteButton } from "@/nocowboy/components/paste-button"
 import { AttachButton } from "@/nocowboy/components/attach-button"
 // BalanceIndicator — перенесён в Info tab (sidebar/context.tsx)
@@ -1466,9 +1465,7 @@ export function Session() {
                         right={
                           <box flexDirection="row">
                             {/* nocowboy_change — control order: mode badges, then icon toolbar, then submit/voice */}
-                            <YoloButton />
-                            <BacklogImportButton />
-                            <AutopilotButton />
+                            <NocowboyToolbar sessionID={route.sessionID} />
                             <AttachButton />
                             <PasteButton />
                             <text

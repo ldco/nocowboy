@@ -1,5 +1,9 @@
 # Live run indicator — режим и шаги прогона
 
+> **Актуальная модель кнопок** — [Контекстный тулбар](contextual-toolbar-and-commit-clean.md).
+> Отдельного бейджа `runLabel` больше нет: в тулбаре одна кнопка прогона
+> (🏁 start / ▶ resume / ■ stop), а детали прогона живут в сайдбаре.
+
 > Фича v1.0.7-alpha. Пользовательский гайд: [docs/guides/autopilot.md](../guides/autopilot.md).
 > Контекст: [Autopilot — режим, roadmap — цель](autopilot-mode-vs-roadmap-target.md).
 

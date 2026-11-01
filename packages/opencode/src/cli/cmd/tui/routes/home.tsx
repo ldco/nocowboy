@@ -12,10 +12,9 @@ import { usePromptRef } from "../context/prompt"
 import { useLocal } from "../context/local"
 import { TuiPluginRuntime } from "@/cli/cmd/tui/plugin/runtime"
 import { VoiceButton } from "@/nocowboy/components/voice-button"
-import { YoloButton } from "@/nocowboy/components/yolo-button"
 import { PasteButton } from "@/nocowboy/components/paste-button"
 import { AttachButton } from "@/nocowboy/components/attach-button"
-import { BacklogImportButton, RoadmapButton } from "@/nocowboy/components/autopilot-button"
+import { NocowboyToolbar } from "@/nocowboy/components/prompt-toolbar"
 import { useEditorContext } from "@tui/context/editor"
 
 let once = false
@@ -101,9 +100,7 @@ export function Home() {
               right={
                 <box flexDirection="row">
                     {/* nocowboy_change — control order: mode badges, then icon toolbar, then submit/voice */}
-                    <YoloButton />
-                    <BacklogImportButton />
-                    <RoadmapButton />
+                    <NocowboyToolbar />
                     <AttachButton />
                     <PasteButton />
                     <text

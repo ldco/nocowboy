@@ -35,6 +35,7 @@ export const icons = {
   lockOpen: "\uf09c", // fa-unlock — YOLO on
   flag: "\uf11e", // fa-flag-checkered — finish roadmap
   fileImport: "\uf56f", // fa-file-import — import the backlog
+  commit: "\uf386", // fa-code-commit — commit clean
   bolt: "\uf0e7", // fa-bolt — autopilot
   microphone: "\uf130", // fa-microphone
   stopSquare: "\uf04d", // fa-stop

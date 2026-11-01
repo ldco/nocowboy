@@ -1,6 +1,6 @@
 import type { Command } from "@/command"
 import AUTOPILOT from "./autopilot.txt"
-import BACKLOG_IMPORT from "./backlog-import.txt"
+import COMMIT_CLEAN from "./commit-clean.txt"
 
 /**
  * /autopilot [scope] — the unattended *mode*.
@@ -42,18 +42,17 @@ export function roadmapCommand(): Command.Info {
 }
 
 /**
- * /backlog-import — one click: every file in `docs/backlog/` becomes planned
- * roadmap work, then the imported files move to `docs/backlog/working/`. The harness performs the import itself (SessionPrompt.command
- * intercepts it) and answers with a local summary; the template below is only
- * the fallback text if that interception is ever unreachable.
+ * /commit-clean — stage the whole tree, generate a message, commit, report the
+ * SHA. The harness performs it deterministically (SessionPrompt.command
+ * intercepts it); the template is the fallback if that interception is ever
+ * unreachable.
  */
-export function backlogImportCommand(): Command.Info {
+export function commitCleanCommand(): Command.Info {
   return {
-    name: "backlog-import",
-    description:
-      "Plan every file in docs/backlog/ into docs/roadmap.json and move imported files to docs/backlog/working/ — deterministic, no LLM, safe to re-run",
+    name: "commit-clean",
+    description: "Commit everything — stage all, generate a conventional message, commit, report the short SHA",
     agent: "auto",
-    template: BACKLOG_IMPORT,
+    template: COMMIT_CLEAN,
     hints: [],
   }
 }

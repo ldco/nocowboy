@@ -2,11 +2,11 @@
  * Autopilot UI entry points.
  *
  * Autopilot is the *mode* (keep working with no human "continue"); the *target*
- * is a goal. "Finish the roadmap" is one target, started from the prompt-bar
- * finish-roadmap (flag icon) button on the home screen or the command palette. The badge
- * that toggles the mode lives in `nocowboy/components/autopilot-button.tsx`; the
- * sidebar no longer carries a second roadmap button (it duplicated the home one
- * and overlapped the session title).
+ * is a goal. "Finish the roadmap" is one target, started from the shared
+ * contextual toolbar (`nocowboy/components/prompt-toolbar.tsx`) or the command
+ * palette. There is no separate autopilot toggle button: the run control
+ * starts, resumes and stops a run, and `/autopilot` remains the explicit mode
+ * command for a custom goal.
  */
 import { useToast } from "@tui/ui/toast"
 import type { KiloClient } from "@nocowboy/sdk/v2"
@@ -81,20 +81,32 @@ export async function createAutopilotSessionFromLocal(input: {
  *
  * `command` is `autopilot` (the mode: arm the active goal, or set a custom scope
  * when `arguments` is given), `roadmap` (the target: finish docs/roadmap.json),
- * or `backlog-import` (one-click import of the human backlog into the roadmap).
+ * or `workspace.import-backlog` (the toolbar's one-click import of the
+ * human backlog into the roadmap; it is an internal RPC, not a slash command).
+ *
+ * `onSession` reports the id as soon as it exists, so the launching button can
+ * turn into a Stop control that aborts the run while the command is dispatched.
+ * `isCancelled` is checked after the session is created and before the success
+ * toast, so a Stop click during the round trip never reports "started".
  */
 export async function launchAutopilot(input: {
   sdk: { client: KiloClient }
   toast: Toast
   sessionID?: string
   createSession: () => Promise<string | undefined>
-  command?: "autopilot" | "roadmap" | "backlog-import"
+  command?: "autopilot" | "roadmap" | "workspace.import-backlog" | "commit-clean"
   arguments?: string
   /** Toast text on success; defaults from the command name. */
   successMessage?: string
-}) {
+  /** Called once the target session id is known (created or supplied). */
+  onSession?: (sessionID: string) => void
+  /** True once the user pressed Stop instead of waiting for the launch. */
+  isCancelled?: () => boolean
+}): Promise<string | undefined> {
   const id = input.sessionID ?? (await input.createSession())
-  if (!id) return
+  if (!id) return undefined
+  input.onSession?.(id)
+  if (input.isCancelled?.()) return id
 
   const command = input.command ?? "autopilot"
   try {
@@ -103,25 +115,37 @@ export async function launchAutopilot(input: {
       command,
       arguments: input.arguments ?? "",
     })
+    if (input.isCancelled?.()) return id
     if (result.error) {
-      const label = command === "roadmap" ? "Roadmap" : command === "backlog-import" ? "Backlog import" : "Autopilot"
+      const label =
+        command === "roadmap"
+          ? "Roadmap"
+          : command === "workspace.import-backlog"
+            ? "Backlog import"
+            : command === "commit-clean"
+              ? "Commit"
+              : "Autopilot"
       input.toast.show({
         message: `${label} failed: ${result.error.data?.message ?? "unknown error"}`,
         variant: "error",
       })
-      return
+      return id
     }
     input.toast.show({
       message:
         input.successMessage ??
         (command === "roadmap"
           ? "Roadmap run started"
-          : command === "backlog-import"
+          : command === "workspace.import-backlog"
             ? "Backlog import finished"
-            : "Autopilot armed"),
+            : command === "commit-clean"
+              ? "Commit finished"
+              : "Autopilot armed"),
       variant: "success",
     })
   } catch (error: any) {
+    if (input.isCancelled?.()) return id
     input.toast.show({ message: `Autopilot error: ${error?.message ?? error}`, variant: "error" })
   }
+  return id
 }

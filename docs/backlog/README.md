@@ -8,7 +8,7 @@ docs/backlog/working/<name>.md  импортировано, фича ещё не
 docs/backlog/finished/<name>.md фича done/abandoned
 ```
 
-- Импорт (кнопка в промпт-баре, `/backlog-import`, `nocowboy roadmap import`)
+- Импорт (кнопка в промпт-баре, `nocowboy roadmap import`)
   читает только верхний уровень папки, добавляет новое в `docs/roadmap.json`
   как `planned` **без версии** и **после успешной записи** переносит
   импортированные файлы в `working/`.

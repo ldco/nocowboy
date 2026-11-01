@@ -14,6 +14,7 @@ import { afterAll, expect, test } from "bun:test"
 import { existsSync } from "node:fs"
 import { rm } from "node:fs/promises"
 import { resolve } from "node:path"
+import { icons } from "@/nocowboy/icons"
 
 const DRIVER_TIMEOUT = 18
 const TEST_TIMEOUT = 45_000
@@ -41,10 +42,18 @@ let child: ReturnType<typeof Bun.spawn> | undefined
 afterAll(() => child?.kill("SIGTERM"))
 
 /** Render the TUI once and return the raw pty output (stdout + stderr merged by the tty). */
-async function render(): Promise<string> {
+async function render(cwd: string = PROJECT_ROOT): Promise<string> {
   const proc = Bun.spawn({
-    cmd: ["python3", DRIVER, `--timeout=${DRIVER_TIMEOUT}`, "bun", "run", "--conditions=browser", "src/index.ts"],
-    cwd: PROJECT_ROOT,
+    cmd: [
+      "python3",
+      DRIVER,
+      `--timeout=${DRIVER_TIMEOUT}`,
+      "bun",
+      "run",
+      "--conditions=browser",
+      resolve(PROJECT_ROOT, "src/index.ts"),
+    ],
+    cwd,
     env: { ...process.env, NOCOWBOY_DB: ":memory:", FORCE_COLOR: "0" },
     stdout: "pipe",
     stderr: "pipe",
@@ -82,19 +91,25 @@ test.skipIf(!HAS_PYTHON)(
 )
 
 test.skipIf(!HAS_PYTHON)(
-  "the prompt renders the YOLO/roadmap badges and the Attach/Paste icon buttons",
+  "the prompt renders the icon toolbar in order",
   async () => {
     const frame = plain(await render())
-    expect(frame).toMatch(/\[YOLO( ON)?\]/)
-    // The home screen offers the roadmap target (one click from a new chat); the
-    // [AUTOPILOT] mode toggle lives inside a session, where a goal exists.
-    expect(frame).toMatch(/\[FINISH ROADMAP/)
-    // Monochrome Nerd Font glyphs: paperclip (Attach) and clipboard (Paste).
-    expect(frame).toContain("\uf0c6")
-    expect(frame).toContain("\uf0ea")
-    // Mode badges sit left of the icon toolbar.
-    expect(frame.indexOf("[YOLO")).toBeLessThan(frame.indexOf("[FINISH ROADMAP"))
-    expect(frame.indexOf("[FINISH ROADMAP")).toBeLessThan(frame.indexOf("\uf0c6"))
+    // Every toolbar slot is permanent: an unavailable action is disabled with a
+    // reason, never removed, so this order is the same on a clean CI checkout
+    // and in the developer's tree. Availability is covered by
+    // workspace-actions tests; this proves the real screen renders the order.
+    expect(frame).toContain(icons.lockClosed)
+    expect(frame).toContain(icons.commit)
+    expect(frame).toContain(icons.fileImport)
+    expect(frame).toContain(icons.flag)
+    expect(frame).toContain(icons.attach)
+    expect(frame).toContain(icons.paste)
+    const at = (glyph: string) => frame.lastIndexOf(glyph)
+    expect(at(icons.lockClosed)).toBeLessThan(at(icons.commit))
+    expect(at(icons.commit)).toBeLessThan(at(icons.fileImport))
+    expect(at(icons.fileImport)).toBeLessThan(at(icons.flag))
+    expect(at(icons.flag)).toBeLessThan(at(icons.attach))
+    expect(at(icons.attach)).toBeLessThan(at(icons.paste))
   },
   TEST_TIMEOUT,
 )

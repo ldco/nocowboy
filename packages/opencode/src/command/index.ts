@@ -9,7 +9,7 @@ import { MCP } from "../mcp"
 import { renderPromptTemplate } from "../mcp/prompt-template"
 import { Skill } from "../skill"
 import { localReviewCommand, localReviewUncommittedCommand } from "@/nocowboy/review/command"
-import { autopilotCommand, backlogImportCommand, roadmapCommand } from "@/nocowboy/autopilot/command" // nocowboy_change
+import { autopilotCommand, commitCleanCommand, roadmapCommand } from "@/nocowboy/autopilot/command" // nocowboy_change
 import PROMPT_REVIEW from "./template/review.txt"
 
 type State = {
@@ -117,7 +117,7 @@ export const layer = Layer.effect(
       // (set by handleRoadmapCommand).
       commands.autopilot = autopilotCommand()
       commands.roadmap = roadmapCommand()
-      commands["backlog-import"] = backlogImportCommand()
+      commands["commit-clean"] = commitCleanCommand()
 
       for (const [name, command] of Object.entries(cfg.command ?? {})) {
         commands[name] = {

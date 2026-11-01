@@ -3608,8 +3608,13 @@
       "verify": [
         {
           "type": "grep",
-          "path": "packages/opencode/src/nocowboy/components/run-label.ts",
-          "pattern": "export function runLabel"
+          "path": "packages/opencode/src/nocowboy/components/prompt-toolbar.tsx",
+          "pattern": "export function NocowboyToolbar"
+        },
+        {
+          "type": "grep",
+          "path": "packages/opencode/src/nocowboy/components/run-control.ts",
+          "pattern": "export function isRunActive"
         },
         {
           "type": "grep",
@@ -3623,7 +3628,7 @@
         },
         {
           "type": "test",
-          "path": "packages/opencode/test/nocowboy/run-label.test.ts"
+          "path": "packages/opencode/test/nocowboy/run-control.test.ts"
         },
         {
           "type": "test",
