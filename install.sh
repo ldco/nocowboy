@@ -4,7 +4,7 @@ set -euo pipefail
 APP=nocowboy
 INSTALL_DIR="${HOME}/.nocowboy/bin"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/${APP}"
-VERSION="1.7.6"
+VERSION="1.8.0"
 
 MUTED='\033[0;90m'
 RED='\033[0;31m'
