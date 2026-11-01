@@ -591,12 +591,15 @@
       "status": "planned",
       "version": "v1.8.7",
       "notes": "Зафиксировать решение «больше не клон» и правила владения кодом.\n\n## Scope\n- `docs/adr/00X-independent-harness.md`, раздельно:\n  - **Provenance** — declared, не byte-verified (факт из `engine-manifest.json`).\n  - **Ownership-политика** — своё / platform-общая / adapted; правило\n    «feature-код — в `nocowboy/`, platform — общий».\n- Синхрон с генератором ownership-манифеста (иначе ADR разойдётся с `ownership-manifest.json`).\n\n## Dependencies\n- `tui-assembly.md` (граница platform/feature должна быть установлена до политики).\n\n## Guardrails\n- Перегенерация ownership-манифеста после ADR даёт согласованный результат.\n\nSource: docs/backlog/working/1.8.7/adr-independent-harness.md",
-      "source": "docs/backlog/working/1.8.7/adr-independent-harness.md"
+      "source": "docs/backlog/working/1.8.7/adr-independent-harness.md",
+      "depends_on": [
+        "tui-assembly"
+      ]
     },
     {
       "id": "architect-offers-options",
       "title": "Architect предлагает опции, а не действует сразу",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.8.7",
       "notes": "Architect по итогу обсуждения (когда решение созрело) НЕ записывает и НЕ действует\nсразу — он показывает 3 опции следующего шага через инструмент `suggest`, по\nконтексту. Одна из типичных опций — «записать тикет в backlog», остальные — по\nсмыслу разговора.\n\nМеханизм `suggest` уже есть: `tool/suggest.ts` → `nocowboy/suggestion/tool`,\nзарегистрирован в `tool/registry.ts`, обрабатывается в `session/processor.ts`\n(`part.tool === \"suggest\"`). Architect уже имеет `suggest: \"allow\"` в правах.\n\n## Что делает\n- Инструкция в `architect.txt`: завершать обсуждение тремя вариантами через\n  `suggest`, по контексту (примеры наборов):\n  - решение принято → «записать тикет в docs/backlog» / «оформить ADR» / «route на worker».\n  - вопрос остался → «углубить тему» / «показать альтернативы» / «свериться с кодом».\n- НЕ выполнять действие самому — только предложить, пользователь выбирает.\n- Добавить `docs/backlog/*.md` в allowed-пути architect (сейчас только `docs/adr/`, `docs/architecture/`).\n- Формат тикета — существующий шаблон backlog: H1-заголовок + тело.\n\n## Точки кода\n- `packages/opencode/src/agent/prompt/architect.txt` — инструкция завершения.\n- `packages/opencode/src/nocowboy/suggestion/tool` — инструмент suggest.\n- `packages/opencode/src/nocowboy/agent/index.ts` — регистрация architect + права (allowed-пути).\n\n## AC\n- После обсуждения architect заканчивает ответ тремя опциями через suggest, не действует сам.\n- При выборе «записать в backlog» пишет тикет в `docs/backlog/<name>.md` в заданном формате.\n- Без выбора опции architect НЕ пишет в backlog.\n- Число опций — ровно три, по контексту, не шаблонные.\n\nSource: docs/backlog/working/1.8.7/architect-offers-options.md",
       "source": "docs/backlog/working/1.8.7/architect-offers-options.md"
@@ -604,7 +607,7 @@
     {
       "id": "auto-routes-not-task",
       "title": "auto рутится через #route, а не через task",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.8.7",
       "notes": "Auto (диспетчер) должен переключаться на нужного primary-агента внутри той же сессии\nчерез `#route`, а не спавнить изолированные субагенты через `task`. Субагент-спавн\nзависает и не меняет видимого агента в UI — пользователь вечно видит «auto».\n\nКорень: `auto.txt` в «Routing rules» и «Feature loop» инструктирует\n`task(subagent_type: ...)`. Механизм `#route` уже есть: `session/prompt.ts:2843`\n(`agentOverride` в `LoopInput`), и `router.txt` его описывает, но auto им не пользуется.\n\n## Что делает\n- Переписать `auto.txt`: каскад architect → worker → reviewer идёт как\n  последовательность `#route: <agent>`, а не `task(subagent_type)`.\n- `task` оставить только для реального параллелизма (2+ независимых потока)\n  и изолированного отчёта — как auto.txt и требует.\n- Проверить, что `#route` реально передаёт turn с правами/моделью целевого\n  агента (worker=dеepseek-v4-flash, reviewer=moonshotai kimi-k3).\n\n## Точки кода\n- `packages/opencode/src/agent/prompt/auto.txt` — правило делегирования.\n- `packages/opencode/src/session/prompt.ts` — `LoopInput.agentOverride` (#route).\n- `packages/opencode/src/nocowboy/agent/index.ts` — регистрация агентов.\n- `packages/opencode/src/agent/prompt/router.txt` — описание `#route`.\n\n## AC\n- Auto по «сделай фичу» рутится по каскаду через `#route`, не спавнит субагентов.\n- Один линейный шаг (edit→test→commit) auto делает сам, без переключений.\n- Субагент (`task`) поднимается только при доказанном параллелизме или изоляции.\n\nSource: docs/backlog/working/1.8.7/auto-routes-not-task.md",
       "source": "docs/backlog/working/1.8.7/auto-routes-not-task.md"
@@ -612,7 +615,7 @@
     {
       "id": "baseline-freeze",
       "title": "Baseline и заморозка грязного рабочего дерева",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.8.7",
       "notes": "Первый, самый дешёвый шаг любой волны: зафиксировать стартовое состояние на проверяемом основании.\n\n## Scope\n- Зафиксировать грязное дерево — **46 файлов** (17 tracked + 29 untracked, включая\n  незавершённый `tui-headless.test.ts`). По каждому набору — решение владельца:\n  коммит / откат / перенос в отдельную ветку. Массовый откат без решения запрещён.\n- Снять baseline: `bun turbo typecheck` + `bun run --cwd packages/opencode test` +\n  `bun scripts/verify-roadmap.ts`; зафиксировать SHA и результат (вкл. число ретраев/flaky).\n- Зафиксировать точку перф-протокола (baseline метрик снимет `perf-gate.md`).\n\n## Out of scope\n- Никаких правок кода. Только фиксация состояния.\n\n## Guardrails\n- После фиксации `git status --short` пуст, есть единый baseline SHA.\n- Политика known-flaky: известные flaky не маскируют регрессию (записать счётчик).\n\nSource: docs/backlog/working/1.8.7/baseline-freeze.md",
       "source": "docs/backlog/working/1.8.7/baseline-freeze.md"
@@ -620,7 +623,7 @@
     {
       "id": "block-writes-outside-working-dir",
       "title": "blockWritesOutsideWorkingDirectories — запрет записи вне рабочего каталога",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.8.7",
       "notes": "Write, Edit и файловые мутации должны отклонять пути вне рабочих каталогов во ВСЕХ\nрежимах разрешений, а не только спрашивать. Заимствовано из Claude Code 2.1.314\n(`permissions.blockWritesOutsideWorkingDirectories`).\n\nУ нас близко: `external_directory: \"ask\"`, read-only агенты (architect/reviewer) и защита\nконфига. Не хватает жёсткого запрета записи вне рабочего каталога, не зависящего от\nрежима разрешений (YOLO его не должен поднимать, как не поднимает внеш-каталог-безопасность).\n\n## Что делает\n- Правило `blockWritesOutsideWorkingDirectories`: Write/Edit/NotebookEdit отклоняют путь\n  вне рабочих каталогов в любом mode (включая YOLO/auto).\n- Явные allow-правила на конкретный внешний путь остаются способом разрешить (не блокирует насовсем).\n- Инвариант: защита конфига и внеш-каталог-безопасность не регрессируют.\n\n## Точки кода\n- `packages/opencode/src/permission/` — движок разрешений (`fromConfig`, external_directory).\n- `packages/opencode/src/tool/` — Write/Edit (точки мутации).\n- `packages/opencode/src/nocowboy/blocked-tools.ts` — смежная блокировка.\n\n## AC\n- Запись вне рабочего каталога отклоняется во всех режимах, включая YOLO.\n- Явный allow на внешний путь работает.\n- Read-only агенты не затронуты; тесты permission зелёные.\n\nSource: docs/backlog/working/1.8.7/block-writes-outside-working-dir.md",
       "source": "docs/backlog/working/1.8.7/block-writes-outside-working-dir.md"
@@ -639,7 +642,10 @@
       "status": "planned",
       "version": "v1.8.7",
       "notes": "Нормализация tool-calling под китайские модели + self-correct + eval-сюита.\n\nПроблема: движок унаследован от OpenCode-линии, тюнированной под Claude/GPT-класс.\nModel-specific адаптации в коде почти нет (единственное — `isLing` в `model-match.ts`).\n\nЗависит от: dev-mode (измерение исходов — вход этой фичи).\n\n## Что делает\n- Слой нормализации в `provider/transform.ts` на семью:\n  - DeepSeek — `reasoning_content` отдельно от ответа, флаги под v4.\n  - Kimi/Moonshot — fallback-парсер tool-call из `content` (JSON/XML) → строгий `tool_calls`.\n  - Qwen/GLM — system-prompt паттерны + thinking-флаги.\n- Self-correct петля: `malformed tool-call` становится retryable-причиной в `session/retry.ts` — repro-промпт «верни вызов инструмента в корректном формате» вместо падения.\n- Eval-сюита: offline unit-тесты (mock-ответы каждой семьи → нормализатор) + живой dogfood-прогон (read→write→bash→multitool).\n\n## Точки кода\n- `packages/opencode/src/provider/transform.ts` — слой трансформации (уже использует `ncowboyProviderOptions`, `isLing`).\n- `packages/opencode/src/session/retry.ts` — retry-петля с backoff.\n- `packages/opencode/src/session/llm.ts` — токен стрима.\n\n## AC\n- Доля корректно распознанных tool-call на китайских моделях > 99% на живой сюите.\n- Malformed → retry → успех или явный лог причины (без молчаливого падения).\n- Offline-тесты детерминированы (не зависят от сети/ключа); живые — отдельный dogfood-флаг.\n\nSource: docs/backlog/working/1.8.7/chinese-model-toolcalling.md",
-      "source": "docs/backlog/working/1.8.7/chinese-model-toolcalling.md"
+      "source": "docs/backlog/working/1.8.7/chinese-model-toolcalling.md",
+      "depends_on": [
+        "dev-mode"
+      ]
     },
     {
       "id": "commands-skills-catalog-modal",
@@ -703,7 +709,10 @@
       "status": "planned",
       "version": "v1.8.7",
       "notes": "Не мёртвый код: `lancedb.ts`, `data-migration*` и ссылки живы — `app-runtime.ts` кладёт\n`DataMigration.defaultLayer`, `indexing.ts` зовёт `LanceDBRuntime.ensure()`, `init.ts` пишет\n`vectorStore: \"lancedb\"`. Миграция частично сделана (`turso-database-adoption` Phase 2) — добить.\n\n## Scope\n- Reachability-анализ lancedb/DataMigration (что реально вызывается, что уже заменено SQLite).\n- Добить перенос на SQLite-векторы, удалить `lancedb.ts`, `data-migration*` и ссылки.\n- Data-migration-анализ: сохранение/перенос старых векторов и схемы без потери.\n\n## Dependencies\n- `baseline-freeze.md`. Независима от остальных волн — может идти параллельно или отдельно.\n\n## Guardrails\n- Индексация не ломается (индексация + семантический поиск работают после удаления).\n- Typecheck/тесты зелёные; старые векторы либо мигрируют, либо явно переиндексируются.\n\nSource: docs/backlog/working/1.8.7/lancedb-migration.md",
-      "source": "docs/backlog/working/1.8.7/lancedb-migration.md"
+      "source": "docs/backlog/working/1.8.7/lancedb-migration.md",
+      "depends_on": [
+        "baseline-freeze"
+      ]
     },
     {
       "id": "mcp-cross-origin-redirect-protection",
@@ -775,7 +784,11 @@
       "status": "planned",
       "version": "v1.8.7",
       "notes": "Свой feature-слой TUI поверх общей platform. Самый рискованный перенос — под headless-харнессом.\n\n## Scope\n- Feature-слой (routes/session, sidebar, контентные диалоги, feature-plugins, roadmap)\n  собирается в `src/nocowboy/cli/cmd/tui/`.\n- Platform (render-пламбинг `@tui/*`: keymap/scroll/dialog-примитивы) остаётся.\n- Импорт только nocowboy → `@tui`; убрать все upstream→nocowboy импорты.\n- Карта модулей и граница **до** переноса; поэлементно под гейтом headless-харнесса.\n\n## Out of scope\n- Рендер-ядро (`@tui/*`) — не переносится (вариант А, платформа общая).\n\n## Dependencies\n- `unreachable-cleanup.md`, `headless-tui-test-harness.md` (защита рендера).\n\n## Guardrails\n- Нет циклов импортов, `bun turbo typecheck` зелёный после каждого переноса.\n- Уровень 1 headless-харнесса ловит регрессию рендера; без skip.\n\nSource: docs/backlog/working/1.8.7/tui-assembly.md",
-      "source": "docs/backlog/working/1.8.7/tui-assembly.md"
+      "source": "docs/backlog/working/1.8.7/tui-assembly.md",
+      "depends_on": [
+        "unreachable-cleanup",
+        "headless-tui-test-harness"
+      ]
     },
     {
       "id": "unreachable-cleanup",
@@ -783,7 +796,12 @@
       "status": "planned",
       "version": "v1.8.7",
       "notes": "Мёртвый код, но строго по reachability-анализу — не «нулевой риск», а «подтверждённый».\n\n## Scope\n- Reachability-анализ: найти код без живых импортов/вызовов.\n- Удалить **только подтверждённо-unreachable** код + 30 маркеров-призраков `nocowboy_change` внутри `src/nocowboy/`.\n- Гейт (headless-харнесс + perf-гейт из backlog) после каждого удаления.\n\n## Out of scope\n- `lancedb.ts`, `data-migration*` — это `lancedb-migration.md` (живой код, отдельная задача).\n- Перенос TUI (`tui-assembly.md`), `config/*`, `session/*`, `tool/*`.\n\n## Dependencies\n- `baseline-freeze.md`, `headless-tui-test-harness.md`, `perf-gate.md` (защита до вычистки).\n\n## Guardrails\n- `git diff` каждого удаления — только удаления unreachable, без правок поведения.\n- `bun turbo typecheck` зелёный после каждого шага.\n\nSource: docs/backlog/working/1.8.7/unreachable-cleanup.md",
-      "source": "docs/backlog/working/1.8.7/unreachable-cleanup.md"
+      "source": "docs/backlog/working/1.8.7/unreachable-cleanup.md",
+      "depends_on": [
+        "baseline-freeze",
+        "headless-tui-test-harness",
+        "perf-gate"
+      ]
     }
   ]
 }
