@@ -55,6 +55,19 @@ function writeGenerated(name: string, content: string): void {
   writeFileSync(path, content, "utf-8");
 }
 
+/**
+ * Quote a multi-line notes block for the generated roadmap.
+ *
+ * Imported backlog ideas are ordinary markdown: they contain `## AC`,
+ * `## Точки кода`, tables. Emitting them after a single `> ` prefix leaked
+ * those headings into the document outline — one import turned a 5-section
+ * roadmap into a 51-section one and buried every version heading. Prefixing
+ * every line keeps the text inside the feature's blockquote.
+ */
+function quoteBlock(text: string): string[] {
+  return text.split("\n").map(line => (line.trim() === "" ? "  >" : `  > ${line}`));
+}
+
 function formatVerify(d: VerifyDef): string {
   switch (d.type) {
     case "file": return `\`verify:file ${d.path}\``;
@@ -93,7 +106,7 @@ function loadData(): { active: RoadmapData; merged: RoadmapData } {
   return { active, merged };
 }
 
-function generateRoadmap(data: RoadmapData): string {
+export function generateRoadmap(data: RoadmapData): string {
   const lines: string[] = [];
   lines.push("# NoCowboy — Roadmap\n");
   lines.push("> **Только планируемое.** Что уже сделано → [CHANGELOG.md](CHANGELOG.md). Идеи на будущее → [backlog/](backlog/) (папка человека, не генератор).");
@@ -110,10 +123,10 @@ function generateRoadmap(data: RoadmapData): string {
     const prefix = feat.status === "blocked" ? "🚫" : "⬜";
     out.push(`- ${prefix} ${feat.title}`);
     if (feat.notes) {
-      out.push(`  > ${feat.notes}`);
+      out.push(...quoteBlock(feat.notes));
     }
     if (feat.blocker) {
-      out.push(`  > **Блокер:** ${feat.blocker}`);
+      out.push(...quoteBlock(`**Блокер:** ${feat.blocker}`));
     }
     if (feat.subfeatures) {
       for (const sub of feat.subfeatures) {
@@ -251,4 +264,4 @@ function main(): number {
   return 0;
 }
 
-process.exit(main());
+if (import.meta.main) process.exit(main());

@@ -30,7 +30,6 @@ export const BACKLOG_README = "README.md"
 /** Paths that used to be inputs. Reported, never read, never deleted. */
 export const LEGACY_BACKLOG_PATHS = ["docs/BACKLOG.md", "docs/human_backlog", "docs/human-backlog"]
 
-const NOTES_LIMIT = 800
 const H1 = /^#\s+(.+)$/m
 
 export interface BacklogEntry {
@@ -87,13 +86,6 @@ function normalizeTitle(title: string): string {
   return title.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()
 }
 
-function capNotes(text: string): string | undefined {
-  const trimmed = text.trim()
-  if (!trimmed) return undefined
-  if (trimmed.length <= NOTES_LIMIT) return trimmed
-  return trimmed.slice(0, NOTES_LIMIT).trimEnd() + "…"
-}
-
 /** One markdown file = one idea; the first `# Heading` names it. */
 export function parseBacklogFile(input: { name: string; text: string; source: string }): BacklogEntry | undefined {
   const stem = input.name.replace(/\.md$/i, "")
@@ -101,8 +93,11 @@ export function parseBacklogFile(input: { name: string; text: string; source: st
   const h1 = H1.exec(input.text)
   const title = (h1?.[1] ?? stem.replace(/[-_]+/g, " ")).trim().replace(/\s+/g, " ")
   if (!title) return undefined
-  const body = h1 ? input.text.replace(H1, "").trim() : input.text.trim()
-  const notes = capNotes(body)
+  // The whole body is kept. A capped copy silently dropped the "## AC" and
+  // "## Точки кода" sections from every long idea, so a planner reading the
+  // roadmap saw a truncated plan with no way to notice. The source file stays
+  // in `working/`, but the roadmap entry must be complete on its own.
+  const notes = h1 ? input.text.replace(H1, "").trim() : input.text.trim()
   const id = slugifyTitle(stem) || slugifyTitle(title)
   if (!id) return undefined
   return {

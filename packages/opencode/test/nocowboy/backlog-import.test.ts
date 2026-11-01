@@ -63,6 +63,19 @@ describe("parseBacklogFile", () => {
     expect(entry?.source).toBe(`${BACKLOG_WORKING}/cm-00-epic-commerce.md`)
   })
 
+  it("keeps the whole idea — long notes are never capped mid-sentence", () => {
+    // Regression: a 800-char cap cut the body at "packages/ope…", so every
+    // long idea lost its "## Точки кода" and "## AC" sections on the way into
+    // roadmap.json. The planner read a truncated plan and could not tell.
+    const filler = "x".repeat(1200)
+    const text = `# Long idea\n\n${filler}\n\n## AC\n- the criterion survives\n`
+    const entry = parseBacklogFile({ name: "long-idea.md", text, source: "docs/backlog/long-idea.md" })
+    expect(entry?.notes).toContain(filler)
+    expect(entry?.notes).toContain("## AC")
+    expect(entry?.notes).toContain("- the criterion survives")
+    expect(entry?.notes).not.toContain("…")
+  })
+
   it("skips README and falls back to the filename", () => {
     expect(parseBacklogFile({ name: "README.md", text: "# index\n", source: "docs/backlog/README.md" })).toBeUndefined()
     const entry = parseBacklogFile({ name: "offline_mode.md", text: "no heading\n", source: "docs/backlog/offline_mode.md" })
