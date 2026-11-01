@@ -10,6 +10,8 @@ type Kind = "file" | "directory"
 type Options = {
   bypass?: boolean
   kind?: Kind
+  /** "write" marks a file mutation so the permission engine can hard-reject it outside the working directories. */
+  access?: "write"
 }
 
 function root(dir: string) {
@@ -47,6 +49,7 @@ export const assertExternalDirectoryEffect = Effect.fn("Tool.assertExternalDirec
     metadata: {
       filepath: full,
       parentDir: dir,
+      ...(options?.access ? { access: options.access } : {}),
     },
   })
 })

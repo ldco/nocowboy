@@ -45,7 +45,7 @@ export const WriteTool = Tool.define(
           const filepath = path.isAbsolute(params.filePath)
             ? params.filePath
             : path.join(instance.directory, params.filePath)
-          yield* assertExternalDirectoryEffect(ctx, filepath)
+          yield* assertExternalDirectoryEffect(ctx, filepath, { access: "write" })
 
           const exists = yield* fs.existsSafe(filepath)
           // derive the BOM flag from the detected encoding label instead of the decoded text.

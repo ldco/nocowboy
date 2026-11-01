@@ -126,7 +126,7 @@ export const SearchReplaceTool = Tool.define(
           ? block.filePath
           : path.join(instance.directory, block.filePath)
 
-        yield* assertExternalDirectoryEffect(ctx, filePath)
+        yield* assertExternalDirectoryEffect(ctx, filePath, { access: "write" })
 
         let group = groups.get(filePath)
         if (!group) {

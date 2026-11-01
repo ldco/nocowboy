@@ -21,6 +21,7 @@ import { isAllowEverythingConfig } from "@/nocowboy/permission/allow-everything-
 import { drainCovered } from "@/nocowboy/permission/drain"
 import { ReadPermission } from "@/nocowboy/permission/read"
 import { ExternalDirectoryPermission } from "@/nocowboy/permission/external-directory"
+import { WriteOutside } from "@/nocowboy/permission/write-outside"
 
 const log = Log.create({ service: "permission" })
 
@@ -260,6 +261,28 @@ export const layer = Layer.effect(
         return evaluate(permission, pattern, configDenies).action === "deny"
       })
 
+      // Hard prohibition on file mutations outside the working directories.
+      // Config is read lazily so the common path stays free of config I/O.
+      // Only a concrete allow rule (from config, saved approvals or the agent
+      // ruleset) permits the mutation; the YOLO catch-all never does.
+      let configRules: Ruleset | undefined
+      const writeOutsideAllowed = Effect.fnUntraced(function* (input: {
+        patterns: readonly string[]
+        metadata?: Record<string, any>
+      }) {
+        if (configRules === undefined) {
+          const cfg = yield* config.get()
+          configRules = fromConfig(cfg.permission ?? {})
+        }
+        return WriteOutside.allowed(
+          { filepath: input.metadata?.filepath, patterns: input.patterns },
+          configRules,
+          ruleset,
+          approved,
+          local,
+        )
+      })
+
       for (const pattern of request.patterns) {
         // External-directory safety is a true invariant: a hard veto wins even
         // under YOLO.
@@ -277,6 +300,29 @@ export const layer = Layer.effect(
           }
           log.info("evaluated", { permission: request.permission, pattern, action: rule })
           needsAsk = true
+          continue
+        }
+
+        // File mutations outside the working directories are rejected in EVERY
+        // permission mode. YOLO is deliberately not consulted here: it lifts
+        // agent policy, not a hard safety boundary. An explicit allow rule for
+        // the concrete external path is the only way through.
+        if (WriteOutside.isRequest(request)) {
+          // An explicit deny (agent ruleset, saved always-deny or session rule)
+          // still wins over a broad external allow from config.
+          if (rule.action === "deny" || !(yield* writeOutsideAllowed(request))) {
+            log.info("evaluated", {
+              permission: request.permission,
+              pattern,
+              action: { action: "deny", via: "blockWritesOutsideWorkingDirectories" },
+            })
+            return yield* new DeniedError({ ruleset: subset(request.permission, ruleset) })
+          }
+          log.info("evaluated", {
+            permission: request.permission,
+            pattern,
+            action: { action: "allow", via: "blockWritesOutsideWorkingDirectories" },
+          })
           continue
         }
 
