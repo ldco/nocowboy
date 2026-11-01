@@ -238,6 +238,10 @@
       "description": "Desktop notifications: a finished turn, a question, a permission prompt or an error reaches the OS notification daemon (KDE/GNOME/XFCE/...), with the terminal as fallback"
     },
     {
+      "tag": "v1.9.0",
+      "description": "Imported from the backlog"
+    },
+    {
       "tag": "v1.8.7",
       "date": "2026-11-02",
       "description": "Autonomous-run reliability — silent reasoning (think in tool calls, not in the response) and roadmap run scope/resume of interrupted work"
@@ -6714,6 +6718,14 @@
           "path": "docs/features/silent-reasoning.md"
         }
       ]
+    },
+    {
+      "id": "architect-offers-options",
+      "title": "Architect предлагает опции, а не действует сразу",
+      "status": "done",
+      "version": "v1.9.0",
+      "notes": "Architect по итогу обсуждения (когда решение созрело) НЕ записывает и НЕ действует\nсразу — он показывает 3 опции следующего шага через инструмент `suggest`, по\nконтексту. Одна из типичных опций — «записать тикет в backlog», остальные — по\nсмыслу разговора.\n\nМеханизм `suggest` уже есть: `tool/suggest.ts` → `nocowboy/suggestion/tool`,\nзарегистрирован в `tool/registry.ts`, обрабатывается в `session/processor.ts`\n(`part.tool === \"suggest\"`). Architect уже имеет `suggest: \"allow\"` в правах.\n\n## Что делает\n- Инструкция в `architect.txt`: завершать обсуждение тремя вариантами через\n  `suggest`, по контексту (примеры наборов):\n  - решение принято → «записать тикет в docs/backlog» / «оформить ADR» / «route на worker».\n  - вопрос остался → «углубить тему» / «показать альтернативы» / «свериться с кодом».\n- НЕ выполнять действие самому — только предложить, пользователь выбирает.\n- Добавить `docs/backlog/*.md` в allowed-пути architect (сейчас только `docs/adr/`, `docs/architecture/`).\n- Формат тикета — существующий шаблон backlog: H1-заголовок + тело.\n\n## Точки кода\n- `packages/opencode/src/agent/prompt/architect.txt` — инструкция завершения.\n- `packages/opencode/src/nocowboy/suggestion/tool` — инструмент suggest.\n- `packages/opencode/src/nocowboy/agent/index.ts` — регистрация architect + права (allowed-пути).\n\n## AC\n- После обсуждения architect заканчивает ответ тремя опциями через suggest, не действует сам.\n- При выборе «записать в backlog» пишет тикет в `docs/backlog/<name>.md` в заданном формате.\n- Без выбора опции architect НЕ пишет в backlog.\n- Число опций — ровно три, по контексту, не шаблонные.\n\nSource: docs/backlog/working/1.9.0/architect-offers-options.md",
+      "source": "docs/backlog/finished/1.9.0/architect-offers-options.md"
     }
   ]
 }
