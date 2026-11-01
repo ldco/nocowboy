@@ -934,3 +934,7 @@
   `verify:file packages/opencode/src/agent/prompt/auto.ru.txt`
   `verify:file .nocowboy/rules/silent-reasoning.md`
   `verify:file docs/features/silent-reasoning.md`
+
+## v1.9.0 — Imported from the backlog
+
+- **DONE** Architect предлагает опции, а не действует сразу
