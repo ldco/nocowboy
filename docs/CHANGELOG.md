@@ -917,7 +917,7 @@
   `verify:test packages/opencode/test/cli/cmd/tui/desktop-notification.test.ts`
   `verify:file docs/features/desktop-notifications-linux.md`
 
-## v1.8.7 — Imported from the backlog
+## v1.9.0 — Imported from the backlog
 
 ### Fixes
 
@@ -927,3 +927,10 @@
   `verify:file packages/opencode/src/nocowboy/autopilot/autopilot.txt`
   `verify:file packages/opencode/src/nocowboy/session/autopilot.ts`
   `verify:file docs/features/roadmap-resume-and-backlog-scope.md`
+- **DONE** Silent reasoning — think in tool calls, not in the response
+  `verify:test packages/opencode/test/agent/prompt-contracts.test.ts`
+  `verify:file packages/opencode/src/nocowboy/soul.txt`
+  `verify:file packages/opencode/src/agent/prompt/auto.txt`
+  `verify:file packages/opencode/src/agent/prompt/auto.ru.txt`
+  `verify:file .nocowboy/rules/silent-reasoning.md`
+  `verify:file docs/features/silent-reasoning.md`

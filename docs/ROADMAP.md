@@ -99,7 +99,7 @@
 
 ---
 
-## v1.8.7 — Imported from the backlog
+## v1.9.0 — Imported from the backlog
 
 - ⬜ ADR: независимость + ownership-политика
   > Зафиксировать решение «больше не клон» и правила владения кодом.
@@ -117,7 +117,7 @@
   > ## Guardrails
   > - Перегенерация ownership-манифеста после ADR даёт согласованный результат.
   >
-  > Source: docs/backlog/working/1.8.7/adr-independent-harness.md
+  > Source: docs/backlog/working/1.9.0/adr-independent-harness.md
 - ⬜ Architect предлагает опции, а не действует сразу
   > Architect по итогу обсуждения (когда решение созрело) НЕ записывает и НЕ действует
   > сразу — он показывает 3 опции следующего шага через инструмент `suggest`, по
@@ -148,7 +148,7 @@
   > - Без выбора опции architect НЕ пишет в backlog.
   > - Число опций — ровно три, по контексту, не шаблонные.
   >
-  > Source: docs/backlog/working/1.8.7/architect-offers-options.md
+  > Source: docs/backlog/working/1.9.0/architect-offers-options.md
 - ⬜ auto рутится через #route, а не через task
   > Auto (диспетчер) должен переключаться на нужного primary-агента внутри той же сессии
   > через `#route`, а не спавнить изолированные субагенты через `task`. Субагент-спавн
@@ -177,7 +177,7 @@
   > - Один линейный шаг (edit→test→commit) auto делает сам, без переключений.
   > - Субагент (`task`) поднимается только при доказанном параллелизме или изоляции.
   >
-  > Source: docs/backlog/working/1.8.7/auto-routes-not-task.md
+  > Source: docs/backlog/working/1.9.0/auto-routes-not-task.md
 - ⬜ Baseline и заморозка грязного рабочего дерева
   > Первый, самый дешёвый шаг любой волны: зафиксировать стартовое состояние на проверяемом основании.
   >
@@ -196,7 +196,7 @@
   > - После фиксации `git status --short` пуст, есть единый baseline SHA.
   > - Политика known-flaky: известные flaky не маскируют регрессию (записать счётчик).
   >
-  > Source: docs/backlog/working/1.8.7/baseline-freeze.md
+  > Source: docs/backlog/working/1.9.0/baseline-freeze.md
 - ⬜ blockWritesOutsideWorkingDirectories — запрет записи вне рабочего каталога
   > Write, Edit и файловые мутации должны отклонять пути вне рабочих каталогов во ВСЕХ
   > режимах разрешений, а не только спрашивать. Заимствовано из Claude Code 2.1.314
@@ -222,7 +222,7 @@
   > - Явный allow на внешний путь работает.
   > - Read-only агенты не затронуты; тесты permission зелёные.
   >
-  > Source: docs/backlog/working/1.8.7/block-writes-outside-working-dir.md
+  > Source: docs/backlog/working/1.9.0/block-writes-outside-working-dir.md
 - ⬜ Изменённые файлы — в отдельный таб Changed
   > Сейчас список изменённых файлов (`feature-plugins/sidebar/files.tsx`, order 500) — одна
   > из шести секций Info-таба, из-за чего Info переполнен. Вынести полный список диффа
@@ -244,7 +244,7 @@
   > - В Info — однострочная сводка «N файлов (+X/-Y)», без разворачивания длинного списка.
   > - По клику на файл в `changed` открывается дифф (или хотя бы переход к существующему дифф-просмотру).
   >
-  > Source: docs/backlog/working/1.8.7/changed-files-tab.md
+  > Source: docs/backlog/working/1.9.0/changed-files-tab.md
 - ⬜ Надёжность tool-calling на китайских моделях (DeepSeek/Kimi/Qwen/GLM)
   > Нормализация tool-calling под китайские модели + self-correct + eval-сюита.
   >
@@ -271,7 +271,7 @@
   > - Malformed → retry → успех или явный лог причины (без молчаливого падения).
   > - Offline-тесты детерминированы (не зависят от сети/ключа); живые — отдельный dogfood-флаг.
   >
-  > Source: docs/backlog/working/1.8.7/chinese-model-toolcalling.md
+  > Source: docs/backlog/working/1.9.0/chinese-model-toolcalling.md
 - ⬜ Модал-каталог команд и скилов с полной карточкой
   > Таб templates (CommandsTab) показывает только имя + однострочный description, из-за чего
   > непонятно, что делает каждая команда/скил и зачем она нужна. Нужен модал с полной карточкой.
@@ -296,7 +296,7 @@
   > - В карточке видно: что делает, когда использовать, аргументы, источник, agent/model, превью промпта.
   > - Модал закрывается Esc и не блокирует сессию.
   >
-  > Source: docs/backlog/working/1.8.7/commands-skills-catalog-modal.md
+  > Source: docs/backlog/working/1.9.0/commands-skills-catalog-modal.md
 - ⬜ Вычистить дубли/легаси команд и скилов, нормализовать description + when
   > В tab templates ~40 позиций вперемешку (команды + скилы + MCP-промпты), многие дублируют
   > друг друга или легаси, description короткие и не поясняют «когда использовать».
@@ -325,7 +325,7 @@
   > - У каждой оставшейся команды/скила заполнены `description` и `when`.
   > - `nocowboy roadmap generate` / `docs:check` не ломаются после правки frontmatter.
   >
-  > Source: docs/backlog/working/1.8.7/commands-skills-cleanup.md
+  > Source: docs/backlog/working/1.9.0/commands-skills-cleanup.md
 - ⬜ Dev mode — сбор статистики исходов tool-call, UI-панель и JSON-файл
   > Флаг режима разработчика (`NOCOWBOY_DEV_MODE`), при включении которого харнесс
   > собирает статистику исходов tool-call и показывает её в UI + пишет в JSON.
@@ -356,7 +356,7 @@
   > - `/stats-dev` показывает долю успешных tool-call по семье моделей.
   > - Запись атомарная: обрыв процесса не бьёт уже записанные события.
   >
-  > Source: docs/backlog/working/1.8.7/dev-mode.md
+  > Source: docs/backlog/working/1.9.0/dev-mode.md
 - ⬜ Привести документацию в синхрон с кодом (v1.8.1)
   > Документация местами отстаёт от кода. Источник истины — код и `docs/roadmap.json`,
   > аналитические `.md` — вторичны. Версия проставляется по `packages/opencode/package.json`
@@ -380,7 +380,7 @@
   > 4. **Процессный фикс**: версия доков не должна снова уезжать — добавить в `verify-roadmap`
   >    или `docs:check` проверку, что заявляемая в `known-issues.md` версия равна `package.json`.
   >
-  > Source: docs/backlog/working/1.8.7/docs-sync-with-code.md
+  > Source: docs/backlog/working/1.9.0/docs-sync-with-code.md
 - ⬜ Go/Rust offload рендер-ядра и индексации (по профилю)
   > Ветка Б тех-плана. НЕтотальный реврайт: переписывать 190k строк на Go = 6–9 месяцев и потеря
   > продукта. Смысл Go/Rust только в latency-чувствительных местах, где профиль покажет красное.
@@ -406,7 +406,7 @@
   > - Сначала метрика+порог и owner из perf-gate; без профиля не начинать.
   > - Изолированный spike (time-box), с rollback; решение фиксируется ADR.
   >
-  > Source: docs/backlog/working/1.8.7/go-runtime-offload.md
+  > Source: docs/backlog/working/1.9.0/go-runtime-offload.md
 - ⬜ Headless TUI-тест-харнесс — двухъярусный контракт + seam
   > Рендер-тесты TUI требуют реального TTY и не идут headless, поэтому рефакторинг слоёв TUI
   > не защищён автотестами. `@opentui/solid` уже даёт `testRender` / `createTestRenderer`
@@ -433,7 +433,7 @@
   > - Рендерер инъецируется через factory — тест и прод используют один seam.
   > - Регрессия рендера после вычистки слоёв ловится уровнем 1.
   >
-  > Source: docs/backlog/working/1.8.7/headless-tui-test-harness.md
+  > Source: docs/backlog/working/1.9.0/headless-tui-test-harness.md
 - ⬜ Idle compaction — свёртка простаивающего длинного контекста
   > Долгий диалог (200K+ токенов), оставленный на простое, автоматически сворачивается в
   > summary, и этот summary используется при следующем сообщении, если prompt-cache истёк.
@@ -455,7 +455,7 @@
   > - Компакция не зацикливается на моделях без известного лимита контекста.
   > - Сабагент не может повысить окно сжатия родительской сессии.
   >
-  > Source: docs/backlog/working/1.8.7/idle-compaction.md
+  > Source: docs/backlog/working/1.9.0/idle-compaction.md
 - ⬜ Миграция lancedb → SQLite
   > Не мёртвый код: `lancedb.ts`, `data-migration*` и ссылки живы — `app-runtime.ts` кладёт
   > `DataMigration.defaultLayer`, `indexing.ts` зовёт `LanceDBRuntime.ensure()`, `init.ts` пишет
@@ -473,7 +473,7 @@
   > - Индексация не ломается (индексация + семантический поиск работают после удаления).
   > - Typecheck/тесты зелёные; старые векторы либо мигрируют, либо явно переиндексируются.
   >
-  > Source: docs/backlog/working/1.8.7/lancedb-migration.md
+  > Source: docs/backlog/working/1.9.0/lancedb-migration.md
 - ⬜ MCP cross-origin redirect protection
   > Remote MCP-сервер, чей URL редиректит на другой origin (или отвечает 301/302/303 на POST),
   > должен отклоняться с внятной ошибкой, а не подключаться. Заимствовано из Kilo Code v7.8.18
@@ -496,7 +496,7 @@
   > - Redirect на тот же origin — работает как раньше.
   > - Тест: mock-сервер с 302 на другой origin → отказ; 302 на тот же origin → ок.
   >
-  > Source: docs/backlog/working/1.8.7/mcp-cross-origin-redirect-protection.md
+  > Source: docs/backlog/working/1.9.0/mcp-cross-origin-redirect-protection.md
 - ⬜ Свернуть MCP к минимуму: nutausik ядром, легаси убрать, community → opt-in
   > Конфиг `packaging/config/nocowboy.json` заявляет 13 MCP с `enabled: true`, но установлен только
   > `nutausik`; `git` живёт через npx/uvx, `hooks` падает (-32000 connection closed), остальные first-party
@@ -528,7 +528,7 @@
   > - community-серверы стартуют on-demand **из TUI** (start/stop), не занимают порт в простое; `toggle` не подменяет запуск процесса.
   > - `nocowboy mcp status` отражает реальность (нет Disabled-деклараций без пакета).
   >
-  > Source: docs/backlog/working/1.8.7/mcp-minimize.md
+  > Source: docs/backlog/working/1.9.0/mcp-minimize.md
 - ⬜ Мульти-инстанс: максимум проектов на одном лэптопе без фриза
   > Задача-цель: запускать как можно больше проектов/сессий NoCowboy на одном лэптопе без
   > зависания. Сейчас лэптоп фризится. Причина составная: высокий RSS на процесс + N×MCP-процессов
@@ -555,7 +555,7 @@
   > - Пик суммарного RSS укладывается в бюджет (порог задаётся baseline в perf-gate).
   > - Вторая сессия не поднимает второй набор MCP (shared), не удваивает память пустыми процессами.
   >
-  > Source: docs/backlog/working/1.8.7/multi-instance-low-rss.md
+  > Source: docs/backlog/working/1.9.0/multi-instance-low-rss.md
 - ⬜ Perf-гейт: cold-start, RSS, первый кадр TUI — воспроизводимый протокол с baseline
   > Харнесс должен «летать». Сейчас скорость — ощущение, а не воспроизводимое свойство.
   > `scripts/perf-check.ts` на сегодня **не существует**; `runtime-flags.ts` — feature-flags,
@@ -584,7 +584,7 @@
   > - Первый кадр определяется machine-readable маркером, а не handshake/loading-фреймом.
   > - `--version` не платит за телеметрию/DB (lazy registry не регрессирует); source и compiled мерятся раздельно.
   >
-  > Source: docs/backlog/working/1.8.7/perf-gate.md
+  > Source: docs/backlog/working/1.9.0/perf-gate.md
 - ⬜ Roadmap-чеклист — скрывать done, mark-done, живой source
   > Sidebar Roadmap-чеклист (`plugins/sidebar-roadmap.tsx`) сырой и глючный:
   > - completed items остаются в списке (с чеком), не убираются;
@@ -611,7 +611,7 @@
   > - Есть явные действия «пометить done» / «убрать», отличимые от collapse.
   > - Список читается из roadmap.json и обновляется после завершения item, не залипает на session.goal.
   >
-  > Source: docs/backlog/working/1.8.7/roadmap-checklist.md
+  > Source: docs/backlog/working/1.9.0/roadmap-checklist.md
 - ⬜ Scheduled / cron задачи — автономный запуск по расписанию
   > Возможность запускать цель/roadmap по расписанию без человека. Заимствовано из Kilo Code
   > (v7.8.23 scheduled wakeup/cron) и Claude Code (scheduled tasks). Сейчас автономность —
@@ -635,7 +635,7 @@
   > - Сохраняется exit-code результата фонового запуска.
   > - `schedule list` показывает статус; отсутствие зависимостей → честная ошибка.
   >
-  > Source: docs/backlog/working/1.8.7/scheduled-cron-tasks.md
+  > Source: docs/backlog/working/1.9.0/scheduled-cron-tasks.md
 - ⬜ Settings — полноценный редактор конфига без дубля с Info
   > Settings-таб (`SettingsTab` в `routes/session/sidebar.tsx`) сырой: лимитирован
   > LanguageRow, provider-connect, indexing-диалогом, agent-models-диалогом, lsp-toggle
@@ -662,7 +662,7 @@
   > - Изменение применяется сразу (config.update) и переживает рестарт.
   > - Indexing/MCP статус больше не дублируется между Info и Settings (статус — Info, настройка — Settings).
   >
-  > Source: docs/backlog/working/1.8.7/settings-config-editor.md
+  > Source: docs/backlog/working/1.9.0/settings-config-editor.md
 - ⬜ Живой индикатор текущего агента в TUI
   > Когда auto рутится через `#route` на другого агента, в UI должно быть видно, кто
   > сейчас активен (worker/reviewer/architect), а не вечное «auto». Пользователь хочет
@@ -686,7 +686,7 @@
   > - При ручном выборе агента (Tab) индикатор показывает выбор пользователя.
   > - Имя агента нигде не «залипает» на начальном после смены.
   >
-  > Source: docs/backlog/working/1.8.7/tui-active-agent-indicator.md
+  > Source: docs/backlog/working/1.9.0/tui-active-agent-indicator.md
 - ⬜ Сборка TUI: platform общая, feature — свой (вариант А)
   > Свой feature-слой TUI поверх общей platform. Самый рискованный перенос — под headless-харнессом.
   >
@@ -707,7 +707,7 @@
   > - Нет циклов импортов, `bun turbo typecheck` зелёный после каждого переноса.
   > - Уровень 1 headless-харнесса ловит регрессию рендера; без skip.
   >
-  > Source: docs/backlog/working/1.8.7/tui-assembly.md
+  > Source: docs/backlog/working/1.9.0/tui-assembly.md
 - ⬜ Вычистка подтверждённо-unreachable кода
   > Мёртвый код, но строго по reachability-анализу — не «нулевой риск», а «подтверждённый».
   >
@@ -727,6 +727,6 @@
   > - `git diff` каждого удаления — только удаления unreachable, без правок поведения.
   > - `bun turbo typecheck` зелёный после каждого шага.
   >
-  > Source: docs/backlog/working/1.8.7/unreachable-cleanup.md
+  > Source: docs/backlog/working/1.9.0/unreachable-cleanup.md
 
 ---

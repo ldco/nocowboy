@@ -6629,7 +6629,7 @@
       "id": "roadmap-resume-and-backlog-scope",
       "title": "Roadmap run: the backlog is not the roadmap, and interrupted work resumes",
       "status": "done",
-      "version": "v1.8.7",
+      "version": "v1.9.0",
       "changelog": "Fixes",
       "phase": "harness",
       "priority": "P1",
@@ -6663,6 +6663,50 @@
         {
           "type": "file",
           "path": "docs/features/roadmap-resume-and-backlog-scope.md"
+        }
+      ]
+    },
+    {
+      "id": "silent-reasoning",
+      "title": "Silent reasoning — think in tool calls, not in the response",
+      "status": "done",
+      "version": "v1.9.0",
+      "changelog": "Fixes",
+      "phase": "harness",
+      "priority": "P1",
+      "tags": [
+        "prompt",
+        "agents",
+        "soul",
+        "rules",
+        "autopilot"
+      ],
+      "description": "A working turn produced no work: after a clean typecheck the agent wrote a multi-paragraph monologue deciding whether to review or commit. The prompts caused it. soul.txt said 'Start every complex response with your reasoning. Show your work.'; 'Self-Critique BEFORE EVERY OUTPUT' and 'Post-Task Reflection' read as tasks to perform in the response; 'Pipeline — NEVER SKIP A STEP … reviewer → DONE' contradicted auto.txt's 'do it yourself' and left 'is a reviewer required here?' open on every change; auto.txt answered with the non-answer 'When in doubt — do it yourself'; todowrite.txt ended with 'When in doubt, use it'; task.txt said 'Use your judgement'. Fix: soul says thinking is silent and the turn starts with a tool call; self-critique is a silent check; reflection is one nutausik_memory_add (and the old type 'reflection' did not exist — the store accepts pattern/gotcha/convention/context/dead_end); the pipeline is split into feature work (full chain, reviewer attestation mandatory before done) and a linear fix (implement/test/typecheck/evidence); auto.txt and auto.ru.txt carry a procedure table that decides delegate/review/commit, and the vague escape hatches are removed from auto and todowrite/task; .nocowboy/rules/silent-reasoning.md states the turn protocol and the deterministic sources to check before 'deciding'.",
+      "notes": "Implemented 2026-11-01 after the user quoted the monologue. Code/prompts: src/nocowboy/soul.txt, src/agent/prompt/auto{,ru}.txt, src/tool/{todowrite,task}.txt, .nocowboy/rules/silent-reasoning.md. Tests: test/agent/prompt-contracts.test.ts (silent reasoning + procedure table + rule file). Both souls (EN and RU) were updated: the RU soul is the one injected in ru mode (session/system.ts returns SOUL_RU when isRU()), so an English-only fix never reached the product's default audience.",
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/agent/prompt-contracts.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/soul.txt"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/agent/prompt/auto.txt"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/agent/prompt/auto.ru.txt"
+        },
+        {
+          "type": "file",
+          "path": ".nocowboy/rules/silent-reasoning.md"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/silent-reasoning.md"
         }
       ]
     }

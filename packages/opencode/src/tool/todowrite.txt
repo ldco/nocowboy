@@ -42,4 +42,4 @@ Skip it:
 - "Add a comment to calculateTotal" -> single edit
 - "Run npm install and tell me what happened" -> one command
 
-When in doubt, use it.
+If the work has 3 or more distinct steps that survive across turns, use it; otherwise skip it.
