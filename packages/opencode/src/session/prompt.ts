@@ -2306,7 +2306,25 @@ export const layer = Layer.effect(
               // previous one gets sequential instructions instead of a batch
               // prompt (and no worktrees for work whose prerequisites are not
               // done — the abort loop that made parallel runs slower).
-              const batch = inProgress.length > 0 ? inProgress : Autopilot.batch(summary, parallel)
+              // Resume: a task worktree left on disk by an interrupted process
+              // is work in flight even when its roadmap row never got marked
+              // in_progress (the process died between `worktree start` and the
+              // metadata write). It leads the batch; otherwise a restart
+              // orphans the half-done item and silently starts the next one.
+              const resumableIDs =
+                isolated && !TaskWorktree.isTaskWorktreeRoot(roadmapRootForRun, ctx.directory)
+                  ? (() => {
+                      const listed = TaskWorktree.status({ root: roadmapRootForRun })
+                      return listed.ok ? listed.items.map((item) => item.id) : []
+                    })()
+                  : []
+              const batch = Autopilot.resumeBatch({
+                inProgress,
+                actionable: summary.actionable,
+                ready: Autopilot.batch(summary, parallel),
+                existingWorktrees: resumableIDs,
+                width: parallel,
+              })
               const width = Math.max(1, batch.length)
               const worktrees: TaskWorktree.TaskWorktreeInfo[] = []
               let worktreeError: string | undefined
@@ -2357,6 +2375,7 @@ export const layer = Layer.effect(
                 isolation,
                 audit,
                 auditDue,
+                roadmap: goal.roadmap === true,
                 previous: {
                   agent: agent.name,
                   model: {

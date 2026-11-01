@@ -916,3 +916,14 @@
 - **DONE** Desktop (system) notifications — KDE first, all Linux distros
   `verify:test packages/opencode/test/cli/cmd/tui/desktop-notification.test.ts`
   `verify:file docs/features/desktop-notifications-linux.md`
+
+## v1.8.7 — Imported from the backlog
+
+### Fixes
+
+- **DONE** Roadmap run: the backlog is not the roadmap, and interrupted work resumes
+  `verify:test packages/opencode/test/nocowboy/autopilot.test.ts`
+  `verify:test packages/opencode/test/nocowboy/goal-command.test.ts`
+  `verify:file packages/opencode/src/nocowboy/autopilot/autopilot.txt`
+  `verify:file packages/opencode/src/nocowboy/session/autopilot.ts`
+  `verify:file docs/features/roadmap-resume-and-backlog-scope.md`

@@ -138,6 +138,33 @@ describe("autopilotCommand", () => {
     expect(template).not.toContain("second parallel branch")
   })
 
+  it("walls the run off the backlog: the roadmap file is the only scope", () => {
+    const template = autopilotCommand().template as string
+    const flat = template.replace(/\s+/g, " ")
+    // The backlog is a triage parking lot, not a queue. A run that imports or
+    // promotes ideas changes its own armed target and never terminates.
+    expect(flat).toContain("Scope — the roadmap, never the backlog")
+    expect(flat).toContain("docs/backlog/**` is a **triage parking lot**")
+    expect(flat).toContain("Never in this run: import it")
+    expect(flat).toContain("When that file has no actionable items the run is complete")
+  })
+
+  it("resumes interrupted work instead of taking the next item", () => {
+    const template = autopilotCommand().template as string
+    const flat = template.replace(/\s+/g, " ")
+    // A process can die mid-item; the restart must continue it. The four
+    // durable signals (worktree, in_progress row, git state, task progress)
+    // are named so the conductor checks them before any new dispatch.
+    expect(flat).toContain("Resume first")
+    expect(flat).toContain('worktree(action="status")')
+    expect(flat).toContain("git status --short")
+    expect(flat).toContain("nutausik_task_progress")
+    expect(flat).toContain("Never start a new roadmap item while an `in_progress` item")
+    // And every turn acts instead of narrating.
+    expect(flat).toContain("Act, do not narrate")
+    expect(flat).toContain("Every turn starts with a tool call")
+  })
+
   it("registers the finish-the-roadmap target as a separate command", () => {
     const cmd = roadmapCommand()
     expect(cmd.name).toBe("roadmap")
@@ -396,6 +423,94 @@ describe("Autopilot.stallAction", () => {
     })
     expect(part.text).toContain("STALL WARNING")
     expect(part.text).toContain("/goal clear")
+  })
+})
+
+describe("Autopilot.scopeInstruction / resumeInstruction", () => {
+  it("names the roadmap as the only scope and the backlog as out of scope", () => {
+    const text = Autopilot.scopeInstruction()
+    expect(text).toContain("docs/roadmap.json")
+    expect(text).toContain("triage parking lot")
+    expect(text).toContain("never import, promote, plan or implement a backlog item")
+  })
+
+  it("lists the durable signals of interrupted work", () => {
+    const text = Autopilot.resumeInstruction()
+    expect(text).toContain('worktree(action="status")')
+    expect(text).toContain("in_progress")
+    expect(text).toContain("git status --short")
+    expect(text).toContain("nutausik_task_progress")
+    expect(text).toContain("Never start a new roadmap item")
+  })
+
+  it("is carried only by a roadmap run's continuation", () => {
+    const roadmap = Autopilot.buildContinuation({
+      sessionID: "ses_auto" as never,
+      goal: { ...goal, roadmap: true },
+      previous: { agent: "auto", model: { providerID: "test", modelID: "m" } as never, tools: undefined },
+      inProgress: [],
+      roadmap: true,
+    })
+    expect(roadmap.part.text).toContain("SCOPE: only features that are in docs/roadmap.json")
+    expect(roadmap.part.text).toContain("RESUME FIRST")
+
+    const custom = Autopilot.buildContinuation({
+      sessionID: "ses_auto" as never,
+      goal,
+      previous: { agent: "auto", model: { providerID: "test", modelID: "m" } as never, tools: undefined },
+    })
+    expect(custom.part.text).not.toContain("SCOPE: only features")
+    expect(custom.part.text).not.toContain("RESUME FIRST")
+  })
+})
+
+describe("Autopilot.resumeBatch", () => {
+  it("keeps the in_progress items as the batch", () => {
+    expect(
+      Autopilot.resumeBatch({
+        inProgress: ["a"],
+        actionable: ["a", "b"],
+        ready: ["b"],
+        existingWorktrees: ["b"],
+        width: 4,
+      }),
+    ).toEqual(["a"])
+  })
+
+  it("leads with an existing worktree whose row is still planned", () => {
+    expect(
+      Autopilot.resumeBatch({
+        inProgress: [],
+        actionable: ["a", "b", "c"],
+        ready: ["b", "c"],
+        existingWorktrees: ["a"],
+        width: 2,
+      }),
+    ).toEqual(["a", "b"])
+  })
+
+  it("drops a stale worktree for a terminal row and dedupes", () => {
+    expect(
+      Autopilot.resumeBatch({
+        inProgress: [],
+        actionable: ["b"],
+        ready: ["b"],
+        existingWorktrees: ["done-item", "b", "b"],
+        width: 4,
+      }),
+    ).toEqual(["b"])
+  })
+
+  it("caps the ready fill at the batch width", () => {
+    expect(
+      Autopilot.resumeBatch({
+        inProgress: [],
+        actionable: ["a", "b", "c", "d"],
+        ready: ["a", "b", "c", "d"],
+        existingWorktrees: [],
+        width: 1,
+      }),
+    ).toEqual(["a"])
   })
 })
 

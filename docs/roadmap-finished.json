@@ -6624,6 +6624,47 @@
           "critical": true
         }
       ]
+    },
+    {
+      "id": "roadmap-resume-and-backlog-scope",
+      "title": "Roadmap run: the backlog is not the roadmap, and interrupted work resumes",
+      "status": "done",
+      "version": "v1.8.7",
+      "changelog": "Fixes",
+      "phase": "harness",
+      "priority": "P1",
+      "tags": [
+        "harness",
+        "roadmap",
+        "autopilot",
+        "resume",
+        "backlog",
+        "prompt"
+      ],
+      "description": "Two silent drifts in a /roadmap run. (1) The backlog was mistaken for the roadmap: the recorded goal named docs/roadmap.json, but nothing forbade reading docs/backlog/**, so a conductor found 41 open ideas, had no priority for them, and concluded 'nothing actionable' while docs/roadmap.json still carried four in_progress and twenty-one planned items. (2) A restart started over instead of resuming: a process that dies between `worktree start` and the metadata write leaves the row `planned`, so the next process took 'the next item' and orphaned the half-finished worktree. Fix: DEFAULT_ROADMAP_SCOPE names the backlog wall (docs/backlog/** is a triage parking lot, never part of this run); Autopilot.scopeInstruction() repeats it in every roadmap continuation and the conductor template carries it as its own section; Autopilot.resumeInstruction() names the four durable signals of interrupted work (worktree status, in_progress row, git status/log in the worktree, NUTAUSIK task progress) and forbids starting a new item while any exists; Autopilot.resumeBatch() makes it structural — with nothing in_progress, the harness reads task worktrees on disk and leads the batch with their actionable ids before filling the width; the conductor template adds 'Act, do not narrate' (every turn starts with a tool call).",
+      "notes": "Implemented 2026-11-01 after a run answered 'nothing actionable' while four roadmap items were in_progress: it had read docs/backlog/4.5.0 and reasoned about a 41-item backlog instead of the armed roadmap. Code: src/nocowboy/session/autopilot.ts (scopeInstruction, resumeInstruction, resumeBatch), src/nocowboy/autopilot/autopilot.txt (Scope / Resume first / Act sections), src/nocowboy/session/prompt.ts (DEFAULT_ROADMAP_SCOPE wall), src/session/prompt.ts (roadmap flag on the continuation + resumeBatch wiring with TaskWorktree.status). Tests: test/nocowboy/autopilot.test.ts + test/nocowboy/goal-command.test.ts.",
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/autopilot.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/goal-command.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/autopilot/autopilot.txt"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/session/autopilot.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/roadmap-resume-and-backlog-scope.md"
+        }
+      ]
     }
   ]
 }

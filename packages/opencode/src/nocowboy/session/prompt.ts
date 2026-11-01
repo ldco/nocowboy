@@ -589,9 +589,17 @@ export namespace NoCowboySessionPrompt {
     return { kind: "run" }
   }
 
-  /** Default scope of a roadmap run (`/roadmap`). */
+  /**
+   * Default scope of a roadmap run (`/roadmap`).
+   *
+   * The scope is the roadmap file, not the repository's idea parking lot: the
+   * backlog is not a queue and promoting an idea into docs/roadmap.json is a
+   * separate human action. Saying it in the goal itself (not only in the
+   * conductor template) keeps a resumed or re-armed run from reinterpreting the
+   * backlog as remaining work.
+   */
   export const DEFAULT_ROADMAP_SCOPE =
-    "the roadmap (docs/roadmap.json): every planned and in-progress item is implemented, reviewer-verified, and marked done"
+    "the roadmap (docs/roadmap.json): every planned and in-progress item is implemented, reviewer-verified, and marked done; docs/backlog/** is a triage parking lot, never part of this run"
 
   /**
    * Effective batch width. Parallel batches need one isolated worktree per

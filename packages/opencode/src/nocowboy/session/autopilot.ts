@@ -187,6 +187,41 @@ export namespace Autopilot {
   }
 
   /**
+   * The batch a turn may work, with interrupted work first.
+   *
+   * A `done` roadmap row is not the only durable progress a crashed process
+   * leaves behind: `docs/roadmap.json` may still say `planned` (the crash hit
+   * before the metadata write) while the item's branch/worktree already exists.
+   * Treating that worktree as free work is how a restart orphaned a half-done
+   * item and started the next one instead. So existing item worktrees (filtered
+   * to actionable rows) lead the batch, then the dependency-ready items fill the
+   * width. `in_progress` rows still win: they are the explicit resume signal.
+   */
+  export function resumeBatch(input: {
+    inProgress: string[]
+    /** Non-terminal roadmap ids — an existing worktree for anything else is stale. */
+    actionable: string[]
+    /** Dependency-satisfied actionable ids, in roadmap order. */
+    ready: string[]
+    /** Items that already have a task branch/worktree on disk. */
+    existingWorktrees: string[]
+    width: number
+  }): string[] {
+    const w = batchWidth(input.width)
+    if (input.inProgress.length > 0) return input.inProgress
+    const actionable = new Set(input.actionable)
+    const seen = new Set<string>()
+    const out: string[] = []
+    for (const id of [...input.existingWorktrees, ...input.ready]) {
+      if (!actionable.has(id) || seen.has(id)) continue
+      seen.add(id)
+      out.push(id)
+      if (out.length === w) break
+    }
+    return out
+  }
+
+  /**
    * The roadmap item the run is on right now: the first `in_progress` item, or
    * the first actionable one when nothing is in progress. Returns undefined for
    * a custom (non-roadmap) goal or an unreadable roadmap — the indicator then
@@ -305,6 +340,41 @@ export namespace Autopilot {
       "Decide now — either finish it (implement, test, reviewer-confirmed, mark",
       "done), mark it blocked with the exact missing piece, or /goal clear.",
       "Do not keep repeating the same step.",
+    ].join("\n")
+  }
+
+  /**
+   * The scope wall: a roadmap run implements the roadmap, never the backlog.
+   * The backlog is a triage parking lot — importing or implementing an idea
+   * from it during a run changes the scope the human armed and can never
+   * terminate (the run would keep finding new "planned" work). Promotion is a
+   * separate, human-owned action that writes docs/roadmap.json first.
+   */
+  export function scopeInstruction(): string {
+    return [
+      "SCOPE: only features that are in docs/roadmap.json (status planned/in_progress) belong to this run.",
+      "docs/backlog/** is a triage parking lot, NOT the roadmap: never import, promote, plan or implement a backlog item here,",
+      "and never count backlog items as remaining work — they become runnable only after a human promotes them into docs/roadmap.json.",
+    ].join("\n")
+  }
+
+  /**
+   * The resume check every continuation starts with. A process can die (crash,
+   * kill, freeze) in the middle of an item, so the next process must continue
+   * that item instead of taking the next unstarted roadmap entry. The durable
+   * signals of interrupted work are the in-progress status, a prepared task
+   * branch/worktree, uncommitted files in it, and the item's task progress.
+   */
+  export function resumeInstruction(): string {
+    return [
+      "RESUME FIRST — an interrupted run continues; it never restarts from the top of the list:",
+      '1. worktree(action="status"): an existing branch/worktree for an item is work already in flight, not free work.',
+      "2. docs/roadmap.json: any `in_progress` item is where the previous process stopped. Resume THAT item before anything else.",
+      "3. In that worktree run `git status --short` and `git log --oneline -5`: uncommitted edits and task-branch commits are progress to continue, not work to discard.",
+      "4. The item's NUTAUSIK task (nutausik_task_progress) names the next unfinished step — resume there.",
+      "Never start a new roadmap item while an in_progress item, an existing task branch/worktree, or uncommitted item work exists.",
+      "If a worker already ran for the item, continue it with task_id (or review its output); do not launch a second worker from scratch.",
+      "Once the interrupted item is merged (or genuinely blocked and aborted), THEN take the next item.",
     ].join("\n")
   }
 
@@ -497,13 +567,17 @@ export namespace Autopilot {
     isolation?: string
     audit?: string
     auditDue?: boolean
+    /** A roadmap run: carries the scope wall and the resume-before-new-work check. */
+    roadmap?: boolean
   }): string {
     return [
       `<autopilot-continue turn="${input.turn}/${input.maxTurns}">`,
       `The session goal is not met yet: "${input.condition}".`,
       "Continue working autonomously toward it. Do the next concrete step now.",
       "- Do not ask the user to continue and do not stop to confirm.",
+      "- Start with a tool call: no preamble, no plan narration, no self-reflection on what you are about to do.",
       "- Verify progress with real commands (tests, lint, build) when relevant.",
+      ...(input.roadmap ? [scopeInstruction(), resumeInstruction()] : []),
       stageInstruction(input.inProgress ?? [], input.parallel ?? 1, input.auditDue === true),
       ...(input.isolation ? [input.isolation] : []),
       ...(input.audit ? [input.audit] : []),
@@ -571,6 +645,8 @@ export namespace Autopilot {
     audit?: string
     /** Whether the harness is blocking the next stage on the audit. */
     auditDue?: boolean
+    /** A roadmap run: scope wall + resume-before-new-work (see scopeInstruction). */
+    roadmap?: boolean
     now?: number
   }): { info: MessageV2.User; part: MessageV2.TextPart } {
     return buildMessage({
@@ -587,6 +663,7 @@ export namespace Autopilot {
         isolation: input.isolation,
         audit: input.audit,
         auditDue: input.auditDue,
+        roadmap: input.roadmap,
       }),
     })
   }

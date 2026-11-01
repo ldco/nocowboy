@@ -26,6 +26,50 @@ items left, so never stop early and never wait for a human.
 If the target is a custom condition, it is judged after every turn and its turn
 budget bounds the run.
 
+## Scope — the roadmap, never the backlog
+
+The run implements **docs/roadmap.json**, and only that. An item is in scope when
+its status in that file is `planned` or `in_progress`. When that file has no
+actionable items the run is complete, even if `docs/backlog/**` is full.
+
+`docs/backlog/**` is a **triage parking lot**, not a queue of work. Never in this
+run: import it (`roadmap import`), promote an idea into the roadmap, edit a
+backlog file, plan it, implement it, or count it as remaining work. An idea
+becomes runnable only after a human promotes it into `docs/roadmap.json`
+(`/backlog-promote`) — that is a separate, human-owned action. Reading the
+backlog to "understand the project" and then deciding it is the scope is the
+exact failure this rule prevents: it changes the armed target, never terminates,
+and produces a run that reports "nothing actionable" while the roadmap still has
+planned work.
+
+## Resume first — an interrupted run continues, it never restarts from the top
+
+The process can die at any point: a crash, a kill, a freeze, a machine reboot.
+The next process must **continue the item that was in flight**, not take the
+next unstarted roadmap entry:
+
+1. `worktree(action="status")` — a prepared branch/worktree for an item is work
+   already in flight. It is not free work and it is not garbage.
+2. `docs/roadmap.json` — an `in_progress` item is where the previous process
+   stopped. Resume that item before considering any `planned` one.
+3. Inside that item's worktree run `git status --short` and
+   `git log --oneline -5`: uncommitted edits and commits on `task/<item>` are
+   progress to continue, not work to discard.
+4. The item's NUTAUSIK task (`nutausik_task_progress`) names the next unfinished
+   step — resume there.
+
+Never start a new roadmap item while an `in_progress` item, an existing task
+branch/worktree, or uncommitted item work exists. If a worker already ran for the
+item, continue it with `task_id` (or review its output) — do not launch a second
+worker from scratch. Resume, finish, merge; only then take the next item.
+
+## Act, do not narrate
+
+Every turn starts with a tool call. No preamble, no plan narration, no
+self-reflection about what you are "about to do", no status essay. Do the work,
+then report the evidence (diff, test output, commit SHA). A turn that only
+reasons about the roadmap without touching a tool has done nothing.
+
 The goal condition already recorded (judged after every turn) is
 `Autopilot run complete: <target>`, except for a `/roadmap` run, whose recorded
 condition names the roadmap and is decided from `docs/roadmap.json` instead.
@@ -222,6 +266,9 @@ sequential mode. A batch is dispatched concurrently and merged serially.
 - The run is genuinely blocked (missing access, unclear spec): mark the item
   `blocked`, state exactly what is needed, then `/goal clear`.
 - The goal is impossible: say why and `/goal clear`.
+
+A full `docs/backlog/**` never blocks completion and never extends the run: the
+completion signal is `docs/roadmap.json` having no actionable items, nothing else.
 
 ## Honesty
 

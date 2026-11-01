@@ -23,6 +23,10 @@ describe("NoCowboySessionPrompt.handleRoadmapCommand", () => {
     expect(goal?.maxTurns).toBe(UNBOUNDED_MAX_TURNS)
     expect(goal?.condition).toContain("Autopilot run complete")
     expect(goal?.condition).toContain(NoCowboySessionPrompt.DEFAULT_ROADMAP_SCOPE)
+    // The scope wall is part of the recorded goal, so a resumed or re-armed run
+    // cannot reinterpret docs/backlog/** as remaining roadmap work.
+    expect(goal?.condition).toContain("docs/backlog/**")
+    expect(goal?.condition).toContain("never part of this run")
     // Isolation is the default, and a roadmap run is a parallel batch by
     // default: the palette/[FINISH ROADMAP] entry passes no flags, and a
     // sequential conductor there was the bug this default fixes.
