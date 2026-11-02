@@ -597,17 +597,6 @@
       ]
     },
     {
-      "id": "go-runtime-offload",
-      "title": "Go/Rust offload рендер-ядра и индексации (по профилю)",
-      "status": "in_progress",
-      "version": "v1.9.0",
-      "notes": "Ветка Б тех-плана. НЕтотальный реврайт: переписывать 190k строк на Go = 6–9 месяцев и потеря\nпродукта. Смысл Go/Rust только в latency-чувствительных местах, где профиль покажет красное.\n\n## Триггер\n- `perf-gate.md` снял baseline; профиль показал красное в TUI-рендере или индексации.\n- Решение принимается отдельно, не в рамках текущих волн.\n\n## Scope (только эти два места)\n- **Рендер-ядро TUI** — самый latency-чувствительный путь. Если OpenTUI/SolidJS узкое место.\n- **Индексация** — CPU-heavy, кандидат на sidecar (Go/Rust).\n- НЕ agent-loop (упирается в LLM-сеть, язык не решает).\n\n## Что оценивается\n- Рендер-ядро: заменить на Go/Rust (subprocess/FFI) — цена: месяцы, только рендер.\n- Индексация: Go/Rust sidecar на векторы/индекс — месяцы, изоляция CPU.\n- Выигрыш: меньший RSS, мгновенный старт, дешёвая конкурентность.\n\n## Out of scope\n- Переписывание session/tool/config/agent-loop.\n\n## Guardrails\n- Сначала метрика+порог и owner из perf-gate; без профиля не начинать.\n- Изолированный spike (time-box), с rollback; решение фиксируется ADR.\n\nSource: docs/backlog/working/1.9.0/go-runtime-offload.md",
-      "source": "docs/backlog/working/1.9.0/go-runtime-offload.md",
-      "depends_on": [
-        "perf-gate"
-      ]
-    },
-    {
       "id": "settings-config-editor",
       "title": "Settings — полноценный редактор конфига без дубля с Info",
       "status": "in_progress",

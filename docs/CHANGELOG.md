@@ -945,3 +945,7 @@
   `verify:test packages/opencode/test/nocowboy/scheduler/scheduler.test.ts`
   `verify:test packages/opencode/test/nocowboy/scheduler/command.test.ts`
   `verify:file docs/features/scheduled-cron-tasks.md`
+- **DONE** Go/Rust offload рендер-ядра и индексации (по профилю)
+  `verify:file docs/adr/007-go-runtime-offload.md`
+  `verify:file docs/adr/spikes/007-go-runtime-offload/README.md`
+  `verify:file docs/features/go-runtime-offload.md`

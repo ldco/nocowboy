@@ -118,32 +118,6 @@
   > - Перегенерация ownership-манифеста после ADR даёт согласованный результат.
   >
   > Source: docs/backlog/working/1.9.0/adr-independent-harness.md
-- ⬜ Go/Rust offload рендер-ядра и индексации (по профилю)
-  > Ветка Б тех-плана. НЕтотальный реврайт: переписывать 190k строк на Go = 6–9 месяцев и потеря
-  > продукта. Смысл Go/Rust только в latency-чувствительных местах, где профиль покажет красное.
-  >
-  > ## Триггер
-  > - `perf-gate.md` снял baseline; профиль показал красное в TUI-рендере или индексации.
-  > - Решение принимается отдельно, не в рамках текущих волн.
-  >
-  > ## Scope (только эти два места)
-  > - **Рендер-ядро TUI** — самый latency-чувствительный путь. Если OpenTUI/SolidJS узкое место.
-  > - **Индексация** — CPU-heavy, кандидат на sidecar (Go/Rust).
-  > - НЕ agent-loop (упирается в LLM-сеть, язык не решает).
-  >
-  > ## Что оценивается
-  > - Рендер-ядро: заменить на Go/Rust (subprocess/FFI) — цена: месяцы, только рендер.
-  > - Индексация: Go/Rust sidecar на векторы/индекс — месяцы, изоляция CPU.
-  > - Выигрыш: меньший RSS, мгновенный старт, дешёвая конкурентность.
-  >
-  > ## Out of scope
-  > - Переписывание session/tool/config/agent-loop.
-  >
-  > ## Guardrails
-  > - Сначала метрика+порог и owner из perf-gate; без профиля не начинать.
-  > - Изолированный spike (time-box), с rollback; решение фиксируется ADR.
-  >
-  > Source: docs/backlog/working/1.9.0/go-runtime-offload.md
 - ⬜ Settings — полноценный редактор конфига без дубля с Info
   > Settings-таб (`SettingsTab` в `routes/session/sidebar.tsx`) сырой: лимитирован
   > LanguageRow, provider-connect, indexing-диалогом, agent-models-диалогом, lsp-toggle
