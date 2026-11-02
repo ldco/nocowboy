@@ -2415,6 +2415,11 @@ export const layer = Layer.effect(
                       ...(auditDue ? { auditDue: true } : {}),
                     })
                   : ""
+              const fullBriefing =
+                contGoal.react <= 1 ||
+                isRestoredFromPreviousRun(contGoal, PROCESS_STARTED_AT) ||
+                (inProgress.length === 0 && worktrees.length > 0) ||
+                auditDue
               const continuation = Autopilot.buildContinuation({
                 sessionID,
                 goal: contGoal,
@@ -2425,6 +2430,7 @@ export const layer = Layer.effect(
                 audit,
                 auditDue,
                 roadmap: goal.roadmap === true,
+                full: fullBriefing,
                 previous: {
                   agent: agent.name,
                   model: {

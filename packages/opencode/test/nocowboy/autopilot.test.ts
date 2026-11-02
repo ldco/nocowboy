@@ -867,3 +867,41 @@ describe("Autopilot.goalStage", () => {
     expect(await Autopilot.goalStage(tmp.path, roadmapGoal)).toBeUndefined()
   })
 })
+
+describe("backlog status normalization", () => {
+  it("reads legacy status backlog as planned work (not parked)", () => {
+    const summary = Autopilot.roadmapSummaryFrom({ features: [{ id: "a", status: "backlog" }] })
+    expect(summary.actionable).toEqual(["a"])
+    expect(summary.ready).toEqual(["a"])
+    expect(Autopilot.roadmapComplete(summary)).toBe(false)
+  })
+})
+
+describe("Autopilot continuation briefing", () => {
+  const previous = { agent: "auto", model: { providerID: "test", modelID: "m" } as never, tools: undefined }
+
+  it("carries the full scope+resume on the first turn", () => {
+    const { part } = Autopilot.buildContinuation({
+      sessionID: "ses_auto" as never,
+      goal: { ...goal, roadmap: true },
+      previous,
+      roadmap: true,
+      full: true,
+    })
+    expect(part.text).toContain("SCOPE:")
+    expect(part.text).toContain("RESUME FIRST")
+  })
+
+  it("drops the full briefing on later turns so the conductor does not re-check state every turn", () => {
+    const { part } = Autopilot.buildContinuation({
+      sessionID: "ses_auto" as never,
+      goal: { ...goal, roadmap: true },
+      previous,
+      roadmap: true,
+      full: false,
+    })
+    expect(part.text).not.toContain("RESUME FIRST")
+    expect(part.text).not.toContain("SCOPE:")
+    expect(part.text).toContain("Stay in scope")
+  })
+})

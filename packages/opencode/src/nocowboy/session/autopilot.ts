@@ -17,6 +17,7 @@ import { MessageID, PartID, type SessionID } from "@/session/schema"
 import type { MessageV2 } from "@/session/message-v2"
 import { ROADMAP_PARALLEL_MAX, type Goal } from "./goal"
 import { roadmapGate } from "./stage-machine" // nocowboy_change - deterministic stage gate
+import { normalizeStatus } from "@/nocowboy/roadmap/status"
 import type { TaskWorktreeInfo } from "@/nocowboy/roadmap/task-worktree"
 
 /**
@@ -147,7 +148,7 @@ export namespace Autopilot {
         if (!f || typeof f !== "object") return false
         return typeof (f as { id?: unknown }).id === "string"
       })
-      .map((f): RoadmapRow => ({ id: (f as { id: string }).id, status: (f as { status?: unknown }).status, deps: depsOf(f) }))
+      .map((f): RoadmapRow => ({ id: (f as { id: string }).id, status: normalizeStatus((f as { status?: unknown }).status), deps: depsOf(f) }))
     if (rows.length === 0) return EMPTY_ROADMAP
     const byStatus = (status: string) => rows.filter((f) => f.status === status).map((f) => f.id)
     const remaining = rows.filter((f) => f.status !== "done").map((f) => f.id)
@@ -355,6 +356,7 @@ export namespace Autopilot {
       "SCOPE: only features that are in docs/roadmap.json (status planned/in_progress) belong to this run.",
       "docs/backlog/** is a triage parking lot, NOT the roadmap: never import, promote, plan or implement a backlog item here,",
       "and never count backlog items as remaining work — they become runnable only after a human promotes them into docs/roadmap.json.",
+      "Work inside docs/roadmap.json is `planned`; the old `backlog` status is legacy and is read as `planned`.",
     ].join("\n")
   }
 
@@ -569,6 +571,13 @@ export namespace Autopilot {
     auditDue?: boolean
     /** A roadmap run: carries the scope wall and the resume-before-new-work check. */
     roadmap?: boolean
+    /**
+     * Whether to inject the full scope+resume briefing. Only the first turn of a
+     * run, a restored run, or an ambiguous state needs it; repeating it on every
+     * turn makes the conductor re-check worktree/git state each turn (wasted
+     * tokens). Defaults to true for callers that do not opt out.
+     */
+    full?: boolean
   }): string {
     return [
       `<autopilot-continue turn="${input.turn}/${input.maxTurns}">`,
@@ -577,7 +586,11 @@ export namespace Autopilot {
       "- Do not ask the user to continue and do not stop to confirm.",
       "- Start with a tool call: no preamble, no plan narration, no self-reflection on what you are about to do.",
       "- Verify progress with real commands (tests, lint, build) when relevant.",
-      ...(input.roadmap ? [scopeInstruction(), resumeInstruction()] : []),
+      ...(input.roadmap
+        ? input.full === false
+          ? ["Stay in scope: only docs/roadmap.json items (status planned/in_progress); resume any in-flight item before opening a new one."]
+          : [scopeInstruction(), resumeInstruction()]
+        : []),
       stageInstruction(input.inProgress ?? [], input.parallel ?? 1, input.auditDue === true),
       ...(input.isolation ? [input.isolation] : []),
       ...(input.audit ? [input.audit] : []),
@@ -647,6 +660,8 @@ export namespace Autopilot {
     auditDue?: boolean
     /** A roadmap run: scope wall + resume-before-new-work (see scopeInstruction). */
     roadmap?: boolean
+    /** Full scope+resume briefing only when needed (first turn / restore / ambiguous). */
+    full?: boolean
     now?: number
   }): { info: MessageV2.User; part: MessageV2.TextPart } {
     return buildMessage({
@@ -664,6 +679,7 @@ export namespace Autopilot {
         audit: input.audit,
         auditDue: input.auditDue,
         roadmap: input.roadmap,
+        full: input.full,
       }),
     })
   }

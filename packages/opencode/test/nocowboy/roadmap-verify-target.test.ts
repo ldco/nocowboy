@@ -1,5 +1,11 @@
 import { describe, expect, it } from "bun:test"
-import { targetedDirectives, type Feature } from "../../../../scripts/lib/roadmap-types"
+import {
+  targetedDirectives,
+  validateRoadmap,
+  mergeRoadmapData,
+  type Feature,
+  type RoadmapData,
+} from "../../../../scripts/lib/roadmap-types"
 
 function feat(id: string, status: string, verify: Feature["verify"]): Feature {
   return { id, title: id, status, verify }
@@ -46,5 +52,33 @@ describe("targetedDirectives (level-A scope)", () => {
   it("returns nothing when no file intersects or nothing is done", () => {
     const features = [feat("a", "done", [{ type: "file", path: "packages/opencode/src/a.ts" }])]
     expect(targetedDirectives(["packages/opencode/src/other.ts"], features)).toEqual([])
+  })
+})
+describe("roadmap status + depends_on validation", () => {
+  it("normalizes legacy backlog status to planned on merge", () => {
+    const data = mergeRoadmapData({
+      versions: [{ tag: "v1", description: "x" }],
+      features: [{ id: "a", title: "a", status: "backlog" }],
+    })
+    expect(data.features[0]!.status).toBe("planned")
+  })
+
+  it("flags a depends_on that references a feature absent from the roadmap", () => {
+    const errors = validateRoadmap({
+      versions: [{ tag: "v1", description: "x" }],
+      features: [{ id: "a", title: "a", status: "planned", depends_on: ["b-43"] }],
+    } as RoadmapData)
+    expect(errors.some((e) => e.includes('references unknown feature "b-43"'))).toBe(true)
+  })
+
+  it("accepts depends_on that references an existing feature", () => {
+    const errors = validateRoadmap({
+      versions: [{ tag: "v1", description: "x" }],
+      features: [
+        { id: "a", title: "a", status: "done" },
+        { id: "b", title: "b", status: "planned", depends_on: ["a"] },
+      ],
+    } as RoadmapData)
+    expect(errors).toEqual([])
   })
 })
