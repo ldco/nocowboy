@@ -1,0 +1,2 @@
+sidecar spawn-per-call (go, JSON over stdio): n=50 median=2.31ms p95=4.47ms min=1.69ms max=6.31ms
+sidecar persistent per-call IPC: n=1000 median=0.02ms p95=0.10ms min=0.01ms max=3.84ms

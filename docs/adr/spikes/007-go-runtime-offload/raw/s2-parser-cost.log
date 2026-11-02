@@ -1,0 +1,6 @@
+per-call entrypoint (parseSourceCodeDefinitionsForFile): 200 files, 1.66 MiB, total=13881ms, median=65.54ms/file, 0.12 MiB/s, steady-state n=190 median=65.54ms/file
+loadRequiredLanguageParsers per call (construction only, no parse): n=50 median=45.41ms min=40.05ms max=62.30ms
+reused parser + query (parse + captures): 200 files, 1.66 MiB, total=1049ms, median=1.79ms/file, 1.58 MiB/s
+ratio of medians (per-call / reused): 36.7x
+ratio of totals  (per-call / reused): 13.2x
+construction share of per-call median: 69% (45.41ms of 65.54ms)
