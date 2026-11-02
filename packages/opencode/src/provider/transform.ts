@@ -6,6 +6,7 @@ import type * as ModelsDev from "@nocowboy/core/models"
 import { iife } from "@/util/iife"
 import { ncowboyProviderOptions } from "@/nocowboy/provider-options"
 import { isLing } from "@/nocowboy/model-match"
+import { familyOf, systemHintForModel, v4FlagsFor } from "./chinese-toolcall"
 
 type Modality = NonNullable<ModelsDev.Model["modalities"]>["input"][number]
 
@@ -476,6 +477,19 @@ export function message(msgs: ModelMessage[], model: Provider.Model, options: Re
   }
 
   return msgs
+}
+
+/**
+ * Family-specific tool-calling rule appended to the system prompt. Empty for
+ * non-Chinese families, so the prompt is byte-identical for Claude/GPT.
+ */
+export function toolCallSystemHint(model: Provider.Model): string | undefined {
+  return systemHintForModel(model)
+}
+
+/** Chinese family detected for this model, if any (see provider/chinese-toolcall.ts). */
+export function toolCallFamily(model: Provider.Model) {
+  return familyOf(model)
 }
 
 export function temperature(model: Provider.Model) {
@@ -1117,6 +1131,32 @@ export function options(input: {
     (input.model.providerID === "nocowboy" && ["kimi-k2-thinking", "glm-4.6"].includes(input.model.api.id))
   ) {
     result["chat_template_args"] = { enable_thinking: true }
+  }
+
+  // Chinese families: the thinking switch differs per provider. DeepSeek v4
+  // needs an explicit enable; DashScope/GLM compatible endpoints need their
+  // own flag. Applied only when the model declares reasoning support, so a
+  // non-reasoning sibling of the same family is never sent an unknown field.
+  if (input.model.capabilities.reasoning) {
+    const family = familyOf(input.model)
+    if (family === "deepseek") {
+      const flags = v4FlagsFor(input.model)
+      if (flags) result["thinking"] = flags["thinking"]
+    }
+    if (
+      family === "qwen" &&
+      input.model.api.npm === "@ai-sdk/openai-compatible" &&
+      /alibaba|dashscope/.test(input.model.providerID)
+    ) {
+      result["enable_thinking"] = true
+    }
+    if (
+      family === "glm" &&
+      input.model.api.npm === "@ai-sdk/openai-compatible" &&
+      /zai|zhipu|bigmodel|glm/.test(input.model.providerID)
+    ) {
+      result["thinking"] = { type: "enabled", clear_thinking: false }
+    }
   }
 
   if (

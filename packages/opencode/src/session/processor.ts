@@ -37,6 +37,15 @@ import * as DateTime from "effect/DateTime"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import { InstanceRef } from "@/effect/instance-ref"
 import { classifyDevTurn, recordDevTurn, type DevModeTurnSignals } from "@/nocowboy/session-metrics"
+import { NoCowboySessionPromptQueue } from "@/nocowboy/session/prompt-queue"
+import {
+  buildCorrection,
+  classifyMalformedToolCall,
+  malformedToolCallData,
+  nextCorrection,
+  resetCorrections,
+  type MalformedToolCall,
+} from "./toolcall-recovery"
 
 const DOOM_LOOP_THRESHOLD = 3
 const log = Log.create({ service: "session.processor" })
@@ -95,6 +104,14 @@ interface ProcessorContext extends Input {
   stepStart: number
   step: { reasoning: boolean; text: boolean; tool: boolean }
   dev: DevTurnTrack
+  /** Valid (fully parsed) tool calls observed in this assistant message. */
+  validCalls: number
+  /** Malformed tool-call evidence for this assistant message. */
+  malformed?: MalformedToolCall
+  /** True when the failure came from the stream normalizer, not step signals. */
+  explicitMalformed: boolean
+  /** Outcome decided by the self-correct handler. */
+  selfCorrect?: "continue" | "stop"
 }
 
 /**
@@ -174,6 +191,10 @@ export const layer = Layer.effect(
         stepStart: 0,
         step: { reasoning: false, text: false, tool: false },
         dev: newDevTurnTrack(),
+        validCalls: 0,
+        malformed: undefined,
+        explicitMalformed: false,
+        selfCorrect: undefined,
       }
       let aborted = false
       const ac = new AbortController()
@@ -407,6 +428,7 @@ export const layer = Layer.effect(
               tool: value.toolName,
               invalid: value.invalid === true,
             }
+            if (value.invalid !== true) ctx.validCalls += 1
             if (value.invalid === true) {
               ctx.dev.parseErrors.push({
                 callID: value.toolCallId,
@@ -595,8 +617,19 @@ export const layer = Layer.effect(
             ctx.dev.denied += 1
             return
 
-          case "error":
+          case "error": {
+            // A content-embedded call the normalizer could not parse is not a
+            // transport failure: record the reason and let the step finish so
+            // the self-correct handler re-prompts instead of halting.
+            const malformed = malformedToolCallData(value.error)
+            if (malformed) {
+              ctx.malformed = malformed
+              ctx.explicitMalformed = true
+              slog.warn("malformed tool call recovered from content", malformed)
+              return
+            }
             throw value.error
+          }
 
           case "start-step":
             ctx.stepStart = performance.now()
@@ -654,11 +687,21 @@ export const layer = Layer.effect(
               elapsed: Math.round(performance.now() - (ctx.stepStart || performance.now())),
               telemetry: ctx.telemetry,
             })
+            const signals = devTurnSignals(ctx.dev)
+            // Malformed classification is not gated by developer mode: a
+            // malformed call must be recovered or logged on every turn.
+            if (ctx.validCalls === 0) {
+              const detected = classifyMalformedToolCall({
+                finish: value.finishReason,
+                signals,
+                hasValidCall: false,
+              })
+              if (detected) ctx.malformed ??= detected
+            }
             // Developer mode: classify this step from the tool-call evidence
             // observed in the stream. No I/O unless the flag is on.
             if (flags.devMode) {
               const cfg = yield* config.get()
-              const signals = devTurnSignals(ctx.dev)
               const parseErrors = ctx.dev.parseErrors.map((item) =>
                 item.tool ? { tool: item.tool, error: item.error } : { error: item.error },
               )
@@ -938,6 +981,65 @@ export const layer = Layer.effect(
         yield* status.set(ctx.sessionID, { type: "idle" })
       })
 
+      const recoverMalformed = Effect.fn("SessionProcessor.recoverMalformed")(function* (
+        malformed: MalformedToolCall,
+        streamInput: LLM.StreamInput,
+      ) {
+        const budget = nextCorrection(ctx.sessionID)
+        const retry = SessionRetry.malformedToolCall({
+          malformed,
+          attempt: budget.attempt,
+          max: budget.max,
+          provider: ctx.model.providerID,
+        })
+        if (!budget.allowed) {
+          // Never a silent drop: the failure is logged with its reason and the
+          // turn is closed with a retryable error the user can act on.
+          slog.error("malformed tool call: correction budget exhausted", {
+            reason: retry.message,
+            malformed,
+          })
+          ctx.assistantMessage.error = new MessageV2.APIError({
+            message: `${retry.message}: ${malformed.detail}`,
+            isRetryable: true,
+          }).toObject()
+          yield* bus.publish(Session.Event.Error, {
+            sessionID: ctx.sessionID,
+            error: ctx.assistantMessage.error,
+          })
+          yield* status.set(ctx.sessionID, { type: "idle" })
+          ctx.selfCorrect = "stop"
+          return
+        }
+
+        slog.warn("malformed tool call: re-prompting", {
+          reason: retry.message,
+          malformed,
+        })
+        const correction = buildCorrection({
+          sessionID: ctx.sessionID,
+          malformed,
+          attempt: budget.attempt,
+          max: budget.max,
+          previous: {
+            agent: streamInput.user.agent,
+            model: streamInput.user.model,
+            tools: streamInput.user.tools,
+          },
+        })
+        yield* session.updateMessage(correction.info)
+        yield* session.updatePart(correction.part)
+        NoCowboySessionPromptQueue.retarget(ctx.sessionID, correction.info.id)
+        yield* status.set(ctx.sessionID, {
+          type: "retry",
+          attempt: budget.attempt,
+          message: retry.message,
+          action: retry.action,
+          next: Date.now(),
+        })
+        ctx.selfCorrect = "continue"
+      })
+
       const output = {
         compactError: () => ctx.compactionError,
       }
@@ -1045,6 +1147,23 @@ export const layer = Layer.effect(
           )
 
           if (ctx.needsCompaction) return "compact"
+
+          // Self-correct: a malformed tool call either becomes a corrective
+          // re-prompt (bounded) or fails with an explicit, logged reason.
+          if (!ctx.assistantMessage.summary && !ctx.assistantMessage.error && !ctx.blocked) {
+            const malformed = ctx.explicitMalformed
+              ? ctx.malformed
+              : ctx.validCalls === 0
+                ? ctx.malformed
+                : undefined
+            if (malformed) {
+              yield* recoverMalformed(malformed, streamInput)
+              if (ctx.selfCorrect) return ctx.selfCorrect
+            } else {
+              resetCorrections(ctx.sessionID)
+            }
+          }
+
           if (ctx.blocked || ctx.assistantMessage.error) return "stop"
           return "continue"
         })

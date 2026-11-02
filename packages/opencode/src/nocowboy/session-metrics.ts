@@ -10,6 +10,9 @@ import { homedir } from "os"
 import fs from "fs"
 import { DevModeOutcome } from "@nocowboy/telemetry"
 import { Global } from "@nocowboy/core/global"
+import { modelFamily } from "./model-family"
+export { modelFamily } from "./model-family"
+export type { ModelFamily } from "./model-family"
 
 interface SessionMetrics {
   sessionID: string
@@ -241,29 +244,6 @@ export function emptyDevModeStats(): DevModeStats {
     families: {},
     recentParseErrors: [],
   }
-}
-
-/**
- * Model-family bucketing for the UI. Chinese families come first because the
- * feature exists to measure DeepSeek/Kimi/Qwen/GLM tool-calling reliability.
- */
-export function modelFamily(input: { providerID: string; modelID: string }): string {
-  const value = `${input.providerID}/${input.modelID}`.toLowerCase()
-  const families: [RegExp, string][] = [
-    [/deepseek/, "deepseek"],
-    [/kimi|moonshot/, "kimi"],
-    [/qwen/, "qwen"],
-    [/glm|zhipu|chatglm/, "glm"],
-    [/claude|anthropic/, "claude"],
-    [/gemini|google/, "gemini"],
-    [/gpt|openai|codex|(^|[^a-z])o[1-4]([^0-9]|$)/, "gpt"],
-    [/llama|meta-llama/, "llama"],
-    [/mistral|mixtral|codestral/, "mistral"],
-  ]
-  for (const [pattern, family] of families) {
-    if (pattern.test(value)) return family
-  }
-  return "other"
 }
 
 /**

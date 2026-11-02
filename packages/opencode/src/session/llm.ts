@@ -14,6 +14,8 @@ import {
 import { mergeDeep } from "remeda"
 import { GitLabWorkflowLanguageModel } from "gitlab-ai-provider"
 import { ProviderTransform } from "@/provider/transform"
+import { familyOf, normalizeStreamResult } from "@/provider/chinese-toolcall"
+import type { LanguageModelV3Middleware } from "@ai-sdk/provider"
 import { Config } from "@/config/config"
 import { InstanceState } from "@/effect/instance-state"
 import type { Agent } from "@/agent/agent"
@@ -181,6 +183,9 @@ const live: Layer.Layer<
       // agent instructions, and environment data for ANY model and ANY agent.
       system.push(SystemPrompt.identityAnchor())
       system.push(SystemPrompt.criticalRules())
+      // Chinese families get one extra rule about the tool-call wire format.
+      const toolCallHint = ProviderTransform.toolCallSystemHint(input.model)
+      if (toolCallHint) system.push(toolCallHint)
 
       const header = system[0]
       yield* plugin.trigger(
@@ -485,6 +490,37 @@ const live: Layer.Layer<
         })
       }
 
+      // Content fallback is needed only where a family prints calls as text.
+      // DeepSeek emits strict tool_calls; its normalization is the reasoning
+      // separation and the v4 flags above, so its text stream stays untouched.
+      const toolCallFamily = familyOf(input.model)
+      const contentFallback =
+        (toolCallFamily === "kimi" || toolCallFamily === "qwen" || toolCallFamily === "glm") &&
+        Object.keys(sortedTools).length > 0
+      const toolCallMiddleware: LanguageModelV3Middleware[] = [
+        {
+          specificationVersion: "v3",
+          async transformParams(args) {
+            if (args.type === "stream") {
+              // @ts-expect-error
+              args.params.prompt = ProviderTransform.message(args.params.prompt, input.model, options)
+            }
+            return args.params
+          },
+          ...(contentFallback
+            ? {
+                async wrapStream(args: Parameters<NonNullable<LanguageModelV3Middleware["wrapStream"]>>[0]) {
+                  const streamed = await args.doStream()
+                  return normalizeStreamResult(streamed, {
+                    engine: toolCallFamily,
+                    toolNames: Object.keys(sortedTools),
+                  })
+                },
+              }
+            : {}),
+        },
+      ]
+
       const result = streamText({
         onError(error) {
           l.error("stream error", {
@@ -503,6 +539,13 @@ const live: Layer.Layer<
               toolName: lower,
             }
           }
+          // Every unrepaired call is logged with its reason. It is not dropped:
+          // the session layer re-prompts the model with a corrective message
+          // (see session/toolcall-recovery.ts) instead of ending the turn.
+          l.warn("malformed tool call: repair failed", {
+            tool: failed.toolCall.toolName,
+            reason: failed.error.message,
+          })
           return {
             ...failed.toolCall,
             input: JSON.stringify({
@@ -549,18 +592,7 @@ const live: Layer.Layer<
         messages,
         model: wrapLanguageModel({
           model: language,
-          middleware: [
-            {
-              specificationVersion: "v3" as const,
-              async transformParams(args) {
-                if (args.type === "stream") {
-                  // @ts-expect-error
-                  args.params.prompt = ProviderTransform.message(args.params.prompt, input.model, options)
-                }
-                return args.params
-              },
-            },
-          ],
+          middleware: toolCallMiddleware,
         }),
         experimental_telemetry: { isEnabled: false },
       })

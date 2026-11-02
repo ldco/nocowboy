@@ -6,6 +6,7 @@ import { isStreamIdleFailure, STREAM_IDLE_RETRY_MESSAGE } from "@/nocowboy/sessi
 import { SessionNetwork } from "./network"
 import { iife } from "@/util/iife"
 import { isRecord } from "@/util/record"
+import { malformedToolCallData, type MalformedToolCall } from "./malformed-toolcall"
 
 export type Err = ReturnType<NamedError["toObject"]>
 
@@ -27,6 +28,35 @@ export const RETRY_INITIAL_DELAY = 2000
 export const RETRY_BACKOFF_FACTOR = 2
 export const RETRY_MAX_DELAY_NO_HEADERS = 30_000 // 30 seconds
 export const RETRY_MAX_DELAY = 2_147_483_647 // max 32-bit signed integer for setTimeout
+
+/**
+ * Retryable reason for a tool call that arrived in a shape the engine could not
+ * parse. Unlike a rate limit this is not solved by sending the same request
+ * again: the session layer turns it into a corrective re-prompt ("return the
+ * tool call in the correct format"). The reason is still a first-class retry
+ * reason so telemetry, the UI and any caller of `retryable()` can name it.
+ */
+export const MALFORMED_TOOL_CALL_REASON = "malformed-tool-call" as RetryReason
+export const MALFORMED_TOOL_CALL_MESSAGE = "Malformed tool call — asking the model to correct its format"
+
+export function malformedToolCall(input: {
+  malformed: MalformedToolCall
+  attempt: number
+  max: number
+  provider: string
+}): Retryable {
+  const tool = input.malformed.tool ? ` for "${input.malformed.tool}"` : ""
+  return {
+    message: `${MALFORMED_TOOL_CALL_MESSAGE} (attempt ${input.attempt}/${input.max}, ${input.malformed.reason}${tool})`,
+    action: {
+      reason: MALFORMED_TOOL_CALL_REASON,
+      provider: input.provider,
+      title: "Malformed tool call",
+      message: input.malformed.detail,
+      label: "Retrying with a format correction",
+    },
+  }
+}
 
 function cap(ms: number) {
   return Math.min(ms, RETRY_MAX_DELAY)
@@ -76,6 +106,22 @@ export function retryable(error: Err, _provider?: string): Retryable | undefined
   // must be recognized regardless of how the provider wraps it.
   const stallMessage = isRecord(error.data) ? error.data.message : undefined
   if (isStreamIdleFailure(stallMessage)) return { message: STREAM_IDLE_RETRY_MESSAGE }
+
+  // A malformed tool call is handled by the session processor (corrective
+  // re-prompt) but must remain recognizable to the generic retry policy.
+  const malformed = malformedToolCallData(error)
+  if (malformed) {
+    return {
+      message: `${MALFORMED_TOOL_CALL_MESSAGE} (${malformed.reason})`,
+      action: {
+        reason: MALFORMED_TOOL_CALL_REASON,
+        provider: _provider ?? "unknown",
+        title: "Malformed tool call",
+        message: malformed.detail,
+        label: "Retrying with a format correction",
+      },
+    }
+  }
 
   if (MessageV2.APIError.isInstance(error)) {
     const status = error.data.statusCode
