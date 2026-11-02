@@ -937,7 +937,7 @@
 
 ## v1.9.0 — Imported from the backlog
 
-- **DONE** Надёжность tool-calling на китайских моделях (DeepSeek/Kimi/Qwen/GLM)
+- **DONE** Привести документацию в синхрон с кодом (v1.8.1)
 - **DONE** Architect предлагает опции, а не действует сразу
 - **DONE** auto рутится через #route, а не через task
 - **DONE** Baseline и заморозка грязного рабочего дерева
@@ -946,3 +946,4 @@
 - **DONE** Модал-каталог команд и скилов с полной карточкой
 - **DONE** Dev mode — сбор статистики исходов tool-call, UI-панель и JSON-файл
 - **DONE** Вычистить дубли/легаси команд и скилов, нормализовать description + when
+- **DONE** Надёжность tool-calling на китайских моделях (DeepSeek/Kimi/Qwen/GLM)
