@@ -6814,6 +6814,40 @@
           "path": "docs/features/perf-gate.md"
         }
       ]
+    },
+    {
+      "id": "roadmap-checklist",
+      "title": "Roadmap-чеклист — скрывать done, mark-done, живой source",
+      "status": "done",
+      "version": "v1.9.0",
+      "notes": "Sidebar Roadmap-чеклист (`plugins/sidebar-roadmap.tsx`) сырой и глючный:\n- completed items остаются в списке (с чеком), не убираются;\n- нет действия «пометить done», есть только collapse (▼/▶), который читается как «убрать»;\n- источник — только `session.goal` event, который не пересчитывает items после завершения фичи → список залипает.\n\nПривести до идеала.\n\n## Что делает\n- Показывать только активные items (planned/in_progress); done скрывать в свернутый блок «✓ done N».\n- Добавить интерактив на item: «пометить done» и «убрать» из текущего вида (в отличие от бессмысленного collapse-всего).\n- Источник сделать живым: читать `docs/roadmap.json` (merged, `readRoadmapMerged`) как базовый,\n  `session.goal` — только как оверлей текущего шага/стадии. Список не залипает после завершения.\n- Выбранные действия писать обратно в roadmap (mark done → terminal -> archive), а не только в локальный сигнал.\n\n## Точки кода\n- `packages/opencode/src/nocowboy/plugins/sidebar-roadmap.tsx` — сам чеклист.\n- `packages/opencode/src/nocowboy/roadmap/archive.ts` — `readRoadmapMerged` (активный + finished).\n- `packages/opencode/src/cli/cmd/tui/context/sync.tsx` — `session.goal` event (overlay).\n- `packages/opencode/src/nocowboy/roadmap/shell.ts` + `task-worktree.ts` — mark done/archive.\n\n## AC\n- Completed фича не маячит в активном списке (уходит в «✓ done N»), а при автономном прогоне — из списка.\n- Есть явные действия «пометить done» / «убрать», отличимые от collapse.\n- Список читается из roadmap.json и обновляется после завершения item, не залипает на session.goal.\n\nSource: docs/backlog/working/1.9.0/roadmap-checklist.md",
+      "source": "docs/backlog/finished/1.9.0/roadmap-checklist.md",
+      "verify": [
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/plugins/roadmap-checklist-model.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/plugins/roadmap-checklist-source.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/plugins/sidebar-roadmap.tsx"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/roadmap-checklist.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/cli/tui/roadmap-sidebar.test.tsx"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/roadmap-checklist.md"
+        }
+      ]
     }
   ]
 }

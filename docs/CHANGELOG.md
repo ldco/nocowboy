@@ -930,3 +930,10 @@
   `verify:file packages/opencode/src/nocowboy/perf/ready-marker.ts`
   `verify:test packages/opencode/test/nocowboy/perf/perf-metrics.test.ts`
   `verify:file docs/features/perf-gate.md`
+- **DONE** Roadmap-чеклист — скрывать done, mark-done, живой source
+  `verify:file packages/opencode/src/nocowboy/plugins/roadmap-checklist-model.ts`
+  `verify:file packages/opencode/src/nocowboy/plugins/roadmap-checklist-source.ts`
+  `verify:file packages/opencode/src/nocowboy/plugins/sidebar-roadmap.tsx`
+  `verify:test packages/opencode/test/nocowboy/roadmap-checklist.test.ts`
+  `verify:test packages/opencode/test/cli/tui/roadmap-sidebar.test.tsx`
+  `verify:file docs/features/roadmap-checklist.md`
