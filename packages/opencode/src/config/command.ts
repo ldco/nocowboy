@@ -17,6 +17,7 @@ const log = Log.create({ service: "config" })
 export const Info = Schema.Struct({
   template: Schema.String,
   description: Schema.optional(Schema.String),
+  when: Schema.optional(Schema.String),
   agent: Schema.optional(Schema.String),
   model: Schema.optional(ConfigModelID),
   subtask: Schema.optional(Schema.Boolean),

@@ -1386,6 +1386,7 @@ export type Config = {
     [key: string]: {
       template: string;
       description?: string;
+      when?: string;
       agent?: string;
       model?: string;
       subtask?: boolean;
@@ -1890,6 +1891,7 @@ export type VcsApplyError = {
 export type Command = {
   name: string;
   description?: string;
+  when?: string;
   agent?: string;
   model?: string;
   source?: "command" | "mcp" | "skill";

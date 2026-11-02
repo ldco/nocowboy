@@ -1039,6 +1039,46 @@ Nested command template`,
   })
 })
 
+test("loads the optional when hint from command frontmatter", async () => {
+  await using tmp = await tmpdir({
+    init: async (dir) => {
+      await Filesystem.write(
+        path.join(dir, ".nocowboy", "command", "release.md"),
+        `---
+description: Cut a release
+when: Use when preparing a release
+---
+Ship the release`,
+      )
+      await Filesystem.write(
+        path.join(dir, ".nocowboy", "command", "plain.md"),
+        `---
+description: No when hint
+---
+Plain template`,
+      )
+    },
+  })
+
+  await withTestInstance({
+    directory: tmp.path,
+    fn: async (ctx) => {
+      const config = await load(ctx)
+
+      expect(config.command?.["release"]).toEqual({
+        description: "Cut a release",
+        when: "Use when preparing a release",
+        template: "Ship the release",
+      })
+      // Commands without the new field keep loading exactly as before.
+      expect(config.command?.["plain"]).toEqual({
+        description: "No when hint",
+        template: "Plain template",
+      })
+    },
+  })
+})
+
 test("loads commands from .nocowboy/commands (plural)", async () => {
   await using tmp = await tmpdir({
     init: async (dir) => {

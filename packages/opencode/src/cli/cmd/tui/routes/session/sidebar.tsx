@@ -19,6 +19,7 @@ import { useBindings } from "../../keymap"
 import { DialogProvider } from "../../component/dialog-provider"
 import { DialogIndexing } from "@/nocowboy/components/dialog-indexing"
 import { DialogAgentModel } from "../../component/dialog-agent-model"
+import { DialogCommandInfo } from "../../component/dialog-command-info"
 import * as Clipboard from "../../util/clipboard"
 import { useToast } from "../../ui/toast"
 import { slashDisplay } from "@/nocowboy/cli/cmd/command-display"
@@ -217,6 +218,18 @@ function SettingsTab() {
   )
 }
 
+type CommandEntry = {
+  name: string
+  display: string
+  description: string
+  source: "command" | "mcp" | "skill"
+  agent?: string
+  model?: string
+  when?: string
+  hints: string[]
+  template: unknown
+}
+
 function CommandsTab() {
   const { theme } = useTheme()
   const sync = useSync()
@@ -242,7 +255,7 @@ function CommandsTab() {
 
   // Collect agentic commands from sync.data.command
   const entries = createMemo(() => {
-    const items: { name: string; display: string; description: string; source: string; agent?: string; model?: string }[] = []
+    const items: CommandEntry[] = []
 
     for (const cmd of sync.data.command) {
       items.push({
@@ -252,6 +265,9 @@ function CommandsTab() {
         source: cmd.source ?? "command",
         agent: cmd.agent,
         model: cmd.model,
+        when: (cmd as typeof cmd & { when?: string }).when,
+        hints: cmd.hints ?? [],
+        template: cmd.template,
       })
     }
 
@@ -280,7 +296,7 @@ function CommandsTab() {
 
   const [executing, setExecuting] = createSignal<string | null>(null)
 
-  const fireCommand = async (item: { name: string; display: string; description: string; agent?: string; model?: string }) => {
+  const fireCommand = async (item: CommandEntry) => {
     const sid = sessionID()
     if (!sid) {
       toast.show({ message: "No active session", variant: "error" })
@@ -314,12 +330,16 @@ function CommandsTab() {
     }
   }
 
+  const openInfo = (item: CommandEntry) => {
+    dialog.replace(() => <DialogCommandInfo command={item} onRun={() => fireCommand(item)} />)
+  }
+
   return (
     <box flexDirection="column" flexGrow={1}>
       {/* Hint text */}
       <box flexShrink={0} paddingBottom={1}>
         <text fg={theme.textMuted} wrapMode="word">
-          Click a template to run it — add optional arguments in the dialog.
+          Click a template to inspect it — run it from the card.
         </text>
       </box>
 
@@ -333,7 +353,7 @@ function CommandsTab() {
                   <box
                     flexDirection="column"
                     paddingLeft={1}
-                    onMouseDown={() => fireCommand(item)}
+                    onMouseDown={() => openInfo(item)}
                   >
                     <text
                       fg={executing() === item.name ? theme.warning : theme.text}

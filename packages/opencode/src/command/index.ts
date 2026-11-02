@@ -31,6 +31,7 @@ export const Event = {
 export const Info = Schema.Struct({
   name: Schema.String,
   description: Schema.optional(Schema.String),
+  when: Schema.optional(Schema.String),
   agent: Schema.optional(Schema.String),
   model: Schema.optional(Schema.String),
   source: Schema.optional(Schema.Literals(["command", "mcp", "skill"])),
@@ -68,6 +69,7 @@ function fromSkill(item: Skill.Info): Info {
   return {
     name: item.name,
     description: item.description,
+    when: item.when,
     source: "skill",
     get template() {
       return item.content
@@ -125,6 +127,7 @@ export const layer = Layer.effect(
           agent: command.agent,
           model: command.model,
           description: command.description,
+          when: command.when,
           source: "command",
           get template() {
             return command.template

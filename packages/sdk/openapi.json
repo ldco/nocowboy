@@ -18604,6 +18604,9 @@
                 "description": {
                   "type": "string"
                 },
+                "when": {
+                  "type": "string"
+                },
                 "agent": {
                   "type": "string"
                 },
@@ -20104,6 +20107,9 @@
             "type": "string"
           },
           "description": {
+            "type": "string"
+          },
+          "when": {
             "type": "string"
           },
           "agent": {

@@ -31,6 +31,7 @@ const SKILL_PATTERN = "**/SKILL.md"
 export const Info = Schema.Struct({
   name: Schema.String,
   description: Schema.optional(Schema.String),
+  when: Schema.optional(Schema.String),
   category: Schema.optional(Schema.String),
   location: Schema.String,
   content: Schema.String,
@@ -45,11 +46,18 @@ const Issue = Schema.StructWithRest(
   [Schema.Record(Schema.String, Schema.Unknown)],
 )
 
-function isSkillFrontmatter(data: unknown): data is { name: string; description?: string; category?: string; metadata?: { category?: string } } {
+function isSkillFrontmatter(data: unknown): data is {
+  name: string
+  description?: string
+  when?: string
+  category?: string
+  metadata?: { category?: string }
+} {
   return (
     isRecord(data) &&
     typeof data.name === "string" &&
-    (data.description === undefined || typeof data.description === "string")
+    (data.description === undefined || typeof data.description === "string") &&
+    (data.when === undefined || typeof data.when === "string")
   )
 }
 
@@ -139,6 +147,7 @@ const add = Effect.fnUntraced(function* (state: State, match: SkillMatch, bus: B
   state.skills[md.data.name] = {
     name: md.data.name,
     description: md.data.description,
+    when: md.data.when,
     category: extractCategory(md.data),
     location: match.path,
     content: md.content,
