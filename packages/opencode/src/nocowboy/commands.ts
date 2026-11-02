@@ -34,6 +34,7 @@ import { ProfileCommand } from "./cli/cmd/profile"
 import { DaemonCommand } from "./cli/cmd/daemon"
 import { NocowboyConsoleCommand } from "./cli/cmd/console"
 import { RoadmapCommand } from "../cli/cmd/roadmap"
+import { ScheduleCommand } from "./cli/cmd/schedule"
 import { HelpCommand } from "./help-command"
 import { InstallationBuildKind } from "@nocowboy/core/installation/version"
 
@@ -85,6 +86,7 @@ export const commands = [
   ...dev,
   PluginCommand,
   RoadmapCommand,
+  ScheduleCommand,
   HelpCommand,
   CompletionCommand,
 ]

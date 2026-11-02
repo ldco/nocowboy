@@ -1,4 +1,4 @@
-import { Cause, Context, Effect, Layer } from "effect"
+import { Cause, Context, Effect, Layer, Option } from "effect"
 import { EffectBridge } from "@/effect/bridge"
 import { Sessions } from "@/nocowboy-sessions/sessions"
 import * as Log from "@nocowboy/core/util/log"
@@ -12,6 +12,7 @@ import { Instance } from "@/nocowboy/instance"
 import { Identity } from "@nocowboy/telemetry"
 import { ensureNutausikRunning } from "@/nocowboy/nutausik-auto-wire"
 import { WebPush } from "@/nocowboy/webpush"
+import { BackgroundJob } from "@/background/job"
 
 const log = Log.create({ service: "kilocode-bootstrap" })
 
@@ -26,9 +27,20 @@ export namespace NocowboyBootstrap {
     Service,
     Effect.gen(function* () {
       const sessions = yield* Sessions.Service
+      const background = Option.getOrUndefined(yield* Effect.serviceOption(BackgroundJob.Service))
 
       const init = Effect.fn("NocowboyBootstrap.init")(function* () {
         yield* sessions.init()
+        // nocowboy_change start — scheduled goals/commands. Exactly-once is
+        // enforced by the scheduler's cross-process lock, so every process may
+        // run this loop. A missing scheduler module is reported, never ignored.
+        yield* Effect.promise(() => import("@/nocowboy/scheduler/loop")).pipe(
+          Effect.flatMap((scheduler) => scheduler.startOnce(background)),
+          Effect.catchCause((cause) =>
+            Effect.sync(() => log.warn("scheduler bootstrap failed", { err: Cause.squash(cause) })),
+          ),
+        )
+        // nocowboy_change end
         // Web Push listens on the process-wide GlobalBus, so one subscriber per
         // server process covers every project and survives a client-less boot.
         yield* Effect.sync(() => WebPush.init())

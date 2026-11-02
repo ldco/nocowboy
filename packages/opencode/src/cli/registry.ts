@@ -65,6 +65,8 @@ const always: LazyCommand[] = [
   lazy("roll-call <filter>", "batch-test text models matching a filter for connectivity and latency", async () =>
     (await import("@/nocowboy/cli/cmd/roll-call")).RollCallCommand),
   lazy("run [message..]", "run kilo with a message", async () => (await import("./cmd/run")).RunCommand),
+  lazy("schedule", "run a goal or command later or on a cron schedule", async () =>
+    (await import("@/nocowboy/cli/cmd/schedule")).ScheduleCommand),
   lazy("serve", "starts a headless nocowboy server", async () => (await import("./cmd/serve")).ServeCommand),
   lazy("session", "manage sessions", async () => (await import("./cmd/session")).SessionCommand),
   lazy("stats", "show token usage and cost statistics", async () => (await import("./cmd/stats")).StatsCommand),

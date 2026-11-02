@@ -2718,6 +2718,21 @@ export const layer = Layer.effect(
           text: result.message,
         })
       }
+      if (input.command === "schedule") {
+        // Deterministic: scheduling is a data operation, not a model turn.
+        // The command handler in the TUI and `nocowboy schedule` share one
+        // implementation; a failure is reported as text, never a silent no-op.
+        const handled = yield* Effect.promise(async () => {
+          const { handleScheduleCommand } = await import("@/nocowboy/scheduler/command")
+          return handleScheduleCommand(input.arguments)
+        })
+        return yield* emitLocalMessage({
+          sessionID: input.sessionID,
+          messageID: input.messageID,
+          agent: "auto",
+          text: handled.output,
+        })
+      }
       if (input.command === "workspace.import-backlog") {
         // Internal RPC for the import button — deliberately NOT a registered
         // slash command: the toolbar is its only entry point (the CLI keeps

@@ -10,6 +10,7 @@ import { renderPromptTemplate } from "../mcp/prompt-template"
 import { Skill } from "../skill"
 import { localReviewCommand, localReviewUncommittedCommand } from "@/nocowboy/review/command"
 import { autopilotCommand, commitCleanCommand, roadmapCommand } from "@/nocowboy/autopilot/command" // nocowboy_change
+import { scheduleCommand } from "@/nocowboy/scheduler/command" // nocowboy_change
 import PROMPT_REVIEW from "./template/review.txt"
 
 type State = {
@@ -123,6 +124,8 @@ export const layer = Layer.effect(
       commands.autopilot = autopilotCommand()
       commands.roadmap = roadmapCommand()
       commands["commit-clean"] = commitCleanCommand()
+      // nocowboy_change — unattended scheduled goals/commands (deterministic handler).
+      commands.schedule = scheduleCommand()
 
       for (const [name, command] of Object.entries(cfg.command ?? {})) {
         commands[name] = {
