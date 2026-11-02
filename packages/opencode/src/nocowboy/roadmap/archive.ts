@@ -149,6 +149,60 @@ function finishBacklogFile(root: string, feature: RoadmapFeature, warnings: stri
   }
 }
 
+export interface MarkDoneResult {
+  ok: boolean
+  /** Set when the terminal features were archived after the status write. */
+  archived?: ArchiveResult
+  warnings: string[]
+  error?: string
+}
+
+/**
+ * Mark one feature `done` and archive it through the same path a finished
+ * worktree uses: write the terminal status to `docs/roadmap.json`, then call
+ * `archiveTerminalFeatures`, which moves it to `docs/roadmap-finished.json` and
+ * finishes its backlog file. This is the action behind the sidebar's explicit
+ * "mark done" — it must never be a local signal that only hides the row.
+ *
+ * An already-terminal active feature is archived as-is; the duplicate-id case
+ * is handled by `archiveTerminalFeatures` (drop the active copy with a warning).
+ */
+export function markFeatureDone(root: string, id: string): MarkDoneResult {
+  const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
+  if (!existsSync(activePath)) {
+    return { ok: false, warnings: [], error: `${ACTIVE_ROADMAP_PATH} not found` }
+  }
+
+  let active: RoadmapFile
+  try {
+    active = read(activePath)
+  } catch (error: any) {
+    return { ok: false, warnings: [], error: `${ACTIVE_ROADMAP_PATH} is not valid JSON: ${error?.message ?? error}` }
+  }
+
+  const feature = (active.features ?? []).find((item) => item?.id === id)
+  if (!feature) {
+    return { ok: false, warnings: [], error: `feature "${id}" is not in ${ACTIVE_ROADMAP_PATH}` }
+  }
+
+  if (!TERMINAL_STATUSES.has(String(feature.status))) {
+    feature.status = "done"
+    try {
+      write(activePath, active)
+    } catch (error: any) {
+      return { ok: false, warnings: [], error: `could not update ${ACTIVE_ROADMAP_PATH}: ${error?.message ?? error}` }
+    }
+  }
+
+  const archived = archiveTerminalFeatures(root)
+  return {
+    ok: archived.ok,
+    archived,
+    warnings: archived.warnings,
+    ...(archived.error ? { error: archived.error } : {}),
+  }
+}
+
 /**
  * Move every terminal feature out of `docs/roadmap.json` into
  * `docs/roadmap-finished.json` (and its backlog file from `working/` to
