@@ -908,7 +908,6 @@
 
 ## v1.9.0 — Imported from the backlog
 
-- **DONE** Мульти-инстанс: максимум проектов на одном лэптопе без фриза
 - **DONE** Architect предлагает опции, а не действует сразу
 - **DONE** auto рутится через #route, а не через task
 - **DONE** Baseline и заморозка грязного рабочего дерева
@@ -924,3 +923,5 @@
 - **DONE** Миграция lancedb → SQLite
 - **DONE** MCP cross-origin redirect protection
 - **DONE** Свернуть MCP к минимуму: nutausik ядром, легаси убрать, community → opt-in
+- **DONE** Мульти-инстанс: максимум проектов на одном лэптопе без фриза
+- **DONE** Perf-гейт: cold-start, RSS, первый кадр TUI — воспроизводимый протокол с baseline
