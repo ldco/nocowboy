@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "measuredAt": "2026-11-02T06:55:19.786Z",
+  "runner": {
+    "platform": "linux",
+    "arch": "x64",
+    "cpu": "12th Gen Intel(R) Core(TM) i7-12700H",
+    "bun": "1.3.14"
+  },
+  "protocol": {
+    "runs": 5,
+    "warmup": 1,
+    "targets": [
+      "source",
+      "compiled"
+    ],
+    "readyMarker": "NOCOWBOY_READY"
+  },
+  "headroom": {
+    "latencyRelative": 0.5,
+    "latencyAbsoluteMs": 50,
+    "rssRelative": 0.2,
+    "rssAbsoluteMb": 16
+  },
+  "targets": {
+    "source": {
+      "metrics": {
+        "coldStartMs": {
+          "samples": 5,
+          "min": 389.6,
+          "median": 421.5,
+          "p95": 464.2,
+          "max": 464.2
+        },
+        "versionMs": {
+          "samples": 5,
+          "min": 384.5,
+          "median": 421.2,
+          "p95": 464.1,
+          "max": 464.1
+        },
+        "tuiFrameMs": {
+          "samples": 5,
+          "min": 4584.5,
+          "median": 4919.6,
+          "p95": 6374.7,
+          "max": 6374.7
+        },
+        "rssMb": {
+          "samples": 5,
+          "min": 846.9,
+          "median": 879.4,
+          "p95": 906.1,
+          "max": 906.1
+        }
+      },
+      "thresholds": {
+        "coldStartMs": 682,
+        "versionMs": 682,
+        "tuiFrameMs": 7429,
+        "rssMb": 1071.3
+      }
+    },
+    "compiled": {
+      "metrics": {
+        "coldStartMs": {
+          "samples": 5,
+          "min": 92.8,
+          "median": 95.1,
+          "p95": 95.8,
+          "max": 95.8
+        },
+        "versionMs": {
+          "samples": 5,
+          "min": 92.2,
+          "median": 93.4,
+          "p95": 95,
+          "max": 95
+        },
+        "tuiFrameMs": {
+          "samples": 5,
+          "min": 2509.5,
+          "median": 2831.1,
+          "p95": 3281.2,
+          "max": 3281.2
+        },
+        "rssMb": {
+          "samples": 5,
+          "min": 604,
+          "median": 680.9,
+          "p95": 686.1,
+          "max": 686.1
+        }
+      },
+      "thresholds": {
+        "coldStartMs": 193,
+        "versionMs": 190,
+        "tuiFrameMs": 4297,
+        "rssMb": 833.1
+      }
+    }
+  }
+}

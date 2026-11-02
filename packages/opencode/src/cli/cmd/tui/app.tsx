@@ -5,7 +5,14 @@ import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
 import * as Clipboard from "@tui/util/clipboard"
 import * as Selection from "@tui/util/selection"
 import * as TuiAudio from "@tui/util/audio"
-import { MouseButton, TextAttributes, RGBA, type CliRenderer, type CliRendererConfig } from "@opentui/core"
+import {
+  CliRenderEvents,
+  MouseButton,
+  TextAttributes,
+  RGBA,
+  type CliRenderer,
+  type CliRendererConfig,
+} from "@opentui/core"
 import { RouteProvider, useRoute } from "@tui/context/route"
 import {
   Switch,
@@ -90,6 +97,7 @@ import type { EventSource } from "./context/sdk"
 import { DialogVariant } from "./component/dialog-variant"
 import { t } from "@tui/context/i18n"
 import { createTuiRenderer, type TuiRendererFactory } from "./renderer"
+import { emitReadyMarker } from "@/nocowboy/perf/ready-marker"
 
 const appBindingCommands = [
   "command.palette.show",
@@ -1112,6 +1120,7 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
         <TimeToFirstDraw />
       </Show>
       <Show when={ready()}>
+        <PerfReadyMarker />
         <box flexGrow={1} minHeight={0} flexDirection="column">
           <ScreenProvider>
             <TopBar />
@@ -1165,6 +1174,26 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
       <StartupLoading ready={ready} />
     </box>
   )
+}
+
+/**
+ * Emits the perf-ready marker on the first renderer frame after the ready
+ * subtree mounts. Living inside `<Show when={ready()}>` guarantees the marker
+ * cannot fire on the loading frame: the component does not exist until the
+ * usable app tree is rendered.
+ */
+function PerfReadyMarker() {
+  const renderer = useRenderer()
+  onMount(() => {
+    renderer.once(CliRenderEvents.FRAME, (event: { frameId?: number }) => {
+      emitReadyMarker({
+        t_ms: performance.now(),
+        pid: process.pid,
+        frame_id: event?.frameId,
+      })
+    })
+  })
+  return null
 }
 
 function tryUseRenderer() {
