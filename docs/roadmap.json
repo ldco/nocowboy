@@ -608,14 +608,6 @@
       ]
     },
     {
-      "id": "mcp-minimize",
-      "title": "Свернуть MCP к минимуму: nutausik ядром, легаси убрать, community → opt-in",
-      "status": "done",
-      "version": "v1.9.0",
-      "notes": "Конфиг `packaging/config/nocowboy.json` заявляет 13 MCP с `enabled: true`, но установлен только\n`nutausik`; `git` живёт через npx/uvx, `hooks` падает (-32000 connection closed), остальные first-party\n(`@nocowboy/mcp-<name>`) не установлены → Disabled. Цель: минимум процессов и точек отказа на старте,\nмаксимальный коэффициент цена/эффективность.\n\n## Что делает\n- `enabled: true` по умолчанию оставить **только `nutausik`** (ядро NoCowboy: память/задачи/сессии).\n- **git** — убрать MCP-обёртку, оставить native `src/git/*` (покрывает без отдельного процесса).\n- **Убрать легаси** из конфига и `packaging/mcp-servers/`: ralph, puppetmaster, score-engine,\n  ncp-validator, plugin-registry (каскад не использует; puppetmaster уже пустышка после v1.4.4).\n- **constitution + contract-guard** — решить: встроить проверки в native (`complete_task`) или удалить.\n  Пакет не установлен → сейчас это мёртвая декларация.\n- **hooks** — чинить порт 9212 или признать native hooks достаточными и убрать `hooks` из конфига.\n- **community (context7/sqlite/puppeteer)** — `enabled: false`, запуск on-demand **из TUI** (start/stop в\n  Info-табе/диалоге MCP), а не только CLI. Сейчас в TUI есть только `toggle` (enable/disable-флаг),\n  процесс поднимается лишь через `nocowboy mcp start <name>` — нужна кнопка start/stop процесса.\n\n## Точки кода\n- `packaging/config/nocowboy.json` — дефолтный MCP-список (13 серверов, порты 9200–9213).\n- `packaging/mcp-servers/` — first-party (constitution, contract-guard, git, hooks, ncp-validator, plugin-registry, puppetmaster, ralph, score-engine).\n- `packages/opencode/src/nocowboy/mcp/{launcher,ports}.ts` — автодетект first-party через `require.resolve`.\n- `packages/opencode/src/nocowboy/nutausik-auto-wire.ts` — авто-wire nutausik.\n\n## AC\n- Холодный старт поднимает максимум 1–2 MCP-процесса (nutausik + по необходимости), не 13.\n- Легаси-серверы удалены из конфига и `packaging/mcp-servers/`; конфиг не врёт про «работает».\n- `git` работает native-инструментом, MCP-обёртка не порождает процесс.\n- community-серверы стартуют on-demand **из TUI** (start/stop), не занимают порт в простое; `toggle` не подменяет запуск процесса.\n- `nocowboy mcp status` отражает реальность (нет Disabled-деклараций без пакета).\n\nSource: docs/backlog/working/1.9.0/mcp-minimize.md",
-      "source": "docs/backlog/working/1.9.0/mcp-minimize.md"
-    },
-    {
       "id": "multi-instance-low-rss",
       "title": "Мульти-инстанс: максимум проектов на одном лэптопе без фриза",
       "status": "in_progress",
