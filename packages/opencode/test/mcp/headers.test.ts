@@ -6,13 +6,13 @@ import { testEffect } from "../lib/effect"
 const transportCalls: Array<{
   type: "streamable" | "sse"
   url: string
-  options: { authProvider?: unknown; requestInit?: RequestInit }
+  options: { authProvider?: unknown; requestInit?: RequestInit; fetch?: unknown }
 }> = []
 
 // Mock the transport constructors to capture their arguments
 void mock.module("@modelcontextprotocol/sdk/client/streamableHttp.js", () => ({
   StreamableHTTPClientTransport: class MockStreamableHTTP {
-    constructor(url: URL, options?: { authProvider?: unknown; requestInit?: RequestInit }) {
+    constructor(url: URL, options?: { authProvider?: unknown; requestInit?: RequestInit; fetch?: unknown }) {
       transportCalls.push({
         type: "streamable",
         url: url.toString(),
@@ -27,7 +27,7 @@ void mock.module("@modelcontextprotocol/sdk/client/streamableHttp.js", () => ({
 
 void mock.module("@modelcontextprotocol/sdk/client/sse.js", () => ({
   SSEClientTransport: class MockSSE {
-    constructor(url: URL, options?: { authProvider?: unknown; requestInit?: RequestInit }) {
+    constructor(url: URL, options?: { authProvider?: unknown; requestInit?: RequestInit; fetch?: unknown }) {
       transportCalls.push({
         type: "sse",
         url: url.toString(),
@@ -74,6 +74,8 @@ describe("mcp.headers", () => {
         })
         // OAuth should be enabled by default, so authProvider should exist
         expect(call.options.authProvider).toBeDefined()
+        // Remote transports must use the cross-origin redirect guard.
+        expect(typeof call.options.fetch).toBe("function")
       }
     }),
   )

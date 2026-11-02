@@ -28,6 +28,7 @@ import { AppFileSystem } from "@nocowboy/core/filesystem"
 import { McpOAuthProvider } from "./oauth-provider"
 import { McpOAuthCallback } from "./oauth-callback"
 import { McpAuth } from "./auth"
+import { createMcpRedirectFetch } from "./redirect-guard"
 import { BusEvent } from "../bus/bus-event"
 import { Bus } from "@/bus"
 import { TuiEvent } from "@/cli/cmd/tui/event"
@@ -391,6 +392,7 @@ export const layer = Layer.effect(
           transport: new StreamableHTTPClientTransport(url, {
             authProvider,
             requestInit: mcp.headers ? { headers: mcp.headers } : undefined,
+            fetch: createMcpRedirectFetch(url),
           }),
         },
       ]
@@ -882,7 +884,7 @@ export const layer = Layer.effect(
         auth,
       )
 
-      const transport = new StreamableHTTPClientTransport(url, { authProvider })
+      const transport = new StreamableHTTPClientTransport(url, { authProvider, fetch: createMcpRedirectFetch(url) })
 
       return yield* Effect.tryPromise({
         try: () => {
