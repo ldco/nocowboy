@@ -41,12 +41,12 @@ function print(input: Daemon.Status, json?: boolean) {
     return
   }
   if (!input.running) {
-    console.log(input.stale ? `kilo daemon stale: ${input.reason}` : `kilo daemon not running`)
+    console.log(input.stale ? `nocowboy daemon stale: ${input.reason}` : `nocowboy daemon not running`)
     console.log(`state: ${input.file}`)
     if (input.state?.log) console.log(`log: ${input.state.log}`)
     return
   }
-  console.log(`kilo daemon running`)
+  console.log(`nocowboy daemon running`)
   console.log(`url: ${input.state?.url}`)
   console.log(`pid: ${input.state?.pid}`)
   console.log(`version: ${input.health?.version ?? input.state?.version}`)
@@ -57,12 +57,12 @@ function print(input: Daemon.Status, json?: boolean) {
 
 const StartCommand = cmd({
   command: "start",
-  describe: "start the local kilo daemon",
+  describe: "start the local nocowboy daemon",
   builder: (yargs) => withJson(withNetworkOptions(yargs)),
   handler: async (args) => {
     const opts = await AppRuntime.runPromise(resolveNetworkOptions(args))
     warnPort(opts.port)
-    const daemon = await Daemon.ensure(opts, explicitNetworkOptions())
+    const daemon = await Daemon.ensure({ ...opts, cwd: process.cwd() }, explicitNetworkOptions())
     const result = daemon.result
     if (args.json) {
       print(result, true)
@@ -70,10 +70,10 @@ const StartCommand = cmd({
     }
     console.log(
       result.reused
-        ? "kilo daemon already running"
+        ? "nocowboy daemon already running"
         : daemon.restarted
-          ? "kilo daemon restarted"
-          : "kilo daemon started",
+          ? "nocowboy daemon restarted"
+          : "nocowboy daemon started",
     )
     print(result)
   },
@@ -81,7 +81,7 @@ const StartCommand = cmd({
 
 const StatusCommand = cmd({
   command: "status",
-  describe: "show local kilo daemon status",
+  describe: "show local nocowboy daemon status",
   builder: (yargs) => withJson(yargs),
   handler: async (args) => {
     print(await Daemon.status(), Boolean(args.json))
@@ -90,7 +90,7 @@ const StatusCommand = cmd({
 
 const StopCommand = cmd({
   command: "stop",
-  describe: "stop the local kilo daemon",
+  describe: "stop the local nocowboy daemon",
   builder: (yargs) => withJson(yargs),
   handler: async (args) => {
     const result = await Daemon.stop()
@@ -98,30 +98,30 @@ const StopCommand = cmd({
       print(result, true)
       return
     }
-    console.log(result.stopped ? "kilo daemon stopped" : "kilo daemon not running")
+    console.log(result.stopped ? "nocowboy daemon stopped" : "nocowboy daemon not running")
   },
 })
 
 const RestartCommand = cmd({
   command: "restart",
-  describe: "restart the local kilo daemon",
+  describe: "restart the local nocowboy daemon",
   builder: (yargs) => withJson(withNetworkOptions(yargs)),
   handler: async (args) => {
     const opts = await AppRuntime.runPromise(resolveNetworkOptions(args))
     warnPort(opts.port)
-    const result = await Daemon.restart(opts)
+    const result = await Daemon.restart({ ...opts, cwd: process.cwd() })
     if (args.json) {
       print(result, true)
       return
     }
-    console.log("kilo daemon restarted")
+    console.log("nocowboy daemon restarted")
     print(result)
   },
 })
 
 export const DaemonCommand = cmd({
   command: "daemon",
-  describe: "manage the local kilo daemon",
+  describe: "manage the local nocowboy daemon",
   builder: (yargs: Argv) =>
     yargs.command(StartCommand).command(StatusCommand).command(StopCommand).command(RestartCommand).demandCommand(),
   handler: async () => {},

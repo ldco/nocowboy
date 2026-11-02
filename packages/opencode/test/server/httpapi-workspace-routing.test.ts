@@ -484,6 +484,7 @@ describe("HttpApi workspace routing middleware", () => {
       const dir = yield* tmpdirScoped()
       const queryDir = path.join(dir, "query-target")
       const headerDir = path.join(dir, "header-target")
+      const sdkDir = path.join(dir, "sdk-target")
       yield* serveRouteContextProbe
 
       // Without a selected workspace, the middleware falls back to request
@@ -493,11 +494,20 @@ describe("HttpApi workspace routing middleware", () => {
         HttpClientRequest.setHeader("x-nocowboy-directory", headerDir),
         HttpClient.execute,
       )
+      // The SDK sends the caller directory as URL-encoded `x-kilo-directory`;
+      // non-GET requests carry no `?directory=`, so ignoring this header made a
+      // shared daemon resolve every session against its own cwd.
+      const sdkHeaderResponse = yield* HttpClientRequest.get("/probe").pipe(
+        HttpClientRequest.setHeader("x-kilo-directory", encodeURIComponent(sdkDir)),
+        HttpClient.execute,
+      )
 
       expect(queryResponse.status).toBe(200)
       expect(yield* queryResponse.json).toEqual({ directory: queryDir })
       expect(headerResponse.status).toBe(200)
       expect(yield* headerResponse.json).toEqual({ directory: headerDir })
+      expect(sdkHeaderResponse.status).toBe(200)
+      expect(yield* sdkHeaderResponse.json).toEqual({ directory: sdkDir })
     }),
   )
 

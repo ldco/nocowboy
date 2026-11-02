@@ -36,6 +36,8 @@ export namespace Daemon {
     version: z.string(),
     startedAt: z.string(),
     log: z.string(),
+    /** Working directory the daemon was started from; a daemon is scoped to one project root. */
+    cwd: z.string().optional(),
     options: Network.optional(),
   })
   export type State = z.infer<typeof State>
@@ -59,6 +61,8 @@ export namespace Daemon {
     command?: string[]
     env?: NodeJS.ProcessEnv
     timeout?: number
+    /** Working directory to launch the daemon's server in (defaults to the package root/home). */
+    cwd?: string
   }
 
   export type Start = Status & {
@@ -211,6 +215,7 @@ export namespace Daemon {
           version: InstallationVersion,
           startedAt: new Date().toISOString(),
           log: out,
+          cwd: input.cwd,
           options: Network.parse(input),
         }
         await write(state)
@@ -313,7 +318,7 @@ export namespace Daemon {
     const stderr = await open(out, "a")
     try {
       const child = spawn(cmd[0], [...cmd.slice(1), ...args(input)], {
-        cwd: cwd(cmd),
+        cwd: input.cwd ?? cwd(cmd),
         detached: true,
         env: {
           ...process.env,

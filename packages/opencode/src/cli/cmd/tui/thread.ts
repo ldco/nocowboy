@@ -18,6 +18,8 @@ import { createNocowboyClient } from "@nocowboy/sdk/v2"
 import { writeHeapSnapshot } from "v8"
 import { TuiConfig } from "./config/tui"
 import { KiloTuiThreadDaemon } from "@/nocowboy/cli/cmd/tui/thread"
+import { DaemonClient } from "@/nocowboy/daemon/client"
+import { Daemon } from "@/nocowboy/daemon/daemon"
 import {
   KILO_PROCESS_ROLE,
   KILO_RUN_ID,
@@ -248,6 +250,39 @@ export const TuiThreadCommand = cmd({
         return
       }
       const cwd = Filesystem.resolve(process.cwd())
+
+      // One shared server for all TUI instances. If a daemon is not running,
+      // start one before attaching so the second `nocowboy` reuses the same
+      // server (and its LSP, indexing, MCP) instead of spawning a whole second
+      // embedded worker — two full TUIs is how a laptop OOMs. Defer to the
+      // embedded fallback when the daemon is disabled or cannot start.
+      if (DaemonClient.enabled()) {
+        const explicitNetwork =
+          process.argv.includes("--port") || process.argv.includes("--hostname") || process.argv.includes("--mdns")
+        if (!explicitNetwork) {
+          try {
+            // The daemon is shared across projects: every request carries the
+            // caller's directory, so the daemon does not need to be scoped to
+            // one project root. Start it once; later instances attach.
+            const existing = await DaemonClient.maybe()
+            if (!existing) {
+              const network = resolveNetworkOptionsNoConfig(args)
+              await Daemon.start({
+                hostname: network.hostname ?? "127.0.0.1",
+                port: network.port ?? 0,
+                mdns: network.mdns ?? false,
+                mdnsDomain: network.mdnsDomain ?? "kilo.local",
+                cors: network.cors ?? [],
+              })
+            }
+          } catch (err) {
+            Log.Default.warn("daemon auto-start failed, falling back to embedded server", {
+              error: errorMessage(err),
+            })
+          }
+        }
+      }
+
       if (await KiloTuiThreadDaemon.attach({ args, cwd, input: () => input(args.prompt), start })) return
       const env = sanitizedProcessEnv({
         [KILO_PROCESS_ROLE]: "worker",

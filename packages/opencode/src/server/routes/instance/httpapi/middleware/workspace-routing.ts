@@ -69,7 +69,22 @@ function selectedWorkspaceID(url: URL, sessionWorkspaceID?: WorkspaceID): Worksp
 }
 
 function defaultDirectory(request: HttpServerRequest.HttpServerRequest, url: URL): string {
-  return url.searchParams.get("directory") || request.headers["x-nocowboy-directory"] || process.cwd()
+  const query = url.searchParams.get("directory")
+  if (query) return query
+  // The SDK sends the caller's project directory as `x-kilo-directory`
+  // (URL-encoded) on every request. The older `x-nocowboy-directory` stays
+  // supported. Without this, non-GET requests (which are not rewritten into a
+  // `?directory=` query) fell back to the server process cwd — a shared daemon
+  // hosted at /home then resolved every session's roadmap against /home.
+  const header = request.headers["x-nocowboy-directory"] ?? request.headers["x-kilo-directory"]
+  if (header) {
+    try {
+      return decodeURIComponent(header)
+    } catch {
+      return header
+    }
+  }
+  return process.cwd()
 }
 
 function shouldStayOnControlPlane(request: HttpServerRequest.HttpServerRequest, url: URL): boolean {
