@@ -88,7 +88,7 @@ const PROVIDER_FIELDS: Record<EmbeddingProvider, ProviderFieldDef[]> = {
 }
 
 const VECTOR_STORE_LABELS: Record<string, string> = {
-  lancedb: "LanceDB (default)",
+  sqlite: "SQLite (default)",
   qdrant: "Qdrant",
 }
 
@@ -327,42 +327,17 @@ function VectorStoreSelect(props: SubDialogProps) {
       options={options}
       current={indexing.vectorStore ?? DEFAULT_VECTOR_STORE}
       onSelect={async (option) => {
-        const store = option.value as "lancedb" | "qdrant"
-        if (store === "lancedb") {
-          await showLancedbSettings(dialog, sync, sdk, toast, props.useSDK, props.scope, indexing, props.raw)
-        } else {
+        const store = option.value as "sqlite" | "qdrant"
+        if (store === "qdrant") {
           await showQdrantSettings(dialog, sync, sdk, toast, props.useSDK, props.scope, indexing, props.raw)
+          return
         }
+        const updated: IndexingConfig = { ...props.raw, vectorStore: "sqlite" }
+        await saveScopedIndexing(sdk, sync, props.scope, props.raw, updated, toast)
+        dialog.replace(() => <DialogIndexing useSDK={props.useSDK} scope={props.scope} />)
       }}
     />
   )
-}
-
-async function showLancedbSettings(
-  dialog: ReturnType<typeof useDialog>,
-  sync: ReturnType<typeof useSync>,
-  sdk: SDK,
-  toast: ReturnType<typeof useToast>,
-  useSDK: () => UseSDK,
-  scope: IndexingScope,
-  indexing: IndexingConfig,
-  raw: IndexingConfig,
-) {
-  const result = await DialogPrompt.show(dialog, "LanceDB — Directory", {
-    value: indexing.lancedb?.directory ?? "",
-    placeholder: "Leave empty for default",
-  })
-  if (result === null) {
-    dialog.replace(() => <DialogIndexing useSDK={useSDK} scope={scope} />)
-    return
-  }
-  const updated: IndexingConfig = {
-    ...raw,
-    vectorStore: "lancedb",
-    lancedb: { directory: result.trim() || undefined },
-  }
-  await saveScopedIndexing(sdk, sync, scope, raw, updated, toast)
-  dialog.replace(() => <DialogIndexing useSDK={useSDK} scope={scope} />)
 }
 
 async function showQdrantSettings(

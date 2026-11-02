@@ -19,7 +19,6 @@ import { WorkspaceContext } from "@/control-plane/workspace-context"
 import { Event as IndexingEvent, Warning as IndexingWarningEvent } from "./indexing-event"
 import { indexingWarningKey, type IndexingWarning } from "./indexing-warning"
 import { IndexingWorker } from "./indexing-worker-client"
-import { LanceDBRuntime } from "./lancedb"
 import { indexingWithNoCowboyDefault, resolveNoCowboyIndexingAuth, type NoCowboyIndexingAuth } from "./indexing-auth"
 
 const log = Log.create({ service: "nocowboy-indexing" })
@@ -516,18 +515,16 @@ export namespace KiloIndexing {
       failoverTimer = setInterval(tick, FALLBACK_RECHECK_INTERVAL_MS)
     })
 
-    const err = await LanceDBRuntime.ensure(cfgInput.vectorStoreProvider)
-      .then(async () => {
-        if (hit.disposed) return
-        const engine = IndexingWorker.create(dir, root, { status, telemetry, warning, log: output, failure })
-        base.engine = engine
-        box.status = await engine.init(cfgInput, baseline)
-        base.initialized = true
-      })
-      .then(
-        () => undefined,
-        (err) => err,
-      )
+    const err = await (async () => {
+      if (hit.disposed) return
+      const engine = IndexingWorker.create(dir, root, { status, telemetry, warning, log: output, failure })
+      base.engine = engine
+      box.status = await engine.init(cfgInput, baseline)
+      base.initialized = true
+    })().then(
+      () => undefined,
+      (err) => err,
+    )
     if (hit.disposed) return base
 
     if (err) {

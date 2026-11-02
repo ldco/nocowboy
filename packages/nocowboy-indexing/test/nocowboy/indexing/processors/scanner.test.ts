@@ -320,7 +320,7 @@ describe("DirectoryScanner", () => {
       (event) => events.push(event),
       {
         provider: "openai",
-        vectorStore: "lancedb",
+        vectorStore: "sqlite",
         modelId: "text-embedding-3-small",
       },
     )
@@ -377,7 +377,7 @@ describe("DirectoryScanner", () => {
       (event) => events.push(event),
       {
         provider: "openai",
-        vectorStore: "lancedb",
+        vectorStore: "sqlite",
         modelId: "text-embedding-3-small",
       },
     )
@@ -419,7 +419,7 @@ describe("DirectoryScanner", () => {
       (event) => events.push(event),
       {
         provider: "ollama",
-        vectorStore: "lancedb",
+        vectorStore: "sqlite",
         modelId: "nomic-embed-text",
       },
     )

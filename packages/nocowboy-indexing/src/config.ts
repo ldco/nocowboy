@@ -18,7 +18,7 @@ const providers = [
   "openrouter",
   "voyage",
 ] as const satisfies readonly EmbedderProvider[]
-const stores = ["lancedb", "qdrant"] as const
+const stores = ["sqlite", "qdrant"] as const
 
 export const IndexingConfig = z
   .object({
@@ -32,7 +32,7 @@ export const IndexingConfig = z
       .nullable()
       .optional()
       .describe("Override embedding vector dimension (auto-detected from model if omitted)"),
-    vectorStore: z.enum(stores).optional().describe("Vector store backend (default: lancedb)"),
+    vectorStore: z.enum(stores).optional().describe("Vector store backend (default: sqlite)"),
     kilo: z
       .object({
         apiKey: z.string().optional(),
@@ -104,11 +104,6 @@ export const IndexingConfig = z
       .strict()
       .optional()
       .describe("Qdrant vector store connection options"),
-    lancedb: z
-      .object({ directory: z.string().optional() })
-      .strict()
-      .optional()
-      .describe("LanceDB vector store options"),
     searchMinScore: z
       .number()
       .min(0)
@@ -150,7 +145,7 @@ export const IndexingSchema = Schema.Struct({
   dimension: Schema.optional(Schema.NullOr(PositiveInt)).annotate({
     description: "Override embedding vector dimension (auto-detected from model if omitted)",
   }),
-  vectorStore: Schema.optional(Store).annotate({ description: "Vector store backend (default: lancedb)" }),
+  vectorStore: Schema.optional(Store).annotate({ description: "Vector store backend (default: sqlite)" }),
   kilo: Schema.optional(
     Schema.Struct({
       apiKey: Schema.optional(Schema.String),
@@ -212,11 +207,6 @@ export const IndexingSchema = Schema.Struct({
       apiKey: Schema.optional(Schema.String),
     }),
   ).annotate({ description: "Qdrant vector store connection options" }),
-  lancedb: Schema.optional(
-    Schema.Struct({
-      directory: Schema.optional(Schema.String),
-    }),
-  ).annotate({ description: "LanceDB vector store options" }),
   searchMinScore: Schema.optional(Score).annotate({
     description: "Minimum similarity score for search results (default: 0.4)",
   }),
@@ -243,7 +233,6 @@ export function toIndexingConfigInput(cfg: IndexingConfig | undefined): Indexing
     vectorStoreProvider: cfg?.vectorStore ?? DEFAULT_VECTOR_STORE,
     modelId: cfg?.model ?? undefined,
     modelDimension: cfg?.dimension ?? undefined,
-    lancedbVectorStoreDirectory: cfg?.lancedb?.directory,
     qdrantUrl: cfg?.qdrant?.url,
     qdrantApiKey: cfg?.qdrant?.apiKey,
     searchMinScore: cfg?.searchMinScore,

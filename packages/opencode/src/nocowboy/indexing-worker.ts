@@ -6,6 +6,7 @@ import { mkdirSync } from "node:fs" // kilocode_change
 import path from "path" // kilocode_change
 import type { Request, Result, Event, Log } from "./indexing-worker-protocol"
 import { parseQdrantWarning } from "./indexing-warning"
+import { cleanReindexNotice } from "./vector-store-migration"
 
 type Entry = {
   manager: CodeIndexManager
@@ -17,6 +18,20 @@ type Entry = {
 const managers = new Map<string, Entry>()
 const context = new AsyncLocalStorage<string>()
 const queues = new Map<string, Promise<void>>()
+
+/** Rows across SQLite vector tables (`vectors_<model-scope>`); metadata tables are skipped. */
+function countVectorRows(db: Database): number {
+  const tables = db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'vectors%'")
+    .all() as Array<{ name: string }>
+  let total = 0
+  for (const table of tables) {
+    if (table.name.endsWith("_meta")) continue
+    const row = db.prepare(`SELECT COUNT(*) AS count FROM "${table.name}"`).get() as { count: number } | undefined
+    total += row?.count ?? 0
+  }
+  return total
+}
 
 function send(message: Result | Event) {
   postMessage(message)
@@ -49,10 +64,16 @@ async function dispose(key: string) {
 
 async function init(request: Extract<Request, { method: "init" }>) {
   await dispose(request.key)
-  if (request.input.lancedbPath) process.env.NOCOWBOY_LANCEDB_PATH = request.input.lancedbPath
   const dir = path.join(request.input.directory, ".nocowboy") // kilocode_change
   mkdirSync(dir, { recursive: true }) // kilocode_change
-  const sqliteDb = new Database(path.join(dir, "vectors.db"), { create: true }) // kilocode_change
+  const sqlitePath = path.join(dir, "vectors.db") // kilocode_change
+  const sqliteDb = new Database(sqlitePath, { create: true }) // kilocode_change
+  const notice = cleanReindexNotice({
+    root: request.input.root,
+    sqlitePath,
+    sqliteVectors: countVectorRows(sqliteDb),
+  })
+  if (notice) console.warn(notice)
   const [engine, status] = await Promise.all([
     import("@nocowboy/indexing/engine"),
     import("@nocowboy/indexing/status"),

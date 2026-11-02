@@ -107,7 +107,6 @@ export namespace NoCowboyConfigOverlay {
     ["indexing", "voyage", "apiKey"],
     ["indexing", "qdrant", "url"],
     ["indexing", "qdrant", "apiKey"],
-    ["indexing", "lancedb", "directory"],
     ["indexing", "searchMinScore"],
     ["indexing", "searchMaxResults"],
     ["indexing", "embeddingBatchSize"],

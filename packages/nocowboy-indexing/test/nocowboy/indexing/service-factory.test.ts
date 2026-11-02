@@ -1,5 +1,5 @@
 import { describe, expect, test, mock, beforeEach } from "bun:test"
-import path from "path"
+import { Database } from "bun:sqlite"
 import ignore from "ignore"
 import { mockEmbeddingsCreate, openAIMockFactory, setOpenAIConstructorHook } from "./embedders/__helpers__/openai-mock"
 
@@ -9,6 +9,7 @@ import { CodeIndexConfigManager } from "../../../src/indexing/config-manager"
 import { CacheManager } from "../../../src/indexing/cache-manager"
 import type { ICodeParser, IVectorStore } from "../../../src/indexing/interfaces"
 import { BATCH_SEGMENT_THRESHOLD, LOCAL_EMBEDDER_BATCH_SEGMENT_THRESHOLD } from "../../../src/indexing/constants"
+import { SqliteVectorStore } from "../../../src/indexing/vector-store/sqlite-vector-store"
 
 const workspacePath = "/tmp/ws"
 const cacheDirectory = "/tmp/cache"
@@ -23,7 +24,7 @@ function createFactory(input?: Partial<ConstructorParameters<typeof CodeIndexCon
 
   const cache = {} as CacheManager
 
-  return new CodeIndexServiceFactory(cfg, workspacePath, cache, cacheDirectory)
+  return new CodeIndexServiceFactory(cfg, workspacePath, cache, cacheDirectory, undefined, new Database(":memory:"))
 }
 
 describe("CodeIndexServiceFactory", () => {
@@ -42,22 +43,25 @@ describe("CodeIndexServiceFactory", () => {
     expect(factory.createEmbedder().embedderInfo).toEqual({ name: "openai-compatible" })
   })
 
-  test("uses default LanceDB directory when config is unset", () => {
-    const factory = createFactory({ vectorStoreProvider: "lancedb", lancedbVectorStoreDirectory: undefined })
+  test("creates the SQLite vector store by default", () => {
+    const factory = createFactory()
 
-    const store = factory.createVectorStore() as unknown as { dbPath: string }
+    const store = factory.createVectorStore()
 
-    expect(store).toBeDefined()
-    expect(store.dbPath).toContain(path.join(cacheDirectory, "lancedb"))
+    expect(store).toBeInstanceOf(SqliteVectorStore)
+    expect((store as unknown as { size: number }).size).toBeGreaterThan(0)
   })
 
-  test("uses explicit LanceDB directory when configured", () => {
-    const dir = "/tmp/custom-lancedb"
-    const factory = createFactory({ vectorStoreProvider: "lancedb", lancedbVectorStoreDirectory: dir })
+  test("scopes the SQLite vector table by embedding model", () => {
+    const left = createFactory({ vectorStoreProvider: "sqlite", modelId: "text-embedding-3-small" })
+    const right = createFactory({ vectorStoreProvider: "sqlite", modelId: "text-embedding-3-large" })
 
-    const store = factory.createVectorStore() as unknown as { dbPath: string }
+    const leftTable = (left.createVectorStore() as unknown as { table: string }).table
+    const rightTable = (right.createVectorStore() as unknown as { table: string }).table
 
-    expect(store.dbPath).toContain(dir)
+    expect(leftTable).not.toBe(rightTable)
+    expect(leftTable.startsWith("vectors_")).toBe(true)
+    expect(rightTable.startsWith("vectors_")).toBe(true)
   })
 
   test("passes configured dimension to Ollama embed requests", async () => {
@@ -173,13 +177,13 @@ describe("CodeIndexServiceFactory", () => {
       openAiKey: undefined,
       openRouterApiKey: "or-test",
       modelId: "google/gemini-embedding-2-preview",
-      vectorStoreProvider: "lancedb",
+      vectorStoreProvider: "sqlite",
     })
 
-    const store = factory.createVectorStore() as unknown as { vectorSize: number }
+    const store = factory.createVectorStore() as unknown as { size: number }
 
     expect(store).toBeDefined()
-    expect(store.vectorSize).toBe(3072)
+    expect(store.size).toBe(3072)
   })
 
   test("uses configured dimension before static model metadata for vector stores", () => {
@@ -189,13 +193,13 @@ describe("CodeIndexServiceFactory", () => {
       openRouterApiKey: "or-test",
       modelId: "openai/text-embedding-3-small",
       modelDimension: 1024,
-      vectorStoreProvider: "lancedb",
+      vectorStoreProvider: "sqlite",
     })
 
-    const store = factory.createVectorStore() as unknown as { vectorSize: number }
+    const store = factory.createVectorStore() as unknown as { size: number }
 
     expect(store).toBeDefined()
-    expect(store.vectorSize).toBe(1024)
+    expect(store.size).toBe(1024)
   })
 
   test("creates Kilo embedder with Cloud-provided model", async () => {

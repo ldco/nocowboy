@@ -12,8 +12,7 @@ import { isEmbeddingProfileEqual, resolveEmbeddingProfile } from "./embedding-pr
 export interface IndexingConfigInput {
   enabled: boolean
   embedderProvider: EmbedderProvider
-  vectorStoreProvider?: "lancedb" | "qdrant" | "sqlite"
-  lancedbVectorStoreDirectory?: string
+  vectorStoreProvider?: "qdrant" | "sqlite"
   modelId?: string
   modelDimension?: number
   qdrantUrl?: string
@@ -50,8 +49,7 @@ export interface IndexingConfigInput {
 export class CodeIndexConfigManager {
   private enabled = false
   private embedderProvider: EmbedderProvider = "openai"
-  private vectorStoreProvider: "lancedb" | "qdrant" | "sqlite" = DEFAULT_VECTOR_STORE
-  private lancedbVectorStoreDirectory?: string
+  private vectorStoreProvider: "qdrant" | "sqlite" = DEFAULT_VECTOR_STORE
   private modelId?: string
   private modelDimension?: number
   private kiloOptions?: { apiKey: string; baseUrl?: string; organizationId?: string }
@@ -89,7 +87,6 @@ export class CodeIndexConfigManager {
     this.enabled = input.enabled
     this.embedderProvider = input.embedderProvider
     this.vectorStoreProvider = input.vectorStoreProvider ?? DEFAULT_VECTOR_STORE
-    this.lancedbVectorStoreDirectory = input.lancedbVectorStoreDirectory
     this.qdrantUrl = input.qdrantUrl ?? "http://localhost:6333"
     this.qdrantApiKey = input.qdrantApiKey
     this.searchMinScore = input.searchMinScore
@@ -133,7 +130,6 @@ export class CodeIndexConfigManager {
       configured: this.isConfigured(),
       embedderProvider: this.embedderProvider,
       vectorStoreProvider: this.vectorStoreProvider,
-      lancedbVectorStoreDirectory: this.lancedbVectorStoreDirectory,
       modelId: this.modelId,
       modelDimension: this.modelDimension,
       kiloApiKey: this.kiloOptions?.apiKey ?? "",
@@ -159,8 +155,8 @@ export class CodeIndexConfigManager {
   public isConfigured(): boolean {
     const provider = this.embedderProvider
     const qdrant = this.qdrantUrl
-    const isLocal = this.vectorStoreProvider === "lancedb" || this.vectorStoreProvider === "sqlite"
-    // LanceDB/SQLite don't need a qdrant URL; qdrant does
+    const isLocal = this.vectorStoreProvider === "sqlite"
+    // SQLite needs no remote URL; qdrant does
     const hasStore = isLocal || !!qdrant
 
     if (provider === "kilo")
@@ -195,13 +191,6 @@ export class CodeIndexConfigManager {
 
     // Vector store provider change
     if ((prev.vectorStoreProvider ?? DEFAULT_VECTOR_STORE) !== this.vectorStoreProvider) return true
-
-    // LanceDB path change
-    if (
-      this.vectorStoreProvider === "lancedb" &&
-      (prev.lancedbVectorStoreDirectory ?? "") !== (this.lancedbVectorStoreDirectory ?? "")
-    )
-      return true
 
     // Auth changes
     if ((prev.kiloApiKey ?? "") !== (this.kiloOptions?.apiKey ?? "")) return true
@@ -257,7 +246,6 @@ export class CodeIndexConfigManager {
       isConfigured: this.isConfigured(),
       embedderProvider: this.embedderProvider,
       vectorStoreProvider: this.vectorStoreProvider,
-      lancedbVectorStoreDirectoryPlaceholder: this.lancedbVectorStoreDirectory,
       modelId: this.modelId,
       modelDimension: this.modelDimension,
       kiloOptions: this.kiloOptions,

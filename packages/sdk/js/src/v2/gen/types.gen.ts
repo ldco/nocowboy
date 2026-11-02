@@ -1085,7 +1085,7 @@ export type IndexingConfig = {
     | "voyage";
   model?: string | null;
   dimension?: number | null;
-  vectorStore?: "lancedb" | "qdrant";
+  vectorStore?: "sqlite" | "qdrant";
   kilo?: {
     apiKey?: string;
     baseUrl?: string;
@@ -1124,9 +1124,6 @@ export type IndexingConfig = {
   qdrant?: {
     url?: string;
     apiKey?: string;
-  };
-  lancedb?: {
-    directory?: string;
   };
   searchMinScore?: number;
   searchMaxResults?: number;

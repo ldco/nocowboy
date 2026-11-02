@@ -10,8 +10,7 @@ import type { EmbedderProvider } from "./manager"
 export interface CodeIndexConfig {
   isConfigured: boolean
   embedderProvider: EmbedderProvider
-  vectorStoreProvider?: "lancedb" | "qdrant" | "sqlite"
-  lancedbVectorStoreDirectoryPlaceholder?: string
+  vectorStoreProvider?: "qdrant" | "sqlite"
   modelId?: string
   modelDimension?: number
   kiloOptions?: { apiKey: string; baseUrl?: string; organizationId?: string }
@@ -36,8 +35,7 @@ export type PreviousConfigSnapshot = {
   enabled: boolean
   configured: boolean
   embedderProvider: EmbedderProvider
-  vectorStoreProvider?: "lancedb" | "qdrant" | "sqlite"
-  lancedbVectorStoreDirectory?: string
+  vectorStoreProvider?: "qdrant" | "sqlite"
   modelId?: string
   modelDimension?: number
   kiloApiKey?: string

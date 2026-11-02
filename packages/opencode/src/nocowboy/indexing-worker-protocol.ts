@@ -11,7 +11,6 @@ export type InitInput = {
   root: string
   config: IndexingConfigInput
   baselineDirectory?: string
-  lancedbPath?: string
 }
 
 export type Request =

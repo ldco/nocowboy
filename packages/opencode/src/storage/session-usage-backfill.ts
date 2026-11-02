@@ -1,21 +1,21 @@
 import { Context, Effect, Layer } from "effect"
-import { Database } from "./storage/db"
-import { DataMigrationTable } from "./data-migration.sql"
+import { Database } from "./db"
+import { SessionUsageBackfillTable } from "./session-usage-backfill.sql"
 import * as Log from "@nocowboy/core/util/log"
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm"
-import { MessageTable, SessionTable } from "./session/session.sql"
-import type { SessionID } from "./session/schema"
+import { MessageTable, SessionTable } from "../session/session.sql"
+import type { SessionID } from "../session/schema"
 
-export type Migration<R = never> = {
+type Migration<R = never> = {
   name: string
   run: Effect.Effect<void, unknown, R>
 }
 
-const log = Log.create({ service: "data-migration" })
+const log = Log.create({ service: "session-usage-backfill" })
 
 export interface Interface {}
 
-export class Service extends Context.Service<Service, Interface>()("@nocowboy/DataMigration") {}
+export class Service extends Context.Service<Service, Interface>()("@nocowboy/SessionUsageBackfill") {}
 
 export const layer = Layer.effect(
   Service,
@@ -104,11 +104,11 @@ export const layer = Layer.effect(
 
               return sessions.at(-1)?.id
             }).pipe(
-              Effect.withSpan("DataMigration.sessionUsage.page", {
+              Effect.withSpan("SessionUsageBackfill.sessionUsage.page", {
                 attributes: {
-                  "data_migration.name": "session_usage_from_messages",
-                  "data_migration.page": page,
-                  "data_migration.cursor": cursor ?? "",
+                  "session_usage_backfill.name": "session_usage_from_messages",
+                  "session_usage_backfill.page": page,
+                  "session_usage_backfill.cursor": cursor ?? "",
                 },
               }),
             )
@@ -128,18 +128,18 @@ export const layer = Layer.effect(
       for (const migration of migrations) {
         const completed = Database.use((db) =>
           db
-            .select({ name: DataMigrationTable.name })
-            .from(DataMigrationTable)
-            .where(eq(DataMigrationTable.name, migration.name))
+            .select({ name: SessionUsageBackfillTable.name })
+            .from(SessionUsageBackfillTable)
+            .where(eq(SessionUsageBackfillTable.name, migration.name))
             .get(),
         )
         if (completed) continue
 
-        log.info("running data migration", { name: migration.name })
-        yield* migration.run.pipe(Effect.withSpan("DataMigration", { attributes: { name: migration.name } }))
+        log.info("running session usage backfill", { name: migration.name })
+        yield* migration.run.pipe(Effect.withSpan("SessionUsageBackfill", { attributes: { name: migration.name } }))
         Database.use((db) =>
           db
-            .insert(DataMigrationTable)
+            .insert(SessionUsageBackfillTable)
             .values({ name: migration.name, time_completed: Date.now() })
             .onConflictDoNothing()
             .run(),
@@ -147,7 +147,7 @@ export const layer = Layer.effect(
       }
     }).pipe(
       Effect.tapCause((cause) =>
-        Effect.logError("failed to run data migrations").pipe(Effect.annotateLogs("cause", cause)),
+        Effect.logError("failed to backfill session usage").pipe(Effect.annotateLogs("cause", cause)),
       ),
       Effect.ignore,
       Effect.forkScoped,
@@ -158,4 +158,4 @@ export const layer = Layer.effect(
 
 export const defaultLayer = layer
 
-export * as DataMigration from "./data-migration"
+export * as SessionUsageBackfill from "./session-usage-backfill"

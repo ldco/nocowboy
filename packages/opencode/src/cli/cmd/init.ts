@@ -92,7 +92,7 @@ export const InitCommand = cmd({
         enabled: true,
         provider: "voyage",
         model: "voyage-code-3",
-        vectorStore: "lancedb",
+        vectorStore: "sqlite",
       } : { enabled: false },
       permission: {
         "*": "ask",

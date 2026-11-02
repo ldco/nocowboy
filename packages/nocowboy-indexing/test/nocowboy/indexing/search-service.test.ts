@@ -42,7 +42,7 @@ const config = () =>
     enabled: true,
     embedderProvider: "openai",
     openAiKey: "test",
-    vectorStoreProvider: "lancedb",
+    vectorStoreProvider: "sqlite",
     searchMaxResults: 2,
   })
 

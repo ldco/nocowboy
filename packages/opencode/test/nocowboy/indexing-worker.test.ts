@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test"
+import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import path from "node:path"
 import { IndexingWorker } from "../../src/nocowboy/indexing-worker-client"
 import { tmpdir } from "../fixture/fixture"
 
@@ -131,4 +133,31 @@ test("releases enabled workers after provider initialization errors", async () =
   expect(status.state).toBe("Disabled")
   expect(drivers.has(engine)).toBe(false)
   expect(drivers.size).toBe(3)
+})
+
+test("writes vectors into the project SQLite database and explains legacy LanceDB leftovers", async () => {
+  await using tmp = await tmpdir()
+  mkdirSync(path.join(tmp.path, "lancedb"), { recursive: true })
+  writeFileSync(path.join(tmp.path, "lancedb", "fragment.lance"), "old")
+
+  const messages: string[] = []
+  const engine = IndexingWorker.create(tmp.path, tmp.path, {
+    status() {},
+    telemetry() {},
+    warning() {},
+    log(event) {
+      messages.push(event.message)
+    },
+    failure() {},
+  })
+
+  try {
+    const status = await engine.init({ enabled: false, embedderProvider: "openai" })
+    expect(status.state).toBe("Disabled")
+  } finally {
+    await engine.dispose()
+  }
+
+  expect(existsSync(path.join(tmp.path, ".nocowboy", "vectors.db"))).toBe(true)
+  expect(messages.some((message) => message.includes("Legacy LanceDB vectors"))).toBe(true)
 })

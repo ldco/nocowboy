@@ -134,7 +134,7 @@ describe("FileWatcher", () => {
       (event) => events.push(event),
       {
         provider: "openai",
-        vectorStore: "lancedb",
+        vectorStore: "sqlite",
         modelId: "text-embedding-3-small",
       },
     )
@@ -187,7 +187,7 @@ describe("FileWatcher", () => {
       (event) => events.push(event),
       {
         provider: "openai",
-        vectorStore: "lancedb",
+        vectorStore: "sqlite",
         modelId: "text-embedding-3-small",
       },
     )

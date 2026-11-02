@@ -55,7 +55,7 @@ import { SessionShare } from "@/share/session"
 import { SyncEvent } from "@/sync"
 import { Npm } from "@nocowboy/core/npm"
 import { memoMap } from "@nocowboy/core/effect/memo-map"
-import { DataMigration } from "@/data-migration"
+import { SessionUsageBackfill } from "@/storage/session-usage-backfill"
 import { BackgroundJob } from "@/background/job"
 import { Activity } from "@/nocowboy/session/activity"
 import { EventV2Bridge } from "@/event-v2-bridge"
@@ -123,7 +123,7 @@ const FeatureLayer = Layer.mergeAll(
   SessionShare.defaultLayer,
   SyncEvent.defaultLayer,
   EventV2Bridge.defaultLayer,
-  DataMigration.defaultLayer,
+  SessionUsageBackfill.defaultLayer,
 )
 
 export const AppLayer = Layer.mergeAll(CoreLayer, SessionLayer, FeatureLayer).pipe(

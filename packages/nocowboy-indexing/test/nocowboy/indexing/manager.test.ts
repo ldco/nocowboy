@@ -11,7 +11,7 @@ function createInput(input: Partial<IndexingConfigInput> = {}): IndexingConfigIn
   return {
     enabled: true,
     embedderProvider: "openai",
-    vectorStoreProvider: "lancedb",
+    vectorStoreProvider: "sqlite",
     ...input,
   }
 }
@@ -22,7 +22,7 @@ type Data = {
     isFeatureConfigured: boolean
     getConfig(): {
       embedderProvider: "openai"
-      vectorStoreProvider: "lancedb"
+      vectorStoreProvider: "sqlite"
       modelId: string
     }
   }
@@ -51,7 +51,7 @@ function createData(mgr: CodeIndexManager): Data {
     getConfig() {
       return {
         embedderProvider: "openai",
-        vectorStoreProvider: "lancedb",
+        vectorStoreProvider: "sqlite",
         modelId: "text-embedding-3-small",
       }
     },
@@ -71,7 +71,7 @@ function createStartError(location = "orchestrator:startIndexing"): IndexingTele
     trigger: "background",
     error: "fail",
     provider: "openai",
-    vectorStore: "lancedb",
+    vectorStore: "sqlite",
     modelId: "text-embedding-3-small",
   }
 }
@@ -192,12 +192,13 @@ describe("CodeIndexManager", () => {
       const script = `
         import { CodeIndexManager } from "./src/indexing/manager.ts"
         import { normalizeIndexingStatus } from "./src/status.ts"
-        const mgr = new CodeIndexManager(${JSON.stringify(workspace)}, ${JSON.stringify(cache)})
+        import { Database } from "bun:sqlite"
+        const mgr = new CodeIndexManager(${JSON.stringify(workspace)}, ${JSON.stringify(cache)}, undefined, new Database(":memory:"))
         try {
           await mgr.initialize({
             enabled: true,
             embedderProvider: "openai-compatible",
-            vectorStoreProvider: "lancedb",
+            vectorStoreProvider: "sqlite",
             modelId: "fixture-model",
             modelDimension: 3,
             openAiCompatibleBaseUrl: ${JSON.stringify(`http://127.0.0.1:${server.port}/v1`)},
@@ -267,7 +268,7 @@ describe("CodeIndexManager", () => {
         isFeatureConfigured: boolean
         getConfig(): {
           embedderProvider: "openai"
-          vectorStoreProvider: "lancedb"
+          vectorStoreProvider: "sqlite"
           modelId: string
         }
       }
@@ -286,7 +287,7 @@ describe("CodeIndexManager", () => {
       getConfig() {
         return {
           embedderProvider: "openai",
-          vectorStoreProvider: "lancedb",
+          vectorStoreProvider: "sqlite",
           modelId: "text-embedding-3-small",
         }
       },

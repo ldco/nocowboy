@@ -158,7 +158,7 @@ function createConfig(): CodeIndexConfigManager {
     enabled: true,
     embedderProvider: "openai",
     openAiKey: "sk-test",
-    vectorStoreProvider: "lancedb",
+    vectorStoreProvider: "sqlite",
     modelId: "text-embedding-3-small",
   })
 }

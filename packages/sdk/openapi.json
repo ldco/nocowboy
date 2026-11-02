@@ -17885,7 +17885,7 @@
           },
           "vectorStore": {
             "type": "string",
-            "enum": ["lancedb", "qdrant"]
+            "enum": ["sqlite", "qdrant"]
           },
           "kilo": {
             "type": "object",
@@ -17999,15 +17999,6 @@
                 "type": "string"
               },
               "apiKey": {
-                "type": "string"
-              }
-            },
-            "additionalProperties": false
-          },
-          "lancedb": {
-            "type": "object",
-            "properties": {
-              "directory": {
                 "type": "string"
               }
             },

@@ -121,6 +121,30 @@ export namespace NoCowboyConfig {
     return { ...info, experimental }
   }
 
+  /**
+   * Vectors moved from LanceDB to SQLite. Existing configs may still name the
+   * retired backend or carry an `indexing.lancedb` block; both are rewritten to
+   * the SQLite store instead of failing schema validation. The first boot with
+   * the new store detects the orphaned LanceDB directory and logs a clean-reindex
+   * notice (see `nocowboy/vector-store-migration.ts`).
+   */
+  export function retireLanceDBConfig(info: Record<string, unknown>, source: string) {
+    if (!isRecord(info.indexing)) return info
+    const indexing = { ...info.indexing }
+    let changed = false
+    if (indexing.vectorStore === "lancedb") {
+      indexing.vectorStore = "sqlite"
+      changed = true
+    }
+    if ("lancedb" in indexing) {
+      delete indexing.lancedb
+      changed = true
+    }
+    if (!changed) return info
+    log.warn("retired LanceDB indexing config; vectors are now stored in SQLite", { path: source })
+    return { ...info, indexing }
+  }
+
   function stripGlobalIndexing(info: Config.Info): Config.Info {
     // Indexing provider/storage settings can be global, but enablement is exposed separately from project enablement.
     if (info.indexing?.enabled === undefined) return info

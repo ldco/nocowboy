@@ -6,7 +6,7 @@ function createInput(input: Partial<IndexingConfigInput> = {}): IndexingConfigIn
   return {
     enabled: true,
     embedderProvider: "openai",
-    vectorStoreProvider: "lancedb",
+    vectorStoreProvider: "sqlite",
     openAiKey: "sk-test",
     ...input,
   }
@@ -54,14 +54,14 @@ describe("CodeIndexConfigManager", () => {
     expect(cfg.isFeatureConfigured).toBe(false)
   })
 
-  test("defaults vector store to LanceDB when omitted", () => {
+  test("defaults vector store to SQLite when omitted", () => {
     const cfg = new CodeIndexConfigManager(createInput({ vectorStoreProvider: undefined }))
 
-    expect(cfg.getConfig().vectorStoreProvider).toBe("lancedb")
+    expect(cfg.getConfig().vectorStoreProvider).toBe("sqlite")
   })
 
-  test("normalizes omitted vector store config to LanceDB for hosts", () => {
-    expect(toIndexingConfigInput(undefined).vectorStoreProvider).toBe("lancedb")
+  test("normalizes omitted vector store config to SQLite for hosts", () => {
+    expect(toIndexingConfigInput(undefined).vectorStoreProvider).toBe("sqlite")
   })
 
   test("preserves an explicit Qdrant override", () => {

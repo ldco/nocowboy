@@ -3,6 +3,7 @@ import { DEFAULT_MAX_SEARCH_RESULTS, DEFAULT_SEARCH_MIN_SCORE } from "../constan
 import { Log } from "../../util/log"
 
 const log = Log.create({ service: "sqlite-store" })
+const LEGACY_TABLE = "vectors"
 
 export interface SqliteDatabase {
   exec(sql: string): void
@@ -27,6 +28,7 @@ export class SqliteVectorStore implements IVectorStore {
   }
 
   async initialize(): Promise<boolean> {
+    this.dropLegacyTable()
     const existed = await this.collectionExists()
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS "${this.table}" (
@@ -44,6 +46,25 @@ export class SqliteVectorStore implements IVectorStore {
       )
     `)
     return !existed
+  }
+
+  /**
+   * Earlier builds stored every embedding model in one unscoped `vectors` table.
+   * Vectors are model-specific, so that table is dropped instead of being reused:
+   * the orchestrator then sees an empty store and performs one clean reindex.
+   */
+  private dropLegacyTable(): void {
+    if (this.table === LEGACY_TABLE) return
+    const legacy = this.db
+      .prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`)
+      .get(LEGACY_TABLE) as unknown
+    if (legacy === undefined || legacy === null) return
+    this.db.exec(`DROP TABLE IF EXISTS "${LEGACY_TABLE}"`)
+    this.db.exec(`DROP TABLE IF EXISTS "${LEGACY_TABLE}_meta"`)
+    log.warn("dropped legacy unscoped SQLite vector table; rebuilding it per embedding model", {
+      legacyTable: LEGACY_TABLE,
+      table: this.table,
+    })
   }
 
   async upsertPoints(points: PointStruct[]): Promise<void> {

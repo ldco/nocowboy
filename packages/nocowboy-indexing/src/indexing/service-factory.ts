@@ -1,5 +1,5 @@
+import { createHash } from "crypto"
 import type { Ignore } from "ignore"
-import path from "path"
 
 import { getDefaultModelId } from "./model-registry"
 import { resolveEmbeddingProfile } from "./embedding-profile"
@@ -15,7 +15,6 @@ import { BedrockEmbedder } from "./embedders/bedrock"
 import { OpenRouterEmbedder } from "./embedders/openrouter"
 import { VoyageEmbedder } from "./embedders/voyage"
 import { QdrantVectorStore } from "./vector-store/qdrant-client"
-import { LanceDBVectorStore } from "./vector-store/lancedb-vector-store"
 import { SqliteVectorStore, type SqliteDatabase } from "./vector-store/sqlite-vector-store"
 import { codeParser, DirectoryScanner, FileWatcher } from "./processors"
 import type { ICodeParser, IEmbedder, IFileWatcher, IVectorStore } from "./interfaces"
@@ -41,8 +40,8 @@ function timeout(provider: string): number {
  * Factory class responsible for creating and configuring code indexing service dependencies.
  *
  * RATIONALE: Removed vscode.ExtensionContext, Package, RooIgnoreController, and
- * LanceDBManager inputs. All batch sizing, retry counts, vector-store selection,
- * and model selection now come from the injected CodeIndexConfigManager.
+ * legacy vector-store manager inputs. All batch sizing, retry counts, vector-store
+ * selection, and model selection now come from the injected CodeIndexConfigManager.
  */
 export class CodeIndexServiceFactory {
   constructor(
@@ -184,27 +183,23 @@ export class CodeIndexServiceFactory {
       )
     }
 
-    if (config.vectorStoreProvider === "lancedb") {
-      const dbDir = config.lancedbVectorStoreDirectoryPlaceholder ?? path.join(this.cacheDirectory, "lancedb")
-      log.info("creating vector store", {
-        provider: config.embedderProvider,
-        vectorStore: "lancedb",
-        model: profile.modelId,
-        vectorSize: profile.dimension,
-        dbDir,
-      })
-      return new LanceDBVectorStore(workspacePath, profile.dimension, dbDir, profile)
-    }
-
     if (config.vectorStoreProvider === "sqlite") {
       if (!this.sqliteDb) throw new Error("SQLite database is required for sqlite vector store.")
+      // Embeddings are model-specific: vectors written by one model must never be
+      // searched by another (e.g. after an automatic provider failover), so each
+      // embedding profile gets its own table in the project's vectors.db.
+      const table = `vectors_${createHash("sha256")
+        .update(`${profile.provider}\n${profile.modelId}\n${profile.dimension}`)
+        .digest("hex")
+        .slice(0, 16)}`
       log.info("creating vector store", {
         provider: config.embedderProvider,
         vectorStore: "sqlite",
         model: profile.modelId,
         vectorSize: profile.dimension,
+        table,
       })
-      return new SqliteVectorStore(this.sqliteDb, "vectors", profile.dimension)
+      return new SqliteVectorStore(this.sqliteDb, table, profile.dimension)
     }
 
     if (!config.qdrantUrl) throw new Error("Qdrant URL is required.")

@@ -160,7 +160,6 @@ export namespace IndexingWorker {
               root,
               config,
               baselineDirectory,
-              lancedbPath: process.env.NOCOWBOY_LANCEDB_PATH,
             },
           },
           (message) => {

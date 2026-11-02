@@ -73,7 +73,7 @@ function mergeConfigConcatArrays(target: Info, source: Info): Info {
 
 function normalizeLoadedConfig(data: unknown, source: string) {
   if (!isRecord(data)) return data
-  const copy = NoCowboyConfig.retireIndexingFlag({ ...data }, source)
+  const copy = NoCowboyConfig.retireLanceDBConfig(NoCowboyConfig.retireIndexingFlag({ ...data }, source), source)
   // nocowboy_change - a malformed provider model entry must not fail the whole
   // config decode: drop the bad entry, keep the rest, report each drop.
   for (const error of sanitizeProviderConfig(copy as Record<string, unknown>)) {
