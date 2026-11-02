@@ -965,3 +965,9 @@
   `verify:file docs/features/unreachable-cleanup.md`
   `verify:typecheck`
   `verify:test packages/opencode/test/cli/tui/headless-render.test.tsx`
+- **DONE** Сборка TUI: platform общая, feature — свой (вариант А)
+  `verify:file packages/opencode/src/nocowboy/cli/cmd/tui/app.tsx`
+  `verify:file packages/opencode/src/nocowboy/cli/cmd/tui/routes/session/sidebar.tsx`
+  `verify:file packages/opencode/src/cli/cmd/tui/renderer.ts`
+  `verify:test packages/opencode/test/cli/tui/headless-render.test.tsx`
+  `verify:file docs/features/tui-assembly.md`

@@ -6998,6 +6998,40 @@
           "path": "packages/opencode/test/cli/tui/headless-render.test.tsx"
         }
       ]
+    },
+    {
+      "id": "tui-assembly",
+      "title": "Сборка TUI: platform общая, feature — свой (вариант А)",
+      "status": "done",
+      "version": "v1.9.0",
+      "notes": "Свой feature-слой TUI поверх общей platform. Самый рискованный перенос — под headless-харнессом.\n\n## Scope\n- Feature-слой (routes/session, sidebar, контентные диалоги, feature-plugins, roadmap)\n  собирается в `src/nocowboy/cli/cmd/tui/`.\n- Platform (render-пламбинг `@tui/*`: keymap/scroll/dialog-примитивы) остаётся.\n- Импорт только nocowboy → `@tui`; убрать все upstream→nocowboy импорты.\n- Карта модулей и граница **до** переноса; поэлементно под гейтом headless-харнесса.\n\n## Out of scope\n- Рендер-ядро (`@tui/*`) — не переносится (вариант А, платформа общая).\n\n## Dependencies\n- `unreachable-cleanup.md`, `headless-tui-test-harness.md` (защита рендера).\n\n## Guardrails\n- Нет циклов импортов, `bun turbo typecheck` зелёный после каждого переноса.\n- Уровень 1 headless-харнесса ловит регрессию рендера; без skip.\n\nSource: docs/backlog/working/1.9.0/tui-assembly.md",
+      "source": "docs/backlog/finished/1.9.0/tui-assembly.md",
+      "depends_on": [
+        "unreachable-cleanup",
+        "headless-tui-test-harness"
+      ],
+      "verify": [
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/cli/cmd/tui/app.tsx"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/cli/cmd/tui/routes/session/sidebar.tsx"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/cli/cmd/tui/renderer.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/cli/tui/headless-render.test.tsx"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/tui-assembly.md"
+        }
+      ]
     }
   ]
 }
