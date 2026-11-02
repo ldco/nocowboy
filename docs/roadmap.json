@@ -584,17 +584,6 @@
       "phase": "post-v1.0",
       "priority": "P3",
       "depends_on": []
-    },
-    {
-      "id": "adr-independent-harness",
-      "title": "ADR: независимость + ownership-политика",
-      "status": "in_progress",
-      "version": "v1.9.0",
-      "notes": "Зафиксировать решение «больше не клон» и правила владения кодом.\n\n## Scope\n- `docs/adr/00X-independent-harness.md`, раздельно:\n  - **Provenance** — declared, не byte-verified (факт из `engine-manifest.json`).\n  - **Ownership-политика** — своё / platform-общая / adapted; правило\n    «feature-код — в `nocowboy/`, platform — общий».\n- Синхрон с генератором ownership-манифеста (иначе ADR разойдётся с `ownership-manifest.json`).\n\n## Dependencies\n- `tui-assembly.md` (граница platform/feature должна быть установлена до политики).\n\n## Guardrails\n- Перегенерация ownership-манифеста после ADR даёт согласованный результат.\n\nSource: docs/backlog/working/1.9.0/adr-independent-harness.md",
-      "source": "docs/backlog/working/1.9.0/adr-independent-harness.md",
-      "depends_on": [
-        "tui-assembly"
-      ]
     }
   ]
 }

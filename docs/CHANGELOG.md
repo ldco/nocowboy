@@ -971,3 +971,8 @@
   `verify:file packages/opencode/src/cli/cmd/tui/renderer.ts`
   `verify:test packages/opencode/test/cli/tui/headless-render.test.tsx`
   `verify:file docs/features/tui-assembly.md`
+- **DONE** ADR: независимость + ownership-политика
+  `verify:file docs/adr/008-independent-harness.md`
+  `verify:file docs/features/adr-independent-harness.md`
+  `verify:cmd bun run scripts/ownership-manifest.ts --check`
+  `verify:cmd bun run scripts/engine-manifest.ts --check`
