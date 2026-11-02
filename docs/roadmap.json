@@ -608,14 +608,6 @@
       ]
     },
     {
-      "id": "commands-skills-cleanup",
-      "title": "Вычистить дубли/легаси команд и скилов, нормализовать description + when",
-      "status": "done",
-      "version": "v1.9.0",
-      "notes": "В tab templates ~40 позиций вперемешку (команды + скилы + MCP-промпты), многие дублируют\nдруг друга или легаси, description короткие и не поясняют «когда использовать».\nВычистить и нормализовать.\n\n## Что делает\n- Вычистить дубли/легаси:\n  - sandbox (start/apply/diff/abort + shipped sandbox + sandbox-docker) → одна запись с режимами.\n  - ponytail-review / ponytail-audit / ponytail-debt → оставить review, слить audit+debt.\n  - ralph-tui-* (4: beads/beads-rust/json/prd) → слить в 1 «tui-design» или удалить.\n  - frontend-design + web-design-guidelines → 1 скил (пересечение).\n- Нормализовать frontmatter каждой команды/скила: обязательные `description`\n  (человеческое «что делает») + `when` (одна строка «когда использовать»).\n- Оставить: базовые (init/commit/plan/resume/route/share/verify/mcp/ollama/forget/act/json),\n  pipeline, spec-contract, to-spec, backlog-promote, backlog-spec, commitment-review,\n  wayfinder, russian-it-law, memory-manager, skill-evaluator.\n\n## Точки кода\n- `packages/opencode/src/command/index.ts` — `Command.Info` (схема description).\n- `.nocowboy/command/*.md` — проектные команды (frontmatter).\n- `packaging/config/command/*.md` и `packaging/config/skills/*` — shipped команды/скилы.\n- `packages/opencode/src/skill/discovery.ts` — чтение скилов (поле description).\n\n## AC\n- Ни одна пара команд/скилов не дублирует смысл (sandbox одна, ponytail review один, ralph сведён).\n- У каждой оставшейся команды/скила заполнены `description` и `when`.\n- `nocowboy roadmap generate` / `docs:check` не ломаются после правки frontmatter.\n\nSource: docs/backlog/working/1.9.0/commands-skills-cleanup.md",
-      "source": "docs/backlog/working/1.9.0/commands-skills-cleanup.md"
-    },
-    {
       "id": "docs-sync-with-code",
       "title": "Привести документацию в синхрон с кодом (v1.8.1)",
       "status": "planned",
