@@ -124,7 +124,8 @@
 ## v0.7.8 — Ecosystem & Compliance (2026-07-05)
 
 - **DONE** /sandbox — built-in template: checkpoint, diff, confirm, apply
-  `verify:file packages/opencode/src/nocowboy/sandbox.ts`
+  `verify:file .nocowboy/command/sandbox.md`
+  `verify:file packaging/config/command/sandbox.md`
   `verify:file docs/features/sandbox-template.md`
 - **DONE** /mcp — built-in template: search, install, list, remove MCP servers
   `verify:grep packages/opencode/src/server/routes/instance/httpapi/groups mcp`
@@ -154,8 +155,8 @@
 ## v0.7.9 — Sandbox + Share (2026-07-06)
 
 - **DONE** /sandbox-docker — Docker sandbox isolation template
-  `verify:file packages/opencode/src/nocowboy/sandbox.ts`
-  `verify:grep packages/opencode/src/nocowboy/sandbox.ts isDockerAvailable`
+  `verify:file .nocowboy/command/sandbox.md`
+  `verify:grep .nocowboy/command/sandbox.md docker`
   `verify:file docs/features/sandbox-docker.md`
 - **DONE** /share — session sharing template
   `verify:file packages/opencode/src/share/share-next.ts`
@@ -241,8 +242,8 @@
   
   `verify:file docs/features/ui-localization.md`
 - **DONE** Diff Sandbox — изоляция AI-изменений до принятия (Plandex-style)
-  `verify:file packages/opencode/src/nocowboy/sandbox-diff.ts`
   `verify:file .nocowboy/command/sandbox.md`
+  `verify:grep .nocowboy/command/sandbox.md nocowboy-sandbox/`
   
   `verify:file docs/features/diff-sandbox.md`
 - **DONE** Переключатель языка в настройках TUI (Settings → Language)
@@ -715,7 +716,7 @@
 - **DONE** Sandbox orchestration — branch strategy + merge-back + iteration loop (идея Sandcastle)
   `verify:test packages/opencode/test/nocowboy/orchestration.test.ts`
   `verify:file packages/opencode/src/nocowboy/orchestration.ts`
-  `verify:grep packages/opencode/src/nocowboy/sandbox-diff.ts planStart`
+  `verify:grep packages/opencode/src/nocowboy/orchestration.ts planMergeBack`
   `verify:file docs/features/sandbox-merge-back-orchestration.md`
 - **DONE** Senior Review v5 — /ponytail-review читает затронутый код, + /ponytail-audit и /ponytail-debt
   `verify:test packages/opencode/test/nocowboy/senior-review.test.ts`

@@ -776,12 +776,12 @@
       "verify": [
         {
           "type": "file",
-          "path": "packages/opencode/src/nocowboy/sandbox.ts"
+          "path": ".nocowboy/command/sandbox.md"
         },
         {
           "type": "grep",
-          "path": "packages/opencode/src/nocowboy/sandbox.ts",
-          "pattern": "isDockerAvailable"
+          "path": ".nocowboy/command/sandbox.md",
+          "pattern": "docker"
         },
         {
           "type": "file",
@@ -817,7 +817,11 @@
       "verify": [
         {
           "type": "file",
-          "path": "packages/opencode/src/nocowboy/sandbox.ts"
+          "path": ".nocowboy/command/sandbox.md"
+        },
+        {
+          "type": "file",
+          "path": "packaging/config/command/sandbox.md"
         },
         {
           "type": "file",
@@ -1217,11 +1221,12 @@
       "verify": [
         {
           "type": "file",
-          "path": "packages/opencode/src/nocowboy/sandbox-diff.ts"
+          "path": ".nocowboy/command/sandbox.md"
         },
         {
-          "type": "file",
-          "path": ".nocowboy/command/sandbox.md"
+          "type": "grep",
+          "path": ".nocowboy/command/sandbox.md",
+          "pattern": "nocowboy-sandbox/"
         },
         {
           "type": "overseer"
@@ -5232,8 +5237,8 @@
         },
         {
           "type": "grep",
-          "path": "packages/opencode/src/nocowboy/sandbox-diff.ts",
-          "pattern": "planStart"
+          "path": "packages/opencode/src/nocowboy/orchestration.ts",
+          "pattern": "planMergeBack"
         },
         {
           "type": "file",
