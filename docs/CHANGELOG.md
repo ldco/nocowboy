@@ -949,3 +949,9 @@
   `verify:file docs/adr/007-go-runtime-offload.md`
   `verify:file docs/adr/spikes/007-go-runtime-offload/README.md`
   `verify:file docs/features/go-runtime-offload.md`
+- **DONE** Settings — полноценный редактор конфига без дубля с Info
+  `verify:file packages/opencode/src/cli/cmd/tui/component/settings-config-model.ts`
+  `verify:file packages/opencode/src/cli/cmd/tui/component/settings-field-row.tsx`
+  `verify:test packages/opencode/test/nocowboy/settings-config-model.test.ts`
+  `verify:test packages/opencode/test/nocowboy/project-config-update.test.ts`
+  `verify:file docs/features/settings-config-editor.md`
