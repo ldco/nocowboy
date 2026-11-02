@@ -608,14 +608,6 @@
       ]
     },
     {
-      "id": "multi-instance-low-rss",
-      "title": "Мульти-инстанс: максимум проектов на одном лэптопе без фриза",
-      "status": "done",
-      "version": "v1.9.0",
-      "notes": "Задача-цель: запускать как можно больше проектов/сессий NoCowboy на одном лэптопе без\nзависания. Сейчас лэптоп фризится. Причина составная: высокий RSS на процесс + N×MCP-процессов\n+ несколько отдельных TUI-процессов.\n\nЭто критический путь — память/конкурентность сейчас важнее косметики.\n\n## Что делает\n- Жёсткий memory budget на сессию/инстанс (потолок RSS, отдача weak с превышением — как budget on_exceed).\n- Продвигать одну серверную инстанцию + много сессий (`nocowboy serve`/`attach`/`web`),\n  а не N отдельных TUI-процессов на проект.\n- MCP минимизирован до 1–2 (см. `mcp-minimize.md`); shared MCP уже есть — держать один набор.\n- Индексация/фоновые worker'ы не блокируют event loop и уступают память в idle.\n- Метрика: N одновременных сессий при пиковом RSS < порога; замер в `perf-gate.md`.\n\n## Точки кода\n- `packages/opencode/src/server/` — серверная инстанция (много сессий).\n- `packages/opencode/src/nocowboy/session-metrics.ts`, `budget.ts` — замер/потолки.\n- `packages/opencode/src/indexing-worker.ts` — фоновый worker (память/блокировка).\n- `packages/opencode/src/nocowboy/mcp/proxy-standalone.mjs` — shared MCP.\n\n## AC\n- N сессий (цель: 5–10) работают одновременно на целевом лэптопе без фриза.\n- Пик суммарного RSS укладывается в бюджет (порог задаётся baseline в perf-gate).\n- Вторая сессия не поднимает второй набор MCP (shared), не удваивает память пустыми процессами.\n\nSource: docs/backlog/working/1.9.0/multi-instance-low-rss.md",
-      "source": "docs/backlog/working/1.9.0/multi-instance-low-rss.md"
-    },
-    {
       "id": "perf-gate",
       "title": "Perf-гейт: cold-start, RSS, первый кадр TUI — воспроизводимый протокол с baseline",
       "status": "in_progress",
