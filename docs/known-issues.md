@@ -1,6 +1,6 @@
 # Known Issues
 
-Текущая версия: **1.8.8** (`packages/opencode/package.json`).
+Текущая версия: **1.8.8** (`packages/opencode/package.json`, сверено 2026-11-02).
 Этот файл описывает состояние движка, а не историю релизов — историю см. в
 [CHANGELOG.md](CHANGELOG.md).
 
@@ -17,7 +17,10 @@ bun run docs:check                     # сгенерированные доки
 
 ## Известные ограничения
 
-Структурные, отслеживаются в [roadmap.json](roadmap.json) как `blocked`:
+Единственный источник статусов — [roadmap.json](roadmap.json): на 2026-11-02 в
+`blocked` 14 пунктов. Они делятся на две группы.
+
+### Структурные (код или внешний артефакт)
 
 | Область | Статус | Причина |
 |---|---|---|
@@ -25,6 +28,15 @@ bun run docs:check                     # сгенерированные доки
 | Vector store switcher UI | blocked | Нужен корректный rollback старого индекса + live-верификация; наивный reload нарушает инвариант «старый индекс не удаляется до успешной сборки нового». |
 | Obsidian MCP | blocked | Требуется живой Obsidian + плагин `obsidian-local-rest-api` для ручной проверки. |
 | SkillOpt integration | blocked | Внешний пакет Microsoft SkillOpt (v0.2.0) отсутствует; AC требуют ручной валидации и внешнего раннера. |
+
+### Релизные ворота (нужен внешний человек)
+
+Цепочка `alpha-manual-smoke-test → rc-* → release-*` (`rc-user-testing-complete`,
+`rc-alpha-feedback-incorporated`, `release-beta-feedback-incorporated`,
+`release-all-tests-green`, `release-roadmap-verified`, `release-published`)
+заблокирована не кодом, а отсутствием внешнего входа: ручной smoke-прогон,
+5+ реальных тестеров и их фидбек. Автономная среда не может честно закрыть эти
+AC — они не «сделаны» и не будут помечены `done` без доказательств.
 
 ## История
 

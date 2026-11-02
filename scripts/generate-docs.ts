@@ -20,6 +20,7 @@
 
 import { readFileSync, writeFileSync, existsSync, copyFileSync } from "node:fs";
 import { join } from "node:path";
+import { checkKnownIssuesVersion } from "./lib/version-sync";
 import {
   type VerifyDef,
   type Feature,
@@ -228,6 +229,15 @@ function main(): number {
 
   // ── --check: verify the committed docs match roadmap.json, do not write ──
   if (process.argv.includes("--check")) {
+    // The version claimed by a current-state doc must equal the package version.
+    // Source of truth is the code; a docs-only edit can never move the release.
+    const version = checkKnownIssuesVersion(ROOT);
+    if (version.error) {
+      console.error(`❌ ${version.error}`);
+      console.error(`   Update the "Текущая версия" line in docs/known-issues.md.`);
+      return 1;
+    }
+
     const generated: [string, string][] = [
       ["ROADMAP.md", roadmap],
       ["CHANGELOG.md", changelog],
@@ -244,6 +254,7 @@ function main(): number {
       return 1;
     }
     console.log(`✅ Generated docs are in sync with docs/roadmap.json`);
+    console.log(`✅ known-issues.md version matches packages/opencode/package.json (${version.actual})`);
     return 0;
   }
 

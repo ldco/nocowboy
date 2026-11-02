@@ -1,7 +1,8 @@
 # План: Автономное выполнение задач — Goal Loop + Agent Teams
 
 > **Дата:** 1 августа 2026
-> **Статус:** Implemented (сверено с кодом 1.8.1, 2026-11-01) — `session/autopilot.ts`, `session/goal.ts`, `agent-teams/`, `roadmap/audit.ts`
+> **Статус:** ✅ **Implemented** (сверено с кодом v1.8.8, 2026-11-02) — `session/autopilot.ts`, `session/goal.ts`, `session/stop-hooks.ts`, `agent-teams/`, `permission/auto-classifier.ts`, `roadmap/audit.ts`, `cli/cmd/run.ts`
+> **Читать как:** исторический проект. Фазы ниже описывают, *как* это строилось; актуальные точки кода — в разделе 2.
 > **Основание:** Claude Code задаёт стандарт — агенты работают без остановки, без участия человека. NoCowboy требует взаимодействия в каждой сессии. Это ключевой архитектурный разрыв.
 > **Исследование:** Claude Code `/goal`, Agent Teams, Auto Mode, Stop Hooks, Verification Subagents
 > **Цель:** Новый агент `goal` в TUI — пользователь переключается на него, ставит цель, агент работает автономно до выполнения. Пользователь наблюдает, вмешивается по желанию, но не ОБЯЗАН. CLI-режим (headless) — вторичный.
@@ -100,16 +101,23 @@ Agent finishes turn
 | NUTAUSIK tasks | ✅ | Задачи с AC, статусами, зависимостями |
 | `blocked-tools` | ✅ | Блокировка опасных инструментов |
 
-## Что ОТСУТСТВУЕТ (разрыв с Claude Code)
+## Что было разрывом на 2026-08-01 — и где это теперь
 
-| Компонент | Что это | Почему критично |
-|-----------|---------|-----------------|
-| **Goal Loop** | Evaluator model после каждого turn | Без этого — ручной контроль каждого шага |
-| **Auto-Permission Classifier** | Классификатор безопасных команд | YOLO — слишком грубо; ручной режим — слишком медленно |
-| **Turn-level Stop Hooks** | Блокировка завершения turn | Без этого нельзя гарантировать качество шага |
-| **Agent Task Resumption** | Под-агент продолжает работу асинхронно | Task tool синхронный, агенты ждут друг друга |
-| **Inter-Agent Mailbox** | Сообщения между агентами | Без этого агенты изолированы, нет координации |
-| **Headless Goal Mode** | `nocowboy run --goal "..."` | Нельзя запустить автономно из CLI/CI |
+Таблица ниже — исходный разрыв. Все пункты закрыты; справа — реальные точки
+кода, а не предполагавшиеся в плане имена файлов.
+
+| Компонент | Статус | Где реализовано |
+|-----------|--------|-----------------|
+| **Goal Loop** — evaluator после каждого turn | ✅ Implemented | `session/goal.ts` (`generateObject` + `Verdict`), `session/autopilot.ts` (`shouldContinue`, `AUTO_CONTINUE_MAX`) |
+| **Auto-Permission Classifier** | ✅ Implemented | `permission/auto-classifier.ts` |
+| **Turn-level Stop Hooks** | ✅ Implemented | `session/stop-hooks.ts` (`STOP_HOOK_MAX`), `session/ac-verification-hook.ts` |
+| **Agent Task Resumption** — фон/возобновление | ✅ Implemented | `session/autopilot.ts` (`resumeBatch`, restored goal), `tool/task.ts` (`background=true`) |
+| **Inter-Agent Mailbox** | ✅ Implemented | `agent-teams/mailbox.ts`, `agent-teams/task-list.ts`, `agent-teams/team-lead.ts` |
+| **Headless Goal Mode** | ✅ Implemented | `cli/cmd/run.ts` (`--autopilot`, `--agent goal`, `--max-turns`) |
+
+Файлы из «Фазы 1» (`goal-evaluator.ts`, `goal-loop.ts`, `agent/goal/*`) в итоге
+не понадобились: evaluator и цикл живут в `goal.ts`/`autopilot.ts`, чтобы не
+плодить слой ради слоя.
 
 ---
 

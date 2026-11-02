@@ -1,11 +1,12 @@
 # NoCowboy — Competitive Analysis
 
-**Date:** 2026-06-24 (verified against code)
+**Date:** 2026-06-24 — **dated snapshot**. Re-checked against code 2026-11-02 (v1.8.8).
 
-> **УСТАРЕВШИЙ СНИМОК** (зафиксировано 2026-11-01, v1.8.1). Ряд утверждений
-> ниже уже не соответствует коду: «no sandbox» → есть `sandbox.ts` + `/sandbox`;
-> «no web UI» → web/PWA-клиент (v1.7.0); «no enforced loop closure» → autopilot
-> + двойной roadmap-аудит (`roadmap/audit.ts`). Читать как историю, сверять с кодом.
+> **Не путать со снимком состояния.** Таблица ниже — историческая оценка на
+> 2026-06-24. Утверждения, которые код уже опроверг, помечены inline как
+> `superseded`; остальные (Windows, IDE-интеграция, экосистема, binary size)
+> на 2026-11-02 всё ещё верны. Источник истины — код, а не этот файл.
+
 **Sources merged:** reality-check + advantages + differentiation + landscape research
 
 ---
@@ -65,14 +66,18 @@ NoCowboy = 1 developer, ~2 months active. Claude Code = Anthropic (thousands of 
 ### 11. No IDE integration
 Claude Code is primarily a CLI but has VS Code integration. Cursor IS an IDE. Copilot IS an IDE extension. Junie IS a JetBrains plugin. We are TUI-only. This limits our market to terminal users.
 
-### 12. No sandbox execution
-OpenHands, Devon, SWE-agent run code in Docker containers. We execute code directly on the user's machine. This is a security concern. We have permission rules but no sandbox.
+### 12. Sandbox execution — **superseded (2026-11-02)**
+~~No sandbox~~ → `packages/opencode/src/nocowboy/sandbox.ts` wraps Bash in
+`docker run --rm -v "$(pwd):/workspace" -w /workspace <image> bash -c ...`, with a
+Docker-availability probe; `/sandbox` exposes it. It is opt-in command isolation,
+not the default execution path — the permission model is still the primary fence.
 
 ### 13. No Windows support
 We build for Linux x64 and macOS ARM64 only. No Windows. No Linux ARM. Most competitors support all three platforms (Aider, Cline, Claude Code, Codex CLI).
 
-### 14. No web UI
-OpenHands, Plandex, GPT-Engineer have web UIs. We are TUI-only. Broader market wants a browser-based interface.
+### 14. Web UI — **superseded (2026-11-02)**
+~~No web UI~~ → `packages/app` is a web client embedded in the release binary
+(v1.7.0). TUI stays the primary surface, but the browser client exists.
 
 ### 15. Binary size
 162MB uncompressed. This is large. Claude Code's npm package is ~50MB. Aider is a Python package (~10MB). Our binary is bloated by tree-sitter WASM files (50MB) for languages we may never use.
@@ -451,15 +456,15 @@ work      tasks     (compares plan vs actual)
 
 | # | Feature Gap | From | Our Status | Priority |
 |---|---|---|---|---|
-| 1 | **Structured execution loop** (PLAN→EXECUTE→CLOSE) | Paul, GSD, Plandex | ❌ We have Plan mode + PRD but no enforced loop closure | 🔴 P1 |
+| 1 | **Structured execution loop** (PLAN→EXECUTE→CLOSE) | Paul, GSD, Plandex | ✅ Superseded — autopilot goal loop + roadmap double audit (`session/autopilot.ts`, `roadmap/audit.ts`) | — |
 | 2 | **Acceptance-Driven Development** (BDD AC, task-to-AC linking) | Paul | ❌ Our PRDs have AC but no BDD format, no task linking | 🔴 P1 |
 | 3 | **Execute/Qualify loop** (every task verified before next) | Paul | ⚠️ Partial — `/verify` exists but optional | 🔴 P1 |
-| 4 | **Session handoff/pause** (structured resume from cold) | Paul, GSD | ⚠️ Partial — session resume exists, no handoff | 🟡 P2 |
-| 5 | **Plan coherence validation** (auto-check vs project context) | Paul | ❌ No automated plan validation | 🟡 P2 |
+| 4 | **Session handoff/pause** (structured resume from cold) | Paul, GSD | ✅ Superseded — NUTAUSIK handoff (`handoff_save`/`handoff_load`) + session resume | — |
+| 5 | **Plan coherence validation** (auto-check vs project context) | Paul | ✅ Superseded — `nutausik_coherence_check` validates a plan against memory/decisions/tasks | — |
 | 6 | **Cost tracking per task/project** | Paul (ledger), Whale | ⚠️ Partial — DeepSeek balance check, no per-task | 🟡 P2 |
 | 7 | **Diagnostic failure routing** (intent/spec/code classification) | Paul | ❌ No failure classification | 🟡 P2 |
-| 8 | **Escalation statuses** (DONE_WITH_CONCERNS, etc.) | Paul | ❌ Binary pass/fail only | 🟢 P3 |
-| 9 | **Branch-per-task isolation** | Plandex | ❌ Already in roadmap P2-A3 | 🟡 P2 |
+| 8 | **Escalation statuses** (DONE_WITH_CONCERNS, etc.) | Paul | ✅ Superseded — `complete_task` + `task_done_with_concerns` | — |
+| 9 | **Branch-per-task isolation** | Plandex | ✅ Superseded — `worktree` tool creates `task/<id>` branches | — |
 | 10 | **Tree-sitter repomap upgrade** | Plandex | ❌ Already in roadmap P3-A4 | 🟡 P2 |
 | 11 | **2M token context window** | Claude Code, Plandex | ❌ Already in roadmap P3-A3 | 🟡 P2 |
 | 12 | **Custom distributions** (preconfigured `nocowboy-ru`) | Goose | ❌ Already in analysis | 🟢 P3 |

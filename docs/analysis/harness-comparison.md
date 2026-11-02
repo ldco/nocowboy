@@ -1,5 +1,10 @@
 # Agent system vs the best harnesses — 2026-09 assessment
 
+> **Dated snapshot.** Written 2026-09, re-checked against code 2026-11-02
+> (v1.8.8). Gaps that have since been closed are marked **superseded** inline;
+> the rest describe the 2026-09 state. When this file and the code disagree,
+> the code wins.
+
 Owner question: *how does our agent system compare to the best harnesses in the
 world — are we right, better, or worse?*
 
@@ -69,7 +74,7 @@ extensibility, and operability (packaging, tests, releases).
 |---|---|---|---|
 | 1 | Behavioural routing in the router prompt: code questions → code index; decisions/gotchas → NUTAUSIK FTS | Removes the "double search" behaviour, cheap | S |
 | 2 | Enforce per-task budget caps (token/cost columns already exist) and auto-downgrade | Turns existing schema into a real guardrail | M |
-| 3 | Durable, resumable goal workflows across restarts | Closes the biggest orchestration gap | L |
+| 3 | ~~Durable, resumable goal workflows across restarts~~ | ✅ **Done** — goal loop (`session/goal.ts`), autopilot (`session/autopilot.ts`), roadmap runner resumes with zero input | — |
 | 4 | Wire the existing i18n provider into TUI components | Completes a feature that is currently infrastructure-only | M |
 | 5 | Headless TTY harness for TUI tests | Makes the TUI genuinely testable in CI | M |
 | 6 | Publish user docs generated from `docs/features/` | Leverages work already done | S |
@@ -78,9 +83,11 @@ extensibility, and operability (packaging, tests, releases).
 
 On the axes that matter for a *professional Russian-language coding harness* —
 permissions, project memory, cross-model review, operability, startup speed — we
-are ahead of or level with the mainstream. We are behind mainly on ecosystem,
-long-horizon orchestration, and user-facing docs. None of those are architectural
-blockers; the first is time, the other two are scoped work.
+are ahead of or level with the mainstream. At the time of writing we were behind
+mainly on ecosystem, long-horizon orchestration, and user-facing docs. Long-horizon
+orchestration has since been closed (goal loop + autopilot + resumable roadmap
+runner, see item 11); ecosystem and user-facing docs are still the real gaps, and
+neither is an architectural blocker.
 
 Not-investigated (🟡, do not quote as fact): exact feature parity of any specific
 competitor version. This assessment compares *patterns*, not pinned releases.
