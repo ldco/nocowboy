@@ -908,7 +908,7 @@
   `verify:file .nocowboy/rules/silent-reasoning.md`
   `verify:file docs/features/silent-reasoning.md`
 
-## v1.9.0 — Imported from the backlog
+## v1.9.0 — TUI feature layer, scale and autonomy — variant-A feature assembly, direct config editor, Changed tab and command/skill catalog, perf gate, multi-instance RSS budget, scheduled runs, reliable tool-calling for Chinese models, SQLite vector store (2026-11-03)
 
 - **DONE** Architect предлагает опции, а не действует сразу
   `verify:file docs/features/architect-offers-options.md`

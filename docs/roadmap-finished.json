@@ -239,7 +239,8 @@
     },
     {
       "tag": "v1.9.0",
-      "description": "Imported from the backlog"
+      "date": "2026-11-03",
+      "description": "TUI feature layer, scale and autonomy — variant-A feature assembly, direct config editor, Changed tab and command/skill catalog, perf gate, multi-instance RSS budget, scheduled runs, reliable tool-calling for Chinese models, SQLite vector store"
     },
     {
       "tag": "v1.8.7",
