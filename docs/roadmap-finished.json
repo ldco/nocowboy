@@ -6848,6 +6848,44 @@
           "path": "docs/features/roadmap-checklist.md"
         }
       ]
+    },
+    {
+      "id": "scheduled-cron-tasks",
+      "title": "Scheduled / cron задачи — автономный запуск по расписанию",
+      "status": "done",
+      "version": "v1.9.0",
+      "notes": "Возможность запускать цель/roadmap по расписанию без человека. Заимствовано из Kilo Code\n(v7.8.23 scheduled wakeup/cron) и Claude Code (scheduled tasks). Сейчас автономность —\nтолько ручной запуск autopilot/roadmap.\n\n## Что делает\n- Планировщик: задача «запустить цель/команду в N» или cron-выражение.\n- Гарантия однократного срабатывания даже при нескольких NoCowboy-процессах на одном\n  data-dir (как в Kilo: не плодить повторных срабатываний, отменённая не воскресает).\n- CLI + TUI: `nocowboy schedule add/list/remove`, `/schedule` в TUI.\n- Корректная отмена и сохранение exit-code фонового запуска.\n\n## Точки кода\n- `packages/opencode/src/nocowboy/autopilot/` — существующий запускатель целей.\n- `packages/opencode/src/background/job.ts` — фоновые задачи (основа планировщика).\n- `packages/opencode/src/sync/` — мультипроцесс-целостность (ledger/локи).\n\n## AC\n- Задача по cron срабатывает ровно один раз, даже при двух процессах на одном data-dir.\n- Отменённая задача не срабатывает позже в другом процессе.\n- Сохраняется exit-code результата фонового запуска.\n- `schedule list` показывает статус; отсутствие зависимостей → честная ошибка.\n\nSource: docs/backlog/working/1.9.0/scheduled-cron-tasks.md",
+      "source": "docs/backlog/finished/1.9.0/scheduled-cron-tasks.md",
+      "verify": [
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/scheduler/index.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/scheduler/store.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/scheduler/cron.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/cli/cmd/schedule.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/scheduler/scheduler.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/scheduler/command.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/scheduled-cron-tasks.md"
+        }
+      ]
     }
   ]
 }

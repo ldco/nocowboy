@@ -144,30 +144,6 @@
   > - Изолированный spike (time-box), с rollback; решение фиксируется ADR.
   >
   > Source: docs/backlog/working/1.9.0/go-runtime-offload.md
-- ⬜ Scheduled / cron задачи — автономный запуск по расписанию
-  > Возможность запускать цель/roadmap по расписанию без человека. Заимствовано из Kilo Code
-  > (v7.8.23 scheduled wakeup/cron) и Claude Code (scheduled tasks). Сейчас автономность —
-  > только ручной запуск autopilot/roadmap.
-  >
-  > ## Что делает
-  > - Планировщик: задача «запустить цель/команду в N» или cron-выражение.
-  > - Гарантия однократного срабатывания даже при нескольких NoCowboy-процессах на одном
-  >   data-dir (как в Kilo: не плодить повторных срабатываний, отменённая не воскресает).
-  > - CLI + TUI: `nocowboy schedule add/list/remove`, `/schedule` в TUI.
-  > - Корректная отмена и сохранение exit-code фонового запуска.
-  >
-  > ## Точки кода
-  > - `packages/opencode/src/nocowboy/autopilot/` — существующий запускатель целей.
-  > - `packages/opencode/src/background/job.ts` — фоновые задачи (основа планировщика).
-  > - `packages/opencode/src/sync/` — мультипроцесс-целостность (ledger/локи).
-  >
-  > ## AC
-  > - Задача по cron срабатывает ровно один раз, даже при двух процессах на одном data-dir.
-  > - Отменённая задача не срабатывает позже в другом процессе.
-  > - Сохраняется exit-code результата фонового запуска.
-  > - `schedule list` показывает статус; отсутствие зависимостей → честная ошибка.
-  >
-  > Source: docs/backlog/working/1.9.0/scheduled-cron-tasks.md
 - ⬜ Settings — полноценный редактор конфига без дубля с Info
   > Settings-таб (`SettingsTab` в `routes/session/sidebar.tsx`) сырой: лимитирован
   > LanguageRow, provider-connect, indexing-диалогом, agent-models-диалогом, lsp-toggle

@@ -937,3 +937,11 @@
   `verify:test packages/opencode/test/nocowboy/roadmap-checklist.test.ts`
   `verify:test packages/opencode/test/cli/tui/roadmap-sidebar.test.tsx`
   `verify:file docs/features/roadmap-checklist.md`
+- **DONE** Scheduled / cron задачи — автономный запуск по расписанию
+  `verify:file packages/opencode/src/nocowboy/scheduler/index.ts`
+  `verify:file packages/opencode/src/nocowboy/scheduler/store.ts`
+  `verify:file packages/opencode/src/nocowboy/scheduler/cron.ts`
+  `verify:file packages/opencode/src/nocowboy/cli/cmd/schedule.ts`
+  `verify:test packages/opencode/test/nocowboy/scheduler/scheduler.test.ts`
+  `verify:test packages/opencode/test/nocowboy/scheduler/command.test.ts`
+  `verify:file docs/features/scheduled-cron-tasks.md`
