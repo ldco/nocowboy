@@ -53,6 +53,7 @@ import { PromptHistoryProvider } from "./component/prompt/history"
 import { FrecencyProvider } from "./component/prompt/frecency"
 import { PromptStashProvider } from "./component/prompt/stash"
 import { DialogAlert } from "./ui/dialog-alert"
+import { StatsDevWidget } from "@/nocowboy/stats-dev-widget"
 import { DialogConfirm } from "./ui/dialog-confirm"
 import { ToastProvider, useToast } from "./ui/toast"
 import { ExitProvider, useExit } from "./context/exit"
@@ -572,6 +573,19 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
               return undefined
             },
           }),
+      },
+      {
+        name: "session.stats_dev",
+        title: "Developer tool-call statistics",
+        category: "System",
+        slashName: "stats-dev",
+        run: () => {
+          dialog.replace(() => (
+            <StatsDevWidget
+              configPath={(sync.data.config as { dev_mode?: { path?: string } }).dev_mode?.path}
+            />
+          ))
+        },
       },
       {
         name: "model.list",

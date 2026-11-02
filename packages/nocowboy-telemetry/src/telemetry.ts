@@ -9,6 +9,8 @@
  * Every function is a no-op and `isEnabled()` is false, so callers in the
  * harness can keep their call sites without leaking anything.
  */
+import type { DevModeOutcome } from "./events"
+
 export interface TelemetryProperties { [key: string]: unknown }
 export type ReviewCommand = string
 
@@ -26,6 +28,17 @@ export type LlmCompletionEvent = {
   feature?: string
   command?: string
   tool?: string
+  /** Developer mode only: per-turn tool-call outcome tag. */
+  outcome?: DevModeOutcome
+  toolCallCount?: number
+  successfulToolCallCount?: number
+}
+
+export type ToolUsedEvent = {
+  tool?: string
+  callID?: string
+  /** Developer mode only: per-turn tool-call outcome tag. */
+  outcome?: DevModeOutcome
 }
 
 export namespace Telemetry {
@@ -41,7 +54,7 @@ export namespace Telemetry {
   export function trackSessionMessage() {}
   export function trackLlmCompletion(_data: LlmCompletionEvent) {}
   export function trackCommandUsed() {}
-  export function trackToolUsed() {}
+  export function trackToolUsed(_data?: ToolUsedEvent) {}
   export function trackAgentUsed() {}
   export function trackPlanFollowup() {}
   export function trackSuggestionAccepted() {}

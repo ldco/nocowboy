@@ -221,6 +221,14 @@ export const Info = Schema.Struct({
     description: "Automatically collapse reasoning blocks after the agent finishes writing them",
   }),
   indexing: Schema.optional(IndexingRef).annotate({ description: "Codebase indexing configuration" }),
+  dev_mode: Schema.optional(
+    Schema.Struct({
+      path: Schema.optional(Schema.String).annotate({
+        description:
+          "Directory for developer-mode tool-call statistics. Relative paths resolve against the project directory. Defaults to the global ~/.local/share/nocowboy/dev directory. Collection itself is controlled by NOCOWBOY_DEV_MODE.",
+      }),
+    }),
+  ).annotate({ description: "Developer-mode tool-call statistics (NOCOWBOY_DEV_MODE)" }),
   console: Schema.optional(
     Schema.Struct({
       context_sidebar_width: Schema.optional(

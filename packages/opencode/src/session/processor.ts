@@ -35,6 +35,8 @@ import { ModelV2 } from "@nocowboy/core/model"
 import { ProviderV2 } from "@nocowboy/core/provider"
 import * as DateTime from "effect/DateTime"
 import { RuntimeFlags } from "@/effect/runtime-flags"
+import { InstanceRef } from "@/effect/instance-ref"
+import { classifyDevTurn, recordDevTurn, type DevModeTurnSignals } from "@/nocowboy/session-metrics"
 
 const DOOM_LOOP_THRESHOLD = 3
 const log = Log.create({ service: "session.processor" })
@@ -92,6 +94,36 @@ interface ProcessorContext extends Input {
   reasoningMap: Record<string, MessageV2.ReasoningPart>
   stepStart: number
   step: { reasoning: boolean; text: boolean; tool: boolean }
+  dev: DevTurnTrack
+}
+
+/**
+ * Per-step tool-call evidence for developer mode. Reset on every `start-step`
+ * so an Effect-level retry starts from a clean slate.
+ */
+type DevTurnTrack = {
+  starts: number
+  results: number
+  denied: number
+  calls: Record<string, { tool: string; invalid: boolean }>
+  failed: Set<string>
+  parseErrors: { callID: string; tool?: string; error: string }[]
+}
+
+function newDevTurnTrack(): DevTurnTrack {
+  return { starts: 0, results: 0, denied: 0, calls: {}, failed: new Set(), parseErrors: [] }
+}
+
+function devTurnSignals(track: DevTurnTrack): DevModeTurnSignals {
+  const calls = Object.values(track.calls)
+  return {
+    starts: track.starts,
+    calls: calls.length,
+    invalidCalls: calls.filter((call) => call.invalid).length,
+    failedCalls: Array.from(track.failed).filter((id) => !track.calls[id]?.invalid).length,
+    results: track.results,
+    denied: track.denied,
+  }
 }
 
 type StreamEvent = Event
@@ -141,6 +173,7 @@ export const layer = Layer.effect(
         telemetry: input.telemetry,
         stepStart: 0,
         step: { reasoning: false, text: false, tool: false },
+        dev: newDevTurnTrack(),
       }
       let aborted = false
       const ac = new AbortController()
@@ -321,6 +354,7 @@ export const layer = Layer.effect(
               throw new Error(`Tool call not allowed while generating summary: ${value.toolName}`)
             }
             ctx.step.tool = true
+            ctx.dev.starts += 1
             // TODO(v2): Temporary dual-write while migrating session messages to v2 events.
             if (flags.experimentalEventSystem) {
               yield* events.publish(SessionEvent.Tool.Input.Started, {
@@ -369,6 +403,17 @@ export const layer = Layer.effect(
               throw new Error(`Tool call not allowed while generating summary: ${value.toolName}`)
             }
             ctx.step.tool = true
+            ctx.dev.calls[value.toolCallId] = {
+              tool: value.toolName,
+              invalid: value.invalid === true,
+            }
+            if (value.invalid === true) {
+              ctx.dev.parseErrors.push({
+                callID: value.toolCallId,
+                tool: value.toolName,
+                error: errorMessage(value.error ?? "invalid tool input"),
+              })
+            }
             if (!ctx.toolcalls[value.toolCallId]) {
               log.warn("tool-call without prior tool-input-start", {
                 toolCallId: value.toolCallId,
@@ -448,6 +493,7 @@ export const layer = Layer.effect(
           }
 
           case "tool-result": {
+            ctx.dev.results += 1
             const toolCall = yield* readToolCall(value.toolCallId)
             const toolAttachments: MessageV2.FilePart[] = (
               Array.isArray(value.output.attachments) ? value.output.attachments : []
@@ -511,6 +557,20 @@ export const layer = Layer.effect(
           }
 
           case "tool-error": {
+            const devCall = ctx.dev.calls[value.toolCallId]
+            if (devCall?.invalid) {
+              const existing = ctx.dev.parseErrors.find((item) => item.callID === value.toolCallId)
+              const message = errorMessage(value.error)
+              if (existing) existing.error = message
+              else
+                ctx.dev.parseErrors.push({
+                  callID: value.toolCallId,
+                  tool: value.toolName,
+                  error: message,
+                })
+            } else {
+              ctx.dev.failed.add(value.toolCallId)
+            }
             const toolCall = yield* readToolCall(value.toolCallId)
             // TODO(v2): Temporary dual-write while migrating session messages to v2 events.
             if (flags.experimentalEventSystem) {
@@ -531,12 +591,17 @@ export const layer = Layer.effect(
             return
           }
 
+          case "tool-output-denied":
+            ctx.dev.denied += 1
+            return
+
           case "error":
             throw value.error
 
           case "start-step":
             ctx.stepStart = performance.now()
             ctx.step = { reasoning: false, text: false, tool: false }
+            ctx.dev = newDevTurnTrack()
             if (!ctx.snapshot)
               ctx.snapshot = yield* snapshot.track({
                 sessionID: ctx.sessionID,
@@ -589,6 +654,32 @@ export const layer = Layer.effect(
               elapsed: Math.round(performance.now() - (ctx.stepStart || performance.now())),
               telemetry: ctx.telemetry,
             })
+            // Developer mode: classify this step from the tool-call evidence
+            // observed in the stream. No I/O unless the flag is on.
+            if (flags.devMode) {
+              const cfg = yield* config.get()
+              const signals = devTurnSignals(ctx.dev)
+              const parseErrors = ctx.dev.parseErrors.map((item) =>
+                item.tool ? { tool: item.tool, error: item.error } : { error: item.error },
+              )
+              if (signals.starts > signals.calls) {
+                parseErrors.push({ error: "tool input stream ended without a parseable tool call" })
+              }
+              const instance = yield* InstanceRef
+              yield* Effect.sync(() =>
+                recordDevTurn({
+                  enabled: true,
+                  sessionID: ctx.sessionID,
+                  providerID: ctx.model.providerID,
+                  modelID: ctx.model.id,
+                  outcome: classifyDevTurn(signals),
+                  signals,
+                  parseErrors,
+                  configPath: cfg.dev_mode?.path,
+                  projectDir: instance?.directory,
+                }),
+              )
+            }
             if (!ctx.assistantMessage.summary) {
               // TODO(v2): Temporary dual-write while migrating session messages to v2 events.
               if (flags.experimentalEventSystem) {

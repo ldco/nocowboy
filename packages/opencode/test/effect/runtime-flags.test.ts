@@ -9,6 +9,16 @@ const fromConfig = (input: Record<string, unknown>) =>
 const readFlags = RuntimeFlags.Service.useSync((flags) => flags)
 
 describe("RuntimeFlags", () => {
+  it.effect("devMode defaults to false and reads NOCOWBOY_DEV_MODE", () =>
+    Effect.gen(function* () {
+      const off = yield* readFlags.pipe(Effect.provide(fromConfig({})))
+      expect(off.devMode).toBe(false)
+
+      const on = yield* readFlags.pipe(Effect.provide(fromConfig({ NOCOWBOY_DEV_MODE: "true" })))
+      expect(on.devMode).toBe(true)
+    }),
+  )
+
   it.effect("defaultLayer defaults autoShare to false", () =>
     Effect.gen(function* () {
       const flags = yield* readFlags.pipe(Effect.provide(fromConfig({})))

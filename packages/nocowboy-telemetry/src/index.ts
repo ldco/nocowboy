@@ -1,4 +1,5 @@
 export { Telemetry } from "./telemetry"
-export type { ReviewCommand } from "./telemetry"
-export { TelemetryEvent } from "./events"
+export type { ReviewCommand, LlmCompletionEvent, ToolUsedEvent } from "./telemetry"
+export { DevModeOutcome, TelemetryEvent } from "./events"
+export type { LlmCompletionOutcome, ToolUsedOutcome } from "./events"
 export { Identity } from "./identity"

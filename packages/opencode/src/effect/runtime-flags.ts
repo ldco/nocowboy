@@ -20,6 +20,8 @@ const enabledByExperimental = (name: string) =>
 export class Service extends ConfigService.Service<Service>()("@nocowboy/RuntimeFlags", {
   autoShare: bool("NOCOWBOY_AUTO_SHARE"),
   pure: bool("NOCOWBOY_PURE"),
+  // Developer mode — collect per-turn tool-call outcomes into local dev files.
+  devMode: bool("NOCOWBOY_DEV_MODE"),
   disableDefaultPlugins: bool("NOCOWBOY_DISABLE_DEFAULT_PLUGINS"),
   disableChannelDb: bool("NOCOWBOY_DISABLE_CHANNEL_DB"),
   disableEmbeddedWebUi: bool("NOCOWBOY_DISABLE_EMBEDDED_WEB_UI"),
