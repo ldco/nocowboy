@@ -12,7 +12,7 @@ import { onCleanup, onMount } from "solid-js"
 import type { TuiConfig } from "@/cli/cmd/tui/config/tui"
 import { useSDK } from "@/cli/cmd/tui/context/sdk"
 import { useEvent } from "@/cli/cmd/tui/context/event"
-import { NoCowboyTuiConfig } from "./tui-config"
+import { NoCowboyTuiConfig } from "@tui/context/tui-config"
 
 /**
  * Subscribe to config-updated events and refetch the effective TUI config. Must be called

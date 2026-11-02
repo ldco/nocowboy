@@ -1,6 +1,6 @@
 import { createStore, reconcile, unwrap } from "solid-js/store"
 import { createSimpleContext } from "./helper"
-import type { PromptInfo } from "../component/prompt/history"
+import type { PromptInfo } from "./prompt"
 
 export type HomeRoute = {
   type: "home"

@@ -26,7 +26,10 @@ import { useEvent } from "@tui/context/event"
 import { editorSelectionKey, useEditorContext, type EditorSelection } from "@tui/context/editor"
 import { MessageID, PartID } from "@/session/schema"
 import { createStore, produce, unwrap } from "solid-js/store"
-import { usePromptHistory, type PromptInfo } from "./history"
+import { usePromptHistory } from "./history"
+import type { PromptInfo, PromptRef } from "@tui/context/prompt"
+
+export type { PromptInfo, PromptRef }
 import { computePromptTraits } from "./traits"
 import { activeAgent } from "./active-agent"
 import { assign, sendFailureMessage } from "./part"
@@ -86,15 +89,7 @@ export type PromptProps = {
   }
 }
 
-export type PromptRef = {
-  focused: boolean
-  current: PromptInfo
-  set(prompt: PromptInfo): void
-  reset(): void
-  blur(): void
-  focus(): void
-  submit(): void
-}
+
 
 const money = new Intl.NumberFormat("en-US", {
   style: "currency",

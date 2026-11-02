@@ -1149,7 +1149,7 @@
       "verify": [
         {
           "type": "file",
-          "path": "packages/opencode/src/nocowboy/ui/i18n.ts"
+          "path": "packages/opencode/src/cli/cmd/tui/context/i18n-catalog.ts"
         },
         {
           "type": "file",
@@ -1956,7 +1956,7 @@
       "verify": [
         {
           "type": "file",
-          "path": "packages/opencode/src/nocowboy/ui/i18n.ts"
+          "path": "packages/opencode/src/cli/cmd/tui/context/i18n-catalog.ts"
         },
         {
           "type": "overseer"
@@ -4399,7 +4399,7 @@
         },
         {
           "type": "file",
-          "path": "packages/opencode/src/nocowboy/ui/language.ts"
+          "path": "packages/opencode/src/cli/cmd/tui/context/language.ts"
         },
         {
           "type": "file",

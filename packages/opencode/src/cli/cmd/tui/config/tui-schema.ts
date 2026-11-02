@@ -4,7 +4,7 @@ import { Schema } from "effect"
 import { isRecord } from "@/util/record"
 import { Filesystem } from "@/util/filesystem"
 import { TuiAttentionSoundNames, type TuiAttentionSoundName } from "@nocowboy/plugin/tui"
-import { TitleIcon } from "@/nocowboy/cli/cmd/tui/title-icon"
+import { TitleIcon } from "./title-icon"
 
 export type TuiAttentionSoundPaths = Partial<Record<TuiAttentionSoundName, string>>
 

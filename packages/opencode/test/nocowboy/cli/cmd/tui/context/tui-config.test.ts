@@ -8,7 +8,7 @@ import { createEffect, createRoot } from "solid-js"
 import { createBindingLookup } from "@opentui/keymap/extras"
 import { TuiKeybind } from "@/cli/cmd/tui/config/keybind"
 import { TuiConfig, resolveAttention } from "@/cli/cmd/tui/config/tui"
-import { NoCowboyTuiConfig } from "@/nocowboy/cli/cmd/tui/context/tui-config"
+import { NoCowboyTuiConfig } from "@/cli/cmd/tui/context/tui-config"
 import { TerminalTitle as KiloTerminalTitle } from "@/nocowboy/cli/cmd/tui/terminal-title"
 
 function cfg(input: Partial<TuiConfig.Info>): TuiConfig.Info {

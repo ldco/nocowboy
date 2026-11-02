@@ -7,7 +7,7 @@
  * JSX expressions re-render when the language changes.
  */
 import { createContext, useContext, createSignal, createEffect, type ParentProps, type Accessor } from "solid-js"
-import { I18n, translatePhrase } from "@/nocowboy/ui/i18n"
+import { I18n, translatePhrase } from "./i18n-catalog"
 
 export type T = (key: I18n.Key, params?: Record<string, string | number>) => string
 

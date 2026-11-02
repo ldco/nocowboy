@@ -1,7 +1,7 @@
 import { Config } from "@/config/config"
 import { ConfigPlugin } from "@/config/plugin"
 import { NoCowboyKeybinds } from "@/nocowboy/tui/keybinds"
-import { TitleIcon } from "@/nocowboy/cli/cmd/tui/title-icon"
+import { TitleIcon } from "@/cli/cmd/tui/config/title-icon"
 import { Authorization } from "@/server/routes/instance/httpapi/middleware/authorization"
 import { InstanceContextMiddleware } from "@/server/routes/instance/httpapi/middleware/instance-context"
 import {

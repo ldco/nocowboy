@@ -26,7 +26,7 @@ import { initializeTUIDependencies } from "@nocowboy/gateway/tui"
 import { DialogProcessList } from "@/nocowboy/cli/cmd/tui/component/dialog-process-list"
 import { useIndexingWarnings } from "@/nocowboy/cli/cmd/tui/indexing-warning"
 import { TerminalTitle } from "./terminal-title"
-import type { TitleIcon } from "./title-icon"
+import type { TitleIcon } from "@tui/config/title-icon"
 import { Session as SessionApi } from "@/session/session"
 
 // Re-export so upstream can render the route without importing directly

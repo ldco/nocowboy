@@ -58,6 +58,7 @@ import { DialogConsoleOrg } from "@tui/component/dialog-console-org"
 import { ThemeProvider, useTheme } from "@tui/context/theme"
 import { Home } from "@tui/routes/home"
 import { Session } from "@tui/routes/session"
+import { Prompt } from "./component/prompt"
 import { PromptHistoryProvider } from "./component/prompt/history"
 import { FrecencyProvider } from "./component/prompt/frecency"
 import { PromptStashProvider } from "./component/prompt/stash"
@@ -85,6 +86,9 @@ import { TuiConfig } from "@/cli/cmd/tui/config/tui"
 import { TuiPluginRuntime } from "@/cli/cmd/tui/plugin/runtime"
 import { createTuiApi } from "@/cli/cmd/tui/plugin/api"
 import type { RouteMap } from "@/cli/cmd/tui/plugin/api"
+import { internalTuiPlugins } from "@/cli/cmd/tui/plugin/internal"
+import { createTuiViewModels } from "@/nocowboy/plugin-view-models"
+import { memoryStatus } from "@/nocowboy/nutausik-client"
 import { createTuiAttention } from "@/cli/cmd/tui/attention"
 import { createDesktopNotifier } from "@/cli/cmd/tui/desktop-notification"
 import { FormatError, FormatUnknownError } from "@/cli/error"
@@ -402,12 +406,23 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
     toast,
     renderer,
     attention,
+    viewModels: createTuiViewModels({
+      messages: (sessionID) => sync.data.message[sessionID] ?? [],
+      model: () => local.model.current(),
+      agent: () => local.agent.current(),
+      vcsBranch: () => sync.data.vcs?.branch,
+      terminalBench: (providerID, modelID) =>
+        sync.data.provider.find((p) => p.id === providerID)?.models[modelID]?.terminalBench,
+      memoryStatus: () => memoryStatus(),
+    }),
+    prompt: (props) => <Prompt {...props} />,
   })
   const [ready, setReady] = createSignal(false)
   TuiPluginRuntime.init({
     api,
     config: tuiConfig,
     dispose: () => attention.dispose(),
+    internalPlugins: internalTuiPlugins,
   })
     .catch((error) => {
       console.error("Failed to load TUI plugins", error)

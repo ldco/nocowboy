@@ -35,7 +35,6 @@ import { Filesystem } from "@/util/filesystem"
 import { Process } from "@/util/process"
 import { Flock } from "@nocowboy/core/util/flock"
 import { Flag } from "@nocowboy/core/flag/flag"
-import { internalTuiPlugins, type InternalTuiPlugin } from "./internal"
 import { setupSlots, Slot as View } from "./slots"
 import type { HostPluginApi, HostSlots } from "./slots"
 import { ConfigPlugin } from "@/config/plugin"
@@ -44,6 +43,16 @@ import { RuntimeFlags } from "@/effect/runtime-flags"
 import { Effect } from "effect"
 
 ensureRuntimePluginSupport({ additional: keymapRuntimeModules })
+
+/**
+ * Shape of a built-in (in-process) TUI plugin. The list itself is feature-layer
+ * data injected by the app assembly; the runtime only knows how to load it.
+ */
+export type InternalTuiPlugin = Omit<TuiPluginModule, "id"> & {
+  id: string
+  tui: TuiPlugin
+  enabled?: boolean
+}
 
 type PluginLoad = {
   options: ConfigPlugin.Options | undefined
@@ -1003,7 +1012,12 @@ let loaded: Promise<void> | undefined
 let runtime: RuntimeState | undefined
 export const Slot = View
 
-export async function init(input: { api: HostPluginApi; config: TuiConfig.Resolved; dispose?: () => void }) {
+export async function init(input: {
+  api: HostPluginApi
+  config: TuiConfig.Resolved
+  dispose?: () => void
+  internalPlugins?: (flags: RuntimeFlags.Info) => InternalTuiPlugin[]
+}) {
   const cwd = process.cwd()
   if (loaded) {
     if (dir !== cwd) {
@@ -1053,7 +1067,12 @@ export async function dispose() {
   state.dispose?.()
 }
 
-async function load(input: { api: Api; config: TuiConfig.Resolved; dispose?: () => void }) {
+async function load(input: {
+  api: Api
+  config: TuiConfig.Resolved
+  dispose?: () => void
+  internalPlugins?: (flags: RuntimeFlags.Info) => InternalTuiPlugin[]
+}) {
   const { api, config } = input
   const cwd = process.cwd()
   const slots = setupSlots(api)
@@ -1078,7 +1097,7 @@ async function load(input: { api: Api; config: TuiConfig.Resolved; dispose?: () 
       log.info("skipping external tui plugins in pure mode", { count: config.plugin_origins.length })
     }
 
-    for (const item of internalTuiPlugins(flags)) {
+    for (const item of input.internalPlugins?.(flags) ?? []) {
       log.info("loading internal tui plugin", { id: item.id })
       const entry = loadInternalPlugin(item)
       const meta = createMeta(entry.source, entry.spec, entry.target, undefined, entry.id)

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import path from "node:path"
-import { I18n, phrases, translatePhrase } from "../../src/nocowboy/ui/i18n"
-import { resolveLanguage } from "../../src/nocowboy/ui/language"
+import { I18n, phrases, translatePhrase } from "../../src/cli/cmd/tui/context/i18n-catalog"
+import { resolveLanguage } from "../../src/cli/cmd/tui/context/language"
 import { cacheKey as agentCacheKey } from "../../src/nocowboy/agent/index"
 import type { Config } from "../../src/config/config"
 

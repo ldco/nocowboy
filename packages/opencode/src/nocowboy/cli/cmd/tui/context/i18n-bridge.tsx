@@ -9,7 +9,7 @@ import type { ParentProps } from "solid-js"
 import { useSync } from "@tui/context/sync"
 import { useTuiConfig } from "@tui/context/tui-config"
 import { I18nProvider } from "@tui/context/i18n"
-import { resolveLanguage } from "@/nocowboy/ui/language"
+import { resolveLanguage } from "@tui/context/language"
 
 export function NoCowboyI18n(props: ParentProps) {
   const sync = useSync()

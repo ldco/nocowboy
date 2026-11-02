@@ -1,4 +1,4 @@
-import { TitleIcon } from "./title-icon"
+import { TitleIcon } from "@tui/config/title-icon"
 
 type Session = {
   id: string

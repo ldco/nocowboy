@@ -13,14 +13,11 @@ import { DialogAlert } from "../ui/dialog-alert"
 import { DialogConfirm } from "../ui/dialog-confirm"
 import { DialogPrompt } from "../ui/dialog-prompt"
 import { DialogSelect, type DialogSelectOption as SelectOption } from "../ui/dialog-select"
-import { Prompt } from "../component/prompt"
 import { Slot as HostSlot } from "./slots"
 import type { useToast } from "../ui/toast"
 import { InstallationVersion } from "@nocowboy/core/installation/version"
 import * as Keymap from "../keymap"
 import { createCommandShim } from "./command-shim"
-import { createTuiViewModels } from "@/nocowboy/plugin-view-models" // nocowboy_change — façade view models
-import { memoryStatus } from "@/nocowboy/nutausik-client" // nocowboy_change — memory transport health
 
 type RouteEntry = {
   key: symbol
@@ -45,6 +42,10 @@ type Input = {
   toast: ReturnType<typeof useToast>
   renderer: TuiPluginApi["renderer"]
   attention: TuiPluginApi["attention"]
+  // Feature-layer implementations injected by the app assembly so the platform
+  // plugin runtime never imports the feature tree.
+  viewModels: TuiPluginApi["viewModels"]
+  prompt: TuiPluginApi["ui"]["Prompt"]
 }
 
 function routeRegister(routes: RouteMap, list: TuiRouteDefinition[], bump: () => void) {
@@ -275,20 +276,7 @@ export function createTuiApi(input: Input): TuiPluginApi {
         return <HostSlot {...props} />
       },
       Prompt(props) {
-        return (
-          <Prompt
-            sessionID={props.sessionID}
-            workspaceID={props.workspaceID}
-            visible={props.visible}
-            disabled={props.disabled}
-            onSubmit={props.onSubmit}
-            ref={props.ref}
-            hint={props.hint}
-            right={props.right}
-            showPlaceholder={props.showPlaceholder}
-            placeholders={props.placeholders}
-          />
-        )
+        return input.prompt(props)
       },
       toast(inputToast) {
         input.toast.show({
@@ -335,15 +323,7 @@ export function createTuiApi(input: Input): TuiPluginApi {
     },
     state: stateApi(input.sync),
     // nocowboy_change — façade view models so widgets avoid internal contexts
-    viewModels: createTuiViewModels({
-      messages: (sessionID) => input.sync.data.message[sessionID] ?? [],
-      model: () => input.local.model.current(),
-      agent: () => input.local.agent.current(),
-      vcsBranch: () => input.sync.data.vcs?.branch,
-      terminalBench: (providerID, modelID) =>
-        input.sync.data.provider.find((p) => p.id === providerID)?.models[modelID]?.terminalBench,
-      memoryStatus: () => memoryStatus(),
-    }),
+    viewModels: input.viewModels,
     get client() {
       return input.sdk.client
     },

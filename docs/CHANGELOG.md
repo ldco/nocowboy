@@ -237,7 +237,7 @@
   
   `verify:file docs/features/yandex-gigachat.md`
 - **DONE** UI Локализация (русские метки + переключатель языка)
-  `verify:file packages/opencode/src/nocowboy/ui/i18n.ts`
+  `verify:file packages/opencode/src/cli/cmd/tui/context/i18n-catalog.ts`
   `verify:file packages/opencode/src/cli/cmd/tui/context/i18n.tsx`
   
   `verify:file docs/features/ui-localization.md`
@@ -247,7 +247,7 @@
   
   `verify:file docs/features/diff-sandbox.md`
 - **DONE** Переключатель языка в настройках TUI (Settings → Language)
-  `verify:file packages/opencode/src/nocowboy/ui/i18n.ts`
+  `verify:file packages/opencode/src/cli/cmd/tui/context/i18n-catalog.ts`
   
   `verify:file docs/features/lang-switcher-settings.md`
 
@@ -629,7 +629,7 @@
 - **DONE** @nocowboy/i18n — стабильные ключи, locale context, отказ от phrase fallback
   `verify:test packages/opencode/test/nocowboy/i18n.test.ts`
   `verify:test packages/opencode/test/nocowboy/tui-language.test.ts`
-  `verify:file packages/opencode/src/nocowboy/ui/language.ts`
+  `verify:file packages/opencode/src/cli/cmd/tui/context/language.ts`
   `verify:file docs/features/nocowboy-i18n-package.md`
 - **DONE** @nocowboy/ui — виджеты через slots + facade view models
   `verify:test packages/opencode/test/nocowboy/plugin-view-models.test.ts`
