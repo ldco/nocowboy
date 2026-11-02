@@ -908,7 +908,7 @@
 
 ## v1.9.0 — Imported from the backlog
 
-- **DONE** MCP cross-origin redirect protection
+- **DONE** Свернуть MCP к минимуму: nutausik ядром, легаси убрать, community → opt-in
 - **DONE** Architect предлагает опции, а не действует сразу
 - **DONE** auto рутится через #route, а не через task
 - **DONE** Baseline и заморозка грязного рабочего дерева
@@ -922,3 +922,4 @@
 - **DONE** Headless TUI-тест-харнесс — двухъярусный контракт + seam
 - **DONE** Idle compaction — свёртка простаивающего длинного контекста
 - **DONE** Миграция lancedb → SQLite
+- **DONE** MCP cross-origin redirect protection
