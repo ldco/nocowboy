@@ -610,7 +610,7 @@
     {
       "id": "lancedb-migration",
       "title": "Миграция lancedb → SQLite",
-      "status": "in_progress",
+      "status": "done",
       "version": "v1.9.0",
       "notes": "Не мёртвый код: `lancedb.ts`, `data-migration*` и ссылки живы — `app-runtime.ts` кладёт\n`DataMigration.defaultLayer`, `indexing.ts` зовёт `LanceDBRuntime.ensure()`, `init.ts` пишет\n`vectorStore: \"lancedb\"`. Миграция частично сделана (`turso-database-adoption` Phase 2) — добить.\n\n## Scope\n- Reachability-анализ lancedb/DataMigration (что реально вызывается, что уже заменено SQLite).\n- Добить перенос на SQLite-векторы, удалить `lancedb.ts`, `data-migration*` и ссылки.\n- Data-migration-анализ: сохранение/перенос старых векторов и схемы без потери.\n\n## Dependencies\n- `baseline-freeze.md`. Независима от остальных волн — может идти параллельно или отдельно.\n\n## Guardrails\n- Индексация не ломается (индексация + семантический поиск работают после удаления).\n- Typecheck/тесты зелёные; старые векторы либо мигрируют, либо явно переиндексируются.\n\nSource: docs/backlog/working/1.9.0/lancedb-migration.md",
       "source": "docs/backlog/working/1.9.0/lancedb-migration.md",
