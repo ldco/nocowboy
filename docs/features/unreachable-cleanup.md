@@ -121,6 +121,6 @@ grep output is exactly those directories.
 - `bun test` on the affected suites (phase-cost, plan-followup, scheduler cron /
   job-executor, senior-review, over-engineering, models-snapshot, backlog-import,
   AC-verification hook, dev-mode, commands/skills catalog, snapshot, diff-full) —
-  167 passed, 1 skipped, 0 failed; task-nesting / task-worktree / orchestration —
-  47 passed, 0 failed.
+  166 passed, 1 skipped, 0 failed (167 tests run); task-nesting / task-worktree /
+  orchestration — 47 passed, 0 failed.
 - `bun test test/cli/tui/headless-render.test.tsx` — headless TUI harness.
