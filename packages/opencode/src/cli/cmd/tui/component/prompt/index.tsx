@@ -28,6 +28,7 @@ import { MessageID, PartID } from "@/session/schema"
 import { createStore, produce, unwrap } from "solid-js/store"
 import { usePromptHistory, type PromptInfo } from "./history"
 import { computePromptTraits } from "./traits"
+import { activeAgent } from "./active-agent"
 import { assign, sendFailureMessage } from "./part"
 import { usePromptStash } from "./stash"
 import { DialogStash } from "../dialog-stash"
@@ -176,6 +177,25 @@ export function Prompt(props: PromptProps) {
   const dialog = useDialog()
   const toast = useToast()
   const status = createMemo(() => sync.data.session_status?.[props.sessionID ?? ""] ?? { type: "idle" })
+  // nocowboy_change: the indicator shows who is running NOW, not the value the
+  // user picked before the turn. A `#route:` handoff switches the agent on the
+  // server without touching the manual selection, so the only live signal is
+  // the agent recorded on the newest message. When the session is idle
+  // `activeAgent` returns undefined and we fall back to the Tab selection.
+  const liveAgent = createMemo(() => {
+    if (!props.sessionID) return undefined
+    return activeAgent({
+      status: status(),
+      messages: sync.data.message[props.sessionID] ?? [],
+    })
+  })
+  const displayAgent = createMemo(() => {
+    const live = liveAgent()
+    if (!live) return local.agent.current()
+    // Prefer the configured agent so a custom displayName/color still applies;
+    // a routed name that is not in the synced list still renders correctly.
+    return sync.data.agent.find((x) => x.name === live) ?? { name: live, displayName: undefined }
+  })
   const history = usePromptHistory()
   const stash = usePromptStash()
   const command = useCommandPalette()
@@ -1594,7 +1614,7 @@ export function Prompt(props: PromptProps) {
   const highlight = createMemo(() => {
     if (leader()) return theme.border
     if (store.mode === "shell") return theme.primary
-    const agent = local.agent.current()
+    const agent = displayAgent()
     if (!agent) return theme.border
     return local.agent.color(agent.name ?? "")
   })
@@ -1606,10 +1626,10 @@ export function Prompt(props: PromptProps) {
     return !!current
   })
 
-  const agentMetaAlpha = createFadeIn(() => !!local.agent.current(), animationsEnabled)
-  const modelMetaAlpha = createFadeIn(() => !!local.agent.current() && store.mode === "normal", animationsEnabled)
+  const agentMetaAlpha = createFadeIn(() => !!displayAgent(), animationsEnabled)
+  const modelMetaAlpha = createFadeIn(() => !!displayAgent() && store.mode === "normal", animationsEnabled)
   const variantMetaAlpha = createFadeIn(
-    () => !!local.agent.current() && store.mode === "normal" && showVariant(),
+    () => !!displayAgent() && store.mode === "normal" && showVariant(),
     animationsEnabled,
   )
   const borderHighlight = createMemo(() => tint(theme.border, highlight(), agentMetaAlpha()))
@@ -1659,7 +1679,7 @@ export function Prompt(props: PromptProps) {
   })
 
   const spinnerDef = createMemo(() => {
-    const agent = local.agent.current()
+    const agent = displayAgent()
     const color = agent ? local.agent.color(agent.name ?? "") : theme.border
     return {
       frames: createFrames({
@@ -1772,7 +1792,7 @@ onCursorChange={() => {
             />
             <box flexDirection="row" flexShrink={0} paddingTop={1} gap={1} justifyContent="space-between">
               <box flexDirection="row" gap={1}>
-                <Show when={local.agent.current()} fallback={<box height={1} />}>
+                <Show when={displayAgent()} fallback={<box height={1} />}>
                   {(agent) => (
                     <>
                       <text
@@ -1781,8 +1801,7 @@ onCursorChange={() => {
                       >
                         {store.mode === "shell"
                           ? "Shell"
-                          : (local.agent.current()?.displayName ??
-                            Locale.titlecase(local.agent.current()?.name ?? ""))}{" "}
+                          : (agent().displayName ?? Locale.titlecase(agent().name ?? ""))}{" "}
                         </text>
                       <Show when={store.mode === "normal"}>
                         <box flexDirection="row" gap={1}>
