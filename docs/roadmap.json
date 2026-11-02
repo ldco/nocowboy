@@ -597,17 +597,6 @@
       ]
     },
     {
-      "id": "chinese-model-toolcalling",
-      "title": "Надёжность tool-calling на китайских моделях (DeepSeek/Kimi/Qwen/GLM)",
-      "status": "done",
-      "version": "v1.9.0",
-      "notes": "Нормализация tool-calling под китайские модели + self-correct + eval-сюита.\n\nПроблема: движок унаследован от OpenCode-линии, тюнированной под Claude/GPT-класс.\nModel-specific адаптации в коде почти нет (единственное — `isLing` в `model-match.ts`).\n\nЗависит от: dev-mode (измерение исходов — вход этой фичи).\n\n## Что делает\n- Слой нормализации в `provider/transform.ts` на семью:\n  - DeepSeek — `reasoning_content` отдельно от ответа, флаги под v4.\n  - Kimi/Moonshot — fallback-парсер tool-call из `content` (JSON/XML) → строгий `tool_calls`.\n  - Qwen/GLM — system-prompt паттерны + thinking-флаги.\n- Self-correct петля: `malformed tool-call` становится retryable-причиной в `session/retry.ts` — repro-промпт «верни вызов инструмента в корректном формате» вместо падения.\n- Eval-сюита: offline unit-тесты (mock-ответы каждой семьи → нормализатор) + живой dogfood-прогон (read→write→bash→multitool).\n\n## Точки кода\n- `packages/opencode/src/provider/transform.ts` — слой трансформации (уже использует `ncowboyProviderOptions`, `isLing`).\n- `packages/opencode/src/session/retry.ts` — retry-петля с backoff.\n- `packages/opencode/src/session/llm.ts` — токен стрима.\n\n## AC\n- Доля корректно распознанных tool-call на китайских моделях > 99% на живой сюите.\n- Malformed → retry → успех или явный лог причины (без молчаливого падения).\n- Offline-тесты детерминированы (не зависят от сети/ключа); живые — отдельный dogfood-флаг.\n\nSource: docs/backlog/working/1.9.0/chinese-model-toolcalling.md",
-      "source": "docs/backlog/working/1.9.0/chinese-model-toolcalling.md",
-      "depends_on": [
-        "dev-mode"
-      ]
-    },
-    {
       "id": "docs-sync-with-code",
       "title": "Привести документацию в синхрон с кодом (v1.8.1)",
       "status": "in_progress",
