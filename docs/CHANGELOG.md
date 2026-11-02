@@ -925,3 +925,8 @@
 - **DONE** Свернуть MCP к минимуму: nutausik ядром, легаси убрать, community → opt-in
 - **DONE** Мульти-инстанс: максимум проектов на одном лэптопе без фриза
 - **DONE** Perf-гейт: cold-start, RSS, первый кадр TUI — воспроизводимый протокол с baseline
+  `verify:file scripts/perf-check.ts`
+  `verify:file scripts/perf-baseline.json`
+  `verify:file packages/opencode/src/nocowboy/perf/ready-marker.ts`
+  `verify:test packages/opencode/test/nocowboy/perf/perf-metrics.test.ts`
+  `verify:file docs/features/perf-gate.md`

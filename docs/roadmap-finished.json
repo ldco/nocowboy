@@ -6791,7 +6791,29 @@
       "status": "done",
       "version": "v1.9.0",
       "notes": "Харнесс должен «летать». Сейчас скорость — ощущение, а не воспроизводимое свойство.\n`scripts/perf-check.ts` на сегодня **не существует**; `runtime-flags.ts` — feature-flags,\nне instrumentation. Гейт строится по протоколу с baseline.\n\n## Что делает\n- Новый perf-протокол, две цели раздельно: dev-source (`bun run --conditions=browser src/index.ts`)\n  и compiled artifact. Метрики не смешиваются.\n- Метрики: cold-start, `--version`, первый *usable*-кадр TUI (machine-readable ready-marker,\n  не ANSI PTY handshake и не loading frame), пик RSS по дереву процессов (родитель + worker/child),\n  серия прогонов с агрегацией.\n- **Baseline** снимается на закреплённом runner до старта; пороги выводятся из baseline + запас.\n  Стартовая гипотеза: `--version` < 150ms, кадр TUI < 300ms, RSS < 150MB.\n- Честный exit-code: промах/отсутствие зависимости → fail.\n- Интеграция в CI/гейт-цепочку: регрессия → fail, не warning.\n\n## Точки кода\n- `scripts/` — новый `perf-check.ts` (не существует → создать).\n- `packages/opencode/src/effect/runtime-flags.ts` — feature-flags (нужен отдельный instrumentation-путь).\n- `docs/roadmap.json` — feature `rc-performance-test` (пороги 500ms/200MB → ужесточить по baseline).\n- `packages/opencode/src/nocowboy/startup-checks.ts` — кандидат для ready-marker.\n\n## AC\n- perf-check измеряет cold-start, usable-кадр TUI, RSS по дереву процессов, возвращает реальный exit code.\n- Пороги получены из baseline закреплённого runner, не с потолка; превышение → провал гейта.\n- Первый кадр определяется machine-readable маркером, а не handshake/loading-фреймом.\n- `--version` не платит за телеметрию/DB (lazy registry не регрессирует); source и compiled мерятся раздельно.\n\nSource: docs/backlog/working/1.9.0/perf-gate.md",
-      "source": "docs/backlog/finished/1.9.0/perf-gate.md"
+      "source": "docs/backlog/finished/1.9.0/perf-gate.md",
+      "verify": [
+        {
+          "type": "file",
+          "path": "scripts/perf-check.ts"
+        },
+        {
+          "type": "file",
+          "path": "scripts/perf-baseline.json"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/perf/ready-marker.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/perf/perf-metrics.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/perf-gate.md"
+        }
+      ]
     }
   ]
 }
