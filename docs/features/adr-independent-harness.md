@@ -80,10 +80,10 @@ are `adapted`, never `owned`; generated files are never hand-edited.**
 
 ### Worked example — the `tui-assembly` boundary
 
-| Layer | Path | Class | Files |
+| Layer | Path | Class | Tracked files (TypeScript) |
 | --- | --- | --- | ---: |
-| Feature | `packages/opencode/src/nocowboy/cli/cmd/tui/**` | `owned` | 89 |
-| Platform | `packages/opencode/src/cli/cmd/tui/**` | `adapted` (shared) | 104 |
+| Feature | `packages/opencode/src/nocowboy/cli/cmd/tui/**` | `owned` | 89 tracked files (89 TypeScript) |
+| Platform | `packages/opencode/src/cli/cmd/tui/**` | `adapted` (shared) | 104 tracked files (68 TypeScript) |
 
 Import direction is feature → platform only:
 

@@ -147,10 +147,10 @@ Normative rules:
 plus a NoCowboy feature layer (variant A). That boundary is exactly this
 policy, instantiated:
 
-| Layer | Path | Class | Size |
+| Layer | Path | Class | Tracked files (TypeScript) |
 | --- | --- | --- | ---: |
-| Feature (owned) | `packages/opencode/src/nocowboy/cli/cmd/tui/**` | `owned` | 89 tracked files |
-| Platform (shared) | `packages/opencode/src/cli/cmd/tui/**` | `adapted` | 104 tracked files |
+| Feature (owned) | `packages/opencode/src/nocowboy/cli/cmd/tui/**` | `owned` | 89 tracked files (89 TypeScript) |
+| Platform (shared) | `packages/opencode/src/cli/cmd/tui/**` | `adapted` | 104 tracked files (68 TypeScript) |
 
 Import direction is strictly **feature → platform**:
 
