@@ -12,7 +12,7 @@ import { Plugin } from "@/plugin"
 import { Config } from "@/config/config"
 import { NotFoundError } from "@/storage/storage"
 import { ModelID, ProviderID } from "@/provider/schema"
-import { Effect, Layer, Context, Schema } from "effect"
+import { Effect, Layer, Context, Deferred, Schema } from "effect"
 import * as DateTime from "effect/DateTime"
 import { InstanceState } from "@/effect/instance-state"
 import { isOverflow as overflow, usable } from "./overflow"
@@ -25,6 +25,8 @@ import { NoCowboySession } from "@/nocowboy/session"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import { EventV2Bridge } from "@/event-v2-bridge"
 import { SessionEvent } from "@nocowboy/core/session-event"
+import { Activity } from "@/nocowboy/session/activity"
+import { IdleCompaction } from "@/nocowboy/session/idle-compaction"
 
 const log = Log.create({ service: "session.compaction" })
 
@@ -210,6 +212,19 @@ export interface Interface {
     auto: boolean
     overflow?: boolean
   }) => Effect.Effect<void>
+  /**
+   * Compact one idle session if it is over its idle threshold and still above
+   * the compaction window. `now` is injectable so tests drive idle time
+   * deterministically instead of sleeping for minutes.
+   */
+  readonly idle: (input: {
+    sessionID: SessionID
+    now?: number
+    /** Explicit parent window (tests); production resolves it from the parent session. */
+    parentWindow?: number
+  }) => Effect.Effect<IdleCompaction.Result>
+  readonly idleInFlight: (sessionID: SessionID) => Effect.Effect<boolean>
+  readonly awaitIdle: (sessionID: SessionID) => Effect.Effect<void>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@nocowboy/SessionCompaction") {}
@@ -228,6 +243,8 @@ export const layer = Layer.effect(
     const provider = yield* Provider.Service
     const events = yield* EventV2Bridge.Service
     const flags = yield* RuntimeFlags.Service
+    const activity = yield* Activity.Service
+    const idleRuns = new Map<SessionID, Deferred.Deferred<void>>()
 
     const isOverflow = Effect.fn("SessionCompaction.isOverflow")(function* (input: {
       tokens: MessageV2.Assistant["tokens"]
@@ -664,12 +681,13 @@ export const layer = Layer.effect(
       return fallback
     })
 
-    const create = Effect.fn("SessionCompaction.create")(function* (input: {
+    const createMarker = Effect.fn("SessionCompaction.createMarker")(function* (input: {
       sessionID: SessionID
       agent: string
       model: { providerID: ProviderID; modelID: ModelID }
       auto: boolean
       overflow?: boolean
+      idle?: boolean
     }) {
       const msg = yield* session.updateMessage({
         id: MessageID.ascending(),
@@ -686,6 +704,7 @@ export const layer = Layer.effect(
         type: "compaction",
         auto: input.auto,
         overflow: input.overflow,
+        idle: input.idle,
       })
       NoCowboySessionPromptQueue.retarget(input.sessionID, msg.id)
       if (flags.experimentalEventSystem) {
@@ -695,6 +714,132 @@ export const layer = Layer.effect(
           reason: input.auto ? "auto" : "manual",
         })
       }
+      return msg
+    })
+
+    const create = Effect.fn("SessionCompaction.create")(function* (input: {
+      sessionID: SessionID
+      agent: string
+      model: { providerID: ProviderID; modelID: ModelID }
+      auto: boolean
+      overflow?: boolean
+    }) {
+      yield* createMarker(input)
+    })
+
+    const idleInFlight = Effect.fn("SessionCompaction.idleInFlight")(function* (sessionID: SessionID) {
+      return idleRuns.has(sessionID)
+    })
+
+    const awaitIdle = Effect.fn("SessionCompaction.awaitIdle")(function* (sessionID: SessionID) {
+      const gate = idleRuns.get(sessionID)
+      if (!gate) return
+      yield* Deferred.await(gate)
+    })
+
+    const parentWindowFor = Effect.fn("SessionCompaction.parentWindow")(function* (
+      parentID: string,
+      cfg: Config.Info,
+    ) {
+      const messages = yield* session.messages({ sessionID: SessionID.make(parentID) }).pipe(
+        Effect.catchIf(NotFoundError.isInstance, () => Effect.succeed([] as MessageV2.WithParts[])),
+      )
+      const user = messages.findLast((msg) => msg.info.role === "user")
+      if (!user || user.info.role !== "user") return undefined
+      return yield* provider
+        .getModel(user.info.model.providerID, user.info.model.modelID)
+        .pipe(
+          Effect.map((model) =>
+            IdleCompaction.window({
+              cfg,
+              model,
+              subagent: false,
+              outputTokenMax: flags.outputTokenMax,
+            }),
+          ),
+          Effect.catch(() => Effect.succeed(undefined)),
+        )
+    })
+
+    const idle = Effect.fn("SessionCompaction.idle")(function* (input: {
+      sessionID: SessionID
+      now?: number
+      parentWindow?: number
+    }) {
+      const skipped = (reason: IdleCompaction.SkipReason): IdleCompaction.Result => ({ compacted: false, reason })
+      const cfg = yield* config.get()
+      const settings = IdleCompaction.settings({ cfg })
+      if (!settings.enabled || settings.idleMs <= 0) return skipped("disabled")
+      if (idleRuns.has(input.sessionID)) return skipped("in-flight")
+
+      const now = input.now ?? Date.now()
+      const lastActivityAt = yield* activity.lastActivityAt(input.sessionID)
+      const messages = yield* session
+        .messages({ sessionID: input.sessionID })
+        .pipe(Effect.catchIf(NotFoundError.isInstance, () => Effect.succeed([] as MessageV2.WithParts[])))
+      const lastUser = messages.findLast((msg) => msg.info.role === "user")
+      if (!lastUser || lastUser.info.role !== "user") return skipped("no-model")
+      const user = lastUser.info
+
+      const parentID = NoCowboySession.resolveParent(input.sessionID)
+      const subagent = parentID !== undefined
+      const model = yield* provider
+        .getModel(user.model.providerID, user.model.modelID)
+        .pipe(Effect.orDie)
+      const parentWindow =
+        input.parentWindow ?? (subagent ? yield* parentWindowFor(parentID, cfg) : undefined)
+      const window = IdleCompaction.window({
+        cfg,
+        model,
+        subagent,
+        parentWindow,
+        outputTokenMax: flags.outputTokenMax,
+      })
+      const decision = IdleCompaction.decide({
+        enabled: true,
+        window,
+        alreadyCompacted: IdleCompaction.alreadyCompacted(messages),
+        lastActivityAt,
+        now,
+        idleMs: settings.idleMs,
+        tokens: IdleCompaction.latestTokens(messages),
+      })
+      if (!decision.compact) return skipped(decision.reason)
+
+      const gate = yield* Deferred.make<void>()
+      idleRuns.set(input.sessionID, gate)
+      return yield* Effect.ensuring(
+        Effect.gen(function* () {
+          const marker = yield* createMarker({
+            sessionID: input.sessionID,
+            agent: user.agent,
+            model: user.model,
+            auto: true,
+            idle: true,
+          })
+          const after = yield* session.messages({ sessionID: input.sessionID }).pipe(Effect.orDie)
+          const outcome = yield* processCompaction({
+            parentID: marker.id,
+            messages: after,
+            sessionID: input.sessionID,
+            auto: false,
+          })
+          if (outcome === "stop") return skipped("failed")
+          return {
+            compacted: true,
+            reason: "compact",
+            cacheExpired: IdleCompaction.promptCacheExpired({
+              lastActivityAt,
+              now,
+              cacheTtlMs: settings.cacheTtlMs,
+            }),
+          } satisfies IdleCompaction.Result
+        }),
+        Deferred.succeed(gate, undefined).pipe(
+          Effect.ignore,
+          Effect.andThen(Effect.sync(() => idleRuns.delete(input.sessionID))),
+        ),
+      )
     })
 
     return Service.of({
@@ -702,6 +847,9 @@ export const layer = Layer.effect(
       prune,
       process: (input) => processCompaction(input).pipe(Effect.orDie),
       create,
+      idle,
+      idleInFlight,
+      awaitIdle,
     })
   }),
 )
@@ -717,6 +865,7 @@ export const defaultLayer = Layer.suspend(() =>
     Layer.provide(Config.defaultLayer),
     Layer.provide(RuntimeFlags.defaultLayer),
     Layer.provide(EventV2Bridge.defaultLayer),
+    Layer.provide(Activity.defaultLayer),
   ),
 )
 

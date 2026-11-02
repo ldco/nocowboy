@@ -198,6 +198,7 @@ function runtime(layer: Layer.Layer<LLM.Service>, config = Config.defaultLayer) 
       Layer.provide(layer),
       Layer.provide(Permission.defaultLayer),
       Layer.provide(Agent.defaultLayer),
+      Layer.provide(Activity.defaultLayer),
       Layer.provide(Plugin.defaultLayer),
       Layer.provide(status),
       Layer.provide(bus),

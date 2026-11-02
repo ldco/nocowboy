@@ -8,6 +8,7 @@ import { NoCowboySession } from "@/nocowboy/session"
 import { commitBacklogImport, formatImportResult, importBacklog, regenerateRoadmapDocs } from "@/nocowboy/roadmap/backlog-import"
 import { commitWorkingTree } from "@/nocowboy/git/commit-clean" // nocowboy_change - one-click commit clean
 import { Activity } from "@/nocowboy/session/activity" // nocowboy_change
+import { IdleCompaction } from "@/nocowboy/session/idle-compaction" // nocowboy_change - idle compaction trigger
 import { ToolBusy } from "@/nocowboy/session/tool-busy" // nocowboy_change - idle watchdog vs in-flight tools
 import { subagentStallTimeoutMs, toolHeartbeatIntervalMs } from "@/nocowboy/session/watchdog" // nocowboy_change
 import { KiloCostPropagation } from "@/nocowboy/session/cost-propagation"
@@ -1757,6 +1758,38 @@ export const layer = Layer.effect(
     })
 
     const closeReasons = new Map<string, NoCowboySession.CloseReason>()
+    // One idle watcher per session. The watcher is armed at the end of every
+    // turn; a session that is already being watched does not get a second one.
+    const idleWatching = new Set<SessionID>()
+
+    /**
+     * Arm idle compaction for `sessionID`.
+     *
+     * The watcher waits until the shared activity heartbeat says the session
+     * has been idle for the configured window, then asks the compaction
+     * service for one tick. A skipped tick ends the watcher: the next user turn
+     * re-arms it, so an idle session cannot poll forever. A `not-idle` result
+     * (a touch raced the timer) loops back to waiting.
+     */
+    const watchIdle = Effect.fnUntraced(function* (sessionID: SessionID) {
+      if (idleWatching.has(sessionID)) return
+      const settings = IdleCompaction.settings({ cfg: yield* config.get() })
+      if (!settings.enabled || settings.idleMs <= 0) return
+      idleWatching.add(sessionID)
+      yield* Effect.gen(function* () {
+        while (true) {
+          yield* activity.waitUntilIdle(sessionID, settings.idleMs)
+          const result = yield* compaction.idle({ sessionID })
+          yield* elog.info("idle compaction tick", { sessionID, result })
+          if (result.compacted) return
+          if (result.reason === "not-idle") continue
+          return
+        }
+      }).pipe(
+        Effect.ensuring(Effect.sync(() => idleWatching.delete(sessionID))),
+        Effect.forkIn(scope),
+      )
+    })
 
     const runLoop: (input: LoopInput) => Effect.Effect<MessageV2.WithParts, NotFoundError> = Effect.fn(
       "SessionPrompt.run",
@@ -1894,6 +1927,13 @@ export const layer = Layer.effect(
         }
 
           if (task?.type === "compaction") {
+            // An idle compaction may still be generating this marker's
+            // summary. Joining it instead of starting a second compaction
+            // avoids paying twice and racing two summary assistants.
+            if (task.idle === true && (yield* compaction.idleInFlight(sessionID))) {
+              yield* compaction.awaitIdle(sessionID)
+              continue
+            }
             const { markCheckpointOverflow } = yield* Effect.promise(() =>
               import("@/nocowboy/session/checkpoint-saver").then((m) => ({
                 markCheckpointOverflow: m.markCheckpointOverflow,
@@ -2505,6 +2545,7 @@ export const layer = Layer.effect(
       }
 
       yield* compaction.prune({ sessionID, reason: "normal" }).pipe(Effect.ignore, Effect.forkIn(scope))
+      yield* watchIdle(sessionID)
       return yield* lastAssistant(sessionID)
     })
 

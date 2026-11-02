@@ -407,6 +407,33 @@ export const Info = Schema.Struct({
       reserved: Schema.optional(NonNegativeInt).annotate({
         description: "Token buffer for compaction. Leaves enough window to avoid overflow during compaction.",
       }),
+      idle: Schema.optional(
+        Schema.Struct({
+          enabled: Schema.optional(Schema.Boolean).annotate({
+            description:
+              "Compact a long conversation while it is idle so the next message re-sends a summary instead of the full history (default: true)",
+          }),
+          idle_ms: Schema.optional(NonNegativeInt).annotate({
+            description:
+              "How long a session must be idle before idle compaction fires, in milliseconds. Set to 0 to disable. Default: 300000 (5 minutes, a typical prompt-cache TTL).",
+          }),
+          cache_ttl_ms: Schema.optional(NonNegativeInt).annotate({
+            description:
+              "Assumed prompt-cache lifetime in milliseconds. Used to report whether the cache expired when idle compaction fired. Default: 300000.",
+          }),
+          threshold_percent: Schema.optional(Schema.NullOr(Percent)).annotate({
+            description:
+              "Percentage of the model window that triggers idle compaction for a main session. Defaults to compaction.threshold_percent, or 80% when unset.",
+          }),
+          subagent_threshold_percent: Schema.optional(Schema.NullOr(Percent)).annotate({
+            description:
+              "Percentage of the model window for a subagent session. A subagent can only narrow the parent session's window: values above it are clamped down.",
+          }),
+        }),
+      ).annotate({
+        description:
+          "Idle compaction thresholds. Separate limits for a main session and a subagent; a subagent may only lower its window, never raise the parent's.",
+      }),
     }),
   ),
   experimental: Schema.optional(
