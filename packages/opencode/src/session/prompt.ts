@@ -2456,10 +2456,7 @@ export const layer = Layer.effect(
                     })
                   : ""
               const fullBriefing =
-                contGoal.react <= 1 ||
-                isRestoredFromPreviousRun(contGoal, PROCESS_STARTED_AT) ||
-                (inProgress.length === 0 && worktrees.length > 0) ||
-                auditDue
+                contGoal.react <= 1 || isRestoredFromPreviousRun(contGoal, PROCESS_STARTED_AT) || auditDue
               const continuation = Autopilot.buildContinuation({
                 sessionID,
                 goal: contGoal,

@@ -283,6 +283,7 @@
 - **DONE** Distill command — сканировать сессии → генерировать skills/commands
   `verify:file docs/features/distill-command.md`
 - **DONE** Self-Being Meta-Cognitive Architecture (P3-SELF)
+  `verify:file docs/features/self-being.md`
 - **DONE** NUTAUSIK MCP Prompt Support (dream, memory, context_inject prompt templates)
   `verify:test packages/opencode/test/mcp/prompt-template.test.ts`
   `verify:test packages/opencode/test/mcp/lifecycle.test.ts`
@@ -910,21 +911,60 @@
 ## v1.9.0 — Imported from the backlog
 
 - **DONE** Architect предлагает опции, а не действует сразу
+  `verify:file docs/features/architect-offers-options.md`
+  `verify:file packages/opencode/src/agent/prompt/architect.txt`
+  `verify:test packages/opencode/test/nocowboy/architect-offers-options.test.ts`
 - **DONE** auto рутится через #route, а не через task
+  `verify:file docs/features/auto-routes-not-task.md`
+  `verify:grep packages/opencode/src/agent/prompt/auto.txt route`
 - **DONE** Baseline и заморозка грязного рабочего дерева
+  `verify:file docs/features/baseline-freeze.md`
 - **DONE** blockWritesOutsideWorkingDirectories — запрет записи вне рабочего каталога
+  `verify:file docs/features/block-writes-outside-working-dir.md`
+  `verify:file packages/opencode/src/nocowboy/permission/config-paths.ts`
+  `verify:grep packages/opencode/src/permission/index.ts WriteOutside`
 - **DONE** Изменённые файлы — в отдельный таб Changed
+  `verify:file docs/features/changed-files-tab.md`
+  `verify:file packages/opencode/src/nocowboy/cli/cmd/tui/component/changed-files.tsx`
+  `verify:test packages/opencode/test/cli/tui/changed-files-tab.test.tsx`
 - **DONE** Модал-каталог команд и скилов с полной карточкой
+  `verify:file docs/features/commands-skills-catalog-modal.md`
+  `verify:file packages/opencode/src/nocowboy/cli/cmd/tui/routes/session/sidebar.tsx`
 - **DONE** Dev mode — сбор статистики исходов tool-call, UI-панель и JSON-файл
+  `verify:file docs/features/dev-mode.md`
+  `verify:file packages/opencode/src/effect/runtime-flags.ts`
+  `verify:file packages/nocowboy-telemetry/src/events.ts`
+  `verify:test packages/opencode/test/nocowboy/dev-mode.test.ts`
 - **DONE** Вычистить дубли/легаси команд и скилов, нормализовать description + when
+  `verify:file docs/features/commands-skills-cleanup.md`
+  `verify:file packaging/config/command`
 - **DONE** Надёжность tool-calling на китайских моделях (DeepSeek/Kimi/Qwen/GLM)
+  `verify:file docs/features/chinese-model-toolcalling.md`
+  `verify:file packages/opencode/src/provider/transform.ts`
 - **DONE** Привести документацию в синхрон с кодом (v1.8.1)
+  `verify:file docs/features/docs-sync-with-code.md`
+  `verify:file scripts/generate-docs.ts`
 - **DONE** Headless TUI-тест-харнесс — двухъярусный контракт + seam
+  `verify:file docs/features/headless-tui-test-harness.md`
+  `verify:file packages/opencode/src/pty/pty.node.ts`
 - **DONE** Idle compaction — свёртка простаивающего длинного контекста
+  `verify:file docs/features/idle-compaction.md`
+  `verify:file packages/opencode/src/session/compaction.ts`
+  `verify:test packages/opencode/test/nocowboy/idle-compaction.test.ts`
 - **DONE** Миграция lancedb → SQLite
+  `verify:file docs/features/lancedb-migration.md`
+  `verify:file packages/opencode/src/nocowboy/vector-store-migration.ts`
 - **DONE** MCP cross-origin redirect protection
+  `verify:file docs/features/mcp-cross-origin-redirect-protection.md`
+  `verify:grep packages/opencode/src/mcp/index.ts redirect`
 - **DONE** Свернуть MCP к минимуму: nutausik ядром, легаси убрать, community → opt-in
+  `verify:file docs/features/mcp-minimize.md`
+  `verify:file packaging/config/nocowboy.json`
+  `verify:file packages/opencode/src/nocowboy/mcp/launcher.ts`
 - **DONE** Мульти-инстанс: максимум проектов на одном лэптопе без фриза
+  `verify:file docs/features/multi-instance-low-rss.md`
+  `verify:file packages/opencode/src/nocowboy/budget.ts`
+  `verify:file packages/opencode/src/nocowboy/daemon/daemon.ts`
 - **DONE** Perf-гейт: cold-start, RSS, первый кадр TUI — воспроизводимый протокол с baseline
   `verify:file scripts/perf-check.ts`
   `verify:file scripts/perf-baseline.json`
