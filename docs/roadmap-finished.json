@@ -960,22 +960,10 @@
     {
       "id": "mcp-packages-ready",
       "title": "9 пакетов @nocowboy/mcp-* готовы к публикации",
-      "status": "done",
+      "status": "removed",
       "version": "v0.7.8",
-      "verify": [
-        {
-          "type": "file",
-          "path": "packaging/mcp-servers/constitution/package.json"
-        },
-        {
-          "type": "file",
-          "path": "packaging/mcp-servers/score-engine/package.json"
-        },
-        {
-          "type": "file",
-          "path": "docs/features/mcp-packages-ready.md"
-        }
-      ]
+      "verify": [],
+      "notes": "Status set to `removed` 2026-11-02: the nine @nocowboy/mcp-* packages were retired by `mcp-minimize`; the claim \"ready to publish\" no longer has an artifact. See docs/features/mcp-minimize.md."
     },
     {
       "id": "nutausik-auto-wiring",
@@ -5404,23 +5392,15 @@
         "detection"
       ],
       "description": "The puppetmaster MCP and NoCowboy's PM detection were hardcoded to the deleted PM v2/v3 layout (project/puppet-master.config.ts), so PM4 projects were never detected and the MCP injected v3 paths, v3 modules and a 'SQLite same as v2' database description. Detection now lives in one module (src/project/pm.config.ts or src/lib/config/modules.ts, or package name puppetmaster-4); the MCP reads PM4's typed PM_CONFIG and ModuleManifest; pm_config_set only rewrites unique scalar leaves in the PM_CONFIG block, validates through a temp import and replaces the file atomically; pm_knowledge was rewritten for async libSQL, the ui/ layer and the ADR-04 module manifest. PM context reaches the system prompt through MCP.Service.call instead of a raw HTTP request to the 9201 proxy.",
-      "notes": "Done 2026-10-21. Project-scoped enable lives in PuppetMaster4/.nocowboy/nocowboy.jsonc (puppetmaster enabled + PM_PROJECT_ROOT + bun src/index.ts). packaging/mcp-servers/puppetmaster/src/prompts.ts was force-added because the root `mcp-servers` ignore pattern had left it untracked, which broke a fresh-clone launch. Tests: puppetmaster-detect.test.ts, puppetmaster-mcp.test.ts. Reviewer PASS.",
+      "notes": "Done 2026-10-21. Project-scoped enable lives in PuppetMaster4/.nocowboy/nocowboy.jsonc (puppetmaster enabled + PM_PROJECT_ROOT + bun src/index.ts). packaging/mcp-servers/puppetmaster/src/prompts.ts was force-added because the root `mcp-servers` ignore pattern had left it untracked, which broke a fresh-clone launch. Tests: puppetmaster-detect.test.ts, puppetmaster-mcp.test.ts. Reviewer PASS.\n\nDirectives repointed 2026-11-02: the packaging/mcp-servers/puppetmaster package and its tests were retired by `mcp-minimize` (MCP surface reduced to nutausik). Live evidence: PM4 detection (puppetmaster-detect.test.ts) and src/nocowboy/puppetmaster.ts.",
       "verify": [
         {
           "type": "test",
           "path": "packages/opencode/test/nocowboy/puppetmaster-detect.test.ts"
         },
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/puppetmaster-mcp.test.ts"
-        },
-        {
           "type": "file",
           "path": "packages/opencode/src/nocowboy/puppetmaster.ts"
-        },
-        {
-          "type": "file",
-          "path": "packaging/mcp-servers/puppetmaster/src/tools/config.ts"
         },
         {
           "type": "file",
@@ -5435,7 +5415,7 @@
     {
       "id": "purge-pm3-validator-names",
       "title": "Purge legacy PM3 names — PM4 validator, rulebook and knowledge cache",
-      "status": "done",
+      "status": "removed",
       "version": "v1.4.3",
       "changelog": "Fixes",
       "tags": [
@@ -5446,35 +5426,13 @@
         "cleanup"
       ],
       "description": "The puppetmaster MCP knowledge cache described the canonical rulebook as docs/contributing/pm-v3-style-rules.md and the self-check as npm run validate:pm3, while the same block was labelled PM4 RULES; the source of truth (PuppetMaster4, package name puppetmaster-4) still carried inherited PM3 names. knowledge.ts now points at pm4-style-rules.md and validate:pm4, the tsc dist is rebuilt, and the regression test asserts validate:pm4 and the absence of validate:pm3/pm-v3. PuppetMaster4 renames scripts/pm3-validator.mjs to pm4-validator.mjs (PM3_DB_PATH to PM4_DB_PATH), adds validate:pm4/validate:pm4:strict with a deprecated validate:pm3 shim, renames the rulebook to pm4-style-rules.md and the token mapping to v2-v4-token-mapping.md, and updates active references across AGENTS.md, README, eslint config, CI and docs. Historical docs/features, docs/design-system/evidence, docs/legacy and plans are left untouched.",
-      "notes": "Done 2026-10-22. NoCowboy: knowledge.ts (3 lines) + version-coupling comment, dist rebuilt; puppetmaster-mcp.test.ts strengthened. PuppetMaster4: 4 git mv, 63 active files updated, deprecated shim keeps validate:pm3 working during rollout. Verification: NoCowboy typecheck 0, ratchet 0, targeted tests 28 pass; full test/nocowboy has 16 pre-existing flaky failures (pristine run identical, affected files pass in isolation). PuppetMaster4: validate:pm4 OK, shim OK, check 0/0, lint OK, full vitest 229/229 files 1650 pass. validate:pm4:strict fails pre-existing on src/project/site-config.ts baseline (not in CI).",
-      "verify": [
-        {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/puppetmaster-mcp.test.ts"
-        },
-        {
-          "type": "file",
-          "path": "packaging/mcp-servers/puppetmaster/src/tools/knowledge.ts"
-        },
-        {
-          "type": "grep",
-          "path": "packaging/mcp-servers/puppetmaster/src/tools/knowledge.ts",
-          "pattern": "validate:pm4"
-        },
-        {
-          "type": "file",
-          "path": "docs/features/purge-pm3-validator-names.md"
-        },
-        {
-          "type": "file",
-          "path": "docs/releases/1.4.3.md"
-        }
-      ]
+      "notes": "Done 2026-10-22. NoCowboy: knowledge.ts (3 lines) + version-coupling comment, dist rebuilt; puppetmaster-mcp.test.ts strengthened. PuppetMaster4: 4 git mv, 63 active files updated, deprecated shim keeps validate:pm3 working during rollout. Verification: NoCowboy typecheck 0, ratchet 0, targeted tests 28 pass; full test/nocowboy has 16 pre-existing flaky failures (pristine run identical, affected files pass in isolation). PuppetMaster4: validate:pm4 OK, shim OK, check 0/0, lint OK, full vitest 229/229 files 1650 pass. validate:pm4:strict fails pre-existing on src/project/site-config.ts baseline (not in CI).\n\nStatus set to `removed` 2026-11-02: the puppetmaster package that carried the PM4 validator names was retired by `mcp-minimize`; the historical record is kept in the feature and release docs.",
+      "verify": []
     },
     {
       "id": "puppetmaster-mcp-no-rule-injection",
       "title": "Stop injecting the drifting PM4 rule cache — automatic context is state only",
-      "status": "done",
+      "status": "removed",
       "version": "v1.4.4",
       "changelog": "Fixes",
       "tags": [
@@ -5485,30 +5443,8 @@
         "agents"
       ],
       "description": "v1.4.2 started injecting pm_inject_context into the system prompt of every PM4 session. That tool returned a hardcoded 9-rule digest of AGENTS.md. The digest had already drifted from the project: it told agents to edit $lib/config/site for FEATURES/MODULES (the customization point is src/project/site-config.ts) and reduced a 284-line AGENTS.md with allowlists, native owners and documented exceptions to blunt absolutes. Agents dutifully 'fixed' legitimate exceptions and broke working code. pm_inject_context now returns only runtime state a static AGENTS.md cannot carry: a one-line pointer that AGENTS.md is authoritative, PROJECT: <name> mode=<mode> defaultLocale=<locale>, and MODULES: <id>=ON|OFF. Rules are no longer injected at all; pm_knowledge topic=rules remains available for explicit requests.",
-      "notes": "Done 2026-10-22. The plan proposed changing the database topic from 39 to 38 tables; verified against PuppetMaster4/src/lib/server/db/schema.ts — there are 39 distinct sqliteTable definitions, so the count was already correct and was left alone. The two knowledge strings that pointed at $lib/config/site now name src/project/site-config.ts as the definition/editing site (site.ts only re-exports). dist/ rebuilt with tsc. Targeted tests: 28 pass (puppetmaster-mcp + puppetmaster-detect).",
-      "verify": [
-        {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/puppetmaster-mcp.test.ts"
-        },
-        {
-          "type": "file",
-          "path": "packaging/mcp-servers/puppetmaster/src/tools/knowledge.ts"
-        },
-        {
-          "type": "grep",
-          "path": "packaging/mcp-servers/puppetmaster/src/tools/knowledge.ts",
-          "pattern": "function projectState"
-        },
-        {
-          "type": "file",
-          "path": "docs/features/puppetmaster-mcp-no-rule-injection.md"
-        },
-        {
-          "type": "file",
-          "path": "docs/releases/1.4.4.md"
-        }
-      ]
+      "notes": "Done 2026-10-22. The plan proposed changing the database topic from 39 to 38 tables; verified against PuppetMaster4/src/lib/server/db/schema.ts — there are 39 distinct sqliteTable definitions, so the count was already correct and was left alone. The two knowledge strings that pointed at $lib/config/site now name src/project/site-config.ts as the definition/editing site (site.ts only re-exports). dist/ rebuilt with tsc. Targeted tests: 28 pass (puppetmaster-mcp + puppetmaster-detect).\n\nStatus set to `removed` 2026-11-02: the puppetmaster package that carried the rule cache was retired by `mcp-minimize`; the historical record is kept in the feature and release docs.",
+      "verify": []
     },
     {
       "id": "roadmap-isolated-worktrees",
@@ -5908,7 +5844,7 @@
         "privacy"
       ],
       "description": "ChromeDevTools/chrome-devtools-mcp is the official browser server: 32 tools for navigation, network, console with source maps, performance traces, Lighthouse audits and memory debugging. It is now a known third-party launch default (`Launcher.command(\"chrome-devtools\")`) so users can opt in by name, but it is deliberately absent from packaging/config/nocowboy.json: it needs a local Chrome, an idle browser proxy costs a process, and its defaults send usage statistics and CrUX trace URLs to Google. The default launch pins --isolated --headless --no-usage-statistics --no-performance-crux; a launch.json entry overrides any of them.",
-      "notes": "Smoke-tested end to end on 2026-10-28 through the MCP proxy on 127.0.0.1:9219: initialize returned serverInfo chrome_devtools 1.12.0, tools/list returned 32 tools, list_pages started headless Chrome and navigate_page reached https://example.com. Also found and fixed while auditing MCP ports: packaging/config/nocowboy.json bound both nutausik and contract-guard to 9210 (new installs lose one server), and complete_task hardcoded the constitution server at 9216 while real ports are dynamic.",
+      "notes": "Smoke-tested end to end on 2026-10-28 through the MCP proxy on 127.0.0.1:9219: initialize returned serverInfo chrome_devtools 1.12.0, tools/list returned 32 tools, list_pages started headless Chrome and navigate_page reached https://example.com. Also found and fixed while auditing MCP ports: packaging/config/nocowboy.json bound both nutausik and contract-guard to 9210 (new installs lose one server), and complete_task hardcoded the constitution server at 9216 while real ports are dynamic.\n\nDirective repointed 2026-11-02: complete-task-url.test.ts was deleted with the constitution MCP package by `mcp-minimize`. Chrome DevTools stays an opt-in launcher (launcher + shipped-ports tests).",
       "depends_on": [],
       "acceptance_criteria": [
         {
@@ -5940,10 +5876,6 @@
         {
           "type": "test",
           "path": "packages/opencode/test/nocowboy/config/shipped-mcp-ports.test.ts"
-        },
-        {
-          "type": "test",
-          "path": "packages/opencode/test/tool/complete-task-url.test.ts"
         },
         {
           "type": "file",

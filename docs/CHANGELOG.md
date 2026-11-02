@@ -150,10 +150,6 @@
 - **DONE** scripts/publish-all.sh — скрипт публикации 9 MCP-пакетов
   `verify:file scripts/publish-all.sh`
   `verify:file docs/features/publish-all-script.md`
-- **DONE** 9 пакетов @nocowboy/mcp-* готовы к публикации
-  `verify:file packaging/mcp-servers/constitution/package.json`
-  `verify:file packaging/mcp-servers/score-engine/package.json`
-  `verify:file docs/features/mcp-packages-ready.md`
 
 ## v0.7.9 — Sandbox + Share (2026-07-06)
 
@@ -754,33 +750,9 @@
 
 - **DONE** PuppetMaster MCP alignment — PM4 detection, typed config tools and project-scoped enable
   `verify:test packages/opencode/test/nocowboy/puppetmaster-detect.test.ts`
-  `verify:test packages/opencode/test/nocowboy/puppetmaster-mcp.test.ts`
   `verify:file packages/opencode/src/nocowboy/puppetmaster.ts`
-  `verify:file packaging/mcp-servers/puppetmaster/src/tools/config.ts`
   `verify:file docs/features/puppetmaster-mcp-pm4-alignment.md`
   `verify:file docs/releases/1.4.2.md`
-
-## v1.4.3 — PM3 validator names purged — PM4 validator, canonical rulebook and knowledge cache aligned (2026-10-22)
-
-### Fixes
-
-- **DONE** Purge legacy PM3 names — PM4 validator, rulebook and knowledge cache
-  `verify:test packages/opencode/test/nocowboy/puppetmaster-mcp.test.ts`
-  `verify:file packaging/mcp-servers/puppetmaster/src/tools/knowledge.ts`
-  `verify:grep packaging/mcp-servers/puppetmaster/src/tools/knowledge.ts validate:pm4`
-  `verify:file docs/features/purge-pm3-validator-names.md`
-  `verify:file docs/releases/1.4.3.md`
-
-## v1.4.4 — PuppetMaster MCP stops injecting a drifting rule cache — the PM4 system prompt carries only project name, mode and module switches; AGENTS.md is the sole rule authority (2026-10-22)
-
-### Fixes
-
-- **DONE** Stop injecting the drifting PM4 rule cache — automatic context is state only
-  `verify:test packages/opencode/test/nocowboy/puppetmaster-mcp.test.ts`
-  `verify:file packaging/mcp-servers/puppetmaster/src/tools/knowledge.ts`
-  `verify:grep packaging/mcp-servers/puppetmaster/src/tools/knowledge.ts function projectState`
-  `verify:file docs/features/puppetmaster-mcp-no-rule-injection.md`
-  `verify:file docs/releases/1.4.4.md`
 
 ## v1.5.0 — Roadmap isolation — every item runs on its own task branch/worktree, passes a merge-integrity audit and a whole-roadmap functional audit, and is fast-forward merged before it can be marked done (2026-10-25)
 
@@ -870,7 +842,6 @@
 - **DONE** Chrome DevTools MCP is a known opt-in server, never an auto-start
   `verify:test packages/opencode/test/nocowboy/mcp-launcher.test.ts`
   `verify:test packages/opencode/test/nocowboy/config/shipped-mcp-ports.test.ts`
-  `verify:test packages/opencode/test/tool/complete-task-url.test.ts`
   `verify:file docs/features/chrome-devtools-mcp-optin.md`
 
 ## v1.7.0 — Mobile: NoCowboy is operable from a phone — an embedded responsive client with typed and dictated prompts, an installable PWA shell, safe non-local access over a tailnet, and a resumable event stream
