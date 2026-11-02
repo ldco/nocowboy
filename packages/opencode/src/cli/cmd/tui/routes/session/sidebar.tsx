@@ -17,14 +17,24 @@ import { getScrollAcceleration } from "../../util/scroll"
 import { WorkspaceLabel } from "../../component/workspace-label"
 import { useBindings } from "../../keymap"
 import { DialogProvider } from "../../component/dialog-provider"
-import { DialogIndexing } from "@/nocowboy/components/dialog-indexing"
-import { DialogAgentModel } from "../../component/dialog-agent-model"
 import { DialogCommandInfo } from "../../component/dialog-command-info"
 import * as Clipboard from "../../util/clipboard"
 import { useToast } from "../../ui/toast"
 import { slashDisplay } from "@/nocowboy/cli/cmd/command-display"
 import * as Log from "@nocowboy/core/util/log"
 import { LanguageRow } from "@/nocowboy/cli/cmd/tui/component/language-row"
+import { SettingsFieldRow } from "../../component/settings-field-row"
+import {
+  applySettingsPatch,
+  fieldPatch,
+  fieldValue,
+  isFieldLocked,
+  parseSettingsInput,
+  readPath,
+  saveSettingsField,
+  settingsSections,
+  type SettingsField,
+} from "../../component/settings-config-model"
 import { t } from "@tui/context/i18n"
 import { ChangedFilesTab, toChangedFiles } from "../../component/changed-files"
 import { DiffViewer, formatDiff } from "./dialog-timeline"
@@ -102,118 +112,95 @@ function SettingsTab() {
   const dialog = useDialog()
   const sdk = useSDK()
   const project = useProject()
-  // nocowboy_change: section labels come from the i18n dictionary
-  const t = useI18n()
-  // mcpMsg removed — MCP list moved to Info tab (sidebar/mcp.tsx)
+  const toast = useToast()
+  const [editing, setEditing] = createSignal<string | null>(null)
+  const [saveError, setSaveError] = createSignal<string | null>(null)
 
-  useKeyboard((event: { ctrl: boolean; code?: string }) => {
-    if (event.ctrl && event.code === "KeyL") {
-      toggleLsp()
+  const config = () => (sync.data.config ?? {}) as Record<string, unknown>
+  const agentNames = createMemo(() => (sync.data.agent ?? []).map((agent) => agent.name).filter(Boolean))
+  const sections = createMemo(() => settingsSections({ config: config(), agentNames: agentNames() }))
+
+  useKeyboard((event) => {
+    if (event.name === "escape" && editing()) {
+      event.preventDefault?.()
+      setEditing(null)
+      setSaveError(null)
     }
-    if (event.ctrl && event.code === "KeyI") {
-      dialog.replace(() => <DialogIndexing useSDK={() => sdk as any} />)
+  })
+
+  const save = (field: SettingsField, value: string | number | boolean | null) => {
+    const directory = project.instance.directory() ?? ""
+    const patch = fieldPatch(field, value, config())
+    sync.set("config", applySettingsPatch(config(), patch) as typeof sync.data.config)
+    setEditing(null)
+    setSaveError(null)
+    saveSettingsField({
+      field,
+      value,
+      directory,
+      config: config(),
+      update: (input) => sdk.client.config.update(input),
+    }).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error)
+      setSaveError(`${field.label}: ${message}`)
+      toast.show({ message: `Failed to save ${field.label}`, variant: "error" })
+    })
+  }
+
+  const commit = (field: SettingsField, raw: string) => {
+    const parsed = parseSettingsInput(field, raw)
+    if (!parsed.ok) {
+      setSaveError(`${field.label}: ${parsed.error}`)
+      return
     }
-  })
-
-  const lspEnabled = () => !!sync.data.config?.lsp
-  const [lspError, setLspError] = createSignal(false)
-
-  const lspStatusColor = () => {
-    if (lspError()) return theme.error
-    if (lspEnabled()) return theme.success
-    return theme.warning
+    save(field, parsed.value)
   }
-
-  const toggleLsp = () => {
-    setLspError(false)
-    const dir = project.instance.directory() ?? ""
-    const next = !lspEnabled()
-    const updated = { ...(sync.data.config as any ?? {}), lsp: next }
-    sync.set("config", updated)
-    sdk.client.config.update({
-      directory: dir,
-      config: { lsp: next },
-    }).catch(() => setLspError(true))
-  }
-
-  const indexingStatus = createMemo(() => {
-    const s = sync.data.indexing as any
-    if (!s) return { state: "Unknown" as const, message: "" }
-    return { state: s.state as string, message: s.message as string }
-  })
-
-  const indexingColor = () => {
-    const state = indexingStatus().state
-    if (state === "Complete" || state === "Idle") return theme.success
-    if (state === "Error") return theme.error
-    if (state === "In Progress") return theme.warning
-    return theme.textMuted
-  }
-
-  const indexingText = () => {
-    const { state, message } = indexingStatus()
-    const enabled = sync.data.config.indexing?.enabled === true
-    if (state === "Complete") return "Enabled"
-    if (state === "Error") return message || "Error"
-    if (state === "In Progress") return "Indexing..."
-    if (!enabled) return "Disabled"
-    return message || "Enabled"
-  }
-
-  const connected = createMemo(() => {
-    const next = sync.data.provider_next
-    if (!next?.all) return []
-    return next.all.filter((p: any) => next.connected?.includes(p.id))
-  })
 
   return (
     <box flexDirection="column" gap={1}>
       {/* nocowboy_change: language switcher (mirror: nocowboy/cli/cmd/tui/component/language-row) */}
       <LanguageRow />
 
-      <text attributes={TextAttributes.BOLD} fg={theme.text}>{t("settings.providers")}</text>
-      <For each={connected()}>
-        {(p: any) => (
-          <text wrapMode="none">
-            <span style={{ fg: theme.success }}>•</span> {p.name}
-          </text>
+      <Show when={saveError()}>
+        <text fg={theme.error} wrapMode="word">
+          {saveError()}
+        </text>
+      </Show>
+
+      <For each={sections()}>
+        {(section) => (
+          <box flexDirection="column" gap={1} paddingTop={1}>
+            <text attributes={TextAttributes.BOLD} fg={theme.text}>
+              {section.title}
+            </text>
+            <For each={section.fields}>
+              {(field) => (
+                <SettingsFieldRow
+                  field={field}
+                  value={fieldValue(config(), field)}
+                  locked={isFieldLocked(field, readPath(config(), field.path))}
+                  editing={editing() === field.key}
+                  onStartEdit={() => {
+                    setSaveError(null)
+                    setEditing(field.key)
+                  }}
+                  onCommit={(raw) => commit(field, raw)}
+                />
+              )}
+            </For>
+            <Show when={section.id === "model"}>
+              <text fg={theme.textMuted} onMouseDown={() => dialog.replace(() => <DialogProvider />)}>
+                + Connect a provider
+              </text>
+            </Show>
+            <Show when={section.id === "tools"}>
+              <text fg={theme.textMuted} onMouseDown={() => dialog.replace(() => <DialogMcp />)}>
+                + Add MCP Server
+              </text>
+            </Show>
+          </box>
         )}
       </For>
-      <text fg={theme.textMuted} onMouseDown={() => dialog.replace(() => <DialogProvider />)}>
-        + Connect a provider
-      </text>
-      <box paddingTop={1}>
-        <text attributes={TextAttributes.BOLD} fg={theme.text}>{t("settings.codeIndexing")}</text>
-        <text fg={indexingColor()}>
-          {indexingText()}
-        </text>
-        <text fg={theme.textMuted} onMouseDown={() => { console.error("INDEXING_CLICK"); dialog.replace(() => <DialogIndexing useSDK={() => sdk as any} />) }}>
-          Open indexing configuration →
-        </text>
-      </box>
-      <box paddingTop={1}>
-        <text attributes={TextAttributes.BOLD} fg={theme.text}>{t("settings.agentModels")}</text>
-        <text fg={theme.textMuted} onMouseDown={() => dialog.replace(() => <DialogAgentModel />)}>
-          {t("settings.agentModelsCta")}
-        </text>
-      </box>
-      <box paddingTop={1}>
-        <text attributes={TextAttributes.BOLD} fg={theme.text}>{t("settings.lsp")}</text>
-        <text fg={lspStatusColor()}>
-          {lspError() ? t("status.error") : lspEnabled() ? t("status.enabled") : t("status.disabled")}
-        </text>
-        <text fg={theme.textMuted} onMouseDown={() => { toggleLsp() }}>
-          {lspEnabled() ? "Click to disable" : "Click to enable"}
-        </text>
-      </box>
-
-      {/* MCP Servers section */}
-      <box paddingTop={1} flexDirection="column" gap={1}>
-        <text attributes={TextAttributes.BOLD} fg={theme.text}>{t("settings.mcpServers")}</text>
-        <text fg={theme.textMuted} onMouseDown={() => dialog.replace(() => <DialogMcp />)}>
-          + Add MCP Server
-        </text>
-      </box>
     </box>
   )
 }
