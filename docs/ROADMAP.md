@@ -144,28 +144,6 @@
   > - Изолированный spike (time-box), с rollback; решение фиксируется ADR.
   >
   > Source: docs/backlog/working/1.9.0/go-runtime-offload.md
-- ⬜ Idle compaction — свёртка простаивающего длинного контекста
-  > Долгий диалог (200K+ токенов), оставленный на простое, автоматически сворачивается в
-  > summary, и этот summary используется при следующем сообщении, если prompt-cache истёк.
-  > Заимствовано из Claude Code 2.1.314 (idle compaction). У нас есть `compaction.auto`/`prune`,
-  > но нет триггера по простою.
-  >
-  > ## Что делает
-  > - Триггер: сессия N секунд простаивает и превышает порог контекста → сжатие в summary.
-  > - Summary используется на следующем сообщении, если кэш промпта истёк (не платим за повтор).
-  > - Раздельный порог главная сессия vs сабагент (сабагент может только ПОНИЖАТЬ окно, не повышать).
-  >
-  > ## Точки кода
-  > - `packages/opencode/src/session/compaction.ts` — текущее сжатие.
-  > - `packages/opencode/src/session/processor.ts` — точка вставки summary.
-  > - `packages/opencode/src/nocowboy/watchdog.ts` — idle-детекция (переиспользовать для триггера).
-  >
-  > ## AC
-  > - Простаивающая 200K+ сессия сворачивается; следующее сообщение использует summary.
-  > - Компакция не зацикливается на моделях без известного лимита контекста.
-  > - Сабагент не может повысить окно сжатия родительской сессии.
-  >
-  > Source: docs/backlog/working/1.9.0/idle-compaction.md
 - ⬜ Миграция lancedb → SQLite
   > Не мёртвый код: `lancedb.ts`, `data-migration*` и ссылки живы — `app-runtime.ts` кладёт
   > `DataMigration.defaultLayer`, `indexing.ts` зовёт `LanceDBRuntime.ensure()`, `init.ts` пишет

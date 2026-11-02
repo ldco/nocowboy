@@ -610,7 +610,7 @@
     {
       "id": "idle-compaction",
       "title": "Idle compaction — свёртка простаивающего длинного контекста",
-      "status": "in_progress",
+      "status": "done",
       "version": "v1.9.0",
       "notes": "Долгий диалог (200K+ токенов), оставленный на простое, автоматически сворачивается в\nsummary, и этот summary используется при следующем сообщении, если prompt-cache истёк.\nЗаимствовано из Claude Code 2.1.314 (idle compaction). У нас есть `compaction.auto`/`prune`,\nно нет триггера по простою.\n\n## Что делает\n- Триггер: сессия N секунд простаивает и превышает порог контекста → сжатие в summary.\n- Summary используется на следующем сообщении, если кэш промпта истёк (не платим за повтор).\n- Раздельный порог главная сессия vs сабагент (сабагент может только ПОНИЖАТЬ окно, не повышать).\n\n## Точки кода\n- `packages/opencode/src/session/compaction.ts` — текущее сжатие.\n- `packages/opencode/src/session/processor.ts` — точка вставки summary.\n- `packages/opencode/src/nocowboy/watchdog.ts` — idle-детекция (переиспользовать для триггера).\n\n## AC\n- Простаивающая 200K+ сессия сворачивается; следующее сообщение использует summary.\n- Компакция не зацикливается на моделях без известного лимита контекста.\n- Сабагент не может повысить окно сжатия родительской сессии.\n\nSource: docs/backlog/working/1.9.0/idle-compaction.md",
       "source": "docs/backlog/working/1.9.0/idle-compaction.md"

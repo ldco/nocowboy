@@ -937,7 +937,7 @@
 
 ## v1.9.0 — Imported from the backlog
 
-- **DONE** Headless TUI-тест-харнесс — двухъярусный контракт + seam
+- **DONE** Idle compaction — свёртка простаивающего длинного контекста
 - **DONE** Architect предлагает опции, а не действует сразу
 - **DONE** auto рутится через #route, а не через task
 - **DONE** Baseline и заморозка грязного рабочего дерева
@@ -948,3 +948,4 @@
 - **DONE** Вычистить дубли/легаси команд и скилов, нормализовать description + when
 - **DONE** Надёжность tool-calling на китайских моделях (DeepSeek/Kimi/Qwen/GLM)
 - **DONE** Привести документацию в синхрон с кодом (v1.8.1)
+- **DONE** Headless TUI-тест-харнесс — двухъярусный контракт + seam
