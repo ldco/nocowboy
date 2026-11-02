@@ -229,6 +229,45 @@ describe("settings field model", () => {
     expect(patch).toEqual({ compaction: { auto: false } })
   })
 
+  test("save keeps the permission shorthand when it is the pre-edit config", async () => {
+    const calls: { directory: string; config: Record<string, unknown> }[] = []
+    await saveSettingsField({
+      field: field("permission.bash"),
+      value: "deny",
+      directory: "/tmp/project",
+      config: { permission: "allow" },
+      update: (input) => {
+        calls.push(input)
+      },
+    })
+    // The HTTP payload carries the wildcard so the server's jsonc patch replaces
+    // the scalar `permission` node instead of dropping the global default.
+    expect(calls).toEqual([
+      { directory: "/tmp/project", config: { permission: { "*": "allow", bash: { "*": "deny" } } } },
+    ])
+  })
+
+  test("a rejected config.update throws so the caller can roll back", async () => {
+    await expect(
+      saveSettingsField({
+        field: field("model"),
+        value: "openai/gpt-5",
+        directory: "/tmp/project",
+        update: () => ({ error: { data: { message: "invalid config" } } }),
+      }),
+    ).rejects.toThrow("invalid config")
+
+    // A successful SDK result (data, no error) does not throw.
+    await expect(
+      saveSettingsField({
+        field: field("model"),
+        value: "openai/gpt-5",
+        directory: "/tmp/project",
+        update: () => ({ data: { model: "openai/gpt-5" } }),
+      }),
+    ).resolves.toEqual({ model: "openai/gpt-5" })
+  })
+
   test("optimistic local apply mirrors patch semantics and never mutates the source", () => {
     const updated = applySettingsField(CONFIG, field("compaction.auto"), false)
     expect((updated.compaction as Record<string, unknown>).auto).toBe(false)
@@ -250,16 +289,39 @@ describe("settings field model", () => {
     expect(parseSettingsInput(field("model"), "  openai/gpt-5 ")).toEqual({ ok: true, value: "openai/gpt-5" })
     expect(parseSettingsInput(field("model"), "   ")).toEqual({ ok: true, value: null })
     expect(parseSettingsInput(field("budget.max_cost_usd"), "1.5")).toEqual({ ok: true, value: 1.5 })
-    expect(parseSettingsInput(field("budget.max_cost_usd"), "")).toEqual({ ok: true, value: null })
+    expect(parseSettingsInput(field("compaction.threshold_percent"), "")).toEqual({ ok: true, value: null })
+    expect(parseSettingsInput(field("budget.max_cost_usd"), "")).toEqual({
+      ok: false,
+      error: "a value is required",
+    })
     expect(parseSettingsInput(field("budget.max_cost_usd"), "cheap")).toEqual({ ok: false, error: "expected a number" })
     expect(parseSettingsInput(field("tools.lsp"), "off")).toEqual({ ok: true, value: false })
     expect(parseSettingsInput(field("tools.lsp"), "maybe")).toEqual({ ok: false, error: "expected true or false" })
     expect(parseSettingsInput(field("context_profile"), "deep")).toEqual({ ok: true, value: "deep" })
-    expect(parseSettingsInput(field("context_profile"), "default")).toEqual({ ok: true, value: null })
+    // `context_profile` rejects null in Config.Info, so `default` writes its default.
+    expect(parseSettingsInput(field("context_profile"), "default")).toEqual({ ok: true, value: "standard" })
     expect(parseSettingsInput(field("context_profile"), "wide")).toEqual({
       ok: false,
       error: "expected one of compact, standard, deep",
     })
+  })
+
+  test("clearing a key is only offered when Config.Info accepts null", () => {
+    for (const item of fields) {
+      if (item.kind === "boolean") continue
+      const cleared = parseSettingsInput(item, item.kind === "select" ? "default" : "")
+      const patch = cleared.ok ? fieldPatch(item, cleared.value) : undefined
+      if (!cleared.ok) {
+        // The editor refuses the empty input instead of sending an invalid patch.
+        expect(item.nullable).not.toBe(true)
+        expect(item.allowDefault).not.toBe(true)
+        expect(cleared.error).toBe("a value is required")
+        continue
+      }
+      expect(() => Schema.decodeUnknownSync(Config.Info)(patch)).not.toThrow()
+    }
+    expect(parseSettingsInput(field("budget.max_tokens"), "")).toEqual({ ok: false, error: "a value is required" })
+    expect(parseSettingsInput(field("permission.bash"), "default")).toEqual({ ok: true, value: null })
   })
 
   test("formats values for the inline display", () => {

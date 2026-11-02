@@ -31,6 +31,17 @@ export type SettingsField = {
   fallback?: boolean
   /** Render a `default` option that writes `null` (removes the key). */
   allowDefault?: boolean
+  /**
+   * Value written by the `default` option when the schema does not accept
+   * `null` for the key (e.g. `context_profile`, whose default is "standard").
+   */
+  defaultValue?: string
+  /**
+   * `Config.Info` accepts `null` for this key, so an emptied input can remove
+   * it. Non-nullable keys reject an empty input instead of sending an invalid
+   * patch that the config endpoint would refuse.
+   */
+  nullable?: boolean
 }
 
 export const SECTION_ORDER: readonly SettingsSection[] = [
@@ -74,9 +85,23 @@ const PERMISSION_KEYS: readonly { key: string; wildcard: boolean }[] = [
 ]
 
 const BASE_FIELDS: readonly SettingsField[] = [
-  { key: "model", section: "model", label: "Model", path: ["model"], kind: "text" },
-  { key: "small_model", section: "model", label: "Small model", path: ["small_model"], kind: "text" },
-  { key: "default_agent", section: "agent", label: "Default agent", path: ["default_agent"], kind: "text" },
+  { key: "model", section: "model", label: "Model", path: ["model"], kind: "text", nullable: true },
+  {
+    key: "small_model",
+    section: "model",
+    label: "Small model",
+    path: ["small_model"],
+    kind: "text",
+    nullable: true,
+  },
+  {
+    key: "default_agent",
+    section: "agent",
+    label: "Default agent",
+    path: ["default_agent"],
+    kind: "text",
+    nullable: true,
+  },
   ...PERMISSION_KEYS.map(
     ({ key, wildcard }): SettingsField => ({
       key: `permission.${key}`,
@@ -113,6 +138,7 @@ const BASE_FIELDS: readonly SettingsField[] = [
     label: "Compaction threshold %",
     path: ["compaction", "threshold_percent"],
     kind: "number",
+    nullable: true,
   },
   {
     key: "context_profile",
@@ -122,6 +148,9 @@ const BASE_FIELDS: readonly SettingsField[] = [
     kind: "select",
     options: ["compact", "standard", "deep"],
     allowDefault: true,
+    // `context_profile` is not nullable in Config.Info; its absent default is
+    // "standard", so selecting `default` writes that value.
+    defaultValue: "standard",
   },
   {
     key: "budget.max_cost_usd",
@@ -208,6 +237,7 @@ function dynamicFields(input: SettingsFieldsInput): SettingsField[] {
       label: `${name} model`,
       path: ["agent", name, "model"],
       kind: "text",
+      nullable: true,
     }),
   )
   const mcpFields = Object.keys(record(input.config.mcp)).map(
@@ -312,19 +342,30 @@ export function parseSettingsInput(field: SettingsField, raw: string): ParsedSet
     return { ok: false, error: "expected true or false" }
   }
   if (field.kind === "select") {
-    if (trimmed === "" || (trimmed === "default" && field.allowDefault)) return { ok: true, value: null }
+    if (trimmed === "" || (trimmed === "default" && field.allowDefault)) {
+      // `defaultValue` keeps the patch valid for keys whose schema rejects null.
+      return { ok: true, value: field.defaultValue ?? null }
+    }
     if (!field.options?.includes(trimmed)) {
       return { ok: false, error: `expected one of ${(field.options ?? []).join(", ")}` }
     }
     return { ok: true, value: trimmed }
   }
+  const clearable = field.nullable === true
   if (field.kind === "number") {
-    if (trimmed === "") return { ok: true, value: null }
+    if (trimmed === "") {
+      if (clearable) return { ok: true, value: null }
+      return { ok: false, error: "a value is required" }
+    }
     const numeric = Number(trimmed)
     if (!Number.isFinite(numeric)) return { ok: false, error: "expected a number" }
     return { ok: true, value: numeric }
   }
-  return { ok: true, value: trimmed === "" ? null : trimmed }
+  if (trimmed === "") {
+    if (clearable) return { ok: true, value: null }
+    return { ok: false, error: "a value is required" }
+  }
+  return { ok: true, value: trimmed }
 }
 
 /**
@@ -391,6 +432,24 @@ export type SettingsConfigUpdater = (input: {
   config: Record<string, unknown>
 }) => unknown | Promise<unknown>
 
+/**
+ * The SDK client returns `{ error }` instead of throwing for a rejected
+ * request. Turn that into a throw so the caller rolls back its optimistic
+ * update and reports the failure.
+ */
+function updateFailure(result: unknown): string | undefined {
+  if (!isRecord(result) || !("error" in result)) return undefined
+  const error = result.error
+  if (error === undefined || error === null || error === false) return undefined
+  if (typeof error === "string") return error || "config update failed"
+  if (isRecord(error)) {
+    const data = isRecord(error.data) ? error.data : undefined
+    const message = data?.message ?? error.message
+    if (typeof message === "string" && message) return message
+  }
+  return "config update failed"
+}
+
 export type SettingsSaveInput = {
   field: SettingsField
   value: string | number | boolean | null
@@ -407,6 +466,8 @@ export type SettingsSaveInput = {
  */
 export async function saveSettingsField(input: SettingsSaveInput): Promise<Record<string, unknown>> {
   const patch = fieldPatch(input.field, input.value, input.config)
-  await input.update({ directory: input.directory, config: patch })
+  const result = await input.update({ directory: input.directory, config: patch })
+  const failure = updateFailure(result)
+  if (failure) throw new Error(failure)
   return patch
 }

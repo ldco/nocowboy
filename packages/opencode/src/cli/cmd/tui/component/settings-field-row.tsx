@@ -34,6 +34,13 @@ export function SettingsFieldRow(props: {
     return String(value)
   }
 
+  const placeholder = () => {
+    if (props.field.kind === "number") {
+      return props.field.nullable ? "number (empty = unset)" : "number"
+    }
+    return props.field.nullable ? "value (empty = unset)" : "value"
+  }
+
   const focus = (value: InputRenderable) => {
     input = value
     queueMicrotask(() => {
@@ -53,7 +60,7 @@ export function SettingsFieldRow(props: {
               ref={focus}
               flexGrow={1}
               value={initial()}
-              placeholder={props.field.kind === "number" ? "number (empty = unset)" : "value (empty = unset)"}
+              placeholder={placeholder()}
               focusedBackgroundColor={theme.backgroundPanel}
               focusedTextColor={theme.text}
               cursorColor={theme.primary}

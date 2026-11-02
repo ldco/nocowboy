@@ -130,17 +130,23 @@ function SettingsTab() {
 
   const save = (field: SettingsField, value: string | number | boolean | null) => {
     const directory = project.instance.directory() ?? ""
-    const patch = fieldPatch(field, value, config())
-    sync.set("config", applySettingsPatch(config(), patch) as typeof sync.data.config)
+    // The patch and the optimistic state both use the config as it was before
+    // this edit: recomputing after the optimistic write would drop the
+    // permission shorthand that `fieldPatch` carries forward.
+    const current = config()
+    const patch = fieldPatch(field, value, current)
+    sync.set("config", applySettingsPatch(current, patch) as typeof sync.data.config)
     setEditing(null)
     setSaveError(null)
     saveSettingsField({
       field,
       value,
       directory,
-      config: config(),
+      config: current,
       update: (input) => sdk.client.config.update(input),
     }).catch((error: unknown) => {
+      // The server rejected or the request failed: undo the optimistic write.
+      sync.set("config", current as typeof sync.data.config)
       const message = error instanceof Error ? error.message : String(error)
       setSaveError(`${field.label}: ${message}`)
       toast.show({ message: `Failed to save ${field.label}`, variant: "error" })
@@ -574,7 +580,7 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
         <CommandsTab />
       </Show>
 
-      {/* Settings Tab — API key management */}
+      {/* Settings Tab — direct config editor (see docs/features/settings-config-editor.md) */}
       <Show when={tab() === "settings"}>
         <scrollbox flexGrow={1} scrollAcceleration={scrollAcceleration()}>
           <SettingsTab />
