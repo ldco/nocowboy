@@ -937,6 +937,7 @@
 
 ## v1.9.0 — Imported from the backlog
 
+- **DONE** Надёжность tool-calling на китайских моделях (DeepSeek/Kimi/Qwen/GLM)
 - **DONE** Architect предлагает опции, а не действует сразу
 - **DONE** auto рутится через #route, а не через task
 - **DONE** Baseline и заморозка грязного рабочего дерева
