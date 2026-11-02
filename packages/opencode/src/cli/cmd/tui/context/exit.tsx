@@ -1,8 +1,8 @@
 import { useRenderer } from "@opentui/solid"
-import { createSimpleContext } from "./helper"
+import { createSimpleContext } from "@tui/context/helper"
 import { FormatError, FormatUnknownError } from "@/cli/error"
-import { win32FlushInputBuffer } from "../win32"
-import { resetTerminalState } from "@/nocowboy/cli/cmd/tui/util/terminal"
+import { win32FlushInputBuffer } from "@tui/win32"
+import { resetTerminalState } from "@tui/util/terminal"
 type Exit = ((reason?: unknown) => Promise<void>) & {
   message: {
     set: (value?: string) => () => void

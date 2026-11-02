@@ -20,9 +20,16 @@ function findProjectRoot(startDir: string): string {
   throw new Error("Cannot find project root")
 }
 const PROJECT_ROOT = findProjectRoot(import.meta.dirname)
-const SRC = resolve(PROJECT_ROOT, "src/cli/cmd/tui")
-const TUI_ROOT = SRC
+const PLATFORM_ROOT = resolve(PROJECT_ROOT, "src/cli/cmd/tui")
+const FEATURE_ROOT = resolve(PROJECT_ROOT, "src/nocowboy/cli/cmd/tui")
 const SRC_ROOT = resolve(PROJECT_ROOT, "src")
+// The TUI is split into a shared platform and a NoCowboy feature layer. Tests
+// address files by their TUI-relative path and resolve against whichever root
+// owns them.
+const tui = (rel: string) => {
+  const feature = resolve(FEATURE_ROOT, rel)
+  return existsSync(feature) ? feature : resolve(PLATFORM_ROOT, rel)
+}
 
 // ============================================================
 // PART A — Runtime tests (real TUI process on a node-pty terminal)
@@ -79,39 +86,39 @@ test("A4. No debug console.error left in startup output", () => {
 const readFile = (p: string) => Bun.file(p).text()
 
 test("B1. Theme nocowboy.json has correct colors (yellow warning, not 'darkOrange')", async () => {
-  const t = JSON.parse(await readFile(resolve(TUI_ROOT, "context/theme/nocowboy.json")))
+  const t = JSON.parse(await readFile(tui("context/theme/nocowboy.json")))
   expect(t.defs.darkYellow).toBe("#ffff00")
   expect(t.defs.darkOrange).toBeUndefined()
   expect(t.theme.warning).toEqual({ dark: "darkYellow", light: "lightYellow" })
 })
 
 test("B2. Sidebar context plugin has Balance display + fetchBalance", async () => {
-  const f = await readFile(resolve(TUI_ROOT, "feature-plugins/sidebar/context.tsx"))
+  const f = await readFile(tui("feature-plugins/sidebar/context.tsx"))
   expect(f).toContain("Balance")
   expect(f).toContain("fetchBalance")
 })
 
 test("B3. LSP sidebar plugin exists and shows status", async () => {
-  const f = await readFile(resolve(TUI_ROOT, "feature-plugins/sidebar/lsp.tsx"))
+  const f = await readFile(tui("feature-plugins/sidebar/lsp.tsx"))
   expect(f).toContain("LSP")
   expect(f).toContain("disabled")
 })
 
-test("B4. Settings tab has LSP toggle with keyboard handler", async () => {
-  const f = await readFile(resolve(TUI_ROOT, "routes/session/sidebar.tsx"))
+test("B4. Settings tab renders the config editor and handles Escape", async () => {
+  const f = await readFile(tui("routes/session/sidebar.tsx"))
   expect(f).toContain("useKeyboard")
-  expect(f).toContain("onMouseDown={() => { toggleLsp() }}")
-  expect(f).toContain("lspEnabled")
+  expect(f).toContain("settingsSections")
+  expect(f).toContain("LanguageRow")
 })
 
 test("B5. Model dialog has cost label function", async () => {
-  const f = await readFile(resolve(TUI_ROOT, "component/dialog-model.tsx"))
+  const f = await readFile(tui("component/dialog-model.tsx"))
   expect(f).toContain("costLabel")
   expect(f).toContain("/M")
 })
 
 test("B6. Theme mappings use semantic names (warning, error, success)", async () => {
-  const t = JSON.parse(await readFile(resolve(TUI_ROOT, "context/theme/nocowboy.json")))
+  const t = JSON.parse(await readFile(tui("context/theme/nocowboy.json")))
   expect(t.theme.warning).toBeDefined()
   expect(t.theme.error).toBeDefined()
   expect(t.theme.success).toBeDefined()
@@ -120,16 +127,11 @@ test("B6. Theme mappings use semantic names (warning, error, success)", async ()
 })
 
 
-test("B7. LSP text is wrapped in box paddingTop=1 (required for click events)", async () => {
-  const f = await readFile(resolve(TUI_ROOT, "routes/session/sidebar.tsx"))
-  // The heading label comes from the i18n dictionary now; what matters here is
-  // that the section is wrapped for click events.
-  const lspIdx = f.indexOf('{t("settings.lsp")}')
-  expect(lspIdx).toBeGreaterThan(-1)
-  // Check area around LSP element for box wrapper and click handler
-  const lspSection = f.substring(Math.max(0, lspIdx - 200), lspIdx + 400)
-  expect(lspSection).toContain("<box paddingTop={1}>")
-  expect(lspSection).toContain("onMouseDown")
+test("B7. LSP sidebar plugin exposes a click target", async () => {
+  // LSP status moved out of the settings editor into its own feature plugin.
+  const f = await readFile(tui("feature-plugins/sidebar/lsp.tsx"))
+  expect(f).toContain("onMouseDown")
+  expect(f).toContain("LSP")
 })
 
 test("B8. Sidebar indexing info tab has NO clickable elements (info only)", async () => {
@@ -139,17 +141,22 @@ test("B8. Sidebar indexing info tab has NO clickable elements (info only)", asyn
   expect(f).not.toContain("click to retry")
 })
 
-test("B9. Settings tab has onMouseDown for LSP and Indexing, plus keyboard shortcuts", async () => {
-  const f = await readFile(resolve(TUI_ROOT, "routes/session/sidebar.tsx"))
-  expect(f).toContain("onMouseDown={(e")
-  expect(f).toContain("onMouseDown={() => { console.error(\"INDEXING_CLICK\");")
-  expect(f).toContain("useKeyboard")
-  expect(f).toContain("KeyL")
-  expect(f).toContain("KeyI")
+test("B9. LSP and Indexing render as sidebar plugins, sidebar keeps keyboard nav", async () => {
+  const lsp = await readFile(tui("feature-plugins/sidebar/lsp.tsx"))
+  expect(lsp).toContain("onMouseDown")
+  expect(lsp).toContain("sidebar_content")
+
+  const indexing = await readFile(resolve(SRC_ROOT, "nocowboy/plugins/sidebar-indexing.tsx"))
+  expect(indexing).toContain("sidebar_content")
+  expect(indexing).toContain("Code Indexing")
+
+  const sidebar = await readFile(tui("routes/session/sidebar.tsx"))
+  expect(sidebar).toContain("useKeyboard")
+  expect(sidebar).toContain("useBindings")
 })
 
 test("B10. Theme warning color stays yellow #ffff00, not changed to brand", async () => {
-  const t = JSON.parse(await readFile(resolve(TUI_ROOT, "context/theme/nocowboy.json")))
+  const t = JSON.parse(await readFile(tui("context/theme/nocowboy.json")))
   expect(t.defs.darkYellow).toBe("#ffff00")
   expect(t.theme.primary).toBeDefined()
   expect(t.theme.primary.dark).toBe("darkPrimary")
@@ -162,7 +169,7 @@ test("B11. Config file exists at PROJECT_ROOT/nocowboy.jsonc", async () => {
 })
 
 test("B12. The app tree wraps the UI in the i18n provider", async () => {
-  const app = await readFile(resolve(TUI_ROOT, "app.tsx"))
+  const app = await readFile(tui("app.tsx"))
   // The bridge must sit inside SyncProvider (it reads the synced language) and
   // wrap the rest of the tree.
   const syncAt = app.indexOf("<SyncProvider>")
@@ -177,16 +184,16 @@ test("B12. The app tree wraps the UI in the i18n provider", async () => {
 })
 
 test("B13. The sidebar and session list read their labels from the dictionary", async () => {
-  const sidebar = await readFile(resolve(TUI_ROOT, "routes/session/sidebar.tsx"))
+  const sidebar = await readFile(tui("routes/session/sidebar.tsx"))
   expect(sidebar).toContain("useI18n")
   expect(sidebar).toContain('t("settings.title")')
-  const sessionList = await readFile(resolve(TUI_ROOT, "component/dialog-session-list.tsx"))
+  const sessionList = await readFile(tui("component/dialog-session-list.tsx"))
   expect(sessionList).toContain("useI18n")
   expect(sessionList).toContain('t("sessions.')
 })
 
 test("B14. The prompt registers the attach and paste commands used by the buttons", async () => {
-  const prompt = await readFile(resolve(TUI_ROOT, "component/prompt/index.tsx"))
+  const prompt = await readFile(tui("component/prompt/index.tsx"))
   expect(prompt).toContain('name: "prompt.attach"')
   expect(prompt).toContain('name: "prompt.paste"')
   const attach = await readFile(resolve(SRC_ROOT, "nocowboy/components/attach-button.tsx"))
@@ -214,12 +221,13 @@ test("B16. No dialog title or placeholder is a hardcoded English literal", async
       }
     }
   }
-  await walk(TUI_ROOT)
+  await walk(PLATFORM_ROOT)
+  await walk(FEATURE_ROOT)
   expect(offenders).toEqual([])
 })
 
 test("B15. The sidebar mounts the language switcher and keeps no debug logging", async () => {
-  const sidebar = await readFile(resolve(TUI_ROOT, "routes/session/sidebar.tsx"))
+  const sidebar = await readFile(tui("routes/session/sidebar.tsx"))
   expect(sidebar).toContain("<LanguageRow />")
   // A previous session left console.log + appendFileSync("/tmp/nocowboy-sidebar.log")
   // in this module; it must not come back.

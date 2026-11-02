@@ -1301,7 +1301,7 @@
         },
         {
           "type": "grep",
-          "path": "packages/opencode/src/cli/cmd/tui/feature-plugins/sidebar/context.tsx",
+          "path": "packages/opencode/src/nocowboy/cli/cmd/tui/feature-plugins/sidebar/context.tsx",
           "pattern": "profileLabel"
         },
         {
@@ -2000,7 +2000,7 @@
       "verify": [
         {
           "type": "grep",
-          "path": "packages/opencode/src/nocowboy/cli/cmd/tui/feature-plugins/home/tips.ts",
+          "path": "packages/opencode/src/nocowboy/cli/cmd/tui/feature-plugins/home/tips-data.ts",
           "pattern": "Run {highlight}/share"
         },
         {
@@ -6927,11 +6927,11 @@
       "verify": [
         {
           "type": "file",
-          "path": "packages/opencode/src/cli/cmd/tui/component/settings-config-model.ts"
+          "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/settings-config-model.ts"
         },
         {
           "type": "file",
-          "path": "packages/opencode/src/cli/cmd/tui/component/settings-field-row.tsx"
+          "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/settings-field-row.tsx"
         },
         {
           "type": "test",
@@ -6957,7 +6957,7 @@
       "verify": [
         {
           "type": "file",
-          "path": "packages/opencode/src/cli/cmd/tui/component/prompt/active-agent.ts"
+          "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/active-agent.ts"
         },
         {
           "type": "test",

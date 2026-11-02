@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { Schema } from "effect"
-import { TuiInfo } from "@/cli/cmd/tui/config/tui-schema"
-import { DEFAULT_LANGUAGE, isLanguage, LANGUAGES, resolveLanguage } from "@/cli/cmd/tui/context/language"
+import { TuiInfo } from "@tui/config/tui-schema"
+import { DEFAULT_LANGUAGE, isLanguage, LANGUAGES, resolveLanguage } from "@tui/context/language"
 
 describe("resolveLanguage", () => {
   test("the TUI config wins over the project config", () => {

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import fs from "fs/promises"
 import path from "path"
 import { tmpdir } from "../../../fixture/fixture"
-import { resolveThreadDirectory } from "../../../../src/cli/cmd/tui/thread"
+import { resolveThreadDirectory } from "@/nocowboy/cli/cmd/tui/thread"
 
 describe("nocowboy tui thread", () => {
   test("ignores stale PWD after cwd is changed by a process wrapper", async () => {

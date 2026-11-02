@@ -9,10 +9,10 @@
  */
 import { afterEach, expect, test } from "bun:test"
 import { onMount } from "solid-js"
-import { Sidebar } from "@/cli/cmd/tui/routes/session/sidebar"
-import { DialogAlert } from "@/cli/cmd/tui/ui/dialog-alert"
-import { DialogConfirm } from "@/cli/cmd/tui/ui/dialog-confirm"
-import { useDialog } from "@/cli/cmd/tui/ui/dialog"
+import { Sidebar } from "@/nocowboy/cli/cmd/tui/routes/session/sidebar"
+import { DialogAlert } from "@tui/ui/dialog-alert"
+import { DialogConfirm } from "@tui/ui/dialog-confirm"
+import { useDialog } from "@tui/ui/dialog"
 import { mountHeadless, waitForText, type HeadlessHarness } from "./headless-harness"
 
 const WIDTH = 120

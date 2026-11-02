@@ -10,7 +10,7 @@
 
 import type { Message } from "@nocowboy/sdk/v2"
 import type { TuiUsageViewModel, TuiViewModels } from "@nocowboy/plugin/tui"
-import { formatCount, getUsage } from "@tui/routes/session/usage"
+import { formatCount, getUsage } from "@/nocowboy/cli/cmd/tui/routes/session/usage"
 import { fmtAttemptCost, fmtScore } from "@/nocowboy/components/model-info-panel-utils"
 
 export interface TuiViewModelDeps {

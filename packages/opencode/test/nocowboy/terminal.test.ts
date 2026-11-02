@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { kitty, sequences } from "../../src/nocowboy/cli/cmd/tui/util/terminal"
+import { kitty, sequences } from "@tui/util/terminal"
 
 const keys = ["TERM_PROGRAM", "MSYSTEM", "NOCOWBOY_DISABLE_KITTY_KEYBOARD", "NOCOWBOY_ENABLE_KITTY_KEYBOARD"] as const
 type Key = (typeof keys)[number]

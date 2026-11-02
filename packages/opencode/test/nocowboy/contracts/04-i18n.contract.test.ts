@@ -5,7 +5,7 @@
  * a table, and two projects with different locales do not share state.
  */
 import { describe, expect, test } from "bun:test"
-import { I18n, translatePhrase } from "@/cli/cmd/tui/context/i18n-catalog"
+import { I18n, translatePhrase } from "@tui/context/i18n-catalog"
 
 describe("locale switching", () => {
   test("ru and en tables have the same keys", () => {

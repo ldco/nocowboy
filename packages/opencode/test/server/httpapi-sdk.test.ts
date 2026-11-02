@@ -7,7 +7,7 @@ import { AppFileSystem } from "@nocowboy/core/filesystem"
 import { CrossSpawnSpawner } from "@nocowboy/core/cross-spawn-spawner"
 // nocowboy_change: Flag больше не импортируется — app() не мутирует глобальные флаги
 import { createNocowboyClient } from "@nocowboy/sdk/v2"
-import { validateSession } from "../../src/cli/cmd/tui/validate-session"
+import { validateSession } from "@/nocowboy/cli/cmd/tui/validate-session"
 import { InstanceBootstrap } from "../../src/project/bootstrap-service"
 import { InstanceStore } from "../../src/project/instance-store"
 import { HttpApiApp } from "../../src/server/routes/instance/httpapi/server"

@@ -1,7 +1,7 @@
 // kilocode_change - new file
 import { describe, expect, test } from "bun:test"
 import type { AssistantMessage, Message, UserMessage } from "@nocowboy/sdk/v2"
-import { formatCount, getUsage } from "../../../src/cli/cmd/tui/routes/session/usage"
+import { formatCount, getUsage } from "@/nocowboy/cli/cmd/tui/routes/session/usage"
 
 function assistant(id: string, input: number, output: number, read: number): AssistantMessage {
   return {

@@ -24,7 +24,7 @@ import {
   settingsFields,
   settingsSections,
   type SettingsField,
-} from "../../src/cli/cmd/tui/component/settings-config-model"
+} from "@/nocowboy/cli/cmd/tui/component/settings-config-model"
 
 const CONFIG = {
   model: "anthropic/claude-sonnet-4",

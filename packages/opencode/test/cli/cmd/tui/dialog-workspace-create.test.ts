@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { recentConnectedWorkspaces } from "../../../../src/cli/cmd/tui/component/dialog-workspace-create"
+import { recentConnectedWorkspaces } from "@/nocowboy/cli/cmd/tui/component/dialog-workspace-create"
 
 describe("recentConnectedWorkspaces", () => {
   test("returns connected workspaces sorted by time used", () => {

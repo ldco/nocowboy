@@ -9,7 +9,7 @@
  */
 import { createTestRenderer, type TestRendererSetup } from "@opentui/core/testing"
 import type { JSX } from "solid-js"
-import { mountTui, type TuiApp, type TuiInput } from "../../../src/cli/cmd/tui/app"
+import { mountTui, type TuiApp, type TuiInput } from "@/nocowboy/cli/cmd/tui/app"
 import { createTuiResolvedConfig } from "../../fixture/tui-runtime"
 import { createFetch, eventSource, json } from "../cmd/tui/sync-fixture"
 

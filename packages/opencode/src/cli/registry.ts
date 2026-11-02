@@ -38,10 +38,10 @@ const always: LazyCommand[] = [
   lazy("auth", "manage AI providers and credentials", async () => (await import("./cmd/providers")).ProvidersCommand, [
     "providers",
   ]),
-  lazy("attach <url>", "attach to a running nocowboy server", async () => (await import("./cmd/tui/attach")).AttachCommand),
+  lazy("attach <url>", "attach to a running nocowboy server", async () => (await import("@/nocowboy/cli/cmd/tui/attach")).AttachCommand),
   lazy("config", "configuration tools", async () => (await import("./cmd/config")).ConfigCommand),
   lazy("console", "open the local NoCowboy Console", async () => (await import("@/nocowboy/cli/cmd/console")).NocowboyConsoleCommand),
-  lazy("daemon", "manage the local kilo daemon", async () => (await import("@/nocowboy/cli/cmd/daemon")).DaemonCommand),
+  lazy("daemon", "manage the local nocowboy daemon", async () => (await import("@/nocowboy/cli/cmd/daemon")).DaemonCommand),
   lazy("db", "database tools", async () => (await import("./cmd/db")).DbCommand),
   lazy("debug", "debugging and troubleshooting tools", async () => (await import("./cmd/debug")).DebugCommand),
   lazy("distill [hours]", "scan recent sessions and generate skill/command files for recurring workflows", async () =>
@@ -83,7 +83,7 @@ const devOnly: LazyCommand[] = [
 ]
 
 const DEFAULT: LazyCommand = lazy("$0 [project]", "start nocowboy tui", async () =>
-  (await import("./cmd/tui/thread")).TuiThreadCommand)
+  (await import("@/nocowboy/cli/cmd/tui/thread")).TuiThreadCommand)
 
 function all(): LazyCommand[] {
   return InstallationBuildKind === "release" ? always : [...always, ...devOnly]

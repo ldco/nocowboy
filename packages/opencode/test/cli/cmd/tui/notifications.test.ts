@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import Notifications from "@/cli/cmd/tui/feature-plugins/system/notifications"
+import Notifications from "@/nocowboy/cli/cmd/tui/feature-plugins/system/notifications"
 import type { Event, PermissionRequest, QuestionRequest, Session } from "@nocowboy/sdk/v2"
 import type { TuiAttentionNotifyInput } from "@nocowboy/plugin/tui"
 import { createTuiPluginApi } from "../../../fixture/tui-plugin"

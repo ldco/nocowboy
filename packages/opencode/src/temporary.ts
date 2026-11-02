@@ -1,5 +1,5 @@
 import yargs from "yargs"
-import { TuiThreadCommand } from "./cli/cmd/tui/thread"
+import { TuiThreadCommand } from "@/nocowboy/cli/cmd/tui/thread"
 import { InstallationVersion } from "@nocowboy/core/installation/version"
 import { hideBin } from "yargs/helpers"
 import { Log } from "./node"

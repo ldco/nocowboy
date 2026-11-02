@@ -5,9 +5,10 @@ import { pathToFileURL } from "url"
 import { tmpdir } from "../../fixture/fixture"
 import { createTuiPluginApi } from "../../fixture/tui-plugin"
 import { createTuiResolvedConfig } from "../../fixture/tui-runtime"
-import { TuiConfig } from "../../../src/cli/cmd/tui/config/tui"
+import { TuiConfig } from "@tui/config/tui"
 
-const { TuiPluginRuntime } = await import("../../../src/cli/cmd/tui/plugin/runtime")
+const { TuiPluginRuntime } = await import("@tui/plugin/runtime")
+const { internalTuiPlugins } = await import("@/nocowboy/cli/cmd/tui/plugin/internal")
 
 test("toggles plugin runtime state by exported id", async () => {
   await using tmp = await tmpdir({
@@ -165,7 +166,8 @@ test("loads disabled-by-default internal plugin inactive and activates on demand
   const api = createTuiPluginApi()
 
   try {
-    await TuiPluginRuntime.init({ api, config })
+    // Internal plugins are feature-layer data injected by the app assembly.
+    await TuiPluginRuntime.init({ api, config, internalPlugins: internalTuiPlugins })
 
     expect(TuiPluginRuntime.list().find((item) => item.id === "internal:plugin-manager")).toMatchObject({
       enabled: true,

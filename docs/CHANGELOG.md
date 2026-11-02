@@ -163,7 +163,7 @@
   `verify:file packages/opencode/src/share/session.ts`
   `verify:file docs/features/share-template.md`
 - **DONE** MCP marketplace — mcp search template
-  `verify:grep packages/opencode/src/nocowboy/cli/cmd/tui/feature-plugins/home/tips.ts Run {highlight}/share`
+  `verify:grep packages/opencode/src/nocowboy/cli/cmd/tui/feature-plugins/home/tips-data.ts Run {highlight}/share`
   `verify:file docs/features/mcp-marketplace-template.md`
 
 ## v0.8.0 — Full Auto-Wiring (2026-07-08)
@@ -264,7 +264,7 @@
   `verify:file packages/opencode/src/nocowboy/session/context-profile.ts`
   `verify:grep packages/opencode/src/config/config.ts context_profile`
   `verify:grep packages/opencode/src/nocowboy/session/overflow.ts resolveContextProfile`
-  `verify:grep packages/opencode/src/cli/cmd/tui/feature-plugins/sidebar/context.tsx profileLabel`
+  `verify:grep packages/opencode/src/nocowboy/cli/cmd/tui/feature-plugins/sidebar/context.tsx profileLabel`
   `verify:test packages/opencode/test/nocowboy/context-profile.test.ts`
   `verify:test packages/opencode/test/nocowboy/session/overflow.test.ts`
   `verify:file docs/features/deep-context-2m.md`
@@ -951,13 +951,13 @@
   `verify:file docs/adr/spikes/007-go-runtime-offload/README.md`
   `verify:file docs/features/go-runtime-offload.md`
 - **DONE** Settings — полноценный редактор конфига без дубля с Info
-  `verify:file packages/opencode/src/cli/cmd/tui/component/settings-config-model.ts`
-  `verify:file packages/opencode/src/cli/cmd/tui/component/settings-field-row.tsx`
+  `verify:file packages/opencode/src/nocowboy/cli/cmd/tui/component/settings-config-model.ts`
+  `verify:file packages/opencode/src/nocowboy/cli/cmd/tui/component/settings-field-row.tsx`
   `verify:test packages/opencode/test/nocowboy/settings-config-model.test.ts`
   `verify:test packages/opencode/test/nocowboy/project-config-update.test.ts`
   `verify:file docs/features/settings-config-editor.md`
 - **DONE** Живой индикатор текущего агента в TUI
-  `verify:file packages/opencode/src/cli/cmd/tui/component/prompt/active-agent.ts`
+  `verify:file packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/active-agent.ts`
   `verify:test packages/opencode/test/cli/tui/active-agent.test.ts`
   `verify:test packages/opencode/test/cli/tui/active-agent-indicator.test.tsx`
   `verify:file docs/features/tui-active-agent-indicator.md`

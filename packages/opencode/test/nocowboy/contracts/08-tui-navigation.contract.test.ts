@@ -8,7 +8,7 @@
  */
 import { describe, expect, test } from "bun:test"
 import { NoCowboyKeybinds } from "@/nocowboy/tui/keybinds"
-import { computePromptTraits } from "@/cli/cmd/tui/component/prompt/traits"
+import { computePromptTraits } from "@/nocowboy/cli/cmd/tui/component/prompt/traits"
 
 describe("TUI navigation keybinds", () => {
   const list = NoCowboyKeybinds.list()

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { Message, SessionStatus } from "@nocowboy/sdk/v2"
-import { activeAgent } from "../../../src/cli/cmd/tui/component/prompt/active-agent"
+import { activeAgent } from "@/nocowboy/cli/cmd/tui/component/prompt/active-agent"
 
 const sessionID = "ses_test"
 

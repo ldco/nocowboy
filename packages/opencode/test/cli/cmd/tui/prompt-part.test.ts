@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import type { PromptInfo } from "../../../../src/cli/cmd/tui/component/prompt/history"
-import { assign, sendFailureMessage, strip } from "../../../../src/cli/cmd/tui/component/prompt/part"
+import type { PromptInfo } from "@/nocowboy/cli/cmd/tui/component/prompt/history"
+import { assign, sendFailureMessage, strip } from "@/nocowboy/cli/cmd/tui/component/prompt/part"
 
 describe("prompt part", () => {
   test("strip removes persisted ids from reused file parts", () => {

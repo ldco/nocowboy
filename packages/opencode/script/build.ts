@@ -238,7 +238,7 @@ for (const item of targets) {
   const localPath = path.resolve(dir, "node_modules/@opentui/core/parser.worker.js")
   const rootPath = path.resolve(dir, "../../node_modules/@opentui/core/parser.worker.js")
   const parserWorker = fs.realpathSync(fs.existsSync(localPath) ? localPath : rootPath)
-  const workerPath = "./src/cli/cmd/tui/worker.ts"
+  const workerPath = "./src/nocowboy/cli/cmd/tui/worker.ts"
   const sessionExportWorker = "./src/nocowboy/session-export/worker.ts" // nocowboy_change
   const indexingWorker = "./src/nocowboy/indexing-worker.ts" // nocowboy_change
   // nocowboy_change - these Kilo workers don't exist in this fork
@@ -304,7 +304,7 @@ for (const item of targets) {
 
       NOCOWBOY_BUILD_KIND: Script.release ? `'release'` : `'source'`, // nocowboy_change
       NOCOWBOY_LIBC: item.abi === "musl" ? `'musl'` : `'glibc'`, // nocowboy_change
-      NOCOWBOY_WORKER_PATH: `'${bunfsRoot}src/cli/cmd/tui/worker.js'`, // nocowboy_change
+      NOCOWBOY_WORKER_PATH: `'${bunfsRoot}src/nocowboy/cli/cmd/tui/worker.js'`, // nocowboy_change
       NOCOWBOY_SESSION_EXPORT_WORKER_PATH: `'${bunfsRoot}src/nocowboy/session-export/worker.js'`, // nocowboy_change
       NOCOWBOY_INDEXING_WORKER_PATH: `'${bunfsRoot}src/nocowboy/indexing-worker.js'`, // nocowboy_change
       NOCOWBOY_MIGRATIONS: (() => {

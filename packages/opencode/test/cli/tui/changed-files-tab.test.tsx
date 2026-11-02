@@ -17,7 +17,7 @@ import {
   toChangedFiles,
   type ChangedFilesTheme,
   type ChangedFile,
-} from "../../../src/cli/cmd/tui/component/changed-files"
+} from "@/nocowboy/cli/cmd/tui/component/changed-files"
 
 const THEME: ChangedFilesTheme = {
   text: RGBA.fromInts(255, 255, 255),

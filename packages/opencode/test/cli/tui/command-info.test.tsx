@@ -5,7 +5,7 @@ import {
   CommandInfoView,
   type CommandInfoData,
   type CommandInfoTheme,
-} from "@/cli/cmd/tui/component/dialog-command-info"
+} from "@/nocowboy/cli/cmd/tui/component/dialog-command-info"
 
 const THEME: CommandInfoTheme = {
   text: "#ffffff",

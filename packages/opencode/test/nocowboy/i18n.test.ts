@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import path from "node:path"
-import { I18n, phrases, translatePhrase } from "../../src/cli/cmd/tui/context/i18n-catalog"
-import { resolveLanguage } from "../../src/cli/cmd/tui/context/language"
+import { I18n, phrases, translatePhrase } from "@tui/context/i18n-catalog"
+import { resolveLanguage } from "@tui/context/language"
 import { cacheKey as agentCacheKey } from "../../src/nocowboy/agent/index"
 import type { Config } from "../../src/config/config"
 
@@ -56,7 +56,7 @@ describe("i18n dictionary", () => {
 
   test("the custom session sidebar uses keys for new-session and share", () => {
     const src = readFileSync(
-      path.join(import.meta.dir, "../../src/cli/cmd/tui/routes/session/sidebar.tsx"),
+      path.join(import.meta.dir, "../../src/nocowboy/cli/cmd/tui/routes/session/sidebar.tsx"),
       "utf-8",
     )
     expect(src).not.toContain("[+ New Session]")

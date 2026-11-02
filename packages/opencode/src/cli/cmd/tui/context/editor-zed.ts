@@ -3,7 +3,7 @@ import os from "node:os"
 import path from "node:path"
 import { Option, Schema } from "effect"
 import { Filesystem } from "@/util/filesystem"
-import type { EditorSelection } from "./editor"
+import type { EditorSelection } from "./editor-selection"
 
 const ZedEditorRowSchema = Schema.Struct({
   item_kind: Schema.String,

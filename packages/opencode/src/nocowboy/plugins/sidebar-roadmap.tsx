@@ -2,7 +2,7 @@ import type { TuiPlugin, TuiPluginApi, TuiPluginModule } from "@nocowboy/plugin/
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { useSync } from "@tui/context/sync"
 import { useProject } from "@tui/context/project"
-import { TodoItem } from "@tui/component/todo-item"
+import { TodoItem } from "@/nocowboy/cli/cmd/tui/component/todo-item"
 import {
   addHidden,
   type RoadmapChecklistItem,

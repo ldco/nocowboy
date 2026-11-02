@@ -8,8 +8,8 @@
 import { afterEach, expect, test } from "bun:test"
 import type { GlobalEvent } from "@nocowboy/sdk/v2"
 import { onMount } from "solid-js"
-import { Prompt } from "@/cli/cmd/tui/component/prompt"
-import { useLocal } from "@/cli/cmd/tui/context/local"
+import { Prompt } from "@/nocowboy/cli/cmd/tui/component/prompt"
+import { useLocal } from "@tui/context/local"
 import { createEventSource, json } from "../cmd/tui/sync-fixture"
 import { harnessFetch, mountHeadless, waitForText, type HeadlessHarness } from "./headless-harness"
 

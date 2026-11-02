@@ -3,10 +3,11 @@ import os from "node:os"
 import path from "node:path"
 import { onCleanup, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
-import { Option, Schema, SchemaGetter } from "effect"
+import { Option, Schema } from "effect"
 import { isRecord } from "@/util/record"
-import { createSimpleContext } from "./helper"
-import { resolveZedDbPath, resolveZedSelection } from "./editor-zed"
+import { createSimpleContext } from "@tui/context/helper"
+import { resolveZedDbPath, resolveZedSelection } from "@tui/context/editor-zed"
+import { EditorSelectionSchema, type EditorSelection } from "./editor-selection"
 
 const MCP_PROTOCOL_VERSION = "2025-11-25"
 
@@ -22,56 +23,6 @@ const JsonRpcMessageSchema = Schema.Struct({
     }),
   ),
 })
-
-const PositionSchema = Schema.Struct({
-  line: Schema.Number,
-  character: Schema.Number,
-})
-
-const EditorSelectionRangeSchema = Schema.Struct({
-  text: Schema.String,
-  selection: Schema.Struct({
-    start: PositionSchema,
-    end: PositionSchema,
-  }),
-})
-
-const EditorSelectionRangesSchema = Schema.Struct({
-  filePath: Schema.String,
-  source: Schema.optional(Schema.Literals(["websocket", "zed"])),
-  ranges: Schema.mutable(Schema.Array(EditorSelectionRangeSchema).check(Schema.isMinLength(1))),
-})
-
-const EditorSelectionSchema = Schema.Union([
-  EditorSelectionRangesSchema,
-  Schema.Struct({
-    text: Schema.String,
-    filePath: Schema.String,
-    source: Schema.optional(Schema.Literals(["websocket", "zed"])),
-    selection: Schema.Struct({
-      start: PositionSchema,
-      end: PositionSchema,
-    }),
-  }),
-]).pipe(
-  Schema.decodeTo(EditorSelectionRangesSchema, {
-    decode: SchemaGetter.transform((value) =>
-      "ranges" in value
-        ? value
-        : {
-            filePath: value.filePath,
-            source: value.source,
-            ranges: [
-              {
-                text: value.text,
-                selection: value.selection,
-              },
-            ],
-          },
-    ),
-    encode: SchemaGetter.passthrough({ strict: false }),
-  }),
-)
 
 const EditorMentionSchema = Schema.Struct({
   filePath: Schema.String,
@@ -95,7 +46,7 @@ const decodeEditorMention = Schema.decodeUnknownOption(EditorMentionSchema)
 const decodeEditorServerInfo = Schema.decodeUnknownOption(EditorServerInfoSchema)
 
 type JsonRpcMessage = Schema.Schema.Type<typeof JsonRpcMessageSchema>
-export type EditorSelection = Schema.Schema.Type<typeof EditorSelectionSchema>
+export type { EditorSelection }
 export type EditorMention = Schema.Schema.Type<typeof EditorMentionSchema>
 export type EditorLabelState = "pending" | "sent" | "none"
 type EditorServerInfo = Schema.Schema.Type<typeof EditorServerInfoSchema>

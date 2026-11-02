@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { TerminalTitle } from "../../src/nocowboy/cli/cmd/tui/terminal-title"
+import { TerminalTitle } from "@/nocowboy/cli/cmd/tui/terminal-title"
 
 const base = "Kilo CLI"
 
