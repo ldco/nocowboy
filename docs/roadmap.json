@@ -610,7 +610,7 @@
     {
       "id": "commands-skills-catalog-modal",
       "title": "Модал-каталог команд и скилов с полной карточкой",
-      "status": "in_progress",
+      "status": "done",
       "version": "v1.9.0",
       "notes": "Таб templates (CommandsTab) показывает только имя + однострочный description, из-за чего\nнепонятно, что делает каждая команда/скил и зачем она нужна. Нужен модал с полной карточкой.\n\nДанные для карточки уже есть в `Command.Info`: `description`, `template` (полный промпт),\n`hints` (аргументы $1/$2/$ARGUMENTS), `agent`, `model`, `source` — сейчас не рендерятся.\n\n## Что делает\n- Сделать каждую строку в tab templates кликабельной → открывается модал с полной карточкой:\n  description, «когда использовать» (поле `when`), аргументы из `hints`, источник\n  (команда / скил / MCP), привязанные agent/model, превью полного `template`.\n- Образец модала: `dialog-mcp.tsx` / `dialog-agent-model.tsx` (существующие dialog-паттерны).\n- Карточка читает те же `sync.data.command`, без новых backend-точек — чистый UI.\n\n## Точки кода\n- `packages/opencode/src/cli/cmd/tui/routes/session/sidebar.tsx` — `CommandsTab`.\n- `packages/opencode/src/command/index.ts` — `Command.Info` (description/template/hints/agent/model/source).\n- `packages/opencode/src/cli/cmd/tui/component/dialog-mcp.tsx` — образец модала.\n\n## AC\n- Клик по команде/скилу в templates открывает модал с полной карточкой.\n- В карточке видно: что делает, когда использовать, аргументы, источник, agent/model, превью промпта.\n- Модал закрывается Esc и не блокирует сессию.\n\nSource: docs/backlog/working/1.9.0/commands-skills-catalog-modal.md",
       "source": "docs/backlog/working/1.9.0/commands-skills-catalog-modal.md"
