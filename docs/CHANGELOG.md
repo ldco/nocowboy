@@ -955,3 +955,8 @@
   `verify:test packages/opencode/test/nocowboy/settings-config-model.test.ts`
   `verify:test packages/opencode/test/nocowboy/project-config-update.test.ts`
   `verify:file docs/features/settings-config-editor.md`
+- **DONE** Живой индикатор текущего агента в TUI
+  `verify:file packages/opencode/src/cli/cmd/tui/component/prompt/active-agent.ts`
+  `verify:test packages/opencode/test/cli/tui/active-agent.test.ts`
+  `verify:test packages/opencode/test/cli/tui/active-agent-indicator.test.tsx`
+  `verify:file docs/features/tui-active-agent-indicator.md`

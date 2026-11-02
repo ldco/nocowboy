@@ -597,14 +597,6 @@
       ]
     },
     {
-      "id": "tui-active-agent-indicator",
-      "title": "Живой индикатор текущего агента в TUI",
-      "status": "in_progress",
-      "version": "v1.9.0",
-      "notes": "Когда auto рутится через `#route` на другого агента, в UI должно быть видно, кто\nсейчас активен (worker/reviewer/architect), а не вечное «auto». Пользователь хочет\nвсегда понимать, в каком режиме работает харнесс.\n\nКорень: `agentOverride` (`session/prompt.ts:2843`) уже прокидывает смену агента\nв цикл, но не проверено, что TUI подхватывает это и отображает активного агента.\n\n## Что делает\n- Убедиться, что после `#route: worker` промпт-бар/статус-бар показывает «worker».\n- Если рут не меняет видимое имя агента — добавить живой индикатор текущего\n  агента (источник — `agentOverride` / событие смены агента, не начальное имя сессии).\n- Индикатор должен возвращаться на «auto» после того, как routed-агент вернул результат.\n\n## Точки кода\n- `packages/opencode/src/session/prompt.ts` — `LoopInput.agentOverride`.\n- `packages/opencode/src/nocowboy/cli/cmd/tui/` — промпт-бар, статус, thread.ts.\n\n## AC\n- При `#route: worker` в TUI виден «worker» на время его turn, затем снова «auto».\n- При ручном выборе агента (Tab) индикатор показывает выбор пользователя.\n- Имя агента нигде не «залипает» на начальном после смены.\n\nSource: docs/backlog/working/1.9.0/tui-active-agent-indicator.md",
-      "source": "docs/backlog/working/1.9.0/tui-active-agent-indicator.md"
-    },
-    {
       "id": "tui-assembly",
       "title": "Сборка TUI: platform общая, feature — свой (вариант А)",
       "status": "planned",
