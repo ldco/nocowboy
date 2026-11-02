@@ -17,7 +17,6 @@ export const DEFAULT_LAUNCHES: Record<string, { command: string } | null> = {
   context7: { command: "npx -y @upstash/context7-mcp" },
   sqlite: { command: "npx mcp-sqlite-server" },
   puppeteer: { command: "npx puppeteer-mcp-claude serve" },
-  git: { command: "uvx mcp-server-git" },
   // Official Chrome DevTools server: performance traces, network and console
   // inspection with source maps. Opt-in (needs a local Chrome), never shipped
   // in the default config: usage statistics and CrUX trace uploads would send
@@ -26,9 +25,10 @@ export const DEFAULT_LAUNCHES: Record<string, { command: string } | null> = {
     command:
       "npx -y chrome-devtools-mcp@latest --isolated --headless --no-usage-statistics --no-performance-crux",
   },
-  // First-party MCP servers (constitution, contract-guard, git, etc.) are published
-  // as separate @nocowboy/mcp-<name> packages. They're auto-detected below
-  // via require.resolve when installed. No default entries needed.
+  // Other first-party MCP servers are published as separate @nocowboy/mcp-<name>
+  // packages. They're auto-detected below via require.resolve when installed.
+  // Git is deliberately absent: the native Git service covers repository work
+  // without spawning an MCP process.
 }
 
 /** Absolute paths referenced by a launch command string (quoted paths included). */

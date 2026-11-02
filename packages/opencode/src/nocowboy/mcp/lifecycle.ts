@@ -3,6 +3,7 @@ import * as path from "node:path"
 import * as fsp from "node:fs/promises"
 import * as fs from "node:fs"
 import { spawn } from "node:child_process"
+import * as net from "node:net"
 import { fileURLToPath } from "node:url"
 import { Launcher } from "./launcher"
 
@@ -61,6 +62,34 @@ function portMapFile(): string {
  */
 export function proxyArgvMatches(argv: string[], port: number): boolean {
   return argv.some((arg) => arg.endsWith("proxy-standalone.mjs")) && argv.includes(String(port))
+}
+
+/**
+ * Wait until something accepts TCP connections on `port`.
+ *
+ * `startOne` returns as soon as the detached proxy process is spawned; the
+ * proxy binds its port a moment later. Connecting an MCP client before the
+ * listener exists fails once and leaves the server in `failed`, which is why
+ * the on-demand start path waits for readiness before connecting.
+ */
+export async function waitForPort(port: number, timeoutMs = 3000): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const ok = await new Promise<boolean>((resolve) => {
+      const socket = net.connect({ host: "127.0.0.1", port })
+      const done = (result: boolean) => {
+        socket.removeAllListeners()
+        socket.destroy()
+        resolve(result)
+      }
+      socket.once("connect", () => done(true))
+      socket.once("error", () => done(false))
+      socket.setTimeout(500, () => done(false))
+    })
+    if (ok) return true
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  return false
 }
 
 async function isRunning(pid: number, port: number): Promise<boolean> {

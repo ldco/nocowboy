@@ -144,20 +144,25 @@ describe("resolveCommand — name conflicts resolve deterministically to the hig
 
 describe("isFirstPartyMcp", () => {
   test("names without a third-party default are first-party", () => {
-    expect(isFirstPartyMcp("constitution")).toBe(true)
     expect(isFirstPartyMcp("nutausik")).toBe(true)
-    expect(isFirstPartyMcp("contract-guard")).toBe(true)
+    expect(isFirstPartyMcp("my-custom-server")).toBe(true)
   })
 
   test("names with a built-in third-party default are not first-party", () => {
     expect(isFirstPartyMcp("context7")).toBe(false)
     expect(isFirstPartyMcp("sqlite")).toBe(false)
-    expect(isFirstPartyMcp("git")).toBe(false)
     expect(isFirstPartyMcp("chrome-devtools")).toBe(false)
   })
 
   test("an empty name is not first-party", () => {
     expect(isFirstPartyMcp("  ")).toBe(false)
+  })
+})
+
+describe("DEFAULT_LAUNCHES — retired wrappers", () => {
+  test("git has no MCP launch default: repository work is native", () => {
+    expect(DEFAULT_LAUNCHES.git).toBeUndefined()
+    expect(resolveCommand("git", { defaults: DEFAULT_LAUNCHES })).toBeNull()
   })
 })
 

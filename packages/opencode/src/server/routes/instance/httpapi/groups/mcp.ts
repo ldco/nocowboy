@@ -35,6 +35,8 @@ export const McpPaths = {
   authAuthenticate: "/mcp/:name/auth/authenticate",
   connect: "/mcp/:name/connect",
   disconnect: "/mcp/:name/disconnect",
+  start: "/mcp/:name/start",
+  stop: "/mcp/:name/stop",
 } as const
 
 export const McpApi = HttpApi.make("mcp")
@@ -131,6 +133,26 @@ export const McpApi = HttpApi.make("mcp")
           OpenApi.annotations({
             identifier: "mcp.disconnect",
             description: "Disconnect an MCP server.",
+          }),
+        ),
+        HttpApiEndpoint.post("start", McpPaths.start, {
+          params: { name: Schema.String },
+          query: WorkspaceRoutingQuery,
+          success: described(Schema.Boolean, "MCP server process started and connected"),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "mcp.start",
+            description: "Start an MCP server process on demand and connect it.",
+          }),
+        ),
+        HttpApiEndpoint.post("stop", McpPaths.stop, {
+          params: { name: Schema.String },
+          query: WorkspaceRoutingQuery,
+          success: described(Schema.Boolean, "MCP server disconnected and its process stopped"),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "mcp.stop",
+            description: "Disconnect an MCP server and stop its process.",
           }),
         ),
       )

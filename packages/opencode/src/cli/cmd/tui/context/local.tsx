@@ -15,6 +15,7 @@ import { useSDK } from "./sdk"
 import { useProject } from "./project"
 import { RGBA } from "@opentui/core"
 import { Filesystem } from "@/util/filesystem"
+import { controlMcp, mcpActionForStatus } from "./mcp-control"
 
 export function parseModel(model: string) {
   const [providerID, ...rest] = model.split("/")
@@ -529,15 +530,17 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
         const status = sync.data.mcp[name]
         return status?.status === "connected"
       },
+      /** Start the server process on demand (spawns the proxy for remote servers). */
+      async start(name: string) {
+        await controlMcp(sdk.client, name, "start")
+      },
+      /** Disconnect and stop the server process. */
+      async stop(name: string) {
+        await controlMcp(sdk.client, name, "stop")
+      },
+      /** Space/toggle is context-aware: connected → stop, otherwise → start. */
       async toggle(name: string) {
-        const status = sync.data.mcp[name]
-        if (status?.status === "connected") {
-          // Disable: disconnect the MCP
-          await sdk.client.mcp.disconnect({ name })
-        } else {
-          // Enable/Retry: connect the MCP (handles disabled, failed, and other states)
-          await sdk.client.mcp.connect({ name })
-        }
+        await controlMcp(sdk.client, name, mcpActionForStatus(sync.data.mcp[name]?.status))
       },
     }
 

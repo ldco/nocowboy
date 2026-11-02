@@ -15,6 +15,9 @@ DRY_RUN="${1:+--dry-run}"
 
 echo "==> Publishing @nocowboy MCP packages..."
 
+# The legacy first-party MCP servers were removed (mcp-minimize); the directory
+# may be empty, in which case the glob below matches nothing.
+shopt -s nullglob
 for dir in packaging/mcp-servers/*/; do
   pkg=$(basename "$dir")
   echo ""
@@ -24,6 +27,7 @@ for dir in packaging/mcp-servers/*/; do
   npm publish --access public $DRY_RUN
   cd - >/dev/null
 done
+shopt -u nullglob
 
 echo ""
 echo "==> Publishing nocowboy-tui..."

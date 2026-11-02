@@ -45,30 +45,43 @@ export function DialogMcp() {
     )
   })
 
+  async function run(option: DialogSelectOption<string>, action: "start" | "stop") {
+    // Prevent overlapping operations: two starts on one port race the proxy spawn.
+    if (loading() !== null) return
+
+    setLoading(option.value)
+    try {
+      await local.mcp[action](option.value)
+      // Refresh MCP status from server
+      const status = await sdk.client.mcp.status()
+      if (status.data) {
+        sync.set("mcp", status.data)
+      } else {
+        console.error("Failed to refresh MCP status: no data returned")
+      }
+    } catch (error) {
+      console.error(`Failed to ${action} MCP:`, error)
+    } finally {
+      setLoading(null)
+    }
+  }
+
   const actions = createMemo(() => [
     {
+      command: "dialog.mcp.start",
+      title: "start",
+      onTrigger: (option: DialogSelectOption<string>) => run(option, "start"),
+    },
+    {
+      command: "dialog.mcp.stop",
+      title: "stop",
+      onTrigger: (option: DialogSelectOption<string>) => run(option, "stop"),
+    },
+    {
+      // Space keeps working, now context-aware: start when stopped, stop when running.
       command: "dialog.mcp.toggle",
-      title: "toggle",
-      onTrigger: async (option: DialogSelectOption<string>) => {
-        // Prevent toggling while an operation is already in progress
-        if (loading() !== null) return
-
-        setLoading(option.value)
-        try {
-          await local.mcp.toggle(option.value)
-          // Refresh MCP status from server
-          const status = await sdk.client.mcp.status()
-          if (status.data) {
-            sync.set("mcp", status.data)
-          } else {
-            console.error("Failed to refresh MCP status: no data returned")
-          }
-        } catch (error) {
-          console.error("Failed to toggle MCP:", error)
-        } finally {
-          setLoading(null)
-        }
-      },
+      title: "start/stop",
+      onTrigger: (option: DialogSelectOption<string>) => run(option, local.mcp.isEnabled(option.value) ? "stop" : "start"),
     },
   ])
 

@@ -109,7 +109,9 @@ import type {
   McpDisconnectResponses,
   McpLocalConfig,
   McpRemoteConfig,
+  McpStartResponses,
   McpStatusResponses,
+  McpStopResponses,
   NocowboyHeapSnapshotErrors,
   NocowboyHeapSnapshotResponses,
   NocowboyRemoveAgentErrors,
@@ -2878,6 +2880,74 @@ export class Mcp extends HeyApiClient {
       ThrowOnError
     >({
       url: "/mcp/{name}/disconnect",
+      ...options,
+      ...params,
+    });
+  }
+
+  /**
+   * Start an MCP server process on demand and connect it.
+   */
+  public start<ThrowOnError extends boolean = false>(
+    parameters: {
+      name: string;
+      directory?: string;
+      workspace?: string;
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "name" },
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+          ],
+        },
+      ],
+    );
+    return (options?.client ?? this.client).post<
+      McpStartResponses,
+      unknown,
+      ThrowOnError
+    >({
+      url: "/mcp/{name}/start",
+      ...options,
+      ...params,
+    });
+  }
+
+  /**
+   * Disconnect an MCP server and stop its process.
+   */
+  public stop<ThrowOnError extends boolean = false>(
+    parameters: {
+      name: string;
+      directory?: string;
+      workspace?: string;
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "name" },
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+          ],
+        },
+      ],
+    );
+    return (options?.client ?? this.client).post<
+      McpStopResponses,
+      unknown,
+      ThrowOnError
+    >({
+      url: "/mcp/{name}/stop",
       ...options,
       ...params,
     });

@@ -2,82 +2,28 @@
   "$schema": "https://nocowboy.dev/config.json",
   "gateway_url": "https://relay.nocowboy.dev",
   "mcp": {
-    "plugin-registry": {
-      "type": "remote",
-      "vendor": "nocowboy",
-      "url": "http://127.0.0.1:9200/mcp",
-      "enabled": true
-    },
     "context7": {
       "type": "remote",
       "vendor": "community",
       "url": "http://127.0.0.1:9201/mcp",
-      "enabled": true
+      "enabled": false
     },
     "sqlite": {
       "type": "remote",
       "vendor": "community",
       "url": "http://127.0.0.1:9202/mcp",
-      "enabled": true
+      "enabled": false
     },
     "puppeteer": {
       "type": "remote",
       "vendor": "community",
       "url": "http://127.0.0.1:9203/mcp",
-      "enabled": true
+      "enabled": false
     },
     "nutausik": {
       "type": "remote",
       "vendor": "nocowboy",
       "url": "http://127.0.0.1:9210/mcp",
-      "enabled": true
-    },
-    "git": {
-      "type": "remote",
-      "vendor": "community",
-      "url": "http://127.0.0.1:9205/mcp",
-      "enabled": true
-    },
-    "puppetmaster": {
-      "type": "remote",
-      "vendor": "nocowboy",
-      "url": "http://127.0.0.1:9206/mcp",
-      "enabled": true
-    },
-    "ralph": {
-      "type": "remote",
-      "vendor": "nocowboy",
-      "url": "http://127.0.0.1:9207/mcp",
-      "enabled": true
-    },
-    "constitution": {
-      "type": "remote",
-      "vendor": "nocowboy",
-      "url": "http://127.0.0.1:9208/mcp",
-      "enabled": true
-    },
-    "ncp-validator": {
-      "type": "remote",
-      "vendor": "nocowboy",
-      "url": "http://127.0.0.1:9209/mcp",
-      "enabled": true
-    },
-    "contract-guard": {
-      "type": "remote",
-      "vendor": "nocowboy",
-      "url": "http://127.0.0.1:9213/mcp",
-      "enabled": true
-    },
-    "score-engine": {
-      "type": "remote",
-      "vendor": "nocowboy",
-      "url": "http://127.0.0.1:9211/mcp",
-      "enabled": true
-    },
-    "hooks": {
-      "type": "remote",
-      "vendor": "nocowboy",
-      "url": "http://127.0.0.1:9212/mcp",
       "enabled": true
     }
   },
@@ -123,17 +69,43 @@
     "kimi-for-coding": {
       "api": "https://api.moonshot.ai/v1",
       "npm": "@ai-sdk/openai-compatible",
-      "env": ["MOONSHOT_API_KEY"],
+      "env": [
+        "MOONSHOT_API_KEY"
+      ],
       "models": {
-        "kimi-k2.7-code": { "isFree": false, "cost": { "input": 0.6, "output": 2.5 } },
-        "kimi-k2.7-code-highspeed": { "isFree": false, "cost": { "input": 0.6, "output": 2.5 } },
-        "kimi-k2.6": { "isFree": false, "cost": { "input": 0.6, "output": 2.5 } },
+        "kimi-k2.7-code": {
+          "isFree": false,
+          "cost": {
+            "input": 0.6,
+            "output": 2.5
+          }
+        },
+        "kimi-k2.7-code-highspeed": {
+          "isFree": false,
+          "cost": {
+            "input": 0.6,
+            "output": 2.5
+          }
+        },
+        "kimi-k2.6": {
+          "isFree": false,
+          "cost": {
+            "input": 0.6,
+            "output": 2.5
+          }
+        },
         "kimi-k3": {
           "isFree": false,
-          "cost": { "input": 2, "output": 8 },
+          "cost": {
+            "input": 2,
+            "output": 8
+          },
           "reasoning": true,
           "tool_call": true,
-          "limit": { "context": 1000000, "output": 64000 }
+          "limit": {
+            "context": 1000000,
+            "output": 64000
+          }
         }
       }
     }
@@ -142,10 +114,13 @@
     "architect": {
       "mode": "all",
       "model": "deepseek/deepseek-v4-pro",
-      "description": "Senior Software Architect — deep design analysis, ADRs, trade-off evaluation, C4 modeling, NFR-driven architecture",
+      "description": "Senior Software Architect \u2014 deep design analysis, ADRs, trade-off evaluation, C4 modeling, NFR-driven architecture",
       "path": "~/.config/nocowboy/agent/architect.md",
       "permission": {
-        "mcp": { "nutausik_*": "allow", "*": "deny" },
+        "mcp": {
+          "nutausik_*": "allow",
+          "*": "deny"
+        },
         "read": "allow",
         "glob": "allow",
         "grep": "allow",
@@ -155,10 +130,13 @@
     "planner": {
       "mode": "all",
       "model": "deepseek/deepseek-v4-pro",
-      "description": "Planning, specification, acceptance criteria — read-only",
+      "description": "Planning, specification, acceptance criteria \u2014 read-only",
       "path": "~/.config/nocowboy/agent/planner.md",
       "permission": {
-        "mcp": { "nutausik_*": "allow", "*": "deny" },
+        "mcp": {
+          "nutausik_*": "allow",
+          "*": "deny"
+        },
         "read": "allow",
         "edit": {
           "*": "deny",
@@ -174,10 +152,13 @@
     "worker": {
       "mode": "all",
       "model": "deepseek/deepseek-v4-flash",
-      "description": "Primary engineering agent — implements, refactors, tests, debugs",
+      "description": "Primary engineering agent \u2014 implements, refactors, tests, debugs",
       "path": "~/.config/nocowboy/agent/worker.md",
       "permission": {
-        "mcp": { "nutausik_*": "allow", "*": "deny" },
+        "mcp": {
+          "nutausik_*": "allow",
+          "*": "deny"
+        },
         "read": "allow",
         "edit": "allow",
         "bash": "allow",
@@ -193,10 +174,13 @@
       "mode": "all",
       "model": "kimi-for-coding/kimi-k2.7-code",
       "fallback_model": "deepseek/deepseek-v4-pro",
-      "description": "Reviews work against acceptance criteria — read-only, different model",
+      "description": "Reviews work against acceptance criteria \u2014 read-only, different model",
       "path": "~/.config/nocowboy/agent/reviewer.md",
       "permission": {
-        "mcp": { "nutausik_*": "allow", "*": "deny" },
+        "mcp": {
+          "nutausik_*": "allow",
+          "*": "deny"
+        },
         "read": "allow",
         "bash": "allow",
         "glob": "allow",
@@ -207,10 +191,13 @@
     "auto": {
       "mode": "primary",
       "model": "deepseek/deepseek-v4-flash",
-      "description": "Dispatcher — decides which agent to run for the current task, then launches it via task",
+      "description": "Dispatcher \u2014 decides which agent to run for the current task, then launches it via task",
       "path": "~/.config/nocowboy/agent/auto.md",
       "permission": {
-        "mcp": { "nutausik_*": "allow", "*": "deny" },
+        "mcp": {
+          "nutausik_*": "allow",
+          "*": "deny"
+        },
         "read": "allow",
         "edit": "allow",
         "bash": "allow",

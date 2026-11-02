@@ -57,31 +57,25 @@ export const InitCommand = cmd({
       initialValue: true,
     })
 
-    // Default MCP servers (first-party + third-party)
+    // The default surface is one process: NUTAUSIK. Community servers are
+    // declared so the TUI can start them on demand, but they stay off until the
+    // user asks for them. Ports match packaging/config/nocowboy.json.
+    const defaults = [
+      { name: "context7", vendor: ConfigMCP.VENDOR.COMMUNITY, port: 9201, enabled: false },
+      { name: "sqlite", vendor: ConfigMCP.VENDOR.COMMUNITY, port: 9202, enabled: false },
+      { name: "puppeteer", vendor: ConfigMCP.VENDOR.COMMUNITY, port: 9203, enabled: false },
+      { name: "nutausik", vendor: ConfigMCP.VENDOR.NOCOWBOY, port: 9210, enabled: true },
+    ]
     const mcpServers: Record<string, Record<string, unknown>> = {}
 
     if (startMcp) {
-      const N = ConfigMCP.VENDOR.NOCOWBOY
-      const C = ConfigMCP.VENDOR.COMMUNITY
-
-      const defaultNames = [
-        "plugin-registry", "context7", "sqlite", "puppeteer",
-        "nutausik", "git", "puppetmaster", "ralph",
-        "constitution", "ncp-validator", "contract-guard", "score-engine",
-        "hooks",
-      ]
-
-      const defaultVendors: Record<string, string> = {
-        "plugin-registry": N, "context7": C, "sqlite": C, "puppeteer": C,
-        "nutausik": N, "git": C, "puppetmaster": N, "ralph": N,
-        "constitution": N, "ncp-validator": N, "contract-guard": N, "score-engine": N,
-        "hooks": N,
-      }
-
-      for (let i = 0; i < defaultNames.length; i++) {
-        const name = defaultNames[i]
-        const port = 9200 + i
-        mcpServers[name] = { type: "remote", vendor: defaultVendors[name], url: `http://127.0.0.1:${port}/mcp`, enabled: true }
+      for (const server of defaults) {
+        mcpServers[server.name] = {
+          type: "remote",
+          vendor: server.vendor,
+          url: `http://127.0.0.1:${server.port}/mcp`,
+          enabled: server.enabled,
+        }
       }
     }
 
@@ -111,18 +105,17 @@ export const InitCommand = cmd({
 
     if (startMcp) {
       prompts.log.info("Starting MCP servers...")
-      const names = Object.keys(mcpServers)
+      const enabled = defaults.filter((server) => server.enabled)
       let started = 0
-      for (let i = 0; i < names.length; i++) {
-        const name = names[i]
+      for (const server of enabled) {
+        const name = server.name
         const cmd = await Launcher.command(name).catch(() => null)
         if (!cmd) {
           prompts.log.warn(`  ${name} — no launch command, install via:  npm install -g @nocowboy/mcp-${name}`)
           continue
         }
-        const port = 9200 + i
         try {
-          const r = await McpLifecycle.startOne(name, cmd, port)
+          const r = await McpLifecycle.startOne(name, cmd, server.port)
           if (r.running) {
             prompts.log.info(`  ✓ ${name} — ${r.url}`)
             started++
@@ -134,8 +127,10 @@ export const InitCommand = cmd({
         }
       }
       if (started > 0) {
-        const totalMcpMsg = started === names.length ? `All MCP servers started` : `${started}/${names.length} MCP servers started`
+        const totalMcpMsg = started === enabled.length ? `All MCP servers started` : `${started}/${enabled.length} MCP servers started`
         prompts.log.success(totalMcpMsg)
+      } else {
+        prompts.log.info("No MCP server started — community servers can be started on demand from the MCP dialog")
       }
     }
 

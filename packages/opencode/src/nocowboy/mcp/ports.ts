@@ -16,7 +16,7 @@
  *
  * Regression this exists for: `mcp start [name]` used `9200 + results.length`,
  * so starting a *single* named server bound it to 9200 regardless of the name
- * (nutausik collided with plugin-registry's port) while clients kept dialling
+ * (nutausik collided with another server's port) while clients kept dialling
  * the server's configured 9210.
  */
 export const MCP_BASE_PORT = 9200

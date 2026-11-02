@@ -1,6 +1,11 @@
 # Chrome DevTools MCP is a known opt-in server, never an auto-start
 
 > Roadmap id: `chrome-devtools-mcp-optin` — status is tracked in `docs/roadmap.json`.
+>
+> **Superseded in part by `mcp-minimize`:** the constitution and contract-guard
+> servers described below were removed as dead declarations, and `complete_task`
+> no longer performs the optional constitution fetch (`resolveMcpUrl` is gone).
+> The chrome-devtools opt-in posture is unchanged.
 
 ## Description
 
@@ -37,24 +42,21 @@ an already-running Chrome via `--browserUrl`.
 1. `packaging/config/nocowboy.json` bound both `nutausik` and `contract-guard`
    to `127.0.0.1:9210`. The installer copies this file verbatim for a fresh
    account, so two proxies would fight for one port and one server would
-   silently disappear. `contract-guard` moved to `9213` (`nutausik` stays on
-   `9210`, which is hardcoded in `nutausik-auto-wire.ts` and the memory adapter).
+   silently disappear. `contract-guard` was moved off `9210` at the time; it has
+   since been removed entirely by `mcp-minimize` (`nutausik` stays on `9210`,
+   which is hardcoded in `nutausik-auto-wire.ts` and the memory adapter).
    `packages/opencode/test/nocowboy/config/shipped-mcp-ports.test.ts` now fails
    on any duplicate remote port, and also asserts `chrome-devtools` is absent.
-2. `complete_task` hardcoded the constitution server at `127.0.0.1:9216`, but
-   MCP ports are dynamic (`mcpServerPort`). The optional constitution check
-   therefore never ran. `resolveMcpUrl` now takes the env override first, then
-   the port lifecycle actually wrote to `~/.nocowboy/mcp/ports.json`, and skips
-   the check when the server was never started.
+2. `complete_task` used to hardcode/port-map the constitution server. That
+   optional check was dead (the package was never installed) and was removed by
+   `mcp-minimize`; LSP diagnostics remain the native completion gate.
 
 ## Key files
 
 - `packages/opencode/src/nocowboy/mcp/launcher.ts`
-- `packages/opencode/src/tool/complete_task.ts`
 - `packaging/config/nocowboy.json`
 - `packages/opencode/test/nocowboy/mcp-launcher.test.ts`
 - `packages/opencode/test/nocowboy/config/shipped-mcp-ports.test.ts`
-- `packages/opencode/test/tool/complete-task-url.test.ts`
 
 ## Verification
 
@@ -62,10 +64,8 @@ an already-running Chrome via `--browserUrl`.
   `--isolated --headless --no-usage-statistics --no-performance-crux`; the name
   is classified as third-party.
 - `bun test test/nocowboy/config/shipped-mcp-ports.test.ts` — unique remote
-  ports, no `chrome-devtools` in the shipped config (mutation-checked: restoring
-  the duplicate makes it fail with `contract-guard reuses port 9210`).
-- `bun test test/tool/complete-task-url.test.ts` — port map, env override,
-  missing map, absent server.
+  ports, no `chrome-devtools` in the shipped config (mutation-checked: giving
+  two remote servers the same port fails the test).
 - `bun run typecheck` — clean.
 - Live smoke test through the MCP proxy on `127.0.0.1:9219`: `initialize` →
   `serverInfo chrome_devtools 1.12.0`, `tools/list` → 32 tools, `list_pages`

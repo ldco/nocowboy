@@ -7,35 +7,11 @@
 // complete_task вместо nutausik_task_done.
 
 import * as Tool from "./tool"
-import * as fs from "node:fs"
-import * as os from "node:os"
-import * as path from "node:path"
 import { LSP } from "@/lsp/lsp"
 import { AppFileSystem } from "@nocowboy/core/filesystem"
 import { Effect, Schema } from "effect"
-import { filterDiagnostics } from "./diagnostics"
 
 const NUTAUSIK_DEFAULT = "http://127.0.0.1:9210/mcp"
-
-/**
- * First-party MCP servers get ports dynamically (`mcpServerPort`): hardcoding
- * one in the caller means the call silently misses whenever the port map
- * differs. The port lifecycle wrote to `ports.json` is the only runtime truth.
- */
-export function resolveMcpUrl(server: string, env: string | undefined, home: string = os.homedir()): string | null {
-  if (env) return env
-  try {
-    const ports = JSON.parse(fs.readFileSync(path.join(home, ".nocowboy", "mcp", "ports.json"), "utf-8")) as Record<
-      string,
-      unknown
-    >
-    const port = ports[server]
-    if (typeof port === "number" && port > 0) return `http://127.0.0.1:${port}/mcp`
-  } catch {
-    // No port map yet — the server has never been started.
-  }
-  return null
-}
 
 export const Parameters = Schema.Struct({
   slug: Schema.String.annotate({
@@ -56,10 +32,8 @@ export const CompleteTaskTool = Tool.define(
         "Complete a NUTAUSIK task with verification.",
         "",
         "This tool REPLACES direct nutausik_task_done calls.",
-        "Before completing the task, it:",
-        "  1. Runs LSP diagnostics on changed files",
-        "  2. Runs Constitution code quality check (if available)",
-        "  3. Only if both pass — forwards to nutausik_task_done",
+        "Before completing the task, it runs LSP diagnostics on changed files and",
+        "only forwards to nutausik_task_done when there are no type errors.",
         "If there are any type errors or compilation errors — task completion is REJECTED.",
         "",
         "⚠️ You MUST use this tool instead of calling nutausik_task_done directly.",
@@ -117,51 +91,7 @@ export const CompleteTaskTool = Tool.define(
             }
           }
 
-          // Step 3: Run Constitution check on changed files (optional — skip if unavailable)
-          let constitutionWarnings: string[] = []
-          const constitutionUrl = resolveMcpUrl("constitution", process.env.CONSTITUTION_MCP_URL)
-          if (constitutionUrl) {
-            try {
-              const response: Response = yield* Effect.tryPromise({
-                try: () =>
-                  fetch(constitutionUrl, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      jsonrpc: "2.0",
-                      id: 1,
-                      method: "tools/call",
-                      params: {
-                        name: "constitution_constitution_check_project",
-                        arguments: {
-                          glob: "src/**/*.{ts,tsx}",
-                          max_files: 50,
-                        },
-                      },
-                    }),
-                    signal: AbortSignal.timeout(10000),
-                  }),
-                catch: () => null,
-              })
-
-              if (response && response.ok) {
-                const data: any = yield* Effect.tryPromise(() => response.json()).pipe(
-                  Effect.catch(() => Effect.succeed(undefined)),
-                )
-                const text = data?.result?.content?.[0]?.text ?? ""
-                if (text && text.includes("violation")) {
-                  constitutionWarnings = text
-                    .split("\n")
-                    .filter((l: string) => l.includes("violation"))
-                    .slice(0, 10)
-                }
-              }
-            } catch {
-              // Constitution unavailable — skip check
-            }
-          }
-
-          // Step 4: No errors → forward to nutausik_task_done
+          // Step 3: No errors → forward to nutausik_task_done
           const nutausikUrl = process.env.NUTAUSIK_MCP_URL ?? NUTAUSIK_DEFAULT
           let nutausikResult = ""
 
@@ -197,15 +127,6 @@ export const CompleteTaskTool = Tool.define(
             nutausikResult = `NUTAUSIK returned HTTP ${response.status}`
           }
 
-          const constitutionBlock =
-            constitutionWarnings.length > 0
-              ? [
-                  "",
-                  "⚠️ Constitution warnings (non-blocking):",
-                  ...constitutionWarnings.map((w: string) => `  ${w}`),
-                ].join("\n")
-              : ""
-
           return {
             title: "Task completed",
             metadata: { slug: params.slug, ac_verified: params.ac_verified },
@@ -214,7 +135,6 @@ export const CompleteTaskTool = Tool.define(
               `NUTAUSIK result: ${nutausikResult}`,
               "",
               "Verification passed — no LSP errors found.",
-              constitutionBlock,
             ].join("\n"),
           }
         }).pipe(Effect.orDie),

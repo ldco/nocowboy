@@ -5741,6 +5741,48 @@ export type McpDisconnectResponses = {
 export type McpDisconnectResponse =
   McpDisconnectResponses[keyof McpDisconnectResponses];
 
+export type McpStartData = {
+  body?: never;
+  path: {
+    name: string;
+  };
+  query?: {
+    directory?: string;
+    workspace?: string;
+  };
+  url: "/mcp/{name}/start";
+};
+
+export type McpStartResponses = {
+  /**
+   * MCP server process started and connected
+   */
+  200: boolean;
+};
+
+export type McpStartResponse = McpStartResponses[keyof McpStartResponses];
+
+export type McpStopData = {
+  body?: never;
+  path: {
+    name: string;
+  };
+  query?: {
+    directory?: string;
+    workspace?: string;
+  };
+  url: "/mcp/{name}/stop";
+};
+
+export type McpStopResponses = {
+  /**
+   * MCP server disconnected and its process stopped
+   */
+  200: boolean;
+};
+
+export type McpStopResponse = McpStopResponses[keyof McpStopResponses];
+
 export type ProjectListData = {
   body?: never;
   path?: never;
