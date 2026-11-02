@@ -6,6 +6,7 @@ import { spawn } from "node:child_process"
 import * as net from "node:net"
 import { fileURLToPath } from "node:url"
 import { Launcher } from "./launcher"
+import { MemoryBudget } from "../budget"
 
 const LIFECYCLE_DIR = path.dirname(fileURLToPath(import.meta.url))
 
@@ -21,7 +22,13 @@ async function findProxyPath(): Promise<string> {
   throw new Error("Cannot find proxy-standalone.mjs")
 }
 
-const MCP_DIR = path.join(os.homedir(), ".nocowboy", "mcp")
+/**
+ * Runtime directory for pid/port/log files. `NOCOWBOY_MCP_DIR` exists so tests
+ * never write into the developer's home directory; production keeps the default.
+ */
+function mcpDir(): string {
+  return process.env.NOCOWBOY_MCP_DIR ?? path.join(os.homedir(), ".nocowboy", "mcp")
+}
 
 export interface McpProcessInfo {
   name: string
@@ -32,19 +39,19 @@ export interface McpProcessInfo {
 }
 
 async function ensureDir(): Promise<void> {
-  await fsp.mkdir(MCP_DIR, { recursive: true })
+  await fsp.mkdir(mcpDir(), { recursive: true })
 }
 
 function pidFile(name: string): string {
-  return path.join(MCP_DIR, `${name}.pid`)
+  return path.join(mcpDir(), `${name}.pid`)
 }
 
 function logFile(name: string): string {
-  return path.join(MCP_DIR, `${name}.log`)
+  return path.join(mcpDir(), `${name}.log`)
 }
 
 function portMapFile(): string {
-  return path.join(MCP_DIR, "ports.json")
+  return path.join(mcpDir(), "ports.json")
 }
 
 /**
@@ -138,6 +145,19 @@ export namespace McpLifecycle {
     const existing = await status(name)
     if (existing.running) return existing
 
+    // A new proxy is a new process: it is exactly the kind of "heavy subsystem"
+    // the memory budget refuses once RSS is over the ceiling. Reusing an existing
+    // proxy above still succeeds, so a second session is never blocked by this.
+    const gate = MemoryBudget.guardHeavy(`MCP server "${name}"`)
+    if (!gate.ok) {
+      await ensureDir()
+      await fsp
+        .appendFile(logFile(name), `${new Date().toISOString()} ${gate.reason ?? "memory budget exceeded"}
+`)
+        .catch(() => {})
+      throw new Error(gate.reason ?? `Memory budget exceeded; refusing to start MCP server "${name}".`)
+    }
+
     await ensureDir()
     const logPath = logFile(name)
     const logFd = fs.openSync(logPath, "a")
@@ -175,6 +195,7 @@ export namespace McpLifecycle {
     signal("SIGTERM")
     setTimeout(() => signal("SIGKILL"), 3000)
     await fsp.unlink(pf).catch(() => {})
+    await removePort(name)
   }
 
   export async function logs(name: string, lines?: number): Promise<string> {
@@ -192,6 +213,13 @@ async function readPorts(): Promise<Record<string, number>> {
   } catch {
     return {}
   }
+}
+
+async function removePort(name: string): Promise<void> {
+  const ports = await readPorts()
+  if (!(name in ports)) return
+  delete ports[name]
+  await fsp.writeFile(portMapFile(), JSON.stringify(ports, null, 2))
 }
 
 async function savePort(name: string, port: number): Promise<void> {

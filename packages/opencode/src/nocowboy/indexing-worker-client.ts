@@ -7,6 +7,7 @@ import type { IndexingStatus } from "@nocowboy/indexing/status"
 import { withTimeout } from "@/util/timeout"
 import type { Event, Log, Message, Request, Result } from "./indexing-worker-protocol"
 import type { IndexingWarning } from "./indexing-warning"
+import { MemoryBudget } from "./budget"
 
 declare global {
   const NOCOWBOY_INDEXING_WORKER_PATH: string
@@ -18,6 +19,8 @@ export namespace IndexingWorker {
     telemetry(event: IndexingTelemetryEvent): void
     warning(warning: IndexingWarning): void
     log(event: Log): void
+    /** An idle worker released its manager/database; a later search rehydrates it. */
+    idle?(event: { key: string; released: boolean; reason: "idle"; idleMs: number; rssMb: number }): void
     failure(err: unknown): void
   }
 
@@ -25,6 +28,8 @@ export namespace IndexingWorker {
     init(input: IndexingConfigInput, baselineDirectory?: string): Promise<IndexingStatus>
     search(query: string, directoryPrefix?: string): Promise<VectorStoreSearchResult[]>
     dispose(): Promise<void>
+    /** Drop idle caches on demand (memory pressure); keeps the entry usable. */
+    trim?(): Promise<{ trimmed: number }>
   }
 
   export type Factory = (directory: string, root: string, hooks: Hooks) => Driver
@@ -39,6 +44,7 @@ export namespace IndexingWorker {
     | Omit<Extract<Request, { method: "init" }>, "id">
     | Omit<Extract<Request, { method: "search" }>, "id">
     | Omit<Extract<Request, { method: "dispose" }>, "id">
+    | Omit<Extract<Request, { method: "trim" }>, "id">
 
   type Channel = {
     task: Worker
@@ -46,6 +52,7 @@ export namespace IndexingWorker {
     hosts: Map<string, Host>
     id: number
     stopped: boolean
+    relief?: () => void
   }
 
   const pool = new Map<string, Host>()
@@ -74,6 +81,8 @@ export namespace IndexingWorker {
       for (const host of state.hosts.values()) host.fail(err)
       state.hosts.clear()
       pool.clear()
+      state.relief?.()
+      state.relief = undefined
       if (shared === state) shared = undefined
     }
 
@@ -140,6 +149,7 @@ export namespace IndexingWorker {
         if (message.event === "telemetry") callbacks.telemetry(message.data)
         if (message.event === "warning") callbacks.warning(message.data)
         if (message.event === "log") callbacks.log(message.data)
+        if (message.event === "idle") callbacks.idle?.(message.data)
       },
       fail(err) {
         if (!active) return
@@ -147,6 +157,12 @@ export namespace IndexingWorker {
         callbacks.failure(err)
       },
       init(config, baselineDirectory) {
+        const gate = MemoryBudget.guardHeavy(`code indexing (${directory})`)
+        if (!gate.ok) {
+          const reason = gate.reason ?? "Memory budget exceeded; refusing to initialize indexing."
+          callbacks.warning({ code: "memory-budget", message: reason })
+          return Promise.reject(new Error(reason))
+        }
         active = true
         state.hosts.set(key, host)
         return call(
@@ -172,6 +188,14 @@ export namespace IndexingWorker {
         return call(state, { type: "request", key, method: "search", input: { query, directoryPrefix } }, (message) => {
           if (message.ok && message.method === "search") return message.value
           throw new Error("Unexpected indexing worker search response.")
+        })
+      },
+      trim() {
+        // Trim applies to every manager, so it must not queue behind one project's
+        // long init/search.
+        return call(state, { type: "request", key: "*", method: "trim", input: undefined }, (message) => {
+          if (message.ok && message.method === "trim") return message.value
+          throw new Error("Unexpected indexing worker trim response.")
         })
       },
       async dispose() {
@@ -211,8 +235,35 @@ export namespace IndexingWorker {
       return existing
     }
     const next = worker(directory, root, hooks)
+    const state = shared ?? channel()
+    if (!state.relief) {
+      state.relief = MemoryBudget.registerRelief("indexing-worker", async () => {
+        if (state.stopped) return { trimmed: 0 }
+        const entries = [...state.hosts.values()].filter((host) => host.trim)
+        await Promise.all(entries.map((host) => host.trim!().catch(() => undefined)))
+        return { trimmed: entries.length }
+      })
+    }
     pool.set(key, next)
     return next
+  }
+
+  /**
+   * Terminate the shared worker and drop every host. Used by process shutdown
+   * and by tests that need a fresh worker with a different idle policy.
+   */
+  export async function shutdown() {
+    const state = shared
+    shared = undefined
+    pool.clear()
+    if (!state) return
+    state.stopped = true
+    state.relief?.()
+    state.relief = undefined
+    for (const item of state.pending.values()) item.reject(new Error("Indexing worker stopped."))
+    state.pending.clear()
+    state.hosts.clear()
+    await state.task.terminate()
   }
 
   export function override(next?: Factory) {

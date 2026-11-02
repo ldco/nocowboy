@@ -14,6 +14,7 @@ import { ensureProcessMetadata } from "@nocowboy/core/util/opencode-process"
 import { Effect } from "effect"
 import { disposeAllInstancesAndEmitGlobalDisposed } from "@/server/global-lifecycle"
 import { Sessions } from "@/nocowboy-sessions/sessions" // nocowboy_change - T0.7 shutdown drain
+import { MemoryBudget } from "@/nocowboy/budget"
 
 ensureProcessMetadata("worker")
 
@@ -27,6 +28,13 @@ await Log.init({
 })
 
 Heap.start()
+
+// The TUI worker is one NoCowboy instance: it owns the embedded server and every
+// session in this process. Start the RSS monitor before any session can grow.
+MemoryBudget.start()
+void MemoryBudget.loadConfig().then((config) => {
+  if (config) MemoryBudget.start(config)
+})
 
 process.on("unhandledRejection", (e) => {
   Log.Default.error("rejection", {

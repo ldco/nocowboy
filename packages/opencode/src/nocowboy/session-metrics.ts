@@ -51,6 +51,15 @@ function getDb() {
   return db
 }
 
+/** Current process RSS in MiB, rounded. Used by the memory budget and benchmarks. */
+export function sampleRssMb(): number {
+  try {
+    return Math.max(0, Math.round(process.memoryUsage().rss / (1024 * 1024)))
+  } catch {
+    return 0
+  }
+}
+
 /**
  * Save session metrics to the database.
  */

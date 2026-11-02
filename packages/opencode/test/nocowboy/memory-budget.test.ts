@@ -1,0 +1,182 @@
+import { afterEach, describe, expect, test } from "bun:test"
+import { Schema } from "effect"
+import {
+  createMemoryBudget,
+  defaultMaxRssMb,
+  describeMemory,
+  evaluateMemory,
+  MAX_DEFAULT_RSS_MB,
+  MIN_DEFAULT_RSS_MB,
+} from "../../src/nocowboy/budget"
+import { Config } from "../../src/config/config"
+import { sampleRssMb } from "../../src/nocowboy/session-metrics"
+
+const envKey = "NOCOWBOY_MAX_RSS_MB"
+const originalEnv = process.env[envKey]
+
+afterEach(() => {
+  if (originalEnv === undefined) delete process.env[envKey]
+  else process.env[envKey] = originalEnv
+})
+
+describe("memory budget ceiling", () => {
+  test("derives a sensible default from physical RAM and clamps it", () => {
+    expect(defaultMaxRssMb(8 * 1024)).toBe(512)
+    expect(defaultMaxRssMb(16 * 1024)).toBe(1024)
+    expect(defaultMaxRssMb(32 * 1024)).toBe(2048)
+    expect(defaultMaxRssMb(64 * 1024)).toBe(MAX_DEFAULT_RSS_MB)
+    expect(defaultMaxRssMb(1 * 1024)).toBe(MIN_DEFAULT_RSS_MB)
+    expect(defaultMaxRssMb(Number.NaN)).toBe(1024)
+  })
+
+  test("prefers explicit config over the env override and the default", () => {
+    process.env[envKey] = "777"
+    expect(evaluateMemory(500, { max_rss_mb: 1000 }).limitMb).toBe(1000)
+    expect(evaluateMemory(500).limitMb).toBe(777)
+    delete process.env[envKey]
+    expect(evaluateMemory(500).limitMb).toBeGreaterThanOrEqual(MIN_DEFAULT_RSS_MB)
+  })
+
+  test("classifies ok, warn and exceeded at the configured threshold", () => {
+    const budget = { max_rss_mb: 1000, warn_at_percent: 80 }
+    expect(evaluateMemory(100, budget).status).toBe("ok")
+    expect(evaluateMemory(800, budget).status).toBe("warn")
+    expect(evaluateMemory(999, budget).status).toBe("warn")
+    expect(evaluateMemory(1000, budget).status).toBe("exceeded")
+    expect(evaluateMemory(1500, budget).status).toBe("exceeded")
+    expect(evaluateMemory(1500, budget).percent).toBeCloseTo(150)
+  })
+
+  test("describes the numbers a user can act on", () => {
+    expect(describeMemory(evaluateMemory(1200, { max_rss_mb: 1000 }))).toBe("1200 of 1000 MiB used (120%)")
+  })
+
+  test("samples the real process RSS", () => {
+    expect(sampleRssMb()).toBeGreaterThan(0)
+  })
+})
+
+describe("memory budget surrender policy", () => {
+  const clock = { now: 0 }
+
+  test("drops idle caches at the warn threshold and warns once", async () => {
+    const warnings: string[] = []
+    const reliefs: string[] = []
+    let rss = 850
+    const controller = createMemoryBudget({
+      rssMb: () => rss,
+      now: () => clock.now,
+      gc: () => {},
+      warn: (message) => warnings.push(message),
+      info: () => {},
+    })
+    controller.configure({ max_rss_mb: 1000, warn_at_percent: 80 })
+    controller.registerRelief("indexing", () => {
+      reliefs.push("indexing")
+      rss = 700 // cache release really moved RSS
+    })
+    controller.registerRelief("mcp", () => {
+      reliefs.push("mcp")
+    })
+
+    const evaluation = await controller.check()
+    expect(evaluation.status).toBe("ok")
+    expect(reliefs).toEqual(["indexing", "mcp"])
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain("Memory budget warning")
+    expect(controller.state().blocked).toBe(false)
+  })
+
+  test("releases caches, forces GC and refuses heavy subsystems while over the ceiling", async () => {
+    const warnings: string[] = []
+    const actions: string[] = []
+    let rss = 1200
+    const controller = createMemoryBudget({
+      rssMb: () => rss,
+      now: () => clock.now,
+      gc: () => actions.push("gc"),
+      warn: (message) => warnings.push(message),
+      info: () => {},
+    })
+    controller.configure({ max_rss_mb: 1000, warn_at_percent: 80 })
+    controller.registerRelief("indexing", () => actions.push("relief:indexing"))
+
+    const evaluation = await controller.check()
+    expect(evaluation.status).toBe("exceeded")
+    expect(actions).toEqual(["relief:indexing", "gc"])
+    expect(controller.state().blocked).toBe(true)
+    expect(warnings.at(-1)).toContain("refusing to start new heavy subsystems")
+
+    const guard = controller.guardHeavy("code indexing")
+    expect(guard.ok).toBe(false)
+    expect(guard.reason).toContain("1200 of 1000 MiB")
+    expect(guard.reason).toContain("code indexing")
+
+    // Relief freed enough: the next live guard and check recover.
+    rss = 500
+    expect(controller.guardHeavy("code indexing")).toEqual(
+      expect.objectContaining({ ok: true, evaluation: expect.objectContaining({ status: "ok" }) }),
+    )
+    expect((await controller.check()).status).toBe("ok")
+    expect(controller.state().blocked).toBe(false)
+    expect(warnings.filter((message) => message.includes("refusing"))).toHaveLength(1)
+  })
+
+  test("does not re-run relief on every check within the cooldown", async () => {
+    let calls = 0
+    const controller = createMemoryBudget({
+      rssMb: () => 850,
+      now: () => clock.now,
+      gc: () => {},
+      warn: () => {},
+      info: () => {},
+    })
+    controller.configure({ max_rss_mb: 1000, warn_at_percent: 80 })
+    controller.registerRelief("indexing", () => {
+      calls += 1
+    })
+
+    await controller.check()
+    expect(calls).toBe(1)
+    clock.now += 1_000
+    await controller.check()
+    expect(calls).toBe(1)
+    clock.now += 30_000
+    await controller.check()
+    expect(calls).toBe(2)
+  })
+
+  test("a failing relief hook cannot abort the policy", async () => {
+    const warnings: string[] = []
+    let secondRan = false
+    const controller = createMemoryBudget({
+      rssMb: () => 1200,
+      now: () => clock.now,
+      gc: () => {},
+      warn: (message) => warnings.push(message),
+      info: () => {},
+    })
+    controller.configure({ max_rss_mb: 1000 })
+    controller.registerRelief("broken", () => {
+      throw new Error("boom")
+    })
+    controller.registerRelief("healthy", () => {
+      secondRan = true
+    })
+
+    const evaluation = await controller.check()
+    expect(evaluation.status).toBe("exceeded")
+    expect(secondRan).toBe(true)
+    expect(warnings.some((message) => message.includes("relief hook failed"))).toBe(false)
+  })
+})
+
+describe("budget config schema", () => {
+  test("accepts max_rss_mb alongside the cost caps", () => {
+    const config = Schema.decodeUnknownSync(Config.Info)({
+      budget: { max_cost_usd: 10, max_rss_mb: 768 },
+    })
+    expect(config.budget?.max_cost_usd).toBe(10)
+    expect(config.budget?.max_rss_mb).toBe(768)
+  })
+})

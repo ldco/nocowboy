@@ -14,6 +14,7 @@ import { WebSocketTracker } from "./routes/instance/httpapi/websocket-tracker"
 import { PublicApi } from "./routes/instance/httpapi/public"
 import type { CorsOptions } from "./cors"
 import { lazy } from "@/util/lazy"
+import { MemoryBudget, type BudgetConfig } from "@/nocowboy/budget"
 
 // @ts-ignore This global is needed to prevent ai-sdk from logging warnings to stdout https://github.com/vercel/ai/blob/2dc67e0ef538307f21368db32d5a12345d98831b/packages/ai/src/logger/log-warnings.ts#L85
 globalThis.AI_SDK_LOG_WARNINGS = false
@@ -41,6 +42,12 @@ type ListenOptions = CorsOptions & {
   mdnsDomain?: string
   /** Explicit opt-in to an unauthenticated non-loopback bind. Never use in production. */
   allowInsecure?: boolean
+  /**
+   * Process memory ceiling override (defaults to the global `budget` config,
+   * then the 1/16-RAM formula). Tests pass an explicit value so a developer's
+   * machine config cannot change the assertion.
+   */
+  memory?: BudgetConfig
 }
 type ListenerState = {
   scope: Scope.Scope
@@ -102,6 +109,14 @@ const listenEffect: (opts: ListenOptions) => Effect.Effect<EffectListener, unkno
     url = listenerUrl
 
     const unpublishMdns = yield* setupMdns(opts, address.port, state.scope)
+
+    // The shared server hosts every attached project; one process-wide ceiling
+    // is the whole point. Loading the global config is best-effort and must not
+    // delay or fail startup.
+    yield* Effect.promise(async () => {
+      const configured = opts.memory ?? (await MemoryBudget.loadConfig())
+      MemoryBudget.start(configured)
+    })
 
     return {
       hostname: opts.hostname,

@@ -1,0 +1,225 @@
+# Multi-instance: several projects on one laptop without freezing
+
+This feature makes NoCowboy predictable when more than one project/session is
+open. It attacks the three causes of the freeze named in the backlog item:
+
+1. an unbounded RSS per process;
+2. one MCP process set per session;
+3. one full TUI + server + MCP stack per project.
+
+## 1. Memory budget (RSS ceiling)
+
+### Configuration
+
+```jsonc
+{
+  "budget": {
+    // Existing cost caps keep working; this one is the process memory ceiling.
+    "max_rss_mb": 1024,
+    "warn_at_percent": 80
+  }
+}
+```
+
+- `budget.max_rss_mb` — hard RSS ceiling for **one NoCowboy process** (a TUI
+  worker, or the shared server that hosts many project sessions), in MiB.
+  This is a process/machine setting, so it is read from the **global** config
+  (`~/.config/nocowboy/nocowboy.json`); per-project `budget` files still apply
+  to their own cost caps.
+- `budget.warn_at_percent` — shared warning threshold (default `80`).
+- Environment override: `NOCOWBOY_MAX_RSS_MB` (used when config is absent).
+- Precedence: explicit config → env → derived default.
+
+### Default formula
+
+```
+default = clamp(round(physical_RAM_MiB / 16), 512, 2048)
+```
+
+| Physical RAM | Default ceiling |
+|---|---|
+| 4 GiB | 512 MiB (floor) |
+| 8 GiB | 512 MiB |
+| 16 GiB | 1024 MiB |
+| 32 GiB | 2048 MiB (cap) |
+| 64 GiB | 2048 MiB (cap) |
+
+The divisor and the cap are deliberate. The shared server is the only process
+that should approach the ceiling; attached TUIs are small. A conservative
+default is what prevents the 8 GiB laptop from starving while the user opens a
+third project. The measurement test uses `MemoryBudget.defaultMaxRssMb()`, so
+on the development machine below the effective default was 1981 MiB (31.7 GiB
+of usable RAM) — still under the 2048 MiB cap.
+
+### Surrender policy (deterministic, never silent OOM)
+
+The monitor samples `process.memoryUsage().rss` every 15 s (timer is `unref`ed;
+it never keeps a CLI process alive). The same state machine runs for every
+process:
+
+1. **below `warn_at_percent`** — do nothing.
+2. **at/above `warn_at_percent`, below 100 %** — run relief hooks, force a GC,
+   log one warning (`Memory budget warning: X of Y MiB used (Z%)…`). Relief is
+   rate-limited to once per 30 s.
+3. **at/above 100 %** — run relief hooks, force a GC, re-sample RSS.
+   - If RSS is back under the ceiling: log recovery, unblock heavy subsystems.
+   - If RSS is still over: set the heavy-subsystem gate and log one clear
+     warning naming the numbers and the action
+     (`… refusing to start new heavy subsystems (indexing, MCP proxies) until it
+     falls back under the limit`).
+4. **recovery** — the next sample under the ceiling clears the gate
+   automatically. No restart is required.
+
+Relief hooks currently registered:
+
+- **indexing worker** — cancels an in-flight indexing pass, runs
+  `PRAGMA shrink_memory` on the per-project SQLite vector store, and forces a GC.
+- **idle indexing entries** — after 120 s without a request the worker disposes
+  the manager and closes its database; a later `search` rehydrates from the
+  stored config (see §4).
+
+Heavy-subsystem gate:
+
+- a **new indexing initialization** is rejected with the `memory-budget`
+  indexing warning code (the session keeps running; only indexing refuses to
+  grow);
+- a **new MCP proxy process** is refused and the refusal is appended to the
+  server's MCP log;
+- an **existing** MCP proxy is still reused — a second session is never blocked
+  by the budget, because reuse costs no new process.
+
+The process is never killed by the budget. Refusing to grow is always safer
+than the kernel OOM-killing every session on the laptop.
+
+## 2. One server, many project sessions
+
+The supported multi-project path already exists and is now covered by a test:
+
+```bash
+# one process for all projects
+nocowboy serve --port 4096
+
+# in another terminal, per project
+nocowboy attach http://127.0.0.1:4096 --dir ~/work/project-a
+nocowboy attach http://127.0.0.1:4096 --dir ~/work/project-b
+```
+
+- `serve` and `web` both call the single `Server.listen`; `web` is the same
+  listener plus browser URL/QR output.
+- Every request carries `x-nocowboy-directory` (or `?directory=`), and
+  `InstanceStore` caches one instance **per directory** inside the same process.
+- `nocowboy attach <url>` runs only the TUI client; it never starts a worker,
+  a server, or an MCP stack.
+- The plain `nocowboy [project]` path also reuses one daemon across caller
+  directories (`Daemon.start` returns the same PID and `reused: true`).
+
+Proof:
+
+- `test/server/multi-instance-shared-server.test.ts` starts one listener, creates
+  a session in two different project directories, and asserts both live on the
+  same listener with per-project session lists.
+- `test/nocowboy/daemon.test.ts` already asserts one daemon is reused across
+  caller directories.
+
+## 3. Shared MCP set
+
+Local MCP servers are process-level, not session-level:
+
+- `McpLifecycle` owns a detached `proxy-standalone.mjs` per **server name**,
+  with a pid file and a port map under `~/.nocowboy/mcp`.
+- `startOne(name, …)` first checks `status(name)`. If the proxy is alive, it
+  returns the existing PID/port. The single-flight map also collapses two
+  concurrent starts for the same name.
+- A second session therefore talks to the same proxy on the same port; it does
+  not spawn a second launcher, a second child, or a second port.
+
+Proof: `test/nocowboy/mcp-shared.test.ts` starts a fake MCP child through the
+real lifecycle, calls `startOne` twice (two simulated sessions), asserts the
+same PID, sends two `initialize` requests, and counts `/proc` entries matching
+the proxy + port — exactly one proxy process serves both.
+
+## 4. Background indexing: non-blocking and idle-friendly
+
+- Indexing runs in a dedicated `Worker` (`src/nocowboy/indexing-worker.ts`), so
+  SQLite/tree-sitter/embedding work cannot block the TUI or server event loop.
+- Large synchronous sweeps use `runInChunks` (`src/nocowboy/cooperative.ts`),
+  which yields to the loop between chunks. The worker also yields after each
+  idle-entry disposal, so releasing many projects never monopolizes a turn.
+- **Idle yield:** after `NOCOWBOY_INDEXING_IDLE_MS` (default 120 s) without a
+  request, the worker cancels indexing, closes the database, disposes the
+  manager, and emits an `idle` event. The init input is retained in memory (a
+  few hundred bytes), so the next `search` rehydrates lazily instead of failing.
+  `NOCOWBOY_INDEXING_IDLE_MS` accepts values >= 10 ms; the production default is
+  120 s and the test sets 40 ms.
+
+Proof:
+
+- `test/nocowboy/cooperative.test.ts` runs 10 chunks while a heartbeat keeps
+  getting turns between chunks (the loop stays responsive).
+- `test/nocowboy/indexing-idle.test.ts` sets a 40 ms idle window, observes the
+  `idle` event with `released: true`, then issues a `search` that rehydrates the
+  manager and returns successfully.
+
+## 5. Measurement
+
+`test/nocowboy/multi-instance-rss.test.ts` starts one shared server, creates N
+sessions in N project directories, and records total process RSS after each
+session against the budget.
+
+- Default N = **3** (CI proof). Configurable:
+  `NOCOWBOY_MULTI_INSTANCE_SESSIONS=10`.
+- Budget: `MemoryBudget.defaultMaxRssMb()` by default; override with
+  `NOCOWBOY_MULTI_INSTANCE_RSS_BUDGET_MB`.
+- Skipping is explicit only: `NOCOWBOY_MULTI_INSTANCE_RSS_SKIP=1`. There is no
+  silent skip, so a regression cannot hide behind a green run.
+
+Measured on this machine (31.7 GiB usable RAM, default ceiling 1981 MiB):
+
+| N sessions | baseline | samples (MiB) | peak | budget | status |
+|---|---|---|---|---|---|
+| 3 | 317 MiB | 334, 356, 359 | **359 MiB** | 1981 MiB | ok |
+| 10 | 297 MiB | 330, 354, 359, 360, 362, 364, 363, 365, 368, 370 | **370 MiB** | 1981 MiB | ok |
+
+The laptop target is 5–10 sessions. Even at 10 sessions the shared process
+stayed at ~0.4 GiB, well below the 2 GiB cap; the remaining per-session cost is
+dominated by instance bootstrap and is released when an instance is disposed.
+The measurement is a test, not a production monitor, so numbers are for the
+current commit and machine; run it on the target laptop to set a sane
+`max_rss_mb`.
+
+### Reproduce
+
+```bash
+cd packages/opencode
+
+# Budget + surrender policy
+bun test test/nocowboy/memory-budget.test.ts
+bun test test/nocowboy/memory-gate.test.ts
+
+# Shared server (two projects, one listener) + shared MCP
+bun test test/server/multi-instance-shared-server.test.ts
+bun test test/nocowboy/mcp-shared.test.ts
+
+# Non-blocking chunks + idle release
+bun test test/nocowboy/cooperative.test.ts
+bun test test/nocowboy/indexing-idle.test.ts
+
+# N-session RSS (CI: 3, laptop: 5-10)
+bun test test/nocowboy/multi-instance-rss.test.ts
+NOCOWBOY_MULTI_INSTANCE_SESSIONS=10 bun test test/nocowboy/multi-instance-rss.test.ts
+
+# Whole feature surface
+bun run typecheck
+```
+
+## Design notes / trade-offs
+
+- The budget is **process-level**, not per-session, because RSS is not
+  attributable to one session without a profiler and the freeze is a
+  process/laptop event. One shared server is the recommended topology; running
+  N full TUI workers multiplies the ceiling by N, which is exactly what
+  `serve`/`attach` avoids.
+- Refusing new indexing/MCP is sticky only while the live sample is over the
+  ceiling. Cache relief usually brings RSS down within one GC; if it does not,
+  the user sees a precise warning instead of an OOM kill.
+- `NOCOWBOY_MCP_DIR` exists for tests; production uses `~/.nocowboy/mcp`.

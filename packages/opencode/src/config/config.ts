@@ -295,10 +295,11 @@ export const Info = Schema.Struct({
       warn_at_percent: Schema.optional(Schema.Finite),
       on_exceed: Schema.optional(Schema.Union([Schema.Literal("abort"), Schema.Literal("downgrade")])),
       downgrade_model: Schema.optional(ConfigModelID),
+      max_rss_mb: Schema.optional(Schema.Finite),
     }),
   ).annotate({
     description:
-      "Per-session cost budget. Before a turn runs, compare the session's cumulative cost/tokens against these caps and warn, downgrade to a cheaper model, or abort.",
+      "Per-session cost budget, plus the process memory ceiling. Before a turn runs, compare the session's cumulative cost/tokens against these caps and warn, downgrade to a cheaper model, or abort. max_rss_mb is the process-wide RSS ceiling in MiB; on exceed NoCowboy drops idle caches and refuses to start new heavy subsystems (indexing, MCP proxies) instead of letting the laptop OOM. Defaults to 1/16 of physical RAM, clamped to 512-2048 MiB.",
   }),
   // nocowboy_change - context profile: budget how much of a (large) model window a task may occupy
   context_profile: Schema.optional(

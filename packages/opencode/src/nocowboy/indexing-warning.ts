@@ -1,6 +1,10 @@
 import type { IndexingStatus } from "@nocowboy/indexing/status"
 
-export const INDEXING_WARNING_CODES = ["qdrant.version-incompatible", "qdrant.version-unavailable"] as const
+export const INDEXING_WARNING_CODES = [
+  "qdrant.version-incompatible",
+  "qdrant.version-unavailable",
+  "memory-budget",
+] as const
 
 export type IndexingWarning = {
   code: (typeof INDEXING_WARNING_CODES)[number]
