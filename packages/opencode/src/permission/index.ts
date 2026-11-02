@@ -292,11 +292,19 @@ export const layer = Layer.effect(
 
         const rule = resolve(request.permission, pattern, ruleset, approved, local)
 
-        // Config-path protection is never lifted: editing the tool's own config
-        // or AGENTS.md keeps prompting (or denying) under YOLO too.
+        // Config-path protection: explicit deny always wins, but a YOLO
+        // (allow-everything) grant lifts the "always ask" for config/AGENTS.md the
+        // same way it lifts agent policy — otherwise an unattended/YOLO run still
+        // dead-ends on a config edit with nobody to answer the prompt.
         if (isProtected) {
           if (rule.action === "deny") {
             return yield* new DeniedError({ ruleset: subset(request.permission, ruleset) })
+          }
+          if (yield* yoloAllows()) {
+            if (!(yield* configForbids(request.permission, pattern))) {
+              log.info("evaluated", { permission: request.permission, pattern, action: { action: "allow", via: "yolo" } })
+              continue
+            }
           }
           log.info("evaluated", { permission: request.permission, pattern, action: rule })
           needsAsk = true

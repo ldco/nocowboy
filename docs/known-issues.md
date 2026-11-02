@@ -1,6 +1,6 @@
 # Known Issues
 
-Текущая версия: **1.8.8** (`packages/opencode/package.json`, сверено 2026-11-02).
+Текущая версия: **1.8.9** (`packages/opencode/package.json`, сверено 2026-11-02).
 Этот файл описывает состояние движка, а не историю релизов — историю см. в
 [CHANGELOG.md](CHANGELOG.md).
 

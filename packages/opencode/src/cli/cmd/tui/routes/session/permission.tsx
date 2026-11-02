@@ -525,7 +525,7 @@ function RejectPrompt(props: { onConfirm: (message: string) => void; onCancel: (
   const narrow = createMemo(() => dimensions().width < 80)
   const dialog = useDialog()
   useBindings(() => ({
-    enabled: dialog.stack.length === 0,
+    enabled: true,
     commands: [
       {
         name: "app.exit",
@@ -621,7 +621,7 @@ function Prompt<const T extends Record<string, string>>(props: {
   const fullscreenHint = useCommandShortcut("permission.prompt.fullscreen")
 
   useBindings(() => ({
-    enabled: dialog.stack.length === 0,
+    enabled: true,
     commands: [
       {
         name: "app.exit",

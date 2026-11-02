@@ -232,37 +232,29 @@ describe("AllowEverythingPermission", () => {
     ),
   )
 
-  it.live("YOLO does not lift config-path protection", () =>
+  it.live("YOLO lifts config-path ask for edit, like agent policy", () =>
     provideTmpdirInstance(
       () =>
         Effect.gen(function* () {
           const sessions = yield* Session.Service
+          const permission = yield* Permission.Service
           expect(yield* AllowEverythingPermission.effect({ enable: true })).toBe(true)
 
           const session = yield* sessions.create({})
-          // Editing the tool's own config is protected: even in YOLO it asks,
-          // and a reject is still honoured.
-          const pending = yield* ask({
-            id: PermissionID.make("permission_yolo_config_protected"),
-            sessionID: session.id,
-            permission: "edit",
-            patterns: ["nocowboy.json"],
-            metadata: { filepath: "nocowboy.json" },
-            always: [],
-            ruleset: [{ permission: "edit", pattern: "*", action: "allow" }],
-          }).pipe(Effect.forkScoped)
-
-          yield* wait()
-          yield* reply({
-            requestID: PermissionID.make("permission_yolo_config_protected"),
-            reply: "reject",
-          })
-
-          const exit = yield* Fiber.await(pending)
-          expect(Exit.isFailure(exit)).toBe(true)
-          if (Exit.isFailure(exit)) {
-            expect(Cause.squash(exit.cause)).toBeInstanceOf(Permission.RejectedError)
-          }
+          // Editing the tool's own config under YOLO resolves immediately — the
+          // run must not dead-end on a prompt with nobody to answer it.
+          const exit = yield* permission
+            .ask({
+              id: PermissionID.make("permission_yolo_config_allowed"),
+              sessionID: session.id,
+              permission: "edit",
+              patterns: ["nocowboy.json"],
+              metadata: { filepath: "nocowboy.json" },
+              always: [],
+              ruleset: [{ permission: "edit", pattern: "*", action: "ask" }],
+            })
+            .pipe(Effect.timeout("2 seconds"), Effect.exit)
+          expect(Exit.isSuccess(exit)).toBe(true)
           expect(yield* AllowEverythingPermission.effect({ enable: false })).toBe(true)
         }),
       { git: true },
