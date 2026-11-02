@@ -6817,6 +6817,17 @@
       "version": "v1.9.0",
       "notes": "Долгий диалог (200K+ токенов), оставленный на простое, автоматически сворачивается в\nsummary, и этот summary используется при следующем сообщении, если prompt-cache истёк.\nЗаимствовано из Claude Code 2.1.314 (idle compaction). У нас есть `compaction.auto`/`prune`,\nно нет триггера по простою.\n\n## Что делает\n- Триггер: сессия N секунд простаивает и превышает порог контекста → сжатие в summary.\n- Summary используется на следующем сообщении, если кэш промпта истёк (не платим за повтор).\n- Раздельный порог главная сессия vs сабагент (сабагент может только ПОНИЖАТЬ окно, не повышать).\n\n## Точки кода\n- `packages/opencode/src/session/compaction.ts` — текущее сжатие.\n- `packages/opencode/src/session/processor.ts` — точка вставки summary.\n- `packages/opencode/src/nocowboy/watchdog.ts` — idle-детекция (переиспользовать для триггера).\n\n## AC\n- Простаивающая 200K+ сессия сворачивается; следующее сообщение использует summary.\n- Компакция не зацикливается на моделях без известного лимита контекста.\n- Сабагент не может повысить окно сжатия родительской сессии.\n\nSource: docs/backlog/working/1.9.0/idle-compaction.md",
       "source": "docs/backlog/finished/1.9.0/idle-compaction.md"
+    },
+    {
+      "id": "lancedb-migration",
+      "title": "Миграция lancedb → SQLite",
+      "status": "done",
+      "version": "v1.9.0",
+      "notes": "Не мёртвый код: `lancedb.ts`, `data-migration*` и ссылки живы — `app-runtime.ts` кладёт\n`DataMigration.defaultLayer`, `indexing.ts` зовёт `LanceDBRuntime.ensure()`, `init.ts` пишет\n`vectorStore: \"lancedb\"`. Миграция частично сделана (`turso-database-adoption` Phase 2) — добить.\n\n## Scope\n- Reachability-анализ lancedb/DataMigration (что реально вызывается, что уже заменено SQLite).\n- Добить перенос на SQLite-векторы, удалить `lancedb.ts`, `data-migration*` и ссылки.\n- Data-migration-анализ: сохранение/перенос старых векторов и схемы без потери.\n\n## Dependencies\n- `baseline-freeze.md`. Независима от остальных волн — может идти параллельно или отдельно.\n\n## Guardrails\n- Индексация не ломается (индексация + семантический поиск работают после удаления).\n- Typecheck/тесты зелёные; старые векторы либо мигрируют, либо явно переиндексируются.\n\nSource: docs/backlog/working/1.9.0/lancedb-migration.md",
+      "source": "docs/backlog/finished/1.9.0/lancedb-migration.md",
+      "depends_on": [
+        "baseline-freeze"
+      ]
     }
   ]
 }
