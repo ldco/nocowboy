@@ -937,9 +937,10 @@
 
 ## v1.9.0 — Imported from the backlog
 
-- **DONE** Модал-каталог команд и скилов с полной карточкой
+- **DONE** Dev mode — сбор статистики исходов tool-call, UI-панель и JSON-файл
 - **DONE** Architect предлагает опции, а не действует сразу
 - **DONE** auto рутится через #route, а не через task
 - **DONE** Baseline и заморозка грязного рабочего дерева
 - **DONE** blockWritesOutsideWorkingDirectories — запрет записи вне рабочего каталога
 - **DONE** Изменённые файлы — в отдельный таб Changed
+- **DONE** Модал-каталог команд и скилов с полной карточкой
