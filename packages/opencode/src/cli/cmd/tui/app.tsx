@@ -5,7 +5,7 @@ import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
 import * as Clipboard from "@tui/util/clipboard"
 import * as Selection from "@tui/util/selection"
 import * as TuiAudio from "@tui/util/audio"
-import { createCliRenderer, MouseButton, TextAttributes, RGBA, type CliRendererConfig } from "@opentui/core"
+import { MouseButton, TextAttributes, RGBA, type CliRenderer, type CliRendererConfig } from "@opentui/core"
 import { RouteProvider, useRoute } from "@tui/context/route"
 import {
   Switch,
@@ -20,6 +20,8 @@ import {
   onMount,
   onCleanup,
   batch,
+  type ParentProps,
+  type JSX,
 } from "solid-js"
 import { win32DisableProcessedInput, win32FlushInputBuffer, win32InstallCtrlCGuard } from "./win32"
 import { Flag } from "@nocowboy/core/flag/flag"
@@ -87,6 +89,7 @@ import { OpencodeKeymapProvider, registerOpencodeKeymap, useBindings, useOpencod
 import type { EventSource } from "./context/sdk"
 import { DialogVariant } from "./component/dialog-variant"
 import { t } from "@tui/context/i18n"
+import { createTuiRenderer, type TuiRendererFactory } from "./renderer"
 
 const appBindingCommands = [
   "command.palette.show",
@@ -178,7 +181,7 @@ function errorMessage(error: unknown) {
   return FormatUnknownError(error)
 }
 
-export function tui(input: {
+export type TuiInput = {
   url: string
   args: Args
   config: TuiConfig.Resolved
@@ -187,7 +190,147 @@ export function tui(input: {
   fetch?: typeof fetch
   headers?: RequestInit["headers"]
   events?: EventSource
-}) {
+}
+
+export type TuiMountOptions = {
+  /** Overrides the renderer factory. Production uses the default terminal renderer. */
+  createRenderer?: TuiRendererFactory
+  /** Skip the terminal theme query when the caller already knows the mode. */
+  mode?: "dark" | "light"
+  onExit?: () => void | Promise<void>
+  onBeforeExit?: () => void | Promise<void>
+  /**
+   * Root subtree mounted inside the shared provider stack. Production mounts the
+   * full app; render tests mount one screen so assertions stay deterministic.
+   */
+  root?: () => JSX.Element
+}
+
+export type TuiApp = {
+  renderer: CliRenderer
+  dispose(): Promise<void>
+}
+
+/**
+ * Mounts the TUI provider tree on a renderer created through the injected
+ * factory. This is the single seam shared by production and headless tests.
+ */
+export async function mountTui(input: TuiInput, options: TuiMountOptions = {}): Promise<TuiApp> {
+  const createRenderer = options.createRenderer ?? createTuiRenderer
+  const renderer = await createRenderer(rendererConfig(input.config))
+  // Prewarm palette before ThemeProvider mounts so `system` theme avoids a first-paint fallback flash.
+  void renderer.getPalette({ size: 16 }).catch(() => undefined)
+  const mode = options.mode ?? (await renderer.waitForThemeMode(1000)) ?? "dark"
+
+  await render(
+    () => (
+      <TuiProviders input={input} mode={mode} onExit={options.onExit} onBeforeExit={options.onBeforeExit}>
+        {options.root ? options.root() : <App onSnapshot={input.onSnapshot} />}
+      </TuiProviders>
+    ),
+    renderer,
+  )
+
+  return {
+    renderer,
+    async dispose() {
+      renderer.destroy()
+    },
+  }
+}
+
+/**
+ * Provider stack shared by the real TUI and headless render tests. The keymap is
+ * bound to the renderer that is already attached; it is never created here.
+ */
+export function TuiProviders(
+  props: ParentProps<{
+    input: TuiInput
+    mode: "dark" | "light"
+    onExit?: () => void | Promise<void>
+    onBeforeExit?: () => void | Promise<void>
+  }>,
+) {
+  const renderer = useRenderer()
+  const keymap = createDefaultOpenTuiKeymap(renderer)
+  const offKeymap = registerOpencodeKeymap(keymap, renderer, props.input.config)
+  onCleanup(() => offKeymap())
+
+  const onExit = async () => {
+    await props.onExit?.()
+  }
+  const onBeforeExit = async () => {
+    await props.onBeforeExit?.()
+  }
+
+  return (
+    <ErrorBoundary
+      fallback={(error, reset) => (
+        <ErrorComponent error={error} reset={reset} onBeforeExit={onBeforeExit} onExit={onExit} mode={props.mode} />
+      )}
+    >
+      <OpencodeKeymapProvider keymap={keymap}>
+        <ArgsProvider {...props.input.args}>
+          <ExitProvider onBeforeExit={onBeforeExit} onExit={onExit}>
+            <KVProvider>
+              <ToastProvider>
+                <RouteProvider
+                  initialRoute={
+                    props.input.args.continue
+                      ? {
+                          type: "session",
+                          sessionID: "dummy",
+                        }
+                      : undefined
+                  }
+                >
+                  <TuiConfigProvider config={props.input.config}>
+                    <SDKProvider
+                      url={props.input.url}
+                      directory={props.input.directory}
+                      fetch={props.input.fetch}
+                      headers={props.input.headers}
+                      events={props.input.events}
+                    >
+                      <ProjectProvider>
+                        <SyncProvider>
+                          {/* nocowboy_change: provide the i18n context from the synced config language */}
+                          <NoCowboyI18n>
+                            <SyncProviderV2>
+                              <ThemeProvider mode={props.mode}>
+                                <LocalProvider>
+                                  <PromptStashProvider>
+                                    <DialogProvider>
+                                      <CommandPaletteProvider>
+                                        <FrecencyProvider>
+                                          <PromptHistoryProvider>
+                                            <PromptRefProvider>
+                                              <EditorContextProvider>{props.children}</EditorContextProvider>
+                                            </PromptRefProvider>
+                                          </PromptHistoryProvider>
+                                        </FrecencyProvider>
+                                      </CommandPaletteProvider>
+                                    </DialogProvider>
+                                  </PromptStashProvider>
+                                </LocalProvider>
+                              </ThemeProvider>
+                            </SyncProviderV2>
+                          </NoCowboyI18n>
+                        </SyncProvider>
+                      </ProjectProvider>
+                    </SDKProvider>
+                  </TuiConfigProvider>
+                </RouteProvider>
+              </ToastProvider>
+            </KVProvider>
+          </ExitProvider>
+        </ArgsProvider>
+      </OpencodeKeymapProvider>
+    </ErrorBoundary>
+  )
+}
+
+export function tui(input: TuiInput, options: TuiMountOptions = {}) {
   // promise to prevent immediate exit
   // oxlint-disable-next-line no-async-promise-executor -- intentional: async executor used for sequential setup before resolve
   return new Promise<void>(async (resolve) => {
@@ -199,90 +342,13 @@ export function tui(input: {
       resolve()
     }
     const onBeforeExit = async () => {
-      offKeymap()
       await TuiPluginRuntime.dispose()
       TuiAudio.dispose()
     }
 
     process.on("exit", resetTerminalState)
 
-    const renderer = await createCliRenderer(rendererConfig(input.config))
-    // Prewarm palette before ThemeProvider mounts so `system` theme avoids a first-paint fallback flash.
-    void renderer.getPalette({ size: 16 }).catch(() => undefined)
-    const mode = (await renderer.waitForThemeMode(1000)) ?? "dark"
-
-    const keymap = createDefaultOpenTuiKeymap(renderer)
-    const offKeymap = registerOpencodeKeymap(keymap, renderer, input.config)
-
-    await render(() => {
-      return (
-        <ErrorBoundary
-          fallback={(error, reset) => (
-            <ErrorComponent error={error} reset={reset} onBeforeExit={onBeforeExit} onExit={onExit} mode={mode} />
-          )}
-        >
-          <OpencodeKeymapProvider keymap={keymap}>
-            <ArgsProvider {...input.args}>
-              <ExitProvider onBeforeExit={onBeforeExit} onExit={onExit}>
-                <KVProvider>
-                  <ToastProvider>
-                    <RouteProvider
-                      initialRoute={
-                        input.args.continue
-                          ? {
-                              type: "session",
-                              sessionID: "dummy",
-                            }
-                          : undefined
-                      }
-                    >
-                      <TuiConfigProvider config={input.config}>
-                        <SDKProvider
-                          url={input.url}
-                          directory={input.directory}
-                          fetch={input.fetch}
-                          headers={input.headers}
-                          events={input.events}
-                        >
-                          <ProjectProvider>
-                            <SyncProvider>
-                              {/* nocowboy_change: provide the i18n context from the synced config language */}
-                              <NoCowboyI18n>
-                              <SyncProviderV2>
-                                <ThemeProvider mode={mode}>
-                                  <LocalProvider>
-                                    <PromptStashProvider>
-                                      <DialogProvider>
-                                        <CommandPaletteProvider>
-                                          <FrecencyProvider>
-                                            <PromptHistoryProvider>
-                                              <PromptRefProvider>
-                                                <EditorContextProvider>
-                                                  <App onSnapshot={input.onSnapshot} />
-                                                </EditorContextProvider>
-                                              </PromptRefProvider>
-                                            </PromptHistoryProvider>
-                                          </FrecencyProvider>
-                                        </CommandPaletteProvider>
-                                      </DialogProvider>
-                                    </PromptStashProvider>
-                                  </LocalProvider>
-                                </ThemeProvider>
-                              </SyncProviderV2>
-                              </NoCowboyI18n>
-                            </SyncProvider>
-                          </ProjectProvider>
-                        </SDKProvider>
-                      </TuiConfigProvider>
-                    </RouteProvider>
-                  </ToastProvider>
-                </KVProvider>
-              </ExitProvider>
-            </ArgsProvider>
-          </OpencodeKeymapProvider>
-        </ErrorBoundary>
-      )
-    }, renderer)
+    await mountTui(input, { ...options, onExit, onBeforeExit })
   })
 }
 

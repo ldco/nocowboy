@@ -21,3 +21,24 @@
 **Root cause:** Missing test harness with proper Effect context isolation and dedicated test resources (database, MCP ports, SessionProvider).
 
 **Fix needed:** `TestServer` harness (3-5 hours) — provides in-memory database, mock providers, isolated MCP ports.
+
+## TUI render gap — closed 2026-11-02
+
+The TUI had no CI-safe render level: `test/cli/tui/tui-headless.test.ts` spawned
+a Python PTY driver and waited for its fixed timeout (~75 s per run in the
+baseline), and none of the sidebar tabs or dialogs had frame assertions.
+
+Closed by the two-tier harness (`docs/features/headless-tui-test-harness.md`):
+
+- Level 1 — `test/cli/tui/headless-render.test.tsx` mounts the real provider
+  stack, sidebar tabs (Info/Files/History/Templates/Settings) and two dialogs on
+  `@opentui/solid`'s in-memory renderer; `4 pass`, ~5.6 s, no TTY and no
+  `skipIf`.
+- Level 2 — `test/cli/tui/tui-headless.test.ts` launches the real TUI through
+  `@lydell/node-pty`, waits for a content-based ready frame and runs the toolbar
+  and startup assertions; `4 pass`, ~6.8 s (was ~75 s).
+- `test/cli/tui/pty-driver.py` is removed; `tui-comprehensive.test.ts` Part A
+  uses the same node-pty harness (`20 pass`, ~7.3 s).
+
+The remaining parallel-suite flakiness described above is unrelated to TUI
+rendering and still needs the `TestServer` harness.

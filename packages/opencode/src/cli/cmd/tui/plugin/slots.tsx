@@ -16,11 +16,15 @@ export type HostSlots = {
   }
 }
 
-function empty<Name extends string>(_props: TuiSlotProps<Name>) {
-  return null
+// Before the plugin runtime starts (and in headless render tests) a slot must
+// still render the default children its host passed in, otherwise a missing
+// plugin silently erases real UI. `setupSlots` replaces this with the plugin
+// registry view once the runtime is initialised.
+function passthrough<Name extends string>(props: TuiSlotProps<Name>) {
+  return (props.children ?? null) as JSX.Element | null
 }
 
-let view: Slot = empty
+let view: Slot = passthrough
 
 // don't recreate stateful defaults like the session prompt on prop changes.
 // mergeProps (instead of spread) preserves SolidJS prop reactivity so things

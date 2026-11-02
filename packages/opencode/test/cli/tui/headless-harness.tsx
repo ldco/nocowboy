@@ -1,0 +1,111 @@
+/** @jsxImportSource @opentui/solid */
+/**
+ * Headless mount harness for the TUI render tests.
+ *
+ * It goes through the same `mountTui` seam as production: the application tree,
+ * providers and keymap are built by `TuiProviders`, and the only difference is
+ * the injected renderer factory, which returns an in-memory renderer from
+ * `@opentui/core/testing` instead of a real terminal renderer.
+ */
+import { createTestRenderer, type TestRendererSetup } from "@opentui/core/testing"
+import type { JSX } from "solid-js"
+import { mountTui, type TuiApp, type TuiInput } from "../../../src/cli/cmd/tui/app"
+import { createTuiResolvedConfig } from "../../fixture/tui-runtime"
+import { createFetch, eventSource, json } from "../cmd/tui/sync-fixture"
+
+export type HeadlessHarness = {
+  app: TuiApp
+  renderer: TestRendererSetup
+}
+
+export type HeadlessOptions = {
+  width?: number
+  height?: number
+  input?: Partial<TuiInput>
+}
+
+export const harnessSession = {
+  id: "ses_harness",
+  title: "Harness session",
+  time: { created: 1, updated: 2 },
+  version: "1",
+}
+
+/**
+ * The fake server covers exactly the endpoints SyncProvider bootstraps from.
+ * Anything else fails loudly instead of being silently skipped.
+ */
+export function harnessFetch() {
+  return createFetch((url) => {
+    switch (url.pathname) {
+      case "/session":
+        return json([harnessSession])
+      case "/experimental/session":
+        return json([{ ...harnessSession, id: "ses_older", title: "Earlier session" }])
+      case "/command":
+        return json([
+          {
+            name: "review",
+            description: "Review the current diff",
+            source: "command",
+            template: "Review the changes and report problems.",
+            hints: [],
+          },
+        ])
+      case "/config/warnings":
+        return json([])
+      default:
+        return undefined
+    }
+  })
+}
+
+export async function mountHeadless(root: () => JSX.Element, options: HeadlessOptions = {}): Promise<HeadlessHarness> {
+  const width = options.width ?? 120
+  const height = options.height ?? 40
+  const calls = harnessFetch()
+
+  let renderer!: TestRendererSetup
+  const app = await mountTui(
+    {
+      url: "http://harness",
+      directory: "/tmp/harness",
+      args: {},
+      config: createTuiResolvedConfig(),
+      fetch: calls.fetch,
+      events: eventSource(),
+      ...options.input,
+    },
+    {
+      mode: "dark",
+      root,
+      createRenderer: async (config) => {
+        renderer = await createTestRenderer({ ...config, width, height })
+        return renderer.renderer
+      },
+    },
+  )
+
+  return { app, renderer }
+}
+
+/**
+ * Render until the frame contains `needle`. Provider readiness (KV, theme,
+ * sync) is asynchronous, so the first paint is empty; polling the actual frame
+ * keeps the assertion content-based instead of timer-based.
+ */
+export async function waitForText(
+  setup: TestRendererSetup,
+  needle: string,
+  timeoutMs = 5000,
+): Promise<string> {
+  const deadline = Date.now() + timeoutMs
+  let last = ""
+  while (Date.now() < deadline) {
+    await setup.renderOnce()
+    last = setup.captureCharFrame()
+    if (last.includes(needle)) return last
+    await Bun.sleep(10)
+  }
+  throw new Error(`timed out waiting for "${needle}" after ${timeoutMs}ms; last frame:\n${last}`)
+}

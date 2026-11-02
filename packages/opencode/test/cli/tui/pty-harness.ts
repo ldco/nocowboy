@@ -1,0 +1,216 @@
+/**
+ * Level 2 PTY harness — launches the real TUI on a pseudo-terminal.
+ *
+ * `@lydell/node-pty` provides the pty; this module answers the terminal
+ * capability queries OpenTUI waits for (colors, cursor position, DECRQM,
+ * kitty keyboard, pixel size) exactly like a real terminal would. Detection is
+ * driven by the rendered frame, never by a fixed sleep, so a missing pty or a
+ * broken render fails loudly instead of skipping.
+ */
+import { createRequire } from "node:module"
+// @ts-expect-error — @lydell/node-pty ships types but its exports map has no
+// `types` condition, so TypeScript cannot resolve them (same as src/pty/pty.node.ts).
+import type { IPty } from "@lydell/node-pty"
+
+/**
+ * Bun compatibility shim for @lydell/node-pty.
+ *
+ * node-pty wraps the pty master in Node's `tty.ReadStream`. Bun's implementation
+ * closes that stream shortly after start, which sends SIGHUP to every child that
+ * does not exit immediately (an interpreter, a REPL, the TUI), and Bun's
+ * `fs.ReadStream` on the same fd never emits data. The pty itself is fine: we
+ * keep node-pty's fork, replace its read stream with a no-op, and read the master
+ * fd ourselves. This is the same fd node-pty would read; only the transport is
+ * Bun-native.
+ */
+const require = createRequire(import.meta.url)
+const tty = require("tty")
+const fs = require("fs")
+const { EventEmitter } = require("node:events")
+
+class BunPtyReadStream extends EventEmitter {
+  destroyed = false
+  constructor(readonly fd: number) {
+    super()
+  }
+  setEncoding() {}
+  pause() {}
+  resume() {}
+  destroy() {
+    if (this.destroyed) return
+    this.destroyed = true
+    this.emit("close")
+  }
+}
+
+tty.ReadStream = BunPtyReadStream
+
+// @ts-expect-error — see the type import above.
+const nodePty = await import("@lydell/node-pty")
+const spawn = nodePty.spawn
+
+const QUERY_RE = /\x1b\[[0-9;?]*[a-zA-Z]/g
+const OSC_RE = /\x1b\][^\x07]*\x07/g
+
+/** Strip ANSI so assertions read the same text a user sees. */
+export function plain(frame: string): string {
+  return frame.replace(QUERY_RE, "").replace(OSC_RE, "").replace(/\x1b[()][A-Z0-9]/g, "")
+}
+
+function respond(data: string): string {
+  let out = ""
+  if (data.includes("\x1b]10;?")) out += "\x1b]10;rgb:ffff/ffff/ffff\x07"
+  if (data.includes("\x1b]11;?")) out += "\x1b]11;rgb:0000/0000/0000\x07"
+  for (const match of data.matchAll(/\x1b\]4;(\d+);\?/g)) {
+    out += `\x1b]4;${match[1]};rgb:ffff/ffff/ffff\x07`
+  }
+  out += "\x1b[1;1R".repeat((data.match(/\x1b\[6n/g) ?? []).length)
+  for (const match of data.matchAll(/\x1b\[\?(\d+)\$p/g)) {
+    // state 2 = recognised but reset; keeps mouse and bracketed paste off so
+    // the captured frame stays readable.
+    out += `\x1b[?${match[1]};2$y`
+  }
+  if (data.includes("\x1b[?u")) out += "\x1b[?0u"
+  if (data.includes("\x1b[14t")) out += "\x1b[4;800;1200t"
+  return out
+}
+
+export type PtyRenderOptions = {
+  cwd: string
+  command: string
+  args?: string[]
+  env?: Record<string, string | undefined>
+  columns?: number
+  rows?: number
+  /** Frame predicate that marks the app as ready. */
+  ready: (frame: string) => boolean
+  timeoutMs?: number
+  /** Extra output collected after readiness so later frames are complete. */
+  settleMs?: number
+}
+
+export type PtyRender = {
+  output: string
+  stop: () => Promise<void>
+}
+
+type ReadCallback = (data: string) => void
+
+/** Reads a pty master fd until EIO (the child closed the terminal). */
+async function readLoop(fd: number, onData: ReadCallback) {
+  const buffer = Buffer.alloc(65_536)
+  while (true) {
+    const result = await new Promise<{ error?: NodeJS.ErrnoException; read?: number }>((resolve) => {
+      fs.read(fd, buffer, 0, buffer.length, null, (error: NodeJS.ErrnoException, read: number) =>
+        resolve({ error, read }),
+      )
+    })
+    if (result.error) {
+      if (result.error.code === "EAGAIN") {
+        await Bun.sleep(5)
+        continue
+      }
+      if (result.error.code === "EIO" || result.error.code === "EBADF") return
+      throw result.error
+    }
+    if (result.read) onData(buffer.toString("utf8", 0, result.read))
+  }
+}
+
+/**
+ * Runs the TUI once, waits for the ready frame, collects a short settle window
+ * and shuts the process down. Throws on timeout — never returns a skipped test.
+ */
+export async function captureTui(options: PtyRenderOptions): Promise<PtyRender> {
+  const columns = options.columns ?? 140
+  const rows = options.rows ?? 45
+  const timeoutMs = options.timeoutMs ?? 30_000
+  const settleMs = options.settleMs ?? 750
+
+  const child: IPty = spawn(options.command, options.args ?? [], {
+    name: "xterm-256color",
+    cols: columns,
+    rows,
+    cwd: options.cwd,
+    env: {
+      ...process.env,
+      TERM: "xterm-256color",
+      COLUMNS: String(columns),
+      LINES: String(rows),
+      NOCOWBOY_DB: ":memory:",
+      FORCE_COLOR: "0",
+      ...options.env,
+    } as Record<string, string>,
+  })
+
+  let output = ""
+  let stopped = false
+  let resolveReady!: (value: PtyRender) => void
+  let rejectReady!: (error: Error) => void
+  const ready = new Promise<PtyRender>((resolve, reject) => {
+    resolveReady = resolve
+    rejectReady = reject
+  })
+
+  const stop = async () => {
+    if (stopped) return
+    stopped = true
+    try {
+      child.write("\x03")
+    } catch {
+      // the process may already be gone
+    }
+    await Bun.sleep(200)
+    try {
+      child.kill()
+    } catch {
+      // already exited
+    }
+  }
+
+  const deadline = setTimeout(() => {
+    void stop()
+    rejectReady(new Error(`TUI did not render a ready frame in ${timeoutMs}ms. Last output:\n${plain(output).slice(-4000)}`))
+  }, timeoutMs)
+
+  const onData = (data: string) => {
+    output += data
+    const replies = respond(data)
+    if (replies) {
+      try {
+        child.write(replies)
+      } catch {
+        // pty closed
+      }
+    }
+    if (!stopped && options.ready(plain(output))) {
+      stopped = true
+      clearTimeout(deadline)
+      setTimeout(() => {
+        try {
+          child.write("\x03")
+        } catch {}
+        // Let the final frames flush before resolving.
+        setTimeout(() => resolveReady({ output, stop }), 100)
+      }, settleMs)
+    }
+  }
+
+  // Bun cannot use node-pty's tty.ReadStream; read the same master fd directly.
+  void readLoop((child as unknown as { fd: number }).fd, onData).catch((error) => {
+    if (stopped) return
+    stopped = true
+    clearTimeout(deadline)
+    rejectReady(error instanceof Error ? error : new Error(String(error)))
+  })
+
+  child.onExit(() => {
+    if (!stopped) {
+      stopped = true
+      clearTimeout(deadline)
+      rejectReady(new Error(`TUI exited before a ready frame. Last output:\n${plain(output).slice(-4000)}`))
+    }
+  })
+
+  return ready
+}

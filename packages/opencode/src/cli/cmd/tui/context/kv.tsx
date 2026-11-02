@@ -28,12 +28,14 @@ export const { use: useKV, provider: KVProvider } = createSimpleContext({
         })
     }
 
-    // tests may set KILO_TEST_HOME to a tmpdir that is cleaned up before
-    // this async read completes
-    mkdir(Global.Path.state, { recursive: true }).catch(() => {})
+    // Create the state directory before taking the lock: on a fresh install the
+    // lock path does not exist yet, and an unawaited mkdir races with the lock.
+    // Tests may also set a tmpdir that is cleaned up before the read completes.
+    const stateDir = mkdir(Global.Path.state, { recursive: true }).catch(() => {})
 
     // Read under the same lock used for writes because kv.json is shared across processes.
-    Flock.withLock(lock, () => Filesystem.readJson<Record<string, any>>(filePath))
+    stateDir
+      .then(() => Flock.withLock(lock, () => Filesystem.readJson<Record<string, any>>(filePath)))
       .then((x) => {
         setStore(x)
       })

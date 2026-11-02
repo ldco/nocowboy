@@ -4,12 +4,11 @@
  * Part A: Runtime tests (spawn TUI, check output)
  * Part B: Source code structure tests (verify files, imports, functions exist)
  */
-import { afterAll, expect, test } from "bun:test"
+import { beforeAll, expect, test } from "bun:test"
 import { existsSync } from "node:fs"
 import { readdir } from "node:fs/promises"
 import { resolve } from "node:path"
-
-const OVERALL_TIMEOUT = 25_000
+import { captureTui, plain, type PtyRender } from "./pty-harness"
 
 // Resolve the project root by walking up from this test file until we find package.json
 function findProjectRoot(startDir: string): string {
@@ -25,74 +24,53 @@ const SRC = resolve(PROJECT_ROOT, "src/cli/cmd/tui")
 const TUI_ROOT = SRC
 const SRC_ROOT = resolve(PROJECT_ROOT, "src")
 
-const DRIVER = resolve(PROJECT_ROOT, "test/cli/tui/pty-driver.py")
-const HAS_PYTHON = (() => {
-  try {
-    return Bun.spawnSync(["python3", "--version"]).exitCode === 0
-  } catch {
-    return false
-  }
-})()
+// ============================================================
+// PART A — Runtime tests (real TUI process on a node-pty terminal)
+// ============================================================
 
-/**
- * Spawn the TUI on a pseudo-terminal via the python pty driver, which answers the
- * terminal capability queries OpenTUI waits for. Without those answers the TUI
- * only writes ~500 bytes and never renders — which is why these tests used to
- * fail on any machine without a real terminal.
- */
-function spawnTui(
-  driverTimeout = 12,
-): { proc: ReturnType<typeof Bun.spawn>; promise: Promise<{ stdout: string; stderr: string }> } {
-  const proc = Bun.spawn({
-    cmd: ["python3", DRIVER, `--timeout=${driverTimeout}`, "bun", "run", "--conditions=browser", "src/index.ts"],
+let render: PtyRender | undefined
+let output = ""
+let frame = ""
+
+beforeAll(async () => {
+  render = await captureTui({
     cwd: PROJECT_ROOT,
-    env: { ...process.env, NOCOWBOY_DB: ":memory:", FORCE_COLOR: "0" },
-    stdout: "pipe",
-    stderr: "pipe",
+    command: "bun",
+    args: ["run", "--conditions=browser", resolve(PROJECT_ROOT, "src/index.ts")],
+    ready: (text) => text.includes("NoCowboy") && text.length > 5_000,
   })
-  let stdout = "", stderr = ""
-  const d = new TextDecoder()
-  const r = proc.stdout.getReader(), er = proc.stderr.getReader()
-  const rl = (async () => { while (true) { const { done, value } = await r.read(); if (done) break; stdout += d.decode(value, { stream: true }) } })()
-  const el = (async () => { while (true) { const { done, value } = await er.read(); if (done) break; stderr += d.decode(value, { stream: true }) } })()
-  const p = (async () => { await proc.exited; r.cancel(); er.cancel(); await Promise.allSettled([rl, el]); return { stdout, stderr } })()
-  return { proc, promise: p }
-}
-function stripAnsi(s: string): string { return s.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "") }
+  output = render.output
+  frame = plain(output)
+}, 45_000)
 
-let proc: ReturnType<typeof Bun.spawn> | undefined
-afterAll(() => { proc?.kill("SIGTERM") })
+test("A1. TUI starts on a pty and renders a full frame", () => {
+  expect(output).toContain("\x1b[?1049h") // entered the alternate screen
+  expect(output.length).toBeGreaterThan(5_000)
+  expect(frame.length).toBeGreaterThan(200)
+  expect(output).toMatch(/\x1b\[38;2;\d+;\d+;\d+m/)
+})
 
-// ============================================================
-// PART A — Runtime tests (TUI process on a pty)
-// ============================================================
+test("A2. No fatal errors on startup", () => {
+  const fatal = [
+    "TuiConfig context must be used",
+    "Keymap not found",
+    "require is not defined",
+    "appears to be invalid",
+    "may have expired",
+    "invalid API key",
+    "Declaration or statement expected",
+  ]
+  for (const p of fatal) expect(output).not.toMatch(new RegExp(p, "i"))
+})
 
-test.skipIf(!HAS_PYTHON)("A1. TUI starts on a pty and renders a full frame", async () => {
-  const s = spawnTui(); proc = s.proc; const { stdout } = await s.promise
-  expect(stdout).toContain("\x1b[?1049h") // entered the alternate screen
-  expect(stdout.length).toBeGreaterThan(5_000)
-  expect(stripAnsi(stdout).length).toBeGreaterThan(200)
-  expect(stdout).toMatch(/\x1b\[38;2;\d+;\d+;\d+m/)
-}, OVERALL_TIMEOUT)
+test("A3. Brand orange #ff6800 present in rendered output", () => {
+  expect(output).toMatch(/\x1b\[38;2;255;104;0m/)
+})
 
-test.skipIf(!HAS_PYTHON)("A2. No fatal errors on startup", async () => {
-  const s = spawnTui(); proc = s.proc; const { stdout, stderr } = await s.promise
-  const combined = stdout + stderr
-  const fatal = ["TuiConfig context must be used", "Keymap not found", "require is not defined",
-    "appears to be invalid", "may have expired", "invalid API key", "Declaration or statement expected"]
-  for (const p of fatal) expect(combined).not.toMatch(new RegExp(p, "i"))
-}, OVERALL_TIMEOUT)
-
-test.skipIf(!HAS_PYTHON)("A3. Brand orange #ff6800 present in rendered output", async () => {
-  const s = spawnTui(); proc = s.proc; const { stdout } = await s.promise
-  expect(stdout).toMatch(/\x1b\[38;2;255;104;0m/)
-}, OVERALL_TIMEOUT)
-
-test.skipIf(!HAS_PYTHON)("A4. No debug console.error left in startup output", async () => {
-  const s = spawnTui(); proc = s.proc; const { stderr } = await s.promise
-  expect(stderr).not.toContain("LSP toggle")
-  expect(stderr).not.toContain("toggleLsp called")
-}, OVERALL_TIMEOUT)
+test("A4. No debug console.error left in startup output", () => {
+  expect(output).not.toContain("LSP toggle")
+  expect(output).not.toContain("toggleLsp called")
+})
 
 // ============================================================
 // PART B — Source code structure tests (compile-time verification)
