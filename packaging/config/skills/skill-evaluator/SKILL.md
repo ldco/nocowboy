@@ -2,6 +2,7 @@
 name: skill-evaluator
 description: Evaluate and iterate on skill quality. Takes a skill name, creates test cases, runs evaluations, and reports pass rate.
 allowed-tools: Bash(echo *) Bash(mkdir *) Bash(cat *) Bash(rm *) Read Write
+when: "When measuring or iterating on a skill's quality with test cases and a pass rate."
 ---
 
 # Skill Evaluator

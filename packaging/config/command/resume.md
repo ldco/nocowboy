@@ -1,5 +1,6 @@
 ---
 description: Resume an interrupted workflow from its next unfinished step
+when: "When a workflow was interrupted and you want to continue from its next unfinished step instead of restarting."
 ---
 
 Resume the interrupted work — do not restart it.

@@ -1,5 +1,6 @@
 ---
 description: Route a task to the appropriate specialized agent (debug, overseer, nocowboy)
+when: "When a task belongs to another specialized agent (debug, overseer, nocowboy) and should be delegated."
 ---
 
 # /route — Route Task to Specialized Agent

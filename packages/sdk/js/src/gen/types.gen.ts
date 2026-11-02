@@ -1461,6 +1461,7 @@ export type SubtaskPartInput = {
 export type Command = {
   name: string;
   description?: string;
+  when?: string;
   agent?: string;
   model?: string;
   template: string;

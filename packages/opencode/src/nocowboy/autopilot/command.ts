@@ -16,6 +16,7 @@ export function autopilotCommand(): Command.Info {
     name: "autopilot",
     description:
       "Autopilot — keep the current goal running unattended (worker → reviewer → next), no human 'continue'",
+    when: "When a goal is already set and you want the harness to keep working it unattended.",
     agent: "auto",
     template: AUTOPILOT,
     hints: ["$ARGUMENTS"],
@@ -35,6 +36,7 @@ export function roadmapCommand(): Command.Info {
     name: "roadmap",
     description:
       "Finish the roadmap — unattended run to completion (worker → reviewer → next), no human 'continue'. Items run in isolated worktrees in parallel batches (default 4); --parallel N, --no-isolate",
+    when: "When you want to finish docs/roadmap.json end to end without stepping each item by hand.",
     agent: "auto",
     template: AUTOPILOT,
     hints: ["$ARGUMENTS"],
@@ -51,6 +53,7 @@ export function commitCleanCommand(): Command.Info {
   return {
     name: "commit-clean",
     description: "Commit everything — stage all, generate a conventional message, commit, report the short SHA",
+    when: "When the whole working tree should go into one conventional commit and you want the SHA reported.",
     agent: "auto",
     template: COMMIT_CLEAN,
     hints: [],

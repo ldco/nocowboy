@@ -1222,7 +1222,7 @@
         },
         {
           "check": "Команды /sandbox-start, /sandbox-diff, /sandbox-apply, /sandbox-abort зарегистрированы",
-          "verify": "file .nocowboy/command/sandbox-start.md существует",
+          "verify": "file .nocowboy/command/sandbox.md существует",
           "critical": true
         }
       ],
@@ -1233,7 +1233,7 @@
         },
         {
           "type": "file",
-          "path": ".nocowboy/command/sandbox-start.md"
+          "path": ".nocowboy/command/sandbox.md"
         },
         {
           "type": "overseer"
@@ -5306,11 +5306,11 @@
         },
         {
           "type": "file",
-          "path": ".nocowboy/command/ponytail-audit.md"
+          "path": ".nocowboy/command/ponytail-review.md"
         },
         {
           "type": "file",
-          "path": ".nocowboy/command/ponytail-debt.md"
+          "path": ".nocowboy/command/ponytail-review.md"
         },
         {
           "type": "file",

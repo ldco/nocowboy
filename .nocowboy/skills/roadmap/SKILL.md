@@ -1,3 +1,10 @@
+---
+name: roadmap-verification
+description: "Roadmap verification system — a DONE status is only valid when its runnable verify directives pass."
+when: "When marking a roadmap feature done, auditing the roadmap, or debugging a false-positive DONE."
+metadata:
+  category: NoCowboy
+---
 # Roadmap Verification System
 
 ## Быстрый старт

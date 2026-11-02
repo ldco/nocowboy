@@ -1,6 +1,7 @@
 ---
 description: "Promote a feature from backlog to roadmap with acceptance criteria"
 mode: all
+when: "When a backlog idea or free-form feature description is ready to become a roadmap item with acceptance criteria."
 ---
 Promote a feature from `docs/backlog/` or a free-form description into docs/roadmap.json with automatically generated acceptance criteria.
 

@@ -12,7 +12,7 @@
  *   - a finding model that keeps the canonical line from `over-engineering.ts`
  *     but may carry a priority: `- [<priority>:<category>] <target> — <suggestion>`
  *     (a bare `- [<category>] ...` still parses; its priority is inferred);
- *   - a `shortcut:` ledger for `/ponytail-debt`, so "later" does not silently
+ *   - a `shortcut:` ledger for `/ponytail-review debt`, so "later" does not silently
  *     become "never" (the marker convention `lazy-senior.md` already names).
  *
  * Safety: over-engineering findings that touch a safety invariant are filtered
@@ -141,7 +141,7 @@ export function reviewScope(input: {
   })
 }
 
-// --- shortcut: ledger (/ponytail-debt) -------------------------------------
+// --- shortcut: ledger (/ponytail-review debt) -------------------------------------
 
 export interface ShortcutEntry {
   file: string

@@ -279,18 +279,16 @@ These currently run as remote daemons (ports 8211-8215, pre-built to JS, zero ts
 
 **NOTE:** Kilo already has Code, Plan, Ask, Debug, Review agents built in. Our agents (prd, ralph, code-reviewer, architect) are ADDITIVE — they serve different purposes (PRD interview, iterative execution, deep audit, architecture). Register them as custom agents in the fork.
 
-### 4.6 Skills — KEEP ALL (8 skills)
+### 4.6 Skills — KEEP 3 (design skills merged, ralph dropped)
 
 | Skill | Location | Purpose |
 |-------|----------|---------|
-| `frontend-design` | `~/.kilo/skills/` | Anthropic's production-grade frontend UI design skill |
-| `web-design-guidelines` | `~/.kilo/skills/` | Vercel's Web Interface Guidelines review skill |
+| `frontend-design` | `~/.kilo/skills/` | Build production-grade frontend UI, or review it against the Web Interface Guidelines (the former `web-design-guidelines` skill is folded in as Review Mode) |
 | `memory-manager` | `~/.kilo/skills/` | Cross-session memory save/consolidate/archive |
 | `skill-evaluator` | `~/.kilo/skills/` | Test cases + evaluation for skills |
-| `ralph-tui-prd` | `~/.kilocode/skills/` | PRD generator for ralph-tui |
-| `ralph-tui-create-json` | `~/.kilocode/skills/` | PRD → JSON converter |
-| `ralph-tui-create-beads` | `~/.kilocode/skills/` | PRD → Beads converter |
-| `ralph-tui-create-beads-rust` | `~/.kilocode/skills/` | PRD → Beads-Rust converter |
+
+The four `ralph-tui-*` skills were dropped: they only serve ralph-tui's tracker
+plugins, are not part of the NoCowboy workflow, and overlapped each other.
 
 ### 4.7 Shell Wrappers — KEEP USEFUL ONES
 

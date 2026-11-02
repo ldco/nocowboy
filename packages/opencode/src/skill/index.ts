@@ -31,6 +31,8 @@ const SKILL_PATTERN = "**/SKILL.md"
 export const Info = Schema.Struct({
   name: Schema.String,
   description: Schema.optional(Schema.String),
+  // One line: when to use this skill. Optional because third-party/global
+  // SKILL.md files written before this field existed must keep loading.
   when: Schema.optional(Schema.String),
   category: Schema.optional(Schema.String),
   location: Schema.String,
@@ -253,6 +255,7 @@ const loadSkills = Effect.fnUntraced(function* (state: State, discovered: Discov
     state.skills[skill.name] = {
       name: skill.name,
       description: skill.description,
+      when: skill.when,
       category: skill.category,
       location: BUILTIN_LOCATION,
       content: skill.content,
@@ -358,6 +361,7 @@ export function fmt(list: Info[], opts: { verbose: boolean }) {
         lines.push("    <skill>")
         lines.push(`      <name>${skill.name}</name>`)
         lines.push(`      <description>${skill.description}</description>`)
+        if (skill.when) lines.push(`      <when>${skill.when}</when>`)
         lines.push(`      <location>${pathToFileURL(skill.location).href}</location>`)
         lines.push("    </skill>")
       }
@@ -372,7 +376,7 @@ export function fmt(list: Info[], opts: { verbose: boolean }) {
   for (const { category, skills } of grouped) {
     lines.push(`### ${category}`)
     for (const skill of skills) {
-      lines.push(`- **${skill.name}**: ${skill.description}`)
+      lines.push(`- **${skill.name}**: ${skill.description}${skill.when ? ` _(use when: ${skill.when})_` : ""}`)
     }
   }
   return lines.join("\n")

@@ -1,5 +1,6 @@
 ---
 description: Set up and use local Ollama models for offline AI
+when: "When setting up offline/local models or switching from a cloud provider to Ollama."
 ---
 
 # /ollama — Local Ollama Models

@@ -308,7 +308,7 @@ nocowboy attach <url>     # attach a TUI to a running server
 
 ### Slash commands (in TUI)
 
-Workflow commands are markdown files. Project-level ones live in `.nocowboy/command/*.md`; global ones in `~/.config/nocowboy/command/*.md`. Examples shipped here: `/pipeline` (roadmap → spec → worker → test → reviewer → DONE), `/ponytail-review` (over-engineering pass over the current diff), `/plan`, `/commit`, `/roadmap`, `/verify`, `/spec-contract`.
+Workflow commands are markdown files. Project-level ones live in `.nocowboy/command/*.md`; global ones in `~/.config/nocowboy/command/*.md`. Examples shipped here: `/pipeline` (roadmap → spec → worker → test → reviewer → DONE), `/ponytail-review` (senior review of the current diff; `audit` and `debt` modes), `/plan`, `/commit`, `/roadmap`, `/verify`, `/spec-contract`.
 
 ---
 

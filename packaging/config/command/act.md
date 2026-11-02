@@ -1,5 +1,6 @@
 ---
 description: Execute the most recent plan — implements what /plan designed
+when: "After /plan produced a plan and you are ready to implement it step by step."
 ---
 
 # /act — Execute the Plan

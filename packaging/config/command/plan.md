@@ -1,6 +1,7 @@
 ---
 description: Plan a coding task using the architect agent before writing code
 subtask: true
+when: "Before implementing a non-trivial coding task, when you need a design and implementation plan first."
 ---
 
 # /plan — Design First, Code Later

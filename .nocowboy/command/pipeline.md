@@ -1,6 +1,7 @@
 ---
 description: "Run a feature through the complete pipeline: roadmap → spec → worker → test → docs → reviewer → DONE"
 mode: all
+when: "When a roadmap feature should run the whole roadmap -> spec -> worker -> test -> docs -> reviewer pipeline end to end."
 ---
 # /pipeline &lt;feature-id&gt;
 

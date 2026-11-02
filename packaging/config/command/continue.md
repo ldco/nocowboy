@@ -1,5 +1,6 @@
 ---
 description: Continue working — pick the next unstarted item from ROADMAP.md and execute it
+when: "When you want to pick and execute the next unstarted roadmap item manually; use /resume for interrupted work or /roadmap for an unattended run."
 ---
 
 # /continue — Execute Next Roadmap Item

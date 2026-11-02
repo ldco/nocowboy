@@ -1,5 +1,6 @@
 ---
 description: Search and install MCP servers from the registry
+when: "When searching for, installing, listing, or removing MCP servers."
 ---
 
 # /mcp — MCP Server Manager

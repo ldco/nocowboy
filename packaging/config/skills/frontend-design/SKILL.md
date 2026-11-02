@@ -1,12 +1,14 @@
 ---
 name: frontend-design
 description: >-
-  Create distinctive, production-grade frontend interfaces with high design
-  quality. Use this skill when the user asks to build web components, pages,
-  artifacts, posters, or applications (examples include websites, landing pages,
-  dashboards, React components, HTML/CSS layouts, or when styling/beautifying
-  any web UI). Generates creative, polished code and UI design that avoids
-  generic AI aesthetics.
+  Build distinctive, production-grade frontend interfaces with high design
+  quality, or review existing UI against the Web Interface Guidelines
+  (accessibility, UX, keyboard/focus, semantics, motion). Use when asked to
+  build web components, pages, artifacts, posters, or applications, and when
+  asked to "review my UI", "check accessibility", "audit design", "review UX",
+  or "check my site against best practices". Generates creative, polished code
+  that avoids generic AI aesthetics and returns terse file:line review findings.
+when: "When building or reviewing a web UI — new components/pages, styling, or an accessibility/UX audit."
 license: Complete terms in LICENSE.txt
 metadata:
   category: development
@@ -52,3 +54,17 @@ Interpret creatively and make unexpected choices that feel genuinely designed fo
 **IMPORTANT**: Match implementation complexity to the aesthetic vision. Maximalist designs need elaborate code with extensive animations and effects. Minimalist or refined designs need restraint, precision, and careful attention to spacing, typography, and subtle details. Elegance comes from executing the vision well.
 
 Remember: The agent is capable of extraordinary creative work. Don't hold back, show what can truly be created when thinking outside the box and committing fully to a distinctive vision.
+
+## Review Mode
+
+When the user asks to "review my UI", "check accessibility", "audit design",
+"review UX", or "check my site against best practices", switch from building to
+review:
+
+1. **Fetch the latest guidelines** before each review:
+   `https://raw.githubusercontent.com/vercel-labs/web-interface-guidelines/main/command.md`
+2. **Read the files** the user names. If none are named, ask for a file or
+   pattern.
+3. **Apply every rule** from the fetched guidelines — accessibility,
+   keyboard/focus, semantics, motion, responsive behavior, and content.
+4. **Output findings** in the terse `file:line` format the guidelines specify.

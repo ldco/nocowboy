@@ -1,5 +1,6 @@
 ---
 description: Delete all local data — right to erasure under 152-ФЗ Art. 21
+when: "When a user asks to erase all local data or to exercise the 152-FZ Art. 21 right to erasure."
 ---
 
 # /forget — Right to Erasure

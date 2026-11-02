@@ -20,6 +20,7 @@ export function localReviewUncommittedCommand(): Command.Info {
   return {
     name: "local-review-uncommitted",
     description: "local review (uncommitted changes)",
+    when: "When you want a local-model review of the uncommitted diff before committing.",
     template: LOCAL_REVIEW_UNCOMMITTED,
     hints: ["$ARGUMENTS"],
   }
@@ -32,6 +33,7 @@ export function localReviewCommand(): Command.Info {
   return {
     name: "local-review",
     description: "local review (current branch, optional base or instructions)",
+    when: "When you want a local-model review of the current branch against its base.",
     template: LOCAL_REVIEW,
     hints: ["$ARGUMENTS"],
   }

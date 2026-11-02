@@ -1,9 +1,9 @@
 // Изоляция AI-изменений в git branch до подтверждения пользователем.
 //
-// /sandbox-start  — создаёт git branch, ЗАПИСЫВАЕТ базовую ветку (branch.<name>.nocowboyBase)
-// /sandbox-diff   — показывает diff против записанной базовой ветки
-// /sandbox-apply  — merge sandbox обратно в базовую ветку
-// /sandbox-abort  — отбрасывает branch, возвращает к исходному состоянию
+// /sandbox start  — создаёт git branch, ЗАПИСЫВАЕТ базовую ветку (branch.<name>.nocowboyBase)
+// /sandbox diff   — показывает diff против записанной базовой ветки
+// /sandbox apply  — merge sandbox обратно в базовую ветку
+// /sandbox abort  — отбрасывает branch, возвращает к исходному состоянию
 //
 // Планирование git-шагов и разбор их вывода живут в `@/nocowboy/orchestration`
 // (чистые функции, покрытые юнит-тестами). Здесь — только запуск.
@@ -97,7 +97,7 @@ export namespace DiffSandbox {
       if (!stat.trim()) return "No changes in sandbox."
 
       const full = yield* Effect.promise(() => Bun.$`git diff ${base}...HEAD`.cwd(cwd).quiet().nothrow().text())
-      return `## Sandbox Changes\n\n${stat.trim()}\n\n\`\`\`diff\n${full.slice(0, 5000)}\n\`\`\`\n\nRun \`/sandbox-apply\` to apply or \`/sandbox-abort\` to discard.`
+      return `## Sandbox Changes\n\n${stat.trim()}\n\n\`\`\`diff\n${full.slice(0, 5000)}\n\`\`\`\n\nRun \`/sandbox apply\` to apply or \`/sandbox abort\` to discard.`
     })
   }
 
@@ -138,12 +138,12 @@ export namespace DiffSandbox {
         if (isMerge) {
           mergeResult = parseMergeOutput({ exitCode: proc.code, stdout: proc.out, stderr: proc.err })
           if (mergeResult.status !== "merged" && mergeResult.status !== "up-to-date") {
-            // Restore the pre-apply state so /sandbox-apply and /sandbox-abort
+            // Restore the pre-apply state so /sandbox apply and /sandbox abort
             // stay usable: abort the half-finished merge and go back to the
             // sandbox branch (the base branch is left clean).
             yield* Effect.promise(() => Bun.$`git merge --abort`.cwd(cwd).quiet().nothrow())
             yield* Effect.promise(() => Bun.$`git checkout ${branch}`.cwd(cwd).quiet().nothrow())
-            return `Merge conflict in ${mergeResult.conflicts.join(", ") || "unknown files"}. Merge \`${base}\` into the sandbox and resolve, then re-run /sandbox-apply.`
+            return `Merge conflict in ${mergeResult.conflicts.join(", ") || "unknown files"}. Merge \`${base}\` into the sandbox and resolve, then re-run /sandbox apply.`
           }
         }
       }

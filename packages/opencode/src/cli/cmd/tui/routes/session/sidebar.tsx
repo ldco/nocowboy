@@ -305,7 +305,14 @@ function CommandsTab() {
 
     // Show input dialog — user can type arguments or submit empty to run as-is
     const input = await DialogPrompt.show(dialog, item.display, {
-      description: () => <text fg={theme.textMuted}>{item.description}</text>,
+      description: () => (
+        <box flexDirection="column">
+          <text fg={theme.textMuted}>{item.description}</text>
+          <Show when={item.when}>
+            <text fg={theme.textMuted}>when: {item.when}</text>
+          </Show>
+        </box>
+      ),
       placeholder: "Arguments (optional) — Enter to submit, Esc to cancel",
     })
     if (input === null) return // user cancelled
@@ -362,6 +369,9 @@ function CommandsTab() {
                       {executing() === item.name ? `${item.display}...` : item.display}
                     </text>
                     <text fg={theme.textMuted} wrapMode="word">{item.description}</text>
+                    <Show when={item.when}>
+                      <text fg={theme.textMuted} wrapMode="word">when: {item.when}</text>
+                    </Show>
                   </box>
                 )}
               </For>

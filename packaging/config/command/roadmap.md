@@ -1,5 +1,6 @@
 ---
 description: Read the roadmap and show the next task to work on
+when: "When you need to see the roadmap status, the next task, and what remains."
 ---
 
 # /roadmap — Show Roadmap

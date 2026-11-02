@@ -246,7 +246,7 @@
   `verify:file docs/features/ui-localization.md`
 - **DONE** Diff Sandbox — изоляция AI-изменений до принятия (Plandex-style)
   `verify:file packages/opencode/src/nocowboy/sandbox-diff.ts`
-  `verify:file .nocowboy/command/sandbox-start.md`
+  `verify:file .nocowboy/command/sandbox.md`
   
   `verify:file docs/features/diff-sandbox.md`
 - **DONE** Переключатель языка в настройках TUI (Settings → Language)
@@ -725,8 +725,8 @@
   `verify:test packages/opencode/test/nocowboy/senior-review.test.ts`
   `verify:file packages/opencode/src/nocowboy/review/senior-review.ts`
   `verify:grep packages/opencode/src/nocowboy/review/senior-review.ts extractShortcuts`
-  `verify:file .nocowboy/command/ponytail-audit.md`
-  `verify:file .nocowboy/command/ponytail-debt.md`
+  `verify:file .nocowboy/command/ponytail-review.md`
+  `verify:file .nocowboy/command/ponytail-review.md`
   `verify:file docs/features/senior-review.md`
 
 ## v1.4.0 — Documentation consolidation — code-verified English README, repaired docs index, refreshed known-issues (2026-10-16)

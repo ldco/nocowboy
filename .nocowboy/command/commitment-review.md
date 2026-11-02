@@ -1,6 +1,7 @@
 ---
 description: "Commitment-boundary review: fresh model reads the diff and returns ship / fix-first / rethink"
 mode: all
+when: "At a deliverable boundary, before marking work done or merging, when you need an independent ship / fix-first / rethink verdict."
 ---
 Run the commitment-boundary review for the current deliverable — once, at the boundary.
 

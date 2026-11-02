@@ -1,5 +1,6 @@
 ---
 description: Turn the current conversation into a spec and publish it as a NUTAUSIK task
+when: "When the current conversation has produced a decision worth turning into a durable NUTAUSIK task and plan."
 ---
 
 Take the current conversation and distill it into a structured spec:

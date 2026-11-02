@@ -1,5 +1,6 @@
 ---
 description: Stage and commit changes with a conventional commit message
+when: "When the working tree is ready to be staged and committed with a conventional message."
 ---
 
 # /commit — Stage & Commit with Conventional Message

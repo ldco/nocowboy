@@ -1,6 +1,7 @@
 ---
 description: "Assemble a 5-part delegation spec contract (goal, constraints, AC, files to touch / NOT touch)"
 mode: all
+when: "Before delegating to a subagent, when the delegate needs a self-contained five-part contract it cannot get from your conversation."
 ---
 Assemble a context-independent delegation spec for the current task or the task the user names, and hand it to a subagent.
 

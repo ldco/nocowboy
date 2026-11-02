@@ -1,6 +1,7 @@
 ---
 description: "Generate a detailed implementation spec from a roadmap feature"
 mode: all
+when: "When a roadmap feature needs a detailed implementation spec before any code is written."
 ---
 Generate a spec (.nocowboy/specs/<feature-id>.md) for a feature in docs/roadmap.json.
 

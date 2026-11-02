@@ -1,4 +1,4 @@
-# Senior Review v5 — /ponytail-review, /ponytail-audit, /ponytail-debt
+# Senior Review v5 — /ponytail-review (change, audit, debt modes)
 
 > Roadmap id: `senior-review` — status is tracked in `docs/roadmap.json`.
 
@@ -25,9 +25,10 @@ filesystem):
 - `extractShortcuts(file, content)` / `formatDebtLedger(entries)` — the
   `shortcut:` ledger so "later" does not become "never".
 
-Commands (`.nocowboy/command/`): `/ponytail-review` (widened to the senior
-semantics), `/ponytail-audit` (whole-repo, ranked "fix this first"), and
-`/ponytail-debt` (the ledger).
+Command (`.nocowboy/command/`): `/ponytail-review` — one entry with three modes:
+the default change review (senior semantics), `audit` (whole-repo, ranked "fix
+this first"), and `debt` (the `shortcut:` ledger). The former separate
+`/ponytail-audit` and `/ponytail-debt` entries were folded into these modes.
 
 Safety: over-engineering findings that touch a safety invariant are protected by
 `splitFindings`. A *senior* `security` finding is the opposite — a bug to FIX —
@@ -37,9 +38,7 @@ so it is never run through that filter.
 
 - `packages/opencode/src/nocowboy/review/senior-review.ts`
 - `packages/opencode/src/nocowboy/review/over-engineering.ts`
-- `.nocowboy/command/ponytail-review.md`
-- `.nocowboy/command/ponytail-audit.md`
-- `.nocowboy/command/ponytail-debt.md`
+- `.nocowboy/command/ponytail-review.md` (all three modes)
 - `packages/opencode/test/nocowboy/senior-review.test.ts`
 
 ## Verification

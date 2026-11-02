@@ -1,5 +1,6 @@
 ---
 description: Plan a large chunk of work as investigation tickets on the issue tracker
+when: "When a chunk of work is too large or too uncertain for one session and needs investigation tickets instead of implementation."
 ---
 
 For work that is too large for one session:

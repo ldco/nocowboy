@@ -2,6 +2,7 @@
 name: memory-manager
 description: Save and manage cross-session project memory. Invoke this when asked to save a learning, pattern, or preference to memory.
 allowed-tools: Bash(mkdir *) Bash(echo *) Bash(cat *) Bash(git *) Read Write Glob Grep
+when: "When asked to save a lesson, pattern, or preference to cross-session project memory, or to recall it."
 ---
 
 # Memory Manager

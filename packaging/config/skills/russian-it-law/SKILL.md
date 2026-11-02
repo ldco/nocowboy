@@ -1,6 +1,7 @@
 ---
 name: russian-it-law
 description: "Russian IT law specialist — 152-ФЗ, персональные данные, Роскомнадзор, локализация, cookie, интеллектуальная собственность, IT-регулирование в РФ"
+when: "When the task touches personal data, cookies/consent, localization, IP, or RF IT regulation (152-FZ, Roskomnadzor)."
 ---
 
 # Russian IT Law — Справочник для имплементации

@@ -1,5 +1,6 @@
 ---
 description: Generate or improve AGENTS.md by analyzing the codebase
+when: "When onboarding NoCowboy to a repository that lacks AGENTS.md or needs better project instructions."
 ---
 
 # /init — Generate Project Instructions

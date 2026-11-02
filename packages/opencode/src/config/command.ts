@@ -17,6 +17,9 @@ const log = Log.create({ service: "config" })
 export const Info = Schema.Struct({
   template: Schema.String,
   description: Schema.optional(Schema.String),
+  // nocowboy_change: one line "when to use" from frontmatter, surfaced in the
+  // templates tab and the skill prompt so the catalog explains intent, not just
+  // what the command does. Optional: third-party/global files may omit it.
   when: Schema.optional(Schema.String),
   agent: Schema.optional(Schema.String),
   model: Schema.optional(ConfigModelID),

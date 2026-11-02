@@ -1,5 +1,6 @@
 ---
 description: Share the current session — generate a public URL
+when: "When you want a public URL for the current session to share a conversation."
 ---
 
 # /share — Share Session

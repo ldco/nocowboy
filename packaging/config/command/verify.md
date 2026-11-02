@@ -1,5 +1,6 @@
 ---
 description: Verify the last /act result — run tests, lint, typecheck, compare to plan
+when: "After /act implemented a plan, when you need tests, lint, and typecheck compared against that plan."
 ---
 
 # /verify — Plan Verification Loop

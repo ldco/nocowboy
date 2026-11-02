@@ -1,5 +1,6 @@
 ---
 description: Execute a task and return structured JSON (for CI/CD, scripting, piping)
+when: "When the result must be machine-parseable JSON for CI/CD, scripting, or a pipe."
 ---
 
 # /json — Structured JSON Output Task

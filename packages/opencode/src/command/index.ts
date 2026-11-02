@@ -31,6 +31,8 @@ export const Event = {
 export const Info = Schema.Struct({
   name: Schema.String,
   description: Schema.optional(Schema.String),
+  // One line: when to reach for this command/skill. Optional so third-party
+  // markdown without the field still loads.
   when: Schema.optional(Schema.String),
   agent: Schema.optional(Schema.String),
   model: Schema.optional(Schema.String),
@@ -103,6 +105,7 @@ export const layer = Layer.effect(
       commands[Default.REVIEW] = {
         name: Default.REVIEW,
         description: "review changes [commit|branch|pr], defaults to uncommitted",
+        when: "When you want an independent review of changes — uncommitted (default), a commit, a branch, or a PR.",
         source: "command",
         get template() {
           return PROMPT_REVIEW.replace("${path}", ctx.worktree)
