@@ -608,14 +608,6 @@
       ]
     },
     {
-      "id": "mcp-cross-origin-redirect-protection",
-      "title": "MCP cross-origin redirect protection",
-      "status": "done",
-      "version": "v1.9.0",
-      "notes": "Remote MCP-сервер, чей URL редиректит на другой origin (или отвечает 301/302/303 на POST),\nдолжен отклоняться с внятной ошибкой, а не подключаться. Заимствовано из Kilo Code v7.8.18\n(MCP SDK TS 1.32.1 — блок cross-origin redirects, HTTP/OAuth).\n\nЗачем: безопасность — OAuth/HTTP-редиректы на чужой origin это классический вектор\nперехвата токена. Актуально и для 152-ФЗ-позиции: не пускаем данные на непреднамеренный хост.\n\n## Что делает\n- Блокировать remote MCP, чей URL редиректит на другой origin (HTTP/OAuth redirect).\n- При `301/302/303` на POST — не подключаться, показать ошибку с финальным URL и просьбой указать его явно.\n- SSE-probe изолировать от чужих redirects (как в jetbrains-релизе Kilo).\n\n## Точки кода\n- `packages/opencode/src/mcp/` — клиенты MCP, подключение remote-серверов.\n- `npm` — `@modelcontextprotocol/sdk` (обновить/проверить версию с redirect-блоком).\n\n## AC\n- Remote MCP с cross-origin redirect не подключается; ошибка называет финальный URL.\n- Redirect на тот же origin — работает как раньше.\n- Тест: mock-сервер с 302 на другой origin → отказ; 302 на тот же origin → ок.\n\nSource: docs/backlog/working/1.9.0/mcp-cross-origin-redirect-protection.md",
-      "source": "docs/backlog/working/1.9.0/mcp-cross-origin-redirect-protection.md"
-    },
-    {
       "id": "mcp-minimize",
       "title": "Свернуть MCP к минимуму: nutausik ядром, легаси убрать, community → opt-in",
       "status": "in_progress",
