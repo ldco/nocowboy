@@ -961,3 +961,7 @@
   `verify:test packages/opencode/test/cli/tui/active-agent.test.ts`
   `verify:test packages/opencode/test/cli/tui/active-agent-indicator.test.tsx`
   `verify:file docs/features/tui-active-agent-indicator.md`
+- **DONE** Вычистка подтверждённо-unreachable кода
+  `verify:file docs/features/unreachable-cleanup.md`
+  `verify:typecheck`
+  `verify:test packages/opencode/test/cli/tui/headless-render.test.tsx`

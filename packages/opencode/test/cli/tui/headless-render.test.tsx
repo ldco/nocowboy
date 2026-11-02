@@ -84,7 +84,11 @@ test("every sidebar tab renders its own real content", async () => {
   expect(await clickTab(harness, "Files", "No changed files")).toContain("No changed files")
   expect(await clickTab(harness, "History", "Earlier session")).toContain("Earlier session")
   expect(await clickTab(harness, "Templates", "/review")).toContain("Review the current diff")
-  expect(await clickTab(harness, "Settings", "MCP Servers")).toContain("Code Indexing")
+  // Settings is a direct config editor now: config sections, not the status rows
+  // that moved to Info (see docs/features/settings-config-editor.md).
+  const settings = await clickTab(harness, "Settings", "Model")
+  expect(settings).toContain("Agent")
+  expect(settings).toContain("Permissions")
 })
 
 test("DialogAlert renders multiline content and confirms on click", async () => {
