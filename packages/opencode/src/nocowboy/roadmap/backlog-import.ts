@@ -24,8 +24,6 @@ import path from "node:path"
 
 export const BACKLOG_DIR = "docs/backlog"
 export const BACKLOG_WORKING = "docs/backlog/working"
-export const BACKLOG_FINISHED = "docs/backlog/finished"
-export const BACKLOG_README = "README.md"
 
 /** Archive folders inside the backlog. Every other folder is a release. */
 export const BACKLOG_ARCHIVE_DIRS = ["working", "finished"] as const

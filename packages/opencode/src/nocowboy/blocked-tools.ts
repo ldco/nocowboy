@@ -1,4 +1,4 @@
-// nocowboy_change — PreToolUse blocking system (Claude Code-style)
+// PreToolUse blocking system (Claude Code-style)
 //
 // Регистратор блокировок инструментов. Работает на уровне resolveTools:
 // перед тем как инструмент попадёт в список доступных модели, проверяется
@@ -53,13 +53,6 @@ export async function isToolBlocked(toolName: string, args?: Record<string, unkn
     if (result.blocked) return result
   }
   return { blocked: false }
-}
-
-/**
- * List all registered blockers (for debugging / `/blockers` command).
- */
-export function listBlockers(): ToolBlocker[] {
-  return [...blockers]
 }
 
 // ── Bash firewall: опасные команды ───────────────────────────────────

@@ -31,7 +31,7 @@ export namespace NocowboyBootstrap {
 
       const init = Effect.fn("NocowboyBootstrap.init")(function* () {
         yield* sessions.init()
-        // nocowboy_change start — scheduled goals/commands. Exactly-once is
+        // Scheduled goals/commands. Exactly-once is
         // enforced by the scheduler's cross-process lock, so every process may
         // run this loop. A missing scheduler module is reported, never ignored.
         yield* Effect.promise(() => import("@/nocowboy/scheduler/loop")).pipe(
@@ -40,7 +40,6 @@ export namespace NocowboyBootstrap {
             Effect.sync(() => log.warn("scheduler bootstrap failed", { err: Cause.squash(cause) })),
           ),
         )
-        // nocowboy_change end
         // Web Push listens on the process-wide GlobalBus, so one subscriber per
         // server process covers every project and survives a client-less boot.
         yield* Effect.sync(() => WebPush.init())

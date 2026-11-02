@@ -19,8 +19,6 @@ import { GoalService } from "@/nocowboy/session/goal"
 /** Turns that run inside a goal session but are not the work agent. */
 const INTERNAL_AGENTS = new Set(["compaction", "title", "summary"])
 
-export const AC_VERIFY_MAX_REACT = 3
-
 export namespace ACVerificationHook {
   export type Output = { continue: boolean; reason?: string }
 

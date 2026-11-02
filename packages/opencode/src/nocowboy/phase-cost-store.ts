@@ -8,7 +8,7 @@
  * rule as `session-metrics.ts`).
  */
 
-import { appendFileSync, existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs"
+import { appendFileSync, mkdirSync, renameSync, writeFileSync } from "node:fs"
 import { homedir } from "os"
 import { join } from "path"
 import { PhaseCostCollector, type Phase, type PhaseTokens } from "./phase-cost"
@@ -28,10 +28,6 @@ export function recordPhase(input: { phase: Phase; tokens: PhaseTokens; item?: s
   }
 }
 
-export function snapshotPhaseCost() {
-  return collector.snapshot()
-}
-
 function flush(): void {
   try {
     const dir = devDir()
@@ -47,12 +43,4 @@ function flush(): void {
   } catch {
     // ignore — never break the run over metrics
   }
-}
-
-export function phaseCostDir(): string {
-  return devDir()
-}
-
-export function phaseCostExists(): boolean {
-  return existsSync(join(devDir(), "stats.json"))
 }

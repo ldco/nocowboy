@@ -11,7 +11,7 @@ import { MemoryAdapter } from "@/nocowboy/memory-adapter"
 const log = Log.create({ service: "nocowboy.cli" })
 
 // All Kilo-specific CLI customization lives here so the shared upstream entrypoint
-// (src/index.ts) only needs a handful of thin call-sites behind nocowboy_change markers.
+// (src/index.ts) only needs a handful of thin call-sites at the injection points.
 // This keeps index.ts close to upstream and reduces merge conflicts on every sync.
 //
 // Command registration moved to src/cli/registry.ts: the entrypoint now loads exactly one

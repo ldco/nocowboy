@@ -40,7 +40,6 @@ export const SENIOR_REVIEW_CATEGORIES = [
   "risk",
   ...OVER_ENGINEERING_CATEGORIES,
 ] as const
-export type SeniorReviewCategory = (typeof SENIOR_REVIEW_CATEGORIES)[number]
 
 /** How urgent a finding is. */
 export const FINDING_PRIORITIES = ["must-fix", "should-fix", "nit"] as const
@@ -77,11 +76,6 @@ const PRIORITY_RANK: Record<FindingPriority, number> = { "must-fix": 0, "should-
 /** The priority a category implies when the line does not state one. */
 export function priorityForCategory(category: string): FindingPriority {
   return PRIORITY_BY_CATEGORY[category] ?? "should-fix"
-}
-
-/** True when `category` is one this review understands (informational only). */
-export function isSeniorCategory(category: string): boolean {
-  return (SENIOR_REVIEW_CATEGORIES as readonly string[]).includes(category)
 }
 
 /**

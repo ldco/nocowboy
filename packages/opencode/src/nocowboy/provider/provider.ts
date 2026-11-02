@@ -3,7 +3,7 @@
 // to minimize merge conflicts with upstream opencode.
 //
 // This module exports patch functions and data that the upstream provider.ts
-// calls at well-defined injection points (each marked with nocowboy_change).
+// calls at well-defined injection points (each documented at its call site).
 
 import { createNoCowboy, type NoCowboyProvider, AI_SDK_PROVIDERS, PROMPTS } from "@nocowboy/gateway"
 import { DEFAULT_HEADERS } from "@/nocowboy/const"
@@ -228,7 +228,7 @@ export function patchCustomLoaderResult(
       break
     }
     // gitlab User-Agent and cloudflare error message are patched inline
-    // in provider.ts with single-line nocowboy_change markers
+    // in provider.ts with single-line inline patches
   }
 }
 

@@ -52,7 +52,7 @@ export namespace WorkflowsMigrator {
     return undefined
   }
 
-  // nocowboy_change - global workflows are user-owned (trusted); project workflows are confined to the
+  // global workflows are user-owned (trusted); project workflows are confined to the
   // project root so they cannot resolve {env:} or read host files (upstream 032f3bb)
   async function loadWorkflowsFromDir(
     dir: string,

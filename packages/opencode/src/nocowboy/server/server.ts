@@ -1,5 +1,5 @@
 // Kilo-specific overrides for the server control plane.
-// Imported by ../../server/server.ts with minimal nocowboy_change markers.
+// Imported by ../../server/server.ts with minimal inline overrides.
 
 /** Additional CORS origin check for *.nocowboy.ai */
 export function corsOrigin(input: string): string | undefined {

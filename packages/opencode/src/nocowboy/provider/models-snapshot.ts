@@ -1,9 +1,5 @@
-import path from "path"
 import { parseModelsSnapshot } from "./models-snapshot-shape"
 import { toModelDescriptors, type ModelDescriptor } from "./port"
-
-const NAME = "models-snapshot.json"
-const FILE = path.resolve(import.meta.dir, "../../provider/models-snapshot.json")
 
 /**
  * Parse a snapshot and convert it at this boundary into domain descriptors, so
@@ -30,8 +26,4 @@ export async function loadModelsSnapshotFrom(files: readonly string[]) {
     if (found) return found
   }
   return undefined
-}
-
-export async function loadModelsSnapshot() {
-  return loadModelsSnapshotFrom([path.join(path.dirname(process.execPath), NAME), FILE])
 }

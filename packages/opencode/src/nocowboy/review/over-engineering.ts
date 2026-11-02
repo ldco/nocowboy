@@ -24,7 +24,6 @@ export const OVER_ENGINEERING_CATEGORIES = [
   "over-configuration",
   "over-engineering",
 ] as const
-export type OverEngineeringCategory = (typeof OVER_ENGINEERING_CATEGORIES)[number]
 
 export interface Finding {
   /** Free-form category tag from the line, e.g. "duplication". */

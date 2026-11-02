@@ -50,10 +50,6 @@ function insertEvent(
 }
 
 export namespace TaskRegistry {
-  export function ensureTables(): void {
-    dbQuery(() => {})
-  }
-
   export function create(input: {
     session_id: string
     summary: string

@@ -91,39 +91,6 @@ export function saveMetrics(metrics: SessionMetrics): void {
   }
 }
 
-/**
- * Получить агрегированные метрики для дашборда.
- */
-export function getAggregatedMetrics(): {
-  totalSessions: number
-  totalTokens: number
-  totalDuration: number
-  avgTokensPerSession: number
-  topTools: string
-} {
-  try {
-    const db = getDb()
-    try {
-      const total = db.query("SELECT COUNT(*) as cnt FROM session_metrics").get() as { cnt: number }
-      const tokens = db.query("SELECT COALESCE(SUM(input_tokens + output_tokens), 0) as t FROM session_metrics").get() as { t: number }
-      const duration = db.query("SELECT COALESCE(SUM(duration_ms), 0) as d FROM session_metrics").get() as { d: number }
-
-      return {
-        totalSessions: total.cnt,
-        totalTokens: tokens.t,
-        totalDuration: duration.d,
-        avgTokensPerSession: total.cnt > 0 ? Math.round(tokens.t / total.cnt) : 0,
-        topTools: JSON.stringify([]),
-      }
-    } finally {
-      db.close()
-    }
-  } catch {
-    return { totalSessions: 0, totalTokens: 0, totalDuration: 0, avgTokensPerSession: 0, topTools: "[]" }
-  }
-}
-
-
 // ---------------------------------------------------------------------------
 // Developer mode (NOCOWBOY_DEV_MODE)
 //

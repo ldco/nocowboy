@@ -105,7 +105,3 @@ export async function buildVocabulary(directory: string, now = Date.now()): Prom
   cache.set(directory, { at: now, hint })
   return hint
 }
-
-export function clearVocabularyCache() {
-  cache.clear()
-}

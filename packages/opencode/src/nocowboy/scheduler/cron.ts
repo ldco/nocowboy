@@ -163,9 +163,3 @@ export function nextCron(expression: string, after: number): number | undefined 
   }
   return undefined
 }
-
-/** Render an instant as an ISO string for CLI/TUI output; `undefined` prints as `-`. */
-export function formatInstant(value: number | undefined): string {
-  if (value === undefined) return "-"
-  return new Date(value).toISOString()
-}

@@ -72,7 +72,7 @@ export namespace ConfigValidation {
 
     let md: Awaited<ReturnType<typeof ConfigMarkdown.parse>>
     try {
-      // nocowboy_change - global (user-owned) config may resolve {env:}/{file:}; project markdown is
+      // global (user-owned) config may resolve {env:}/{file:}; project markdown is
       // confined to the project root (upstream b793bf788f / 032f3bb)
       const trusted = path.isAbsolute(filepath) && ConfigProtection.isAbsolute(filepath)
       const ctx = Instance.current

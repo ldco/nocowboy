@@ -1,4 +1,4 @@
-// nocowboy_change — shared balance-fetching module with in-memory cache
+// Shared balance-fetching module with in-memory cache
 // Extracted from sidebar/context.tsx and subagent-footer.tsx to eliminate duplication.
 
 import { appendFileSync } from "node:fs"

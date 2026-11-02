@@ -4,9 +4,9 @@ import { useTheme } from "@tui/context/theme"
 import { useSync } from "@tui/context/sync"
 import { Clipboard } from "@tui/util/clipboard"
 import { sidebarOpen, toggle as toggleSidebar } from "@/nocowboy/cli/cmd/tui/context/sidebar-state"
-import { hasNutausik } from "@/nocowboy/nutausik-client" // nocowboy_change - health via the MemoryAdapter, not a literal endpoint
-import { defaultGitPort, type GitState } from "@/nocowboy/git/git-port" // nocowboy_change - async git state, no render-path execSync
-import { createButtonPort, SCREEN_LABELS, type ButtonPort, type ScreenKey } from "@/nocowboy/ui/input-port" // nocowboy_change - button propagation + navigation contract
+import { hasNutausik } from "@/nocowboy/nutausik-client" // health via the MemoryAdapter, not a literal endpoint
+import { defaultGitPort, type GitState } from "@/nocowboy/git/git-port" // async git state, no render-path execSync
+import { createButtonPort, SCREEN_LABELS, type ButtonPort, type ScreenKey } from "@/nocowboy/ui/input-port" // button propagation + navigation contract
 
 function shortPath(p: string): string {
   const home = process.env.HOME || "/home/" + (process.env.USER || "user")
@@ -27,7 +27,6 @@ const ScreenCtx = createContext<ScreenCtx>()
 
 export function ScreenProvider(props: { children: JSX.Element }) {
   const [screen, setScreen] = createSignal<Screen>("chat")
-  globalSetScreen = setScreen as unknown as ((s: Screen) => void)
   return (
     <ScreenCtx.Provider value={{ screen, setScreen }}>
       {props.children}
@@ -38,9 +37,6 @@ export function ScreenProvider(props: { children: JSX.Element }) {
 export function useScreen(): ScreenCtx {
   return useContext(ScreenCtx)!
 }
-
-let globalSetScreen: ((s: Screen) => void) | null = null
-export function setScreenFromModule(s: Screen): void { globalSetScreen?.(s) }
 
 const brandOrange = RGBA.fromInts(0xff, 0x68, 0x00)
 

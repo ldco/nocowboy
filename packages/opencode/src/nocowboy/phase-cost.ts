@@ -40,8 +40,6 @@ export interface PhaseMetrics {
   wallMs: number
 }
 
-export const PHASES: readonly Phase[] = ["conductor", "worker", "reviewer", "audit"]
-
 export function emptyTokens(): PhaseTokens {
   return { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 }
 }

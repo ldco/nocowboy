@@ -1,7 +1,6 @@
 import { Effect } from "effect"
 import type { BackgroundJob } from "@/background/job"
 import { type Executor, type RunResult } from "./index"
-import type { ScheduleTask } from "./store"
 
 const CANCELLED_EXIT = 130
 
@@ -60,9 +59,4 @@ export function backgroundJobExecutor(job: BackgroundJob.Interface): Executor {
       if (info?.status === "error") return { exitCode: 1, error: info.error ?? "background job failed" }
       return { exitCode: 0, output: info?.output }
     })
-}
-
-/** The job id a scheduled run uses, exposed so `/schedule cancel` can stop it. */
-export function backgroundJobID(task: Pick<ScheduleTask, "id">): string {
-  return `schedule:${task.id}`
 }
