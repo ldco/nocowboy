@@ -25,11 +25,13 @@ import { slashDisplay } from "@/nocowboy/cli/cmd/command-display"
 import * as Log from "@nocowboy/core/util/log"
 import { LanguageRow } from "@/nocowboy/cli/cmd/tui/component/language-row"
 import { t } from "@tui/context/i18n"
+import { ChangedFilesTab, toChangedFiles } from "../../component/changed-files"
+import { DiffViewer, formatDiff } from "./dialog-timeline"
 let _historyScrollbox: any = undefined
 
 const log = Log.create({ service: "tui.sidebar" })
 
-type SidebarTab = "info" | "history" | "commands" | "settings"
+type SidebarTab = "info" | "changed" | "history" | "commands" | "settings"
 const brand = RGBA.fromInts(0xff, 0x68, 0x00)
 
 function TabBar(props: { active: SidebarTab; onSelect: (tab: SidebarTab) => void }) {
@@ -37,6 +39,7 @@ function TabBar(props: { active: SidebarTab; onSelect: (tab: SidebarTab) => void
   const t = useI18n()
   const tabs: { key: SidebarTab; label: string }[] = [
     { key: "info", label: t("sidebar.info") },
+    { key: "changed", label: t("sidebar.changed") },
     { key: "history", label: t("sidebar.history") },
     { key: "commands", label: t("sidebar.templates") },
     { key: "settings", label: t("settings.title") },
@@ -362,6 +365,7 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
   const route = useRoute()
   const sdk = useSDK()
   const toast = useToast()
+  const dialog = useDialog()
   log.debug("sidebar.mount", { sessionID: props.sessionID, overlay: props.overlay })
   const session = createMemo(() => sync.session.get(props.sessionID))
   const workspace = () => {
@@ -373,6 +377,12 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
   const [tab, setTab] = createSignal<SidebarTab>("info")
   const [selectedIdx, setSelectedIdx] = createSignal(0)
   const [navigating, setNavigating] = createSignal(false)
+
+  const changedFiles = createMemo(() => toChangedFiles(sync.data.session_diff[props.sessionID] ?? []))
+
+  const openDiff = (file: ReturnType<typeof toChangedFiles>[number]) => {
+    dialog.replace(() => <DiffViewer content={formatDiff(file)} />)
+  }
 
   const [sessions] = createResource(async () => {
     const result = await sdk.client.experimental.session.list(
@@ -421,7 +431,7 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
     }
   }
 
-  const tabKeys = ["info", "history", "commands", "settings"] as const
+  const tabKeys = ["info", "changed", "history", "commands", "settings"] as const
 
   useBindings(() => ({
     enabled: true,
@@ -514,6 +524,13 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
         <Show when={session()} fallback={<text fg={theme.textMuted}>{t("sidebar.noActiveSession")}</text>}>
           <scrollbox flexGrow={1}><box flexShrink={0} gap={1} paddingRight={1}><TuiPluginRuntime.Slot name="sidebar_title" mode="single_winner" session_id={props.sessionID} title={session()!.title} share_url={session()!.share?.url}><box paddingRight={1}><text fg={theme.text}><b>{session()!.title}</b></text><Show when={session()!.workspaceID}><text fg={theme.textMuted}><Show when={workspace()} fallback={<WorkspaceLabel type="unknown" name={session()!.workspaceID!} status="error" icon />}>{(item: any) => <WorkspaceLabel type={item().type} name={item().name} status={project.workspace.status(item().id) ?? "error"} icon />}</Show></text></Show><Show when={session()!.share?.url}><text fg={theme.textMuted}>{session()!.share!.url}</text></Show></box></TuiPluginRuntime.Slot><TuiPluginRuntime.Slot name="sidebar_content" session_id={props.sessionID} /></box></scrollbox><box flexShrink={0} gap={1} paddingTop={1}><text fg={theme.textMuted} wrapMode="word">{project.data.instance.path.directory}{sync.data.vcs?.branch ? ":" + sync.data.vcs.branch : ""}</text><text fg={theme.textMuted} wrapMode="none"><span style={{ fg: theme.success }}>•</span> <b>NoCowboy</b> <span>{InstallationVersion}</span></text></box>
         </Show>
+      </Show>
+
+      {/* Changed files Tab — full diff list; Info keeps only the summary */}
+      <Show when={tab() === "changed"}>
+        <box flexDirection="column" flexGrow={1}>
+          <ChangedFilesTab files={changedFiles()} theme={theme} onOpen={openDiff} />
+        </box>
       </Show>
 
       {/* History Tab — session list / nocowboy_change start */}

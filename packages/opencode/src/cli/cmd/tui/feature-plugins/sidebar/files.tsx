@@ -1,48 +1,19 @@
 import type { TuiPlugin, TuiPluginApi } from "@nocowboy/plugin/tui"
 import type { InternalTuiPlugin } from "../../plugin/internal"
-import { createMemo, For, Show, createSignal } from "solid-js"
-import { t, p } from "@tui/context/i18n"
+import { createMemo } from "solid-js"
+import { ChangedFilesSummary } from "@tui/component/changed-files"
 
 const id = "internal:sidebar-files"
 
+/**
+ * Info keeps one compact line; the full, clickable list lives in the `changed`
+ * sidebar tab (`routes/session/sidebar.tsx`). Previously this section was an
+ * expandable >2 entry list, which overloaded the Info tab.
+ */
 function View(props: { api: TuiPluginApi; session_id: string }) {
-  const [open, setOpen] = createSignal(true)
-  const theme = () => props.api.theme.current
   const list = createMemo(() => props.api.state.session.diff(props.session_id))
 
-  return (
-    <Show when={list().length > 0}>
-      <box>
-        <box flexDirection="row" gap={1} onMouseDown={() => list().length > 2 && setOpen((x) => !x)}>
-          <Show when={list().length > 2}>
-            <text fg={theme().text}>{open() ? "▼" : "▶"}</text>
-          </Show>
-          <text fg={theme().text}>
-            <b>{t("sidebar.modifiedFiles")}</b>
-          </text>
-        </box>
-        <Show when={list().length <= 2 || open()}>
-          <For each={list()}>
-            {(item) => (
-              <box flexDirection="row" gap={1} justifyContent="space-between">
-                <text fg={theme().textMuted} wrapMode="none">
-                  {item.file}
-                </text>
-                <box flexDirection="row" gap={1} flexShrink={0}>
-                  <Show when={item.additions}>
-                    <text fg={theme().diffAdded}>+{item.additions}</text>
-                  </Show>
-                  <Show when={item.deletions}>
-                    <text fg={theme().diffRemoved}>-{item.deletions}</text>
-                  </Show>
-                </box>
-              </box>
-            )}
-          </For>
-        </Show>
-      </box>
-    </Show>
-  )
+  return <ChangedFilesSummary files={list()} theme={props.api.theme.current} />
 }
 
 const tui: TuiPlugin = async (api) => {

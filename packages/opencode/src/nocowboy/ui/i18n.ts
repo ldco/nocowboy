@@ -17,6 +17,7 @@ export namespace I18n {
     | "sidebar.info"
     | "sidebar.history"
     | "sidebar.templates"
+    | "sidebar.changed"
     | "sessions.allWorktrees"
     | "sessions.currentWorktree"
     | "dialog.ok"
@@ -149,6 +150,8 @@ export namespace I18n {
     | "mcp.needsAuth"
     | "sidebar.todo"
     | "sidebar.modifiedFiles"
+    | "sidebar.changedFilesSummary"
+    | "sidebar.noChangedFiles"
     | "sidebar.context"
     | "mcp.connected"
     | "mcp.disabled"
@@ -178,6 +181,7 @@ export namespace I18n {
     "sidebar.info": "Инфо",
     "sidebar.history": "История",
     "sidebar.templates": "Шаблоны",
+    "sidebar.changed": "Файлы",
     "sessions.allWorktrees": "Сессии (все worktree)",
     "sessions.currentWorktree": "Сессии (текущий worktree)",
     "dialog.ok": "OK",
@@ -310,6 +314,8 @@ export namespace I18n {
     "mcp.needsAuth": "Требуется авторизация",
     "sidebar.todo": "Задачи",
     "sidebar.modifiedFiles": "Изменённые файлы",
+    "sidebar.changedFilesSummary": "файлов: {count} (+{added}/-{removed})",
+    "sidebar.noChangedFiles": "Нет изменённых файлов",
     "sidebar.context": "Контекст",
     "mcp.connected": "Подключено",
     "mcp.disabled": "Отключено",
@@ -338,6 +344,7 @@ export namespace I18n {
     "sidebar.info": "Info",
     "sidebar.history": "History",
     "sidebar.templates": "Templates",
+    "sidebar.changed": "Files",
     "sessions.allWorktrees": "Sessions (all worktrees)",
     "sessions.currentWorktree": "Sessions (current worktree)",
     "dialog.ok": "OK",
@@ -461,6 +468,8 @@ export namespace I18n {
     "mcp.needsAuth": "Needs auth",
     "sidebar.todo": "Todo",
     "sidebar.modifiedFiles": "Modified Files",
+    "sidebar.changedFilesSummary": "{count} files (+{added}/-{removed})",
+    "sidebar.noChangedFiles": "No changed files",
     "sidebar.context": "Context",
     "mcp.connected": "Connected",
     "mcp.disabled": "Disabled",

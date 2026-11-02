@@ -8,7 +8,7 @@ import type { Snapshot } from "@/snapshot"
 import type { PromptInfo } from "../../component/prompt/history"
 import { t } from "@tui/context/i18n"
 
-function formatDiff(diff: Snapshot.FileDiff): string {
+export function formatDiff(diff: Snapshot.FileDiff): string {
   const lines: string[] = []
   if (diff.file) lines.push(`File: ${diff.file}`)
   if (diff.status) lines.push(`Status: ${diff.status}`)
@@ -83,7 +83,7 @@ export function DialogTimeline(props: {
   )
 }
 
-function DiffViewer(props: { content: string }) {
+export function DiffViewer(props: { content: string }) {
   const dialog = useDialog()
   const { theme } = useTheme()
 
