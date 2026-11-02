@@ -6972,6 +6972,32 @@
           "path": "docs/features/tui-active-agent-indicator.md"
         }
       ]
+    },
+    {
+      "id": "unreachable-cleanup",
+      "title": "Вычистка подтверждённо-unreachable кода",
+      "status": "done",
+      "version": "v1.9.0",
+      "notes": "Мёртвый код, но строго по reachability-анализу — не «нулевой риск», а «подтверждённый».\n\n## Scope\n- Reachability-анализ: найти код без живых импортов/вызовов.\n- Удалить **только подтверждённо-unreachable** код + 30 маркеров-призраков `nocowboy_change` внутри `src/nocowboy/`.\n- Гейт (headless-харнесс + perf-гейт из backlog) после каждого удаления.\n\n## Out of scope\n- `lancedb.ts`, `data-migration*` — это `lancedb-migration.md` (живой код, отдельная задача).\n- Перенос TUI (`tui-assembly.md`), `config/*`, `session/*`, `tool/*`.\n\n## Dependencies\n- `baseline-freeze.md`, `headless-tui-test-harness.md`, `perf-gate.md` (защита до вычистки).\n\n## Guardrails\n- `git diff` каждого удаления — только удаления unreachable, без правок поведения.\n- `bun turbo typecheck` зелёный после каждого шага.\n\nSource: docs/backlog/working/1.9.0/unreachable-cleanup.md",
+      "source": "docs/backlog/finished/1.9.0/unreachable-cleanup.md",
+      "depends_on": [
+        "baseline-freeze",
+        "headless-tui-test-harness",
+        "perf-gate"
+      ],
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/unreachable-cleanup.md"
+        },
+        {
+          "type": "typecheck"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/cli/tui/headless-render.test.tsx"
+        }
+      ]
     }
   ]
 }
