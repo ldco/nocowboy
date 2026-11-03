@@ -20,8 +20,8 @@ const id = "internal:nocowboy-sidebar-roadmap"
 const SIDEBAR_WIDTH = 42
 /** Left + right sidebar padding, plus the scrollbox's right gutter. */
 const SIDEBAR_PADDING = 5
-/** Width of one icon action: "[✓]". */
-const ACTION_WIDTH = 3
+/** Width of one action control: "[→]" (two cells in the ASCII `[->]` tier). */
+const ACTION_WIDTH = 4
 /** Width of the status glyph column ("▶ "). */
 const ICON_WIDTH = 2
 /** Cells in the compact progress bar. */
@@ -47,23 +47,26 @@ function fold(open: boolean): string {
 }
 
 /**
- * Status glyphs stay inside the simple-Unicode set the rest of the TUI uses.
- * `⊘` and friends are missing from common terminal fonts and render as "?", so
- * blocked is an ASCII "!" that every font has. A running item gets an animated
- * one-cell spinner — a static arrow read as "queued" and hid the fact that
- * several workers can run at once.
+ * Status glyphs come from the item's single phase. `⊘` and friends are missing
+ * from common terminal fonts and render as "?", so a blocked queued row uses
+ * an ASCII "!" that every font has. A running item gets an animated one-cell
+ * spinner — a static arrow read as "queued" and hid the fact that several
+ * workers can run at once. A check is reserved for `done`: no pending row is
+ * ever allowed to look completed.
  */
-function statusIcon(status: string, tick: number): string {
-  if (status === "done") return icons.check
-  if (status === "in_progress") return spinnerFrame(tick)
-  if (status === "blocked") return "!"
+function statusIcon(item: RoadmapChecklistItem, tick: number): string {
+  if (item.unknown) return icons.warning
+  if (item.status === "done") return icons.check
+  if (item.status === "in_progress") return spinnerFrame(tick)
+  if (item.status === "blocked") return "!"
   return icons.disconnected
 }
 
-function statusColor(status: string, theme: TuiThemeCurrent) {
-  if (status === "done") return theme.success
-  if (status === "in_progress") return theme.warning
-  if (status === "blocked") return theme.error
+function statusColor(item: RoadmapChecklistItem, theme: TuiThemeCurrent) {
+  if (item.unknown) return theme.error
+  if (item.status === "done") return theme.success
+  if (item.status === "in_progress") return theme.warning
+  if (item.status === "blocked") return theme.error
   return theme.textMuted
 }
 
@@ -101,8 +104,8 @@ function RoadmapRow(props: {
       onMouseOut={() => props.onHover(undefined)}
     >
       <box flexDirection="row" gap={1} flexGrow={1} flexShrink={1} minWidth={0}>
-        <text flexShrink={0} fg={statusColor(props.item.status, props.theme)}>
-          {statusIcon(props.item.status, props.spin)}
+        <text flexShrink={0} fg={statusColor(props.item, props.theme)}>
+          {statusIcon(props.item, props.spin)}
         </text>
         <text
           flexGrow={1}
@@ -125,7 +128,9 @@ function RoadmapRow(props: {
                   props.onAction?.()
                 }}
               >
-                {props.action === "done" ? `[${icons.check}]` : `[${icons.xmark}]`}
+                {/* "Advance to done", not a check: a check here made every
+                    queued and running row read as completed. */}
+                {props.action === "done" ? `[${icons.arrowRight}]` : `[${icons.xmark}]`}
               </text>
             }
           >
@@ -168,8 +173,8 @@ export function RoadmapChecklistView(props: {
 
   const [hidden, setHidden] = createSignal<string[]>([])
   const [doneOpen, setDoneOpen] = createSignal(false)
-  // Blocked work is visible, but it is secondary to running/queued work: it
-  // starts open so nothing disappears, and folds like Completed wants to.
+  // Blocked is its own counted state: visible, but never presented as work the
+  // run will pick up. It starts open so nothing is hidden behind a fold.
   const [blockedOpen, setBlockedOpen] = createSignal(true)
   const [busy, setBusy] = createSignal<string | undefined>()
   const [hover, setHover] = createSignal<string | undefined>()
@@ -190,6 +195,13 @@ export function RoadmapChecklistView(props: {
   const items = createMemo(() => checklist()?.active ?? [])
   const blocked = createMemo(() => checklist()?.blocked ?? [])
   const done = createMemo(() => checklist()?.done ?? [])
+  const invalid = createMemo(() => checklist()?.invalid ?? [])
+  // The four counted states must add up to the same total the header prints.
+  // `balanced` is computed in the pure model, so this banner can never disagree
+  // with the data it warns about.
+  const accounted = createMemo(
+    () => (checklist()?.doneTotal ?? 0) + running().length + queued().length + blocked().length,
+  )
   const budget = titleWidth()
   const filledCells = createMemo(() => Math.round(((checklist()?.percent ?? 0) / 100) * BAR_CELLS))
 
@@ -291,6 +303,16 @@ export function RoadmapChecklistView(props: {
             </text>
           </box>
 
+          {/* The accounting invariant is checked in the pure model. If it ever
+              breaks, say so loudly — do not print counts that silently fail
+              to add up to the total. */}
+          <Show when={!checklist()!.balanced}>
+            <text fg={theme.error} wrapMode="word" paddingTop={1}>
+              {icons.warning}{" "}
+              {t("roadmap.mismatch", { accounted: accounted(), total: checklist()!.total })}
+            </text>
+          </Show>
+
           <scrollbox flexGrow={1} minHeight={0} paddingRight={1}>
             <box flexDirection="column">
               {/* Running first: parallel workers are the state the user must
@@ -351,9 +373,9 @@ export function RoadmapChecklistView(props: {
                 </box>
               </Show>
 
-              {/* Blocked is the same kind of section as Completed: a foldable
-                  header with its rows underneath. It starts open because
-                  blocked work is still work the user must see. */}
+              {/* Blocked is pending work parked behind a blocker: it will not
+                  be picked up next, so it has its own counted section instead
+                  of sitting in Queued. It starts open so nothing disappears. */}
               <Show when={blocked().length > 0}>
                 <box paddingTop={1}>
                   <text
@@ -381,6 +403,32 @@ export function RoadmapChecklistView(props: {
                     )}
                   </For>
                 </Show>
+              </Show>
+
+              {/* A source entry with no usable id (or a duplicate) cannot join
+                  the plan, but it is still an item in the file: it gets its
+                  own warning section instead of disappearing. */}
+              <Show when={invalid().length > 0}>
+                <box paddingTop={1}>
+                  <text fg={theme.error} attributes={TextAttributes.BOLD}>
+                    {icons.warning} {t("roadmap.unknown")} · {invalid().length}
+                  </text>
+                </box>
+                <For each={invalid()}>
+                  {(item) => (
+                    <RoadmapRow
+                      item={item}
+                      budget={budget}
+                      theme={theme}
+                      spin={spin()}
+                      hover={hover() === item.id}
+                      onHover={setHover}
+                    />
+                  )}
+                </For>
+                <text fg={theme.error} wrapMode="word">
+                  {t("roadmap.unknownHint")}
+                </text>
               </Show>
 
               <Show when={checklist()!.doneTotal > 0}>
@@ -428,13 +476,22 @@ export function RoadmapChecklistView(props: {
                 {icons.refresh} {t("roadmap.showHidden", { count: hidden().length })}
               </text>
             </Show>
+            <Show when={(checklist()!.excluded ?? 0) > 0}>
+              <text fg={theme.textMuted} wrapMode="word">
+                {t("roadmap.excluded", { count: checklist()!.excluded })}
+              </text>
+            </Show>
             {/* Every interactive glyph gets a hint — nothing in this tab is a
-                mystery symbol the user has to guess at. */}
+                mystery symbol the user has to guess at. The mark-done action is
+                an arrow, never a check: a check on a pending row read as "done". */}
             <text fg={theme.textMuted} wrapMode="word">
-              [{icons.check}] {t("roadmap.doneAction")}  [{icons.xmark}] {t("roadmap.hideAction")}
+              [{icons.arrowRight}] {t("roadmap.doneAction")}  [{icons.xmark}] {t("roadmap.hideAction")}
             </text>
             <text fg={theme.textMuted} wrapMode="word">
               [{icons.foldClosed}/{icons.foldOpen}] {t("roadmap.foldAction")}  [{icons.refresh}] {t("roadmap.showHiddenAction")}
+            </text>
+            <text fg={theme.textMuted} wrapMode="word">
+              {icons.disconnected} {t("roadmap.queued")}  ! {t("roadmap.blocked")}
             </text>
           </box>
         </Show>

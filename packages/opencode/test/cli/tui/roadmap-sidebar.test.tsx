@@ -117,17 +117,20 @@ test("renders every pending item — blocked included — and collapses only don
   expect(frame).toContain("R01-active")
   expect(frame).toContain("R02-running")
   // The regression: a non-whitelisted status silently disappeared. Blocked is
-  // pending work and must be visible.
+  // pending work parked behind a blocker: it has its own counted section and
+  // the four counts reconcile: 1 done + 1 running + 1 queued + 1 blocked = 4.
   expect(frame).toContain("R03-blocked")
   expect(frame).toContain("In progress · 1")
   expect(frame).toContain("Queued · 1")
   expect(frame).toContain("Blocked · 1")
-  // Blocked is visible, but it is not active and offers no done action.
-  const blockedRow = locate(frame, "R03-blocked")
-  expect(frame.split("\n")[blockedRow.y]).not.toContain("[✓]")
   expect(frame).toContain("1/4")
   expect(frame).toContain("Completed 1")
-  expect(frame).toContain("[✓]")
+  // A blocked row never shows the done glyph, and offers no mark-done action:
+  // it cannot be picked up until the blocker is cleared in roadmap.json.
+  const blockedLine = frame.split("\n")[locate(frame, "R03-blocked").y]!
+  expect(blockedLine).not.toContain(icons.check)
+  expect(blockedLine).toContain("!")
+  expect(blockedLine).not.toContain(`[${icons.arrowRight}]`)
   // Done items stay inside the collapsed block, not in the active list.
   expect(frame).not.toContain("R04-finished")
 })
@@ -168,8 +171,12 @@ test("shows every parallel worker as in progress, not only one", async () => {
 
   // Three distinct visual states: running (spinner), queued (pending glyph),
   // done (glyph in the collapsed block).
-  const runningGlyph = frame.split("\n")[runningRows[0]!]!.trimStart()[0]
+  const runningLine = frame.split("\n")[runningRows[0]!]!
+  const runningGlyph = runningLine.trimStart()[0]
   expect(["|", "/", "-", "\\"]).toContain(runningGlyph)
+  // Running rows show the advance action, never the completed glyph.
+  expect(runningLine).not.toContain(icons.check)
+  expect(runningLine).toContain(`[${icons.arrowRight}]`)
   const queuedRow = frame.split("\n")[locate(frame, "b-56-next").y]!
   expect(queuedRow).toContain(icons.disconnected)
 })
@@ -237,7 +244,7 @@ test("a worker starting or finishing syncs into the roadmap live", async () => {
   expect(frame).toContain("Queued · 2")
 })
 
-test("blocked folds like completed and starts open", async () => {
+test("blocked folds like completed, starts open and is counted separately", async () => {
   writeRoadmap([
     { id: "R01-active", status: "planned" },
     { id: "R02-blocked", status: "blocked" },
@@ -252,10 +259,13 @@ test("blocked folds like completed and starts open", async () => {
     { width: WIDTH, height: HEIGHT },
   )
 
-  // Same element as Completed: fold marker + count. It starts open so blocked
-  // work stays visible without a click.
+  // Blocked is not queued: it will not be picked up next. Same element as
+  // Completed — fold marker + count — and it starts open so blocked work stays
+  // visible without a click.
   let frame = await waitForText(current.renderer, "▼ Blocked · 1")
   expect(frame).toContain("R02-blocked")
+  expect(frame).toContain("Queued · 1")
+  expect(frame).not.toContain("Queued · 2")
 
   const open = locate(frame, "Blocked · 1")
   await current.renderer.mockMouse.click(open.x, open.y)
@@ -328,7 +338,7 @@ test("long titles are truncated and never push the action out of the row", async
 
   const frame = await waitForText(current.renderer, "…")
   const row = locate(frame, "A very long roadmap")
-  const action = locate(frame, "[✓]")
+  const action = locate(frame, `[${icons.arrowRight}]`)
   expect(action.y).toBe(row.y)
   expect(action.x).toBeGreaterThan(row.x)
 })

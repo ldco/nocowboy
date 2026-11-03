@@ -4,32 +4,49 @@
 // of truth: a checkpoint the server recomputes after every merge, not a stream
 // of events. `session.goal` is only an overlay for what the run is doing right
 // now (its current stage) — it cannot add items and it cannot resurrect a
-// finished one. That precedence is what stops the view from sticking on the
-// goal payload it received when the run started.
+// finished one.
 //
-// The UI needs these buckets from a flat feature list:
-//   - running: work an agent is on right now. Three independent signals feed it:
-//              the roadmap row is `in_progress`, the goal points at it as the
-//              current stage, or a task worktree for it exists on disk. The
-//              last one is what makes parallel workers visible — a worker that
-//              has not touched docs/roadmap.json yet is still real work;
-//   - queued:  remaining pending work the run has not picked up;
-//   - active:  running + queued in roadmap order (the total non-blocked work);
-//   - blocked: `blocked` — still pending, but not active work. A blocker means
-//              the run cannot pick it up, so the view must not present it as
-//              "up next"; it gets its own section and stays visible;
-//   - done:    `done` — grouped behind a collapsed "Completed N" block;
-//   - gone:    `abandoned`/`removed`/`cancelled` — terminal for the run, but not
-//              "done"; the checklist deliberately does not render them.
+// THE ACCOUNTING INVARIANT
 //
-// Everything here is pure so the partitioning and overlay rules can be tested
-// without mounting the TUI.
+// Roadmap data has four mutually exclusive work states, and the view keeps all
+// four rather than lying about one of them:
+//   - done        — completed and not removed from this view by "hide";
+//   - in_progress — an agent is on it right now. Three independent signals:
+//                   the roadmap row is `in_progress`, the goal points at it as
+//                   the current stage, or a task worktree for it exists on
+//                   disk. The last one is what makes parallel workers visible;
+//   - queued      — work the run can pick up next, in roadmap order;
+//   - blocked     — pending work that the run cannot pick up until a blocker
+//                   clears. It is NOT queued: "queued" means it will be worked
+//                   on, and a blocked item will not. It is also not done.
+//
+// `total` is the size of that plan, and this invariant must always hold:
+//
+//     total === doneTotal + running.length + queued.length + blocked.length
+//
+// `balanced` reports it. The tab renders a loud warning when it is false,
+// instead of silently printing counts that do not add up.
+//
+// Two kinds of entries are NOT part of the plan and therefore not in `total`:
+//   - `excluded`: terminal non-done statuses (`abandoned`/`removed`/`cancelled`).
+//     They stay in the merged archive for history, but they are not roadmap
+//     work any more. Counting them in `total` was exactly the "ghost item"
+//     bug: the header counted them and the list could never show them.
+//   - `invalid`: entries with no usable id, or a duplicate id. They cannot be
+//     opened or marked done, so they are surfaced in their own warning section,
+//     never silently dropped.
+//
+// Everything here is pure so the accounting can be tested without mounting the
+// TUI.
 
-import { normalizeStatus, TERMINAL_STATUSES } from "@/nocowboy/roadmap/status"
+import { normalizeStatus } from "@/nocowboy/roadmap/status"
 import { normalizeID } from "@/nocowboy/roadmap/task-worktree"
 
-/** Terminal statuses that are not `done` — never rendered anywhere. */
-const OMITTED_STATUSES = new Set(["abandoned", "removed", "cancelled"])
+/** Terminal statuses that are not `done` — archived history, not plan work. */
+const EXCLUDED_STATUSES = new Set(["abandoned", "removed", "cancelled"])
+
+/** The four work states every roadmap feature belongs to. */
+export type RoadmapPhase = "done" | "in_progress" | "queued" | "blocked"
 
 export interface RoadmapChecklistFeature {
   id: string
@@ -51,21 +68,20 @@ export interface RoadmapGoalOverlay {
 export interface RoadmapChecklistItem {
   id: string
   title?: string
-  status: string
+  /** Exactly one work state; never a raw roadmap status. */
+  status: RoadmapPhase
+  /** A source entry that could not join the plan (bad or duplicate id). */
+  unknown?: boolean
 }
 
 export interface RoadmapChecklist {
-  /**
-   * Items an agent is working on right now (status `in_progress`, the goal
-   * stage, or an existing task worktree), in roadmap order. More than one is
-   * normal: parallel workers each own a worktree.
-   */
+  /** Items an agent is working on right now, in roadmap order. */
   running: RoadmapChecklistItem[]
-  /** Pending items no worker has picked up, in roadmap order. */
+  /** Pending items the run can pick up, in roadmap order. Never blocked rows. */
   queued: RoadmapChecklistItem[]
-  /** `running` + `queued`, in roadmap order. The whole non-blocked work set. */
+  /** `running` + `queued`, in roadmap order. Work the run can act on. */
   active: RoadmapChecklistItem[]
-  /** Blocked items, in roadmap order. Never mixed into `active`. */
+  /** Pending items parked behind a blocker, in roadmap order. Counted in `total`. */
   blocked: RoadmapChecklistItem[]
   /** Completed items that are not hidden, newest-last as stored. */
   done: RoadmapChecklistItem[]
@@ -75,14 +91,28 @@ export interface RoadmapChecklist {
   doneTotal: number
   /** Completed items removed from the current view by "✕ hide". */
   hiddenDone: number
-  /** All features in the merged roadmap (history included). */
+  /** Features in the plan: done + running + queued + blocked. */
   total: number
+  /** Terminal non-done features left out of the plan (history). */
+  excluded: number
+  /** Source entries that cannot join the plan (bad id or duplicate id). */
+  invalid: RoadmapChecklistItem[]
+  /** `total === doneTotal + running.length + queued.length + blocked.length`. */
+  balanced: boolean
   /** `doneTotal/total`, or "" when the roadmap has no features. */
   progress: string
   /** `doneTotal/total` as a rounded percentage, for the progress bar. */
   percent: number
-  /** The current stage, only when it points at an item still in the active list. */
+  /** The current stage, only when it points at a running item. */
   stage?: string
+}
+
+function item(feature: RoadmapChecklistFeature, status: RoadmapPhase): RoadmapChecklistItem {
+  return {
+    id: feature.id,
+    ...(feature.title ? { title: feature.title } : {}),
+    status,
+  }
 }
 
 /**
@@ -116,11 +146,14 @@ export function buildChecklist(
   const runningItems: RoadmapChecklistItem[] = []
   const queued: RoadmapChecklistItem[] = []
   const active: RoadmapChecklistItem[] = []
-  const blocked: RoadmapChecklistItem[] = []
+  const blockedItems: RoadmapChecklistItem[] = []
   const done: RoadmapChecklistItem[] = []
+  const invalid: RoadmapChecklistItem[] = []
+  const seen = new Set<string>()
   let total = 0
   let doneTotal = 0
   let hiddenDone = 0
+  let excluded = 0
   const stage = overlay?.roadmap === true && overlay.stage ? overlay.stage : undefined
   const isRunning = (id: string): boolean => {
     if (runningIDs.has(id)) return true
@@ -128,65 +161,89 @@ export function buildChecklist(
     return normalized !== undefined && runningIDs.has(normalized)
   }
 
-  for (const feature of features) {
-    if (!feature || typeof feature.id !== "string" || feature.id.length === 0) continue
-    total += 1
+  features.forEach((feature, index) => {
+    // A feature without a usable id cannot be opened, hidden or marked done.
+    // Surface it under "Unknown" instead of dropping it from every count.
+    if (!feature || typeof feature.id !== "string" || feature.id.length === 0) {
+      invalid.push({
+        id: `#${index + 1}`,
+        ...(feature && typeof feature.title === "string" && feature.title ? { title: feature.title } : {}),
+        status: "queued",
+        unknown: true,
+      })
+      return
+    }
+    // A duplicate id would be counted twice while only one row can act on it.
+    if (seen.has(feature.id)) {
+      invalid.push({ ...item(feature, "queued"), unknown: true })
+      return
+    }
+    seen.add(feature.id)
+
     const status = normalizeStatus(feature.status) ?? "planned"
 
     if (status === "done") {
+      total += 1
       doneTotal += 1
       if (hiddenIDs.has(feature.id)) {
         hiddenDone += 1
-        continue
+        return
       }
-      done.push({ id: feature.id, ...(feature.title ? { title: feature.title } : {}), status })
-      continue
+      done.push(item(feature, "done"))
+      return
     }
 
-    // Terminal-for-the-run statuses that are not `done` (abandoned/removed/
-    // cancelled, including the legacy spelling) own no bucket. Everything else
-    // is work the user must be able to see.
-    if (TERMINAL_STATUSES.has(status)) continue
-    if (OMITTED_STATUSES.has(status)) continue
+    // Terminal-for-the-run statuses that are not `done` are archived history:
+    // they are not part of the plan and must not inflate its total.
+    if (EXCLUDED_STATUSES.has(status)) {
+      excluded += 1
+      return
+    }
 
-    // Blocked work is visible, but it is not active: the run cannot pick it up
-    // until the blocker is cleared, so it must not sit in the queued work.
+    total += 1
+
+    // Blocked work is pending but not queued: the run will not pick it up until
+    // the blocker clears, so presenting it as "up next" is a lie. It still owns
+    // a counted state, so it can never become a ghost item either.
     if (status === "blocked") {
-      blocked.push({ id: feature.id, ...(feature.title ? { title: feature.title } : {}), status })
-      continue
+      blockedItems.push(item(feature, "blocked"))
+      return
     }
 
     // Pending work is never filtered by `hidden`: hide is a done-block control,
     // and the 249/269 regression was exactly pending items disappearing while
     // the header still counted them.
-    // Three independent signals elevate an item to "running": its own roadmap
-    // status, the goal's current stage, or an existing task worktree. The last
-    // one is what keeps every parallel worker visible — the goal can only name
-    // one stage, and the roadmap row often stays `planned` until the merge.
-    // None of them can turn a done item back into active.
     const rowRunning = status === "in_progress"
-    const display = rowRunning || isRunning(feature.id) || (stage !== undefined && stage === feature.id)
-      ? "in_progress"
-      : status
-    const item = { id: feature.id, ...(feature.title ? { title: feature.title } : {}), status: display }
-    active.push(item)
-    if (display === "in_progress") runningItems.push(item)
-    else queued.push(item)
-  }
+    // A real worker (worktree) or an `in_progress` row wins. The goal's stage
+    // only elevates work the run can actually act on.
+    const display: RoadmapPhase =
+      rowRunning || isRunning(feature.id) || (stage !== undefined && stage === feature.id)
+        ? "in_progress"
+        : "queued"
+    const row = item(feature, display)
+    active.push(row)
+    if (display === "in_progress") runningItems.push(row)
+    else queued.push(row)
+  })
+
+  const accounted = doneTotal + runningItems.length + queued.length + blockedItems.length
 
   return {
     running: runningItems,
     queued,
     active,
-    blocked,
+    blocked: blockedItems,
     done,
     doneCount: done.length,
     doneTotal,
     hiddenDone,
     total,
+    excluded,
+    invalid,
+    balanced: accounted === total,
     progress: total > 0 ? `${doneTotal}/${total}` : "",
     percent: total > 0 ? Math.round((doneTotal / total) * 100) : 0,
-    stage: stage && active.some((item) => item.id === stage) ? stage : undefined,
+    stage: stage && runningItems.some((row) => row.id === stage) ? stage : undefined,
   }
 }
 

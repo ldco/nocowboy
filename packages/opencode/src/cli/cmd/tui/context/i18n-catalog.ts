@@ -37,6 +37,10 @@ export namespace I18n {
     | "roadmap.markFailed"
     | "roadmap.empty"
     | "roadmap.unavailable"
+    | "roadmap.unknown"
+    | "roadmap.unknownHint"
+    | "roadmap.mismatch"
+    | "roadmap.excluded"
     | "sessions.allWorktrees"
     | "sessions.currentWorktree"
     | "dialog.ok"
@@ -479,6 +483,10 @@ export namespace I18n {
     "roadmap.markFailed": "Не удалось отметить «{id}» готовым",
     "roadmap.empty": "В роадмапе нет задач",
     "roadmap.unavailable": "Роадмап недоступен",
+    "roadmap.unknown": "Неизвестные",
+    "roadmap.unknownHint": "Записи без id или с повторяющимся id не входят в план.",
+    "roadmap.mismatch": "Счёт роадмапа не сходится: учтено {accounted} из {total}",
+    "roadmap.excluded": "Вне плана (архив): {count}",
     "sessions.allWorktrees": "Сессии (все worktree)",
     "sessions.currentWorktree": "Сессии (текущий worktree)",
     "dialog.ok": "OK",
@@ -920,6 +928,10 @@ export namespace I18n {
     "roadmap.markFailed": "Could not mark \"{id}\" done",
     "roadmap.empty": "No roadmap items",
     "roadmap.unavailable": "Roadmap unavailable",
+    "roadmap.unknown": "Unknown",
+    "roadmap.unknownHint": "Entries without an id or with a duplicate id are not part of the plan.",
+    "roadmap.mismatch": "Roadmap accounting mismatch: {accounted} of {total} accounted",
+    "roadmap.excluded": "Outside the plan (archive): {count}",
     "sessions.allWorktrees": "Sessions (all worktrees)",
     "sessions.currentWorktree": "Sessions (current worktree)",
     "dialog.ok": "OK",

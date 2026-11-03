@@ -49,9 +49,12 @@ describe("buildChecklist", () => {
     expect(view.hiddenDone).toBe(0)
     expect(view.progress).toBe("2/4")
     expect(view.percent).toBe(50)
+    expect(view.balanced).toBe(true)
+    // The invariant this whole view exists for.
+    expect(view.doneTotal + view.running.length + view.queued.length + view.blocked.length).toBe(view.total)
   })
 
-  it("keeps blocked out of active and never drops unknown-status work", () => {
+  it("keeps blocked in its own counted state and never drops unknown-status work", () => {
     const view = buildChecklist([
       { id: "A", status: "planned" },
       { id: "B", status: "blocked" },
@@ -60,22 +63,76 @@ describe("buildChecklist", () => {
       { id: "E", status: "done" },
     ])
 
-    // The header counts every feature; the list must show every non-terminal
-    // one, otherwise "249/269" is followed by a list that hides the 20.
-    // Blocked is pending work, but it is not active work: the run cannot pick
-    // it up until the blocker is cleared.
+    // Blocked is pending work parked behind a blocker: it will not be picked
+    // up next, so it is not queued. It still counts in `total`, which is what
+    // keeps the arithmetic honest. Archived non-done history (`abandoned`) is
+    // outside the plan and must not inflate the total — that was the ghost.
+    expect(view.queued.map((item) => item.id)).toEqual(["A", "C"])
     expect(view.active.map((item) => item.id)).toEqual(["A", "C"])
     expect(view.blocked.map((item) => item.id)).toEqual(["B"])
     expect(view.blocked[0]?.status).toBe("blocked")
-    expect(view.total).toBe(5)
+    expect(view.excluded).toBe(1)
+    expect(view.total).toBe(4)
     expect(view.doneTotal).toBe(1)
     expect(view.done.map((item) => item.id)).toEqual(["E"])
+    expect(view.balanced).toBe(true)
+    expect(view.progress).toBe("1/4")
+    expect(view.doneTotal + view.running.length + view.queued.length + view.blocked.length).toBe(view.total)
   })
 
   it("normalizes legacy backlog status instead of hiding it", () => {
     const view = buildChecklist([{ id: "A", status: "backlog" }])
 
-    expect(view.active).toEqual([{ id: "A", status: "planned" }])
+    expect(view.active).toEqual([{ id: "A", status: "queued" }])
+  })
+
+  it("keeps the four state counts equal to the total for a mixed roadmap", () => {
+    const view = buildChecklist(
+      [
+        { id: "done-1", status: "done" },
+        { id: "done-2", status: "done" },
+        { id: "run-row", status: "in_progress" },
+        { id: "run-worktree", status: "planned" },
+        { id: "run-stage", status: "planned" },
+        { id: "queued-1", status: "planned" },
+        { id: "queued-blocked", status: "blocked" },
+        { id: "excluded-1", status: "abandoned" },
+        { id: "excluded-2", status: "removed" },
+        { id: "excluded-3", status: "cancelled" },
+      ],
+      { roadmap: true, stage: "run-stage" },
+      [],
+      ["run-worktree"],
+    )
+
+    const accounted =
+      view.doneTotal + view.running.length + view.queued.length + view.blocked.length
+    expect(view.total).toBe(7)
+    expect(view.excluded).toBe(3)
+    expect(accounted).toBe(view.total)
+    expect(view.balanced).toBe(true)
+    expect(view.running.map((item) => item.id)).toEqual(["run-row", "run-worktree", "run-stage"])
+    expect(view.queued.map((item) => item.id)).toEqual(["queued-1"])
+    expect(view.blocked.map((item) => item.id)).toEqual(["queued-blocked"])
+    expect(view.progress).toBe("2/7")
+  })
+
+  it("surfaces malformed and duplicate entries instead of miscounting them", () => {
+    const view = buildChecklist([
+      { id: "", status: "planned" },
+      {} as any,
+      { id: "A", status: "planned" },
+      { id: "A", status: "planned" },
+    ])
+
+    // Only the first A is plannable. The rest are rendered in the "Unknown"
+    // section with a warning, and they are not counted twice.
+    expect(view.total).toBe(1)
+    expect(view.queued.map((item) => item.id)).toEqual(["A"])
+    expect(view.invalid.length).toBe(3)
+    expect(view.invalid.every((item) => item.unknown === true)).toBe(true)
+    expect(view.invalid.map((item) => item.id)).toEqual(["#1", "#2", "A"])
+    expect(view.balanced).toBe(true)
   })
 
   it("lets the goal overlay mark the current stage but never resurrect done items", () => {
@@ -118,7 +175,7 @@ describe("buildChecklist", () => {
       stage: "B",
     })
 
-    expect(view.active).toEqual([])
+    expect(view.running).toEqual([])
     expect(view.blocked).toEqual([{ id: "B", status: "blocked" }])
     expect(view.stage).toBeUndefined()
   })
@@ -154,6 +211,7 @@ describe("buildChecklist", () => {
     ])
     expect(view.done.map((item) => item.id)).toEqual(["b-57-done"])
     expect(view.progress).toBe("1/6")
+    expect(view.balanced).toBe(true)
   })
 
   it("matches a worktree slug to a human-written roadmap id", () => {
