@@ -19,5 +19,24 @@
     }
   },
   "lsp": true,
-  "snapshot": false
+  "snapshot": false,
+  "default_agent": "auto",
+  "agent": {
+    "worker": {
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewer": {
+      "model": "openrouter/qwen/qwen3.7-flash"
+    },
+    "compaction": {
+      "model": "deepseek/deepseek-flash"
+    },
+    "nocowboy": {
+      "model": "deepseek/deepseek-flash"
+    },
+    "planner": {
+      "model": "deepseek/deepseek-flash"
+    }
+  },
+  "lang": "ru"
 }
