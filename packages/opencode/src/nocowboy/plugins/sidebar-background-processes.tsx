@@ -1,5 +1,6 @@
 import type { TuiPlugin, TuiPluginApi, TuiPluginModule, TuiSidebarBackgroundProcessItem } from "@nocowboy/plugin/tui"
 import { createMemo, createSignal, For, Show } from "solid-js"
+import { icons } from "@/nocowboy/icons"
 
 const id = "internal:kilo-sidebar-background-processes"
 
@@ -30,7 +31,7 @@ function View(props: { api: TuiPluginApi; session_id: string }) {
       <box>
         <box flexDirection="row" gap={1} onMouseDown={() => list().length > 2 && setOpen((x) => !x)}>
           <Show when={list().length > 2}>
-            <text fg={theme().text}>{open() ? "▼" : "▶"}</text>
+            <text fg={theme().text}>{open() ? icons.foldOpen : icons.foldClosed}</text>
           </Show>
           <text fg={theme().text}>
             <b>Background Processes</b>
@@ -41,7 +42,7 @@ function View(props: { api: TuiPluginApi; session_id: string }) {
             {(item) => (
               <box>
                 <text fg={theme().textMuted} wrapMode="none">
-                  <span style={{ fg: tone(item, props.api) }}>●</span> {short(label(item))}
+                  <span style={{ fg: tone(item, props.api) }}>{icons.connected}</span> {short(label(item))}
                 </text>
                 <text fg={theme().textMuted}>{short(item.command)}</text>
                 <Show when={item.pid}>{(pid) => <text fg={theme().textMuted}>PID: {pid()}</text>}</Show>

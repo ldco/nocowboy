@@ -25,6 +25,7 @@ import { normalizeUrls } from "@/nocowboy/util/url"
 import { useBindings, useCommandShortcut } from "@tui/keymap"
 import { usePathFormatter } from "@tui/context/path-format"
 import { t } from "@tui/context/i18n"
+import { icons } from "@/nocowboy/icons"
 
 const sessionApprovals = new Set<string>()
 function approvalKey(perm?: string, patterns?: string): string { return `${perm ?? "?"}:${patterns?.slice(0, 200) ?? "*"}` }
@@ -438,7 +439,7 @@ export function PermissionPrompt(props: { request: PermissionRequest }) {
             }
 
             return {
-              icon: "⚙",
+              icon: icons.settings,
               title: `Call tool ${permission}`,
               body: (
                 <box paddingLeft={1}>
@@ -453,7 +454,7 @@ export function PermissionPrompt(props: { request: PermissionRequest }) {
           const header = () => (
             <box flexDirection="column" gap={0}>
               <box flexDirection="row" gap={1} flexShrink={0}>
-                <text fg={brand}>{"△"}</text>
+                <text fg={brand}>{icons.warning}</text>
                 <text fg={theme.text}>{t("permission.title")}</text>
               </box>
               <box flexDirection="row" gap={1} paddingLeft={2} flexShrink={0}>
@@ -557,7 +558,7 @@ function RejectPrompt(props: { onConfirm: (message: string) => void; onCancel: (
     >
       <box gap={1} paddingLeft={1} paddingRight={3} paddingTop={1} paddingBottom={1}>
         <box flexDirection="row" gap={1} paddingLeft={1}>
-          <text fg={theme.error}>{"△"}</text>
+          <text fg={theme.error}>{icons.warning}</text>
           <text fg={theme.text}>Отклонить</text>
         </box>
         <box paddingLeft={1}>
@@ -729,7 +730,7 @@ function Prompt<const T extends Record<string, string>>(props: {
           when={props.header}
           fallback={
             <box flexDirection="row" gap={1} paddingLeft={1} flexShrink={0}>
-              <text fg={brand}>{"△"}</text>
+              <text fg={brand}>{icons.warning}</text>
               <text fg={theme.text}>{props.title}</text>
             </box>
           }

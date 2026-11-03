@@ -12,6 +12,7 @@ import * as Locale from "@/util/locale"
 import { addHidden, type RoadmapChecklistItem } from "./roadmap-checklist-model"
 import { markRoadmapItemDone, readRoadmapChecklist } from "./roadmap-checklist-source"
 import { createRoadmapRevision } from "./roadmap-live"
+import { icons } from "@/nocowboy/icons"
 
 const id = "internal:nocowboy-sidebar-roadmap"
 
@@ -40,7 +41,7 @@ function titleWidth(): number {
 
 /** Fold marker: the same "▶ / ▼" pair every sidebar section already uses. */
 function fold(open: boolean): string {
-  return open ? "▼" : "▶"
+  return open ? icons.foldOpen : icons.foldClosed
 }
 
 /**
@@ -49,10 +50,10 @@ function fold(open: boolean): string {
  * blocked is an ASCII "!" that every font has.
  */
 function statusIcon(status: string): string {
-  if (status === "done") return "✓"
-  if (status === "in_progress") return "▶"
+  if (status === "done") return icons.check
+  if (status === "in_progress") return icons.foldClosed
   if (status === "blocked") return "!"
-  return "○"
+  return icons.disconnected
 }
 
 function statusColor(status: string, theme: TuiThemeCurrent) {
@@ -118,7 +119,7 @@ function RoadmapRow(props: {
                   props.onAction?.()
                 }}
               >
-                {props.action === "done" ? "[✓]" : "[✕]"}
+                {props.action === "done" ? `[${icons.check}]` : `[${icons.xmark}]`}
               </text>
             }
           >
@@ -272,7 +273,7 @@ export function RoadmapChecklistView(props: {
 
           <Show when={checklist()!.stage}>
             <text fg={theme.warning} wrapMode="none">
-              ▶ {Locale.truncate(checklist()!.stage!, contentWidth() - 2)}
+              {icons.foldClosed} {Locale.truncate(checklist()!.stage!, contentWidth() - 2)}
             </text>
           </Show>
 
@@ -376,16 +377,16 @@ export function RoadmapChecklistView(props: {
                   resetHidden()
                 }}
               >
-                ↻ {t("roadmap.showHidden", { count: hidden().length })}
+                {icons.refresh} {t("roadmap.showHidden", { count: hidden().length })}
               </text>
             </Show>
             {/* Every interactive glyph gets a hint — nothing in this tab is a
                 mystery symbol the user has to guess at. */}
             <text fg={theme.textMuted} wrapMode="word">
-              [✓] {t("roadmap.doneAction")}  [✕] {t("roadmap.hideAction")}
+              [{icons.check}] {t("roadmap.doneAction")}  [{icons.xmark}] {t("roadmap.hideAction")}
             </text>
             <text fg={theme.textMuted} wrapMode="word">
-              [▶/▼] {t("roadmap.foldAction")}  [↻] {t("roadmap.showHiddenAction")}
+              [{icons.foldClosed}/{icons.foldOpen}] {t("roadmap.foldAction")}  [{icons.refresh}] {t("roadmap.showHiddenAction")}
             </text>
           </box>
         </Show>

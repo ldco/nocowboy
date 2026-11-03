@@ -78,6 +78,7 @@ import open from "open"
 import { PromptRefProvider, usePromptRef } from "@tui/context/prompt"
 import * as NoCowboyApp from "./app-customizations"
 import { sidebarOpen, toggle as toggleSidebar } from "@/nocowboy/cli/cmd/tui/context/sidebar-state"
+import { configureIcons } from "@/nocowboy/icons"
 import { createAutopilotSessionFromLocal, launchAutopilot } from "@/nocowboy/cli/cmd/tui/component/autopilot-row" // nocowboy_change
 import { TuiConfigProvider, useTuiConfig } from "@tui/context/tui-config"
 // nocowboy_change: i18n context wired to the synced config language
@@ -228,6 +229,9 @@ export type TuiApp = {
  * factory. This is the single seam shared by production and headless tests.
  */
 export async function mountTui(input: TuiInput, options: TuiMountOptions = {}): Promise<TuiApp> {
+  // Resolve the icon tier before the first paint: every component reads the
+  // `icons` proxy during render, so a late switch would flash the wrong tier.
+  configureIcons(input.config.icons)
   const createRenderer = options.createRenderer ?? createTuiRenderer
   const renderer = await createRenderer(rendererConfig(input.config))
   // Prewarm palette before ThemeProvider mounts so `system` theme avoids a first-paint fallback flash.

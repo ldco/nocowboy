@@ -16,6 +16,7 @@ import {
   type AgentLike,
   type ProviderLike,
 } from "@/nocowboy/components/agent-model-dialog-state"
+import { icons } from "@/nocowboy/icons"
 
 export function DialogAgentModel() {
   const local = useLocal()
@@ -39,7 +40,7 @@ export function DialogAgentModel() {
       const current = cur ? `${cur.modelID} (${cur.providerID})` : t("model.agentNotConfigured")
 
       result.push({
-        title: `⚙ ${name}  —  ${current}`,
+        title: `${icons.settings} ${name}  —  ${current}`,
         value: { agentName: agent.name, kind: "header" },
         disabled: true,
       })
@@ -48,7 +49,7 @@ export function DialogAgentModel() {
         const isCurrent = isCurrentAgentModel(agent, model)
         result.push({
           value: { agentName: agent.name, providerID: model.providerID, modelID: model.modelID },
-          title: isCurrent ? `✓ ${model.label}` : model.label,
+          title: isCurrent ? `${icons.check} ${model.label}` : model.label,
           description: t("model.agentAssignHint", { agent: name }),
           onSelect: async () => {
             const response = await sdk.client.config.overlayUpdate({

@@ -6,6 +6,7 @@
 
 import type { Event } from "@nocowboy/sdk/v2"
 import { createSignal, onCleanup, onMount, Show } from "solid-js"
+import { icons } from "@/nocowboy/icons"
 
 type Status = {
   enabled: boolean
@@ -40,7 +41,7 @@ export function RemoteIndicator(props: {
   return (
     <Show when={props.kilo && status()?.enabled}>
       <text fg={status()?.connected ? props.theme.success : props.theme.warning}>
-        ◆ Remote{status()?.connected ? "" : " …"}
+        {icons.logo} Remote{status()?.connected ? "" : " …"}
       </text>
     </Show>
   )

@@ -4,6 +4,7 @@ import type { IndexingStatus, IndexingStatusState } from "@nocowboy/indexing/sta
 import * as Log from "@nocowboy/core/util/log"
 import { useSync } from "@/cli/cmd/tui/context/sync"
 import { formatIndexingLabel } from "../indexing-label"
+import { icons } from "@/nocowboy/icons"
 
 const id = "internal:kilo-sidebar-indexing"
 const log = Log.create({ service: "sidebar-indexing" })
@@ -71,7 +72,7 @@ function View(props: { api: TuiPluginApi }) {
         <Show when={configured()}>
         <box flexDirection="row" gap={1}>
           <text flexShrink={0} style={{ fg: tone(status().state, props.api) }}>
-            •
+            {icons.bullet}
           </text>
           <text fg={theme().text} wrapMode="word">
             {label()}
@@ -85,7 +86,7 @@ function View(props: { api: TuiPluginApi }) {
         </Show>
         <Show when={!configured()}>
           <box flexDirection="row" gap={1}>
-            <text flexShrink={0} style={{ fg: theme().textMuted }}>•</text>
+            <text flexShrink={0} style={{ fg: theme().textMuted }}>{icons.bullet}</text>
             <text fg={theme().textMuted}>Not configured</text>
           </box>
           <text fg={theme().textMuted}>Enable indexing in settings to scan your codebase</text>

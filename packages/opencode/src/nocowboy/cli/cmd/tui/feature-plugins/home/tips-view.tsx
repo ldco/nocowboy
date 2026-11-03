@@ -3,6 +3,7 @@ import { createMemo, For, type Accessor } from "solid-js"
 import { DEFAULT_THEMES, useTheme } from "@tui/context/theme"
 import { NOCOWBOY_TIPS } from "@/nocowboy/cli/cmd/tui/feature-plugins/home/tips-data"
 import { useCommandShortcut } from "@tui/keymap"
+import { icons } from "@/nocowboy/icons"
 
 const themeCount = Object.keys(DEFAULT_THEMES).length
 
@@ -151,7 +152,7 @@ export function Tips(props: { api: TuiPluginApi; connected?: boolean }) {
   return (
     <box flexDirection="row" maxWidth="100%">
       <text flexShrink={0} style={{ fg: theme.text }}>
-        ● Tip{" "}
+        {icons.bullet} Tip{" "}
       </text>
       <text flexShrink={1} wrapMode="word">
         <For each={parts()}>

@@ -15,6 +15,7 @@ import { VoiceButton } from "@/nocowboy/components/voice-button"
 import { PasteButton } from "@/nocowboy/components/paste-button"
 import { AttachButton } from "@/nocowboy/components/attach-button"
 import { NocowboyToolbar } from "@/nocowboy/components/prompt-toolbar"
+import { PromptResetButton, PromptSubmitButton } from "@/nocowboy/components/prompt-actions"
 import { useEditorContext } from "@tui/context/editor"
 
 let once = false
@@ -103,22 +104,8 @@ export function Home() {
                     <NocowboyToolbar />
                     <AttachButton />
                     <PasteButton />
-                    <text
-                    fg={theme.textMuted}
-                    paddingLeft={1}
-                    paddingRight={1}
-                    onMouseUp={() => ref()?.set({ input: "", parts: [] })}
-                  >
-                    ⟲
-                  </text>
-                    <text
-                    fg={brand}
-                    paddingLeft={2}
-                    paddingRight={1}
-                    onMouseUp={() => ref()?.submit()}
-                  >
-                    ▶
-                  </text>
+                    <PromptResetButton onPress={() => ref()?.set({ input: "", parts: [] })} />
+                    <PromptSubmitButton onPress={() => ref()?.submit()} />
                   <VoiceButton onResult={(text) => {
   const cur = ref()?.current?.input ?? ""
   ref()?.set({ input: cur + (cur ? "\n" : "") + text, parts: [] })

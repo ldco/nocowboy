@@ -16,6 +16,7 @@ import * as NocowboyProvider from "./dialog-provider-overrides"
 import { useConnected } from "@/nocowboy/cli/cmd/tui/component/use-connected"
 import { useBindings } from "@tui/keymap"
 import { t } from "@tui/context/i18n"
+import { icons } from "@/nocowboy/icons"
 
 const PROVIDER_PRIORITY: Record<string, number> = NocowboyProvider.PROVIDER_PRIORITY
 
@@ -129,7 +130,7 @@ export function createDialogProviderOptions(openModel: (providerID: string) => v
           description: failedDesc ?? baseDesc ?? provider.description,
           footer: consoleManaged ? sync.data.console_state.activeOrgName : undefined,
           category: provider.category,
-          gutter: failedGutter ?? (connected && onboarded() ? () => <text fg={theme.success}>✓</text> : undefined),
+          gutter: failedGutter ?? (connected && onboarded() ? () => <text fg={theme.success}>{icons.check}</text> : undefined),
           async onSelect() {
             if (consoleManaged) return
 

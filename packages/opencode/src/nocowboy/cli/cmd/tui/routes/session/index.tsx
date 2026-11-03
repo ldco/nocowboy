@@ -60,10 +60,12 @@ import { DialogMessage } from "@/nocowboy/cli/cmd/tui/routes/session/dialog-mess
 import type { PromptInfo } from "@/nocowboy/cli/cmd/tui/component/prompt/history"
 import { DialogConfirm } from "@tui/ui/dialog-confirm"
 import { ErrorBlock } from "@/nocowboy/components/error-display"
+import { icons } from "@/nocowboy/icons"
 import { VoiceButton } from "@/nocowboy/components/voice-button"
 import { NocowboyToolbar } from "@/nocowboy/components/prompt-toolbar"
 import { PasteButton } from "@/nocowboy/components/paste-button"
 import { AttachButton } from "@/nocowboy/components/attach-button"
+import { PromptResetButton, PromptSubmitButton } from "@/nocowboy/components/prompt-actions"
 // BalanceIndicator — перенесён в Info tab (sidebar/context.tsx)
 import { DialogTimeline } from "@/nocowboy/cli/cmd/tui/routes/session/dialog-timeline"
 import { DialogForkFromTimeline } from "@/nocowboy/cli/cmd/tui/routes/session/dialog-fork-from-timeline"
@@ -112,7 +114,6 @@ addDefaultParsers(parsers.parsers)
 
 const GO_UPSELL_FREE_TIER_LAST_SEEN_AT = "go_upsell_last_seen_at"
 const GO_UPSELL_FREE_TIER_DONT_SHOW = "go_upsell_dont_show"
-const brand = RGBA.fromInts(0xff, 0x68, 0x00)
 const GO_UPSELL_ACCOUNT_RATE_LIMIT_LAST_SEEN_AT = "go_upsell_account_rate_limit_last_seen_at"
 const GO_UPSELL_ACCOUNT_RATE_LIMIT_DONT_SHOW = "go_upsell_account_rate_limit_dont_show"
 const GO_UPSELL_WINDOW = 86_400_000 // 24 hrs
@@ -1469,22 +1470,8 @@ export function Session() {
                             <NocowboyToolbar sessionID={route.sessionID} />
                             <AttachButton />
                             <PasteButton />
-                            <text
-                              fg={theme.textMuted}
-                              paddingLeft={1}
-                              paddingRight={1}
-                              onMouseUp={() => prompt?.set({ input: "", parts: [] })}
-                            >
-                              ⟲
-                            </text>
-                            <text
-                              fg={brand}
-                              paddingLeft={2}
-                              paddingRight={1}
-                              onMouseUp={() => prompt?.submit()}
-                            >
-                              ▶
-                            </text>
+                            <PromptResetButton onPress={() => prompt?.set({ input: "", parts: [] })} />
+                            <PromptSubmitButton onPress={() => prompt?.submit()} />
                             <VoiceButton onResult={(text) => {
   const cur = prompt?.current?.input ?? ""
   prompt?.set({ input: cur + (cur ? "\n" : "") + text, parts: [] })
@@ -1808,7 +1795,7 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
               drawUnstyledText={false}
               streaming={true}
               syntaxStyle={subtleSyntax()}
-              content={(inMinimal() ? "▼ " : "") + (isDone() ? "_Thought:_ " : "_Thinking:_ ") + content()}
+              content={(inMinimal() ? icons.foldOpen + " " : "") + (isDone() ? "_Thought:_ " : "_Thinking:_ ") + content()}
               conceal={ctx.conceal()}
               fg={theme.textMuted}
             />
@@ -1818,7 +1805,7 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
           {/* Settled: ▶ at the start as the click-to-expand cue. */}
           <box id={"text-" + props.part.id} paddingLeft={3} marginTop={1} flexShrink={0} onMouseUp={toggle}>
             <text fg={theme.textMuted} wrapMode="none">
-              {"▶ " +
+              {icons.foldClosed + " " +
                 (title()
                   ? "Thought: " + title() + " · " + Locale.duration(duration())
                   : "Thought for " + Locale.duration(duration()))}
@@ -1996,7 +1983,7 @@ function GenericTool(props: ToolProps<any>) {
     <Show
       when={props.output && ctx.showGenericToolOutput()}
       fallback={
-        <InlineTool icon="⚙" pending="Writing command..." complete={true} part={props.part}>
+        <InlineTool icon={icons.settings} pending="Writing command..." complete={true} part={props.part}>
           {props.tool} {input(props.input)}
         </InlineTool>
       }
@@ -2009,7 +1996,7 @@ function GenericTool(props: ToolProps<any>) {
         <box gap={1}>
           <text fg={theme.text}>{limited()}</text>
           <Show when={overflow()}>
-            <text fg={theme.textMuted}>{expanded() ? "△ collapse" : `${lines().length - 1} more line${lines().length - 1 !== 1 ? "s" : ""}`}</text>
+            <text fg={theme.textMuted}>{expanded() ? icons.foldOpen + " collapse" : `${lines().length - 1} more line${lines().length - 1 !== 1 ? "s" : ""}`}</text>
           </Show>
         </box>
       </BlockTool>
@@ -2198,7 +2185,7 @@ function Shell(props: ToolProps<typeof ShellTool>) {
               <text fg={theme.text}>{limited()}</text>
             </Show>
             <Show when={overflow()}>
-              <text fg={theme.textMuted}>{expanded() ? "△ collapse" : `${lines().length - 1} more line${lines().length - 1 !== 1 ? "s" : ""}`}</text>
+              <text fg={theme.textMuted}>{expanded() ? icons.foldOpen + " collapse" : `${lines().length - 1} more line${lines().length - 1 !== 1 ? "s" : ""}`}</text>
             </Show>
           </box>
         </BlockTool>
@@ -2237,7 +2224,7 @@ function Write(props: ToolProps<typeof WriteTool>) {
         </BlockTool>
       </Match>
       <Match when={true}>
-        <InlineTool icon="←" pending="Preparing write..." complete={props.input.filePath} part={props.part}>
+        <InlineTool icon={icons.arrowLeft} pending="Preparing write..." complete={props.input.filePath} part={props.part}>
           Write {pathFormatter.format(props.input.filePath)}
         </InlineTool>
       </Match>
@@ -2248,7 +2235,7 @@ function Write(props: ToolProps<typeof WriteTool>) {
 function Glob(props: ToolProps<typeof GlobTool>) {
   const pathFormatter = usePathFormatter()
   return (
-    <InlineTool icon="✱" pending="Finding files..." complete={props.input.pattern} part={props.part}>
+    <InlineTool icon={icons.search} pending="Finding files..." complete={props.input.pattern} part={props.part}>
       Glob "{props.input.pattern}" <Show when={props.input.path}>in {pathFormatter.format(props.input.path)} </Show>
       <Show when={props.metadata.count}>
         ({props.metadata.count} {props.metadata.count === 1 ? "match" : "matches"})
@@ -2271,7 +2258,7 @@ function Read(props: ToolProps<typeof ReadTool>) {
   return (
     <>
       <InlineTool
-        icon="→"
+        icon={icons.arrowRight}
         pending="Reading file..."
         complete={props.input.filePath}
         spinner={isRunning()}
@@ -2295,7 +2282,7 @@ function Read(props: ToolProps<typeof ReadTool>) {
 function Grep(props: ToolProps<typeof GrepTool>) {
   const pathFormatter = usePathFormatter()
   return (
-    <InlineTool icon="✱" pending="Searching content..." complete={props.input.pattern} part={props.part}>
+    <InlineTool icon={icons.search} pending="Searching content..." complete={props.input.pattern} part={props.part}>
       Grep "{props.input.pattern}" <Show when={props.input.path}>in {pathFormatter.format(props.input.path)} </Show>
       <Show when={props.metadata.matches}>
         ({props.metadata.matches} {props.metadata.matches === 1 ? "match" : "matches"})
@@ -2315,7 +2302,7 @@ function WebFetch(props: ToolProps<typeof WebFetchTool>) {
 function WebSearch(props: ToolProps<typeof WebSearchTool>) {
   const metadata = () => props.metadata as { numResults?: number; provider?: unknown }
   return (
-    <InlineTool icon="◈" pending="Searching web..." complete={props.input.query} part={props.part}>
+    <InlineTool icon={icons.provider} pending="Searching web..." complete={props.input.query} part={props.part}>
       {webSearchProviderLabel(metadata().provider)} "{props.input.query}"{" "}
       <Show when={metadata().numResults}>({metadata().numResults} results)</Show>
     </InlineTool>
@@ -2375,7 +2362,7 @@ function SemanticSearch(props: ToolProps<typeof SemanticSearchTool>) {
   const count = createMemo(() => meta().results?.length ?? 0)
 
   return (
-    <InlineTool icon="✱" pending="Searching codebase..." complete={args().query} part={props.part}>
+    <InlineTool icon={icons.search} pending="Searching codebase..." complete={args().query} part={props.part}>
       Codebase Search "{args().query}" <Show when={args().path}>in {pathFormatter.format(args().path)} </Show>
       <Show when={count() > 0}>
         ({count()} {count() === 1 ? "result" : "results"})
@@ -2521,7 +2508,7 @@ function Edit(props: ToolProps<typeof EditTool>) {
         </BlockTool>
       </Match>
       <Match when={true}>
-        <InlineTool icon="←" pending="Preparing edit..." complete={props.input.filePath} part={props.part}>
+        <InlineTool icon={icons.arrowLeft} pending="Preparing edit..." complete={props.input.filePath} part={props.part}>
           Edit {pathFormatter.format(props.input.filePath)} {input({ replaceAll: props.input.replaceAll })}
         </InlineTool>
       </Match>
@@ -2630,7 +2617,7 @@ function TodoWrite(props: ToolProps<typeof TodoWriteTool>) {
         </BlockTool>
       </Match>
       <Match when={true}>
-        <InlineTool icon="⚙" pending="Updating todos..." complete={false} part={props.part}>
+        <InlineTool icon={icons.settings} pending="Updating todos..." complete={false} part={props.part}>
           Updating todos...
         </InlineTool>
       </Match>
@@ -2664,7 +2651,7 @@ function Question(props: ToolProps<typeof QuestionTool>) {
         </BlockTool>
       </Match>
       <Match when={true}>
-        <InlineTool icon="→" pending="Asking questions..." complete={count()} part={props.part}>
+        <InlineTool icon={icons.arrowRight} pending="Asking questions..." complete={count()} part={props.part}>
           Asked {count()} question{count() !== 1 ? "s" : ""}
         </InlineTool>
       </Match>
@@ -2674,7 +2661,7 @@ function Question(props: ToolProps<typeof QuestionTool>) {
 
 function Skill(props: ToolProps<typeof SkillTool>) {
   return (
-    <InlineTool icon="→" pending="Loading skill..." complete={props.input.name} part={props.part}>
+    <InlineTool icon={icons.arrowRight} pending="Loading skill..." complete={props.input.name} part={props.part}>
       Skill "{props.input.name}"
     </InlineTool>
   )

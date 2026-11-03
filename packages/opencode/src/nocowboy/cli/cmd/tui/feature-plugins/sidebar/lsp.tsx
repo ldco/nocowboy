@@ -1,6 +1,7 @@
 import type { TuiPlugin, TuiPluginApi } from "@nocowboy/plugin/tui"
 import type { InternalTuiPlugin } from "@tui/plugin/runtime"
 import { createMemo, For, Show, createSignal } from "solid-js"
+import { icons } from "@/nocowboy/icons"
 
 const id = "internal:sidebar-lsp"
 
@@ -22,7 +23,7 @@ function View(props: { api: TuiPluginApi }) {
     <box>
       <box flexDirection="row" gap={1} onMouseDown={() => list().length > 2 && setOpen((x) => !x)}>
         <Show when={list().length > 2}>
-          <text fg={theme().text}>{open() ? "▼" : "▶"}</text>
+          <text fg={theme().text}>{open() ? icons.foldOpen : icons.foldClosed}</text>
         </Show>
         <text fg={theme().text}>
           <b>LSP</b>
@@ -32,7 +33,7 @@ function View(props: { api: TuiPluginApi }) {
         <Show when={list().length === 0}>
           <box flexDirection="row" gap={1}>
             <text flexShrink={0} style={{ fg: bulletColor() }}>
-              •
+              {icons.bullet}
             </text>
             <text fg={theme().textMuted}>{off() ? "LSPs are disabled" : "LSPs will activate as files are read"}</text>
           </box>
@@ -46,7 +47,7 @@ function View(props: { api: TuiPluginApi }) {
                   fg: item.status === "connected" ? theme().success : theme().error,
                 }}
               >
-                •
+                {icons.bullet}
               </text>
               <text fg={theme().textMuted}>
                 {item.id} {item.root}

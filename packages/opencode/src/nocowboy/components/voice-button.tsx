@@ -3,7 +3,9 @@ import { useTheme } from "@tui/context/theme"
 import { RGBA } from "@opentui/core"
 import { Process } from "@/util/process"
 import { unlink } from "node:fs/promises"
+import { p } from "@tui/context/i18n"
 import { icons } from "@/nocowboy/icons"
+import { useActionItem } from "./action-hint"
 
 const brand = RGBA.fromInts(0xff, 0x68, 0x00)
 
@@ -78,6 +80,7 @@ export function VoiceButton(props: {
   }
 
   const fg = () => {
+    if (action.focused()) return brand
     switch (state()) {
       case "recording": return brand
       case "transcribing": return brand
@@ -85,11 +88,24 @@ export function VoiceButton(props: {
     }
   }
 
+  const action = useActionItem(() => ({
+    hint:
+      state() === "recording"
+        ? p("Stop recording and transcribe")
+        : state() === "transcribing"
+          ? p("Transcribing voice input…")
+          : p("Record voice input — click to start"),
+    icon: state() === "recording" ? icons.stopSquare : icons.microphone,
+    enabled: state() !== "transcribing",
+    run: () => void record(),
+  }))
+
   return (
     <text
       fg={fg()}
       paddingLeft={1}
       paddingRight={1}
+      onMouseOver={() => action.hover()}
       onMouseUp={() => record()}
     >
       {state() === "recording" ? icons.stopSquare : state() === "transcribing" ? `${icons.microphone}${dotFrames[dotIdx()]}` : icons.microphone}

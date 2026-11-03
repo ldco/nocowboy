@@ -1,6 +1,7 @@
 import { createMemo, createSignal, Show } from "solid-js"
 import type { BoxRenderable, ColorInput } from "@opentui/core"
 import { useTheme } from "@tui/context/theme"
+import { useActionItem } from "./action-hint"
 
 /** The slice of the theme an icon button needs; lets the view render in tests. */
 export type IconButtonTheme = {
@@ -50,6 +51,14 @@ export function IconButtonView(props: {
   const [anchor, setAnchor] = createSignal(0)
 
   const label = createMemo(() => (props.disabled ? (props.disabledHint ?? props.hint) : props.hint))
+  const action = useActionItem(() => ({
+    hint: label(),
+    icon: props.icon,
+    enabled: !props.disabled,
+    run: () => {
+      if (!props.disabled) props.onPress()
+    },
+  }))
   // borders (2) + padding (2)
   const contentWidth = createMemo(() => Bun.stringWidth(label()) + 4)
   const hintWidth = createMemo(() => {
@@ -67,6 +76,7 @@ export function IconButtonView(props: {
       ref={(r: BoxRenderable) => (host = r)}
       onMouseOver={() => {
         if (host) setAnchor(host.screenX + host.width)
+        action.hover()
         setHover(true)
       }}
       onMouseOut={() => setHover(false)}
@@ -76,7 +86,7 @@ export function IconButtonView(props: {
         props.onPress()
       }}
     >
-      <text fg={props.disabled ? props.theme.textMuted : (props.fg ?? props.theme.textMuted)} paddingLeft={1} paddingRight={1}>
+      <text fg={props.disabled ? props.theme.textMuted : (action.focused() ? props.theme.text : (props.fg ?? props.theme.textMuted))} paddingLeft={1} paddingRight={1}>
         {props.icon}
       </text>
       <Show when={hover() && label()}>

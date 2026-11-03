@@ -3,6 +3,7 @@ import type { InternalTuiPlugin } from "@tui/plugin/runtime"
 import { createMemo, For, Show, createSignal } from "solid-js"
 import { TodoItem } from "@/nocowboy/cli/cmd/tui/component/todo-item"
 import { t, p } from "@tui/context/i18n"
+import { icons } from "@/nocowboy/icons"
 
 const id = "internal:sidebar-todo"
 
@@ -17,7 +18,7 @@ function View(props: { api: TuiPluginApi; session_id: string }) {
       <box>
         <box flexDirection="row" gap={1} onMouseDown={() => list().length > 2 && setOpen((x) => !x)}>
           <Show when={list().length > 2}>
-            <text fg={theme().text}>{open() ? "▼" : "▶"}</text>
+            <text fg={theme().text}>{open() ? icons.foldOpen : icons.foldClosed}</text>
           </Show>
           <text fg={theme().text}>
             <b>{t("sidebar.todo")}</b>

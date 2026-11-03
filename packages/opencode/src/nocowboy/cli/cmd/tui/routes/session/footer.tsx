@@ -9,6 +9,7 @@ import { useRoute } from "@tui/context/route"
 import { useEvent } from "@tui/context/event"
 import { RemoteIndicator } from "@/nocowboy/remote-tui"
 import { t } from "@tui/context/i18n"
+import { icons } from "@/nocowboy/icons"
 
 export function Footer() {
   const { theme } = useTheme()
@@ -74,7 +75,7 @@ export function Footer() {
           <Match when={connected()}>
             <Show when={permissions().length > 0}>
               <text fg={theme.warning}>
-                <span style={{ fg: theme.warning }}>△</span> {permissions().length}{" "}
+                <span style={{ fg: theme.warning }}>{icons.warning}</span> {permissions().length}{" "}
                 {permissions().length > 1 ? t("footer.permissionMany") : t("footer.permissionOne")}
               </text>
             </Show>
@@ -85,10 +86,10 @@ export function Footer() {
               <text fg={theme.text}>
                 <Switch>
                   <Match when={mcpError()}>
-                    <span style={{ fg: theme.error }}>⊙ </span>
+                    <span style={{ fg: theme.error }}>{icons.globe} </span>
                   </Match>
                   <Match when={true}>
-                    <span style={{ fg: theme.success }}>⊙ </span>
+                    <span style={{ fg: theme.success }}>{icons.globe} </span>
                   </Match>
                 </Switch>
                 {mcp()} MCP

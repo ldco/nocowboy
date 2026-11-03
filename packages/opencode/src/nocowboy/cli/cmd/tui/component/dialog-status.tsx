@@ -8,6 +8,7 @@ import { For, Match, Switch, Show, createMemo } from "solid-js"
 import { InstallationVersion, InstallationLocal } from "@nocowboy/core/installation/version"
 import { Global } from "@nocowboy/core/global"
 import { t } from "@tui/context/i18n"
+import { icons } from "@/nocowboy/icons"
 
 export type DialogStatusProps = {}
 
@@ -92,7 +93,7 @@ export function DialogStatus() {
                     )[item.status],
                   }}
                 >
-                  •
+                  {icons.bullet}
                 </text>
                 <text fg={theme.text} wrapMode="word">
                   <b>{key}</b>{" "}
@@ -129,7 +130,7 @@ export function DialogStatus() {
                     }[item.status],
                   }}
                 >
-                  •
+                  {icons.bullet}
                 </text>
                 <text fg={theme.text} wrapMode="word">
                   <b>{item.id}</b> <span style={{ fg: theme.textMuted }}>{item.root}</span>
@@ -151,7 +152,7 @@ export function DialogStatus() {
                     fg: theme.success,
                   }}
                 >
-                  •
+                  {icons.bullet}
                 </text>
                 <text wrapMode="word" fg={theme.text}>
                   <b>{item.name}</b>
@@ -173,7 +174,7 @@ export function DialogStatus() {
                     fg: theme.success,
                   }}
                 >
-                  •
+                  {icons.bullet}
                 </text>
                 <text wrapMode="word" fg={theme.text}>
                   <b>{item.name}</b>

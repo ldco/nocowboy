@@ -2,6 +2,7 @@ import type { TuiPlugin, TuiPluginApi } from "@nocowboy/plugin/tui"
 import type { InternalTuiPlugin } from "@tui/plugin/runtime"
 import { createMemo, Match, Show, Switch } from "solid-js"
 import { Global } from "@nocowboy/core/global"
+import { icons } from "@/nocowboy/icons"
 
 const id = "internal:home-footer"
 
@@ -31,10 +32,10 @@ function Mcp(props: { api: TuiPluginApi }) {
         <text fg={theme().text}>
           <Switch>
             <Match when={err()}>
-              <span style={{ fg: theme().error }}>⊙ </span>
+              <span style={{ fg: theme().error }}>{icons.globe} </span>
             </Match>
             <Match when={true}>
-              <span style={{ fg: count() > 0 ? theme().success : theme().textMuted }}>⊙ </span>
+              <span style={{ fg: count() > 0 ? theme().success : theme().textMuted }}>{icons.globe} </span>
             </Match>
           </Switch>
           {count()} MCP

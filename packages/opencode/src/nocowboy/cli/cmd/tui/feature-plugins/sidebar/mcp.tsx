@@ -2,6 +2,7 @@ import type { TuiPlugin, TuiPluginApi } from "@nocowboy/plugin/tui"
 import type { InternalTuiPlugin } from "@tui/plugin/runtime"
 import { createMemo, For, Match, Show, Switch, createSignal } from "solid-js"
 import { t } from "@tui/context/i18n"
+import { icons } from "@/nocowboy/icons"
 
 const id = "internal:sidebar-mcp"
 
@@ -39,7 +40,7 @@ function View(props: { api: TuiPluginApi }) {
       <box>
         <box flexDirection="row" gap={1} onMouseDown={() => list().length > 2 && setOpen((x) => !x)}>
           <Show when={list().length > 2}>
-            <text fg={theme().text}>{open() ? "▼" : "▶"}</text>
+            <text fg={theme().text}>{open() ? icons.foldOpen : icons.foldClosed}</text>
           </Show>
           <text fg={theme().text}>
             <b>MCP</b>
@@ -61,7 +62,7 @@ function View(props: { api: TuiPluginApi }) {
                     fg: dot(item.status),
                   }}
                 >
-                  •
+                  {icons.bullet}
                 </text>
                 <text fg={theme().text} wrapMode="word">
                   {item.name}{" "}

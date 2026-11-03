@@ -31,6 +31,7 @@ import type {
 } from "@nocowboy/sdk/v2"
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
 import { t } from "@tui/context/i18n"
+import { icons } from "@/nocowboy/icons"
 
 const id = "internal:session-v2-debug"
 const route = "session.v2.messages"
@@ -262,7 +263,7 @@ function AgentSwitchedMessage(props: { message: SessionMessageAgentSwitched }) {
   return (
     <box paddingLeft={3} marginTop={1} flexShrink={0}>
       <text>
-        <span style={{ fg: local.agent.color(props.message.agent) }}>▣ </span>
+        <span style={{ fg: local.agent.color(props.message.agent) }}>{icons.agent} </span>
         <span style={{ fg: theme.textMuted }}>{t("session2.switchedAgent")}</span>
         <span style={{ fg: theme.text }}>{Locale.titlecase(props.message.agent)}</span>
       </text>
@@ -279,7 +280,7 @@ function ModelSwitchedMessage(props: { message: SessionMessageModelSwitched }) {
   return (
     <box paddingLeft={3} marginTop={1} flexShrink={0}>
       <text>
-        <span style={{ fg: theme.secondary }}>◇ </span>
+        <span style={{ fg: theme.secondary }}>{icons.mode} </span>
         <span style={{ fg: theme.textMuted }}>{t("session2.switchedModel")}</span>
         <span style={{ fg: theme.text }}>{model()}</span>
       </text>
@@ -352,7 +353,7 @@ function AssistantMessage(props: {
       <Show when={props.last || final() || props.message.error}>
         <box paddingLeft={3} flexShrink={0}>
           <text marginTop={1}>
-            <span style={{ fg: local.agent.color(props.message.agent) }}>▣ </span>
+            <span style={{ fg: local.agent.color(props.message.agent) }}>{icons.agent} </span>
             <span style={{ fg: theme.text }}>{Locale.titlecase(props.message.agent)}</span>
             <span style={{ fg: theme.textMuted }}> · {model()}</span>
             <Show when={duration()}>
@@ -423,7 +424,7 @@ function AssistantReasoning(props: {
               drawUnstyledText={false}
               streaming={true}
               syntaxStyle={props.subtleSyntax}
-              content={(inMinimal() ? "▼ " : "") + "_Thinking:_ " + content()}
+              content={(inMinimal() ? icons.foldOpen + " " : "") + "_Thinking:_ " + content()}
               conceal={true}
               fg={theme.textMuted}
             />
@@ -432,7 +433,7 @@ function AssistantReasoning(props: {
         <Match when={isDone()}>
           <box paddingLeft={3} marginTop={1} flexShrink={0} onMouseUp={toggle}>
             <text fg={theme.textMuted} wrapMode="none">
-              {title() ? "▶ Thought: " + title() : "▶ Thought"}
+              {title() ? icons.foldClosed + " Thought: " + title() : icons.foldClosed + " Thought"}
             </text>
           </box>
         </Match>
@@ -532,7 +533,7 @@ function GenericTool(props: ToolProps) {
     <Show
       when={output()}
       fallback={
-        <InlineTool icon="⚙" pending={t("session2.writingCommand")} complete={toolComplete(props.part)} part={props.part}>
+        <InlineTool icon={icons.settings} pending={t("session2.writingCommand")} complete={toolComplete(props.part)} part={props.part}>
           {props.part.name} {input(props.input)}
         </InlineTool>
       }
@@ -742,7 +743,7 @@ function Bash(props: ToolProps) {
 
 function Glob(props: ToolProps) {
   return (
-    <InlineTool icon="✱" pending="Finding files..." complete={toolComplete(props.part)} part={props.part}>
+    <InlineTool icon={icons.search} pending="Finding files..." complete={toolComplete(props.part)} part={props.part}>
       Glob "{stringValue(props.input.pattern) ?? pendingInput(props.part)}"{" "}
       <Show when={stringValue(props.input.path)}>in {normalizePath(stringValue(props.input.path))} </Show>
       <Show when={numberValue(props.metadata.count)}>
@@ -764,7 +765,7 @@ function Read(props: ToolProps) {
   return (
     <>
       <InlineTool
-        icon="→"
+        icon={icons.arrowRight}
         pending="Reading file..."
         complete={stringValue(props.input.filePath) ?? pendingInput(props.part)}
         spinner={props.part.state.status === "running"}
@@ -788,7 +789,7 @@ function Read(props: ToolProps) {
 
 function Grep(props: ToolProps) {
   return (
-    <InlineTool icon="✱" pending="Searching content..." complete={toolComplete(props.part)} part={props.part}>
+    <InlineTool icon={icons.search} pending="Searching content..." complete={toolComplete(props.part)} part={props.part}>
       Grep "{stringValue(props.input.pattern) ?? pendingInput(props.part)}"{" "}
       <Show when={stringValue(props.input.path)}>in {normalizePath(stringValue(props.input.path))} </Show>
       <Show when={numberValue(props.metadata.matches)}>
@@ -813,7 +814,7 @@ function WebFetch(props: ToolProps) {
 function WebSearch(props: ToolProps) {
   const label = createMemo(() => webSearchProviderLabel(props.metadata.provider))
   return (
-    <InlineTool icon="◈" pending="Searching web..." complete={toolComplete(props.part)} part={props.part}>
+    <InlineTool icon={icons.provider} pending="Searching web..." complete={toolComplete(props.part)} part={props.part}>
       {label()} "{stringValue(props.input.query) ?? pendingInput(props.part)}"{" "}
       <Show when={numberValue(props.metadata.numResults)}>{(results) => <>({results()} results)</>}</Show>
     </InlineTool>
@@ -841,7 +842,7 @@ function Write(props: ToolProps) {
         </BlockTool>
       </Match>
       <Match when={true}>
-        <InlineTool icon="←" pending="Preparing write..." complete={filePath()} part={props.part}>
+        <InlineTool icon={icons.arrowLeft} pending="Preparing write..." complete={filePath()} part={props.part}>
           Write {normalizePath(filePath())}
         </InlineTool>
       </Match>
@@ -885,7 +886,7 @@ function Edit(props: ToolProps) {
         )}
       </Match>
       <Match when={true}>
-        <InlineTool icon="←" pending="Preparing edit..." complete={filePath()} part={props.part}>
+        <InlineTool icon={icons.arrowLeft} pending="Preparing edit..." complete={filePath()} part={props.part}>
           Edit {normalizePath(filePath())} {input({ replaceAll: props.input.replaceAll })}
         </InlineTool>
       </Match>
@@ -975,7 +976,7 @@ function TodoWrite(props: ToolProps) {
         </BlockTool>
       </Match>
       <Match when={true}>
-        <InlineTool icon="⚙" pending="Updating todos..." complete={false} part={props.part}>
+        <InlineTool icon={icons.settings} pending="Updating todos..." complete={false} part={props.part}>
           Updating todos...
         </InlineTool>
       </Match>
@@ -1006,7 +1007,7 @@ function Question(props: ToolProps) {
         </BlockTool>
       </Match>
       <Match when={true}>
-        <InlineTool icon="→" pending="Asking questions..." complete={questions().length} part={props.part}>
+        <InlineTool icon={icons.arrowRight} pending="Asking questions..." complete={questions().length} part={props.part}>
           Asked {questions().length} question{questions().length === 1 ? "" : "s"}
         </InlineTool>
       </Match>
@@ -1016,7 +1017,7 @@ function Question(props: ToolProps) {
 
 function Skill(props: ToolProps) {
   return (
-    <InlineTool icon="→" pending="Loading skill..." complete={toolComplete(props.part)} part={props.part}>
+    <InlineTool icon={icons.arrowRight} pending="Loading skill..." complete={toolComplete(props.part)} part={props.part}>
       Skill "{stringValue(props.input.name) ?? pendingInput(props.part)}"
     </InlineTool>
   )
@@ -1129,10 +1130,10 @@ function filetype(input?: string) {
 }
 
 function todoIcon(status?: string) {
-  if (status === "completed") return "✓"
+  if (status === "completed") return icons.check
   if (status === "in_progress") return "~"
-  if (status === "cancelled") return "✕"
-  return "☐"
+  if (status === "cancelled") return icons.xmark
+  return "[]"
 }
 
 function formatAnswer(answer: unknown) {

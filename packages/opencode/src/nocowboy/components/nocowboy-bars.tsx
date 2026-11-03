@@ -7,6 +7,7 @@ import { sidebarOpen, toggle as toggleSidebar } from "@/nocowboy/cli/cmd/tui/con
 import { hasNutausik } from "@/nocowboy/nutausik-client" // health via the MemoryAdapter, not a literal endpoint
 import { defaultGitPort, type GitState } from "@/nocowboy/git/git-port" // async git state, no render-path execSync
 import { createButtonPort, SCREEN_LABELS, type ButtonPort, type ScreenKey } from "@/nocowboy/ui/input-port" // button propagation + navigation contract
+import { icons } from "@/nocowboy/icons"
 
 function shortPath(p: string): string {
   const home = process.env.HOME || "/home/" + (process.env.USER || "user")
@@ -55,7 +56,7 @@ export function TopBar() {
   const gitLabel = createMemo(() => {
     const state = git()
     if (state.status !== "ok") return ""
-    return `${state.branch}${state.ahead > 0 ? ` ⇡${state.ahead}` : ""}${state.behind > 0 ? ` ⇢${state.behind}` : ""}${state.dirty > 0 ? ` !${state.dirty}` : ""}${state.untracked > 0 ? ` ?${state.untracked}` : ""}`
+    return `${state.branch}${state.ahead > 0 ? ` ${icons.upload}${state.ahead}` : ""}${state.behind > 0 ? ` ${icons.download}${state.behind}` : ""}${state.dirty > 0 ? ` !${state.dirty}` : ""}${state.untracked > 0 ? ` ?${state.untracked}` : ""}`
   })
   const gitFg = createMemo(() => (git().status === "ok" ? theme.success : theme.textMuted))
 
@@ -66,7 +67,7 @@ export function TopBar() {
         {` ${pathDisplay()}`}
       </text>
         <text fg={gitFg()} flexGrow={1}>
-          {` \uf126 ${gitLabel()}`}
+          {` ${icons.branch} ${gitLabel()}`}
         </text>
       {/* mcp status */}<NutausikDot /><McpDot />
     </box>
@@ -104,7 +105,7 @@ export function BottomBar() {
       <For each={port.order}>{(key) => <Btn port={port} screenKey={key} />}</For>
       <text flexGrow={1} />
       <SidebarToggle />
-      {sidebarOpen() && <text selectable={false} fg={theme.textMuted}> ⇄ ⇅ alt+arrows</text>}
+      {sidebarOpen() && <text selectable={false} fg={theme.textMuted}> {icons.arrowLeft}{icons.arrowRight} {icons.arrowUp}{icons.arrowDown} alt+arrows</text>}
     </box>
   )
 }
@@ -119,7 +120,7 @@ function SidebarToggle() {
       paddingRight={1}
       onMouseDown={(e: MouseEvent) => { e.preventDefault?.(); toggleSidebar() }}
     >
-      {sidebarOpen() ? "▶ ctrl+b" : "◀ ctrl+b"}
+      {sidebarOpen() ? `${icons.arrowRight} ctrl+b` : `${icons.arrowLeft} ctrl+b`}
     </text>
   )
 }
@@ -145,7 +146,7 @@ function NutausikDot() {
     return alive() === true ? theme.success : theme.textMuted
   }
   const label = () => {
-    return alive() === true ? "Nutausik:✓" : "Nutausik:✗"
+    return alive() === true ? `Nutausik:${icons.check}` : `Nutausik:${icons.xmark}`
   }
   return (
     <text fg={fg()} paddingLeft={1}>
@@ -172,7 +173,7 @@ function McpDot() {
   }
   return (
     <text fg={fg()} paddingRight={1}>
-      {`⊙ ${info().connected}/${info().total} MCP`}
+      {`${icons.globe} ${info().connected}/${info().total} MCP`}
     </text>
   )
 }

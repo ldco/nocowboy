@@ -3,6 +3,7 @@ import type { InternalTuiPlugin } from "@tui/plugin/runtime"
 import { createMemo, Show } from "solid-js"
 import { Global } from "@nocowboy/core/global"
 import { t } from "@tui/context/i18n"
+import { icons } from "@/nocowboy/icons"
 
 const id = "internal:sidebar-footer"
 
@@ -38,7 +39,7 @@ function View(props: { api: TuiPluginApi }) {
           gap={1}
         >
           <text flexShrink={0} fg={theme().text}>
-            ⬖
+            {icons.logo}
           </text>
           <box flexGrow={1} gap={1}>
             <box flexDirection="row" justifyContent="space-between">
@@ -46,7 +47,7 @@ function View(props: { api: TuiPluginApi }) {
                 <b>{t("sidebar.gettingStarted")}</b>
               </text>
               <text fg={theme().textMuted} onMouseDown={() => props.api.kv.set("dismissed_getting_started", true)}>
-                ✕
+                {icons.close}
               </text>
             </box>
             <text fg={theme().textMuted}>{t("footer.freeModels")}</text>
@@ -63,7 +64,7 @@ function View(props: { api: TuiPluginApi }) {
         <span style={{ fg: theme().text }}>{path().name}</span>
       </text>
       <text fg={theme().textMuted}>
-        <span style={{ fg: theme().success }}>•</span> <b>NoCowboy</b> <span>{props.api.app.version}</span>
+        <span style={{ fg: theme().success }}>{icons.bullet}</span> <b>NoCowboy</b> <span>{props.api.app.version}</span>
       </text>
       </box>
   )

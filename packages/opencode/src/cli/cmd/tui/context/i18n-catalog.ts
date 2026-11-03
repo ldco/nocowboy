@@ -1416,6 +1416,19 @@ export const phrases: Record<string, string> = {
   "View v2 session messages": "Сообщения v2",
   "Warp": "Warp",
   "Write heap snapshot": "Снимок памяти",
+  "YOLO on — click to restore permission prompts": "YOLO включён — нажмите, чтобы вернуть запросы разрешений",
+  "YOLO off — click to stop asking for permission": "YOLO выключен — нажмите, чтобы отключить запросы разрешений",
+  "Attach a file — image or text": "Прикрепить файл — изображение или текст",
+  "Paste from the clipboard — image or text": "Вставить из буфера — изображение или текст",
+  "Record voice input — click to start": "Записать голос — нажмите, чтобы начать",
+  "Stop recording and transcribe": "Остановить запись и расшифровать",
+  "Transcribing voice input…": "Расшифровка голоса…",
+  "Clear the prompt": "Очистить промпт",
+  "Send the message": "Отправить сообщение",
+  "actions — hover an icon for its purpose": "действия — наведите на иконку, чтобы узнать назначение",
+  "Tab/←/→ select · Enter run · Esc close": "Tab/←/→ выбор · Enter запуск · Esc закрыть",
+  "Focus the prompt action bar": "Фокус на панель действий промпта",
+  "Name and run the prompt icon buttons from the keyboard": "Назвать и запустить кнопки промпта с клавиатуры",
 }
 
 /** Translate a registered phrase for the given language (identity when unknown). */

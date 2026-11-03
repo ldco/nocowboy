@@ -3,8 +3,10 @@ import { useTheme } from "@tui/context/theme"
 import { useSDK } from "@tui/context/sdk"
 import { useSync } from "@tui/context/sync"
 import { useToast } from "@tui/ui/toast"
+import { p } from "@tui/context/i18n"
 import { isAllowEverythingConfig } from "@/nocowboy/permission/allow-everything-config"
 import { icons } from "@/nocowboy/icons"
+import { useActionItem } from "./action-hint"
 
 export function YoloButton() {
   const { theme } = useTheme()
@@ -36,13 +38,22 @@ export function YoloButton() {
     }
   }
 
-  const fg = () => (active() ? theme.accent : theme.textMuted)
+  const action = useActionItem(() => ({
+    hint: active()
+      ? p("YOLO on — click to restore permission prompts")
+      : p("YOLO off — click to stop asking for permission"),
+    icon: active() ? icons.lockOpen : icons.lockClosed,
+    run: () => void toggle(),
+  }))
+
+  const fg = () => (active() || action.focused() ? theme.accent : theme.textMuted)
 
   return (
     <text
       fg={fg()}
       paddingLeft={1}
       paddingRight={1}
+      onMouseOver={() => action.hover()}
       onMouseUp={() => toggle()}
     >
       {active() ? icons.lockOpen : icons.lockClosed}

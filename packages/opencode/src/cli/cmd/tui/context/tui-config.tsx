@@ -12,6 +12,7 @@ import { TuiKeybind } from "@/cli/cmd/tui/config/keybind"
 import { KeymapLeaderTimeoutDefault } from "@/cli/cmd/tui/config/tui-schema"
 import { createBindingLookup } from "@opentui/keymap/extras"
 import { TitleIcon } from "../config/title-icon"
+import { configureIcons } from "@/nocowboy/icons"
 
 export type SetTuiConfig = (next: TuiConfig.Info) => void
 
@@ -23,6 +24,7 @@ export namespace NoCowboyTuiConfig {
   export function makeStore(initial: TuiConfig.Resolved) {
     const [store, setStore] = createStore<TuiConfig.Resolved>(initial)
     const set: SetTuiConfig = (next) => {
+      configureIcons(next.icons)
       const keybinds = TuiKeybind.parse(next.keybinds ?? {})
       const config: TuiConfig.Resolved = {
         ...next,

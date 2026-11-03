@@ -19,6 +19,7 @@ import {
   truncateLabel,
   type SettingsField,
 } from "@/nocowboy/cli/cmd/tui/component/settings-config-model"
+import { icons } from "@/nocowboy/icons"
 
 function optionLabel(value: string): string {
   if (value === "allow") return t("permission.allow")
@@ -147,7 +148,7 @@ export function SettingsFieldRow(props: {
                 props.onOpenSelector?.()
               }}
             >
-              [{selectLabel()} ▶]
+              [{selectLabel()} {icons.pointer}]
             </text>
           </Match>
           <Match when={props.field.kind === "model"}>
@@ -161,7 +162,7 @@ export function SettingsFieldRow(props: {
                 props.onOpenSelector?.()
               }}
             >
-              [{truncateLabel(modelLabel(), valueWidth())} ▶]
+              [{truncateLabel(modelLabel(), valueWidth())} {icons.pointer}]
             </text>
           </Match>
           <Match when={props.field.kind === "agent"}>
@@ -175,7 +176,7 @@ export function SettingsFieldRow(props: {
                 props.onOpenSelector?.()
               }}
             >
-              [{truncateLabel(typeof props.value === "string" && props.value ? props.value : t("settings.automaticFirst"), valueWidth())} ▶]
+              [{truncateLabel(typeof props.value === "string" && props.value ? props.value : t("settings.automaticFirst"), valueWidth())} {icons.pointer}]
             </text>
           </Match>
           <Match when={true}>
@@ -195,7 +196,7 @@ export function SettingsFieldRow(props: {
                   : formatFieldValue(props.field, props.value),
                 valueWidth() - 2,
               )}{" "}
-              <span style={{ fg: theme.textMuted }}>✎</span>
+              <span style={{ fg: theme.textMuted }}>{icons.edit}</span>
             </text>
           </Match>
         </Switch>

@@ -1,4 +1,5 @@
 import { useTheme } from "@tui/context/theme"
+import { icons } from "@/nocowboy/icons"
 
 export interface TodoItemProps {
   status: string
@@ -16,7 +17,7 @@ export function TodoItem(props: TodoItemProps) {
           fg: props.status === "in_progress" ? theme.warning : theme.textMuted,
         }}
       >
-        [{props.status === "completed" ? "✓" : props.status === "in_progress" ? "•" : " "}]{" "}
+        [{props.status === "completed" ? icons.check : props.status === "in_progress" ? icons.bullet : " "}]{" "}
       </text>
       <text
         flexGrow={1}

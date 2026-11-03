@@ -65,12 +65,18 @@ export const Attention = Schema.Struct({
   sounds: Schema.optional(TuiAttentionSounds),
 }).annotate({ description: "Attention notification and sound settings" })
 
+export const IconPreference = Schema.Literals(["auto", "nerd", "unicode", "ascii"]).annotate({
+  description:
+    "Icon rendering tier. 'auto' picks a safe tier from the terminal and locale; 'nerd' uses Nerd Font private-use glyphs (only when the patched font is installed); 'unicode' uses BMP symbols; 'ascii' uses plain ASCII and always renders.",
+})
+
 export const TuiInfo = Schema.Struct({
   $schema: Schema.optional(Schema.String),
   theme: Schema.optional(Schema.String),
   lang: Schema.optional(Schema.Literals(["ru", "en"])).annotate({
     description: "Interface language for this TUI (ru or en). Overrides the project config language.",
   }),
+  icons: Schema.optional(IconPreference),
   keybinds: Schema.optional(TuiKeybind.KeybindOverrides),
   plugin: Schema.optional(Schema.Array(ConfigPlugin.Spec)),
   plugin_enabled: Schema.optional(Schema.Record(Schema.String, Schema.Boolean)),

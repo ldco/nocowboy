@@ -8,6 +8,7 @@ import { useTuiConfig } from "../../../cli/cmd/tui/context/tui-config"
 import { useBindings } from "../../../cli/cmd/tui/keymap"
 import { tint, useTheme } from "../../../cli/cmd/tui/context/theme"
 import { useDialog } from "../../../cli/cmd/tui/ui/dialog"
+import { icons } from "@/nocowboy/icons"
 
 // The footer-mounted overlay only ever hosts blocking suggestions now; the
 // built-in suggest tool emits non-blocking requests that render inline at
@@ -153,7 +154,7 @@ export function SuggestPrompt(props: { request: SuggestionRequest }) {
       >
         <box flexDirection="row" gap={2}>
           <text fg={theme.text}>
-            {"↑↓"} <span style={{ fg: theme.textMuted }}>select</span>
+            {icons.arrowUp}{icons.arrowDown} <span style={{ fg: theme.textMuted }}>select</span>
           </text>
           <text fg={theme.text}>
             enter <span style={{ fg: theme.textMuted }}>choose</span>

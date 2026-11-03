@@ -20,6 +20,7 @@ import { getScrollAcceleration } from "../util/scroll"
 import { useTuiConfig } from "../context/tui-config"
 import { formatKeyBindings, useBindings, useKeymapSelector } from "../keymap"
 import { t, p } from "@tui/context/i18n"
+import { icons } from "@/nocowboy/icons"
 
 export interface DialogSelectProps<T> {
   title: string
@@ -546,7 +547,7 @@ function Option(props: {
     <>
       <Show when={props.current}>
         <text flexShrink={0} fg={props.active ? fg : props.current ? theme.primary : theme.text} marginRight={0}>
-          ●
+          {icons.pointer}
         </text>
       </Show>
       <Show when={!props.current && props.gutter}>
