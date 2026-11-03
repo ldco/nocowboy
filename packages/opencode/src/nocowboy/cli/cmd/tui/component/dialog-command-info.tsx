@@ -165,9 +165,9 @@ export function CommandInfoView(props: {
       </box>
 
       <box flexDirection="row" gap={2}>
-        <Show when={props.onRun} fallback={<text fg={props.theme.textMuted}>esc close</text>}>
-          <text fg={props.theme.textMuted}>enter run</text>
-          <text fg={props.theme.textMuted}>esc close</text>
+        <Show when={props.onRun} fallback={<text fg={props.theme.textMuted}>{t("footer.hintCloseCommandInfo")}</text>}>
+          <text fg={props.theme.textMuted}>{t("dialog.enterRun")}</text>
+          <text fg={props.theme.textMuted}>{t("footer.hintCloseCommandInfo")}</text>
         </Show>
       </box>
     </box>

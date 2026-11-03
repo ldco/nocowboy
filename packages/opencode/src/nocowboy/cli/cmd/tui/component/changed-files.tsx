@@ -1,11 +1,10 @@
 /**
  * Changed-files sidebar pieces.
  *
- * The session's working-tree diff is shown in two places:
- * - Info keeps a one-line summary (`ChangedFilesSummary`), so the tab stays
- *   focused on the session and its environment;
- * - the `changed` tab renders the full, scrollable list (`ChangedFilesTab`) and
- *   opens the existing diff dialog on click.
+ * The working tree is shown in two places:
+ * - Info keeps a one-line summary (`ChangedFilesSummary`) of the session's diff;
+ * - the `changed` tab renders the full, scrollable list (`ChangedFilesTab`) from
+ *   `git status` and opens the existing diff dialog on click.
  *
  * Both views are presentational: data and the open action come from the caller,
  * which keeps them renderable by `testRender` without the full TUI provider tree.
@@ -20,6 +19,8 @@ export type ChangedFile = {
   additions: number
   deletions: number
   status?: "added" | "deleted" | "modified"
+  /** Raw `git status --porcelain` code, e.g. `??` for untracked. */
+  code?: string
   patch?: string
 }
 
@@ -36,6 +37,7 @@ type DiffLike = {
   additions: number
   deletions: number
   status?: "added" | "deleted" | "modified"
+  code?: string
   patch?: string
 }
 
@@ -62,6 +64,24 @@ export function changedFilesSummary(files: readonly ChangedFile[]): string {
   })
 }
 
+/**
+ * One ASCII letter per git state. Letters (not symbols) are the only indicator
+ * that renders identically in every terminal and every icon tier — the Files
+ * tab must never show a tofu box where a status belongs.
+ */
+export function changedFileMarker(file: Pick<ChangedFile, "code" | "status">): "U" | "A" | "D" | "M" {
+  if (file.code === "??") return "U"
+  if (file.status === "added") return "A"
+  if (file.status === "deleted") return "D"
+  return "M"
+}
+
+function markerFg(marker: ReturnType<typeof changedFileMarker>, theme: ChangedFilesTheme): ColorInput {
+  if (marker === "D") return theme.diffRemoved
+  if (marker === "M") return theme.textMuted
+  return theme.diffAdded
+}
+
 /** Compact Info section: a single line, no expandable long list. */
 export function ChangedFilesSummary(props: {
   files: readonly ChangedFile[]
@@ -81,34 +101,48 @@ export function ChangedFilesTab(props: {
   files: readonly ChangedFile[]
   theme: ChangedFilesTheme
   onOpen: (file: ChangedFile) => void
+  /** True before the first git-status response arrives. */
+  loading?: boolean
 }): JSX.Element {
   return (
     <Show
       when={props.files.length > 0}
-      fallback={<text fg={props.theme.textMuted}>{t("sidebar.noChangedFiles")}</text>}
+      fallback={
+        <text fg={props.theme.textMuted}>
+          {props.loading ? t("sidebar.loading") : t("sidebar.noChangedFiles")}
+        </text>
+      }
     >
       <scrollbox flexGrow={1} paddingRight={1}>
         <For each={props.files}>
-          {(file) => (
-            <box
-              flexDirection="row"
-              gap={1}
-              justifyContent="space-between"
-              onMouseDown={() => props.onOpen(file)}
-            >
-              <text fg={props.theme.text} wrapMode="none">
-                {file.file}
-              </text>
-              <box flexDirection="row" gap={1} flexShrink={0}>
-                <Show when={file.additions > 0}>
-                  <text fg={props.theme.diffAdded}>+{file.additions}</text>
-                </Show>
-                <Show when={file.deletions > 0}>
-                  <text fg={props.theme.diffRemoved}>-{file.deletions}</text>
-                </Show>
+          {(file) => {
+            const marker = changedFileMarker(file)
+            return (
+              <box
+                flexDirection="row"
+                gap={1}
+                justifyContent="space-between"
+                onMouseDown={() => props.onOpen(file)}
+              >
+                <box flexDirection="row" gap={1} flexShrink={1}>
+                  <text flexShrink={0} fg={markerFg(marker, props.theme)} wrapMode="none">
+                    {marker}
+                  </text>
+                  <text fg={props.theme.text} wrapMode="none">
+                    {file.file}
+                  </text>
+                </box>
+                <box flexDirection="row" gap={1} flexShrink={0}>
+                  <Show when={file.additions > 0}>
+                    <text fg={props.theme.diffAdded}>+{file.additions}</text>
+                  </Show>
+                  <Show when={file.deletions > 0}>
+                    <text fg={props.theme.diffRemoved}>-{file.deletions}</text>
+                  </Show>
+                </box>
               </box>
-            </box>
-          )}
+            )
+          }}
         </For>
       </scrollbox>
     </Show>

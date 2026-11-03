@@ -9,7 +9,7 @@ import {
   useOpencodeKeymap,
 } from "../keymap"
 import { useTuiConfig } from "./tui-config"
-import { t } from "@tui/context/i18n"
+import { t, p } from "@tui/context/i18n"
 
 type SlashEntry = {
   display: string
@@ -68,9 +68,9 @@ export function CommandPaletteProvider(props: ParentProps) {
         display: `/${slashName}`,
         description:
           typeof entry.command.desc === "string"
-            ? entry.command.desc
+            ? p(entry.command.desc)
             : typeof entry.command.title === "string"
-              ? entry.command.title
+              ? p(entry.command.title)
               : undefined,
         aliases: Array.isArray(slashAliases)
           ? slashAliases.filter((alias): alias is string => typeof alias === "string").map((alias) => `/${alias}`)
@@ -128,9 +128,11 @@ function CommandPaletteDialog(props: { run(command: string): void }) {
   })
   const options = createMemo(() =>
     entries().map((entry) => ({
-      title: typeof entry.command.title === "string" ? entry.command.title : entry.command.name,
-      description: typeof entry.command.desc === "string" ? entry.command.desc : undefined,
-      category: typeof entry.command.category === "string" ? entry.command.category : undefined,
+      // Translate before the list hits fuzzysort: the filter matches raw option
+      // text, so a Russian query only finds a Russian title.
+      title: p(typeof entry.command.title === "string" ? entry.command.title : entry.command.name),
+      description: typeof entry.command.desc === "string" ? p(entry.command.desc) : undefined,
+      category: typeof entry.command.category === "string" ? p(entry.command.category) : undefined,
       footer: formatKeyBindings(entry.bindings, config),
       value: entry.command.name,
       suggested: isSuggestedPaletteCommand(entry),
@@ -150,13 +152,20 @@ function CommandPaletteDialog(props: { run(command: string): void }) {
         .map((option) => ({
           ...option,
           value: `suggested:${option.value}`,
-          category: "Suggested",
+          category: p("Suggested"),
         })),
       ...options(),
     ]
   }
 
-  return <DialogSelect ref={(value) => (ref = value)} title={t("palette.title")} options={list()} />
+  return (
+    <DialogSelect
+      ref={(value) => (ref = value)}
+      title={t("palette.title")}
+      placeholder={t("search.commandsPlaceholder")}
+      options={list()}
+    />
+  )
 }
 
 export function useCommandSlashes(): Accessor<readonly SlashEntry[]> {

@@ -100,6 +100,10 @@ export function createFetch(override?: FetchHandler) {
         return json([])
       case "/vcs":
         return json({ branch: "main" })
+      case "/vcs/status":
+        return json([])
+      case "/vcs/diff":
+        return json([])
     }
 
     throw new Error(`unexpected request: ${url.pathname}`)

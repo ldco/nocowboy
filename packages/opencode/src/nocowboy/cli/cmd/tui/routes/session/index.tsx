@@ -1807,8 +1807,8 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
             <text fg={theme.textMuted} wrapMode="none">
               {icons.foldClosed + " " +
                 (title()
-                  ? "Thought: " + title() + " · " + Locale.duration(duration())
-                  : "Thought for " + Locale.duration(duration()))}
+                  ? t("session.thoughtPrefix") + title() + " · " + Locale.duration(duration())
+                  : t("session.thoughtFor") + Locale.duration(duration()))}
             </text>
           </box>
         </Match>
@@ -1816,7 +1816,7 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
           {/* Streaming: leading animated spinner, no disclosure arrow yet — it
               snaps in once reasoning settles, signalling "done, click to expand". */}
           <box id={"text-" + props.part.id} paddingLeft={3} marginTop={1} flexShrink={0} onMouseUp={toggle}>
-            <Spinner color={theme.textMuted}>{title() ? "Thinking: " + title() : "Thinking"}</Spinner>
+            <Spinner color={theme.textMuted}>{title() ? t("session.thinkingPrefix") + title() : t("session.thinkingLabel")}</Spinner>
           </box>
         </Match>
       </Switch>
@@ -2163,11 +2163,11 @@ function Shell(props: ToolProps<typeof ShellTool>) {
   })
 
   const title = createMemo(() => {
-    const desc = props.input.description ?? "Shell"
+    const desc = props.input.description ?? t("session.shellLabel")
     const wd = workdirDisplay()
     if (!wd) return `# ${desc}`
     if (desc.includes(wd)) return `# ${desc}`
-    return `# ${desc} in ${wd}`
+    return `# ${t("session.shellTitleWithDir", { desc, dir: wd })}`
   })
 
   return (
@@ -2315,7 +2315,7 @@ function BackgroundProcess(props: ToolProps<typeof BackgroundProcessTool>) {
   const running = createMemo(() => props.part.state.status === "running")
   const cmd = createMemo(() => (typeof props.input.command === "string" ? props.input.command : ""))
   const action = createMemo(() => props.input.action ?? "start")
-  const desc = createMemo(() => props.input.description || cmd() || props.input.id || "background process")
+  const desc = createMemo(() => props.input.description || cmd() || props.input.id || t("session.backgroundProcess"))
   const dir = createMemo(() => {
     const raw = props.input.workdir
     if (!raw || raw === ".") return undefined
@@ -2327,16 +2327,16 @@ function BackgroundProcess(props: ToolProps<typeof BackgroundProcessTool>) {
   })
   const status = createMemo(() => {
     if (typeof props.metadata.status === "string") return props.metadata.status
-    if (typeof props.metadata.count === "number") return `${props.metadata.count} running`
+    if (typeof props.metadata.count === "number") return t("session.bgRunning", { count: props.metadata.count })
     return undefined
   })
   const title = createMemo(() => {
-    if (action() === "list") return "List background processes"
-    if (action() === "logs") return `View background logs: ${desc()}`
-    if (action() === "status") return `Check background process: ${desc()}`
-    if (action() === "stop") return `Stop background process: ${desc()}`
-    if (action() === "restart") return `Restart background process: ${desc()}`
-    return `Start background process: ${desc()}`
+    if (action() === "list") return t("session.bgList")
+    if (action() === "logs") return t("session.bgLogs", { desc: desc() })
+    if (action() === "status") return t("session.bgStatus", { desc: desc() })
+    if (action() === "stop") return t("session.bgStop", { desc: desc() })
+    if (action() === "restart") return t("session.bgRestart", { desc: desc() })
+    return t("session.bgStart", { desc: desc() })
   })
 
   return (

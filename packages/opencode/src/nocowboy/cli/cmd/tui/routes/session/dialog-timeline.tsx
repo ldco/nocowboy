@@ -97,10 +97,10 @@ export function DiffViewer(props: { content: string }) {
     <box padding={1} flexDirection="column" gap={1}>
       <box flexDirection="row" justifyContent="space-between" paddingLeft={2} paddingRight={2}>
         <text fg={theme.text} attributes={TextAttributes.BOLD}>
-          File Diff
+          {t("dialog.fileDiff")}
         </text>
         <text fg={theme.textMuted} onMouseUp={() => dialog.clear()}>
-          esc to close
+          {t("footer.hintCloseCommandInfo")}
         </text>
       </box>
       <scrollbox paddingLeft={2} paddingRight={2} scrollbarOptions={{ visible: true }}>

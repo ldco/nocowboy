@@ -160,10 +160,11 @@ describe("instance HttpApi", () => {
       const path = yield* Path.Path
       yield* fs.writeFileString(path.join(dir, "changed.txt"), "hello")
 
-      const [paths, vcs, diff] = yield* Effect.all(
+      const [paths, vcs, status, diff] = yield* Effect.all(
         [
           HttpClientRequest.get(InstancePaths.path).pipe(directoryHeader(dir), HttpClient.execute),
           HttpClientRequest.get(InstancePaths.vcs).pipe(directoryHeader(dir), HttpClient.execute),
+          HttpClientRequest.get(InstancePaths.vcsStatus).pipe(directoryHeader(dir), HttpClient.execute),
           HttpClientRequest.get(InstancePaths.vcsDiff).pipe(
             HttpClientRequest.setUrlParam("mode", "git"),
             directoryHeader(dir),
@@ -178,6 +179,13 @@ describe("instance HttpApi", () => {
 
       expect(vcs.status).toBe(200)
       expect(yield* vcs.json).toMatchObject({ branch: expect.any(String) })
+
+      // `code` distinguishes an untracked file ("??") from a staged addition;
+      // the Files tab uses it to label the file as U instead of A.
+      expect(status.status).toBe(200)
+      expect(yield* status.json).toContainEqual(
+        expect.objectContaining({ file: "changed.txt", additions: 1, status: "added", code: "??" }),
+      )
 
       expect(diff.status).toBe(200)
       expect(yield* diff.json).toContainEqual(

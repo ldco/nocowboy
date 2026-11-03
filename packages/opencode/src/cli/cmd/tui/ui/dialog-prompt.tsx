@@ -1,4 +1,5 @@
 import { TextareaRenderable, TextAttributes } from "@opentui/core"
+import { t } from "../context/i18n"
 import { useTheme } from "../context/theme"
 import { useDialog, type DialogContext } from "./dialog"
 import { Show, createEffect, onMount, type JSX } from "solid-js"
@@ -68,7 +69,7 @@ export function DialogPrompt(props: DialogPromptProps) {
             textarea = val
           }}
           initialValue={props.value}
-          placeholder={props.placeholder ?? "Enter text"}
+          placeholder={props.placeholder ?? t("dialog.promptPlaceholder")}
           placeholderColor={theme.textMuted}
           textColor={props.busy ? theme.textMuted : theme.text}
           focusedTextColor={props.busy ? theme.textMuted : theme.text}

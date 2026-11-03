@@ -21,6 +21,10 @@
 
 - `sidebar/context.tsx` и `routes/session/subagent-footer.tsx`: баланс рисуется
   через `balanceAmount`/`balanceColorOf`; при `unknown` — прочерк `—` и muted-цвет.
+- Компоновка Info: баланс и окно контекста — два разных блока, поэтому
+  `ContextSectionView` кладёт их в отдельные `box` внутри контейнера с `gap={1}`.
+  Между секциями Info (Balance → Context → Token Usage → MCP) ровно одна пустая
+  строка; это закреплено тестом `test/cli/tui/sidebar-info-spacing.test.tsx`.
 
 ### Три показателя
 

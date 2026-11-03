@@ -504,7 +504,7 @@ export function QuestionPrompt(props: {
             fg={theme.text}
             onMouseUp={() => { if (renderer.getSelection()?.getSelectedText()) return; reject() }}
           >
-            esc <span style={{ fg: theme.textMuted }}>dismiss</span>
+            esc <span style={{ fg: theme.textMuted }}>{t("question.dismiss")}</span>
           </text>
         </box>
       </box>

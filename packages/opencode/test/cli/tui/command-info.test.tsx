@@ -63,7 +63,8 @@ test("card renders what it does, when to use, arguments, source, agent/model and
     expect(frame).toContain("openai/gpt-5")
     expect(frame).toContain("Prompt preview")
     expect(frame).toContain("You are a careful reviewer")
-    expect(frame).toContain("enter run")
+    expect(frame).toContain("enter — run")
+    expect(frame).toContain("esc — close")
   } finally {
     app.renderer.destroy()
   }

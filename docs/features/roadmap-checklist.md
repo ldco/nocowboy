@@ -100,7 +100,7 @@ refresh. `session.goal` больше не является единственн�
 |--------|---------|
 | `ℹ` | Info |
 | `☰` | Roadmap |
-| `⊞` | Files |
+| `▤` | Files |
 | `↻` | History |
 | `⟩` | Templates |
 | `⚙` | Settings |

@@ -1,7 +1,7 @@
 import type { AssistantMessage, Message, Provider } from "@nocowboy/sdk/v2"
 import type { TuiPlugin, TuiPluginApi } from "@nocowboy/plugin/tui"
 import type { InternalTuiPlugin } from "@tui/plugin/runtime"
-import { createMemo, createResource, createSignal, onCleanup, onMount, Show } from "solid-js"
+import { createMemo, createResource, createSignal, onCleanup, onMount, Show, type JSX } from "solid-js"
 import { useSync } from "@tui/context/sync"
 import { useLocal } from "@tui/context/local"
 import {
@@ -13,9 +13,9 @@ import {
   findBalanceProvider,
   getPeakPricing,
 } from "@/nocowboy/provider-balance"
-import { RGBA } from "@opentui/core"
+import type { ColorInput } from "@opentui/core"
 import { appendFileSync } from "node:fs"
-import { t, p } from "@tui/context/i18n"
+import { t } from "@tui/context/i18n"
 import { profileLabel, resolveContextProfile, type ContextProfile } from "@/nocowboy/session/context-profile"
 
 const BLOG = "/tmp/nocowboy-balance.log"
@@ -27,12 +27,78 @@ const money = new Intl.NumberFormat("en-US", {
   currency: "USD",
 })
 
+export type ContextSectionTheme = {
+  text: ColorInput
+  textMuted: ColorInput
+  success: ColorInput
+  warning: ColorInput
+  error: ColorInput
+}
+
+export type ContextSectionBalance = {
+  label: string
+  amount: string
+  amountFg: ColorInput
+  peak?: { label: string; isPeak: boolean }
+}
+
+export type ContextSectionContext = {
+  header: string
+  tokens: string
+  percent: string
+}
+
+/**
+ * Presentational Info-tab section: financial balance and context-window usage.
+ *
+ * These are two different datapoints, so the outer box carries a flex gap and
+ * each half is its own box. Without that, the context header sits flush against
+ * the balance row (the "no breathing room" Info-tab bug).
+ */
+export function ContextSectionView(props: {
+  balance: ContextSectionBalance | null
+  context: ContextSectionContext
+  theme: ContextSectionTheme
+  onRefresh?: () => void
+}): JSX.Element {
+  return (
+    <box gap={1}>
+      <Show when={props.balance}>
+        {(balance) => (
+          <box>
+            <text fg={props.theme.text}>
+              <b>{balance().label}</b>
+            </text>
+            <box flexDirection="row" gap={1}>
+              <text fg={balance().amountFg}>{balance().amount}</text>
+              <Show when={balance().peak}>
+                <text fg={balance().peak!.isPeak ? props.theme.warning : props.theme.success}>
+                  ({balance().peak!.label})
+                </text>
+              </Show>
+              <text fg={props.theme.textMuted} onMouseDown={props.onRefresh}>
+                ⟳
+              </text>
+            </box>
+          </box>
+        )}
+      </Show>
+      <box>
+        <text fg={props.theme.text}>
+          <b>{props.context.header}</b>
+        </text>
+        <text fg={props.theme.textMuted}>{props.context.tokens}</text>
+        <text fg={props.theme.textMuted}>{props.context.percent}</text>
+      </box>
+    </box>
+  )
+}
+
 function View(props: { api: TuiPluginApi; session_id: string }) {
   const theme = () => props.api.theme.current
   const sync = useSync()
   const local = useLocal()
   const msg = createMemo(() => props.api.state.session.messages(props.session_id))
-  const brand = RGBA.fromInts(0xff, 0x68, 0x00)
 
   const providerInfo = createMemo(() => {
     const cur = local.model.current()
@@ -119,29 +185,25 @@ function View(props: { api: TuiPluginApi; session_id: string }) {
   }
 
   return (
-    <box>
-      <Show when={providerInfo()}>
-        <text fg={theme().text}>
-          <b>{balanceLabel()}</b>
-        </text>
-        <box flexDirection="row" gap={1}>
-          <text fg={balanceFg()}>{balanceAmount(balance()) === undefined ? "—" : money.format(balanceAmount(balance())!)}</text>
-          <Show when={peakInfo()}>
-            <text fg={peakInfo()!.isPeak ? brand : theme().success}>
-              ({peakInfo()!.label})
-            </text>
-          </Show>
-          <text fg={theme().textMuted} onMouseDown={refresh}>
-            ⟳
-          </text>
-        </box>
-      </Show>
-      <text fg={theme().text}>
-        <b>{contextHeader()}</b>
-      </text>
-      <text fg={theme().textMuted}>{state().tokens.toLocaleString()} tokens</text>
-      <text fg={theme().textMuted}>{state().percent ?? 0}% used</text>
-    </box>
+    <ContextSectionView
+      balance={
+        providerInfo()
+          ? {
+              label: balanceLabel(),
+              amount: balanceAmount(balance()) === undefined ? "—" : money.format(balanceAmount(balance())!),
+              amountFg: balanceFg(),
+              peak: peakInfo() ? { label: peakInfo()!.label, isPeak: peakInfo()!.isPeak } : undefined,
+            }
+          : null
+      }
+      context={{
+        header: contextHeader(),
+        tokens: t("sidebar.context.tokens", { tokens: state().tokens.toLocaleString() }),
+        percent: t("sidebar.context.used", { percent: state().percent ?? 0 }),
+      }}
+      theme={theme()}
+      onRefresh={refresh}
+    />
   )
 }
 

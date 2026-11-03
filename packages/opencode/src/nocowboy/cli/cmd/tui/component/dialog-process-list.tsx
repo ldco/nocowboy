@@ -142,7 +142,7 @@ export function DialogProcessList() {
     return list().map((item) => {
       const note = mode() === "all" ? session(sync, item.sessionID) : undefined
       const footer =
-        busy?.id === item.id ? `${busy.kind === "stop" ? "stopping" : "restarting"}...` : item.pid?.toString()
+        busy?.id === item.id ? t(busy.kind === "stop" ? "process.stopping" : "process.restarting") : item.pid?.toString()
       const title = `${note ? `(${note}) ` : ""}${label(item)} - ${item.command}`
 
       return {

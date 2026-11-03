@@ -3,6 +3,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import { DialogSelect } from "@tui/ui/dialog-select"
 import { useDialog } from "@tui/ui/dialog"
+import { t } from "@tui/context/i18n"
 
 interface Entry {
   name: string
@@ -46,8 +47,8 @@ export function DialogFilePicker(props: { startDir?: string; onPick: (filepath: 
 
   return (
     <DialogSelect
-      title={`Attach file — ${dir()}`}
-      placeholder="Filter by name"
+      title={t("filePicker.attachTitle", { dir: dir() })}
+      placeholder={t("filePicker.filterPlaceholder")}
       options={options()}
       onSelect={(option) => {
         const value = option.value

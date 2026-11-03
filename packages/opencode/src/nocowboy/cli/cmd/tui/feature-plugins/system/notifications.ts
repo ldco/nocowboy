@@ -6,6 +6,7 @@ import type {
   TuiPluginApi,
 } from "@nocowboy/plugin/tui"
 import type { InternalTuiPlugin } from "@tui/plugin/runtime"
+import { t } from "@tui/context/i18n"
 
 const id = "internal:notifications"
 
@@ -31,12 +32,12 @@ function notify(
 }
 
 function sessionErrorMessage(error: SessionError) {
-  if (error?.name === "MessageAbortedError") return "Session aborted"
+  if (error?.name === "MessageAbortedError") return t("notification.sessionAborted")
   const data = error?.data
   if (data && typeof data === "object" && "message" in data && data.message === "SSE read timed out") {
-    return "Model stopped responding"
+    return t("notification.modelStopped")
   }
-  return "Session error"
+  return t("notification.sessionError")
 }
 
 const tui: TuiPlugin = async (api) => {

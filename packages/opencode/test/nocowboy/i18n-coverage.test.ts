@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { readFile } from "fs/promises"
 import path from "path"
-import { I18n } from "@tui/context/i18n-catalog"
+import { I18n, phrases } from "@tui/context/i18n-catalog"
 
 /**
  * Missing-key detection.
@@ -75,5 +75,35 @@ describe("i18n catalog coverage", () => {
     ]) {
       expect(en[key]).toBeTruthy()
     }
+  })
+})
+
+/**
+ * Command labels are registered as data (`title:` in a `useBindings` block) and
+ * translated by phrase at render time. A title that is not in `phrases` stays
+ * English in the Russian UI — the palette was a mix of both languages for
+ * exactly this reason. Restricting the scan to files that register bindings
+ * keeps schema descriptions and server text out of the check.
+ */
+describe("command palette phrase coverage", () => {
+  test("every English command title has a Russian phrase", async () => {
+    const missing: string[] = []
+    for (const file of await sourceFiles()) {
+      const source = await readFile(file, "utf-8")
+      if (!source.includes("useBindings(")) continue
+      source.split("\n").forEach((line, index) => {
+        if (!/\btitle:/.test(line)) return
+        for (const match of line.matchAll(/"([^"]{2,90})"/g)) {
+          const value = match[1]!
+          if (/[\u0400-\u04FF]/.test(value)) return // already Russian
+          if (value.includes("${")) return // interpolation, not a label
+          if (/^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$/.test(value)) return // i18n key
+          if (/^[a-z0-9_]+$/.test(value)) return // identifier-like hint slug
+          if (value in phrases) return
+          missing.push(`${path.relative(process.cwd(), file)}:${index + 1}: ${value}`)
+        }
+      })
+    }
+    expect(missing).toEqual([])
   })
 })

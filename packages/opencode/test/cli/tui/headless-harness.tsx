@@ -54,6 +54,8 @@ export function harnessFetch() {
         ])
       case "/config/warnings":
         return json([])
+      case "/vcs/status":
+        return json([])
       default:
         return undefined
     }

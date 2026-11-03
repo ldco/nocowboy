@@ -8,7 +8,7 @@ import { DialogMcp } from "@/nocowboy/cli/cmd/tui/component/dialog-mcp"
 import { DialogSelect } from "@tui/ui/dialog-select"
 import { DialogSettingsModel } from "@/nocowboy/cli/cmd/tui/component/dialog-settings-model"
 import { DialogSettingsAgent } from "@/nocowboy/cli/cmd/tui/component/dialog-settings-agent"
-import { createEffect, createMemo, createSignal, createResource, Show, For, type JSX } from "solid-js"
+import { createEffect, createMemo, createSignal, createResource, onCleanup, Show, For, type JSX } from "solid-js"
 import { useTheme } from "@tui/context/theme"
 import { useI18n } from "@tui/context/i18n"
 import { useTuiConfig } from "@tui/context/tui-config"
@@ -45,6 +45,15 @@ import { readRoadmapChecklist } from "@/nocowboy/plugins/roadmap-checklist-sourc
 import { createRoadmapRevision } from "@/nocowboy/plugins/roadmap-live"
 import { icons } from "@/nocowboy/icons"
 import { DiffViewer, formatDiff } from "@/nocowboy/cli/cmd/tui/routes/session/dialog-timeline"
+
+type GitFileStatus = {
+  file: string
+  additions: number
+  deletions: number
+  status: "added" | "deleted" | "modified"
+  code?: string
+}
+
 let _historyScrollbox: any = undefined
 
 const log = Log.create({ service: "tui.sidebar" })
@@ -566,7 +575,28 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
   const [selectedIdx, setSelectedIdx] = createSignal(0)
   const [navigating, setNavigating] = createSignal(false)
 
-  const changedFiles = createMemo(() => toChangedFiles(sync.data.session_diff[props.sessionID] ?? []))
+  // The Files tab is the *working tree*, not the session diff: git status is the
+  // source of truth, so uncommitted edits made outside this session still show
+  // up. Poll while the tab is visible and refetch on every tab open.
+  const [filesTick, setFilesTick] = createSignal(0)
+  const [gitChangedFiles] = createResource(
+    () => (tab() === "changed" ? { tick: filesTick(), directory: project.instance.directory() } : undefined),
+    async (input) => {
+      const result = await sdk.client.vcs.status(
+        { directory: input.directory },
+        { throwOnError: false },
+      )
+      return toChangedFiles((result.data ?? []) as GitFileStatus[])
+    },
+  )
+  const changedFiles = createMemo(() => gitChangedFiles.latest ?? gitChangedFiles() ?? [])
+  const filesLoading = () => gitChangedFiles.loading && changedFiles().length === 0
+
+  createEffect(() => {
+    if (tab() !== "changed") return
+    const timer = setInterval(() => setFilesTick((tick) => tick + 1), 2_000)
+    onCleanup(() => clearInterval(timer))
+  })
 
   // "Is there anything left to do?" for the roadmap tab. The roadmap view owns
   // this data only after the tab is opened, so the shell keeps its own cheap
@@ -585,8 +615,17 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
     return read.checklist.active.length > 0
   })
 
-  const openDiff = (file: ReturnType<typeof toChangedFiles>[number]) => {
-    dialog.replace(() => <DiffViewer content={formatDiff(file)} />)
+  const openDiff = async (file: ReturnType<typeof toChangedFiles>[number]) => {
+    // `git status` has no patch text; fetch the working-tree diff for the click
+    // so the dialog still shows the change instead of an empty body.
+    let patch = file.patch
+    if (!patch) {
+      const result = await sdk.client.vcs
+        .diff({ mode: "git", directory: project.instance.directory() }, { throwOnError: false })
+        .catch(() => undefined)
+      patch = result?.data?.find((item) => item.file === file.file)?.patch
+    }
+    dialog.replace(() => <DiffViewer content={formatDiff({ ...file, patch })} />)
   }
 
   const [sessions] = createResource(async () => {
@@ -756,7 +795,12 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
       {/* Changed files Tab — full diff list; Info keeps only the summary */}
       <Show when={tab() === "changed"}>
         <box flexDirection="column" flexGrow={1}>
-          <ChangedFilesTab files={changedFiles()} theme={theme} onOpen={openDiff} />
+          <ChangedFilesTab
+            files={changedFiles()}
+            theme={theme}
+            onOpen={openDiff}
+            loading={filesLoading()}
+          />
         </box>
       </Show>
 

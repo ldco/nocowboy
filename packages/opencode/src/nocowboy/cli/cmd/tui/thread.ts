@@ -13,6 +13,7 @@ import { Filesystem } from "@/util/filesystem"
 import type { GlobalEvent } from "@nocowboy/sdk/v2"
 import type { EventSource } from "@tui/context/sdk"
 import { win32DisableProcessedInput, win32InstallCtrlCGuard } from "@tui/win32"
+import { t } from "@tui/context/i18n"
 import { importCloudSession, validateCloudFork } from "@/nocowboy/cloud-session"
 import { createNocowboyClient } from "@nocowboy/sdk/v2"
 import { writeHeapSnapshot } from "v8"
@@ -250,7 +251,7 @@ export const TuiThreadCommand = cmd({
       try {
         process.chdir(next)
       } catch {
-        UI.error("Failed to change directory to " + next)
+        UI.error(t("session.chdirFailed") + next)
         return
       }
       const cwd = Filesystem.resolve(process.cwd())

@@ -15,6 +15,7 @@ import path from "path"
 import { fileURLToPath } from "url"
 import { Filesystem } from "@/util/filesystem"
 import { useLocal } from "@tui/context/local"
+import { t } from "@tui/context/i18n"
 import { tint, useTheme } from "@tui/context/theme"
 import { EmptyBorder, SplitBorder } from "@tui/component/border"
 import { Spinner } from "@tui/component/spinner"
@@ -1204,7 +1205,7 @@ export function Prompt(props: PromptProps) {
         console.log("Creating a session failed:", res.error)
 
         toast.show({
-          message: "Creating a session failed. Open console for more details.",
+          message: t("session.createFailedMessage"),
           variant: "error",
         })
 
@@ -2068,12 +2069,12 @@ flexShrink={0}
                     fg={theme.text}
                     onMouseDown={(e: MouseEvent) => { e.preventDefault?.(); command.show() }}
                   >
-                    {paletteShortcut()} <span style={{ fg: theme.textMuted }}>commands</span>
+                    {paletteShortcut()} <span style={{ fg: theme.textMuted }}>{t("dialog.commandsHint")}</span>
                   </text>
                 </Match>
                 <Match when={store.mode === "shell"}>
                   <text fg={theme.text}>
-                    esc <span style={{ fg: theme.textMuted }}>exit shell mode</span>
+                    esc <span style={{ fg: theme.textMuted }}>{t("session.exitShellMode")}</span>
                   </text>
                 </Match>
               </Switch>

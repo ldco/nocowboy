@@ -241,6 +241,9 @@ export const FileStatus = Schema.Struct({
   additions: Schema.Finite,
   deletions: Schema.Finite,
   status: Schema.Literals(["added", "deleted", "modified"]),
+  // Raw `git status --porcelain` code ("??", " M", "A ", ...). The UI needs it
+  // to tell an untracked file from a staged addition; both map to "added".
+  code: Schema.optional(Schema.String),
 }).annotate({ identifier: "VcsFileStatus" })
 export type FileStatus = Schema.Schema.Type<typeof FileStatus>
 
@@ -342,12 +345,13 @@ export const layer: Layer.Layer<Service, never, Git.Service | Bus.Service> = Lay
             Effect.gen(function* () {
               const stat =
                 map.get(item.file) ??
-                (item.status === "added" ? yield* git.statUntracked(ctx.worktree, item.file) : undefined)
+                (item.status === "added" ? yield* git.statUntracked(ctx.directory, item.file) : undefined)
               return {
                 file: item.file,
                 additions: stat?.additions ?? 0,
                 deletions: stat?.deletions ?? 0,
                 status: item.status,
+                code: item.code,
               } satisfies FileStatus
             }),
         )

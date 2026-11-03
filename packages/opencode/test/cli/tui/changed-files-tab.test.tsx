@@ -13,6 +13,7 @@ import { RGBA } from "@opentui/core"
 import {
   ChangedFilesSummary,
   ChangedFilesTab,
+  changedFileMarker,
   changedFilesSummary,
   toChangedFiles,
   type ChangedFilesTheme,
@@ -126,6 +127,41 @@ test("the changed tab explains an empty diff instead of rendering nothing", asyn
   try {
     await app.renderOnce()
     expect(app.captureCharFrame()).toContain("No changed files")
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("git states get distinct ASCII markers", () => {
+  expect(changedFileMarker({ status: "added", code: "??" })).toBe("U")
+  expect(changedFileMarker({ status: "added", code: "A " })).toBe("A")
+  expect(changedFileMarker({ status: "deleted", code: " D" })).toBe("D")
+  expect(changedFileMarker({ status: "modified", code: " M" })).toBe("M")
+})
+
+test("the changed tab marks untracked, added, deleted and modified files", async () => {
+  const files: ChangedFile[] = [
+    { file: "src/untracked.ts", additions: 1, deletions: 0, status: "added", code: "??" },
+    { file: "src/added.ts", additions: 2, deletions: 0, status: "added", code: "A " },
+    { file: "src/deleted.ts", additions: 0, deletions: 3, status: "deleted", code: " D" },
+    { file: "src/modified.ts", additions: 4, deletions: 1, status: "modified", code: " M" },
+  ]
+  const app = await testRender(
+    () => (
+      <box width={60} height={12} flexDirection="column">
+        <ChangedFilesTab files={files} theme={THEME} onOpen={() => {}} />
+      </box>
+    ),
+    { width: 60, height: 12 },
+  )
+
+  try {
+    await app.renderOnce()
+    const frame = app.captureCharFrame()
+    expect(frame).toContain("U src/untracked.ts")
+    expect(frame).toContain("A src/added.ts")
+    expect(frame).toContain("D src/deleted.ts")
+    expect(frame).toContain("M src/modified.ts")
   } finally {
     app.renderer.destroy()
   }

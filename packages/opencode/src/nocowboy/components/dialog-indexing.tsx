@@ -12,6 +12,7 @@ import { DialogPrompt } from "@tui/ui/dialog-prompt"
 import { DEFAULT_VECTOR_STORE } from "@nocowboy/indexing/config"
 import { useSync } from "@tui/context/sync"
 import { useToast } from "@tui/ui/toast"
+import { t, p } from "@tui/context/i18n"
 import { createEffect, createMemo, createResource, createSignal, Show } from "solid-js"
 import { reconcile } from "solid-js/store"
 import type { IndexingConfig, Config } from "@nocowboy/sdk/v2"
@@ -414,7 +415,7 @@ function TuningMenu(props: SubDialogProps) {
 
   const options: DialogSelectOption<string>[] = TUNING_PARAMS.map((param) => {
     const value = (indexing as Record<string, unknown>)[param.key]
-    const description = value !== undefined ? String(value) : `default (${param.defaultValue})`
+    const description = value !== undefined ? String(value) : t("indexing.defaultValue", { value: param.defaultValue })
     const inheritance = indexingInheritance(props.scope, props.global ?? {}, props.raw, [[param.key]])
     return {
       value: param.key,
@@ -430,9 +431,9 @@ function TuningMenu(props: SubDialogProps) {
       onSelect={async (option) => {
         const param = TUNING_PARAMS.find((p) => p.key === option.value)!
         const currentValue = (indexing as Record<string, unknown>)[param.key] as number | undefined
-        const result = await DialogPrompt.show(dialog, param.label, {
+        const result = await DialogPrompt.show(dialog, p(param.label), {
           value: currentValue !== undefined ? String(currentValue) : "",
-          placeholder: `Default: ${param.defaultValue}`,
+          placeholder: t("indexing.defaultPlaceholder", { value: param.defaultValue }),
         })
         if (result === null) {
           dialog.replace(() => (
@@ -585,7 +586,7 @@ export function DialogIndexing(props: DialogIndexingProps) {
     if (indexing.provider && PROVIDER_FIELDS[indexing.provider].length > 0) {
       result.splice(3, 0, {
         value: "providerSettings",
-        title: `${PROVIDER_LABELS[indexing.provider]} Settings`,
+        title: t("indexing.providerSettings", { provider: PROVIDER_LABELS[indexing.provider]! }),
         category: "Embedding",
         description: mark(
           providerSettingsDescription(indexing, indexing.provider),

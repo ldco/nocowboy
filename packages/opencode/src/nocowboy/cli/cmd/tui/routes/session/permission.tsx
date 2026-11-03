@@ -288,7 +288,7 @@ export function PermissionPrompt(props: { request: PermissionRequest }) {
                 body: (
                   <Show when={pattern}>
                     <box paddingLeft={1}>
-                      <text fg={theme.textMuted}>{"Pattern: " + pattern}</text>
+                      <text fg={theme.textMuted}>{t("permission.patternPrefix") + pattern}</text>
                     </box>
                   </Show>
                 ),
@@ -303,7 +303,7 @@ export function PermissionPrompt(props: { request: PermissionRequest }) {
                 body: (
                   <Show when={pattern}>
                     <box paddingLeft={1}>
-                      <text fg={theme.textMuted}>{"Pattern: " + pattern}</text>
+                      <text fg={theme.textMuted}>{t("permission.patternPrefix") + pattern}</text>
                     </box>
                   </Show>
                 ),
@@ -335,7 +335,11 @@ export function PermissionPrompt(props: { request: PermissionRequest }) {
                     ? meta.description
                     : undefined
               const bg = meta.backgroundProcess === true
-              const title = bg ? `Start background process${desc ? `: ${desc}` : ""}` : (desc ?? "Shell command")
+              const title = bg
+                ? desc
+                  ? t("permission.startBackgroundProcessWithDesc", { desc })
+                  : t("permission.startBackgroundProcess")
+                : (desc ?? t("permission.shellCommand"))
               const command = normalizeUrls(
                 typeof data.command === "string" ? data.command : typeof meta.command === "string" ? meta.command : "",
               )
@@ -391,7 +395,7 @@ export function PermissionPrompt(props: { request: PermissionRequest }) {
                 body: (
                   <Show when={query}>
                     <box paddingLeft={1}>
-                      <text fg={theme.textMuted}>{"Query: " + query}</text>
+                      <text fg={theme.textMuted}>{t("permission.queryPrefix") + query}</text>
                     </box>
                   </Show>
                 ),

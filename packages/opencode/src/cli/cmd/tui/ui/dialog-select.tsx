@@ -20,6 +20,7 @@ import { getScrollAcceleration } from "../util/scroll"
 import { useTuiConfig } from "../context/tui-config"
 import { formatKeyBindings, useBindings, useKeymapSelector } from "../keymap"
 import { t, p } from "@tui/context/i18n"
+import { flatFooter, optionDescription, safeText } from "@tui/ui/dialog-select-text"
 import { icons } from "@/nocowboy/icons"
 
 export interface DialogSelectProps<T> {
@@ -372,10 +373,10 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
       <box paddingLeft={4} paddingRight={4}>
         <box flexDirection="row" justifyContent="space-between">
           <text fg={theme.text} attributes={TextAttributes.BOLD}>
-            {props.title}
+            {p(props.title)}
           </text>
           <text fg={theme.textMuted} onMouseUp={() => dialog.clear()}>
-            esc
+            {t("dialog.escHint")}
           </text>
         </box>
         <Show when={props.renderFilter !== false}>
@@ -399,7 +400,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
                   input.focus()
                 }, 1)
               }}
-              placeholder={props.placeholder ?? "Search"}
+              placeholder={props.placeholder ?? t("search.genericPlaceholder")}
               placeholderColor={theme.textMuted}
             />
           </box>
@@ -430,7 +431,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
                       when={options[0]?.categoryView}
                       fallback={
                         <text fg={theme.accent} attributes={TextAttributes.BOLD}>
-                          {category}
+                          {p(category)}
                         </text>
                       }
                     >
@@ -476,9 +477,18 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
                           </box>
                         </Show>
                         <Option
-                          title={p(option.title)}
-                          footer={flatten() ? p(String(option.category ?? option.footer ?? "")) || undefined : option.footer}
-                          description={option.description !== category ? p(String(option.description)) : undefined}
+                          title={p(safeText(option.title) ?? "")}
+                          footer={
+                            flatten()
+                              ? p(flatFooter(option.category, option.footer) ?? "")
+                              : typeof option.footer === "string"
+                                ? p(option.footer)
+                                : option.footer
+                          }
+                          description={(() => {
+                            const text = optionDescription(option.description, category)
+                            return text === undefined ? undefined : p(text)
+                          })()}
                           active={active()}
                           current={current()}
                           gutter={option.gutter}
@@ -506,9 +516,9 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
               {(item) => (
                 <text>
                   <span style={{ fg: theme.text }}>
-                    <b>{item.title}</b>{" "}
+                    <b>{p(item.title)}</b>{" "}
                   </span>
-                  <span style={{ fg: theme.textMuted }}>{item.label}</span>
+                  <span style={{ fg: theme.textMuted }}>{p(item.label)}</span>
                 </text>
               )}
             </For>
@@ -518,9 +528,9 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
               {(item) => (
                 <text>
                   <span style={{ fg: theme.text }}>
-                    <b>{item.title}</b>{" "}
+                    <b>{p(item.title)}</b>{" "}
                   </span>
-                  <span style={{ fg: theme.textMuted }}>{item.label}</span>
+                  <span style={{ fg: theme.textMuted }}>{p(item.label)}</span>
                 </text>
               )}
             </For>

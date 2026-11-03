@@ -2,6 +2,7 @@
 
 import { createMemo, Match, Show, Switch, type JSX } from "solid-js"
 import { useTheme } from "../../../cli/cmd/tui/context/theme"
+import { t } from "@tui/context/i18n"
 import type { SuggestionRequest, ToolPart as MessageToolPart } from "@nocowboy/sdk/v2"
 import { SuggestBar } from "./bar"
 import { icons } from "@/nocowboy/icons"
@@ -51,10 +52,10 @@ export function Suggest(props: {
               <box gap={1}>
                 <text fg={theme.textMuted}>{props.input.suggest}</text>
                 <Show when={accepted()}>
-                  <text fg={theme.text}>Accepted: {accepted()?.label}</text>
+                  <text fg={theme.text}>{t("suggestion.accepted", { label: accepted()?.label ?? "" })}</text>
                 </Show>
                 <Show when={dismissed()}>
-                  <text fg={theme.text}>Dismissed</text>
+                  <text fg={theme.text}>{t("suggestion.dismissed")}</text>
                 </Show>
               </box>
             ),
@@ -68,10 +69,10 @@ export function Suggest(props: {
         {(_) =>
           props.InlineTool({
             icon: icons.arrowRight,
-            pending: "Suggesting next step...",
+            pending: t("suggestion.suggesting"),
             complete: props.part.state.status === "completed",
             part: props.part,
-            children: props.input.suggest ?? "Suggested next step",
+            children: props.input.suggest ?? t("suggestion.suggestedNextStep"),
           })
         }
       </Match>
