@@ -288,12 +288,12 @@ function DialogProcessDetail(props: { id: string; back: () => void }) {
                 CWD: {proc().cwd}
               </text>
               <text fg={theme.textMuted} wrapMode="word">
-                Command: {proc().command}
+                {t("status.command")} {proc().command}
               </text>
             </box>
             <box>
               <text fg={theme.text} attributes={TextAttributes.BOLD}>
-                Output Buffer
+                {t("status.outputBuffer")}
               </text>
               <scrollbox
                 ref={(ref: ScrollBoxRenderable) => (box = ref)}
@@ -314,21 +314,21 @@ function DialogProcessDetail(props: { id: string; back: () => void }) {
             </box>
             <box flexDirection="row" justifyContent="space-between" paddingTop={1}>
               <box flexDirection="row" gap={2}>
-                <Hint title="back" keys="backspace" onClick={props.back} />
+                <Hint title={t("status.back")} keys="backspace" onClick={props.back} />
                 <Hint
-                  title={busy() ? "stopping" : "stop"}
+                  title={busy() ? t("process.stopping") : t("status.stop")}
                   keys="ctrl+o"
                   disabled={busy() || stopped()}
                   onClick={() => void actions.run("stop", proc())}
                 />
                 <Hint
-                  title={busy() ? "restarting" : "restart"}
+                  title={busy() ? t("status.restarting") : t("status.restart")}
                   keys="ctrl+r"
                   disabled={busy()}
                   onClick={() => void actions.run("restart", proc())}
                 />
               </box>
-              <text fg={theme.textMuted}>pageup/pagedown scroll</text>
+              <text fg={theme.textMuted}>{t("status.pageScroll")}</text>
             </box>
           </>
         )}

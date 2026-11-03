@@ -49,7 +49,7 @@ const tui: TuiPlugin = async (api) => {
   api.event.on("question.asked", (event) => {
     if (questions.has(event.properties.id)) return
     questions.add(event.properties.id)
-    notify(api, event.properties.sessionID, "Question needs input", "question", { icon: "dialog-question" })
+    notify(api, event.properties.sessionID, t("notification.question"), "question", { icon: "dialog-question" })
   })
 
   api.event.on("question.replied", (event) => {
@@ -63,7 +63,7 @@ const tui: TuiPlugin = async (api) => {
   api.event.on("permission.asked", (event) => {
     if (permissions.has(event.properties.id)) return
     permissions.add(event.properties.id)
-    notify(api, event.properties.sessionID, "Permission needs input", "permission", {
+    notify(api, event.properties.sessionID, t("notification.permissionRequired"), "permission", {
       icon: "dialog-password",
       urgency: "critical",
     })
@@ -86,7 +86,7 @@ const tui: TuiPlugin = async (api) => {
     if (errored.delete(sessionID)) return
     if (event.properties.reason !== "completed") return
     const session = api.state.session.get(sessionID)
-    notify(api, sessionID, "Session done", session?.parentID ? "subagent_done" : "done", {
+    notify(api, sessionID, t("notification.done"), session?.parentID ? "subagent_done" : "done", {
       icon: "dialog-information",
     })
   })

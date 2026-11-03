@@ -416,6 +416,81 @@ export namespace I18n {
     | "notification.sessionAborted"
     | "notification.modelStopped"
     | "notification.sessionError"
+    | "notification.question"
+    | "notification.permissionRequired"
+    | "notification.done"
+    | "status.interrupt"
+    | "status.interruptAgain"
+    | "status.againToExit"
+    | "status.agents"
+    | "status.shell"
+    | "status.stallFirstEvent"
+    | "status.stallBetweenEvents"
+    | "status.stallAborting"
+    | "status.workspace"
+    | "status.workspaceNew"
+    | "status.workspaceCreating"
+    | "status.retryErrorTitle"
+    | "status.retryClickExpand"
+    | "status.retryIn"
+    | "status.retryAttempt"
+    | "status.geminiBusy"
+    | "status.subagent"
+    | "status.parent"
+    | "status.previous"
+    | "status.next"
+    | "status.of"
+    | "status.ok"
+    | "status.processing"
+    | "status.submit"
+    | "status.working"
+    | "status.select"
+    | "status.toggle"
+    | "status.confirm"
+    | "status.loading"
+    | "status.scope"
+    | "status.tabToggle"
+    | "status.pageScroll"
+    | "status.copy"
+    | "status.goHome"
+    | "status.queued"
+    | "status.force"
+    | "status.initializing"
+    | "status.redoHint"
+    | "status.messagesReverted"
+    | "status.active"
+    | "status.inactive"
+    | "status.unknownRoute"
+    | "status.restarting"
+    | "status.restart"
+    | "status.global"
+    | "status.local"
+    | "status.command"
+    | "status.outputBuffer"
+    | "status.back"
+    | "status.stop"
+    | "status.help"
+    | "status.reportIssue"
+    | "status.copyIssueUrl"
+    | "status.viewSubagents"
+    | "status.interrupted"
+    | "status.missingData"
+    | "status.agentBadge"
+    | "status.model"
+    | "status.family"
+    | "status.released"
+    | "status.input"
+    | "status.output"
+    | "status.cached"
+    | "status.avgCost"
+    | "status.context"
+    | "status.completion"
+    | "status.costPerAttempt"
+    | "status.reasoning"
+    | "status.yes"
+    | "status.caps"
+    | "status.errorTitle"
+    | "status.errorMessage"
     | "process.stopping"
     | "process.restarting"
     | "dialog.enterRun"
@@ -862,6 +937,81 @@ export namespace I18n {
     "notification.sessionAborted": "Сессия прервана",
     "notification.modelStopped": "Модель перестала отвечать",
     "notification.sessionError": "Ошибка сессии",
+    "notification.question": "Требуется ответ на вопрос",
+    "notification.permissionRequired": "Требуется разрешение",
+    "notification.done": "Сессия завершена",
+    "status.interrupt": "прервать",
+    "status.interruptAgain": "ещё раз, чтобы прервать",
+    "status.againToExit": "ещё раз для выхода",
+    "status.agents": "агенты",
+    "status.shell": "Оболочка",
+    "status.stallFirstEvent": "Провайдер медленно отвечает — ждём первый токен",
+    "status.stallBetweenEvents": "Провайдер перестал отвечать",
+    "status.stallAborting": "прерывание через {seconds}с",
+    "status.workspace": "Рабочее пространство",
+    "status.workspaceNew": "(новое: {type})",
+    "status.workspaceCreating": "Создание {type}",
+    "status.retryErrorTitle": "Ошибка повтора",
+    "status.retryClickExpand": " (нажмите, чтобы раскрыть)",
+    "status.retryIn": "повтор через {duration} ",
+    "status.retryAttempt": "попытка #{attempt}",
+    "status.geminiBusy": "gemini сейчас перегружен",
+    "status.subagent": "Субагент",
+    "status.parent": "Родитель",
+    "status.previous": "Пред.",
+    "status.next": "След.",
+    "status.of": "{index} из {total}",
+    "status.ok": "ок",
+    "status.processing": "обработка…",
+    "status.submit": "отправить",
+    "status.working": "Работа…",
+    "status.select": "выбор",
+    "status.toggle": "переключить",
+    "status.confirm": "подтвердить",
+    "status.loading": "⋯ Загрузка",
+    "status.scope": "область:",
+    "status.tabToggle": "(tab — переключить)",
+    "status.pageScroll": "pageup/pagedown — прокрутка",
+    "status.copy": "копировать",
+    "status.goHome": "на главную",
+    "status.queued": "В ОЧЕРЕДИ",
+    "status.force": "[принудительно]",
+    "status.initializing": "↳ Инициализация…",
+    "status.redoHint": "{shortcut} или /redo для восстановления",
+    "status.messagesReverted": "сообщений отменено: {count}",
+    "status.active": "активен",
+    "status.inactive": "неактивен",
+    "status.unknownRoute": "Неизвестный маршрут плагина: {id}",
+    "status.restarting": "перезапуск",
+    "status.restart": "перезапустить",
+    "status.global": "глобально",
+    "status.local": "локально",
+    "status.command": "Команда:",
+    "status.outputBuffer": "Буфер вывода",
+    "status.back": "назад",
+    "status.stop": "остановить",
+    "status.help": "Помощь",
+    "status.reportIssue": "Сообщите о проблеме.",
+    "status.copyIssueUrl": "Скопировать ссылку на issue (данные ошибки уже вписаны)",
+    "status.viewSubagents": "показать субагентов",
+    "status.interrupted": " · прервано",
+    "status.missingData": "НЕТ ДАННЫХ",
+    "status.agentBadge": "агент",
+    "status.model": "Модель",
+    "status.family": "Семейство",
+    "status.released": "Выпущена",
+    "status.input": "Ввод",
+    "status.output": "Вывод",
+    "status.cached": "Из кэша",
+    "status.avgCost": "Средняя цена",
+    "status.context": "Контекст",
+    "status.completion": "Выполнение",
+    "status.costPerAttempt": "Цена / попытка",
+    "status.reasoning": "Рассуждения",
+    "status.yes": "Да",
+    "status.caps": "Возможности",
+    "status.errorTitle": "Ошибка",
+    "status.errorMessage": "Произошла ошибка. Подробности в логах.",
     "process.stopping": "остановка…",
     "process.restarting": "перезапуск…",
     "dialog.enterRun": "enter — запустить",
@@ -1307,6 +1457,81 @@ export namespace I18n {
     "notification.sessionAborted": "Session aborted",
     "notification.modelStopped": "Model stopped responding",
     "notification.sessionError": "Session error",
+    "notification.question": "Question needs input",
+    "notification.permissionRequired": "Permission needs input",
+    "notification.done": "Session done",
+    "status.interrupt": "interrupt",
+    "status.interruptAgain": "again to interrupt",
+    "status.againToExit": "again to exit",
+    "status.agents": "agents",
+    "status.shell": "Shell",
+    "status.stallFirstEvent": "Provider is slow to respond — waiting for first token",
+    "status.stallBetweenEvents": "Provider stopped responding",
+    "status.stallAborting": "aborting in {seconds}s",
+    "status.workspace": "Workspace",
+    "status.workspaceNew": "(new {type})",
+    "status.workspaceCreating": "Creating {type}",
+    "status.retryErrorTitle": "Retry Error",
+    "status.retryClickExpand": " (click to expand)",
+    "status.retryIn": "retrying in {duration} ",
+    "status.retryAttempt": "attempt #{attempt}",
+    "status.geminiBusy": "gemini is way too hot right now",
+    "status.subagent": "Subagent",
+    "status.parent": "Parent",
+    "status.previous": "Prev",
+    "status.next": "Next",
+    "status.of": "{index} of {total}",
+    "status.ok": "ok",
+    "status.processing": "processing…",
+    "status.submit": "submit",
+    "status.working": "Working…",
+    "status.select": "select",
+    "status.toggle": "toggle",
+    "status.confirm": "confirm",
+    "status.loading": "⋯ Loading",
+    "status.scope": "scope:",
+    "status.tabToggle": "(tab toggle)",
+    "status.pageScroll": "pageup/pagedown scroll",
+    "status.copy": "copy",
+    "status.goHome": "go home",
+    "status.queued": "QUEUED",
+    "status.force": "[force]",
+    "status.initializing": "↳ Initializing…",
+    "status.redoHint": "{shortcut} or /redo to restore",
+    "status.messagesReverted": "{count} message(s) reverted",
+    "status.active": "active",
+    "status.inactive": "inactive",
+    "status.unknownRoute": "Unknown plugin route: {id}",
+    "status.restarting": "restarting",
+    "status.restart": "restart",
+    "status.global": "global",
+    "status.local": "local",
+    "status.command": "Command:",
+    "status.outputBuffer": "Output Buffer",
+    "status.back": "back",
+    "status.stop": "stop",
+    "status.help": "Help",
+    "status.reportIssue": "Please report an issue.",
+    "status.copyIssueUrl": "Copy issue URL (exception info pre-filled)",
+    "status.viewSubagents": "view subagents",
+    "status.interrupted": " · interrupted",
+    "status.missingData": "MISSING DATA",
+    "status.agentBadge": "agent",
+    "status.model": "Model",
+    "status.family": "Family",
+    "status.released": "Released",
+    "status.input": "Input",
+    "status.output": "Output",
+    "status.cached": "Cached",
+    "status.avgCost": "Avg Cost",
+    "status.context": "Context",
+    "status.completion": "Completion",
+    "status.costPerAttempt": "Cost / attempt",
+    "status.reasoning": "Reasoning",
+    "status.yes": "Yes",
+    "status.caps": "Caps",
+    "status.errorTitle": "Error",
+    "status.errorMessage": "An error occurred. Check the logs for details.",
     "process.stopping": "stopping…",
     "process.restarting": "restarting…",
     "dialog.enterRun": "enter — run",
@@ -1358,7 +1583,7 @@ export class I18nService extends Context.Service<I18nService, { readonly get: (k
       const strings = I18n.getStrings(config.lang ?? "en")
 
       return I18nService.of({
-        get: (key: I18n.Key) => strings[key] ?? key,
+        get: (key: I18n.Key) => strings[key] ?? `[MISSING: ${key}]`,
       })
     }),
   )

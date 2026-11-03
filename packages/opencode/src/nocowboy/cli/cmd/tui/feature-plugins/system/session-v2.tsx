@@ -150,7 +150,7 @@ function MissingData(props: { label: string; detail: string }) {
       flexShrink={0}
     >
       <text fg={theme.text}>
-        <span style={{ bg: theme.warning, fg: theme.background, bold: true }}> MISSING DATA </span> {props.label}
+        <span style={{ bg: theme.warning, fg: theme.background, bold: true }}> {t("status.missingData")} </span> {props.label}
       </text>
       <text fg={theme.textMuted}>{props.detail}</text>
     </box>
@@ -187,7 +187,7 @@ function UserMessage(props: { message: SessionMessageUser; index: number }) {
           <For each={props.message.agents ?? []}>
             {(agent) => (
               <text fg={theme.text}>
-                <span style={{ bg: theme.accent, fg: theme.background }}> agent </span>
+                <span style={{ bg: theme.accent, fg: theme.background }}> {t("status.agentBadge")} </span>
                 <span style={{ bg: theme.backgroundElement, fg: theme.textMuted }}> {agent.name} </span>
               </text>
             )}

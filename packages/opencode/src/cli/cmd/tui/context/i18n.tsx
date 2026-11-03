@@ -18,7 +18,9 @@ const [currentLang, setCurrentLang] = createSignal("en")
 /** Translate a key with the current language. Reactive: reads a signal. */
 export const t: T = (key, params) => {
   const strings = I18n.getStrings(currentLang())
-  const raw = strings[key] ?? key
+  // A missing translation is a bug, not a reason to render a raw machine key
+  // or fall back to English unnoticed: show it loudly so tests and users see it.
+  const raw = strings[key] ?? `[MISSING: ${key}]`
   if (!params) return raw
   // {name} placeholders so hints can keep their wording in both languages
   return raw.replace(/\{(\w+)\}/g, (_, name: string) => (params[name] !== undefined ? String(params[name]) : `{${name}}`))

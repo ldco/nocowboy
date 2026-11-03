@@ -12,12 +12,12 @@ import { icons } from "@/nocowboy/icons"
 function Status(props: { enabled: boolean; loading: boolean }) {
   const { theme } = useTheme()
   if (props.loading) {
-    return <span style={{ fg: theme.textMuted }}>⋯ Loading</span>
+    return <span style={{ fg: theme.textMuted }}>{t("status.loading")}</span>
   }
   if (props.enabled) {
-    return <span style={{ fg: theme.success, attributes: TextAttributes.BOLD }}>{icons.check} Enabled</span>
+    return <span style={{ fg: theme.success, attributes: TextAttributes.BOLD }}>{icons.check} {t("status.enabled")}</span>
   }
-  return <span style={{ fg: theme.textMuted }}>{icons.disconnected} Disabled</span>
+  return <span style={{ fg: theme.textMuted }}>{icons.disconnected} {t("status.disabled")}</span>
 }
 
 export function DialogMcp() {

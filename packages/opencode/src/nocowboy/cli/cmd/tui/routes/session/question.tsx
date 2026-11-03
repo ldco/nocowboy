@@ -490,13 +490,19 @@ export function QuestionPrompt(props: {
           </Show>
           <Show when={!confirm()}>
             <text fg={theme.text}>
-              {"↑↓"} <span style={{ fg: theme.textMuted }}>select</span>
+              {"↑↓"} <span style={{ fg: theme.textMuted }}>{t("status.select")}</span>
             </text>
           </Show>
           <text fg={theme.text}>
             enter{" "}
             <span style={{ fg: theme.textMuted }}>
-              {confirm() ? "submit" : multi() ? "toggle" : single() ? "submit" : "confirm"}
+              {confirm()
+                ? t("status.submit")
+                : multi()
+                  ? t("status.toggle")
+                  : single()
+                    ? t("status.submit")
+                    : t("status.confirm")}
             </span>
           </text>
 

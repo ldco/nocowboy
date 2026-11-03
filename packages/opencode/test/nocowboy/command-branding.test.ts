@@ -4,7 +4,7 @@ import path from "path"
 const root = path.join(__dirname, "..", "..")
 
 const files = [
-  "src/nocowboy/cli/cmd/tui/feature-plugins/home/tips.ts",
+  "src/nocowboy/cli/cmd/tui/feature-plugins/home/tips-data.ts",
   "src/cli/cmd/run.ts",
   "src/config/config.ts",
   "src/server/routes/instance/httpapi/public.ts",

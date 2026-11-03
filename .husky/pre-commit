@@ -35,6 +35,14 @@ if [ -f "$ROOT/scripts/quality-ratchet.ts" ] && command -v bun &>/dev/null; then
   bun run "$ROOT/scripts/quality-ratchet.ts" || exit 1
 fi
 
+# ── Localization gate (blocking) ──
+# Fails when a t() key is missing from the catalog, when a palette title has no
+# Russian phrase, or when a status-bar/system message regresses to English.
+if [ -f "$ROOT/packages/opencode/test/nocowboy/i18n-coverage.test.ts" ] && command -v bun &>/dev/null; then
+  cd "$ROOT/packages/opencode"
+  bun test test/nocowboy/i18n-coverage.test.ts test/nocowboy/i18n.test.ts || exit 1
+fi
+
 # ── Ownership manifest gate ──
 # Every staged path must have an ownership class (owned/adapted/generated), so a
 # new shared-core file cannot land unclassified. Also fails when the manifest

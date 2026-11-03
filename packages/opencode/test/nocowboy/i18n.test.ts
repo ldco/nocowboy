@@ -64,6 +64,50 @@ describe("i18n dictionary", () => {
     expect(src).toContain('t("sidebar.newSession")')
     expect(src).toContain('t("sidebar.share")')
   })
+
+  test("the provider-stall countdown is localized from the stable phase", () => {
+    const ru = I18n.getStrings("ru")
+    const en = I18n.getStrings("en")
+    expect(ru["status.stallBetweenEvents"]).toBe("Провайдер перестал отвечать")
+    expect(en["status.stallBetweenEvents"]).toBe("Provider stopped responding")
+    expect(ru["status.stallAborting"]).toBe("прерывание через {seconds}с")
+    expect(ru["status.interrupt"]).toBe("прервать")
+    expect(ru["status.interruptAgain"]).toBe("ещё раз, чтобы прервать")
+  })
+
+  test("the prompt status bar has no hardcoded English system messages", () => {
+    const src = readFileSync(
+      path.join(import.meta.dir, "../../src/nocowboy/cli/cmd/tui/component/prompt/index.tsx"),
+      "utf-8",
+    )
+    for (const literal of [
+      "again to exit",
+      "again to interrupt",
+      "Provider stopped responding",
+      "aborting in",
+      "(click to expand)",
+      "retrying in",
+      "gemini is way too hot right now",
+    ]) {
+      expect(src, `prompt/index.tsx still has the literal ${literal}`).not.toContain(literal)
+    }
+    expect(src).toContain('"status.stallBetweenEvents"')
+    expect(src).toContain('t("status.stallAborting"')
+    expect(src).toContain('t("status.interrupt"')
+  })
+
+  test("system notifications use catalog keys instead of English literals", () => {
+    const src = readFileSync(
+      path.join(import.meta.dir, "../../src/nocowboy/cli/cmd/tui/feature-plugins/system/notifications.ts"),
+      "utf-8",
+    )
+    for (const literal of ['"Question needs input"', '"Permission needs input"', '"Session done"']) {
+      expect(src, `notifications.ts still has the literal ${literal}`).not.toContain(literal)
+    }
+    expect(src).toContain('t("notification.question")')
+    expect(src).toContain('t("notification.permissionRequired")')
+    expect(src).toContain('t("notification.done")')
+  })
 })
 
 describe("locale in the agent cache key and cross-project consistency", () => {

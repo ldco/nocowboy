@@ -2,6 +2,7 @@ import { TextAttributes } from "@opentui/core"
 import { useTerminalDimensions } from "@opentui/solid"
 import { createMemo, Show } from "solid-js"
 import { useTheme } from "@tui/context/theme"
+import { t } from "@tui/context/i18n"
 import type { Model } from "@nocowboy/sdk/v2"
 import { FreeModelDisclosure } from "./free-model-disclosure"
 import {
@@ -71,7 +72,7 @@ export function ModelInfoPanel(props: Props) {
       <scrollbox maxHeight={maxHeight()} paddingRight={1}>
         <box>
           <text fg={theme.text} attributes={TextAttributes.BOLD}>
-            {m().name ?? m().id ?? "Model"}
+            {m().name ?? m().id ?? t("status.model")}
           </text>
           <text fg={theme.textMuted}>{props.provider ?? m().providerID ?? ""}</text>
         </box>
@@ -82,40 +83,40 @@ export function ModelInfoPanel(props: Props) {
         </Show>
         <Show when={m().family}>
           <box flexDirection="row" justifyContent="space-between">
-            <text fg={theme.textMuted}>Family</text>
+            <text fg={theme.textMuted}>{t("status.family")}</text>
             <text fg={theme.text}>{m().family!.charAt(0).toUpperCase() + m().family!.slice(1)}</text>
           </box>
         </Show>
         <Show when={m().release_date}>
           <box flexDirection="row" justifyContent="space-between">
-            <text fg={theme.textMuted}>Released</text>
+            <text fg={theme.textMuted}>{t("status.released")}</text>
             <text fg={theme.text}>{fmtDate(m().release_date)}</text>
           </box>
         </Show>
         <Show when={!m().isFree}>
           <box>
             <box flexDirection="row" justifyContent="space-between">
-              <text fg={theme.textMuted}>Input</text>
+              <text fg={theme.textMuted}>{t("status.input")}</text>
               <text fg={theme.text}>{m() ? fmtPrice(m().cost.input) : "—"}</text>
             </box>
             <box flexDirection="row" justifyContent="space-between">
-              <text fg={theme.textMuted}>Output</text>
+              <text fg={theme.textMuted}>{t("status.output")}</text>
               <text fg={theme.text}>{m() ? fmtPrice(m().cost.output) : "—"}</text>
             </box>
             <Show when={cached()}>
               <box flexDirection="row" justifyContent="space-between">
-                <text fg={theme.textMuted}>Cached</text>
+                <text fg={theme.textMuted}>{t("status.cached")}</text>
                 <text fg={theme.text}>{cached()}</text>
               </box>
             </Show>
             <Show when={avg() !== undefined}>
               <box flexDirection="row" justifyContent="space-between">
-                <text fg={theme.textMuted}>Avg Cost</text>
+                <text fg={theme.textMuted}>{t("status.avgCost")}</text>
                 <text fg={theme.text}>{m() ? fmtPrice(avg()!) : "—"}</text>
               </box>
             </Show>
             <box flexDirection="row" justifyContent="space-between">
-              <text fg={theme.textMuted}>Context</text>
+              <text fg={theme.textMuted}>{t("status.context")}</text>
               <text fg={theme.text}>{m() ? fmtContext(m().limit.context) : "—"}</text>
             </box>
           </box>
@@ -127,11 +128,11 @@ export function ModelInfoPanel(props: Props) {
                 <b>Terminal Bench 2.0</b>
               </text>
               <box flexDirection="row" justifyContent="space-between">
-                <text fg={theme.textMuted}>Completion</text>
+                <text fg={theme.textMuted}>{t("status.completion")}</text>
                 <text fg={theme.text}>{fmtScore(bench().overallScore)}</text>
               </box>
               <box flexDirection="row" justifyContent="space-between">
-                <text fg={theme.textMuted}>Cost / attempt</text>
+                <text fg={theme.textMuted}>{t("status.costPerAttempt")}</text>
                 <text fg={theme.text}>{fmtAttemptCost(bench().avgAttemptCostUsd)}</text>
               </box>
             </box>
@@ -141,14 +142,14 @@ export function ModelInfoPanel(props: Props) {
           <box flexDirection="column">
             <Show when={caps()?.reasoning}>
               <box flexDirection="row" justifyContent="space-between">
-                <text fg={theme.textMuted}>Reasoning</text>
-                <text fg={theme.text}>Yes</text>
+                <text fg={theme.textMuted}>{t("status.reasoning")}</text>
+                <text fg={theme.text}>{t("status.yes")}</text>
               </box>
             </Show>
             <Show when={inputLine()}>
               {(line) => (
                 <box flexDirection="row" justifyContent="space-between">
-                  <text fg={theme.textMuted}>Caps</text>
+                  <text fg={theme.textMuted}>{t("status.caps")}</text>
                   <text fg={theme.text}>{line().replace(/^In:\s*/, "")}</text>
                 </box>
               )}
@@ -156,7 +157,7 @@ export function ModelInfoPanel(props: Props) {
             <Show when={outputLine()}>
               {(line) => (
                 <box flexDirection="row" justifyContent="space-between">
-                  <text fg={theme.textMuted}>Out</text>
+                  <text fg={theme.textMuted}>{t("status.output")}</text>
                   <text fg={theme.text}>{line().replace(/^Out:\s*/, "")}</text>
                 </box>
               )}

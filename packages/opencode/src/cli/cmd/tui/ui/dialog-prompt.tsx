@@ -76,13 +76,13 @@ export function DialogPrompt(props: DialogPromptProps) {
           cursorColor={props.busy ? theme.backgroundElement : theme.text}
         />
         <Show when={props.busy}>
-          <Spinner color={theme.textMuted}>{props.busyText ?? "Working..."}</Spinner>
+          <Spinner color={theme.textMuted}>{props.busyText ?? t("status.working")}</Spinner>
         </Show>
       </box>
       <box paddingBottom={1} gap={1} flexDirection="row">
-        <Show when={!props.busy} fallback={<text fg={theme.textMuted}>processing...</text>}>
+        <Show when={!props.busy} fallback={<text fg={theme.textMuted}>{t("status.processing")}</text>}>
           <text fg={theme.text}>
-            enter <span style={{ fg: theme.textMuted }}>submit</span>
+            enter <span style={{ fg: theme.textMuted }}>{t("status.submit")}</span>
           </text>
           <text
             fg={theme.text}
@@ -92,7 +92,7 @@ export function DialogPrompt(props: DialogPromptProps) {
             }}
             paddingLeft={1}
           >
-            [ Submit ]
+            [ {t("status.submit")} ]
           </text>
           </Show>
       </box>

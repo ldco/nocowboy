@@ -1810,7 +1810,7 @@ onCursorChange={() => {
                         onMouseUp={(e: any) => { e?.preventDefault?.(); dialog.replace(() => <DialogAgent />) }}
                       >
                         {store.mode === "shell"
-                          ? "Shell"
+                          ? t("status.shell")
                           : (agent().displayName ?? Locale.titlecase(agent().name ?? ""))}{" "}
                         </text>
                       <Show when={store.mode === "normal"}>
@@ -1902,7 +1902,7 @@ flexShrink={0}
                         const r = retry()
                         if (!r) return
                         if (r.message.includes("exceeded your current quota") && r.message.includes("gemini"))
-                          return "gemini is way too hot right now"
+                          return t("status.geminiBusy")
                         if (r.message.length > 80) return r.message.slice(0, 80) + "..."
                         return r.message
                       })
@@ -1926,7 +1926,7 @@ flexShrink={0}
                         const r = retry()
                         if (!r) return
                         if (isTruncated()) {
-                          void DialogAlert.show(dialog, "Retry Error", r.message)
+                          void DialogAlert.show(dialog, t("status.retryErrorTitle"), r.message)
                         }
                       }
 
@@ -1934,9 +1934,9 @@ flexShrink={0}
                         const r = retry()
                         if (!r) return ""
                         const baseMessage = message()
-                        const truncatedHint = isTruncated() ? " (click to expand)" : ""
+                        const truncatedHint = isTruncated() ? t("status.retryClickExpand") : ""
                         const duration = formatDuration(seconds())
-                        const retryInfo = ` [retrying ${duration ? `in ${duration} ` : ""}attempt #${r.attempt}]`
+                        const retryInfo = ` [${duration ? t("status.retryIn", { duration }) : ""}${t("status.retryAttempt", { attempt: r.attempt })}]`
                         return baseMessage + truncatedHint + retryInfo
                       }
 
@@ -1958,19 +1958,31 @@ flexShrink={0}
                         return s.stall
                       })
                       const [remaining, setRemaining] = createSignal(0)
+                      const updateRemaining = () => {
+                        const st = stall()
+                        if (!st) return
+                        setRemaining(Math.max(0, Math.round((st.stalled_at + st.budget_ms - Date.now()) / 1000)))
+                      }
                       onMount(() => {
-                        const timer = setInterval(() => {
-                          const st = stall()
-                          if (st) setRemaining(Math.max(0, Math.round((st.stalled_at + st.budget_ms - Date.now()) / 1000)))
-                        }, 1000)
+                        updateRemaining()
+                        const timer = setInterval(updateRemaining, 1000)
                         onCleanup(() => clearInterval(timer))
                       })
+                      const stallText = () => {
+                        const st = stall()
+                        if (!st) return ""
+                        // The server sends an English `message`; the phase is
+                        // stable data, so the TUI localizes from it instead of
+                        // showing raw server text in a Russian UI.
+                        const message = t(
+                          st.phase === "first-event" ? "status.stallFirstEvent" : "status.stallBetweenEvents",
+                        )
+                        return `${message} — ${t("status.stallAborting", { seconds: remaining() })}`
+                      }
                       return (
                         <Show when={stall()}>
                           <box>
-                            <text fg={theme.warning}>
-                              {(stall()?.message ?? "") + ` — aborting in ${remaining()}s`}
-                            </text>
+                            <text fg={theme.warning}>{stallText()}</text>
                           </box>
                         </Show>
                       )
@@ -1993,7 +2005,7 @@ flexShrink={0}
                 >
                   esc{" "}
                   <span style={{ fg: store.interrupt > 0 ? theme.primary : theme.textMuted }}>
-                    {store.interrupt > 0 ? "again to interrupt" : "interrupt"}
+                    {store.interrupt > 0 ? t("status.interruptAgain") : t("status.interrupt")}
                   </span>
                 </text>
               </box>
@@ -2016,16 +2028,20 @@ flexShrink={0}
                       const item = workspace()
                       if (item.type === "new") {
                         if (workspaceCreating())
-                          return `Creating ${item.workspaceType}${".".repeat(workspaceCreatingDots())}`
+                          return t("status.workspaceCreating", { type: item.workspaceType }) + ".".repeat(workspaceCreatingDots())
                         return (
                           <>
-                            Workspace <span style={{ fg: theme.textMuted }}>(new {item.workspaceType})</span>
+                            {t("status.workspace")}{" "}
+                            <span style={{ fg: theme.textMuted }}>
+                              {t("status.workspaceNew", { type: item.workspaceType })}
+                            </span>
                           </>
                         )
                       }
                       return (
                         <>
-                          Workspace <span style={{ fg: theme.textMuted }}>{item.workspaceName}</span>
+                          {t("status.workspace")}{" "}
+                          <span style={{ fg: theme.textMuted }}>{item.workspaceName}</span>
                         </>
                       )
                     })()}
@@ -2037,10 +2053,10 @@ flexShrink={0}
           </Switch>
           <Show when={status().type !== "retry"}>
             <box gap={2} flexDirection="row">
-              {/* nocowboy_change start - show "ctrl+c again to exit" hint */}
+              {/* nocowboy_change start - show the ctrl+c double-press exit hint */}
               <Show when={store.exitPress > 0}>
                 <text fg={theme.primary}>
-                  ctrl+c <span style={{ fg: theme.primary }}>again to exit</span>
+                  ctrl+c <span style={{ fg: theme.primary }}>{t("status.againToExit")}</span>
                 </text>
               </Show>
               <Show when={editorContextLabelState() !== "none" ? editorFileLabelDisplay() : undefined}>
@@ -2060,7 +2076,7 @@ flexShrink={0}
                     </Match>
                     <Match when={true}>
                       <text fg={theme.text}>
-                        {agentShortcut()} <span style={{ fg: theme.textMuted }}>agents</span>
+                        {agentShortcut()} <span style={{ fg: theme.textMuted }}>{t("status.agents")}</span>
                       </text>
                     </Match>
                   </Switch>

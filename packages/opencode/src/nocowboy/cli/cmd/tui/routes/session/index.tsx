@@ -1264,7 +1264,7 @@ export function Session() {
                 <box height={1} />
                 <Show when={session()?.parentID && messages().length === 0}>
                   <box paddingLeft={3}>
-                    <text fg={theme.textMuted}>↳ Initializing...</text>
+                    <text fg={theme.textMuted}>{t("status.initializing")}</text>
                   </box>
                 </Show>
                 <For each={messages()}>
@@ -1305,9 +1305,11 @@ export function Session() {
                                 paddingLeft={2}
                                 backgroundColor={hover() ? theme.backgroundElement : theme.backgroundPanel}
                               >
-                                <text fg={theme.textMuted}>{revert()!.reverted.length} message reverted</text>
                                 <text fg={theme.textMuted}>
-                                  <span style={{ fg: theme.text }}>{redoShortcut()}</span> or /redo to restore
+                                  {t("status.messagesReverted", { count: revert()!.reverted.length })}
+                                </text>
+                                <text fg={theme.textMuted}>
+                                  {t("status.redoHint", { shortcut: redoShortcut() })}
                                 </text>
                                 <Show when={revert()!.diffFiles?.length}>
                                   <box marginTop={1}>
@@ -1623,8 +1625,8 @@ function UserMessage(props: {
               }
              >
                <text fg={theme.textMuted} onMouseUp={props.onForceSend}>
-                 <span style={{ bg: color(), fg: queuedFg(), bold: true }}> QUEUED </span>
-                 <span style={{ fg: theme.textMuted }}> [force]</span>
+                 <span style={{ bg: color(), fg: queuedFg(), bold: true }}> {t("status.queued")} </span>
+                 <span style={{ fg: theme.textMuted }}> {t("status.force")}</span>
                </text>
              </Show>
           </box>
@@ -1686,7 +1688,7 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
         <box paddingTop={1} paddingLeft={3}>
           <text fg={theme.text}>
             {childShortcut()}
-            <span style={{ fg: theme.textMuted }}> view subagents</span>
+            <span style={{ fg: theme.textMuted }}> {t("status.viewSubagents")}</span>
           </text>
         </box>
       </Show>
@@ -1730,7 +1732,7 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
                 <span style={{ fg: theme.textMuted }}> · {Locale.duration(duration())}</span>
               </Show>
               <Show when={props.message.error?.name === "MessageAbortedError"}>
-                <span style={{ fg: theme.textMuted }}> · interrupted</span>
+                <span style={{ fg: theme.textMuted }}>{t("status.interrupted")}</span>
               </Show>
             </text>
           </box>
