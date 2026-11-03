@@ -238,6 +238,11 @@
       "description": "Desktop notifications: a finished turn, a question, a permission prompt or an error reaches the OS notification daemon (KDE/GNOME/XFCE/...), with the terminal as fallback"
     },
     {
+      "tag": "v1.10.0",
+      "date": "2026-11-03",
+      "description": "Product-quality TUI pass — model/agent configuration hierarchy with real selectors, readable permissions, complete RU/EN localization, and independent resumable indexing memory budget"
+    },
+    {
       "tag": "v1.9.0",
       "date": "2026-11-03",
       "description": "TUI feature layer, scale and autonomy — variant-A feature assembly, direct config editor, Changed tab and command/skill catalog, perf gate, multi-instance RSS budget, scheduled runs, reliable tool-calling for Chinese models, SQLite vector store"
@@ -249,6 +254,45 @@
     }
   ],
   "features": [
+    {
+      "id": "settings-config-ux",
+      "title": "Settings — model/agent hierarchy, real selectors, responsive permissions",
+      "status": "done",
+      "version": "v1.10.0",
+      "changelog": "Settings UX",
+      "notes": "Settings теперь объясняет наследование моделей и не заставляет вводить provider/model вручную.\n\n## Что делает\n- Иерархия: Providers → Default models (model, small_model) → Agents (default_agent, agent.<name>.model).\n- Agent row показывает `inherits: <model>`, если явного override нет; смена глобального default не переписывает явные agent-модели.\n- DialogSettingsModel: только модели настроенных провайдеров, поиск, provider/context/price, `inherit/automatic`, запись через config.update.\n- DialogSettingsAgent: primary-агенты с описанием роли и automatic.\n- Permissions: двухколоночный responsive layout, ellipsis вместо mid-word wrap, selector allow/ask/deny/default, keyboard ↑/↓/Enter/Esc.\n- Сохранение permission-правил сохраняет per-pattern rules и scalar shorthand.",
+      "verify": [
+        { "type": "file", "path": "docs/features/settings-config-editor.md" },
+        { "type": "test", "path": "packages/opencode/test/nocowboy/settings-config-model.test.ts" },
+        { "type": "test", "path": "packages/opencode/test/cli/tui/tui-comprehensive.test.ts" }
+      ]
+    },
+    {
+      "id": "ui-localization-coverage",
+      "title": "UI localization — complete RU/EN coverage and missing-key detection",
+      "status": "done",
+      "version": "v1.10.0",
+      "changelog": "Localization",
+      "notes": "Переключение RU/EN локализует Settings и TUI, а не только слово Language.\n\n## Что делает\n- Все section titles, field labels, descriptions, selectors, permission values, session actions, dialogs, toasts, errors и indexing notifications идут через typed catalog.\n- Sidebar tabs хранят ключи и переводятся при рендере, поэтому смена языка перерисовывает их сразу.\n- Language row пишет lang через config.update, применяет оптимистично, откатывается при ошибке и сообщает, если язык закреплён в tui.json.\n- Новый тест сканирует TUI-исходники на t(\"key\") и падает, если ключа нет в ru или en.",
+      "verify": [
+        { "type": "file", "path": "docs/features/ui-localization-coverage.md" },
+        { "type": "test", "path": "packages/opencode/test/nocowboy/i18n.test.ts" },
+        { "type": "test", "path": "packages/opencode/test/nocowboy/i18n-coverage.test.ts" }
+      ]
+    },
+    {
+      "id": "indexing-memory-admission",
+      "title": "Code indexing — independent memory admission and resumable scan",
+      "status": "done",
+      "version": "v1.10.0",
+      "changelog": "Indexing",
+      "notes": "Indexing больше не блокируется процессным budget.max_rss_mb, который TUI уже превысил.\n\n## Что делает\n- Отдельный бюджет indexing.maxRssMb (половина RAM, 1024–8192 MiB) и indexing.minHeadroomMb (256 MiB).\n- Admission учитывает RSS, headroom, свободную системную память, пробует idle-cache relief один раз за cooldown и выдаёт actionable diagnostic; существующий индекс сохраняется.\n- Scanner ограничивает 50k файлов, checkpoints hash только после успеха всех батчей файла, не помечает частично проиндексированный файл current и не удаляет записи за пределами cap.\n- Завершённые файлы checkpoint-ятся независимо при падении другого файла.",
+      "verify": [
+        { "type": "file", "path": "docs/features/indexing-memory-admission.md" },
+        { "type": "test", "path": "packages/opencode/test/nocowboy/memory-budget.test.ts" },
+        { "type": "cmd", "command": "cd packages/nocowboy-indexing && bun test test/nocowboy/indexing/processors/scanner.test.ts" }
+      ]
+    },
     {
       "id": "fork-from-kilocode",
       "title": "Форк от Kilo Code (TypeScript + Bun + SolidJS + OpenTUI)",

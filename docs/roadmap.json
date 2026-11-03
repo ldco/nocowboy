@@ -238,6 +238,11 @@
       "description": "Desktop notifications: a finished turn, a question, a permission prompt or an error reaches the OS notification daemon (KDE/GNOME/XFCE/...), with the terminal as fallback"
     },
     {
+      "tag": "v1.10.0",
+      "date": "2026-11-03",
+      "description": "Product-quality TUI pass — model/agent configuration hierarchy with real selectors, readable permissions, complete RU/EN localization, and independent resumable indexing memory budget"
+    },
+    {
       "tag": "v1.9.0",
       "date": "2026-11-03",
       "description": "TUI feature layer, scale and autonomy — variant-A feature assembly, direct config editor, Changed tab and command/skill catalog, perf gate, multi-instance RSS budget, scheduled runs, reliable tool-calling for Chinese models, SQLite vector store"
