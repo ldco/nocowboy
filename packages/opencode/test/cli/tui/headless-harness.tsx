@@ -109,3 +109,24 @@ export async function waitForText(
   }
   throw new Error(`timed out waiting for "${needle}" after ${timeoutMs}ms; last frame:\n${last}`)
 }
+
+/**
+ * Real cell column of a glyph, derived from rendered span widths.
+ *
+ * `captureCharFrame` is a character string: a wide glyph (East-Asian-ambiguous
+ * icons such as `ℹ`) occupies two cells on screen but one character in the
+ * string, so string indices drift from columns and mouse clicks miss. Summing
+ * span widths gives the column the renderer actually hit-tests.
+ */
+export function locateGlyph(harness: HeadlessHarness, glyph: string): { x: number; y: number } {
+  const frame = harness.renderer.captureSpans()
+  for (let y = 0; y < frame.lines.length; y++) {
+    let x = 0
+    for (const span of frame.lines[y]!.spans) {
+      const index = span.text.indexOf(glyph)
+      if (index >= 0) return { x: x + index, y }
+      x += span.width
+    }
+  }
+  throw new Error(`glyph "${glyph}" not found in frame:\n${harness.renderer.captureCharFrame()}`)
+}

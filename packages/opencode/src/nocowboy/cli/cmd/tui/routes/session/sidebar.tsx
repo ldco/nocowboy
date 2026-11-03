@@ -41,6 +41,9 @@ import {
 import { t } from "@tui/context/i18n"
 import { ChangedFilesTab, toChangedFiles } from "@/nocowboy/cli/cmd/tui/component/changed-files"
 import { RoadmapChecklistView } from "@/nocowboy/plugins/sidebar-roadmap"
+import { readRoadmapChecklist } from "@/nocowboy/plugins/roadmap-checklist-source"
+import { createRoadmapRevision } from "@/nocowboy/plugins/roadmap-live"
+import { icons } from "@/nocowboy/icons"
 import { DiffViewer, formatDiff } from "@/nocowboy/cli/cmd/tui/routes/session/dialog-timeline"
 let _historyScrollbox: any = undefined
 
@@ -49,29 +52,57 @@ const log = Log.create({ service: "tui.sidebar" })
 type SidebarTab = "info" | "roadmap" | "changed" | "history" | "commands" | "settings"
 const brand = RGBA.fromInts(0xff, 0x68, 0x00)
 
-function TabBar(props: { active: SidebarTab; onSelect: (tab: SidebarTab) => void }) {
+/**
+ * One icon per tab, spread across the fixed-width sidebar, plus a hint line
+ * that names the hovered tab (or the active one). Long localized labels used to
+ * wrap "Settings" onto a second row; icons never do, and the hint gives every
+ * icon a label without spending a column per tab.
+ */
+function TabBar(props: {
+  active: SidebarTab
+  onSelect: (tab: SidebarTab) => void
+  /** Tabs with nothing to show render muted so the eye skips them. */
+  muted?: (tab: SidebarTab) => boolean
+}) {
   const { theme } = useTheme()
   const t = useI18n()
-  const tabs: { key: SidebarTab; labelKey: Parameters<typeof t>[0] }[] = [
-    { key: "info", labelKey: "sidebar.info" },
-    { key: "roadmap", labelKey: "sidebar.roadmap" },
-    { key: "changed", labelKey: "sidebar.changed" },
-    { key: "history", labelKey: "sidebar.history" },
-    { key: "commands", labelKey: "sidebar.templates" },
-    { key: "settings", labelKey: "settings.title" },
+  const [hovered, setHovered] = createSignal<SidebarTab>()
+  const tabs: { key: SidebarTab; labelKey: Parameters<typeof t>[0]; icon: string }[] = [
+    { key: "info", labelKey: "sidebar.info", icon: icons.info },
+    { key: "roadmap", labelKey: "sidebar.roadmap", icon: icons.roadmap },
+    { key: "changed", labelKey: "sidebar.changed", icon: icons.files },
+    { key: "history", labelKey: "sidebar.history", icon: icons.history },
+    { key: "commands", labelKey: "sidebar.templates", icon: icons.commands },
+    { key: "settings", labelKey: "settings.title", icon: icons.settings },
   ]
+  const tip = createMemo(
+    () => tabs.find((tab) => tab.key === (hovered() ?? props.active)) ?? tabs[0]!,
+  )
   return (
-    <box flexDirection="row" flexWrap="wrap" flexShrink={0} paddingBottom={1} gap={1}>
-      <For each={tabs}>
-        {(tab) => (
-          <text
-            fg={props.active === tab.key ? brand : theme.textMuted}
-            onMouseDown={(e: any) => { e?.preventDefault?.(); props.onSelect(tab.key) }}
-          >
-            {t(tab.labelKey)}
-          </text>
-        )}
-      </For>
+    <box flexDirection="column" flexShrink={0} paddingBottom={1}>
+      <box flexDirection="row" flexShrink={0} justifyContent="space-between">
+        <For each={tabs}>
+          {(tab) => (
+            <text
+              fg={
+                props.active === tab.key
+                  ? brand
+                  : props.muted?.(tab.key)
+                    ? theme.textMuted
+                    : theme.text
+              }
+              onMouseOver={() => setHovered(tab.key)}
+              onMouseOut={() => setHovered((current) => (current === tab.key ? undefined : current))}
+              onMouseDown={(e: any) => { e?.preventDefault?.(); props.onSelect(tab.key) }}
+            >
+              {tab.icon}
+            </text>
+          )}
+        </For>
+      </box>
+      <text fg={theme.textMuted} wrapMode="none">
+        {t("sidebar.tabHint", { name: t(tip().labelKey) })}
+      </text>
     </box>
   )
 }
@@ -537,6 +568,23 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
 
   const changedFiles = createMemo(() => toChangedFiles(sync.data.session_diff[props.sessionID] ?? []))
 
+  // "Is there anything left to do?" for the roadmap tab. The roadmap view owns
+  // this data only after the tab is opened, so the shell keeps its own cheap
+  // live read: no actionable work means the tab icon is muted, not hidden.
+  const roadmapLive = createRoadmapRevision({
+    root: () => project.instance.directory() ?? "",
+    pollMs: 10_000,
+  })
+  const roadmapPending = createMemo(() => {
+    void roadmapLive.revision()
+    const directory = project.instance.directory()
+    if (!directory) return true
+    const read = readRoadmapChecklist(directory)
+    // An unavailable roadmap is not an empty one: keep the tab at full contrast.
+    if (!read.checklist) return true
+    return read.checklist.active.length > 0
+  })
+
   const openDiff = (file: ReturnType<typeof toChangedFiles>[number]) => {
     dialog.replace(() => <DiffViewer content={formatDiff(file)} />)
   }
@@ -674,7 +722,11 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
       paddingRight={2}
       position={props.overlay ? "absolute" : "relative"}
     >
-      <TabBar active={tab()} onSelect={(t) => { setTab(t); setSelectedIdx(0) }} />
+      <TabBar
+        active={tab()}
+        onSelect={(t) => { setTab(t); setSelectedIdx(0) }}
+        muted={(key) => key === "roadmap" && !roadmapPending()}
+      />
 
       {/* Info Tab — original sidebar content */}
       <Show when={tab() === "info"}>

@@ -19,6 +19,7 @@ export namespace I18n {
     | "sidebar.templates"
     | "sidebar.changed"
     | "sidebar.roadmap"
+    | "sidebar.tabHint"
     | "roadmap.title"
     | "roadmap.upNext"
     | "roadmap.noActive"
@@ -27,6 +28,8 @@ export namespace I18n {
     | "roadmap.hideAction"
     | "roadmap.blocked"
     | "roadmap.showHidden"
+    | "roadmap.foldAction"
+    | "roadmap.showHiddenAction"
     | "roadmap.markDoneTitle"
     | "roadmap.markDoneMessage"
     | "roadmap.markedDone"
@@ -410,6 +413,7 @@ export namespace I18n {
     "sidebar.templates": "Шаблоны",
     "sidebar.changed": "Файлы",
     "sidebar.roadmap": "Роадмап",
+    "sidebar.tabHint": "{name} · alt+←/→",
     "roadmap.title": "Роадмап",
     "roadmap.upNext": "Дальше",
     "roadmap.noActive": "Активных задач нет",
@@ -418,6 +422,8 @@ export namespace I18n {
     "roadmap.hideAction": "скрыть",
     "roadmap.blocked": "Заблокировано",
     "roadmap.showHidden": "Показать скрытые ({count})",
+    "roadmap.foldAction": "свернуть/развернуть",
+    "roadmap.showHiddenAction": "вернуть скрытые",
     "roadmap.markDoneTitle": "Отметить готовым",
     "roadmap.markDoneMessage": "Отметить «{id}» готовым и архивировать? Это изменит docs/roadmap.json.",
     "roadmap.markedDone": "«{id}» отмечен готовым",
@@ -800,6 +806,7 @@ export namespace I18n {
     "sidebar.templates": "Templates",
     "sidebar.changed": "Files",
     "sidebar.roadmap": "Roadmap",
+    "sidebar.tabHint": "{name} · alt+←/→",
     "roadmap.title": "Roadmap",
     "roadmap.upNext": "Up next",
     "roadmap.noActive": "No active items",
@@ -808,6 +815,8 @@ export namespace I18n {
     "roadmap.hideAction": "hide",
     "roadmap.blocked": "Blocked",
     "roadmap.showHidden": "Show hidden ({count})",
+    "roadmap.foldAction": "collapse/expand",
+    "roadmap.showHiddenAction": "restore hidden",
     "roadmap.markDoneTitle": "Mark done",
     "roadmap.markDoneMessage": "Mark \"{id}\" done and archive it? This updates docs/roadmap.json.",
     "roadmap.markedDone": "\"{id}\" marked done",

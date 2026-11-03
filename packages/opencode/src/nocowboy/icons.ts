@@ -9,6 +9,8 @@ export const icons = {
   settings: "⚙",
   info: "ℹ",
   history: "↻",
+  roadmap: "☰",
+  commands: "⟩",
 
   // Status
   connected: "●",

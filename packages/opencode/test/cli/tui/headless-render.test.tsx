@@ -10,10 +10,11 @@
 import { afterEach, expect, test } from "bun:test"
 import { onMount } from "solid-js"
 import { Sidebar } from "@/nocowboy/cli/cmd/tui/routes/session/sidebar"
+import { icons } from "@/nocowboy/icons"
 import { DialogAlert } from "@tui/ui/dialog-alert"
 import { DialogConfirm } from "@tui/ui/dialog-confirm"
 import { useDialog } from "@tui/ui/dialog"
-import { mountHeadless, waitForText, type HeadlessHarness } from "./headless-harness"
+import { locateGlyph, mountHeadless, waitForText, type HeadlessHarness } from "./headless-harness"
 
 const WIDTH = 120
 const HEIGHT = 40
@@ -60,9 +61,9 @@ async function mountSidebar() {
   return harness
 }
 
-async function clickTab(harness: HeadlessHarness, label: string, expected: string) {
-  const target = locate(harness.renderer.captureCharFrame(), label)
-  await harness.renderer.mockMouse.click(target.x + 1, target.y)
+async function clickTab(harness: HeadlessHarness, icon: string, expected: string) {
+  const target = locateGlyph(harness, icon)
+  await harness.renderer.mockMouse.click(target.x, target.y)
   return waitForText(harness.renderer, expected)
 }
 
@@ -70,9 +71,12 @@ test("the sidebar renders its tab bar and the Info tab in memory", async () => {
   const harness = await mountSidebar()
   const frame = harness.renderer.captureCharFrame()
 
-  for (const label of ["Info", "Files", "History", "Templates", "Settings"]) {
-    expect(frame).toContain(label)
+  // Tabs are icons; the hint line names the active one so the bar stays
+  // discoverable without wrapping a long localized label onto a second row.
+  for (const icon of [icons.info, icons.roadmap, icons.files, icons.history, icons.commands, icons.settings]) {
+    expect(frame).toContain(icon)
   }
+  expect(frame).toContain("Info · alt+←/→")
   expect(frame).toContain("Harness session")
   expect(frame).toContain("NoCowboy")
   expect(frame).toContain("/tmp/opencode/packages/opencode")
@@ -81,12 +85,12 @@ test("the sidebar renders its tab bar and the Info tab in memory", async () => {
 test("every sidebar tab renders its own real content", async () => {
   const harness = await mountSidebar()
 
-  expect(await clickTab(harness, "Files", "No changed files")).toContain("No changed files")
-  expect(await clickTab(harness, "History", "Earlier session")).toContain("Earlier session")
-  expect(await clickTab(harness, "Templates", "/review")).toContain("Review the current diff")
+  expect(await clickTab(harness, icons.files, "No changed files")).toContain("No changed files")
+  expect(await clickTab(harness, icons.history, "Earlier session")).toContain("Earlier session")
+  expect(await clickTab(harness, icons.commands, "/review")).toContain("Review the current diff")
   // Settings is a direct config editor now: config sections, not the status rows
   // that moved to Info (see docs/features/settings-config-editor.md).
-  const settings = await clickTab(harness, "Settings", "Model")
+  const settings = await clickTab(harness, icons.settings, "Model")
   expect(settings).toContain("Agent")
   expect(settings).toContain("Permissions")
 })
@@ -160,3 +164,4 @@ test("DialogConfirm renders its message and cancels on click", async () => {
   await waitGone(harness, "Delete session?")
   expect(result).toBe("cancel")
 })
+

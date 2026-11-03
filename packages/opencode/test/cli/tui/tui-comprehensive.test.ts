@@ -189,7 +189,8 @@ test("B13. The sidebar and session list read their labels from the dictionary", 
   // Tab labels keep the key in data and translate at render, so a language
   // switch re-renders them instead of freezing the label at mount time.
   expect(sidebar).toContain('labelKey: "settings.title"')
-  expect(sidebar).toContain("t(tab.labelKey)")
+  // Icons are translated through the hint line, so the key still lives in data.
+  expect(sidebar).toContain("t(tip().labelKey)")
   const sessionList = await readFile(tui("component/dialog-session-list.tsx"))
   expect(sessionList).toContain("useI18n")
   expect(sessionList).toContain('t("sessions.')

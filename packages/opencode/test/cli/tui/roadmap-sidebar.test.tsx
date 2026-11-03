@@ -4,8 +4,9 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { Sidebar } from "@/nocowboy/cli/cmd/tui/routes/session/sidebar"
 import { RoadmapChecklistView } from "@/nocowboy/plugins/sidebar-roadmap"
+import { icons } from "@/nocowboy/icons"
 import { directory } from "../cmd/tui/sync-fixture"
-import { mountHeadless, type HeadlessHarness, waitForText } from "./headless-harness"
+import { locateGlyph, mountHeadless, type HeadlessHarness, waitForText } from "./headless-harness"
 
 const WIDTH = 100
 const HEIGHT = 40
@@ -32,6 +33,40 @@ function locate(frame: string, needle: string): { x: number; y: number } {
     if (x >= 0) return { x, y }
   }
   throw new Error(`"${needle}" not found in frame:\n${frame}`)
+}
+
+/** Foreground colour of the cell that renders `glyph`, as "r,g,b,a". */
+function spanFg(harness: HeadlessHarness, glyph: string): string {
+  for (const line of harness.renderer.captureSpans().lines) {
+    for (const span of line.spans) {
+      if (span.text.trim() === glyph) return span.fg.toInts().join(",")
+    }
+  }
+  throw new Error(`span "${glyph}" not found in frame:\n${harness.renderer.captureCharFrame()}`)
+}
+
+async function waitForFg(
+  harness: HeadlessHarness,
+  glyph: string,
+  other: string,
+  equal: boolean,
+  timeoutMs = 3000,
+) {
+  const deadline = Date.now() + timeoutMs
+  let last = ""
+  while (Date.now() < deadline) {
+    await harness.renderer.renderOnce()
+    try {
+      const a = spanFg(harness, glyph)
+      const b = spanFg(harness, other)
+      last = `${glyph}=${a} ${other}=${b}`
+      if ((a === b) === equal) return
+    } catch (error) {
+      last = error instanceof Error ? error.message : String(error)
+    }
+    await Bun.sleep(10)
+  }
+  throw new Error(`fg condition "${glyph} ${equal ? "==" : "!="} ${other}" not met: ${last}`)
 }
 
 function writeRoadmap(features: unknown[]) {
@@ -81,6 +116,37 @@ test("renders every pending item — blocked included — and collapses only don
   expect(frame).toContain("[✓]")
   // Done items stay inside the collapsed block, not in the active list.
   expect(frame).not.toContain("R04-finished")
+})
+
+test("blocked folds like completed and starts open", async () => {
+  writeRoadmap([
+    { id: "R01-active", status: "planned" },
+    { id: "R02-blocked", status: "blocked" },
+  ])
+
+  current = await mountHeadless(
+    () => (
+      <box width={WIDTH} height={HEIGHT}>
+        <RoadmapChecklistView session_id="ses_harness" />
+      </box>
+    ),
+    { width: WIDTH, height: HEIGHT },
+  )
+
+  // Same element as Completed: fold marker + count. It starts open so blocked
+  // work stays visible without a click.
+  let frame = await waitForText(current.renderer, "▼ Blocked · 1")
+  expect(frame).toContain("R02-blocked")
+
+  const open = locate(frame, "Blocked · 1")
+  await current.renderer.mockMouse.click(open.x, open.y)
+  frame = await waitGone(current, "R02-blocked")
+  expect(frame).toContain("▶ Blocked · 1")
+
+  const closed = locate(frame, "Blocked · 1")
+  await current.renderer.mockMouse.click(closed.x, closed.y)
+  frame = await waitForText(current.renderer, "R02-blocked")
+  expect(frame).toContain("▼ Blocked · 1")
 })
 
 test("hide prunes completed rows only and Show hidden restores them", async () => {
@@ -163,10 +229,12 @@ test("Roadmap is a dedicated tab and its hidden state survives tab switches", as
     { width: WIDTH, height: HEIGHT },
   )
 
-  // The dedicated tab exists next to Info.
-  let frame = await waitForText(current.renderer, "Roadmap")
-  const roadmapTab = locate(frame, "Roadmap")
-  await current.renderer.mockMouse.click(roadmapTab.x + 1, roadmapTab.y)
+  // The dedicated tab is an icon next to Info; its name lives in the hint line.
+  let frame = await waitForText(current.renderer, icons.roadmap)
+  const roadmapTab = locateGlyph(current, icons.roadmap)
+  await current.renderer.mockMouse.moveTo(roadmapTab.x, roadmapTab.y)
+  frame = await waitForText(current.renderer, "Roadmap · alt+←/→")
+  await current.renderer.mockMouse.click(roadmapTab.x, roadmapTab.y)
   frame = await waitForText(current.renderer, "R01-active")
   expect(frame).toContain("Completed 1")
 
@@ -182,13 +250,65 @@ test("Roadmap is a dedicated tab and its hidden state survives tab switches", as
 
   // Leave the tab and come back: the widget stayed mounted, so its view state
   // (hidden rows) is still there.
-  const infoTab = locate(frame, "Info")
-  await current.renderer.mockMouse.click(infoTab.x + 1, infoTab.y)
+  const infoTab = locateGlyph(current, icons.info)
+  await current.renderer.mockMouse.click(infoTab.x, infoTab.y)
   await waitGone(current, "Show hidden (1)")
-  const back = locate(await waitForText(current.renderer, "Roadmap"), "Roadmap")
-  await current.renderer.mockMouse.click(back.x + 1, back.y)
+  await waitForText(current.renderer, icons.roadmap)
+  const back = locateGlyph(current, icons.roadmap)
+  await current.renderer.mockMouse.click(back.x, back.y)
   frame = await waitForText(current.renderer, "Show hidden (1)")
   expect(frame).toContain("R01-active")
+})
+
+test("all six tab icons fit on one row", async () => {
+  writeRoadmap([{ id: "R01-active", status: "planned" }])
+
+  current = await mountHeadless(
+    () => (
+      <box width={WIDTH} height={HEIGHT}>
+        <Sidebar sessionID="ses_harness" />
+      </box>
+    ),
+    { width: WIDTH, height: HEIGHT },
+  )
+
+  const frame = await waitForText(current.renderer, icons.settings)
+  const rows = [icons.info, icons.roadmap, icons.files, icons.history, icons.commands, icons.settings].map(
+    (glyph) => locate(frame, glyph).y,
+  )
+  // One row, never the old "Settings wraps onto its own line" layout.
+  expect(new Set(rows).size).toBe(1)
+})
+
+test("the roadmap tab is muted when no work is left to plan", async () => {
+  writeRoadmap([{ id: "R01-finished", status: "done" }])
+
+  current = await mountHeadless(
+    () => (
+      <box width={WIDTH} height={HEIGHT}>
+        <Sidebar sessionID="ses_harness" />
+      </box>
+    ),
+    { width: WIDTH, height: HEIGHT },
+  )
+
+  await waitForText(current.renderer, icons.settings)
+  await waitForFg(current, icons.roadmap, icons.settings, false)
+
+  // The same tab at full contrast once there is planned work again.
+  await current.app.dispose()
+  writeRoadmap([{ id: "R01-active", status: "planned" }])
+  current = await mountHeadless(
+    () => (
+      <box width={WIDTH} height={HEIGHT}>
+        <Sidebar sessionID="ses_harness" />
+      </box>
+    ),
+    { width: WIDTH, height: HEIGHT },
+  )
+
+  await waitForText(current.renderer, icons.settings)
+  await waitForFg(current, icons.roadmap, icons.settings, true)
 })
 
 test("roadmap file edits appear live without restarting the TUI", async () => {

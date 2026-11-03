@@ -1,7 +1,5 @@
 import type { TuiPlugin, TuiPluginModule, TuiThemeCurrent } from "@nocowboy/plugin/tui"
-import { watch } from "node:fs"
-import path from "node:path"
-import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
+import { createMemo, createSignal, For, Show } from "solid-js"
 import { TextAttributes } from "@opentui/core"
 import { useSync } from "@tui/context/sync"
 import { useTheme } from "@tui/context/theme"
@@ -13,21 +11,9 @@ import { DialogConfirm } from "@tui/ui/dialog-confirm"
 import * as Locale from "@/util/locale"
 import { addHidden, type RoadmapChecklistItem } from "./roadmap-checklist-model"
 import { markRoadmapItemDone, readRoadmapChecklist } from "./roadmap-checklist-source"
+import { createRoadmapRevision } from "./roadmap-live"
 
 const id = "internal:nocowboy-sidebar-roadmap"
-
-/**
- * How often the tab re-reads `docs/roadmap.json` while it is visible.
- *
- * `session.goal` is a push signal, but it is not guaranteed after every way an
- * item can finish (a merge archives it, a human marks it done, another process
- * edits the file). The roadmap file is the source of truth, so the checklist
- * polls it; the goal payload only supplies the current stage in between reads.
- */
-const REFRESH_MS = 2_000
-
-/** Coalesce one atomic save into one re-read. */
-const WATCH_DEBOUNCE_MS = 50
 
 /** The sidebar is a fixed 42 cells wide. */
 const SIDEBAR_WIDTH = 42
@@ -47,15 +33,25 @@ function contentWidth(): number {
 }
 
 function titleWidth(): number {
-  // One spare cell: status glyphs such as "⊘" are ambiguous-width, so a title
-  // that exactly fills the budget can still push the action out of the row.
+  // One spare cell: some status glyphs are ambiguous-width, so a title that
+  // exactly fills the budget can still push the action out of the row.
   return Math.max(8, contentWidth() - ICON_WIDTH - ACTION_WIDTH - 2)
 }
 
+/** Fold marker: the same "▶ / ▼" pair every sidebar section already uses. */
+function fold(open: boolean): string {
+  return open ? "▼" : "▶"
+}
+
+/**
+ * Status glyphs stay inside the simple-Unicode set the rest of the TUI uses.
+ * `⊘` and friends are missing from common terminal fonts and render as "?", so
+ * blocked is an ASCII "!" that every font has.
+ */
 function statusIcon(status: string): string {
   if (status === "done") return "✓"
   if (status === "in_progress") return "▶"
-  if (status === "blocked") return "⊘"
+  if (status === "blocked") return "!"
   return "○"
 }
 
@@ -146,8 +142,11 @@ function RoadmapRow(props: {
  * blocked rows render in their own read-only section because they are not
  * active work. The root cause of the 249/269 bug was that any status outside a
  * two-item whitelist was silently dropped, leaving only the collapsed done
- * block. Completed rows are collapsed behind "▸ Completed N" and can be pruned
- * one by one with "✕ hide"; a fixed "Show hidden (N)" control restores them.
+ * block. Blocked and Completed are the same kind of element: a fold marker with
+ * the count, expanded rows underneath. Blocked starts open — visibility of
+ * pending work is the invariant — and folds only if the user asks. Completed
+ * starts closed and can be pruned one by one with "✕ hide"; "Show hidden (N)"
+ * restores them.
  */
 export function RoadmapChecklistView(props: {
   session_id: string
@@ -162,60 +161,20 @@ export function RoadmapChecklistView(props: {
 
   const [hidden, setHidden] = createSignal<string[]>([])
   const [doneOpen, setDoneOpen] = createSignal(false)
+  // Blocked work is visible, but it is secondary to "Up next": it starts open
+  // so nothing disappears, and folds like Completed wants to.
+  const [blockedOpen, setBlockedOpen] = createSignal(true)
   const [busy, setBusy] = createSignal<string | undefined>()
   const [hover, setHover] = createSignal<string | undefined>()
-  const [tick, setTick] = createSignal(0)
-
-  // Refresh on mount and whenever the tab becomes visible again.
-  createEffect(() => {
-    if (props.visible?.() === false) return
-    setTick((value) => value + 1)
-  })
-
-  // Poll the roadmap. Cleaned up with the component, so a remounted tab (or a
-  // disposed headless harness) cannot leave an interval behind.
-  const timer = setInterval(() => {
-    if (props.visible?.() === false) return
-    setTick((value) => value + 1)
-  }, REFRESH_MS)
-  onCleanup(() => clearInterval(timer))
 
   const goal = createMemo(() => sync.data.goal[props.session_id])
   const root = createMemo(() => project.instance.directory())
-
-  // Live updates: fs.watch fires as soon as `docs/roadmap*.json` is written or
-  // replaced by an editor's atomic rename. The 2s poll stays as the fallback
-  // for filesystems where watch is unavailable or drops an event.
-  createEffect(() => {
-    const docs = path.join(root(), "docs")
-    let watcher: ReturnType<typeof watch> | undefined
-    let pending: ReturnType<typeof setTimeout> | undefined
-    try {
-      watcher = watch(docs, { persistent: false }, (_event, file) => {
-        if (file && !String(file).includes("roadmap")) return
-        if (pending) clearTimeout(pending)
-        pending = setTimeout(() => {
-          pending = undefined
-          setTick((value) => value + 1)
-        }, WATCH_DEBOUNCE_MS)
-      })
-      watcher.on("error", () => {
-        watcher?.close()
-        watcher = undefined
-      })
-    } catch {
-      // Missing docs/ directory or an OS without watch support: polling covers it.
-    }
-    onCleanup(() => {
-      if (pending) clearTimeout(pending)
-      watcher?.close()
-    })
-  })
+  const live = createRoadmapRevision({ root, visible: props.visible })
 
   const result = createMemo(() => {
-    // `tick` is read here on purpose: it is the refresh trigger for the file
-    // read, while `goal`, `root` and `hidden` are the other inputs.
-    void tick()
+    // `live.revision` is read here on purpose: it is the refresh trigger for
+    // the file read, while `goal`, `root` and `hidden` are the other inputs.
+    void live.revision()
     return readRoadmapChecklist(root(), goal(), hidden())
   })
   const checklist = createMemo(() => result().checklist)
@@ -262,7 +221,7 @@ export function RoadmapChecklistView(props: {
       setBusy(undefined)
       // Refresh even on failure: the write may have landed before an archive
       // warning, and the list must show what the roadmap actually says.
-      setTick((value) => value + 1)
+      live.refresh()
     }
   }
 
@@ -345,21 +304,35 @@ export function RoadmapChecklistView(props: {
                 </text>
               </Show>
 
+              {/* Blocked is the same kind of section as Completed: a foldable
+                  header with its rows underneath. It starts open because
+                  blocked work is still work the user must see. */}
               <Show when={blocked().length > 0}>
-                <text fg={theme.textMuted} paddingTop={1} attributes={TextAttributes.BOLD}>
-                  {t("roadmap.blocked")} · {blocked().length}
-                </text>
-                <For each={blocked()}>
-                  {(item) => (
-                    <RoadmapRow
-                      item={item}
-                      budget={budget}
-                      theme={theme}
-                      hover={hover() === item.id}
-                      onHover={setHover}
-                    />
-                  )}
-                </For>
+                <box paddingTop={1}>
+                  <text
+                    fg={theme.textMuted}
+                    attributes={TextAttributes.BOLD}
+                    onMouseDown={(event: any) => {
+                      event?.preventDefault?.()
+                      setBlockedOpen((value) => !value)
+                    }}
+                  >
+                    {fold(blockedOpen())} {t("roadmap.blocked")} · {blocked().length}
+                  </text>
+                </box>
+                <Show when={blockedOpen()}>
+                  <For each={blocked()}>
+                    {(item) => (
+                      <RoadmapRow
+                        item={item}
+                        budget={budget}
+                        theme={theme}
+                        hover={hover() === item.id}
+                        onHover={setHover}
+                      />
+                    )}
+                  </For>
+                </Show>
               </Show>
 
               <Show when={checklist()!.doneTotal > 0}>
@@ -371,7 +344,7 @@ export function RoadmapChecklistView(props: {
                       setDoneOpen((value) => !value)
                     }}
                   >
-                    {doneOpen() ? "▾" : "▸"} {t("roadmap.completed", { count: checklist()!.doneTotal })}
+                    {fold(doneOpen())} {t("roadmap.completed", { count: checklist()!.doneTotal })}
                   </text>
                 </box>
                 <Show when={doneOpen()}>
@@ -403,11 +376,16 @@ export function RoadmapChecklistView(props: {
                   resetHidden()
                 }}
               >
-                ⇱ {t("roadmap.showHidden", { count: hidden().length })}
+                ↻ {t("roadmap.showHidden", { count: hidden().length })}
               </text>
             </Show>
-            <text fg={theme.textMuted} wrapMode="none">
+            {/* Every interactive glyph gets a hint — nothing in this tab is a
+                mystery symbol the user has to guess at. */}
+            <text fg={theme.textMuted} wrapMode="word">
               [✓] {t("roadmap.doneAction")}  [✕] {t("roadmap.hideAction")}
+            </text>
+            <text fg={theme.textMuted} wrapMode="word">
+              [▶/▼] {t("roadmap.foldAction")}  [↻] {t("roadmap.showHiddenAction")}
             </text>
           </box>
         </Show>

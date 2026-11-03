@@ -147,7 +147,7 @@ export function SettingsFieldRow(props: {
                 props.onOpenSelector?.()
               }}
             >
-              [{selectLabel()} ▸]
+              [{selectLabel()} ▶]
             </text>
           </Match>
           <Match when={props.field.kind === "model"}>
@@ -161,7 +161,7 @@ export function SettingsFieldRow(props: {
                 props.onOpenSelector?.()
               }}
             >
-              [{truncateLabel(modelLabel(), valueWidth())} ▸]
+              [{truncateLabel(modelLabel(), valueWidth())} ▶]
             </text>
           </Match>
           <Match when={props.field.kind === "agent"}>
@@ -175,7 +175,7 @@ export function SettingsFieldRow(props: {
                 props.onOpenSelector?.()
               }}
             >
-              [{truncateLabel(typeof props.value === "string" && props.value ? props.value : t("settings.automaticFirst"), valueWidth())} ▸]
+              [{truncateLabel(typeof props.value === "string" && props.value ? props.value : t("settings.automaticFirst"), valueWidth())} ▶]
             </text>
           </Match>
           <Match when={true}>
