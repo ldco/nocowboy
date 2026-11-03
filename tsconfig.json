@@ -11,5 +11,9 @@
       "@tui/*": ["./packages/opencode/src/cli/cmd/tui/*"],
       "@test/*": ["./packages/opencode/test/*"]
     }
-  }
+  },
+  // Task worktrees are full checkouts of this repository. Including them makes
+  // every tsgo/tsc run (and every LSP request) analyze N copies of the project,
+  // and their errors are not the trunk's errors.
+  "exclude": ["node_modules", ".nocowboy/worktrees", "dist"]
 }

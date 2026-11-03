@@ -9,13 +9,43 @@ import { Config } from "@/config/config"
 import { Process } from "@/util/process"
 import { spawn as lspspawn } from "./launch"
 import { Effect, Layer, Context, Schema } from "effect"
+import { existsSync } from "node:fs"
 import { InstanceState } from "@/effect/instance-state"
-import { containsPath } from "@/project/instance-context"
+import { containsPath, type InstanceContext } from "@/project/instance-context"
 import { TsClient } from "../nocowboy/ts-client"
 import { NonNegativeInt } from "@nocowboy/core/schema"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 
 const log = Log.create({ service: "lsp" })
+
+// Task worktrees are full repository checkouts under `.nocowboy/worktrees/<id>`.
+// A session whose root is the trunk must not spawn a second typescript/eslint
+// server for every parallel worker: the worker's own session (whose directory
+// *is* the worktree) already owns that server. Without this guard, reading a
+// worktree file from the conductor session creates one LSP per worktree, leaks
+// its diagnostics into trunk tool results, and keeps the process alive after
+// the worktree is removed.
+const TASK_WORKTREE_SEGMENTS = [".nocowboy", "worktrees"]
+
+function insideTaskWorktrees(base: string, file: string): boolean {
+  const relative = path.relative(path.resolve(base), path.resolve(file))
+  if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) return false
+  const [first, second] = relative.split(path.sep)
+  return first === TASK_WORKTREE_SEGMENTS[0] && second === TASK_WORKTREE_SEGMENTS[1]
+}
+
+export function isTaskWorktreePath(file: string, ctx: InstanceContext): boolean {
+  // The worktree directory lives under the repository root. A session may be
+  // rooted in a subdirectory (ctx.directory) while the worktrees sit at
+  // ctx.worktree, so both bases are checked.
+  if (insideTaskWorktrees(ctx.directory, file)) return true
+  return ctx.worktree !== "/" && insideTaskWorktrees(ctx.worktree, file)
+}
+
+function isSameOrInside(parent: string, child: string): boolean {
+  const relative = path.relative(path.resolve(parent), path.resolve(child))
+  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative))
+}
 
 export const Event = {
   Updated: BusEvent.define("lsp.updated", Schema.Struct({})),
@@ -121,12 +151,22 @@ interface State {
   spawning: Map<string, Promise<LSPClient.Info | undefined>>
 }
 
+/**
+ * Every live LSP state, across instances (the trunk and each worktree session
+ * are separate `InstanceState` caches). A worktree is removed from the trunk,
+ * but its worker session owns its own LSP clients; without this registry the
+ * trunk could not tear them down.
+ */
+const states = new Set<{ state: State; ctx: InstanceContext }>()
+
 export interface Interface {
   readonly init: () => Effect.Effect<void>
   readonly status: () => Effect.Effect<Status[]>
   readonly hasClients: (file: string) => Effect.Effect<boolean>
   readonly touchFile: (input: string, diagnostics?: "document" | "full") => Effect.Effect<void>
   readonly diagnostics: () => Effect.Effect<Record<string, LSPClient.Diagnostic[]>>
+  /** Shut down every client rooted at or inside `root` (used after a worktree is removed). */
+  readonly stopWithin: (root: string) => Effect.Effect<number>
   readonly hover: (input: LocInput) => Effect.Effect<any>
   readonly definition: (input: LocInput) => Effect.Effect<any[]>
   readonly references: (input: LocInput) => Effect.Effect<any[]>
@@ -199,8 +239,12 @@ export const layer = Layer.effect(
           spawning: new Map(),
         }
 
+        const entry = { state: s, ctx }
+        states.add(entry)
+
         yield* Effect.addFinalizer(() =>
           Effect.promise(async () => {
+            states.delete(entry)
             await Promise.all(s.clients.map((client) => client.shutdown()))
           }),
         )
@@ -209,9 +253,26 @@ export const layer = Layer.effect(
       }),
     )
 
+    /**
+     * Drop clients whose root no longer exists. A worktree removed by
+     * `worktree(action="finish")` leaves its LSP client behind; without this,
+     * the sidebar keeps listing a dead root and diagnostics keep being served
+     * from a process nobody can use.
+     */
+    const prune = Effect.fnUntraced(function* (s: State) {
+      const dead = s.clients.filter((client) => !existsSync(client.root))
+      if (dead.length === 0) return
+      s.clients = s.clients.filter((client) => existsSync(client.root))
+      yield* Effect.promise(() => Promise.all(dead.map((client) => client.shutdown().catch(() => {}))))
+      log.info("pruned lsp clients with missing roots", { count: dead.length })
+    })
+
     const getClients = Effect.fnUntraced(function* (file: string) {
       const ctx = yield* InstanceState.context
       if (!containsPath(file, ctx)) return [] as LSPClient.Info[]
+      // A trunk session must not attach grammar servers to another worker's
+      // checkout. The worker session (directory = worktree) still gets LSP.
+      if (isTaskWorktreePath(file, ctx)) return [] as LSPClient.Info[]
       const s = yield* InstanceState.get(state)
       return yield* Effect.promise(async () => {
         const extension = path.parse(file).ext || file
@@ -329,6 +390,7 @@ export const layer = Layer.effect(
     const status = Effect.fn("LSP.status")(function* () {
       const ctx = yield* InstanceState.context
       const s = yield* InstanceState.get(state)
+      yield* prune(s)
       const result: Status[] = []
       for (const client of s.clients) {
         result.push({
@@ -344,6 +406,7 @@ export const layer = Layer.effect(
     const hasClients = Effect.fn("LSP.hasClients")(function* (file: string) {
       const ctx = yield* InstanceState.context
       const s = yield* InstanceState.get(state)
+      if (isTaskWorktreePath(file, ctx)) return false
       return yield* Effect.promise(async () => {
         const extension = path.parse(file).ext || file
         for (const server of Object.values(s.servers)) {
@@ -380,16 +443,46 @@ export const layer = Layer.effect(
     })
 
     const diagnostics = Effect.fn("LSP.diagnostics")(function* () {
+      const ctx = yield* InstanceState.context
+      const s = yield* InstanceState.get(state)
+      yield* prune(s)
       const results: Record<string, LSPClient.Diagnostic[]> = {}
       const all = yield* runAll(async (client) => client.diagnostics)
       for (const result of all) {
         for (const [p, diags] of result.entries()) {
+          // Defense in depth: even if a stale client still reports files from a
+          // task worktree, those errors must never reach `check`/`complete_task`
+          // (they would block a trunk task and burn tokens on another branch).
+          if (isTaskWorktreePath(p, ctx)) continue
           const arr = results[p] || []
           arr.push(...diags)
           results[p] = arr
         }
       }
       return results
+    })
+
+    const stopWithin = Effect.fn("LSP.stopWithin")(function* (root: string) {
+      const ctx = yield* InstanceState.context
+      const target = path.resolve(root)
+      // Never tear down the session's own servers through a cleanup call.
+      // `target` is the worktree being removed, so it must not contain the
+      // session directory; a worktree directory is always deeper than the trunk.
+      if (isSameOrInside(target, ctx.directory)) return 0
+
+      // The trunk removes the worktree, but the worker session that ran inside
+      // it owns the clients. Sweep every instance, not only the caller's.
+      let count = 0
+      for (const entry of [...states]) {
+        const closing = entry.state.clients.filter((client) => isSameOrInside(target, client.root))
+        if (closing.length === 0) continue
+        entry.state.clients = entry.state.clients.filter((client) => !closing.includes(client))
+        yield* Effect.promise(() => Promise.all(closing.map((client) => client.shutdown().catch(() => {}))))
+        yield* Effect.promise(() => Bus.publish(entry.ctx, Event.Updated, {}))
+        count += closing.length
+      }
+      if (count > 0) log.info("stopped lsp clients", { root: target, count })
+      return count
     })
 
     const hover = Effect.fn("LSP.hover")(function* (input: LocInput) {
@@ -501,6 +594,7 @@ export const layer = Layer.effect(
       hasClients,
       touchFile,
       diagnostics,
+      stopWithin,
       hover,
       definition,
       references,

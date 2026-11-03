@@ -1,4 +1,5 @@
 import * as Tool from "@/tool/tool"
+import { LSP } from "@/lsp/lsp"
 import { Effect, Schema } from "effect"
 import path from "node:path"
 import { existsSync } from "node:fs"
@@ -106,6 +107,8 @@ function renderStart(info: TaskWorktreeInfo, created: boolean): string {
 export const WorktreeTool = Tool.define(
   "worktree",
   Effect.gen(function* () {
+    const lsp = yield* LSP.Service
+
     return {
       description: DESCRIPTION,
       parameters: Parameters,
@@ -168,6 +171,9 @@ export const WorktreeTool = Tool.define(
             if (!result.ok) {
               return { title: "Worktree abort failed", output: result.error, metadata: { ok: false } }
             }
+            // The directory is gone: an LSP attached to it can never serve a
+            // useful request again and would only consume RAM until restart.
+            yield* lsp.stopWithin(result.info.directory)
             return {
               title: "Worktree aborted",
               output: [`Discarded the worktree and branch for "${id}".`, ...result.warnings].join("\n"),
@@ -189,6 +195,8 @@ export const WorktreeTool = Tool.define(
               },
             }
           }
+          // Same cleanup on the success path: `finish` removes the directory.
+          yield* lsp.stopWithin(result.info.directory)
           GoalService.markMerged(_ctx.sessionID)
           return {
             title: "Worktree merged",

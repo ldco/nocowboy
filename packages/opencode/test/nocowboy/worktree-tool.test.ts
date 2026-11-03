@@ -5,6 +5,7 @@ import path from "node:path"
 import { Effect, Layer } from "effect"
 import { CrossSpawnSpawner } from "@nocowboy/core/cross-spawn-spawner"
 import { Agent } from "../../src/agent/agent"
+import { LSP } from "../../src/lsp/lsp"
 import * as Truncate from "../../src/tool/truncate"
 import { InstanceRef } from "../../src/effect/instance-ref"
 import { WorktreeTool } from "../../src/nocowboy/tool/worktree"
@@ -20,6 +21,7 @@ const it = testEffect(
       output: (text: string) => Effect.succeed({ content: text, truncated: false }),
     } as unknown as Truncate.Interface),
     Layer.succeed(Agent.Service, { get: () => Effect.succeed(undefined) } as unknown as Agent.Interface),
+    Layer.succeed(LSP.Service, { stopWithin: () => Effect.succeed(0) } as unknown as LSP.Interface),
   ),
 )
 
