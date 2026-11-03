@@ -403,6 +403,28 @@ export const ICON_TIERS: Record<IconTier, IconSet> = {
   ascii: ASCII,
 }
 
+/**
+ * Animated "in progress" frames.
+ *
+ * Every frame is exactly one cell wide in every tier. Braille patterns have
+ * neutral East-Asian width, so they cannot desync a captured frame from mouse
+ * hit-testing (the failure that made ambiguous glyphs unusable in lists). The
+ * unicode tier deliberately uses ASCII frames: a spinner is not worth a
+ * tofu box on a font with partial symbol coverage.
+ */
+export const SPINNER_FRAMES: Record<IconTier, readonly string[]> = {
+  nerd: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"],
+  unicode: ["|", "/", "-", "\\"],
+  ascii: ["|", "/", "-", "\\"],
+}
+
+/** The frame for a monotonically increasing tick, in the active tier. */
+export function spinnerFrame(tick: number): string {
+  const frames = SPINNER_FRAMES[activeTier()]
+  const index = ((tick % frames.length) + frames.length) % frames.length
+  return frames[index]!
+}
+
 export const iconNames = Object.keys(UNICODE) as IconName[]
 
 /**

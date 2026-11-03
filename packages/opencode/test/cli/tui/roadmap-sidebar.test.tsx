@@ -77,10 +77,23 @@ function writeRoadmap(features: unknown[]) {
   )
 }
 
+const WORKTREES = path.join(directory, ".nocowboy", "worktrees")
+
+/** A task worktree is a directory with a `.git` marker: the running signal. */
+function writeWorktree(id: string) {
+  mkdirSync(path.join(WORKTREES, id), { recursive: true })
+  writeFileSync(path.join(WORKTREES, id, ".git"), `gitdir: /tmp/repo/.git/worktrees/${id}\n`)
+}
+
+function removeWorktree(id: string) {
+  rmSync(path.join(WORKTREES, id), { recursive: true, force: true })
+}
+
 afterEach(async () => {
   await current?.app.dispose()
   current = undefined
   rmSync(path.join(directory, "docs"), { recursive: true, force: true })
+  rmSync(path.join(directory, ".nocowboy"), { recursive: true, force: true })
 })
 
 test("renders every pending item — blocked included — and collapses only done", async () => {
@@ -106,7 +119,8 @@ test("renders every pending item — blocked included — and collapses only don
   // The regression: a non-whitelisted status silently disappeared. Blocked is
   // pending work and must be visible.
   expect(frame).toContain("R03-blocked")
-  expect(frame).toContain("Up next · 2")
+  expect(frame).toContain("In progress · 1")
+  expect(frame).toContain("Queued · 1")
   expect(frame).toContain("Blocked · 1")
   // Blocked is visible, but it is not active and offers no done action.
   const blockedRow = locate(frame, "R03-blocked")
@@ -116,6 +130,111 @@ test("renders every pending item — blocked included — and collapses only don
   expect(frame).toContain("[✓]")
   // Done items stay inside the collapsed block, not in the active list.
   expect(frame).not.toContain("R04-finished")
+})
+
+test("shows every parallel worker as in progress, not only one", async () => {
+  writeRoadmap([
+    { id: "b-52-cache", status: "planned" },
+    { id: "b-53-store", status: "planned" },
+    { id: "b-54-types", status: "planned" },
+    { id: "b-55-docs", status: "planned" },
+    { id: "b-56-next", status: "planned" },
+  ])
+  for (const id of ["b-52-cache", "b-53-store", "b-54-types", "b-55-docs"]) writeWorktree(id)
+
+  current = await mountHeadless(
+    () => (
+      <box width={WIDTH} height={HEIGHT}>
+        <RoadmapChecklistView session_id="ses_harness" />
+      </box>
+    ),
+    { width: WIDTH, height: HEIGHT },
+  )
+
+  // The bug: one goal `stage` was highlighted, the other three workers were
+  // invisible and the counts did not add up. All four worktrees must render.
+  let frame = await waitForText(current.renderer, "In progress · 4")
+  for (const id of ["b-52-cache", "b-53-store", "b-54-types", "b-55-docs"]) {
+    expect(frame).toContain(id)
+  }
+  expect(frame).toContain("Queued · 1")
+  expect(frame).toContain("b-56-next")
+
+  // Running rows are one contiguous block above the queued section.
+  const runningRows = ["b-52-cache", "b-53-store", "b-54-types", "b-55-docs"].map((id) => locate(frame, id).y)
+  expect(new Set(runningRows).size).toBe(4)
+  const queuedHeader = locate(frame, "Queued · 1").y
+  expect(Math.max(...runningRows)).toBeLessThan(queuedHeader)
+
+  // Three distinct visual states: running (spinner), queued (pending glyph),
+  // done (glyph in the collapsed block).
+  const runningGlyph = frame.split("\n")[runningRows[0]!]!.trimStart()[0]
+  expect(["|", "/", "-", "\\"]).toContain(runningGlyph)
+  const queuedRow = frame.split("\n")[locate(frame, "b-56-next").y]!
+  expect(queuedRow).toContain(icons.disconnected)
+})
+
+test("section headers never overlap the first row", async () => {
+  writeRoadmap([
+    { id: "b-52-cache", status: "planned" },
+    { id: "b-53-store", status: "planned" },
+  ])
+  writeWorktree("b-52-cache")
+
+  current = await mountHeadless(
+    () => (
+      <box width={WIDTH} height={HEIGHT}>
+        <RoadmapChecklistView session_id="ses_harness" />
+      </box>
+    ),
+    { width: WIDTH, height: HEIGHT },
+  )
+
+  const frame = await waitForText(current.renderer, "In progress · 1")
+  const rows = frame.split("\n")
+  const runningHeader = locate(frame, "In progress · 1").y
+  const firstRow = locate(frame, "b-52-cache").y
+  const queuedHeader = locate(frame, "Queued · 1").y
+  const firstQueued = locate(frame, "b-53-store").y
+
+  // The old glitch interleaved "Up next" with the first title on one line.
+  expect(firstRow).toBeGreaterThan(runningHeader)
+  expect(rows[runningHeader]).not.toContain("b-52-cache")
+  expect(firstQueued).toBeGreaterThan(queuedHeader)
+  expect(rows[queuedHeader]).not.toContain("b-53-store")
+})
+
+test("a worker starting or finishing syncs into the roadmap live", async () => {
+  writeRoadmap([
+    { id: "b-52-cache", status: "planned" },
+    { id: "b-53-store", status: "planned" },
+  ])
+  // The watcher attaches only to an existing directory; the poll still covers
+  // its creation, but the real-time path needs it present.
+  mkdirSync(WORKTREES, { recursive: true })
+
+  current = await mountHeadless(
+    () => (
+      <box width={WIDTH} height={HEIGHT}>
+        <RoadmapChecklistView session_id="ses_harness" />
+      </box>
+    ),
+    { width: WIDTH, height: HEIGHT },
+  )
+
+  let frame = await waitForText(current.renderer, "Queued · 2")
+  expect(frame).not.toContain("In progress ·")
+
+  // A worker picks up b-52: its worktree appears outside this process.
+  writeWorktree("b-52-cache")
+  frame = await waitForText(current.renderer, "In progress · 1", 3_000)
+  expect(frame).toContain("Queued · 1")
+  expect(frame).toContain("b-52-cache")
+
+  // The worker finishes: the worktree is gone, the item is back to queued.
+  removeWorktree("b-52-cache")
+  frame = await waitGone(current, "In progress · 1", 3_000)
+  expect(frame).toContain("Queued · 2")
 })
 
 test("blocked folds like completed and starts open", async () => {
@@ -331,5 +450,5 @@ test("roadmap file edits appear live without restarting the TUI", async () => {
   writeRoadmap([{ id: "R02-after", status: "planned" }])
   const frame = await waitForText(current.renderer, "R02-after", 2_500)
   expect(frame).not.toContain("R01-before")
-  expect(frame).toContain("Up next · 1")
+  expect(frame).toContain("Queued · 1")
 })

@@ -21,7 +21,8 @@ export namespace I18n {
     | "sidebar.roadmap"
     | "sidebar.tabHint"
     | "roadmap.title"
-    | "roadmap.upNext"
+    | "roadmap.inProgress"
+    | "roadmap.queued"
     | "roadmap.noActive"
     | "roadmap.completed"
     | "roadmap.doneAction"
@@ -415,7 +416,8 @@ export namespace I18n {
     "sidebar.roadmap": "Роадмап",
     "sidebar.tabHint": "{name} · alt+←/→",
     "roadmap.title": "Роадмап",
-    "roadmap.upNext": "Дальше",
+    "roadmap.inProgress": "В работе",
+    "roadmap.queued": "В очереди",
     "roadmap.noActive": "Активных задач нет",
     "roadmap.completed": "Готово {count}",
     "roadmap.doneAction": "готово",
@@ -808,7 +810,8 @@ export namespace I18n {
     "sidebar.roadmap": "Roadmap",
     "sidebar.tabHint": "{name} · alt+←/→",
     "roadmap.title": "Roadmap",
-    "roadmap.upNext": "Up next",
+    "roadmap.inProgress": "In progress",
+    "roadmap.queued": "Queued",
     "roadmap.noActive": "No active items",
     "roadmap.completed": "Completed {count}",
     "roadmap.doneAction": "done",

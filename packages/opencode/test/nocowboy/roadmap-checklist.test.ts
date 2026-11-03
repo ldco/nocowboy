@@ -123,6 +123,60 @@ describe("buildChecklist", () => {
     expect(view.stage).toBeUndefined()
   })
 
+  it("shows every parallel worker as running, not only the single goal stage", () => {
+    // Four workers in flight, one per worktree. The goal payload can name only
+    // one stage, and the roadmap rows are still `planned` until each merge —
+    // the worktree set is what must make all four visible.
+    const view = buildChecklist(
+      [
+        { id: "b-52-cache", status: "planned" },
+        { id: "b-53-store", status: "planned" },
+        { id: "b-54-types", status: "planned" },
+        { id: "b-55-docs", status: "planned" },
+        { id: "b-56-next", status: "planned" },
+        { id: "b-57-done", status: "done" },
+      ],
+      { roadmap: true, stage: "b-52-cache" },
+      [],
+      ["b-52-cache", "b-53-store", "b-54-types", "b-55-docs"],
+    )
+
+    expect(view.running.map((item) => item.id)).toEqual(["b-52-cache", "b-53-store", "b-54-types", "b-55-docs"])
+    expect(view.running.every((item) => item.status === "in_progress")).toBe(true)
+    expect(view.queued.map((item) => item.id)).toEqual(["b-56-next"])
+    // Nothing is dropped: the two sections together are the whole pending set.
+    expect(view.active.map((item) => item.id)).toEqual([
+      "b-52-cache",
+      "b-53-store",
+      "b-54-types",
+      "b-55-docs",
+      "b-56-next",
+    ])
+    expect(view.done.map((item) => item.id)).toEqual(["b-57-done"])
+    expect(view.progress).toBe("1/6")
+  })
+
+  it("matches a worktree slug to a human-written roadmap id", () => {
+    const view = buildChecklist(
+      [{ id: "B-52 PWA cache", status: "planned" }],
+      undefined,
+      [],
+      ["b-52-pwa-cache"],
+    )
+
+    expect(view.running.map((item) => item.id)).toEqual(["B-52 PWA cache"])
+    expect(view.running[0]?.status).toBe("in_progress")
+    expect(view.queued).toEqual([])
+  })
+
+  it("does not resurrect a done item through its leftover worktree", () => {
+    const view = buildChecklist([{ id: "A", status: "done" }], undefined, [], ["a"])
+
+    expect(view.running).toEqual([])
+    expect(view.queued).toEqual([])
+    expect(view.done.map((item) => item.id)).toEqual(["A"])
+  })
+
   it("hide removes completed rows only and never pending work", () => {
     const hidden = addHidden(addHidden([], "R01"), "R03")
     const view = buildChecklist(
@@ -195,6 +249,25 @@ describe("roadmap checklist source", () => {
     expect(after.checklist?.doneCount).toBe(1)
     expect(after.checklist?.doneTotal).toBe(1)
     expect(after.checklist?.stage).toBeUndefined()
+  })
+
+  it("reads task worktrees as running and ignores a crash remnant", () => {
+    const root = tmpProject([
+      { id: "b-52", title: "cache", status: "planned" },
+      { id: "b-53", title: "store", status: "planned" },
+    ])
+    const worktrees = path.join(root, ".nocowboy", "worktrees")
+    mkdirSync(path.join(worktrees, "b-52"), { recursive: true })
+    writeFileSync(path.join(worktrees, "b-52", ".git"), "gitdir: /tmp/repo/.git/worktrees/b-52\n")
+    // `mkdir` before a failed `git worktree add` leaves a directory with no
+    // `.git` marker. It is not an active worker.
+    mkdirSync(path.join(worktrees, "stale"), { recursive: true })
+
+    const read = readRoadmapChecklist(root)
+    expect(read.error).toBeUndefined()
+    expect(read.checklist?.running.map((item) => item.id)).toEqual(["b-52"])
+    expect(read.checklist?.queued.map((item) => item.id)).toEqual(["b-53"])
+    expect(read.checklist?.active.map((item) => item.id)).toEqual(["b-52", "b-53"])
   })
 
   it("rejects an unknown feature instead of creating one", () => {

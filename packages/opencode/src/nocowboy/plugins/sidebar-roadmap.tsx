@@ -1,5 +1,5 @@
 import type { TuiPlugin, TuiPluginModule, TuiThemeCurrent } from "@nocowboy/plugin/tui"
-import { createMemo, createSignal, For, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { TextAttributes } from "@opentui/core"
 import { useSync } from "@tui/context/sync"
 import { useTheme } from "@tui/context/theme"
@@ -12,7 +12,7 @@ import * as Locale from "@/util/locale"
 import { addHidden, type RoadmapChecklistItem } from "./roadmap-checklist-model"
 import { markRoadmapItemDone, readRoadmapChecklist } from "./roadmap-checklist-source"
 import { createRoadmapRevision } from "./roadmap-live"
-import { icons } from "@/nocowboy/icons"
+import { icons, spinnerFrame } from "@/nocowboy/icons"
 
 const id = "internal:nocowboy-sidebar-roadmap"
 
@@ -26,6 +26,8 @@ const ACTION_WIDTH = 3
 const ICON_WIDTH = 2
 /** Cells in the compact progress bar. */
 const BAR_CELLS = 16
+/** Spinner frame cadence while at least one item is running. */
+const SPINNER_MS = 120
 
 function contentWidth(): number {
   // The tab is a child of the fixed-width sidebar shell. Budget for that
@@ -47,11 +49,13 @@ function fold(open: boolean): string {
 /**
  * Status glyphs stay inside the simple-Unicode set the rest of the TUI uses.
  * `⊘` and friends are missing from common terminal fonts and render as "?", so
- * blocked is an ASCII "!" that every font has.
+ * blocked is an ASCII "!" that every font has. A running item gets an animated
+ * one-cell spinner — a static arrow read as "queued" and hid the fact that
+ * several workers can run at once.
  */
-function statusIcon(status: string): string {
+function statusIcon(status: string, tick: number): string {
   if (status === "done") return icons.check
-  if (status === "in_progress") return icons.foldClosed
+  if (status === "in_progress") return spinnerFrame(tick)
   if (status === "blocked") return "!"
   return icons.disconnected
 }
@@ -79,6 +83,8 @@ function RoadmapRow(props: {
   action?: "done" | "hide" | null
   budget: number
   theme: TuiThemeCurrent
+  /** Current spinner frame; only read for `in_progress` rows. */
+  spin: number
   busy?: boolean
   hover?: boolean
   onAction?: () => void
@@ -96,7 +102,7 @@ function RoadmapRow(props: {
     >
       <box flexDirection="row" gap={1} flexGrow={1} flexShrink={1} minWidth={0}>
         <text flexShrink={0} fg={statusColor(props.item.status, props.theme)}>
-          {statusIcon(props.item.status)}
+          {statusIcon(props.item.status, props.spin)}
         </text>
         <text
           flexGrow={1}
@@ -139,9 +145,9 @@ function RoadmapRow(props: {
  * list — and the stale goal payload cannot pull it back — because the model
  * gives the roadmap's terminal status precedence over the overlay.
  *
- * Pending rows (planned / in_progress / unknown) render under "Up next";
- * blocked rows render in their own read-only section because they are not
- * active work. The root cause of the 249/269 bug was that any status outside a
+ * Running items render under "In progress" and the rest of the pending work
+ * under "Queued"; blocked rows render in their own read-only section because
+ * they are not active work. The root cause of the 249/269 bug was that any status outside a
  * two-item whitelist was silently dropped, leaving only the collapsed done
  * block. Blocked and Completed are the same kind of element: a fold marker with
  * the count, expanded rows underneath. Blocked starts open — visibility of
@@ -162,8 +168,8 @@ export function RoadmapChecklistView(props: {
 
   const [hidden, setHidden] = createSignal<string[]>([])
   const [doneOpen, setDoneOpen] = createSignal(false)
-  // Blocked work is visible, but it is secondary to "Up next": it starts open
-  // so nothing disappears, and folds like Completed wants to.
+  // Blocked work is visible, but it is secondary to running/queued work: it
+  // starts open so nothing disappears, and folds like Completed wants to.
   const [blockedOpen, setBlockedOpen] = createSignal(true)
   const [busy, setBusy] = createSignal<string | undefined>()
   const [hover, setHover] = createSignal<string | undefined>()
@@ -179,11 +185,25 @@ export function RoadmapChecklistView(props: {
     return readRoadmapChecklist(root(), goal(), hidden())
   })
   const checklist = createMemo(() => result().checklist)
+  const running = createMemo(() => checklist()?.running ?? [])
+  const queued = createMemo(() => checklist()?.queued ?? [])
   const items = createMemo(() => checklist()?.active ?? [])
   const blocked = createMemo(() => checklist()?.blocked ?? [])
   const done = createMemo(() => checklist()?.done ?? [])
   const budget = titleWidth()
   const filledCells = createMemo(() => Math.round(((checklist()?.percent ?? 0) / 100) * BAR_CELLS))
+
+  // One spinner clock for all running rows, and only while at least one worker
+  // is active: an idle roadmap must not repaint the sidebar forever. The
+  // boolean memo keeps the timer from restarting on every roadmap poll, which
+  // would reset the animation phase twice a second.
+  const [spin, setSpin] = createSignal(0)
+  const hasRunning = createMemo(() => running().length > 0)
+  createEffect(() => {
+    if (!hasRunning()) return
+    const timer = setInterval(() => setSpin((value) => value + 1), SPINNER_MS)
+    onCleanup(() => clearInterval(timer))
+  })
 
   function confirmDone(item: RoadmapChecklistItem) {
     dialog.replace(() => (
@@ -271,25 +291,49 @@ export function RoadmapChecklistView(props: {
             </text>
           </box>
 
-          <Show when={checklist()!.stage}>
-            <text fg={theme.warning} wrapMode="none">
-              {icons.foldClosed} {Locale.truncate(checklist()!.stage!, contentWidth() - 2)}
-            </text>
-          </Show>
-
           <scrollbox flexGrow={1} minHeight={0} paddingRight={1}>
             <box flexDirection="column">
-              <Show when={items().length > 0}>
-                <text fg={theme.textMuted} paddingTop={1} attributes={TextAttributes.BOLD}>
-                  {t("roadmap.upNext")} · {items().length}
-                </text>
-                <For each={items()}>
+              {/* Running first: parallel workers are the state the user must
+                  see without scrolling. Every row here has its own worktree
+                  (or is the goal's current stage), so the list is not capped
+                  at one — the old single-stage highlight hid the other three. */}
+              <Show when={running().length > 0}>
+                <box paddingTop={1}>
+                  <text fg={theme.warning} attributes={TextAttributes.BOLD}>
+                    {t("roadmap.inProgress")} · {running().length}
+                  </text>
+                </box>
+                <For each={running()}>
                   {(item) => (
                     <RoadmapRow
                       item={item}
                       action="done"
                       budget={budget}
                       theme={theme}
+                      spin={spin()}
+                      busy={busy() === item.id}
+                      hover={hover() === item.id}
+                      onHover={setHover}
+                      onAction={() => confirmDone(item)}
+                    />
+                  )}
+                </For>
+              </Show>
+
+              <Show when={queued().length > 0}>
+                <box paddingTop={1}>
+                  <text fg={theme.textMuted} attributes={TextAttributes.BOLD}>
+                    {t("roadmap.queued")} · {queued().length}
+                  </text>
+                </box>
+                <For each={queued()}>
+                  {(item) => (
+                    <RoadmapRow
+                      item={item}
+                      action="done"
+                      budget={budget}
+                      theme={theme}
+                      spin={spin()}
                       busy={busy() === item.id}
                       hover={hover() === item.id}
                       onHover={setHover}
@@ -300,9 +344,11 @@ export function RoadmapChecklistView(props: {
               </Show>
 
               <Show when={items().length === 0}>
-                <text fg={theme.textMuted} paddingTop={1} wrapMode="word">
-                  {t("roadmap.noActive")}
-                </text>
+                <box paddingTop={1}>
+                  <text fg={theme.textMuted} wrapMode="word">
+                    {t("roadmap.noActive")}
+                  </text>
+                </box>
               </Show>
 
               {/* Blocked is the same kind of section as Completed: a foldable
@@ -328,6 +374,7 @@ export function RoadmapChecklistView(props: {
                         item={item}
                         budget={budget}
                         theme={theme}
+                        spin={spin()}
                         hover={hover() === item.id}
                         onHover={setHover}
                       />
@@ -356,6 +403,7 @@ export function RoadmapChecklistView(props: {
                         action="hide"
                         budget={budget}
                         theme={theme}
+                        spin={spin()}
                         hover={hover() === item.id}
                         onHover={setHover}
                         onAction={() => hide(item.id)}

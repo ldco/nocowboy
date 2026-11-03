@@ -7,11 +7,14 @@
 // finished one. That precedence is what stops the view from sticking on the
 // goal payload it received when the run started.
 //
-// The UI needs four buckets from a flat feature list:
-//   - active:  work still ahead — `planned`, `in_progress`, `pending`, and any
-//              unknown status. Unknown statuses are visible on purpose: the
-//              249/269 regression came from silently dropping non-terminal
-//              features;
+// The UI needs these buckets from a flat feature list:
+//   - running: work an agent is on right now. Three independent signals feed it:
+//              the roadmap row is `in_progress`, the goal points at it as the
+//              current stage, or a task worktree for it exists on disk. The
+//              last one is what makes parallel workers visible — a worker that
+//              has not touched docs/roadmap.json yet is still real work;
+//   - queued:  remaining pending work the run has not picked up;
+//   - active:  running + queued in roadmap order (the total non-blocked work);
 //   - blocked: `blocked` — still pending, but not active work. A blocker means
 //              the run cannot pick it up, so the view must not present it as
 //              "up next"; it gets its own section and stays visible;
@@ -23,6 +26,7 @@
 // without mounting the TUI.
 
 import { normalizeStatus, TERMINAL_STATUSES } from "@/nocowboy/roadmap/status"
+import { normalizeID } from "@/nocowboy/roadmap/task-worktree"
 
 /** Terminal statuses that are not `done` — never rendered anywhere. */
 const OMITTED_STATUSES = new Set(["abandoned", "removed", "cancelled"])
@@ -51,7 +55,15 @@ export interface RoadmapChecklistItem {
 }
 
 export interface RoadmapChecklist {
-  /** Pending/running items, in roadmap order. */
+  /**
+   * Items an agent is working on right now (status `in_progress`, the goal
+   * stage, or an existing task worktree), in roadmap order. More than one is
+   * normal: parallel workers each own a worktree.
+   */
+  running: RoadmapChecklistItem[]
+  /** Pending items no worker has picked up, in roadmap order. */
+  queued: RoadmapChecklistItem[]
+  /** `running` + `queued`, in roadmap order. The whole non-blocked work set. */
   active: RoadmapChecklistItem[]
   /** Blocked items, in roadmap order. Never mixed into `active`. */
   blocked: RoadmapChecklistItem[]
@@ -80,13 +92,29 @@ export interface RoadmapChecklist {
  * completed rows only: hide is a noise reducer for the done block, never a way
  * to make pending work disappear. Hidden ids are still counted in progress,
  * because removing a row from the view must not rewrite the roadmap.
+ *
+ * `running` is the set of item ids that have a task worktree on disk. It is the
+ * ground truth for parallel work: the roadmap row of an in-flight item often
+ * stays `planned` until the merge, so without it every worker except the one
+ * named by `stage` would be invisible.
  */
 export function buildChecklist(
   features: ReadonlyArray<RoadmapChecklistFeature | undefined | null>,
   overlay?: RoadmapGoalOverlay,
   hidden: Iterable<string> = [],
+  running: Iterable<string> = [],
 ): RoadmapChecklist {
   const hiddenIDs = new Set(hidden)
+  // Worktree directory names are normalized ids, while roadmap ids are written
+  // by humans, so compare on the same slug (`B-52` ↔ `b-52`).
+  const runningIDs = new Set<string>()
+  for (const id of running) {
+    runningIDs.add(id)
+    const normalized = normalizeID(id)
+    if (normalized) runningIDs.add(normalized)
+  }
+  const runningItems: RoadmapChecklistItem[] = []
+  const queued: RoadmapChecklistItem[] = []
   const active: RoadmapChecklistItem[] = []
   const blocked: RoadmapChecklistItem[] = []
   const done: RoadmapChecklistItem[] = []
@@ -94,6 +122,11 @@ export function buildChecklist(
   let doneTotal = 0
   let hiddenDone = 0
   const stage = overlay?.roadmap === true && overlay.stage ? overlay.stage : undefined
+  const isRunning = (id: string): boolean => {
+    if (runningIDs.has(id)) return true
+    const normalized = normalizeID(id)
+    return normalized !== undefined && runningIDs.has(normalized)
+  }
 
   for (const feature of features) {
     if (!feature || typeof feature.id !== "string" || feature.id.length === 0) continue
@@ -117,7 +150,7 @@ export function buildChecklist(
     if (OMITTED_STATUSES.has(status)) continue
 
     // Blocked work is visible, but it is not active: the run cannot pick it up
-    // until the blocker is cleared, so it must not sit in "Up next".
+    // until the blocker is cleared, so it must not sit in the queued work.
     if (status === "blocked") {
       blocked.push({ id: feature.id, ...(feature.title ? { title: feature.title } : {}), status })
       continue
@@ -126,13 +159,24 @@ export function buildChecklist(
     // Pending work is never filtered by `hidden`: hide is a done-block control,
     // and the 249/269 regression was exactly pending items disappearing while
     // the header still counted them.
-    // The goal may only say "this item is the one running now". It never turns
-    // a done item back into active and it never adds an item.
-    const display = stage && stage === feature.id ? "in_progress" : status
-    active.push({ id: feature.id, ...(feature.title ? { title: feature.title } : {}), status: display })
+    // Three independent signals elevate an item to "running": its own roadmap
+    // status, the goal's current stage, or an existing task worktree. The last
+    // one is what keeps every parallel worker visible — the goal can only name
+    // one stage, and the roadmap row often stays `planned` until the merge.
+    // None of them can turn a done item back into active.
+    const rowRunning = status === "in_progress"
+    const display = rowRunning || isRunning(feature.id) || (stage !== undefined && stage === feature.id)
+      ? "in_progress"
+      : status
+    const item = { id: feature.id, ...(feature.title ? { title: feature.title } : {}), status: display }
+    active.push(item)
+    if (display === "in_progress") runningItems.push(item)
+    else queued.push(item)
   }
 
   return {
+    running: runningItems,
+    queued,
     active,
     blocked,
     done,
