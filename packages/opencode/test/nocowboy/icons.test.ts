@@ -66,12 +66,12 @@ describe("tier detection", () => {
     expect(detectIconTier({ TERM: "xterm-256color", LC_ALL: "POSIX" })).toBe("ascii")
   })
 
-  test("a UTF-8 terminal gets the Unicode tier", () => {
-    expect(detectIconTier({ TERM: "xterm-256color", LANG: "en_US.UTF-8" })).toBe("unicode")
-    expect(detectIconTier({ TERM: "xterm-kitty", LC_ALL: "ru_RU.UTF-8" })).toBe("unicode")
+  test("a UTF-8 terminal keeps the Nerd Font tier", () => {
+    expect(detectIconTier({ TERM: "xterm-256color", LANG: "en_US.UTF-8" })).toBe("nerd")
+    expect(detectIconTier({ TERM: "xterm-kitty", LC_ALL: "ru_RU.UTF-8" })).toBe("nerd")
   })
 
-  test("auto never selects Nerd Fonts, because coverage cannot be probed", () => {
+  test("auto keeps Nerd Font glyphs on every UTF-8 terminal it can recognise", () => {
     const envs = [
       { TERM: "xterm-256color", LANG: "en_US.UTF-8", TERM_PROGRAM: "iTerm.app" },
       { TERM: "xterm-kitty", LANG: "C.UTF-8", KITTY_WINDOW_ID: "1" },
@@ -79,9 +79,14 @@ describe("tier detection", () => {
       { TERM: "screen-256color", LANG: "en_US.UTF-8", SSH_CONNECTION: "1 2 3 4" },
     ]
     for (const env of envs) {
-      expect(detectIconTier(env)).toBe("unicode")
-      expect(resolveIconTier("auto", env)).not.toBe("nerd")
+      expect(detectIconTier(env)).toBe("nerd")
+      expect(resolveIconTier("auto", env)).toBe("nerd")
     }
+  })
+
+  test("the two glyphs older Nerd Font builds miss stay universal", () => {
+    expect(PUA.test(ICON_TIERS.nerd.commit)).toBe(false)
+    expect(PUA.test(ICON_TIERS.nerd.fileImport)).toBe(false)
   })
 
   test("an explicit preference always wins", () => {
@@ -111,6 +116,8 @@ describe("the icons proxy", () => {
     configureIcons("auto", { TERM: "dumb", LANG: "en_US.UTF-8" })
     expect(icons.info).toBe("[i]")
     configureIcons("auto", { TERM: "xterm-256color", LANG: "en_US.UTF-8" })
-    expect(icons.info).toBe("ℹ")
+    expect(icons.info).toBe("\uf05a")
+    expect(icons.flag).toBe("\uf11e")
+    expect(icons.microphone).toBe("\uf130")
   })
 })

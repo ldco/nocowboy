@@ -11,13 +11,17 @@
  *
  * | Tier      | When                                                      |
  * |-----------|-----------------------------------------------------------|
- * | `nerd`    | only when the user explicitly asks for it                   |
- * | `unicode` | `auto` on a UTF-8 locale in a capability-reporting terminal |
+ * | `nerd`    | `auto` on a UTF-8 locale in a capability-reporting terminal |
+ * | `unicode` | explicit opt-in when the terminal has no Nerd Font         |
  * | `ascii`   | `auto` everywhere else: dumb/unknown TERM, C/POSIX locale,  |
  * |           | native Windows console without Windows Terminal             |
  *
- * `nerd` is NEVER selected by `auto`: font coverage cannot be probed from a
- * terminal, and guessing wrong is exactly the bug this module removes.
+ * `auto` keeps the historical Nerd Font look on UTF-8 terminals because that is
+ * what the interface shipped with; a user whose font lacks a glyph falls back
+ * explicitly with `"icons": "unicode"` or `"ascii"`. Font coverage still cannot
+ * be probed, so every icon that a stock Nerd Font may miss (newer Font Awesome
+ * codepoints such as `\uf386` and `\uf56f`) is drawn with a universal BMP
+ * symbol even in the `nerd` tier.
  *
  * Alignment rules:
  * - `ascii` glyphs are plain ASCII and use a fixed three-column shape for
@@ -129,8 +133,9 @@ export type IconName =
 export type IconSet = Record<IconName, string>
 
 /**
- * Tier 1 — Nerd Font. Private Use Area codepoints. Only rendered when the user
- * confirms the patched font is installed (`"icons": "nerd"`).
+ * Tier 1 — Nerd Font. Private Use Area codepoints plus two universal BMP
+ * symbols (`commit`, `fileImport`) that older Nerd Font builds do not ship.
+ * Selected on UTF-8 terminals unless the user overrides `"icons"`.
  */
 const NERD: IconSet = {
   chat: "\uf086",
@@ -166,8 +171,10 @@ const NERD: IconSet = {
   lockClosed: "\uf023",
   lockOpen: "\uf09c",
   flag: "\uf11e",
-  fileImport: "\uf56f",
-  commit: "\uf386",
+  // Newer Font Awesome codepoints are missing from many Nerd Font builds (they
+  // rendered as tofu for real users), so these two stay universal even here.
+  fileImport: "⇩",
+  commit: "●",
   bolt: "\uf0e7",
   microphone: "\uf130",
   stopSquare: "\uf04d",
@@ -431,8 +438,9 @@ export const iconNames = Object.keys(UNICODE) as IconName[]
  * Does this terminal claim UTF-8 and a real (non-dumb) terminal emulator?
  *
  * This is deliberately conservative. We cannot probe font coverage, so `auto`
- * only decides between `unicode` and `ascii`. Anything uncertain becomes
- * `ascii`, which is always readable.
+ * only decides between `nerd` and `ascii`: UTF-8 terminals keep the historical
+ * Nerd Font look, anything uncertain becomes `ascii`, which is always readable.
+ * A user whose font lacks a glyph selects `unicode` or `ascii` explicitly.
  */
 export function detectIconTier(env: Record<string, string | undefined> = process.env): IconTier {
   const term = (env.TERM ?? "").toLowerCase()
@@ -452,7 +460,7 @@ export function detectIconTier(env: Record<string, string | undefined> = process
     return "ascii"
   }
 
-  return "unicode"
+  return "nerd"
 }
 
 /** Resolve a config preference into the tier that will actually be rendered. */

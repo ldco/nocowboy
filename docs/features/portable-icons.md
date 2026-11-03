@@ -20,14 +20,17 @@ TUI использовал глифы Nerd Font из Private Use Area (`\uf023`,
 
 | Уровень | Когда используется | Содержимое |
 |---|---|---|
-| `nerd` | **только** явная настройка `"icons": "nerd"` | Nerd Font PUA |
-| `unicode` | `auto` + UTF-8 локаль + нормальный `TERM` | BMP-символы, без PUA и emoji |
+| `nerd` | `auto` + UTF-8 локаль + нормальный `TERM` | Nerd Font PUA (кроме двух универсальных глифов) |
+| `unicode` | явная настройка `"icons": "unicode"` | BMP-символы, без PUA и emoji |
 | `ascii` | `auto` + `TERM=dumb`/пустой, локаль C/POSIX, native Windows console | чистый ASCII |
 
-`auto` **никогда** не выбирает `nerd`: покрытие шрифта нельзя проверить из
-терминала, а ошибка стоит ровно того бага, который этот модуль убирает.
-Поэтому `auto` решает только между `unicode` и `ascii`, а всё неизвестное
-трактует как `ascii`.
+`auto` сохраняет исторический вид с Nerd Font на UTF-8-терминалах: именно так
+интерфейс выглядел всегда, и `unicode`-глифы (`⚑`, `♫`) заметно хуже читаются
+как «флаг» и «микрофон». Покрытие шрифта всё ещё нельзя проверить, поэтому
+пользователь, у которого глифа нет, переключается вручную на `unicode` или
+`ascii`. Два глифа из новых версий Font Awesome (`commit`, `fileImport`)
+рисуются универсальными BMP-символами даже в `nerd`-уровне — старые сборки
+Nerd Font их не содержат.
 
 Правила ширины:
 
@@ -46,7 +49,7 @@ TUI использовал глифы Nerd Font из Private Use Area (`\uf023`,
 |---|---|---|---|
 | Навигация (info/roadmap/files/history/commands/settings) | `\uf05a` … | `ℹ ☰ ▤ ↻ ⟩ ⚙` | `[i] [R] [F] [H] [C] [S]` |
 | Toggle YOLO | `\uf023` / `\uf09c` | `⊠` / `⊡` | `[L]` / `[U]` |
-| Commit / backlog / roadmap | `\uf386` / `\uf56f` / `\uf11e` | `✓ ⇩ ⚑` | `[C] [I] [R]` |
+| Commit / backlog / roadmap | `●` / `⇩` / `\uf11e` | `✓ ⇩ ⚑` | `[C] [I] [R]` |
 | Attach / paste | `\uf0c6` / `\uf0ea` | `⊕ ❐` | `[+] [P]` |
 | Reset / submit | `\uf0e2` / `\uf1d8` | `⟲ ▶` | `[X] [>]` |
 | Voice | `\uf130` | `♫` | `[v]` |
@@ -69,9 +72,10 @@ TUI использовал глифы Nerd Font из Private Use Area (`\uf023`,
 }
 ```
 
-- `auto` — рекомендуемый и безопасный default.
-- `nerd` — включать только если патченный Nerd Font установлен в терминале.
-- `unicode` — принудительно BMP-символы (например, `auto` ошибочно выбрал ASCII).
+- `auto` — рекомендуемый default: Nerd Font на UTF-8-терминале, ASCII на
+  неизвестном/dumb-терминале.
+- `nerd` — принудительно Nerd Font (если `auto` почему-то выбрал ASCII).
+- `unicode` — BMP-символы для терминала без патченного шрифта.
 - `ascii` — максимальная совместимость: SSH, `tmux` без UTF-8, legacy console,
   терминалы с урезанным шрифтом.
 
@@ -102,10 +106,10 @@ TUI использовал глифы Nerd Font из Private Use Area (`\uf023`,
 
 | Среда | Ожидаемый уровень | Почему |
 |---|---|---|
-| Kitty, iTerm2, WezTerm, Alacritty, Windows Terminal, VS Code terminal | `unicode` | UTF-8, современный шрифт |
-| GNOME Terminal / Konsole / xterm с UTF-8 локалью | `unicode` | BMP-символы есть в DejaVu/Liberation/Noto |
-| tmux/screen поверх UTF-8 | `unicode` | box-drawing и BMP проходят через passthrough |
-| SSH-сессия с UTF-8 | `unicode` | уровень зависит от удалённой локали, не от SSH |
+| Kitty, iTerm2, WezTerm, Alacritty, Windows Terminal, VS Code terminal | `nerd` | UTF-8, исторический вид с Nerd Font |
+| GNOME Terminal / Konsole / xterm с UTF-8 локалью | `nerd` | то же; `unicode` — только явный выбор |
+| tmux/screen поверх UTF-8 | `nerd` | уровень зависит от локали, не от мультиплексора |
+| SSH-сессия с UTF-8 | `nerd` | уровень зависит от удалённой локали, не от SSH |
 | SSH с `LANG=C`/`POSIX` | `ascii` | терминал не гарантирует UTF-8 |
 | `TERM=dumb`, CI-лог, простой serial console | `ascii` | только ASCII гарантирован |
 | native Windows conhost без Windows Terminal | `ascii` | ненадёжная пара шрифт/кодировка |

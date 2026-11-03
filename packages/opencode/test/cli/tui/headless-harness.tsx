@@ -73,7 +73,9 @@ export async function mountHeadless(root: () => JSX.Element, options: HeadlessOp
       url: "http://harness",
       directory: "/tmp/harness",
       args: {},
-      config: createTuiResolvedConfig(),
+      // Pin the tier: assertions in these tests name BMP glyphs and ASCII
+      // spinner frames, so they must not inherit the terminal-detected default.
+      config: createTuiResolvedConfig({ icons: "unicode" }),
       fetch: calls.fetch,
       events: eventSource(),
       ...options.input,
