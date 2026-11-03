@@ -4,8 +4,9 @@ import { useSDK } from "@tui/context/sdk"
 import {
   NO_WORKSPACE_ACTIONS,
   backlogGroupDirectories,
-  hasBacklogInbox,
+  buildBacklogListing,
   hasUnfinishedRoadmap,
+  type BacklogListing,
   type WorkspaceActions,
 } from "./workspace-actions"
 
@@ -30,6 +31,7 @@ export function useWorkspaceActions() {
   const sdk = useSDK()
   const project = useProject()
   const [actions, setActions] = createSignal<WorkspaceActions>(NO_WORKSPACE_ACTIONS)
+  const [backlog, setBacklog] = createSignal<BacklogListing | undefined>()
 
   // `/` is the server's sentinel for "not a git repository"; treating it as a
   // path would bind every file-API call to the filesystem root.
@@ -42,35 +44,40 @@ export function useWorkspaceActions() {
    * The backlog listing plus its release folders. `file.list` is one level
    * deep, so `docs/backlog/1.8.6/` is listed a second time — otherwise the
    * toolbar would claim there is nothing to import while a whole release sits
-   * in a folder.
+   * in a folder. The structured listing is what the import dialog offers.
    */
   const readBacklog = async (dir: string) => {
     const top = await sdk.client.file.list({ directory: dir, path: "docs/backlog" }).catch(() => undefined)
     if (!top) return undefined
-    const nodes = [...(top.data ?? [])]
+    const nodes = top.data ?? []
     const groups = backlogGroupDirectories(nodes)
     const nested = await Promise.all(
       groups.map((path) => sdk.client.file.list({ directory: dir, path }).catch(() => undefined)),
     )
-    for (const inner of nested) if (inner?.data) nodes.push(...inner.data)
-    return nodes
+    return buildBacklogListing(
+      nodes,
+      groups.map((path, index) => ({ path, nodes: nested[index]?.data ?? [] })),
+    )
   }
 
   const refresh = async () => {
     const dir = directory()
     if (!dir) return
-    const [roadmap, backlog, status] = await Promise.all([
+    const [roadmap, listing, status] = await Promise.all([
       sdk.client.file.read({ directory: dir, path: "docs/roadmap.json" }).catch(() => undefined),
       readBacklog(dir),
       sdk.client.file.status({ directory: dir }).catch(() => undefined),
     ])
-    if (!roadmap && !backlog && !status) return
+    if (!roadmap && !listing && !status) return
 
     const previous = actions()
     const roadmapText = roadmap?.data?.type === "text" ? roadmap.data.content : undefined
+    if (listing) setBacklog(listing)
     setActions({
       commit: status ? (status.data?.length ?? 0) > 0 : previous.commit,
-      importBacklog: backlog ? hasBacklogInbox(backlog) : previous.importBacklog,
+      importBacklog: listing
+        ? listing.files.length > 0 || listing.directories.length > 0
+        : previous.importBacklog,
       finishRoadmap: roadmap ? hasUnfinishedRoadmap(roadmapText) : previous.finishRoadmap,
     })
   }
@@ -83,5 +90,5 @@ export function useWorkspaceActions() {
     onCleanup(() => clearInterval(timer))
   })
 
-  return { actions, refresh }
+  return { actions, refresh, backlog }
 }

@@ -18,18 +18,19 @@
 // `docs/BACKLOG.md` and the old `docs/human_backlog/` folders are no longer read.
 // They are reported as legacy so a project can migrate, never deleted.
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, statSync, writeFileSync } from "node:fs"
 import { spawnSync } from "node:child_process"
 import path from "node:path"
+import { BACKLOG_SCOPE_ALL, RELEASE_FOLDER, type BacklogImportScope } from "./backlog-scope"
 
 export const BACKLOG_DIR = "docs/backlog"
 export const BACKLOG_WORKING = "docs/backlog/working"
+const FINISHED_ROADMAP_PATH = "docs/roadmap-finished.json"
 
 /** Archive folders inside the backlog. Every other folder is a release. */
 export const BACKLOG_ARCHIVE_DIRS = ["working", "finished"] as const
 
-/** `1.8.6`, `v1.8.6`, `1.9.0-rc.1` — the only folder names read as releases. */
-const VERSION = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.]+))?$/
+const VERSION = RELEASE_FOLDER
 const PACKAGE_JSON = path.join("packages", "opencode", "package.json")
 const IMPORTED_VERSION_DESCRIPTION = "Imported from the backlog"
 
@@ -73,7 +74,10 @@ export interface ImportResult {
   skipped: number
   /** Files moved from the inbox to `docs/backlog/working/`. */
   moved: number
+  /** Inbox paths that were read (including skipped duplicates). */
   sources: string[]
+  /** Only the inbox paths that were actually moved into `working/`. */
+  movedSources: string[]
   features: string[]
   /** Imported ideas per release tag, in first-seen order. */
   releases: Array<{ tag: string; count: number }>
@@ -207,7 +211,10 @@ export interface MergeResult {
 
 /**
  * Append entries as `planned` features. Dedupe is by title (case/punctuation
- * insensitive); ids are namespaced on collision.
+ * insensitive) across the active roadmap AND its finished history — otherwise a
+ * ticket that was already completed and archived would be imported again, and
+ * the same idea would exist in `working/` and `finished/` at once. Ids are
+ * namespaced on collision.
  *
  * An idea's release comes from where the human put the file: a release folder
  * (`docs/backlog/1.8.6/`) schedules its ideas for `v1.8.6`; a root file is
@@ -215,12 +222,19 @@ export interface MergeResult {
  * not in `versions` yet is registered with a neutral description — inventing
  * release prose here would put words in the human's mouth.
  */
-export function mergeBacklogEntries(data: RoadmapData, entries: BacklogEntry[]): MergeResult {
+export function mergeBacklogEntries(
+  data: RoadmapData,
+  entries: BacklogEntry[],
+  archived?: RoadmapData,
+): MergeResult {
   const features = [...(data.features ?? [])]
   const releases = [...(data.versions ?? [])]
   const knownReleases = new Set(releases.map((release) => release.tag))
   const ids = new Set(features.map((feature) => feature.id))
   const titles = new Set(features.map((feature) => normalizeTitle(feature.title)))
+  for (const feature of archived?.features ?? []) {
+    if (typeof feature.title === "string") titles.add(normalizeTitle(feature.title))
+  }
   const added: RoadmapFeature[] = []
   let skipped = 0
 
@@ -257,6 +271,21 @@ export function mergeBacklogEntries(data: RoadmapData, entries: BacklogEntry[]):
   return { data: next, added, skipped }
 }
 
+/**
+ * Remove a release folder that the import emptied. A move must not leave an
+ * empty `docs/backlog/1.12.0/` behind: it looks like the ideas are still there
+ * while every file now lives in `working/`. The inbox root and the archives are
+ * never removed.
+ */
+function pruneEmptyReleaseDir(dir: string, root: string): void {
+  if (path.resolve(dir) === path.resolve(path.join(root, BACKLOG_DIR))) return
+  try {
+    if (readdirSync(dir).length === 0) rmdirSync(dir)
+  } catch {
+    // A missing or non-empty folder is fine: only the emptied release is ours.
+  }
+}
+
 function uniqueTarget(dir: string, name: string, reserved?: Set<string>): string {
   const ext = path.extname(name)
   const stem = name.slice(0, name.length - ext.length)
@@ -286,18 +315,22 @@ export function isBacklogArchiveDir(name: string): boolean {
  * release folders (`docs/backlog/1.8.6/`). `working/` and `finished/` are
  * archives. A folder that is not a version is somebody's scratch space — its
  * files are skipped and reported, never silently attributed to a release.
+ *
+ * `scope` narrows the read to the unit the human picked in the import dialog.
  */
-function inboxFiles(root: string): { files: InboxFile[]; skippedDirs: string[] } {
+function inboxFiles(root: string, scope: BacklogImportScope): { files: InboxFile[]; skippedDirs: string[] } {
   const dir = path.join(root, BACKLOG_DIR)
   if (!existsSync(dir) || !statSync(dir).isDirectory()) return { files: [], skippedDirs: [] }
   const files: InboxFile[] = []
   const skippedDirs: string[] = []
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.isFile()) {
-      if (isIdeaFile(entry.name)) files.push({ name: entry.name, rel: `${BACKLOG_DIR}/${entry.name}` })
+      if (scope.kind !== "dir" && isIdeaFile(entry.name)) files.push({ name: entry.name, rel: `${BACKLOG_DIR}/${entry.name}` })
       continue
     }
     if (!entry.isDirectory() || isBacklogArchiveDir(entry.name)) continue
+    if (scope.kind === "files") continue
+    if (scope.kind === "dir" && entry.name !== scope.name) continue
     const version = versionTag(entry.name)
     if (!version) {
       skippedDirs.push(`${BACKLOG_DIR}/${entry.name}`)
@@ -328,7 +361,7 @@ function legacyWarnings(root: string): string[] {
  * release folder is mirrored into `working/` (`working/1.8.6/<id>.md`) so the
  * grouping survives the import and lands in `finished/` unchanged.
  */
-function readInbox(root: string): {
+function readInbox(root: string, scope: BacklogImportScope): {
   entries: BacklogEntry[]
   sources: string[]
   releases: string[]
@@ -337,7 +370,7 @@ function readInbox(root: string): {
   const entries: BacklogEntry[] = []
   const sources: string[] = []
   const reserved = new Set<string>()
-  const { files, skippedDirs } = inboxFiles(root)
+  const { files, skippedDirs } = inboxFiles(root, scope)
   const releases = [...new Set(files.flatMap((file) => (file.version ? [file.version] : [])))]
   const fallback = nextReleaseVersion(root, releases)
   const workingRoot = path.join(root, BACKLOG_WORKING)
@@ -365,7 +398,7 @@ export function formatImportResult(result: ImportResult): string {
   } else if (result.added === 0) {
     lines.push(
       result.skipped > 0
-        ? `Backlog import: nothing new — all ${result.skipped} item(s) are already in docs/roadmap.json.`
+        ? `Backlog import: nothing new — all ${result.skipped} item(s) are already planned or finished.`
         : `Backlog import: nothing to import — ${result.sources.join(", ")} has no items.`,
     )
   } else {
@@ -442,13 +475,14 @@ export function regenerateRoadmapDocs(root: string): { ok: boolean; skipped: boo
  * the imported files to `docs/backlog/working/`. Returns `ok: false` (never
  * throws) when the roadmap is missing/unreadable.
  */
-export function importBacklog(root: string): ImportResult {
+export function importBacklog(root: string, scope: BacklogImportScope = BACKLOG_SCOPE_ALL): ImportResult {
   const empty: ImportResult = {
     ok: false,
     added: 0,
     skipped: 0,
     moved: 0,
     sources: [],
+    movedSources: [],
     features: [],
     releases: [],
     warnings: [],
@@ -470,11 +504,24 @@ export function importBacklog(root: string): ImportResult {
   }
 
   const warnings = legacyWarnings(root)
-  const { entries, sources, skippedDirs } = readInbox(root)
+  const { entries, sources, skippedDirs } = readInbox(root, scope)
   for (const dir of skippedDirs) {
     warnings.push(`${dir}/ is not a release folder (expected ${BACKLOG_DIR}/<x.y.z>/); its files were skipped.`)
   }
-  const merged = mergeBacklogEntries(data, entries)
+
+  // The finished history is part of the dedupe set: a done ticket must not be
+  // planned again just because the active roadmap no longer contains it.
+  let archived: RoadmapData | undefined
+  const finishedPath = path.join(root, FINISHED_ROADMAP_PATH)
+  if (existsSync(finishedPath)) {
+    try {
+      archived = JSON.parse(readFileSync(finishedPath, "utf-8")) as RoadmapData
+    } catch (error: any) {
+      warnings.push(`${FINISHED_ROADMAP_PATH} is not valid JSON; duplicate titles there are not detected: ${error?.message ?? error}`)
+    }
+  }
+
+  const merged = mergeBacklogEntries(data, entries, archived)
 
   // 1. The roadmap is written BEFORE any file moves. If this throws, the inbox
   //    is untouched and the next click retries the same batch.
@@ -486,6 +533,7 @@ export function importBacklog(root: string): ImportResult {
   //    `source` back to the inbox path instead of leaving a dangling pointer.
   let moved = 0
   let corrected = false
+  const movedSources: string[] = []
   for (const entry of entries) {
     const feature = merged.added.find((item) => item.source === entry.source)
     if (!feature) continue
@@ -493,7 +541,12 @@ export function importBacklog(root: string): ImportResult {
     const to = path.join(root, entry.source)
     try {
       mkdirSync(path.dirname(to), { recursive: true })
+      // `renameSync` is the move. A copy would leave the idea in the inbox,
+      // working/ and finished/ at the same time — exactly the mess the lifecycle
+      // must never create.
       renameSync(from, to)
+      pruneEmptyReleaseDir(path.dirname(from), root)
+      movedSources.push(entry.originalSource)
       moved++
     } catch (error: any) {
       feature.source = entry.originalSource
@@ -515,6 +568,7 @@ export function importBacklog(root: string): ImportResult {
     skipped: merged.skipped,
     moved,
     sources,
+    movedSources,
     features: merged.added.map((feature) => feature.title),
     releases: [...counts].map(([tag, count]) => ({ tag, count })),
     warnings,

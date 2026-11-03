@@ -6,6 +6,7 @@ import { NoCowboySessionMessageOrder } from "@/nocowboy/session/message-order"
 import { NoCowboySessionPromptQueue } from "@/nocowboy/session/prompt-queue"
 import { NoCowboySession } from "@/nocowboy/session"
 import { commitBacklogImport, formatImportResult, importBacklog, regenerateRoadmapDocs } from "@/nocowboy/roadmap/backlog-import"
+import { parseBacklogScope } from "@/nocowboy/roadmap/backlog-scope"
 import { commitWorkingTree } from "@/nocowboy/git/commit-clean" // nocowboy_change - one-click commit clean
 import { Activity } from "@/nocowboy/session/activity" // nocowboy_change
 import { IdleCompaction } from "@/nocowboy/session/idle-compaction" // nocowboy_change - idle compaction trigger
@@ -2848,12 +2849,14 @@ export const layer = Layer.effect(
         // `nocowboy roadmap import`). The import must work without explaining
         // anything to the model: read the human backlog, append planned
         // features to docs/roadmap.json, and answer with a deterministic summary.
-        const result = importBacklog(roadmapRoot)
+        // The toolbar menu asks which unit to import (all / root files / one
+        // release folder); no argument keeps the old "import everything" path.
+        const result = importBacklog(roadmapRoot, parseBacklogScope(input.arguments))
         const text = [formatImportResult(result)]
         if (result.ok && result.added > 0) {
           const regenerated = regenerateRoadmapDocs(roadmapRoot)
           if (!regenerated.ok) text.push("", `Warning: roadmap docs were not regenerated: ${regenerated.error}`)
-          const commit = commitBacklogImport(roadmapRoot, result.sources)
+          const commit = commitBacklogImport(roadmapRoot, result.movedSources)
           if (commit.error) text.push("", `Warning: the import was not committed: ${commit.error}`)
         }
         return yield* emitLocalMessage({

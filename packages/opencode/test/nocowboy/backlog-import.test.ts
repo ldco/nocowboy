@@ -263,14 +263,15 @@ describe("importBacklog", () => {
 
     const result = importBacklog(root)
     expect(result.added).toBe(1)
-    const commit = commitBacklogImport(root, result.sources)
+    expect(result.movedSources).toEqual(result.sources)
+    const commit = commitBacklogImport(root, result.movedSources)
     expect(commit).toEqual({ committed: true })
 
     // The trunk is clean again: nothing for `finish` to choke on.
     const status = Bun.spawnSync(["git", "status", "--porcelain", "--untracked-files=all"], { cwd: root })
     expect(new TextDecoder().decode(status.stdout).trim()).toBe("")
     // Re-running the commit is a no-op.
-    expect(commitBacklogImport(root, result.sources)).toEqual({ committed: false })
+    expect(commitBacklogImport(root, result.movedSources)).toEqual({ committed: false })
 
     // A human's new uncommitted idea must never be swept into a harness commit.
     writeIdea(root, "human-private.md", "# private\n")
@@ -300,5 +301,86 @@ describe("importBacklog", () => {
     const result = regenerateRoadmapDocs(root)
     expect(result).toEqual({ ok: true, skipped: false })
     expect(readFileSync(path.join(root, "generated.txt"), "utf-8")).toBe("yes")
+  })
+})
+
+describe("import scope", () => {
+  it("imports one release folder and moves the files out of the inbox", () => {
+    const root = tmpProject()
+    const chosen = writeIdea(root, "1.8.6/dev-mode.md", "# Dev mode\n")
+    const other = writeIdea(root, "1.9.0/lancedb.md", "# LanceDB\n")
+    const loose = writeIdea(root, "root.md", "# Root idea\n")
+
+    const result = importBacklog(root, { kind: "dir", name: "1.8.6" })
+    expect(result.ok).toBe(true)
+    expect(result.added).toBe(1)
+    expect(result.moved).toBe(1)
+
+    // A move, never a copy: the chosen ticket exists only in working/.
+    expect(existsSync(chosen)).toBe(false)
+    expect(existsSync(path.join(root, "docs/backlog/working/1.8.6/dev-mode.md"))).toBe(true)
+    // The emptied release folder is pruned instead of lingering as a false inbox.
+    expect(existsSync(path.join(root, "docs", "backlog", "1.8.6"))).toBe(false)
+    // Nothing outside the selection was touched.
+    expect(existsSync(other)).toBe(true)
+    expect(existsSync(loose)).toBe(true)
+  })
+
+  it("imports only loose root files when that is the chosen scope", () => {
+    const root = tmpProject()
+    const loose = writeIdea(root, "root.md", "# Root idea\n")
+    const nested = writeIdea(root, "1.8.6/dev-mode.md", "# Dev mode\n")
+
+    const result = importBacklog(root, { kind: "files" })
+    expect(result.added).toBe(1)
+    expect(result.moved).toBe(1)
+
+    expect(existsSync(loose)).toBe(false)
+    expect(existsSync(path.join(root, "docs/backlog/working/root.md"))).toBe(true)
+    expect(existsSync(nested)).toBe(true)
+  })
+})
+
+describe("finished history dedupe", () => {
+  it("does not plan a ticket again after it was archived as done", () => {
+    const root = tmpProject()
+    writeFileSync(
+      path.join(root, "docs", "roadmap-finished.json"),
+      JSON.stringify({ versions: [], features: [{ id: "old", title: "Old idea", status: "done" }] }, null, 2) + "\n",
+    )
+    const file = writeIdea(root, "old-idea.md", "# Old idea\n")
+
+    const result = importBacklog(root)
+    expect(result.added).toBe(0)
+    expect(result.skipped).toBe(1)
+    expect(result.moved).toBe(0)
+    expect(existsSync(file)).toBe(true)
+  })
+})
+
+describe("commit only moved files", () => {
+  it("never stages a skipped duplicate that the human still owns", () => {
+    const root = tmpProject()
+    const git = (...args: string[]) => Bun.spawnSync(["git", ...args], { cwd: root }).exitCode
+    expect(git("init", "-q", "-b", "main", ".")).toBe(0)
+    expect(git("config", "user.email", "t@t")).toBe(0)
+    expect(git("config", "user.name", "t")).toBe(0)
+    expect(git("add", "-A")).toBe(0)
+    expect(git("commit", "-qm", "init")).toBe(0)
+
+    // Added after the commit: a human's uncommitted duplicate.
+    const dup = writeIdea(root, "dup.md", "# Existing  idea!\n")
+    expect(dup).toContain("dup.md")
+
+    const result = importBacklog(root)
+    expect(result.added).toBe(0)
+    expect(result.skipped).toBe(1)
+    expect(result.movedSources).toEqual([])
+
+    // `sources` includes the file that was read; only `movedSources` may be
+    // staged, so the skipped human file is never swept into a harness commit.
+    expect(commitBacklogImport(root, result.movedSources)).toEqual({ committed: false })
+    const status = Bun.spawnSync(["git", "status", "--porcelain", "--untracked-files=all"], { cwd: root })
+    expect(new TextDecoder().decode(status.stdout)).toContain("docs/backlog/dup.md")
   })
 })

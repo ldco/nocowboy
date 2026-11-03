@@ -6,8 +6,12 @@ import { useRoute } from "@tui/context/route"
 import { useSDK } from "@tui/context/sdk"
 import { useSync } from "@tui/context/sync"
 import { useLocal } from "@tui/context/local"
+import { useDialog } from "@tui/ui/dialog"
 import { p } from "@tui/context/i18n"
 import { createAutopilotSessionFromLocal, launchAutopilot } from "@/nocowboy/cli/cmd/tui/component/autopilot-row"
+import { autoBacklogScope } from "./workspace-actions"
+import { formatBacklogScope } from "@/nocowboy/roadmap/backlog-scope"
+import { openBacklogImportDialog } from "./dialog-backlog-import"
 import { cancelRun, isRunActive, resumeCommand, stopCommand } from "./run-control"
 import { IconButton } from "./icon-button"
 import { useWorkspaceActions } from "./use-workspace-actions"
@@ -30,6 +34,12 @@ function LaunchButton(props: {
   fg?: ColorInput
   command: LaunchCommand
   arguments?: string
+  /**
+   * Resolve the command arguments before the run starts (the backlog import
+   * asks which part of the inbox to move). Returning `undefined` cancels the
+   * launch — the dialog was dismissed without a choice.
+   */
+  prepare?: () => Promise<string | undefined>
   successMessage?: string
   sessionID: string | undefined
   createSession: () => Promise<string | undefined>
@@ -65,6 +75,12 @@ function LaunchButton(props: {
 
   const run = async () => {
     if (pending()) return void cancel()
+    let args = props.arguments
+    if (props.prepare) {
+      const prepared = await props.prepare()
+      if (prepared === undefined) return
+      args = prepared
+    }
     cancelled = false
     setPending(true)
     try {
@@ -72,7 +88,7 @@ function LaunchButton(props: {
         sdk,
         toast,
         command: props.command,
-        arguments: props.arguments,
+        arguments: args,
         sessionID: props.sessionID,
         successMessage: props.successMessage,
         onSession: (id) => (target = id),
@@ -222,7 +238,8 @@ export function NocowboyToolbar(props: { sessionID?: string }) {
   const sdk = useSDK()
   const local = useLocal()
   const sync = useSync()
-  const { actions, refresh } = useWorkspaceActions()
+  const dialog = useDialog()
+  const { actions, refresh, backlog } = useWorkspaceActions()
 
   // While a turn is running (the agent or a roadmap worker is writing files),
   // commit/import would race it and stage a half-written state. Stop stays
@@ -238,6 +255,37 @@ export function NocowboyToolbar(props: { sessionID?: string }) {
       currentVariant: () => local.model.variant.current(),
       navigate: (sessionID) => route.navigate({ type: "session", sessionID }),
     })
+
+  /**
+   * Ask what to import before launching. A single importable unit skips the
+   * dialog; dismissing it returns `undefined`, which cancels the launch.
+   */
+  const prepareImport = async (): Promise<string | undefined> => {
+    let listing = backlog()
+    if (!listing) {
+      await refresh()
+      listing = backlog()
+    }
+    if (!listing) return formatBacklogScope({ kind: "all" })
+
+    const automatic = autoBacklogScope(listing)
+    if (automatic) return formatBacklogScope(automatic)
+
+    return new Promise<string | undefined>((resolve) => {
+      let settled = false
+      const finish = (value?: string) => {
+        if (settled) return
+        settled = true
+        resolve(value)
+      }
+      openBacklogImportDialog({
+        dialog,
+        listing: listing!,
+        onSelect: (scope) => finish(formatBacklogScope(scope)),
+        onDismiss: () => finish(undefined),
+      })
+    })
+  }
 
   return (
     <box flexDirection="row" flexShrink={0}>
@@ -255,8 +303,9 @@ export function NocowboyToolbar(props: { sessionID?: string }) {
       />
       <LaunchButton
         icon={icons.fileImport}
-        hint={p("Generate the roadmap from the backlog")}
+        hint={p("Add backlog files to the roadmap")}
         command="workspace.import-backlog"
+        prepare={prepareImport}
         sessionID={props.sessionID}
         createSession={createSession}
         successMessage={p("Backlog checked — see the chat for what was added")}

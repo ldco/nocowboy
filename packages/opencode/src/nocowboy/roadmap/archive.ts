@@ -14,7 +14,7 @@
 // it is archived, that file moves from `docs/backlog/working/` to
 // `docs/backlog/finished/` — the last step of the backlog lifecycle.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { TERMINAL_STATUSES } from "./status"
 
@@ -138,6 +138,15 @@ function finishBacklogFile(root: string, feature: RoadmapFeature, warnings: stri
     mkdirSync(targetDir, { recursive: true })
     const to = uniqueTarget(targetDir, path.posix.basename(rel))
     renameSync(from, to)
+    // The move must not leave an empty `working/1.8.6/` behind: the release is
+    // finished, not duplicated in the working archive.
+    if (releaseDir !== ".") {
+      try {
+        if (readdirSync(path.dirname(from)).length === 0) rmdirSync(path.dirname(from))
+      } catch {
+        // A missing or non-empty folder is fine: another idea still lives there.
+      }
+    }
     const name = path.posix.basename(to)
     feature.source = releaseDir === "."
       ? `docs/backlog/finished/${name}`

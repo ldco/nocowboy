@@ -462,7 +462,7 @@ export const RoadmapCommand = cmd({
           if (!result.ok) process.exit(1)
           if (result.added > 0) {
             generateDocs()
-            const commit = commitBacklogImport(PROJECT_ROOT, result.sources)
+            const commit = commitBacklogImport(PROJECT_ROOT, result.movedSources)
             if (commit.error) process.stderr.write(`⚠️  ${commit.error}${EOL}`)
           }
           process.exit(0)

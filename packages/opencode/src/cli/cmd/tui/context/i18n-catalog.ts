@@ -362,6 +362,11 @@ export namespace I18n {
     | "autopilot.runStarted"
     | "autopilot.backlogImported"
     | "autopilot.commitFinished"
+    | "backlog.importTitle"
+    | "backlog.importPlaceholder"
+    | "backlog.optionAll"
+    | "backlog.optionFiles"
+    | "backlog.optionFolder"
     | "autopilot.armed"
     | "autopilot.toggled"
     | "autopilot.autoApproveFailed"
@@ -883,6 +888,11 @@ export namespace I18n {
     "autopilot.runStarted": "Прогон роадмапа запущен",
     "autopilot.backlogImported": "Импорт бэклога завершён",
     "autopilot.commitFinished": "Коммит завершён",
+    "backlog.importTitle": "Что добавить в роадмап?",
+    "backlog.importPlaceholder": "Выберите, что перенести в docs/roadmap.json",
+    "backlog.optionAll": "Всё — {files} файл(ов), {folders} папк(и)",
+    "backlog.optionFiles": "Только файлы из корня — {files}",
+    "backlog.optionFolder": "Папка {name} — {files} файл(ов)",
     "autopilot.armed": "Автопилот взведён",
     "autopilot.toggled": "Автопилот переключён",
     "autopilot.autoApproveFailed": "Не удалось {action} режим авто-подтверждения",
@@ -1403,6 +1413,11 @@ export namespace I18n {
     "autopilot.runStarted": "Roadmap run started",
     "autopilot.backlogImported": "Backlog import finished",
     "autopilot.commitFinished": "Commit finished",
+    "backlog.importTitle": "What should be added to the roadmap?",
+    "backlog.importPlaceholder": "Choose what to move into docs/roadmap.json",
+    "backlog.optionAll": "Everything — {files} file(s), {folders} folder(s)",
+    "backlog.optionFiles": "Root files only — {files}",
+    "backlog.optionFolder": "Folder {name} — {files} file(s)",
     "autopilot.armed": "Autopilot armed",
     "autopilot.toggled": "Autopilot toggled",
     "autopilot.autoApproveFailed": "Failed to {action} auto-approve mode",
@@ -1752,6 +1767,7 @@ export const phrases: Record<string, string> = {
   "Run stopped": "Выполнение остановлено",
   "Finish the roadmap (unattended)": "Довести роадмап до конца (без участия)",
   "Generate the roadmap from the backlog": "Сгенерировать роадмап из бэклога",
+  "Add backlog files to the roadmap": "Добавить файлы бэклога в роадмап",
   "Commit clean — stage all, generate a message, commit": "Коммит начисто — добавить всё, сгенерировать сообщение, закоммитить",
   "Committed — see the chat for the SHA": "Закоммичено — SHA в чате",
   "Backlog checked — see the chat for what was added": "Бэклог проверен — что добавлено, в чате",

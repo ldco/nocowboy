@@ -14,6 +14,7 @@
  * status) through the file API and feeds them here.
  */
 import { TERMINAL_STATUSES } from "@/nocowboy/roadmap/status"
+import { isReleaseFolderName, type BacklogImportScope } from "@/nocowboy/roadmap/backlog-scope"
 
 export type WorkspaceActions = {
   /** There are uncommitted changes to commit. */
@@ -28,10 +29,89 @@ const NONE: WorkspaceActions = { commit: false, importBacklog: false, finishRoad
 
 export const BACKLOG_ARCHIVE_DIRS = ["working", "finished"]
 
+export type BacklogNode = { name: string; type: string; path?: string }
+
+export type BacklogListing = {
+  /** Loose idea files in the inbox root. */
+  files: string[]
+  /** Release folders that contain at least one idea. */
+  directories: Array<{ name: string; files: string[] }>
+}
+
+/** The units the import dialog offers; a single unit skips the dialog. */
+export type BacklogImportChoice =
+  | { kind: "all"; files: number; folders: number }
+  | { kind: "files"; files: number }
+  | { kind: "dir"; name: string; files: number }
+
+/** `.md` file that is an idea, not the folder legend. */
+export function isIdeaNode(node: BacklogNode): boolean {
+  return node.type === "file" && /\.md$/i.test(node.name) && !/^readme\.md$/i.test(node.name)
+}
+
 /** Backlog inbox: `.md` files anywhere in the listing, README excluded. */
 export function hasBacklogInbox(nodes: ReadonlyArray<{ name: string; type: string }> | undefined): boolean {
   if (!nodes) return false
   return nodes.some((node) => node.type === "file" && node.name.endsWith(".md") && node.name !== "README.md")
+}
+
+/**
+ * Structure the flat `file.list` result into the units a human can import:
+ * the loose root files, and each release folder with its own files. A folder
+ * whose name is not a version is scratch space and never becomes a choice.
+ */
+export function buildBacklogListing(
+  top: ReadonlyArray<BacklogNode>,
+  groups: ReadonlyArray<{ path: string; nodes: ReadonlyArray<BacklogNode> }>,
+): BacklogListing {
+  const files = top.filter(isIdeaNode).map((node) => node.name)
+  const directories = backlogGroupDirectories(top)
+    .filter((dir) => isReleaseFolderName(dir.split("/").pop() ?? dir))
+    .map((dir) => {
+      const name = dir.split("/").pop() ?? dir
+      const group = groups.find((entry) => entry.path === dir)
+      return { name, files: (group?.nodes ?? []).filter(isIdeaNode).map((node) => node.name) }
+    })
+    .filter((dir) => dir.files.length > 0)
+  return { files, directories }
+}
+
+/**
+ * The choices for the import dialog. One unit means there is nothing to ask:
+ * `autoBacklogScope` returns it and the button imports directly.
+ */
+export function backlogImportChoices(listing: BacklogListing): BacklogImportChoice[] {
+  const files = listing.files.length
+  const directories = listing.directories.filter((dir) => dir.files.length > 0)
+  if (files === 0 && directories.length === 0) return []
+  if (files > 0 && directories.length === 0) return [{ kind: "files", files }]
+  if (files === 0 && directories.length === 1) {
+    const [only] = directories
+    return [{ kind: "dir", name: only!.name, files: only!.files.length }]
+  }
+  const choices: BacklogImportChoice[] = [{ kind: "all", files, folders: directories.length }]
+  if (files > 0) choices.push({ kind: "files", files })
+  for (const dir of directories) choices.push({ kind: "dir", name: dir.name, files: dir.files.length })
+  return choices
+}
+
+/** Convert a dialog choice into the scope the import RPC understands. */
+export function choiceScope(choice: BacklogImportChoice): BacklogImportScope {
+  switch (choice.kind) {
+    case "files":
+      return { kind: "files" }
+    case "dir":
+      return { kind: "dir", name: choice.name }
+    default:
+      return { kind: "all" }
+  }
+}
+
+/** The only choice, when the inbox has exactly one importable unit. */
+export function autoBacklogScope(listing: BacklogListing): BacklogImportScope | undefined {
+  const choices = backlogImportChoices(listing)
+  if (choices.length !== 1) return undefined
+  return choiceScope(choices[0]!)
 }
 
 /**

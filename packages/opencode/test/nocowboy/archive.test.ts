@@ -89,7 +89,10 @@ describe("archiveTerminalFeatures", () => {
     const result = archiveTerminalFeatures(root)
     expect(result.backlogFilesMoved).toBe(1)
     expect(existsSync(path.join(root, "docs", "backlog", "finished", "1.8.6", "dev-mode.md"))).toBe(true)
+    // Move, not copy: the ticket is no longer in working/, and its emptied
+    // release folder is pruned so the archive does not look duplicated.
     expect(existsSync(from)).toBe(false)
+    expect(existsSync(path.dirname(from))).toBe(false)
 
     const finished = readJSON(path.join(root, "docs", "roadmap-finished.json"))
     expect(finished.features[0].source).toBe("docs/backlog/finished/1.8.6/dev-mode.md")
