@@ -1806,10 +1806,6 @@ export const phrases: Record<string, string> = {
   "Transcribing voice input…": "Расшифровка голоса…",
   "Clear the prompt": "Очистить промпт",
   "Send the message": "Отправить сообщение",
-  "actions — hover an icon for its purpose": "действия — наведите на иконку, чтобы узнать назначение",
-  "Tab/←/→ select · Enter run · Esc close": "Tab/←/→ выбор · Enter запуск · Esc закрыть",
-  "Focus the prompt action bar": "Фокус на панель действий промпта",
-  "Name and run the prompt icon buttons from the keyboard": "Назвать и запустить кнопки промпта с клавиатуры",
   // Palette titles, categories and footer hints that were still English.
   "Autopilot — arm/pause the current goal": "Автопилот — включить/пауза текущей цели",
   "Background processes": "Фоновые процессы",

@@ -1,8 +1,8 @@
-# Портативные иконки и постоянные подсказки действий
+# Портативные иконки и подсказки при наведении
 
 > Код: `packages/opencode/src/nocowboy/icons.ts`,
-> `packages/opencode/src/nocowboy/components/action-hint.tsx`,
-> `packages/opencode/src/nocowboy/ui/action-registry.ts`.
+> `packages/opencode/src/nocowboy/components/hover-tip.tsx`,
+> `packages/opencode/src/nocowboy/components/icon-button.tsx`.
 > Настройка: `tui.json` → `"icons": "auto" | "nerd" | "unicode" | "ascii"`.
 
 ## Проблема
@@ -83,24 +83,18 @@ Nerd Font их не содержат.
 `icons` — Proxy, читающий активный уровень. Hot reload из консоли тоже
 переключает иконки без рестарта.
 
-## Постоянные подсказки действий
+## Подсказки при наведении
 
-`ActionHintBar` живёт в нижней строке промпта, где раньше была пустая ячейка.
-Он не занимает лишнюю строку и не исчезает:
+Все кнопки промпта (YOLO, commit, импорт бэклога, запуск роадмапа, вложение,
+вставка, очистка, отправка, микрофон) ведут себя одинаково: при наведении над
+кнопкой появляется всплывающая подсказка с её назначением и горячей клавишей;
+при уходе мыши она исчезает. Общий примитив — `components/hover-tip.tsx`
+(`HoverTipView` / `HoverTip`); отдельной строки под промптом больше нет.
 
-1. **Всегда** показывает `f4 actions — hover an icon for its purpose`.
-2. При наведении на иконку заменяет текст на `Attach a file — image or text
-   (ctrl+v)` — с горячей клавишей, если она есть.
-3. После ухода мыши текст **остаётся** (persistent): пользователь не должен
-   повторно целиться в иконку, чтобы вспомнить действие.
-4. `F4` включает keyboard action-focus. `Tab`/`←`/`→` переключают действия
-   (disabled пропускаются), подсказка выбранной иконки видна сразу, `Enter`
-   запускает, `Esc` возвращает в набор текста. Навигационная строка
-   `Tab/←/→ select · Enter run · Esc close` показывается только в этом режиме.
-
-Каждая кнопка регистрируется через `useActionItem`; незарегистрированная
-кнопка не попадёт в keyboard-обход. Порядок, пропуск disabled и текст
-подсказки вынесены в чистую модель `ui/action-registry.ts` и покрыты тестами.
+Раньше подсказка жила в постоянной строке `ActionHintBar` под промптом и
+дублировала hover, а `F4` включал keyboard action-focus. Обе поверхности
+удалены: подсказка теперь только всплывающая, одинаково для иконок и текстовых
+кнопок.
 
 ## Рассмотренные терминалы и конфигурации
 
@@ -116,5 +110,5 @@ Nerd Font их не содержат.
 | любой терминал с Nerd Font + `"icons": "nerd"` | `nerd` | явное подтверждение пользователя |
 
 Фактическая проверка кода и рендера: `bun test test/nocowboy/icons.test.ts
-test/nocowboy/action-registry.test.ts test/cli/tui/action-hint.test.tsx`,
+test/nocowboy/hover-tip.test.tsx test/nocowboy/icon-button.test.tsx`,
 затем typecheck пакета.

@@ -2,7 +2,7 @@ import { useTheme } from "@tui/context/theme"
 import { useOpencodeKeymap, useCommandShortcut } from "@tui/keymap"
 import { p } from "@tui/context/i18n"
 import { icons } from "@/nocowboy/icons"
-import { useActionItem } from "./action-hint"
+import { HoverTip } from "./hover-tip"
 
 /**
  * Mouse affordance for the `prompt.attach` command, which opens a file picker
@@ -18,22 +18,11 @@ export function AttachButton() {
     void keymap.dispatchCommand("prompt.attach")
   }
 
-  const action = useActionItem(() => ({
-    hint: p("Attach a file — image or text"),
-    shortcut: shortcut(),
-    icon: icons.attach,
-    run: attach,
-  }))
-
   return (
-    <text
-      fg={action.focused() ? theme.text : theme.textMuted}
-      paddingLeft={1}
-      paddingRight={1}
-      onMouseOver={() => action.hover()}
-      onMouseUp={() => attach()}
-    >
-      {icons.attach}
-    </text>
+    <HoverTip hint={p("Attach a file — image or text")} shortcut={shortcut()} onPress={attach}>
+      <text fg={theme.textMuted} paddingLeft={1} paddingRight={1}>
+        {icons.attach}
+      </text>
+    </HoverTip>
   )
 }

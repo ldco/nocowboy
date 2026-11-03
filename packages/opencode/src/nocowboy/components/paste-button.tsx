@@ -2,7 +2,7 @@ import { useTheme } from "@tui/context/theme"
 import { useOpencodeKeymap, useCommandShortcut } from "@tui/keymap"
 import { p } from "@tui/context/i18n"
 import { icons } from "@/nocowboy/icons"
-import { useActionItem } from "./action-hint"
+import { HoverTip } from "./hover-tip"
 
 /**
  * Mouse affordance for the `prompt.paste` command. The command already reads the
@@ -19,22 +19,11 @@ export function PasteButton() {
     void keymap.dispatchCommand("prompt.paste")
   }
 
-  const action = useActionItem(() => ({
-    hint: p("Paste from the clipboard — image or text"),
-    shortcut: shortcut(),
-    icon: icons.paste,
-    run: paste,
-  }))
-
   return (
-    <text
-      fg={action.focused() ? theme.text : theme.textMuted}
-      paddingLeft={1}
-      paddingRight={1}
-      onMouseOver={() => action.hover()}
-      onMouseUp={() => paste()}
-    >
-      {icons.paste}
-    </text>
+    <HoverTip hint={p("Paste from the clipboard — image or text")} shortcut={shortcut()} onPress={paste}>
+      <text fg={theme.textMuted} paddingLeft={1} paddingRight={1}>
+        {icons.paste}
+      </text>
+    </HoverTip>
   )
 }

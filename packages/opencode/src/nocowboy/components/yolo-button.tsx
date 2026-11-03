@@ -6,7 +6,7 @@ import { useToast } from "@tui/ui/toast"
 import { p } from "@tui/context/i18n"
 import { isAllowEverythingConfig } from "@/nocowboy/permission/allow-everything-config"
 import { icons } from "@/nocowboy/icons"
-import { useActionItem } from "./action-hint"
+import { HoverTip } from "./hover-tip"
 
 export function YoloButton() {
   const { theme } = useTheme()
@@ -38,25 +38,14 @@ export function YoloButton() {
     }
   }
 
-  const action = useActionItem(() => ({
-    hint: active()
-      ? p("YOLO on — click to restore permission prompts")
-      : p("YOLO off — click to stop asking for permission"),
-    icon: active() ? icons.lockOpen : icons.lockClosed,
-    run: () => void toggle(),
-  }))
-
-  const fg = () => (active() || action.focused() ? theme.accent : theme.textMuted)
-
   return (
-    <text
-      fg={fg()}
-      paddingLeft={1}
-      paddingRight={1}
-      onMouseOver={() => action.hover()}
-      onMouseUp={() => toggle()}
+    <HoverTip
+      hint={active() ? p("YOLO on — click to restore permission prompts") : p("YOLO off — click to stop asking for permission")}
+      onPress={() => void toggle()}
     >
-      {active() ? icons.lockOpen : icons.lockClosed}
-    </text>
+      <text fg={active() ? theme.accent : theme.textMuted} paddingLeft={1} paddingRight={1}>
+        {active() ? icons.lockOpen : icons.lockClosed}
+      </text>
+    </HoverTip>
   )
 }

@@ -37,7 +37,6 @@ import { assign, sendFailureMessage } from "@/nocowboy/cli/cmd/tui/component/pro
 import { usePromptStash } from "@/nocowboy/cli/cmd/tui/component/prompt/stash"
 import { DialogStash } from "@/nocowboy/cli/cmd/tui/component/dialog-stash"
 import { DialogFilePicker } from "@/nocowboy/components/dialog-file-picker"
-import { ActionHintBar, toggleActionFocus } from "@/nocowboy/components/action-hint"
 import { type AutocompleteRef, Autocomplete } from "@/nocowboy/cli/cmd/tui/component/prompt/autocomplete"
 import { useRenderer, useTerminalDimensions, type JSX } from "@opentui/solid"
 import * as Editor from "@tui/util/editor"
@@ -675,18 +674,6 @@ export function Prompt(props: PromptProps) {
           })
         },
       },
-      {
-        title: "Focus the prompt action bar",
-        desc: "Name and run the prompt icon buttons from the keyboard",
-        name: "prompt.actions",
-        category: "Prompt",
-        hidden: true,
-        slashName: "actions",
-        run: () => {
-          toggleActionFocus()
-          dialog.clear()
-        },
-      },
     ].map((entry) => ({
       namespace: "palette",
       ...entry,
@@ -708,7 +695,6 @@ export function Prompt(props: PromptProps) {
       "prompt.stash.list",
       "session.interrupt",
       "workspace.set",
-      "prompt.actions",
     ]),
   }))
 
@@ -2049,7 +2035,7 @@ flexShrink={0}
                 </box>
               )}
             </Match>
-            <Match when={true}>{props.hint ?? <ActionHintBar />}</Match>
+            <Match when={true}>{props.hint}</Match>
           </Switch>
           <Show when={status().type !== "retry"}>
             <box gap={2} flexDirection="row">
