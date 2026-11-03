@@ -11,6 +11,7 @@
 
 import { Schema } from "effect"
 import * as os from "node:os"
+import { readFileSync } from "node:fs"
 import { NamedError } from "@nocowboy/core/util/error"
 import * as Log from "@nocowboy/core/util/log"
 import { sampleRssMb } from "./session-metrics"
@@ -138,6 +139,11 @@ const memoryLog = Log.create({ service: "memory-budget" })
 export const MIN_DEFAULT_RSS_MB = 512
 /** Upper bound for the derived default: one process should not claim a laptop. */
 export const MAX_DEFAULT_RSS_MB = 2048
+/** Indexing is allowed a larger, independently configured ceiling than the process default. */
+export const MIN_INDEXING_RSS_MB = 1024
+export const MAX_INDEXING_RSS_MB = 8192
+/** Free headroom indexing needs below its ceiling before it may start. */
+export const DEFAULT_INDEXING_MIN_HEADROOM_MB = 256
 export const DEFAULT_MEMORY_WARN_PERCENT = 80
 export const DEFAULT_MEMORY_CHECK_MS = 15_000
 /** Relief runs at most once per cooldown while merely warned or exceeded. */
@@ -154,6 +160,59 @@ export const DEFAULT_RELIEF_COOLDOWN_MS = 30_000
 export function defaultMaxRssMb(totalMb = os.totalmem() / (1024 * 1024)): number {
   if (!Number.isFinite(totalMb) || totalMb <= 0) return 1024
   return Math.min(MAX_DEFAULT_RSS_MB, Math.max(MIN_DEFAULT_RSS_MB, Math.round(totalMb / 16)))
+}
+
+/**
+ * Default indexing ceiling: half of physical RAM, clamped to [1 GiB, 8 GiB].
+ *
+ * Indexing is the one subsystem that can legitimately hold a large working set
+ * (batches of source, embeddings, vector payloads). The process-wide default is
+ * deliberately small; reusing it made indexing impossible on a busy machine
+ * because the TUI itself already exceeded 1/16 of RAM. This ceiling is still
+ * bounded and is checked against free system memory before indexing starts.
+ */
+export function defaultIndexingMaxRssMb(totalMb = os.totalmem() / (1024 * 1024)): number {
+  if (!Number.isFinite(totalMb) || totalMb <= 0) return 4096
+  return Math.min(MAX_INDEXING_RSS_MB, Math.max(MIN_INDEXING_RSS_MB, Math.round(totalMb / 2)))
+}
+
+/** Linux MemAvailable includes reclaimable page cache; os.freemem does not. */
+function availableMemoryMb(): number {
+  if (process.platform === "linux") {
+    try {
+      const match = /MemAvailable:\s+(\d+) kB/.exec(readFileSync("/proc/meminfo", "utf-8"))
+      if (match) return Math.round(Number(match[1]) / 1024)
+    } catch {
+      // Fall through to the portable estimate.
+    }
+  }
+  return Math.round(os.freemem() / (1024 * 1024))
+}
+
+/** Physical memory snapshot used in admission diagnostics. */
+export function systemMemory(): { totalMb: number; freeMb: number } {
+  return {
+    totalMb: Math.round(os.totalmem() / (1024 * 1024)),
+    freeMb: availableMemoryMb(),
+  }
+}
+
+export interface IndexingMemoryConfig {
+  /** Explicit ceiling for the process while indexing; defaults to half of RAM. */
+  maxRssMb?: number
+  /** Free headroom required below the ceiling. Default 256 MiB. */
+  minHeadroomMb?: number
+}
+
+/** Resolve the effective indexing admission budget. */
+export function resolveIndexingMemory(config?: IndexingMemoryConfig): { limitMb: number; minHeadroomMb: number } {
+  const limitMb =
+    config?.maxRssMb !== undefined && config.maxRssMb > 0 ? config.maxRssMb : defaultIndexingMaxRssMb()
+  const minHeadroomMb =
+    config?.minHeadroomMb !== undefined && config.minHeadroomMb > 0
+      ? config.minHeadroomMb
+      : DEFAULT_INDEXING_MIN_HEADROOM_MB
+  return { limitMb, minHeadroomMb }
 }
 
 /** Resolve the effective ceiling: explicit config > env override > default. */
@@ -208,16 +267,33 @@ export interface MemoryBudgetOptions {
   info?: (message: string) => void
 }
 
+export interface MemoryGuardOptions {
+  /** Ceiling for this admission check (defaults to the process ceiling). */
+  limitMb?: number
+  /** Free headroom required below the ceiling before admitting the subsystem. */
+  minHeadroomMb?: number
+  /** Source-specific next step appended to a refusal. */
+  hint?: string
+}
+
 export interface MemoryGuardResult {
   ok: boolean
   evaluation: MemoryEvaluation
+  /** Room left below the ceiling, in MiB (negative when over). */
+  headroomMb: number
+  /** Headroom the check required, in MiB. */
+  minHeadroomMb: number
+  /** Physical memory at check time, for actionable diagnostics. */
+  system: { totalMb: number; freeMb: number }
   reason?: string
 }
 
 export interface MemoryBudgetController {
   configure(config?: BudgetConfig): void
   check(): Promise<MemoryEvaluation>
-  guardHeavy(source: string): MemoryGuardResult
+  /** Run idle-cache relief immediately, ignoring the monitor cooldown. */
+  relieveNow(): Promise<MemoryEvaluation>
+  guardHeavy(source: string, options?: MemoryGuardOptions): MemoryGuardResult
   registerRelief(source: string, run: MemoryRelief["run"]): () => void
   state(): { evaluation: MemoryEvaluation; blocked: boolean; lastReliefAt?: number }
   start(): void
@@ -308,20 +384,41 @@ export function createMemoryBudget(options: MemoryBudgetOptions = {}): MemoryBud
     return after
   }
 
-  const guardHeavy = (source: string): MemoryGuardResult => {
-    const live = evaluateMemory(rssMb(), config)
-    evaluation = live
-    if (live.status !== "exceeded") {
-      blocked = false
-      return { ok: true, evaluation: live }
+  const guardHeavy = (source: string, options?: MemoryGuardOptions): MemoryGuardResult => {
+    const limitMb = options?.limitMb !== undefined && options.limitMb > 0 ? options.limitMb : memoryLimitMb(config)
+    const minHeadroomMb = Math.max(0, options?.minHeadroomMb ?? 0)
+    const rss = rssMb()
+    const percent = limitMb > 0 ? (Math.max(0, rss) / limitMb) * 100 : 0
+    const live: MemoryEvaluation = {
+      status: percent >= 100 ? "exceeded" : percent >= (config?.warn_at_percent ?? DEFAULT_MEMORY_WARN_PERCENT) ? "warn" : "ok",
+      rssMb: rss,
+      limitMb,
+      percent,
     }
-    blocked = true
+    evaluation = live
+    const headroomMb = limitMb - rss
+    const system = systemMemory()
+    const systemReserveMb = 256
+    const systemOk = system.freeMb >= minHeadroomMb + systemReserveMb
+    const insufficient = live.status === "exceeded" || headroomMb < minHeadroomMb || !systemOk
+    if (!insufficient) {
+      blocked = false
+      return { ok: true, evaluation: live, headroomMb, minHeadroomMb, system }
+    }
+    // Only a process-wide breach blocks unrelated heavy subsystems. An
+    // indexing-specific headroom failure stays local to indexing.
+    blocked = live.status === "exceeded"
+    const systemText = `${system.freeMb} of ${system.totalMb} MiB system memory free`
     return {
       ok: false,
       evaluation: live,
+      headroomMb,
+      minHeadroomMb,
+      system,
       reason:
-        `Memory budget exceeded (${describeMemory(live)}): refusing to start ${source}. ` +
-        `Idle caches are already released; close a session or raise budget.max_rss_mb.`,
+        `Memory budget exceeded: refusing to start ${source}. ` +
+        `(${describeMemory(live)}; ${headroomMb} MiB headroom, needs ${minHeadroomMb} MiB; ${systemText}). ` +
+        (options?.hint ?? "Next: close a session or raise budget.max_rss_mb."),
     }
   }
 
@@ -334,6 +431,12 @@ export function createMemoryBudget(options: MemoryBudgetOptions = {}): MemoryBud
       lastStatus = undefined
     },
     check,
+    async relieveNow() {
+      await relieve("manual")
+      gc()
+      evaluation = evaluateMemory(rssMb(), config)
+      return evaluation
+    },
     guardHeavy,
     registerRelief(source, run) {
       reliefs.set(source, run)
@@ -393,8 +496,13 @@ export function registerMemoryRelief(source: string, run: MemoryRelief["run"]): 
   return memoryBudget().registerRelief(source, run)
 }
 
-export function guardHeavySubsystem(source: string): MemoryGuardResult {
-  return memoryBudget().guardHeavy(source)
+export function guardHeavySubsystem(source: string, options?: MemoryGuardOptions): MemoryGuardResult {
+  return memoryBudget().guardHeavy(source, options)
+}
+
+/** Run idle-cache relief now (used when an admission check failed). */
+export function relieveMemoryNow(): Promise<MemoryEvaluation> {
+  return memoryBudget().relieveNow()
 }
 
 export function memoryBudgetState() {
@@ -427,10 +535,13 @@ export const MemoryBudget = {
   configure: configureMemoryBudget,
   registerRelief: registerMemoryRelief,
   guardHeavy: guardHeavySubsystem,
+  relieve: relieveMemoryNow,
   state: memoryBudgetState,
   loadConfig: loadMemoryBudgetConfig,
   evaluate: evaluateMemory,
   defaultMaxRssMb,
+  defaultIndexingMaxRssMb,
+  resolveIndexingMemory,
   describe: describeMemory,
   sampleRssMb,
 }

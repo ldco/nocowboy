@@ -342,7 +342,7 @@ export function QuestionPrompt(props: {
                 selectTab(questions().length)
               }}
             >
-              <text fg={confirm() ? selectedForeground(theme, theme.accent) : theme.textMuted}>Confirm</text>
+              <text fg={confirm() ? selectedForeground(theme, theme.accent) : theme.textMuted}>{t("question.confirm")}</text>
             </box>
           </box>
         </Show>
@@ -452,7 +452,7 @@ export function QuestionPrompt(props: {
 
         <Show when={confirm() && !single()}>
           <box paddingLeft={1}>
-            <text fg={theme.text}>Review</text>
+            <text fg={theme.text}>{t("question.review")}</text>
           </box>
           <For each={questions()}>
             {(q, index) => {

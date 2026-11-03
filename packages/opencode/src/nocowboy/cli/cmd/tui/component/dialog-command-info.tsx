@@ -4,6 +4,7 @@ import { useDialog } from "@tui/ui/dialog"
 import { useTheme } from "@tui/context/theme"
 import { slashDisplay } from "@/nocowboy/cli/cmd/command-display"
 import { Show, type JSX } from "solid-js"
+import { t } from "@tui/context/i18n"
 
 /** Short palette of theme colors the card needs; string | RGBA keeps headless tests dependency-free. */
 export type CommandInfoTheme = {
@@ -104,32 +105,32 @@ export function CommandInfoView(props: {
         </text>
       </box>
 
-      <Field label="What it does" theme={props.theme}>
+      <Field label={t("dialog.commandInfo.what")} theme={props.theme}>
         <text fg={props.theme.text} wrapMode="word">
           {description()}
         </text>
       </Field>
-      <Field label="When to use" theme={props.theme}>
+      <Field label={t("dialog.commandInfo.when")} theme={props.theme}>
         <text fg={props.theme.text} wrapMode="word">
           {when()}
         </text>
       </Field>
-      <Field label="Arguments" theme={props.theme}>
+      <Field label={t("dialog.commandInfo.arguments")} theme={props.theme}>
         <text fg={props.theme.text} wrapMode="word">
           {argumentsText()}
         </text>
       </Field>
-      <Field label="Source" theme={props.theme}>
+      <Field label={t("dialog.commandInfo.source")} theme={props.theme}>
         <text fg={props.theme.text} wrapMode="word">
           {sourceLabel(props.command.source)}
         </text>
       </Field>
-      <Field label="Agent" theme={props.theme}>
+      <Field label={t("dialog.commandInfo.agent")} theme={props.theme}>
         <text fg={props.theme.text} wrapMode="word">
           {props.command.agent ?? "default"}
         </text>
       </Field>
-      <Field label="Model" theme={props.theme}>
+      <Field label={t("dialog.commandInfo.model")} theme={props.theme}>
         <text fg={props.theme.text} wrapMode="word">
           {props.command.model ?? "default"}
         </text>

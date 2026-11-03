@@ -16,6 +16,7 @@ import { useProject } from "./project"
 import { RGBA } from "@opentui/core"
 import { Filesystem } from "@/util/filesystem"
 import { controlMcp, mcpActionForStatus } from "./mcp-control"
+import { t } from "@tui/context/i18n"
 
 export function parseModel(model: string) {
   const [providerID, ...rest] = model.split("/")
@@ -77,7 +78,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           if (!agents().some((x) => x.name === name))
             return toast.show({
               variant: "warning",
-              message: `Agent not found: ${name}`,
+              message: t("agent.notFound", { agent: name }),
               duration: 3000,
             })
           setAgentStore("current", name)
@@ -312,7 +313,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           if (!favorites.length) {
             toast.show({
               variant: "info",
-              message: "Add a favorite model to use this shortcut",
+              message: t("model.favoriteRequired"),
               duration: 3000,
             })
             return
@@ -346,7 +347,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           batch(() => {
             if (!isModelValid(model)) {
               toast.show({
-                message: `Model ${model.providerID}/${model.modelID} is not valid`,
+                message: t("model.notValid", { model: `${model.providerID}/${model.modelID}` }),
                 variant: "warning",
                 duration: 3000,
               })
@@ -370,7 +371,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           batch(() => {
             if (!isModelValid(model)) {
               toast.show({
-                message: `Model ${model.providerID}/${model.modelID} is not valid`,
+                message: t("model.notValid", { model: `${model.providerID}/${model.modelID}` }),
                 variant: "warning",
                 duration: 3000,
               })
@@ -551,7 +552,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       if (isModelValid(value.model)) return
       toast.show({
         variant: "warning",
-        message: `Agent ${value.name}'s configured model ${value.model.providerID}/${value.model.modelID} is not valid`,
+        message: t("model.notValid", { model: `${value.model.providerID}/${value.model.modelID}` }),
         duration: 3000,
       })
     })

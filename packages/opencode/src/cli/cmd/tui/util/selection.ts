@@ -1,4 +1,5 @@
 import * as Clipboard from "./clipboard"
+import { t } from "@tui/context/i18n"
 
 type Toast = {
   show: (input: { message: string; variant: "info" | "success" | "warning" | "error" }) => void
@@ -27,7 +28,7 @@ export function copy(renderer: Renderer, toast: Toast): boolean {
   if (!text) return false
 
   Clipboard.copy(text)
-    .then(() => toast.show({ message: "Copied to clipboard", variant: "info" }))
+    .then(() => toast.show({ message: t("common.copiedClipboard"), variant: "info" }))
     .catch(toast.error)
 
   renderer.clearSelection()

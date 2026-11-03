@@ -92,7 +92,7 @@ export function DialogConsoleOrg() {
 
           await sdk.client.instance.dispose()
           toast.show({
-            message: `Switched to ${item.orgName}`,
+            message: t("console.switchedOrg", { org: item.orgName }),
             variant: "info",
           })
           dialog.clear()

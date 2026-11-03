@@ -10,6 +10,7 @@
  */
 import { useToast } from "@tui/ui/toast"
 import type { KiloClient } from "@nocowboy/sdk/v2"
+import { t } from "@tui/context/i18n"
 
 type Toast = ReturnType<typeof useToast>
 
@@ -34,12 +35,12 @@ export async function ensureAutopilotSession(input: {
       },
     })
     if (res.error || !res.data) {
-      input.toast.show({ message: "Creating a session failed", variant: "error" })
+      input.toast.show({ message: t("autopilot.sessionFailed"), variant: "error" })
       return undefined
     }
     return res.data.id
   } catch (error: any) {
-    input.toast.show({ message: `Autopilot error: ${error?.message ?? error}`, variant: "error" })
+    input.toast.show({ message: t("autopilot.error", { error: error?.message ?? error }), variant: "error" })
     return undefined
   }
 }
@@ -61,7 +62,7 @@ export async function createAutopilotSessionFromLocal(input: {
   const agent = input.currentAgent()
   const model = input.currentModel()
   if (!agent || !model) {
-    input.toast.show({ message: "Pick an agent and model first", variant: "error" })
+    input.toast.show({ message: t("autopilot.pickAgentModel"), variant: "error" })
     return undefined
   }
   const created = await ensureAutopilotSession({
@@ -143,17 +144,17 @@ export async function launchAutopilot(input: {
         ? (localText ?? "No run started")
         : input.successMessage ??
           (command === "roadmap"
-            ? "Roadmap run started"
+            ? t("autopilot.runStarted")
             : command === "workspace.import-backlog"
-              ? "Backlog import finished"
+              ? t("autopilot.backlogImported")
               : command === "commit-clean"
-                ? "Commit finished"
-                : "Autopilot armed"),
+                ? t("autopilot.commitFinished")
+                : t("autopilot.armed")),
       variant: local ? "error" : "success",
     })
   } catch (error: any) {
     if (input.isCancelled?.()) return id
-    input.toast.show({ message: `Autopilot error: ${error?.message ?? error}`, variant: "error" })
+    input.toast.show({ message: t("autopilot.error", { error: error?.message ?? error }), variant: "error" })
   }
   return id
 }

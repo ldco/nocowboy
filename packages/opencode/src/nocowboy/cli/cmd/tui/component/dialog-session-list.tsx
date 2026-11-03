@@ -76,7 +76,7 @@ export function DialogSessionList() {
         const workspace = result?.data
         if (!workspace) {
           toast.show({
-            message: `Failed to create workspace: ${errorMessage(result?.error ?? "no response")}`,
+            message: t("workspace.createFailed", { error: errorMessage(result?.error ?? "no response") }),
             variant: "error",
           })
           return

@@ -9,6 +9,7 @@ import { Telemetry } from "@nocowboy/telemetry"
 import type { AssistantMessage, Message } from "@nocowboy/sdk/v2"
 import type { DialogContext } from "@tui/ui/dialog"
 import type { ToastContext } from "@tui/ui/toast"
+import { t } from "@tui/context/i18n"
 
 interface SessionRevert {
   revert?: { messageID: string }
@@ -22,7 +23,7 @@ interface Context {
 
 export function submitFeedback(rating: "up" | "down", dialog: DialogContext, ctx: Context): void {
   if (!Telemetry.isEnabled()) {
-    ctx.toast.show({ message: "Feedback disabled: telemetry is off", variant: "info" })
+    ctx.toast.show({ message: t("feedback.disabled"), variant: "info" })
     dialog.clear()
     return
   }
@@ -31,7 +32,7 @@ export function submitFeedback(rating: "up" | "down", dialog: DialogContext, ctx
     .messages()
     .findLast((msg): msg is AssistantMessage => msg.role === "assistant" && (!revertID || msg.id < revertID))
   if (!lastAssistant) {
-    ctx.toast.show({ message: "No assistant messages found", variant: "error" })
+    ctx.toast.show({ message: t("feedback.noMessages"), variant: "error" })
     dialog.clear()
     return
   }

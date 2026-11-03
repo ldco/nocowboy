@@ -382,11 +382,16 @@ async function showQdrantSettings(
   dialog.replace(() => <DialogIndexing useSDK={useSDK} scope={scope} />)
 }
 
+type TuningKey =
+  | "searchMinScore"
+  | "searchMaxResults"
+  | "embeddingBatchSize"
+  | "scannerMaxBatchRetries"
+  | "maxRssMb"
+  | "minHeadroomMb"
+
 interface TuningParam {
-  key: keyof Pick<
-    IndexingConfig,
-    "searchMinScore" | "searchMaxResults" | "embeddingBatchSize" | "scannerMaxBatchRetries"
-  >
+  key: TuningKey
   label: string
   defaultValue: number
 }
@@ -396,6 +401,8 @@ const TUNING_PARAMS: TuningParam[] = [
   { key: "searchMaxResults", label: "Search Max Results", defaultValue: 50 },
   { key: "embeddingBatchSize", label: "Embedding Batch Size", defaultValue: 60 },
   { key: "scannerMaxBatchRetries", label: "Scanner Max Batch Retries", defaultValue: 3 },
+  { key: "maxRssMb", label: "Indexing Memory Ceiling (MiB, 0 = auto)", defaultValue: 0 },
+  { key: "minHeadroomMb", label: "Indexing Free Headroom (MiB)", defaultValue: 256 },
 ]
 
 function TuningMenu(props: SubDialogProps) {
@@ -406,7 +413,7 @@ function TuningMenu(props: SubDialogProps) {
   const indexing = props.indexing
 
   const options: DialogSelectOption<string>[] = TUNING_PARAMS.map((param) => {
-    const value = indexing[param.key]
+    const value = (indexing as Record<string, unknown>)[param.key]
     const description = value !== undefined ? String(value) : `default (${param.defaultValue})`
     const inheritance = indexingInheritance(props.scope, props.global ?? {}, props.raw, [[param.key]])
     return {
@@ -422,7 +429,7 @@ function TuningMenu(props: SubDialogProps) {
       options={options}
       onSelect={async (option) => {
         const param = TUNING_PARAMS.find((p) => p.key === option.value)!
-        const currentValue = indexing[param.key]
+        const currentValue = (indexing as Record<string, unknown>)[param.key] as number | undefined
         const result = await DialogPrompt.show(dialog, param.label, {
           value: currentValue !== undefined ? String(currentValue) : "",
           placeholder: `Default: ${param.defaultValue}`,
@@ -454,7 +461,8 @@ function TuningMenu(props: SubDialogProps) {
           ))
           return
         }
-        const updated = { ...props.raw, [param.key]: num }
+        const value = param.key === "maxRssMb" && num === 0 ? undefined : num
+        const updated = { ...props.raw, [param.key]: value } as IndexingConfig
         await saveScopedIndexing(sdk, sync, props.scope, props.raw, updated, toast)
         const effective = props.scope === "project" ? mergeIndexingConfig(props.global ?? {}, updated) : updated
         dialog.replace(() => (
@@ -519,7 +527,7 @@ export function DialogIndexing(props: DialogIndexingProps) {
     const storeLabel = VECTOR_STORE_LABELS[store] ?? store
     const mark = (value: string, paths: readonly (readonly string[])[]) =>
       inheritedDescription(value, state.inherited(paths))
-    const count = TUNING_PARAMS.filter((param) => indexing[param.key] !== undefined).length
+    const count = TUNING_PARAMS.filter((param) => (indexing as Record<string, unknown>)[param.key] !== undefined).length
     const tuning = count > 0 ? `${count} customized` : "defaults"
     const tuningPaths = TUNING_PARAMS.map((param) => [param.key])
     const result: DialogSelectOption<string>[] = [

@@ -5,6 +5,9 @@ import { useSDK } from "@tui/context/sdk"
 import { useDialog } from "@tui/ui/dialog"
 import { DialogPrompt } from "@tui/ui/dialog-prompt"
 import { DialogMcp } from "@/nocowboy/cli/cmd/tui/component/dialog-mcp"
+import { DialogSelect } from "@tui/ui/dialog-select"
+import { DialogSettingsModel } from "@/nocowboy/cli/cmd/tui/component/dialog-settings-model"
+import { DialogSettingsAgent } from "@/nocowboy/cli/cmd/tui/component/dialog-settings-agent"
 import { createMemo, createSignal, createResource, Show, For, type JSX } from "solid-js"
 import { useTheme } from "@tui/context/theme"
 import { useI18n } from "@tui/context/i18n"
@@ -48,12 +51,12 @@ const brand = RGBA.fromInts(0xff, 0x68, 0x00)
 function TabBar(props: { active: SidebarTab; onSelect: (tab: SidebarTab) => void }) {
   const { theme } = useTheme()
   const t = useI18n()
-  const tabs: { key: SidebarTab; label: string }[] = [
-    { key: "info", label: t("sidebar.info") },
-    { key: "changed", label: t("sidebar.changed") },
-    { key: "history", label: t("sidebar.history") },
-    { key: "commands", label: t("sidebar.templates") },
-    { key: "settings", label: t("settings.title") },
+  const tabs: { key: SidebarTab; labelKey: Parameters<typeof t>[0] }[] = [
+    { key: "info", labelKey: "sidebar.info" },
+    { key: "changed", labelKey: "sidebar.changed" },
+    { key: "history", labelKey: "sidebar.history" },
+    { key: "commands", labelKey: "sidebar.templates" },
+    { key: "settings", labelKey: "settings.title" },
   ]
   return (
     <box flexDirection="row" flexShrink={0} paddingBottom={1} gap={1}>
@@ -63,7 +66,7 @@ function TabBar(props: { active: SidebarTab; onSelect: (tab: SidebarTab) => void
             fg={props.active === tab.key ? brand : theme.textMuted}
             onMouseDown={(e: any) => { e?.preventDefault?.(); props.onSelect(tab.key) }}
           >
-            {tab.label}
+            {t(tab.labelKey)}
           </text>
         )}
       </For>
@@ -115,16 +118,51 @@ function SettingsTab() {
   const toast = useToast()
   const [editing, setEditing] = createSignal<string | null>(null)
   const [saveError, setSaveError] = createSignal<string | null>(null)
+  const [focusedKey, setFocusedKey] = createSignal<string | undefined>(undefined)
 
   const config = () => (sync.data.config ?? {}) as Record<string, unknown>
   const agentNames = createMemo(() => (sync.data.agent ?? []).map((agent) => agent.name).filter(Boolean))
   const sections = createMemo(() => settingsSections({ config: config(), agentNames: agentNames() }))
+  const rows = createMemo(() => sections().flatMap((section) => section.fields))
+  const focusedField = createMemo(() => rows().find((field) => field.key === focusedKey()) ?? rows()[0])
+
+  const moveFocus = (delta: number) => {
+    const list = rows()
+    if (list.length === 0) return
+    const current = list.findIndex((field) => field.key === focusedField()?.key)
+    const next = current < 0 ? 0 : (current + delta + list.length) % list.length
+    setFocusedKey(list[next]!.key)
+  }
 
   useKeyboard((event) => {
-    if (event.name === "escape" && editing()) {
-      event.preventDefault?.()
-      setEditing(null)
+    // A modal owns the keyboard while it is open.
+    if (dialog.stack.length > 0) return
+    if (editing()) {
+      if (event.name === "escape") {
+        event.preventDefault?.()
+        setEditing(null)
+        setSaveError(null)
+      }
+      return
+    }
+    if (event.name === "escape") {
       setSaveError(null)
+      return
+    }
+    if (event.name === "up") {
+      event.preventDefault?.()
+      moveFocus(-1)
+      return
+    }
+    if (event.name === "down") {
+      event.preventDefault?.()
+      moveFocus(1)
+      return
+    }
+    if (event.name === "return") {
+      event.preventDefault?.()
+      const field = focusedField()
+      if (field) activate(field)
     }
   })
 
@@ -148,19 +186,87 @@ function SettingsTab() {
       // The server rejected or the request failed: undo the optimistic write.
       sync.set("config", current as typeof sync.data.config)
       const message = error instanceof Error ? error.message : String(error)
-      setSaveError(`${field.label}: ${message}`)
-      toast.show({ message: `Failed to save ${field.label}`, variant: "error" })
+      const label = t(field.labelKey, field.labelParams)
+      setSaveError(`${label}: ${message}`)
+      toast.show({ message: t("settings.saveFailed", { field: label }), variant: "error" })
     })
   }
 
   const commit = (field: SettingsField, raw: string) => {
     const parsed = parseSettingsInput(field, raw)
     if (!parsed.ok) {
-      setSaveError(`${field.label}: ${parsed.error}`)
+      setSaveError(`${t(field.labelKey, field.labelParams)}: ${parsed.error}`)
       return
     }
     save(field, parsed.value)
   }
+
+  function openChoice(field: SettingsField) {
+    const options = [
+      ...(field.allowDefault ? ["default"] : []),
+      ...(field.options ?? []),
+    ].map((value) => ({
+      value,
+      title: value === "default" ? t("common.default") : value === "allow" ? t("permission.allow") : value === "ask" ? t("common.ask") : value === "deny" ? t("common.deny") : value,
+      description:
+        value === "allow"
+          ? t("settings.permission.allowDesc")
+          : value === "ask"
+            ? t("settings.permission.askDesc")
+            : value === "deny"
+              ? t("settings.permission.denyDesc")
+              : value === "default"
+                ? t("settings.permission.defaultDesc")
+                : undefined,
+    }))
+    dialog.replace(() => (
+      <DialogSelect
+        title={t(field.labelKey, field.labelParams)}
+        options={options}
+        current={fieldValue(config(), field) === null || fieldValue(config(), field) === undefined ? "default" : String(fieldValue(config(), field))}
+        onSelect={(option: { value: string }) => {
+          const parsed = parseSettingsInput(field, option.value)
+          if (parsed.ok) save(field, parsed.value)
+        }}
+      />
+    ))
+  }
+
+  function activate(field: SettingsField) {
+    setSaveError(null)
+    if (field.kind === "boolean") {
+      save(field, fieldValue(config(), field) === true ? false : true)
+      return
+    }
+    if (field.kind === "select") {
+      openChoice(field)
+      return
+    }
+    if (field.kind === "agent") {
+      dialog.replace(() => <DialogSettingsAgent />)
+      return
+    }
+    if (field.kind === "model") {
+      if (field.key === "model") {
+        dialog.replace(() => <DialogSettingsModel target={{ kind: "default" }} />)
+        return
+      }
+      if (field.key === "small_model") {
+        dialog.replace(() => <DialogSettingsModel target={{ kind: "small" }} />)
+        return
+      }
+      const agent = field.path[1]
+      if (agent) {
+        dialog.replace(() => (
+          <DialogSettingsModel target={{ kind: "agent", agent }} agentLabel={agent} />
+        ))
+        return
+      }
+    }
+    setEditing(field.key)
+  }
+
+  const providers = createMemo(() => (sync.data.provider ?? []).filter((provider) => provider.id !== "nocowboy"))
 
   return (
     <box flexDirection="column" gap={1}>
@@ -177,31 +283,51 @@ function SettingsTab() {
         {(section) => (
           <box flexDirection="column" gap={1} paddingTop={1}>
             <text attributes={TextAttributes.BOLD} fg={theme.text}>
-              {section.title}
+              {t(section.titleKey)}
             </text>
+            <Show when={section.id === "providers"}>
+              <Show
+                when={providers().length > 0}
+                fallback={<text fg={theme.textMuted} wrapMode="word">{t("settings.providersHint")}</text>}
+              >
+                <For each={providers()}>
+                  {(provider) => (
+                    <text fg={theme.textMuted} wrapMode="none">
+                      • {provider.name}
+                    </text>
+                  )}
+                </For>
+              </Show>
+              <text fg={theme.accent} onMouseDown={() => dialog.replace(() => <DialogProvider />)}>
+                + {t("settings.connectProvider")}
+              </text>
+            </Show>
             <For each={section.fields}>
               {(field) => (
                 <SettingsFieldRow
                   field={field}
+                  config={config()}
                   value={fieldValue(config(), field)}
                   locked={isFieldLocked(field, readPath(config(), field.path))}
+                  focused={focusedField()?.key === field.key}
                   editing={editing() === field.key}
+                  onFocus={() => setFocusedKey(field.key)}
                   onStartEdit={() => {
                     setSaveError(null)
+                    setFocusedKey(field.key)
                     setEditing(field.key)
+                  }}
+                  onOpenSelector={() => {
+                    setFocusedKey(field.key)
+                    activate(field)
                   }}
                   onCommit={(raw) => commit(field, raw)}
                 />
               )}
             </For>
-            <Show when={section.id === "model"}>
-              <text fg={theme.textMuted} onMouseDown={() => dialog.replace(() => <DialogProvider />)}>
-                + Connect a provider
-              </text>
-            </Show>
             <Show when={section.id === "tools"}>
               <text fg={theme.textMuted} onMouseDown={() => dialog.replace(() => <DialogMcp />)}>
-                + Add MCP Server
+                + {t("settings.addMcp")}
               </text>
             </Show>
           </box>
@@ -274,9 +400,9 @@ function CommandsTab() {
     const groups: { label: string; items: typeof all }[] = []
     const order = ["command", "mcp", "skill"]
     const labels: Record<string, string> = {
-      command: "Commands",
-      mcp: "MCP",
-      skill: "Skills",
+      command: t("palette.title"),
+      mcp: t("mcp.title"),
+      skill: t("skills.title"),
     }
     for (const src of order) {
       const filtered = all.filter((i) => i.source === src)
@@ -292,7 +418,7 @@ function CommandsTab() {
   const fireCommand = async (item: CommandEntry) => {
     const sid = sessionID()
     if (!sid) {
-      toast.show({ message: "No active session", variant: "error" })
+      toast.show({ message: t("session.noActive"), variant: "error" })
       return
     }
 
@@ -302,11 +428,11 @@ function CommandsTab() {
         <box flexDirection="column">
           <text fg={theme.textMuted}>{item.description}</text>
           <Show when={item.when}>
-            <text fg={theme.textMuted}>when: {item.when}</text>
+            <text fg={theme.textMuted}>{t("commands.when", { when: item.when ?? "" })}</text>
           </Show>
         </box>
       ),
-      placeholder: "Arguments (optional) — Enter to submit, Esc to cancel",
+      placeholder: t("commands.argumentsPlaceholder"),
     })
     if (input === null) return // user cancelled
 
@@ -319,12 +445,12 @@ function CommandsTab() {
         arguments: input,
       })
       if (result.error) {
-        toast.show({ message: `Command failed: ${result.error.data?.message ?? "unknown error"}`, variant: "error" })
+        toast.show({ message: t("session.commandFailed", { error: result.error.data?.message ?? "unknown" }), variant: "error" })
       } else {
-        toast.show({ message: `Executed ${item.display}`, variant: "success" })
+        toast.show({ message: t("session.executed", { command: item.display }), variant: "success" })
       }
     } catch (e: any) {
-      toast.show({ message: `Command error: ${e?.message ?? e}`, variant: "error" })
+      toast.show({ message: t("session.commandError", { error: e?.message ?? e }), variant: "error" })
     } finally {
       setExecuting(null)
     }
@@ -339,7 +465,7 @@ function CommandsTab() {
       {/* Hint text */}
       <box flexShrink={0} paddingBottom={1}>
         <text fg={theme.textMuted} wrapMode="word">
-          Click a template to inspect it — run it from the card.
+          {t("commands.hint")}
         </text>
       </box>
 
@@ -434,7 +560,7 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
     if (existingUrl) {
       log.debug("shareSession.existing-url", { sessionID })
       await Clipboard.copy(existingUrl)
-      toast.show({ message: "Share URL copied to clipboard!", variant: "success" })
+      toast.show({ message: t("session.shareCopied"), variant: "success" })
       return
     }
     try {
@@ -444,13 +570,13 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
       if (d?.share?.url) {
         await Clipboard.copy(d.share.url)
         log.debug("shareSession.copied", { sessionID })
-        toast.show({ message: "Share URL copied to clipboard!", variant: "success" })
+        toast.show({ message: t("session.shareCopied"), variant: "success" })
       } else {
-        toast.show({ message: "Failed to share session", variant: "error" })
+        toast.show({ message: t("session.shareFailed"), variant: "error" })
       }
     } catch (e: any) {
       log.error("shareSession.failed", { sessionID, error: e?.message ?? String(e) })
-      toast.show({ message: e?.message ?? "Failed to share session", variant: "error" })
+      toast.show({ message: e?.message ?? t("session.shareFailed"), variant: "error" })
     }
   }
 
@@ -563,7 +689,7 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
           <text fg={theme.textMuted} onMouseDown={() => { const s = list()[selectedIdx()]; if (s) { log.debug("share.click", { sessionID: s.id }); shareSession(s.id) } }}>[ {t("sidebar.share")} ]</text>
         </box>
         <box height={1} flexShrink={0} />
-        <Show when={!sessions.loading} fallback={<text fg={theme.textMuted}>Loading...</text>}>
+        <Show when={!sessions.loading} fallback={<text fg={theme.textMuted}>{t("sidebar.loading")}</text>}>
           <scrollbox ref={(r: any) => (_historyScrollbox = r)} flexGrow={1} scrollAcceleration={scrollAcceleration()}>
             <HistoryTab
               list={list()}

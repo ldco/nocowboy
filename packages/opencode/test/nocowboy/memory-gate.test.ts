@@ -32,7 +32,7 @@ describe("heavy-subsystem gate", () => {
       failure() {},
     })
 
-    const error = await engine.init({ enabled: false, embedderProvider: "openai" }).then(
+    const error = await engine.init({ enabled: false, embedderProvider: "openai", indexingMaxRssMb: 1 }).then(
       () => undefined,
       (err: unknown) => err,
     )
@@ -40,7 +40,8 @@ describe("heavy-subsystem gate", () => {
     expect((error as Error).message).toContain("Memory budget exceeded")
     expect(warnings).toHaveLength(1)
     expect(warnings[0]?.code).toBe("memory-budget")
-    expect(warnings[0]?.message).toContain("refusing to start code indexing")
+    expect(warnings[0]?.message).toContain("code indexing")
+    expect(warnings[0]?.message).toContain("Memory budget exceeded")
 
     const mcpError = await McpLifecycle.startOne("blocked-test", "node -e 0", 19999).then(
       () => undefined,

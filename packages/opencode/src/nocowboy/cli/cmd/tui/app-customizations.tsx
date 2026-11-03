@@ -28,6 +28,7 @@ import { useIndexingWarnings } from "@/nocowboy/cli/cmd/tui/indexing-warning"
 import { TerminalTitle } from "@/nocowboy/cli/cmd/tui/terminal-title"
 import type { TitleIcon } from "@tui/config/title-icon"
 import { Session as SessionApi } from "@/session/session"
+import { t } from "@tui/context/i18n"
 
 // Re-export so upstream can render the route without importing directly
 export { TerminalTitle } from "@/nocowboy/cli/cmd/tui/terminal-title"
@@ -235,7 +236,7 @@ export function init() {
           if (result.error) {
             toast.show({
               variant: "error",
-              message: `Failed to ${!enabled ? "enable" : "disable"} auto-approve mode`,
+              message: t("autopilot.autoApproveFailed", { action: !enabled ? "enable" : "disable" }),
             })
             return
           }

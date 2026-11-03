@@ -106,6 +106,7 @@ import { getRevertDiffFiles } from "@tui/util/revert-diff"
 import { useCommandPalette } from "@tui/context/command-palette"
 import { useBindings, useCommandShortcut } from "@tui/keymap"
 import { PathFormatterProvider, usePathFormatter } from "@tui/context/path-format"
+import { t } from "@tui/context/i18n"
 
 addDefaultParsers(parsers.parsers)
 
@@ -357,7 +358,7 @@ export function Session() {
       const result = await sdk.client.session.get({ sessionID }, { throwOnError: true })
       if (!result.data) {
         toast.show({
-          message: `Session not found: ${sessionID}`,
+          message: t("session.notFound", { session: sessionID }),
           variant: "error",
           duration: 5000,
         })
@@ -566,8 +567,8 @@ export function Session() {
       run: async () => {
         const copy = (url: string) =>
           Clipboard.copy(url)
-            .then(() => toast.show({ message: "Share URL copied to clipboard!", variant: "success" }))
-            .catch(() => toast.show({ message: "Failed to copy URL to clipboard", variant: "error" }))
+            .then(() => toast.show({ message: t("session.shareCopied"), variant: "success" }))
+            .catch(() => toast.show({ message: t("session.shareCopyFailed"), variant: "error" }))
         const url = session()?.share?.url
         if (url) {
           await copy(url)
@@ -575,7 +576,7 @@ export function Session() {
           return
         }
         if (!kv.get("share_consent", false)) {
-          const ok = await DialogConfirm.show(dialog, "Share Session", "Are you sure you want to share it?")
+          const ok = await DialogConfirm.show(dialog, t("session.shareConsentTitle"), t("session.shareConsentBody"))
           if (ok !== true) return
           kv.set("share_consent", true)
         }
@@ -586,7 +587,7 @@ export function Session() {
           .then((res) => copy(res.data!.share!.url))
           .catch((error) => {
             toast.show({
-              message: error instanceof Error ? error.message : "Failed to share session",
+              message: error instanceof Error ? error.message : t("session.shareFailed"),
               variant: "error",
             })
           })
@@ -661,7 +662,7 @@ export function Session() {
         if (!selectedModel) {
           toast.show({
             variant: "warning",
-            message: "Connect a provider to summarize this session",
+            message: t("session.compactNoProvider"),
             duration: 3000,
           })
           return
@@ -687,10 +688,10 @@ export function Session() {
           .unshare({
             sessionID: route.sessionID,
           })
-          .then(() => toast.show({ message: "Session unshared successfully", variant: "success" }))
+          .then(() => toast.show({ message: t("session.unshared"), variant: "success" }))
           .catch((error) => {
             toast.show({
-              message: error instanceof Error ? error.message : "Failed to unshare session",
+              message: error instanceof Error ? error.message : t("session.unshareFailed"),
               variant: "error",
             })
           })
@@ -977,7 +978,7 @@ export function Session() {
           (msg) => msg.role === "assistant" && (!revertID || msg.id < revertID),
         )
         if (!lastAssistantMessage) {
-          toast.show({ message: "No assistant messages found", variant: "error" })
+          toast.show({ message: t("session.noAssistantMessages"), variant: "error" })
           dialog.clear()
           return
         }
@@ -985,7 +986,7 @@ export function Session() {
         const parts = sync.data.part[lastAssistantMessage.id] ?? []
         const textParts = parts.filter((part) => part.type === "text")
         if (textParts.length === 0) {
-          toast.show({ message: "No text parts found in last assistant message", variant: "error" })
+          toast.show({ message: t("session.noTextParts"), variant: "error" })
           dialog.clear()
           return
         }
@@ -996,7 +997,7 @@ export function Session() {
           .trim()
         if (!text) {
           toast.show({
-            message: "No text content found in last assistant message",
+            message: t("session.noTextContent"),
             variant: "error",
           })
           dialog.clear()
@@ -1004,8 +1005,8 @@ export function Session() {
         }
 
         Clipboard.copy(text)
-          .then(() => toast.show({ message: "Message copied to clipboard!", variant: "success" }))
-          .catch(() => toast.show({ message: "Failed to copy to clipboard", variant: "error" }))
+          .then(() => toast.show({ message: t("session.messageCopied"), variant: "success" }))
+          .catch(() => toast.show({ message: t("session.copyFailed"), variant: "error" }))
         dialog.clear()
       },
     },
@@ -1048,9 +1049,9 @@ export function Session() {
             },
           )
           await Clipboard.copy(transcript)
-          toast.show({ message: "Session transcript copied to clipboard!", variant: "success" })
+          toast.show({ message: t("session.transcriptCopied"), variant: "success" })
         } catch {
-          toast.show({ message: "Failed to copy session transcript", variant: "error" })
+          toast.show({ message: t("session.transcriptCopyFailed"), variant: "error" })
         }
         dialog.clear()
       },
@@ -1113,10 +1114,10 @@ export function Session() {
               await Filesystem.write(filepath, result)
             }
 
-            toast.show({ message: `Session exported to ${filename}`, variant: "success" })
+            toast.show({ message: t("session.exported", { file: filename }), variant: "success" })
           }
         } catch {
-          toast.show({ message: "Failed to export session", variant: "error" })
+          toast.show({ message: t("session.exportFailed"), variant: "error" })
         }
         dialog.clear()
       },

@@ -28,12 +28,84 @@ export namespace I18n {
     | "dialog.discard"
     | "settings.title"
     | "settings.language"
+    | "settings.languagePinned"
     | "settings.model"
     | "settings.theme"
     | "settings.provider"
     | "settings.instructions"
     | "settings.about"
     | "settings.restart"
+    | "settings.section.providers"
+    | "settings.section.model"
+    | "settings.section.agent"
+    | "settings.section.permissions"
+    | "settings.section.compaction"
+    | "settings.section.tools"
+    | "settings.defaultModel"
+    | "settings.defaultModelDesc"
+    | "settings.smallModel"
+    | "settings.smallModelDesc"
+    | "settings.defaultAgent"
+    | "settings.defaultAgentDesc"
+    | "settings.agentModel"
+    | "settings.agentModelDesc"
+    | "settings.inheritDefault"
+    | "settings.inheritValue"
+    | "settings.automaticFirst"
+    | "settings.automaticSmall"
+    | "settings.notSet"
+    | "settings.connectProvider"
+    | "settings.addMcp"
+    | "settings.configuredLocked"
+    | "settings.enterSave"
+    | "settings.escapeCancel"
+    | "settings.saveFailed"
+    | "settings.saved"
+    | "settings.selectValue"
+    | "settings.providersHint"
+    | "settings.providerConnected"
+    | "settings.providerNotConnected"
+    | "settings.permission.bash"
+    | "settings.permission.bashDesc"
+    | "settings.permission.edit"
+    | "settings.permission.editDesc"
+    | "settings.permission.webfetch"
+    | "settings.permission.webfetchDesc"
+    | "settings.permission.websearch"
+    | "settings.permission.websearchDesc"
+    | "settings.permission.task"
+    | "settings.permission.taskDesc"
+    | "settings.permission.external_directory"
+    | "settings.permission.external_directoryDesc"
+    | "settings.permission.allowDesc"
+    | "settings.permission.askDesc"
+    | "settings.permission.denyDesc"
+    | "settings.permission.defaultDesc"
+    | "settings.field.compactionAuto"
+    | "settings.field.compactionAutoDesc"
+    | "settings.field.compactionPrune"
+    | "settings.field.compactionPruneDesc"
+    | "settings.field.compactionThreshold"
+    | "settings.field.compactionThresholdDesc"
+    | "settings.field.contextProfile"
+    | "settings.field.contextProfileDesc"
+    | "settings.field.maxCost"
+    | "settings.field.maxCostDesc"
+    | "settings.field.maxTokens"
+    | "settings.field.maxTokensDesc"
+    | "settings.field.webfetch"
+    | "settings.field.webfetchDesc"
+    | "settings.field.websearch"
+    | "settings.field.websearchDesc"
+    | "settings.field.lsp"
+    | "settings.field.lspDesc"
+    | "settings.field.indexing"
+    | "settings.field.indexingDesc"
+    | "indexing.disabled"
+    | "indexing.qdrantWarning"
+    | "indexing.errorTitle"
+    | "settings.field.mcp"
+    | "settings.field.mcpDesc"
     | "error.generic"
     | "error.timeout"
     | "error.notFound"
@@ -118,6 +190,9 @@ export namespace I18n {
     | "plugins.nameRequired"
     | "plugins.registryHint"
     | "plugins.noTuiTarget"
+    | "plugins.installedShort"
+    | "plugins.loadedShort"
+    | "plugins.updateFailedShort"
     | "plugins.loadFailed"
     | "plugins.internal"
     | "plugins.external"
@@ -166,6 +241,143 @@ export namespace I18n {
     | "sidebar.usage.completion"
     | "sidebar.usage.costPerAttempt"
     | "sidebar.share"
+    | "common.loading"
+    | "common.notSet"
+    | "common.automatic"
+    | "common.inherit"
+    | "common.edit"
+    | "common.save"
+    | "common.cancel"
+    | "common.close"
+    | "common.search"
+    | "common.configured"
+    | "common.on"
+    | "common.off"
+    | "common.default"
+    | "common.current"
+    | "common.none"
+    | "common.allow"
+    | "common.ask"
+    | "common.deny"
+    | "common.connect"
+    | "common.provider"
+    | "common.model"
+    | "common.agent"
+    | "common.context"
+    | "common.price"
+    | "common.failed"
+    | "common.copiedClipboard"
+    | "model.selectDefault"
+    | "model.selectSmall"
+    | "model.selectForAgent"
+    | "model.noProviders"
+    | "model.noProvidersDesc"
+    | "model.noModels"
+    | "model.inheritDefaultOption"
+    | "model.inheritDefaultOptionDesc"
+    | "model.automaticOption"
+    | "model.automaticOptionDesc"
+    | "model.idLabel"
+    | "model.contextLabel"
+    | "model.costLabel"
+    | "model.connectProvider"
+    | "model.current"
+    | "model.invalidFormat"
+    | "model.notValid"
+    | "model.favoriteRequired"
+    | "agent.selectDefault"
+    | "agent.automaticOption"
+    | "agent.automaticOptionDesc"
+    | "agent.modelInherited"
+    | "agent.modelCustom"
+    | "agent.notFound"
+    | "agent.role.auto"
+    | "agent.role.worker"
+    | "agent.role.planner"
+    | "agent.role.architect"
+    | "agent.role.reviewer"
+    | "agent.role.nocowboy"
+    | "agent.role.title"
+    | "agent.role.summary"
+    | "agent.role.compaction"
+    | "sidebar.loading"
+    | "network.waiting"
+    | "question.confirm"
+    | "question.review"
+    | "status.paths"
+    | "status.noMcp"
+    | "status.noFormatters"
+    | "status.noPlugins"
+    | "status.connected"
+    | "error.resetTui"
+    | "error.exit"
+    | "provider.waitingAuth"
+    | "process.notTracked"
+    | "process.noOutput"
+    | "plugins.packagePlaceholder"
+    | "footer.freeModels"
+    | "session.noActive"
+    | "session.commandFailed"
+    | "session.executed"
+    | "session.commandError"
+    | "session.shareCopied"
+    | "session.shareFailed"
+    | "session.forkFailed"
+    | "dialog.commandInfo.what"
+    | "dialog.commandInfo.when"
+    | "dialog.commandInfo.arguments"
+    | "dialog.commandInfo.source"
+    | "dialog.commandInfo.agent"
+    | "dialog.commandInfo.model"
+    | "commands.hint"
+    | "commands.argumentsPlaceholder"
+    | "commands.when"
+    | "session.shareCopyFailed"
+    | "autopilot.sessionFailed"
+    | "autopilot.error"
+    | "autopilot.pickAgentModel"
+    | "autopilot.runStarted"
+    | "autopilot.backlogImported"
+    | "autopilot.commitFinished"
+    | "autopilot.armed"
+    | "autopilot.toggled"
+    | "autopilot.autoApproveFailed"
+    | "app.openSessionAutopilot"
+    | "app.heapSnapshot"
+    | "app.updating"
+    | "workspace.createFailed"
+    | "workspace.warpFailed"
+    | "provider.credentialSaved"
+    | "console.switchedOrg"
+    | "session.notFound"
+    | "session.exported"
+    | "session.copyFailed"
+    | "session.shareConsentTitle"
+    | "session.shareConsentBody"
+    | "session.compactNoProvider"
+    | "session.unshared"
+    | "session.unshareFailed"
+    | "session.messageCopied"
+    | "session.noTextParts"
+    | "session.noAssistantMessages"
+    | "session.transcriptCopied"
+    | "session.transcriptCopyFailed"
+    | "session.exportFailed"
+    | "session.unknownError"
+    | "session.noTextContent"
+    | "feedback.disabled"
+    | "feedback.noMessages"
+    | "dialog.message.revert"
+    | "dialog.message.revertDesc"
+    | "dialog.message.copy"
+    | "dialog.message.copyDesc"
+    | "dialog.message.fork"
+    | "dialog.message.forkDesc"
+    | "footer.providersHook"
+    | "permission.patterns"
+    | "permission.keepRunning"
+    | "error.fatal"
+    | "permission.externalDirectory"
 
   export type Strings = Record<Key, string>
 
@@ -198,6 +410,78 @@ export namespace I18n {
     "settings.instructions": "Инструкции",
     "settings.about": "О программе",
     "settings.restart": "Перезапустить",
+    "settings.languagePinned": "Язык закреплён в tui.json",
+    "settings.section.providers": "Провайдеры",
+    "settings.section.model": "Модели по умолчанию",
+    "settings.section.agent": "Агенты",
+    "settings.section.permissions": "Разрешения",
+    "settings.section.compaction": "Сжатие и бюджет",
+    "settings.section.tools": "Инструменты",
+    "settings.defaultModel": "Модель по умолчанию",
+    "settings.defaultModelDesc": "Используется всеми агентами, у которых не задана своя модель.",
+    "settings.smallModel": "Быстрая модель",
+    "settings.smallModelDesc": "Для дешёвых задач: заголовки, summary, черновики.",
+    "settings.defaultAgent": "Агент по умолчанию",
+    "settings.defaultAgentDesc": "Кто начинает новую сессию, если агент не выбран вручную.",
+    "settings.agentModel": "Модель агента {agent}",
+    "settings.agentModelDesc": "Своя модель для этого агента. Иначе берётся модель по умолчанию.",
+    "settings.inheritDefault": "Наследовать значение по умолчанию",
+    "settings.inheritValue": "наследует: {model}",
+    "settings.automaticFirst": "автоматически (первая доступная)",
+    "settings.automaticSmall": "автоматически (быстрая модель провайдера)",
+    "settings.notSet": "не задана",
+    "settings.connectProvider": "Подключить провайдера",
+    "settings.addMcp": "Добавить MCP-сервер",
+    "settings.configuredLocked": "настроено вручную — меняйте в файле конфигурации",
+    "settings.enterSave": "Enter — сохранить",
+    "settings.escapeCancel": "Esc — отмена",
+    "settings.saveFailed": "Не удалось сохранить: {field}",
+    "settings.saved": "Сохранено",
+    "settings.selectValue": "Выберите значение",
+    "settings.providersHint": "Модели доступны только у подключённых провайдеров.",
+    "settings.providerConnected": "Подключён",
+    "settings.providerNotConnected": "Не подключён",
+    "settings.permission.bash": "Команды оболочки",
+    "settings.permission.bashDesc": "Запуск bash-команд и их аргументов.",
+    "settings.permission.edit": "Изменение файлов",
+    "settings.permission.editDesc": "Правка, создание и удаление файлов проекта.",
+    "settings.permission.webfetch": "Загрузка из веба",
+    "settings.permission.webfetchDesc": "Скачивание страниц и файлов по URL.",
+    "settings.permission.websearch": "Поиск в вебе",
+    "settings.permission.websearchDesc": "Поиск информации в интернете.",
+    "settings.permission.task": "Запуск субагентов",
+    "settings.permission.taskDesc": "Поручение работы дочерним агентам.",
+    "settings.permission.external_directory": "Внешние каталоги",
+    "settings.permission.external_directoryDesc": "Доступ к файлам вне рабочего каталога.",
+    "settings.permission.allowDesc": "Разрешено без вопросов.",
+    "settings.permission.askDesc": "Спрашивать подтверждение.",
+    "settings.permission.denyDesc": "Запрещено всегда.",
+    "settings.permission.defaultDesc": "Как в глобальных правилах.",
+    "settings.field.compactionAuto": "Автосжатие",
+    "settings.field.compactionAutoDesc": "Сжимать контекст, когда он заполняется.",
+    "settings.field.compactionPrune": "Удалять старый вывод инструментов",
+    "settings.field.compactionPruneDesc": "Отбрасывать устаревшие результаты инструментов.",
+    "settings.field.compactionThreshold": "Порог сжатия, %",
+    "settings.field.compactionThresholdDesc": "Процент окна модели, после которого запускается сжатие.",
+    "settings.field.contextProfile": "Профиль контекста",
+    "settings.field.contextProfileDesc": "Сколько окна модели разрешено занимать задаче.",
+    "settings.field.maxCost": "Лимит стоимости, USD",
+    "settings.field.maxCostDesc": "Максимальная стоимость одной сессии.",
+    "settings.field.maxTokens": "Лимит токенов",
+    "settings.field.maxTokensDesc": "Максимальное число токенов за сессию.",
+    "settings.field.webfetch": "Загрузка из веба",
+    "settings.field.webfetchDesc": "Разрешить инструмент загрузки страниц.",
+    "settings.field.websearch": "Поиск в вебе",
+    "settings.field.websearchDesc": "Разрешить инструмент веб-поиска.",
+    "settings.field.lsp": "LSP",
+    "settings.field.lspDesc": "Подсказки, диагностика и переходы от языковых серверов.",
+    "settings.field.indexing": "Индексация кода",
+    "settings.field.indexingDesc": "Семантический поиск по проекту. Требует больше памяти.",
+    "indexing.disabled": "Индексация выключена.",
+    "indexing.qdrantWarning": "Предупреждение совместимости Qdrant",
+    "indexing.errorTitle": "Ошибка индексации кода",
+    "settings.field.mcp": "MCP · {server}",
+    "settings.field.mcpDesc": "Подключение MCP-сервера {server}.",
     "error.generic": "Произошла ошибка",
     "error.timeout": "Время ожидания истекло",
     "error.notFound": "Не найдено",
@@ -282,6 +566,9 @@ export namespace I18n {
     "plugins.nameRequired": "Укажите имя пакета плагина",
     "plugins.registryHint": "Проверьте доступ к npm-реестру и авторизацию, затем повторите.",
     "plugins.noTuiTarget": "У пакета нет TUI-цели для загрузки в этом приложении.",
+    "plugins.installedShort": "Установлено: {name} ({scope}: {dir})",
+    "plugins.loadedShort": "Загружено: {name} в текущей сессии.",
+    "plugins.updateFailedShort": "Не удалось обновить плагин {name}",
     "plugins.loadFailed": "Плагин установлен, но загрузка не удалась. Смотрите логи; перезапустите TUI.",
     "plugins.internal": "Встроенный",
     "plugins.external": "Внешний",
@@ -330,6 +617,143 @@ export namespace I18n {
     "sidebar.usage.completion": "Выполнение",
     "sidebar.usage.costPerAttempt": "Стоимость / попытка",
     "sidebar.share": "Поделиться",
+    "common.loading": "Загрузка…",
+    "common.notSet": "не задано",
+    "common.automatic": "автоматически",
+    "common.inherit": "наследовать",
+    "common.edit": "Изменить",
+    "common.save": "Сохранить",
+    "common.cancel": "Отмена",
+    "common.close": "Закрыть",
+    "common.search": "Поиск",
+    "common.configured": "настроено",
+    "common.on": "вкл",
+    "common.off": "выкл",
+    "common.default": "по умолчанию",
+    "common.current": "текущее",
+    "common.none": "нет",
+    "common.allow": "разрешить",
+    "common.ask": "спрашивать",
+    "common.deny": "запретить",
+    "common.connect": "Подключить",
+    "common.provider": "Провайдер",
+    "common.model": "Модель",
+    "common.agent": "Агент",
+    "common.context": "Контекст",
+    "common.price": "Цена",
+    "common.failed": "Ошибка",
+    "common.copiedClipboard": "Скопировано в буфер обмена",
+    "model.selectDefault": "Модель по умолчанию",
+    "model.selectSmall": "Быстрая модель",
+    "model.selectForAgent": "Модель для агента «{agent}»",
+    "model.noProviders": "Нет подключённых провайдеров",
+    "model.noProvidersDesc": "Сначала подключите провайдера — без него список моделей пуст.",
+    "model.noModels": "У провайдера нет доступных моделей",
+    "model.inheritDefaultOption": "Наследовать модель по умолчанию",
+    "model.inheritDefaultOptionDesc": "Убрать явную модель у агента.",
+    "model.automaticOption": "Автоматически",
+    "model.automaticOptionDesc": "Выбирать первую доступную модель или быструю модель провайдера.",
+    "model.idLabel": "ID",
+    "model.contextLabel": "Контекст",
+    "model.costLabel": "Стоимость",
+    "model.connectProvider": "Подключить провайдера",
+    "model.current": "текущая",
+    "model.invalidFormat": "Неверный формат модели: {model}",
+    "model.notValid": "Модель {model} недоступна",
+    "model.favoriteRequired": "Сначала добавьте модель в избранное",
+    "agent.selectDefault": "Агент по умолчанию",
+    "agent.automaticOption": "Автоматически",
+    "agent.automaticOptionDesc": "Первый доступный основной агент.",
+    "agent.modelInherited": "наследует модель по умолчанию",
+    "agent.modelCustom": "своя модель",
+    "agent.notFound": "Агент не найден: {agent}",
+    "agent.role.auto": "Диспетчер — выбирает, кто выполняет задачу.",
+    "agent.role.worker": "Инженер — реализует, рефакторит, тестирует и отлаживает.",
+    "agent.role.planner": "Планировщик — декомпозиция задач и критерии приёмки.",
+    "agent.role.architect": "Архитектор — проектирование системы, ADR и компромиссы.",
+    "agent.role.reviewer": "Ревьюер — проверяет работу по критериям приёмки.",
+    "agent.role.nocowboy": "Собеседник — идеи, вопросы и разговоры.",
+    "agent.role.title": "Служебный агент заголовков сессий.",
+    "agent.role.summary": "Служебный агент кратких описаний.",
+    "agent.role.compaction": "Служебный агент сжатия контекста.",
+    "sidebar.loading": "Загрузка…",
+    "network.waiting": "Ожидание сети…",
+    "question.confirm": "Подтвердить",
+    "question.review": "Просмотр",
+    "status.paths": "Пути",
+    "status.noMcp": "Нет MCP-серверов",
+    "status.noFormatters": "Нет форматтеров",
+    "status.noPlugins": "Нет плагинов",
+    "status.connected": "Подключено",
+    "error.resetTui": "Сбросить TUI",
+    "error.exit": "Выход",
+    "provider.waitingAuth": "Ожидание авторизации…",
+    "process.notTracked": "Процесс больше не отслеживается.",
+    "process.noOutput": "Вывода пока нет",
+    "plugins.packagePlaceholder": "имя npm-пакета",
+    "footer.freeModels": "В NoCowboy есть бесплатные модели — можно начать сразу.",
+    "session.noActive": "Нет активной сессии",
+    "session.commandFailed": "Команда не выполнена: {error}",
+    "session.executed": "Выполнено: {command}",
+    "session.commandError": "Ошибка команды: {error}",
+    "session.shareCopied": "Ссылка на сессию скопирована в буфер обмена",
+    "session.shareFailed": "Не удалось поделиться сессией",
+    "session.forkFailed": "Не удалось создать форк сессии",
+    "dialog.commandInfo.what": "Что делает",
+    "dialog.commandInfo.when": "Когда использовать",
+    "dialog.commandInfo.arguments": "Аргументы",
+    "dialog.commandInfo.source": "Источник",
+    "dialog.commandInfo.agent": "Агент",
+    "dialog.commandInfo.model": "Модель",
+    "commands.hint": "Нажмите на шаблон, чтобы посмотреть его, и запустите из карточки.",
+    "commands.argumentsPlaceholder": "Аргументы (необязательно) — Enter отправить, Esc отмена",
+    "commands.when": "когда: {when}",
+    "session.shareCopyFailed": "Не удалось скопировать ссылку",
+    "autopilot.sessionFailed": "Не удалось создать сессию",
+    "autopilot.error": "Ошибка автопилота: {error}",
+    "autopilot.pickAgentModel": "Сначала выберите агента и модель",
+    "autopilot.runStarted": "Прогон роадмапа запущен",
+    "autopilot.backlogImported": "Импорт бэклога завершён",
+    "autopilot.commitFinished": "Коммит завершён",
+    "autopilot.armed": "Автопилот взведён",
+    "autopilot.toggled": "Автопилот переключён",
+    "autopilot.autoApproveFailed": "Не удалось {action} режим авто-подтверждения",
+    "app.openSessionAutopilot": "Сначала откройте сессию, чтобы включить автопилот",
+    "app.heapSnapshot": "Снимок памяти записан в {files}",
+    "app.updating": "Обновление до v{version}…",
+    "workspace.createFailed": "Не удалось создать рабочее пространство: {error}",
+    "workspace.warpFailed": "Не удалось перенести сессию: {error}",
+    "provider.credentialSaved": "Учётные данные для {provider} сохранены. Настройте провайдера в файле конфигурации.",
+    "console.switchedOrg": "Переключено на {org}",
+    "session.notFound": "Сессия не найдена: {session}",
+    "session.exported": "Сессия экспортирована в {file}",
+    "session.copyFailed": "Не удалось скопировать в буфер обмена",
+    "session.shareConsentTitle": "Поделиться сессией",
+    "session.shareConsentBody": "Вы уверены, что хотите поделиться этой сессией?",
+    "session.compactNoProvider": "Подключите провайдера, чтобы сжать сессию",
+    "session.unshared": "Доступ к сессии отменён",
+    "session.unshareFailed": "Не удалось отменить доступ к сессии",
+    "session.messageCopied": "Сообщение скопировано в буфер обмена",
+    "session.noTextParts": "В последнем ответе нет текста",
+    "session.noAssistantMessages": "Ответы ассистента не найдены",
+    "session.transcriptCopied": "Транскрипт сессии скопирован",
+    "session.transcriptCopyFailed": "Не удалось скопировать транскрипт",
+    "session.exportFailed": "Не удалось экспортировать сессию",
+    "session.unknownError": "Неизвестная ошибка",
+    "session.noTextContent": "В последнем ответе нет текстового содержимого",
+    "feedback.disabled": "Обратная связь отключена: телеметрия выключена",
+    "feedback.noMessages": "Сообщения ассистента не найдены",
+    "dialog.message.revert": "Откатить",
+    "dialog.message.revertDesc": "отменить сообщения и изменения файлов",
+    "dialog.message.copy": "Копировать",
+    "dialog.message.copyDesc": "текст сообщения в буфер обмена",
+    "dialog.message.fork": "Форк",
+    "dialog.message.forkDesc": "создать новую сессию",
+    "footer.providersHook": "Подключите одного из 75+ провайдеров, чтобы использовать другие модели — Claude, GPT, Gemini и др.",
+    "permission.patterns": "Шаблоны",
+    "permission.keepRunning": "Сессия продолжит работу, несмотря на повторные сбои.",
+    "error.fatal": "Произошла критическая ошибка!",
+    "permission.externalDirectory": "Доступ к внешнему каталогу {dir}",
   }
 
   const en: Strings = {
@@ -361,6 +785,78 @@ export namespace I18n {
     "settings.instructions": "Instructions",
     "settings.about": "About",
     "settings.restart": "Restart",
+    "settings.languagePinned": "Language is pinned in tui.json",
+    "settings.section.providers": "Providers",
+    "settings.section.model": "Default models",
+    "settings.section.agent": "Agents",
+    "settings.section.permissions": "Permissions",
+    "settings.section.compaction": "Compaction & Budget",
+    "settings.section.tools": "Tools",
+    "settings.defaultModel": "Default model",
+    "settings.defaultModelDesc": "Used by every agent that does not override it.",
+    "settings.smallModel": "Small model",
+    "settings.smallModelDesc": "For cheap tasks: titles, summaries, drafts.",
+    "settings.defaultAgent": "Default agent",
+    "settings.defaultAgentDesc": "Starts a new session when no agent is selected.",
+    "settings.agentModel": "Model for {agent}",
+    "settings.agentModelDesc": "A custom model for this agent. Otherwise the default model applies.",
+    "settings.inheritDefault": "Inherit the default",
+    "settings.inheritValue": "inherits: {model}",
+    "settings.automaticFirst": "automatic (first available)",
+    "settings.automaticSmall": "automatic (provider's small model)",
+    "settings.notSet": "not set",
+    "settings.connectProvider": "Connect a provider",
+    "settings.addMcp": "Add MCP server",
+    "settings.configuredLocked": "configured manually — edit the config file",
+    "settings.enterSave": "Enter to save",
+    "settings.escapeCancel": "Esc to cancel",
+    "settings.saveFailed": "Failed to save: {field}",
+    "settings.saved": "Saved",
+    "settings.selectValue": "Select a value",
+    "settings.providersHint": "Models come only from connected providers.",
+    "settings.providerConnected": "Connected",
+    "settings.providerNotConnected": "Not connected",
+    "settings.permission.bash": "Shell commands",
+    "settings.permission.bashDesc": "Running bash commands and their arguments.",
+    "settings.permission.edit": "File edits",
+    "settings.permission.editDesc": "Editing, creating and deleting project files.",
+    "settings.permission.webfetch": "Web fetch",
+    "settings.permission.webfetchDesc": "Downloading pages and files from URLs.",
+    "settings.permission.websearch": "Web search",
+    "settings.permission.websearchDesc": "Searching the web for information.",
+    "settings.permission.task": "Launch subagents",
+    "settings.permission.taskDesc": "Delegating work to child agents.",
+    "settings.permission.external_directory": "External directories",
+    "settings.permission.external_directoryDesc": "Accessing files outside the working directory.",
+    "settings.permission.allowDesc": "Allowed without asking.",
+    "settings.permission.askDesc": "Ask for confirmation.",
+    "settings.permission.denyDesc": "Always denied.",
+    "settings.permission.defaultDesc": "Use the global rules.",
+    "settings.field.compactionAuto": "Auto compaction",
+    "settings.field.compactionAutoDesc": "Compact the context as it fills up.",
+    "settings.field.compactionPrune": "Prune old tool output",
+    "settings.field.compactionPruneDesc": "Drop stale tool results.",
+    "settings.field.compactionThreshold": "Compaction threshold %",
+    "settings.field.compactionThresholdDesc": "Model window percentage that triggers compaction.",
+    "settings.field.contextProfile": "Context profile",
+    "settings.field.contextProfileDesc": "How much of the model window a task may occupy.",
+    "settings.field.maxCost": "Max cost, USD",
+    "settings.field.maxCostDesc": "Maximum cost of one session.",
+    "settings.field.maxTokens": "Max tokens",
+    "settings.field.maxTokensDesc": "Maximum tokens per session.",
+    "settings.field.webfetch": "Web fetch",
+    "settings.field.webfetchDesc": "Enable the page-fetch tool.",
+    "settings.field.websearch": "Web search",
+    "settings.field.websearchDesc": "Enable the web-search tool.",
+    "settings.field.lsp": "LSP",
+    "settings.field.lspDesc": "Diagnostics, hints and navigation from language servers.",
+    "settings.field.indexing": "Code indexing",
+    "settings.field.indexingDesc": "Semantic project search. Needs more memory.",
+    "indexing.disabled": "Indexing disabled.",
+    "indexing.qdrantWarning": "Qdrant Compatibility Warning",
+    "indexing.errorTitle": "Code Indexing Error",
+    "settings.field.mcp": "MCP · {server}",
+    "settings.field.mcpDesc": "Connection for the {server} MCP server.",
     "error.generic": "An error occurred",
     "error.timeout": "Request timed out",
     "error.notFound": "Not found",
@@ -436,6 +932,9 @@ export namespace I18n {
     "plugins.nameRequired": "Plugin package name is required",
     "plugins.registryHint": "Check npm registry/auth settings and try again.",
     "plugins.noTuiTarget": "Package has no TUI target to load in this app.",
+    "plugins.installedShort": "Installed {name} ({scope}: {dir})",
+    "plugins.loadedShort": "Loaded {name} in current session.",
+    "plugins.updateFailedShort": "Failed to update plugin {name}",
     "plugins.loadFailed": "Installed plugin, but runtime load failed. See console/logs; restart TUI to retry.",
     "plugins.internal": "Internal",
     "plugins.external": "External",
@@ -493,6 +992,143 @@ export namespace I18n {
     "sidebar.usage.completion": "Completion",
     "sidebar.usage.costPerAttempt": "Cost / attempt",
     "sidebar.share": "Share",
+    "common.loading": "Loading…",
+    "common.notSet": "not set",
+    "common.automatic": "automatic",
+    "common.inherit": "inherit",
+    "common.edit": "Edit",
+    "common.save": "Save",
+    "common.cancel": "Cancel",
+    "common.close": "Close",
+    "common.search": "Search",
+    "common.configured": "configured",
+    "common.on": "on",
+    "common.off": "off",
+    "common.default": "default",
+    "common.current": "current",
+    "common.none": "none",
+    "common.allow": "allow",
+    "common.ask": "ask",
+    "common.deny": "deny",
+    "common.connect": "Connect",
+    "common.provider": "Provider",
+    "common.model": "Model",
+    "common.agent": "Agent",
+    "common.context": "Context",
+    "common.price": "Price",
+    "common.failed": "Failed",
+    "common.copiedClipboard": "Copied to clipboard",
+    "model.selectDefault": "Default model",
+    "model.selectSmall": "Small model",
+    "model.selectForAgent": "Model for {agent}",
+    "model.noProviders": "No providers connected",
+    "model.noProvidersDesc": "Connect a provider first — otherwise the model list is empty.",
+    "model.noModels": "This provider has no available models",
+    "model.inheritDefaultOption": "Inherit the default model",
+    "model.inheritDefaultOptionDesc": "Remove the explicit model from this agent.",
+    "model.automaticOption": "Automatic",
+    "model.automaticOptionDesc": "Use the first available model or the provider's small model.",
+    "model.idLabel": "ID",
+    "model.contextLabel": "Context",
+    "model.costLabel": "Cost",
+    "model.connectProvider": "Connect a provider",
+    "model.current": "current",
+    "model.invalidFormat": "Invalid model format: {model}",
+    "model.notValid": "Model {model} is not available",
+    "model.favoriteRequired": "Add a favorite model first",
+    "agent.selectDefault": "Default agent",
+    "agent.automaticOption": "Automatic",
+    "agent.automaticOptionDesc": "The first available primary agent.",
+    "agent.modelInherited": "inherits the default model",
+    "agent.modelCustom": "custom model",
+    "agent.notFound": "Agent not found: {agent}",
+    "agent.role.auto": "Dispatcher — decides which agent runs the task.",
+    "agent.role.worker": "Engineer — implements, refactors, tests and debugs.",
+    "agent.role.planner": "Planner — task breakdown and acceptance criteria.",
+    "agent.role.architect": "Architect — system design, ADRs and trade-offs.",
+    "agent.role.reviewer": "Reviewer — checks work against acceptance criteria.",
+    "agent.role.nocowboy": "Companion — ideas, questions and conversations.",
+    "agent.role.title": "Internal agent for session titles.",
+    "agent.role.summary": "Internal agent for short summaries.",
+    "agent.role.compaction": "Internal agent for context compaction.",
+    "sidebar.loading": "Loading…",
+    "network.waiting": "Waiting for network…",
+    "question.confirm": "Confirm",
+    "question.review": "Review",
+    "status.paths": "Paths",
+    "status.noMcp": "No MCP Servers",
+    "status.noFormatters": "No Formatters",
+    "status.noPlugins": "No Plugins",
+    "status.connected": "Connected",
+    "error.resetTui": "Reset TUI",
+    "error.exit": "Exit",
+    "provider.waitingAuth": "Waiting for authorization…",
+    "process.notTracked": "Process is no longer tracked.",
+    "process.noOutput": "No output yet",
+    "plugins.packagePlaceholder": "npm package name",
+    "footer.freeModels": "NoCowboy includes free models so you can start immediately.",
+    "session.noActive": "No active session",
+    "session.commandFailed": "Command failed: {error}",
+    "session.executed": "Executed: {command}",
+    "session.commandError": "Command error: {error}",
+    "session.shareCopied": "Share URL copied to clipboard!",
+    "session.shareFailed": "Failed to share session",
+    "session.forkFailed": "Failed to fork session",
+    "dialog.commandInfo.what": "What it does",
+    "dialog.commandInfo.when": "When to use",
+    "dialog.commandInfo.arguments": "Arguments",
+    "dialog.commandInfo.source": "Source",
+    "dialog.commandInfo.agent": "Agent",
+    "dialog.commandInfo.model": "Model",
+    "commands.hint": "Click a template to inspect it — run it from the card.",
+    "commands.argumentsPlaceholder": "Arguments (optional) — Enter to submit, Esc to cancel",
+    "commands.when": "when: {when}",
+    "session.shareCopyFailed": "Failed to copy URL to clipboard",
+    "autopilot.sessionFailed": "Creating a session failed",
+    "autopilot.error": "Autopilot error: {error}",
+    "autopilot.pickAgentModel": "Pick an agent and model first",
+    "autopilot.runStarted": "Roadmap run started",
+    "autopilot.backlogImported": "Backlog import finished",
+    "autopilot.commitFinished": "Commit finished",
+    "autopilot.armed": "Autopilot armed",
+    "autopilot.toggled": "Autopilot toggled",
+    "autopilot.autoApproveFailed": "Failed to {action} auto-approve mode",
+    "app.openSessionAutopilot": "Open a session first to arm autopilot",
+    "app.heapSnapshot": "Heap snapshot written to {files}",
+    "app.updating": "Updating to v{version}...",
+    "workspace.createFailed": "Failed to create workspace: {error}",
+    "workspace.warpFailed": "Failed to warp session: {error}",
+    "provider.credentialSaved": "Saved credential for {provider}. Configure it in the config file to use it.",
+    "console.switchedOrg": "Switched to {org}",
+    "session.notFound": "Session not found: {session}",
+    "session.exported": "Session exported to {file}",
+    "session.copyFailed": "Failed to copy to clipboard",
+    "session.shareConsentTitle": "Share Session",
+    "session.shareConsentBody": "Are you sure you want to share it?",
+    "session.compactNoProvider": "Connect a provider to summarize this session",
+    "session.unshared": "Session unshared successfully",
+    "session.unshareFailed": "Failed to unshare session",
+    "session.messageCopied": "Message copied to clipboard!",
+    "session.noTextParts": "No text parts found in last assistant message",
+    "session.noAssistantMessages": "No assistant messages found",
+    "session.transcriptCopied": "Session transcript copied to clipboard!",
+    "session.transcriptCopyFailed": "Failed to copy session transcript",
+    "session.exportFailed": "Failed to export session",
+    "session.unknownError": "An unknown error has occurred",
+    "session.noTextContent": "No text content found in last assistant message",
+    "feedback.disabled": "Feedback disabled: telemetry is off",
+    "feedback.noMessages": "No assistant messages found",
+    "dialog.message.revert": "Revert",
+    "dialog.message.revertDesc": "undo messages and file changes",
+    "dialog.message.copy": "Copy",
+    "dialog.message.copyDesc": "message text to clipboard",
+    "dialog.message.fork": "Fork",
+    "dialog.message.forkDesc": "create a new session",
+    "footer.providersHook": "Connect from 75+ providers to use other models, including Claude, GPT, Gemini etc",
+    "permission.patterns": "Patterns",
+    "permission.keepRunning": "This keeps the session running despite repeated failures.",
+    "error.fatal": "A fatal error occurred!",
+    "permission.externalDirectory": "Access external directory {dir}",
   }
 
   export function getStrings(lang: string): Strings {

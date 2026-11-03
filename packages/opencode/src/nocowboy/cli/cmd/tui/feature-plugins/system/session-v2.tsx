@@ -1148,7 +1148,7 @@ const tui: TuiPlugin = async (api) => {
       render(input) {
         const sessionID = input.params?.sessionID
         if (typeof sessionID !== "string") {
-          return <text fg={api.theme.current.error}>Missing sessionID</text>
+          return <text fg={api.theme.current.error}>{t("session.noActive")}</text>
         }
         return <View api={api} sessionID={sessionID} />
       },

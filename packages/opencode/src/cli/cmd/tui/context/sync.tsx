@@ -39,6 +39,7 @@ import type { IndexingStatus } from "@nocowboy/indexing/status"
 import path from "path"
 import { useKV } from "./kv"
 import { aggregateFailures } from "./aggregate-failures"
+import { t } from "@tui/context/i18n"
 
 export const { use: useSync, provider: SyncProvider } = createSimpleContext({
   name: "Sync",
@@ -146,7 +147,7 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
       mcp_resource: {},
       formatter: [],
       vcs: undefined,
-      indexing: { state: "Disabled", message: "Indexing disabled.", processedFiles: 0, totalFiles: 0, percent: 0 },
+      indexing: { state: "Disabled", message: t("indexing.disabled"), processedFiles: 0, totalFiles: 0, percent: 0 },
       goal: {},
     })
 

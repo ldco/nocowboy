@@ -15,14 +15,20 @@ import { provideTestInstance, tmpdir } from "../fixture/fixture"
 import {
   READ_ONLY_STATUS_PATHS,
   applySettingsField,
+  applySettingsPatch,
   fieldPatch,
   fieldValue,
   formatFieldValue,
   isFieldLocked,
+  labelColumnWidth,
+  modelAssignment,
   parseSettingsInput,
   saveSettingsField,
   settingsFields,
+  settingsModelTargetPatch,
+  settingsModelTargetValue,
   settingsSections,
+  truncateLabel,
   type SettingsField,
 } from "@/nocowboy/cli/cmd/tui/component/settings-config-model"
 
@@ -97,6 +103,10 @@ describe("settings field model", () => {
       "permission.task",
       "permission.external_directory",
     ])
+    expect(field("permission.bash").labelKey).toBe("settings.permission.bash")
+    expect(field("permission.bash").descriptionKey).toBe("settings.permission.bashDesc")
+    expect(field("model").kind).toBe("model")
+    expect(field("default_agent").kind).toBe("agent")
   })
 
   test("reads values from Config.Info keys (key -> get mapping)", () => {
@@ -174,32 +184,76 @@ describe("settings field model", () => {
     }
   })
 
-  test("groups fields into the five required sections", () => {
+  test("groups fields into the required hierarchy: providers, defaults, agents, then the rest", () => {
     const sections = settingsSections({ config: CONFIG, agentNames: ["plan"] })
     expect(sections.map((section) => section.id)).toEqual([
+      "providers",
       "model",
       "agent",
       "permissions",
       "compaction_budget",
       "tools",
     ])
-    expect(sections.map((section) => section.title)).toEqual([
-      "Model",
-      "Agent",
-      "Permissions",
-      "Compaction & Budget",
-      "Tools",
+    expect(sections.map((section) => section.titleKey)).toEqual([
+      "settings.section.providers",
+      "settings.section.model",
+      "settings.section.agent",
+      "settings.section.permissions",
+      "settings.section.compaction",
+      "settings.section.tools",
     ])
+    expect(sections.find((section) => section.id === "providers")!.fields).toEqual([])
     expect(sections.find((section) => section.id === "model")!.fields.map((item) => item.key)).toEqual([
       "model",
       "small_model",
     ])
+    expect(sections.find((section) => section.id === "model")!.fields.every((item) => item.kind === "model")).toBe(true)
     expect(sections.find((section) => section.id === "tools")!.fields.map((item) => item.key)).toContain(
       "tools.indexing",
     )
     expect(sections.find((section) => section.id === "agent")!.fields.map((item) => item.key)).toContain(
       "agent.plan.model",
     )
+  })
+
+  test("global defaults and agent overrides expose their inheritance", () => {
+    expect(modelAssignment(CONFIG, field("model"))).toEqual({
+      explicit: "anthropic/claude-sonnet-4",
+      isInherited: false,
+    })
+    const inherited = modelAssignment(CONFIG, field("agent.plan.model"))
+    expect(inherited).toEqual({ inherited: "anthropic/claude-sonnet-4", isInherited: true })
+    const explicit = modelAssignment(CONFIG, field("agent.build.model"))
+    expect(explicit).toEqual({ explicit: "anthropic/claude-sonnet-4", isInherited: false })
+    // A global change must not become an agent override.
+    expect(settingsModelTargetPatch({ kind: "agent", agent: "plan" }, null)).toEqual({
+      agent: { plan: { model: null } },
+    })
+    expect(settingsModelTargetValue(CONFIG, { kind: "agent", agent: "build" })).toBe("anthropic/claude-sonnet-4")
+
+    // Changing the global default must not rewrite an explicit agent model.
+    const changed = applySettingsPatch(CONFIG, settingsModelTargetPatch({ kind: "default" }, "google/gemini"))
+    expect(changed.model).toBe("google/gemini")
+    expect((changed.agent as Record<string, Record<string, string>>).build!.model).toBe("anthropic/claude-sonnet-4")
+    expect((changed.agent as Record<string, Record<string, string>>).review!.model).toBe("openai/gpt-5")
+  })
+
+  test("model selector targets write only their own path", () => {
+    expect(settingsModelTargetPatch({ kind: "default" }, "openai/gpt-5")).toEqual({ model: "openai/gpt-5" })
+    expect(settingsModelTargetPatch({ kind: "small" }, "openai/gpt-5-mini")).toEqual({
+      small_model: "openai/gpt-5-mini",
+    })
+    expect(settingsModelTargetValue({ model: "a/b" }, { kind: "default" })).toBe("a/b")
+    expect(settingsModelTargetValue({}, { kind: "default" })).toBeUndefined()
+  })
+
+  test("labels are truncated to the column instead of wrapping into the value", () => {
+    expect(truncateLabel("Shell commands", 20)).toBe("Shell commands")
+    expect(truncateLabel("External directories", 10)).toBe("External…")
+    expect(truncateLabel("x", 0)).toBe("")
+    expect(labelColumnWidth(42)).toBeGreaterThanOrEqual(14)
+    expect(labelColumnWidth(42)).toBeLessThanOrEqual(26)
+    expect(labelColumnWidth(120)).toBe(26)
   })
 
   test("settings fields never carry runtime status keys (Info owns them)", () => {

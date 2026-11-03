@@ -57,6 +57,9 @@ export namespace IndexingWorker {
 
   const pool = new Map<string, Host>()
   let shared: Channel | undefined
+  /** Last manual relief; prevents every retry from re-running caches/GC. */
+  let reliefAt: number | undefined
+  const RELIEF_COOLDOWN_MS = 30_000
 
   const channel = () => {
     if (shared && !shared.stopped) return shared
@@ -156,12 +159,32 @@ export namespace IndexingWorker {
         active = false
         callbacks.failure(err)
       },
-      init(config, baselineDirectory) {
-        const gate = MemoryBudget.guardHeavy(`code indexing (${directory})`)
+      async init(config, baselineDirectory) {
+        const budget = MemoryBudget.resolveIndexingMemory({
+          maxRssMb: config.indexingMaxRssMb,
+          minHeadroomMb: config.indexingMinHeadroomMb,
+        })
+        const options = {
+          limitMb: budget.limitMb,
+          minHeadroomMb: budget.minHeadroomMb,
+          hint:
+            "Existing index data is preserved. Next: close a session, raise indexing.maxRssMb, or disable indexing.",
+        }
+        const source = `code indexing (${directory})`
+        let gate = MemoryBudget.guardHeavy(source, options)
+        let relieved = false
+        if (!gate.ok && (reliefAt === undefined || Date.now() - reliefAt >= RELIEF_COOLDOWN_MS)) {
+          reliefAt = Date.now()
+          await MemoryBudget.relieve()
+          relieved = true
+          gate = MemoryBudget.guardHeavy(source, options)
+        }
         if (!gate.ok) {
-          const reason = gate.reason ?? "Memory budget exceeded; refusing to initialize indexing."
+          const reason =
+            (gate.reason ?? "Memory budget exceeded; refusing to initialize indexing.") +
+            (relieved ? " Idle caches were released before this check." : "")
           callbacks.warning({ code: "memory-budget", message: reason })
-          return Promise.reject(new Error(reason))
+          throw new Error(reason)
         }
         active = true
         state.hosts.set(key, host)

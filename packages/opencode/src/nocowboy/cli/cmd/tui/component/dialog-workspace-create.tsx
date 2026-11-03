@@ -119,7 +119,7 @@ export async function warpWorkspaceSession(input: {
     }
 
     input.toast.show({
-      message: `Failed to warp session: ${errorMessage(result?.error ?? "no response")}`,
+      message: t("workspace.warpFailed", { error: errorMessage(result?.error ?? "no response") }),
       variant: "error",
     })
     return false

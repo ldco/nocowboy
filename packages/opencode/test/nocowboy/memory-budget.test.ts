@@ -2,11 +2,16 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { Schema } from "effect"
 import {
   createMemoryBudget,
+  defaultIndexingMaxRssMb,
   defaultMaxRssMb,
   describeMemory,
   evaluateMemory,
   MAX_DEFAULT_RSS_MB,
+  MAX_INDEXING_RSS_MB,
   MIN_DEFAULT_RSS_MB,
+  MIN_INDEXING_RSS_MB,
+  resolveIndexingMemory,
+  systemMemory,
 } from "../../src/nocowboy/budget"
 import { Config } from "../../src/config/config"
 import { sampleRssMb } from "../../src/nocowboy/session-metrics"
@@ -53,6 +58,28 @@ describe("memory budget ceiling", () => {
 
   test("samples the real process RSS", () => {
     expect(sampleRssMb()).toBeGreaterThan(0)
+  })
+
+  test("reports a usable system-memory snapshot", () => {
+    const system = systemMemory()
+    expect(system.totalMb).toBeGreaterThan(0)
+    expect(system.freeMb).toBeGreaterThanOrEqual(0)
+    expect(system.freeMb).toBeLessThanOrEqual(system.totalMb)
+  })
+
+  test("derives an independent, larger default ceiling for indexing", () => {
+    expect(defaultIndexingMaxRssMb(8 * 1024)).toBe(4096)
+    expect(defaultIndexingMaxRssMb(16 * 1024)).toBe(MAX_INDEXING_RSS_MB)
+    expect(defaultIndexingMaxRssMb(1 * 1024)).toBe(MIN_INDEXING_RSS_MB)
+    expect(defaultIndexingMaxRssMb(Number.NaN)).toBe(4096)
+    expect(resolveIndexingMemory()).toEqual({
+      limitMb: defaultIndexingMaxRssMb(),
+      minHeadroomMb: 256,
+    })
+    expect(resolveIndexingMemory({ maxRssMb: 3072, minHeadroomMb: 512 })).toEqual({
+      limitMb: 3072,
+      minHeadroomMb: 512,
+    })
   })
 })
 
@@ -122,6 +149,32 @@ describe("memory budget surrender policy", () => {
     expect(warnings.filter((message) => message.includes("refusing"))).toHaveLength(1)
   })
 
+  test("indexing admission uses its own ceiling instead of the process ceiling", () => {
+    const controller = createMemoryBudget({
+      rssMb: () => 2194,
+      now: () => clock.now,
+      gc: () => {},
+      warn: () => {},
+      info: () => {},
+    })
+    controller.configure({ max_rss_mb: 1981, warn_at_percent: 80 })
+
+    // The process is already over its small default; indexing still has room
+    // under its independent 4 GiB admission budget.
+    const admitted = controller.guardHeavy("code indexing", { limitMb: 4096, minHeadroomMb: 256 })
+    expect(admitted.ok).toBe(true)
+    expect(admitted.headroomMb).toBe(1902)
+
+    const rejected = controller.guardHeavy("code indexing", {
+      limitMb: 2300,
+      minHeadroomMb: 256,
+      hint: "Existing index data is preserved.",
+    })
+    expect(rejected.ok).toBe(false)
+    expect(rejected.reason).toContain("headroom")
+    expect(rejected.reason).toContain("Existing index data is preserved")
+  })
+
   test("does not re-run relief on every check within the cooldown", async () => {
     let calls = 0
     const controller = createMemoryBudget({
@@ -178,5 +231,13 @@ describe("budget config schema", () => {
     })
     expect(config.budget?.max_cost_usd).toBe(10)
     expect(config.budget?.max_rss_mb).toBe(768)
+  })
+
+  test("indexing has an independent memory budget", () => {
+    const config = Schema.decodeUnknownSync(Config.Info)({
+      indexing: { enabled: true, maxRssMb: 4096, minHeadroomMb: 512 },
+    })
+    expect(config.indexing?.maxRssMb).toBe(4096)
+    expect(config.indexing?.minHeadroomMb).toBe(512)
   })
 })

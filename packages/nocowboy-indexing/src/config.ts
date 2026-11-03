@@ -123,6 +123,20 @@ export const IndexingConfig = z
       .positive()
       .optional()
       .describe("Maximum retry attempts for failed embedding batches (default: 3)"),
+    maxRssMb: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .describe(
+        "Process RSS ceiling used to admit indexing, in MiB. Independent of budget.max_rss_mb; defaults to half of physical RAM clamped to 1024-8192.",
+      ),
+    minHeadroomMb: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .describe("Free headroom indexing requires below its ceiling before it starts (default: 256 MiB)"),
   })
   .strict()
   .meta({ ref: "IndexingConfig" })
@@ -219,6 +233,13 @@ export const IndexingSchema = Schema.Struct({
   scannerMaxBatchRetries: Schema.optional(PositiveInt).annotate({
     description: "Maximum retry attempts for failed embedding batches (default: 3)",
   }),
+  maxRssMb: Schema.optional(PositiveInt).annotate({
+    description:
+      "Process RSS ceiling used to admit indexing, in MiB. Independent of budget.max_rss_mb; defaults to half of physical RAM clamped to 1024-8192.",
+  }),
+  minHeadroomMb: Schema.optional(PositiveInt).annotate({
+    description: "Free headroom indexing requires below its ceiling before it starts (default: 256 MiB)",
+  }),
 }).annotate({
   identifier: "IndexingConfig",
   description: "Codebase indexing configuration",
@@ -239,6 +260,8 @@ export function toIndexingConfigInput(cfg: IndexingConfig | undefined): Indexing
     searchMaxResults: cfg?.searchMaxResults,
     embeddingBatchSize: cfg?.embeddingBatchSize,
     scannerMaxBatchRetries: cfg?.scannerMaxBatchRetries,
+    indexingMaxRssMb: cfg?.maxRssMb,
+    indexingMinHeadroomMb: cfg?.minHeadroomMb,
     kiloApiKey: cfg?.kilo?.apiKey,
     kiloBaseUrl: cfg?.kilo?.baseUrl,
     kiloOrganizationId: cfg?.kilo?.organizationId,

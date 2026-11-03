@@ -59,7 +59,7 @@ export function DialogStatus() {
         <text fg={theme.textMuted}>NoCowboy v{InstallationVersion}</text>
       </Show>
       <box>
-        <text fg={theme.text}>Paths</text>
+        <text fg={theme.text}>{t("status.paths")}</text>
         <text fg={theme.textMuted}>
           Global config {"  "}
           {Global.Path.config.replace(Global.Path.home, "~")}
@@ -72,7 +72,7 @@ export function DialogStatus() {
           </text>
         </Show>
       </box>
-      <Show when={Object.keys(sync.data.mcp).length > 0} fallback={<text fg={theme.text}>No MCP Servers</text>}>
+      <Show when={Object.keys(sync.data.mcp).length > 0} fallback={<text fg={theme.text}>{t("status.noMcp")}</text>}>
         <box>
           <text fg={theme.text}>{Object.keys(sync.data.mcp).length} MCP Servers</text>
           <For each={Object.entries(sync.data.mcp)}>
@@ -98,7 +98,7 @@ export function DialogStatus() {
                   <b>{key}</b>{" "}
                   <span style={{ fg: theme.textMuted }}>
                     <Switch fallback={item.status}>
-                      <Match when={item.status === "connected"}>Connected</Match>
+                      <Match when={item.status === "connected"}>{t("status.connected")}</Match>
                       <Match when={item.status === "failed" && item}>{(val) => val().error}</Match>
                       <Match when={item.status === "disabled"}>{t("status.disabledInConfig")}</Match>
                       <Match when={(item.status as string) === "needs_auth"}>
@@ -139,7 +139,7 @@ export function DialogStatus() {
           </For>
         </box>
       )}
-      <Show when={enabledFormatters().length > 0} fallback={<text fg={theme.text}>No Formatters</text>}>
+      <Show when={enabledFormatters().length > 0} fallback={<text fg={theme.text}>{t("status.noFormatters")}</text>}>
         <box>
           <text fg={theme.text}>{enabledFormatters().length} Formatters</text>
           <For each={enabledFormatters()}>
@@ -161,7 +161,7 @@ export function DialogStatus() {
           </For>
         </box>
       </Show>
-      <Show when={plugins().length > 0} fallback={<text fg={theme.text}>No Plugins</text>}>
+      <Show when={plugins().length > 0} fallback={<text fg={theme.text}>{t("status.noPlugins")}</text>}>
         <box>
           <text fg={theme.text}>{plugins().length} Plugins</text>
           <For each={plugins()}>

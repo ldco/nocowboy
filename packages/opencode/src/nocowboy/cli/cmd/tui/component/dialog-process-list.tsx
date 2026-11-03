@@ -8,6 +8,7 @@ import { useBindings } from "@tui/keymap"
 import { useRoute } from "@tui/context/route"
 import { useSDK } from "@tui/context/sdk"
 import { useSync } from "@tui/context/sync"
+import { t } from "@tui/context/i18n"
 import { useTheme } from "@tui/context/theme"
 import { useTuiConfig } from "@tui/context/tui-config"
 import { useToast } from "@tui/ui/toast"
@@ -261,7 +262,7 @@ function DialogProcessDetail(props: { id: string; back: () => void }) {
           esc
         </text>
       </box>
-      <Show when={item()} fallback={<text fg={theme.textMuted}>Process is no longer tracked.</text>}>
+      <Show when={item()} fallback={<text fg={theme.textMuted}>{t("process.notTracked")}</text>}>
         {(proc) => (
           <>
             <box>
@@ -302,7 +303,7 @@ function DialogProcessDetail(props: { id: string; back: () => void }) {
                 stickyStart="bottom"
                 verticalScrollbarOptions={{ visible: true }}
               >
-                <Show when={output()} fallback={<text fg={theme.textMuted}>No output yet</text>}>
+                <Show when={output()} fallback={<text fg={theme.textMuted}>{t("process.noOutput")}</text>}>
                   {(text) => (
                     <text fg={theme.text} wrapMode="word">
                       {text()}

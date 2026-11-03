@@ -23,9 +23,9 @@ export function DialogMessage(props: {
       title={t("dialog.messageActions")}
       options={[
         {
-          title: "Revert",
+          title: t("dialog.message.revert"),
           value: "session.revert",
-          description: "undo messages and file changes",
+          description: t("dialog.message.revertDesc"),
           onSelect: (dialog) => {
             const msg = message()
             if (!msg) return
@@ -54,9 +54,9 @@ export function DialogMessage(props: {
           },
         },
         {
-          title: "Copy",
+          title: t("dialog.message.copy"),
           value: "message.copy",
-          description: "message text to clipboard",
+          description: t("dialog.message.copyDesc"),
           onSelect: async (dialog) => {
             const msg = message()
             if (!msg) return
@@ -74,9 +74,9 @@ export function DialogMessage(props: {
           },
         },
         {
-          title: "Fork",
+          title: t("dialog.message.fork"),
           value: "session.fork",
-          description: "create a new session",
+          description: t("dialog.message.forkDesc"),
           onSelect: async (dialog) => {
             const result = await sdk.client.session.fork({
               sessionID: props.sessionID,

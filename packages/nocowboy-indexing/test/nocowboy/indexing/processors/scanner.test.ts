@@ -159,6 +159,19 @@ class FailStore extends Store {
   }
 }
 
+class PathFailStore extends Store {
+  constructor(private readonly failMarker: string) {
+    super()
+  }
+
+  public override async upsertPoints(points: PointStruct[]): Promise<void> {
+    if (points.some((point) => String(point.payload?.filePath ?? "").includes(this.failMarker))) {
+      throw new Error("upsert failed")
+    }
+    await super.upsertPoints(points)
+  }
+}
+
 class RetryStore extends Store {
   private calls = 0
 
@@ -297,6 +310,26 @@ describe("DirectoryScanner", () => {
     await scan.scanDirectory(root)
 
     expect(cache.getHash(file)).toBe("old-hash")
+  })
+
+  test("checkpoints completed files independently when another file fails", async () => {
+    const root = await mkdtemp(join(tmpdir(), "scanner-test-"))
+    const cacheDir = await mkdtemp(join(tmpdir(), "scanner-cache-"))
+    const good = join(root, "good.ts")
+    const bad = join(root, "bad.ts")
+    await Bun.write(good, "export const good = 1\n")
+    await Bun.write(bad, "export const bad = 1\n")
+
+    const cache = new CacheManager(cacheDir, root)
+    await cache.initialize()
+    cache.updateHash(good, "old-good")
+    cache.updateHash(bad, "old-bad")
+
+    const scan = new DirectoryScanner(new Emb(), new PathFailStore("bad.ts"), new Parser(), cache, ignore(), 1, 1)
+    await scan.scanDirectory(root)
+
+    expect(cache.getHash(good)).toBe(createHash("sha256").update("export const good = 1\n").digest("hex"))
+    expect(cache.getHash(bad)).toBe("old-bad")
   })
 
   test("emits candidate counts for scan telemetry", async () => {

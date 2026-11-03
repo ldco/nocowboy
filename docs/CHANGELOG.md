@@ -1016,3 +1016,26 @@
   `verify:file docs/features/adr-independent-harness.md`
   `verify:cmd bun run scripts/ownership-manifest.ts --check`
   `verify:cmd bun run scripts/engine-manifest.ts --check`
+
+## v1.10.0 — Product-quality TUI pass — model/agent configuration hierarchy with real selectors, readable permissions, complete RU/EN localization, and independent resumable indexing memory budget (2026-11-03)
+
+### Settings UX
+
+- **DONE** Settings — model/agent hierarchy, real selectors, responsive permissions
+  `verify:file docs/features/settings-config-editor.md`
+  `verify:test packages/opencode/test/nocowboy/settings-config-model.test.ts`
+  `verify:test packages/opencode/test/cli/tui/tui-comprehensive.test.ts`
+
+### Localization
+
+- **DONE** UI localization — complete RU/EN coverage and missing-key detection
+  `verify:file docs/features/ui-localization-coverage.md`
+  `verify:test packages/opencode/test/nocowboy/i18n.test.ts`
+  `verify:test packages/opencode/test/nocowboy/i18n-coverage.test.ts`
+
+### Indexing
+
+- **DONE** Code indexing — independent memory admission and resumable scan
+  `verify:file docs/features/indexing-memory-admission.md`
+  `verify:test packages/opencode/test/nocowboy/memory-budget.test.ts`
+  `verify:cmd cd packages/nocowboy-indexing && bun test test/nocowboy/indexing/processors/scanner.test.ts`

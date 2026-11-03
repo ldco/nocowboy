@@ -12,16 +12,22 @@
  * the enable/toggle keys that live in Config.Info.
  */
 
-export type SettingsSection = "model" | "agent" | "permissions" | "compaction_budget" | "tools"
+import type { I18n } from "@tui/context/i18n-catalog"
 
-export type SettingsFieldKind = "text" | "number" | "boolean" | "select"
+export type SettingsSection = "providers" | "model" | "agent" | "permissions" | "compaction_budget" | "tools"
+
+export type SettingsFieldKind = "text" | "number" | "boolean" | "select" | "model" | "agent"
 
 export type SettingsField = {
   /** Stable identifier used for selection/editing state. */
   key: string
   section: SettingsSection
-  /** Human label rendered by the TUI. */
-  label: string
+  /** Key into the central translation catalog. */
+  labelKey: I18n.Key
+  /** Parameters for `{name}` placeholders in `labelKey`. */
+  labelParams?: Record<string, string>
+  /** Optional explanatory line shown while the row is focused. */
+  descriptionKey?: I18n.Key
   /** Path into Config.Info. */
   path: readonly string[]
   kind: SettingsFieldKind
@@ -45,6 +51,7 @@ export type SettingsField = {
 }
 
 export const SECTION_ORDER: readonly SettingsSection[] = [
+  "providers",
   "model",
   "agent",
   "permissions",
@@ -52,12 +59,25 @@ export const SECTION_ORDER: readonly SettingsSection[] = [
   "tools",
 ] as const
 
-export const SECTION_TITLES: Record<SettingsSection, string> = {
-  model: "Model",
-  agent: "Agent",
-  permissions: "Permissions",
-  compaction_budget: "Compaction & Budget",
-  tools: "Tools",
+export const SECTION_TITLE_KEYS: Record<SettingsSection, I18n.Key> = {
+  providers: "settings.section.providers",
+  model: "settings.section.model",
+  agent: "settings.section.agent",
+  permissions: "settings.section.permissions",
+  compaction_budget: "settings.section.compaction",
+  tools: "settings.section.tools",
+}
+
+const PERMISSION_LABEL_KEYS: Record<string, { label: I18n.Key; description: I18n.Key }> = {
+  bash: { label: "settings.permission.bash", description: "settings.permission.bashDesc" },
+  edit: { label: "settings.permission.edit", description: "settings.permission.editDesc" },
+  webfetch: { label: "settings.permission.webfetch", description: "settings.permission.webfetchDesc" },
+  websearch: { label: "settings.permission.websearch", description: "settings.permission.websearchDesc" },
+  task: { label: "settings.permission.task", description: "settings.permission.taskDesc" },
+  external_directory: {
+    label: "settings.permission.external_directory",
+    description: "settings.permission.external_directoryDesc",
+  },
 }
 
 /** Runtime status keys that must never appear as Settings fields. */
@@ -85,28 +105,40 @@ const PERMISSION_KEYS: readonly { key: string; wildcard: boolean }[] = [
 ]
 
 const BASE_FIELDS: readonly SettingsField[] = [
-  { key: "model", section: "model", label: "Model", path: ["model"], kind: "text", nullable: true },
+  {
+    key: "model",
+    section: "model",
+    labelKey: "settings.defaultModel",
+    descriptionKey: "settings.defaultModelDesc",
+    path: ["model"],
+    kind: "model",
+    nullable: true,
+  },
   {
     key: "small_model",
     section: "model",
-    label: "Small model",
+    labelKey: "settings.smallModel",
+    descriptionKey: "settings.smallModelDesc",
     path: ["small_model"],
-    kind: "text",
+    kind: "model",
     nullable: true,
   },
   {
     key: "default_agent",
     section: "agent",
-    label: "Default agent",
+    labelKey: "settings.defaultAgent",
+    descriptionKey: "settings.defaultAgentDesc",
     path: ["default_agent"],
-    kind: "text",
+    kind: "agent",
     nullable: true,
   },
-  ...PERMISSION_KEYS.map(
-    ({ key, wildcard }): SettingsField => ({
+  ...PERMISSION_KEYS.map(({ key, wildcard }): SettingsField => {
+    const labels = PERMISSION_LABEL_KEYS[key]!
+    return {
       key: `permission.${key}`,
       section: "permissions",
-      label: key,
+      labelKey: labels.label,
+      descriptionKey: labels.description,
       // The wildcard pattern keeps custom per-pattern rules intact; writing a
       // scalar at `permission.<key>` would wipe them. Scalar-only actions write
       // the action itself.
@@ -114,12 +146,13 @@ const BASE_FIELDS: readonly SettingsField[] = [
       kind: "select",
       options: ["allow", "ask", "deny"],
       allowDefault: true,
-    }),
-  ),
+    }
+  }),
   {
     key: "compaction.auto",
     section: "compaction_budget",
-    label: "Auto compaction",
+    labelKey: "settings.field.compactionAuto",
+    descriptionKey: "settings.field.compactionAutoDesc",
     path: ["compaction", "auto"],
     kind: "boolean",
     fallback: true,
@@ -127,7 +160,8 @@ const BASE_FIELDS: readonly SettingsField[] = [
   {
     key: "compaction.prune",
     section: "compaction_budget",
-    label: "Prune old tool output",
+    labelKey: "settings.field.compactionPrune",
+    descriptionKey: "settings.field.compactionPruneDesc",
     path: ["compaction", "prune"],
     kind: "boolean",
     fallback: true,
@@ -135,7 +169,8 @@ const BASE_FIELDS: readonly SettingsField[] = [
   {
     key: "compaction.threshold_percent",
     section: "compaction_budget",
-    label: "Compaction threshold %",
+    labelKey: "settings.field.compactionThreshold",
+    descriptionKey: "settings.field.compactionThresholdDesc",
     path: ["compaction", "threshold_percent"],
     kind: "number",
     nullable: true,
@@ -143,7 +178,8 @@ const BASE_FIELDS: readonly SettingsField[] = [
   {
     key: "context_profile",
     section: "compaction_budget",
-    label: "Context profile",
+    labelKey: "settings.field.contextProfile",
+    descriptionKey: "settings.field.contextProfileDesc",
     path: ["context_profile"],
     kind: "select",
     options: ["compact", "standard", "deep"],
@@ -155,21 +191,24 @@ const BASE_FIELDS: readonly SettingsField[] = [
   {
     key: "budget.max_cost_usd",
     section: "compaction_budget",
-    label: "Budget: max cost USD",
+    labelKey: "settings.field.maxCost",
+    descriptionKey: "settings.field.maxCostDesc",
     path: ["budget", "max_cost_usd"],
     kind: "number",
   },
   {
     key: "budget.max_tokens",
     section: "compaction_budget",
-    label: "Budget: max tokens",
+    labelKey: "settings.field.maxTokens",
+    descriptionKey: "settings.field.maxTokensDesc",
     path: ["budget", "max_tokens"],
     kind: "number",
   },
   {
     key: "tools.webfetch",
     section: "tools",
-    label: "Web fetch",
+    labelKey: "settings.field.webfetch",
+    descriptionKey: "settings.field.webfetchDesc",
     path: ["tools", "webfetch"],
     kind: "boolean",
     fallback: true,
@@ -177,7 +216,8 @@ const BASE_FIELDS: readonly SettingsField[] = [
   {
     key: "tools.websearch",
     section: "tools",
-    label: "Web search",
+    labelKey: "settings.field.websearch",
+    descriptionKey: "settings.field.websearchDesc",
     path: ["tools", "websearch"],
     kind: "boolean",
     fallback: true,
@@ -185,7 +225,8 @@ const BASE_FIELDS: readonly SettingsField[] = [
   {
     key: "tools.lsp",
     section: "tools",
-    label: "LSP",
+    labelKey: "settings.field.lsp",
+    descriptionKey: "settings.field.lspDesc",
     // `lsp` is a top-level key, not tools.lsp — the field key keeps the Tools
     // grouping while the path stays authoritative.
     path: ["lsp"],
@@ -195,7 +236,8 @@ const BASE_FIELDS: readonly SettingsField[] = [
   {
     key: "tools.indexing",
     section: "tools",
-    label: "Code indexing",
+    labelKey: "settings.field.indexing",
+    descriptionKey: "settings.field.indexingDesc",
     path: ["indexing", "enabled"],
     kind: "boolean",
     fallback: false,
@@ -234,9 +276,11 @@ function dynamicFields(input: SettingsFieldsInput): SettingsField[] {
     (name): SettingsField => ({
       key: `agent.${name}.model`,
       section: "agent",
-      label: `${name} model`,
+      labelKey: "settings.agentModel",
+      labelParams: { agent: name },
+      descriptionKey: "settings.agentModelDesc",
       path: ["agent", name, "model"],
-      kind: "text",
+      kind: "model",
       nullable: true,
     }),
   )
@@ -244,7 +288,9 @@ function dynamicFields(input: SettingsFieldsInput): SettingsField[] {
     (name): SettingsField => ({
       key: `mcp.${name}.enabled`,
       section: "tools",
-      label: `MCP · ${name}`,
+      labelKey: "settings.field.mcp",
+      labelParams: { server: name },
+      descriptionKey: "settings.field.mcpDesc",
       path: ["mcp", name, "enabled"],
       kind: "boolean",
       fallback: true,
@@ -259,7 +305,7 @@ export function settingsFields(input: SettingsFieldsInput): SettingsField[] {
 
 export type SettingsSectionGroup = {
   id: SettingsSection
-  title: string
+  titleKey: I18n.Key
   fields: SettingsField[]
 }
 
@@ -267,7 +313,7 @@ export function settingsSections(input: SettingsFieldsInput): SettingsSectionGro
   const fields = settingsFields(input)
   return SECTION_ORDER.map((id) => ({
     id,
-    title: SECTION_TITLES[id],
+    titleKey: SECTION_TITLE_KEYS[id],
     fields: fields.filter((field) => field.section === id),
   }))
 }
@@ -328,6 +374,81 @@ export function formatFieldValue(field: SettingsField, value: unknown): string {
     return "not set"
   }
   return String(value)
+}
+
+/**
+ * Model inheritance for a Settings row.
+ *
+ * - `model` is the project-wide default (`config.model`), so it has no parent.
+ * - `small_model` is independent of the default; when unset the provider picks
+ *   its own small model.
+ * - `agent.<name>.model` overrides `config.model`; an empty value means the
+ *   agent inherits the default.
+ */
+export type ModelAssignment = {
+  /** Model written explicitly for this row, if any. */
+  explicit?: string
+  /** Model inherited by this row (agent model rows only). */
+  inherited?: string
+  /** Renderer hint: the row shows an inherited value instead of its own. */
+  isInherited: boolean
+}
+
+export function modelAssignment(config: Record<string, unknown>, field: SettingsField): ModelAssignment {
+  const explicit = fieldValue(config, field)
+  const explicitModel = typeof explicit === "string" && explicit.trim() ? explicit.trim() : undefined
+
+  if (field.kind !== "model") return { explicit: explicitModel, isInherited: false }
+  if (field.path[0] !== "agent") return { explicit: explicitModel, isInherited: false }
+
+  if (explicitModel) return { explicit: explicitModel, isInherited: false }
+  const inheritedValue = config.model
+  const inherited = typeof inheritedValue === "string" && inheritedValue.trim() ? inheritedValue.trim() : undefined
+  return { inherited, isInherited: inherited !== undefined }
+}
+
+/** Shorten a label to `width` cells with an ellipsis; never splits a word mid-token. */
+export function truncateLabel(text: string, width: number): string {
+  if (width <= 0) return ""
+  if (text.length <= width) return text
+  if (width === 1) return "…"
+  return text.slice(0, width - 1).trimEnd() + "…"
+}
+
+/** Width of the label column for a settings row at the current terminal width. */
+export function labelColumnWidth(terminalWidth: number): number {
+  const usable = Math.max(12, terminalWidth - 22)
+  return Math.max(16, Math.min(26, Math.floor(usable * 0.55)))
+}
+
+/** Where a model selector writes its result. */
+export type SettingsModelTarget =
+  | { kind: "default" }
+  | { kind: "small" }
+  | { kind: "agent"; agent: string }
+
+/** Config path that a selector writes. */
+export function settingsModelTargetPath(target: SettingsModelTarget): readonly string[] {
+  if (target.kind === "default") return ["model"]
+  if (target.kind === "small") return ["small_model"]
+  return ["agent", target.agent, "model"]
+}
+
+/** `provider/model` string currently configured for a selector target. */
+export function settingsModelTargetValue(
+  config: Record<string, unknown>,
+  target: SettingsModelTarget,
+): string | undefined {
+  const value = readPath(config, settingsModelTargetPath(target))
+  return typeof value === "string" && value.trim() ? value.trim() : undefined
+}
+
+/** Nested config patch for a selector result (`null` clears the override). */
+export function settingsModelTargetPatch(
+  target: SettingsModelTarget,
+  model: string | null,
+): Record<string, unknown> {
+  return nested(settingsModelTargetPath(target), model)
 }
 
 export type ParsedSettingsInput =

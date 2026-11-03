@@ -23,6 +23,7 @@ import {
   PARSING_CONCURRENCY,
   BATCH_PROCESSING_CONCURRENCY,
   MAX_PENDING_BATCHES,
+  MAX_LIST_FILES_LIMIT_CODE_INDEX,
 } from "../constants"
 import { FileIgnore } from "../../file/ignore"
 import { Log } from "../../util/log"
@@ -186,6 +187,31 @@ export class DirectoryScanner implements IDirectoryScanner {
     })
     this.emitFileCount(mode, allPaths.length, supportedPaths.length)
 
+    // Bound the working set on very large repositories. Every path is a string,
+    // but the parse/batch pipeline is built from this array, so an unbounded
+    // list turns into unbounded closure and batch state. When the cap is hit we
+    // also skip the deleted-file sweep: files outside the cap were not examined
+    // and must not be treated as deleted.
+    const truncated = supportedPaths.length > MAX_LIST_FILES_LIMIT_CODE_INDEX
+    const filesToProcess = truncated
+      ? supportedPaths.slice(0, MAX_LIST_FILES_LIMIT_CODE_INDEX)
+      : supportedPaths
+    if (truncated) {
+      log.warn("indexing file cap reached; indexing the first batch only", {
+        workspacePath: scanWorkspace,
+        discoveredFiles: allPaths.length,
+        supportedFiles: supportedPaths.length,
+        cap: MAX_LIST_FILES_LIMIT_CODE_INDEX,
+      })
+      this.emitError(
+        mode,
+        "scanner:fileCap",
+        new Error(
+          `Repository has ${supportedPaths.length} indexable files; indexing the first ${MAX_LIST_FILES_LIMIT_CODE_INDEX}.`,
+        ),
+      )
+    }
+
     // Initialize tracking variables
     const processedFiles = new Set<string>()
     let processedCount = 0
@@ -200,26 +226,51 @@ export class DirectoryScanner implements IDirectoryScanner {
     let currentBatchBlocks: CodeBlock[] = []
     let currentBatchTexts: string[] = []
     let currentBatchFileInfos: { filePath: string; fileHash: string; isNew: boolean }[] = []
+    let currentBatchFilePaths = new Set<string>()
     const batched = new Map<string, string>()
+    const fileHashes = new Map<string, string>()
+    // Per-file batch accounting lets us checkpoint a hash as soon as every
+    // batch that contains that file has been upserted. An interrupted scan then
+    // resumes without re-embedding completed files, and a failed batch never
+    // marks an incompletely indexed file as cached.
+    const fileBatchCount = new Map<string, number>()
+    const fileBatchDone = new Map<string, number>()
+    const fileBatchFailed = new Set<string>()
+    const fileDone = new Set<string>()
+    let allBatchesQueued = false
     let failed = false
-    const activeBatchPromises = new Set<Promise<void>>()
+    const activeBatchPromises = new Set<Promise<boolean>>()
     let pendingBatchCount = 0
 
     // Initialize block counter
     let totalBlockCount = 0
 
+    /** Persist a file's hash only after its last batch is queued and succeeded. */
+    const checkpointFile = (filePath: string) => {
+      if (!allBatchesQueued || !fileDone.has(filePath) || fileBatchFailed.has(filePath)) return
+      const done = fileBatchDone.get(filePath) ?? 0
+      const total = fileBatchCount.get(filePath) ?? 0
+      if (done !== total) return
+      const hash = fileHashes.get(filePath)
+      if (hash) this.cacheManager.updateHash(filePath, hash)
+    }
+
     const queueBatch = async (
       batchBlocks: CodeBlock[],
       batchTexts: string[],
       batchFileInfos: { filePath: string; fileHash: string; isNew: boolean }[],
+      batchFilePaths: Set<string>,
     ): Promise<void> => {
       while (!this._cancelled) {
         const release = await mutex.acquire()
-        let wait: Promise<void> | null = null
+        let wait: Promise<boolean> | null = null
 
         try {
           if (pendingBatchCount < MAX_PENDING_BATCHES) {
             pendingBatchCount++
+            for (const filePath of batchFilePaths) {
+              fileBatchCount.set(filePath, (fileBatchCount.get(filePath) ?? 0) + 1)
+            }
 
             const batchPromise = batchLimiter(() =>
               this.processBatch(
@@ -237,16 +288,26 @@ export class DirectoryScanner implements IDirectoryScanner {
             )
             activeBatchPromises.add(batchPromise)
 
-            // Clean up completed promises to prevent memory accumulation
-            batchPromise.finally(() => {
-              activeBatchPromises.delete(batchPromise)
-              pendingBatchCount--
-            })
+            void batchPromise
+              .then((ok) => {
+                for (const filePath of batchFilePaths) {
+                  fileBatchDone.set(filePath, (fileBatchDone.get(filePath) ?? 0) + 1)
+                  if (!ok) fileBatchFailed.add(filePath)
+                  checkpointFile(filePath)
+                }
+              })
+              .catch(() => {
+                for (const filePath of batchFilePaths) fileBatchFailed.add(filePath)
+              })
+              .finally(() => {
+                activeBatchPromises.delete(batchPromise)
+                pendingBatchCount--
+              })
 
             return
           }
 
-          wait = activeBatchPromises.size > 0 ? Promise.race(activeBatchPromises) : Promise.resolve()
+          wait = activeBatchPromises.size > 0 ? Promise.race(activeBatchPromises) : Promise.resolve(true)
         } finally {
           release()
         }
@@ -256,7 +317,7 @@ export class DirectoryScanner implements IDirectoryScanner {
     }
 
     // Process all files in parallel with concurrency control
-    const parsePromises = supportedPaths.map((filePath) =>
+    const parsePromises = filesToProcess.map((filePath) =>
       parseLimiter(async () => {
         // Early exit if cancellation requested
         if (this._cancelled) {
@@ -334,6 +395,7 @@ export class DirectoryScanner implements IDirectoryScanner {
 
                     currentBatchBlocks.push(block)
                     currentBatchTexts.push(trimmedContent)
+                    currentBatchFilePaths.add(filePath)
                     addedBlocksFromFile = true
 
                     // Check if batch threshold is met
@@ -347,15 +409,18 @@ export class DirectoryScanner implements IDirectoryScanner {
                     // RATIONALE: Include the current file metadata before the flush snapshot
                     // so threshold-triggered batches still run delete updates for this file.
                     const batchFileInfos = queued ? [...currentBatchFileInfos] : [...currentBatchFileInfos, info]
+                    const batchFilePaths = new Set(currentBatchFilePaths)
                     queued = true
                     currentBatchBlocks = []
                     currentBatchTexts = []
                     currentBatchFileInfos = []
+                    currentBatchFilePaths = new Set()
 
                     return {
                       batchBlocks,
                       batchTexts,
                       batchFileInfos,
+                      batchFilePaths,
                     }
                   } finally {
                     release()
@@ -366,7 +431,12 @@ export class DirectoryScanner implements IDirectoryScanner {
                   continue
                 }
 
-                await queueBatch(nextBatch.batchBlocks, nextBatch.batchTexts, nextBatch.batchFileInfos)
+                await queueBatch(
+                  nextBatch.batchBlocks,
+                  nextBatch.batchTexts,
+                  nextBatch.batchFileInfos,
+                  nextBatch.batchFilePaths,
+                )
               }
             }
 
@@ -376,6 +446,8 @@ export class DirectoryScanner implements IDirectoryScanner {
               try {
                 totalBlockCount += fileBlockCount
                 batched.set(filePath, currentFileHash)
+                fileHashes.set(filePath, currentFileHash)
+                fileDone.add(filePath)
                 if (!queued) {
                   currentBatchFileInfos.push(info)
                   queued = true
@@ -427,14 +499,17 @@ export class DirectoryScanner implements IDirectoryScanner {
         const batchBlocks = [...currentBatchBlocks]
         const batchTexts = [...currentBatchTexts]
         const batchFileInfos = [...currentBatchFileInfos]
+        const batchFilePaths = new Set(currentBatchFilePaths)
         currentBatchBlocks = []
         currentBatchTexts = []
         currentBatchFileInfos = []
+        currentBatchFilePaths = new Set()
 
         return {
           batchBlocks,
           batchTexts,
           batchFileInfos,
+          batchFilePaths,
         }
       } finally {
         release()
@@ -442,8 +517,17 @@ export class DirectoryScanner implements IDirectoryScanner {
     })()
 
     if (finalBatch) {
-      await queueBatch(finalBatch.batchBlocks, finalBatch.batchTexts, finalBatch.batchFileInfos)
+      await queueBatch(
+        finalBatch.batchBlocks,
+        finalBatch.batchTexts,
+        finalBatch.batchFileInfos,
+        finalBatch.batchFilePaths,
+      )
     }
+    // Every batch that can contain a file has now been registered. Files whose
+    // batches finished while parsing can be checkpointed here.
+    allBatchesQueued = true
+    for (const filePath of fileDone) checkpointFile(filePath)
 
     // Short-circuit if cancelled before handling deletions
     if (this._cancelled) {
@@ -477,8 +561,9 @@ export class DirectoryScanner implements IDirectoryScanner {
       })
     }
 
-    // Handle deleted files
-    const oldHashes = this.cacheManager.getAllHashes()
+    // Handle deleted files. A truncated scan did not examine the tail, so it
+    // must not delete cached entries that are merely outside the cap.
+    const oldHashes = truncated ? {} : this.cacheManager.getAllHashes()
     for (const cachedFilePath of Object.keys(oldHashes)) {
       if (!processedFiles.has(cachedFilePath)) {
         // File was deleted or is no longer supported/indexed
@@ -535,13 +620,13 @@ export class DirectoryScanner implements IDirectoryScanner {
     onError?: (error: Error) => void,
     onFilesIndexed?: (indexedCount: number) => void,
     onBatchFailed?: () => void,
-  ): Promise<void> {
+  ): Promise<boolean> {
     // Respect cooperative cancellation
-    if (this._cancelled || batchBlocks.length === 0) return
+    if (this._cancelled) return false
 
     if (batchBlocks.length === 0) {
       log.debug("Skipping empty batch processing")
-      return
+      return true
     }
 
     log.debug(`Starting to process batch of ${batchBlocks.length} blocks in workspace ${scanWorkspace}`)
@@ -615,7 +700,7 @@ export class DirectoryScanner implements IDirectoryScanner {
         // --- End Deletion Step ---
 
         // Create embeddings for batch
-        if (this._cancelled) return
+        if (this._cancelled) return false
 
         log.debug(`Creating embeddings for ${texts.length} texts`)
 
@@ -651,7 +736,7 @@ export class DirectoryScanner implements IDirectoryScanner {
         log.debug(`Prepared ${points.length} points for Qdrant`)
 
         // Upsert points to Qdrant
-        if (this._cancelled) return
+        if (this._cancelled) return false
 
         log.debug("Starting Qdrant upsert")
 
@@ -706,10 +791,10 @@ export class DirectoryScanner implements IDirectoryScanner {
     if (offset >= batchBlocks.length) {
       onFilesIndexed?.(batchFileInfos.length)
       log.debug(`Successfully processed batch of ${batchBlocks.length} blocks in ${attempts} attempt(s)`)
-      return
+      return true
     }
 
-    if (this._cancelled) return
+    if (this._cancelled) return false
 
     log.error(`Failed to process batch after ${attempts} attempts`)
     this.emitError(mode, "scanner:processBatch", lastError, attempts)
@@ -720,5 +805,6 @@ export class DirectoryScanner implements IDirectoryScanner {
 
       onError(new Error(`Failed to process batch after ${attempts} attempts: ${errorMessage}`))
     }
+    return false
   }
 }

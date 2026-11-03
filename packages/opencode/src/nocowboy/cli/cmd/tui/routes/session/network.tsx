@@ -63,7 +63,7 @@ export function NetworkPrompt(props: { request: SessionNetworkWait }) {
             <>
               <text fg={theme.warning}>{t("network.disconnected")}</text>
               <text fg={theme.text}>{props.request.message}</text>
-              <text fg={theme.textMuted}>Waiting for network...</text>
+              <text fg={theme.textMuted}>{t("network.waiting")}</text>
               <text fg={theme.textMuted}>{t("network.stop")}</text>
             </>
           }

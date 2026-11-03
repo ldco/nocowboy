@@ -186,7 +186,10 @@ test("B12. The app tree wraps the UI in the i18n provider", async () => {
 test("B13. The sidebar and session list read their labels from the dictionary", async () => {
   const sidebar = await readFile(tui("routes/session/sidebar.tsx"))
   expect(sidebar).toContain("useI18n")
-  expect(sidebar).toContain('t("settings.title")')
+  // Tab labels keep the key in data and translate at render, so a language
+  // switch re-renders them instead of freezing the label at mount time.
+  expect(sidebar).toContain('labelKey: "settings.title"')
+  expect(sidebar).toContain("t(tab.labelKey)")
   const sessionList = await readFile(tui("component/dialog-session-list.tsx"))
   expect(sessionList).toContain("useI18n")
   expect(sessionList).toContain('t("sessions.')

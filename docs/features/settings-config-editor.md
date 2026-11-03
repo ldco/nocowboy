@@ -1,100 +1,92 @@
-# Settings tab — direct config editor
+# Settings tab — configuration architecture
 
 The Settings tab (`SettingsTab` in
-`packages/opencode/src/cli/cmd/tui/routes/session/sidebar.tsx`) is a direct editor
-for `Config.Info` keys. Every key is an inline field — no dialog carries the
-value, and the tab never renders runtime status.
+`packages/opencode/src/nocowboy/cli/cmd/tui/routes/session/sidebar.tsx`) edits
+`Config.Info` through `sdk.client.config.update`, so a change applies immediately
+and survives a restart.
 
-The pure field model lives in
-`packages/opencode/src/cli/cmd/tui/component/settings-config-model.ts`; the
-inline row in `.../settings-field-row.tsx`. Tests:
-`packages/opencode/test/nocowboy/settings-config-model.test.ts`.
+The screen is organised around one question: *what does each value inherit?*
 
-## Field table
+1. **Providers** — which providers are connected; the only place to add one.
+2. **Default models** — `model` (the fallback for every agent) and `small_model`
+   (cheap auxiliary work: titles, summaries, drafts).
+3. **Agent models** — `default_agent` (who starts a session) and
+   `agent.<name>.model` (an explicit override for one agent).
+4. **Permissions**, **Compaction & Budget**, **Tools**.
 
-| Key | Section | Type | Config path |
-| --- | --- | --- | --- |
-| `model` | Model | text | `model` |
-| `small_model` | Model | text | `small_model` |
-| `default_agent` | Agent | text | `default_agent` |
-| `agent.<name>.model` | Agent | text | `agent.<name>.model` (one row per configured/known agent) |
-| `permission.bash` | Permissions | select (default/allow/ask/deny) | `permission.bash.*` |
-| `permission.edit` | Permissions | select | `permission.edit.*` |
-| `permission.webfetch` | Permissions | select | `permission.webfetch.*` |
-| `permission.websearch` | Permissions | select | `permission.websearch.*` |
-| `permission.task` | Permissions | select | `permission.task.*` |
-| `permission.external_directory` | Permissions | select | `permission.external_directory.*` |
-| `compaction.auto` | Compaction & Budget | boolean | `compaction.auto` |
-| `compaction.prune` | Compaction & Budget | boolean | `compaction.prune` |
-| `compaction.threshold_percent` | Compaction & Budget | number (empty = unset) | `compaction.threshold_percent` |
-| `context_profile` | Compaction & Budget | select (default/compact/standard/deep; `default` writes `standard`) | `context_profile` |
-| `budget.max_cost_usd` | Compaction & Budget | number (required) | `budget.max_cost_usd` |
-| `budget.max_tokens` | Compaction & Budget | number (required) | `budget.max_tokens` |
-| `tools.webfetch` | Tools | boolean | `tools.webfetch` |
-| `tools.websearch` | Tools | boolean | `tools.websearch` |
-| `tools.lsp` | Tools | boolean | `lsp` (top-level key, Tools grouping) |
-| `tools.indexing` | Tools | boolean | `indexing.enabled` |
-| `mcp.<name>.enabled` | Tools | boolean | `mcp.<name>.enabled` (one row per configured MCP server) |
+## Inheritance rules
 
-Interaction: booleans toggle on click, selects render their options inline,
-text/number rows swap into a one-line input (Enter saves, Escape cancels).
-The language switcher (`LanguageRow`) stays above the sections.
-
-## Save semantics
-
-1. `parseSettingsInput` validates the inline value. An empty text/number input
-   removes the key (`null`) only where `Config.Info` accepts `null` for that key
-   (`model`, `small_model`, `default_agent`, `agent.<name>.model`,
-   `compaction.threshold_percent`) and for `select` fields with a `default`
-   option (permission actions are nullable). Required numbers such as
-   `budget.max_*` reject an empty input with `a value is required` instead of
-   sending a patch the config endpoint would refuse with 400.
-2. `context_profile` is not nullable in `Config.Info`, so its `default` option
-   writes the schema default `"standard"` rather than `null`.
-3. `fieldPatch` builds the nested Config.Info patch. Permission fields write
-   `permission.<key>.*` only, so custom per-pattern rules are preserved. When
-   the config uses the scalar shorthand (`"permission": "allow"`), the patch
-   carries it forward as `permission."*"` so the server's jsonc patch replaces
-   the scalar node instead of dropping the global default. `SettingsTab`
-   computes the patch against the pre-edit config (before its optimistic write),
-   so this carry-forward is not lost on the second computation.
-4. `applySettingsPatch` updates `sync.data.config` optimistically for the
-   immediate UI update.
-5. `saveSettingsField` calls `sdk.client.config.update({ directory, config })`.
-   The server patches the project config file (`Config.update` →
-   `updateProjectConfig`) and emits `global.config.updated`; the TUI refetches
-   config, so the value applies immediately and is present after a restart.
-6. The SDK client returns `{ error }` instead of throwing on a rejected request.
-   `saveSettingsField` turns that into a thrown error; `SettingsTab` then rolls
-   the optimistic config back to the pre-edit snapshot and shows the failure,
-   so the UI never displays a value the server refused.
-
-All patches that the editor can produce are validated against `Config.Info` in
-the tests (`Schema.decodeUnknownSync(Config.Info)`), including permission
-wildcard rules and the `null` (remove-key) form. A dedicated test walks every
-field's empty-input parse result: a field that accepts an empty value must
-produce a patch the schema decodes, and a field that does not must reject the
-input with `a value is required`.
-
-## Settings vs Info — what was removed
-
-| Concern | Info tab (read-only status) | Settings tab (configuration) |
+| Setting | Meaning | Empty value means |
 | --- | --- | --- |
-| Code indexing | progress/state message (`sidebar-indexing` plugin) | `tools.indexing` enable toggle |
-| MCP | connection status per server (`sidebar/mcp.tsx`) | `mcp.<name>.enabled` toggle + add-server action |
-| LSP | server list/status (`sidebar/lsp.tsx`) | `tools.lsp` enable toggle |
+| `model` | Global default for every agent | first available model |
+| `small_model` | Auxiliary fast model | provider's own small model |
+| `default_agent` | Primary agent for new sessions | first available primary agent |
+| `agent.<name>.model` | Explicit model for one agent | inherit `model` |
 
-Removed from Settings:
+An agent row renders `inherits: <model>` when no explicit override exists. A
+model selector for an agent writes only `agent.<name>.model`; clearing it writes
+`null` and restores inheritance. Changing the global default never rewrites an
+explicit agent assignment.
 
-- the indexing status block (`indexingStatus`/`indexingColor`/`indexingText`)
-  and its Ctrl+I dialog shortcut;
-- the LSP enabled/disabled status line and Ctrl+L shortcut (replaced by the
-  `tools.lsp` toggle);
-- the connected-provider status list (the `+ Connect a provider` action stays);
-- the agent-models and indexing-configuration dialogs (per-agent `model` rows
-  replace the agent-models dialog).
+`settings-config-model.ts` owns these rules as pure functions
+(`modelAssignment`, `settingsModelTargetPatch`, `settingsModelTargetValue`) so
+they are testable without the TUI.
 
-The Settings field model contains no runtime status keys: a test asserts that
-no field key/path is a status (`indexing.status`, `indexing.state`,
-`mcp.status`, `lsp.status`, etc.) — Settings only carries enable/toggle keys
-that exist in `Config.Info`.
+## Selectors, not identifiers
+
+Model and agent rows open real selectors:
+
+- `DialogSettingsModel` lists only models from configured providers, grouped by
+  provider, with context window and price. It is searchable, offers
+  *inherit/automatic*, and writes the selection through `config.update`.
+- `DialogSettingsAgent` lists primary agents with their role description and an
+  *automatic* option.
+- If no provider is connected, the model selector offers *Connect a provider*
+  and opens `DialogProvider`.
+
+The raw `provider/model` identifier is secondary text in the option
+description, never a value the user has to type.
+
+## Permissions layout
+
+Each permission is a row with a fixed-width label column and a separate value
+column (`SettingsFieldRow`). Long labels are truncated with an ellipsis; values
+are never squeezed against the label. Activating a permission row opens a
+selector with `allow` / `ask` / `deny` / `default` and a one-line explanation of
+each. The same interaction is available with the keyboard: `↑`/`↓` move between
+rows, `Enter` activates the focused row, `Esc` closes a selector.
+
+Permission saves still write only `permission.<key>.*`, preserving custom
+per-pattern rules. A scalar shorthand (`"permission": "allow"`) is carried
+forward as `permission."*"`.
+
+## Localization
+
+Every row label and description is a key in the central catalog
+(`@tui/context/i18n-catalog`), not a literal. Settings section titles are keys
+too (`SECTION_TITLE_KEYS`). The language switcher writes `lang`, updates the
+sync store optimistically, rolls back on failure, and shows when `tui.json`
+pins a different language.
+
+`packages/opencode/test/nocowboy/i18n-coverage.test.ts` scans the TUI sources
+for `t("key")` calls and fails if a key is missing from either dictionary; the
+typed catalog already fails the typecheck for a missing entry.
+
+## Indexing memory
+
+Code indexing has an independent admission budget, not the process-wide
+`budget.max_rss_mb`:
+
+- `indexing.maxRssMb` — process RSS ceiling used to admit indexing. Defaults to
+  half of physical RAM, clamped to 1024–8192 MiB.
+- `indexing.minHeadroomMb` — free headroom required below that ceiling
+  (default 256 MiB; also checks free system memory).
+
+When admission fails, the warning reports current RSS, the ceiling, headroom,
+required headroom, free system memory, whether idle caches were just released,
+and the next action. Existing index data is preserved.
+
+The scanner processes files in bounded parse and embedding batches (bounded
+concurrency, `MAX_PENDING_BATCHES`, file cap), and checkpoints a file's hash only
+after every batch containing that file succeeded. An interrupted scan therefore
+does not corrupt the index and does not mark partially indexed files as current.

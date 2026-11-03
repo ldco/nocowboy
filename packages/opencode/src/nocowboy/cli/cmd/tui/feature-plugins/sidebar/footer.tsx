@@ -49,10 +49,8 @@ function View(props: { api: TuiPluginApi }) {
                 ✕
               </text>
             </box>
-            <text fg={theme().textMuted}>NoCowboy includes free models so you can start immediately.</text>
-            <text fg={theme().textMuted}>
-              Connect from 75+ providers to use other models, including Claude, GPT, Gemini etc
-            </text>
+            <text fg={theme().textMuted}>{t("footer.freeModels")}</text>
+            <text fg={theme().textMuted}>{t("footer.providersHook")}</text>
             <box flexDirection="row" gap={1} justifyContent="space-between">
               <text fg={theme().text}>{t("sidebar.connectProvider")}</text>
               <text fg={theme().textMuted}>/connect</text>

@@ -469,7 +469,7 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
     if (!text || text.length === 0) return
 
     await Clipboard.copy(text)
-      .then(() => toast.show({ message: "Copied to clipboard", variant: "info" }))
+      .then(() => toast.show({ message: t("common.copiedClipboard"), variant: "info" }))
       .catch(toast.error)
 
     renderer.clearSelection()
@@ -515,7 +515,7 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
         if (!providerID || !modelID)
           return toast.show({
             variant: "warning",
-            message: `Invalid model format: ${args.model}`,
+            message: t("model.invalidFormat", { model: args.model }),
             duration: 3000,
           })
         local.model.set({ providerID, modelID }, { recent: true })
@@ -543,7 +543,7 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
           if (result.data?.id) {
             route.navigate({ type: "session", sessionID: result.data.id })
           } else {
-            toast.show({ message: "Failed to fork session", variant: "error" })
+            toast.show({ message: t("session.forkFailed"), variant: "error" })
           }
         })
       } else {
@@ -563,7 +563,7 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
       if (result.data?.id) {
         route.navigate({ type: "session", sessionID: result.data.id })
       } else {
-        toast.show({ message: "Failed to fork session", variant: "error" })
+        toast.show({ message: t("session.forkFailed"), variant: "error" })
       }
     })
   })
@@ -658,7 +658,7 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
             successMessage: "Autopilot toggled",
             sessionID: route.data.type === "session" ? route.data.sessionID : undefined,
             createSession: async () => {
-              toast.show({ message: "Open a session first to arm autopilot", variant: "error" })
+              toast.show({ message: t("app.openSessionAutopilot"), variant: "error" })
               return undefined
             },
           }),
@@ -892,7 +892,7 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
           const files = await props.onSnapshot?.()
           toast.show({
             variant: "info",
-            message: `Heap snapshot written to ${files?.join(", ")}`,
+            message: t("app.heapSnapshot", { files: files?.join(", ") ?? "" }),
             duration: 5000,
           })
           dialog.clear()
@@ -1077,7 +1077,7 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
 
     toast.show({
       variant: "info",
-      message: `Updating to v${version}...`,
+      message: t("app.updating", { version }),
       duration: 30000,
     })
 
@@ -1305,12 +1305,12 @@ function ErrorComponent(props: {
         {copied() && <text fg={colors.muted}>{t("common.copied")}</text>}
       </box>
       <box flexDirection="row" gap={2} alignItems="center">
-        <text fg={colors.text}>A fatal error occurred!</text>
+        <text fg={colors.text}>{t("error.fatal")}</text>
         <box onMouseUp={props.reset} backgroundColor={colors.primary} padding={1}>
-          <text fg={colors.bg}>Reset TUI</text>
+          <text fg={colors.bg}>{t("error.resetTui")}</text>
         </box>
         <box onMouseUp={handleExit} backgroundColor={colors.primary} padding={1}>
-          <text fg={colors.bg}>Exit</text>
+          <text fg={colors.bg}>{t("error.exit")}</text>
         </box>
       </box>
       <scrollbox height={Math.floor(height() * 0.7)}>

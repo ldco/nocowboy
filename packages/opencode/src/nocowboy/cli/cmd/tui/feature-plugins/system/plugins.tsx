@@ -48,7 +48,7 @@ function Install(props: { api: TuiPluginApi }) {
   return (
     <props.api.ui.DialogPrompt
       title={t("plugins.install")}
-      placeholder="npm package name"
+      placeholder={t("plugins.packagePlaceholder")}
       busy={busy()}
       busyText={t("plugins.installing")}
       description={() => (
@@ -94,7 +94,7 @@ function Install(props: { api: TuiPluginApi }) {
 
             props.api.ui.toast({
               variant: "success",
-              message: `Installed ${mod} (${global() ? "global" : "local"}: ${out.dir})`,
+              message: t("plugins.installedShort", { name: mod, scope: global() ? "global" : "local", dir: out.dir }),
             })
             if (!out.tui) {
               props.api.ui.toast({
@@ -117,7 +117,7 @@ function Install(props: { api: TuiPluginApi }) {
 
               props.api.ui.toast({
                 variant: "success",
-                message: `Loaded ${mod} in current session.`,
+                message: t("plugins.loadedShort", { name: mod }),
               })
               show(props.api)
             })
@@ -189,7 +189,7 @@ function View(props: { api: TuiPluginApi }) {
         if (!ok) {
           props.api.ui.toast({
             variant: "error",
-            message: `Failed to update plugin ${item.id}`,
+            message: t("plugins.updateFailedShort", { name: item.id }),
           })
         }
         setList(props.api.plugins.list())

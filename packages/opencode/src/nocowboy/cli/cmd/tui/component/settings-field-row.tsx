@@ -1,32 +1,56 @@
 /**
- * One directly editable Settings row.
+ * One Settings row.
  *
- * Mirrors the interaction pattern of LanguageRow: the current value is visible
- * inline and a click edits it in place. Booleans toggle on click, selects show
- * their options inline, and text/number rows swap into a one-line input that
- * saves on Enter and cancels on Escape (handled by SettingsTab).
+ * Layout is a two-column grid: a fixed-width label column and a value/control
+ * column. Long labels are truncated with an ellipsis instead of wrapping into
+ * the value column, so permission names stay readable at narrow terminal
+ * widths. Permission/select rows show only the current value; activating the
+ * row (click or Enter) opens a proper selector, never an inline wall of text.
  */
-import { For, Match, Show, Switch } from "solid-js"
+import { Match, Show, Switch } from "solid-js"
 import { InputRenderable, TextAttributes } from "@opentui/core"
+import { useTerminalDimensions } from "@opentui/solid"
 import { useTheme } from "@tui/context/theme"
-import { formatFieldValue, type SettingsField } from "@/nocowboy/cli/cmd/tui/component/settings-config-model"
+import { t } from "@tui/context/i18n"
+import {
+  formatFieldValue,
+  labelColumnWidth,
+  modelAssignment,
+  truncateLabel,
+  type SettingsField,
+} from "@/nocowboy/cli/cmd/tui/component/settings-config-model"
+
+function optionLabel(value: string): string {
+  if (value === "allow") return t("permission.allow")
+  if (value === "ask") return t("common.ask")
+  if (value === "deny") return t("common.deny")
+  if (value === "default") return t("common.default")
+  return value
+}
 
 export function SettingsFieldRow(props: {
   field: SettingsField
+  /** Full config, used to resolve inherited model values. */
+  config?: Record<string, unknown>
   value: unknown
   locked?: boolean
+  focused?: boolean
   editing: boolean
+  onFocus: () => void
   onStartEdit: () => void
   onCommit: (raw: string) => void
+  onOpenSelector?: () => void
 }) {
   const { theme } = useTheme()
+  const dimensions = useTerminalDimensions()
   let input: InputRenderable | undefined
 
-  const options = () =>
-    props.field.allowDefault ? ["default", ...(props.field.options ?? [])] : (props.field.options ?? [])
-
-  const selected = (option: string) =>
-    option === "default" ? props.value === null || props.value === undefined : String(props.value) === option
+  // Settings lives in a fixed 42-cell sidebar; never budget for the full
+  // terminal width, or the value column is pushed off-screen.
+  const width = () => labelColumnWidth(Math.min(42, dimensions().width))
+  const valueWidth = () => Math.max(8, 42 - width() - 4)
+  const label = () => t(props.field.labelKey, props.field.labelParams)
+  const description = () => (props.field.descriptionKey ? t(props.field.descriptionKey, props.field.labelParams) : undefined)
 
   const initial = () => {
     const value = props.value
@@ -36,9 +60,9 @@ export function SettingsFieldRow(props: {
 
   const placeholder = () => {
     if (props.field.kind === "number") {
-      return props.field.nullable ? "number (empty = unset)" : "number"
+      return props.field.nullable ? t("settings.notSet") : t("settings.field.maxTokens")
     }
-    return props.field.nullable ? "value (empty = unset)" : "value"
+    return props.field.nullable ? t("settings.notSet") : t("settings.selectValue")
   }
 
   const focus = (value: InputRenderable) => {
@@ -48,11 +72,37 @@ export function SettingsFieldRow(props: {
     })
   }
 
+  const selectLabel = () => {
+    const value = formatFieldValue(props.field, props.value)
+    if (value === "default") return t("common.default")
+    if (value === "not set") return t("settings.notSet")
+    return optionLabel(value)
+  }
+
+  const modelLabel = () => {
+    const config = props.config ?? {}
+    const assignment = modelAssignment(config, props.field)
+    if (assignment.explicit) return assignment.explicit
+    if (props.field.key === "small_model") return t("settings.automaticSmall")
+    if (assignment.isInherited) {
+      return t("settings.inheritValue", { model: assignment.inherited! })
+    }
+    return t("settings.automaticFirst")
+  }
+
   return (
     <box flexDirection="column">
-      <box flexDirection="row" gap={1}>
-        <text fg={theme.textMuted} width={18} wrapMode="none">
-          {props.field.label}
+      <box
+        flexDirection="row"
+        gap={1}
+        onMouseDown={(event: any) => {
+          event?.preventDefault?.()
+          props.onFocus()
+        }}
+      >
+        <text fg={props.focused ? theme.text : theme.textMuted} width={width()} wrapMode="none">
+          {props.focused ? "› " : "  "}
+          {truncateLabel(label(), width() - 2)}
         </text>
         <Switch>
           <Match when={props.editing}>
@@ -70,44 +120,93 @@ export function SettingsFieldRow(props: {
             />
           </Match>
           <Match when={props.locked}>
-            <text fg={theme.textMuted} wrapMode="word">
-              [configured] — edit the config file to change
+            <text fg={theme.textMuted} wrapMode="none">
+              {t("settings.configuredLocked")}
             </text>
           </Match>
           <Match when={props.field.kind === "boolean"}>
             <text
               fg={props.value === true ? theme.success : theme.textMuted}
-              onMouseDown={() => props.onCommit(props.value === true ? "false" : "true")}
+              attributes={props.focused ? TextAttributes.BOLD : 0}
+              onMouseDown={(event: any) => {
+                event?.preventDefault?.()
+                props.onFocus()
+                props.onCommit(props.value === true ? "false" : "true")
+              }}
             >
-              {props.value === true ? "[on]" : "[off]"}
+              {props.value === true ? `[${t("common.on")}]` : `[${t("common.off")}]`}
             </text>
           </Match>
           <Match when={props.field.kind === "select"}>
-            <box flexDirection="row" gap={1}>
-              <For each={options()}>
-                {(option) => (
-                  <text
-                    fg={selected(option) ? theme.accent : theme.textMuted}
-                    attributes={selected(option) ? TextAttributes.BOLD : 0}
-                    onMouseDown={() => props.onCommit(option)}
-                  >
-                    {selected(option) ? `[${option}]` : option}
-                  </text>
-                )}
-              </For>
-            </box>
+            <text
+              fg={props.focused ? theme.accent : theme.text}
+              attributes={props.focused ? TextAttributes.BOLD : 0}
+              onMouseDown={(event: any) => {
+                event?.preventDefault?.()
+                props.onFocus()
+                props.onOpenSelector?.()
+              }}
+            >
+              [{selectLabel()} ▸]
+            </text>
+          </Match>
+          <Match when={props.field.kind === "model"}>
+            <text
+              fg={props.focused ? theme.accent : modelLabel() === t("settings.notSet") ? theme.textMuted : theme.text}
+              attributes={props.focused ? TextAttributes.BOLD : 0}
+              wrapMode="none"
+              onMouseDown={(event: any) => {
+                event?.preventDefault?.()
+                props.onFocus()
+                props.onOpenSelector?.()
+              }}
+            >
+              [{truncateLabel(modelLabel(), valueWidth())} ▸]
+            </text>
+          </Match>
+          <Match when={props.field.kind === "agent"}>
+            <text
+              fg={props.focused ? theme.accent : theme.text}
+              attributes={props.focused ? TextAttributes.BOLD : 0}
+              wrapMode="none"
+              onMouseDown={(event: any) => {
+                event?.preventDefault?.()
+                props.onFocus()
+                props.onOpenSelector?.()
+              }}
+            >
+              [{truncateLabel(typeof props.value === "string" && props.value ? props.value : t("settings.automaticFirst"), valueWidth())} ▸]
+            </text>
           </Match>
           <Match when={true}>
-            <text fg={theme.text} onMouseDown={props.onStartEdit} wrapMode="word">
-              {formatFieldValue(props.field, props.value)}{" "}
+            <text
+              fg={props.focused ? theme.accent : theme.text}
+              attributes={props.focused ? TextAttributes.BOLD : 0}
+              wrapMode="none"
+              onMouseDown={(event: any) => {
+                event?.preventDefault?.()
+                props.onFocus()
+                props.onStartEdit()
+              }}
+            >
+              {truncateLabel(
+                formatFieldValue(props.field, props.value) === "not set"
+                  ? t("settings.notSet")
+                  : formatFieldValue(props.field, props.value),
+                valueWidth() - 2,
+              )}{" "}
               <span style={{ fg: theme.textMuted }}>✎</span>
             </text>
           </Match>
         </Switch>
       </box>
-      <Show when={props.editing}>
-        <text fg={theme.textMuted}>enter save · esc cancel</text>
+      <Show when={props.focused && (description() || props.editing)}>
+        <text fg={theme.textMuted} wrapMode="word" paddingLeft={2}>
+          {props.editing ? `${t("settings.enterSave")} · ${t("settings.escapeCancel")}` : description()}
+        </text>
       </Show>
     </box>
   )
 }
+
+export { optionLabel }

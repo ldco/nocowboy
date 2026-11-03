@@ -21,6 +21,10 @@ export interface IndexingConfigInput {
   searchMaxResults?: number
   embeddingBatchSize?: number
   scannerMaxBatchRetries?: number
+  /** Admission ceiling for the process while indexing (host-side gate). */
+  indexingMaxRssMb?: number
+  /** Required free headroom below that ceiling (host-side gate). */
+  indexingMinHeadroomMb?: number
   kiloApiKey?: string
   kiloBaseUrl?: string
   kiloOrganizationId?: string
