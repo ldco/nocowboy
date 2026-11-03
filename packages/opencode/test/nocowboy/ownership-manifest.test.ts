@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { join } from "node:path"
 import {
   DEFAULT_OWNERSHIP_MANIFEST,
   classifyPath,
@@ -86,5 +87,25 @@ describe("unclassifiedPaths (the gate)", () => {
 
   test("a fully classified set passes", () => {
     expect(unclassifiedPaths(["packages/nocowboy-runtime/src/index.ts", "package.json", "README.md"])).toEqual([])
+  })
+})
+
+describe("the tracked tree", () => {
+  // The pre-commit gate only sees STAGED paths, so a manifest gap stays dormant
+  // until someone touches an old uncovered file — that is exactly how
+  // `nocowboy.json` blocked a commit months after it was added. This test closes
+  // the whole tree at once.
+  const root = join(import.meta.dir, "../../../..")
+  const tracked = (() => {
+    const proc = Bun.spawnSync(["git", "ls-files", "-z"], { cwd: root, stdout: "pipe", stderr: "pipe" })
+    if (proc.exitCode !== 0) return null
+    return proc.stdout
+      .toString()
+      .split("\0")
+      .filter((path) => path.length > 0)
+  })()
+
+  test.skipIf(tracked === null || tracked.length === 0)("every tracked path has an ownership class", () => {
+    expect(unclassifiedPaths(tracked!)).toEqual([])
   })
 })

@@ -17,6 +17,7 @@
       "packages/nocowboy-*/**",
       "packages/nutausik/**",
       "scripts/**",
+      "tools/**",
       "dev.sh",
       "packaging/**",
       ".nocowboy/**",
@@ -44,7 +45,23 @@
       "AGENTS.md",
       "README.md",
       "install.sh",
-      "*.md"
+      "script/**",
+      "patches/**",
+      "specs/**",
+      ".vscode/**",
+      ".zed/**",
+      "*.md",
+      ".editorconfig",
+      ".envrc",
+      ".gitleaksignore",
+      ".oxlintrc.json",
+      ".prettierignore",
+      "backport-ledger.json",
+      "favicon.svg",
+      "install",
+      "logo.png",
+      "logo.svg",
+      "nocowboy.json"
     ]
   },
   "callSites": [

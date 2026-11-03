@@ -28,9 +28,24 @@ function serialize(): string {
   return JSON.stringify(DEFAULT_OWNERSHIP_MANIFEST, null, 2) + "\n"
 }
 
-function git(args: string[]): string {
-  const proc = Bun.spawnSync(["git", ...args], { cwd: ROOT, stdout: "pipe", stderr: "pipe" })
-  return proc.exitCode === 0 ? proc.stdout.toString().trim() : ""
+/**
+ * Staged paths, NUL-separated.
+ *
+ * `--name-only` quotes non-ASCII paths (`"docs/\321\207..."`), and a quoted
+ * string never matches a manifest pattern, so a Russian-named file could never
+ * be classified. `-z` disables quoting.
+ */
+function stagedPaths(): string[] {
+  const proc = Bun.spawnSync(["git", "diff", "--cached", "--name-only", "-z"], {
+    cwd: ROOT,
+    stdout: "pipe",
+    stderr: "pipe",
+  })
+  if (proc.exitCode !== 0) return []
+  return proc.stdout
+    .toString()
+    .split("\0")
+    .filter((path) => path.length > 0)
 }
 
 function main() {
@@ -44,7 +59,7 @@ function main() {
   }
 
   if (args.includes("--check-staged")) {
-    const staged = git(["diff", "--cached", "--name-only"]).split("\n").filter(Boolean)
+    const staged = stagedPaths()
     const missing = unclassifiedPaths(staged)
     if (missing.length > 0) {
       console.error(`❌ ${missing.length} staged path(s) have no ownership class:`)
