@@ -903,5 +903,53 @@ describe("Autopilot continuation briefing", () => {
     expect(part.text).not.toContain("RESUME FIRST")
     expect(part.text).not.toContain("SCOPE:")
     expect(part.text).toContain("Stay in scope")
+    // The harness-resolved work is the instruction; a rediscovery sweep is not.
+    expect(part.text).toContain("IS the in-flight work the harness resolved")
+  })
+})
+
+describe("Autopilot.resumeHandoff", () => {
+  it("states the exact batch and gate instead of the discovery checklist", () => {
+    const text = Autopilot.resumeHandoff({
+      condition: "Autopilot run complete: the roadmap",
+      turn: 7,
+      maxTurns: 9007199254740991,
+      inProgress: [],
+      batch: ["b-44", "b-45"],
+      parallel: 2,
+      isolation: 'ISOLATED TASK WORKTREES (mandatory):\n- b-44: directory="/tmp/wt/b-44"',
+    })
+    expect(text).toContain("turn=\"7/∞\"")
+    expect(text).toContain("b-44, b-45")
+    expect(text).toContain("/tmp/wt/b-44")
+    expect(text).toContain("Gate: worker → reviewer")
+    // Nothing to rediscover: no resume checklist, no re-arming.
+    expect(text).not.toContain("RESUME FIRST")
+    expect(text).not.toContain("worktree(action=\"status\")")
+  })
+
+  it("names in-flight items first and reports a handover", () => {
+    const text = Autopilot.resumeHandoff({
+      condition: "x",
+      turn: 3,
+      maxTurns: 20,
+      inProgress: ["a"],
+      batch: ["a"],
+      transferredFrom: "ses_old",
+    })
+    expect(text).toContain("resume exactly these first: a")
+    expect(text).toContain("active in session ses_old")
+    expect(text).toContain('"x"')
+  })
+
+  it("says so when no item is ready instead of inventing work", () => {
+    const text = Autopilot.resumeHandoff({
+      condition: "x",
+      turn: 1,
+      maxTurns: 20,
+      inProgress: [],
+      batch: [],
+    })
+    expect(text).toContain("report the exact blocker")
   })
 })

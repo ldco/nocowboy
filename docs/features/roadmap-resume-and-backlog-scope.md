@@ -42,8 +42,8 @@ the project" and then treating it as scope.
 
 ### Resume is checked before any new item
 
-`Autopilot.resumeInstruction()` is appended to every roadmap continuation and
-names the four durable signals of interrupted work:
+`Autopilot.resumeInstruction()` names the four durable signals of interrupted
+work:
 
 1. `worktree(action="status")` — a prepared branch/worktree is work in flight;
 2. an `in_progress` row in `docs/roadmap.json` is where the previous process
@@ -52,6 +52,12 @@ names the four durable signals of interrupted work:
    edits and `task/<item>` commits are progress to continue;
 4. the item's NUTAUSIK task progress (`nutausik_task_progress`) names the next
    unfinished step.
+
+It is carried by the conductor template and by the **first** continuation of a
+run (the only turns that need to bootstrap an unfamiliar run). Later turns do
+not repeat it: the harness has already resolved the batch and its worktrees
+(`resumeBatch` + `TaskWorktree.ensure`), so the continuation states that exact
+work instead of asking the model to rediscover it.
 
 The rule is explicit: never start a new roadmap item while an `in_progress`
 item, an existing task branch/worktree, or uncommitted item work exists; resume
@@ -67,6 +73,17 @@ the batch, then fills the width with dependency-ready items. Stale worktrees for
 terminal rows are dropped. Without this, the continuation would name the next
 untouched item while the interrupted branch sat orphaned in
 `.nocowboy/worktrees/`.
+
+### Continuing a run never replays the template
+
+A roadmap run is project state (`docs/roadmap.json` + task worktrees), not
+session state. When a new task starts "finish roadmap" while a run is already
+live in another top-level session of the same project, the handler hands the
+goal over (`GoalService.transfer`) and the caller delivers
+`Autopilot.resumeHandoff` — the exact in-flight items, the resolved batch, the
+worktrees and the gate — instead of the 16 KB conductor template. A busy source
+session is refused with a pointer to it, so two conductors can never drive the
+same roadmap.
 
 ### Act, do not narrate
 

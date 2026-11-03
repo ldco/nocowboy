@@ -131,17 +131,25 @@ export async function launchAutopilot(input: {
       })
       return id
     }
+    // A local answer (agent "autopilot") already explains what happened in the
+    // chat — "already active in session X", "no roadmap", … . Repeating a
+    // "run started" toast over it would be a false positive.
+    const local = result.data?.info?.agent === "autopilot"
+    const localText = local
+      ? result.data?.parts.find((part) => part.type === "text")?.text
+      : undefined
     input.toast.show({
-      message:
-        input.successMessage ??
-        (command === "roadmap"
-          ? "Roadmap run started"
-          : command === "workspace.import-backlog"
-            ? "Backlog import finished"
-            : command === "commit-clean"
-              ? "Commit finished"
-              : "Autopilot armed"),
-      variant: "success",
+      message: local
+        ? (localText ?? "No run started")
+        : input.successMessage ??
+          (command === "roadmap"
+            ? "Roadmap run started"
+            : command === "workspace.import-backlog"
+              ? "Backlog import finished"
+              : command === "commit-clean"
+                ? "Commit finished"
+                : "Autopilot armed"),
+      variant: local ? "error" : "success",
     })
   } catch (error: any) {
     if (input.isCancelled?.()) return id

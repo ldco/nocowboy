@@ -647,7 +647,19 @@ export namespace NoCowboySessionPrompt {
      * (tests, plain command wiring).
      */
     hasRoadmap?: boolean
-  }): { kind: "handled"; output: string } | { kind: "run"; arguments?: string } {
+    /**
+     * A roadmap run already live in ANOTHER top-level session of this project.
+     *
+     * The run is workspace state (docs/roadmap.json + task worktrees), not
+     * session state: starting a second one from a new task would re-send the
+     * whole conductor template and make the model rediscover work that is
+     * already in flight. The handler therefore hands the run over to this
+     * session and answers `continue`, so the caller only has to deliver the
+     * exact state (see Autopilot.resumeHandoff). `busy` refuses a handover
+     * while the other session is mid-turn instead of running two conductors.
+     */
+    liveRun?: { sessionID: string; busy: boolean }
+  }): { kind: "handled"; output: string } | { kind: "run"; arguments?: string } | { kind: "continue"; transferredFrom?: string } {
     const arg = input.arguments.trim()
     if (arg === "status") {
       const goal = GoalService.get(input.sessionID)
@@ -678,7 +690,11 @@ export namespace NoCowboySessionPrompt {
     if (arg === "resume") {
       const goal = GoalService.get(input.sessionID)
       if (!goal?.roadmap) return { kind: "handled", output: "No active roadmap run to resume." }
-      return { kind: "run", arguments: roadmapTarget(goal.isolate, roadmapWidth(goal.isolate, goal.parallel)) }
+      // Resuming re-sent the entire conductor template (16 KB of protocol) to a
+      // run that was merely paused: the caller now delivers the exact state
+      // instead (Autopilot.resumeHandoff), and the goal keeps its turn counter.
+      GoalService.setAuto(input.sessionID, true)
+      return { kind: "continue" }
     }
 
     const parsed = parseRoadmapOptions(arg.split(/\s+/).filter(Boolean))
@@ -707,7 +723,7 @@ export namespace NoCowboySessionPrompt {
           }
         }
         GoalService.setAuto(input.sessionID, true)
-        return { kind: "run", arguments: roadmapTarget(updated?.isolate, roadmapWidth(updated?.isolate, updated?.parallel)) }
+        return { kind: "continue" }
       }
       if (existing.auto) {
         return {
@@ -715,8 +731,32 @@ export namespace NoCowboySessionPrompt {
           output: `Roadmap run already active — turns: ${existing.react}/${formatMaxTurns(existing.maxTurns)}. Pause with /autopilot off, stop with /roadmap clear.`,
         }
       }
+      // A paused run is resumed in place: the goal, its target and its turn
+      // counter are kept, and the caller says exactly where the run is instead
+      // of replaying the whole conductor template.
       GoalService.setAuto(input.sessionID, true)
-      return { kind: "run", arguments: roadmapTarget(existing.isolate, roadmapWidth(existing.isolate, existing.parallel)) }
+      return { kind: "continue" }
+    }
+    // A roadmap run already exists in this project, in another session. Hand it
+    // over instead of arming a second one: what the human is continuing is the
+    // run, not the session, and a fresh run would re-send the whole template
+    // and re-derive the state the harness already has.
+    if (input.liveRun) {
+      if (existing && !existing.roadmap) {
+        return {
+          kind: "handled",
+          output:
+            "This session already has a custom goal — clear it with /goal clear, or open the session that runs the roadmap.",
+        }
+      }
+      if (input.liveRun.busy) {
+        return {
+          kind: "handled",
+          output: `A roadmap run is already active in session ${input.liveRun.sessionID} — open it to continue. Starting a second run would duplicate the same roadmap work.`,
+        }
+      }
+      const moved = GoalService.transfer(input.liveRun.sessionID, input.sessionID)
+      if (moved) return { kind: "continue", transferredFrom: input.liveRun.sessionID }
     }
     const isolate = parsed.isolate ?? true
     // Without isolation the run is sequential. An explicit --parallel is still

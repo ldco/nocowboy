@@ -15,7 +15,7 @@ import path from "path"
 import { readRoadmapMerged } from "@/nocowboy/roadmap/archive"
 import { MessageID, PartID, type SessionID } from "@/session/schema"
 import type { MessageV2 } from "@/session/message-v2"
-import { ROADMAP_PARALLEL_MAX, type Goal } from "./goal"
+import { ROADMAP_PARALLEL_MAX, formatMaxTurns, type Goal } from "./goal"
 import { roadmapGate } from "./stage-machine" // nocowboy_change - deterministic stage gate
 import { normalizeStatus } from "@/nocowboy/roadmap/status"
 import type { TaskWorktreeInfo } from "@/nocowboy/roadmap/task-worktree"
@@ -380,6 +380,54 @@ export namespace Autopilot {
     ].join("\n")
   }
 
+  /**
+   * The exact continuation for a run picked up in a new session or a resumed
+   * turn.
+   *
+   * This is deliberately NOT the conductor template and NOT the "resume first"
+   * discovery checklist: those bootstrap a run the harness has no state for.
+   * Once the harness knows the roadmap, the in-flight items and the prepared
+   * worktrees, making the model re-derive them is pure token waste. State the
+   * facts, name the batch, restate the gate — that is the whole message.
+   */
+  export function resumeHandoff(input: {
+    condition: string
+    turn: number
+    maxTurns: number
+    /** Items the roadmap says are already in flight. */
+    inProgress: string[]
+    /** Items the harness resolved as the work that may start now. */
+    batch: string[]
+    parallel?: number
+    /** Pre-rendered isolated-worktree protocol (see isolationInstruction). */
+    isolation?: string
+    /** The session this run moved from, when it was adopted by a new task. */
+    transferredFrom?: string
+    /** The whole-roadmap audit is pending — no new work may start. */
+    auditDue?: boolean
+  }): string {
+    const width = batchWidth(input.parallel)
+    return [
+      `<roadmap-continue turn="${input.turn}/${formatMaxTurns(input.maxTurns)}">`,
+      ...(input.transferredFrom
+        ? [`This session continues the roadmap run that was active in session ${input.transferredFrom}; the goal and its turn counter moved here.`]
+        : ["This session continues the roadmap run that is already in flight."]),
+      `Goal (unchanged — do not re-arm or restart it): "${input.condition}"`,
+      input.inProgress.length > 0
+        ? `In progress — resume exactly these first: ${input.inProgress.join(", ")}.`
+        : input.batch.length > 0
+          ? `Nothing is in progress. The batch to start now: ${input.batch.join(", ")}.`
+          : "Nothing is in progress and no item is ready — report the exact blocker instead of inventing work.",
+      ...(input.batch.length > 0 || input.inProgress.length > 0
+        ? [`Batch width ${width}: one worker and one worktree per item, every worker call in ONE assistant message, merges one at a time.`]
+        : []),
+      ...(input.isolation ? [input.isolation] : []),
+      "Gate: worker → reviewer with evidence → worktree finish → mark done → audit #2. Do not start the next batch before the audit passes.",
+      ...(input.auditDue ? ['An audit is pending: run roadmap_audit(action="run") and start no new work until it passes.'] : []),
+      "</roadmap-continue>",
+    ].join("\n")
+  }
+
   export function stageInstruction(inProgress: string[], parallel = 1, auditDue = false): string {
     if (auditDue) {
       if (inProgress.length > 0) {
@@ -572,10 +620,12 @@ export namespace Autopilot {
     /** A roadmap run: carries the scope wall and the resume-before-new-work check. */
     roadmap?: boolean
     /**
-     * Whether to inject the full scope+resume briefing. Only the first turn of a
-     * run, a restored run, or an ambiguous state needs it; repeating it on every
-     * turn makes the conductor re-check worktree/git state each turn (wasted
-     * tokens). Defaults to true for callers that do not opt out.
+     * Whether to inject the full scope+resume briefing. Only the very first
+     * turn of a run needs it: by the next turn the conductor has the protocol
+     * in context and the harness has already resolved the exact batch, so
+     * repeating the discovery checklist makes it re-read worktree/git state
+     * every turn (wasted tokens). Defaults to true for callers that do not opt
+     * out.
      */
     full?: boolean
   }): string {
@@ -588,7 +638,11 @@ export namespace Autopilot {
       "- Verify progress with real commands (tests, lint, build) when relevant.",
       ...(input.roadmap
         ? input.full === false
-          ? ["Stay in scope: only docs/roadmap.json items (status planned/in_progress); resume any in-flight item before opening a new one."]
+          ? [
+              "Stay in scope: only docs/roadmap.json items (status planned/in_progress).",
+              "The isolated-worktree block below IS the in-flight work the harness resolved: continue it. Do not re-derive state with worktree/git sweeps.",
+              "A named worktree may carry partial work — resume that worker (task_id) instead of launching a second one from scratch.",
+            ]
           : [scopeInstruction(), resumeInstruction()]
         : []),
       stageInstruction(input.inProgress ?? [], input.parallel ?? 1, input.auditDue === true),

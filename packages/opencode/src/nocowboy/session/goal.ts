@@ -330,6 +330,26 @@ export namespace GoalService {
   }
 
   /**
+   * Move a live run to another session, e.g. a new task started while the run
+   * is still going.
+   *
+   * The target, budget and turn counter are carried over unchanged, so the
+   * adopted run is neither re-armed from zero nor treated as a fresh first
+   * turn — both of those re-inject the whole conductor template. `createdAt` is
+   * refreshed because the goal now belongs to this process's new session (it is
+   * a continuation, not a goal restored from an earlier process). The source
+   * goal is removed so exactly one conductor drives the run.
+   */
+  export function transfer(fromSessionID: string, toSessionID: string): Goal | undefined {
+    if (fromSessionID === toSessionID) return read(fromSessionID)
+    const goal = read(fromSessionID)
+    if (!goal) return undefined
+    write(toSessionID, { ...goal, createdAt: Date.now() })
+    remove(fromSessionID)
+    return read(toSessionID)
+  }
+
+  /**
    * All persisted goals (best-effort). Used to seed a client's view of live
    * goal state when it connects, so a badge is correct immediately instead of
    * waiting for the next goal mutation.

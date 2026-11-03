@@ -2455,8 +2455,14 @@ export const layer = Layer.effect(
                       ...(auditDue ? { auditDue: true } : {}),
                     })
                   : ""
-              const fullBriefing =
-                contGoal.react <= 1 || isRestoredFromPreviousRun(contGoal, PROCESS_STARTED_AT) || auditDue
+              // Only the very first continuation of a run carries the long
+              // scope+resume briefing. Every later turn — the next ticket, the
+              // next batch, a restored run, an audit turn — already has the
+              // protocol in context AND receives the harness-resolved batch and
+              // worktrees below, so repeating "go re-discover where you are"
+              // only spends tokens. A restored run is no exception: resumeBatch
+              // and isolationInstruction already name the in-flight work.
+              const fullBriefing = contGoal.react <= 1
               const continuation = Autopilot.buildContinuation({
                 sessionID,
                 goal: contGoal,
@@ -2683,10 +2689,34 @@ export const layer = Layer.effect(
         // handler, so a project without one gets a local "nothing to run"
         // answer instead of an armed unbounded goal that judge-loops.
         const roadmapForCommand = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRoot))
+        // A roadmap run is project state (docs/roadmap.json + task worktrees),
+        // not session state: when one is already live in another top-level
+        // session of this project, "finish roadmap" here means "continue THAT
+        // run". Locate it so the handler can hand it over instead of arming a
+        // second run and re-sending the whole conductor template.
+        const liveRun = yield* Effect.gen(function* () {
+          const candidates = GoalService.list()
+            .filter((entry) => entry.goal.roadmap === true && entry.sessionID !== input.sessionID)
+            .sort((a, b) => b.goal.createdAt - a.goal.createdAt)
+          for (const entry of candidates) {
+            const session = yield* sessions
+              .get(SessionID.make(entry.sessionID))
+              .pipe(Effect.catchCause(() => Effect.succeed(undefined)))
+            // Subagent sessions are workers, never conductors.
+            if (!session || session.parentID) continue
+            if (path.resolve(session.directory) !== path.resolve(roadmapRoot)) continue
+            const state = yield* status
+              .get(session.id)
+              .pipe(Effect.catchCause(() => Effect.succeed(undefined)))
+            return { sessionID: entry.sessionID, busy: state?.type === "busy" }
+          }
+          return undefined
+        })
         const handled = NoCowboySessionPrompt.handleRoadmapCommand({
           sessionID: input.sessionID,
           arguments: input.arguments,
           hasRoadmap: roadmapForCommand.hasFeatures,
+          liveRun,
         })
         yield* publishGoalState()
         if (handled.kind === "handled") {
@@ -2695,6 +2725,88 @@ export const layer = Layer.effect(
             messageID: input.messageID,
             agent: "autopilot",
             text: handled.output,
+          })
+        }
+        if (handled.kind === "continue") {
+          // The run was resumed or handed over from another session. Deliver the
+          // exact state instead of the 16 KB conductor template: the harness
+          // already resolved the roadmap, the in-flight items and the prepared
+          // worktrees, so the model must not re-derive them.
+          if (handled.transferredFrom) {
+            yield* bus.publish(NoCowboySession.Event.Goal, {
+              sessionID: SessionID.make(handled.transferredFrom),
+              goal: null,
+            })
+          }
+          const goal = GoalService.get(input.sessionID)
+          if (goal?.roadmap) {
+            GoalService.ensureAuditBase(input.sessionID, roadmapForCommand.done)
+            // Worktree provisioning is synchronous git work: keep it off the
+            // fiber's logical path like the loop does.
+            const { batch, width, isolation } = yield* Effect.sync(() => {
+              const isolated = goal.isolate !== false
+              const parallel = isolated ? roadmapParallel(goal.parallel) : 1
+              const insideWorktree = TaskWorktree.isTaskWorktreeRoot(roadmapRoot, directory)
+              const resumableIDs = isolated && !insideWorktree
+                ? (() => {
+                    const listed = TaskWorktree.status({ root: roadmapRoot })
+                    return listed.ok ? listed.items.map((item) => item.id) : []
+                  })()
+                : []
+              const batch = Autopilot.resumeBatch({
+                inProgress: roadmapForCommand.inProgress,
+                actionable: roadmapForCommand.actionable,
+                ready: Autopilot.batch(roadmapForCommand, parallel),
+                existingWorktrees: resumableIDs,
+                width: parallel,
+              })
+              const worktrees: TaskWorktree.TaskWorktreeInfo[] = []
+              if (isolated && !insideWorktree) {
+                for (const item of batch) {
+                  const prepared = TaskWorktree.ensure({ root: roadmapRoot, id: item })
+                  if (prepared.ok) worktrees.push(prepared.info)
+                }
+              }
+              const width = Math.max(1, batch.length)
+              const isolation = isolated
+                ? Autopilot.isolationInstruction({
+                    enabled: true,
+                    parallel: width,
+                    inProgress: roadmapForCommand.inProgress,
+                    worktrees,
+                    ...(insideWorktree ? { inside: true } : {}),
+                  })
+                : Autopilot.isolationInstruction({
+                    enabled: false,
+                    parallel: 1,
+                    inProgress: roadmapForCommand.inProgress,
+                    worktrees: [],
+                  })
+              return { batch, width, isolation }
+            })
+            const text = Autopilot.resumeHandoff({
+              condition: goal.condition,
+              turn: goal.react,
+              maxTurns: goal.maxTurns,
+              inProgress: roadmapForCommand.inProgress,
+              batch,
+              parallel: width,
+              isolation,
+              ...(handled.transferredFrom ? { transferredFrom: handled.transferredFrom } : {}),
+            })
+            yield* publishGoalState()
+            return yield* prompt({
+              sessionID: input.sessionID,
+              messageID: input.messageID,
+              agent: "auto",
+              parts: [{ type: "text", text }],
+            })
+          }
+          return yield* emitLocalMessage({
+            sessionID: input.sessionID,
+            messageID: input.messageID,
+            agent: "autopilot",
+            text: "No roadmap run to continue.",
           })
         }
         if (handled.arguments !== undefined) commandArguments = handled.arguments

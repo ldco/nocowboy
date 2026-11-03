@@ -5,6 +5,7 @@ import { NoCowboySessionPrompt } from "@/nocowboy/session/prompt"
 describe("NoCowboySessionPrompt.handleRoadmapCommand", () => {
   beforeEach(() => {
     GoalService.clear("roadmap-cmd-session")
+    GoalService.clear("roadmap-other-session")
   })
 
   it("starts an unbounded roadmap run with the roadmap target", () => {
@@ -158,12 +159,73 @@ describe("NoCowboySessionPrompt.handleRoadmapCommand", () => {
       sessionID: "roadmap-cmd-session" as never,
       arguments: "",
     })
-    expect(resumed.kind).toBe("run")
+    // Resuming answers "continue": the caller delivers the exact state instead
+    // of replaying the whole conductor template to a run that only paused.
+    expect(resumed.kind).toBe("continue")
 
     const goal = GoalService.get("roadmap-cmd-session")
     expect(goal?.react).toBe(1)
     expect(goal?.auto).toBe(true)
     expect(goal?.roadmap).toBe(true)
+  })
+
+  it("resumes through /roadmap resume without replaying the template", () => {
+    NoCowboySessionPrompt.handleRoadmapCommand({
+      sessionID: "roadmap-cmd-session" as never,
+      arguments: "",
+    })
+    GoalService.bumpReact("roadmap-cmd-session")
+    GoalService.setAuto("roadmap-cmd-session", false)
+    const resumed = NoCowboySessionPrompt.handleRoadmapCommand({
+      sessionID: "roadmap-cmd-session" as never,
+      arguments: "resume",
+    })
+    expect(resumed.kind).toBe("continue")
+    const goal = GoalService.get("roadmap-cmd-session")
+    expect(goal?.auto).toBe(true)
+    expect(goal?.react).toBe(1)
+  })
+
+  it("hands a live run over from another session instead of starting a second one", () => {
+    NoCowboySessionPrompt.handleRoadmapCommand({
+      sessionID: "roadmap-other-session" as never,
+      arguments: "",
+    })
+    GoalService.bumpReact("roadmap-other-session")
+
+    const adopted = NoCowboySessionPrompt.handleRoadmapCommand({
+      sessionID: "roadmap-cmd-session" as never,
+      arguments: "",
+      liveRun: { sessionID: "roadmap-other-session", busy: false },
+    })
+    expect(adopted.kind).toBe("continue")
+    if (adopted.kind === "continue") expect(adopted.transferredFrom).toBe("roadmap-other-session")
+
+    // The goal moved — turn counter preserved, the source session released.
+    expect(GoalService.get("roadmap-other-session")).toBeUndefined()
+    const goal = GoalService.get("roadmap-cmd-session")
+    expect(goal?.roadmap).toBe(true)
+    expect(goal?.auto).toBe(true)
+    expect(goal?.react).toBe(1)
+    GoalService.clear("roadmap-other-session")
+  })
+
+  it("refuses to run two conductors while the other session is busy", () => {
+    NoCowboySessionPrompt.handleRoadmapCommand({
+      sessionID: "roadmap-other-session" as never,
+      arguments: "",
+    })
+    const refused = NoCowboySessionPrompt.handleRoadmapCommand({
+      sessionID: "roadmap-cmd-session" as never,
+      arguments: "",
+      liveRun: { sessionID: "roadmap-other-session", busy: true },
+    })
+    expect(refused.kind).toBe("handled")
+    if (refused.kind === "handled") expect(refused.output).toContain("already active in session")
+    // No second goal was armed here.
+    expect(GoalService.get("roadmap-cmd-session")).toBeUndefined()
+    expect(GoalService.get("roadmap-other-session")?.roadmap).toBe(true)
+    GoalService.clear("roadmap-other-session")
   })
 
   it("an explicit --max-turns deliberately restarts with a new budget", () => {
