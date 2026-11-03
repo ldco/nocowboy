@@ -492,6 +492,15 @@ export type TuiHostSlotMap = {
   sidebar_content: {
     session_id: string
   }
+  /**
+   * Dedicated Roadmap tab. `visible` lets the widget pause its 2s roadmap
+   * polling while another sidebar tab is in front, without unmounting (state
+   * such as hidden rows and the expanded done block survives tab switches).
+   */
+  sidebar_roadmap: {
+    session_id: string
+    visible?: () => boolean
+  }
   sidebar_footer: {
     session_id: string
   }

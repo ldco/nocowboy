@@ -8,7 +8,7 @@ import { DialogMcp } from "@/nocowboy/cli/cmd/tui/component/dialog-mcp"
 import { DialogSelect } from "@tui/ui/dialog-select"
 import { DialogSettingsModel } from "@/nocowboy/cli/cmd/tui/component/dialog-settings-model"
 import { DialogSettingsAgent } from "@/nocowboy/cli/cmd/tui/component/dialog-settings-agent"
-import { createMemo, createSignal, createResource, Show, For, type JSX } from "solid-js"
+import { createEffect, createMemo, createSignal, createResource, Show, For, type JSX } from "solid-js"
 import { useTheme } from "@tui/context/theme"
 import { useI18n } from "@tui/context/i18n"
 import { useTuiConfig } from "@tui/context/tui-config"
@@ -40,12 +40,13 @@ import {
 } from "@/nocowboy/cli/cmd/tui/component/settings-config-model"
 import { t } from "@tui/context/i18n"
 import { ChangedFilesTab, toChangedFiles } from "@/nocowboy/cli/cmd/tui/component/changed-files"
+import { RoadmapChecklistView } from "@/nocowboy/plugins/sidebar-roadmap"
 import { DiffViewer, formatDiff } from "@/nocowboy/cli/cmd/tui/routes/session/dialog-timeline"
 let _historyScrollbox: any = undefined
 
 const log = Log.create({ service: "tui.sidebar" })
 
-type SidebarTab = "info" | "changed" | "history" | "commands" | "settings"
+type SidebarTab = "info" | "roadmap" | "changed" | "history" | "commands" | "settings"
 const brand = RGBA.fromInts(0xff, 0x68, 0x00)
 
 function TabBar(props: { active: SidebarTab; onSelect: (tab: SidebarTab) => void }) {
@@ -53,13 +54,14 @@ function TabBar(props: { active: SidebarTab; onSelect: (tab: SidebarTab) => void
   const t = useI18n()
   const tabs: { key: SidebarTab; labelKey: Parameters<typeof t>[0] }[] = [
     { key: "info", labelKey: "sidebar.info" },
+    { key: "roadmap", labelKey: "sidebar.roadmap" },
     { key: "changed", labelKey: "sidebar.changed" },
     { key: "history", labelKey: "sidebar.history" },
     { key: "commands", labelKey: "sidebar.templates" },
     { key: "settings", labelKey: "settings.title" },
   ]
   return (
-    <box flexDirection="row" flexShrink={0} paddingBottom={1} gap={1}>
+    <box flexDirection="row" flexWrap="wrap" flexShrink={0} paddingBottom={1} gap={1}>
       <For each={tabs}>
         {(tab) => (
           <text
@@ -524,6 +526,12 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
   }
   const scrollAcceleration = createMemo(() => getScrollAcceleration(tuiConfig))
   const [tab, setTab] = createSignal<SidebarTab>("info")
+  // Mount the roadmap on first visit, then keep it alive with `visible` so its
+  // hidden rows and expanded done block survive switching tabs.
+  const [roadmapMounted, setRoadmapMounted] = createSignal(false)
+  createEffect(() => {
+    if (tab() === "roadmap") setRoadmapMounted(true)
+  })
   const [selectedIdx, setSelectedIdx] = createSignal(0)
   const [navigating, setNavigating] = createSignal(false)
 
@@ -580,7 +588,7 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
     }
   }
 
-  const tabKeys = ["info", "changed", "history", "commands", "settings"] as const
+  const tabKeys = ["info", "roadmap", "changed", "history", "commands", "settings"] as const
 
   useBindings(() => ({
     enabled: true,
@@ -673,6 +681,24 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
         <Show when={session()} fallback={<text fg={theme.textMuted}>{t("sidebar.noActiveSession")}</text>}>
           <scrollbox flexGrow={1}><box flexShrink={0} gap={1} paddingRight={1}><TuiPluginRuntime.Slot name="sidebar_title" mode="single_winner" session_id={props.sessionID} title={session()!.title} share_url={session()!.share?.url}><box paddingRight={1}><text fg={theme.text}><b>{session()!.title}</b></text><Show when={session()!.workspaceID}><text fg={theme.textMuted}><Show when={workspace()} fallback={<WorkspaceLabel type="unknown" name={session()!.workspaceID!} status="error" icon />}>{(item: any) => <WorkspaceLabel type={item().type} name={item().name} status={project.workspace.status(item().id) ?? "error"} icon />}</Show></text></Show><Show when={session()!.share?.url}><text fg={theme.textMuted}>{session()!.share!.url}</text></Show></box></TuiPluginRuntime.Slot><TuiPluginRuntime.Slot name="sidebar_content" session_id={props.sessionID} /></box></scrollbox><box flexShrink={0} gap={1} paddingTop={1}><text fg={theme.textMuted} wrapMode="word">{project.data.instance.path.directory}{sync.data.vcs?.branch ? ":" + sync.data.vcs.branch : ""}</text><text fg={theme.textMuted} wrapMode="none"><span style={{ fg: theme.success }}>•</span> <b>NoCowboy</b> <span>{InstallationVersion}</span></text></box>
         </Show>
+      </Show>
+
+      {/* Roadmap Tab — dedicated surface; the widget owns its own scrolling and
+          stays mounted (visible=false elsewhere) so state survives tab switches. */}
+      <Show when={roadmapMounted()}>
+        <box flexDirection="column" flexGrow={1} minHeight={0} visible={tab() === "roadmap"}>
+          <TuiPluginRuntime.Slot
+            name="sidebar_roadmap"
+            mode="single_winner"
+            session_id={props.sessionID}
+            visible={() => tab() === "roadmap"}
+          >
+            <RoadmapChecklistView
+              session_id={props.sessionID}
+              visible={() => tab() === "roadmap"}
+            />
+          </TuiPluginRuntime.Slot>
+        </box>
       </Show>
 
       {/* Changed files Tab — full diff list; Info keeps only the summary */}

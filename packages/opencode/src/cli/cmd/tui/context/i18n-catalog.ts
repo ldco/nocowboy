@@ -18,6 +18,21 @@ export namespace I18n {
     | "sidebar.history"
     | "sidebar.templates"
     | "sidebar.changed"
+    | "sidebar.roadmap"
+    | "roadmap.title"
+    | "roadmap.upNext"
+    | "roadmap.noActive"
+    | "roadmap.completed"
+    | "roadmap.doneAction"
+    | "roadmap.hideAction"
+    | "roadmap.blocked"
+    | "roadmap.showHidden"
+    | "roadmap.markDoneTitle"
+    | "roadmap.markDoneMessage"
+    | "roadmap.markedDone"
+    | "roadmap.markFailed"
+    | "roadmap.empty"
+    | "roadmap.unavailable"
     | "sessions.allWorktrees"
     | "sessions.currentWorktree"
     | "dialog.ok"
@@ -394,6 +409,21 @@ export namespace I18n {
     "sidebar.history": "История",
     "sidebar.templates": "Шаблоны",
     "sidebar.changed": "Файлы",
+    "sidebar.roadmap": "Роадмап",
+    "roadmap.title": "Роадмап",
+    "roadmap.upNext": "Дальше",
+    "roadmap.noActive": "Активных задач нет",
+    "roadmap.completed": "Готово {count}",
+    "roadmap.doneAction": "готово",
+    "roadmap.hideAction": "скрыть",
+    "roadmap.blocked": "Заблокировано",
+    "roadmap.showHidden": "Показать скрытые ({count})",
+    "roadmap.markDoneTitle": "Отметить готовым",
+    "roadmap.markDoneMessage": "Отметить «{id}» готовым и архивировать? Это изменит docs/roadmap.json.",
+    "roadmap.markedDone": "«{id}» отмечен готовым",
+    "roadmap.markFailed": "Не удалось отметить «{id}» готовым",
+    "roadmap.empty": "В роадмапе нет задач",
+    "roadmap.unavailable": "Роадмап недоступен",
     "sessions.allWorktrees": "Сессии (все worktree)",
     "sessions.currentWorktree": "Сессии (текущий worktree)",
     "dialog.ok": "OK",
@@ -769,6 +799,21 @@ export namespace I18n {
     "sidebar.history": "History",
     "sidebar.templates": "Templates",
     "sidebar.changed": "Files",
+    "sidebar.roadmap": "Roadmap",
+    "roadmap.title": "Roadmap",
+    "roadmap.upNext": "Up next",
+    "roadmap.noActive": "No active items",
+    "roadmap.completed": "Completed {count}",
+    "roadmap.doneAction": "done",
+    "roadmap.hideAction": "hide",
+    "roadmap.blocked": "Blocked",
+    "roadmap.showHidden": "Show hidden ({count})",
+    "roadmap.markDoneTitle": "Mark done",
+    "roadmap.markDoneMessage": "Mark \"{id}\" done and archive it? This updates docs/roadmap.json.",
+    "roadmap.markedDone": "\"{id}\" marked done",
+    "roadmap.markFailed": "Could not mark \"{id}\" done",
+    "roadmap.empty": "No roadmap items",
+    "roadmap.unavailable": "Roadmap unavailable",
     "sessions.allWorktrees": "Sessions (all worktrees)",
     "sessions.currentWorktree": "Sessions (current worktree)",
     "dialog.ok": "OK",

@@ -34,7 +34,7 @@ afterEach(() => {
 })
 
 describe("buildChecklist", () => {
-  it("keeps planned/in_progress active and moves done into the collapsed block", () => {
+  it("keeps pending work visible and moves done into the collapsed block", () => {
     const view = buildChecklist([
       { id: "R01", status: "planned" },
       { id: "R02", status: "in_progress" },
@@ -45,21 +45,37 @@ describe("buildChecklist", () => {
     expect(view.active.map((item) => item.id)).toEqual(["R01", "R02"])
     expect(view.done.map((item) => item.id)).toEqual(["R03", "R04"])
     expect(view.doneCount).toBe(2)
-    expect(view.doneLabel).toBe("✓ done 2")
+    expect(view.doneTotal).toBe(2)
+    expect(view.hiddenDone).toBe(0)
     expect(view.progress).toBe("2/4")
+    expect(view.percent).toBe(50)
   })
 
-  it("does not claim blocked/abandoned as active or done", () => {
+  it("keeps blocked out of active and never drops unknown-status work", () => {
     const view = buildChecklist([
       { id: "A", status: "planned" },
       { id: "B", status: "blocked" },
-      { id: "C", status: "abandoned" },
+      { id: "C", status: "mystery-status" },
+      { id: "D", status: "abandoned" },
+      { id: "E", status: "done" },
     ])
 
-    expect(view.active.map((item) => item.id)).toEqual(["A"])
-    expect(view.done).toEqual([])
-    expect(view.doneTotal).toBe(0)
-    expect(view.total).toBe(3)
+    // The header counts every feature; the list must show every non-terminal
+    // one, otherwise "249/269" is followed by a list that hides the 20.
+    // Blocked is pending work, but it is not active work: the run cannot pick
+    // it up until the blocker is cleared.
+    expect(view.active.map((item) => item.id)).toEqual(["A", "C"])
+    expect(view.blocked.map((item) => item.id)).toEqual(["B"])
+    expect(view.blocked[0]?.status).toBe("blocked")
+    expect(view.total).toBe(5)
+    expect(view.doneTotal).toBe(1)
+    expect(view.done.map((item) => item.id)).toEqual(["E"])
+  })
+
+  it("normalizes legacy backlog status instead of hiding it", () => {
+    const view = buildChecklist([{ id: "A", status: "backlog" }])
+
+    expect(view.active).toEqual([{ id: "A", status: "planned" }])
   })
 
   it("lets the goal overlay mark the current stage but never resurrect done items", () => {
@@ -96,21 +112,37 @@ describe("buildChecklist", () => {
     expect(view.stage).toBe("B")
   })
 
-  it("removes hidden items from the view without changing progress", () => {
-    const hidden = addHidden(addHidden([], "R02"), "R02")
+  it("does not pretend a blocked item became the running stage", () => {
+    const view = buildChecklist([{ id: "B", status: "blocked" }], {
+      roadmap: true,
+      stage: "B",
+    })
+
+    expect(view.active).toEqual([])
+    expect(view.blocked).toEqual([{ id: "B", status: "blocked" }])
+    expect(view.stage).toBeUndefined()
+  })
+
+  it("hide removes completed rows only and never pending work", () => {
+    const hidden = addHidden(addHidden([], "R01"), "R03")
     const view = buildChecklist(
       [
         { id: "R01", status: "planned" },
         { id: "R02", status: "planned" },
         { id: "R03", status: "done" },
+        { id: "R04", status: "done" },
       ],
       undefined,
       hidden,
     )
 
-    expect(view.active.map((item) => item.id)).toEqual(["R01"])
-    expect(view.total).toBe(3)
-    expect(view.progress).toBe("1/3")
+    expect(view.active.map((item) => item.id)).toEqual(["R01", "R02"])
+    expect(view.done.map((item) => item.id)).toEqual(["R04"])
+    expect(view.doneCount).toBe(1)
+    expect(view.doneTotal).toBe(2)
+    expect(view.hiddenDone).toBe(1)
+    expect(view.total).toBe(4)
+    expect(view.progress).toBe("2/4")
   })
 })
 
@@ -160,7 +192,8 @@ describe("roadmap checklist source", () => {
     expect(after.error).toBeUndefined()
     expect(after.checklist?.active.map((item) => item.id)).toEqual(["B"])
     expect(after.checklist?.done.map((item) => item.id)).toEqual(["A"])
-    expect(after.checklist?.doneLabel).toBe("✓ done 1")
+    expect(after.checklist?.doneCount).toBe(1)
+    expect(after.checklist?.doneTotal).toBe(1)
     expect(after.checklist?.stage).toBeUndefined()
   })
 
