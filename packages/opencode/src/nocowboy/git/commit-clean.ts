@@ -12,6 +12,10 @@
  *    unstages what this call staged, because one click must not publish a secret.
  */
 
+import * as Log from "@nocowboy/core/util/log"
+
+const log = Log.create({ service: "commit-clean" })
+
 export type CommitCleanResult = {
   ok: boolean
   /** Nothing was committed because the tree was already clean. */
@@ -20,6 +24,12 @@ export type CommitCleanResult = {
   sha?: string
   subject?: string
   files?: number
+  /**
+   * True when the model did not return a usable message and the subject/body
+   * was derived from the staged paths. The commit is still safe; the caller
+   * should say that the description is a fallback, not a model analysis.
+   */
+  fallback?: boolean
 }
 
 export type GitRun = { code: number; out: string; err: string }
@@ -56,19 +66,87 @@ export function isSensitivePath(filePath: string): boolean {
 }
 
 /**
- * Message used when the model cannot be reached. Conventional enough to be
- * useful, honest about being generic, and deterministic so tests can pin it.
+ * A path-derived summary used only when the model is unreachable or returns a
+ * low-information message. It must never be the whole message "chore: update
+ * 65 files": the subject names the areas, and the body lists the paths.
  */
+function areaLabel(file: string): string {
+  const lower = file.toLowerCase()
+  if (lower.startsWith("docs/") || lower.endsWith(".md")) return "docs"
+  if (/\.(test|spec)\./.test(lower) || lower.includes("/test/") || lower.startsWith("test/")) return "tests"
+  if (lower.startsWith("packages/")) {
+    const pkg = file.split("/")[1] ?? "packages"
+    if (lower.includes("/cli/cmd/tui/") || lower.includes("/components/")) return `${pkg} tui`
+    if (lower.includes("/roadmap/") || lower.includes("/autopilot/")) return `${pkg} roadmap`
+    return pkg
+  }
+  if (
+    lower.startsWith("scripts/") ||
+    lower.startsWith("packaging/") ||
+    lower.startsWith(".husky/") ||
+    lower.startsWith(".nocowboy/") ||
+    lower === "package.json" ||
+    lower === "tsconfig.json"
+  ) {
+    return "tooling"
+  }
+  return file.split("/")[0] || "root"
+}
+
+function areaCounts(files: string[]): Array<{ label: string; count: number }> {
+  const counts = new Map<string, number>()
+  for (const file of files) {
+    const label = areaLabel(file)
+    counts.set(label, (counts.get(label) ?? 0) + 1)
+  }
+  return [...counts]
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+}
+
 export function deterministicMessage(files: string[]): string {
-  const every = (test: (file: string) => boolean) => files.length > 0 && files.every(test)
-  const type = every((file) => file.startsWith("docs/"))
-    ? "docs"
-    : every((file) => file.startsWith("test/") || file.includes(".test.") || file.includes(".spec."))
-      ? "test"
-      : "chore"
-  const shown = files.slice(0, 5).join(", ")
-  const rest = files.length > 5 ? `, +${files.length - 5} more` : ""
-  return `${type}: update ${files.length} file${files.length === 1 ? "" : "s"}\n\n${shown}${rest}`
+  const areas = areaCounts(files)
+  const only = areas.length === 1 ? areas[0]!.label : undefined
+  const subject =
+    only === "docs"
+      ? "docs: refresh documentation"
+      : only === "tests"
+        ? "test: refresh test coverage"
+        : areas.length === 1
+          ? `chore: refresh ${only}`
+          : `chore: refresh ${areas
+              .slice(0, 3)
+              .map((area) => area.label)
+              .join(", ")}${areas.length > 3 ? " and more" : ""}`
+
+  const shown = files.slice(0, 20)
+  const rest = files.length > shown.length ? [`  ... and ${files.length - shown.length} more`] : []
+  return [
+    subject,
+    "",
+    "Summary derived from the staged paths because the model did not produce a usable message.",
+    "",
+    "Areas:",
+    ...areas.map((area) => `- ${area.label}: ${area.count} file${area.count === 1 ? "" : "s"}`),
+    "",
+    "Changed paths:",
+    ...shown.map((file) => `  ${file}`),
+    ...rest,
+  ].join("\n")
+}
+
+/**
+ * A model can return something syntactically conventional but useless. Reject
+ * it so the caller falls back to `deterministicMessage` instead of putting
+ * "chore: update 65 files" into history.
+ */
+export function isLowQuality(message: string, fileCount: number): boolean {
+  const trimmed = message.trim()
+  if (!trimmed) return true
+  const subject = trimmed.split("\n")[0]!.trim()
+  if (/^(chore|docs|test)(\([^)]*\))?: (update|refresh|change) \d+ files?\.?$/i.test(subject)) return true
+  // A multi-file change without a body is a file list, not an analysis.
+  return fileCount > 3 && !trimmed.includes("\n\n")
 }
 
 /**
@@ -134,14 +212,24 @@ export async function commitWorkingTree(
     }
   }
 
-  let message: string
+  let message = ""
+  let fallback = false
+  let generationError = ""
   try {
-    message = await (deps.generate?.(root) ?? defaultGenerate(root))
-  } catch {
-    message = deterministicMessage(files)
+    message = (await (deps.generate?.(root) ?? defaultGenerate(root))).trim()
+    if (isLowQuality(message, files.length)) {
+      generationError = `low-information message: ${message.split("\n")[0] ?? message}`
+      message = ""
+    }
+  } catch (error) {
+    generationError = error instanceof Error ? error.message : String(error)
+    message = ""
   }
-  message = message.trim()
-  if (!message) message = deterministicMessage(files)
+  if (!message) {
+    fallback = true
+    message = deterministicMessage(files)
+    log.warn("using a path-derived commit message", { error: generationError, files: files.length })
+  }
 
   const commit = await run(["commit", "-m", message], root)
   if (commit.code !== 0) return { ok: false, message: failure("git commit", commit) }
@@ -149,13 +237,17 @@ export async function commitWorkingTree(
   const sha = await run(["rev-parse", "--short", "HEAD"], root)
   const subject = message.split("\n")[0] ?? message
   const short = sha.code === 0 ? sha.out.trim() : ""
+  const note = fallback
+    ? " The model did not return a usable message; the subject and body are a path-derived summary."
+    : ""
   return {
     ok: true,
     sha: short,
     subject,
     files: files.length,
+    fallback,
     message: short
-      ? `Committed ${short} — ${subject} (${files.length} file${files.length === 1 ? "" : "s"})`
-      : `Committed — ${subject} (${files.length} file${files.length === 1 ? "" : "s"})`,
+      ? `Committed ${short} — ${subject} (${files.length} file${files.length === 1 ? "" : "s"}).${note}`
+      : `Committed — ${subject} (${files.length} file${files.length === 1 ? "" : "s"}).${note}`,
   }
 }

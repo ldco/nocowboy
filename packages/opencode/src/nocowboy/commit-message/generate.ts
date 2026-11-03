@@ -18,8 +18,12 @@ export const CommitMessageRuntime = {
     return AppRuntime.runPromise(
       Provider.Service.use((svc) =>
         Effect.gen(function* () {
+          // A commit subject is user-facing and permanent, and the small model
+          // proved it will answer "chore: update 65 files" for a large diff.
+          // Use the session's main model: one short call per click is cheap
+          // next to a commit message the human has to live with.
           const ref = yield* svc.defaultModel()
-          return (yield* svc.getSmallModel(ref.providerID)) ?? (yield* svc.getModel(ref.providerID, ref.modelID))
+          return yield* svc.getModel(ref.providerID, ref.modelID)
         }),
       ),
     )
@@ -96,6 +100,28 @@ When analyzing staged changes:
 
 For significant changes, include a detailed body explaining the changes.
 
+## Quality bar (required)
+- A file count is not a description. Never return a subject like
+  "chore: update 65 files" or "chore: update 12 files".
+- If more than three files changed, or any user-visible behaviour changed,
+  write a body with these sections:
+  \`\`\`
+  ## What changed
+  - ...
+
+  ## Why
+  ...
+
+  ## Verification
+  - ...
+  \`\`\`
+- Name the areas the change touches (tui, roadmap, provider, docs, tests)
+  in the subject or the first body line.
+- Mention tests that were added or updated.
+- The diff may be truncated; the changed-file list is complete. Use the paths
+  and the visible hunks to infer the intent, and say so if something is unclear
+  rather than inventing specifics.
+
 Return ONLY the commit message in the conventional format, nothing else.`
 
 function buildUserMessage(ctx: GitContext): string {
@@ -105,7 +131,10 @@ function buildUserMessage(ctx: GitContext): string {
     .map((f) => `--- ${f.path} ---\n${f.diff}`)
     .join("\n\n")
 
-  return `Generate a commit message for the following changes:
+  return `Generate a commit message for the following changes.
+
+The changed-file list is complete. Diffs may be truncated to a total budget;
+do not assume an omitted diff means the file is unchanged.
 
 Branch: ${ctx.branch}
 Recent commits:
@@ -115,7 +144,7 @@ Changed files:
 ${fileList}
 
 Diffs:
-${diffs}`
+${diffs || "(no diff text available — infer from the file list and say so)"}`
 }
 
 function clean(text: string): string {
@@ -139,9 +168,10 @@ function clean(text: string): string {
 }
 
 // Maximum time (ms) to wait for the LLM to produce a commit message before
-// aborting. Prevents the HTTP request from hanging indefinitely when the
-// provider is slow or the stream stalls (e.g. due to config state races).
-const TIMEOUT_MS = 30_000
+// aborting. A 65-file commit with full diffs regularly exceeded 30s, so the
+// button silently fell back to a "chore: update N files" stub. The diff is now
+// budgeted, but a main model still needs room for a multi-paragraph body.
+const TIMEOUT_MS = 90_000
 
 export async function generateCommitMessage(request: CommitMessageRequest): Promise<CommitMessageResponse> {
   const ctx = await CommitMessageRuntime.context(request.path, request.selectedFiles)
@@ -193,7 +223,7 @@ export async function generateCommitMessage(request: CommitMessageRequest): Prom
         } as any,
         tools: {},
         model,
-        small: true,
+        small: false,
         messages: [
           {
             role: "user" as const,

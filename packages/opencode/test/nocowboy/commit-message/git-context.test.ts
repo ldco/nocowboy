@@ -11,6 +11,7 @@ import {
   mapStatus,
   isUntracked,
   MAX_DIFF_LENGTH,
+  MAX_TOTAL_DIFF_LENGTH,
 } from "../../../src/nocowboy/commit-message/git-context"
 
 // ── Helper: stage files in a temp git repo ──────────────────────────
@@ -235,6 +236,29 @@ describe("commit-message.git-context", () => {
 
       expect(ctx.files).toHaveLength(1)
       expect(ctx.files[0]!.diff).toContain("... [truncated]")
+    })
+  })
+
+  describe("total diff budget", () => {
+    test("keeps every path but bounds the diff text", async () => {
+      await using tmp = await tmpdir({ git: true })
+      const files: Record<string, string> = {}
+      for (let i = 0; i < 20; i++) {
+        files[`src/file-${i}.ts`] = "x".repeat(MAX_DIFF_LENGTH + 1000) + "\n"
+      }
+      await stage(tmp.path, files)
+      await $`git commit -m "base"`.cwd(tmp.path).quiet()
+      for (let i = 0; i < 20; i++) {
+        await Bun.write(path.join(tmp.path, `src/file-${i}.ts`), "y".repeat(MAX_DIFF_LENGTH + 1000) + "\n")
+      }
+      await $`git add src`.cwd(tmp.path).quiet()
+
+      const ctx = await getGitContext(tmp.path)
+      const total = ctx.files.reduce((sum, file) => sum + file.diff.length, 0)
+
+      expect(ctx.files).toHaveLength(20)
+      expect(total).toBeLessThanOrEqual(MAX_TOTAL_DIFF_LENGTH + 100)
+      expect(ctx.files.some((file) => file.diff.includes("total diff budget"))).toBe(true)
     })
   })
 

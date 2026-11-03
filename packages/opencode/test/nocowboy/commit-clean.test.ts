@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { commitWorkingTree, deterministicMessage, isSensitivePath } from "@/nocowboy/git/commit-clean"
+import { commitWorkingTree, deterministicMessage, isLowQuality, isSensitivePath } from "@/nocowboy/git/commit-clean"
 
 const dirs: string[] = []
 afterEach(async () => {
@@ -48,10 +48,39 @@ describe("deterministicMessage", () => {
     expect(deterministicMessage(["docs/a.md", "src/a.ts"])).toStartWith("chore: ")
   })
 
-  it("lists the files and counts the rest", () => {
-    const message = deterministicMessage(["a", "b", "c", "d", "e", "f", "g"])
-    expect(message).toContain("7 files")
-    expect(message).toContain("a, b, c, d, e, +2 more")
+  it("never reduces the subject to a file count", () => {
+    const message = deterministicMessage(["packages/opencode/src/a.ts", "packages/opencode/test/a.test.ts", "docs/a.md"])
+    expect(message.split("\n")[0]).not.toMatch(/update \d+ files?/i)
+    expect(message.split("\n")[0]).toContain("opencode")
+  })
+
+  it("names the areas and lists the changed paths", () => {
+    const message = deterministicMessage([
+      "packages/opencode/src/nocowboy/components/a.tsx",
+      "packages/opencode/test/a.test.ts",
+      "docs/a.md",
+    ])
+    expect(message).toContain("Areas:")
+    expect(message).toContain("- opencode tui: 1 file")
+    expect(message).toContain("- tests: 1 file")
+    expect(message).toContain("- docs: 1 file")
+    expect(message).toContain("Changed paths:")
+  })
+})
+
+describe("isLowQuality", () => {
+  it("rejects the generic file-count subject", () => {
+    expect(isLowQuality("chore: update 65 files", 65)).toBe(true)
+    expect(isLowQuality("chore: update 1 file", 1)).toBe(true)
+  })
+
+  it("rejects a multi-file message without a body", () => {
+    expect(isLowQuality("feat(tui): add hover tips", 10)).toBe(true)
+    expect(isLowQuality("feat(tui): add hover tips\n\n- unify hover\n- remove the footer", 10)).toBe(false)
+  })
+
+  it("accepts a one-line message for a small change", () => {
+    expect(isLowQuality("fix(cli): correct exit code", 1)).toBe(false)
   })
 })
 
@@ -158,5 +187,39 @@ describe("commitWorkingTree safety", () => {
     expect(porcelain).toContain("A  a.txt")
     expect(porcelain).toContain("?? b.txt")
     expect(porcelain).toContain("?? .env")
+  })
+})
+
+describe("commitWorkingTree fallback message", () => {
+  it("uses a path-derived summary when the model fails, and says so", async () => {
+    const dir = await repo()
+    await writeFile(path.join(dir, "README.md"), "doc\n")
+    await writeFile(path.join(dir, "b.ts"), "code\n")
+
+    const result = await commitWorkingTree(dir, {
+      generate: async () => {
+        throw new Error("provider down")
+      },
+    })
+
+    expect(result.ok).toBe(true)
+    expect(result.fallback).toBe(true)
+    expect(result.subject).not.toMatch(/update \d+ files?/i)
+    expect(result.message).toContain("path-derived summary")
+    expect(result.message).toContain("docs")
+    expect(status(dir)).toBe("")
+  })
+
+  it("rejects a low-information model message instead of committing it", async () => {
+    const dir = await repo()
+    for (let i = 0; i < 4; i++) await writeFile(path.join(dir, `file-${i}.ts`), "code\n")
+
+    const result = await commitWorkingTree(dir, {
+      generate: async () => "chore: update 4 files",
+    })
+
+    expect(result.ok).toBe(true)
+    expect(result.fallback).toBe(true)
+    expect(result.subject).not.toBe("chore: update 4 files")
   })
 })

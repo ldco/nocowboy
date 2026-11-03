@@ -123,6 +123,24 @@ const LOCK_FILES = new Set([
 
 export const MAX_DIFF_LENGTH = 4000
 
+/**
+ * Total diff budget sent to the message model. A 65-file commit at the
+ * per-file cap is ~260k characters — far past a small model's context and a
+ * reliable way to time out before it writes anything. The model still receives
+ * EVERY changed path and the first diffs by priority; the rest are omitted with
+ * a note. `MAX_DIFF_LENGTH` alone cannot bound the request.
+ */
+export const MAX_TOTAL_DIFF_LENGTH = 24_000
+
+/** Source first, then other files, tests, docs. Diffs are budgeted in this order. */
+function diffPriority(file: string): number {
+  const lower = file.toLowerCase()
+  if (lower.startsWith("docs/") || lower.endsWith(".md")) return 3
+  if (/\.(test|spec)\./.test(lower) || lower.includes("/test/") || lower.startsWith("test/")) return 2
+  if (/\.(ts|tsx|js|jsx|mjs|cjs|go|rs|py|rb|java|kt|swift|c|h|cc|cpp|hpp|cs|php|sh|sql|graphql|vue|svelte)$/.test(lower)) return 0
+  return 1
+}
+
 export function isLockFile(filepath: string): boolean {
   const name = filepath.split("/").pop() ?? filepath
   return LOCK_FILES.has(name)
@@ -191,13 +209,26 @@ export async function getGitContext(repoPath: string, selectedFiles?: string[]):
 
   const selected = selectedFiles ? new Set(selectedFiles) : undefined
 
-  const files: FileChange[] = []
-  for (const entry of raw) {
-    if (isLockFile(entry.path)) continue
-    if (selected && !selected.has(entry.path)) continue
+  const ordered = raw
+    .filter((entry) => !isLockFile(entry.path))
+    .filter((entry) => !selected || selected.has(entry.path))
+    // Spend the diff budget on behaviour first. Generated docs and lock-like
+    // metadata still appear in the file list, but their multi-thousand-line
+    // diffs must not crowd out the code the message is supposed to describe.
+    .sort((a, b) => diffPriority(a.path) - diffPriority(b.path) || a.path.localeCompare(b.path))
 
+  const files: FileChange[] = []
+  let budget = MAX_TOTAL_DIFF_LENGTH
+  for (const entry of ordered) {
     const status = mapStatus(entry.status)
     const untracked = isUntracked(entry.status)
+
+    // Past the total budget: keep the path so the model still sees the file,
+    // omit the diff instead of sending a request that will time out.
+    if (budget <= 0) {
+      files.push({ status, path: entry.path, diff: "" })
+      continue
+    }
 
     let diff: string
     if (untracked) {
@@ -223,6 +254,10 @@ export async function getGitContext(repoPath: string, selectedFiles?: string[]):
     if (diff.length > MAX_DIFF_LENGTH) {
       diff = diff.slice(0, MAX_DIFF_LENGTH) + "\n... [truncated]"
     }
+    if (diff.length > budget) {
+      diff = diff.slice(0, budget) + "\n... [truncated: total diff budget]"
+    }
+    budget -= diff.length
 
     files.push({ status, path: entry.path, diff })
   }
