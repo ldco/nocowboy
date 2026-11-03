@@ -1039,3 +1039,12 @@
   `verify:file docs/features/indexing-memory-admission.md`
   `verify:test packages/opencode/test/nocowboy/memory-budget.test.ts`
   `verify:cmd cd packages/nocowboy-indexing && bun test test/nocowboy/indexing/processors/scanner.test.ts`
+
+## v1.11.0 — Roadmap tab: dedicated live view, every pending item visible, blocked work separated from active, and a readable row layout (2026-11-03)
+
+### Roadmap
+
+- **DONE** Roadmap — отдельная живая вкладка и корректный список pending/blocked
+  `verify:file docs/features/roadmap-checklist.md`
+  `verify:test packages/opencode/test/nocowboy/roadmap-checklist.test.ts`
+  `verify:test packages/opencode/test/cli/tui/roadmap-sidebar.test.tsx`

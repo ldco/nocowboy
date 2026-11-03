@@ -246,6 +246,11 @@
       "tag": "v1.9.0",
       "date": "2026-11-03",
       "description": "TUI feature layer, scale and autonomy — variant-A feature assembly, direct config editor, Changed tab and command/skill catalog, perf gate, multi-instance RSS budget, scheduled runs, reliable tool-calling for Chinese models, SQLite vector store"
+    },
+    {
+      "tag": "v1.11.0",
+      "date": "2026-11-03",
+      "description": "Roadmap tab: dedicated live view, every pending item visible, blocked work separated from active, and a readable row layout"
     }
   ],
   "features": [

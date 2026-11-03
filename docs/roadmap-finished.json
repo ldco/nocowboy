@@ -251,6 +251,11 @@
       "tag": "v1.8.7",
       "date": "2026-11-02",
       "description": "Autonomous-run reliability — silent reasoning (think in tool calls, not in the response) and roadmap run scope/resume of interrupted work"
+    },
+    {
+      "tag": "v1.11.0",
+      "date": "2026-11-03",
+      "description": "Roadmap tab: dedicated live view, every pending item visible, blocked work separated from active, and a readable row layout"
     }
   ],
   "features": [
@@ -7301,6 +7306,28 @@
         {
           "type": "cmd",
           "command": "bun run scripts/engine-manifest.ts --check"
+        }
+      ]
+    },
+    {
+      "id": "roadmap-tab-overhaul",
+      "title": "Roadmap — отдельная живая вкладка и корректный список pending/blocked",
+      "status": "done",
+      "version": "v1.11.0",
+      "changelog": "Roadmap",
+      "notes": "Roadmap вынесен из Info в отдельную вкладку и перестал терять работу.\n\n## Что делает\n- Заголовок `249/269` и список больше не расходятся: `active` — planned/in_progress/pending и неизвестные статусы, `blocked` — отдельная секция `Blocked · N`, `done` — свёрнутый `Completed N`; terminal-без-done по-прежнему не рендерятся, но входят в total.\n- `blocked` виден, но не считается активным и не имеет действия `[✓]`; `stage` не поднимает его до `in_progress`.\n- `[✓]` на активной строке: подтверждение, `…` во время записи, toast, немедленный refresh и обновление прогресса.\n- `[✕]` скрывает только completed-строку; `Show hidden (N)` возвращает скрытые. Pending и blocked скрыть нельзя.\n- Строка: статус-глиф + обрезанный заголовок слева, фиксированный `[✓]`/`[✕]` справа; без наложений при 38 колонках.\n- Вкладка монтируется при первом открытии и сохраняет hidden/expanded state при переключении табов.\n- `fs.watch` на `docs/` обновляет вид за десятки миллисекунд, 2s poll — fallback; перезапуск TUI для правки roadmap.json не нужен.",
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/roadmap-checklist.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/roadmap-checklist.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/cli/tui/roadmap-sidebar.test.tsx"
         }
       ]
     }
