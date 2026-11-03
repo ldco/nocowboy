@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { spawnSync } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
 
@@ -56,10 +57,25 @@ describe("shipped default config — MCP surface", () => {
   })
 })
 
+/**
+ * Is this path part of the shipped tree? `packaging/mcp-servers` is ignored, so
+ * a local build artifact must not be mistaken for a re-added package. When git
+ * is unavailable the test falls back to the filesystem and stays conservative.
+ */
+function tracked(file: string): boolean {
+  const relative = path.relative(root, file)
+  const probe = spawnSync("git", ["rev-parse", "--is-inside-work-tree"], { cwd: root, encoding: "utf8" })
+  if (probe.status !== 0) return fs.existsSync(file)
+  const lookup = spawnSync("git", ["ls-files", "--error-unmatch", relative], { cwd: root, encoding: "utf8" })
+  return lookup.status === 0
+}
+
 describe("retired first-party servers — packaging and launch tables", () => {
   test("no package remains under packaging/mcp-servers", () => {
     for (const name of RETIRED) {
-      expect(fs.existsSync(path.join(shippedServers, name, "package.json")), `${name} still ships`).toBe(false)
+      const file = path.join(shippedServers, name, "package.json")
+      // Ignored local artifacts are not shipped; only a tracked package fails.
+      expect(tracked(file), `${name} still ships`).toBe(false)
     }
   })
 
