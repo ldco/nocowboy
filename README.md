@@ -137,7 +137,7 @@ bun run release
 ```bash
 cd packages/opencode
 bun link               # exposes the `nocowboy` bin globally
-nocowboy --version     # 1.11.2
+nocowboy --version     # 1.14.0
 ```
 
 On Linux, `bun run release` also installs the freshly built binary to `~/.nocowboy/bin`; other platforms build into `dist/` only.
@@ -367,7 +367,7 @@ Add MCP servers in the `mcp` config key (or `nocowboy mcp add`). Each server is 
 - [`docs/backlog/`](docs/backlog) — human-owned backlog: one file per idea, with `working/` and `finished/` archives managed by the harness.
 - [`docs/features/`](docs/features) — one page per shipped feature.
 - [`docs/reference/`](docs/reference) — fork playbook, engine manifest, glossary, architecture notes.
-- [`docs/releases/1.11.2.md`](docs/releases/1.11.2.md) — latest release notes.
+- [`docs/releases/1.14.0.md`](docs/releases/1.14.0.md) — latest release notes.
 - [`docs/guides/mobile-1.7.0.md`](docs/guides/mobile-1.7.0.md) — как пользоваться мобильным клиентом (по-русски).
 - [`docs/guides/autopilot.md`](docs/guides/autopilot.md) — autonomous runs (`/goal`, `/roadmap`).
 
