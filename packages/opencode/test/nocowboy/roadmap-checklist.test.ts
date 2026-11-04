@@ -375,7 +375,7 @@ describe("roadmap checklist source", () => {
     active = readJSON(path.join(root, "docs", "roadmap.json"))
     expect(active.features.map((feature: any) => feature.id)).toEqual(["B"])
 
-    const finished = readJSON(path.join(root, "docs", "roadmap_implemented.json"))
+    const finished = readJSON(path.join(root, "docs", "roadmap-finished.json"))
     expect(finished.features.map((feature: any) => feature.id)).toEqual(["A"])
     expect(finished.features[0].status).toBe("done")
     expect(finished.features[0].review.audit.ok).toBe(true)

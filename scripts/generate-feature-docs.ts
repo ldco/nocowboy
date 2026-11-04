@@ -68,7 +68,7 @@ ${files.length > 0 ? files.map((f: string) => `- \`${f}\``).join("\n") : "_No fi
 // Write both files back: the directives landed on shared feature objects.
 writeFileSync(join(ROOT, "docs", "roadmap.json"), JSON.stringify(pair.active, null, 2) + "\n", "utf-8")
 if (pair.finished) {
-  writeFileSync(join(ROOT, "docs", "roadmap_implemented.json"), JSON.stringify(pair.finished, null, 2) + "\n", "utf-8")
+  writeFileSync(join(ROOT, "docs", "roadmap-finished.json"), JSON.stringify(pair.finished, null, 2) + "\n", "utf-8")
 }
 
 console.log(`\nDone: ${updated} docs created/updated, ${skipped} skipped (existing), ${done.length} total done features`)

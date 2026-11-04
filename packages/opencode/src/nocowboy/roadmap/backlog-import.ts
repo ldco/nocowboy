@@ -25,8 +25,7 @@ import { BACKLOG_SCOPE_ALL, RELEASE_FOLDER, type BacklogImportScope } from "./ba
 
 export const BACKLOG_DIR = "docs/backlog"
 export const BACKLOG_WORKING = "docs/backlog/working"
-const IMPLEMENTED_ROADMAP_PATH = "docs/roadmap_implemented.json"
-const LEGACY_FINISHED_ROADMAP_PATH = "docs/roadmap-finished.json"
+const FINISHED_ROADMAP_PATH = "docs/roadmap-finished.json"
 
 /** Archive folders inside the backlog. Every other folder is a release. */
 export const BACKLOG_ARCHIVE_DIRS = ["working", "finished"] as const
@@ -513,25 +512,12 @@ export function importBacklog(root: string, scope: BacklogImportScope = BACKLOG_
   // The finished history is part of the dedupe set: a done ticket must not be
   // planned again just because the active roadmap no longer contains it.
   let archived: RoadmapData | undefined
-  for (const name of [IMPLEMENTED_ROADMAP_PATH, LEGACY_FINISHED_ROADMAP_PATH]) {
-    const finishedPath = path.join(root, name)
-    if (!existsSync(finishedPath)) continue
+  const finishedPath = path.join(root, FINISHED_ROADMAP_PATH)
+  if (existsSync(finishedPath)) {
     try {
-      const next = JSON.parse(readFileSync(finishedPath, "utf-8")) as RoadmapData
-      if (!archived) {
-        archived = next
-      } else {
-        const versions = archived.versions ?? []
-        const features = archived.features ?? []
-        const ids = new Set(features.map((feature) => feature.id))
-        archived = {
-          ...archived,
-          versions: [...versions, ...(next.versions ?? []).filter((v) => !versions.some((x) => x.tag === v.tag))],
-          features: [...features, ...(next.features ?? []).filter((feature) => !ids.has(feature.id))],
-        }
-      }
+      archived = JSON.parse(readFileSync(finishedPath, "utf-8")) as RoadmapData
     } catch (error: any) {
-      warnings.push(`${name} is not valid JSON; duplicate titles there are not detected: ${error?.message ?? error}`)
+      warnings.push(`${FINISHED_ROADMAP_PATH} is not valid JSON; duplicate titles there are not detected: ${error?.message ?? error}`)
     }
   }
 

@@ -387,7 +387,7 @@ function checkCmd(command: string): string | null {
 function verifyRoadmap(opts: { all?: boolean; changed?: string } = {}): number {
   // Delegate to the project's own verifier when present for the same reason as
   // generateDocs: one format, one implementation. Scope is explicit:
-  // default = active plan only, --all = active + implemented archive,
+  // default = active plan only, --all = active + finished archive,
   // --changed = level-A targeted audit.
   const repoVerifier = join(PROJECT_ROOT, "scripts", "verify-roadmap.ts")
   if (existsSync(repoVerifier)) {
@@ -484,7 +484,7 @@ export const RoadmapCommand = cmd({
             .option("all", {
               type: "boolean",
               default: false,
-              describe: "verify the implemented archive too (slow: every historical feature's tests)",
+              describe: "verify the finished archive too (slow: every historical feature's tests)",
             })
             .option("changed", {
               type: "string",
@@ -509,7 +509,7 @@ export const RoadmapCommand = cmd({
       })
       .command({
         command: "archive",
-        describe: "move done/abandoned features from docs/roadmap.json to docs/roadmap_implemented.json (and backlog files to backlog/finished/)",
+        describe: "move done/abandoned features from docs/roadmap.json to docs/roadmap-finished.json (and backlog files to backlog/finished/)",
         handler: () => {
           const result = archiveTerminalFeatures(PROJECT_ROOT)
           if (!result.ok) {
@@ -518,7 +518,7 @@ export const RoadmapCommand = cmd({
           }
           for (const warning of result.warnings) process.stderr.write(`⚠️  ${warning}${EOL}`)
           process.stdout.write(
-            `Archived ${result.moved} feature(s) to docs/roadmap_implemented.json; moved ${result.backlogFilesMoved} backlog file(s) to docs/backlog/finished/.${EOL}`,
+            `Archived ${result.moved} feature(s) to docs/roadmap-finished.json; moved ${result.backlogFilesMoved} backlog file(s) to docs/backlog/finished/.${EOL}`,
           )
           if (result.moved > 0) generateDocs()
           process.exit(0)

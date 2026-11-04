@@ -19,7 +19,7 @@ import { GoalService, isRestoredFromPreviousRun, restoredGoalNotice, roadmapPara
 import { Autopilot, AUTO_CONTINUE_MAX } from "@/nocowboy/session/autopilot" // nocowboy_change - unattended autopilot continuation
 import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
 import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
-import { archiveTerminalFeatures } from "@/nocowboy/roadmap/archive" // nocowboy_change - finish roadmap creates the implemented archive
+import { archiveTerminalFeatures } from "@/nocowboy/roadmap/archive" // nocowboy_change - finish roadmap creates the finished archive
 import { NoCowboySessionProcessor } from "@/nocowboy/session/processor"
 import { ACVerificationHook } from "@/nocowboy/task/ac-verification-hook"
 import { StopHooks, STOP_HOOK_MAX } from "@/nocowboy/session/stop-hooks" // nocowboy_change - real turn-level stop continuation
@@ -2856,7 +2856,7 @@ export const layer = Layer.effect(
       }
       if (input.command === "roadmap") {
         // "Finish roadmap" is the moment the two-file layout is established:
-        // create docs/roadmap_implemented.json and move every terminal feature
+        // create docs/roadmap-finished.json and move every terminal feature
         // out of the active plan. Projects created before 1.17 have done work
         // sitting in roadmap.json; without this they keep re-reading (and
         // re-verifying) finished features. Only terminal features move.

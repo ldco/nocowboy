@@ -5,9 +5,9 @@
  * Scope is explicit, because re-running the whole history is expensive:
  *   (default)       active plan only — docs/roadmap.json
  *   --changed=a,b   level-A: only directives pointing into the changed files
- *                   (active plan + implemented archive)
+ *                   (active plan + finished archive)
  *   --all           level-B: every completed feature in the active plan and
- *                   docs/roadmap_implemented.json — the full check
+ *                   docs/roadmap-finished.json — the full check
  *
  * Runs in pre-commit with `--changed` AFTER scripts/generate-docs.ts, and in
  * audit #2 / release with `--all`. See docs/features/roadmap-active-split.md.
@@ -262,7 +262,7 @@ function main(): number {
   if (runs.length === 0) {
     if (targeted) console.log("No done/in-review features intersect the changed files.");
     else if (selection.mode === "active")
-      console.log("Active plan has no completed features with verify directives. Use --all to verify the implemented archive.");
+      console.log("Active plan has no completed features with verify directives. Use --all to verify the finished archive.");
     else console.log("No completed features with verify directives to check.");
     return 0;
   }
@@ -285,7 +285,7 @@ function main(): number {
     selection.mode === "changed"
       ? `targeted audit (level A) — ${runs.length} features intersect the changed files`
       : selection.mode === "all"
-        ? `full audit (level B) — ${runs.length} completed features across the active plan and the implemented archive`
+        ? `full audit (level B) — ${runs.length} completed features across the active plan and the finished archive`
         : `active plan — ${runs.length} completed features (implemented history is not re-run; use --all for everything)`;
   console.log(`\n📋 ${scopeLabel}\n`);
 

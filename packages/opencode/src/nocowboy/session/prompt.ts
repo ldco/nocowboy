@@ -691,7 +691,7 @@ export namespace NoCowboySessionPrompt {
       if ((input.archived?.moved ?? 0) > 0) {
         return {
           kind: "handled",
-          output: `Roadmap complete: archived ${input.archived!.moved} finished feature(s) to docs/roadmap_implemented.json. No unfinished features left to run.`,
+          output: `Roadmap complete: archived ${input.archived!.moved} finished feature(s) to docs/roadmap-finished.json. No unfinished features left to run.`,
         }
       }
       return {

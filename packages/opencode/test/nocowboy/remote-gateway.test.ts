@@ -301,7 +301,7 @@ describe("tree-wide relay host audit", () => {
     // necessarily quote the bug being fixed.
     const skipFiles = new Set([
       path.join(root, "docs/roadmap.json"),
-      path.join(root, "docs/roadmap_implemented.json"),
+      path.join(root, "docs/roadmap-finished.json"),
       path.join(root, "docs/ROADMAP.md"),
       path.join(root, "docs/CHANGELOG.md"),
     ])

@@ -1,4 +1,4 @@
-# Roadmap split: active plan + implemented archive, scoped verification
+# Roadmap split: active plan + finished archive, scoped verification
 
 Status: implemented 2026-11-04 (v1.17.0)
 
@@ -21,12 +21,10 @@ Two files, one source of truth per lifecycle stage:
 
 - `docs/roadmap.json` — the active plan: `planned`, `in_progress`, `in_review`,
   `blocked`.
-- `docs/roadmap_implemented.json` — terminal features: `done`, `abandoned`.
+- `docs/roadmap-finished.json` — terminal features: `done`, `abandoned`.
 
 Archiving is a storage split, not a deletion: readers merge both files, so
-CHANGELOG.md and the full audit still see history. The pre-1.17 name
-`docs/roadmap-finished.json` is read for compatibility and migrated (merged,
-then removed) by the archiver.
+CHANGELOG.md and the full audit still see history.
 
 ## Verification scopes
 
@@ -47,7 +45,7 @@ Starting a roadmap run (`/roadmap` from the palette or the flag button) calls
 `archiveTerminalFeatures(root, { create: true })` **before** the conductor reads
 the plan:
 
-- `docs/roadmap_implemented.json` is created if it does not exist;
+- `docs/roadmap-finished.json` is created if it does not exist;
 - only terminal features (`done`, `abandoned`) move out of `docs/roadmap.json`;
   `planned` / `in_progress` / `in_review` / `blocked` stay;
 - the command then reads the archived plan, so a roadmap with nothing left
@@ -61,12 +59,12 @@ only reaches `in_review` must not sprout an empty archive.
 
 ## Files
 
-- `scripts/lib/roadmap-types.ts` — `IMPLEMENTED_ROADMAP_FILE`, legacy fallback,
+- `scripts/lib/roadmap-types.ts` — `FINISHED_ROADMAP_FILE`, legacy fallback,
   `loadRoadmapPair`, `selectVerification`.
 - `scripts/verify-roadmap.ts` — default/`--changed`/`--all` scope, explicit
   scope banner, validation of the merged file.
-- `packages/opencode/src/nocowboy/roadmap/archive.ts` — writes
-  `roadmap_implemented.json`, merges and removes the legacy archive.
+- `packages/opencode/src/nocowboy/roadmap/archive.ts` — creates and writes
+  `roadmap-finished.json`, moving only terminal features.
 - `packages/opencode/src/cli/cmd/roadmap.ts` — `verify --all` / `--changed`
   flags; archive output names.
 - `packages/opencode/src/nocowboy/roadmap/audit.ts` — audit #2 defaults to
@@ -76,11 +74,10 @@ only reaches `in_review` must not sprout an empty archive.
 ## Acceptance criteria
 
 - Default verification never runs directives of implemented features.
-- `--all` verifies the active plan and the implemented archive.
+- `--all` verifies the active plan and the finished archive.
 - `--changed` verifies only intersecting directives, across both files.
-- Archiving writes `roadmap_implemented.json`; a legacy
-  `roadmap-finished.json` is migrated without losing features or versions.
-- Starting a roadmap run creates `roadmap_implemented.json` when missing and
+- Archiving writes `roadmap-finished.json`.
+- Starting a roadmap run creates `roadmap-finished.json` when missing and
   moves only terminal features for it.
 - `roadmap_audit` (audit #2) still verifies the whole merged roadmap.
 

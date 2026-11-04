@@ -74,7 +74,7 @@ source === total + excluded + invalid.length
 вместо чисел, которые молча не складываются.
 
 `abandoned`/`removed`/`cancelled` — терминальные без `done`. Они остаются в
-`docs/roadmap_implemented.json` для истории и верификации, но **не входят в
+`docs/roadmap-finished.json` для истории и верификации, но **не входят в
 `total`**: это уже не работа плана. Именно их участие в `total` давало
 «призраков». В футере показывается справочное `Вне плана (архив): N`.
 
@@ -111,7 +111,7 @@ source === total + excluded + invalid.length
 ## Приоритет источников
 
 ```
-readRoadmapMerged(docs/roadmap.json + docs/roadmap_implemented.json)   ← база
+readRoadmapMerged(docs/roadmap.json + docs/roadmap-finished.json)   ← база
         │  статус фичи решает, куда она попадёт
         ▼
 session.goal                                                        ← оверлей
@@ -128,7 +128,7 @@ buildChecklist → done / running / queued / progress
 - `goal.stage`, указывающий на уже завершённый item, игнорируется;
 - `goal.stage`, указывающий на `blocked`, не делает его `in_progress`;
 - архивная фича остаётся видимой как done, потому что `readRoadmapMerged`
-  сливает `docs/roadmap_implemented.json`.
+  сливает `docs/roadmap-finished.json`.
 
 Виджет реактивен к файлу: `fs.watch` на `docs/` обновляет вид сразу после
 записи или атомарного rename, а опрос остаётся fallback'ом. Триггер общий
@@ -254,7 +254,7 @@ Queued · 1
 - `hidden` убирает только done, не меняя прогресс;
 - битый/дублирующийся id попадает в `invalid` и не считается дважды;
 - mark-done пишет в `docs/roadmap.json` и архивирует в
-  `docs/roadmap_implemented.json`.
+  `docs/roadmap-finished.json`.
 
 `packages/opencode/test/cli/tui/roadmap-sidebar.test.tsx`:
 

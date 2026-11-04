@@ -113,7 +113,7 @@ describe("computeWorkspaceActions", () => {
         dirty: false,
       }),
     // A done-only roadmap still offers the button: /roadmap archives the
-    // finished work into docs/roadmap_implemented.json before answering.
+    // finished work into docs/roadmap-finished.json before answering.
     ).toEqual({ commit: false, importBacklog: false, finishRoadmap: true })
 
     expect(

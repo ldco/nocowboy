@@ -5,7 +5,7 @@
  * These decisions are pure so they are testable without a TUI or a server:
  *  - "finish roadmap" needs at least one non-terminal feature in
  *    docs/roadmap.json (work to run), or at least one terminal feature in it
- *    (the command archives it into docs/roadmap_implemented.json on start, so
+ *    (the command archives it into docs/roadmap-finished.json on start, so
  *    a legacy project can establish the two-file layout from this button);
  *  - "import backlog" needs at least one inbox file in docs/backlog/ or in one
  *    of its release folders (`docs/backlog/1.8.6/`); README is the folder
@@ -176,7 +176,7 @@ export function computeWorkspaceActions(input: {
     commit: input.dirty,
     importBacklog: hasBacklogInbox(input.backlog),
     // A done-only roadmap has nothing to run, but /roadmap archives its
-    // finished work into docs/roadmap_implemented.json before answering, so the
+    // finished work into docs/roadmap-finished.json before answering, so the
     // button must stay available for that one transition.
     finishRoadmap: hasUnfinishedRoadmap(input.roadmap) || hasTerminalFeatures(input.roadmap),
   }

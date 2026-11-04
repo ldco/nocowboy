@@ -214,7 +214,7 @@ describe("RoadmapAudit.runIfDue", () => {
       expect(passed.promoted).toEqual(["a"])
       expect(JSON.parse(readFileSync(path.join(passRoot, "docs", "roadmap.json"), "utf-8")).features).toEqual([])
       const finished = JSON.parse(
-        readFileSync(path.join(passRoot, "docs", "roadmap_implemented.json"), "utf-8"),
+        readFileSync(path.join(passRoot, "docs", "roadmap-finished.json"), "utf-8"),
       ).features
       expect(finished[0].status).toBe("done")
       expect(finished[0].review.audit.ok).toBe(true)

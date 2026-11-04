@@ -93,7 +93,7 @@ docs/backlog/finished/<name>.md фича done или abandoned
 
 После merge `worktree finish` переводит фичу в `in_review` — она остаётся в
 `docs/roadmap.json`, потому что аудит #2 ещё не принял её. PASS аудита ставит
-`done` и переносит фичу в `docs/roadmap_implemented.json`, а её файл — из
+`done` и переносит фичу в `docs/roadmap-finished.json`, а её файл — из
 `working/` в `finished/`; FAIL возвращает её в `in_progress` и записывает
 причину. Поэтому активный roadmap не растёт бесконечно, а история не теряется:
 verify и CHANGELOG читают оба файла.
@@ -102,7 +102,7 @@ verify и CHANGELOG читают оба файла.
 
 ```bash
 nocowboy roadmap import     # весь backlog/ → roadmap.json → backlog/working/
-nocowboy roadmap archive    # done/abandoned → roadmap_implemented.json + backlog/finished/
+nocowboy roadmap archive    # done/abandoned → roadmap-finished.json + backlog/finished/
 ```
 
 ## Индикатор прогона
@@ -135,7 +135,7 @@ Roadmap  84/146
 … +N more
 ```
 
-- заголовок — прогресс `done/total` по `docs/roadmap.json` + `docs/roadmap_implemented.json`;
+- заголовок — прогресс `done/total` по `docs/roadmap.json` + `docs/roadmap-finished.json`;
 - `▶` — пункт, который выполняется сейчас;
 - ниже — оставшиеся actionable-пункты чек-листом; клик по заголовку
   сворачивает/разворачивает длинный список.

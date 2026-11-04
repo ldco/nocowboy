@@ -26,7 +26,7 @@ describe("NoCowboySessionPrompt.handleRoadmapCommand", () => {
     expect(result.kind).toBe("handled")
     if (result.kind === "handled") {
       expect(result.output).toContain("archived 3 finished feature(s)")
-      expect(result.output).toContain("docs/roadmap_implemented.json")
+      expect(result.output).toContain("docs/roadmap-finished.json")
       expect(result.output).toContain("No unfinished features left to run")
     }
   })

@@ -1,6 +1,6 @@
 // Pure model for the Roadmap tab.
 //
-// `docs/roadmap.json` (merged with `docs/roadmap_implemented.json`) is the source
+// `docs/roadmap.json` (merged with `docs/roadmap-finished.json`) is the source
 // of truth: a checkpoint the server recomputes after every merge, not a stream
 // of events. `session.goal` is only an overlay for what the run is doing right
 // now (its current stage) — it cannot add items and it cannot resurrect a

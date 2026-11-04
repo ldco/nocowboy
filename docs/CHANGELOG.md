@@ -1049,7 +1049,7 @@
   `verify:test packages/opencode/test/nocowboy/roadmap-checklist.test.ts`
   `verify:test packages/opencode/test/cli/tui/roadmap-sidebar.test.tsx`
 
-## v1.17.0 — Roadmap split: active plan + implemented archive, scoped verification
+## v1.17.0 — Roadmap split: active plan + finished archive, scoped verification
 
 - **DONE** Roadmap split: активный план + архив implemented, проверки по scope
   `verify:file docs/features/roadmap-active-split.md`

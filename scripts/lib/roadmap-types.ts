@@ -4,7 +4,7 @@
  * Used by: generate-docs.ts, verify-roadmap.ts
  * Single source of truth for Feature interfaces.
  *
- * `docs/roadmap.json` holds the active plan; `docs/roadmap_implemented.json`
+ * `docs/roadmap.json` holds the active plan; `docs/roadmap-finished.json`
  * holds terminal features (done/abandoned). Every reader merges both:
  * archiving is a storage split, not a deletion.
  *
@@ -116,10 +116,7 @@ export interface RoadmapData {
 }
 
 export const ROADMAP_FILE = "roadmap.json";
-export const IMPLEMENTED_ROADMAP_FILE = "roadmap_implemented.json";
-/** Pre-1.17 name of the archive. Read (and migrated by the archiver) so an
- *  existing project does not lose its history. */
-export const LEGACY_IMPLEMENTED_ROADMAP_FILE = "roadmap-finished.json";
+export const FINISHED_ROADMAP_FILE = "roadmap-finished.json";
 
 export interface RoadmapPair {
   active: RoadmapData;
@@ -154,24 +151,15 @@ export function mergeRoadmapData(active: RoadmapData, finished?: RoadmapData): R
   return { ...active, versions, features };
 }
 
-/** Read both roadmap files from `<root>/docs`. Throws on unreadable JSON.
- *
- * The archive is read from `roadmap_implemented.json`, falling back to the
- * legacy `roadmap-finished.json`. When both exist (a half-finished migration),
- * they are merged, so no history is lost. */
+/** Read both roadmap files from `<root>/docs`. Throws on unreadable JSON. */
 export function loadRoadmapPair(root: string): RoadmapPair {
   const activePath = join(root, "docs", ROADMAP_FILE);
   if (!existsSync(activePath)) throw new Error(`roadmap.json not found at ${activePath}`);
   const active = JSON.parse(readFileSync(activePath, "utf-8")) as RoadmapData;
-  const archived: RoadmapData[] = [];
-  for (const name of [IMPLEMENTED_ROADMAP_FILE, LEGACY_IMPLEMENTED_ROADMAP_FILE]) {
-    const file = join(root, "docs", name);
-    if (!existsSync(file)) continue;
-    archived.push(JSON.parse(readFileSync(file, "utf-8")) as RoadmapData);
-  }
-  const finished = archived.length === 0
-    ? undefined
-    : archived.reduce((acc, next) => mergeRoadmapData(acc, next), { versions: [], features: [] } as RoadmapData);
+  const finishedPath = join(root, "docs", FINISHED_ROADMAP_FILE);
+  const finished = existsSync(finishedPath)
+    ? (JSON.parse(readFileSync(finishedPath, "utf-8")) as RoadmapData)
+    : undefined;
   return { active, ...(finished ? { finished } : {}), merged: mergeRoadmapData(active, finished) };
 }
 
@@ -372,7 +360,7 @@ export interface VerificationSelection {
  * Decide what an audit verifies.
  *
  * - `changed`: the level-A audit. Only directives pointing into the changed
- *   files, from the active plan *and* the implemented archive. Cheap.
+ *   files, from the active plan *and* the finished archive. Cheap.
  * - `all`: the level-B audit. Every completed feature in both files. This is
  *   the explicit "test everything" command, never a per-commit default.
  * - default: the active plan only. Implemented history is not re-tested, which

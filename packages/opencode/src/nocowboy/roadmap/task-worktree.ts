@@ -47,7 +47,6 @@ export const BASE_CONFIG_KEY = "nocowboyBase"
 /** Files a roadmap stage may leave dirty in the trunk and that `finish` commits. */
 export const ROADMAP_DOC_PATHS = [
   "docs/roadmap.json",
-  "docs/roadmap_implemented.json",
   "docs/roadmap-finished.json",
   "docs/ROADMAP.md",
   "docs/CHANGELOG.md",
@@ -1234,7 +1233,6 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
   if ((reviewed?.changed ?? false) || (archived?.moved ?? 0) > 0) {
     const paths = [
       "docs/roadmap.json",
-      ...(existsSync(path.join(root, "docs", "roadmap_implemented.json")) ? ["docs/roadmap_implemented.json"] : []),
       ...(existsSync(path.join(root, "docs", "roadmap-finished.json")) ? ["docs/roadmap-finished.json"] : []),
       ...(existsSync(path.join(root, "docs", "backlog")) ? ["docs/backlog"] : []),
     ]
