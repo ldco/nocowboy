@@ -1051,7 +1051,7 @@
 
 ## v1.17.0 — Roadmap split: active plan + finished archive, scoped verification
 
-- **DONE** Roadmap split: активный план + архив implemented, проверки по scope
+- **DONE** Roadmap split: активный план + архив roadmap-finished.json, проверки по scope
   `verify:file docs/features/roadmap-active-split.md`
   `verify:test packages/opencode/test/nocowboy/roadmap-split.test.ts`
   `verify:grep scripts/verify-roadmap.ts --all`

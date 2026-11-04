@@ -7364,7 +7364,7 @@
     },
     {
       "id": "roadmap-active-split",
-      "title": "Roadmap split: активный план + архив implemented, проверки по scope",
+      "title": "Roadmap split: активный план + архив roadmap-finished.json, проверки по scope",
       "status": "done",
       "version": "v1.17.0",
       "review": {
@@ -7378,7 +7378,7 @@
         },
         "completed_at": "2026-11-04T18:00:30.796Z"
       },
-      "notes": "docs/roadmap.json — активный план; docs/roadmap-finished.json — архив done/abandoned (старое имя roadmap-finished.json читается и мигрируется). Обычный verify проверяет только активный план, --changed — пересечение с изменёнными файлами (active + implemented), --all — полная проверка всего. pre-commit больше не гоняет все 250+ фич; audit #2 и релиз используют --all.",
+      "notes": "docs/roadmap.json — активный план; docs/roadmap-finished.json — архив done/abandoned. Первый /roadmap (finish roadmap) создаёт архив, если его нет, и переносит туда только terminal-фичи. Обычный verify проверяет только активный план, --changed — пересечение с изменёнными файлами (active + finished), --all — полная проверка всего. pre-commit больше не гоняет все 250+ фич; audit #2 и релиз используют --all.",
       "verify": [
         {
           "type": "file",
@@ -7401,7 +7401,7 @@
       ],
       "acceptance_criteria": [
         {
-          "check": "Обычная проверка не запускает verify-директивы implemented-фич",
+          "check": "Обычная проверка не запускает verify-директивы фич из архива",
           "verify": "default verify scope = active plan (test: roadmap-split.test.ts)",
           "critical": true
         },
