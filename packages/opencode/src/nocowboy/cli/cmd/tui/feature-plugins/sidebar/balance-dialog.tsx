@@ -32,11 +32,10 @@ import {
   historicalDailyBurn,
   historyDay,
   historyPoints,
-  pruneHistory,
   readHistoryStore,
-  saveHistoryStore,
-  upsertHistory,
+  recordHistoryBatch,
   type BalanceHistoryStore,
+  type HistorySnapshot,
 } from "@/nocowboy/provider-balance-history"
 
 type BalanceConfig = {
@@ -141,13 +140,13 @@ export function BalanceDialog() {
     setLoading(true)
     setPending(Object.fromEntries(targets.map((provider) => [provider.id, true])))
 
-    let store = await readHistoryStore().catch(() => emptyHistory())
     const now = Date.now()
     const results = await Promise.all(
       targets.map(async (provider) => {
         try {
           const balance = await fetchBalanceDetails(provider.adapterID ?? provider.id, provider.apiKey!, provider.baseURL, {
             withStats: true,
+            currency: provider.currency,
           })
           return [provider.id, balance] as const
         } catch (error: any) {
@@ -160,23 +159,31 @@ export function BalanceDialog() {
     )
 
     const next: Fetched = { ...fetched() }
+    const snapshots: HistorySnapshot[] = []
     for (const [id, balance] of results) {
       next[id] = { balance, updatedAt: now }
       if (balance.status !== "ok") continue
-      store = upsertHistory(store, id, {
-        day: historyDay(new Date(now)),
-        amount: balance.amount,
-        currency: balance.currency,
-        spent: balance.stats?.totalSpent,
+      snapshots.push({
+        providerID: id,
+        point: {
+          day: historyDay(new Date(now)),
+          amount: balance.amount,
+          currency: balance.currency,
+          spent: balance.stats?.totalSpent,
+        },
       })
     }
-    store = pruneHistory(store, new Date(now))
     setFetched(next)
     setPending({})
-    setHistory(store)
     setLoading(false)
     refreshing = false
-    await saveHistoryStore(store).catch(() => {})
+    // The batch merge runs under a file lock, so a second window refreshing at
+    // the same time cannot drop this window's provider snapshots.
+    const store =
+      snapshots.length > 0
+        ? await recordHistoryBatch(snapshots).catch(() => history())
+        : await readHistoryStore().catch(() => history())
+    setHistory(store)
   }
 
   function move(direction: number) {
@@ -378,7 +385,7 @@ export function BalanceDialog() {
                   <Show when={expanded() === entry.id}>
                     <box flexDirection="column" paddingTop={1} paddingLeft={2} gap={1}>
                       <text fg={theme.textMuted}>
-                        id: {entry.id}
+                        ID: {entry.id}
                         {entry.balance?.status === "ok" ? ` · ${entry.balance.currency}` : ""}
                       </text>
                       <For each={statLines(entry)}>{(line) => <text fg={theme.text}>{line}</text>}</For>
@@ -451,6 +458,9 @@ export function BalanceDialog() {
         </Show>
       </box>
 
+      <Show when={config().balance?.auto_refresh === false}>
+        <text fg={theme.textMuted}>{t("balance.autoOff")}</text>
+      </Show>
       <text fg={theme.textMuted} wrapMode="none">
         {t("balance.hint")}
       </text>

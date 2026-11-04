@@ -78,6 +78,11 @@ export type BalanceFetchOptions = {
    * the lightweight Info-tab readout performs exactly one request per provider.
    */
   withStats?: boolean
+  /**
+   * Currency hint for providers that do not report one (Kimi's region decides
+   * between USD and CNY, and a proxy host can hide the region).
+   */
+  currency?: string
 }
 
 export function okBalance(amount: number): Balance {
@@ -230,7 +235,7 @@ registerBalanceProvider({
     )
   },
   label: "Kimi",
-  fetch: async (apiKey: string, baseURL?: string): Promise<BalanceDetails> => {
+  fetch: async (apiKey: string, baseURL?: string, options?: BalanceFetchOptions): Promise<BalanceDetails> => {
     try {
       const port = resolveProviderPort({ id: "kimi", baseURL })
       const url = joinURL(port.transport.baseURL, "https://api.moonshot.ai", "/v1/users/me/balance")
@@ -248,9 +253,17 @@ registerBalanceProvider({
       if (typeof amount !== "number" || !Number.isFinite(amount)) {
         return unknownBalanceDetails("no balance in response", "parse")
       }
-      return okBalanceDetails(amount, "USD", {
-        granted: data.data?.voucher_balance,
-        toppedUp: data.data?.cash_balance,
+      // Moonshot returns no currency field: the host decides it. The China
+      // platform (api.moonshot.cn) bills in CNY, the international one in USD.
+      // A configured provider id/name can override the host when a proxy hides
+      // the region.
+      const host = port.transport.baseURL ?? "https://api.moonshot.ai"
+      const currency = options?.currency ?? (host.includes(".cn") ? "CNY" : "USD")
+      const finite = (value: number | undefined) =>
+        typeof value === "number" && Number.isFinite(value) ? value : undefined
+      return okBalanceDetails(amount, currency, {
+        granted: finite(data.data?.voucher_balance),
+        toppedUp: finite(data.data?.cash_balance),
       })
     } catch (e: any) {
       appendFileSync(BLOG, `${new Date().toISOString()} KIMI err=${e?.message}\n`)

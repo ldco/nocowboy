@@ -10,6 +10,7 @@ import {
   pruneHistory,
   readHistoryStore,
   recordHistory,
+  recordHistoryBatch,
   saveHistoryStore,
   upsertHistory,
 } from "../../src/nocowboy/provider-balance-history"
@@ -71,6 +72,23 @@ describe("balance history store", () => {
       await recordHistory("deepseek", { day: "2026-11-04", amount: 12.5, currency: "USD" }, file)
       const store = await readHistoryStore(file)
       expect(store.providers.deepseek).toEqual([{ day: "2026-11-04", amount: 12.5, currency: "USD" }])
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  test("concurrent batches keep every provider's point", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "nc-balance-history-"))
+    const file = path.join(dir, "history.json")
+    try {
+      await saveHistoryStore(emptyHistory(), file)
+      await Promise.all([
+        recordHistoryBatch([{ providerID: "deepseek", point: { day: "2026-11-04", amount: 1, currency: "USD" } }], file),
+        recordHistoryBatch([{ providerID: "openrouter", point: { day: "2026-11-04", amount: 2, currency: "USD" } }], file),
+      ])
+      const store = await readHistoryStore(file)
+      expect(store.providers.deepseek).toHaveLength(1)
+      expect(store.providers.openrouter).toHaveLength(1)
     } finally {
       await rm(dir, { recursive: true, force: true })
     }

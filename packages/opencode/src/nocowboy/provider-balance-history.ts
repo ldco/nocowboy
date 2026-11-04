@@ -11,6 +11,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { Global } from "@nocowboy/core/global"
+import { Flock } from "@nocowboy/core/util/flock"
 import { averageDailySpend, spendSeries, type HistoryPoint } from "./provider-balance-dashboard"
 
 export type BalanceHistoryStore = {
@@ -96,15 +97,42 @@ export async function saveHistoryStore(store: BalanceHistoryStore, file = histor
   await writeHistoryStore(store, file)
 }
 
+export type HistorySnapshot = {
+  providerID: string
+  point: HistoryPoint
+}
+
+/**
+ * Merge several provider snapshots in one locked read-modify-write.
+ *
+ * Two TUI instances (or a manual refresh racing a second window) used to read
+ * the same store, write their own provider, and drop the other one. The lock
+ * serializes the whole cycle, so every provider's point survives.
+ */
+export async function recordHistoryBatch(
+  snapshots: readonly HistorySnapshot[],
+  file = historyFile(),
+  now: Date = new Date(),
+): Promise<BalanceHistoryStore> {
+  if (snapshots.length === 0) return readHistoryStore(file)
+  return Flock.withLock(`balance-history:${file}`, async () => {
+    let store = await readHistoryStore(file)
+    for (const { providerID, point } of snapshots) {
+      store = upsertHistory(store, providerID, point)
+    }
+    store = pruneHistory(store, now)
+    await writeHistoryStore(store, file)
+    return store
+  })
+}
+
 export async function recordHistory(
   providerID: string,
   point: HistoryPoint,
   file = historyFile(),
   now: Date = new Date(),
 ): Promise<void> {
-  const store = await readHistoryStore(file)
-  const next = pruneHistory(upsertHistory(store, providerID, point), now)
-  await writeHistoryStore(next, file)
+  await recordHistoryBatch([{ providerID, point }], file, now)
 }
 
 /** Snapshot points for one provider, oldest first, within the requested window. */

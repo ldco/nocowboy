@@ -49,6 +49,8 @@ export type DashboardProvider = {
   supported: boolean
   /** Registry id of the adapter that serves this provider (e.g. "kimi"). */
   adapterID?: string
+  /** Currency hint for APIs that do not report one (Kimi region). */
+  currency?: string
   apiKey?: string
   baseURL?: string
 }
@@ -108,16 +110,18 @@ export function buildProviderPlan(input: DashboardPlanInput): DashboardProvider[
     // Resolve through the adapter registry so provider aliases (moonshotai →
     // kimi) are recognized and get the adapter id used for the API call.
     const adapter = findBalanceDescriptor(id, "")
+    const baseURL = source?.options?.baseURL ?? source?.options?.baseUrl
+    const region = `${id} ${source?.name ?? ""} ${baseURL ?? ""}`.toLowerCase()
+    const china = /(^|[^a-z])(cn|china)([^a-z]|$)/.test(region)
     entries.set(key, {
       id: source?.id ?? id,
       name: nameOf(key, configured, catalog),
       connected: connectedFlag || Boolean(source?.key),
       supported: adapter !== null,
       ...(adapter ? { adapterID: adapter.id } : {}),
+      ...(adapter?.id === "kimi" && china ? { currency: "CNY" } : {}),
       ...(source?.key ? { apiKey: source.key } : {}),
-      ...(source?.options?.baseURL || source?.options?.baseUrl
-        ? { baseURL: source.options?.baseURL ?? source.options?.baseUrl }
-        : {}),
+      ...(baseURL ? { baseURL } : {}),
     })
   }
 

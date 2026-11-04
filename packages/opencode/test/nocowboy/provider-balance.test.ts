@@ -422,6 +422,61 @@ describe("provider balance details", () => {
     expect(balanceErrorText(value)).toBe("Баланс недоступен через API")
   })
 
+  test("a malformed granted balance is omitted instead of leaking NaN", async () => {
+    const original = globalThis.fetch
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          balance_infos: [{ currency: "USD", total_balance: "18.30", granted_balance: "not-a-number" }],
+        }),
+        { status: 200 },
+      )) as unknown as typeof fetch
+    try {
+      clearBalanceCache()
+      const value = await fetchBalanceDetails("deepseek", "sk-ds-nan-0001")
+      expect(value).toMatchObject({ status: "ok", amount: 18.3 })
+      if (value.status === "ok") expect(value.stats?.granted).toBeUndefined()
+    } finally {
+      globalThis.fetch = original
+    }
+  })
+
+  test("kimi reports CNY when the China host is configured", async () => {
+    const original = globalThis.fetch
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({ data: { available_balance: 49.58, voucher_balance: 46.58, cash_balance: 3 } }),
+        { status: 200 },
+      )) as unknown as typeof fetch
+    try {
+      clearBalanceCache()
+      const value = await fetchBalanceDetails("kimi", "sk-kimi-cny-0001", "https://api.moonshot.cn")
+      expect(value).toMatchObject({
+        status: "ok",
+        amount: 49.58,
+        currency: "CNY",
+        stats: { granted: 46.58, toppedUp: 3 },
+      })
+    } finally {
+      globalThis.fetch = original
+    }
+  })
+
+  test("an explicit currency hint survives a proxy base URL", async () => {
+    const original = globalThis.fetch
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ data: { available_balance: 49.58 } }), { status: 200 })) as unknown as typeof fetch
+    try {
+      clearBalanceCache()
+      const value = await fetchBalanceDetails("kimi", "sk-kimi-proxy-0001", "https://proxy.example", {
+        currency: "CNY",
+      })
+      expect(value).toMatchObject({ status: "ok", currency: "CNY" })
+    } finally {
+      globalThis.fetch = original
+    }
+  })
+
   test("a missing key never reaches the network", async () => {
     clearBalanceCache()
     const value = await fetchBalanceDetails("deepseek", "")

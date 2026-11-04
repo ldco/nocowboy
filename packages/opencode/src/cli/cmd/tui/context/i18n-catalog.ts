@@ -420,6 +420,7 @@ export namespace I18n {
     | "sidebar.context.used"
     | "balance.title"
     | "balance.hint"
+    | "balance.autoOff"
     | "balance.loading"
     | "balance.notConnected"
     | "balance.unsupported"
@@ -986,6 +987,7 @@ export namespace I18n {
     "sidebar.context.used": "использовано {percent}%",
     "balance.title": "Балансы провайдеров",
     "balance.hint": "↑/↓ выбор · Enter подробнее · r обновить · c настройки · esc закрыть",
+    "balance.autoOff": "автообновление выключено",
     "balance.loading": "Обновление…",
     "balance.notConnected": "не подключен",
     "balance.unsupported": "Баланс недоступен через API",
@@ -1551,6 +1553,7 @@ export namespace I18n {
     "sidebar.context.used": "{percent}% used",
     "balance.title": "Provider balances",
     "balance.hint": "↑/↓ select · Enter details · r refresh · c settings · esc close",
+    "balance.autoOff": "auto-refresh is off",
     "balance.loading": "Updating…",
     "balance.notConnected": "not connected",
     "balance.unsupported": "Balance unavailable via API",

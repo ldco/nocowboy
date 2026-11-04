@@ -63,6 +63,18 @@ describe("buildProviderPlan", () => {
     expect(plan.map((item) => item.id)).toContain("openrouter")
   })
 
+  test("recognizes a China-region Kimi alias and hints CNY", () => {
+    const plan = buildProviderPlan({
+      configured: [{ id: "moonshotai-cn", name: "Moonshot CN", key: "sk-cn" }],
+      connected: ["moonshotai-cn"],
+      catalog: [],
+    })
+    const china = plan.find((item) => item.id === "moonshotai-cn")!
+    expect(china.supported).toBe(true)
+    expect(china.adapterID).toBe("kimi")
+    expect(china.currency).toBe("CNY")
+  })
+
   test("sorts supported and connected providers first", () => {
     const plan = buildProviderPlan({
       configured: [

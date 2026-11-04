@@ -47,17 +47,25 @@ Info-tab readout still makes exactly one request per provider.
 
 No provider exposes historical usage, so the dashboard records one snapshot per
 provider per UTC day under `Global.Path.state/balance-history.json` (14 days
-retained, one atomic write per refresh). OpenRouter snapshots include cumulative
-spend, which produces a real daily-spend series. Balance-only providers get a
-balance trend instead of a fabricated spend of zero. A corrupt history file is
-treated as empty.
+retained). All providers from one refresh are merged in a single read-modify-write
+under a `Flock` file lock, so two windows refreshing at once cannot drop each
+other's points. OpenRouter snapshots include cumulative spend, which produces a
+real daily-spend series. Balance-only providers get a balance trend instead of a
+fabricated spend of zero. A corrupt history file is treated as empty.
+
+Kimi returns no currency field: `api.moonshot.ai` bills in USD and
+`api.moonshot.cn` in CNY. The adapter derives the currency from the host, and a
+configured provider id/name (`moonshotai-cn`) supplies the hint when a corporate
+proxy hides the region.
 
 ## Failure handling
 
 `BalanceDetails` carries a `BalanceErrorCode` (`no_key`, `unauthorized`,
 `rate_limited`, `unsupported`, `network`, `parse`, `http`) and the UI maps it to
 Russian text. One provider failing never breaks the dialog: every fetch is
-independent and the row shows `[r] обновить`.
+independent and the row shows `[r] обновить`. Malformed `granted`/`topped-up`
+numbers are dropped instead of rendering `NaN`. When auto-refresh is disabled in
+Settings, the dialog says so instead of silently going stale.
 
 ## Settings
 
@@ -89,4 +97,7 @@ All four are optional config keys, nullable so the Settings tab can clear them.
 - `test/nocowboy/provider-balance-dashboard.test.ts` — provider plan, aliases,
   hidden providers, totals, projections, six-day spend deltas, Russian plurals.
 - `test/nocowboy/provider-balance-history.test.ts` — upsert/prune/window,
-  burn-rate estimation, real-file round trip, corrupt-file recovery.
+  burn-rate estimation, locked concurrent batches, real-file round trip,
+  corrupt-file recovery.
+- `test/cli/tui/balance-dialog.test.tsx` — headless render with a connected
+  DeepSeek and a disconnected provider in the Russian locale.
