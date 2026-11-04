@@ -15,7 +15,7 @@ BACKLOG  →  ROADMAP  →  CHANGELOG
 | Документ | Что | Кто пишет |
 |---|---|---|
 | [backlog/](backlog/) | Идеи до плана. Один `.md` на идею; `working/` и `finished/` — архивы. | человек |
-| [roadmap.json](roadmap.json) | Активный план: planned / in_progress / blocked. | план |
+| [roadmap.json](roadmap.json) | Активный план: planned / in_progress / in_review / blocked. | план |
 | [roadmap-finished.json](roadmap-finished.json) | Терминальные пункты (done / abandoned). | архив |
 | [ROADMAP.md](ROADMAP.md) | План (только не-`done`). DONE требует verify-директив. | генератор из roadmap.json |
 | [CHANGELOG.md](CHANGELOG.md) | Релизы. Свершившиеся факты. | генератор из обоих файлов |

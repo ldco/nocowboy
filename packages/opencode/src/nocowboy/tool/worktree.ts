@@ -29,8 +29,9 @@ Protocol:
    task(subagent_type: "worker", directory: "<dir>", ...)
 3. finish — optionally run verification commands in the worktree, commit the
    work, commit roadmap metadata in the trunk, rebase onto the trunk's current
-   HEAD, fast-forward merge, remove the worktree and branch. Call it only after
-   the reviewer passed, and before marking the item done.
+   HEAD, fast-forward merge, move the item to in_review, remove the worktree and
+   branch. Call it only after the reviewer passed. The item becomes done only
+   when audit #2 passes — never mark it done yourself.
 4. abort  — discard the worktree and branch (blocked/abandoned item).
 
 A finish never forces a merge: a conflict is reported with the conflicted files
@@ -82,7 +83,8 @@ function auditBlock(directory: string, worktree: string, sessionID: string): str
   const roadmap = readRoadmapMerged(root)
   if (!roadmap.data) return undefined
   const summary = Autopilot.roadmapSummaryFrom(roadmap.data)
-  if (!auditPending(goal, summary.done)) return undefined
+  // In-review work is pending audit too: it is the exact reason the audit is due.
+  if (!auditPending(goal, summary.done, summary.inReview.length)) return undefined
   return [
     "A previous merge has not passed the roadmap-wide audit (audit #2).",
     'Run roadmap_audit(action="run") in the trunk first. Do not start new worktrees until it passes; items already in flight may finish and merge.',
@@ -207,7 +209,8 @@ export const WorktreeTool = Tool.define(
               `merge audit: ${result.audit.ok ? "PASS" : "FAIL"} (${result.audit.checks.length} checks)`,
               ...(result.warnings.length ? ["", "warnings:", ...result.warnings.map((item) => `  ${item}`)] : []),
               "",
-              "The worktree and branch were removed. You may now mark the roadmap item done.",
+              `The worktree and branch were removed. "${id}" is now in_review — NOT completed.`,
+              'Do NOT mark it done. Run roadmap_audit(action="run"): a passing audit promotes it to done; a failing one returns it to in_progress with the failure recorded.',
             ].join("\n"),
             metadata: { ok: true, sha: result.sha, committed: result.committed, audit: result.audit, ...result.info },
           }

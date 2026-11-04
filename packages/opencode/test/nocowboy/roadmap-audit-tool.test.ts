@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { Effect, Layer } from "effect"
@@ -10,7 +10,7 @@ import * as Tool from "../../src/tool/tool"
 import { InstanceRef } from "../../src/effect/instance-ref"
 import { GoalService } from "../../src/nocowboy/session/goal"
 import { RoadmapAuditTool, resolveAuditCommand } from "../../src/nocowboy/tool/roadmap-audit"
-import { runIfDue } from "../../src/nocowboy/roadmap/audit"
+import { run, runIfDue } from "../../src/nocowboy/roadmap/audit"
 import { tmpdirScoped } from "../fixture/fixture"
 import { testEffect } from "../lib/effect"
 
@@ -140,6 +140,33 @@ describe("RoadmapAudit.runIfDue", () => {
       expect(result.text).toContain("no roadmap verifier found")
       expect(result.text).toContain('roadmap_audit(action="run", command=')
       expect(result.text).toContain("Do not mark the stage done")
+    }),
+  )
+
+  it.live("promotes in-review items on PASS and returns them on FAIL", () =>
+    Effect.gen(function* () {
+      const passRoot = yield* tmpdirScoped({ git: true })
+      setup(passRoot, [{ id: "a", status: "in_review" }])
+      const passed = yield* Effect.promise(() => run({ root: passRoot }))
+      expect(passed.ok).toBe(true)
+      expect(passed.promoted).toEqual(["a"])
+      expect(JSON.parse(readFileSync(path.join(passRoot, "docs", "roadmap.json"), "utf-8")).features).toEqual([])
+      const finished = JSON.parse(
+        readFileSync(path.join(passRoot, "docs", "roadmap-finished.json"), "utf-8"),
+      ).features
+      expect(finished[0].status).toBe("done")
+      expect(finished[0].review.audit.ok).toBe(true)
+
+      const failRoot = yield* tmpdirScoped({ git: true })
+      setup(failRoot, [{ id: "a", status: "in_review" }])
+      writeFileSync(path.join(failRoot, ".audit-exit"), "1")
+      const failed = yield* Effect.promise(() => run({ root: failRoot }))
+      expect(failed.ok).toBe(false)
+      expect(failed.returned).toEqual(["a"])
+      const active = JSON.parse(readFileSync(path.join(failRoot, "docs", "roadmap.json"), "utf-8"))
+      expect(active.features[0].status).toBe("in_progress")
+      expect(active.features[0].review.audit.ok).toBe(false)
+      expect(active.features[0].notes).toContain("Audit #2 FAILED")
     }),
   )
 

@@ -10,7 +10,7 @@
 import { existsSync } from "node:fs"
 import path from "node:path"
 import { Autopilot } from "@/nocowboy/session/autopilot"
-import { readRoadmapMerged } from "@/nocowboy/roadmap/archive"
+import { normalizeUnreviewedDone, readRoadmapMerged, settleReviews, type ReviewAudit } from "@/nocowboy/roadmap/archive"
 import { GoalService, auditAttemptNeeded, auditPending, type Goal } from "@/nocowboy/session/goal"
 import { emptyTokens } from "@/nocowboy/phase-cost"
 import { recordPhase } from "@/nocowboy/phase-cost-store"
@@ -29,6 +29,12 @@ export interface AuditRun {
   timedOut?: boolean
   output: string
   durationMs: number
+  /** In-review items the passing audit promoted to done. */
+  promoted: string[]
+  /** In-review items the failing audit returned to in_progress. */
+  returned: string[]
+  /** Non-fatal problems while persisting the review result. */
+  warnings: string[]
 }
 
 /** Resolve the whole-roadmap verifier for this checkout. */
@@ -101,22 +107,81 @@ async function runVerifier(input: {
   }
 }
 
+/**
+ * Commit only the roadmap metadata an audit touched, so a passing audit leaves
+ * the trunk clean instead of relying on the next stage's finish to pick it up.
+ * A non-git checkout is not an error: the files were still updated on disk.
+ */
+function commitReviewMetadata(root: string, message: string): { ok: boolean; committed: boolean; error?: string } {
+  const inside = Bun.spawnSync(["git", "rev-parse", "--is-inside-work-tree"], {
+    cwd: root,
+    stdout: "pipe",
+    stderr: "pipe",
+  })
+  if (inside.exitCode !== 0) return { ok: true, committed: false }
+  const paths = [
+    "docs/roadmap.json",
+    ...(existsSync(path.join(root, "docs", "roadmap-finished.json")) ? ["docs/roadmap-finished.json"] : []),
+    ...(existsSync(path.join(root, "docs", "backlog")) ? ["docs/backlog"] : []),
+  ]
+  const add = Bun.spawnSync(["git", "add", "--", ...paths], { cwd: root, stdout: "pipe", stderr: "pipe" })
+  if (add.exitCode !== 0) {
+    return { ok: false, committed: false, error: new TextDecoder().decode(add.stderr).trim() || "git add failed" }
+  }
+  const staged = Bun.spawnSync(["git", "diff", "--cached", "--quiet"], { cwd: root, stdout: "pipe", stderr: "pipe" })
+  if (staged.exitCode === 0) return { ok: true, committed: false }
+  const commit = Bun.spawnSync(["git", "commit", "--no-verify", "-m", message], {
+    cwd: root,
+    stdout: "pipe",
+    stderr: "pipe",
+  })
+  if (commit.exitCode !== 0) {
+    return {
+      ok: false,
+      committed: false,
+      error: new TextDecoder().decode(commit.stderr).trim() || "git commit failed",
+    }
+  }
+  return { ok: true, committed: true }
+}
+
 /** Run the whole-roadmap verifier in the trunk. Never throws. */
 export async function run(input: {
   root: string
   command?: string
   timeoutMs?: number
 }): Promise<AuditRun> {
-  const empty: AuditRun = { ok: false, head: "", done: 0, total: 0, inProgress: [], output: "", durationMs: 0 }
+  const empty: AuditRun = {
+    ok: false,
+    head: "",
+    done: 0,
+    total: 0,
+    inProgress: [],
+    output: "",
+    durationMs: 0,
+    promoted: [],
+    returned: [],
+    warnings: [],
+  }
+  // A direct edit to `done` must not skip the review state: normalize it first,
+  // so this audit verifies it and is the only thing that can keep it done.
+  const warnings: string[] = []
+  const normalized = normalizeUnreviewedDone(input.root)
+  if (!normalized.ok) warnings.push(`could not normalize unreviewed done items: ${normalized.error ?? "unknown error"}`)
+  warnings.push(...normalized.warnings)
+
   const roadmap = readRoadmapFile(input.root)
-  if (roadmap.error) return { ...empty, error: `no readable docs/roadmap.json in ${input.root}: ${roadmap.error}` }
+  if (roadmap.error) return { ...empty, warnings, error: `no readable docs/roadmap.json in ${input.root}: ${roadmap.error}` }
   const summary = Autopilot.roadmapSummaryFrom(roadmap.json)
-  if (!summary.hasFeatures) return { ...empty, error: `docs/roadmap.json in ${input.root} has no features to audit` }
+  if (!summary.hasFeatures) {
+    return { ...empty, warnings, error: `docs/roadmap.json in ${input.root} has no features to audit` }
+  }
 
   const command = resolveAuditCommand(input.root, input.command)
   if (!command) {
     return {
       ...empty,
+      warnings,
       error: "no roadmap verifier found; pass command=... (for example `bun run scripts/verify-roadmap.ts`)",
       done: summary.done,
       total: summary.total,
@@ -127,17 +192,48 @@ export async function run(input: {
   const timeoutMs = input.timeoutMs ?? timeoutFromEnv()
   const result = await runVerifier({ root: input.root, command, timeoutMs })
   recordPhase({ phase: "audit", tokens: emptyTokens(), calls: 1, wallMs: result.durationMs })
+
+  const auditHead = head(input.root)
+  const verdict: ReviewAudit = {
+    ok: result.ok,
+    at: new Date().toISOString(),
+    ...(auditHead ? { head: auditHead } : {}),
+    command,
+    ...(result.ok ? {} : { error: tail(result.output, 40) }),
+  }
+  // The audit is the state transition: PASS promotes in_review -> done,
+  // FAIL returns in_review -> in_progress with the trail. The verifier above
+  // included in_review features, so this is the same work it just checked.
+  const settled = settleReviews(input.root, verdict)
+  if (!settled.ok) warnings.push(`could not settle reviews: ${settled.error ?? "unknown error"}`)
+  warnings.push(...settled.warnings)
+
+  if (settled.promoted.length > 0 || settled.returned.length > 0) {
+    const message = result.ok
+      ? `docs(roadmap): audit passed — promote ${settled.promoted.length} reviewed feature(s) to done`
+      : `docs(roadmap): audit failed — return ${settled.returned.length} feature(s) to in_progress`
+    const committed = commitReviewMetadata(input.root, message)
+    if (!committed.ok) warnings.push(`could not commit the audit result: ${committed.error ?? "unknown error"}`)
+  }
+
+  // Recompute after promotion/archiving: the reported done count must be the
+  // state the audit actually accepted, not the pre-transition snapshot.
+  const after = readRoadmapFile(input.root)
+  const finalSummary = after.error ? summary : Autopilot.roadmapSummaryFrom(after.json)
   return {
     ok: result.ok,
     command,
-    head: head(input.root),
-    done: summary.done,
-    total: summary.total,
-    inProgress: summary.inProgress,
+    head: auditHead,
+    done: finalSummary.done,
+    total: finalSummary.total,
+    inProgress: finalSummary.inProgress,
     exitCode: result.code,
     timedOut: result.timedOut,
     output: result.output,
     durationMs: result.durationMs,
+    promoted: settled.promoted,
+    returned: settled.returned,
+    warnings,
   }
 }
 
@@ -151,10 +247,18 @@ export async function runIfDue(input: {
   sessionID: string
   goal: Goal | undefined
   done: number
+  /** In-review work is pending audit even though `done` has not moved. */
+  inReview?: number
   inProgress: string[]
 }): Promise<{ pending: boolean; ran: boolean; text: string }> {
   if (!input.goal?.roadmap) return { pending: false, ran: false, text: "" }
-  if (!auditPending(input.goal, input.done)) return { pending: false, ran: false, text: "" }
+  // Derive the review count from the roadmap when the caller did not pass it:
+  // in-review work is the clearest signal that the audit is due, and forgetting
+  // it would let a finished stage skip the gate.
+  const current = readRoadmapFile(input.root)
+  const currentSummary = current.error ? undefined : Autopilot.roadmapSummaryFrom(current.json)
+  const inReview = input.inReview ?? currentSummary?.inReview.length ?? 0
+  if (!auditPending(input.goal, input.done, inReview)) return { pending: false, ran: false, text: "" }
   if (input.inProgress.length > 0) {
     return {
       pending: true,
@@ -169,7 +273,7 @@ export async function runIfDue(input: {
       pending: true,
       inProgress: [],
       head: headNow,
-      done: input.done,
+      done: input.done + inReview,
       last: input.goal.audit,
     })
   ) {

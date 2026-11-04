@@ -3,6 +3,7 @@ import HomeTips from "@/nocowboy/cli/cmd/tui/feature-plugins/home/tips"
 import HomeOnboarding from "@/nocowboy/plugins/home-onboarding"
 import KiloAttention from "@/nocowboy/plugins/attention"
 import KiloSidebarFooter from "@/nocowboy/plugins/sidebar-footer"
+import KiloSidebarAgents from "@/nocowboy/plugins/sidebar-agents"
 import KiloSidebarBackgroundProcesses from "@/nocowboy/plugins/sidebar-background-processes"
 import KiloSidebarIndexing from "@/nocowboy/plugins/sidebar-indexing"
 import KiloSidebarPr from "@/nocowboy/plugins/sidebar-pr"
@@ -28,6 +29,7 @@ export function internalTuiPlugins(flags: Pick<RuntimeFlags.Info, "experimentalE
     HomeOnboarding,
     KiloAttention,
     KiloSidebarFooter,
+    KiloSidebarAgents,
     KiloSidebarBackgroundProcesses,
     KiloSidebarIndexing,
     KiloSidebarPr,

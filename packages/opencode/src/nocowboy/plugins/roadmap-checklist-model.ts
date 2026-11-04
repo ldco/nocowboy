@@ -8,9 +8,12 @@
 //
 // THE ACCOUNTING INVARIANT
 //
-// Roadmap data has four mutually exclusive work states, and the view keeps all
-// four rather than lying about one of them:
+// Roadmap data has five mutually exclusive work states, and the view keeps all
+// five rather than lying about one of them:
 //   - done        — completed and not removed from this view by "hide";
+//   - in_review   — implementation is finished, but the whole-roadmap audit has
+//                   not passed. NOT complete: it must not count toward the
+//                   progress bar until the audit promotes it to `done`;
 //   - in_progress — an agent is on it right now. Three independent signals:
 //                   the roadmap row is `in_progress`, the goal points at it as
 //                   the current stage, or a task worktree for it exists on
@@ -22,7 +25,7 @@
 //
 // `total` is the size of that plan, and this invariant must always hold:
 //
-//     total === doneTotal + running.length + queued.length + blocked.length
+//     total === doneTotal + review.length + running.length + queued.length + blocked.length
 //
 // `balanced` reports it. The tab renders a loud warning when it is false,
 // instead of silently printing counts that do not add up.
@@ -45,8 +48,8 @@ import { normalizeID } from "@/nocowboy/roadmap/task-worktree"
 /** Terminal statuses that are not `done` — archived history, not plan work. */
 const EXCLUDED_STATUSES = new Set(["abandoned", "removed", "cancelled"])
 
-/** The four work states every roadmap feature belongs to. */
-export type RoadmapPhase = "done" | "in_progress" | "queued" | "blocked"
+/** The five work states every roadmap feature belongs to. */
+export type RoadmapPhase = "done" | "in_review" | "in_progress" | "queued" | "blocked"
 
 export interface RoadmapChecklistFeature {
   id: string
@@ -75,6 +78,8 @@ export interface RoadmapChecklistItem {
 }
 
 export interface RoadmapChecklist {
+  /** Items whose implementation finished and are waiting for audit #2. */
+  review: RoadmapChecklistItem[]
   /** Items an agent is working on right now, in roadmap order. */
   running: RoadmapChecklistItem[]
   /** Pending items the run can pick up, in roadmap order. Never blocked rows. */
@@ -97,9 +102,9 @@ export interface RoadmapChecklist {
   excluded: number
   /** Source entries that cannot join the plan (bad id or duplicate id). */
   invalid: RoadmapChecklistItem[]
-  /** `total === doneTotal + running.length + queued.length + blocked.length`. */
+  /** `total === doneTotal + review.length + running.length + queued.length + blocked.length`. */
   balanced: boolean
-  /** `doneTotal/total`, or "" when the roadmap has no features. */
+  /** `doneTotal/total`, or "" when the roadmap has no features. In-review work is not progress. */
   progress: string
   /** `doneTotal/total` as a rounded percentage, for the progress bar. */
   percent: number
@@ -143,6 +148,7 @@ export function buildChecklist(
     const normalized = normalizeID(id)
     if (normalized) runningIDs.add(normalized)
   }
+  const reviewItems: RoadmapChecklistItem[] = []
   const runningItems: RoadmapChecklistItem[] = []
   const queued: RoadmapChecklistItem[] = []
   const active: RoadmapChecklistItem[] = []
@@ -202,6 +208,14 @@ export function buildChecklist(
 
     total += 1
 
+    // Review is not done and not queued: the work exists, the audit has not
+    // verified it yet. It owns a counted state so the arithmetic stays honest,
+    // but it must not inflate the progress bar.
+    if (status === "in_review") {
+      reviewItems.push(item(feature, "in_review"))
+      return
+    }
+
     // Blocked work is pending but not queued: the run will not pick it up until
     // the blocker clears, so presenting it as "up next" is a lie. It still owns
     // a counted state, so it can never become a ghost item either.
@@ -226,9 +240,10 @@ export function buildChecklist(
     else queued.push(row)
   })
 
-  const accounted = doneTotal + runningItems.length + queued.length + blockedItems.length
+  const accounted = doneTotal + reviewItems.length + runningItems.length + queued.length + blockedItems.length
 
   return {
+    review: reviewItems,
     running: runningItems,
     queued,
     active,
@@ -241,6 +256,8 @@ export function buildChecklist(
     excluded,
     invalid,
     balanced: accounted === total,
+    // Only real completions count. An in-review item is still at risk of
+    // failing the audit, so adding it here would lie about progress.
     progress: total > 0 ? `${doneTotal}/${total}` : "",
     percent: total > 0 ? Math.round((doneTotal / total) * 100) : 0,
     stage: stage && runningItems.some((row) => row.id === stage) ? stage : undefined,

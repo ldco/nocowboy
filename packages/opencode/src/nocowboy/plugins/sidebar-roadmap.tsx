@@ -57,6 +57,7 @@ function fold(open: boolean): string {
 function statusIcon(item: RoadmapChecklistItem, tick: number): string {
   if (item.unknown) return icons.warning
   if (item.status === "done") return icons.check
+  if (item.status === "in_review") return icons.pending
   if (item.status === "in_progress") return spinnerFrame(tick)
   if (item.status === "blocked") return "!"
   return icons.disconnected
@@ -65,6 +66,9 @@ function statusIcon(item: RoadmapChecklistItem, tick: number): string {
 function statusColor(item: RoadmapChecklistItem, theme: TuiThemeCurrent) {
   if (item.unknown) return theme.error
   if (item.status === "done") return theme.success
+  // Blue is deliberately neither "running" (yellow) nor "done" (green): an
+  // in-review item is finished work that the audit has not accepted yet.
+  if (item.status === "in_review") return theme.info
   if (item.status === "in_progress") return theme.warning
   if (item.status === "blocked") return theme.error
   return theme.textMuted
@@ -190,6 +194,7 @@ export function RoadmapChecklistView(props: {
     return readRoadmapChecklist(root(), goal(), hidden())
   })
   const checklist = createMemo(() => result().checklist)
+  const review = createMemo(() => checklist()?.review ?? [])
   const running = createMemo(() => checklist()?.running ?? [])
   const queued = createMemo(() => checklist()?.queued ?? [])
   const items = createMemo(() => checklist()?.active ?? [])
@@ -200,7 +205,12 @@ export function RoadmapChecklistView(props: {
   // `balanced` is computed in the pure model, so this banner can never disagree
   // with the data it warns about.
   const accounted = createMemo(
-    () => (checklist()?.doneTotal ?? 0) + running().length + queued().length + blocked().length,
+    () =>
+      (checklist()?.doneTotal ?? 0) +
+      review().length +
+      running().length +
+      queued().length +
+      blocked().length,
   )
   const budget = titleWidth()
   const filledCells = createMemo(() => Math.round(((checklist()?.percent ?? 0) / 100) * BAR_CELLS))
@@ -220,8 +230,8 @@ export function RoadmapChecklistView(props: {
   function confirmDone(item: RoadmapChecklistItem) {
     dialog.replace(() => (
       <DialogConfirm
-        title={t("roadmap.markDoneTitle")}
-        message={t("roadmap.markDoneMessage", { id: item.id })}
+        title={t("roadmap.sendReviewTitle")}
+        message={t("roadmap.sendReviewMessage", { id: item.id })}
         onConfirm={() => markDone(item.id)}
       />
     ))
@@ -235,7 +245,11 @@ export function RoadmapChecklistView(props: {
         toast.show({
           variant: "success",
           title: t("roadmap.title"),
-          message: t("roadmap.markedDone", { id: itemID }),
+          // A write that would be `done` without a passing audit is downgraded
+          // to `in_review`; say so instead of claiming completion.
+          message: marked.deferred
+            ? t("roadmap.sentReview", { id: itemID })
+            : t("roadmap.markedDone", { id: itemID }),
         })
         return
       }
@@ -337,6 +351,29 @@ export function RoadmapChecklistView(props: {
                       hover={hover() === item.id}
                       onHover={setHover}
                       onAction={() => confirmDone(item)}
+                    />
+                  )}
+                </For>
+              </Show>
+
+              {/* In review is its own state: implementation is merged, the
+                  whole-roadmap audit has not accepted it yet. No done action —
+                  only the audit may promote these rows to Completed. */}
+              <Show when={review().length > 0}>
+                <box paddingTop={1}>
+                  <text fg={theme.info} attributes={TextAttributes.BOLD}>
+                    {t("roadmap.inReview")} · {review().length}
+                  </text>
+                </box>
+                <For each={review()}>
+                  {(item) => (
+                    <RoadmapRow
+                      item={item}
+                      budget={budget}
+                      theme={theme}
+                      spin={spin()}
+                      hover={hover() === item.id}
+                      onHover={setHover}
                     />
                   )}
                 </For>
@@ -491,7 +528,8 @@ export function RoadmapChecklistView(props: {
               [{icons.foldClosed}/{icons.foldOpen}] {t("roadmap.foldAction")}  [{icons.refresh}] {t("roadmap.showHiddenAction")}
             </text>
             <text fg={theme.textMuted} wrapMode="word">
-              {icons.disconnected} {t("roadmap.queued")}  ! {t("roadmap.blocked")}
+              {icons.pending} {t("roadmap.inReview")}  {icons.disconnected} {t("roadmap.queued")}  !{" "}
+              {t("roadmap.blocked")}
             </text>
           </box>
         </Show>

@@ -110,9 +110,20 @@ export interface RoadmapGate {
  *  - a planned item and none live   → plan (start the next one)
  *  - no actionable items            → accept (the run is complete)
  */
-export function roadmapGate(input: { hasFeatures: boolean; actionable: string[]; inProgress: string[] }): RoadmapGate {
+export function roadmapGate(input: {
+  hasFeatures: boolean
+  actionable: string[]
+  inProgress: string[]
+  /** Finished work awaiting audit #2. Not complete until the audit passes. */
+  inReview?: string[]
+}): RoadmapGate {
   if (!input.hasFeatures) return { stage: "design", complete: false, continue: true }
-  if (input.actionable.length === 0) return { stage: "accept", complete: true, continue: false }
+  if (input.actionable.length === 0 && (input.inReview?.length ?? 0) === 0) {
+    return { stage: "accept", complete: true, continue: false }
+  }
   if (input.inProgress.length > 0) return { stage: "verify", item: input.inProgress[0], complete: false, continue: true }
+  // Review is the audit gate: the item exists, but no new work starts until the
+  // whole-roadmap audit accepts it.
+  if ((input.inReview?.length ?? 0) > 0) return { stage: "verify", item: input.inReview![0], complete: false, continue: true }
   return { stage: "plan", item: input.actionable[0], complete: false, continue: true }
 }

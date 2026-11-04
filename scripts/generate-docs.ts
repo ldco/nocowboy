@@ -118,10 +118,11 @@ export function generateRoadmap(data: RoadmapData): string {
   lines.push("<!-- AUTO-GENERATED from docs/roadmap.json. Do not edit manually. -->");
   lines.push("");
 
-  const activeStatuses: FeatureStatus[] = ["planned", "in_progress", "blocked"];
+  const activeStatuses: FeatureStatus[] = ["planned", "in_progress", "in_review", "blocked"];
   const renderFeature = (feat: Feature): string[] => {
     const out: string[] = [];
-    const prefix = feat.status === "blocked" ? "🚫" : "⬜";
+    const prefix =
+      feat.status === "blocked" ? "🚫" : feat.status === "in_review" ? "🔵" : "⬜";
     out.push(`- ${prefix} ${feat.title}`);
     if (feat.notes) {
       out.push(...quoteBlock(feat.notes));
@@ -265,7 +266,7 @@ function main(): number {
     roadmap: roadmap.split("\n").length,
     changelog: changelog.split("\n").length,
     done: merged.features.filter(f => f.status === "done").length,
-    planned: active.features.filter(f => f.status === "planned" || f.status === "in_progress").length,
+    planned: active.features.filter(f => f.status === "planned" || f.status === "in_progress" || f.status === "in_review").length,
   };
 
   console.log(`\nGenerated:`);

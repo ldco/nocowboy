@@ -2231,7 +2231,7 @@ export const layer = Layer.effect(
             // — the LLM judge only sees the transcript and can false-positive
             // "met" while later items are still pending (the R01 → R02 stop).
             const roadmapRootForRun = ctx.worktree !== "/" ? ctx.worktree : ctx.directory
-            const summary = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRootForRun))
+            let summary = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRootForRun))
             // Audit #2 runs BEFORE the completion decision, not after. The last
             // merged item must be checked against the whole roadmap too; ending
             // the run on `roadmapComplete` alone would declare success while the
@@ -2246,10 +2246,18 @@ export const layer = Layer.effect(
                     sessionID,
                     goal: auditState,
                     done: summary.done,
+                    inReview: summary.inReview.length,
                     inProgress: summary.inProgress,
                   }),
                 )
               : { pending: false, ran: false, text: "" }
+            // A passing audit promotes in_review -> done and archives it, so the
+            // pre-audit summary is stale by construction. Re-read it before the
+            // completion decision, otherwise a successful final audit could
+            // never let the run end.
+            if (auditResult.ran) {
+              summary = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRootForRun))
+            }
             let auditDue = auditResult.pending
             let audit = auditResult.text
             if (auditDue && !audit) {

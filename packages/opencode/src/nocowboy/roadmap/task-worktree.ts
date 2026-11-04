@@ -22,7 +22,7 @@
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
-import { archiveTerminalFeatures } from "./archive"
+import { archiveTerminalFeatures, markFeatureInReview } from "./archive"
 
 /** Every task branch shares this prefix. */
 export const TASK_BRANCH_PREFIX = "task/"
@@ -807,6 +807,22 @@ export function finish(input: {
     }
   }
 
+  // The merge landed, so implementation is finished — but audit #2 has not
+  // accepted it. `finish` therefore writes `in_review`, never `done`: the item
+  // must stay countable and auditable, and the audit is the only thing that may
+  // promote it to Completed. Downgrading a `done` written by the worker is
+  // intentional: the worker does not get to decide that the audit passed.
+  //
+  // This happens BEFORE the level-A verifier: that verifier rejects an active
+  // `done` without a passing review, and the worker's branch may have written
+  // exactly that. Marking review first makes the merge auditable instead of
+  // failing on its own status.
+  const roadmapPath = path.join(root, "docs", "roadmap.json")
+  const reviewed = existsSync(roadmapPath) ? markFeatureInReview(root, id) : undefined
+  if (reviewed && !reviewed.ok) {
+    warnings.push(`roadmap review status failed: ${reviewed.error ?? "unknown error"}`)
+  }
+
   // Level A: a cheap early signal that this merge regressed a done feature. It
   // is not the final gate (level B, whole-roadmap, runs after the batch), but a
   // regression must not silently pass into the next item — so a failure fails
@@ -827,29 +843,32 @@ export function finish(input: {
     }
   }
 
-  // Archive before cleanup: terminal features leave the active roadmap (so it
-  // does not grow without bound) and their backlog files move from `working/`
-  // to `finished/`. The merge audit above already passed, and this commit is
+  // Archive other terminal features as before (this item is in review, so it is
+  // not one of them). The merge audit above already passed, and this commit is
   // roadmap metadata, not stage work.
-  const archived = existsSync(path.join(root, "docs", "roadmap.json"))
-    ? archiveTerminalFeatures(root)
-    : undefined
+  const archived = existsSync(roadmapPath) ? archiveTerminalFeatures(root) : undefined
   if (archived && !archived.ok) {
     warnings.push(`roadmap archive failed: ${archived.error ?? "unknown error"}`)
   } else if (archived) {
     warnings.push(...archived.warnings)
-    if (archived.moved > 0) {
-      const paths = [
-        "docs/roadmap.json",
-        "docs/roadmap-finished.json",
-        ...(existsSync(path.join(root, "docs", "backlog")) ? ["docs/backlog"] : []),
-      ]
-      const add = git(root, ["add", "--", ...paths])
-      const commit = add.ok
-        ? git(root, ["commit", "--no-verify", "-m", `docs(roadmap): archive ${archived.moved} finished feature(s)`])
-        : add
-      if (!commit.ok) warnings.push(`could not commit the roadmap archive: ${failure(commit, "git commit failed")}`)
-    }
+  }
+
+  if ((reviewed?.changed ?? false) || (archived?.moved ?? 0) > 0) {
+    const paths = [
+      "docs/roadmap.json",
+      ...(existsSync(path.join(root, "docs", "roadmap-finished.json")) ? ["docs/roadmap-finished.json"] : []),
+      ...(existsSync(path.join(root, "docs", "backlog")) ? ["docs/backlog"] : []),
+    ]
+    const add = git(root, ["add", "--", ...paths])
+    const commit = add.ok
+      ? git(root, [
+          "commit",
+          "--no-verify",
+          "-m",
+          `docs(roadmap): ${archived && archived.moved > 0 ? `archive ${archived.moved} finished feature(s); ` : ""}move ${id} to review`,
+        ])
+      : add
+    if (!commit.ok) warnings.push(`could not commit the roadmap review status: ${failure(commit, "git commit failed")}`)
   }
 
   // Cleanup: the merge is correct, so a cleanup failure is a warning — never a

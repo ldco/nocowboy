@@ -19,7 +19,7 @@ export async function roadmapSpecCheck(projectRoot: string): Promise<void> {
 
     const data = JSON.parse(fs.readFileSync(roadmapPath, "utf-8"))
     const noSpec = data.features?.filter((f: any) =>
-      (f.status === "planned" || f.status === "in_progress" || f.status === "backlog") &&
+      (f.status === "planned" || f.status === "in_progress" || f.status === "in_review" || f.status === "backlog") &&
       !fs.existsSync(path.join(projectRoot, ".nocowboy", "specs", `${f.id}.md`))
     )
     if (!noSpec || noSpec.length === 0) return

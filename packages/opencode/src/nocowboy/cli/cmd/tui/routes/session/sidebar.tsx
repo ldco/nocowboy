@@ -612,7 +612,8 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
     const read = readRoadmapChecklist(directory)
     // An unavailable roadmap is not an empty one: keep the tab at full contrast.
     if (!read.checklist) return true
-    return read.checklist.active.length > 0
+    // Review is pending work too: the audit still has to accept it.
+    return read.checklist.active.length > 0 || read.checklist.review.length > 0
   })
 
   const openDiff = async (file: ReturnType<typeof toChangedFiles>[number]) => {

@@ -11,6 +11,7 @@ import {
   markRoadmapItemDone,
   readRoadmapChecklist,
 } from "@/nocowboy/plugins/roadmap-checklist-source"
+import { settleReviews } from "@/nocowboy/roadmap/archive"
 
 const roots: string[] = []
 
@@ -52,6 +53,25 @@ describe("buildChecklist", () => {
     expect(view.balanced).toBe(true)
     // The invariant this whole view exists for.
     expect(view.doneTotal + view.running.length + view.queued.length + view.blocked.length).toBe(view.total)
+  })
+
+  it("counts in-review work without pretending it is completed", () => {
+    const view = buildChecklist([
+      { id: "A", status: "in_review" },
+      { id: "B", status: "done" },
+      { id: "C", status: "planned" },
+    ])
+
+    expect(view.review.map((item) => item.id)).toEqual(["A"])
+    expect(view.review[0]?.status).toBe("in_review")
+    expect(view.done.map((item) => item.id)).toEqual(["B"])
+    // In review is at risk of failing the audit, so it must not raise 1/3.
+    expect(view.progress).toBe("1/3")
+    expect(view.percent).toBe(33)
+    expect(view.balanced).toBe(true)
+    expect(
+      view.doneTotal + view.review.length + view.running.length + view.queued.length + view.blocked.length,
+    ).toBe(view.total)
   })
 
   it("keeps blocked in its own counted state and never drops unknown-status work", () => {
@@ -259,7 +279,7 @@ describe("buildChecklist", () => {
 })
 
 describe("roadmap checklist source", () => {
-  it("marks an item done through the terminal -> archive path", () => {
+  it("sends an item to review, and only a passing audit archives it as done", () => {
     const root = tmpProject([
       { id: "A", title: "A", status: "planned" },
       { id: "B", title: "B", status: "planned" },
@@ -267,14 +287,28 @@ describe("roadmap checklist source", () => {
 
     const marked = markRoadmapItemDone(root, "A")
     expect(marked.ok).toBe(true)
-    expect(marked.archived?.moved).toBe(1)
+    // A direct "done" write without a passing audit is a false positive, so the
+    // source downgrades it to in_review instead.
+    expect(marked.deferred).toBe(true)
+    expect(marked.archived?.moved).toBe(0)
 
-    const active = readJSON(path.join(root, "docs", "roadmap.json"))
+    let active = readJSON(path.join(root, "docs", "roadmap.json"))
+    const reviewed = active.features.find((feature: any) => feature.id === "A")
+    expect(reviewed.status).toBe("in_review")
+    expect(typeof reviewed.review.started_at).toBe("string")
+
+    const settled = settleReviews(root, { ok: true, at: "2026-11-04T00:00:00.000Z", head: "abc" })
+    expect(settled.promoted).toEqual(["A"])
+    expect(settled.archived?.moved).toBe(1)
+
+    active = readJSON(path.join(root, "docs", "roadmap.json"))
     expect(active.features.map((feature: any) => feature.id)).toEqual(["B"])
 
     const finished = readJSON(path.join(root, "docs", "roadmap-finished.json"))
     expect(finished.features.map((feature: any) => feature.id)).toEqual(["A"])
     expect(finished.features[0].status).toBe("done")
+    expect(finished.features[0].review.audit.ok).toBe(true)
+    expect(finished.features[0].review.completed_at).toBe("2026-11-04T00:00:00.000Z")
   })
 
   it("refreshes after completion instead of sticking to the stale goal payload", () => {
@@ -300,13 +334,49 @@ describe("roadmap checklist source", () => {
 
     expect(markRoadmapItemDone(root, "A").ok).toBe(true)
 
+    // A is in review, not done: the stale goal payload cannot resurrect it as
+    // active, and the progress block must not count it as completed.
+    const reviewing = readRoadmapChecklist(root, stale)
+    expect(reviewing.error).toBeUndefined()
+    expect(reviewing.checklist?.active.map((item) => item.id)).toEqual(["B"])
+    expect(reviewing.checklist?.review.map((item) => item.id)).toEqual(["A"])
+    expect(reviewing.checklist?.done.map((item) => item.id)).toEqual([])
+    expect(reviewing.checklist?.doneTotal).toBe(0)
+    expect(reviewing.checklist?.percent).toBe(0)
+    expect(reviewing.checklist?.stage).toBeUndefined()
+
+    // Only the audit can complete it.
+    expect(settleReviews(root, { ok: true, at: "2026-11-04T00:00:00.000Z" }).promoted).toEqual(["A"])
     const after = readRoadmapChecklist(root, stale)
     expect(after.error).toBeUndefined()
     expect(after.checklist?.active.map((item) => item.id)).toEqual(["B"])
+    expect(after.checklist?.review).toEqual([])
     expect(after.checklist?.done.map((item) => item.id)).toEqual(["A"])
     expect(after.checklist?.doneCount).toBe(1)
     expect(after.checklist?.doneTotal).toBe(1)
     expect(after.checklist?.stage).toBeUndefined()
+  })
+
+  it("returns a reviewed item to in_progress when the audit fails, with the trail", () => {
+    const root = tmpProject([{ id: "A", title: "A", status: "planned" }])
+    expect(markRoadmapItemDone(root, "A").deferred).toBe(true)
+
+    const settled = settleReviews(root, {
+      ok: false,
+      at: "2026-11-04T00:00:00.000Z",
+      head: "deadbeef",
+      error: "boom: verify failed",
+    })
+    expect(settled.returned).toEqual(["A"])
+    expect(settled.promoted).toEqual([])
+
+    const active = readJSON(path.join(root, "docs", "roadmap.json"))
+    const feature = active.features.find((item: any) => item.id === "A")
+    expect(feature.status).toBe("in_progress")
+    expect(feature.review.failed_at).toBe("2026-11-04T00:00:00.000Z")
+    expect(feature.review.audit.ok).toBe(false)
+    expect(feature.notes).toContain("Audit #2 FAILED")
+    expect(feature.notes).toContain("boom")
   })
 
   it("reads task worktrees as running and ignores a crash remnant", () => {

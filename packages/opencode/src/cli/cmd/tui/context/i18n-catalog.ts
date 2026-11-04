@@ -20,8 +20,12 @@ export namespace I18n {
     | "sidebar.changed"
     | "sidebar.roadmap"
     | "sidebar.tabHint"
+    | "agents.title"
+    | "agents.main"
+    | "agents.subagent"
     | "roadmap.title"
     | "roadmap.inProgress"
+    | "roadmap.inReview"
     | "roadmap.queued"
     | "roadmap.noActive"
     | "roadmap.completed"
@@ -35,6 +39,9 @@ export namespace I18n {
     | "roadmap.markDoneMessage"
     | "roadmap.markedDone"
     | "roadmap.markFailed"
+    | "roadmap.sendReviewTitle"
+    | "roadmap.sendReviewMessage"
+    | "roadmap.sentReview"
     | "roadmap.empty"
     | "roadmap.unavailable"
     | "roadmap.unknown"
@@ -587,12 +594,16 @@ export namespace I18n {
     "sidebar.changed": "Файлы",
     "sidebar.roadmap": "Роадмап",
     "sidebar.tabHint": "{name} · alt+←/→",
+    "agents.title": "Агенты",
+    "agents.main": "Главный агент",
+    "agents.subagent": "Субагент",
     "roadmap.title": "Роадмап",
     "roadmap.inProgress": "В работе",
+    "roadmap.inReview": "На проверке",
     "roadmap.queued": "В очереди",
     "roadmap.noActive": "Активных задач нет",
-    "roadmap.completed": "Готово {count}",
-    "roadmap.doneAction": "готово",
+    "roadmap.completed": "Завершено {count}",
+    "roadmap.doneAction": "на проверку",
     "roadmap.hideAction": "скрыть",
     "roadmap.blocked": "Заблокировано",
     "roadmap.showHidden": "Показать скрытые ({count})",
@@ -602,6 +613,10 @@ export namespace I18n {
     "roadmap.markDoneMessage": "Отметить «{id}» готовым и архивировать? Это изменит docs/roadmap.json.",
     "roadmap.markedDone": "«{id}» отмечен готовым",
     "roadmap.markFailed": "Не удалось отметить «{id}» готовым",
+    "roadmap.sendReviewTitle": "Отправить на проверку",
+    "roadmap.sendReviewMessage":
+      "Отправить «{id}» на аудит? Статус станет in_review; готовым он станет только после прохождения аудита.",
+    "roadmap.sentReview": "«{id}» переведён на проверку",
     "roadmap.empty": "В роадмапе нет задач",
     "roadmap.unavailable": "Роадмап недоступен",
     "roadmap.unknown": "Неизвестные",
@@ -637,7 +652,7 @@ export namespace I18n {
     "settings.smallModelDesc": "Для дешёвых задач: заголовки, summary, черновики.",
     "settings.defaultAgent": "Агент по умолчанию",
     "settings.defaultAgentDesc": "Кто начинает новую сессию, если агент не выбран вручную.",
-    "settings.agentModel": "Модель агента {agent}",
+    "settings.agentModel": "{agent} — модель",
     "settings.agentModelDesc": "Своя модель для этого агента. Иначе берётся модель по умолчанию.",
     "settings.inheritDefault": "Наследовать значение по умолчанию",
     "settings.inheritValue": "наследует: {model}",
@@ -1153,12 +1168,16 @@ export namespace I18n {
     "sidebar.changed": "Files",
     "sidebar.roadmap": "Roadmap",
     "sidebar.tabHint": "{name} · alt+←/→",
+    "agents.title": "Agents",
+    "agents.main": "Main agent",
+    "agents.subagent": "Subagent",
     "roadmap.title": "Roadmap",
     "roadmap.inProgress": "In progress",
+    "roadmap.inReview": "In review",
     "roadmap.queued": "Queued",
     "roadmap.noActive": "No active items",
     "roadmap.completed": "Completed {count}",
-    "roadmap.doneAction": "done",
+    "roadmap.doneAction": "review",
     "roadmap.hideAction": "hide",
     "roadmap.blocked": "Blocked",
     "roadmap.showHidden": "Show hidden ({count})",
@@ -1168,6 +1187,10 @@ export namespace I18n {
     "roadmap.markDoneMessage": "Mark \"{id}\" done and archive it? This updates docs/roadmap.json.",
     "roadmap.markedDone": "\"{id}\" marked done",
     "roadmap.markFailed": "Could not mark \"{id}\" done",
+    "roadmap.sendReviewTitle": "Send to review",
+    "roadmap.sendReviewMessage":
+      "Send \"{id}\" to the audit? Its status becomes in_review; it is completed only after the audit passes.",
+    "roadmap.sentReview": "\"{id}\" is in review",
     "roadmap.empty": "No roadmap items",
     "roadmap.unavailable": "Roadmap unavailable",
     "roadmap.unknown": "Unknown",
@@ -1203,7 +1226,7 @@ export namespace I18n {
     "settings.smallModelDesc": "For cheap tasks: titles, summaries, drafts.",
     "settings.defaultAgent": "Default agent",
     "settings.defaultAgentDesc": "Starts a new session when no agent is selected.",
-    "settings.agentModel": "Model for {agent}",
+    "settings.agentModel": "{agent} — model",
     "settings.agentModelDesc": "A custom model for this agent. Otherwise the default model applies.",
     "settings.inheritDefault": "Inherit the default",
     "settings.inheritValue": "inherits: {model}",

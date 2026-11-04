@@ -189,7 +189,7 @@ describe("Autopilot.isolationInstruction", () => {
     expect(text).toContain('branch="task/item-1"')
     expect(text).toContain("directory=")
     expect(text).toContain('worktree(action="finish", id="<item>")')
-    expect(text).toContain("BEFORE marking the roadmap item done")
+    expect(text).toContain("moves the item to in_review; never mark it done yourself")
     expect(text).toContain("Sequential run: finish and merge this item")
   })
 
@@ -299,6 +299,7 @@ describe("Autopilot.runShouldEnd", () => {
   const summary = (over: Partial<Autopilot.RoadmapSummary>) => ({
     hasFeatures: true,
     inProgress: [] as string[],
+    inReview: [] as string[],
     remaining: [] as string[],
     actionable: [] as string[],
     ready: [] as string[],
@@ -333,10 +334,10 @@ describe("Autopilot.auditInstruction", () => {
     expect(text).toContain("before you start a new worktree")
   })
 
-  it("tells the conductor to mark the stage done before auditing", () => {
+  it("tells the conductor to move merged work to review before auditing", () => {
     const text = Autopilot.auditInstruction({ pending: true, inProgress: ["item-1"] })
     expect(text).toContain("still in_progress")
-    expect(text).toContain("mark only a reviewer-verified merged stage done")
+    expect(text).toContain("moves only reviewer-verified merged work to in_review")
     expect(text).toContain("never an unmerged item")
   })
 
@@ -609,12 +610,48 @@ describe("Autopilot stage gate", () => {
     ).toEqual({
       hasFeatures: true,
       inProgress: ["b"],
+      inReview: [],
       remaining: ["b", "c", "d"],
       actionable: ["b", "c"],
       ready: ["b", "c"],
       done: 1,
       total: 4,
     })
+  })
+
+  it("treats in_review as counted pending work, never as done or startable", () => {
+    const summary = Autopilot.roadmapSummaryFrom({
+      features: [
+        { id: "a", status: "done" },
+        { id: "b", status: "in_review" },
+        { id: "c", status: "planned" },
+      ],
+    })
+
+    expect(summary.inReview).toEqual(["b"])
+    expect(summary.actionable).toEqual(["c"])
+    expect(summary.ready).toEqual(["c"])
+    // Not complete while the audit has not accepted b.
+    expect(Autopilot.roadmapComplete(summary)).toBe(false)
+    // The current stage is the review gate, not c.
+    expect(Autopilot.currentStage(summary)).toBe("b")
+    expect(Autopilot.actionItems(summary)).toEqual([
+      { id: "b", status: "in_review" },
+      { id: "c", status: "pending" },
+    ])
+  })
+
+  it("completes only after a reviewed item has been promoted to done", () => {
+    const reviewed = Autopilot.roadmapSummaryFrom({
+      features: [{ id: "a", status: "done" }, { id: "b", status: "in_review" }],
+    })
+    expect(Autopilot.roadmapComplete(reviewed)).toBe(false)
+
+    const completed = Autopilot.roadmapSummaryFrom({
+      features: [{ id: "a", status: "done" }, { id: "b", status: "done" }],
+    })
+    expect(completed.inReview).toEqual([])
+    expect(Autopilot.roadmapComplete(completed)).toBe(true)
   })
 
   it("treats abandoned as terminal, so an abandoned item never blocks completion", () => {
@@ -664,6 +701,7 @@ describe("Autopilot stage gate", () => {
     expect(await Autopilot.readRoadmap(tmp.path)).toEqual({
       hasFeatures: true,
       inProgress: ["x"],
+      inReview: [],
       remaining: ["x"],
       actionable: ["x"],
       ready: ["x"],
@@ -679,6 +717,7 @@ describe("Autopilot stage gate", () => {
     expect(await Autopilot.readRoadmap(tmp.path)).toEqual({
       hasFeatures: false,
       inProgress: [],
+      inReview: [],
       remaining: [],
       actionable: [],
       ready: [],
@@ -806,6 +845,7 @@ describe("Autopilot.currentStage", () => {
       Autopilot.currentStage({
         hasFeatures: true,
         inProgress: ["b"],
+        inReview: [],
         remaining: ["b", "c"],
         actionable: ["b", "c"],
         ready: ["b", "c"],
@@ -817,6 +857,7 @@ describe("Autopilot.currentStage", () => {
       Autopilot.currentStage({
         hasFeatures: true,
         inProgress: [],
+        inReview: [],
         remaining: ["c"],
         actionable: ["c"],
         ready: ["c"],

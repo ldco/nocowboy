@@ -111,13 +111,16 @@ export function formatMaxTurns(maxTurns: number): string {
 /**
  * Whether a roadmap-wide audit is due before the next stage may start.
  *
- * Two independent signals: a finish that merged code since the last passing
- * audit, and a done-count above the baseline (covers a stage marked done without
- * a recorded merge). Failing audits keep the gate closed.
+ * Three independent signals: a finish that merged code since the last passing
+ * audit, an item waiting in review (the audit is its only exit), and a
+ * completed-work count above the baseline. The count is `done + inReview`:
+ * in-review work is exactly what the audit must still accept, so comparing only
+ * `done` would make a finished stage invisible to the gate.
  */
-export function auditPending(goal: Goal, done: number): boolean {
+export function auditPending(goal: Goal, done: number, inReview = 0): boolean {
   if (!goal.roadmap) return false
   if ((goal.mergedSinceAudit ?? 0) > 0) return true
+  if (inReview > 0) return true
   const baseline = goal.audit?.ok ? goal.audit.done : goal.auditBase
   if (baseline === undefined) return false
   return done > baseline
@@ -133,6 +136,7 @@ export function auditAttemptNeeded(input: {
   pending: boolean
   inProgress: string[]
   head: string
+  /** Completed work: done + in_review. A review changes this even before done. */
   done: number
   last?: Goal["audit"]
 }): boolean {

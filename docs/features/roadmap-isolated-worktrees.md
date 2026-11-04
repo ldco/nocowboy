@@ -88,17 +88,20 @@ Both run automatically; neither is a step the conductor may skip.
    merged tree equals the branch's tree, and the trunk is clean. Any failure
    rolls the trunk back to the pre-merge commit and keeps the worktree/branch;
    the stage is not done and nothing is claimed as merged.
-2. **Whole roadmap (audit #2)** — after the item is marked `done` and the docs
-   are regenerated, the **harness runs it automatically** in the trunk (the
-   `roadmap_audit` tool exists for manual re-runs and status). It runs the
-   project's full roadmap verifier (for this repo,
-   `bun run scripts/verify-roadmap.ts`), which executes the verify directives of
-   **every done feature**, not just the new one. It refuses to run while an item
-   is still `in_progress` (that item's verify would be skipped) unless forced.
+2. **Whole roadmap (audit #2)** — after `finish` moves the item to
+   `in_review` and the docs are regenerated, the **harness runs it
+   automatically** in the trunk (the `roadmap_audit` tool exists for manual
+   re-runs and status). It runs the project's full roadmap verifier (for this
+   repo, `bun run scripts/verify-roadmap.ts`), which executes the verify
+   directives of **every done and in-review feature**, not just the new one.
+   PASS promotes every in-review item to `done` and archives it; FAIL returns
+   them to `in_progress` with the failure recorded. It refuses to run while an
+   item is still `in_progress` (that item's verify would be skipped) unless
+   forced.
 
 Audit #2 is enforced by state, not by memory: a successful `finish` increments
-`mergedSinceAudit` in the session goal, and a rise in the roadmap's done-count
-above `auditBase` also marks an audit due. While it is due, `worktree start`
+`mergedSinceAudit` in the session goal, an item sitting in `in_review` marks the
+audit due, and a rise in completed work above `auditBase` also marks it due. While it is due, `worktree start`
 refuses to start new work and the autopilot continuation replaces "start the
 next item" with the audit result or a "run the audit" instruction. Items already
 in flight may still finish and merge; the next audit covers every merge since the
@@ -114,10 +117,11 @@ closed.
 
 The autopilot loop runs audit #2 *before* it decides the roadmap is finished, and
 it only clears the goal when `runShouldEnd(goal, summary, auditDue)` is true —
-that is, every item is terminal **and** the last merge has passed the
-whole-roadmap audit. Without this, a run that merged its final item would declare
+that is, every item is terminal, nothing is in `in_review`, **and** the last
+merge has passed the whole-roadmap audit. Without this, a run that merged its final item would declare
 "roadmap complete" while that merge was never verified against the rest of the
-roadmap. The audit is debt-based (`mergedSinceAudit` / `done > auditBase`), so it
+roadmap. The audit is debt-based (`mergedSinceAudit` / `in_review` /
+`done > auditBase`), so it
 runs once per merged item, not once per turn; a failed audit at an unchanged
 HEAD/done is not re-run (the conductor must fix and commit, or re-run manually),
 and the stall guard bounds the loop.
@@ -183,6 +187,6 @@ never pretends isolation happened.
 - `bun test test/tool/task.test.ts` — foreground and background subagents in an
   isolated directory, and rejection of paths outside the project.
 - `bun test test/nocowboy/autopilot.test.ts` — the continuation carries the
-  exact worktree, the `directory` requirement, finish-before-done, and the
+  exact worktree, the `directory` requirement, finish → in_review, and the
   audit-required instruction.
 - `bun test test/nocowboy/goal.test.ts` — audit debt and baseline persistence.

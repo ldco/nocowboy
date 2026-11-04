@@ -27,8 +27,9 @@
 - команда: `/roadmap`.
 
 Прогон идёт **до конца roadmap** и завершается сам, когда не осталось ни одного
-actionable-пункта (`done` / `blocked` / `abandoned` — терминальные статусы).
-Бюджета ходов у roadmap-прогона нет.
+actionable-пункта и ни одного пункта на проверке (`done` / `blocked` /
+`abandoned` — терминальные статусы; `in_review` ждёт аудита). Бюджета ходов у
+roadmap-прогона нет.
 
 ### Своя задача под автопилотом
 
@@ -90,10 +91,12 @@ docs/backlog/finished/<name>.md фича done или abandoned
 Старые `docs/BACKLOG.md` и `docs/human_backlog/` больше не читаются — импорт
 просто предупреждает, если они есть.
 
-Когда фича становится терминальной (`done`/`abandoned`), `worktree finish`
-переносит её из `docs/roadmap.json` в `docs/roadmap-finished.json`, а её файл —
-из `working/` в `finished/`. Поэтому активный roadmap не растёт бесконечно, а
-история не теряется: verify и CHANGELOG читают оба файла.
+После merge `worktree finish` переводит фичу в `in_review` — она остаётся в
+`docs/roadmap.json`, потому что аудит #2 ещё не принял её. PASS аудита ставит
+`done` и переносит фичу в `docs/roadmap-finished.json`, а её файл — из
+`working/` в `finished/`; FAIL возвращает её в `in_progress` и записывает
+причину. Поэтому активный roadmap не растёт бесконечно, а история не теряется:
+verify и CHANGELOG читают оба файла.
 
 То же самое из терминала:
 

@@ -77,8 +77,10 @@ export function readRoadmapChecklist(
 }
 
 /**
- * The sidebar's "mark done" action. Writes the terminal status and archives it;
- * the next read (the component polls) sees the feature under "✓ done N".
+ * The sidebar's advance action. Without a passing audit the write is downgraded
+ * to `in_review` (and the result says so via `deferred`); only an item already
+ * covered by a passing audit becomes terminal and is archived. The next read
+ * (the component polls) shows it under "На проверке" or "✓ done N".
  */
 export function markRoadmapItemDone(root: string, id: string): MarkDoneResult {
   return markFeatureDone(root, id)

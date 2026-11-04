@@ -4,8 +4,12 @@ import os from "node:os"
 import path from "node:path"
 import {
   archiveTerminalFeatures,
+  markFeatureDone,
+  markFeatureInReview,
   mergeRoadmaps,
+  normalizeUnreviewedDone,
   readRoadmapMerged,
+  settleReviews,
 } from "@/nocowboy/roadmap/archive"
 
 const roots: string[] = []
@@ -38,6 +42,94 @@ describe("mergeRoadmaps", () => {
     )
     expect(merged.features?.map((feature) => feature.id)).toEqual(["a", "b"])
     expect(merged.versions?.map((version) => version.tag)).toEqual(["v1.0.0", "v0.9.0"])
+  })
+})
+
+describe("review lifecycle", () => {
+  it("moves an item to in_review idempotently and only the audit completes it", () => {
+    const root = tmpProject()
+    writeJSON(path.join(root, "docs", "roadmap.json"), {
+      versions: [{ tag: "v1.0.0" }],
+      features: [
+        { id: "a", title: "A", status: "planned" },
+        { id: "b", title: "B", status: "planned" },
+      ],
+    })
+
+    const first = markFeatureInReview(root, "a", "2026-11-04T00:00:00.000Z")
+    expect(first.ok).toBe(true)
+    expect(first.changed).toBe(true)
+    const again = markFeatureInReview(root, "a", "2026-11-05T00:00:00.000Z")
+    expect(again.changed).toBe(false)
+
+    let feature = readJSON(path.join(root, "docs", "roadmap.json")).features.find((f: any) => f.id === "a")
+    expect(feature.status).toBe("in_review")
+    expect(feature.review.started_at).toBe("2026-11-04T00:00:00.000Z")
+    expect(feature.review.attempts).toBe(1)
+
+    const passed = settleReviews(root, { ok: true, at: "2026-11-04T01:00:00.000Z", head: "abc" })
+    expect(passed.promoted).toEqual(["a"])
+    expect(readJSON(path.join(root, "docs", "roadmap.json")).features.map((f: any) => f.id)).toEqual(["b"])
+    feature = readJSON(path.join(root, "docs", "roadmap-finished.json")).features.find((f: any) => f.id === "a")
+    expect(feature.status).toBe("done")
+    expect(feature.review.audit).toMatchObject({ ok: true, head: "abc" })
+    expect(feature.review.completed_at).toBe("2026-11-04T01:00:00.000Z")
+  })
+
+  it("does not let a direct done write bypass the review gate", () => {
+    const root = tmpProject()
+    writeJSON(path.join(root, "docs", "roadmap.json"), {
+      versions: [{ tag: "v1.0.0" }],
+      features: [{ id: "a", title: "A", status: "planned" }],
+    })
+
+    const marked = markFeatureDone(root, "a")
+    expect(marked.ok).toBe(true)
+    expect(marked.deferred).toBe(true)
+    expect(marked.archived?.moved).toBe(0)
+    expect(readJSON(path.join(root, "docs", "roadmap.json")).features[0].status).toBe("in_review")
+  })
+
+  it("normalizes a hand-edited done without a passing audit", () => {
+    const root = tmpProject()
+    writeJSON(path.join(root, "docs", "roadmap.json"), {
+      versions: [{ tag: "v1.0.0" }],
+      features: [
+        { id: "a", title: "A", status: "done" },
+        { id: "b", title: "B", status: "done", review: { started_at: "x", audit: { ok: true, at: "x" } } },
+      ],
+    })
+
+    const normalized = normalizeUnreviewedDone(root, "2026-11-04T00:00:00.000Z")
+    expect(normalized.ok).toBe(true)
+    expect(normalized.corrected).toEqual(["a"])
+    const features = readJSON(path.join(root, "docs", "roadmap.json")).features
+    expect(features.find((f: any) => f.id === "a").status).toBe("in_review")
+    expect(features.find((f: any) => f.id === "a").review.started_at).toBe("2026-11-04T00:00:00.000Z")
+    // Already audited work is not re-opened.
+    expect(features.find((f: any) => f.id === "b").status).toBe("done")
+    expect(normalized.warnings.join("\n")).toContain('"a" was done without a passing audit')
+  })
+
+  it("records a failing audit and returns the item to in_progress", () => {
+    const root = tmpProject()
+    writeJSON(path.join(root, "docs", "roadmap.json"), {
+      versions: [{ tag: "v1.0.0" }],
+      features: [{ id: "a", title: "A", status: "in_review", review: { started_at: "2026-11-04T00:00:00.000Z" } }],
+    })
+
+    const failed = settleReviews(root, {
+      ok: false,
+      at: "2026-11-04T01:00:00.000Z",
+      head: "dead",
+      error: "boom",
+    })
+    expect(failed.returned).toEqual(["a"])
+    const feature = readJSON(path.join(root, "docs", "roadmap.json")).features[0]
+    expect(feature.status).toBe("in_progress")
+    expect(feature.review.failed_at).toBe("2026-11-04T01:00:00.000Z")
+    expect(feature.review.audit).toMatchObject({ ok: false, head: "dead", error: "boom" })
+    expect(feature.notes).toContain("Audit #2 FAILED")
   })
 })
 

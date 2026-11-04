@@ -15,11 +15,14 @@ Every isolated stage gets a cheap merge-integrity audit inside worktree finish
 roadmap verifier in the merged trunk, so a new item cannot silently break a
 feature that was already done.
 
-The harness runs it automatically the first time an audit is due after a stage
-is marked done; this tool exists for manual re-runs, status, and projects where
-the harness cannot resolve a verifier command. A pending audit blocks starting
-new work; items already in flight may finish and merge, and the next audit
-covers all their merges. Pass only when the verifier exits 0.
+A finished stage is moved to in_review by worktree finish, never to done. The
+harness runs this audit automatically once such work exists; this tool exists
+for manual re-runs, status, and projects where the harness cannot resolve a
+verifier command. PASS promotes every in-review item to done and archives it;
+FAIL returns them to in_progress with the failure in their review trail.
+A pending audit blocks starting new work; items already in flight may finish
+and merge, and the next audit covers all their merges. Pass only when the
+verifier exits 0.
 
 Default command (override with command=...):
 - bun run scripts/verify-roadmap.ts, when the project ships it;
@@ -74,12 +77,12 @@ export const RoadmapAuditTool = Tool.define(
           const summary = current.summary
 
           if (params.action === "status") {
-            const due = goal ? auditPending(goal, summary.done) : false
+            const due = goal ? auditPending(goal, summary.done, summary.inReview.length) : false
             const last = goal?.audit
             return {
               title: due ? "Roadmap audit is due" : "Roadmap audit status",
               output: [
-                `roadmap: ${summary.done}/${summary.total} done${summary.inProgress.length ? `, in progress: ${summary.inProgress.join(", ")}` : ""}`,
+                `roadmap: ${summary.done}/${summary.total} done${summary.inReview.length ? `, in review: ${summary.inReview.join(", ")}` : ""}${summary.inProgress.length ? `, in progress: ${summary.inProgress.join(", ")}` : ""}`,
                 `pending: ${due ? "yes" : "no"}${goal?.mergedSinceAudit ? ` (${goal.mergedSinceAudit} merge(s) since the last audit)` : ""}`,
                 last
                   ? `last audit: ${last.ok ? "PASS" : "FAIL"} at ${new Date(last.at).toISOString()} — ${last.done} done, head ${last.head.slice(0, 12)}${last.command ? ` — ${last.command}` : ""}`
@@ -124,6 +127,9 @@ export const RoadmapAuditTool = Tool.define(
             `head: ${result.head.slice(0, 12)}`,
             `exit: ${result.exitCode} — ${(result.durationMs / 1000).toFixed(1)}s`,
             `roadmap: ${result.done}/${result.total} done`,
+            ...(result.promoted.length > 0 ? [`promoted to done: ${result.promoted.join(", ")}`] : []),
+            ...(result.returned.length > 0 ? [`returned to in_progress: ${result.returned.join(", ")}`] : []),
+            ...(result.warnings.length > 0 ? ["warnings:", ...result.warnings.map((item) => `  ${item}`)] : []),
             "",
             "--- last output ---",
             tail(result.output, result.ok ? 20 : 80),
@@ -131,7 +137,8 @@ export const RoadmapAuditTool = Tool.define(
           if (!result.ok) {
             lines.push(
               "",
-              "The audit FAILED. Do not mark the stage done, do not start the next item, and do not merge another branch.",
+              "The audit FAILED. Reviewed items were returned to in_progress; fix the trunk and audit again.",
+              "Do not mark anything done yourself, do not start the next item, and do not merge another branch.",
               "Fix the trunk (or the regressed feature), then run roadmap_audit again.",
             )
           } else if (params.force && summary.inProgress.length > 0) {

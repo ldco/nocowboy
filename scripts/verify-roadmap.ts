@@ -12,7 +12,7 @@
 import { readFileSync, existsSync, statSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { execSync, spawnSync } from "node:child_process";
-import { type VerifyDef, type Feature, type RoadmapData, type AcceptanceCriterion, loadRoadmapPair, validateRoadmap, targetedDirectives } from "./lib/roadmap-types";
+import { AUDITED_STATUSES, type VerifyDef, type Feature, type RoadmapData, type AcceptanceCriterion, loadRoadmapPair, validateRoadmap, targetedDirectives } from "./lib/roadmap-types";
 
 // Project root detection: works for both NoCowboy and generic projects
 const SCRIPT_DIR = import.meta.dir;
@@ -211,12 +211,27 @@ function main(): number {
     return 1;
   }
 
+  let pair: ReturnType<typeof loadRoadmapPair>;
   let data: RoadmapData;
   try {
     // Active + finished: archiving a done feature must not stop verifying it.
-    data = loadRoadmapPair(PROJECT_ROOT).merged;
+    pair = loadRoadmapPair(PROJECT_ROOT);
+    data = pair.merged;
   } catch (error: any) {
     console.error(`roadmap.json is not readable: ${error?.message ?? error}`);
+    return 1;
+  }
+
+  // The audit is the gate that produces `done`. An active `done` without a
+  // passing review is a false positive: it skipped in_review (and therefore the
+  // audit of its own directives). Finished history is exempt — those items were
+  // completed before the review trail existed.
+  const unreviewed = (pair.active.features ?? []).filter(
+    (feature: Feature) => feature.status === "done" && feature.review?.audit?.ok !== true,
+  );
+  if (unreviewed.length > 0) {
+    console.error("❌ Active features marked done without a passing audit:");
+    for (const feature of unreviewed) console.error(`   ${feature.id}: use status "in_review" until roadmap_audit passes`);
     return 1;
   }
 
@@ -230,7 +245,9 @@ function main(): number {
     return 1;
   }
   
-  const doneFeatures = data.features.filter((f: Feature) => f.status === "done" && f.verify && f.verify.length > 0);
+  const doneFeatures = data.features.filter(
+    (f: Feature) => AUDITED_STATUSES.includes(f.status as (typeof AUDITED_STATUSES)[number]) && f.verify && f.verify.length > 0,
+  );
 
   // Level-A targeted audit: `--changed=a,b,c` runs only the file/grep/test
   // directives of done features that point into those files. Everything else
@@ -243,7 +260,7 @@ function main(): number {
     : doneFeatures.map((f) => ({ feature: f, directives: (f.verify ?? []) as VerifyDef[] }));
 
   if (runs.length === 0) {
-    console.log(targeted ? "No done features intersect the changed files." : "No done features with verify directives to check.");
+    console.log(targeted ? "No done/in-review features intersect the changed files." : "No done/in-review features with verify directives to check.");
     return 0;
   }
 
@@ -264,7 +281,7 @@ function main(): number {
   console.log(
     targeted
       ? `\n📋 Targeted audit (level A) — ${runs.length} features intersect the changed files\n`
-      : `\n📋 Verifying ${doneFeatures.length} done features against code\n`,
+      : `\n📋 Verifying ${doneFeatures.length} done/in-review features against code\n`,
   );
 
   let passed = 0;
@@ -304,7 +321,7 @@ function main(): number {
     return 1;
   }
 
-  console.log(targeted ? `\n✅ Targeted audit passed (${passed} features).\n` : `\n✅ All ${passed} done features verified.\n`);
+  console.log(targeted ? `\n✅ Targeted audit passed (${passed} features).\n` : `\n✅ All ${passed} done/in-review features verified.\n`);
   return 0;
 }
 

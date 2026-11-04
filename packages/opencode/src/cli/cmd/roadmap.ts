@@ -71,7 +71,7 @@ const PACKAGE_DIR = detectPackageDir()
 
 interface VerifyDef { type: string; path?: string; pattern?: string; command?: string }
 interface AcceptanceCriterion { check: string; verify: string; critical: boolean }
-interface Feature { id: string; title: string; status: string; version?: string; changelog?: string; notes?: string; blocker?: string; subfeatures?: string[]; verify?: VerifyDef[]; acceptance_criteria?: AcceptanceCriterion[] }
+interface Feature { id: string; title: string; status: string; version?: string; changelog?: string; notes?: string; blocker?: string; subfeatures?: string[]; verify?: VerifyDef[]; acceptance_criteria?: AcceptanceCriterion[]; review?: { started_at?: string; completed_at?: string; failed_at?: string; audit?: { ok?: boolean; at?: string } } }
 interface Version { tag: string; date?: string; description: string }
 interface RoadmapData { versions: Version[]; features: Feature[] }
 
@@ -79,7 +79,7 @@ interface RoadmapData { versions: Version[]; features: Feature[] }
 // "overseer" is the canonical type used by docs/roadmap.json; "reviewer" is kept
 // as a legacy alias so older roadmaps keep verifying.
 const VALID_VERIFY_TYPES = ["file", "grep", "test", "typecheck", "cmd", "agent", "overseer", "reviewer"]
-const VALID_STATUSES = ["done", "planned", "in_progress", "backlog", "abandoned", "blocked"]
+const VALID_STATUSES = ["done", "in_review", "planned", "in_progress", "backlog", "abandoned", "blocked", "removed", "cancelled"]
 
 function loadRoadmap(): RoadmapData | null {
   const pair = readRoadmapPair(PROJECT_ROOT)
@@ -216,6 +216,7 @@ function generateDocs(): boolean {
   }
 
   const doneFeatures = data.features.filter(f => f.status === "done")
+  const reviewFeatures = data.features.filter(f => f.status === "in_review")
   const plannedFeatures = data.features.filter(f => f.status === "planned" || f.status === "in_progress")
   const blockedFeatures = data.features.filter(f => f.status === "blocked")
 
@@ -243,7 +244,7 @@ function generateDocs(): boolean {
 
   // ROADMAP.md — grouped by version, shows spec status
   let roadmap = "# ROADMAP.md\n> generated from docs/roadmap.json — do not edit directly.\n> Run `nocowboy roadmap generate` to regenerate.\n> 📋 Use `/backlog-promote \"feature\"` to add new features.\n\n"
-  const allPlanned = [...plannedFeatures, ...blockedFeatures]
+  const allPlanned = [...reviewFeatures, ...plannedFeatures, ...blockedFeatures]
   if (allPlanned.length === 0) {
     roadmap += "_No features planned._\n"
   } else {
@@ -262,7 +263,14 @@ function generateDocs(): boolean {
     for (const [version, features] of Object.entries(byVersion).sort()) {
       roadmap += `## ${version} — ${versionMeta[version] ?? ""}\n\n`
       for (const f of features) {
-        const icon = f.status === "blocked" ? "🔴" : f.status === "in_progress" ? "🏗️" : "⬜"
+        const icon =
+          f.status === "blocked"
+            ? "🔴"
+            : f.status === "in_review"
+              ? "🔵"
+              : f.status === "in_progress"
+                ? "🏗️"
+                : "⬜"
         const specPath = join(specDir, `${f.id}.md`)
         const specIcon = existsSync(specPath) ? "📐" : "❓"
         const blocker = f.status === "blocked" && f.blocker ? ` — **Blocked:** ${f.blocker}` : ""
@@ -277,7 +285,7 @@ function generateDocs(): boolean {
   // human-owned input; roadmap.json is the plan derived from it. Generating the
   // backlog from the plan inverted that direction and overwrote human ideas.
 
-  process.stdout.write(`Generated:\n  ROADMAP.md   — ${plannedFeatures.length + blockedFeatures.length} planned\n  CHANGELOG.md — ${doneFeatures.length} done\n`)
+  process.stdout.write(`Generated:\n  ROADMAP.md   — ${plannedFeatures.length + reviewFeatures.length + blockedFeatures.length} planned\n  CHANGELOG.md — ${doneFeatures.length} done\n`)
   return true
 }
 
@@ -393,13 +401,25 @@ function verifyRoadmap(): number {
     return 0
   }
 
-  const doneFeatures = data.features.filter(f => f.status === "done" && f.verify && f.verify.length > 0)
+  // An active `done` without a passing review skipped in_review (and therefore
+  // the audit of its own directives). Finished history is exempt.
+  const active = loadRoadmap()
+  const unreviewed = (active?.features ?? []).filter((f) => f.status === "done" && f.review?.audit?.ok !== true)
+  if (unreviewed.length > 0) {
+    process.stderr.write(`Active features marked DONE without a passing audit:${EOL}`)
+    for (const f of unreviewed) process.stderr.write(`  ${f.id}: use status "in_review" until the audit passes${EOL}`)
+    return 1
+  }
+
+  const doneFeatures = data.features.filter(
+    (f) => (f.status === "done" || f.status === "in_review") && f.verify && f.verify.length > 0,
+  )
   if (doneFeatures.length === 0) {
-    process.stdout.write(`No DONE features with verify directives to check.${EOL}`)
+    process.stdout.write(`No DONE/IN_REVIEW features with verify directives to check.${EOL}`)
     return 0
   }
 
-  process.stdout.write(`\nVerifying ${doneFeatures.length} DONE features against code\n`)
+  process.stdout.write(`\nVerifying ${doneFeatures.length} DONE/IN_REVIEW features against code\n`)
   let passed = 0, failed = 0, totalDirs = 0, passedDirs = 0
 
   for (const feat of doneFeatures) {

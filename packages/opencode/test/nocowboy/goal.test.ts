@@ -112,6 +112,15 @@ describe("GoalService", () => {
     expect(auditPending(passed, 6)).toBe(true)
   })
 
+  it("opens the audit gate for in-review work even before done moves", () => {
+    GoalService.set("test-session-1", "roadmap", 0, true, true)
+    GoalService.ensureAuditBase("test-session-1", 5)
+    const goal = GoalService.get("test-session-1")!
+    // A finished merge sits in review: done is still 5, but the audit is due.
+    expect(auditPending(goal, 5, 1)).toBe(true)
+    expect(auditPending(goal, 5, 0)).toBe(false)
+  })
+
   it("keeps the gate closed after a failed audit", () => {
     GoalService.set("test-session-1", "roadmap", 0, true, true)
     GoalService.ensureAuditBase("test-session-1", 5)

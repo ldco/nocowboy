@@ -19,7 +19,20 @@ export const VALID_VERIFY_TYPES = ["file", "grep", "test", "typecheck", "cmd", "
 export type VerifyType = typeof VALID_VERIFY_TYPES[number];
 
 /** Valid feature statuses */
-export const VALID_STATUSES = ["done", "planned", "in_progress", "backlog", "abandoned", "blocked", "removed", "cancelled"] as const;
+export const VALID_STATUSES = [
+  "done",
+  "in_review",
+  "planned",
+  "in_progress",
+  "backlog",
+  "abandoned",
+  "blocked",
+  "removed",
+  "cancelled",
+] as const;
+
+/** Statuses whose verify directives run in an audit: completed + awaiting review. */
+export const AUDITED_STATUSES = ["done", "in_review"] as const;
 export type FeatureStatus = typeof VALID_STATUSES[number];
 
 /**
@@ -50,10 +63,28 @@ export interface AcceptanceCriterion {
   critical: boolean;
 }
 
+export interface FeatureReviewAudit {
+  ok: boolean;
+  at: string;
+  head?: string;
+  command?: string;
+  error?: string;
+}
+
+export interface FeatureReview {
+  started_at: string;
+  completed_at?: string;
+  failed_at?: string;
+  attempts?: number;
+  audit?: FeatureReviewAudit;
+}
+
 export interface Feature {
   id: string;
   title: string;
   status: string;
+  /** Review/audit trail for the in_review lifecycle. */
+  review?: FeatureReview;
   version?: string;
   /** Repo-relative backlog file this feature was imported from. */
   source?: string;
@@ -184,7 +215,7 @@ export function targetedDirectives(changedFiles: string[], features: Feature[]):
   const files = changedFiles.map((f) => f.replace(/^\.\//, "")).filter(Boolean)
   const out: TargetedRun[] = []
   for (const feat of features) {
-    if (feat.status !== "done") continue
+    if (!AUDITED_STATUSES.includes(feat.status as (typeof AUDITED_STATUSES)[number])) continue
     const directives = (feat.verify ?? []).filter((v) => {
       if (v.type !== "file" && v.type !== "grep" && v.type !== "test") return false
       const p = (v.path ?? "").replace(/^\.\//, "")
