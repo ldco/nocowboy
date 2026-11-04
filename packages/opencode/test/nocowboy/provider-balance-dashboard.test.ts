@@ -75,6 +75,15 @@ describe("buildProviderPlan", () => {
     expect(china.currency).toBe("CNY")
   })
 
+  test("a user-defined display name does not force Kimi's currency", () => {
+    const plan = buildProviderPlan({
+      configured: [{ id: "kimi", name: "Team CN Proxy", key: "sk-kimi" }],
+      connected: ["kimi"],
+      catalog: [],
+    })
+    expect(plan.find((item) => item.id === "kimi")!.currency).toBeUndefined()
+  })
+
   test("sorts supported and connected providers first", () => {
     const plan = buildProviderPlan({
       configured: [

@@ -111,7 +111,9 @@ export function buildProviderPlan(input: DashboardPlanInput): DashboardProvider[
     // kimi) are recognized and get the adapter id used for the API call.
     const adapter = findBalanceDescriptor(id, "")
     const baseURL = source?.options?.baseURL ?? source?.options?.baseUrl
-    const region = `${id} ${source?.name ?? ""} ${baseURL ?? ""}`.toLowerCase()
+    // Only the provider id and API host decide the region: a display name is
+    // user-defined and "Team CN Proxy" must not silently switch Kimi to CNY.
+    const region = `${id} ${baseURL ?? ""}`.toLowerCase()
     const china = /(^|[^a-z])(cn|china)([^a-z]|$)/.test(region)
     entries.set(key, {
       id: source?.id ?? id,
