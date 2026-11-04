@@ -506,7 +506,11 @@ export function archiveTerminalFeatures(root: string): ArchiveResult {
   }
 
   const terminal = (active.features ?? []).filter((feature) => TERMINAL_STATUSES.has(String(feature.status)))
-  if (terminal.length === 0) return { ok: true, moved: 0, backlogFilesMoved: 0, warnings: [] }
+  // A legacy archive with nothing new to move still needs the migration below:
+  // otherwise the old file survives forever and two archives can drift.
+  if (terminal.length === 0 && !existsSync(legacyPath)) {
+    return { ok: true, moved: 0, backlogFilesMoved: 0, warnings: [] }
+  }
 
   const warnings: string[] = []
   let backlogFilesMoved = 0

@@ -98,14 +98,3 @@
   `verify:cmd npm view @nocowboy/nocowboy version 2>/dev/null`
 
 ---
-
-## v1.17.0 — Roadmap split: active plan + implemented archive, scoped verification
-
-- 🔵 Roadmap split: активный план + архив implemented, проверки по scope
-  > docs/roadmap.json — активный план; docs/roadmap_implemented.json — архив done/abandoned (старое имя roadmap-finished.json читается и мигрируется). Обычный verify проверяет только активный план, --changed — пересечение с изменёнными файлами (active + implemented), --all — полная проверка всего. pre-commit больше не гоняет все 250+ фич; audit #2 и релиз используют --all.
-  `verify:file docs/features/roadmap-active-split.md`
-  `verify:test packages/opencode/test/nocowboy/roadmap-split.test.ts`
-  `verify:grep scripts/verify-roadmap.ts --all`
-  `verify:grep scripts/lib/roadmap-types.ts selectVerification`
-
----

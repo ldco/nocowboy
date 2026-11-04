@@ -248,14 +248,18 @@
       "description": "TUI feature layer, scale and autonomy — variant-A feature assembly, direct config editor, Changed tab and command/skill catalog, perf gate, multi-instance RSS budget, scheduled runs, reliable tool-calling for Chinese models, SQLite vector store"
     },
     {
-      "tag": "v1.8.7",
-      "date": "2026-11-02",
-      "description": "Autonomous-run reliability — silent reasoning (think in tool calls, not in the response) and roadmap run scope/resume of interrupted work"
-    },
-    {
       "tag": "v1.11.0",
       "date": "2026-11-03",
       "description": "Roadmap tab: dedicated live view, every pending item visible, blocked work separated from active, and a readable row layout"
+    },
+    {
+      "tag": "v1.17.0",
+      "description": "Roadmap split: active plan + implemented archive, scoped verification"
+    },
+    {
+      "tag": "v1.8.7",
+      "date": "2026-11-02",
+      "description": "Autonomous-run reliability — silent reasoning (think in tool calls, not in the response) and roadmap run scope/resume of interrupted work"
     }
   ],
   "features": [
@@ -267,9 +271,18 @@
       "changelog": "Settings UX",
       "notes": "Settings теперь объясняет наследование моделей и не заставляет вводить provider/model вручную.\n\n## Что делает\n- Иерархия: Providers → Default models (model, small_model) → Agents (default_agent, agent.<name>.model).\n- Agent row показывает `inherits: <model>`, если явного override нет; смена глобального default не переписывает явные agent-модели.\n- DialogSettingsModel: только модели настроенных провайдеров, поиск, provider/context/price, `inherit/automatic`, запись через config.update.\n- DialogSettingsAgent: primary-агенты с описанием роли и automatic.\n- Permissions: двухколоночный responsive layout, ellipsis вместо mid-word wrap, selector allow/ask/deny/default, keyboard ↑/↓/Enter/Esc.\n- Сохранение permission-правил сохраняет per-pattern rules и scalar shorthand.",
       "verify": [
-        { "type": "file", "path": "docs/features/settings-config-editor.md" },
-        { "type": "test", "path": "packages/opencode/test/nocowboy/settings-config-model.test.ts" },
-        { "type": "test", "path": "packages/opencode/test/cli/tui/tui-comprehensive.test.ts" }
+        {
+          "type": "file",
+          "path": "docs/features/settings-config-editor.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/settings-config-model.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/cli/tui/tui-comprehensive.test.ts"
+        }
       ]
     },
     {
@@ -280,9 +293,18 @@
       "changelog": "Localization",
       "notes": "Переключение RU/EN локализует Settings и TUI, а не только слово Language.\n\n## Что делает\n- Все section titles, field labels, descriptions, selectors, permission values, session actions, dialogs, toasts, errors и indexing notifications идут через typed catalog.\n- Sidebar tabs хранят ключи и переводятся при рендере, поэтому смена языка перерисовывает их сразу.\n- Language row пишет lang через config.update, применяет оптимистично, откатывается при ошибке и сообщает, если язык закреплён в tui.json.\n- Новый тест сканирует TUI-исходники на t(\"key\") и падает, если ключа нет в ru или en.",
       "verify": [
-        { "type": "file", "path": "docs/features/ui-localization-coverage.md" },
-        { "type": "test", "path": "packages/opencode/test/nocowboy/i18n.test.ts" },
-        { "type": "test", "path": "packages/opencode/test/nocowboy/i18n-coverage.test.ts" }
+        {
+          "type": "file",
+          "path": "docs/features/ui-localization-coverage.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/i18n.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/i18n-coverage.test.ts"
+        }
       ]
     },
     {
@@ -293,9 +315,18 @@
       "changelog": "Indexing",
       "notes": "Indexing больше не блокируется процессным budget.max_rss_mb, который TUI уже превысил.\n\n## Что делает\n- Отдельный бюджет indexing.maxRssMb (половина RAM, 1024–8192 MiB) и indexing.minHeadroomMb (256 MiB).\n- Admission учитывает RSS, headroom, свободную системную память, пробует idle-cache relief один раз за cooldown и выдаёт actionable diagnostic; существующий индекс сохраняется.\n- Scanner ограничивает 50k файлов, checkpoints hash только после успеха всех батчей файла, не помечает частично проиндексированный файл current и не удаляет записи за пределами cap.\n- Завершённые файлы checkpoint-ятся независимо при падении другого файла.",
       "verify": [
-        { "type": "file", "path": "docs/features/indexing-memory-admission.md" },
-        { "type": "test", "path": "packages/opencode/test/nocowboy/memory-budget.test.ts" },
-        { "type": "cmd", "command": "cd packages/nocowboy-indexing && bun test test/nocowboy/indexing/processors/scanner.test.ts" }
+        {
+          "type": "file",
+          "path": "docs/features/indexing-memory-admission.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/memory-budget.test.ts"
+        },
+        {
+          "type": "cmd",
+          "command": "cd packages/nocowboy-indexing && bun test test/nocowboy/indexing/processors/scanner.test.ts"
+        }
       ]
     },
     {
@@ -7328,6 +7359,71 @@
         {
           "type": "test",
           "path": "packages/opencode/test/cli/tui/roadmap-sidebar.test.tsx"
+        }
+      ]
+    },
+    {
+      "id": "roadmap-active-split",
+      "title": "Roadmap split: активный план + архив implemented, проверки по scope",
+      "status": "done",
+      "version": "v1.17.0",
+      "review": {
+        "started_at": "2026-11-04T17:59:17.022059+00:00",
+        "attempts": 1,
+        "audit": {
+          "ok": true,
+          "at": "2026-11-04T18:00:30.796Z",
+          "head": "06c526608814b50cbc1f6c673cdba7f20d2d688f",
+          "command": "bun run scripts/verify-roadmap.ts --changed=docs/features/roadmap-active-split.md,packages/opencode/test/nocowboy/roadmap-split.test.ts,scripts/verify-roadmap.ts,scripts/lib/roadmap-types.ts"
+        },
+        "completed_at": "2026-11-04T18:00:30.796Z"
+      },
+      "notes": "docs/roadmap.json — активный план; docs/roadmap_implemented.json — архив done/abandoned (старое имя roadmap-finished.json читается и мигрируется). Обычный verify проверяет только активный план, --changed — пересечение с изменёнными файлами (active + implemented), --all — полная проверка всего. pre-commit больше не гоняет все 250+ фич; audit #2 и релиз используют --all.",
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/roadmap-active-split.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/roadmap-split.test.ts"
+        },
+        {
+          "type": "grep",
+          "path": "scripts/verify-roadmap.ts",
+          "pattern": "--all"
+        },
+        {
+          "type": "grep",
+          "path": "scripts/lib/roadmap-types.ts",
+          "pattern": "selectVerification"
+        }
+      ],
+      "acceptance_criteria": [
+        {
+          "check": "Обычная проверка не запускает verify-директивы implemented-фич",
+          "verify": "default verify scope = active plan (test: roadmap-split.test.ts)",
+          "critical": true
+        },
+        {
+          "check": "--all проверяет активный план и implemented-архив",
+          "verify": "selectVerification({all:true}) (test: roadmap-split.test.ts)",
+          "critical": true
+        },
+        {
+          "check": "--changed проверяет только пересекающиеся директивы из обоих файлов",
+          "verify": "selectVerification({changed:[...]}) (test: roadmap-split.test.ts)",
+          "critical": true
+        },
+        {
+          "check": "Архивация пишет roadmap_implemented.json и мигрирует legacy без потери фич/версий",
+          "verify": "archiveTerminalFeatures (test: roadmap-split.test.ts)",
+          "critical": true
+        },
+        {
+          "check": "audit #2 по умолчанию запускает полный verifier --all",
+          "verify": "resolveAuditCommand (test: roadmap-audit-tool.test.ts)",
+          "critical": true
         }
       ]
     }
