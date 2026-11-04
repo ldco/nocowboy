@@ -16,13 +16,24 @@
 // `git worktree add -b` has no memory of where it came from, so merge-back would
 // otherwise have to guess a base.
 //
-// Everything here is synchronous on purpose: a finish is a short sequence of
-// git commands, and blocking between them is what prevents two parallel merges
-// from interleaving in this process.
+// Every command runs through `worktree-runner.ts`: asynchronous, streamed, with
+// a hard timeout, a no-output watchdog and process-group cancellation. A merge
+// must never freeze the TUI with no output.
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
-import { archiveTerminalFeatures, markFeatureInReview } from "./archive"
+import { archiveTerminalFeatures, markFeatureInReview, readRoadmapMerged } from "./archive"
+import { REVIEW_STATUS, TERMINAL_STATUSES } from "./status"
+import {
+  createWorktreeLog,
+  resolveTimeouts,
+  runCommand,
+  type CommandKind,
+  type WorktreeLog,
+  type WorktreeProgress,
+  type WorktreeRunOptions,
+  type WorktreeTimeouts,
+} from "./worktree-runner"
 
 /** Every task branch shares this prefix. */
 export const TASK_BRANCH_PREFIX = "task/"
@@ -269,41 +280,6 @@ export function parseNameStatus(text: string): StatusEntry[] {
   return out
 }
 
-/**
- * Refuse to finish a stage that deletes or archives the human backlog. Both the
- * worktree's pending changes and the commits already on the task branch are
- * checked, so a deletion cannot slip in either before or during `finish`.
- */
-export function humanBacklogGuard(
-  directory: string,
-  base: string | undefined,
-): { ok: true } | { ok: false; error: string } {
-  const pending = git(directory, ["status", "--porcelain", "--untracked-files=all"])
-  if (!pending.ok) return { ok: false, error: failure(pending, "failed to read worktree status") }
-  const violations = humanBacklogDestroyed(parseStatus(pending.stdout))
-
-  if (base) {
-    // Three-dot, not two: `base HEAD` would also show files the TRUNK added
-    // after the branch was created, and a new human backlog file landing in
-    // the trunk mid-stage would look like the stage deleted it.
-    const diff = git(directory, ["diff", "--name-status", `${base}...HEAD`])
-    if (diff.ok) violations.push(...humanBacklogDestroyed(parseNameStatus(diff.stdout)))
-  }
-
-  if (violations.length === 0) return { ok: true }
-  return {
-    ok: false,
-    error: [
-      "refusing to finish: this stage deletes or archives human-owned backlog files.",
-      ...violations.map((entry) => `  ${entry.code} ${entry.from ? `${entry.from} -> ${entry.path}` : entry.path}`),
-      "",
-      "`docs/backlog/` is input. `docs/roadmap.json` is the plan",
-      "that comes AFTER them — never their source. Restore the files and finish again.",
-      "Nothing was committed.",
-    ].join("\n"),
-  }
-}
-
 /** True when the path may be auto-committed by `finish` (roadmap metadata only). */
 export function isRoadmapDocPath(file: string): boolean {
   const normalized = file.replace(/\\/g, "/")
@@ -316,13 +292,6 @@ export function classifyTrunkChanges(entries: StatusEntry[]): { allowed: StatusE
     allowed: entries.filter((entry) => isRoadmapDocPath(entry.path) && (!entry.from || isRoadmapDocPath(entry.from))),
     blocked: entries.filter((entry) => !isRoadmapDocPath(entry.path) || (entry.from !== undefined && !isRoadmapDocPath(entry.from))),
   }
-}
-
-/** The trunk's uncommitted changes outside roadmap metadata. */
-export function trunkChanges(root: string): { ok: true; blocked: string[] } | { ok: false; error: string } {
-  const status = git(root, ["status", "--porcelain", "--untracked-files=all"])
-  if (!status.ok) return { ok: false, error: failure(status, "failed to read trunk status") }
-  return { ok: true, blocked: classifyTrunkChanges(parseStatus(status.stdout)).blocked.map((entry) => entry.path) }
 }
 
 /** Files named in a rebase/merge failure, deduped. */
@@ -351,9 +320,14 @@ export function conflictsFromOutput(text: string): string[] {
 
 export interface GitResult {
   ok: boolean
-  code: number
+  code: number | null
   stdout: string
   stderr: string
+  kind: CommandKind
+  timedOut: boolean
+  cancelled: boolean
+  elapsedMs: number
+  error?: string
 }
 
 export interface AuditCheck {
@@ -379,42 +353,107 @@ export function evaluateMergeAudit(input: {
   ancestor: boolean
   treeEqual: boolean
   trunkDirty: string[]
+  /**
+   * A retry after an interrupted cleanup finds the branch already merged. The
+   * trunk may legitimately have moved on, so "HEAD is the branch tip" and
+   * "tree equals branch" no longer apply — only history and cleanliness do.
+   */
+  alreadyMerged?: boolean
 }): MergeAudit {
-  const checks: AuditCheck[] = [
-    { name: "head-is-branch-tip", ok: input.head === input.branchTip, detail: `${input.head.slice(0, 12)} vs ${input.branchTip.slice(0, 12)}` },
-    { name: "branch-in-trunk-history", ok: input.ancestor },
-    { name: "tree-matches-branch", ok: input.treeEqual },
-    ...(input.trunkDirty.length > 0
-      ? [{ name: "trunk-clean-after-merge", ok: false, detail: input.trunkDirty.join(", ") } satisfies AuditCheck]
-      : [{ name: "trunk-clean-after-merge", ok: true } satisfies AuditCheck]),
-  ]
+  const checks: AuditCheck[] = input.alreadyMerged
+    ? [
+        { name: "branch-in-trunk-history", ok: input.ancestor },
+        ...(input.trunkDirty.length > 0
+          ? [{ name: "trunk-clean-after-merge", ok: false, detail: input.trunkDirty.join(", ") } satisfies AuditCheck]
+          : [{ name: "trunk-clean-after-merge", ok: true } satisfies AuditCheck]),
+      ]
+    : [
+        { name: "head-is-branch-tip", ok: input.head === input.branchTip, detail: `${input.head.slice(0, 12)} vs ${input.branchTip.slice(0, 12)}` },
+        { name: "branch-in-trunk-history", ok: input.ancestor },
+        { name: "tree-matches-branch", ok: input.treeEqual },
+        ...(input.trunkDirty.length > 0
+          ? [{ name: "trunk-clean-after-merge", ok: false, detail: input.trunkDirty.join(", ") } satisfies AuditCheck]
+          : [{ name: "trunk-clean-after-merge", ok: true } satisfies AuditCheck]),
+      ]
   return { ok: checks.every((check) => check.ok), checks }
 }
 
-function git(cwd: string, args: string[]): GitResult {
-  const proc = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" })
-  const decoder = new TextDecoder()
+interface Ctx {
+  root: string
+  timeouts: WorktreeTimeouts
+  signal?: AbortSignal
+  onProgress?: (event: WorktreeProgress) => void
+  log: WorktreeLog
+}
+
+/** Read-only probes must not create a log file on every call. */
+const NOOP_LOG: WorktreeLog = { path: "", write() {} }
+
+function makeContext(root: string, options: WorktreeRunOptions, id: string, log?: WorktreeLog): Ctx {
   return {
-    ok: proc.exitCode === 0,
-    code: proc.exitCode,
+    root,
+    timeouts: resolveTimeouts(options),
+    signal: options.signal,
+    onProgress: options.onProgress,
+    log: log ?? createWorktreeLog(root, id),
+  }
+}
+
+function emitStep(ctx: Ctx, step: string, line: string, code: WorktreeProgress["code"] = "worktree.step") {
+  ctx.log.write(`[step] ${line}`)
+  ctx.onProgress?.({ phase: "start", code, step, line })
+}
+
+async function git(
+  ctx: Ctx,
+  cwd: string,
+  args: string[],
+  step: string,
+  options: { quiet?: boolean; cleanup?: boolean; timeoutMs?: number } = {},
+): Promise<GitResult> {
+  const result = await runCommand({
+    cwd,
+    argv: ["git", ...args],
+    stepKey: step,
+    step,
+    timeoutMs: options.timeoutMs ?? (options.cleanup ? ctx.timeouts.cleanupTimeoutMs : ctx.timeouts.timeoutMs),
+    stallMs: ctx.timeouts.stallMs,
+    signal: ctx.signal,
+    onProgress: ctx.onProgress,
+    log: ctx.log,
+    quiet: options.quiet,
+  })
+  return {
+    ok: result.ok,
+    code: result.code,
     // Porcelain status is XY-prefixed: trimming the leading space would turn
     // " M docs/roadmap.json" into "M docs/roadmap.json" and corrupt the path.
-    stdout: decoder.decode(proc.stdout).replace(/\r?\n+$/, ""),
-    stderr: decoder.decode(proc.stderr).trim(),
+    stdout: result.stdout.replace(/\r?\n+$/, ""),
+    stderr: result.stderr.trim(),
+    kind: result.kind,
+    timedOut: result.timedOut,
+    cancelled: result.cancelled,
+    elapsedMs: result.elapsedMs,
+    ...(result.error ? { error: result.error } : {}),
   }
 }
 
 function failure(result: GitResult, fallback: string): string {
-  return result.stderr || result.stdout || fallback
+  if (result.kind === "timeout" || result.kind === "cancelled") return result.error ?? fallback
+  return result.stderr || result.stdout || result.error || fallback
+}
+
+function interrupted(result: GitResult): boolean {
+  return result.cancelled || result.timedOut || result.kind === "cancelled" || result.kind === "timeout"
 }
 
 /** Resolve the repository root and refuse a linked worktree as the operator. */
-function locateRoot(root: string): { ok: true; root: string } | { ok: false; error: string } {
-  const top = git(root, ["rev-parse", "--show-toplevel"])
+async function locateRoot(ctx: Ctx, root: string): Promise<{ ok: true; root: string } | { ok: false; error: string }> {
+  const top = await git(ctx, root, ["rev-parse", "--show-toplevel"], "rev-parse", { quiet: true })
   if (!top.ok) return { ok: false, error: `not a git repository: ${failure(top, root)}` }
   const repo = path.resolve(top.stdout.trim())
-  const gitDir = git(repo, ["rev-parse", "--absolute-git-dir"])
-  const common = git(repo, ["rev-parse", "--git-common-dir"])
+  const gitDir = await git(ctx, repo, ["rev-parse", "--absolute-git-dir"], "rev-parse", { quiet: true })
+  const common = await git(ctx, repo, ["rev-parse", "--git-common-dir"], "rev-parse", { quiet: true })
   if (!gitDir.ok || !common.ok) return { ok: true, root: repo }
   const commonAbs = path.resolve(repo, common.stdout.trim())
   if (path.resolve(gitDir.stdout.trim()) !== commonAbs) {
@@ -426,27 +465,28 @@ function locateRoot(root: string): { ok: true; root: string } | { ok: false; err
   return { ok: true, root: repo }
 }
 
-function currentBranch(root: string): string | undefined {
-  const result = git(root, ["rev-parse", "--abbrev-ref", "HEAD"])
+async function currentBranch(ctx: Ctx, root: string): Promise<string | undefined> {
+  const result = await git(ctx, root, ["rev-parse", "--abbrev-ref", "HEAD"], "rev-parse", { quiet: true })
   if (!result.ok) return undefined
   const branch = result.stdout.trim()
   return branch && branch !== "HEAD" ? branch : undefined
 }
 
-function branchExists(root: string, branch: string): boolean {
-  return git(root, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`]).ok
+async function branchExists(ctx: Ctx, root: string, branch: string): Promise<boolean> {
+  const result = await git(ctx, root, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`], "show-ref", { quiet: true })
+  return result.ok
 }
 
-function baseFor(root: string, branch: string): string | undefined {
-  const result = git(root, ["config", "--get", `branch.${branch}.${BASE_CONFIG_KEY}`])
+async function baseFor(ctx: Ctx, root: string, branch: string): Promise<string | undefined> {
+  const result = await git(ctx, root, ["config", "--get", `branch.${branch}.${BASE_CONFIG_KEY}`], "config", { quiet: true })
   return result.ok && result.stdout.trim() ? result.stdout.trim() : undefined
 }
 
 /** Keep the worktree directory out of `git status` without editing a tracked file. */
-function ensureExcluded(root: string): void {
-  const probe = git(root, ["check-ignore", "-q", `${WORKTREE_DIR}/`])
+async function ensureExcluded(ctx: Ctx, root: string): Promise<void> {
+  const probe = await git(ctx, root, ["check-ignore", "-q", `${WORKTREE_DIR}/`], "check-ignore", { quiet: true })
   if (probe.ok) return
-  const exclude = git(root, ["rev-parse", "--git-path", "info/exclude"])
+  const exclude = await git(ctx, root, ["rev-parse", "--git-path", "info/exclude"], "rev-parse", { quiet: true })
   if (!exclude.ok) return
   const file = path.resolve(root, exclude.stdout.trim())
   mkdirSync(path.dirname(file), { recursive: true })
@@ -457,20 +497,50 @@ function ensureExcluded(root: string): void {
 }
 
 export type StartResult =
-  | { ok: true; info: TaskWorktreeInfo; created: boolean }
-  | { ok: false; error: string }
+  | { ok: true; info: TaskWorktreeInfo; created: boolean; logPath: string }
+  | { ok: false; error: string; logPath?: string; cancelled?: boolean; timedOut?: boolean }
 
-function runVerify(directory: string, commands: string[]): { ok: true } | { ok: false; error: string } {
+async function runVerify(
+  ctx: Ctx,
+  directory: string,
+  commands: string[],
+): Promise<{ ok: true } | { ok: false; error: string; cancelled?: boolean; timedOut?: boolean }> {
   for (const command of commands) {
-    const proc = Bun.spawnSync(["bash", "-lc", command], {
+    // `--no-verify` is deliberately absent here: this IS the verification gate,
+    // and its output is streamed so the user can see what is running.
+    const result = await runCommand({
       cwd: directory,
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: 15 * 60 * 1000,
+      argv: ["bash", "-lc", command],
+      stepKey: "verify",
+      step: `Проверка: ${command}`,
+      timeoutMs: ctx.timeouts.verifyTimeoutMs,
+      stallMs: ctx.timeouts.stallMs,
+      signal: ctx.signal,
+      onProgress: ctx.onProgress,
+      log: ctx.log,
     })
-    if (proc.exitCode === 0) continue
-    const decoder = new TextDecoder()
-    const output = `${decoder.decode(proc.stdout)}\n${decoder.decode(proc.stderr)}`.trim()
+    if (result.ok) continue
+    if (result.cancelled) {
+      return {
+        ok: false,
+        error: `Операция отменена во время проверки: ${command}. Worktree и ветка сохранены.`,
+        cancelled: true,
+      }
+    }
+    if (result.timedOut) {
+      return {
+        ok: false,
+        error: [
+          `Проверка превысила время ожидания (${Math.round(ctx.timeouts.verifyTimeoutMs / 1000)}с): ${command}`,
+          "Worktree и ветка сохранены; слияние не выполнялось.",
+          result.error ?? "",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+        timedOut: true,
+      }
+    }
+    const output = `${result.stdout}\n${result.stderr}`.trim()
     const tail = output.split("\n").slice(-30).join("\n")
     return {
       ok: false,
@@ -485,79 +555,130 @@ function runVerify(directory: string, commands: string[]): { ok: true } | { ok: 
 }
 
 export type FinishResult =
-  | { ok: true; info: TaskWorktreeInfo; sha: string; committed: boolean; warnings: string[]; audit: MergeAudit }
-  | { ok: false; error: string; conflicts?: string[]; merged?: boolean; rolledBack?: boolean; audit?: MergeAudit }
+  | {
+      ok: true
+      info: TaskWorktreeInfo
+      sha: string
+      committed: boolean
+      warnings: string[]
+      audit: MergeAudit
+      logPath: string
+    }
+  | {
+      ok: false
+      error: string
+      conflicts?: string[]
+      merged?: boolean
+      rolledBack?: boolean
+      audit?: MergeAudit
+      logPath?: string
+      cancelled?: boolean
+      timedOut?: boolean
+      /** The worktree directory still exists (preserved for a retry). */
+      worktreeKept?: boolean
+    }
 
-export type AbortResult = { ok: true; info: TaskWorktreeInfo; warnings: string[] } | { ok: false; error: string }
+export type AbortResult =
+  | { ok: true; info: TaskWorktreeInfo; warnings: string[]; logPath: string; cancelled?: boolean }
+  | { ok: false; error: string; logPath?: string; cancelled?: boolean; timedOut?: boolean }
 
 /**
  * Create (or re-attach) the worktree for an item. Idempotent: a second call
  * after a crash returns the existing branch instead of failing the stage.
  */
-export function start(input: { root: string; id: string; base?: string }): StartResult {
+export async function start(input: { root: string; id: string; base?: string } & WorktreeRunOptions): Promise<StartResult> {
   const id = normalizeID(input.id)
   if (!id) return { ok: false, error: `invalid task id: ${JSON.stringify(input.id)}` }
-  const located = locateRoot(input.root)
-  if (!located.ok) return { ok: false, error: located.error }
+  const provisional = makeContext(input.root, input, id)
+  const located = await locateRoot(provisional, input.root)
+  if (!located.ok) return { ok: false, error: located.error, logPath: provisional.log.path }
   const root = located.root
+  const ctx = makeContext(root, input, id)
 
   const branch = taskBranch(id)
   const directory = worktreePath(root, id)
 
-  const listed = git(root, ["worktree", "list", "--porcelain"])
-  if (!listed.ok) return { ok: false, error: failure(listed, "failed to list worktrees") }
+  const listed = await git(ctx, root, ["worktree", "list", "--porcelain"], "Список worktree", { quiet: true })
+  if (!listed.ok) return { ok: false, error: failure(listed, "failed to list worktrees"), logPath: ctx.log.path }
   const existing = taskWorktrees(root, parseWorktreeList(listed.stdout)).find((item) => item.id === id)
   if (existing) {
-    return { ok: true, info: { ...existing, base: baseFor(root, branch) }, created: false }
+    return { ok: true, info: { ...existing, base: await baseFor(ctx, root, branch) }, created: false, logPath: ctx.log.path }
   }
 
-  const base = (input.base ?? "").trim() || currentBranch(root)
+  const base = (input.base ?? "").trim() || (await currentBranch(ctx, root))
   if (!base) {
-    return { ok: false, error: "the main workspace is on a detached HEAD; check out a branch before starting a task worktree" }
+    return {
+      ok: false,
+      error: "the main workspace is on a detached HEAD; check out a branch before starting a task worktree",
+      logPath: ctx.log.path,
+    }
   }
-  const verified = git(root, ["rev-parse", "--verify", `${base}^{commit}`])
-  if (!verified.ok) return { ok: false, error: `base does not resolve to a commit: ${base}` }
+  const verified = await git(ctx, root, ["rev-parse", "--verify", `${base}^{commit}`], "Проверка базовой ветки", { quiet: true })
+  if (!verified.ok) {
+    if (interrupted(verified)) {
+      return { ok: false, error: failure(verified, "base check interrupted"), logPath: ctx.log.path, cancelled: verified.cancelled, timedOut: verified.timedOut }
+    }
+    return { ok: false, error: `base does not resolve to a commit: ${base}`, logPath: ctx.log.path }
+  }
 
   if (existsSync(directory)) {
     return {
       ok: false,
       error: `worktree directory already exists but is not registered: ${directory}. Run worktree(action="abort", id="${id}") to clean it up.`,
+      logPath: ctx.log.path,
     }
   }
 
-  ensureExcluded(root)
+  await ensureExcluded(ctx, root)
   mkdirSync(path.dirname(directory), { recursive: true })
 
   // Reuse an orphaned branch (previous crash after `worktree add` failed): the
   // branch holds the work and a fresh branch would strand it.
-  const steps: WorktreeStep[] = branchExists(root, branch)
+  const steps: WorktreeStep[] = (await branchExists(ctx, root, branch))
     ? [
         {
           cwd: "root",
           args: ["worktree", "add", directory, branch],
-          description: `re-attach worktree ${directory} to ${branch}`,
+          description: "Присоединение worktree к существующей ветке",
         },
         {
           cwd: "root",
           args: ["config", `branch.${branch}.${BASE_CONFIG_KEY}`, base],
-          description: `record base branch ${base}`,
+          description: "Запись базовой ветки",
         },
       ]
-    : planCreate({ root, id, base }).steps
+    : planCreate({ root, id, base }).steps.map((step) => ({
+        ...step,
+        description: step.args[0] === "worktree" ? "Создание worktree" : "Запись базовой ветки",
+      }))
 
   for (const step of steps) {
     const cwd = step.cwd === "root" ? root : directory
-    const result = git(cwd, step.args)
-    if (!result.ok) return { ok: false, error: `${step.description}: ${failure(result, "git failed")}` }
+    const result = await git(ctx, cwd, step.args, step.description)
+    if (!result.ok) {
+      return {
+        ok: false,
+        error: `${step.description}: ${failure(result, "git failed")}`,
+        logPath: ctx.log.path,
+        cancelled: result.cancelled,
+        timedOut: result.timedOut,
+      }
+    }
   }
 
-  return { ok: true, info: { id, directory, branch, base }, created: true }
+  return { ok: true, info: { id, directory, branch, base }, created: true, logPath: ctx.log.path }
 }
 
 /** Commit the trunk's roadmap-doc changes so the rebase has a clean history. */
-function commitTrunkDocs(root: string, id: string): { ok: true; committed: boolean; warnings: string[] } | { ok: false; error: string } {
-  const status = git(root, ["status", "--porcelain", "--untracked-files=all"])
-  if (!status.ok) return { ok: false, error: failure(status, "failed to read trunk status") }
+async function commitTrunkDocs(
+  ctx: Ctx,
+  message = "docs(roadmap): record stage metadata",
+): Promise<{ ok: true; committed: boolean; warnings: string[] } | { ok: false; error: string; cancelled?: boolean; timedOut?: boolean }> {
+  const root = ctx.root
+  const status = await git(ctx, root, ["status", "--porcelain", "--untracked-files=all"], "Проверка trunk", { quiet: true })
+  if (!status.ok) {
+    return { ok: false, error: failure(status, "failed to read trunk status"), cancelled: status.cancelled, timedOut: status.timedOut }
+  }
   const changes = classifyTrunkChanges(parseStatus(status.stdout))
   if (changes.blocked.length > 0) {
     return {
@@ -573,17 +694,98 @@ function commitTrunkDocs(root: string, id: string): { ok: true; committed: boole
 
   const warnings: string[] = []
   const paths = Array.from(new Set(changes.allowed.flatMap((entry) => [entry.path, ...(entry.from ? [entry.from] : [])])))
-  const added = git(root, ["add", "-A", "--", ...paths])
-  if (!added.ok) return { ok: false, error: failure(added, "failed to stage roadmap metadata") }
-  const staged = git(root, ["diff", "--cached", "--quiet"])
+  const added = await git(ctx, root, ["add", "-A", "--", ...paths], "Подготовка метаданных roadmap", { quiet: true })
+  if (!added.ok) {
+    return { ok: false, error: failure(added, "failed to stage roadmap metadata"), cancelled: added.cancelled, timedOut: added.timedOut }
+  }
+  const staged = await git(ctx, root, ["diff", "--cached", "--quiet"], "Проверка метаданных", { quiet: true })
   if (staged.ok) return { ok: true, committed: false, warnings }
   // Metadata only: the branch commit already passed the repo's hooks, and the
   // post-merge verify-roadmap is the authoritative check. Re-running the full
   // hook suite here would execute every feature's tests twice per stage.
-  const commit = git(root, ["commit", "--no-verify", "-m", `docs(roadmap): record ${id} stage metadata`])
-  if (!commit.ok) return { ok: false, error: failure(commit, "failed to commit roadmap metadata") }
+  const commit = await git(ctx, root, ["commit", "--no-verify", "-m", message], "Коммит метаданных roadmap", {
+    quiet: true,
+  })
+  if (!commit.ok) {
+    return { ok: false, error: failure(commit, "failed to commit roadmap metadata"), cancelled: commit.cancelled, timedOut: commit.timedOut }
+  }
   return { ok: true, committed: true, warnings }
 }
+
+/**
+ * Level-A targeted audit: after a merge, run the roadmap verifier scoped to the
+ * files that merge changed. It is a cheap early signal, not the final gate —
+ * the whole-roadmap audit (level B) still runs after the batch. A failure here
+ * means a done feature regressed, so the merge must not be marked done.
+ */
+async function runLevelAAudit(
+  ctx: Ctx,
+  onto: string,
+  tip: string,
+): Promise<{ ran: boolean; ok: boolean; files: string[]; output: string; cancelled?: boolean; timedOut?: boolean }> {
+  const root = ctx.root
+  const verifier = path.join(root, "scripts", "verify-roadmap.ts")
+  if (!existsSync(verifier)) return { ran: false, ok: true, files: [], output: "" }
+  const diff = await git(ctx, root, ["diff", "--name-only", onto, tip], "Изменённые файлы", { quiet: true })
+  const files = diff.ok ? diff.stdout.split("\n").map((s) => s.trim()).filter(Boolean) : []
+  if (files.length === 0) return { ran: false, ok: true, files: [], output: "" }
+
+  const flag = `--changed=${files.join(",")}`
+  const result = await runCommand({
+    cwd: root,
+    argv: ["bun", "run", "scripts/verify-roadmap.ts", flag],
+    stepKey: "audit",
+    step: "Проверка регрессий (level A)",
+    timeoutMs: ctx.timeouts.verifyTimeoutMs,
+    stallMs: ctx.timeouts.stallMs,
+    signal: ctx.signal,
+    onProgress: ctx.onProgress,
+    log: ctx.log,
+  })
+  const output = `${result.stdout}${result.stderr}`.trim()
+  return {
+    ran: true,
+    ok: result.ok,
+    files,
+    output,
+    ...(result.cancelled ? { cancelled: true } : {}),
+    ...(result.timedOut ? { timedOut: true } : {}),
+  }
+}
+
+/** Abort a rebase or merge left running by a killed git process. */
+async function recoverInterrupted(ctx: Ctx, directory: string, wasRebase: boolean): Promise<string[]> {
+  const warnings: string[] = []
+  // Recovery must not inherit the aborted signal or the UI callback: it runs
+  // precisely because the user cancelled.
+  const recovery: Ctx = { ...ctx, signal: undefined, onProgress: undefined }
+  ctx.log.write("[recovery] cleaning up an interrupted git operation")
+
+  if (wasRebase) {
+    const aborted = await git(recovery, directory, ["rebase", "--abort"], "Отмена незавершённого rebase", { quiet: true, timeoutMs: 15_000 })
+    if (!aborted.ok && !/no rebase in progress|no rebase/i.test(`${aborted.stdout}\n${aborted.stderr}`)) {
+      warnings.push(`не удалось отменить незавершённый rebase: ${failure(aborted, "unknown error")}`)
+    }
+  } else {
+    const merging = await git(recovery, directory, ["rev-parse", "-q", "--verify", "MERGE_HEAD"], "Проверка MERGE_HEAD", {
+      quiet: true,
+      timeoutMs: 15_000,
+    })
+    if (merging.ok) {
+      const aborted = await git(recovery, directory, ["merge", "--abort"], "Отмена незавершённого merge", { quiet: true, timeoutMs: 15_000 })
+      if (!aborted.ok) warnings.push(`не удалось отменить незавершённый merge: ${failure(aborted, "unknown error")}`)
+    }
+  }
+  return warnings
+}
+
+export type FinishInput = {
+  root: string
+  id: string
+  message?: string
+  /** Commands the stage must pass in the worktree before it may merge. */
+  verify?: string[]
+} & WorktreeRunOptions
 
 /**
  * Finish a task worktree: commit its work, commit roadmap metadata in the trunk,
@@ -591,138 +793,283 @@ function commitTrunkDocs(root: string, id: string): { ok: true; committed: boole
  * worktree and branch. A conflict leaves everything in place and returns the
  * conflicted files.
  */
-/**
- * Level-A targeted audit: after a merge, run the roadmap verifier scoped to the
- * files that merge changed. It is a cheap early signal, not the final gate —
- * the whole-roadmap audit (level B) still runs after the batch. A failure here
- * means a done feature regressed, so the merge must not be marked done.
- */
-function runLevelAAudit(root: string, onto: string, tip: string): { ran: boolean; ok: boolean; files: string[]; output: string } {
-  const verifier = path.join(root, "scripts", "verify-roadmap.ts")
-  if (!existsSync(verifier)) return { ran: false, ok: true, files: [], output: "" }
-  const diff = git(root, ["diff", "--name-only", onto, tip])
-  const files = diff.ok ? diff.stdout.split("\n").map((s) => s.trim()).filter(Boolean) : []
-  if (files.length === 0) return { ran: false, ok: true, files: [], output: "" }
-
-  const flag = `--changed=${files.join(",")}`
-  const proc = Bun.spawnSync(["bun", "run", "scripts/verify-roadmap.ts", flag], {
-    cwd: root,
-    stdout: "pipe",
-    stderr: "pipe",
-  })
-  const decoder = new TextDecoder()
-  const output = `${decoder.decode(proc.stdout)}${decoder.decode(proc.stderr)}`.trim()
-  return { ran: true, ok: proc.exitCode === 0, files, output }
-}
-
-export function finish(input: {
-  root: string
-  id: string
-  message?: string
-  /** Commands the stage must pass in the worktree before it may merge. */
-  verify?: string[]
-}): FinishResult {
+export async function finish(input: FinishInput): Promise<FinishResult> {
   const id = normalizeID(input.id)
   if (!id) return { ok: false, error: `invalid task id: ${JSON.stringify(input.id)}` }
-  const located = locateRoot(input.root)
-  if (!located.ok) return { ok: false, error: located.error }
+  const provisional = makeContext(input.root, input, id)
+  const located = await locateRoot(provisional, input.root)
+  if (!located.ok) return { ok: false, error: located.error, logPath: provisional.log.path }
   const root = located.root
+  const ctx = makeContext(root, input, id)
+  const logPath = ctx.log.path
 
   const branch = taskBranch(id)
   const directory = worktreePath(root, id)
-  const listed = git(root, ["worktree", "list", "--porcelain"])
-  if (!listed.ok) return { ok: false, error: failure(listed, "failed to list worktrees") }
+  const listed = await git(ctx, root, ["worktree", "list", "--porcelain"], "Поиск worktree", { quiet: true })
+  if (!listed.ok) {
+    return {
+      ok: false,
+      error: failure(listed, "failed to list worktrees"),
+      logPath,
+      cancelled: listed.cancelled || input.signal?.aborted === true,
+      timedOut: listed.timedOut,
+    }
+  }
   const entry = taskWorktrees(root, parseWorktreeList(listed.stdout)).find((item) => item.id === id)
   if (!entry) {
-    return { ok: false, error: `no worktree for "${id}" (${directory}); start it before finishing` }
+    return { ok: false, error: `no worktree for "${id}" (${directory}); start it before finishing`, logPath }
   }
 
-  const recorded = baseFor(root, branch)
-  const branchNow = currentBranch(root)
+  const recorded = await baseFor(ctx, root, branch)
+  const branchNow = await currentBranch(ctx, root)
   if (recorded && branchNow !== recorded) {
     return {
       ok: false,
       error: `the main workspace is on "${branchNow ?? "detached HEAD"}", but the task was based on "${recorded}". Switch back to "${recorded}" before finishing.`,
+      logPath,
     }
   }
 
   // The human backlog is input, not an output: a stage may append to it, but a
   // delete/rename means it is being archived behind the user's back. Refuse
   // before committing anything.
-  const backlogGuard = humanBacklogGuard(directory, recorded ?? branchNow)
-  if (!backlogGuard.ok) return backlogGuard
+  const backlogGuard = await humanBacklogGuard(ctx, directory, recorded ?? branchNow)
+  if (!backlogGuard.ok) {
+    const aborted = input.signal?.aborted === true
+    return {
+      ok: false,
+      error: aborted ? "Операция отменена пользователем. Worktree и ветка сохранены; trunk не изменён." : backlogGuard.error,
+      logPath,
+      ...(aborted ? { cancelled: true, worktreeKept: true } : {}),
+    }
+  }
 
   const warnings: string[] = []
-  const status = git(directory, ["status", "--porcelain", "--untracked-files=all"])
-  if (!status.ok) return { ok: false, error: failure(status, "failed to read worktree status") }
+  const status = await git(ctx, directory, ["status", "--porcelain", "--untracked-files=all"], "Состояние worktree", { quiet: true })
+  if (!status.ok) {
+    return {
+      ok: false,
+      error: failure(status, "failed to read worktree status"),
+      logPath,
+      cancelled: status.cancelled,
+      timedOut: status.timedOut,
+      worktreeKept: true,
+    }
+  }
   let committed = false
   if (status.stdout) {
-    const add = git(directory, ["add", "-A"])
-    if (!add.ok) return { ok: false, error: failure(add, "failed to stage task work") }
+    const add = await git(ctx, directory, ["add", "-A"], "Подготовка изменений")
+    if (!add.ok) {
+      return {
+        ok: false,
+        error: failure(add, "failed to stage task work"),
+        logPath,
+        cancelled: add.cancelled,
+        timedOut: add.timedOut,
+        worktreeKept: true,
+      }
+    }
     const message = input.message?.trim() || `task(${id}): apply roadmap stage`
-    const commit = git(directory, ["commit", "-m", message])
-    if (!commit.ok) return { ok: false, error: failure(commit, "failed to commit task work") }
+    // `--no-verify`: the repository pre-commit chain (typecheck, ratchet, i18n
+    // tests, roadmap verify) is exactly the silent multi-minute block users
+    // experienced. `verify` below is the explicit, streamed, timed gate, and the
+    // post-merge audit verifies the result.
+    const commit = await git(ctx, directory, ["commit", "--no-verify", "-m", message], "Коммит работы stage")
+    if (!commit.ok) {
+      return {
+        ok: false,
+        error: failure(commit, "failed to commit task work"),
+        logPath,
+        cancelled: commit.cancelled,
+        timedOut: commit.timedOut,
+        worktreeKept: true,
+      }
+    }
     committed = true
   }
 
   if (input.verify && input.verify.length > 0) {
-    const verified = runVerify(directory, input.verify)
-    if (!verified.ok) return verified
+    const verified = await runVerify(ctx, directory, input.verify)
+    if (!verified.ok) {
+      return {
+        ok: false,
+        error: verified.error,
+        logPath,
+        cancelled: verified.cancelled,
+        timedOut: verified.timedOut,
+        worktreeKept: true,
+      }
+    }
   }
 
-  const preDocs = git(root, ["rev-parse", "HEAD"])
+  if (input.signal?.aborted) {
+    return {
+      ok: false,
+      error: "Операция отменена пользователем. Worktree и ветка сохранены; trunk не изменён.",
+      logPath,
+      cancelled: true,
+      worktreeKept: true,
+    }
+  }
+
+  // Record the review state BEFORE the merge becomes visible. A crash after
+  // the fast-forward but before the metadata write used to leave merged code
+  // that the roadmap still called `planned` (incident 2026-11-04). Writing it
+  // first means the only possible crash state is "in_review, not merged yet",
+  // which `reconcile` reports deterministically.
+  const roadmapPath = path.join(root, "docs", "roadmap.json")
+  const preReviewOriginal = existsSync(roadmapPath) ? readFileSync(roadmapPath, "utf-8") : undefined
+  let preReview = existsSync(roadmapPath) ? markFeatureInReview(root, id) : undefined
+  if (preReview && !preReview.ok) {
+    // A repository may have a roadmap that does not list this feature (tests,
+    // ad-hoc worktrees). There is then nothing to record; the failure that
+    // matters is an existing feature whose status cannot be written.
+    if (/not in docs\/roadmap\.json/.test(preReview.error ?? "")) {
+      warnings.push(`roadmap has no feature "${id}"; review status not recorded before merge`)
+      preReview = undefined
+    } else {
+      return {
+        ok: false,
+        error: [
+          `could not record the review status before merging: ${preReview.error ?? "unknown error"}`,
+          "Refusing to merge: a merge that the roadmap cannot record is exactly how the trunk and the plan diverge.",
+          "The worktree and branch were kept; fix docs/roadmap.json and run finish again.",
+        ].join("\n"),
+        logPath,
+        worktreeKept: true,
+      }
+    }
+  }
+  // Restore the pre-review roadmap on a failure that keeps the merge out of the
+  // trunk. Existing rollbacks reset the metadata commit, but `--mixed` leaves
+  // the working tree at the committed (in_review) content.
+  const restorePreReview = () => {
+    if (!preReviewOriginal || !existsSync(roadmapPath)) return
+    try {
+      writeFileSync(roadmapPath, preReviewOriginal)
+    } catch (error: any) {
+      warnings.push(`could not restore docs/roadmap.json: ${error?.message ?? error}`)
+    }
+  }
+
+  const preDocs = await git(ctx, root, ["rev-parse", "HEAD"], "HEAD trunk", { quiet: true })
   const preDocsHead = preDocs.ok ? preDocs.stdout.trim() : undefined
-  const docs = commitTrunkDocs(root, id)
-  if (!docs.ok) return docs
+  const docs = await commitTrunkDocs(
+    ctx,
+    preReview?.changed ? `docs(roadmap): move ${id} to review` : undefined,
+  )
+  if (!docs.ok) {
+    restorePreReview()
+    return {
+      ok: false,
+      error: docs.error,
+      logPath,
+      cancelled: docs.cancelled,
+      timedOut: docs.timedOut,
+      worktreeKept: true,
+    }
+  }
   committed = committed || docs.committed
   warnings.push(...docs.warnings)
 
-  const head = git(root, ["rev-parse", "HEAD"])
-  if (!head.ok) return { ok: false, error: failure(head, "failed to resolve trunk HEAD") }
+  const head = await git(ctx, root, ["rev-parse", "HEAD"], "HEAD trunk", { quiet: true })
+  if (!head.ok) {
+    return {
+      ok: false,
+      error: failure(head, "failed to resolve trunk HEAD"),
+      logPath,
+      cancelled: head.cancelled,
+      timedOut: head.timedOut,
+      worktreeKept: true,
+    }
+  }
   const onto = head.stdout.trim()
 
-  const rebased = git(directory, ["rebase", onto])
+  emitStep(ctx, "rebase", `→ Rebase ${branch} на trunk ${onto.slice(0, 12)}`)
+  const rebased = await git(ctx, directory, ["rebase", onto], "Rebase на trunk")
   if (!rebased.ok) {
     const conflicts = conflictsFromOutput(`${rebased.stdout}\n${rebased.stderr}`)
-    const abortRebase = git(directory, ["rebase", "--abort"])
-    if (!abortRebase.ok) warnings.push(`rebase --abort failed: ${failure(abortRebase, "unknown error")}`)
+    warnings.push(...(await recoverInterrupted(ctx, directory, true)))
     // Do not leave a "stage metadata" commit on the trunk for a stage that did
     // not merge: put the metadata back as uncommitted changes so the conductor
     // can finish again once the conflict is resolved.
     if (docs.committed) {
-      const reset = git(root, ["reset", "--mixed", preDocsHead ?? "HEAD~1"])
+      const reset = await git(ctx, root, ["reset", "--mixed", preDocsHead ?? "HEAD~1"], "Откат метаданных", { quiet: true })
       if (!reset.ok) warnings.push(`metadata commit rollback failed: ${failure(reset, "unknown error")}`)
     }
+    restorePreReview()
+    const interruptedRun = interrupted(rebased)
     return {
       ok: false,
       error: [
-        `rebase onto ${onto.slice(0, 12)} failed; resolve the conflict inside ${directory}, then run finish again.`,
+        rebased.timedOut
+          ? failure(rebased, "rebase timed out")
+          : rebased.cancelled
+            ? "Операция отменена пользователем во время rebase. Worktree и ветка сохранены."
+            : `rebase onto ${onto.slice(0, 12)} failed; resolve the conflict inside ${directory}, then run finish again.`,
         ...(conflicts.length ? [`conflicted files: ${conflicts.join(", ")}`] : []),
+        ...(warnings.length ? ["", "warnings:", ...warnings.map((item) => `  ${item}`)] : []),
       ].join("\n"),
       conflicts,
+      logPath,
+      cancelled: rebased.cancelled,
+      timedOut: rebased.timedOut,
+      worktreeKept: true,
+      ...(interruptedRun || conflicts.length > 0 ? {} : {}),
     }
   }
 
-  const tipResult = git(directory, ["rev-parse", "HEAD"])
-  if (!tipResult.ok) return { ok: false, error: failure(tipResult, "failed to resolve the task branch tip") }
+  const tipResult = await git(ctx, directory, ["rev-parse", "HEAD"], "HEAD ветки", { quiet: true })
+  if (!tipResult.ok) {
+    return { ok: false, error: failure(tipResult, "failed to resolve the task branch tip"), logPath, cancelled: tipResult.cancelled, timedOut: tipResult.timedOut }
+  }
   const tip = tipResult.stdout.trim()
 
-  const merged = git(root, ["merge", "--ff-only", branch])
+  // A retry after an interrupted cleanup finds the branch already merged. Do
+  // not merge again (HEAD may have moved on) and audit by history, not by
+  // `HEAD == branch tip`.
+  const alreadyMerged = (await git(ctx, root, ["merge-base", "--is-ancestor", tip, "HEAD"], "merge-base", { quiet: true })).ok
+  if (alreadyMerged) emitStep(ctx, "merge", `→ Ветка ${branch} уже влита в trunk`)
+  const merged = alreadyMerged
+    ? ({ ok: true } as GitResult)
+    : await git(ctx, root, ["merge", "--ff-only", branch], "Слияние с trunk")
   if (!merged.ok) {
+    const conflicts = conflictsFromOutput(`${merged.stdout}\n${merged.stderr}`)
+    const recovery = interrupted(merged) ? await recoverInterrupted(ctx, root, false) : []
+    warnings.push(...recovery)
+    if (docs.committed) {
+      const reset = await git(ctx, root, ["reset", "--mixed", preDocsHead ?? "HEAD~1"], "Откат метаданных", { quiet: true })
+      if (!reset.ok) warnings.push(`metadata commit rollback failed: ${failure(reset, "unknown error")}`)
+    }
+    restorePreReview()
     return {
       ok: false,
-      error: `fast-forward merge of ${branch} failed: ${failure(merged, "git merge failed")}`,
+      error: [
+        merged.cancelled
+          ? "Операция отменена пользователем во время слияния. Trunk восстановлен, worktree и ветка сохранены."
+          : merged.timedOut
+            ? failure(merged, "merge timed out")
+            : `fast-forward merge of ${branch} failed: ${failure(merged, "git merge failed")}`,
+        ...(conflicts.length ? [`conflicted files: ${conflicts.join(", ")}`] : []),
+        ...(warnings.length ? ["", "warnings:", ...warnings.map((item) => `  ${item}`)] : []),
+      ].join("\n"),
+      conflicts,
+      logPath,
+      cancelled: merged.cancelled,
+      timedOut: merged.timedOut,
+      worktreeKept: true,
     }
   }
 
   // Audit #1 — did the merge actually land the branch? This is cheap and
   // deterministic, so it runs on every finish. A failure rolls the trunk back
   // to the pre-merge HEAD and keeps the worktree/branch for a retry.
-  const after = git(root, ["rev-parse", "HEAD"])
+  emitStep(ctx, "audit", "→ Аудит слияния")
+  const after = await git(ctx, root, ["rev-parse", "HEAD"], "HEAD trunk", { quiet: true })
   const headAfter = after.ok ? after.stdout.trim() : ""
-  const ancestor = git(root, ["merge-base", "--is-ancestor", tip, "HEAD"]).ok
-  const treeEqual = git(root, ["diff", "--quiet", tip, "HEAD"]).ok
-  const dirty = git(root, ["status", "--porcelain", "--untracked-files=all"])
+  const ancestor = (await git(ctx, root, ["merge-base", "--is-ancestor", tip, "HEAD"], "merge-base", { quiet: true })).ok
+  const treeEqual = (await git(ctx, root, ["diff", "--quiet", tip, "HEAD"], "tree diff", { quiet: true })).ok
+  const dirty = await git(ctx, root, ["status", "--porcelain", "--untracked-files=all"], "Состояние trunk", { quiet: true })
   const trunkDirty = dirty.ok ? parseStatus(dirty.stdout).map((entry) => entry.path) : []
   const audit = evaluateMergeAudit({
     head: headAfter,
@@ -730,6 +1077,7 @@ export function finish(input: {
     ancestor,
     treeEqual,
     trunkDirty: dirty.ok ? trunkDirty : [`status failed: ${failure(dirty, "unknown error")}`],
+    alreadyMerged,
   })
   if (!audit.ok) {
     // If the status itself is unreadable we cannot tell whether `reset --hard`
@@ -746,6 +1094,8 @@ export function finish(input: {
         merged: true,
         rolledBack: false,
         audit,
+        logPath,
+        worktreeKept: true,
       }
     }
 
@@ -756,9 +1106,11 @@ export function finish(input: {
     // would apply some unrelated older stash.
     let stash: string | undefined
     if (trunkDirty.length > 0) {
-      const stashBefore = git(root, ["rev-parse", "--verify", "--quiet", "refs/stash"])
-      const stashed = git(root, ["stash", "push", "-u", "-m", `nocowboy: trunk edits during ${id} finish`])
-      const stashAfter = git(root, ["rev-parse", "--verify", "--quiet", "refs/stash"])
+      const stashBefore = await git(ctx, root, ["rev-parse", "--verify", "--quiet", "refs/stash"], "stash ref", { quiet: true })
+      const stashed = await git(ctx, root, ["stash", "push", "-u", "-m", `nocowboy: trunk edits during ${id} finish`], "Сохранение правок trunk", {
+        quiet: true,
+      })
+      const stashAfter = await git(ctx, root, ["rev-parse", "--verify", "--quiet", "refs/stash"], "stash ref", { quiet: true })
       const created = stashed.ok && stashAfter.ok && stashAfter.stdout !== (stashBefore.ok ? stashBefore.stdout : "")
       if (!created) {
         return {
@@ -772,24 +1124,27 @@ export function finish(input: {
           merged: true,
           rolledBack: false,
           audit,
+          logPath,
+          worktreeKept: true,
         }
       }
       stash = stashAfter.stdout
     }
 
-    const reset = git(root, ["reset", "--hard", onto])
+    const reset = await git(ctx, root, ["reset", "--hard", onto], "Откат trunk", { quiet: true })
     if (!reset.ok) warnings.push(`trunk rollback failed: ${failure(reset, "unknown error")}`)
     const uncommit =
       reset.ok && docs.committed && preDocsHead
-        ? git(root, ["reset", "--mixed", preDocsHead])
+        ? await git(ctx, root, ["reset", "--mixed", preDocsHead], "Откат метаданных", { quiet: true })
         : undefined
     if (uncommit && !uncommit.ok) warnings.push(`metadata commit rollback failed: ${failure(uncommit, "unknown error")}`)
     if (stash) {
-      const popped = git(root, ["stash", "pop"])
+      const popped = await git(ctx, root, ["stash", "pop"], "Возврат правок trunk", { quiet: true })
       if (!popped.ok) warnings.push(`trunk edits preserved in stash ${stash}; pop failed: ${failure(popped, "git stash pop failed")}`)
     }
 
     const rolledBack = reset.ok && (!docs.committed || uncommit?.ok === true)
+    if (rolledBack) restorePreReview()
     const preserved = stash ? (rolledBack ? ` Uncommitted trunk edits were preserved (stash ${stash.slice(0, 12)}).` : ` Uncommitted trunk edits remain in stash ${stash.slice(0, 12)}.`) : ""
     const uncommitted = rolledBack && docs.committed ? " The stage-metadata commit was uncommitted." : ""
     return {
@@ -804,6 +1159,8 @@ export function finish(input: {
       merged: true,
       rolledBack,
       audit,
+      logPath,
+      worktreeKept: true,
     }
   }
 
@@ -817,29 +1174,49 @@ export function finish(input: {
   // `done` without a passing review, and the worker's branch may have written
   // exactly that. Marking review first makes the merge auditable instead of
   // failing on its own status.
-  const roadmapPath = path.join(root, "docs", "roadmap.json")
-  const reviewed = existsSync(roadmapPath) ? markFeatureInReview(root, id) : undefined
-  if (reviewed && !reviewed.ok) {
-    warnings.push(`roadmap review status failed: ${reviewed.error ?? "unknown error"}`)
+  // Re-assert after the merge: the branch may have written its own status
+  // (`done` is the common case) and a fast-forward merge makes the branch tree
+  // authoritative. The pre-merge write is crash protection; this one is truth.
+  const reviewed = existsSync(roadmapPath) ? markFeatureInReview(root, id) : preReview
+  if (reviewed && !reviewed.ok && !/not in docs\/roadmap\.json/.test(reviewed.error ?? "")) {
+    return {
+      ok: false,
+      merged: true,
+      error: [
+        `the merge landed, but the roadmap review status could not be written: ${reviewed.error ?? "unknown error"}`,
+        "The item may still look planned; run worktree(action=\"status\") to reconcile it.",
+      ].join("\n"),
+      audit,
+      logPath,
+      worktreeKept: true,
+    }
   }
 
   // Level A: a cheap early signal that this merge regressed a done feature. It
   // is not the final gate (level B, whole-roadmap, runs after the batch), but a
   // regression must not silently pass into the next item — so a failure fails
   // the finish (the merge stays, the item is not marked done).
-  const levelA = runLevelAAudit(root, onto, tip)
+  const levelA = await runLevelAAudit(ctx, onto, tip)
   if (!levelA.ok) {
     return {
       ok: false,
       merged: true,
       error: [
-        "level-A audit failed: this merge regressed a done feature.",
+        levelA.cancelled
+          ? "Операция отменена во время проверки регрессий. Слияние уже выполнено; item остаётся in_review."
+          : levelA.timedOut
+            ? "Проверка регрессий (level A) превысила время ожидания. Слияние уже выполнено; item остаётся in_review."
+            : "level-A audit failed: this merge regressed a done feature.",
         `changed files: ${levelA.files.join(", ")}`,
         "",
         "--- level-A output (tail) ---",
         levelA.output.slice(-2000),
       ].join("\n"),
       audit,
+      logPath,
+      cancelled: levelA.cancelled,
+      timedOut: levelA.timedOut,
+      worktreeKept: true,
     }
   }
 
@@ -859,26 +1236,41 @@ export function finish(input: {
       ...(existsSync(path.join(root, "docs", "roadmap-finished.json")) ? ["docs/roadmap-finished.json"] : []),
       ...(existsSync(path.join(root, "docs", "backlog")) ? ["docs/backlog"] : []),
     ]
-    const add = git(root, ["add", "--", ...paths])
+    const add = await git(ctx, root, ["add", "--", ...paths], "Статус roadmap", { quiet: true })
     const commit = add.ok
-      ? git(root, [
+      ? await git(ctx, root, [
           "commit",
           "--no-verify",
           "-m",
           `docs(roadmap): ${archived && archived.moved > 0 ? `archive ${archived.moved} finished feature(s); ` : ""}move ${id} to review`,
-        ])
+        ], "Коммит статуса roadmap", { quiet: true })
       : add
     if (!commit.ok) warnings.push(`could not commit the roadmap review status: ${failure(commit, "git commit failed")}`)
   }
 
   // Cleanup: the merge is correct, so a cleanup failure is a warning — never a
   // reason to hide a successful merge or skip the branch delete.
-  const removed = git(root, ["worktree", "remove", "--force", directory])
-  if (!removed.ok) warnings.push(`worktree remove failed: ${failure(removed, "git failed")}`)
-  const deleted = git(root, ["branch", "-d", branch])
-  if (!deleted.ok) warnings.push(`branch delete failed: ${failure(deleted, "git failed")}`)
-  if (branchExists(root, branch)) warnings.push(`branch ${branch} still exists after cleanup`)
-  const remaining = git(root, ["worktree", "list", "--porcelain"])
+  emitStep(ctx, "cleanup", "→ Удаление worktree и ветки")
+  const removed = await git(ctx, root, ["worktree", "remove", "--force", directory], "Удаление worktree", { cleanup: true })
+  if (!removed.ok) {
+    if (removed.cancelled || removed.timedOut) {
+      warnings.push(`очистка прервана (${removed.kind === "timeout" ? "таймаут" : "отмена"}); worktree сохранён: ${directory}`)
+    } else {
+      warnings.push(`worktree remove failed: ${failure(removed, "git failed")}`)
+    }
+  }
+  const deleted = removed.ok
+    ? await git(ctx, root, ["branch", "-d", branch], "Удаление ветки", { cleanup: true })
+    : undefined
+  if (deleted && !deleted.ok) {
+    if (deleted.cancelled || deleted.timedOut) {
+      warnings.push(`очистка прервана; ветка ${branch} сохранена`)
+    } else {
+      warnings.push(`branch delete failed: ${failure(deleted, "git failed")}`)
+    }
+  }
+  if (await branchExists(ctx, root, branch)) warnings.push(`branch ${branch} still exists after cleanup`)
+  const remaining = await git(ctx, root, ["worktree", "list", "--porcelain"], "Проверка очистки", { quiet: true })
   if (remaining.ok && taskWorktrees(root, parseWorktreeList(remaining.stdout)).some((item) => item.id === id)) {
     warnings.push(`worktree for ${id} is still registered after cleanup`)
   }
@@ -890,18 +1282,21 @@ export function finish(input: {
     committed,
     warnings,
     audit,
+    logPath,
   }
 }
 
-export function abort(input: { root: string; id: string }): AbortResult {
+export async function abort(input: { root: string; id: string } & WorktreeRunOptions): Promise<AbortResult> {
   const id = normalizeID(input.id)
   if (!id) return { ok: false, error: `invalid task id: ${JSON.stringify(input.id)}` }
-  const located = locateRoot(input.root)
-  if (!located.ok) return { ok: false, error: located.error }
+  const provisional = makeContext(input.root, input, id)
+  const located = await locateRoot(provisional, input.root)
+  if (!located.ok) return { ok: false, error: located.error, logPath: provisional.log.path }
   const root = located.root
+  const ctx = makeContext(root, input, id)
   const info: TaskWorktreeInfo = { id, directory: worktreePath(root, id), branch: taskBranch(id) }
   const warnings: string[] = []
-  const listed = git(root, ["worktree", "list", "--porcelain"])
+  const listed = await git(ctx, root, ["worktree", "list", "--porcelain"], "Список worktree", { quiet: true })
   const registered = listed.ok
     ? taskWorktrees(root, parseWorktreeList(listed.stdout)).some((item) => item.id === id)
     : true
@@ -911,33 +1306,175 @@ export function abort(input: { root: string; id: string }): AbortResult {
     rmSync(info.directory, { recursive: true, force: true })
   }
   for (const step of planAbort({ root, id })) {
-    const result = git(root, step.args)
+    const result = await git(ctx, root, step.args, step.args[0] === "worktree" ? "Удаление worktree" : "Удаление ветки", {
+      cleanup: true,
+    })
     if (result.ok) continue
+    if (result.cancelled || result.timedOut) {
+      warnings.push(`операция прервана (${result.kind === "timeout" ? "таймаут" : "отмена"}): ${step.description}`)
+      return { ok: true, info, warnings, logPath: ctx.log.path, cancelled: result.cancelled || result.timedOut }
+    }
     // A worktree that was never created and a branch that never existed are
     // already the desired state; anything else is reported.
     if (/not a working tree|No such file or directory|not found/i.test(`${result.stdout}\n${result.stderr}`)) continue
     if (step.args[0] === "branch" && /branch .* not found/i.test(`${result.stdout}\n${result.stderr}`)) continue
     warnings.push(`${step.description}: ${failure(result, "git failed")}`)
   }
-  return { ok: true, info, warnings }
+  return { ok: true, info, warnings, logPath: ctx.log.path }
 }
 
-export function status(input: { root: string }): { ok: true; items: TaskWorktreeInfo[] } | { ok: false; error: string } {
-  const located = locateRoot(input.root)
+export interface ReconcileResult {
+  ok: boolean
+  /** Task branches already merged into the trunk whose feature is not in_review/done. */
+  unrecorded: string[]
+  /** Items repaired to in_review during this call. */
+  repaired: string[]
+  warnings: string[]
+  error?: string
+}
+
+/**
+ * Detect merged-but-unrecorded work.
+ *
+ * A crash after `git merge --ff-only` and before the roadmap metadata write
+ * leaves the trunk with code the plan still calls `planned`. `finish` now writes
+ * `in_review` before the merge, but a process kill, a manual merge, or an older
+ * build can still produce this state. Reconciliation is deterministic: the
+ * branch is an ancestor of HEAD, the branch name identifies the feature, and a
+ * feature that is not in_review/done is repaired to in_review (never `done` —
+ * the audit still has to accept it).
+ */
+export async function reconcile(
+  input: { root: string; repair?: boolean } & WorktreeRunOptions,
+): Promise<ReconcileResult> {
+  const empty: ReconcileResult = { ok: false, unrecorded: [], repaired: [], warnings: [] }
+  const provisional = makeContext(input.root, input, "reconcile", NOOP_LOG)
+  const located = await locateRoot(provisional, input.root)
+  if (!located.ok) return { ...empty, error: located.error }
+  const root = located.root
+  const ctx = makeContext(root, input, "reconcile", NOOP_LOG)
+
+  const roadmap = readRoadmapMerged(root)
+  if (!roadmap.data) return { ...empty, error: roadmap.error ?? "roadmap is not readable" }
+
+  const refs = await git(ctx, root, ["for-each-ref", "--format=%(refname:short)", `refs/heads/${TASK_BRANCH_PREFIX}`], "Список task-веток", {
+    quiet: true,
+  })
+  if (!refs.ok) return { ...empty, error: failure(refs, "failed to list task branches") }
+
+  const features = roadmap.data.features ?? []
+  const warnings: string[] = []
+  const unrecorded: string[] = []
+  const repaired: string[] = []
+  for (const branch of refs.stdout.split("\n").map((line) => line.trim()).filter(Boolean)) {
+    const id = branch.slice(TASK_BRANCH_PREFIX.length)
+    if (!id) continue
+    const ancestor = await git(ctx, root, ["merge-base", "--is-ancestor", branch, "HEAD"], "merge-base", { quiet: true })
+    if (!ancestor.ok) continue
+    const feature = features.find((item) => item.id === id)
+    const status = feature?.status
+    if (status === REVIEW_STATUS || (status && TERMINAL_STATUSES.has(status))) continue
+    unrecorded.push(id)
+    if (input.repair === false) continue
+    if (!feature) {
+      warnings.push(`branch ${branch} is merged but "${id}" is not in docs/roadmap.json; cannot record it`)
+      continue
+    }
+    const marked = markFeatureInReview(root, id)
+    if (!marked.ok) {
+      warnings.push(`could not move "${id}" to in_review: ${marked.error ?? "unknown error"}`)
+      continue
+    }
+    repaired.push(id)
+  }
+
+  if (repaired.length > 0) {
+    const docs = await commitTrunkDocs(ctx)
+    if (!docs.ok) {
+      warnings.push(`could not commit reconciled roadmap status: ${docs.error}`)
+    } else {
+      warnings.push(...docs.warnings)
+    }
+  }
+
+  return { ok: true, unrecorded, repaired, warnings }
+}
+
+export async function status(
+  input: { root: string } & WorktreeRunOptions,
+): Promise<{ ok: true; items: TaskWorktreeInfo[]; unrecorded: string[]; repaired: string[]; warnings: string[] } | { ok: false; error: string }> {
+  const provisional = makeContext(input.root, input, "status", NOOP_LOG)
+  const located = await locateRoot(provisional, input.root)
   if (!located.ok) return { ok: false, error: located.error }
   const root = located.root
-  const listed = git(root, ["worktree", "list", "--porcelain"])
+  const ctx = makeContext(root, input, "status", NOOP_LOG)
+  const listed = await git(ctx, root, ["worktree", "list", "--porcelain"], "Список worktree", { quiet: true })
   if (!listed.ok) return { ok: false, error: failure(listed, "failed to list worktrees") }
+  const items: TaskWorktreeInfo[] = []
+  for (const item of taskWorktrees(root, parseWorktreeList(listed.stdout))) {
+    items.push({ ...item, base: await baseFor(ctx, root, item.branch) })
+  }
+  // `status` is the operator's health check: repair by default so a crashed
+  // finish cannot stay merged-but-unrecorded. The repair is deterministic and
+  // never promotes to done.
+  const reconciled = await reconcile({ ...input, root, repair: true })
   return {
     ok: true,
-    items: taskWorktrees(root, parseWorktreeList(listed.stdout)).map((item) => ({
-      ...item,
-      base: baseFor(root, item.branch),
-    })),
+    items,
+    unrecorded: reconciled.unrecorded,
+    repaired: reconciled.repaired,
+    warnings: reconciled.warnings,
+  }
+}
+
+/** The trunk's uncommitted changes outside roadmap metadata. */
+export async function trunkChanges(
+  root: string,
+  options: WorktreeRunOptions = {},
+): Promise<{ ok: true; blocked: string[] } | { ok: false; error: string }> {
+  const ctx = makeContext(root, options, "status", NOOP_LOG)
+  const statusResult = await git(ctx, root, ["status", "--porcelain", "--untracked-files=all"], "Состояние trunk", { quiet: true })
+  if (!statusResult.ok) return { ok: false, error: failure(statusResult, "failed to read trunk status") }
+  return { ok: true, blocked: classifyTrunkChanges(parseStatus(statusResult.stdout)).blocked.map((entry) => entry.path) }
+}
+
+/**
+ * Refuse to finish a stage that deletes or archives the human backlog. Both the
+ * worktree's pending changes and the commits already on the task branch are
+ * checked, so a deletion cannot slip in either before or during `finish`.
+ */
+export async function humanBacklogGuard(
+  ctx: Ctx,
+  directory: string,
+  base: string | undefined,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const pending = await git(ctx, directory, ["status", "--porcelain", "--untracked-files=all"], "Проверка backlog", { quiet: true })
+  if (!pending.ok) return { ok: false, error: failure(pending, "failed to read worktree status") }
+  const violations = humanBacklogDestroyed(parseStatus(pending.stdout))
+
+  if (base) {
+    // Three-dot, not two: `base HEAD` would also show files the TRUNK added
+    // after the branch was created, and a new human backlog file landing in
+    // the trunk mid-stage would look like the stage deleted it.
+    const diff = await git(ctx, directory, ["diff", "--name-status", `${base}...HEAD`], "Проверка backlog", { quiet: true })
+    if (diff.ok) violations.push(...humanBacklogDestroyed(parseNameStatus(diff.stdout)))
+  }
+
+  if (violations.length === 0) return { ok: true }
+  return {
+    ok: false,
+    error: [
+      "refusing to finish: this stage deletes or archives human-owned backlog files.",
+      ...violations.map((entry) => `  ${entry.code} ${entry.from ? `${entry.from} -> ${entry.path}` : entry.path}`),
+      "",
+      "`docs/backlog/` is input. `docs/roadmap.json` is the plan",
+      "that comes AFTER them — never their source. Restore the files and finish again.",
+      "Nothing was committed.",
+    ].join("\n"),
   }
 }
 
 /** Idempotent alias used by the harness before it resumes a roadmap stage. */
-export function ensure(input: { root: string; id: string; base?: string }): StartResult {
+export async function ensure(input: { root: string; id: string; base?: string } & WorktreeRunOptions): Promise<StartResult> {
   return start(input)
 }

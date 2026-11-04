@@ -21,6 +21,7 @@ import {
   planCreate,
   planFinish,
   evaluateMergeAudit,
+  reconcile,
   start,
   status,
   taskBranch,
@@ -205,41 +206,57 @@ describe("evaluateMergeAudit", () => {
       trunkDirty: ["src/a.ts"],
     })
     expect(dirty.ok).toBe(false)
+
+    // A retry after an interrupted cleanup: the trunk moved on, but the branch
+    // is already in its history, so that is not a failed merge.
+    const retry = evaluateMergeAudit({
+      head: "def",
+      branchTip: "abc",
+      ancestor: true,
+      treeEqual: false,
+      trunkDirty: [],
+      alreadyMerged: true,
+    })
+    expect(retry.ok).toBe(true)
+    expect(retry.checks.map((check) => check.name)).toEqual([
+      "branch-in-trunk-history",
+      "trunk-clean-after-merge",
+    ])
   })
 })
 
 describe("trunkChanges", () => {
-  it("reports code changes but not roadmap metadata", () => {
+  it("reports code changes but not roadmap metadata", async () => {
     const root = tmpRepo()
     mkdirSync(path.join(root, "docs"), { recursive: true })
     writeFileSync(path.join(root, "docs", "roadmap.json"), "{}\n")
     writeFileSync(path.join(root, "src.ts"), "x\n")
-    const changes = trunkChanges(root)
+    const changes = await trunkChanges(root)
     expect(changes.ok).toBe(true)
     if (changes.ok) expect(changes.blocked).toEqual(["src.ts"])
 
     rmSync(path.join(root, "src.ts"), { force: true })
-    const clean = trunkChanges(root)
+    const clean = await trunkChanges(root)
     expect(clean.ok).toBe(true)
     if (clean.ok) expect(clean.blocked).toEqual([])
   })
 })
 
 describe("task worktree lifecycle", () => {
-  it("starts, re-attaches idempotently, and is listed", () => {
+  it("starts, re-attaches idempotently, and is listed", async () => {
     const root = tmpRepo()
-    const first = start({ root, id: "item-1" })
+    const first = await start({ root, id: "item-1" })
     expect(first.ok).toBe(true)
     if (!first.ok) return
     expect(first.created).toBe(true)
     expect(existsSync(first.info.directory)).toBe(true)
     expect(git(root, "rev-parse", "--abbrev-ref", first.info.branch)).toBe("task/item-1")
 
-    const again = ensure({ root, id: "item-1" })
+    const again = await ensure({ root, id: "item-1" })
     expect(again.ok).toBe(true)
     if (again.ok) expect(again.created).toBe(false)
 
-    const listed = status({ root })
+    const listed = await status({ root })
     expect(listed.ok).toBe(true)
     if (listed.ok) {
       expect(listed.items.map((item) => item.id)).toEqual(["item-1"])
@@ -247,9 +264,9 @@ describe("task worktree lifecycle", () => {
     }
   })
 
-  it("commits the work, rebases, fast-forward merges, and removes the worktree", () => {
+  it("commits the work, rebases, fast-forward merges, and removes the worktree", async () => {
     const root = tmpRepo()
-    const started = start({ root, id: "item-1" })
+    const started = await start({ root, id: "item-1" })
     expect(started.ok).toBe(true)
     if (!started.ok) return
 
@@ -257,7 +274,7 @@ describe("task worktree lifecycle", () => {
     mkdirSync(path.join(root, "docs"), { recursive: true })
     writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"done"}]}\n')
 
-    const result = finish({ root, id: "item-1", message: "feat(item-1): value" })
+    const result = await finish({ root, id: "item-1", message: "feat(item-1): value" })
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.committed).toBe(true)
@@ -276,9 +293,9 @@ describe("task worktree lifecycle", () => {
     expect(git(root, "log", "--oneline", "--max-count=4")).toContain("move item-1 to review")
   })
 
-  it("commits tracked generated roadmap docs with their real paths", () => {
+  it("commits tracked generated roadmap docs with their real paths", async () => {
     const root = tmpRepo()
-    const started = start({ root, id: "item-1" })
+    const started = await start({ root, id: "item-1" })
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
@@ -287,22 +304,22 @@ describe("task worktree lifecycle", () => {
     writeFileSync(path.join(root, "docs", "ROADMAP.md"), "# Roadmap\nv1.5.0\n")
     writeFileSync(path.join(root, "docs", "CHANGELOG.md"), "# Changelog\nnews\n")
 
-    const result = finish({ root, id: "item-1" })
+    const result = await finish({ root, id: "item-1" })
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(read(root, "docs/ROADMAP.md")).toContain("v1.5.0")
     expect(read(root, "docs/CHANGELOG.md")).toContain("news")
   })
 
-  it("never auto-commits a human file in the backlog inbox", () => {
+  it("never auto-commits a human file in the backlog inbox", async () => {
     const root = tmpRepo()
-    const started = start({ root, id: "item-1" })
+    const started = await start({ root, id: "item-1" })
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
     writeFileSync(path.join(root, "docs", "backlog", "my-idea.md"), "# My idea\n")
 
-    const result = finish({ root, id: "item-1" })
+    const result = await finish({ root, id: "item-1" })
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.error).toContain("outside roadmap metadata")
@@ -311,9 +328,9 @@ describe("task worktree lifecycle", () => {
     expect(git(root, "log", "--oneline", "--max-count=1")).not.toContain("stage metadata")
   })
 
-  it("does not mistake a trunk backlog addition for a stage deletion", () => {
+  it("does not mistake a trunk backlog addition for a stage deletion", async () => {
     const root = tmpRepo()
-    const started = start({ root, id: "item-1" })
+    const started = await start({ root, id: "item-1" })
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
@@ -323,22 +340,22 @@ describe("task worktree lifecycle", () => {
     git(root, "add", "docs/backlog/trunk-idea.md")
     git(root, "commit", "-m", "docs(backlog): human adds an idea")
 
-    const result = finish({ root, id: "item-1" })
+    const result = await finish({ root, id: "item-1" })
     expect(result.ok).toBe(true)
     if (!result.ok) expect(result.error).toBe("")
     expect(read(root, "docs/backlog/trunk-idea.md")).toBe("# trunk idea\n")
   })
 
-  it("refuses to finish a stage that deletes the human backlog", () => {
+  it("refuses to finish a stage that deletes the human backlog", async () => {
     const root = tmpRepo()
-    const started = start({ root, id: "item-1" })
+    const started = await start({ root, id: "item-1" })
     expect(started.ok).toBe(true)
     if (!started.ok) return
     rmSync(path.join(started.info.directory, "docs", "backlog"), { recursive: true, force: true })
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
 
     const before = git(root, "rev-parse", "HEAD")
-    const result = finish({ root, id: "item-1" })
+    const result = await finish({ root, id: "item-1" })
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.error).toContain("human-owned backlog")
@@ -349,7 +366,7 @@ describe("task worktree lifecycle", () => {
     expect(read(root, "docs/backlog/TASK-human-idea.md")).toBe("# human idea\n")
   })
 
-  it("rolls the trunk back when audit #1 fails and preserves uncommitted trunk edits", () => {
+  it("rolls the trunk back when audit #1 fails and preserves uncommitted trunk edits", async () => {
     const root = tmpRepo()
     // A post-merge hook dirties the trunk after the ff merge, so audit #1 fails.
     // Override any global core.hooksPath so this repo's hook is the one git runs.
@@ -359,13 +376,13 @@ describe("task worktree lifecycle", () => {
     writeFileSync(hook, "#!/bin/sh\ntouch post-merge-dirt\n")
     chmodSync(hook, 0o755)
 
-    const started = start({ root, id: "item-1" })
+    const started = await start({ root, id: "item-1" })
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
     writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"in_progress"}]}\n')
 
-    const result = finish({ root, id: "item-1" })
+    const result = await finish({ root, id: "item-1" })
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.audit?.ok).toBe(false)
@@ -384,53 +401,53 @@ describe("task worktree lifecycle", () => {
     expect(existsSync(path.join(root, "post-merge-dirt"))).toBe(true)
   })
 
-  it("runs the verification gate in the worktree and refuses to merge on failure", () => {
+  it("runs the verification gate in the worktree and refuses to merge on failure", async () => {
     const root = tmpRepo()
-    const started = start({ root, id: "item-1" })
+    const started = await start({ root, id: "item-1" })
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
 
-    const failed = finish({ root, id: "item-1", verify: ["test -f missing.txt"] })
+    const failed = await finish({ root, id: "item-1", verify: ["test -f missing.txt"] })
     expect(failed.ok).toBe(false)
     if (!failed.ok) expect(failed.error).toContain("verification failed")
     expect(existsSync(path.join(root, "feature.ts"))).toBe(false)
     expect(existsSync(started.info.directory)).toBe(true)
 
-    const passed = finish({ root, id: "item-1", verify: ["test -f feature.ts"] })
+    const passed = await finish({ root, id: "item-1", verify: ["test -f feature.ts"] })
     expect(passed.ok).toBe(true)
     expect(existsSync(path.join(root, "feature.ts"))).toBe(true)
   })
 
-  it("aborts a directory left behind before git registered the worktree", () => {
+  it("aborts a directory left behind before git registered the worktree", async () => {
     const root = tmpRepo()
     const leftover = path.join(root, WORKTREE_DIR, "item-leftover")
     mkdirSync(leftover, { recursive: true })
     writeFileSync(path.join(leftover, "partial.txt"), "partial\n")
 
-    const result = abort({ root, id: "item-leftover" })
+    const result = await abort({ root, id: "item-leftover" })
     expect(result.ok).toBe(true)
     expect(existsSync(leftover)).toBe(false)
   })
 
-  it("refuses to finish over unrelated trunk changes and leaves the worktree intact", () => {
+  it("refuses to finish over unrelated trunk changes and leaves the worktree intact", async () => {
     const root = tmpRepo()
-    const started = start({ root, id: "item-1" })
+    const started = await start({ root, id: "item-1" })
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "x\n")
     writeFileSync(path.join(root, "README.md"), "human work in progress\n")
 
-    const result = finish({ root, id: "item-1" })
+    const result = await finish({ root, id: "item-1" })
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.error).toContain("outside roadmap metadata")
     expect(existsSync(started.info.directory)).toBe(true)
     expect(existsSync(path.join(root, "feature.ts"))).toBe(false)
   })
 
-  it("returns the conflicted files on rebase conflict and can be aborted cleanly", () => {
+  it("returns the conflicted files on rebase conflict and can be aborted cleanly", async () => {
     const root = tmpRepo()
-    const started = start({ root, id: "item-1" })
+    const started = await start({ root, id: "item-1" })
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "README.md"), "task branch\n")
@@ -439,7 +456,7 @@ describe("task worktree lifecycle", () => {
     git(root, "add", "README.md")
     git(root, "commit", "-m", "trunk competes")
 
-    const result = finish({ root, id: "item-1" })
+    const result = await finish({ root, id: "item-1" })
     expect(result.ok).toBe(false)
     if (!result.ok) {
       expect(result.conflicts).toContain("README.md")
@@ -449,9 +466,170 @@ describe("task worktree lifecycle", () => {
     expect(git(root, "log", "--oneline", "--max-count=5")).not.toContain("record item-1 stage metadata")
     expect(read(root, "docs/roadmap.json")).toContain("in_progress")
 
-    const cleaned = abort({ root, id: "item-1" })
+    const cleaned = await abort({ root, id: "item-1" })
     expect(cleaned.ok).toBe(true)
     expect(existsSync(started.info.directory)).toBe(false)
     expect(read(root, "README.md")).toBe("trunk change\n")
+  })
+
+  it("does not run the repository pre-commit chain inside finish", async () => {
+    const root = tmpRepo()
+    // The hook chain (typecheck, ratchet, i18n tests, roadmap verify) used to
+    // run silently inside `finish` and was the multi-minute freeze. `verify` is
+    // the explicit, streamed, timed gate instead.
+    git(root, "config", "core.hooksPath", ".git/hooks")
+    mkdirSync(path.join(root, ".git", "hooks"), { recursive: true })
+    const marker = path.join(root, "hook-ran")
+    const hook = path.join(root, ".git", "hooks", "pre-commit")
+    writeFileSync(hook, `#!/bin/sh\ntouch ${marker}\n`)
+    chmodSync(hook, 0o755)
+
+    const started = await start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+
+    const result = await finish({ root, id: "item-1" })
+    expect(result.ok).toBe(true)
+    expect(existsSync(marker)).toBe(false)
+    expect(read(root, "feature.ts")).toBe("export const value = 1\n")
+  })
+
+  it("finishes a retry whose branch was already merged without rolling the trunk back", async () => {
+    const root = tmpRepo()
+    const started = await start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+    git(started.info.directory, "add", "-A")
+    git(started.info.directory, "commit", "-m", "feat(item-1): work")
+    // Simulate a previous finish that merged but was interrupted before cleanup.
+    git(root, "merge", "--ff-only", "task/item-1")
+
+    const result = await finish({ root, id: "item-1" })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.audit.ok).toBe(true)
+    expect(result.audit.checks.map((check) => check.name)).not.toContain("head-is-branch-tip")
+    expect(read(root, "feature.ts")).toBe("export const value = 1\n")
+    expect(existsSync(started.info.directory)).toBe(false)
+  })
+
+  it("times out a hung verification command, keeps the worktree, and writes a log", async () => {
+    const root = tmpRepo()
+    const started = await start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+
+    const result = await finish({ root, id: "item-1", verify: ["sleep 30"], verifyTimeoutMs: 300 })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.timedOut).toBe(true)
+    expect(result.error).toContain("время ожидания")
+    expect(existsSync(started.info.directory)).toBe(true)
+    // Nothing reached the trunk, so the stage can be retried.
+    expect(existsSync(path.join(root, "feature.ts"))).toBe(false)
+    expect(result.logPath).toBeTruthy()
+    expect(existsSync(result.logPath!)).toBe(true)
+    expect(readFileSync(result.logPath!, "utf-8")).toContain("Проверка: sleep 30")
+  })
+
+  it("cancels a hung verification, keeps the worktree and the branch", async () => {
+    const root = tmpRepo()
+    const started = await start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 200)
+    const result = await finish({
+      root,
+      id: "item-1",
+      verify: ["sleep 30"],
+      signal: controller.signal,
+      verifyTimeoutMs: 60_000,
+    })
+    clearTimeout(timer)
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.cancelled).toBe(true)
+    expect(result.worktreeKept).toBe(true)
+    expect(existsSync(started.info.directory)).toBe(true)
+    expect(
+      Bun.spawnSync(["git", "show-ref", "--verify", "--quiet", "refs/heads/task/item-1"], { cwd: root }).exitCode,
+    ).toBe(0)
+    // The trunk was not merged and stays clean.
+    expect(existsSync(path.join(root, "feature.ts"))).toBe(false)
+  })
+})
+
+describe("merged-but-unrecorded reconciliation", () => {
+  it("repairs a branch that is already in the trunk while the roadmap still says planned", async () => {
+    const root = tmpRepo()
+    writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"planned"}]}\n')
+    git(root, "add", "docs/roadmap.json")
+    git(root, "commit", "-m", "plan item-1")
+
+    const started = await start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+    git(started.info.directory, "add", "-A")
+    git(started.info.directory, "commit", "-m", "feat(item-1): work")
+    // Simulate a process death between `merge --ff-only` and the metadata write.
+    git(root, "merge", "--ff-only", "task/item-1")
+    expect(read(root, "docs/roadmap.json")).toContain('"planned"')
+
+    const repaired = await reconcile({ root })
+    expect(repaired.ok).toBe(true)
+    expect(repaired.unrecorded).toEqual(["item-1"])
+    expect(repaired.repaired).toEqual(["item-1"])
+    expect(read(root, "docs/roadmap.json")).toContain('"in_review"')
+
+    const again = await reconcile({ root })
+    expect(again.unrecorded).toEqual([])
+    expect(again.repaired).toEqual([])
+  })
+
+  it("worktree(status) reports and repairs the same state", async () => {
+    const root = tmpRepo()
+    writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"in_progress"}]}\n')
+    git(root, "add", "docs/roadmap.json")
+    git(root, "commit", "-m", "start item-1")
+
+    const started = await start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "x\n")
+    git(started.info.directory, "add", "-A")
+    git(started.info.directory, "commit", "-m", "work")
+    git(root, "merge", "--ff-only", "task/item-1")
+
+    const listed = await status({ root })
+    expect(listed.ok).toBe(true)
+    if (!listed.ok) return
+    expect(listed.unrecorded).toEqual(["item-1"])
+    expect(listed.repaired).toEqual(["item-1"])
+    expect(read(root, "docs/roadmap.json")).toContain('"in_review"')
+  })
+
+  it("does not touch an unmerged branch", async () => {
+    const root = tmpRepo()
+    writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"planned"}]}\n')
+    git(root, "add", "docs/roadmap.json")
+    git(root, "commit", "-m", "plan item-1")
+    const started = await start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "x\n")
+    git(started.info.directory, "add", "-A")
+    git(started.info.directory, "commit", "-m", "work")
+
+    const result = await reconcile({ root })
+    expect(result.ok).toBe(true)
+    expect(result.unrecorded).toEqual([])
+    expect(read(root, "docs/roadmap.json")).toContain('"planned"')
   })
 })

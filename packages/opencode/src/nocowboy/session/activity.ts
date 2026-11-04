@@ -99,7 +99,12 @@ export const defaultLayer = layer
 export function keepAlive(
   activity: Interface,
   sessionID: SessionID,
-  options: { intervalMs: number; maxMs: number },
+  options: {
+    intervalMs: number
+    maxMs: number
+    /** Called on every tick; used to refresh the bounded ToolBusy lease. */
+    onTick?: () => void
+  },
 ): Effect.Effect<never> {
   return Effect.gen(function* () {
     if (options.intervalMs > 0 && options.maxMs > 0) {
@@ -107,6 +112,7 @@ export function keepAlive(
       for (let i = 0; i < ticks; i++) {
         yield* Effect.sleep(Duration.millis(options.intervalMs))
         yield* activity.touch(sessionID)
+        options.onTick?.()
       }
     }
     return yield* Effect.never

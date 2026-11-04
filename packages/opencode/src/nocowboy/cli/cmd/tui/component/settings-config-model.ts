@@ -296,6 +296,24 @@ const BASE_FIELDS: readonly SettingsField[] = [
     kind: "boolean",
     fallback: false,
   },
+  {
+    key: "worktree.timeout_ms",
+    section: "tools",
+    labelKey: "settings.field.worktreeTimeout",
+    descriptionKey: "settings.field.worktreeTimeoutDesc",
+    path: ["worktree", "timeout_ms"],
+    kind: "number",
+    nullable: true,
+  },
+  {
+    key: "worktree.stall_ms",
+    section: "tools",
+    labelKey: "settings.field.worktreeStall",
+    descriptionKey: "settings.field.worktreeStallDesc",
+    path: ["worktree", "stall_ms"],
+    kind: "number",
+    nullable: true,
+  },
 ]
 
 export type SettingsFieldsInput = {

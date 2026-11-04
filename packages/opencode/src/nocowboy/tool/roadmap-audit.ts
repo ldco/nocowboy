@@ -4,6 +4,7 @@ import path from "node:path"
 import { existsSync } from "node:fs"
 import { InstanceState } from "@/effect/instance-state"
 import { GoalService, auditPending } from "@/nocowboy/session/goal"
+import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - build identity / stale-state guard
 import { resolveAuditCommand, run, summarize, tail } from "@/nocowboy/roadmap/audit"
 
 export { resolveAuditCommand }
@@ -66,6 +67,16 @@ export const RoadmapAuditTool = Tool.define(
           const instance = yield* InstanceState.context
           const root = trunkOf(instance.directory, instance.worktree)
           const goal = GoalService.get(ctx.sessionID)
+          // A stale server must not promote anything: its audit/settle code may
+          // not match the source it claims to verify (incident 2026-11-04).
+          const stale = BuildIdentity.staleReason()
+          if (stale && params.action === "run") {
+            return {
+              title: "Stale harness build",
+              output: [stale, `build: ${BuildIdentity.id()}`].join("\n"),
+              metadata: { ok: false, buildMismatch: true, buildId: BuildIdentity.id() },
+            }
+          }
           const current = summarize(root)
           if (!current.ok) {
             return {
@@ -84,11 +95,12 @@ export const RoadmapAuditTool = Tool.define(
               output: [
                 `roadmap: ${summary.done}/${summary.total} done${summary.inReview.length ? `, in review: ${summary.inReview.join(", ")}` : ""}${summary.inProgress.length ? `, in progress: ${summary.inProgress.join(", ")}` : ""}`,
                 `pending: ${due ? "yes" : "no"}${goal?.mergedSinceAudit ? ` (${goal.mergedSinceAudit} merge(s) since the last audit)` : ""}`,
+                `build: ${BuildIdentity.id()}`,
                 last
                   ? `last audit: ${last.ok ? "PASS" : "FAIL"} at ${new Date(last.at).toISOString()} — ${last.done} done, head ${last.head.slice(0, 12)}${last.command ? ` — ${last.command}` : ""}`
                   : "last audit: none recorded in this run",
               ].join("\n"),
-              metadata: { ok: true, due, last, done: summary.done, total: summary.total },
+              metadata: { ok: true, due, last, done: summary.done, total: summary.total, buildId: BuildIdentity.id() },
             }
           }
 
@@ -105,7 +117,7 @@ export const RoadmapAuditTool = Tool.define(
           }
 
           const result = yield* Effect.promise(() =>
-            run({ root, command: params.command, timeoutMs: params.timeout_ms }),
+            run({ root, command: params.command, timeoutMs: params.timeout_ms, signal: ctx.abort }),
           )
           if (result.error) {
             return { title: "Roadmap audit unavailable", output: result.error, metadata: { ok: false } }
@@ -127,6 +139,7 @@ export const RoadmapAuditTool = Tool.define(
             `head: ${result.head.slice(0, 12)}`,
             `exit: ${result.exitCode} — ${(result.durationMs / 1000).toFixed(1)}s`,
             `roadmap: ${result.done}/${result.total} done`,
+            `build: ${BuildIdentity.id()}`,
             ...(result.promoted.length > 0 ? [`promoted to done: ${result.promoted.join(", ")}`] : []),
             ...(result.returned.length > 0 ? [`returned to in_progress: ${result.returned.join(", ")}`] : []),
             ...(result.warnings.length > 0 ? ["warnings:", ...result.warnings.map((item) => `  ${item}`)] : []),
@@ -160,6 +173,7 @@ export const RoadmapAuditTool = Tool.define(
               durationMs: result.durationMs,
               done: result.done,
               total: result.total,
+              buildId: BuildIdentity.id(),
             },
           }
         }).pipe(Effect.orDie),

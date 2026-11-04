@@ -286,7 +286,15 @@ export const layer = Layer.effect(
       const failToolCall = Effect.fn("SessionProcessor.failToolCall")(function* (toolCallID: string, error: unknown) {
         yield* activity.touch(ctx.sessionID) // nocowboy_change
         const match = yield* readToolCall(toolCallID)
-        if (!match || match.part.state.status !== "running") return false
+        if (!match) return false
+        // The execution layer may already have persisted a terminal state
+        // (`timed_out`). Do not overwrite it with a generic error, but DO settle
+        // the call: otherwise finalize treats it as still running and overwrites
+        // the typed timeout (incident 2026-11-04).
+        if (match.part.state.status !== "running") {
+          yield* settleToolCall(toolCallID)
+          return false
+        }
         yield* session.updatePart({
           ...match.part,
           state: {
@@ -927,6 +935,12 @@ export const layer = Layer.effect(
           const match = yield* readToolCall(toolCallID)
           if (!match) continue
           const part = match.part
+          // Only an in-flight call is finalized here. A typed `timed_out` or an
+          // already completed/failed call is authoritative.
+          if (part.state.status !== "running" && part.state.status !== "pending") {
+            delete ctx.toolcalls[toolCallID]
+            continue
+          }
           const end = Date.now()
           const metadata = "metadata" in part.state && isRecord(part.state.metadata) ? part.state.metadata : {}
           yield* session.updatePart({

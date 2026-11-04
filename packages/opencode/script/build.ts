@@ -8,7 +8,7 @@ import { fileURLToPath } from "url"
 import { createSolidTransformPlugin } from "@opentui/solid/bun-plugin"
 import { createRequire } from "module" // nocowboy_change
 import { prepareModelsSnapshot } from "./nocowboy/models-snapshot" // nocowboy_change
-import { resolveBuildVersion } from "./nocowboy/build-version" // nocowboy_change
+import { resolveBuildId, resolveBuildVersion } from "./nocowboy/build-version" // nocowboy_change
 import { copyReleaseSidecars, writeSidecarManifest } from "./nocowboy/release-sidecars" // nocowboy_change
 import { buildEmbeddedWebUI, manifestPath } from "./web-ui" // nocowboy_change
 
@@ -27,6 +27,19 @@ const Script = {
   preview: false,
   release: process.env.NOCOWBOY_RELEASE === "true",
 } // nocowboy_change
+
+// nocowboy_change - build identity. The version is shared by every build of a
+// release, so it cannot distinguish a stale long-running server from the binary
+// on disk. Embed the commit and the build instant; client/server compare this id
+// and refuse to mutate state across a skew (incident 2026-11-04).
+const buildSha = await $`git rev-parse --short HEAD`
+  .quiet()
+  .nothrow()
+  .text()
+  .then((text) => text.trim())
+  .catch(() => "")
+const buildTime = new Date().toISOString()
+const buildId = resolveBuildId({ version: Script.version, sha: buildSha, timestamp: buildTime })
 
 // Load migrations from migration directories
 const migrationDirs = (
@@ -301,6 +314,8 @@ for (const item of targets) {
     define: {
       NOCOWBOY_VERSION: `'${Script.version}'`,
       NOCOWBOY_CHANNEL: `'${Script.channel}'`,
+      NOCOWBOY_BUILD_ID: `'${buildId}'`, // nocowboy_change - client/server skew detection
+      NOCOWBOY_BUILD_TIME: `'${buildTime}'`, // nocowboy_change
 
       NOCOWBOY_BUILD_KIND: Script.release ? `'release'` : `'source'`, // nocowboy_change
       NOCOWBOY_LIBC: item.abi === "musl" ? `'musl'` : `'glibc'`, // nocowboy_change

@@ -398,6 +398,25 @@ export const Info = Schema.Struct({
     description:
       "Thresholds for truncating tool output. When output exceeds either limit, the full text is written to the truncation directory and a preview is returned.",
   }),
+  worktree: Schema.optional(
+    Schema.Struct({
+      timeout_ms: Schema.optional(Schema.NullOr(PositiveInt)).annotate({
+        description: "Hard timeout for one worktree git command (default: 120000).",
+      }),
+      cleanup_timeout_ms: Schema.optional(Schema.NullOr(PositiveInt)).annotate({
+        description: "Timeout for worktree cleanup commands such as `worktree remove` (default: 60000).",
+      }),
+      verify_timeout_ms: Schema.optional(Schema.NullOr(PositiveInt)).annotate({
+        description: "Timeout for one worktree verification command and the level-A roadmap audit (default: 600000).",
+      }),
+      stall_ms: Schema.optional(Schema.NullOr(PositiveInt)).annotate({
+        description: "Warn when a worktree command produces no output for this long (default: 60000).",
+      }),
+    }),
+  ).annotate({
+    description:
+      "Worktree merge/cleanup timeouts. A hung git process is killed at the timeout; the stall warning appears while it is still running so the UI can offer a force kill.",
+  }),
   compaction: Schema.optional(
     Schema.Struct({
       auto: Schema.optional(Schema.Boolean).annotate({
@@ -514,6 +533,16 @@ export const Info = Schema.Struct({
       subagent_max_runtime_ms: Schema.optional(NonNegativeInt).annotate({
         description:
           "Absolute wall-clock cap for a subagent in milliseconds, regardless of activity. Set to 0 to disable. Default: 0.",
+      }),
+      // nocowboy_change — hard per-tool wall-clock deadlines. A tool call has
+      // no upper bound otherwise (incident 2026-11-04: 67 minutes `running`).
+      tool_timeout_ms: Schema.optional(PositiveInt).annotate({
+        description:
+          "Hard wall-clock deadline for one tool call in milliseconds. Default 20 minutes; worktree 30, roadmap_audit 65, task 60. Interactive tools (question, suggest) are exempt. 0 is not accepted: a call is never unbounded.",
+      }),
+      tool_timeout_by_tool: Schema.optional(Schema.Record(Schema.String, PositiveInt)).annotate({
+        description:
+          "Per-tool overrides for the tool deadline, keyed by tool id (e.g. { \"worktree\": 1800000 }). Takes precedence over tool_timeout_ms and defaults.",
       }),
     }),
   ),

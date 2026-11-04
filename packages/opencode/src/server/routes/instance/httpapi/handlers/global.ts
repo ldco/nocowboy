@@ -7,6 +7,7 @@ import { Bus } from "@/bus"
 import { Installation } from "@/installation"
 import { disposeAllInstancesAndEmitGlobalDisposed } from "@/server/global-lifecycle"
 import { InstallationVersion } from "@nocowboy/core/installation/version"
+import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - build handshake
 import { Database, eq } from "@/storage/db"
 import { SessionTable } from "@/session/session.sql"
 import { SessionID } from "@/session/schema"
@@ -141,7 +142,7 @@ export const globalHandlers = HttpApiBuilder.group(RootHttpApi, "global", (handl
     const bridge = yield* EffectBridge.make()
 
     const health = Effect.fn("GlobalHttpApi.health")(function* () {
-      return { healthy: true as const, version: InstallationVersion }
+      return BuildIdentity.health()
     })
 
     const event = Effect.fn("GlobalHttpApi.event")(function* () {

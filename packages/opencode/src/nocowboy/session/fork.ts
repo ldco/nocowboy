@@ -100,7 +100,7 @@ function detachPart(part: MessageV2.Part): MessageV2.Part {
     }
   }
 
-  if (state.status === "error") {
+  if (state.status === "error" || state.status === "timed_out") {
     return {
       ...part,
       metadata: top,

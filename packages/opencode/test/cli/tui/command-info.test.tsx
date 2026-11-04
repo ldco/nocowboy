@@ -1,5 +1,6 @@
 /** @jsxImportSource @opentui/solid */
-import { expect, test } from "bun:test"
+import { beforeEach, expect, test } from "bun:test"
+import { resetI18n } from "@tui/context/i18n"
 import { testRender } from "@opentui/solid"
 import {
   CommandInfoView,
@@ -25,6 +26,8 @@ function command(input: Partial<CommandInfoData> & Pick<CommandInfoData, "name">
     ...input,
   }
 }
+
+beforeEach(() => resetI18n())
 
 test("card renders what it does, when to use, arguments, source, agent/model and the full prompt", async () => {
   const app = await testRender(

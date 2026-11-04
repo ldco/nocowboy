@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { streamIdleFailureMessage, withIdleTimeout } from "@/nocowboy/session/stream-idle"
+import { ToolBusy } from "@/nocowboy/session/tool-busy"
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -205,4 +206,26 @@ describe("withIdleTimeout", () => {
     )
     expect(ctrl.signal.aborted).toBe(true)
   })
+})
+
+describe("bounded tool-busy suppression", () => {
+  test("a tool that stops heartbeating trips the watchdog instead of shielding it forever", async () => {
+    const session = "ses_stream_busy"
+    ToolBusy.reset()
+    ToolBusy.enter(session, 1_000)
+    const ctrl = new AbortController()
+    let error: unknown
+    try {
+      await collect(withIdleTimeout(silent(), 50, ctrl, 50, undefined, undefined, () => ToolBusy.isBusy(session)))
+    } catch (caught) {
+      error = caught
+    } finally {
+      ToolBusy.reset()
+    }
+    // While the lease was live the idle timer re-armed; once it expired the
+    // next tick aborted the stream. The incident's 67-minute hang is exactly
+    // this path with an unbounded lease.
+    expect(String(error)).toContain("idle timeout")
+    expect(ctrl.signal.aborted).toBe(true)
+  }, 10_000)
 })

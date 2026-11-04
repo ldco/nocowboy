@@ -1,12 +1,16 @@
 import * as Tool from "@/tool/tool"
 import { LSP } from "@/lsp/lsp"
-import { Effect, Schema } from "effect"
+import { Effect, Fiber, Queue, Stream, Schema } from "effect"
 import path from "node:path"
 import { existsSync } from "node:fs"
 import { readRoadmapMerged } from "@/nocowboy/roadmap/archive"
 import { InstanceState } from "@/effect/instance-state"
 import { GoalService, auditPending } from "@/nocowboy/session/goal"
+import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - build identity / stale-state guard
 import { Autopilot } from "@/nocowboy/session/autopilot"
+import { Config } from "@/config/config"
+import { Global } from "@nocowboy/core/global"
+import type { WorktreeProgress, WorktreeRunOptions } from "@/nocowboy/roadmap/worktree-runner"
 import {
   abort,
   finish,
@@ -34,6 +38,11 @@ Protocol:
    when audit #2 passes — never mark it done yourself.
 4. abort  — discard the worktree and branch (blocked/abandoned item).
 
+Every command streams its output and has a hard timeout (120s by default, 60s
+for cleanup, configurable via \`worktree\` in the config). Pressing Esc cancels
+the running command and kills its process group; the worktree and branch are
+kept, and an interrupted rebase/merge is rolled back.
+
 A finish never forces a merge: a conflict is reported with the conflicted files
 and leaves the worktree intact so it can be resolved and finished again.`
 
@@ -60,9 +69,11 @@ export const Parameters = Schema.Struct({
 
 type Params = Schema.Schema.Type<typeof Parameters>
 
+const RETRY_LIMIT = 3
+const attempts = new Map<string, number>()
+
 function requireID(params: Params): string | undefined {
-  const id = params.id ? normalizeID(params.id) : undefined
-  return id
+  return params.id ? normalizeID(params.id) : undefined
 }
 
 function roadmapRoot(directory: string, worktree: string): string {
@@ -94,22 +105,127 @@ function auditBlock(directory: string, worktree: string, sessionID: string): str
     .join("\n")
 }
 
-function renderStart(info: TaskWorktreeInfo, created: boolean): string {
+function renderStart(info: TaskWorktreeInfo, created: boolean, logPath: string): string {
   return [
     `${created ? "Created" : "Re-attached"} isolated worktree for "${info.id}".`,
     `directory: ${info.directory}`,
     `branch: ${info.branch}`,
     ...(info.base ? [`base: ${info.base}`] : []),
+    `log: ${logPath}`,
     "",
     `Run the worker and the reviewer with directory="${info.directory}".`,
     `After the reviewer passes, call worktree(action="finish", id="${info.id}").`,
   ].join("\n")
 }
 
+function failureOutput(text: string, result: { logPath?: string; worktreeKept?: boolean; merged?: boolean }, attempt: number): string {
+  return [
+    text,
+    "",
+    ...(result.worktreeKept ? ["Worktree и ветка сохранены (не удалены)."] : []),
+    ...(result.merged ? ["Слияние уже выполнено в trunk."] : ["Trunk не изменён."]),
+    retryLine(attempt),
+    result.logPath ? `Журнал операции: ${result.logPath}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n")
+}
+
+function retryLine(attempt: number): string {
+  if (attempt <= 0) return ""
+  if (attempt >= RETRY_LIMIT) {
+    return `⚠ Лимит повторов (${RETRY_LIMIT}) исчерпан. Разберитесь в причине вручную: повторная попытка не изменит результат.`
+  }
+  return `Попытка ${attempt} из ${RETRY_LIMIT} не удалась.`
+}
+
+function recordAttempt(key: string, ok: boolean): number {
+  if (ok) {
+    attempts.delete(key)
+    return 0
+  }
+  const next = (attempts.get(key) ?? 0) + 1
+  attempts.set(key, next)
+  return next
+}
+
+/** A compact, live checklist prefix for the TUI renderer. */
+function appendEvent(text: string, event: WorktreeProgress): string {
+  const line = event.line ?? ""
+  switch (event.phase) {
+    case "output":
+      return text + line
+    case "start":
+    case "done":
+    case "error":
+    case "stall":
+    case "timeout":
+    case "cancelled":
+      return `${text}${text && !text.endsWith("\n") ? "\n" : ""}${line}\n`
+    default:
+      return text
+  }
+}
+
+function logPathFor(root: string, id: string): string {
+  return path.join(Global.Path.data, "logs", `worktree-${id}-${Bun.hash(root).toString(16)}.log`)
+}
+
+const MAX_LIVE_OUTPUT = 60_000
+
 export const WorktreeTool = Tool.define(
   "worktree",
   Effect.gen(function* () {
     const lsp = yield* LSP.Service
+    const config = yield* Config.Service
+
+    /**
+     * Run one worktree operation while streaming its progress into the tool
+     * part. The queue decouples the async process callbacks from Effect.
+     */
+    const runStreaming = Effect.fn("WorktreeTool.runStreaming")(function* <A>(
+      root: string,
+      id: string,
+      _ctx: Tool.Context,
+      operation: (options: WorktreeRunOptions) => Promise<A>,
+    ) {
+      const settings = yield* config.get()
+      const worktree = settings.worktree
+      const queue = yield* Queue.unbounded<WorktreeProgress>()
+      let text = ""
+      const path = logPathFor(root, id)
+
+      const fiber = yield* Effect.forkChild(
+        Stream.runForEach(Stream.fromQueue(queue), (event) => {
+          text = appendEvent(text, event)
+          if (text.length > MAX_LIVE_OUTPUT) text = text.slice(-MAX_LIVE_OUTPUT)
+          return _ctx.metadata({
+            metadata: {
+              output: text,
+              phase: event.phase,
+              step: event.step,
+              elapsedMs: event.elapsedMs,
+              idleMs: event.idleMs,
+              timeoutMs: event.timeoutMs,
+              logPath: path,
+            },
+          })
+        }),
+      )
+
+      const options: WorktreeRunOptions = {
+        signal: _ctx.abort,
+        timeoutMs: worktree?.timeout_ms ?? undefined,
+        cleanupTimeoutMs: worktree?.cleanup_timeout_ms ?? undefined,
+        verifyTimeoutMs: worktree?.verify_timeout_ms ?? undefined,
+        stallMs: worktree?.stall_ms ?? undefined,
+        onProgress: (event) => {
+          Queue.offerUnsafe(queue, event)
+        },
+      }
+      const result = yield* Effect.promise(() => operation(options)).pipe(Effect.ensuring(Fiber.interrupt(fiber)))
+      return { result, live: text, logPath: path }
+    })
 
     return {
       description: DESCRIPTION,
@@ -117,6 +233,17 @@ export const WorktreeTool = Tool.define(
       execute: (params: Params, _ctx: Tool.Context): Effect.Effect<Tool.ExecuteResult> =>
         Effect.gen(function* () {
           const ctx = yield* InstanceState.context
+          const stale = BuildIdentity.staleReason()
+
+          // A stale server must not mutate a roadmap: its merge/audit state
+          // machine may not match the binary on disk (incident 2026-11-04).
+          if (stale && params.action !== "status") {
+            return {
+              title: "Stale harness build",
+              output: [stale, `build: ${BuildIdentity.id()}`].join("\n"),
+              metadata: { ok: false, buildMismatch: true, buildId: BuildIdentity.id() },
+            }
+          }
 
           // A pending audit blocks *starting* new work. Items already in
           // flight may still finish and merge: with parallel workers, blocking
@@ -131,19 +258,34 @@ export const WorktreeTool = Tool.define(
           }
 
           if (params.action === "status") {
-            const result = status({ root: ctx.directory })
+            const result = yield* Effect.promise(() => status({ root: ctx.directory }))
             if (!result.ok) {
               return { title: "Worktree status failed", output: result.error, metadata: { ok: false } }
             }
             if (result.items.length === 0) {
-              return { title: "No task worktrees", output: "No isolated task worktrees are active.", metadata: { ok: true, items: [] } }
+              return {
+                title: "No task worktrees",
+                output: `No isolated task worktrees are active.\nbuild: ${BuildIdentity.id()}`,
+                metadata: { ok: true, items: [], buildId: BuildIdentity.id() },
+              }
             }
             return {
               title: `${result.items.length} task worktree(s)`,
-              output: result.items
-                .map((item) => `${item.id}\n  directory: ${item.directory}\n  branch: ${item.branch}${item.base ? `\n  base: ${item.base}` : ""}`)
-                .join("\n\n"),
-              metadata: { ok: true, items: result.items },
+              output: [
+                result.items
+                  .map((item) => `${item.id}\n  directory: ${item.directory}\n  branch: ${item.branch}${item.base ? `\n  base: ${item.base}` : ""}`)
+                  .join("\n\n"),
+                ...(result.unrecorded.length
+                  ? [
+                      "",
+                      "merged-but-unrecorded (branch is in trunk, roadmap does not say in_review/done):",
+                      ...result.unrecorded.map((id) => `  ${id}`),
+                      'Run worktree(action="status") again after the session-start reconciliation, or repair with roadmap_audit.',
+                    ]
+                  : []),
+                `build: ${BuildIdentity.id()}`,
+              ].join("\n"),
+              metadata: { ok: true, items: result.items, unrecorded: result.unrecorded, buildId: BuildIdentity.id() },
             }
           }
 
@@ -157,46 +299,108 @@ export const WorktreeTool = Tool.define(
           }
 
           if (params.action === "start") {
-            const result = start({ root: ctx.directory, id, base: params.base })
+            const { result, logPath, live } = yield* runStreaming(ctx.directory, id, _ctx, (options) =>
+              start({ root: ctx.directory, id, base: params.base, ...options }),
+            )
             if (!result.ok) {
-              return { title: "Worktree start failed", output: result.error, metadata: { ok: false } }
+              const attempt = recordAttempt(`${_ctx.sessionID}:${id}:start`, false)
+              return {
+                title: result.cancelled ? "Операция отменена" : result.timedOut ? "Таймаут операции worktree" : "Worktree start failed",
+                output: failureOutput(result.error, { logPath: result.logPath ?? logPath }, attempt),
+                metadata: {
+                  ok: false,
+                  cancelled: result.cancelled ?? false,
+                  timedOut: result.timedOut ?? false,
+                  attempt,
+                  retryLimit: RETRY_LIMIT,
+                  logPath: result.logPath ?? logPath,
+                  progress: live,
+                },
+              }
             }
+            recordAttempt(`${_ctx.sessionID}:${id}:start`, true)
             return {
               title: result.created ? "Worktree created" : "Worktree re-attached",
-              output: renderStart(result.info, result.created),
-              metadata: { ok: true, created: result.created, ...result.info },
+              output: renderStart(result.info, result.created, result.logPath),
+              metadata: { ok: true, created: result.created, logPath: result.logPath, progress: live, buildId: BuildIdentity.id(), ...result.info },
             }
           }
 
           if (params.action === "abort") {
-            const result = abort({ root: ctx.directory, id })
+            const { result, logPath, live } = yield* runStreaming(ctx.directory, id, _ctx, (options) =>
+              abort({ root: ctx.directory, id, ...options }),
+            )
             if (!result.ok) {
-              return { title: "Worktree abort failed", output: result.error, metadata: { ok: false } }
+              return {
+                title: result.cancelled ? "Операция отменена" : "Worktree abort failed",
+                output: failureOutput(result.error, { logPath: result.logPath ?? logPath }, 0),
+                metadata: { ok: false, cancelled: result.cancelled ?? false, logPath: result.logPath ?? logPath, progress: live },
+              }
             }
             // The directory is gone: an LSP attached to it can never serve a
             // useful request again and would only consume RAM until restart.
+            if (result.cancelled) {
+              return {
+                title: "Операция отменена",
+                output: [`Удаление worktree для "${id}" прервано пользователем.`, ...result.warnings, `log: ${result.logPath}`]
+                  .filter(Boolean)
+                  .join("\n"),
+                metadata: {
+                  ok: false,
+                  cancelled: true,
+                  logPath: result.logPath,
+                  progress: live,
+                  ...result.info,
+                },
+              }
+            }
             yield* lsp.stopWithin(result.info.directory)
             return {
               title: "Worktree aborted",
-              output: [`Discarded the worktree and branch for "${id}".`, ...result.warnings].join("\n"),
-              metadata: { ok: true, ...result.info },
+              output: [`Discarded the worktree and branch for "${id}".`, ...result.warnings, `log: ${result.logPath}`].join("\n"),
+              metadata: { ok: true, logPath: result.logPath, progress: live, ...result.info },
             }
           }
 
-          const result = finish({ root: ctx.directory, id, message: params.message, verify: params.verify ? [...params.verify] : undefined })
+          const key = `${_ctx.sessionID}:${id}:finish`
+          const { result, logPath, live } = yield* runStreaming(ctx.directory, id, _ctx, (options) =>
+            finish({
+              root: ctx.directory,
+              id,
+              message: params.message,
+              verify: params.verify ? [...params.verify] : undefined,
+              ...options,
+            }),
+          )
           if (!result.ok) {
+            const attempt = recordAttempt(key, false)
+            const title = result.cancelled
+              ? "Операция отменена"
+              : result.timedOut
+                ? "Таймаут операции worktree"
+                : result.conflicts?.length
+                  ? "Конфликт слияния worktree"
+                  : "Worktree finish failed"
             return {
-              title: "Worktree finish failed",
-              output: result.error,
+              title,
+              output: failureOutput(result.error, { ...result, logPath: result.logPath ?? logPath }, attempt),
               metadata: {
                 ok: false,
                 conflicts: result.conflicts ?? [],
                 ...(result.audit ? { audit: result.audit } : {}),
                 ...(result.merged ? { merged: true } : {}),
                 ...(result.rolledBack ? { rolledBack: true } : {}),
+                cancelled: result.cancelled ?? false,
+                timedOut: result.timedOut ?? false,
+                worktreeKept: result.worktreeKept ?? false,
+                attempt,
+                retryLimit: RETRY_LIMIT,
+                logPath: result.logPath ?? logPath,
+                progress: live,
               },
             }
           }
+          recordAttempt(key, true)
           // Same cleanup on the success path: `finish` removes the directory.
           yield* lsp.stopWithin(result.info.directory)
           GoalService.markMerged(_ctx.sessionID)
@@ -207,12 +411,22 @@ export const WorktreeTool = Tool.define(
               `branch: ${result.info.branch}`,
               result.committed ? "committed: yes" : "committed: no (worktree was already committed)",
               `merge audit: ${result.audit.ok ? "PASS" : "FAIL"} (${result.audit.checks.length} checks)`,
+              `log: ${result.logPath}`,
               ...(result.warnings.length ? ["", "warnings:", ...result.warnings.map((item) => `  ${item}`)] : []),
               "",
               `The worktree and branch were removed. "${id}" is now in_review — NOT completed.`,
               'Do NOT mark it done. Run roadmap_audit(action="run"): a passing audit promotes it to done; a failing one returns it to in_progress with the failure recorded.',
             ].join("\n"),
-            metadata: { ok: true, sha: result.sha, committed: result.committed, audit: result.audit, ...result.info },
+            metadata: {
+              ok: true,
+              buildId: BuildIdentity.id(),
+              sha: result.sha,
+              committed: result.committed,
+              audit: result.audit,
+              logPath: result.logPath,
+              progress: live,
+              ...result.info,
+            },
           }
         }).pipe(Effect.orDie),
     }

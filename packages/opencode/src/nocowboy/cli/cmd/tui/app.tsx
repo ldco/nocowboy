@@ -449,6 +449,15 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
     attention.dispose()
   })
 
+  onMount(() => {
+    // Attach failures are already terminal in the client loop (no socket left
+    // behind). Surface exactly one clear error instead of a silent dead UI.
+    const off = sdk.attachError.on("error", (event) => {
+      toast.show({ message: event.message, variant: "error" })
+    })
+    onCleanup(off)
+  })
+
   onMount(async () => {
     await new Promise((r) => setTimeout(r, 500))
     if (kv.get("consent_152fz", false)) return

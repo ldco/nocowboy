@@ -179,11 +179,24 @@ const ToolStateErrorSchema = Schema.Struct({
   }),
 })
 
+const ToolStateTimedOutSchema = Schema.Struct({
+  status: Schema.Literal("timed_out"),
+  input: Schema.Record(Schema.String, Schema.Unknown),
+  error: Schema.String,
+  timeoutMs: Schema.optional(Schema.Finite),
+  metadata: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+  time: Schema.Struct({
+    start: Schema.Finite,
+    end: Schema.Finite,
+  }),
+})
+
 const ToolStateSchema = Schema.Union([
   ToolStatePendingSchema,
   ToolStateRunningSchema,
   ToolStateCompletedSchema,
   ToolStateErrorSchema,
+  ToolStateTimedOutSchema,
 ])
 
 const ToolPartDataSchema = Schema.Struct({

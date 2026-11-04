@@ -718,11 +718,28 @@ export type ToolStateError = {
   };
 };
 
+export type ToolStateTimedOut = {
+  status: "timed_out";
+  input: {
+    [key: string]: unknown;
+  };
+  error: string;
+  timeoutMs?: number;
+  metadata?: {
+    [key: string]: unknown;
+  };
+  time: {
+    start: number;
+    end: number;
+  };
+};
+
 export type ToolState =
   | ToolStatePending
   | ToolStateRunning
   | ToolStateCompleted
-  | ToolStateError;
+  | ToolStateError
+  | ToolStateTimedOut;
 
 export type ToolPart = {
   id: string;

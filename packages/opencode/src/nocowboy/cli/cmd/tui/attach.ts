@@ -6,6 +6,7 @@ import { createNocowboyClient } from "@nocowboy/sdk/v2"
 import { importCloudSession, validateCloudFork } from "@/nocowboy/cloud-session"
 import { errorMessage } from "@/util/error"
 import { validateSession } from "./validate-session"
+import { probe } from "./attach-retry" // nocowboy_change - refuse a foreign/stale build
 import { ServerAuth } from "@/server/auth"
 
 export const AttachCommand = cmd({
@@ -97,6 +98,13 @@ export const AttachCommand = cmd({
       }
       const config = await TuiConfig.get()
       const { tui } = await import("./app")
+
+      const handshake = await probe({ url: args.url, headers })
+      if (!handshake.ok) {
+        UI.error(handshake.failure.message)
+        process.exitCode = 1
+        return
+      }
 
       try {
         await validateSession({

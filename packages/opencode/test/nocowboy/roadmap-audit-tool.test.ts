@@ -30,7 +30,7 @@ afterEach(() => {
   else process.env.NOCOWBOY_GOALS_DIR = originalGoals
 })
 
-function setup(root: string, features: { id: string; status: string }[]): string {
+function setup(root: string, features: Array<Record<string, unknown> & { id: string; status: string }>): string {
   const goals = path.join(root, ".goals")
   process.env.NOCOWBOY_GOALS_DIR = goals
   mkdirSync(path.join(root, "docs"), { recursive: true })
@@ -210,6 +210,7 @@ describe("roadmap_audit tool", () => {
       expect(result.metadata.ok).toBe(true)
       expect(result.output).toContain("audit #2")
       expect(result.output).toContain("PASS")
+      expect(result.output).toContain("build:")
       expect(result.output).toContain("bun run scripts/verify-roadmap.ts")
       const goal = GoalService.get(session)!
       expect(goal.audit?.ok).toBe(true)
@@ -266,6 +267,69 @@ describe("roadmap_audit tool", () => {
       )
       expect(forced.metadata.ok).toBe(true)
       expect(forced.output).toContain("FORCED")
+    }),
+  )
+})
+
+describe("audit promotion is earned and complete", () => {
+  it.live("runs the in-review verify directives even when the project verifier only reads done", () =>
+    Effect.gen(function* () {
+      const passRoot = yield* tmpdirScoped({ git: true })
+      setup(passRoot, [{ id: "a", status: "in_review", verify: ["test -f proof.txt"] }])
+      writeFileSync(path.join(passRoot, "proof.txt"), "ok")
+      const passed = yield* Effect.promise(() => run({ root: passRoot }))
+      expect(passed.ok).toBe(true)
+      expect(passed.promoted).toEqual(["a"])
+
+      const failRoot = yield* tmpdirScoped({ git: true })
+      setup(failRoot, [{ id: "a", status: "in_review", verify: ["exit 1"] }])
+      const failed = yield* Effect.promise(() => run({ root: failRoot }))
+      expect(failed.ok).toBe(false)
+      expect(failed.promoted).toEqual([])
+      expect(failed.returned).toEqual(["a"])
+      expect(failed.output).toContain("failed its verify directive")
+      expect(JSON.parse(readFileSync(path.join(failRoot, "docs", "roadmap.json"), "utf-8")).features[0].status).toBe(
+        "in_progress",
+      )
+    }),
+  )
+
+  it.live("fails when a passing verifier does not promote every in-review item", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "in_review" }])
+      // A verifier that exits 0 but changes the state it claims to audit. The
+      // audit must not report PASS with promoted: [].
+      writeFileSync(
+        path.join(root, "scripts", "verify-roadmap.ts"),
+        [
+          'import { readFileSync, writeFileSync } from "node:fs"',
+          'const data = JSON.parse(readFileSync("docs/roadmap.json", "utf8"))',
+          'data.features[0].status = "planned"',
+          'writeFileSync("docs/roadmap.json", JSON.stringify(data))',
+          "process.exit(0)",
+        ].join("\n"),
+      )
+      const result = yield* Effect.promise(() => run({ root }))
+      expect(result.ok).toBe(false)
+      expect(result.promoted).toEqual([])
+      expect(result.warnings.join("\n")).toContain("promotion invariant violated")
+    }),
+  )
+
+  it.live("fails closed when the review state cannot be written after a PASS", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "in_review" }])
+      writeFileSync(
+        path.join(root, "scripts", "verify-roadmap.ts"),
+        ['import { writeFileSync } from "node:fs"', 'writeFileSync("docs/roadmap.json", "{ broken")', "process.exit(0)"].join(
+          "\n",
+        ),
+      )
+      const result = yield* Effect.promise(() => run({ root }))
+      expect(result.ok).toBe(false)
+      expect(result.warnings.join("\n")).toContain("could not settle reviews")
     }),
   )
 })

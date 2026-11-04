@@ -369,7 +369,8 @@ function syncQuestion(data: SessionData, part: ToolPart): FooterOutput | undefin
     return undefined
   }
 
-  if (part.state.status !== "completed" && part.state.status !== "error") {
+  const status = part.state.status
+  if (status !== "completed" && status !== "error" && status !== "timed_out") {
     return undefined
   }
 
@@ -834,7 +835,8 @@ export function reduceSessionData(input: SessionDataInput): SessionDataOutput {
         return out(data, commits, view)
       }
 
-      if (part.state.status === "error") {
+      const status = part.state.status
+      if (status === "error" || status === "timed_out") {
         const seen = data.tools.has(part.id)
         data.tools.delete(part.id)
         if (data.ids.has(part.id)) {

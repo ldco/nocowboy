@@ -302,16 +302,43 @@ export const ToolStateError = Schema.Struct({
 }).annotate({ identifier: "ToolStateError" })
 export type ToolStateError = Types.DeepMutable<Schema.Schema.Type<typeof ToolStateError>>
 
+/**
+ * nocowboy_change — a tool call that exceeded its wall-clock deadline. This is
+ * deliberately distinct from `error`: the model must see that the effect was
+ * stopped (and not retried blindly), and the UI can render a timeout rather
+ * than a generic failure. Incident 2026-11-04 left a tool `running` for 67
+ * minutes because no such state existed.
+ */
+export const ToolStateTimedOut = Schema.Struct({
+  status: Schema.Literal("timed_out"),
+  input: Schema.Record(Schema.String, Schema.Any),
+  error: Schema.String,
+  /** The deadline that fired, in milliseconds. */
+  timeoutMs: Schema.optional(NonNegativeInt),
+  metadata: Schema.optional(Schema.Record(Schema.String, Schema.Any)),
+  time: Schema.Struct({
+    start: NonNegativeInt,
+    end: NonNegativeInt,
+  }),
+}).annotate({ identifier: "ToolStateTimedOut" })
+export type ToolStateTimedOut = Types.DeepMutable<Schema.Schema.Type<typeof ToolStateTimedOut>>
+
 export const ToolState = Schema.Union([
   ToolStatePending,
   ToolStateRunning,
   ToolStateCompleted,
   ToolStateError,
+  ToolStateTimedOut,
 ]).annotate({
   discriminator: "status",
   identifier: "ToolState",
 })
-export type ToolState = ToolStatePending | ToolStateRunning | ToolStateCompleted | ToolStateError
+export type ToolState =
+  | ToolStatePending
+  | ToolStateRunning
+  | ToolStateCompleted
+  | ToolStateError
+  | ToolStateTimedOut
 
 export const ToolPart = Schema.Struct({
   ...partBase,
@@ -607,7 +634,7 @@ function withPatch(value: unknown) {
 export function stripPartMetadata(part: Part): Part {
   if (part.type !== "tool") return part
   const { state } = part
-  if (state.status !== "completed" && state.status !== "running") return part
+  if (state.status !== "completed" && state.status !== "running" && state.status !== "timed_out") return part
   const meta = state.metadata
   if (!meta) return part
 
@@ -917,7 +944,7 @@ export const toModelMessagesEffect = Effect.fnUntraced(function* (
               ...(differentModel ? {} : { callProviderMetadata: providerMeta(part.metadata) }),
             })
           }
-          if (part.state.status === "error") {
+          if (part.state.status === "error" || part.state.status === "timed_out") {
             const output = part.state.metadata?.interrupted === true ? part.state.metadata.output : undefined
             if (typeof output === "string") {
               assistantMessage.parts.push({

@@ -129,6 +129,22 @@ export namespace I18n {
     | "settings.field.websearchDesc"
     | "settings.field.lsp"
     | "settings.field.lspDesc"
+    | "settings.field.worktreeTimeout"
+    | "settings.field.worktreeTimeoutDesc"
+    | "settings.field.worktreeStall"
+    | "settings.field.worktreeStallDesc"
+    | "tool.worktree.merge"
+    | "tool.worktree.running"
+    | "tool.worktree.cancelled"
+    | "tool.worktree.timeout"
+    | "tool.worktree.stall"
+    | "tool.worktree.conflict"
+    | "tool.worktree.elapsed"
+    | "tool.worktree.hint.cancel"
+    | "tool.worktree.hint.retry"
+    | "tool.worktree.hint.log"
+    | "tool.worktree.done"
+    | "tool.worktree.failed"
     | "settings.field.indexing"
     | "settings.field.indexingDesc"
     | "indexing.disabled"
@@ -704,6 +720,22 @@ export namespace I18n {
     "settings.field.websearchDesc": "Разрешить инструмент веб-поиска.",
     "settings.field.lsp": "LSP",
     "settings.field.lspDesc": "Подсказки, диагностика и переходы от языковых серверов.",
+    "settings.field.worktreeTimeout": "Таймаут операции worktree (мс)",
+    "settings.field.worktreeTimeoutDesc": "Через сколько миллисекунд зависшая git-команда будет убита. По умолчанию 120000 (2 минуты).",
+    "settings.field.worktreeStall": "Порог «нет вывода» (мс)",
+    "settings.field.worktreeStallDesc": "Через сколько миллисекунд без вывода показать предупреждение о зависании. По умолчанию 60000 (1 минута).",
+    "tool.worktree.merge": "Слияние worktree",
+    "tool.worktree.running": "Выполняется…",
+    "tool.worktree.cancelled": "Операция отменена пользователем",
+    "tool.worktree.timeout": "Таймаут операции",
+    "tool.worktree.stall": "Нет вывода — процесс не отвечает",
+    "tool.worktree.conflict": "Конфликт слияния",
+    "tool.worktree.elapsed": "прошло {seconds}с",
+    "tool.worktree.hint.cancel": "Esc — отменить и сохранить worktree",
+    "tool.worktree.hint.retry": "Можно повторить операцию",
+    "tool.worktree.hint.log": "Журнал: {path}",
+    "tool.worktree.done": "Завершено",
+    "tool.worktree.failed": "Ошибка",
     "settings.field.indexing": "Индексация кода",
     "settings.field.indexingDesc": "Семантический поиск по проекту. Требует больше памяти.",
     "indexing.disabled": "Индексация выключена.",
@@ -1278,6 +1310,22 @@ export namespace I18n {
     "settings.field.websearchDesc": "Enable the web-search tool.",
     "settings.field.lsp": "LSP",
     "settings.field.lspDesc": "Diagnostics, hints and navigation from language servers.",
+    "settings.field.worktreeTimeout": "Worktree operation timeout (ms)",
+    "settings.field.worktreeTimeoutDesc": "How long a hung git command may run before it is killed. Default: 120000 (2 minutes).",
+    "settings.field.worktreeStall": "No-output threshold (ms)",
+    "settings.field.worktreeStallDesc": "How long without output before a stall warning is shown. Default: 60000 (1 minute).",
+    "tool.worktree.merge": "Worktree merge",
+    "tool.worktree.running": "Running…",
+    "tool.worktree.cancelled": "Operation cancelled by the user",
+    "tool.worktree.timeout": "Operation timed out",
+    "tool.worktree.stall": "No output — the process is not responding",
+    "tool.worktree.conflict": "Merge conflict",
+    "tool.worktree.elapsed": "{seconds}s elapsed",
+    "tool.worktree.hint.cancel": "Esc — cancel and keep the worktree",
+    "tool.worktree.hint.retry": "You can retry the operation",
+    "tool.worktree.hint.log": "Log: {path}",
+    "tool.worktree.done": "Completed",
+    "tool.worktree.failed": "Error",
     "settings.field.indexing": "Code indexing",
     "settings.field.indexingDesc": "Semantic project search. Needs more memory.",
     "indexing.disabled": "Indexing disabled.",

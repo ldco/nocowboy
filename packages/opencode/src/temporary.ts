@@ -1,6 +1,7 @@
 import yargs from "yargs"
 import { TuiThreadCommand } from "@/nocowboy/cli/cmd/tui/thread"
 import { InstallationVersion } from "@nocowboy/core/installation/version"
+import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - expose build id
 import { hideBin } from "yargs/helpers"
 import { Log } from "./node"
 
@@ -14,7 +15,7 @@ const cli = yargs(hideBin(process.argv))
   .wrap(100)
   .help("help", "show help")
   .alias("help", "h")
-  .version("version", "show version number", InstallationVersion)
+  .version("version", "show version number", BuildIdentity.label()) // nocowboy_change - version is not build identity
   .alias("version", "v")
   .option("print-logs", {
     describe: "print logs to stderr",

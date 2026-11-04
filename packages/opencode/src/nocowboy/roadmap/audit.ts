@@ -11,6 +11,7 @@ import { existsSync } from "node:fs"
 import path from "node:path"
 import { Autopilot } from "@/nocowboy/session/autopilot"
 import { normalizeUnreviewedDone, readRoadmapMerged, settleReviews, type ReviewAudit } from "@/nocowboy/roadmap/archive"
+import { REVIEW_STATUS } from "@/nocowboy/roadmap/status"
 import { GoalService, auditAttemptNeeded, auditPending, type Goal } from "@/nocowboy/session/goal"
 import { emptyTokens } from "@/nocowboy/phase-cost"
 import { recordPhase } from "@/nocowboy/phase-cost-store"
@@ -82,26 +83,71 @@ function timeoutFromEnv(): number {
   return Number.isFinite(raw) && raw >= 1000 ? Math.min(raw, 60 * 60 * 1000) : 30 * 60 * 1000
 }
 
+function killTree(proc: { pid: number; kill: () => void }) {
+  if (process.platform !== "win32") {
+    try {
+      // The verifier may spawn its own children (bun -> tests -> processes).
+      // Kill the group so a timed-out audit cannot leave a runaway tree.
+      process.kill(-proc.pid, "SIGKILL")
+      return
+    } catch {
+      // Fall through to the direct pid.
+    }
+  }
+  try {
+    proc.kill()
+  } catch {
+    // Already gone.
+  }
+}
+
 async function runVerifier(input: {
   root: string
   command: string
   timeoutMs: number
-}): Promise<{ ok: boolean; code: number; timedOut: boolean; output: string; durationMs: number }> {
+  signal?: AbortSignal
+}): Promise<{
+  ok: boolean
+  code: number
+  timedOut: boolean
+  cancelled: boolean
+  output: string
+  durationMs: number
+}> {
   const started = Date.now()
   const shell = process.platform === "win32" ? ["cmd", "/c", input.command] : ["bash", "-lc", input.command]
-  const proc = Bun.spawn(shell, { cwd: input.root, stdout: "pipe", stderr: "pipe" })
+  if (input.signal?.aborted) {
+    return { ok: false, code: 1, timedOut: false, cancelled: true, output: "cancelled before start", durationMs: 0 }
+  }
+  const proc = Bun.spawn(shell, {
+    cwd: input.root,
+    stdout: "pipe",
+    stderr: "pipe",
+    detached: process.platform !== "win32",
+  })
   let timedOut = false
+  let cancelled = false
+  const stop = () => {
+    killTree(proc)
+  }
   const timer = setTimeout(() => {
     timedOut = true
-    proc.kill()
+    stop()
   }, input.timeoutMs)
+  const onAbort = () => {
+    cancelled = true
+    stop()
+  }
+  input.signal?.addEventListener("abort", onAbort, { once: true })
   const [stdout, stderr] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()])
   const code = await proc.exited
   clearTimeout(timer)
+  input.signal?.removeEventListener("abort", onAbort)
   return {
-    ok: code === 0 && !timedOut,
+    ok: code === 0 && !timedOut && !cancelled,
     code,
     timedOut,
+    cancelled,
     output: `${stdout}\n${stderr}`.trim(),
     durationMs: Date.now() - started,
   }
@@ -150,6 +196,8 @@ export async function run(input: {
   root: string
   command?: string
   timeoutMs?: number
+  /** Tool-call abort signal: a deadline or Esc must kill the verifier tree. */
+  signal?: AbortSignal
 }): Promise<AuditRun> {
   const empty: AuditRun = {
     ok: false,
@@ -190,8 +238,47 @@ export async function run(input: {
   }
 
   const timeoutMs = input.timeoutMs ?? timeoutFromEnv()
-  const result = await runVerifier({ root: input.root, command, timeoutMs })
+  let result = await runVerifier({ root: input.root, command, timeoutMs, signal: input.signal })
   recordPhase({ phase: "audit", tokens: emptyTokens(), calls: 1, wallMs: result.durationMs })
+
+  // H5: a project verifier may only inspect `done` features (PM4's
+  // scripts/verify-roadmap.ts does exactly that). A PASS from it would then
+  // promote in_review work whose own verify directives never ran. Run those
+  // directives here, in the merged trunk, before any promotion.
+  const reviewed = (roadmap.json as any)?.features?.filter?.((feature: any) => feature?.status === REVIEW_STATUS) ?? []
+  if (result.ok && reviewed.length > 0) {
+    const failures: string[] = []
+    let timedOut = false
+    for (const feature of reviewed) {
+      const commands: string[] = Array.isArray(feature?.verify)
+        ? feature.verify.filter((command: unknown): command is string => typeof command === "string" && command.trim().length > 0)
+        : []
+      for (const command of commands) {
+        const verified = await runVerifier({ root: input.root, command, timeoutMs, signal: input.signal })
+        recordPhase({ phase: "audit", tokens: emptyTokens(), calls: 1, wallMs: verified.durationMs })
+        if (verified.ok) continue
+        timedOut = timedOut || verified.timedOut
+        failures.push(
+          [
+            `in-review feature "${feature.id}" failed its verify directive: ${command}`,
+            `exit: ${verified.code}${verified.timedOut ? " (timeout)" : ""}`,
+            tail(verified.output, 40),
+          ].join("\n"),
+        )
+        break
+      }
+      if (failures.length > 0) break
+    }
+    if (failures.length > 0) {
+      result = {
+        ...result,
+        ok: false,
+        code: 1,
+        timedOut,
+        output: [result.output, "", ...failures].join("\n"),
+      }
+    }
+  }
 
   const auditHead = head(input.root)
   const verdict: ReviewAudit = {
@@ -202,11 +289,29 @@ export async function run(input: {
     ...(result.ok ? {} : { error: tail(result.output, 40) }),
   }
   // The audit is the state transition: PASS promotes in_review -> done,
-  // FAIL returns in_review -> in_progress with the trail. The verifier above
-  // included in_review features, so this is the same work it just checked.
+  // FAIL returns in_review -> in_progress with the trail. The project verifier
+  // above may have skipped in_review features; their own verify directives were
+  // executed above, so promotion is earned rather than assumed.
+  const expected = reviewed.map((feature: any) => feature.id).filter((id: unknown): id is string => typeof id === "string")
   const settled = settleReviews(input.root, verdict)
   if (!settled.ok) warnings.push(`could not settle reviews: ${settled.error ?? "unknown error"}`)
   warnings.push(...settled.warnings)
+
+  // A PASS must move every item it claims to have verified. Silence here is
+  // how the 2026-11-04 audit returned PASS with `promoted: []` and nothing moved.
+  let ok = result.ok && settled.ok
+  if (result.ok && settled.ok) {
+    const missing = expected.filter((id: string) => !settled.promoted.includes(id))
+    if (missing.length > 0) {
+      ok = false
+      warnings.push(
+        `audit promotion invariant violated: the verifier passed but these in-review item(s) were not promoted: ${missing.join(", ")}. ` +
+          "This is a harness failure, not a code failure; the audit is reported as FAIL so the state cannot silently diverge.",
+      )
+    }
+  } else if (result.ok && !settled.ok) {
+    warnings.push("the verifier passed but the review state could not be written; reporting FAIL to avoid a false promotion")
+  }
 
   if (settled.promoted.length > 0 || settled.returned.length > 0) {
     const message = result.ok
@@ -221,7 +326,7 @@ export async function run(input: {
   const after = readRoadmapFile(input.root)
   const finalSummary = after.error ? summary : Autopilot.roadmapSummaryFrom(after.json)
   return {
-    ok: result.ok,
+    ok,
     command,
     head: auditHead,
     done: finalSummary.done,

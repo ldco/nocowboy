@@ -112,11 +112,24 @@ export namespace SessionImportType {
     }),
   })
 
+  export const ToolStateTimedOut = z.object({
+    status: z.literal("timed_out"),
+    input: z.record(z.string(), z.unknown()),
+    error: z.string(),
+    timeoutMs: z.number().optional(),
+    metadata: z.record(z.string(), z.unknown()).optional(),
+    time: z.object({
+      start: z.number(),
+      end: z.number(),
+    }),
+  })
+
   export const ToolState = z.discriminatedUnion("status", [
     ToolStatePending,
     ToolStateRunning,
     ToolStateCompleted,
     ToolStateError,
+    ToolStateTimedOut,
   ])
 
   export const ToolPartData = z.object({

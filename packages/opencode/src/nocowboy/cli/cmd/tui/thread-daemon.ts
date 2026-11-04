@@ -3,6 +3,8 @@ import type { NetworkOptions } from "@/cli/network"
 import { errorMessage } from "@/util/error"
 import { TuiConfig } from "@tui/config/tui"
 import { validateSession } from "./validate-session"
+import { probe } from "./attach-retry" // nocowboy_change - prove build identity before attach
+import * as Log from "@nocowboy/core/util/log"
 import { importCloudSession } from "@/nocowboy/cloud-session"
 import { DaemonClient } from "@/nocowboy/daemon/client"
 import { createNocowboyClient } from "@nocowboy/sdk/v2"
@@ -50,6 +52,24 @@ export namespace KiloTuiThreadDaemon {
 
     const prompt = await input.input()
     const config = await TuiConfig.get()
+
+    // Prove the daemon owns this build before using it. A version string is not
+    // identity: the 2026-11-04 incident had three builds all reporting 1.11.2.
+    const handshake = await probe({ url: daemon.url, headers: daemon.headers })
+    if (!handshake.ok) {
+      Log.create({ service: "tui.attach" }).warn("daemon handshake refused", {
+        url: daemon.url,
+        failure: handshake.failure.kind,
+        message: handshake.failure.message,
+      })
+      UI.error(handshake.failure.message)
+      process.exitCode = 1
+      return true
+    }
+    Log.create({ service: "tui.attach" }).info("daemon handshake ok", {
+      url: daemon.url,
+      buildId: handshake.identity.buildId,
+    })
 
     try {
       await validateSession({

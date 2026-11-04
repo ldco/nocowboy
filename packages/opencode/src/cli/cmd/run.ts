@@ -743,14 +743,17 @@ export const RunCommand = effectCmd({
               if (args.auto) KiloRunAuto.track(auto, part)
               if (part.sessionID !== sessionID) continue
 
-              if (part.type === "tool" && (part.state.status === "completed" || part.state.status === "error")) {
-                if (emit("tool_use", { part })) continue
-                if (part.state.status === "completed") {
-                  await tool(part)
-                  continue
+              if (part.type === "tool") {
+                const status = part.state.status
+                if (status === "completed" || status === "error" || status === "timed_out") {
+                  if (emit("tool_use", { part })) continue
+                  if (status === "completed") {
+                    await tool(part)
+                    continue
+                  }
+                  await toolError(part)
+                  UI.error(part.state.error)
                 }
-                await toolError(part)
-                UI.error(part.state.error)
               }
 
               if (

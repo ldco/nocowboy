@@ -11,6 +11,7 @@ import { commitWorkingTree } from "@/nocowboy/git/commit-clean" // nocowboy_chan
 import { Activity } from "@/nocowboy/session/activity" // nocowboy_change
 import { IdleCompaction } from "@/nocowboy/session/idle-compaction" // nocowboy_change - idle compaction trigger
 import { ToolBusy } from "@/nocowboy/session/tool-busy" // nocowboy_change - idle watchdog vs in-flight tools
+import { ToolDeadline, ToolDeadlineError, isToolDeadlineError } from "@/nocowboy/session/tool-deadline" // nocowboy_change - per-tool wall-clock deadline
 import { subagentStallTimeoutMs, toolHeartbeatIntervalMs } from "@/nocowboy/session/watchdog" // nocowboy_change
 import { KiloCostPropagation } from "@/nocowboy/session/cost-propagation"
 import { GoalService, isRestoredFromPreviousRun, restoredGoalNotice, roadmapParallel } from "@/nocowboy/session/goal"
@@ -117,6 +118,7 @@ const REQUEST_PRUNE_BYTES = 1_250_000
 const MAX_ROUTE_HOPS = 8
 
 const log = Log.create({ service: "session.prompt" })
+const toolLog = Log.create({ service: "tool-runtime" }) // nocowboy_change - tool lifecycle trace
 const elog = EffectLogger.create({ service: "session.prompt" })
 
 // Used to tell a goal restored from disk (created by an earlier process) apart
@@ -461,7 +463,13 @@ export const layer = Layer.effect(
           if (intervalMs <= 0) return yield* effect
           return yield* Effect.raceFirst(
             effect,
-            Activity.keepAlive(activity, sessionID, { intervalMs, maxMs: stallMs }),
+            Activity.keepAlive(activity, sessionID, {
+              intervalMs,
+              maxMs: stallMs,
+              // Refresh the bounded busy lease: a tool that stops heartbeating
+              // must trip the watchdog instead of suppressing it forever.
+              onTick: () => ToolBusy.touch(sessionID),
+            }),
           )
         })
 
@@ -479,9 +487,13 @@ export const layer = Layer.effect(
       const run = yield* runner()
       const promptOps = yield* ops()
 
-      const context = (args: any, options: ToolExecutionOptions): Tool.Context => ({
+      const context = (
+        args: any,
+        options: ToolExecutionOptions,
+        abort: AbortSignal = options.abortSignal!,
+      ): Tool.Context => ({
         sessionID: input.session.id,
-        abort: options.abortSignal!,
+        abort,
         messageID: input.processor.message.id,
         callID: options.toolCallId,
         extra: { model: input.model, bypassAgentCheck: input.bypassAgentCheck, promptOps },
@@ -516,6 +528,100 @@ export const layer = Layer.effect(
           }).pipe(Effect.orDie),
       })
 
+      // nocowboy_change — every effectful tool runs under a hard deadline and
+      // persists a typed `timed_out` part. The incident's 67-minute `running`
+      // tool had no upper bound anywhere in the tool layer.
+      const markTimedOut = (options: ToolExecutionOptions, error: unknown) =>
+        input.processor.updateToolCall(options.toolCallId, (match) => {
+          if (match.state.status !== "running") return match
+          const end = Date.now()
+          return {
+            ...match,
+            state: {
+              status: "timed_out",
+              input: match.state.input,
+              error: error instanceof Error ? error.message : String(error),
+              timeoutMs: error instanceof ToolDeadlineError ? error.timeoutMs : undefined,
+              metadata: match.state.metadata,
+              time: { start: match.state.time.start, end },
+            },
+          }
+        })
+
+      const runWithDeadline = <A, E, R>(
+        tool: string,
+        args: any,
+        options: ToolExecutionOptions,
+        body: (ctx: Tool.Context) => Effect.Effect<A, E, R>,
+      ): Effect.Effect<A, E | ToolDeadlineError, R> =>
+        Effect.gen(function* () {
+          const cfg = yield* config.get()
+          const timeoutMs = ToolDeadline.resolveTimeout(tool, cfg)
+          const controller = new AbortController()
+          const signal = options.abortSignal
+            ? AbortSignal.any([options.abortSignal, controller.signal])
+            : controller.signal
+          const ctx = context(args, options, signal)
+          const startedAt = Date.now()
+          // The deadline aborts the tool, and a well-behaved tool may fail its
+          // own effect at the same instant. Remember the deadline so that race
+          // is still persisted as `timed_out`, never as a generic tool error.
+          let expired: ToolDeadlineError | undefined
+          toolLog.info(
+            "tool start",
+            ToolDeadline.lifecycle({
+              phase: "start",
+              tool,
+              sessionID: ctx.sessionID,
+              callID: options.toolCallId,
+              startedAt,
+              timeoutMs,
+            }),
+          )
+          return yield* ToolDeadline.run({
+            tool,
+            timeoutMs,
+            effect: body(ctx),
+            onExpire: (error) => {
+              expired = error
+              controller.abort(error)
+            },
+          }).pipe(
+            Effect.catchCause((cause) => {
+              // One place decides the persisted state. `expired` wins the race
+              // even when the tool's own abort rejection arrives first.
+              const failure = Cause.squash(cause)
+              const deadline = expired ?? (isToolDeadlineError(failure) ? failure : undefined)
+              if (!deadline) return Effect.failCause(cause)
+              return markTimedOut(options, deadline).pipe(Effect.andThen(Effect.fail(deadline)))
+            }),
+            Effect.onExit((exit) =>
+              Effect.sync(() => {
+                const failure = Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined
+                const timedOut = expired !== undefined || isToolDeadlineError(failure)
+                toolLog.info(
+                  timedOut ? "tool timeout" : "tool end",
+                  ToolDeadline.lifecycle({
+                    phase: timedOut ? "timeout" : "end",
+                    tool,
+                    sessionID: ctx.sessionID,
+                    callID: options.toolCallId,
+                    startedAt,
+                    durationMs: Date.now() - startedAt,
+                    timeoutMs,
+                    ok: Exit.isSuccess(exit),
+                    ...(timedOut
+                      ? { error: expired?.message ?? (failure instanceof Error ? failure.message : String(failure)) }
+                      : failure
+                        ? { error: failure instanceof Error ? failure.message : String(failure) }
+                        : {}),
+                  }),
+                )
+              }),
+            ),
+          )
+        })
+
       for (const item of yield* registry.tools({
         modelID: ModelID.make(input.model.api.id),
         providerID: input.model.providerID,
@@ -531,36 +637,38 @@ export const layer = Layer.effect(
           inputSchema: jsonSchema(schema),
           execute(args, options) {
             // nocowboy_change - mark the session busy for the tool's lifetime so the idle watchdog
-            // does not abort a turn that is legitimately waiting (question/permission).
+            // does not abort a turn that is legitimately waiting (question/permission). The lease
+            // is bounded and refreshed by the heartbeat, so a hung tool cannot shield itself.
             ToolBusy.enter(input.session.id)
             return run.promise(
-              Effect.gen(function* () {
-                const ctx = context(args, options)
-                yield* plugin.trigger(
-                  "tool.execute.before",
-                  { tool: item.id, sessionID: ctx.sessionID, callID: ctx.callID },
-                  { args },
-                )
-                const result = yield* item.execute(args, ctx)
-                const output = {
-                  ...result,
-                  attachments: result.attachments?.map((attachment) => ({
-                    ...attachment,
-                    id: PartID.ascending(),
-                    sessionID: ctx.sessionID,
-                    messageID: input.processor.message.id,
-                  })),
-                }
-                yield* plugin.trigger(
-                  "tool.execute.after",
-                  { tool: item.id, sessionID: ctx.sessionID, callID: ctx.callID, args },
-                  output,
-                )
-                if (options.abortSignal?.aborted) {
-                  yield* input.processor.completeToolCall(options.toolCallId, output)
-                }
-                return output
-              }).pipe(
+              runWithDeadline(item.id, args, options, (ctx) =>
+                Effect.gen(function* () {
+                  yield* plugin.trigger(
+                    "tool.execute.before",
+                    { tool: item.id, sessionID: ctx.sessionID, callID: ctx.callID },
+                    { args },
+                  )
+                  const result = yield* item.execute(args, ctx)
+                  const output = {
+                    ...result,
+                    attachments: result.attachments?.map((attachment) => ({
+                      ...attachment,
+                      id: PartID.ascending(),
+                      sessionID: ctx.sessionID,
+                      messageID: input.processor.message.id,
+                    })),
+                  }
+                  yield* plugin.trigger(
+                    "tool.execute.after",
+                    { tool: item.id, sessionID: ctx.sessionID, callID: ctx.callID, args },
+                    output,
+                  )
+                  if (options.abortSignal?.aborted) {
+                    yield* input.processor.completeToolCall(options.toolCallId, output)
+                  }
+                  return output
+                }),
+              ).pipe(
                 withToolHeartbeat(input.session.id),
                 Effect.ensuring(Effect.sync(() => ToolBusy.leave(input.session.id))), // nocowboy_change
               ),
@@ -580,8 +688,8 @@ export const layer = Layer.effect(
           // nocowboy_change - same busy marking as the built-in tools above
           ToolBusy.enter(input.session.id)
           return run.promise(
-            Effect.gen(function* () {
-              const ctx = context(args, opts)
+            runWithDeadline(key, args, opts, (ctx) =>
+              Effect.gen(function* () {
               yield* plugin.trigger(
                 "tool.execute.before",
                 { tool: key, sessionID: ctx.sessionID, callID: opts.toolCallId },
@@ -589,7 +697,7 @@ export const layer = Layer.effect(
               )
               const result: Awaited<ReturnType<NonNullable<typeof execute>>> = yield* Effect.gen(function* () {
                 yield* ctx.ask({ permission: key, metadata: {}, patterns: ["*"], always: ["*"] })
-                return yield* Effect.promise(() => execute(args, opts))
+                return yield* Effect.promise(() => execute(args, { ...opts, abortSignal: ctx.abort }))
               }).pipe(
                 Effect.withSpan("Tool.execute", {
                   attributes: {
@@ -653,7 +761,8 @@ export const layer = Layer.effect(
                 yield* input.processor.completeToolCall(opts.toolCallId, output)
               }
               return output
-            }).pipe(
+              }),
+            ).pipe(
               withToolHeartbeat(input.session.id),
               Effect.ensuring(Effect.sync(() => ToolBusy.leave(input.session.id))), // nocowboy_change
             ),
@@ -2409,13 +2518,14 @@ export const layer = Layer.effect(
               // in_progress (the process died between `worktree start` and the
               // metadata write). It leads the batch; otherwise a restart
               // orphans the half-done item and silently starts the next one.
-              const resumableIDs =
-                isolated && !TaskWorktree.isTaskWorktreeRoot(roadmapRootForRun, ctx.directory)
-                  ? (() => {
-                      const listed = TaskWorktree.status({ root: roadmapRootForRun })
-                      return listed.ok ? listed.items.map((item) => item.id) : []
-                    })()
-                  : []
+              let resumableIDs: string[] = []
+              if (isolated && !TaskWorktree.isTaskWorktreeRoot(roadmapRootForRun, ctx.directory)) {
+                // Reconcile merged-but-unrecorded stages before resuming: a
+                // crashed finish must not leave the plan describing stale state.
+                yield* Effect.promise(() => TaskWorktree.reconcile({ root: roadmapRootForRun, repair: true }))
+                const listed = yield* Effect.promise(() => TaskWorktree.status({ root: roadmapRootForRun }))
+                resumableIDs = listed.ok ? listed.items.map((item) => item.id) : []
+              }
               const batch = Autopilot.resumeBatch({
                 inProgress,
                 actionable: summary.actionable,
@@ -2443,11 +2553,11 @@ export const layer = Layer.effect(
                   // Entering with auditDue is only possible for in-flight items,
                   // so no new work starts while the audit is pending.
                   for (const item of batch) {
-                    const prepared = yield* Effect.sync(() => TaskWorktree.ensure({ root: roadmapRootForRun, id: item }))
+                    const prepared = yield* Effect.promise(() => TaskWorktree.ensure({ root: roadmapRootForRun, id: item }))
                     if (prepared.ok) worktrees.push(prepared.info)
                     else worktreeError ??= prepared.error
                   }
-                  const changes = TaskWorktree.trunkChanges(roadmapRootForRun)
+                  const changes = yield* Effect.promise(() => TaskWorktree.trunkChanges(roadmapRootForRun))
                   if (changes.ok) dirty = changes.blocked
                 }
               }
@@ -2750,18 +2860,18 @@ export const layer = Layer.effect(
           const goal = GoalService.get(input.sessionID)
           if (goal?.roadmap) {
             GoalService.ensureAuditBase(input.sessionID, roadmapForCommand.done)
-            // Worktree provisioning is synchronous git work: keep it off the
-            // fiber's logical path like the loop does.
-            const { batch, width, isolation } = yield* Effect.sync(() => {
+            // Worktree provisioning is async git work; await it directly so the
+            // event loop stays responsive and the operation is cancellable.
+            const { batch, width, isolation } = yield* Effect.gen(function* () {
               const isolated = goal.isolate !== false
               const parallel = isolated ? roadmapParallel(goal.parallel) : 1
               const insideWorktree = TaskWorktree.isTaskWorktreeRoot(roadmapRoot, directory)
-              const resumableIDs = isolated && !insideWorktree
-                ? (() => {
-                    const listed = TaskWorktree.status({ root: roadmapRoot })
-                    return listed.ok ? listed.items.map((item) => item.id) : []
-                  })()
-                : []
+              let resumableIDs: string[] = []
+              if (isolated && !insideWorktree) {
+                yield* Effect.promise(() => TaskWorktree.reconcile({ root: roadmapRoot, repair: true }))
+                const listed = yield* Effect.promise(() => TaskWorktree.status({ root: roadmapRoot }))
+                resumableIDs = listed.ok ? listed.items.map((item) => item.id) : []
+              }
               const batch = Autopilot.resumeBatch({
                 inProgress: roadmapForCommand.inProgress,
                 actionable: roadmapForCommand.actionable,
@@ -2772,7 +2882,7 @@ export const layer = Layer.effect(
               const worktrees: TaskWorktree.TaskWorktreeInfo[] = []
               if (isolated && !insideWorktree) {
                 for (const item of batch) {
-                  const prepared = TaskWorktree.ensure({ root: roadmapRoot, id: item })
+                  const prepared = yield* Effect.promise(() => TaskWorktree.ensure({ root: roadmapRoot, id: item }))
                   if (prepared.ok) worktrees.push(prepared.info)
                 }
               }

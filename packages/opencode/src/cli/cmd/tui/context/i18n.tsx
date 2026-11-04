@@ -32,6 +32,15 @@ export const t: T = (key, params) => {
  */
 export const p = (text: string): string => translatePhrase(text, currentLang())
 
+/**
+ * Test seam: the module-level language signal outlives an unmounted provider,
+ * so a render test that mounts a Russian provider leaks into the next file in
+ * the same Bun process. Reset it before asserting English copy.
+ */
+export function resetI18n() {
+  setCurrentLang("en")
+}
+
 export function I18nProvider(props: ParentProps<{ lang: Accessor<string> }>) {
   createEffect(() => setCurrentLang(props.lang()))
   return <I18nContext.Provider value={t}>{props.children}</I18nContext.Provider>

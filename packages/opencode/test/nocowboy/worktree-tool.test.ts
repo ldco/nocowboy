@@ -12,11 +12,13 @@ import { WorktreeTool } from "../../src/nocowboy/tool/worktree"
 import { GoalService } from "../../src/nocowboy/session/goal"
 import * as Tool from "../../src/tool/tool"
 import { tmpdirScoped } from "../fixture/fixture"
+import { TestConfig } from "../fixture/config"
 import { testEffect } from "../lib/effect"
 
 const it = testEffect(
   Layer.mergeAll(
     CrossSpawnSpawner.defaultLayer,
+    TestConfig.layer(),
     Layer.succeed(Truncate.Service, {
       output: (text: string) => Effect.succeed({ content: text, truncated: false }),
     } as unknown as Truncate.Interface),
@@ -57,12 +59,18 @@ describe("worktree tool", () => {
         Effect.provideService(InstanceRef, ctx(root)),
       )
       expect(listed.output).toContain("item-1")
+      expect(listed.output).toContain("build:")
 
       writeFileSync(path.join(directory, "feature.ts"), "export const value = 1\n")
       const finish = yield* tool.execute({ action: "finish", id: "item-1" }, {} as never).pipe(
         Effect.provideService(InstanceRef, ctx(root)),
       )
       expect(finish.output).toContain("Merged")
+      // Every git step and its output are streamed into the tool metadata; the
+      // TUI renders this while the merge is running instead of a frozen row.
+      expect(String(finish.metadata.progress)).toContain("→")
+      expect(finish.metadata.buildId).toBeTruthy()
+      expect(String(finish.metadata.logPath)).toContain("worktree-item-1")
       expect(readFileSync(path.join(root, "feature.ts"), "utf-8")).toBe("export const value = 1\n")
       expect(existsSync(directory)).toBe(false)
 
@@ -146,6 +154,73 @@ describe("worktree tool", () => {
       expect(mergedB.metadata.ok).toBe(true)
       expect(mergedB.output).toContain("merge audit: PASS")
       expect(GoalService.get(session)?.mergedSinceAudit).toBe(2)
+    }),
+  )
+
+  it.live("streams live progress into the tool metadata while finish runs", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      const info = yield* WorktreeTool
+      const tool = yield* Tool.init(info)
+      const started = yield* tool.execute({ action: "start", id: "item-1" }, {} as never).pipe(
+        Effect.provideService(InstanceRef, ctx(root)),
+      )
+      writeFileSync(path.join(String(started.metadata.directory), "feature.ts"), "export const value = 1\n")
+
+      const updates: string[] = []
+      let finished = false
+      const session = "worktree-stream"
+      const streaming = {
+        ...(toolCtx(session) as unknown as Record<string, unknown>),
+        metadata: (val: { metadata?: { output?: string } }) =>
+          Effect.sync(() => {
+            if (!finished && val.metadata?.output) updates.push(val.metadata.output)
+          }),
+      } as never
+      const result = yield* tool.execute(
+        { action: "finish", id: "item-1", verify: ["echo stream-tick; sleep 0.3"] },
+        streaming,
+      ).pipe(Effect.provideService(InstanceRef, ctx(root)))
+      finished = true
+
+      expect(result.metadata.ok).toBe(true)
+      expect(updates.length).toBeGreaterThan(0)
+      // The verification step was pushed to the UI before the command finished:
+      // that is what replaces a frozen row with a live checklist.
+      expect(updates.some((text) => text.includes("Проверка: echo stream-tick"))).toBe(true)
+    }),
+  )
+
+  it.live("times out a frozen verification instead of hanging the tool", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      const info = yield* WorktreeTool
+      const tool = yield* Tool.init(info)
+      const started = yield* tool.execute({ action: "start", id: "item-1" }, {} as never).pipe(
+        Effect.provideService(InstanceRef, ctx(root)),
+      )
+      writeFileSync(path.join(String(started.metadata.directory), "feature.ts"), "export const value = 1\n")
+
+      const previous = process.env.NOCOWBOY_WORKTREE_VERIFY_TIMEOUT_MS
+      process.env.NOCOWBOY_WORKTREE_VERIFY_TIMEOUT_MS = "300"
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          if (previous === undefined) delete process.env.NOCOWBOY_WORKTREE_VERIFY_TIMEOUT_MS
+          else process.env.NOCOWBOY_WORKTREE_VERIFY_TIMEOUT_MS = previous
+        }),
+      )
+
+      const result = yield* tool.execute(
+        { action: "finish", id: "item-1", verify: ["sleep 30"] },
+        toolCtx("worktree-timeout"),
+      ).pipe(Effect.provideService(InstanceRef, ctx(root)))
+
+      expect(result.metadata.ok).toBe(false)
+      expect(result.metadata.timedOut).toBe(true)
+      expect(result.title).toContain("Таймаут")
+      expect(String(result.metadata.progress)).toContain("время ожидания")
+      expect(result.metadata.worktreeKept).toBe(true)
+      expect(existsSync(String(started.metadata.directory))).toBe(true)
     }),
   )
 

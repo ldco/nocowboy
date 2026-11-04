@@ -56,7 +56,7 @@ export class SyncSubscriber {
     const part = record(data.part)
     const state = record(part.state)
     if (part.type !== "tool") return
-    if (state.status !== "completed" && state.status !== "error") return
+    if (state.status !== "completed" && state.status !== "error" && state.status !== "timed_out") return
 
     const toolName = text(part.tool) ?? text(part.toolName) ?? ""
     const start = number(record(state.time).start) ?? this.deps.now()

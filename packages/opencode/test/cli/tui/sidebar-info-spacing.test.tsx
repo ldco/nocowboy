@@ -46,7 +46,8 @@ test("balance and context sections have a blank line between them", async () => 
   try {
     await app.renderOnce()
     const frame = rows(app.captureCharFrame())
-    const balance = frame.findIndex((row) => row.trim() === "Balance (DeepSeek)")
+    // The balance line is clickable, so it carries a trailing pointer icon.
+    const balance = frame.findIndex((row) => row.trim().startsWith("Balance (DeepSeek)"))
     expect(balance).toBeGreaterThanOrEqual(0)
     expect(frame[balance + 1]!.trim()).toBe("$12.00 ⟳")
     // One blank row separates the financial block from the context block.

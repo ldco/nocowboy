@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test"
+import { mkdirSync, writeFileSync } from "node:fs"
 import path from "path"
+import { InstallationVersion } from "@nocowboy/core/installation/version"
+import { BuildIdentity } from "@/nocowboy/build-identity"
 import { Daemon } from "../../src/nocowboy/daemon/daemon"
 import { DaemonClient } from "../../src/nocowboy/daemon/client"
 import { tmpdir } from "../fixture/fixture"
@@ -186,4 +189,71 @@ describe("daemon manager", () => {
     expect(daemon?.url).toBe(started.state?.url)
     expect(daemon?.headers.Authorization).toBe(`Basic ${daemon?.state.token}`)
   }, 20_000)
+})
+
+describe("daemon build identity", () => {
+  async function fakeDaemon(state: { buildId: string; executableReplaced: boolean }) {
+    const server = Bun.serve({
+      port: 0,
+      fetch(request) {
+        if (new URL(request.url).pathname === "/global/health") {
+          return Response.json({
+            healthy: true,
+            version: InstallationVersion,
+            buildId: state.buildId,
+            buildTime: "now",
+            buildKind: BuildIdentity.kind(),
+            executableReplaced: state.executableReplaced,
+          })
+        }
+        return new Response("not found", { status: 404 })
+      },
+    })
+    const url = `http://127.0.0.1:${server.port}`
+    mkdirSync(path.dirname(Daemon.file()), { recursive: true })
+    writeFileSync(
+      Daemon.file(),
+      JSON.stringify({
+        pid: process.pid,
+        hostname: "127.0.0.1",
+        port: server.port,
+        url,
+        username: "nocowboy",
+        password: "nocowboy",
+        token: Buffer.from("nocowboy:nocowboy").toString("base64"),
+        version: InstallationVersion,
+        startedAt: new Date().toISOString(),
+        log: "/tmp/fake-daemon.log",
+      }),
+    )
+    return server
+  }
+
+  test("a server whose executable was replaced on disk is stale, not reusable", async () => {
+    await using tmp = await tmpdir()
+    dirs(tmp.path)
+    const server = await fakeDaemon({ buildId: BuildIdentity.id(), executableReplaced: true })
+    try {
+      const status = await Daemon.status()
+      expect(status.running).toBe(false)
+      expect(status.stale).toBe(true)
+      expect(status.reason).toContain("replaced")
+    } finally {
+      server.stop(true)
+    }
+  })
+
+  test("a server from another build is stale even when the version string matches", async () => {
+    await using tmp = await tmpdir()
+    dirs(tmp.path)
+    const server = await fakeDaemon({ buildId: "another-build", executableReplaced: false })
+    try {
+      const status = await Daemon.status()
+      expect(status.running).toBe(false)
+      expect(status.stale).toBe(true)
+      expect(status.reason).toContain("build")
+    } finally {
+      server.stop(true)
+    }
+  })
 })

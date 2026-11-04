@@ -5,6 +5,8 @@ import { effectCmd } from "../effect-cmd"
 import { withNetworkOptions, resolveNetworkOptions } from "../network"
 import { InstanceRuntime } from "../../project/instance-runtime"
 import { Sessions } from "../../nocowboy-sessions/sessions" // nocowboy_change - T0.7 shutdown drain
+import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - build identity handshake
+import * as Log from "@nocowboy/core/util/log"
 
 export const ServeCommand = effectCmd({
   command: "serve",
@@ -19,6 +21,17 @@ export const ServeCommand = effectCmd({
       console.log("Warning: NOCOWBOY_SERVER_PASSWORD is not set; server is reachable from this machine only.")
     }
     const server = yield* Effect.promise(() => Server.listen(opts))
+    // The log must record which build owns the port: the 2026-11-04 incident
+    // could only be reconstructed from /proc because startup never said.
+    Log.create({ service: "server" }).info("server listening", {
+      pid: process.pid,
+      hostname: server.hostname,
+      port: server.port,
+      buildId: BuildIdentity.id(),
+      buildTime: BuildIdentity.timestamp(),
+      buildKind: BuildIdentity.kind(),
+      executable: process.execPath,
+    })
     console.log(`nocowboy server listening on http://${server.hostname}:${server.port}`)
 
     // yield* Effect.never

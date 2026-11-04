@@ -16,3 +16,18 @@ export function resolveBuildVersion(packageVersion: string | undefined): string 
   }
   return version
 }
+
+/**
+ * Build identity embedded into the binary: version + git commit + build time.
+ *
+ * The version alone is not identity — incident 2026-11-04 had three different
+ * builds all reporting 1.11.2. Client and server compare this id; a mismatch
+ * stops attach and refuses state-machine tools.
+ */
+export function resolveBuildId(input: { version: string; sha?: string; timestamp?: string }): string {
+  const version = input.version.trim()
+  if (!version) throw new Error("build: cannot compute a build id without a version")
+  const sha = input.sha?.trim() || "unknown"
+  const timestamp = input.timestamp?.trim() || new Date().toISOString()
+  return `${version}+${sha}.${timestamp}`
+}

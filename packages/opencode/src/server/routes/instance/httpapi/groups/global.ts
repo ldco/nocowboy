@@ -10,6 +10,12 @@ import { described } from "./metadata"
 const GlobalHealth = Schema.Struct({
   healthy: Schema.Literal(true),
   version: Schema.String,
+  // nocowboy_change - build identity: the version alone cannot tell a stale
+  // server from the binary on disk (incident 2026-11-04).
+  buildId: Schema.String,
+  buildTime: Schema.String,
+  buildKind: Schema.String,
+  executableReplaced: Schema.Boolean,
 })
 
 const GlobalEventSchema = Schema.Struct({

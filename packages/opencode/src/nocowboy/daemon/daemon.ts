@@ -7,6 +7,7 @@ import z from "zod"
 import { Global } from "@nocowboy/core/global"
 import { Flock } from "@nocowboy/core/util/flock"
 import { InstallationVersion } from "@nocowboy/core/installation/version"
+import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - build identity handshake
 import { Filesystem } from "@/util/filesystem"
 import { Process } from "@/util/process"
 
@@ -50,6 +51,11 @@ export namespace Daemon {
       .object({
         healthy: z.boolean(),
         version: z.string(),
+        // nocowboy_change - the version alone cannot distinguish two builds of
+        // the same release (incident 2026-11-04).
+        buildId: z.string().optional(),
+        buildTime: z.string().optional(),
+        executableReplaced: z.boolean().optional(),
       })
       .optional(),
     reason: z.string().optional(),
@@ -149,7 +155,15 @@ export namespace Daemon {
         },
       })
       if (!res.ok) return undefined
-      return z.object({ healthy: z.boolean(), version: z.string() }).parse(await res.json())
+      return z
+        .object({
+          healthy: z.boolean(),
+          version: z.string(),
+          buildId: z.string().optional(),
+          buildTime: z.string().optional(),
+          executableReplaced: z.boolean().optional(),
+        })
+        .parse(await res.json())
     } catch {
       return undefined
     } finally {
@@ -168,6 +182,24 @@ export namespace Daemon {
     if (!probe) return { running: false, stale: true, state, file: file(), reason: "health check failed" }
     if (probe.version !== InstallationVersion) {
       return { running: false, stale: true, state, health: probe, file: file(), reason: "version mismatch" }
+    }
+    // nocowboy_change - a daemon whose binary was replaced on disk is executing
+    // a deleted inode. It answers health, so the old version check passed, but
+    // its state machine no longer matches the code on disk. Report it stale so
+    // the next attach restarts it instead of mutating the roadmap.
+    if (probe.executableReplaced) {
+      return {
+        running: false,
+        stale: true,
+        state,
+        health: probe,
+        file: file(),
+        reason: "the daemon executable was replaced on disk; restart required",
+      }
+    }
+    const observed = BuildIdentity.mismatch(probe, BuildIdentity.id())
+    if (observed.mismatch) {
+      return { running: false, stale: true, state, health: probe, file: file(), reason: observed.reason ?? "build mismatch" }
     }
     return { running: true, stale: false, state, health: probe, file: file() }
   }

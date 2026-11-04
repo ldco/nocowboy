@@ -53,6 +53,7 @@ import type { SemanticSearchTool } from "@/nocowboy/tool/semantic-search"
 import { useRenderer, useTerminalDimensions, type JSX } from "@opentui/solid"
 import { useSDK } from "@tui/context/sdk"
 import { useEditorContext } from "@tui/context/editor"
+import { t } from "@tui/context/i18n"
 import type { DialogContext } from "@tui/ui/dialog"
 import { useDialog } from "@tui/ui/dialog"
 import { TodoItem } from "@/nocowboy/cli/cmd/tui/component/todo-item"
@@ -108,7 +109,6 @@ import { getRevertDiffFiles } from "@tui/util/revert-diff"
 import { useCommandPalette } from "@tui/context/command-palette"
 import { useBindings, useCommandShortcut } from "@tui/keymap"
 import { PathFormatterProvider, usePathFormatter } from "@tui/context/path-format"
-import { t } from "@tui/context/i18n"
 
 addDefaultParsers(parsers.parsers)
 
@@ -1952,6 +1952,9 @@ function ToolPart(props: { last: boolean; part: ToolPart; message: AssistantMess
         <Match when={props.part.tool === "skill"}>
           <Skill {...toolprops} />
         </Match>
+        <Match when={props.part.tool === "worktree"}>
+          <Worktree {...toolprops} />
+        </Match>
         <Match when={true}>
           <GenericTool {...toolprops} />
         </Match>
@@ -1968,6 +1971,115 @@ type ToolProps<T> = {
   output?: string
   part: ToolPart
 }
+
+/**
+ * Worktree merge has no shell to fall back on: git can take minutes (hooks,
+ * verification, rebase) and the user must always see what is happening, how
+ * long it has been running, and how to cancel. The server streams every step
+ * into `metadata.progress`; this renderer keeps the last lines visible and
+ * shows a stall/timeout/cancel banner instead of a frozen row.
+ */
+function Worktree(props: ToolProps<any>) {
+  const { theme } = useTheme()
+  const isRunning = createMemo(() => props.part.state.status === "running")
+  const meta = createMemo(
+    () =>
+      (props.metadata ?? {}) as {
+        progress?: string
+        output?: string
+        phase?: string
+        elapsedMs?: number
+        idleMs?: number
+        timeoutMs?: number
+        logPath?: string
+        conflicts?: string[]
+        cancelled?: boolean
+        timedOut?: boolean
+        ok?: boolean
+      },
+  )
+  const output = createMemo(() => stripAnsi((meta().progress ?? meta().output ?? "").trim()))
+  const [expanded, setExpanded] = createSignal(false)
+  const lines = createMemo(() => output().split("\n").filter((line) => line.trim().length > 0))
+  const visible = createMemo(() => {
+    if (expanded()) return output()
+    return lines().slice(-8).join("\n")
+  })
+  const overflow = createMemo(() => lines().length > 8)
+
+  // Elapsed time must advance even while git is silent; metadata updates only
+  // when there is output.
+  const [tick, setTick] = createSignal(0)
+  onMount(() => {
+    const timer = setInterval(() => setTick((value) => value + 1), 1000)
+    onCleanup(() => clearInterval(timer))
+  })
+  // `time.start` on the part is reset by every metadata update, so it cannot
+  // drive an operation timer. The component mounts when the tool call appears;
+  // use that as the stable start while running.
+  const mountedAt = Date.now()
+  const elapsed = createMemo(() => {
+    tick()
+    const ms = isRunning() ? Date.now() - mountedAt : meta().elapsedMs
+    if (typeof ms !== "number" || ms < 0) return ""
+    return t("tool.worktree.elapsed", { seconds: Math.round(ms / 1000) })
+  })
+
+  const input = createMemo(() => props.input as { action?: string; id?: string })
+  const action = createMemo(() => String(input().action ?? ""))
+  const id = createMemo(() => (input().id ? String(input().id) : ""))
+  const title = createMemo(() => {
+    const base = action() === "finish" ? t("tool.worktree.merge") : `worktree ${action()}`
+    return id() ? `${base}: ${id()}` : base
+  })
+  const status = createMemo(() => {
+    const value = meta()
+    if (value.timedOut || value.phase === "timeout") return t("tool.worktree.timeout")
+    if (value.cancelled || value.phase === "cancelled") return t("tool.worktree.cancelled")
+    if (value.phase === "stall") return t("tool.worktree.stall")
+    if (isRunning()) return t("tool.worktree.running")
+    if (value.ok === false) return t("tool.worktree.failed")
+    return t("tool.worktree.done")
+  })
+  const conflicts = createMemo(() => (meta().conflicts ?? []).filter(Boolean))
+
+  return (
+    <BlockTool
+      title={title()}
+      part={props.part}
+      spinner={isRunning()}
+      onClick={overflow() ? () => setExpanded((value) => !value) : undefined}
+    >
+      <box gap={1}>
+        <text fg={theme.textMuted}>
+          {status()}
+          {elapsed() ? ` · ${elapsed()}` : ""}
+        </text>
+        <Show when={output()}>
+          <text fg={theme.text}>{visible()}</text>
+        </Show>
+        <Show when={overflow()}>
+          <text fg={theme.textMuted}>{expanded() ? "collapse" : `${lines().length} lines`}</text>
+        </Show>
+        <Show when={conflicts().length > 0}>
+          <text fg={theme.error}>
+            {t("tool.worktree.conflict")}: {conflicts().join(", ")}
+          </text>
+        </Show>
+        <Show when={isRunning()}>
+          <text fg={theme.textMuted}>{t("tool.worktree.hint.cancel")}</text>
+        </Show>
+        <Show when={!isRunning() && meta().ok === false}>
+          <text fg={theme.textMuted}>{t("tool.worktree.hint.retry")}</text>
+        </Show>
+        <Show when={meta().logPath}>
+          <text fg={theme.textMuted}>{t("tool.worktree.hint.log", { path: meta().logPath! })}</text>
+        </Show>
+      </box>
+    </BlockTool>
+  )
+}
+
 function GenericTool(props: ToolProps<any>) {
   const { theme } = useTheme()
   const ctx = use()
