@@ -6,7 +6,8 @@
  *  - "finish roadmap" needs at least one non-terminal feature in
  *    docs/roadmap.json (work to run), or at least one terminal feature in it
  *    (the command archives it into docs/roadmap-finished.json on start, so
- *    a legacy project can establish the two-file layout from this button);
+ *    a project whose finished work still sits in roadmap.json gets the
+ *    two-file layout from this button);
  *  - "import backlog" needs at least one inbox file in docs/backlog/ or in one
  *    of its release folders (`docs/backlog/1.8.6/`); README is the folder
  *    legend, not an idea;

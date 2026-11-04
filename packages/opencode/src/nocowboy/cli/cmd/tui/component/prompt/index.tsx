@@ -527,7 +527,9 @@ export function Prompt(props: PromptProps) {
         enabled: status().type !== "idle",
         run: () => {
           if (auto()?.visible) return
-          if (!input.focused) return
+          // Do NOT gate on input.focused: while a long tool runs the human is
+          // often reading the transcript, and ESC must still stop the turn.
+          // Dialog/autocomplete states are already handled by the key matcher.
           // TODO: this should be its own command
           if (store.mode === "shell") {
             setStore("mode", "normal")

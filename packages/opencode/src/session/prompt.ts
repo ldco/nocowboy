@@ -2857,10 +2857,14 @@ export const layer = Layer.effect(
       if (input.command === "roadmap") {
         // "Finish roadmap" is the moment the two-file layout is established:
         // create docs/roadmap-finished.json and move every terminal feature
-        // out of the active plan. Projects created before 1.17 have done work
-        // sitting in roadmap.json; without this they keep re-reading (and
-        // re-verifying) finished features. Only terminal features move.
-        const archived = yield* Effect.sync(() => archiveTerminalFeatures(roadmapRoot, { create: true }))
+        // out of the active plan. A project needs nothing but roadmap.json —
+        // the harness creates the archive itself. Only terminal features move.
+        // Status/stop commands must not create files as a side effect.
+        const roadmapArg = input.arguments.trim().split(/\s+/)[0] ?? ""
+        const mutating = !["status", "clear", "cancel", "stop", "resume"].includes(roadmapArg)
+        const archived = mutating
+          ? yield* Effect.sync(() => archiveTerminalFeatures(roadmapRoot, { create: true }))
+          : { ok: true as const, moved: 0, backlogFilesMoved: 0, warnings: [] as string[] }
         if (archived.error) {
           yield* Effect.logWarning("roadmap archive on start failed", { error: archived.error })
         } else if (archived.moved > 0) {

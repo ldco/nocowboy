@@ -52,15 +52,17 @@ the plan:
   answers "Roadmap complete: archived N finished feature(s)" instead of arming
   a run with no work.
 
-The toolbar's finish button stays available for a done-only legacy roadmap
-(`hasUnfinishedRoadmap || hasTerminalFeatures`), which is the transition that
-creates the file. Worktree finish keeps the no-create behaviour: an item that
-only reaches `in_review` must not sprout an empty archive.
+The toolbar's finish button stays available for a roadmap whose finished work
+still sits in `docs/roadmap.json` (`hasUnfinishedRoadmap || hasTerminalFeatures`),
+which is the transition that creates the file. Worktree finish keeps the
+no-create behaviour: an item that only reaches `in_review` must not sprout an
+empty archive. A new project needs nothing but `docs/roadmap.json`: the harness
+creates the second file itself.
 
 ## Files
 
-- `scripts/lib/roadmap-types.ts` — `FINISHED_ROADMAP_FILE`, legacy fallback,
-  `loadRoadmapPair`, `selectVerification`.
+- `scripts/lib/roadmap-types.ts` — `FINISHED_ROADMAP_FILE`, `loadRoadmapPair`,
+  `selectVerification`.
 - `scripts/verify-roadmap.ts` — default/`--changed`/`--all` scope, explicit
   scope banner, validation of the merged file.
 - `packages/opencode/src/nocowboy/roadmap/archive.ts` — creates and writes
