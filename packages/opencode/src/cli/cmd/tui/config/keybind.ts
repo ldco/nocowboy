@@ -208,6 +208,7 @@ export const Definitions = {
   news_toggle: keybind("none", "Toggle news on home screen"),
   plugin_manager: keybind("none", "Open plugin manager dialog"),
   plugin_install: keybind("none", "Install plugin"),
+  balance_dashboard: keybind("alt+b", "Open provider balance dashboard"),
 
   which_key_toggle: keybind("ctrl+alt+k", "Toggle which-key panel"),
   which_key_layout_toggle: keybind("ctrl+alt+shift+k", "Switch which-key layout"),
@@ -372,6 +373,7 @@ export const CommandMap = {
   news_toggle: "news.toggle",
   plugin_manager: "plugins.list",
   plugin_install: "plugins.install",
+  balance_dashboard: "balance.dashboard",
   which_key_toggle: "which-key.toggle",
   which_key_layout_toggle: "which-key.layout.toggle",
   which_key_pending_toggle: "which-key.pending.toggle",

@@ -16,7 +16,10 @@ import {
 import type { ColorInput } from "@opentui/core"
 import { appendFileSync } from "node:fs"
 import { t } from "@tui/context/i18n"
+import { useBindings } from "@tui/keymap"
+import { icons } from "@/nocowboy/icons"
 import { profileLabel, resolveContextProfile, type ContextProfile } from "@/nocowboy/session/context-profile"
+import { BalanceDialog } from "./balance-dialog"
 
 const BLOG = "/tmp/nocowboy-balance.log"
 
@@ -60,17 +63,21 @@ export function ContextSectionView(props: {
   context: ContextSectionContext
   theme: ContextSectionTheme
   onRefresh?: () => void
+  /** Open the full provider-balance dashboard. */
+  onOpen?: () => void
 }): JSX.Element {
   return (
     <box gap={1}>
       <Show when={props.balance}>
         {(balance) => (
           <box>
-            <text fg={props.theme.text}>
-              <b>{balance().label}</b>
+            <text fg={props.theme.text} onMouseDown={props.onOpen}>
+              <b>{balance().label}</b> <span style={{ fg: props.theme.textMuted }}>{icons.pointer}</span>
             </text>
             <box flexDirection="row" gap={1}>
-              <text fg={balance().amountFg}>{balance().amount}</text>
+              <text fg={balance().amountFg} onMouseDown={props.onOpen}>
+                {balance().amount}
+              </text>
               <Show when={balance().peak}>
                 <text fg={balance().peak!.isPeak ? props.theme.warning : props.theme.success}>
                   ({balance().peak!.label})
@@ -184,6 +191,19 @@ function View(props: { api: TuiPluginApi; session_id: string }) {
     refetch()
   }
 
+  const openBalances = () => {
+    props.api.ui.dialog.replace(() => <BalanceDialog />)
+    props.api.ui.dialog.setSize("large")
+  }
+
+  // The Info tab is the only place this component is mounted, so Enter opens the
+  // dashboard while the balance line is the active sidebar content. The prompt
+  // editor owns Enter whenever it is focused, so typing is never intercepted.
+  useBindings(() => ({
+    enabled: () => props.api.renderer.currentFocusedEditor === null,
+    bindings: [{ key: "return", desc: t("balance.title"), group: "Sidebar", cmd: openBalances }],
+  }))
+
   return (
     <ContextSectionView
       balance={
@@ -203,11 +223,30 @@ function View(props: { api: TuiPluginApi; session_id: string }) {
       }}
       theme={theme()}
       onRefresh={refresh}
+      onOpen={openBalances}
     />
   )
 }
 
 const tui: TuiPlugin = async (api) => {
+  const showBalances = () => {
+    api.ui.dialog.replace(() => <BalanceDialog />)
+    api.ui.dialog.setSize("large")
+  }
+
+  api.keymap.registerLayer({
+    commands: [
+      {
+        name: "balance.dashboard",
+        title: "Provider balances",
+        category: "System",
+        namespace: "palette",
+        run: showBalances,
+      },
+    ],
+    bindings: api.tuiConfig.keybinds.gather("balance.dashboard", ["balance.dashboard"]),
+  })
+
   api.slots.register({
     order: 100,
     slots: {

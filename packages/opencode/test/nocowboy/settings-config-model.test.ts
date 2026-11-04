@@ -192,6 +192,7 @@ describe("settings field model", () => {
       "agent",
       "permissions",
       "compaction_budget",
+      "balance",
       "tools",
     ])
     expect(sections.map((section) => section.titleKey)).toEqual([
@@ -200,6 +201,7 @@ describe("settings field model", () => {
       "settings.section.agent",
       "settings.section.permissions",
       "settings.section.compaction",
+      "settings.section.balance",
       "settings.section.tools",
     ])
     expect(sections.find((section) => section.id === "providers")!.fields).toEqual([])

@@ -21,12 +21,79 @@ export type BalanceColor = "success" | "warning" | "error"
  */
 export type Balance = { status: "ok"; amount: number } | { status: "unknown"; reason: string }
 
+/** Why a balance lookup failed. Drives the localized message in the UI. */
+export type BalanceErrorCode =
+  | "no_key"
+  | "unauthorized"
+  | "rate_limited"
+  | "unsupported"
+  | "network"
+  | "parse"
+  | "http"
+
+/**
+ * Optional usage statistics exposed by a provider's balance/usage endpoints.
+ * Every field is optional because no two providers expose the same surface.
+ */
+export type BalanceStats = {
+  /** Cumulative spend reported by the provider. */
+  totalSpent?: number
+  /** Unexpired promotional/granted credit remaining. */
+  granted?: number
+  /** Topped-up (paid) credit remaining. */
+  toppedUp?: number
+  /** Spend for the current UTC day/week/month, when the provider reports it. */
+  dailySpend?: number
+  weeklySpend?: number
+  monthlySpend?: number
+  /** Remaining credit on this API key, when the provider caps keys separately. */
+  limitRemaining?: number
+  /** The key's configured cap, when present. */
+  limitTotal?: number
+  /** Request/token rate limits, when the provider exposes them. */
+  rateLimit?: {
+    requestsPerMinute?: number
+    requestsRemaining?: number
+    tokensPerMinute?: number
+    tokensRemaining?: number
+    reset?: string
+  }
+  /** OpenRouter: the account has never purchased credits. */
+  isFreeTier?: boolean
+}
+
+/**
+ * Richer balance result used by the balance dashboard. `fetchBalance` keeps
+ * returning the narrow {@link Balance} shape so existing surfaces and tests are
+ * unaffected.
+ */
+export type BalanceDetails =
+  | { status: "ok"; amount: number; currency: string; stats?: BalanceStats }
+  | { status: "unknown"; reason: string; code: BalanceErrorCode }
+
+/** Options for {@link fetchBalanceDetails}. */
+export type BalanceFetchOptions = {
+  /**
+   * Also query secondary endpoints for usage/rate-limit data. Off by default so
+   * the lightweight Info-tab readout performs exactly one request per provider.
+   */
+  withStats?: boolean
+}
+
 export function okBalance(amount: number): Balance {
   return { status: "ok", amount }
 }
 
 export function unknownBalance(reason: string): Balance {
   return { status: "unknown", reason }
+}
+
+export function okBalanceDetails(amount: number, currency = "USD", stats?: BalanceStats): BalanceDetails {
+  return stats ? { status: "ok", amount, currency, stats } : { status: "ok", amount, currency }
+}
+
+export function unknownBalanceDetails(reason: string, code: BalanceErrorCode = "http"): BalanceDetails {
+  return { status: "unknown", reason, code }
 }
 
 export interface BalanceThresholds {
@@ -42,8 +109,8 @@ export interface BalanceProviderDescriptor {
   id: string
   /** Return true if this descriptor handles the given provider/model. */
   match: (providerID: string, modelID: string) => boolean
-  /** Fetch the current USD balance. Returns `unknown` on failure — never a fake 0. */
-  fetch: (apiKey: string, baseURL?: string) => Promise<Balance>
+  /** Fetch the current balance. Returns `unknown` on failure — never a fake 0. */
+  fetch: (apiKey: string, baseURL?: string, options?: BalanceFetchOptions) => Promise<BalanceDetails>
   /** Human-readable label shown in the UI. */
   label: string
 }
@@ -70,29 +137,81 @@ export function getBalanceProviders(): readonly BalanceProviderDescriptor[] {
 // Built-in providers
 // ---------------------------------------------------------------------------
 
+function httpErrorCode(status: number): BalanceErrorCode {
+  if (status === 401 || status === 403) return "unauthorized"
+  if (status === 429) return "rate_limited"
+  return "http"
+}
+
+function numericHeader(headers: Headers, name: string): number | undefined {
+  const raw = headers.get(name)
+  if (!raw) return undefined
+  const value = Number.parseFloat(raw)
+  return Number.isFinite(value) ? value : undefined
+}
+
+function deepseekRateLimits(headers: Headers): BalanceStats["rateLimit"] | undefined {
+  const limits = {
+    requestsPerMinute: numericHeader(headers, "x-ratelimit-limit-requests"),
+    requestsRemaining: numericHeader(headers, "x-ratelimit-remaining-requests"),
+    tokensPerMinute: numericHeader(headers, "x-ratelimit-limit-tokens"),
+    tokensRemaining: numericHeader(headers, "x-ratelimit-remaining-tokens"),
+    reset: headers.get("x-ratelimit-reset-tokens") ?? headers.get("x-ratelimit-reset-requests") ?? undefined,
+  }
+  return Object.values(limits).some((value) => value !== undefined) ? limits : undefined
+}
+
 registerBalanceProvider({
   id: "deepseek",
   match: (pid, mid) => pid === "deepseek" || mid.toLowerCase().includes("deepseek"),
   label: "DeepSeek",
-  fetch: async (apiKey: string, baseURL?: string): Promise<Balance> => {
+  fetch: async (apiKey: string, baseURL?: string, options?: BalanceFetchOptions): Promise<BalanceDetails> => {
     try {
       const port = resolveProviderPort({ id: "deepseek", baseURL })
+      // Rate-limit headers live on the models endpoint. Fetch it first so the
+      // last (and legacy-observable) request is still /user/balance.
+      let rateLimit: BalanceStats["rateLimit"]
+      if (options?.withStats) {
+        try {
+          const modelsUrl = joinURL(port.transport.baseURL, "https://api.deepseek.com", "/v1/models")
+          const models = await fetch(modelsUrl, requestInit(port, { Authorization: `Bearer ${apiKey}` }))
+          if (models.ok) rateLimit = deepseekRateLimits(models.headers)
+        } catch {
+          // Rate limits are a bonus: a models-endpoint failure must not hide a
+          // perfectly readable balance.
+        }
+      }
       const url = joinURL(port.transport.baseURL, "https://api.deepseek.com", "/user/balance")
       const res = await fetch(url, requestInit(port, { Authorization: `Bearer ${apiKey}` }))
       if (!res.ok) {
         appendFileSync(BLOG, `${new Date().toISOString()} DEEPSEEK status=${res.status}\n`)
-        return unknownBalance(`HTTP ${res.status}`)
+        return unknownBalanceDetails(`HTTP ${res.status}`, httpErrorCode(res.status))
       }
       const raw = await res.text()
       appendFileSync(BLOG, `${new Date().toISOString()} DEEPSEEK raw=${raw.substring(0, 500)}\n`)
-      const data = JSON.parse(raw) as { balance_infos?: Array<{ currency: string; total_balance: string }> }
-      const usd = (data.balance_infos ?? []).find((b) => b.currency === "USD")
-      if (!usd) return unknownBalance("no USD balance in response")
-      const amount = parseFloat(usd.total_balance)
-      return Number.isFinite(amount) ? okBalance(amount) : unknownBalance("unparseable balance")
+      const data = JSON.parse(raw) as {
+        balance_infos?: Array<{
+          currency: string
+          total_balance: string
+          granted_balance?: string
+          topped_up_balance?: string
+        }>
+      }
+      const infos = data.balance_infos ?? []
+      const info = infos.find((b) => b.currency === "USD") ?? infos[0]
+      if (!info) return unknownBalanceDetails("no balance in response", "parse")
+      const amount = parseFloat(info.total_balance)
+      if (!Number.isFinite(amount)) return unknownBalanceDetails("unparseable balance", "parse")
+      const granted = info.granted_balance !== undefined ? parseFloat(info.granted_balance) : undefined
+      const toppedUp = info.topped_up_balance !== undefined ? parseFloat(info.topped_up_balance) : undefined
+      return okBalanceDetails(amount, info.currency, {
+        granted: Number.isFinite(granted) ? granted : undefined,
+        toppedUp: Number.isFinite(toppedUp) ? toppedUp : undefined,
+        rateLimit,
+      })
     } catch (e: any) {
       appendFileSync(BLOG, `${new Date().toISOString()} DEEPSEEK err=${e?.message}\n`)
-      return unknownBalance(e?.message ?? "network error")
+      return unknownBalanceDetails(e?.message ?? "network error", "network")
     }
   },
 })
@@ -111,25 +230,31 @@ registerBalanceProvider({
     )
   },
   label: "Kimi",
-  fetch: async (apiKey: string, baseURL?: string): Promise<Balance> => {
+  fetch: async (apiKey: string, baseURL?: string): Promise<BalanceDetails> => {
     try {
       const port = resolveProviderPort({ id: "kimi", baseURL })
       const url = joinURL(port.transport.baseURL, "https://api.moonshot.ai", "/v1/users/me/balance")
       const res = await fetch(url, requestInit(port, { Authorization: `Bearer ${apiKey}` }))
       if (!res.ok) {
         appendFileSync(BLOG, `${new Date().toISOString()} KIMI status=${res.status}\n`)
-        return unknownBalance(`HTTP ${res.status}`)
+        return unknownBalanceDetails(`HTTP ${res.status}`, httpErrorCode(res.status))
       }
       const raw = await res.text()
       appendFileSync(BLOG, `${new Date().toISOString()} KIMI raw=${raw.substring(0, 500)}\n`)
-      const data = JSON.parse(raw) as { data?: { available_balance?: number } }
+      const data = JSON.parse(raw) as {
+        data?: { available_balance?: number; voucher_balance?: number; cash_balance?: number }
+      }
       const amount = data.data?.available_balance
-      return typeof amount === "number" && Number.isFinite(amount)
-        ? okBalance(amount)
-        : unknownBalance("no balance in response")
+      if (typeof amount !== "number" || !Number.isFinite(amount)) {
+        return unknownBalanceDetails("no balance in response", "parse")
+      }
+      return okBalanceDetails(amount, "USD", {
+        granted: data.data?.voucher_balance,
+        toppedUp: data.data?.cash_balance,
+      })
     } catch (e: any) {
       appendFileSync(BLOG, `${new Date().toISOString()} KIMI err=${e?.message}\n`)
-      return unknownBalance(e?.message ?? "network error")
+      return unknownBalanceDetails(e?.message ?? "network error", "network")
     }
   },
 })
@@ -141,32 +266,71 @@ registerBalanceProvider({
   // id only.
   match: (pid) => pid.toLowerCase() === "openrouter",
   label: "OpenRouter",
-  fetch: async (apiKey: string, baseURL?: string): Promise<Balance> => {
+  fetch: async (apiKey: string, baseURL?: string, options?: BalanceFetchOptions): Promise<BalanceDetails> => {
     try {
       const port = resolveProviderPort({ id: "openrouter", baseURL })
       const base = port.transport.baseURL
       // The OpenAI-compatible base is https://openrouter.ai/api/v1; tolerate a
       // custom base that already points at the API root.
-      const url = base
+      const apiRoot = base
         ? base.endsWith("/api/v1") || base.endsWith("/v1")
-          ? `${base}/credits`
-          : `${base}/api/v1/credits`
-        : "https://openrouter.ai/api/v1/credits"
+          ? base
+          : `${base}/api/v1`
+        : "https://openrouter.ai/api/v1"
+      const url = `${apiRoot}/credits`
+
+      // Per-key usage lives on /key. Query it first so the balance read — the
+      // request old callers observe — is still the last one made.
+      let keyData:
+        | {
+            usage?: number
+            usage_daily?: number
+            usage_weekly?: number
+            usage_monthly?: number
+            limit?: number | null
+            limit_remaining?: number | null
+            is_free_tier?: boolean
+          }
+        | undefined
+      if (options?.withStats) {
+        try {
+          const keyRes = await fetch(`${apiRoot}/key`, requestInit(port, { Authorization: `Bearer ${apiKey}` }))
+          if (keyRes.ok) {
+            const keyJSON = (await keyRes.json()) as { data?: typeof keyData }
+            keyData = keyJSON.data
+          }
+        } catch {
+          // Usage statistics are optional; credits still tell us the balance.
+        }
+      }
+
       const res = await fetch(url, requestInit(port, { Authorization: `Bearer ${apiKey}` }))
       if (!res.ok) {
         appendFileSync(BLOG, `${new Date().toISOString()} OPENROUTER status=${res.status}\n`)
-        return unknownBalance(`HTTP ${res.status}`)
+        return unknownBalanceDetails(`HTTP ${res.status}`, httpErrorCode(res.status))
       }
       const raw = await res.text()
       appendFileSync(BLOG, `${new Date().toISOString()} OPENROUTER raw=${raw.substring(0, 500)}\n`)
       const data = JSON.parse(raw) as { data?: { total_credits?: number; total_usage?: number } }
-      if (typeof data.data?.total_credits !== "number") return unknownBalance("no credits in response")
+      if (typeof data.data?.total_credits !== "number") {
+        return unknownBalanceDetails("no credits in response", "parse")
+      }
       const credits = data.data.total_credits
       const usage = typeof data.data?.total_usage === "number" ? data.data.total_usage : 0
-      return okBalance(Math.max(0, credits - usage))
+      const stats: BalanceStats = {
+        totalSpent: keyData?.usage ?? usage,
+        dailySpend: keyData?.usage_daily,
+        weeklySpend: keyData?.usage_weekly,
+        monthlySpend: keyData?.usage_monthly,
+        limitRemaining: keyData?.limit_remaining ?? undefined,
+        limitTotal: keyData?.limit ?? undefined,
+        isFreeTier: keyData?.is_free_tier,
+      }
+      const hasStats = Object.values(stats).some((value) => value !== undefined)
+      return okBalanceDetails(Math.max(0, credits - usage), "USD", hasStats ? stats : undefined)
     } catch (e: any) {
       appendFileSync(BLOG, `${new Date().toISOString()} OPENROUTER err=${e?.message}\n`)
-      return unknownBalance(e?.message ?? "network error")
+      return unknownBalanceDetails(e?.message ?? "network error", "network")
     }
   },
 })
@@ -176,15 +340,15 @@ registerBalanceProvider({
 // ---------------------------------------------------------------------------
 const cacheTTL = 5 * 60 * 1000 // 5 minutes
 
-const balanceCache = new Map<string, { value: Balance; ts: number }>()
+const balanceCache = new Map<string, { value: BalanceDetails; ts: number }>()
 
-function cacheKey(providerID: string, apiKey: string): string {
-  // Use providerID + first 8 chars of apiKey for caching
-  return `${providerID}:${apiKey.slice(0, 8)}`
+function cacheKey(providerID: string, apiKey: string, options?: BalanceFetchOptions): string {
+  // Use providerID + first 8 chars of apiKey + stats mode for caching.
+  return `${providerID}:${apiKey.slice(0, 8)}:${options?.withStats ? "stats" : "basic"}`
 }
 
 /** Read cached balance. Returns undefined if missing or expired. */
-function cachedBalance(key: string): Balance | undefined {
+function cachedBalance(key: string): BalanceDetails | undefined {
   const entry = balanceCache.get(key)
   if (!entry) return undefined
   if (Date.now() - entry.ts > cacheTTL) {
@@ -194,7 +358,7 @@ function cachedBalance(key: string): Balance | undefined {
   return entry.value
 }
 
-function setCachedBalance(key: string, value: Balance): void {
+function setCachedBalance(key: string, value: BalanceDetails): void {
   balanceCache.set(key, { value, ts: Date.now() })
 }
 
@@ -382,22 +546,83 @@ export function findBalanceProvider(
  * key, provider without a balance API) — NEVER a fabricated `0`.
  */
 export async function fetchBalance(providerID: string, apiKey: string, baseURL?: string): Promise<Balance> {
-  if (!apiKey) return unknownBalance("no api key")
+  const details = await fetchBalanceDetails(providerID, apiKey, baseURL)
+  return details.status === "ok" ? okBalance(details.amount) : unknownBalance(details.reason)
+}
 
-  const ck = cacheKey(providerID.toLowerCase(), apiKey)
+/**
+ * Fetch the richer balance result used by the dashboard: the amount plus any
+ * usage statistics the provider exposes.
+ *
+ * Uses the same 5-minute in-memory cache as {@link fetchBalance}; the stats
+ * flag is part of the cache key so a lightweight readout never hides the
+ * statistics a dashboard asked for.
+ */
+export async function fetchBalanceDetails(
+  providerID: string,
+  apiKey: string,
+  baseURL?: string,
+  options?: BalanceFetchOptions,
+): Promise<BalanceDetails> {
+  if (!apiKey) return unknownBalanceDetails("no api key", "no_key")
+
+  const ck = cacheKey(providerID.toLowerCase(), apiKey, options)
   const cached = cachedBalance(ck)
   if (cached !== undefined) return cached
 
   const desc = registry.find((bp) => sameProvider(bp.id, providerID))
-  if (!desc) return unknownBalance("provider has no balance API")
+  if (!desc) return unknownBalanceDetails("provider has no balance API", "unsupported")
 
-  const value = await desc.fetch(apiKey, baseURL)
+  const value = await desc.fetch(apiKey, baseURL, options)
   setCachedBalance(ck, value)
   return value
 }
 
+/**
+ * Localized user-facing text for a failed lookup. Raw HTTP status codes and
+ * provider error bodies never reach the UI.
+ */
+export function balanceErrorText(balance: Balance | BalanceDetails | undefined): string {
+  if (!balance || balance.status !== "unknown") return ""
+  const code = "code" in balance ? balance.code : undefined
+  switch (code) {
+    case "no_key":
+      return "Ключ API не задан"
+    case "unauthorized":
+      return "Неверный API ключ"
+    case "rate_limited":
+      return "Превышен лимит запросов"
+    case "unsupported":
+      return "Баланс недоступен через API"
+    case "network":
+      return "Нет связи с провайдером"
+    case "parse":
+    case "http":
+      return "Ошибка получения данных"
+    default:
+      return "Ошибка получения данных"
+  }
+}
+
+const moneyFormatters = new Map<string, Intl.NumberFormat>()
+
+/** Format an amount in the provider's currency, in the user's locale. */
+export function formatMoney(amount: number, currency = "USD"): string {
+  const code = currency || "USD"
+  let formatter = moneyFormatters.get(code)
+  if (!formatter) {
+    try {
+      formatter = new Intl.NumberFormat("ru-RU", { style: "currency", currency: code })
+    } catch {
+      formatter = new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    }
+    moneyFormatters.set(code, formatter)
+  }
+  return formatter.format(amount)
+}
+
 /** The numeric balance, or undefined when the lookup is unknown. */
-export function balanceAmount(balance: Balance | undefined): number | undefined {
+export function balanceAmount(balance: Balance | BalanceDetails | undefined): number | undefined {
   return balance?.status === "ok" ? balance.amount : undefined
 }
 
@@ -405,7 +630,10 @@ export function balanceAmount(balance: Balance | undefined): number | undefined 
  * Theme color for a balance. Returns undefined for an unknown/absent balance so
  * the UI renders it muted instead of painting a fake red "no funds".
  */
-export function balanceColorOf(balance: Balance | undefined, thresholds?: BalanceThresholds): BalanceColor | undefined {
+export function balanceColorOf(
+  balance: Balance | BalanceDetails | undefined,
+  thresholds?: BalanceThresholds,
+): BalanceColor | undefined {
   const amount = balanceAmount(balance)
   return amount === undefined ? undefined : getBalanceColor(amount, thresholds)
 }

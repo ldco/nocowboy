@@ -418,6 +418,46 @@ export namespace I18n {
     | "footer.hintCloseCommandInfo"
     | "sidebar.context.tokens"
     | "sidebar.context.used"
+    | "balance.title"
+    | "balance.hint"
+    | "balance.loading"
+    | "balance.notConnected"
+    | "balance.unsupported"
+    | "balance.updated"
+    | "balance.total"
+    | "balance.otherCurrency"
+    | "balance.spentToday"
+    | "balance.spentWeek"
+    | "balance.spentMonth"
+    | "balance.mostUsed"
+    | "balance.projected"
+    | "balance.totalSpent"
+    | "balance.tierNormal"
+    | "balance.tierPeak"
+    | "balance.historyBalance"
+    | "balance.noStats"
+    | "balance.history"
+    | "balance.noHistory"
+    | "balance.rateLimit"
+    | "balance.keyLimit"
+    | "balance.freeTier"
+    | "balance.granted"
+    | "balance.toppedUp"
+    | "balance.details"
+    | "balance.reload"
+    | "balance.settings"
+    | "balance.empty"
+    | "settings.section.balance"
+    | "settings.field.balanceAuto"
+    | "settings.field.balanceAutoDesc"
+    | "settings.field.balanceMinutes"
+    | "settings.field.balanceMinutesDesc"
+    | "settings.field.balanceWarning"
+    | "settings.field.balanceWarningDesc"
+    | "settings.field.balanceError"
+    | "settings.field.balanceErrorDesc"
+    | "settings.field.balanceHidden"
+    | "settings.field.balanceHiddenDesc"
     | "notification.sessionAborted"
     | "notification.modelStopped"
     | "notification.sessionError"
@@ -944,6 +984,46 @@ export namespace I18n {
     "footer.hintCloseCommandInfo": "esc — закрыть",
     "sidebar.context.tokens": "{tokens} токенов",
     "sidebar.context.used": "использовано {percent}%",
+    "balance.title": "Балансы провайдеров",
+    "balance.hint": "↑/↓ выбор · Enter подробнее · r обновить · c настройки · esc закрыть",
+    "balance.loading": "Обновление…",
+    "balance.notConnected": "не подключен",
+    "balance.unsupported": "Баланс недоступен через API",
+    "balance.updated": "обновл. {ago}",
+    "balance.total": "Итого доступно",
+    "balance.otherCurrency": "также {amount} {currency}",
+    "balance.spentToday": "Потрачено сегодня",
+    "balance.spentWeek": "Потрачено за неделю",
+    "balance.spentMonth": "Потрачено за месяц",
+    "balance.mostUsed": "Самый используемый",
+    "balance.projected": "Хватит ещё примерно на {days} дн.",
+    "balance.totalSpent": "Потрачено всего: {amount}",
+    "balance.tierNormal": "×1 обычный",
+    "balance.tierPeak": "×2 пик",
+    "balance.historyBalance": "Баланс за 7 дней",
+    "balance.noStats": "Статистика недоступна через API",
+    "balance.history": "Расход за 7 дней",
+    "balance.noHistory": "История появится после нескольких дней использования",
+    "balance.rateLimit": "Лимит: {remaining}/{limit} запросов в минуту",
+    "balance.keyLimit": "Остаток лимита ключа: {amount}",
+    "balance.freeTier": "бесплатный тариф",
+    "balance.granted": "Бонусные: {amount}",
+    "balance.toppedUp": "Оплаченные: {amount}",
+    "balance.details": "Подробности",
+    "balance.reload": "обновить",
+    "balance.settings": "настройки",
+    "balance.empty": "Нет подключённых провайдеров",
+    "settings.section.balance": "Баланс",
+    "settings.field.balanceAuto": "Автообновление баланса",
+    "settings.field.balanceAutoDesc": "Обновлять открытую панель балансов по таймеру.",
+    "settings.field.balanceMinutes": "Интервал обновления баланса (мин)",
+    "settings.field.balanceMinutesDesc": "Как часто обновлять балансы, пока панель открыта. По умолчанию 5 минут.",
+    "settings.field.balanceWarning": "Порог предупреждения баланса ($)",
+    "settings.field.balanceWarningDesc": "Ниже этого значения баланс подсвечивается жёлтым.",
+    "settings.field.balanceError": "Критический порог баланса ($)",
+    "settings.field.balanceErrorDesc": "Ниже этого значения баланс подсвечивается красным.",
+    "settings.field.balanceHidden": "Скрытые провайдеры в балансах",
+    "settings.field.balanceHiddenDesc": "Id провайдеров через запятую — они не будут показываться в панели балансов.",
     "notification.sessionAborted": "Сессия прервана",
     "notification.modelStopped": "Модель перестала отвечать",
     "notification.sessionError": "Ошибка сессии",
@@ -1469,6 +1549,46 @@ export namespace I18n {
     "footer.hintCloseCommandInfo": "esc — close",
     "sidebar.context.tokens": "{tokens} tokens",
     "sidebar.context.used": "{percent}% used",
+    "balance.title": "Provider balances",
+    "balance.hint": "↑/↓ select · Enter details · r refresh · c settings · esc close",
+    "balance.loading": "Updating…",
+    "balance.notConnected": "not connected",
+    "balance.unsupported": "Balance unavailable via API",
+    "balance.updated": "updated {ago}",
+    "balance.total": "Total available",
+    "balance.otherCurrency": "also {amount} {currency}",
+    "balance.spentToday": "Spent today",
+    "balance.spentWeek": "Spent this week",
+    "balance.spentMonth": "Spent this month",
+    "balance.mostUsed": "Most used",
+    "balance.projected": "About {days} days left",
+    "balance.totalSpent": "Total spent: {amount}",
+    "balance.tierNormal": "×1 normal",
+    "balance.tierPeak": "×2 peak",
+    "balance.historyBalance": "Balance, last 7 days",
+    "balance.noStats": "Statistics unavailable via API",
+    "balance.history": "Spend, last 7 days",
+    "balance.noHistory": "History appears after a few days of use",
+    "balance.rateLimit": "Limit: {remaining}/{limit} requests per minute",
+    "balance.keyLimit": "Key limit remaining: {amount}",
+    "balance.freeTier": "free tier",
+    "balance.granted": "Granted: {amount}",
+    "balance.toppedUp": "Topped up: {amount}",
+    "balance.details": "Details",
+    "balance.reload": "refresh",
+    "balance.settings": "settings",
+    "balance.empty": "No providers connected",
+    "settings.section.balance": "Balance",
+    "settings.field.balanceAuto": "Balance auto-refresh",
+    "settings.field.balanceAutoDesc": "Refresh the open balance panel on a timer.",
+    "settings.field.balanceMinutes": "Balance refresh interval (min)",
+    "settings.field.balanceMinutesDesc": "How often to refresh balances while the panel is open. Default: 5 minutes.",
+    "settings.field.balanceWarning": "Balance warning threshold ($)",
+    "settings.field.balanceWarningDesc": "Below this value a balance is highlighted yellow.",
+    "settings.field.balanceError": "Balance critical threshold ($)",
+    "settings.field.balanceErrorDesc": "Below this value a balance is highlighted red.",
+    "settings.field.balanceHidden": "Hidden balance providers",
+    "settings.field.balanceHiddenDesc": "Comma-separated provider ids to omit from the balance panel.",
     "notification.sessionAborted": "Session aborted",
     "notification.modelStopped": "Model stopped responding",
     "notification.sessionError": "Session error",
@@ -2131,6 +2251,7 @@ export const phrases: Record<string, string> = {
   "Indexing Free Headroom (MiB)": "Свободный запас памяти (МиБ)",
   "Background Processes (current session)": "Фоновые процессы (текущая сессия)",
   "Background Processes (all sessions)": "Фоновые процессы (все сессии)",
+  "Provider balances": "Балансы провайдеров",
   "Directories": "Каталоги",
   "Files": "Файлы",
 }

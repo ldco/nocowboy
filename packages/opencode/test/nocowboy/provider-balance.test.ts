@@ -5,6 +5,8 @@ import {
   findBalanceDescriptor,
   findBalanceProvider,
   fetchBalance,
+  fetchBalanceDetails,
+  balanceErrorText,
   getBalanceColor,
   clearBalanceCache,
   getBalanceProviders,
@@ -307,5 +309,122 @@ describe("provider-balance", () => {
         else process.env.NOCOWBOY_INSECURE_TLS = previous
       }
     })
+  })
+})
+
+describe("provider balance details", () => {
+  test("deepseek reports granted/topped-up split and rate-limit headers", async () => {
+    const original = globalThis.fetch
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      if (String(url).includes("/v1/models")) {
+        return new Response("{}", {
+          status: 200,
+          headers: {
+            "x-ratelimit-limit-requests": "100",
+            "x-ratelimit-remaining-requests": "80",
+            "x-ratelimit-limit-tokens": "1000000",
+            "x-ratelimit-remaining-tokens": "900000",
+          },
+        })
+      }
+      return new Response(
+        JSON.stringify({
+          balance_infos: [
+            { currency: "USD", total_balance: "18.30", granted_balance: "2.00", topped_up_balance: "16.30" },
+          ],
+        }),
+        { status: 200 },
+      )
+    }) as unknown as typeof fetch
+    try {
+      clearBalanceCache()
+      const value = await fetchBalanceDetails("deepseek", "sk-ds-stats-0001", undefined, { withStats: true })
+      expect(value).toMatchObject({
+        status: "ok",
+        amount: 18.3,
+        currency: "USD",
+        stats: {
+          granted: 2,
+          toppedUp: 16.3,
+          rateLimit: { requestsPerMinute: 100, requestsRemaining: 80, tokensPerMinute: 1_000_000 },
+        },
+      })
+    } finally {
+      globalThis.fetch = original
+    }
+  })
+
+  test("openrouter merges /key usage statistics with /credits balance", async () => {
+    const original = globalThis.fetch
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      if (String(url).endsWith("/key")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              usage: 7.5,
+              usage_daily: 0.5,
+              usage_weekly: 2,
+              usage_monthly: 5,
+              limit: 20,
+              limit_remaining: 12.5,
+              is_free_tier: false,
+            },
+          }),
+          { status: 200 },
+        )
+      }
+      return new Response(JSON.stringify({ data: { total_credits: 25, total_usage: 7.5 } }), { status: 200 })
+    }) as unknown as typeof fetch
+    try {
+      clearBalanceCache()
+      const value = await fetchBalanceDetails("openrouter", "sk-or-stats-0001", undefined, { withStats: true })
+      expect(value).toMatchObject({
+        status: "ok",
+        amount: 17.5,
+        currency: "USD",
+        stats: {
+          totalSpent: 7.5,
+          dailySpend: 0.5,
+          weeklySpend: 2,
+          monthlySpend: 5,
+          limitRemaining: 12.5,
+          limitTotal: 20,
+        },
+      })
+    } finally {
+      globalThis.fetch = original
+    }
+  })
+
+  test("maps HTTP failures to localized error codes", async () => {
+    const original = globalThis.fetch
+    try {
+      globalThis.fetch = (async () => new Response("", { status: 401 })) as unknown as typeof fetch
+      clearBalanceCache()
+      const unauthorized = await fetchBalanceDetails("openrouter", "sk-or-401-0001")
+      expect(unauthorized).toMatchObject({ status: "unknown", code: "unauthorized" })
+      expect(balanceErrorText(unauthorized)).toBe("Неверный API ключ")
+
+      globalThis.fetch = (async () => new Response("", { status: 429 })) as unknown as typeof fetch
+      clearBalanceCache()
+      const limited = await fetchBalanceDetails("openrouter", "sk-or-429-0001")
+      expect(limited).toMatchObject({ status: "unknown", code: "rate_limited" })
+      expect(balanceErrorText(limited)).toBe("Превышен лимит запросов")
+    } finally {
+      globalThis.fetch = original
+    }
+  })
+
+  test("a provider without a balance API is unsupported, not an HTTP error", async () => {
+    clearBalanceCache()
+    const value = await fetchBalanceDetails("openai", "sk-openai-0001")
+    expect(value).toMatchObject({ status: "unknown", code: "unsupported" })
+    expect(balanceErrorText(value)).toBe("Баланс недоступен через API")
+  })
+
+  test("a missing key never reaches the network", async () => {
+    clearBalanceCache()
+    const value = await fetchBalanceDetails("deepseek", "")
+    expect(value).toMatchObject({ status: "unknown", code: "no_key" })
   })
 })

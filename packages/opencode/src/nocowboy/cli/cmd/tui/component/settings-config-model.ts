@@ -14,7 +14,14 @@
 
 import type { I18n } from "@tui/context/i18n-catalog"
 
-export type SettingsSection = "providers" | "model" | "agent" | "permissions" | "compaction_budget" | "tools"
+export type SettingsSection =
+  | "providers"
+  | "model"
+  | "agent"
+  | "permissions"
+  | "compaction_budget"
+  | "balance"
+  | "tools"
 
 export type SettingsFieldKind = "text" | "number" | "boolean" | "select" | "model" | "agent"
 
@@ -56,6 +63,7 @@ export const SECTION_ORDER: readonly SettingsSection[] = [
   "agent",
   "permissions",
   "compaction_budget",
+  "balance",
   "tools",
 ] as const
 
@@ -65,6 +73,7 @@ export const SECTION_TITLE_KEYS: Record<SettingsSection, I18n.Key> = {
   agent: "settings.section.agent",
   permissions: "settings.section.permissions",
   compaction_budget: "settings.section.compaction",
+  balance: "settings.section.balance",
   tools: "settings.section.tools",
 }
 
@@ -203,6 +212,51 @@ const BASE_FIELDS: readonly SettingsField[] = [
     descriptionKey: "settings.field.maxTokensDesc",
     path: ["budget", "max_tokens"],
     kind: "number",
+  },
+  {
+    key: "balance.auto_refresh",
+    section: "balance",
+    labelKey: "settings.field.balanceAuto",
+    descriptionKey: "settings.field.balanceAutoDesc",
+    path: ["balance", "auto_refresh"],
+    kind: "boolean",
+    fallback: true,
+  },
+  {
+    key: "balance.refresh_minutes",
+    section: "balance",
+    labelKey: "settings.field.balanceMinutes",
+    descriptionKey: "settings.field.balanceMinutesDesc",
+    path: ["balance", "refresh_minutes"],
+    kind: "number",
+    nullable: true,
+  },
+  {
+    key: "balance.warning_usd",
+    section: "balance",
+    labelKey: "settings.field.balanceWarning",
+    descriptionKey: "settings.field.balanceWarningDesc",
+    path: ["balance", "warning_usd"],
+    kind: "number",
+    nullable: true,
+  },
+  {
+    key: "balance.error_usd",
+    section: "balance",
+    labelKey: "settings.field.balanceError",
+    descriptionKey: "settings.field.balanceErrorDesc",
+    path: ["balance", "error_usd"],
+    kind: "number",
+    nullable: true,
+  },
+  {
+    key: "balance.hidden_providers",
+    section: "balance",
+    labelKey: "settings.field.balanceHidden",
+    descriptionKey: "settings.field.balanceHiddenDesc",
+    path: ["balance", "hidden_providers"],
+    kind: "text",
+    nullable: true,
   },
   {
     key: "tools.webfetch",

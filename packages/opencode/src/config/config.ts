@@ -301,6 +301,18 @@ export const Info = Schema.Struct({
     description:
       "Per-session cost budget, plus the process memory ceiling. Before a turn runs, compare the session's cumulative cost/tokens against these caps and warn, downgrade to a cheaper model, or abort. max_rss_mb is the process-wide RSS ceiling in MiB; on exceed NoCowboy drops idle caches and refuses to start new heavy subsystems (indexing, MCP proxies) instead of letting the laptop OOM. Defaults to 1/16 of physical RAM, clamped to 512-2048 MiB.",
   }),
+  balance: Schema.optional(
+    Schema.Struct({
+      auto_refresh: Schema.optional(Schema.Boolean),
+      refresh_minutes: Schema.optional(Schema.NullOr(Schema.Finite)),
+      warning_usd: Schema.optional(Schema.NullOr(Schema.Finite)),
+      error_usd: Schema.optional(Schema.NullOr(Schema.Finite)),
+      hidden_providers: Schema.optional(Schema.NullOr(Schema.String)),
+    }),
+  ).annotate({
+    description:
+      "Provider balance dashboard. auto_refresh refreshes the open dashboard (default true), refresh_minutes sets the interval (default 5), warning_usd/error_usd color thresholds, and hidden_providers is a comma-separated list of provider ids to omit.",
+  }),
   // nocowboy_change - context profile: budget how much of a (large) model window a task may occupy
   context_profile: Schema.optional(
     Schema.Union([Schema.Literal("compact"), Schema.Literal("standard"), Schema.Literal("deep")]),
