@@ -25,7 +25,7 @@
     },
     "packages/app": {
       "name": "@nocowboy/app",
-      "version": "1.16.0",
+      "version": "1.17.0",
       "dependencies": {
         "@solidjs/router": "catalog:",
         "solid-js": "catalog:",
@@ -203,7 +203,7 @@
     },
     "packages/opencode": {
       "name": "nocowboy-tui",
-      "version": "1.16.0",
+      "version": "1.17.0",
       "bin": {
         "nocowboy": "./bin/nocowboy",
       },
