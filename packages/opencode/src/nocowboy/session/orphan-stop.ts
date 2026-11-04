@@ -1,5 +1,6 @@
 import * as Log from "@nocowboy/core/util/log"
 import { LiveRuns } from "@/session/live-runs"
+import { BackgroundProcess } from "@/nocowboy/background-process"
 import { ClientPresence } from "@/server/client-presence"
 import { GoalService } from "./goal"
 
@@ -71,8 +72,14 @@ export namespace OrphanStop {
     if (!enabled()) return empty()
     const paused = pauseAutoGoals(project)
     const aborted = await LiveRuns.cancelAll(project)
-    if (paused.length > 0 || aborted.length > 0) {
-      log.info("stopped work of a closed project window", { project, paused, aborted })
+    // Background processes are project work too. Left alive, one dev server
+    // keeps the shared daemon (and its idle watchdog) up with no window.
+    const processes = await BackgroundProcess.stopProject(project).catch((err) => {
+      log.warn("failed to stop project background processes", { project, err })
+      return 0
+    })
+    if (paused.length > 0 || aborted.length > 0 || processes > 0) {
+      log.info("stopped work of a closed project window", { project, paused, aborted, processes })
     }
     return { paused, aborted }
   }
@@ -110,12 +117,14 @@ export namespace OrphanStop {
     if (watching) return
     watching = true
     ClientPresence.onIdle((event) => {
-      const sweep = event.allClientsGone
-        ? stop()
-        : event.project
-          ? projectGone(event.project)
-          : Promise.resolve(empty())
-      void sweep.catch((err) => log.warn("orphan stop failed", { err }))
+      // Always sweep the project that just closed (this also stops its
+      // background processes). When it was the last client, additionally stop
+      // every unattended run, including CLI work that had no window.
+      const sweeps: Promise<Result>[] = []
+      if (event.project) sweeps.push(projectGone(event.project))
+      if (event.allClientsGone) sweeps.push(stop())
+      if (sweeps.length === 0) return
+      void Promise.all(sweeps).catch((err) => log.warn("orphan stop failed", { err }))
     })
   }
 

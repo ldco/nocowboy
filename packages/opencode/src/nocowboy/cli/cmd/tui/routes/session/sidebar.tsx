@@ -25,6 +25,7 @@ import * as Clipboard from "@tui/util/clipboard"
 import { useToast } from "@tui/ui/toast"
 import { slashDisplay } from "@/nocowboy/cli/cmd/command-display"
 import * as Log from "@nocowboy/core/util/log"
+import { errorMessage } from "@/util/error"
 import { LanguageRow } from "@/nocowboy/cli/cmd/tui/component/language-row"
 import { SettingsFieldRow } from "@/nocowboy/cli/cmd/tui/component/settings-field-row"
 import {
@@ -40,6 +41,8 @@ import {
 } from "@/nocowboy/cli/cmd/tui/component/settings-config-model"
 import { t } from "@tui/context/i18n"
 import { ChangedFilesTab, toChangedFiles } from "@/nocowboy/cli/cmd/tui/component/changed-files"
+import { useScreenOptional } from "@/nocowboy/components/nocowboy-bars"
+import { useWorkbenchOptional } from "@/nocowboy/components/workbench"
 import { RoadmapChecklistView } from "@/nocowboy/plugins/sidebar-roadmap"
 import { readRoadmapChecklist } from "@/nocowboy/plugins/roadmap-checklist-source"
 import { createRoadmapRevision } from "@/nocowboy/plugins/roadmap-live"
@@ -562,6 +565,54 @@ function CommandsTab() {
 function ActivityTab(props: { sessionID: string }) {
   const sync = useSync()
   const { theme } = useTheme()
+  const sdk = useSDK()
+  const project = useProject()
+  const toast = useToast()
+  const [busy, setBusy] = createSignal<{ id: string; kind: "stop" | "restart" }>()
+  const processes = createMemo(() => sync.data.background_process[props.sessionID] ?? [])
+  const processTerminal = (status: string) => status === "exited" || status === "failed" || status === "stopped"
+  const processTone = (status: string) =>
+    status === "ready" || status === "running"
+      ? theme.success
+      : status === "failed"
+        ? theme.error
+        : status === "starting" || status === "stopping"
+          ? theme.warning
+          : theme.textMuted
+  const processLabel = (item: { description?: string; command: string }) => item.description?.trim() || item.command
+
+  async function processAction(kind: "stop" | "restart", item: { id: string; status: string }) {
+    if (busy() || (kind === "stop" && processTerminal(item.status))) return
+    setBusy({ id: item.id, kind })
+    try {
+      const workspace = project.workspace.current()
+      const result =
+        kind === "stop"
+          ? await sdk.client.backgroundProcess.stop({ processID: item.id, workspace })
+          : await sdk.client.backgroundProcess.restart({ processID: item.id, workspace })
+      if (result.error) {
+        toast.show({
+          variant: "error",
+          title: kind === "stop" ? "Failed to stop process" : "Failed to restart process",
+          message: errorMessage(result.error),
+        })
+      }
+    } catch (err) {
+      toast.show({
+        variant: "error",
+        title: kind === "stop" ? "Failed to stop process" : "Failed to restart process",
+        message: errorMessage(err),
+      })
+    } finally {
+      setBusy(undefined)
+    }
+  }
+
+  function stopTurn() {
+    void sdk.client.session.abort({ sessionID: props.sessionID }).catch((err) => {
+      toast.show({ variant: "error", title: "Failed to stop the turn", message: errorMessage(err) })
+    })
+  }
   // A running entry must visibly age even when the server sends no new output.
   const [now, setNow] = createSignal(Date.now())
   const [expanded, setExpanded] = createSignal<string>()
@@ -594,6 +645,42 @@ function ActivityTab(props: { sessionID: string }) {
 
   return (
     <scrollbox flexGrow={1} paddingRight={1}>
+      <Show when={processes().length > 0}>
+        <box flexDirection="column" paddingBottom={1}>
+          <text fg={theme.text} attributes={TextAttributes.BOLD}>{t("sidebar.backgroundProcesses")}</text>
+          <For each={processes()}>
+            {(item) => (
+              <box flexDirection="column" paddingBottom={1}>
+                <text wrapMode="none">
+                  <span style={{ fg: processTone(item.status) }}>{icons.connected}</span>
+                  <span style={{ fg: theme.text }}> {processLabel(item)}</span>
+                  <span style={{ fg: theme.textMuted }}>
+                    {" · "}
+                    {item.status}
+                    {item.pid ? ` · PID ${item.pid}` : ""}
+                  </span>
+                </text>
+                <Show when={!processTerminal(item.status)}>
+                  <box flexDirection="row" gap={1}>
+                    <text
+                      fg={busy()?.id === item.id && busy()?.kind === "stop" ? theme.textMuted : theme.error}
+                      onMouseUp={() => void processAction("stop", item)}
+                    >
+                      [{busy()?.id === item.id && busy()?.kind === "stop" ? t("process.stopping") : t("activity.stop")}]
+                    </text>
+                    <text
+                      fg={busy()?.id === item.id && busy()?.kind === "restart" ? theme.textMuted : theme.warning}
+                      onMouseUp={() => void processAction("restart", item)}
+                    >
+                      [{busy()?.id === item.id && busy()?.kind === "restart" ? t("process.restarting") : t("activity.restart")}]
+                    </text>
+                  </box>
+                </Show>
+              </box>
+            )}
+          </For>
+        </box>
+      </Show>
       <Show
         when={entries().length > 0}
         fallback={<text fg={theme.textMuted}>{t("activity.empty")}</text>}
@@ -620,7 +707,10 @@ function ActivityTab(props: { sessionID: string }) {
                 </text>
               </Show>
               <Show when={entry.status === "running"}>
-                <Spinner color={theme.warning}>{t("activity.running")}</Spinner>
+                <box flexDirection="row" gap={1}>
+                  <Spinner color={theme.warning}>{t("activity.running")}</Spinner>
+                  <text fg={theme.error} onMouseUp={stopTurn}>[{t("activity.stopTurn")}]</text>
+                </box>
               </Show>
             </box>
           )}
@@ -639,6 +729,10 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
   const sdk = useSDK()
   const toast = useToast()
   const dialog = useDialog()
+  // Present in the app shell; absent when this widget is mounted standalone in
+  // a render test. Navigation and the editor store live in the shell.
+  const screen = useScreenOptional()
+  const workbench = useWorkbenchOptional()
   log.debug("sidebar.mount", { sessionID: props.sessionID, overlay: props.overlay })
   const session = createMemo(() => sync.session.get(props.sessionID))
   const workspace = () => {
@@ -699,6 +793,14 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
   })
 
   const openDiff = async (file: ReturnType<typeof toChangedFiles>[number]) => {
+    // Inside the app shell a file opens in the dedicated Editor screen: the Chat
+    // tab keeps its history and scroll position. Only a standalone widget (no
+    // screen/workbench context) falls back to the over-chat diff dialog.
+    if (screen && workbench) {
+      screen.setScreen("edit")
+      await workbench.openFile(file.file)
+      return
+    }
     // `git status` has no patch text; fetch the working-tree diff for the click
     // so the dialog still shows the change instead of an empty body.
     let patch = file.patch

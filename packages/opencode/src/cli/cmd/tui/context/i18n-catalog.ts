@@ -27,8 +27,24 @@ export namespace I18n {
     | "screen.db"
     | "screen.files"
     | "screen.edit"
+    | "screen.placeholder"
+    | "files.changed"
+    | "files.project"
+    | "files.empty"
+    | "files.parent"
+    | "editor.title"
+    | "editor.noFile"
+    | "editor.loading"
+    | "editor.fileNotFound"
+    | "editor.binaryFile"
+    | "editor.backToChat"
+    | "editor.lines"
+    | "editor.truncated"
     | "activity.empty"
     | "activity.running"
+    | "activity.stop"
+    | "activity.restart"
+    | "activity.stopTurn"
     | "tool.commit.title"
     | "tool.commit.running"
     | "tool.commit.done"
@@ -306,6 +322,9 @@ export namespace I18n {
     | "home.welcome"
     | "chat.inputPlaceholder"
     | "sidebar.usage"
+    | "sidebar.backgroundProcesses"
+    | "sidebar.mcp"
+    | "sidebar.lsp"
     | "sidebar.usage.input"
     | "sidebar.usage.output"
     | "sidebar.usage.cached"
@@ -643,8 +662,24 @@ export namespace I18n {
     "screen.db": "БД",
     "screen.files": "Файлы",
     "screen.edit": "Редактор",
+    "screen.placeholder": "{name} — раздел в разработке",
+    "files.changed": "Изменённые файлы",
+    "files.project": "Проект",
+    "files.empty": "Нет изменённых файлов",
+    "files.parent": "Наверх",
+    "editor.title": "Редактор",
+    "editor.noFile": "Нет открытых файлов",
+    "editor.loading": "Загрузка файла…",
+    "editor.fileNotFound": "Файл не найден",
+    "editor.binaryFile": "Двоичный файл — предпросмотр недоступен",
+    "editor.backToChat": "Чат",
+    "editor.lines": "{count} строк",
+    "editor.truncated": "Показаны первые {count} строк",
     "activity.empty": "Операций пока нет.",
     "activity.running": "Выполняется…",
+    "activity.stop": "остановить",
+    "activity.restart": "перезапустить",
+    "activity.stopTurn": "прервать ход",
     "agents.title": "Агенты",
     "agents.main": "Главный агент",
     "agents.subagent": "Субагент",
@@ -653,7 +688,7 @@ export namespace I18n {
     "roadmap.inReview": "На проверке",
     "roadmap.queued": "В очереди",
     "roadmap.noActive": "Активных задач нет",
-    "roadmap.completed": "Завершено {count}",
+    "roadmap.completed": "Завершено",
     "roadmap.doneAction": "на проверку",
     "roadmap.hideAction": "скрыть",
     "roadmap.blocked": "Заблокировано",
@@ -678,7 +713,7 @@ export namespace I18n {
     "roadmap.auditRunning": "Аудит…",
     "roadmap.auditWaiting": "Ожидает аудита #2",
     "roadmap.auditLastFailed": "Аудит #2: FAIL · {reason}",
-    "roadmap.auditHintKey": "alt+a — запустить аудит",
+    "roadmap.auditHintKey": "alt+a — запустить аудит вручную",
     "roadmap.auditPassed": "Аудит #2 пройден",
     "roadmap.auditFailed": "Аудит #2 не пройден",
     "roadmap.auditBlockedByRunning": "Аудит после завершения работ в процессе",
@@ -923,6 +958,9 @@ export namespace I18n {
     "home.welcome": "Добро пожаловать в NoCowboy",
     "chat.inputPlaceholder": "Введите сообщение…",
     "sidebar.usage": "Использование токенов",
+    "sidebar.backgroundProcesses": "Фоновые процессы",
+    "sidebar.mcp": "MCP",
+    "sidebar.lsp": "LSP",
     "sidebar.usage.input": "Ввод",
     "sidebar.usage.output": "Вывод",
     "sidebar.usage.cached": "Из кэша",
@@ -1259,8 +1297,24 @@ export namespace I18n {
     "screen.db": "DB",
     "screen.files": "Files",
     "screen.edit": "Edit",
+    "screen.placeholder": "{name} — coming soon",
+    "files.changed": "Changed files",
+    "files.project": "Project",
+    "files.empty": "No changed files",
+    "files.parent": "Up",
+    "editor.title": "Editor",
+    "editor.noFile": "No files open",
+    "editor.loading": "Loading file…",
+    "editor.fileNotFound": "File not found",
+    "editor.binaryFile": "Binary file — preview unavailable",
+    "editor.backToChat": "Chat",
+    "editor.lines": "{count} lines",
+    "editor.truncated": "Showing the first {count} lines",
     "activity.empty": "No operations yet.",
     "activity.running": "Running…",
+    "activity.stop": "stop",
+    "activity.restart": "restart",
+    "activity.stopTurn": "stop turn",
     "agents.title": "Agents",
     "agents.main": "Main agent",
     "agents.subagent": "Subagent",
@@ -1269,7 +1323,7 @@ export namespace I18n {
     "roadmap.inReview": "In review",
     "roadmap.queued": "Queued",
     "roadmap.noActive": "No active items",
-    "roadmap.completed": "Completed {count}",
+    "roadmap.completed": "Completed",
     "roadmap.doneAction": "review",
     "roadmap.hideAction": "hide",
     "roadmap.blocked": "Blocked",
@@ -1294,7 +1348,7 @@ export namespace I18n {
     "roadmap.auditRunning": "Auditing…",
     "roadmap.auditWaiting": "Waiting for audit #2",
     "roadmap.auditLastFailed": "Audit #2: FAIL · {reason}",
-    "roadmap.auditHintKey": "alt+a — run the audit",
+    "roadmap.auditHintKey": "alt+a — run the audit manually",
     "roadmap.auditPassed": "Audit #2 passed",
     "roadmap.auditFailed": "Audit #2 failed",
     "roadmap.auditBlockedByRunning": "Audit after in-progress work finishes",
@@ -1539,6 +1593,9 @@ export namespace I18n {
     "status.unknown": "Unknown",
     "chat.inputPlaceholder": "Type a message…",
     "sidebar.usage": "Token Usage",
+    "sidebar.backgroundProcesses": "Background Processes",
+    "sidebar.mcp": "MCP",
+    "sidebar.lsp": "LSP",
     "sidebar.usage.input": "Input",
     "sidebar.usage.output": "Output",
     "sidebar.usage.cached": "Cached",

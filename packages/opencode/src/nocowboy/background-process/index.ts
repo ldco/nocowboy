@@ -3,7 +3,7 @@ import { BusEvent } from "@/bus/bus-event"
 import { InstanceState } from "@/effect/instance-state"
 import { makeRuntime } from "@/effect/run-service"
 import { Identifier } from "@/id/id"
-import { Instance, type InstanceContext } from "@/nocowboy/instance"
+import { Instance, provide as provideInstance, type InstanceContext } from "@/nocowboy/instance"
 import { SessionID } from "@/session/schema"
 import { Shell } from "@/shell/shell"
 import { NonNegativeInt, PositiveInt, optionalOmitUndefined, withStatics } from "@nocowboy/core/schema"
@@ -605,5 +605,22 @@ export namespace BackgroundProcess {
     const current = await state()
     const list = Array.from(current.processes.values()).filter((active) => active.info.sessionID === sessionID)
     await Promise.all(list.map((active) => terminate(current, active, { remove: true })))
+  }
+
+  /**
+   * Stop every background process owned by one project. Used when the last
+   * window of that project closes: otherwise a dev server keeps the shared
+   * daemon alive forever (the idle watchdog counts background work as busy).
+   */
+  export async function stopProject(directory: string): Promise<number> {
+    return provideInstance({
+      directory,
+      fn: async () => {
+        const current = await state()
+        const items = Array.from(current.processes.values())
+        await Promise.all(items.map((active) => terminate(current, active, { remove: true })))
+        return items.length
+      },
+    })
   }
 }
