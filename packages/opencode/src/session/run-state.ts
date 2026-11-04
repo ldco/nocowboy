@@ -7,6 +7,7 @@ import { MessageV2 } from "./message-v2"
 import { SessionID } from "./schema"
 import { SessionStatus } from "./status"
 import { LiveRuns } from "./live-runs"
+import { ToolCancellation } from "@/nocowboy/session/tool-cancellation"
 
 export interface Interface {
   readonly assertNotBusy: (sessionID: SessionID) => Effect.Effect<void, Session.BusyError>
@@ -77,6 +78,11 @@ export const layer = Layer.effect(
     })
 
     const cancel = Effect.fn("SessionRunState.cancel")(function* (sessionID: SessionID) {
+      // Reach the tool layer first. Tools run in their own runtime fibers, so a
+      // turn fiber stuck in an uninterruptible await would otherwise keep a
+      // child process or an MCP request alive and the session busy until the
+      // tool deadline (20 min by default). ESC must mean "stop now".
+      ToolCancellation.abort(sessionID)
       yield* cancelBackgroundJobs(background, sessionID)
       const data = yield* InstanceState.get(state)
       const existing = data.runners.get(sessionID)

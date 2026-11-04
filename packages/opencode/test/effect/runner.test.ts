@@ -511,4 +511,38 @@ describe("Runner", () => {
       expect(runner.busy).toBe(false)
     }),
   )
+
+  it.live(
+    "cancel resolves even when the work fiber cannot be interrupted",
+    Effect.gen(function* () {
+      const s = yield* Scope.Scope
+      // The incident: a tool in an uninterruptible await held `Fiber.interrupt`
+      // forever, so the abort request never returned and the session stayed
+      // busy. Cancel must report idle within its bounded grace period.
+      const runner = Runner.make<string>(s, { onInterrupt: Effect.succeed("interrupted") })
+      const started = yield* Deferred.make<void>()
+      const work = Effect.uninterruptible(
+        Effect.gen(function* () {
+          yield* Deferred.succeed(started, undefined)
+          yield* Effect.sleep("3 seconds")
+          return "late"
+        }),
+      )
+      const caller = yield* runner.ensureRunning(work).pipe(Effect.exit, Effect.forkChild)
+      yield* Deferred.await(started).pipe(Effect.timeout("1 second"))
+      expect(runner.busy).toBe(true)
+
+      const before = Date.now()
+      yield* runner.cancel.pipe(Effect.timeout("5 seconds"))
+      expect(Date.now() - before).toBeLessThan(3_000)
+      expect(runner.busy).toBe(false)
+
+      // The caller is unblocked immediately with the onInterrupt result even
+      // though the fiber is still finishing its uninterruptible region.
+      const exit = yield* Fiber.await(caller).pipe(Effect.timeout("1 second"))
+      expect(Exit.isSuccess(exit)).toBe(true)
+      if (Exit.isSuccess(exit) && Exit.isSuccess(exit.value)) expect(exit.value.value).toBe("interrupted")
+    }),
+    10_000,
+  )
 })

@@ -11,6 +11,7 @@ import { commitWorkingTree } from "@/nocowboy/git/commit-clean" // nocowboy_chan
 import { Activity } from "@/nocowboy/session/activity" // nocowboy_change
 import { IdleCompaction } from "@/nocowboy/session/idle-compaction" // nocowboy_change - idle compaction trigger
 import { ToolBusy } from "@/nocowboy/session/tool-busy" // nocowboy_change - idle watchdog vs in-flight tools
+import { ToolCancellation } from "@/nocowboy/session/tool-cancellation" // nocowboy_change - abort reaches running tools
 import { ToolDeadline, ToolDeadlineError, isToolDeadlineError } from "@/nocowboy/session/tool-deadline" // nocowboy_change - per-tool wall-clock deadline
 import { subagentStallTimeoutMs, toolHeartbeatIntervalMs } from "@/nocowboy/session/watchdog" // nocowboy_change
 import { KiloCostPropagation } from "@/nocowboy/session/cost-propagation"
@@ -574,14 +575,19 @@ export const layer = Layer.effect(
         args: any,
         options: ToolExecutionOptions,
         body: (ctx: Tool.Context) => Effect.Effect<A, E, R>,
+        // A direct session-level cancel (ESC / orphan sweep). The tool layer
+        // must see it even when the turn fiber is stuck in an uninterruptible
+        // region, so it is merged with the AI SDK's own abort signal here.
+        cancellation?: AbortSignal,
       ): Effect.Effect<A, E | ToolDeadlineError, R> =>
         Effect.gen(function* () {
           const cfg = yield* config.get()
           const timeoutMs = ToolDeadline.resolveTimeout(tool, cfg)
           const controller = new AbortController()
-          const signal = options.abortSignal
-            ? AbortSignal.any([options.abortSignal, controller.signal])
-            : controller.signal
+          const signals = [options.abortSignal, controller.signal, cancellation].filter(
+            (item): item is AbortSignal => item !== undefined,
+          )
+          const signal = signals.length === 1 ? signals[0]! : AbortSignal.any(signals)
           const ctx = context(args, options, signal)
           const startedAt = Date.now()
           // The deadline aborts the tool, and a well-behaved tool may fail its
@@ -661,37 +667,50 @@ export const layer = Layer.effect(
             // does not abort a turn that is legitimately waiting (question/permission). The lease
             // is bounded and refreshed by the heartbeat, so a hung tool cannot shield itself.
             ToolBusy.enter(input.session.id)
+            // Register a cancellation signal for this call: a session abort must
+            // reach the tool even while the turn fiber cannot be interrupted.
+            const cancellation = ToolCancellation.register(input.session.id)
             return run.promise(
-              runWithDeadline(item.id, args, options, (ctx) =>
-                Effect.gen(function* () {
-                  yield* plugin.trigger(
-                    "tool.execute.before",
-                    { tool: item.id, sessionID: ctx.sessionID, callID: ctx.callID },
-                    { args },
-                  )
-                  const result = yield* item.execute(args, ctx)
-                  const output = {
-                    ...result,
-                    attachments: result.attachments?.map((attachment) => ({
-                      ...attachment,
-                      id: PartID.ascending(),
-                      sessionID: ctx.sessionID,
-                      messageID: input.processor.message.id,
-                    })),
-                  }
-                  yield* plugin.trigger(
-                    "tool.execute.after",
-                    { tool: item.id, sessionID: ctx.sessionID, callID: ctx.callID, args },
-                    output,
-                  )
-                  if (options.abortSignal?.aborted) {
-                    yield* input.processor.completeToolCall(options.toolCallId, output)
-                  }
-                  return output
-                }),
+              runWithDeadline(
+                item.id,
+                args,
+                options,
+                (ctx) =>
+                  Effect.gen(function* () {
+                    yield* plugin.trigger(
+                      "tool.execute.before",
+                      { tool: item.id, sessionID: ctx.sessionID, callID: ctx.callID },
+                      { args },
+                    )
+                    const result = yield* item.execute(args, ctx)
+                    const output = {
+                      ...result,
+                      attachments: result.attachments?.map((attachment) => ({
+                        ...attachment,
+                        id: PartID.ascending(),
+                        sessionID: ctx.sessionID,
+                        messageID: input.processor.message.id,
+                      })),
+                    }
+                    yield* plugin.trigger(
+                      "tool.execute.after",
+                      { tool: item.id, sessionID: ctx.sessionID, callID: ctx.callID, args },
+                      output,
+                    )
+                    if (options.abortSignal?.aborted) {
+                      yield* input.processor.completeToolCall(options.toolCallId, output)
+                    }
+                    return output
+                  }),
+                cancellation.signal,
               ).pipe(
                 withToolHeartbeat(input.session.id),
-                Effect.ensuring(Effect.sync(() => ToolBusy.leave(input.session.id))), // nocowboy_change
+                Effect.ensuring(
+                  Effect.sync(() => {
+                    cancellation.release()
+                    ToolBusy.leave(input.session.id)
+                  }),
+                ), // nocowboy_change
               ),
             )
           },
@@ -708,6 +727,7 @@ export const layer = Layer.effect(
         item.execute = (args, opts) => {
           // nocowboy_change - same busy marking as the built-in tools above
           ToolBusy.enter(input.session.id)
+          const cancellation = ToolCancellation.register(input.session.id)
           return run.promise(
             runWithDeadline(key, args, opts, (ctx) =>
               Effect.gen(function* () {
@@ -718,7 +738,11 @@ export const layer = Layer.effect(
               )
               const result: Awaited<ReturnType<NonNullable<typeof execute>>> = yield* Effect.gen(function* () {
                 yield* ctx.ask({ permission: key, metadata: {}, patterns: ["*"], always: ["*"] })
-                return yield* Effect.promise(() => execute(args, { ...opts, abortSignal: ctx.abort }))
+                // An MCP call is a network round-trip to an external process.
+                // `Effect.promise` made it uninterruptible, so ESC could not stop
+                // a hung server; `Effect.tryPromise` lets the tool fiber die and
+                // the abort signal cancels the SDK request.
+                return yield* Effect.tryPromise(() => execute(args, { ...opts, abortSignal: ctx.abort }))
               }).pipe(
                 Effect.withSpan("Tool.execute", {
                   attributes: {
@@ -783,9 +807,15 @@ export const layer = Layer.effect(
               }
               return output
               }),
+              cancellation.signal,
             ).pipe(
               withToolHeartbeat(input.session.id),
-              Effect.ensuring(Effect.sync(() => ToolBusy.leave(input.session.id))), // nocowboy_change
+              Effect.ensuring(
+                Effect.sync(() => {
+                  cancellation.release()
+                  ToolBusy.leave(input.session.id)
+                }),
+              ), // nocowboy_change
             ),
           )
         }

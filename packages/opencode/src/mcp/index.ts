@@ -217,7 +217,7 @@ function convertMcpTool(mcpTool: MCPToolDef, client: MCPClient, timeout?: number
   return dynamicTool({
     description: mcpTool.description ?? "",
     inputSchema: jsonSchema(schema),
-    execute: async (args: unknown) => {
+    execute: async (args: unknown, options?: { abortSignal?: AbortSignal }) => {
       const params = withProjectDir(serverName ?? "", args as Record<string, unknown> | undefined, projectScoped ? currentProjectDir() : undefined)
       return client.callTool(
         {
@@ -228,6 +228,10 @@ function convertMcpTool(mcpTool: MCPToolDef, client: MCPClient, timeout?: number
         {
           resetTimeoutOnProgress: true,
           timeout,
+          // A hung MCP server used to pin the turn: ESC aborted the stream, but
+          // the SDK request kept waiting forever. Propagate the turn's abort
+          // signal so cancelling a session also cancels the round-trip.
+          ...(options?.abortSignal ? { signal: options.abortSignal } : {}),
         },
       )
     },

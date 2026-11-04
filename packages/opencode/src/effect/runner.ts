@@ -105,11 +105,22 @@ export const make = <A, E = never>(
       }),
     ).pipe(Effect.flatten)
 
+  // A cancel must be felt immediately even when the fiber it interrupts is
+  // stuck in an uninterruptible await (a blocking child process, an MCP
+  // round-trip). Wait at most this long, then report the runner idle; the tool
+  // layer is aborted independently by SessionRunState.cancel.
+  const cancelGraceMs = "2 seconds"
+
   const stopShell = (shell: ShellHandle<A, E>) =>
     Effect.gen(function* () {
-      if (shell.ready) yield* shell.ready.await.pipe(Effect.exit, Effect.asVoid)
+      if (shell.ready)
+        yield* shell.ready.await.pipe(
+          Effect.timeoutOrElse({ duration: cancelGraceMs, orElse: () => Effect.void }),
+        )
       yield* Deferred.succeed(shell.cancelled, undefined).pipe(Effect.asVoid)
-      yield* Fiber.interrupt(shell.fiber)
+      yield* Fiber.interrupt(shell.fiber).pipe(
+        Effect.timeoutOrElse({ duration: cancelGraceMs, orElse: () => Effect.void }),
+      )
     })
 
   const ensureRunning = (work: Effect.Effect<A, E>) =>
@@ -174,8 +185,18 @@ export const make = <A, E = never>(
       case "Running":
         return [
           Effect.gen(function* () {
-            yield* Fiber.interrupt(st.run.fiber)
-            yield* Deferred.fail(st.run.done, new Cancelled()).pipe(Effect.asVoid)
+            // Interrupt first so the turn finalizes its parts (an aborted
+            // assistant message, a completed tool) before callers observe it.
+            // The wait is bounded: a tool stuck in an uninterruptible region
+            // must not hold the abort request forever. The tool layer is
+            // aborted separately by SessionRunState.cancel.
+            yield* Fiber.interrupt(st.run.fiber).pipe(
+              Effect.timeoutOrElse({ duration: cancelGraceMs, orElse: () => Effect.void }),
+            )
+            // Unblock every caller (the prompt queue included) even if the
+            // turn fiber refused to settle. A canceled run resolves with
+            // `Cancelled`, which callers map to their onInterrupt result.
+            yield* Deferred.fail(st.run.done, new Cancelled()).pipe(Effect.ignore)
             yield* idleIfCurrent()
           }),
           { _tag: "Idle" } as const,
@@ -192,7 +213,7 @@ export const make = <A, E = never>(
         return [
           Effect.gen(function* () {
             yield* stopShell(st.shell)
-            yield* Deferred.fail(st.run.done, new Cancelled()).pipe(Effect.asVoid)
+            yield* Deferred.fail(st.run.done, new Cancelled()).pipe(Effect.ignore)
             yield* idleIfCurrent()
           }),
           { _tag: "Idle" } as const,
