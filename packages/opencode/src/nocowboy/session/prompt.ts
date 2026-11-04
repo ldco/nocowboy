@@ -659,6 +659,13 @@ export namespace NoCowboySessionPrompt {
      * while the other session is mid-turn instead of running two conductors.
      */
     liveRun?: { sessionID: string; busy: boolean }
+    /**
+     * Result of the archive-on-start: finished features moved out of the active
+     * plan before this command ran. When the active plan is now empty, the
+     * answer explains that the roadmap is complete instead of pretending the
+     * project has no roadmap.
+     */
+    archived?: { moved: number }
   }): { kind: "handled"; output: string } | { kind: "run"; arguments?: string } | { kind: "continue"; transferredFrom?: string } {
     const arg = input.arguments.trim()
     if (arg === "status") {
@@ -681,6 +688,12 @@ export namespace NoCowboySessionPrompt {
     // would either judge-loop or let the conductor invent work in the human's
     // tree. `status`/`clear` above still work, so a stale goal can be cleared.
     if (input.hasRoadmap === false) {
+      if ((input.archived?.moved ?? 0) > 0) {
+        return {
+          kind: "handled",
+          output: `Roadmap complete: archived ${input.archived!.moved} finished feature(s) to docs/roadmap_implemented.json. No unfinished features left to run.`,
+        }
+      }
       return {
         kind: "handled",
         output:

@@ -19,6 +19,7 @@ import { GoalService, isRestoredFromPreviousRun, restoredGoalNotice, roadmapPara
 import { Autopilot, AUTO_CONTINUE_MAX } from "@/nocowboy/session/autopilot" // nocowboy_change - unattended autopilot continuation
 import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
 import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
+import { archiveTerminalFeatures } from "@/nocowboy/roadmap/archive" // nocowboy_change - finish roadmap creates the implemented archive
 import { NoCowboySessionProcessor } from "@/nocowboy/session/processor"
 import { ACVerificationHook } from "@/nocowboy/task/ac-verification-hook"
 import { StopHooks, STOP_HOOK_MAX } from "@/nocowboy/session/stop-hooks" // nocowboy_change - real turn-level stop continuation
@@ -2854,10 +2855,19 @@ export const layer = Layer.effect(
         if (handled.arguments !== undefined) commandArguments = handled.arguments
       }
       if (input.command === "roadmap") {
-        // The palette entry and the finish-roadmap (flag icon) button are reachable from
-        // any project. Read the roadmap once here and hand the fact to the
-        // handler, so a project without one gets a local "nothing to run"
-        // answer instead of an armed unbounded goal that judge-loops.
+        // "Finish roadmap" is the moment the two-file layout is established:
+        // create docs/roadmap_implemented.json and move every terminal feature
+        // out of the active plan. Projects created before 1.17 have done work
+        // sitting in roadmap.json; without this they keep re-reading (and
+        // re-verifying) finished features. Only terminal features move.
+        const archived = yield* Effect.sync(() => archiveTerminalFeatures(roadmapRoot, { create: true }))
+        if (archived.error) {
+          yield* Effect.logWarning("roadmap archive on start failed", { error: archived.error })
+        } else if (archived.moved > 0) {
+          yield* Effect.logInfo("roadmap archive on start", { moved: archived.moved, backlogFilesMoved: archived.backlogFilesMoved })
+        }
+        // Read the roadmap AFTER the archive, so the conductor and the
+        // "nothing left to run" check see only unfinished work.
         const roadmapForCommand = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRoot))
         // A roadmap run is project state (docs/roadmap.json + task worktrees),
         // not session state: when one is already live in another top-level
@@ -2896,6 +2906,7 @@ export const layer = Layer.effect(
           arguments: input.arguments,
           hasRoadmap: roadmapForCommand.hasFeatures,
           liveRun,
+          ...(archived.ok ? { archived: { moved: archived.moved } } : {}),
         })
         yield* publishGoalState()
         if (handled.kind === "handled") {

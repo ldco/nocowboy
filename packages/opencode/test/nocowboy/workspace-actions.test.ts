@@ -7,6 +7,7 @@ import {
   choiceScope,
   computeWorkspaceActions,
   hasBacklogInbox,
+  hasTerminalFeatures,
   hasUnfinishedRoadmap,
 } from "@/nocowboy/components/workspace-actions"
 
@@ -28,6 +29,21 @@ describe("hasUnfinishedRoadmap", () => {
     expect(hasUnfinishedRoadmap("{not json")).toBe(false)
     expect(hasUnfinishedRoadmap("{}")).toBe(false)
     expect(hasUnfinishedRoadmap(JSON.stringify({ features: "nope" }))).toBe(false)
+  })
+})
+
+describe("hasTerminalFeatures", () => {
+  it("is true only when something is already done or abandoned", () => {
+    expect(hasTerminalFeatures(roadmap(["done"]))).toBe(true)
+    expect(hasTerminalFeatures(roadmap(["done", "planning"]))).toBe(true)
+    expect(hasTerminalFeatures(roadmap(["planning", "blocked"]))).toBe(false)
+    expect(hasTerminalFeatures(undefined)).toBe(false)
+    expect(hasTerminalFeatures("{not json")).toBe(false)
+  })
+
+  it("keeps the finish-roadmap button available for a legacy done-only roadmap", () => {
+    const actions = computeWorkspaceActions({ roadmap: roadmap(["done"]), backlog: [], dirty: false })
+    expect(actions.finishRoadmap).toBe(true)
   })
 })
 
@@ -96,7 +112,9 @@ describe("computeWorkspaceActions", () => {
         backlog: [{ name: "README.md", type: "file" }],
         dirty: false,
       }),
-    ).toEqual({ commit: false, importBacklog: false, finishRoadmap: false })
+    // A done-only roadmap still offers the button: /roadmap archives the
+    // finished work into docs/roadmap_implemented.json before answering.
+    ).toEqual({ commit: false, importBacklog: false, finishRoadmap: true })
 
     expect(
       computeWorkspaceActions({

@@ -134,6 +134,23 @@ describe("review lifecycle", () => {
 })
 
 describe("archiveTerminalFeatures", () => {
+  it("creates the implemented archive on demand when nothing is terminal yet", () => {
+    const root = tmpProject()
+    writeJSON(path.join(root, "docs", "roadmap.json"), {
+      versions: [{ tag: "v1.0.0", description: "one" }],
+      features: [{ id: "a", title: "A", status: "planned", version: "v1.0.0" }],
+    })
+
+    const result = archiveTerminalFeatures(root, { create: true })
+    expect(result.ok).toBe(true)
+    expect(result.moved).toBe(0)
+    const finished = readJSON(path.join(root, "docs", "roadmap_implemented.json"))
+    expect(finished.features).toEqual([])
+    expect(finished.versions.map((v: any) => v.tag)).toEqual(["v1.0.0"])
+    // The active plan is untouched when nothing moved.
+    expect(readJSON(path.join(root, "docs", "roadmap.json")).features[0].status).toBe("planned")
+  })
+
   it("moves done/abandoned out of the active roadmap and finishes their backlog files", () => {
     const root = tmpProject()
     writeJSON(path.join(root, "docs", "roadmap.json"), {

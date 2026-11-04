@@ -479,9 +479,14 @@ export function markFeatureDone(root: string, id: string): MarkDoneResult {
 /**
  * Move every terminal feature out of `docs/roadmap.json` into
  * `docs/roadmap_implemented.json` (and its backlog file from `working/` to
- * `finished/`). Safe to run at any time; no-op when nothing is terminal.
+ * `finished/`). Safe to run at any time; a no-op when nothing is terminal.
+ *
+ * `create` makes the archive file exist even when the active plan has no
+ * terminal feature yet. The roadmap run calls it on start, so every project
+ * gets the two-file layout on the first "finish roadmap" instead of keeping
+ * finished work in the active file forever.
  */
-export function archiveTerminalFeatures(root: string): ArchiveResult {
+export function archiveTerminalFeatures(root: string, options: { create?: boolean } = {}): ArchiveResult {
   const empty: ArchiveResult = { ok: false, moved: 0, backlogFilesMoved: 0, warnings: [] }
   const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
   if (!existsSync(activePath)) return { ...empty, error: `${ACTIVE_ROADMAP_PATH} not found` }
@@ -506,9 +511,10 @@ export function archiveTerminalFeatures(root: string): ArchiveResult {
   }
 
   const terminal = (active.features ?? []).filter((feature) => TERMINAL_STATUSES.has(String(feature.status)))
+  const create = options.create === true && !existsSync(finishedPath)
   // A legacy archive with nothing new to move still needs the migration below:
   // otherwise the old file survives forever and two archives can drift.
-  if (terminal.length === 0 && !existsSync(legacyPath)) {
+  if (terminal.length === 0 && !existsSync(legacyPath) && !create) {
     return { ok: true, moved: 0, backlogFilesMoved: 0, warnings: [] }
   }
 
@@ -543,7 +549,9 @@ export function archiveTerminalFeatures(root: string): ArchiveResult {
     // features in both files (the merge dedupes, the next archive cleans up),
     // never in neither.
     write(finishedPath, nextFinished)
-    write(activePath, nextActive)
+    // Nothing moved: do not rewrite the active plan, only create/migrate the
+    // archive. Rewriting it would reformat a file the human may be editing.
+    if (terminal.length > 0) write(activePath, nextActive)
     // The new archive now owns the history; drop the legacy file so two files
     // cannot drift. Only after both writes succeeded.
     if (existsSync(legacyPath)) {

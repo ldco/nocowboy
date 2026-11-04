@@ -4,7 +4,9 @@
  * The toolbar is contextual: a button that cannot do anything is not shown.
  * These decisions are pure so they are testable without a TUI or a server:
  *  - "finish roadmap" needs at least one non-terminal feature in
- *    docs/roadmap.json (otherwise there is nothing to finish);
+ *    docs/roadmap.json (work to run), or at least one terminal feature in it
+ *    (the command archives it into docs/roadmap_implemented.json on start, so
+ *    a legacy project can establish the two-file layout from this button);
  *  - "import backlog" needs at least one inbox file in docs/backlog/ or in one
  *    of its release folders (`docs/backlog/1.8.6/`); README is the folder
  *    legend, not an idea;
@@ -21,7 +23,7 @@ export type WorkspaceActions = {
   commit: boolean
   /** docs/backlog has at least one idea file to import. */
   importBacklog: boolean
-  /** docs/roadmap.json has at least one feature that is not done/abandoned. */
+  /** docs/roadmap.json has work to run, or finished work to archive. */
   finishRoadmap: boolean
 }
 
@@ -148,6 +150,23 @@ export function hasUnfinishedRoadmap(json: string | undefined): boolean {
   })
 }
 
+/** True when the roadmap JSON parses and holds at least one terminal feature. */
+export function hasTerminalFeatures(json: string | undefined): boolean {
+  if (!json) return false
+  let data: unknown
+  try {
+    data = JSON.parse(json)
+  } catch {
+    return false
+  }
+  const features = (data as { features?: unknown })?.features
+  if (!Array.isArray(features)) return false
+  return features.some((feature) => {
+    const status = (feature as { status?: unknown })?.status
+    return TERMINAL_STATUSES.has(String(status))
+  })
+}
+
 export function computeWorkspaceActions(input: {
   roadmap: string | undefined
   backlog: ReadonlyArray<{ name: string; type: string }> | undefined
@@ -156,7 +175,10 @@ export function computeWorkspaceActions(input: {
   return {
     commit: input.dirty,
     importBacklog: hasBacklogInbox(input.backlog),
-    finishRoadmap: hasUnfinishedRoadmap(input.roadmap),
+    // A done-only roadmap has nothing to run, but /roadmap archives its
+    // finished work into docs/roadmap_implemented.json before answering, so the
+    // button must stay available for that one transition.
+    finishRoadmap: hasUnfinishedRoadmap(input.roadmap) || hasTerminalFeatures(input.roadmap),
   }
 }
 

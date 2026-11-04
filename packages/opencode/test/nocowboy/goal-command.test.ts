@@ -16,6 +16,21 @@ describe("NoCowboySessionPrompt.handleRoadmapCommand", () => {
     GoalService.clear("roadmap-other-session")
   })
 
+  it("explains that the roadmap is complete when archiving emptied the active plan", () => {
+    const result = NoCowboySessionPrompt.handleRoadmapCommand({
+      sessionID: "roadmap-cmd-session" as never,
+      arguments: "",
+      hasRoadmap: false,
+      archived: { moved: 3 },
+    })
+    expect(result.kind).toBe("handled")
+    if (result.kind === "handled") {
+      expect(result.output).toContain("archived 3 finished feature(s)")
+      expect(result.output).toContain("docs/roadmap_implemented.json")
+      expect(result.output).toContain("No unfinished features left to run")
+    }
+  })
+
   it("starts an unbounded roadmap run with the roadmap target", () => {
     const result = NoCowboySessionPrompt.handleRoadmapCommand({
       sessionID: "roadmap-cmd-session" as never,

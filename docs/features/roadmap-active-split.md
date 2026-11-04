@@ -41,6 +41,24 @@ then removed) by the archiver.
 entirely when nothing staged intersects a directive. Audit #2 and `roadmap
 audit` use `--all`, because they gate `done` for the whole merged roadmap.
 
+## Finish roadmap establishes the layout
+
+Starting a roadmap run (`/roadmap` from the palette or the flag button) calls
+`archiveTerminalFeatures(root, { create: true })` **before** the conductor reads
+the plan:
+
+- `docs/roadmap_implemented.json` is created if it does not exist;
+- only terminal features (`done`, `abandoned`) move out of `docs/roadmap.json`;
+  `planned` / `in_progress` / `in_review` / `blocked` stay;
+- the command then reads the archived plan, so a roadmap with nothing left
+  answers "Roadmap complete: archived N finished feature(s)" instead of arming
+  a run with no work.
+
+The toolbar's finish button stays available for a done-only legacy roadmap
+(`hasUnfinishedRoadmap || hasTerminalFeatures`), which is the transition that
+creates the file. Worktree finish keeps the no-create behaviour: an item that
+only reaches `in_review` must not sprout an empty archive.
+
 ## Files
 
 - `scripts/lib/roadmap-types.ts` — `IMPLEMENTED_ROADMAP_FILE`, legacy fallback,
@@ -62,10 +80,15 @@ audit` use `--all`, because they gate `done` for the whole merged roadmap.
 - `--changed` verifies only intersecting directives, across both files.
 - Archiving writes `roadmap_implemented.json`; a legacy
   `roadmap-finished.json` is migrated without losing features or versions.
+- Starting a roadmap run creates `roadmap_implemented.json` when missing and
+  moves only terminal features for it.
 - `roadmap_audit` (audit #2) still verifies the whole merged roadmap.
 
 ## Verification
 
 - `packages/opencode/test/nocowboy/roadmap-split.test.ts`
+- `packages/opencode/test/nocowboy/archive.test.ts` (create-on-demand)
+- `packages/opencode/test/nocowboy/goal-command.test.ts` (archived answer)
+- `packages/opencode/test/nocowboy/workspace-actions.test.ts` (button predicate)
 - `bun run typecheck`
 - `bun run scripts/verify-roadmap.ts --changed=...` for this feature
