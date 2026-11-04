@@ -287,7 +287,7 @@ describe("task worktree lifecycle", () => {
     expect(active.features).toHaveLength(1)
     expect(active.features[0].status).toBe("in_review")
     expect(typeof active.features[0].review.started_at).toBe("string")
-    expect(existsSync(path.join(root, "docs", "roadmap-finished.json"))).toBe(false)
+    expect(existsSync(path.join(root, "docs", "roadmap_implemented.json"))).toBe(false)
     expect(existsSync(started.info.directory)).toBe(false)
     expect(Bun.spawnSync(["git", "show-ref", "--verify", "--quiet", "refs/heads/task/item-1"], { cwd: root }).exitCode).not.toBe(0)
     expect(git(root, "log", "--oneline", "--max-count=4")).toContain("move item-1 to review")

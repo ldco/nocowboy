@@ -42,7 +42,9 @@ export interface AuditRun {
 export function resolveAuditCommand(root: string, explicit?: string): string | undefined {
   const given = explicit?.trim()
   if (given) return given
-  if (existsSync(path.join(root, "scripts", "verify-roadmap.ts"))) return "bun run scripts/verify-roadmap.ts"
+  // Audit #2 is the full check: the active plan AND the implemented archive.
+  // The default (active-only) scope is for ordinary commits.
+  if (existsSync(path.join(root, "scripts", "verify-roadmap.ts"))) return "bun run scripts/verify-roadmap.ts --all"
   for (const name of ["opencode", "nocowboy"]) {
     if (existsSync(path.join(root, "packages", name, "src", "index.ts"))) {
       return `bun run --cwd packages/${name} src/index.ts roadmap verify`
@@ -199,6 +201,7 @@ function commitReviewMetadata(root: string, message: string): { ok: boolean; com
   if (inside.exitCode !== 0) return { ok: true, committed: false }
   const paths = [
     "docs/roadmap.json",
+    ...(existsSync(path.join(root, "docs", "roadmap_implemented.json")) ? ["docs/roadmap_implemented.json"] : []),
     ...(existsSync(path.join(root, "docs", "roadmap-finished.json")) ? ["docs/roadmap-finished.json"] : []),
     ...(existsSync(path.join(root, "docs", "backlog")) ? ["docs/backlog"] : []),
   ]

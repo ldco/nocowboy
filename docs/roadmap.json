@@ -251,6 +251,10 @@
       "tag": "v1.11.0",
       "date": "2026-11-03",
       "description": "Roadmap tab: dedicated live view, every pending item visible, blocked work separated from active, and a readable row layout"
+    },
+    {
+      "tag": "v1.17.0",
+      "description": "Roadmap split: active plan + implemented archive, scoped verification"
     }
   ],
   "features": [
@@ -595,6 +599,64 @@
       "phase": "post-v1.0",
       "priority": "P3",
       "depends_on": []
+    },
+    {
+      "id": "roadmap-active-split",
+      "title": "Roadmap split: активный план + архив implemented, проверки по scope",
+      "status": "in_review",
+      "version": "v1.17.0",
+      "review": {
+        "started_at": "2026-11-04T17:59:17.022059+00:00",
+        "attempts": 1
+      },
+      "notes": "docs/roadmap.json — активный план; docs/roadmap_implemented.json — архив done/abandoned (старое имя roadmap-finished.json читается и мигрируется). Обычный verify проверяет только активный план, --changed — пересечение с изменёнными файлами (active + implemented), --all — полная проверка всего. pre-commit больше не гоняет все 250+ фич; audit #2 и релиз используют --all.",
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/roadmap-active-split.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/roadmap-split.test.ts"
+        },
+        {
+          "type": "grep",
+          "path": "scripts/verify-roadmap.ts",
+          "pattern": "--all"
+        },
+        {
+          "type": "grep",
+          "path": "scripts/lib/roadmap-types.ts",
+          "pattern": "selectVerification"
+        }
+      ],
+      "acceptance_criteria": [
+        {
+          "check": "Обычная проверка не запускает verify-директивы implemented-фич",
+          "verify": "default verify scope = active plan (test: roadmap-split.test.ts)",
+          "critical": true
+        },
+        {
+          "check": "--all проверяет активный план и implemented-архив",
+          "verify": "selectVerification({all:true}) (test: roadmap-split.test.ts)",
+          "critical": true
+        },
+        {
+          "check": "--changed проверяет только пересекающиеся директивы из обоих файлов",
+          "verify": "selectVerification({changed:[...]}) (test: roadmap-split.test.ts)",
+          "critical": true
+        },
+        {
+          "check": "Архивация пишет roadmap_implemented.json и мигрирует legacy без потери фич/версий",
+          "verify": "archiveTerminalFeatures (test: roadmap-split.test.ts)",
+          "critical": true
+        },
+        {
+          "check": "audit #2 по умолчанию запускает полный verifier --all",
+          "verify": "resolveAuditCommand (test: roadmap-audit-tool.test.ts)",
+          "critical": true
+        }
+      ]
     }
   ]
 }

@@ -34,8 +34,24 @@ nocowboy roadmap init
 ```bash
 nocowboy roadmap init      # создать docs/roadmap.json с шаблоном
 nocowboy roadmap generate  # сгенерировать ROADMAP.md, CHANGELOG.md, BACKLOG.md
-nocowboy roadmap verify    # проверить все DONE фичи (запускается в pre-commit)
+nocowboy roadmap verify    # активный план (быстро; pre-commit)
+nocowboy roadmap verify --all  # ВСЁ: активный план + docs/roadmap_implemented.json (долго)
+nocowboy roadmap archive   # done/abandoned → docs/roadmap_implemented.json
 ```
+
+## Два файла роадмапа
+
+- `docs/roadmap.json` — активный план: `planned`, `in_progress`, `in_review`, `blocked`.
+- `docs/roadmap_implemented.json` — архив терминальных (`done`, `abandoned`).
+  Архивация — это разделение хранения, а не удаление: генератор
+  CHANGELOG.md и полный аудит (`--all`) читают оба файла.
+- Старое имя `docs/roadmap-finished.json` читается для совместимости и
+  мигрируется в `roadmap_implemented.json` командой `roadmap archive`.
+
+**Проверка по умолчанию не гоняет историю.** Иначе каждый коммит запускал бы
+тесты всех 250+ готовых фич (10+ минут и тяжёлый I/O). Пре-commit использует
+`--changed=<staged>` (level-A), обычный `verify` — только активный план,
+`verify --all` — явная полная проверка.
 
 ## Как это работает
 
@@ -52,7 +68,7 @@ TUI старт ──(нет roadmap.json)──→ docs/roadmap.json созда
                                         ▼
                               docs/attestations/<version>/<id>.md
                                         │
-                          pre-commit ──→ nocowboy roadmap verify → PASS? → коммит
+                          pre-commit ──→ verify --changed (level-A) → PASS? → коммит
                                                                   FAIL → блок
 ```
 
@@ -63,7 +79,7 @@ TUI старт ──(нет roadmap.json)──→ docs/roadmap.json созда
 | `backlog` | BACKLOG.md | Идея, не взята в работу |
 | `planned` | ROADMAP.md | Запланирована на версию |
 | `in_progress` | ROADMAP.md | В разработке |
-| `done` | CHANGELOG.md | Готово, overseer attestation PASS |
+| `done` | CHANGELOG.md | Готово, audit PASS; архивируется в `roadmap_implemented.json` |
 | `abandoned` | — | Отменено |
 | `blocked` | ROADMAP.md | Заблокировано внешней зависимостью |
 

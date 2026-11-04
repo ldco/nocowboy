@@ -3,8 +3,10 @@
 // `docs/roadmap.json` is the plan the conductor works on. Once a feature is
 // terminal (`done` or `abandoned`), keeping it in the active file makes the file
 // grow without bound and every reader pay for history it never acts on. Terminal
-// features move to `docs/roadmap-finished.json`; the active file keeps only what
-// is still actionable.
+// features move to `docs/roadmap_implemented.json`; the active file keeps only
+// what is still actionable. Verification is scoped too: ordinary audits check
+// the active plan, so the implemented archive is not re-tested on every commit
+// (`--all` is the explicit full check).
 //
 // History is not lost: every reader (verify, docs generation, progress) merges
 // both files, so a done feature is still verified and still appears in
@@ -14,12 +16,14 @@
 // it is archived, that file moves from `docs/backlog/working/` to
 // `docs/backlog/finished/` — the last step of the backlog lifecycle.
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { REVIEW_STATUS, TERMINAL_STATUSES } from "./status"
 
 export const ACTIVE_ROADMAP_PATH = "docs/roadmap.json"
-export const FINISHED_ROADMAP_PATH = "docs/roadmap-finished.json"
+export const IMPLEMENTED_ROADMAP_PATH = "docs/roadmap_implemented.json"
+/** Pre-1.17 archive name. Read and migrated so history is never lost. */
+export const LEGACY_FINISHED_ROADMAP_PATH = "docs/roadmap-finished.json"
 
 /** Statuses that never need to stay in the active roadmap. */
 export { TERMINAL_STATUSES } from "./status"
@@ -120,8 +124,15 @@ export function readRoadmapPair(root: string): { active?: RoadmapFile; finished?
   if (!existsSync(activePath)) return { error: `${ACTIVE_ROADMAP_PATH} not found` }
   try {
     const active = read(activePath)
-    const finishedPath = path.join(root, FINISHED_ROADMAP_PATH)
-    const finished = existsSync(finishedPath) ? read(finishedPath) : undefined
+    // New archive first, then the legacy name (a half-finished migration must
+    // not drop history). `mergeRoadmaps` dedupes by id.
+    let finished: RoadmapFile | undefined
+    for (const name of [IMPLEMENTED_ROADMAP_PATH, LEGACY_FINISHED_ROADMAP_PATH]) {
+      const file = path.join(root, name)
+      if (!existsSync(file)) continue
+      const next = read(file)
+      finished = finished ? mergeRoadmaps(finished, next) : next
+    }
     return { active, ...(finished ? { finished } : {}) }
   } catch (error: any) {
     return { error: error?.message ?? String(error) }
@@ -405,7 +416,7 @@ export function settleReviews(root: string, audit: ReviewAudit): SettleReviewsRe
 /**
  * Mark one feature `done` and archive it through the same path a finished
  * worktree uses: write the terminal status to `docs/roadmap.json`, then call
- * `archiveTerminalFeatures`, which moves it to `docs/roadmap-finished.json` and
+ * `archiveTerminalFeatures`, which moves it to `docs/roadmap_implemented.json` and
  * finishes its backlog file. This is the action behind the sidebar's explicit
  * "mark done" — it must never be a local signal that only hides the row.
  *
@@ -467,7 +478,7 @@ export function markFeatureDone(root: string, id: string): MarkDoneResult {
 
 /**
  * Move every terminal feature out of `docs/roadmap.json` into
- * `docs/roadmap-finished.json` (and its backlog file from `working/` to
+ * `docs/roadmap_implemented.json` (and its backlog file from `working/` to
  * `finished/`). Safe to run at any time; no-op when nothing is terminal.
  */
 export function archiveTerminalFeatures(root: string): ArchiveResult {
@@ -482,13 +493,15 @@ export function archiveTerminalFeatures(root: string): ArchiveResult {
     return { ...empty, error: `${ACTIVE_ROADMAP_PATH} is not valid JSON: ${error?.message ?? error}` }
   }
 
-  const finishedPath = path.join(root, FINISHED_ROADMAP_PATH)
+  const finishedPath = path.join(root, IMPLEMENTED_ROADMAP_PATH)
+  const legacyPath = path.join(root, LEGACY_FINISHED_ROADMAP_PATH)
   let finished: RoadmapFile = { versions: [], features: [] }
-  if (existsSync(finishedPath)) {
+  for (const file of [finishedPath, legacyPath]) {
+    if (!existsSync(file)) continue
     try {
-      finished = read(finishedPath)
+      finished = mergeRoadmaps(finished, read(file))
     } catch (error: any) {
-      return { ...empty, error: `${FINISHED_ROADMAP_PATH} is not valid JSON: ${error?.message ?? error}` }
+      return { ...empty, error: `${path.relative(root, file)} is not valid JSON: ${error?.message ?? error}` }
     }
   }
 
@@ -504,7 +517,7 @@ export function archiveTerminalFeatures(root: string): ArchiveResult {
     if (finishedIds.has(feature.id)) {
       // The history already owns this id. Dropping the active copy is the
       // only sane choice, but it must never happen silently.
-      warnings.push(`duplicate id "${feature.id}" in ${FINISHED_ROADMAP_PATH}; the active copy was dropped instead of archived`)
+      warnings.push(`duplicate id "${feature.id}" in ${IMPLEMENTED_ROADMAP_PATH}; the active copy was dropped instead of archived`)
       continue
     }
     finishedIds.add(feature.id)
@@ -527,6 +540,16 @@ export function archiveTerminalFeatures(root: string): ArchiveResult {
     // never in neither.
     write(finishedPath, nextFinished)
     write(activePath, nextActive)
+    // The new archive now owns the history; drop the legacy file so two files
+    // cannot drift. Only after both writes succeeded.
+    if (existsSync(legacyPath)) {
+      try {
+        rmSync(legacyPath, { force: true })
+        warnings.push(`migrated ${LEGACY_FINISHED_ROADMAP_PATH} to ${IMPLEMENTED_ROADMAP_PATH}`)
+      } catch (error: any) {
+        warnings.push(`could not remove ${LEGACY_FINISHED_ROADMAP_PATH}: ${error?.message ?? error}`)
+      }
+    }
   } catch (error: any) {
     return { ...empty, warnings, error: `archiving failed: ${error?.message ?? error}` }
   }

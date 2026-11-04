@@ -15,7 +15,7 @@ bun run scripts/ownership-manifest.ts --check-staged   # gate staged paths
 
 | Class | Meaning | Patterns |
 | --- | --- | --- |
-| `generated` | Regenerable outputs of the doc/manifest generators. | `docs/ROADMAP.md`, `docs/CHANGELOG.md`, `docs/roadmap-finished.json`, `docs/features/**`, `engine-manifest.json`, `ownership-manifest.json` |
+| `generated` | Regenerable outputs of the doc/manifest generators. | `docs/ROADMAP.md`, `docs/CHANGELOG.md`, `docs/roadmap_implemented.json`, `docs/features/**`, `engine-manifest.json`, `ownership-manifest.json` |
 | `owned` | Files NoCowboy authored and fully controls. | `packages/opencode/src/nocowboy/**`, `src/kilocode/**`, nocowboy test dirs, `packages/nocowboy-*/**`, `scripts/**`, `.nocowboy/**`, `docs/**` |
 | `adapted` | The upstream fork surface we adapt (the broad `packages/**`) plus repo-root/tooling files. | |
 

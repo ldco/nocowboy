@@ -70,7 +70,7 @@ describe("review lifecycle", () => {
     const passed = settleReviews(root, { ok: true, at: "2026-11-04T01:00:00.000Z", head: "abc" })
     expect(passed.promoted).toEqual(["a"])
     expect(readJSON(path.join(root, "docs", "roadmap.json")).features.map((f: any) => f.id)).toEqual(["b"])
-    feature = readJSON(path.join(root, "docs", "roadmap-finished.json")).features.find((f: any) => f.id === "a")
+    feature = readJSON(path.join(root, "docs", "roadmap_implemented.json")).features.find((f: any) => f.id === "a")
     expect(feature.status).toBe("done")
     expect(feature.review.audit).toMatchObject({ ok: true, head: "abc" })
     expect(feature.review.completed_at).toBe("2026-11-04T01:00:00.000Z")
@@ -144,7 +144,7 @@ describe("archiveTerminalFeatures", () => {
         { id: "gone-c", title: "Gone C", status: "abandoned", source: "docs/backlog/working/gone-c.md" },
       ],
     })
-    writeJSON(path.join(root, "docs", "roadmap-finished.json"), {
+    writeJSON(path.join(root, "docs", "roadmap_implemented.json"), {
       versions: [{ tag: "v1.0.0" }],
       features: [{ id: "old-d", title: "Old D", status: "done" }],
     })
@@ -159,7 +159,7 @@ describe("archiveTerminalFeatures", () => {
     const active = readJSON(path.join(root, "docs", "roadmap.json"))
     expect(active.features.map((feature: any) => feature.id)).toEqual(["plan-b"])
 
-    const finished = readJSON(path.join(root, "docs", "roadmap-finished.json"))
+    const finished = readJSON(path.join(root, "docs", "roadmap_implemented.json"))
     expect(finished.features.map((feature: any) => feature.id)).toEqual(["old-d", "done-a", "gone-c"])
     expect(finished.features.find((feature: any) => feature.id === "done-a").source).toBe("docs/backlog/finished/done-a.md")
 
@@ -186,7 +186,7 @@ describe("archiveTerminalFeatures", () => {
     expect(existsSync(from)).toBe(false)
     expect(existsSync(path.dirname(from))).toBe(false)
 
-    const finished = readJSON(path.join(root, "docs", "roadmap-finished.json"))
+    const finished = readJSON(path.join(root, "docs", "roadmap_implemented.json"))
     expect(finished.features[0].source).toBe("docs/backlog/finished/1.8.6/dev-mode.md")
   })
 
@@ -214,7 +214,7 @@ describe("archiveTerminalFeatures", () => {
       versions: [{ tag: "v1.0.0" }],
       features: [{ id: "a", title: "A", status: "done", notes: "active copy" }],
     })
-    writeJSON(path.join(root, "docs", "roadmap-finished.json"), {
+    writeJSON(path.join(root, "docs", "roadmap_implemented.json"), {
       versions: [{ tag: "v1.0.0" }],
       features: [{ id: "a", title: "A", status: "done", notes: "history copy" }],
     })
@@ -223,7 +223,7 @@ describe("archiveTerminalFeatures", () => {
     expect(result.ok).toBe(true)
     expect(result.warnings.join("\n")).toContain('duplicate id "a"')
     expect(readJSON(path.join(root, "docs", "roadmap.json")).features).toEqual([])
-    const kept = readJSON(path.join(root, "docs", "roadmap-finished.json")).features.filter((f: any) => f.id === "a")
+    const kept = readJSON(path.join(root, "docs", "roadmap_implemented.json")).features.filter((f: any) => f.id === "a")
     expect(kept).toHaveLength(1)
   })
 

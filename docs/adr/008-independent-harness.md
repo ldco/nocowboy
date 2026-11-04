@@ -108,7 +108,7 @@ share one class:
 | **own** | NoCowboy authored and fully controls the file | `owned` | `packages/opencode/src/nocowboy/**`, `src/kilocode/**`, `test/nocowboy/**`, `packages/nocowboy-*/**`, `packages/nutausik/**`, `scripts/**`, `.nocowboy/**`, non-generated `docs/**` |
 | **shared platform** | generic upstream platform/render code; we do not own it and should not fork it | `adapted` (the broad `packages/**` surface) | `packages/opencode/src/cli/cmd/tui/**` |
 | **adapted** | an upstream file we edit to call NoCowboy logic; carries a NoCowboy marker and is a listed call site | `adapted` + `callSites` | `session/prompt.ts`, `session/processor.ts`, `session/system.ts`, `tool/task.ts`, `tool/registry.ts`, `permission/*`, `agent/agent.ts` |
-| **generated** | output of a generator; never hand-edited | `generated` | `docs/ROADMAP.md`, `docs/CHANGELOG.md`, `docs/roadmap-finished.json`, `docs/features/**`, `engine-manifest.json`, `ownership-manifest.json` |
+| **generated** | output of a generator; never hand-edited | `generated` | `docs/ROADMAP.md`, `docs/CHANGELOG.md`, `docs/roadmap_implemented.json`, `docs/features/**`, `engine-manifest.json`, `ownership-manifest.json` |
 
 **Why shared platform and adapted share the `adapted` class.** Both are
 upstream code that we do not own. The generator's job is ownership, not edit

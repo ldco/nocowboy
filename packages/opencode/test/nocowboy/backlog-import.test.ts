@@ -345,7 +345,7 @@ describe("finished history dedupe", () => {
   it("does not plan a ticket again after it was archived as done", () => {
     const root = tmpProject()
     writeFileSync(
-      path.join(root, "docs", "roadmap-finished.json"),
+      path.join(root, "docs", "roadmap_implemented.json"),
       JSON.stringify({ versions: [], features: [{ id: "old", title: "Old idea", status: "done" }] }, null, 2) + "\n",
     )
     const file = writeIdea(root, "old-idea.md", "# Old idea\n")

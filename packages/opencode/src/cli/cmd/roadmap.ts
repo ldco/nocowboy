@@ -303,7 +303,9 @@ function checkGrep(path: string, pattern: string): string | null {
   }
   if (!existsSync(target)) return `not found: ${target}`
   const isDir = existsSync(target) && statSync(target).isDirectory()
-  const args = isDir ? ["-rl", pattern, target] : ["-l", pattern, target]
+  // `-e` keeps a pattern that starts with `-` (e.g. "--all") a pattern, not a
+  // grep option.
+  const args = isDir ? ["-rl", "-e", pattern, target] : ["-l", "-e", pattern, target]
   const result = runSpawn("grep", args, PROJECT_ROOT)
   if (!result.ok || !result.out) return `pattern "${pattern}" not found in ${target}`
   return null
@@ -382,20 +384,26 @@ function checkCmd(command: string): string | null {
   return result.ok ? null : `command failed:\n${result.out}`
 }
 
-function verifyRoadmap(): number {
+function verifyRoadmap(opts: { all?: boolean; changed?: string } = {}): number {
   // Delegate to the project's own verifier when present for the same reason as
-  // generateDocs: one format, one implementation.
+  // generateDocs: one format, one implementation. Scope is explicit:
+  // default = active plan only, --all = active + implemented archive,
+  // --changed = level-A targeted audit.
   const repoVerifier = join(PROJECT_ROOT, "scripts", "verify-roadmap.ts")
   if (existsSync(repoVerifier)) {
-    // The verifier runs the whole test suite (minutes), so give it headroom:
-    // the default 2-minute runCmd timeout aborts a GREEN roadmap and the
-    // aborted execSync then yields a silent false exit 1.
-    const result = runCmd(`bun run "${repoVerifier}"`, PROJECT_ROOT, 900_000)
+    const flags = [
+      opts.all ? "--all" : "",
+      opts.changed ? `--changed=${opts.changed}` : "",
+    ].filter(Boolean).join(" ")
+    // The full audit runs every implemented feature's tests (minutes), so give
+    // it headroom: the default 2-minute runCmd timeout aborts a GREEN roadmap
+    // and the aborted execSync then yields a silent false exit 1.
+    const result = runCmd(`bun run "${repoVerifier}"${flags ? " " + flags : ""}`, PROJECT_ROOT, 900_000)
     if (result.out) process.stdout.write(result.out + EOL)
     return result.ok ? 0 : 1
   }
 
-  const data = loadRoadmapMerged()
+  const data = opts.all ? loadRoadmapMerged() : loadRoadmap()
   if (!data) {
     process.stdout.write(`No roadmap.json found at ${DATA_PATH} — skipping verification.${EOL}`)
     return 0
@@ -470,8 +478,19 @@ export const RoadmapCommand = cmd({
       })
       .command({
         command: "verify",
-        describe: "verify all DONE features against code (pre-commit check)",
-        handler: () => { process.exit(verifyRoadmap()) },
+        describe: "verify completed features against code (default: active plan; --all: everything incl. implemented)",
+        builder: (y: any) =>
+          y
+            .option("all", {
+              type: "boolean",
+              default: false,
+              describe: "verify the implemented archive too (slow: every historical feature's tests)",
+            })
+            .option("changed", {
+              type: "string",
+              describe: "level-A audit: only features whose directives intersect these comma-separated paths",
+            }),
+        handler: (args: any) => { process.exit(verifyRoadmap({ all: args.all, changed: args.changed })) },
       })
       .command({
         command: "import",
@@ -490,7 +509,7 @@ export const RoadmapCommand = cmd({
       })
       .command({
         command: "archive",
-        describe: "move done/abandoned features from docs/roadmap.json to docs/roadmap-finished.json (and backlog files to backlog/finished/)",
+        describe: "move done/abandoned features from docs/roadmap.json to docs/roadmap_implemented.json (and backlog files to backlog/finished/)",
         handler: () => {
           const result = archiveTerminalFeatures(PROJECT_ROOT)
           if (!result.ok) {
@@ -499,7 +518,7 @@ export const RoadmapCommand = cmd({
           }
           for (const warning of result.warnings) process.stderr.write(`⚠️  ${warning}${EOL}`)
           process.stdout.write(
-            `Archived ${result.moved} feature(s) to docs/roadmap-finished.json; moved ${result.backlogFilesMoved} backlog file(s) to docs/backlog/finished/.${EOL}`,
+            `Archived ${result.moved} feature(s) to docs/roadmap_implemented.json; moved ${result.backlogFilesMoved} backlog file(s) to docs/backlog/finished/.${EOL}`,
           )
           if (result.moved > 0) generateDocs()
           process.exit(0)

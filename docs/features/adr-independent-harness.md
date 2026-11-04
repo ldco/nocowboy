@@ -64,7 +64,7 @@ Machine definition: `DEFAULT_OWNERSHIP_MANIFEST` in
 | **own** | `owned` | `src/nocowboy/**`, `src/kilocode/**`, `test/nocowboy/**`, `packages/nocowboy-*/**`, `scripts/**`, `.nocowboy/**`, non-generated `docs/**` |
 | **shared platform** | `adapted` (broad `packages/**`) | e.g. `src/cli/cmd/tui/**` |
 | **adapted** | `adapted` + `callSites` | `session/prompt.ts`, `session/processor.ts`, `session/system.ts`, `tool/task.ts`, `tool/registry.ts`, `permission/*`, `agent/agent.ts` |
-| **generated** | `generated` | `docs/ROADMAP.md`, `docs/CHANGELOG.md`, `docs/roadmap-finished.json`, `docs/features/**`, `engine-manifest.json`, `ownership-manifest.json` |
+| **generated** | `generated` | `docs/ROADMAP.md`, `docs/CHANGELOG.md`, `docs/roadmap_implemented.json`, `docs/features/**`, `engine-manifest.json`, `ownership-manifest.json` |
 
 "Shared platform" and "adapted" share the `adapted` class because both are
 upstream code we do not own. The generator classifies ownership, not edit

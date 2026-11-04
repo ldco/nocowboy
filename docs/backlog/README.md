@@ -40,7 +40,7 @@ docs/backlog/finished/[...]       фича done/abandoned
   `docs/roadmap.json` как `planned` и **после успешной записи** переносит
   импортированные файлы в `working/`.
 - Когда фича становится терминальной, `worktree finish` архивирует её в
-  `docs/roadmap-finished.json` и переносит файл из `working/` в `finished/`
+  `docs/roadmap_implemented.json` и переносит файл из `working/` в `finished/`
   с сохранением папки релиза.
 - Содержимое файлов никогда не редактируется автоматикой. Повторный импорт
   идемпотентен: дедупликация по заголовку идеи.

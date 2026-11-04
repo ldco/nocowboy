@@ -42,6 +42,7 @@ export const DEFAULT_OWNERSHIP_MANIFEST: OwnershipManifest = {
     generated: [
       "docs/ROADMAP.md",
       "docs/CHANGELOG.md",
+      "docs/roadmap_implemented.json",
       "docs/roadmap-finished.json",
       "docs/features/**",
       "engine-manifest.json",

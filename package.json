@@ -18,7 +18,9 @@
     "test": "echo 'do not run tests from root' && exit 1",
     "dev-setup": "bun run --cwd packages/opencode --conditions=browser src/index.ts dev-setup",
     "prepare": "husky",
-    "postinstall": "bash scripts/fix-symlinks.sh"
+    "postinstall": "bash scripts/fix-symlinks.sh",
+    "verify": "bun run scripts/verify-roadmap.ts",
+    "verify:all": "bun run scripts/verify-roadmap.ts --all"
   },
   "workspaces": {
     "packages": [

@@ -86,8 +86,8 @@ conductor has completed **(b)**:
 - **(b) the roadmap is up to date for it and the whole roadmap still works** —
   after the worktree is merged into the trunk: `worktree finish` has moved the
   item to `in_review`, `roadmap_audit(action="run")` (which runs
-  `bun run scripts/verify-roadmap.ts` and therefore every done **and in-review**
-  feature) PASSES **in the trunk**, and only that passing audit sets `done`.
+  `bun run scripts/verify-roadmap.ts --all` and therefore every done **and in-review**
+  feature, active plan and implemented archive) PASSES **in the trunk**, and only that passing audit sets `done`.
   There are no stale or false `done` entries left by this stage, and no item is
   ever edited to `done` by hand.
 

@@ -4,9 +4,13 @@
  * Used by: generate-docs.ts, verify-roadmap.ts
  * Single source of truth for Feature interfaces.
  *
- * `docs/roadmap.json` holds the active plan; `docs/roadmap-finished.json` holds
- * terminal features (done/abandoned). Every reader merges both: archiving is a
- * storage split, not a deletion.
+ * `docs/roadmap.json` holds the active plan; `docs/roadmap_implemented.json`
+ * holds terminal features (done/abandoned). Every reader merges both:
+ * archiving is a storage split, not a deletion.
+ *
+ * Verification is scoped: by default only the active plan is verified, because
+ * re-running every implemented feature's test on each commit made a normal
+ * commit take 10+ minutes. `--all` is the explicit full check.
  */
 
 import { existsSync, readFileSync } from "node:fs";
@@ -112,7 +116,10 @@ export interface RoadmapData {
 }
 
 export const ROADMAP_FILE = "roadmap.json";
-export const FINISHED_ROADMAP_FILE = "roadmap-finished.json";
+export const IMPLEMENTED_ROADMAP_FILE = "roadmap_implemented.json";
+/** Pre-1.17 name of the archive. Read (and migrated by the archiver) so an
+ *  existing project does not lose its history. */
+export const LEGACY_IMPLEMENTED_ROADMAP_FILE = "roadmap-finished.json";
 
 export interface RoadmapPair {
   active: RoadmapData;
@@ -147,15 +154,24 @@ export function mergeRoadmapData(active: RoadmapData, finished?: RoadmapData): R
   return { ...active, versions, features };
 }
 
-/** Read both roadmap files from `<root>/docs`. Throws on unreadable JSON. */
+/** Read both roadmap files from `<root>/docs`. Throws on unreadable JSON.
+ *
+ * The archive is read from `roadmap_implemented.json`, falling back to the
+ * legacy `roadmap-finished.json`. When both exist (a half-finished migration),
+ * they are merged, so no history is lost. */
 export function loadRoadmapPair(root: string): RoadmapPair {
   const activePath = join(root, "docs", ROADMAP_FILE);
   if (!existsSync(activePath)) throw new Error(`roadmap.json not found at ${activePath}`);
   const active = JSON.parse(readFileSync(activePath, "utf-8")) as RoadmapData;
-  const finishedPath = join(root, "docs", FINISHED_ROADMAP_FILE);
-  const finished = existsSync(finishedPath)
-    ? (JSON.parse(readFileSync(finishedPath, "utf-8")) as RoadmapData)
-    : undefined;
+  const archived: RoadmapData[] = [];
+  for (const name of [IMPLEMENTED_ROADMAP_FILE, LEGACY_IMPLEMENTED_ROADMAP_FILE]) {
+    const file = join(root, "docs", name);
+    if (!existsSync(file)) continue;
+    archived.push(JSON.parse(readFileSync(file, "utf-8")) as RoadmapData);
+  }
+  const finished = archived.length === 0
+    ? undefined
+    : archived.reduce((acc, next) => mergeRoadmapData(acc, next), { versions: [], features: [] } as RoadmapData);
   return { active, ...(finished ? { finished } : {}), merged: mergeRoadmapData(active, finished) };
 }
 
@@ -338,4 +354,46 @@ export function validateRoadmap(data: RoadmapData): string[] {
   }
 
   return errors;
+}
+
+// ── Verification scope ────────────────────────────────────────────────────
+
+export type VerificationMode = "active" | "changed" | "all"
+
+export interface VerificationSelection {
+  mode: VerificationMode
+  /** Features whose verify directives are in scope. */
+  features: Feature[]
+  /** Only for `changed`: the intersecting feature/directive pairs. */
+  targeted?: TargetedRun[]
+}
+
+/**
+ * Decide what an audit verifies.
+ *
+ * - `changed`: the level-A audit. Only directives pointing into the changed
+ *   files, from the active plan *and* the implemented archive. Cheap.
+ * - `all`: the level-B audit. Every completed feature in both files. This is
+ *   the explicit "test everything" command, never a per-commit default.
+ * - default: the active plan only. Implemented history is not re-tested, which
+ *   is what made ordinary commits take 10+ minutes.
+ */
+export function selectVerification(
+  pair: RoadmapPair,
+  opts: { all?: boolean; changed?: string[] } = {},
+): VerificationSelection {
+  const changed = (opts.changed ?? []).map((file) => file.trim()).filter(Boolean)
+  if (changed.length > 0) {
+    const targeted = targetedDirectives(changed, pair.merged.features ?? [])
+    return { mode: "changed", features: targeted.map((run) => run.feature), targeted }
+  }
+  const data = opts.all ? pair.merged : pair.active
+  return {
+    mode: opts.all ? "all" : "active",
+    features: (data.features ?? []).filter(
+      (feature) =>
+        AUDITED_STATUSES.includes(feature.status as (typeof AUDITED_STATUSES)[number]) &&
+        (feature.verify?.length ?? 0) > 0,
+    ),
+  }
 }

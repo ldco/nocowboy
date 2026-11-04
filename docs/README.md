@@ -9,14 +9,14 @@ BACKLOG  →  ROADMAP  →  CHANGELOG
 
 `docs/roadmap.json` — активный план, из которого генерируются `ROADMAP.md` и
 `CHANGELOG.md` (`bun run docs:gen`). Завершённые пункты уезжают в
-`docs/roadmap-finished.json`; все читатели объединяют оба файла. `docs/backlog/`
+`docs/roadmap_implemented.json`; все читатели объединяют оба файла. `docs/backlog/`
 — наоборот: человеческий вход, который не генерируется и не перезаписывается.
 
 | Документ | Что | Кто пишет |
 |---|---|---|
 | [backlog/](backlog/) | Идеи до плана. Один `.md` на идею; `working/` и `finished/` — архивы. | человек |
 | [roadmap.json](roadmap.json) | Активный план: planned / in_progress / in_review / blocked. | план |
-| [roadmap-finished.json](roadmap-finished.json) | Терминальные пункты (done / abandoned). | архив |
+| [roadmap_implemented.json](roadmap_implemented.json) | Терминальные пункты (done / abandoned). | архив |
 | [ROADMAP.md](ROADMAP.md) | План (только не-`done`). DONE требует verify-директив. | генератор из roadmap.json |
 | [CHANGELOG.md](CHANGELOG.md) | Релизы. Свершившиеся факты. | генератор из обоих файлов |
 | [features/](features/) | Одна страница на каждую реализованную фичу. | feature-доки |

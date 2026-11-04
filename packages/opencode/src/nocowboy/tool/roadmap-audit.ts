@@ -26,7 +26,8 @@ and merge, and the next audit covers all their merges. Pass only when the
 verifier exits 0.
 
 Default command (override with command=...):
-- bun run scripts/verify-roadmap.ts, when the project ships it;
+- bun run scripts/verify-roadmap.ts --all, when the project ships it (the full
+  active + implemented audit; the no-flag run checks the active plan only);
 - otherwise the in-tree NoCowboy roadmap verifier;
 - otherwise you must pass an explicit command.`
 

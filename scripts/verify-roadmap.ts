@@ -1,18 +1,22 @@
 #!/usr/bin/env bun
 /**
- * verify-roadmap.ts — Verify all DONE features against code.
+ * verify-roadmap.ts — Verify completed features against code.
  *
- * Reads docs/roadmap.json (single source of truth).
- * For each feature with status="done" and verify directives, runs all checks.
- * Blocks commit if any verify directive fails.
+ * Scope is explicit, because re-running the whole history is expensive:
+ *   (default)       active plan only — docs/roadmap.json
+ *   --changed=a,b   level-A: only directives pointing into the changed files
+ *                   (active plan + implemented archive)
+ *   --all           level-B: every completed feature in the active plan and
+ *                   docs/roadmap_implemented.json — the full check
  *
- * Runs in pre-commit, AFTER scripts/generate-docs.ts.
+ * Runs in pre-commit with `--changed` AFTER scripts/generate-docs.ts, and in
+ * audit #2 / release with `--all`. See docs/features/roadmap-active-split.md.
  */
 
 import { readFileSync, existsSync, statSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { execSync, spawnSync } from "node:child_process";
-import { AUDITED_STATUSES, type VerifyDef, type Feature, type RoadmapData, type AcceptanceCriterion, loadRoadmapPair, validateRoadmap, targetedDirectives } from "./lib/roadmap-types";
+import { type VerifyDef, type Feature, type AcceptanceCriterion, loadRoadmapPair, validateRoadmap, selectVerification } from "./lib/roadmap-types";
 
 // Project root detection: works for both NoCowboy and generic projects
 const SCRIPT_DIR = import.meta.dir;
@@ -111,9 +115,11 @@ function checkGrep(path: string, pattern: string): string | null {
   const isDir = existsSync(target) && statSync(target).isDirectory();
   
   // Use spawn with array args — NO shell injection possible
+  // `-e` keeps a pattern that starts with `-` (e.g. "--all") a pattern, not
+  // a grep option.
   const args = isDir
-    ? ["-rl", pattern, target]
-    : ["-l", pattern, target];
+    ? ["-rl", "-e", pattern, target]
+    : ["-l", "-e", pattern, target];
   
   const result = runSpawn("grep", args, PROJECT_ROOT);
   if (!result.ok || !result.out) return `pattern "${pattern}" not found in ${target}`;
@@ -212,11 +218,8 @@ function main(): number {
   }
 
   let pair: ReturnType<typeof loadRoadmapPair>;
-  let data: RoadmapData;
   try {
-    // Active + finished: archiving a done feature must not stop verifying it.
     pair = loadRoadmapPair(PROJECT_ROOT);
-    data = pair.merged;
   } catch (error: any) {
     console.error(`roadmap.json is not readable: ${error?.message ?? error}`);
     return 1;
@@ -235,8 +238,9 @@ function main(): number {
     return 1;
   }
 
-  // Validate before proceeding
-  const errors = validateRoadmap(data);
+  // Validate both files structurally before running any check. Validation is
+  // cheap (no tests); only the verify directives are scoped.
+  const errors = validateRoadmap(pair.merged);
   if (errors.length > 0) {
     console.error("❌ Roadmap validation errors:");
     for (const err of errors) {
@@ -244,23 +248,22 @@ function main(): number {
     }
     return 1;
   }
-  
-  const doneFeatures = data.features.filter(
-    (f: Feature) => AUDITED_STATUSES.includes(f.status as (typeof AUDITED_STATUSES)[number]) && f.verify && f.verify.length > 0,
-  );
 
-  // Level-A targeted audit: `--changed=a,b,c` runs only the file/grep/test
-  // directives of done features that point into those files. Everything else
-  // (typecheck/cmd/agent/overseer) is level B — the full audit.
   const changedFlag = args.find((a) => a.startsWith("--changed="));
-  const changedFiles = changedFlag ? changedFlag.slice("--changed=".length).split(",").map((s) => s.trim()).filter(Boolean) : [];
-  const targeted = changedFiles.length > 0;
-  const runs: { feature: Feature; directives: VerifyDef[] }[] = targeted
-    ? targetedDirectives(changedFiles, doneFeatures)
-    : doneFeatures.map((f) => ({ feature: f, directives: (f.verify ?? []) as VerifyDef[] }));
+  const changedFiles = changedFlag
+    ? changedFlag.slice("--changed=".length).split(",").map((s) => s.trim()).filter(Boolean)
+    : [];
+  const all = args.includes("--all");
+  const selection = selectVerification(pair, { all, changed: changedFiles });
+  const targeted = selection.mode === "changed";
+  const runs: { feature: Feature; directives: VerifyDef[] }[] =
+    selection.targeted ?? selection.features.map((f) => ({ feature: f, directives: (f.verify ?? []) as VerifyDef[] }));
 
   if (runs.length === 0) {
-    console.log(targeted ? "No done/in-review features intersect the changed files." : "No done/in-review features with verify directives to check.");
+    if (targeted) console.log("No done/in-review features intersect the changed files.");
+    else if (selection.mode === "active")
+      console.log("Active plan has no completed features with verify directives. Use --all to verify the implemented archive.");
+    else console.log("No completed features with verify directives to check.");
     return 0;
   }
 
@@ -278,11 +281,13 @@ function main(): number {
     return 0;
   }
 
-  console.log(
-    targeted
-      ? `\n📋 Targeted audit (level A) — ${runs.length} features intersect the changed files\n`
-      : `\n📋 Verifying ${doneFeatures.length} done/in-review features against code\n`,
-  );
+  const scopeLabel =
+    selection.mode === "changed"
+      ? `targeted audit (level A) — ${runs.length} features intersect the changed files`
+      : selection.mode === "all"
+        ? `full audit (level B) — ${runs.length} completed features across the active plan and the implemented archive`
+        : `active plan — ${runs.length} completed features (implemented history is not re-run; use --all for everything)`;
+  console.log(`\n📋 ${scopeLabel}\n`);
 
   let passed = 0;
   let failed = 0;
@@ -321,7 +326,11 @@ function main(): number {
     return 1;
   }
 
-  console.log(targeted ? `\n✅ Targeted audit passed (${passed} features).\n` : `\n✅ All ${passed} done/in-review features verified.\n`);
+  console.log(
+    selection.mode === "changed"
+      ? `\n✅ Targeted audit passed (${passed} features).\n`
+      : `\n✅ ${passed} completed feature(s) verified (${selection.mode === "all" ? "active + implemented" : "active plan"}).\n`,
+  );
   return 0;
 }
 
