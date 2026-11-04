@@ -63,7 +63,20 @@ async function cleanup(file: string) {
 
 export async function prepareModelsSnapshot(opts: PrepareModelsSnapshotOptions = {}) {
   const out = path.resolve(opts.output ?? MODELS_SNAPSHOT_PATH)
-  const raw = await content(opts)
+  let raw: { source: string; text: string }
+  try {
+    raw = await content(opts)
+  } catch (err) {
+    // A release must not depend on models.dev being reachable. The snapshot is
+    // committed; if the network fetch times out, build from the existing one
+    // instead of failing the whole release (hit 2026-11-04).
+    const existing = await fs.readFile(out, "utf-8").catch(() => undefined)
+    if (!existing) throw err
+    console.warn(
+      `Could not refresh the models snapshot (${err instanceof Error ? err.message : String(err)}); using the committed ${path.relative(process.cwd(), out)}`,
+    )
+    raw = { source: out, text: existing }
+  }
   const parsed = parseModelsSnapshot(raw.text, raw.source)
   await replace(out, `${JSON.stringify(parsed.data)}\n`)
   await cleanup(out)
