@@ -55,6 +55,13 @@ fi
 
 # ── Roadmap verification ──
 # Priority: repo-local scripts (the format this repo's docs use) → dev source → global
+#
+# This used to run the FULL audit on every commit: all 250 done features, each
+# test directive spawning its own `bun test` serially. On 2026-11-04 that took
+# 10+ minutes, hammered a flaky external NVMe into an I/O timeout and made the
+# whole desktop look frozen. The verifier already supports a level-A targeted
+# audit (`--changed=`); use it for the features the commit actually touches.
+# The full audit still runs after merges (roadmap_audit) and on release.
 
 if [ -f "$ROOT/scripts/verify-roadmap.ts" ] && command -v bun &>/dev/null; then
   # This repo ships its own generators/verifier; they are the source of truth
@@ -65,7 +72,14 @@ if [ -f "$ROOT/scripts/verify-roadmap.ts" ] && command -v bun &>/dev/null; then
   # tree alone would leave the staged — and committed — snapshot stale.
   bun run "$ROOT/scripts/generate-docs.ts" || exit 1
   git add -- docs/ROADMAP.md docs/CHANGELOG.md
-  bun run "$ROOT/scripts/verify-roadmap.ts"
+  # Only paths that can appear in a verify directive matter; filtering keeps the
+  # argument small for a bulk commit.
+  CHANGED="$(git diff --cached --name-only --diff-filter=ACMR | grep -E '^(docs/features/|docs/roadmap\.json|packages/|scripts/|src/|\.nocowboy/)' | paste -sd, - || true)"
+  if [ -z "$CHANGED" ]; then
+    echo "No staged path intersects roadmap verify directives — level-A audit skipped."
+  else
+    bun run "$ROOT/scripts/verify-roadmap.ts" --changed="$CHANGED" || exit 1
+  fi
 elif [ -f "$ROOT/packages/opencode/src/index.ts" ] && command -v bun &>/dev/null; then
   # NoCowboy dev project without repo-local scripts: use source tree
   cd "$ROOT"
