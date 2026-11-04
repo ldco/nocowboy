@@ -1,6 +1,8 @@
 import type { TuiPlugin, TuiPluginApi, TuiPluginModule, TuiSidebarBackgroundProcessItem } from "@nocowboy/plugin/tui"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { icons } from "@/nocowboy/icons"
+import { SectionHeader } from "@/nocowboy/components/section-header"
+import { t } from "@tui/context/i18n"
 
 const id = "internal:kilo-sidebar-background-processes"
 
@@ -29,14 +31,13 @@ function View(props: { api: TuiPluginApi; session_id: string }) {
   return (
     <Show when={list().length > 0}>
       <box>
-        <box flexDirection="row" gap={1} onMouseDown={() => list().length > 2 && setOpen((x) => !x)}>
-          <Show when={list().length > 2}>
-            <text fg={theme().text}>{open() ? icons.foldOpen : icons.foldClosed}</text>
-          </Show>
-          <text fg={theme().text}>
-            <b>Background Processes</b>
-          </text>
-        </box>
+        <SectionHeader
+          title={t("sidebar.backgroundProcesses")}
+          count={list().length}
+          collapsed={!open()}
+          onToggle={list().length > 2 ? () => setOpen((value) => !value) : undefined}
+          theme={theme()}
+        />
         <Show when={list().length <= 2 || open()}>
           <For each={list()}>
             {(item) => (

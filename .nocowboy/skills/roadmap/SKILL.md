@@ -47,6 +47,8 @@ nocowboy roadmap archive   # done/abandoned → docs/roadmap_implemented.json
   CHANGELOG.md и полный аудит (`--all`) читают оба файла.
 - Старое имя `docs/roadmap-finished.json` читается для совместимости и
   мигрируется в `roadmap_implemented.json` командой `roadmap archive`.
+- Первый `/roadmap` (finish roadmap) в проекте без архива создаёт
+  `docs/roadmap_implemented.json` и переносит туда только `done`/`abandoned`.
 
 **Проверка по умолчанию не гоняет историю.** Иначе каждый коммит запускал бы
 тесты всех 250+ готовых фич (10+ минут и тяжёлый I/O). Пре-commit использует

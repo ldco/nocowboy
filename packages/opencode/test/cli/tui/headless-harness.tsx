@@ -37,6 +37,11 @@ export const harnessSession = {
  */
 export function harnessFetch() {
   return createFetch((url) => {
+    // The roadmap tab's audit control posts a command. Answer it so tests can
+    // follow the mouse path without a real server.
+    if (url.pathname.startsWith("/session/") && url.pathname.endsWith("/command")) {
+      return json({ info: {}, parts: [] })
+    }
     switch (url.pathname) {
       case "/session":
         return json([harnessSession])

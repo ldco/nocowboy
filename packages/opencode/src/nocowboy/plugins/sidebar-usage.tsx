@@ -1,6 +1,7 @@
 import type { TuiPlugin, TuiPluginApi, TuiPluginModule } from "@nocowboy/plugin/tui"
 import { createMemo, Show } from "solid-js"
 import { t } from "@tui/context/i18n"
+import { SectionHeader } from "@/nocowboy/components/section-header"
 
 const id = "internal:kilo-sidebar-usage"
 
@@ -12,9 +13,7 @@ function View(props: { api: TuiPluginApi; session_id: string }) {
   return (
     <box gap={1}>
       <box>
-        <text fg={theme().text}>
-          <b>{t("sidebar.usage")}</b>
-        </text>
+        <SectionHeader title={t("sidebar.usage")} theme={theme()} />
         <box flexDirection="row" justifyContent="space-between">
           <text fg={theme().textMuted}>{t("sidebar.usage.input")}</text>
           <text fg={theme().textMuted}>{usage().input}</text>
@@ -31,9 +30,7 @@ function View(props: { api: TuiPluginApi; session_id: string }) {
       <Show when={usage().terminalBench}>
         {(value) => (
           <box>
-            <text fg={theme().text}>
-              <b>{t("sidebar.usage.terminalBench")}</b>
-            </text>
+            <SectionHeader title={t("sidebar.usage.terminalBench")} theme={theme()} />
             <box flexDirection="row" justifyContent="space-between">
               <text fg={theme().textMuted}>{t("sidebar.usage.completion")}</text>
               <text fg={theme().textMuted}>{value().score}</text>

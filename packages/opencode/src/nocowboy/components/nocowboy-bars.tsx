@@ -40,6 +40,14 @@ export function useScreen(): ScreenCtx {
   return useContext(ScreenCtx)!
 }
 
+/**
+ * Optional access for widgets that also render standalone (render tests mount a
+ * sidebar without the app shell). The shell is the only owner of navigation.
+ */
+export function useScreenOptional(): ScreenCtx | undefined {
+  return useContext(ScreenCtx)
+}
+
 const brandOrange = RGBA.fromInts(0xff, 0x68, 0x00)
 
 export function TopBar() {

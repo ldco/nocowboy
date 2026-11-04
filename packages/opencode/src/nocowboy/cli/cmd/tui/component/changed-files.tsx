@@ -12,6 +12,7 @@
 import type { ColorInput } from "@opentui/core"
 import { For, Show, type JSX } from "solid-js"
 import { t } from "@tui/context/i18n"
+import { SectionHeader } from "@/nocowboy/components/section-header"
 
 /** A diff entry that is guaranteed to have a file path. */
 export type ChangedFile = {
@@ -105,16 +106,18 @@ export function ChangedFilesTab(props: {
   loading?: boolean
 }): JSX.Element {
   return (
-    <Show
-      when={props.files.length > 0}
-      fallback={
-        <text fg={props.theme.textMuted}>
-          {props.loading ? t("sidebar.loading") : t("sidebar.noChangedFiles")}
-        </text>
-      }
-    >
-      <scrollbox flexGrow={1} paddingRight={1}>
-        <For each={props.files}>
+    <box flexDirection="column" flexGrow={1} minHeight={0}>
+      <SectionHeader title={t("files.changed")} count={props.files.length} theme={props.theme} />
+      <Show
+        when={props.files.length > 0}
+        fallback={
+          <text fg={props.theme.textMuted}>
+            {props.loading ? t("sidebar.loading") : t("sidebar.noChangedFiles")}
+          </text>
+        }
+      >
+        <scrollbox flexGrow={1} paddingRight={1}>
+          <For each={props.files}>
           {(file) => {
             const marker = changedFileMarker(file)
             return (
@@ -146,5 +149,6 @@ export function ChangedFilesTab(props: {
         </For>
       </scrollbox>
     </Show>
+    </box>
   )
 }

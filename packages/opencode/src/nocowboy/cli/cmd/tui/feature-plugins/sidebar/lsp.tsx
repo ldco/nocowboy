@@ -2,6 +2,8 @@ import type { TuiPlugin, TuiPluginApi } from "@nocowboy/plugin/tui"
 import type { InternalTuiPlugin } from "@tui/plugin/runtime"
 import { createMemo, For, Show, createSignal } from "solid-js"
 import { icons } from "@/nocowboy/icons"
+import { SectionHeader } from "@/nocowboy/components/section-header"
+import { t } from "@tui/context/i18n"
 
 const id = "internal:sidebar-lsp"
 
@@ -21,14 +23,13 @@ function View(props: { api: TuiPluginApi }) {
 
   return (
     <box>
-      <box flexDirection="row" gap={1} onMouseDown={() => list().length > 2 && setOpen((x) => !x)}>
-        <Show when={list().length > 2}>
-          <text fg={theme().text}>{open() ? icons.foldOpen : icons.foldClosed}</text>
-        </Show>
-        <text fg={theme().text}>
-          <b>LSP</b>
-        </text>
-      </box>
+      <SectionHeader
+        title={t("sidebar.lsp")}
+        count={list().length}
+        collapsed={!open()}
+        onToggle={list().length > 2 ? () => setOpen((value) => !value) : undefined}
+        theme={theme()}
+      />
       <Show when={list().length <= 2 || open()}>
         <Show when={list().length === 0}>
           <box flexDirection="row" gap={1}>

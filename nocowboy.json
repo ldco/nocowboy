@@ -26,7 +26,7 @@
       "model": "deepseek/deepseek-flash"
     },
     "reviewer": {
-      "model": "openrouter/qwen/qwen3.7-flash"
+      "model": "openrouter/qwen/qwen3.8-flash"
     },
     "compaction": {
       "model": "deepseek/deepseek-flash"
@@ -36,7 +36,18 @@
     },
     "planner": {
       "model": "deepseek/deepseek-flash"
+    },
+    "summary": {
+      "model": "deepseek/deepseek-flash"
+    },
+    "title": {
+      "model": "deepseek/deepseek-flash"
+    },
+    "auto": {
+      "model": "deepseek/deepseek-flash"
     }
   },
-  "lang": "ru"
+  "lang": "ru",
+  "model": "deepseek/deepseek-flash",
+  "small_model": "deepseek/deepseek-flash"
 }

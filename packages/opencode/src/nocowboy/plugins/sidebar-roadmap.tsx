@@ -15,6 +15,7 @@ import { addHidden, type RoadmapChecklistItem } from "./roadmap-checklist-model"
 import { markRoadmapItemDone, readRoadmapChecklist } from "./roadmap-checklist-source"
 import { createRoadmapRevision } from "./roadmap-live"
 import { icons, spinnerFrame } from "@/nocowboy/icons"
+import { SectionHeader } from "@/nocowboy/components/section-header"
 
 const id = "internal:nocowboy-sidebar-roadmap"
 
@@ -41,11 +42,6 @@ function titleWidth(): number {
   // One spare cell: some status glyphs are ambiguous-width, so a title that
   // exactly fills the budget can still push the action out of the row.
   return Math.max(8, contentWidth() - ICON_WIDTH - ACTION_WIDTH - 2)
-}
-
-/** Fold marker: the same "▶ / ▼" pair every sidebar section already uses. */
-function fold(open: boolean): string {
-  return open ? icons.foldOpen : icons.foldClosed
 }
 
 /**
@@ -183,6 +179,11 @@ export function RoadmapChecklistView(props: {
 
   const [hidden, setHidden] = createSignal<string[]>([])
   const [doneOpen, setDoneOpen] = createSignal(false)
+  // Every counted section folds the same way — one SectionHeader component, so
+  // "In progress", "Queued", "Blocked" and "Completed" can never drift apart.
+  const [runningOpen, setRunningOpen] = createSignal(true)
+  const [reviewOpen, setReviewOpen] = createSignal(true)
+  const [queuedOpen, setQueuedOpen] = createSignal(true)
   // Blocked is its own counted state: visible, but never presented as work the
   // run will pick up. It starts open so nothing is hidden behind a fold.
   const [blockedOpen, setBlockedOpen] = createSignal(true)
@@ -413,37 +414,43 @@ export function RoadmapChecklistView(props: {
                   (or is the goal's current stage), so the list is not capped
                   at one — the old single-stage highlight hid the other three. */}
               <Show when={running().length > 0}>
-                <box paddingTop={1}>
-                  <text fg={theme.warning} attributes={TextAttributes.BOLD}>
-                    {t("roadmap.inProgress")} · {running().length}
-                  </text>
-                </box>
-                <For each={running()}>
-                  {(item) => (
-                    <RoadmapRow
-                      item={item}
-                      action="done"
-                      budget={budget}
-                      theme={theme}
-                      spin={spin()}
-                      busy={busy() === item.id}
-                      hover={hover() === item.id}
-                      onHover={setHover}
-                      onAction={() => confirmDone(item)}
-                    />
-                  )}
-                </For>
+                <SectionHeader
+                  title={t("roadmap.inProgress")}
+                  count={running().length}
+                  collapsed={!runningOpen()}
+                  onToggle={() => setRunningOpen((value) => !value)}
+                  paddingTop={1}
+                />
+                <Show when={runningOpen()}>
+                  <For each={running()}>
+                    {(item) => (
+                      <RoadmapRow
+                        item={item}
+                        action="done"
+                        budget={budget}
+                        theme={theme}
+                        spin={spin()}
+                        busy={busy() === item.id}
+                        hover={hover() === item.id}
+                        onHover={setHover}
+                        onAction={() => confirmDone(item)}
+                      />
+                    )}
+                  </For>
+                </Show>
               </Show>
 
               {/* In review is its own state: implementation is merged, the
                   whole-roadmap audit has not accepted it yet. No done action —
                   only the audit may promote these rows to Completed. */}
               <Show when={review().length > 0}>
-                <box paddingTop={1}>
-                  <box flexDirection="row" justifyContent="space-between">
-                    <text fg={theme.info} attributes={TextAttributes.BOLD}>
-                      {t("roadmap.inReview")} · {review().length}
-                    </text>
+                <SectionHeader
+                  title={t("roadmap.inReview")}
+                  count={review().length}
+                  collapsed={!reviewOpen()}
+                  onToggle={() => setReviewOpen((value) => !value)}
+                  paddingTop={1}
+                  action={
                     <text
                       fg={auditBusy() ? theme.warning : theme.accent}
                       onMouseDown={(event: any) => {
@@ -453,7 +460,9 @@ export function RoadmapChecklistView(props: {
                     >
                       {auditBusy() ? t("roadmap.auditRunning") : `[${t("roadmap.auditRun")}]`}
                     </text>
-                  </box>
+                  }
+                />
+                <Show when={reviewOpen()}>
                   <Show
                     when={running().length > 0}
                     fallback={
@@ -469,43 +478,58 @@ export function RoadmapChecklistView(props: {
                   >
                     <text fg={theme.textMuted} wrapMode="word">{t("roadmap.auditBlockedByRunning")}</text>
                   </Show>
-                  <text fg={theme.textMuted} wrapMode="none">{t("roadmap.auditHintKey")}</text>
-                </box>
-                <For each={review()}>
-                  {(item) => (
-                    <RoadmapRow
-                      item={item}
-                      budget={budget}
-                      theme={theme}
-                      spin={spin()}
-                      hover={hover() === item.id}
-                      onHover={setHover}
-                    />
-                  )}
-                </For>
+                  {/* Mouse-first: the shortcut label is itself a click target,
+                      so `alt+a` never becomes the only way to start the audit. */}
+                  <text
+                    fg={theme.textMuted}
+                    wrapMode="none"
+                    onMouseDown={(event: any) => {
+                      event?.preventDefault?.()
+                      void startAudit()
+                    }}
+                  >
+                    {t("roadmap.auditHintKey")}
+                  </text>
+                  <For each={review()}>
+                    {(item) => (
+                      <RoadmapRow
+                        item={item}
+                        budget={budget}
+                        theme={theme}
+                        spin={spin()}
+                        hover={hover() === item.id}
+                        onHover={setHover}
+                      />
+                    )}
+                  </For>
+                </Show>
               </Show>
 
               <Show when={queued().length > 0}>
-                <box paddingTop={1}>
-                  <text fg={theme.textMuted} attributes={TextAttributes.BOLD}>
-                    {t("roadmap.queued")} · {queued().length}
-                  </text>
-                </box>
-                <For each={queued()}>
-                  {(item) => (
-                    <RoadmapRow
-                      item={item}
-                      action="done"
-                      budget={budget}
-                      theme={theme}
-                      spin={spin()}
-                      busy={busy() === item.id}
-                      hover={hover() === item.id}
-                      onHover={setHover}
-                      onAction={() => confirmDone(item)}
-                    />
-                  )}
-                </For>
+                <SectionHeader
+                  title={t("roadmap.queued")}
+                  count={queued().length}
+                  collapsed={!queuedOpen()}
+                  onToggle={() => setQueuedOpen((value) => !value)}
+                  paddingTop={1}
+                />
+                <Show when={queuedOpen()}>
+                  <For each={queued()}>
+                    {(item) => (
+                      <RoadmapRow
+                        item={item}
+                        action="done"
+                        budget={budget}
+                        theme={theme}
+                        spin={spin()}
+                        busy={busy() === item.id}
+                        hover={hover() === item.id}
+                        onHover={setHover}
+                        onAction={() => confirmDone(item)}
+                      />
+                    )}
+                  </For>
+                </Show>
               </Show>
 
               <Show when={items().length === 0}>
@@ -520,18 +544,13 @@ export function RoadmapChecklistView(props: {
                   be picked up next, so it has its own counted section instead
                   of sitting in Queued. It starts open so nothing disappears. */}
               <Show when={blocked().length > 0}>
-                <box paddingTop={1}>
-                  <text
-                    fg={theme.textMuted}
-                    attributes={TextAttributes.BOLD}
-                    onMouseDown={(event: any) => {
-                      event?.preventDefault?.()
-                      setBlockedOpen((value) => !value)
-                    }}
-                  >
-                    {fold(blockedOpen())} {t("roadmap.blocked")} · {blocked().length}
-                  </text>
-                </box>
+                <SectionHeader
+                  title={t("roadmap.blocked")}
+                  count={blocked().length}
+                  collapsed={!blockedOpen()}
+                  onToggle={() => setBlockedOpen((value) => !value)}
+                  paddingTop={1}
+                />
                 <Show when={blockedOpen()}>
                   <For each={blocked()}>
                     {(item) => (
@@ -575,17 +594,13 @@ export function RoadmapChecklistView(props: {
               </Show>
 
               <Show when={checklist()!.doneTotal > 0}>
-                <box paddingTop={1}>
-                  <text
-                    fg={theme.textMuted}
-                    onMouseDown={(event: any) => {
-                      event?.preventDefault?.()
-                      setDoneOpen((value) => !value)
-                    }}
-                  >
-                    {fold(doneOpen())} {t("roadmap.completed", { count: checklist()!.doneTotal })}
-                  </text>
-                </box>
+                <SectionHeader
+                  title={t("roadmap.completed")}
+                  count={checklist()!.doneTotal}
+                  collapsed={!doneOpen()}
+                  onToggle={() => setDoneOpen((value) => !value)}
+                  paddingTop={1}
+                />
                 <Show when={doneOpen()}>
                   <For each={done()}>
                     {(item) => (

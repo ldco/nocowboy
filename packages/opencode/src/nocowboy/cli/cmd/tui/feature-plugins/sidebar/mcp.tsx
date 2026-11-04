@@ -3,6 +3,7 @@ import type { InternalTuiPlugin } from "@tui/plugin/runtime"
 import { createMemo, For, Match, Show, Switch, createSignal } from "solid-js"
 import { t } from "@tui/context/i18n"
 import { icons } from "@/nocowboy/icons"
+import { SectionHeader } from "@/nocowboy/components/section-header"
 
 const id = "internal:sidebar-mcp"
 
@@ -15,14 +16,6 @@ function View(props: { api: TuiPluginApi }) {
   const theme = () => props.api.theme.current
   const config = () => (props.api.state as any).config?.mcp ?? {}
   const list = createMemo(() => props.api.state.mcp())
-  const on = createMemo(() => list().filter((item) => item.status === "connected").length)
-  const bad = createMemo(
-    () =>
-      list().filter(
-        (item) =>
-          item.status === "failed" || item.status === "needs_auth" || item.status === "needs_client_registration",
-      ).length,
-  )
 
   const dot = (status: string) => {
     if (status === "connected") return theme().success
@@ -38,20 +31,13 @@ function View(props: { api: TuiPluginApi }) {
   return (
     <Show when={list().length > 0}>
       <box>
-        <box flexDirection="row" gap={1} onMouseDown={() => list().length > 2 && setOpen((x) => !x)}>
-          <Show when={list().length > 2}>
-            <text fg={theme().text}>{open() ? icons.foldOpen : icons.foldClosed}</text>
-          </Show>
-          <text fg={theme().text}>
-            <b>MCP</b>
-            <Show when={!open()}>
-              <span style={{ fg: theme().textMuted }}>
-                {" "}
-                ({on()} active{bad() > 0 ? `, ${bad()} error${bad() > 1 ? "s" : ""}` : ""})
-              </span>
-            </Show>
-          </text>
-        </box>
+        <SectionHeader
+          title={t("sidebar.mcp")}
+          count={list().length}
+          collapsed={!open()}
+          onToggle={list().length > 2 ? () => setOpen((value) => !value) : undefined}
+          theme={theme()}
+        />
         <Show when={list().length <= 2 || open()}>
           <For each={list()}>
             {(item) => (

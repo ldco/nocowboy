@@ -6,7 +6,7 @@ import { Sidebar } from "@/nocowboy/cli/cmd/tui/routes/session/sidebar"
 import { RoadmapChecklistView } from "@/nocowboy/plugins/sidebar-roadmap"
 import { icons } from "@/nocowboy/icons"
 import { directory } from "../cmd/tui/sync-fixture"
-import { locateGlyph, mountHeadless, type HeadlessHarness, waitForText } from "./headless-harness"
+import { harnessFetch, locateGlyph, mountHeadless, type HeadlessHarness, waitForText } from "./headless-harness"
 
 const WIDTH = 100
 const HEIGHT = 40
@@ -124,7 +124,7 @@ test("renders every pending item — blocked included — and collapses only don
   expect(frame).toContain("Queued · 1")
   expect(frame).toContain("Blocked · 1")
   expect(frame).toContain("1/4")
-  expect(frame).toContain("Completed 1")
+  expect(frame).toContain("Completed · 1")
   // A blocked row never shows the done glyph, and offers no mark-done action:
   // it cannot be picked up until the blocker is cleared in roadmap.json.
   const blockedLine = frame.split("\n")[locate(frame, "R03-blocked").y]!
@@ -133,6 +133,46 @@ test("renders every pending item — blocked included — and collapses only don
   expect(blockedLine).not.toContain(`[${icons.arrowRight}]`)
   // Done items stay inside the collapsed block, not in the active list.
   expect(frame).not.toContain("R04-finished")
+})
+
+test("the audit hint is a mouse target, not only alt+a", async () => {
+  writeRoadmap([{ id: "R01-review", status: "in_review" }])
+
+  const base = harnessFetch()
+  let commands = 0
+  const fetch = (async (
+    input: Parameters<typeof globalThis.fetch>[0],
+    init?: Parameters<typeof globalThis.fetch>[1],
+  ) => {
+    const url = new URL(input instanceof Request ? input.url : String(input))
+    // `/command` is also the GET that lists available commands; only the
+    // session-scoped POST is the audit action.
+    if (url.pathname.startsWith("/session/") && url.pathname.endsWith("/command")) commands++
+    return base.fetch(input, init)
+  }) as typeof globalThis.fetch
+
+  current = await mountHeadless(
+    () => (
+      <box width={WIDTH} height={HEIGHT}>
+        <RoadmapChecklistView session_id="ses_harness" />
+      </box>
+    ),
+    { width: WIDTH, height: HEIGHT, input: { fetch } },
+  )
+
+  const frame = await waitForText(current.renderer, "In review · 1")
+  expect(frame).toContain("alt+a — run the audit manually")
+
+  // Mouse-first: the label that advertises the shortcut must itself start the
+  // audit, so a keyboard-only exit never exists.
+  const hint = locate(frame, "alt+a")
+  await current.renderer.mockMouse.click(hint.x + 1, hint.y)
+  const deadline = Date.now() + 3000
+  while (commands === 0 && Date.now() < deadline) {
+    await current.renderer.renderOnce()
+    await Bun.sleep(10)
+  }
+  expect(commands).toBe(1)
 })
 
 test("shows every parallel worker as in progress, not only one", async () => {
@@ -293,12 +333,12 @@ test("hide prunes completed rows only and Show hidden restores them", async () =
     { width: WIDTH, height: HEIGHT },
   )
 
-  let frame = await waitForText(current.renderer, "Completed 1")
+  let frame = await waitForText(current.renderer, "Completed · 1")
   frame = await waitForText(current.renderer, "R01-active")
   expect(frame).not.toContain("R02-finished")
 
   // Expand the collapsed done block.
-  const header = locate(frame, "Completed 1")
+  const header = locate(frame, "Completed · 1")
   await current.renderer.mockMouse.click(header.x + 1, header.y)
   frame = await waitForText(current.renderer, "R02-finished")
 
@@ -365,10 +405,10 @@ test("Roadmap is a dedicated tab and its hidden state survives tab switches", as
   frame = await waitForText(current.renderer, "Roadmap · alt+←/→")
   await current.renderer.mockMouse.click(roadmapTab.x, roadmapTab.y)
   frame = await waitForText(current.renderer, "R01-active")
-  expect(frame).toContain("Completed 1")
+  expect(frame).toContain("Completed · 1")
 
   // Expand the done block and hide a completed row.
-  const header = locate(frame, "Completed 1")
+  const header = locate(frame, "Completed · 1")
   await current.renderer.mockMouse.click(header.x + 1, header.y)
   frame = await waitForText(current.renderer, "R02-finished")
   const rows = frame.split("\n")

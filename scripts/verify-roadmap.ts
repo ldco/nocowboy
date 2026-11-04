@@ -254,10 +254,21 @@ function main(): number {
     ? changedFlag.slice("--changed=".length).split(",").map((s) => s.trim()).filter(Boolean)
     : [];
   const all = args.includes("--all");
+  const noTests = args.includes("--no-tests");
   const selection = selectVerification(pair, { all, changed: changedFiles });
   const targeted = selection.mode === "changed";
-  const runs: { feature: Feature; directives: VerifyDef[] }[] =
+  let runs: { feature: Feature; directives: VerifyDef[] }[] =
     selection.targeted ?? selection.features.map((f) => ({ feature: f, directives: (f.verify ?? []) as VerifyDef[] }));
+  if (noTests) {
+    // Pre-commit is a gate, not a test suite: `test` directives are the
+    // level-B cost and two of them (tui-comprehensive, roadmap-sidebar) stall
+    // a commit for minutes. `--all` still runs them for release / audit #2.
+    const skipped = runs.reduce((n, r) => n + r.directives.filter((d) => d.type === "test").length, 0)
+    runs = runs
+      .map((r) => ({ ...r, directives: r.directives.filter((d) => d.type !== "test") }))
+      .filter((r) => r.directives.length > 0)
+    if (skipped > 0) console.log(`⏭  ${skipped} test directive(s) skipped (--no-tests)`);
+  }
 
   if (runs.length === 0) {
     if (targeted) console.log("No done/in-review features intersect the changed files.");

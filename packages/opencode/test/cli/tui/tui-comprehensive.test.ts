@@ -130,8 +130,11 @@ test("B6. Theme mappings use semantic names (warning, error, success)", async ()
 test("B7. LSP sidebar plugin exposes a click target", async () => {
   // LSP status moved out of the settings editor into its own feature plugin.
   const f = await readFile(tui("feature-plugins/sidebar/lsp.tsx"))
-  expect(f).toContain("onMouseDown")
-  expect(f).toContain("LSP")
+  // The click target lives in the shared SectionHeader now; the section still
+  // has to be interactive and labelled.
+  expect(f).toContain("SectionHeader")
+  expect(f).toContain("onToggle")
+  expect(f).toContain('t("sidebar.lsp")')
 })
 
 test("B8. Sidebar indexing info tab has NO clickable elements (info only)", async () => {
@@ -143,7 +146,8 @@ test("B8. Sidebar indexing info tab has NO clickable elements (info only)", asyn
 
 test("B9. LSP and Indexing render as sidebar plugins, sidebar keeps keyboard nav", async () => {
   const lsp = await readFile(tui("feature-plugins/sidebar/lsp.tsx"))
-  expect(lsp).toContain("onMouseDown")
+  expect(lsp).toContain("SectionHeader")
+  expect(lsp).toContain("onToggle")
   expect(lsp).toContain("sidebar_content")
 
   const indexing = await readFile(resolve(SRC_ROOT, "nocowboy/plugins/sidebar-indexing.tsx"))

@@ -1,11 +1,11 @@
 import type { TuiPlugin, TuiPluginModule } from "@nocowboy/plugin/tui"
 import { createMemo, For, Show } from "solid-js"
-import { TextAttributes } from "@opentui/core"
 import { useSync } from "@tui/context/sync"
 import { useTheme } from "@tui/context/theme"
 import { useLocal } from "@tui/context/local"
 import { t } from "@tui/context/i18n"
 import { icons } from "@/nocowboy/icons"
+import { SectionHeader } from "@/nocowboy/components/section-header"
 import * as Locale from "@/util/locale"
 
 const id = "internal:nocowboy-sidebar-agents"
@@ -104,9 +104,7 @@ function View(props: { session_id: string }) {
   return (
     <Show when={rows().length > 0}>
       <box flexDirection="column" gap={0}>
-        <text fg={theme.text} attributes={TextAttributes.BOLD}>
-          {t("agents.title")} · {rows().length}
-        </text>
+        <SectionHeader title={t("agents.title")} count={rows().length} />
         <For each={rows()}>
           {(row) => (
             <box flexDirection="column">

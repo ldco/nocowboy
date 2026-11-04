@@ -1,5 +1,9 @@
 import { render, TimeToFirstDraw, useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid"
 import { TopBar, BottomBar, ScreenProvider, useScreen } from "@/nocowboy/components/nocowboy-bars"
+import { WorkbenchProvider } from "@/nocowboy/components/workbench"
+import { FilesScreen } from "@/nocowboy/components/files-screen"
+import { EditorScreen } from "@/nocowboy/components/editor-screen"
+import { SCREEN_LABEL_KEYS, type ScreenKey } from "@/nocowboy/ui/input-port"
 // CommandsScreen removed
 import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
 import * as Clipboard from "@tui/util/clipboard"
@@ -1151,6 +1155,7 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
         <PerfReadyMarker />
         <box flexGrow={1} minHeight={0} flexDirection="column">
           <ScreenProvider>
+            <WorkbenchProvider>
             <TopBar />
             <box flexGrow={1} minHeight={0} flexDirection="row">
               <box flexGrow={1} minHeight={0} flexDirection="column">
@@ -1165,10 +1170,21 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
                   </Switch>
                  {plugin()}
                 </Show>
-                <Show when={useScreen().screen() !== "chat"}>
+                {/* Files and Editor are dedicated screens: inspecting a file
+                    never hijacks the Chat tab, so the conversation keeps its
+                    history and scroll position. */}
+                <Show when={useScreen().screen() === "files"}>
+                  <FilesScreen />
+                </Show>
+                <Show when={useScreen().screen() === "edit"}>
+                  <EditorScreen />
+                </Show>
+                <Show when={useScreen().screen() !== "chat" && useScreen().screen() !== "files" && useScreen().screen() !== "edit"}>
                 <box flexGrow={1} alignItems="center" justifyContent="center">
                   <text fg={useTheme().theme.textMuted}>
-                    {useScreen().screen().charAt(0).toUpperCase() + useScreen().screen().slice(1)} view
+                    {t("screen.placeholder", {
+                      name: t(SCREEN_LABEL_KEYS[useScreen().screen() as ScreenKey] as Parameters<typeof t>[0]),
+                    })}
                   </text>
                 </box>
                 </Show>
@@ -1195,6 +1211,7 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
                   height="100%" />
               </box>
             </Show>
+            </WorkbenchProvider>
           </ScreenProvider>
         </box>
         <TuiPluginRuntime.Slot name="app" />
