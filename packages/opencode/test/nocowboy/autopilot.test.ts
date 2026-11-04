@@ -619,6 +619,29 @@ describe("Autopilot stage gate", () => {
     })
   })
 
+  it("ignores an unknown status instead of starting it, like blocked", () => {
+    const summary = Autopilot.roadmapSummaryFrom({
+      features: [
+        { id: "a", status: "planned" },
+        { id: "typo", status: "mystery-status" },
+        { id: "missing" },
+        { id: "blocked", status: "blocked" },
+      ],
+    })
+
+    // Corrupt statuses are not work the run may start. They stay in `remaining`
+    // (nothing is silently deleted) but never enter actionable/ready/batch.
+    expect(summary.remaining).toEqual(["a", "typo", "missing", "blocked"])
+    expect(summary.actionable).toEqual(["a"])
+    expect(summary.ready).toEqual(["a"])
+    expect(Autopilot.batch(summary, 4)).toEqual(["a"])
+    // Ignored like blocked: it must not wedge the run or stop a completed plan.
+    expect(Autopilot.roadmapComplete(summary)).toBe(false)
+    expect(Autopilot.roadmapComplete(Autopilot.roadmapSummaryFrom({
+      features: [{ id: "typo", status: "mystery-status" }],
+    }))).toBe(true)
+  })
+
   it("treats in_review as counted pending work, never as done or startable", () => {
     const summary = Autopilot.roadmapSummaryFrom({
       features: [

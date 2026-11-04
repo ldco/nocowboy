@@ -19,7 +19,25 @@ export namespace I18n {
     | "sidebar.templates"
     | "sidebar.changed"
     | "sidebar.roadmap"
+    | "sidebar.activity"
     | "sidebar.tabHint"
+    | "screen.chat"
+    | "screen.api"
+    | "screen.git"
+    | "screen.db"
+    | "screen.files"
+    | "screen.edit"
+    | "activity.empty"
+    | "activity.running"
+    | "tool.commit.title"
+    | "tool.commit.running"
+    | "tool.commit.done"
+    | "tool.commit.failed"
+    | "tool.collapse"
+    | "tool.expand"
+    | "tool.moreLines"
+    | "settings.field.feedbackVerbosity"
+    | "settings.field.feedbackVerbosityDesc"
     | "agents.title"
     | "agents.main"
     | "agents.subagent"
@@ -48,6 +66,14 @@ export namespace I18n {
     | "roadmap.unknownHint"
     | "roadmap.mismatch"
     | "roadmap.excluded"
+    | "roadmap.auditRun"
+    | "roadmap.auditRunning"
+    | "roadmap.auditWaiting"
+    | "roadmap.auditLastFailed"
+    | "roadmap.auditHintKey"
+    | "roadmap.auditPassed"
+    | "roadmap.auditFailed"
+    | "roadmap.auditBlockedByRunning"
     | "sessions.allWorktrees"
     | "sessions.currentWorktree"
     | "dialog.ok"
@@ -609,7 +635,16 @@ export namespace I18n {
     "sidebar.templates": "Шаблоны",
     "sidebar.changed": "Файлы",
     "sidebar.roadmap": "Роадмап",
+    "sidebar.activity": "Активность",
     "sidebar.tabHint": "{name} · alt+←/→",
+    "screen.chat": "Чат",
+    "screen.api": "API",
+    "screen.git": "Git",
+    "screen.db": "БД",
+    "screen.files": "Файлы",
+    "screen.edit": "Редактор",
+    "activity.empty": "Операций пока нет.",
+    "activity.running": "Выполняется…",
     "agents.title": "Агенты",
     "agents.main": "Главный агент",
     "agents.subagent": "Субагент",
@@ -636,9 +671,17 @@ export namespace I18n {
     "roadmap.empty": "В роадмапе нет задач",
     "roadmap.unavailable": "Роадмап недоступен",
     "roadmap.unknown": "Неизвестные",
-    "roadmap.unknownHint": "Записи без id или с повторяющимся id не входят в план.",
+    "roadmap.unknownHint": "Записи без id, с повторяющимся id или с неизвестным статусом не входят в план и игнорируются прогоном.",
     "roadmap.mismatch": "Счёт роадмапа не сходится: учтено {accounted} из {total}",
     "roadmap.excluded": "Вне плана (архив): {count}",
+    "roadmap.auditRun": "Аудит",
+    "roadmap.auditRunning": "Аудит…",
+    "roadmap.auditWaiting": "Ожидает аудита #2",
+    "roadmap.auditLastFailed": "Аудит #2: FAIL · {reason}",
+    "roadmap.auditHintKey": "alt+a — запустить аудит",
+    "roadmap.auditPassed": "Аудит #2 пройден",
+    "roadmap.auditFailed": "Аудит #2 не пройден",
+    "roadmap.auditBlockedByRunning": "Аудит после завершения работ в процессе",
     "sessions.allWorktrees": "Сессии (все worktree)",
     "sessions.currentWorktree": "Сессии (текущий worktree)",
     "dialog.ok": "OK",
@@ -724,6 +767,8 @@ export namespace I18n {
     "settings.field.worktreeTimeoutDesc": "Через сколько миллисекунд зависшая git-команда будет убита. По умолчанию 120000 (2 минуты).",
     "settings.field.worktreeStall": "Порог «нет вывода» (мс)",
     "settings.field.worktreeStallDesc": "Через сколько миллисекунд без вывода показать предупреждение о зависании. По умолчанию 60000 (1 минута).",
+    "settings.field.feedbackVerbosity": "Подробность вывода операций",
+    "settings.field.feedbackVerbosityDesc": "Минимум: только начало и конец. Нормально: ключевые шаги и последние строки. Подробно: весь вывод.",
     "tool.worktree.merge": "Слияние worktree",
     "tool.worktree.running": "Выполняется…",
     "tool.worktree.cancelled": "Операция отменена пользователем",
@@ -736,6 +781,13 @@ export namespace I18n {
     "tool.worktree.hint.log": "Журнал: {path}",
     "tool.worktree.done": "Завершено",
     "tool.worktree.failed": "Ошибка",
+    "tool.commit.title": "Коммит",
+    "tool.commit.running": "Коммит: выполняется…",
+    "tool.commit.done": "Коммит завершён",
+    "tool.commit.failed": "Коммит не выполнен",
+    "tool.collapse": "свернуть",
+    "tool.expand": "развернуть",
+    "tool.moreLines": "ещё строк: {count}",
     "settings.field.indexing": "Индексация кода",
     "settings.field.indexingDesc": "Семантический поиск по проекту. Требует больше памяти.",
     "indexing.disabled": "Индексация выключена.",
@@ -1199,7 +1251,16 @@ export namespace I18n {
     "sidebar.templates": "Templates",
     "sidebar.changed": "Files",
     "sidebar.roadmap": "Roadmap",
+    "sidebar.activity": "Activity",
     "sidebar.tabHint": "{name} · alt+←/→",
+    "screen.chat": "Chat",
+    "screen.api": "API",
+    "screen.git": "Git",
+    "screen.db": "DB",
+    "screen.files": "Files",
+    "screen.edit": "Edit",
+    "activity.empty": "No operations yet.",
+    "activity.running": "Running…",
     "agents.title": "Agents",
     "agents.main": "Main agent",
     "agents.subagent": "Subagent",
@@ -1226,9 +1287,17 @@ export namespace I18n {
     "roadmap.empty": "No roadmap items",
     "roadmap.unavailable": "Roadmap unavailable",
     "roadmap.unknown": "Unknown",
-    "roadmap.unknownHint": "Entries without an id or with a duplicate id are not part of the plan.",
+    "roadmap.unknownHint": "Entries without an id, with a duplicate id, or with an unknown status are not part of the plan and are ignored by the run.",
     "roadmap.mismatch": "Roadmap accounting mismatch: {accounted} of {total} accounted",
     "roadmap.excluded": "Outside the plan (archive): {count}",
+    "roadmap.auditRun": "Audit",
+    "roadmap.auditRunning": "Auditing…",
+    "roadmap.auditWaiting": "Waiting for audit #2",
+    "roadmap.auditLastFailed": "Audit #2: FAIL · {reason}",
+    "roadmap.auditHintKey": "alt+a — run the audit",
+    "roadmap.auditPassed": "Audit #2 passed",
+    "roadmap.auditFailed": "Audit #2 failed",
+    "roadmap.auditBlockedByRunning": "Audit after in-progress work finishes",
     "sessions.allWorktrees": "Sessions (all worktrees)",
     "sessions.currentWorktree": "Sessions (current worktree)",
     "dialog.ok": "OK",
@@ -1314,6 +1383,8 @@ export namespace I18n {
     "settings.field.worktreeTimeoutDesc": "How long a hung git command may run before it is killed. Default: 120000 (2 minutes).",
     "settings.field.worktreeStall": "No-output threshold (ms)",
     "settings.field.worktreeStallDesc": "How long without output before a stall warning is shown. Default: 60000 (1 minute).",
+    "settings.field.feedbackVerbosity": "Operation detail",
+    "settings.field.feedbackVerbosityDesc": "Minimum: start and end only. Normal: key steps and the last lines. Verbose: the whole output.",
     "tool.worktree.merge": "Worktree merge",
     "tool.worktree.running": "Running…",
     "tool.worktree.cancelled": "Operation cancelled by the user",
@@ -1326,6 +1397,13 @@ export namespace I18n {
     "tool.worktree.hint.log": "Log: {path}",
     "tool.worktree.done": "Completed",
     "tool.worktree.failed": "Error",
+    "tool.commit.title": "Commit",
+    "tool.commit.running": "Committing…",
+    "tool.commit.done": "Commit complete",
+    "tool.commit.failed": "Commit failed",
+    "tool.collapse": "collapse",
+    "tool.expand": "expand",
+    "tool.moreLines": "more lines: {count}",
     "settings.field.indexing": "Code indexing",
     "settings.field.indexingDesc": "Semantic project search. Needs more memory.",
     "indexing.disabled": "Indexing disabled.",

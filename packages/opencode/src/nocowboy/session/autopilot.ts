@@ -17,7 +17,7 @@ import { MessageID, PartID, type SessionID } from "@/session/schema"
 import type { MessageV2 } from "@/session/message-v2"
 import { ROADMAP_PARALLEL_MAX, formatMaxTurns, type Goal } from "./goal"
 import { roadmapGate } from "./stage-machine" // nocowboy_change - deterministic stage gate
-import { normalizeStatus } from "@/nocowboy/roadmap/status"
+import { isKnownStatus, normalizeStatus } from "@/nocowboy/roadmap/status"
 import type { TaskWorktreeInfo } from "@/nocowboy/roadmap/task-worktree"
 
 /**
@@ -161,12 +161,15 @@ export namespace Autopilot {
     const inReview = byStatus("in_review")
     // In-review work is not startable: the audit must accept it first. It is
     // also not terminal, so it keeps the run from declaring the roadmap done.
-    const actionable = rows
-      .filter((f) => !TERMINAL_STATUSES.has(String(f.status)) && f.status !== "in_review")
-      .map((f) => f.id)
+    // An unrecognized status is corrupt data: the run ignores it (like
+    // `blocked`) instead of starting work it cannot classify. It stays in
+    // `remaining` so it is not lost, and `validateRoadmap` reports it.
+    const runnable = (f: RoadmapRow) =>
+      isKnownStatus(f.status) && !TERMINAL_STATUSES.has(String(f.status)) && f.status !== "in_review"
+    const actionable = rows.filter(runnable).map((f) => f.id)
     const doneIDs = new Set(byStatus("done"))
     const ready = rows
-      .filter((f) => !TERMINAL_STATUSES.has(String(f.status)) && f.status !== "in_review")
+      .filter(runnable)
       .filter((f) => f.deps.every((dep) => doneIDs.has(dep)))
       .map((f) => f.id)
     const done = doneIDs.size

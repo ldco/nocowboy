@@ -72,7 +72,7 @@ import { AppFileSystem } from "@nocowboy/core/filesystem"
 import { Truncate } from "@/tool/truncate"
 import { Image } from "@/image/image"
 import { decodeDataUrl } from "@/util/data-url"
-import { Cause, Effect, Exit, Latch, Layer, Option, Scope, Context, Schema, Types } from "effect"
+import { Cause, Duration, Effect, Exit, Fiber, Latch, Layer, Option, Scope, Context, Schema, Types } from "effect"
 import * as EffectLogger from "@nocowboy/core/effect/logger"
 import { InstanceState } from "@/effect/instance-state"
 import { TaskTool, type TaskPromptOps } from "@/tool/task"
@@ -500,18 +500,39 @@ export const layer = Layer.effect(
         agent: input.agent.name,
         messages: input.messages,
         metadata: (val) =>
-          input.processor.updateToolCall(options.toolCallId, (match) => {
-            if (!["running", "pending"].includes(match.state.status)) return match
-            return {
-              ...match,
-              state: {
-                title: val.title,
-                metadata: val.metadata,
-                status: "running",
-                input: args,
-                time: { start: Date.now() },
-              },
+          Effect.gen(function* () {
+            const updated = yield* input.processor.updateToolCall(options.toolCallId, (match) => {
+              if (!["running", "pending"].includes(match.state.status)) return match
+              // Streaming tools update metadata many times per second. Keep the
+              // original start time and title so the UI timer does not restart on
+              // every chunk and a later event cannot erase the title.
+              const previous = match.state
+              const start = previous.status === "running" ? previous.time.start : Date.now()
+              return {
+                ...match,
+                state: {
+                  ...previous,
+                  title: val.title ?? (previous.status === "running" ? previous.title : undefined),
+                  metadata: val.metadata ?? (previous.status === "running" ? previous.metadata : undefined),
+                  status: "running",
+                  input: args,
+                  time: { start },
+                },
+              }
+            })
+            // v2 event system: without this the debug session view only saw a
+            // tool once at `called` and once at `success`, so a live merge or
+            // commit rendered as a frozen gear row for its whole duration.
+            if (flags.experimentalEventSystem) {
+              yield* events.publish(SessionEvent.Tool.Progress, {
+                sessionID: input.session.id,
+                callID: options.toolCallId,
+                structured: val.metadata ?? {},
+                content: [],
+                timestamp: DateTime.makeUnsafe(Date.now()),
+              })
             }
+            return updated
           }),
         ask: (req) =>
           NoCowboySessionPrompt.askPermission({
@@ -2934,17 +2955,301 @@ export const layer = Layer.effect(
           GoalService.ensureAuditBase(input.sessionID, roadmapForCommand.done)
         }
       }
-      if (input.command === "commit-clean") {
-        // One click: stage everything, generate a message, commit, answer with
-        // the SHA. Deterministic and synchronous from the agent's point of view;
-        // no model turn is started for it.
-        const result = yield* Effect.promise(() => commitWorkingTree(roadmapRoot))
-        return yield* emitLocalMessage({
-          sessionID: input.sessionID,
-          messageID: input.messageID,
+      if (input.command === "roadmap-audit") {
+        // Deterministic audit #2 entry point. The TUI moves an item to
+        // `in_review`; without this command there was no keyboard path out of
+        // review, because only an agent turn could call the roadmap_audit tool.
+        // It is modelled as a tool part so the chat and the Activity log show
+        // the same live output as any other long operation.
+        const startedAt = Date.now()
+        const msg: MessageV2.Assistant = {
+          id: MessageID.ascending(),
+          parentID: input.messageID ?? MessageID.ascending(),
+          role: "assistant",
+          mode: "auto",
           agent: "auto",
-          text: result.message,
+          path: { cwd: input.sessionID, root: input.sessionID },
+          cost: 0,
+          tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+          modelID: ModelID.make("auto"),
+          providerID: ProviderID.make("auto"),
+          time: { created: startedAt },
+          sessionID: input.sessionID,
+        }
+        yield* sessions.updateMessage(msg)
+        let live = "▶ Аудит #2: подготовка…\n"
+        let part: MessageV2.ToolPart = yield* sessions.updatePart({
+          id: PartID.ascending(),
+          messageID: msg.id,
+          sessionID: input.sessionID,
+          type: "tool",
+          callID: ulid(),
+          tool: "roadmap_audit",
+          state: {
+            status: "running",
+            input: { action: "run" },
+            title: "Аудит роадмапа",
+            metadata: { progress: live, elapsedMs: 0, phase: "audit" },
+            time: { start: startedAt },
+          },
         })
+        let version = 0
+        const flush = Effect.fnUntraced(function* () {
+          let seen = -1
+          while (true) {
+            yield* Effect.sleep(Duration.millis(500))
+            if (version === seen) continue
+            seen = version
+            if (part.state.status !== "running") continue
+            part = yield* sessions.updatePart({
+              ...part,
+              state: {
+                ...part.state,
+                metadata: {
+                  ...part.state.metadata,
+                  progress: live,
+                  elapsedMs: Date.now() - startedAt,
+                  phase: "audit",
+                },
+              },
+            })
+          }
+        })
+        const fiber = yield* Effect.forkChild(flush())
+        const result: RoadmapAudit.AuditRun = yield* Effect.promise(async (signal) => {
+          try {
+            return await RoadmapAudit.run({
+              root: roadmapRoot,
+              signal,
+              onProgress: (chunk) => {
+                live += chunk
+                if (live.length > 16_000) live = live.slice(-16_000)
+                version++
+              },
+            })
+          } catch (error) {
+            return {
+              ok: false,
+              head: "",
+              done: 0,
+              total: 0,
+              inProgress: [],
+              output: "",
+              durationMs: Date.now() - startedAt,
+              promoted: [],
+              returned: [],
+              warnings: [],
+              error: error instanceof Error ? error.message : String(error),
+            }
+          }
+        }).pipe(
+          Effect.onInterrupt(() =>
+            Effect.gen(function* () {
+              msg.time.completed = Date.now()
+              yield* sessions.updateMessage(msg)
+              if (part.state.status === "running") {
+                part = yield* sessions.updatePart({
+                  ...part,
+                  state: {
+                    status: "error",
+                    input: part.state.input,
+                    error: "Аудит отменён пользователем.",
+                    metadata: { ...part.state.metadata, progress: live, ok: false, elapsedMs: Date.now() - startedAt },
+                    time: { start: part.state.time.start, end: Date.now() },
+                  },
+                })
+              }
+            }),
+          ),
+          Effect.ensuring(Fiber.interrupt(fiber)),
+        )
+        const elapsedMs = Date.now() - startedAt
+        if (!result.error) {
+          const goal = GoalService.get(input.sessionID)
+          if (goal?.roadmap) {
+            GoalService.setAudit(input.sessionID, {
+              done: result.done,
+              head: result.head,
+              ok: result.ok,
+              ...(result.command ? { command: result.command } : {}),
+            })
+          }
+        }
+        const output = result.error
+          ? `Аудит #2 недоступен: ${result.error}`
+          : RoadmapAudit.formatResult(result, { root: roadmapRoot })
+        const finalText = `${live.replace(/\n+$/, "")}\n\n${output}`
+        msg.time.completed = Date.now()
+        yield* sessions.updateMessage(msg)
+        const current = part.state
+        if (current.status === "running") {
+          part = result.ok
+            ? yield* sessions.updatePart({
+                ...part,
+                state: {
+                  status: "completed",
+                  input: current.input,
+                  output,
+                  title: "Аудит роадмапа",
+                  metadata: {
+                    progress: finalText,
+                    ok: true,
+                    elapsedMs,
+                    promoted: result.promoted,
+                    returned: result.returned,
+                    ...(result.warnings.length > 0 ? { warnings: result.warnings } : {}),
+                  },
+                  time: { start: current.time.start, end: Date.now() },
+                },
+              })
+            : yield* sessions.updatePart({
+                ...part,
+                state: {
+                  status: "error",
+                  input: current.input,
+                  error: output,
+                  metadata: {
+                    progress: finalText,
+                    ok: false,
+                    elapsedMs,
+                    promoted: result.promoted,
+                    returned: result.returned,
+                    ...(result.warnings.length > 0 ? { warnings: result.warnings } : {}),
+                  },
+                  time: { start: current.time.start, end: Date.now() },
+                },
+              })
+        }
+        return { info: msg, parts: [part] } satisfies MessageV2.WithParts
+      }
+      if (input.command === "commit-clean") {
+        // One click: stage everything, generate a message, commit. The work is
+        // deterministic, but it is *not* instant: the message model call and
+        // the repository hooks can take a minute. Model it as a tool part so the
+        // chat, the Activity log and both session views render the same live
+        // progress, elapsed time and final result.
+        const startedAt = Date.now()
+        const msg: MessageV2.Assistant = {
+          id: MessageID.ascending(),
+          parentID: input.messageID ?? MessageID.ascending(),
+          role: "assistant",
+          mode: "auto",
+          agent: "auto",
+          path: { cwd: input.sessionID, root: input.sessionID },
+          cost: 0,
+          tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+          modelID: ModelID.make("auto"),
+          providerID: ProviderID.make("auto"),
+          time: { created: startedAt },
+          sessionID: input.sessionID,
+        }
+        yield* sessions.updateMessage(msg)
+        let live = "⟳ Коммит: подготовка…"
+        let part: MessageV2.ToolPart = yield* sessions.updatePart({
+          id: PartID.ascending(),
+          messageID: msg.id,
+          sessionID: input.sessionID,
+          type: "tool",
+          callID: ulid(),
+          tool: "commit",
+          state: {
+            status: "running",
+            input: {},
+            title: "Коммит",
+            metadata: { progress: live, elapsedMs: 0 },
+            time: { start: startedAt },
+          },
+        })
+        let version = 0
+        const flush = Effect.fnUntraced(function* () {
+          let seen = -1
+          while (true) {
+            yield* Effect.sleep(Duration.millis(250))
+            if (version === seen) continue
+            seen = version
+            if (part.state.status !== "running") continue
+            part = yield* sessions.updatePart({
+              ...part,
+              state: {
+                ...part.state,
+                metadata: { ...part.state.metadata, progress: live, elapsedMs: Date.now() - startedAt },
+              },
+            })
+          }
+        })
+        const fiber = yield* Effect.forkChild(flush())
+        // `Effect.promise` hands us an AbortSignal tied to the effect's
+        // interruption: Esc/session abort kills the git child instead of
+        // leaving a hook running with a frozen progress row.
+        const result = yield* Effect.promise(async (signal) => {
+          try {
+            return await commitWorkingTree(roadmapRoot, {
+              signal,
+              onProgress: (event) => {
+                if (event.phase === "output") {
+                  live += event.line
+                } else {
+                  live += `${live.endsWith("\n") ? "" : "\n"}${event.line}\n`
+                }
+                version++
+              },
+            })
+          } catch (error) {
+            return { ok: false, message: error instanceof Error ? error.message : String(error) }
+          }
+        }).pipe(
+          // An interrupted command must not leave a `running` part behind: the
+          // 2026-11-04 incident showed a tool row frozen for 67 minutes.
+          Effect.onInterrupt(() =>
+            Effect.gen(function* () {
+              msg.time.completed = Date.now()
+              yield* sessions.updateMessage(msg)
+              if (part.state.status === "running") {
+                part = yield* sessions.updatePart({
+                  ...part,
+                  state: {
+                    status: "error",
+                    input: part.state.input,
+                    error: "Коммит отменён пользователем.",
+                    metadata: { ...part.state.metadata, progress: live, ok: false, elapsedMs: Date.now() - startedAt },
+                    time: { start: part.state.time.start, end: Date.now() },
+                  },
+                })
+              }
+            }),
+          ),
+          Effect.ensuring(Fiber.interrupt(fiber)),
+        )
+        const elapsedMs = Date.now() - startedAt
+        const finalText = `${live.replace(/\n+$/, "")}\n\n${result.message}`
+        msg.time.completed = Date.now()
+        yield* sessions.updateMessage(msg)
+        const current = part.state
+        if (current.status === "running") {
+          part = result.ok
+            ? yield* sessions.updatePart({
+                ...part,
+                state: {
+                  status: "completed",
+                  input: current.input,
+                  output: result.message,
+                  title: "Коммит",
+                  metadata: { progress: finalText, ok: true, elapsedMs, ...(result.sha ? { sha: result.sha } : {}), ...(result.files ? { files: result.files } : {}) },
+                  time: { start: current.time.start, end: Date.now() },
+                },
+              })
+            : yield* sessions.updatePart({
+                ...part,
+                state: {
+                  status: "error",
+                  input: current.input,
+                  error: result.message,
+                  metadata: { progress: finalText, ok: false, elapsedMs },
+                  time: { start: current.time.start, end: Date.now() },
+                },
+              })
+        }
+        return { info: msg, parts: [part] } satisfies MessageV2.WithParts
       }
       if (input.command === "schedule") {
         // Deterministic: scheduling is a data operation, not a model turn.

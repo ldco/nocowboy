@@ -1,6 +1,7 @@
 import type { Command } from "@/command"
 import AUTOPILOT from "./autopilot.txt"
 import COMMIT_CLEAN from "./commit-clean.txt"
+import ROADMAP_AUDIT from "./roadmap-audit.txt"
 
 /**
  * /autopilot [scope] — the unattended *mode*.
@@ -40,6 +41,25 @@ export function roadmapCommand(): Command.Info {
     agent: "auto",
     template: AUTOPILOT,
     hints: ["$ARGUMENTS"],
+  }
+}
+
+/**
+ * /roadmap-audit — run audit #2 in the trunk and settle every in-review item.
+ *
+ * The harness intercepts it deterministically, exactly like `/commit-clean`;
+ * the template is only the fallback if that interception is unreachable. Without
+ * this command an item moved to `in_review` from the TUI had no keyboard path
+ * out of review — the audit could only be triggered from an agent turn.
+ */
+export function roadmapAuditCommand(): Command.Info {
+  return {
+    name: "roadmap-audit",
+    description: "Run audit #2 — verify the merged trunk and promote or return every in-review item",
+    when: "When the roadmap shows items in review and you want the whole-roadmap audit to accept or reject them.",
+    agent: "auto",
+    template: ROADMAP_AUDIT,
+    hints: [],
   }
 }
 

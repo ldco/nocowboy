@@ -35,22 +35,120 @@ export type CommitCleanResult = {
 export type GitRun = { code: number; out: string; err: string }
 
 /**
+ * Live progress for a one-click commit. The chat turns this into a streaming
+ * message: without it the button looked frozen for the whole model call and
+ * every pre-commit hook.
+ */
+export type CommitPhase = "start" | "stage" | "generate" | "commit" | "output" | "stall" | "done" | "error" | "cancelled"
+
+export interface CommitProgress {
+  phase: CommitPhase
+  /** Human-readable Russian line, already formatted for the UI. */
+  line: string
+  /** Stable step key for callers that want to localize or filter. */
+  step?: string
+  elapsedMs?: number
+  idleMs?: number
+  /** Raw git output is streamed unbuffered; this is the chunk (output phase). */
+  chunk?: string
+}
+
+export type CommitDeps = {
+  generate?: (root: string) => Promise<string>
+  /** Cancels the running git child and its hooks. */
+  signal?: AbortSignal
+  /** Called for every visible step and every git output chunk. */
+  onProgress?: (event: CommitProgress) => void
+  /** Warn after this much silence while git runs its hooks (default: 30000). */
+  stallMs?: number
+}
+
+const DEFAULT_STALL_MS = 30_000
+
+/** Kill the process group so pre-commit hooks (bash → bun → tests) die too. */
+function killTree(pid: number, signal: NodeJS.Signals): void {
+  if (process.platform !== "win32") {
+    try {
+      process.kill(-pid, signal)
+      return
+    } catch {
+      // Fall through to the direct pid.
+    }
+  }
+  try {
+    process.kill(pid, signal)
+  } catch {
+    // Already gone.
+  }
+}
+
+/**
  * Async on purpose: `git commit` runs the repository hooks (quality ratchet,
  * gitleaks), which can take minutes. A synchronous spawn would block the whole
  * server worker — SSE, other sessions and Stop included.
+ *
+ * stdout/stderr are read as they arrive (not buffered until exit), so hook
+ * lines reach the UI while the command is still running.
  */
-async function run(args: string[], cwd: string): Promise<GitRun> {
+async function run(
+  args: string[],
+  cwd: string,
+  options: { signal?: AbortSignal; onOutput?: (chunk: string) => void } = {},
+): Promise<GitRun> {
+  if (options.signal?.aborted) return { code: 130, out: "", err: "cancelled" }
   const proc = Bun.spawn(["git", ...args], {
     cwd,
+    stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
     windowsHide: true,
+    detached: process.platform !== "win32",
+    env: {
+      ...process.env,
+      // A commit must never wait for an editor or a credential prompt.
+      GIT_TERMINAL_PROMPT: "0",
+      GIT_EDITOR: "true",
+      GIT_SEQUENCE_EDITOR: "true",
+      GIT_PAGER: "cat",
+      GIT_MERGE_AUTOEDIT: "no",
+      GCM_INTERACTIVE: "never",
+    },
   })
-  const [out, err, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
+  let out = ""
+  let err = ""
+  const read = async (stream: ReadableStream<Uint8Array> | undefined, name: "stdout" | "stderr") => {
+    if (!stream) return
+    const reader = stream.getReader()
+    const decoder = new TextDecoder()
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        const chunk = decoder.decode(value, { stream: true })
+        if (!chunk) continue
+        if (name === "stdout") out += chunk
+        else err += chunk
+        try {
+          options.onOutput?.(chunk)
+        } catch {
+          // A UI callback must never break the commit.
+        }
+      }
+    } catch {
+      // A killed child closes its pipes abruptly; expected on cancel.
+    }
+  }
+  const onAbort = () => killTree(proc.pid, "SIGTERM")
+  if (options.signal) {
+    if (options.signal.aborted) onAbort()
+    else options.signal.addEventListener("abort", onAbort, { once: true })
+  }
+  const [code] = await Promise.all([
     proc.exited,
+    read(proc.stdout as ReadableStream<Uint8Array> | undefined, "stdout"),
+    read(proc.stderr as ReadableStream<Uint8Array> | undefined, "stderr"),
   ])
+  options.signal?.removeEventListener("abort", onAbort)
   return { code: code ?? 1, out, err }
 }
 
@@ -169,85 +267,172 @@ function failure(step: string, result: GitRun): string {
 /**
  * Commit everything. `deps.generate` exists so tests can prove the flow without
  * a provider; the real call goes through the existing commit-message generator.
+ *
+ * Every stage is reported through `deps.onProgress`, including raw git output.
+ * The caller renders those events live, so the user never stares at a frozen
+ * button while the model writes a message or a pre-commit hook runs.
  */
-export async function commitWorkingTree(
-  root: string,
-  deps: { generate?: (root: string) => Promise<string> } = {},
-): Promise<CommitCleanResult> {
-  // A conflict marker is not a change to commit: `git add -A` would mark the
-  // unresolved file as resolved and bake `<<<<<<<` into history.
-  const unmerged = await run(["diff", "--name-only", "--diff-filter=U"], root)
-  if (unmerged.code === 0 && unmerged.out.trim()) {
-    return {
-      ok: false,
-      message: `Unresolved merge conflicts — resolve them first: ${unmerged.out.trim().split("\n").join(", ")}`,
+export async function commitWorkingTree(root: string, deps: CommitDeps = {}): Promise<CommitCleanResult> {
+  const started = Date.now()
+  let lastOutput = Date.now()
+  const elapsed = () => Date.now() - started
+  const emit = (
+    phase: CommitPhase,
+    line: string,
+    extra: { step?: string; idleMs?: number; chunk?: string } = {},
+  ) => {
+    try {
+      deps.onProgress?.({ phase, line, elapsedMs: elapsed(), ...extra })
+    } catch {
+      // A UI callback must never break the commit.
     }
   }
-
-  // Remember what the human had already staged, so a sensitive-file refusal
-  // unstages only what this click added.
-  const before = await run(["diff", "--cached", "--name-only", "-z"], root)
-  const preStaged = new Set(before.out.split("\0").filter(Boolean))
-
-  const add = await run(["add", "-A"], root)
-  if (add.code !== 0) return { ok: false, message: failure("git add", add) }
-
-  const staged = await run(["diff", "--cached", "--name-only", "-z"], root)
-  if (staged.code !== 0) return { ok: false, message: failure("git diff", staged) }
-  const files = staged.out.split("\0").filter(Boolean)
-  if (files.length === 0) {
-    return { ok: true, clean: true, message: "Nothing to commit — the working tree is already clean." }
+  const cancelledResult = () => {
+    emit("cancelled", "✗ Коммит отменён.", { step: watchStep })
+    return { ok: false as const, message: "Commit cancelled." }
   }
+  const git = (args: string[], step: string, stream = false) =>
+    run(args, root, {
+      signal: deps.signal,
+      onOutput: (chunk) => {
+        lastOutput = Date.now()
+        if (stream) emit("output", chunk, { step, chunk })
+      },
+    })
 
-  const blocked = files.filter(isSensitivePath)
-  if (blocked.length > 0) {
-    // Remove exactly what this click staged; the human's own `git add` stays.
-    const addedByThisClick = files.filter((file) => !preStaged.has(file))
-    if (addedByThisClick.length > 0) await run(["reset", "--", ...addedByThisClick], root)
-    return {
-      ok: false,
-      message: `Refusing to commit sensitive files: ${blocked.join(", ")}. Nothing was committed${
-        addedByThisClick.length > 0 ? "; the files this click staged were unstaged" : ""
-      }.`,
-    }
-  }
+  // The user must see that something is happening even while git is silent
+  // (a hook compiling tests produces no output for minutes).
+  const stallMs = deps.stallMs ?? DEFAULT_STALL_MS
+  let watchStep = "prepare"
+  const stallTimer = setInterval(() => {
+    const idle = Date.now() - lastOutput
+    if (idle < stallMs) return
+    const seconds = Math.max(1, Math.round(idle / 1000))
+    emit("stall", `⚠ ${watchStep}: нет вывода ${seconds}с — процесс продолжает работать.`, {
+      step: watchStep,
+      idleMs: idle,
+    })
+    // Re-arm: one warning per stall window, not one per tick.
+    lastOutput = Date.now()
+  }, Math.min(5_000, Math.max(100, Math.floor(stallMs / 2))))
+  stallTimer.unref?.()
 
-  let message = ""
-  let fallback = false
-  let generationError = ""
   try {
-    message = (await (deps.generate?.(root) ?? defaultGenerate(root))).trim()
-    if (isLowQuality(message, files.length)) {
-      generationError = `low-information message: ${message.split("\n")[0] ?? message}`
+    emit("start", "→ Проверяю рабочее дерево…", { step: "prepare" })
+
+    // A conflict marker is not a change to commit: `git add -A` would mark the
+    // unresolved file as resolved and bake `<<<<<<<` into history.
+    const unmerged = await git(["diff", "--name-only", "--diff-filter=U"], "prepare")
+    if (deps.signal?.aborted) return cancelledResult()
+    if (unmerged.code === 0 && unmerged.out.trim()) {
+      const message = `Unresolved merge conflicts — resolve them first: ${unmerged.out.trim().split("\n").join(", ")}`
+      emit("error", `✗ ${message}`, { step: "prepare" })
+      return { ok: false, message }
+    }
+    // Remember what the human had already staged, so a sensitive-file refusal
+    // unstages only what this click added.
+    const before = await git(["diff", "--cached", "--name-only", "-z"], "prepare")
+    const preStaged = new Set(before.out.split("\0").filter(Boolean))
+
+    emit("stage", "→ Индексирую изменения (git add -A)…", { step: "stage" })
+    const add = await git(["add", "-A"], "stage")
+    if (deps.signal?.aborted) return cancelledResult()
+    if (add.code !== 0) {
+      const message = failure("git add", add)
+      emit("error", `✗ ${message}`, { step: "stage" })
+      return { ok: false, message }
+    }
+
+    const staged = await git(["diff", "--cached", "--name-only", "-z"], "stage")
+    if (deps.signal?.aborted) return cancelledResult()
+    if (staged.code !== 0) {
+      const message = failure("git diff", staged)
+      emit("error", `✗ ${message}`, { step: "stage" })
+      return { ok: false, message }
+    }
+    const files = staged.out.split("\0").filter(Boolean)
+    if (files.length === 0) {
+      const message = "Nothing to commit — the working tree is already clean."
+      emit("done", "✓ Нечего коммитить — рабочее дерево уже чистое.", { step: "stage" })
+      return { ok: true, clean: true, message }
+    }
+    emit("stage", `→ Файлов к коммиту: ${files.length}`, { step: "stage" })
+
+    const blocked = files.filter(isSensitivePath)
+    if (blocked.length > 0) {
+      // Remove exactly what this click staged; the human's own `git add` stays.
+      const addedByThisClick = files.filter((file) => !preStaged.has(file))
+      if (addedByThisClick.length > 0) await git(["reset", "--", ...addedByThisClick], "stage")
+      const message = `Refusing to commit sensitive files: ${blocked.join(", ")}. Nothing was committed${
+        addedByThisClick.length > 0 ? "; the files this click staged were unstaged" : ""
+      }.`
+      emit("error", "✗ Обнаружены чувствительные файлы — коммит отменён.", { step: "stage" })
+      return { ok: false, message }
+    }
+
+    let message = ""
+    let fallback = false
+    let generationError = ""
+    watchStep = "generate"
+    lastOutput = Date.now()
+    emit("generate", "→ Генерирую сообщение коммита…", { step: "generate" })
+    try {
+      message = (await (deps.generate?.(root) ?? defaultGenerate(root))).trim()
+      if (isLowQuality(message, files.length)) {
+        generationError = `low-information message: ${message.split("\n")[0] ?? message}`
+        message = ""
+      }
+    } catch (error) {
+      generationError = error instanceof Error ? error.message : String(error)
       message = ""
     }
-  } catch (error) {
-    generationError = error instanceof Error ? error.message : String(error)
-    message = ""
-  }
-  if (!message) {
-    fallback = true
-    message = deterministicMessage(files)
-    log.warn("using a path-derived commit message", { error: generationError, files: files.length })
-  }
+    if (!message) {
+      fallback = true
+      message = deterministicMessage(files)
+      log.warn("using a path-derived commit message", { error: generationError, files: files.length })
+      emit("generate", "→ Модель не дала пригодного сообщения — использую сводку по путям.", { step: "generate" })
+    }
 
-  const commit = await run(["commit", "-m", message], root)
-  if (commit.code !== 0) return { ok: false, message: failure("git commit", commit) }
+    if (deps.signal?.aborted) return cancelledResult()
 
-  const sha = await run(["rev-parse", "--short", "HEAD"], root)
-  const subject = message.split("\n")[0] ?? message
-  const short = sha.code === 0 ? sha.out.trim() : ""
-  const note = fallback
-    ? " The model did not return a usable message; the subject and body are a path-derived summary."
-    : ""
-  return {
-    ok: true,
-    sha: short,
-    subject,
-    files: files.length,
-    fallback,
-    message: short
-      ? `Committed ${short} — ${subject} (${files.length} file${files.length === 1 ? "" : "s"}).${note}`
-      : `Committed — ${subject} (${files.length} file${files.length === 1 ? "" : "s"}).${note}`,
+    watchStep = "commit"
+    lastOutput = Date.now()
+    emit("commit", "→ Запускаю git commit… (pre-commit хуки могут занять время)", { step: "commit" })
+    const commit = await run(["commit", "-m", message], root, {
+      signal: deps.signal,
+      onOutput: (chunk) => {
+        lastOutput = Date.now()
+        emit("output", chunk, { step: "commit", chunk })
+      },
+    })
+    if (commit.code !== 0) {
+      if (deps.signal?.aborted) return cancelledResult()
+      const text = failure("git commit", commit)
+      emit("error", `✗ ${text}`, { step: "commit" })
+      return { ok: false, message: text }
+    }
+
+    const sha = await run(["rev-parse", "--short", "HEAD"], root)
+    const subject = message.split("\n")[0] ?? message
+    const short = sha.code === 0 ? sha.out.trim() : ""
+    const note = fallback
+      ? " The model did not return a usable message; the subject and body are a path-derived summary."
+      : ""
+    const seconds = Math.max(1, Math.round(elapsed() / 1000))
+    emit("done", `✓ Закоммичено${short ? ` ${short}` : ""} — ${subject} · ${files.length} файл${files.length === 1 ? "" : "ов"} · ${seconds}с`, {
+      step: "commit",
+    })
+    return {
+      ok: true,
+      sha: short,
+      subject,
+      files: files.length,
+      ...(fallback ? { fallback: true } : {}),
+      message: short
+        ? `Committed ${short} — ${subject} (${files.length} file${files.length === 1 ? "" : "s"}).${note}`
+        : `Committed — ${subject} (${files.length} file${files.length === 1 ? "" : "s"}).${note}`,
+    }
+  } finally {
+    clearInterval(stallTimer)
   }
 }

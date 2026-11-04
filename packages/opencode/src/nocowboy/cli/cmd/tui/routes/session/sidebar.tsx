@@ -8,7 +8,7 @@ import { DialogMcp } from "@/nocowboy/cli/cmd/tui/component/dialog-mcp"
 import { DialogSelect } from "@tui/ui/dialog-select"
 import { DialogSettingsModel } from "@/nocowboy/cli/cmd/tui/component/dialog-settings-model"
 import { DialogSettingsAgent } from "@/nocowboy/cli/cmd/tui/component/dialog-settings-agent"
-import { createEffect, createMemo, createSignal, createResource, onCleanup, Show, For, type JSX } from "solid-js"
+import { createEffect, createMemo, createSignal, createResource, onCleanup, onMount, Show, For, type JSX } from "solid-js"
 import { useTheme } from "@tui/context/theme"
 import { useI18n } from "@tui/context/i18n"
 import { useTuiConfig } from "@tui/context/tui-config"
@@ -45,6 +45,8 @@ import { readRoadmapChecklist } from "@/nocowboy/plugins/roadmap-checklist-sourc
 import { createRoadmapRevision } from "@/nocowboy/plugins/roadmap-live"
 import { icons } from "@/nocowboy/icons"
 import { DiffViewer, formatDiff } from "@/nocowboy/cli/cmd/tui/routes/session/dialog-timeline"
+import { collectActivity, type ActivityEntry } from "@/nocowboy/components/activity-log"
+import { Spinner } from "@tui/component/spinner"
 
 type GitFileStatus = {
   file: string
@@ -58,7 +60,7 @@ let _historyScrollbox: any = undefined
 
 const log = Log.create({ service: "tui.sidebar" })
 
-type SidebarTab = "info" | "roadmap" | "changed" | "history" | "commands" | "settings"
+type SidebarTab = "info" | "roadmap" | "changed" | "activity" | "history" | "commands" | "settings"
 const brand = RGBA.fromInts(0xff, 0x68, 0x00)
 
 /**
@@ -72,6 +74,8 @@ function TabBar(props: {
   onSelect: (tab: SidebarTab) => void
   /** Tabs with nothing to show render muted so the eye skips them. */
   muted?: (tab: SidebarTab) => boolean
+  /** Tabs the user disabled in config (the Activity log is opt-out). */
+  hidden?: (tab: SidebarTab) => boolean
 }) {
   const { theme } = useTheme()
   const t = useI18n()
@@ -80,6 +84,7 @@ function TabBar(props: {
     { key: "info", labelKey: "sidebar.info", icon: icons.info },
     { key: "roadmap", labelKey: "sidebar.roadmap", icon: icons.roadmap },
     { key: "changed", labelKey: "sidebar.changed", icon: icons.files },
+    { key: "activity", labelKey: "sidebar.activity", icon: icons.bolt },
     { key: "history", labelKey: "sidebar.history", icon: icons.history },
     { key: "commands", labelKey: "sidebar.templates", icon: icons.commands },
     { key: "settings", labelKey: "settings.title", icon: icons.settings },
@@ -90,7 +95,7 @@ function TabBar(props: {
   return (
     <box flexDirection="column" flexShrink={0} paddingBottom={1}>
       <box flexDirection="row" flexShrink={0} justifyContent="space-between">
-        <For each={tabs}>
+        <For each={tabs.filter((tab) => !props.hidden?.(tab.key))}>
           {(tab) => (
             <text
               fg={
@@ -224,14 +229,20 @@ function SettingsTab() {
       directory,
       config: current,
       update: (input) => sdk.client.config.update(input),
-    }).catch((error: unknown) => {
-      // The server rejected or the request failed: undo the optimistic write.
-      sync.set("config", current as typeof sync.data.config)
-      const message = error instanceof Error ? error.message : String(error)
-      const label = t(field.labelKey, field.labelParams)
-      setSaveError(`${label}: ${message}`)
-      toast.show({ message: t("settings.saveFailed", { field: label }), variant: "error" })
     })
+      .then(() => {
+        // The optimistic write only proves the field changed in memory; the
+        // toast confirms the server persisted it.
+        toast.show({ message: t("settings.saved"), variant: "success" })
+      })
+      .catch((error: unknown) => {
+        // The server rejected or the request failed: undo the optimistic write.
+        sync.set("config", current as typeof sync.data.config)
+        const message = error instanceof Error ? error.message : String(error)
+        const label = t(field.labelKey, field.labelParams)
+        setSaveError(`${label}: ${message}`)
+        toast.show({ message: t("settings.saveFailed", { field: label }), variant: "error" })
+      })
   }
 
   const commit = (field: SettingsField, raw: string) => {
@@ -548,6 +559,77 @@ function CommandsTab() {
   )
 }
 
+function ActivityTab(props: { sessionID: string }) {
+  const sync = useSync()
+  const { theme } = useTheme()
+  // A running entry must visibly age even when the server sends no new output.
+  const [now, setNow] = createSignal(Date.now())
+  const [expanded, setExpanded] = createSignal<string>()
+  onMount(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    onCleanup(() => clearInterval(timer))
+  })
+  const entries = createMemo(() => {
+    const messages = sync.data.message[props.sessionID] ?? []
+    return collectActivity({
+      messages: messages as Array<{ id: string }>,
+      parts: sync.data.part as Record<string, Array<any> | undefined>,
+      now: now(),
+    })
+  })
+  const clock = (ts: number) =>
+    new Date(ts).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
+  const duration = (entry: ActivityEntry) => {
+    const seconds = Math.round((entry.durationMs ?? 0) / 1000)
+    if (seconds < 60) return `${seconds}с`
+    const minutes = Math.floor(seconds / 60)
+    return `${minutes}м ${seconds % 60}с`
+  }
+  const color = (entry: ActivityEntry) =>
+    entry.status === "running" ? theme.warning : entry.status === "error" ? theme.error : theme.success
+  const lastLine = (text: string) => {
+    const lines = text.split("\n").map((line) => line.trim()).filter(Boolean)
+    return lines.at(-1) ?? ""
+  }
+
+  return (
+    <scrollbox flexGrow={1} paddingRight={1}>
+      <Show
+        when={entries().length > 0}
+        fallback={<text fg={theme.textMuted}>{t("activity.empty")}</text>}
+      >
+        <For each={entries()}>
+          {(entry) => (
+            <box
+              flexDirection="column"
+              paddingBottom={1}
+              onMouseDown={() => setExpanded((current) => (current === entry.id ? undefined : entry.id))}
+            >
+              <text wrapMode="none">
+                <span style={{ fg: theme.textMuted }}>{clock(entry.started)} </span>
+                <span style={{ fg: color(entry) }}>{entry.status === "running" ? "⟳" : entry.status === "error" ? "✗" : "✓"}</span>
+                <span style={{ fg: theme.text }}> {entry.tool}</span>
+                <span style={{ fg: theme.textMuted }}> · {duration(entry)}</span>
+              </text>
+              <Show when={entry.summary}>
+                <text fg={theme.textMuted} wrapMode="none">{entry.summary}</text>
+              </Show>
+              <Show when={entry.output}>
+                <text fg={entry.status === "error" ? theme.error : theme.textMuted} wrapMode="none">
+                  {expanded() === entry.id ? entry.output : lastLine(entry.output!)}
+                </text>
+              </Show>
+              <Show when={entry.status === "running"}>
+                <Spinner color={theme.warning}>{t("activity.running")}</Spinner>
+              </Show>
+            </box>
+          )}
+        </For>
+      </Show>
+    </scrollbox>
+  )
+}
+
 export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
   const project = useProject()
   const sync = useSync()
@@ -676,7 +758,20 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
     }
   }
 
-  const tabKeys = ["info", "roadmap", "changed", "history", "commands", "settings"] as const
+  // The Activity log is on by default; `feedback.activity_log: false` removes
+  // the tab (and its keyboard slots) without touching the transcript.
+  const activityLog = createMemo(
+    () => (sync.data.config as { feedback?: { activity_log?: boolean } }).feedback?.activity_log !== false,
+  )
+  const tabKeys = createMemo<SidebarTab[]>(() => [
+    "info",
+    "roadmap",
+    "changed",
+    ...(activityLog() ? ["activity" as const] : []),
+    "history",
+    "commands",
+    "settings",
+  ])
 
   useBindings(() => ({
     enabled: true,
@@ -686,8 +781,9 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
         desc: "Previous tab",
         group: "Sidebar",
         cmd: () => {
-          const idx = tabKeys.indexOf(tab() as any)
-          setTab(tabKeys[(idx - 1 + tabKeys.length) % tabKeys.length] as SidebarTab)
+          const keys = tabKeys()
+          const idx = keys.indexOf(tab())
+          setTab(keys[(idx - 1 + keys.length) % keys.length] as SidebarTab)
           setSelectedIdx(0)
         },
       },
@@ -696,8 +792,9 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
         desc: "Next tab",
         group: "Sidebar",
         cmd: () => {
-          const idx = tabKeys.indexOf(tab() as any)
-          setTab(tabKeys[(idx + 1) % tabKeys.length] as SidebarTab)
+          const keys = tabKeys()
+          const idx = keys.indexOf(tab())
+          setTab(keys[(idx + 1) % keys.length] as SidebarTab)
           setSelectedIdx(0)
         },
       },
@@ -766,6 +863,7 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
         active={tab()}
         onSelect={(t) => { setTab(t); setSelectedIdx(0) }}
         muted={(key) => key === "roadmap" && !roadmapPending()}
+        hidden={(key) => key === "activity" && !activityLog()}
       />
 
       {/* Info Tab — original sidebar content */}
@@ -791,6 +889,12 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
             />
           </TuiPluginRuntime.Slot>
         </box>
+      </Show>
+
+      {/* Activity Tab — persistent operation log: every tool run, its status,
+          duration and last live line. */}
+      <Show when={tab() === "activity"}>
+        <ActivityTab sessionID={props.sessionID} />
       </Show>
 
       {/* Changed files Tab — full diff list; Info keeps only the summary */}

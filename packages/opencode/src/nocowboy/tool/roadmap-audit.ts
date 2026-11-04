@@ -1,11 +1,11 @@
 import * as Tool from "@/tool/tool"
-import { Effect, Schema } from "effect"
+import { Duration, Effect, Fiber, Schema } from "effect"
 import path from "node:path"
 import { existsSync } from "node:fs"
 import { InstanceState } from "@/effect/instance-state"
 import { GoalService, auditPending } from "@/nocowboy/session/goal"
 import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - build identity / stale-state guard
-import { resolveAuditCommand, run, summarize, tail } from "@/nocowboy/roadmap/audit"
+import { formatResult, resolveAuditCommand, run, summarize } from "@/nocowboy/roadmap/audit"
 
 export { resolveAuditCommand }
 
@@ -116,9 +116,37 @@ export const RoadmapAuditTool = Tool.define(
             }
           }
 
+          // A whole-roadmap audit can run for many minutes. Stream its output
+          // into the tool part on a slow tick, so the chat row shows the actual
+          // verifier working instead of a silent spinner that reads as a hang.
+          let live = `▶ аудит #2\n`
+          const startedAt = Date.now()
+          const MAX_LIVE = 16_000
+          const flush = Effect.gen(function* () {
+            while (true) {
+              yield* Effect.sleep(Duration.millis(500))
+              yield* ctx.metadata({
+                metadata: {
+                  progress: live,
+                  elapsedMs: Date.now() - startedAt,
+                  phase: "audit",
+                },
+              })
+            }
+          })
+          const flushFiber = yield* Effect.forkChild(flush)
           const result = yield* Effect.promise(() =>
-            run({ root, command: params.command, timeoutMs: params.timeout_ms, signal: ctx.abort }),
-          )
+            run({
+              root,
+              command: params.command,
+              timeoutMs: params.timeout_ms,
+              signal: ctx.abort,
+              onProgress: (chunk) => {
+                live += chunk
+                if (live.length > MAX_LIVE) live = live.slice(-MAX_LIVE)
+              },
+            }),
+          ).pipe(Effect.ensuring(Fiber.interrupt(flushFiber)))
           if (result.error) {
             return { title: "Roadmap audit unavailable", output: result.error, metadata: { ok: false } }
           }
@@ -132,38 +160,13 @@ export const RoadmapAuditTool = Tool.define(
             })
           }
 
-          const lines = [
-            `Roadmap-wide audit (audit #2) — ${result.ok ? "PASS" : "FAIL"}${result.timedOut ? " (timeout)" : ""}`,
-            `command: ${result.command}`,
-            `root: ${root}`,
-            `head: ${result.head.slice(0, 12)}`,
-            `exit: ${result.exitCode} — ${(result.durationMs / 1000).toFixed(1)}s`,
-            `roadmap: ${result.done}/${result.total} done`,
-            `build: ${BuildIdentity.id()}`,
-            ...(result.promoted.length > 0 ? [`promoted to done: ${result.promoted.join(", ")}`] : []),
-            ...(result.returned.length > 0 ? [`returned to in_progress: ${result.returned.join(", ")}`] : []),
-            ...(result.warnings.length > 0 ? ["warnings:", ...result.warnings.map((item) => `  ${item}`)] : []),
-            "",
-            "--- last output ---",
-            tail(result.output, result.ok ? 20 : 80),
-          ]
-          if (!result.ok) {
-            lines.push(
-              "",
-              "The audit FAILED. Reviewed items were returned to in_progress; fix the trunk and audit again.",
-              "Do not mark anything done yourself, do not start the next item, and do not merge another branch.",
-              "Fix the trunk (or the regressed feature), then run roadmap_audit again.",
-            )
-          } else if (params.force && summary.inProgress.length > 0) {
-            lines.push(
-              "",
-              `FORCED: ${summary.inProgress.join(", ")} was still in_progress, so its own verify directives were not part of this audit.`,
-            )
-          }
-
           return {
             title: result.ok ? "Roadmap audit passed" : "Roadmap audit failed",
-            output: lines.join("\n"),
+            output: formatResult(result, {
+              root,
+              build: BuildIdentity.id(),
+              ...(params.force && summary.inProgress.length > 0 ? { forced: summary.inProgress } : {}),
+            }),
             metadata: {
               ok: result.ok,
               command: result.command,

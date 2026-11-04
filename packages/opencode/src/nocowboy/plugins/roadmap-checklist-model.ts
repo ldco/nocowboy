@@ -27,7 +27,11 @@
 //
 //     total === doneTotal + review.length + running.length + queued.length + blocked.length
 //
-// `balanced` reports it. The tab renders a loud warning when it is false,
+// No source entry may leave the accounting either:
+//
+//     source === total + excluded + invalid.length
+//
+// `balanced` reports both. The tab renders a loud warning when it is false,
 // instead of silently printing counts that do not add up.
 //
 // Two kinds of entries are NOT part of the plan and therefore not in `total`:
@@ -42,7 +46,7 @@
 // Everything here is pure so the accounting can be tested without mounting the
 // TUI.
 
-import { normalizeStatus } from "@/nocowboy/roadmap/status"
+import { isKnownStatus, normalizeStatus } from "@/nocowboy/roadmap/status"
 import { normalizeID } from "@/nocowboy/roadmap/task-worktree"
 
 /** Terminal statuses that are not `done` — archived history, not plan work. */
@@ -51,10 +55,23 @@ const EXCLUDED_STATUSES = new Set(["abandoned", "removed", "cancelled"])
 /** The five work states every roadmap feature belongs to. */
 export type RoadmapPhase = "done" | "in_review" | "in_progress" | "queued" | "blocked"
 
+/**
+ * The durable review trail written by the roadmap archive. The sidebar only
+ * needs the verdict and the failure tail to explain why an item is still in
+ * review; it does not re-implement the audit.
+ */
+export interface RoadmapReviewTrail {
+  started_at?: string
+  failed_at?: string
+  completed_at?: string
+  audit?: { ok?: boolean; at?: string; error?: string }
+}
+
 export interface RoadmapChecklistFeature {
   id: string
   title?: string
   status?: string
+  review?: RoadmapReviewTrail
 }
 
 /**
@@ -75,6 +92,15 @@ export interface RoadmapChecklistItem {
   status: RoadmapPhase
   /** A source entry that could not join the plan (bad or duplicate id). */
   unknown?: boolean
+  /**
+   * The raw status was not one the schema accepts. The entry is corrupt data:
+   * the run ignores it (like `blocked`), so it is not queued and cannot be
+   * started, but it stays visible in the Unknown section. `"(missing)"` means
+   * no status at all.
+   */
+  statusUnknown?: string
+  /** Review trail, when this item has ever entered `in_review`. */
+  review?: RoadmapReviewTrail
 }
 
 export interface RoadmapChecklist {
@@ -96,13 +122,19 @@ export interface RoadmapChecklist {
   doneTotal: number
   /** Completed items removed from the current view by "✕ hide". */
   hiddenDone: number
-  /** Features in the plan: done + running + queued + blocked. */
+  /** Every entry the merged source yielded: `total + excluded + invalid.length`. */
+  source: number
+  /** Features in the plan: done + review + running + queued + blocked. */
   total: number
   /** Terminal non-done features left out of the plan (history). */
   excluded: number
   /** Source entries that cannot join the plan (bad id or duplicate id). */
   invalid: RoadmapChecklistItem[]
-  /** `total === doneTotal + review.length + running.length + queued.length + blocked.length`. */
+  /**
+   * Both accounting identities hold:
+   *   total === doneTotal + review.length + running.length + queued.length + blocked.length
+   *   source === total + excluded + invalid.length
+   */
   balanced: boolean
   /** `doneTotal/total`, or "" when the roadmap has no features. In-review work is not progress. */
   progress: string
@@ -116,6 +148,7 @@ function item(feature: RoadmapChecklistFeature, status: RoadmapPhase): RoadmapCh
   return {
     id: feature.id,
     ...(feature.title ? { title: feature.title } : {}),
+    ...(feature.review ? { review: feature.review } : {}),
     status,
   }
 }
@@ -186,7 +219,19 @@ export function buildChecklist(
     }
     seen.add(feature.id)
 
-    const status = normalizeStatus(feature.status) ?? "planned"
+    const rawStatus = feature.status
+    // Corrupt status data: the schema cannot classify it, so the run must not
+    // start it (it ignores it like `blocked`). It is still visible — an entry
+    // may never disappear — but in Unknown, never as queued work.
+    if (!isKnownStatus(rawStatus)) {
+      invalid.push({
+        ...item(feature, "queued"),
+        unknown: true,
+        statusUnknown: typeof rawStatus === "string" && rawStatus.length > 0 ? rawStatus : "(missing)",
+      })
+      return
+    }
+    const status = normalizeStatus(rawStatus) as string
 
     if (status === "done") {
       total += 1
@@ -241,6 +286,13 @@ export function buildChecklist(
   })
 
   const accounted = doneTotal + reviewItems.length + runningItems.length + queued.length + blockedItems.length
+  // `source` is read from the input itself, so the two identities below check
+  // the loop rather than restating it: an entry that reaches no branch makes
+  // `source` outgrow the sum, and a duplicate bucket makes `accounted` outgrow
+  // `total`. Without this, `balanced` would be a tautology.
+  const source = features.length
+  const balanced =
+    accounted === total && source === total + excluded + invalid.length
 
   return {
     review: reviewItems,
@@ -252,10 +304,11 @@ export function buildChecklist(
     doneCount: done.length,
     doneTotal,
     hiddenDone,
+    source,
     total,
     excluded,
     invalid,
-    balanced: accounted === total,
+    balanced,
     // Only real completions count. An in-review item is still at risk of
     // failing the audit, so adding it here would lie about progress.
     progress: total > 0 ? `${doneTotal}/${total}` : "",

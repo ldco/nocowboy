@@ -106,6 +106,8 @@ async function runVerifier(input: {
   command: string
   timeoutMs: number
   signal?: AbortSignal
+  /** Streams verifier output as it arrives, so a long audit is never silent. */
+  onOutput?: (chunk: string) => void
 }): Promise<{
   ok: boolean
   code: number
@@ -139,8 +141,38 @@ async function runVerifier(input: {
     stop()
   }
   input.signal?.addEventListener("abort", onAbort, { once: true })
-  const [stdout, stderr] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()])
-  const code = await proc.exited
+  // Read both pipes as they fill instead of buffering until exit: the roadmap
+  // verifier can run for many minutes, and a silent tool row is indistinguishable
+  // from a hang (the 2026-11-04 incident).
+  let stdout = ""
+  let stderr = ""
+  const read = async (stream: ReadableStream<Uint8Array> | undefined, name: "stdout" | "stderr") => {
+    if (!stream) return
+    const reader = stream.getReader()
+    const decoder = new TextDecoder()
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        const chunk = decoder.decode(value, { stream: true })
+        if (!chunk) continue
+        if (name === "stdout") stdout += chunk
+        else stderr += chunk
+        try {
+          input.onOutput?.(chunk)
+        } catch {
+          // A UI callback must never break the audit.
+        }
+      }
+    } catch {
+      // A killed child closes its pipes abruptly; expected on timeout/cancel.
+    }
+  }
+  const [code] = await Promise.all([
+    proc.exited,
+    read(proc.stdout as ReadableStream<Uint8Array> | undefined, "stdout"),
+    read(proc.stderr as ReadableStream<Uint8Array> | undefined, "stderr"),
+  ])
   clearTimeout(timer)
   input.signal?.removeEventListener("abort", onAbort)
   return {
@@ -198,6 +230,8 @@ export async function run(input: {
   timeoutMs?: number
   /** Tool-call abort signal: a deadline or Esc must kill the verifier tree. */
   signal?: AbortSignal
+  /** Streams a visible line for the tool/chat row while the audit runs. */
+  onProgress?: (line: string) => void
 }): Promise<AuditRun> {
   const empty: AuditRun = {
     ok: false,
@@ -238,7 +272,14 @@ export async function run(input: {
   }
 
   const timeoutMs = input.timeoutMs ?? timeoutFromEnv()
-  let result = await runVerifier({ root: input.root, command, timeoutMs, signal: input.signal })
+  input.onProgress?.(`▶ ${command}\n`)
+  let result = await runVerifier({
+    root: input.root,
+    command,
+    timeoutMs,
+    signal: input.signal,
+    onOutput: input.onProgress,
+  })
   recordPhase({ phase: "audit", tokens: emptyTokens(), calls: 1, wallMs: result.durationMs })
 
   // H5: a project verifier may only inspect `done` features (PM4's
@@ -254,7 +295,14 @@ export async function run(input: {
         ? feature.verify.filter((command: unknown): command is string => typeof command === "string" && command.trim().length > 0)
         : []
       for (const command of commands) {
-        const verified = await runVerifier({ root: input.root, command, timeoutMs, signal: input.signal })
+        input.onProgress?.(`▶ verify ${feature.id}: ${command}\n`)
+        const verified = await runVerifier({
+          root: input.root,
+          command,
+          timeoutMs,
+          signal: input.signal,
+          onOutput: input.onProgress,
+        })
         recordPhase({ phase: "audit", tokens: emptyTokens(), calls: 1, wallMs: verified.durationMs })
         if (verified.ok) continue
         timedOut = timedOut || verified.timedOut
@@ -340,6 +388,46 @@ export async function run(input: {
     returned: settled.returned,
     warnings,
   }
+}
+
+/**
+ * One canonical rendering for an audit result. The `roadmap_audit` tool and the
+ * deterministic `/roadmap-audit` command must not describe the same run
+ * differently, so both call this.
+ */
+export function formatResult(
+  result: AuditRun,
+  input: { root?: string; build?: string; forced?: string[] } = {},
+): string {
+  const lines = [
+    `Roadmap-wide audit (audit #2) — ${result.ok ? "PASS" : "FAIL"}${result.timedOut ? " (timeout)" : ""}`,
+    ...(result.command ? [`command: ${result.command}`] : []),
+    ...(input.root ? [`root: ${input.root}`] : []),
+    ...(result.head ? [`head: ${result.head.slice(0, 12)}`] : []),
+    ...(result.exitCode !== undefined ? [`exit: ${result.exitCode}`] : []),
+    ...(result.durationMs ? [`duration: ${(result.durationMs / 1000).toFixed(1)}s`] : []),
+    `roadmap: ${result.done}/${result.total} done`,
+    ...(input.build ? [`build: ${input.build}`] : []),
+    ...(result.promoted.length > 0 ? [`promoted to done: ${result.promoted.join(", ")}`] : []),
+    ...(result.returned.length > 0 ? [`returned to in_progress: ${result.returned.join(", ")}`] : []),
+    ...(result.warnings.length > 0 ? ["warnings:", ...result.warnings.map((item) => `  ${item}`)] : []),
+    ...(result.output ? ["", "--- last output ---", tail(result.output, result.ok ? 20 : 80)] : []),
+  ]
+  if (!result.ok) {
+    lines.push(
+      "",
+      "The audit FAILED. Reviewed items were returned to in_progress; fix the trunk and audit again.",
+      "Do not mark anything done yourself, do not start the next item, and do not merge another branch.",
+      "Fix the trunk (or the regressed feature), then run the audit again.",
+    )
+  }
+  if (input.forced && input.forced.length > 0) {
+    lines.push(
+      "",
+      `FORCED: ${input.forced.join(", ")} was still in_progress, so its own verify directives were not part of this audit.`,
+    )
+  }
+  return lines.join("\n")
 }
 
 /**

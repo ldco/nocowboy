@@ -18,14 +18,18 @@ export const APP_SCREENS = ["api", "git", "db", "files", "edit"] as const
 export const SCREEN_ORDER = [...BUILTIN_SCREENS, ...APP_SCREENS] as const
 export type ScreenKey = (typeof SCREEN_ORDER)[number]
 
-/** Human labels for the bottom-bar buttons. */
-export const SCREEN_LABELS: Record<ScreenKey, string> = {
-  chat: "Chat",
-  api: "API",
-  git: "Git",
-  db: "DB",
-  files: "Files",
-  edit: "Edit",
+/**
+ * i18n keys for the bottom-bar buttons. The labels themselves live in the i18n
+ * catalog (`screen.*`), so the bar follows the configured language instead of
+ * hard-coding English here.
+ */
+export const SCREEN_LABEL_KEYS: Record<ScreenKey, string> = {
+  chat: "screen.chat",
+  api: "screen.api",
+  git: "screen.git",
+  db: "screen.db",
+  files: "screen.files",
+  edit: "screen.edit",
 }
 
 /** A mouse button: the renderer reports a number (0=left,1=middle,2=right); a name is also accepted. */

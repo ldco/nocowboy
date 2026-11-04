@@ -38,6 +38,9 @@ const OUTPUT_DIR = join(ROOT, "docs");
 /** Present in every generated file; its absence means the file was edited by hand. */
 const GENERATED_MARKER = "AUTO-GENERATED from docs/roadmap.json";
 
+/** Non-terminal states ROADMAP.md renders — every one is "planned" in the summary. */
+const ACTIVE_STATUSES: FeatureStatus[] = ["planned", "in_progress", "in_review", "blocked"];
+
 /**
  * Write a generated file, backing up a hand-edited one first.
  * The pre-commit hook runs this on every commit, so a manual edit must never be
@@ -118,7 +121,6 @@ export function generateRoadmap(data: RoadmapData): string {
   lines.push("<!-- AUTO-GENERATED from docs/roadmap.json. Do not edit manually. -->");
   lines.push("");
 
-  const activeStatuses: FeatureStatus[] = ["planned", "in_progress", "in_review", "blocked"];
   const renderFeature = (feat: Feature): string[] => {
     const out: string[] = [];
     const prefix =
@@ -143,12 +145,12 @@ export function generateRoadmap(data: RoadmapData): string {
     return out;
   };
   const activeVersions = data.versions.filter(v => {
-    const features = data.features.filter(f => f.version === v.tag && activeStatuses.includes(f.status as FeatureStatus));
+    const features = data.features.filter(f => f.version === v.tag && ACTIVE_STATUSES.includes(f.status as FeatureStatus));
     return features.length > 0;
   });
 
   for (const ver of activeVersions) {
-    const features = data.features.filter(f => f.version === ver.tag && activeStatuses.includes(f.status as FeatureStatus));
+    const features = data.features.filter(f => f.version === ver.tag && ACTIVE_STATUSES.includes(f.status as FeatureStatus));
     if (features.length === 0) continue;
 
     lines.push(`## ${ver.tag} — ${ver.description}`);
@@ -164,7 +166,7 @@ export function generateRoadmap(data: RoadmapData): string {
 
   // Imported backlog items carry no version: attributing them to a release
   // would be an invention. They stay visible here until a human schedules them.
-  const unscheduled = data.features.filter(f => !f.version && activeStatuses.includes(f.status as FeatureStatus));
+  const unscheduled = data.features.filter(f => !f.version && ACTIVE_STATUSES.includes(f.status as FeatureStatus));
   if (unscheduled.length > 0) {
     lines.push("## Unscheduled — imported from the backlog");
     lines.push("");
@@ -266,7 +268,10 @@ function main(): number {
     roadmap: roadmap.split("\n").length,
     changelog: changelog.split("\n").length,
     done: merged.features.filter(f => f.status === "done").length,
-    planned: active.features.filter(f => f.status === "planned" || f.status === "in_progress" || f.status === "in_review").length,
+    // Every non-terminal state ROADMAP.md renders must be in this number.
+    // Leaving `blocked` out made the console report 0 planned while the file
+    // listed blocked items — the same silent undercount as the sidebar ghost.
+    planned: active.features.filter(f => ACTIVE_STATUSES.includes(f.status as FeatureStatus)).length,
   };
 
   console.log(`\nGenerated:`);

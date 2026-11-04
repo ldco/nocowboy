@@ -417,6 +417,20 @@ export const Info = Schema.Struct({
     description:
       "Worktree merge/cleanup timeouts. A hung git process is killed at the timeout; the stall warning appears while it is still running so the UI can offer a force kill.",
   }),
+  feedback: Schema.optional(
+    Schema.Struct({
+      verbosity: Schema.optional(Schema.Literals(["min", "normal", "verbose"])).annotate({
+        description:
+          "How much live operation detail the TUI shows: min = start/end only, normal = key steps and the last lines (default), verbose = full output.",
+      }),
+      activity_log: Schema.optional(Schema.Boolean).annotate({
+        description: "Show the persistent Activity tab with every running and recent operation (default: true).",
+      }),
+    }),
+  ).annotate({
+    description:
+      "Live operation feedback: streaming output, progress warnings and the persistent Activity log. The system must never look frozen.",
+  }),
   compaction: Schema.optional(
     Schema.Struct({
       auto: Schema.optional(Schema.Boolean).annotate({

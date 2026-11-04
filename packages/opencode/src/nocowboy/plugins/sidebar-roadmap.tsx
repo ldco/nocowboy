@@ -1,9 +1,11 @@
 import type { TuiPlugin, TuiPluginModule, TuiThemeCurrent } from "@nocowboy/plugin/tui"
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { TextAttributes } from "@opentui/core"
+import { useKeyboard } from "@opentui/solid"
 import { useSync } from "@tui/context/sync"
 import { useTheme } from "@tui/context/theme"
 import { useProject } from "@tui/context/project"
+import { useSDK } from "@tui/context/sdk"
 import { t } from "@tui/context/i18n"
 import { useDialog } from "@tui/ui/dialog"
 import { useToast } from "@tui/ui/toast"
@@ -76,7 +78,10 @@ function statusColor(item: RoadmapChecklistItem, theme: TuiThemeCurrent) {
 
 function itemTitle(item: RoadmapChecklistItem): string {
   const title = item.title?.trim()
-  return title && title.length > 0 ? title : item.id
+  const base = title && title.length > 0 ? title : item.id
+  // An unknown status is not queued work, but the raw value is the only thing
+  // that tells the user what to fix in docs/roadmap.json.
+  return item.statusUnknown ? `${base} (${item.statusUnknown})` : base
 }
 
 /**
@@ -171,6 +176,7 @@ export function RoadmapChecklistView(props: {
 }) {
   const sync = useSync()
   const project = useProject()
+  const sdk = useSDK()
   const { theme } = useTheme()
   const dialog = useDialog()
   const toast = useToast()
@@ -182,6 +188,7 @@ export function RoadmapChecklistView(props: {
   const [blockedOpen, setBlockedOpen] = createSignal(true)
   const [busy, setBusy] = createSignal<string | undefined>()
   const [hover, setHover] = createSignal<string | undefined>()
+  const [auditBusy, setAuditBusy] = createSignal(false)
 
   const goal = createMemo(() => sync.data.goal[props.session_id])
   const root = createMemo(() => project.instance.directory())
@@ -214,6 +221,78 @@ export function RoadmapChecklistView(props: {
   )
   const budget = titleWidth()
   const filledCells = createMemo(() => Math.round(((checklist()?.percent ?? 0) / 100) * BAR_CELLS))
+
+  // The reason an item is still in review: the last failing audit's tail. It
+  // comes from the durable review trail in docs/roadmap.json, not from a local
+  // toast, so a restarted TUI still explains the wait.
+  const auditFailure = createMemo(() => {
+    const trails = review()
+      .map((item) => item.review)
+      .filter((trail): trail is NonNullable<typeof trail> => !!trail && trail.audit?.ok === false)
+      .sort((a, b) => String(b.audit?.at ?? b.failed_at ?? "").localeCompare(String(a.audit?.at ?? a.failed_at ?? "")))
+    const reason = trails[0]?.audit?.error?.trim().split("\n").filter(Boolean).at(-1)
+    return reason
+  })
+
+  async function startAudit() {
+    if (auditBusy()) return
+    // The audit runs in the trunk and would skip the verify directives of an
+    // in-progress item, which is exactly how a false PASS is produced. Refuse
+    // and say why instead of letting the server reject it silently.
+    if (running().length > 0) {
+      toast.show({
+        variant: "error",
+        title: t("roadmap.title"),
+        message: t("roadmap.auditBlockedByRunning"),
+      })
+      return
+    }
+    setAuditBusy(true)
+    try {
+      const result = await sdk.client.session.command({
+        sessionID: props.session_id,
+        command: "roadmap-audit",
+        arguments: "",
+      })
+      if (result.error) {
+        toast.show({
+          variant: "error",
+          title: t("roadmap.title"),
+          message: t("roadmap.auditFailed") + ": " + (result.error.data?.message ?? ""),
+        })
+        return
+      }
+      const part = result.data?.parts.find(
+        (item): item is Extract<typeof item, { type: "tool" }> =>
+          item.type === "tool" && (item as { tool?: string }).tool === "roadmap_audit",
+      ) as { state?: { status?: string; error?: string; metadata?: { ok?: boolean } } } | undefined
+      const failed = part?.state?.status === "error" || part?.state?.metadata?.ok === false
+      toast.show({
+        variant: failed ? "error" : "success",
+        title: t("roadmap.title"),
+        message: failed ? (part?.state?.error ?? t("roadmap.auditFailed")) : t("roadmap.auditPassed"),
+      })
+    } catch (error) {
+      toast.show({
+        variant: "error",
+        title: t("roadmap.title"),
+        message: error instanceof Error ? error.message : t("roadmap.auditFailed"),
+      })
+    } finally {
+      setAuditBusy(false)
+      live.refresh()
+    }
+  }
+
+  // Keyboard-first: the audit is an action on this tab, so it must not require
+  // a mouse. `alt+a` (meta) is used deliberately: a bare `a` would fire while
+  // the user types in the prompt even though this tab is merely visible.
+  useKeyboard((event) => {
+    if (props.visible?.() === false) return
+    if (event.name !== "a" || !event.meta || review().length === 0 || auditBusy()) return
+    event.preventDefault?.()
+    void startAudit()
+  })
 
   // One spinner clock for all running rows, and only while at least one worker
   // is active: an idle roadmap must not repaint the sidebar forever. The
@@ -361,9 +440,36 @@ export function RoadmapChecklistView(props: {
                   only the audit may promote these rows to Completed. */}
               <Show when={review().length > 0}>
                 <box paddingTop={1}>
-                  <text fg={theme.info} attributes={TextAttributes.BOLD}>
-                    {t("roadmap.inReview")} · {review().length}
-                  </text>
+                  <box flexDirection="row" justifyContent="space-between">
+                    <text fg={theme.info} attributes={TextAttributes.BOLD}>
+                      {t("roadmap.inReview")} · {review().length}
+                    </text>
+                    <text
+                      fg={auditBusy() ? theme.warning : theme.accent}
+                      onMouseDown={(event: any) => {
+                        event?.preventDefault?.()
+                        void startAudit()
+                      }}
+                    >
+                      {auditBusy() ? t("roadmap.auditRunning") : `[${t("roadmap.auditRun")}]`}
+                    </text>
+                  </box>
+                  <Show
+                    when={running().length > 0}
+                    fallback={
+                      <Show
+                        when={auditFailure()}
+                        fallback={<text fg={theme.textMuted} wrapMode="word">{t("roadmap.auditWaiting")}</text>}
+                      >
+                        <text fg={theme.error} wrapMode="word">
+                          {t("roadmap.auditLastFailed", { reason: auditFailure()! })}
+                        </text>
+                      </Show>
+                    }
+                  >
+                    <text fg={theme.textMuted} wrapMode="word">{t("roadmap.auditBlockedByRunning")}</text>
+                  </Show>
+                  <text fg={theme.textMuted} wrapMode="none">{t("roadmap.auditHintKey")}</text>
                 </box>
                 <For each={review()}>
                   {(item) => (

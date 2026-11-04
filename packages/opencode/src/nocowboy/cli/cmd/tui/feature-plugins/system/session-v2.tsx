@@ -32,6 +32,7 @@ import type {
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
 import { t } from "@tui/context/i18n"
 import { icons } from "@/nocowboy/icons"
+import { useWorktreeProgress, useOperationProgress } from "@/nocowboy/components/worktree-progress"
 
 const id = "internal:session-v2-debug"
 const route = "session.v2.messages"
@@ -454,7 +455,12 @@ function AssistantTool(props: { part: SessionMessageAssistantTool; sessionID: st
       return input()
     },
     get metadata() {
-      return props.part.provider?.metadata ?? {}
+      // `state.structured` is the tool's own metadata bag (the v2 projection of
+      // `state.metadata`); `provider.metadata` belongs to the provider. Tools
+      // stream live progress through `structured`, so it must win here.
+      const state = props.part.state
+      const structured = state.status !== "pending" ? state.structured : undefined
+      return (structured ?? props.part.provider?.metadata ?? {}) as Record<string, unknown>
     },
     get output() {
       return props.part.state.status === "pending" ? undefined : toolOutput(props.part.state.content)
@@ -503,6 +509,12 @@ function AssistantTool(props: { part: SessionMessageAssistantTool; sessionID: st
       <Match when={props.part.name === "task"}>
         <Task {...toolprops} />
       </Match>
+      <Match when={props.part.name === "worktree"}>
+        <Worktree {...toolprops} />
+      </Match>
+      <Match when={props.part.name === "commit"}>
+        <Commit {...toolprops} />
+      </Match>
       <Match when={true}>
         <GenericTool {...toolprops} />
       </Match>
@@ -518,9 +530,88 @@ type ToolProps = {
   part: SessionMessageAssistantTool
 }
 
+function Commit(props: ToolProps) {
+  const { theme } = useTheme()
+  const running = createMemo(() => props.part.state.status === "running")
+  const op = useOperationProgress({ metadata: () => props.metadata, running })
+  const failed = createMemo(() => op.meta().ok === false)
+  const status = createMemo(() => {
+    if (running()) return t("tool.commit.running")
+    return failed() ? t("tool.commit.failed") : t("tool.commit.done")
+  })
+  return (
+    <BlockTool
+      title={t("tool.commit.title")}
+      part={props.part}
+      spinner={running()}
+      onClick={op.overflow() ? op.toggle : undefined}
+    >
+      <box gap={1}>
+        <text fg={failed() && !running() ? theme.error : theme.textMuted}>
+          {status()}
+          {op.elapsed() ? ` · ${op.elapsed()}` : ""}
+        </text>
+        <Show when={op.visible()}>
+          <text fg={theme.text}>{op.visible()}</text>
+        </Show>
+        <Show when={op.overflow()}>
+          <text fg={theme.textMuted}>{op.expanded() ? t("tool.collapse") : t("tool.expand")}</text>
+        </Show>
+      </box>
+    </BlockTool>
+  )
+}
+
+function Worktree(props: ToolProps) {
+  const { theme } = useTheme()
+  const running = createMemo(() => props.part.state.status === "running")
+  const progress = useWorktreeProgress({
+    input: () => props.input,
+    metadata: () => props.metadata,
+    running,
+  })
+  return (
+    <BlockTool
+      title={progress.title()}
+      part={props.part}
+      spinner={running()}
+      onClick={progress.overflow() ? progress.toggle : undefined}
+    >
+      <box gap={1}>
+        <text fg={theme.textMuted}>
+          {progress.status()}
+          {progress.elapsed() ? ` · ${progress.elapsed()}` : ""}
+        </text>
+        <Show when={progress.visible()}>
+          <text fg={theme.text}>{progress.visible()}</text>
+        </Show>
+        <Show when={progress.overflow()}>
+          <text fg={theme.textMuted}>{progress.expanded() ? t("tool.collapse") : t("tool.expand")}</text>
+        </Show>
+        <Show when={progress.conflicts().length > 0}>
+          <text fg={theme.error}>
+            {t("tool.worktree.conflict")}: {progress.conflicts().join(", ")}
+          </text>
+        </Show>
+        <Show when={running()}>
+          <text fg={theme.textMuted}>{t("tool.worktree.hint.cancel")}</text>
+        </Show>
+        <Show when={progress.meta().logPath}>
+          <text fg={theme.textMuted}>{t("tool.worktree.hint.log", { path: progress.meta().logPath! })}</text>
+        </Show>
+      </box>
+    </BlockTool>
+  )
+}
+
 function GenericTool(props: ToolProps) {
   const { theme } = useTheme()
-  const output = createMemo(() => props.output?.trim() ?? "")
+  // A generic tool can still stream: read its live metadata before falling back
+  // to the final output, so an unknown long operation is never a silent row.
+  const output = createMemo(() => {
+    const live = stringValue(props.metadata.progress) ?? stringValue(props.metadata.output)
+    return stripAnsi(live ?? props.output ?? "").trim()
+  })
   const [expanded, setExpanded] = createSignal(false)
   const lines = createMemo(() => output().split("\n"))
   const maxLines = 3
@@ -541,12 +632,13 @@ function GenericTool(props: ToolProps) {
       <BlockTool
         title={`# ${props.part.name} ${input(props.input)}`}
         part={props.part}
+        spinner={props.part.state.status === "running"}
         onClick={overflow() ? () => setExpanded((prev) => !prev) : undefined}
       >
         <box gap={1}>
           <text fg={theme.text}>{limited()}</text>
           <Show when={overflow()}>
-            <text fg={theme.textMuted}>{expanded() ? "Click to collapse" : "Click to expand"}</text>
+            <text fg={theme.textMuted}>{expanded() ? t("tool.collapse") : t("tool.expand")}</text>
           </Show>
         </box>
       </BlockTool>
@@ -727,7 +819,7 @@ function Bash(props: ToolProps) {
             <text fg={theme.text}>$ {command()}</text>
             <text fg={theme.text}>{limited()}</text>
             <Show when={overflow()}>
-              <text fg={theme.textMuted}>{expanded() ? "Click to collapse" : "Click to expand"}</text>
+              <text fg={theme.textMuted}>{expanded() ? t("tool.collapse") : t("tool.expand")}</text>
             </Show>
           </box>
         </BlockTool>

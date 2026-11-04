@@ -132,6 +132,23 @@ export async function launchAutopilot(input: {
       })
       return id
     }
+    // commit-clean answers with a synthetic `commit` tool part. The HTTP call
+    // succeeds even when a pre-commit hook rejects the commit, so a success
+    // toast would be a false positive: read the part instead.
+    const commitPart =
+      command === "commit-clean"
+        ? (result.data?.parts.find(
+            (part): part is Extract<typeof part, { type: "tool" }> =>
+              part.type === "tool" && (part as { tool?: string }).tool === "commit",
+          ) as { state?: { status?: string; error?: string; metadata?: { ok?: boolean } } } | undefined)
+        : undefined
+    if (commitPart && (commitPart.state?.status === "error" || commitPart.state?.metadata?.ok === false)) {
+      input.toast.show({
+        message: commitPart.state?.error ?? t("autopilot.error", { error: "commit failed" }),
+        variant: "error",
+      })
+      return id
+    }
     // A local answer (agent "autopilot") already explains what happened in the
     // chat — "already active in session X", "no roadmap", … . Repeating a
     // "run started" toast over it would be a false positive.

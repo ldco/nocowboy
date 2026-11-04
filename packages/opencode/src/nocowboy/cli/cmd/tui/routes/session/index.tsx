@@ -61,6 +61,7 @@ import { DialogMessage } from "@/nocowboy/cli/cmd/tui/routes/session/dialog-mess
 import type { PromptInfo } from "@/nocowboy/cli/cmd/tui/component/prompt/history"
 import { DialogConfirm } from "@tui/ui/dialog-confirm"
 import { ErrorBlock } from "@/nocowboy/components/error-display"
+import { useWorktreeProgress, useOperationProgress } from "@/nocowboy/components/worktree-progress"
 import { icons } from "@/nocowboy/icons"
 import { VoiceButton } from "@/nocowboy/components/voice-button"
 import { NocowboyToolbar } from "@/nocowboy/components/prompt-toolbar"
@@ -1863,6 +1864,10 @@ function ToolPart(props: { last: boolean; part: ToolPart; message: AssistantMess
   // Hide tool if showDetails is false and tool completed successfully
   const shouldHide = createMemo(() => {
     if (ctx.showDetails()) return false
+    // Long operations are the exception: their result is the answer the user
+    // asked for (merge SHA, commit SHA, failure reason). Hiding them turned a
+    // 60-second stream into "it vanished".
+    if (props.part.tool === "worktree" || props.part.tool === "commit") return false
     if (props.part.state.status !== "completed") return false
     return true
   })
@@ -1955,6 +1960,9 @@ function ToolPart(props: { last: boolean; part: ToolPart; message: AssistantMess
         <Match when={props.part.tool === "worktree"}>
           <Worktree {...toolprops} />
         </Match>
+        <Match when={props.part.tool === "commit"}>
+          <Commit {...toolprops} />
+        </Match>
         <Match when={true}>
           <GenericTool {...toolprops} />
         </Match>
@@ -1981,99 +1989,80 @@ type ToolProps<T> = {
  */
 function Worktree(props: ToolProps<any>) {
   const { theme } = useTheme()
-  const isRunning = createMemo(() => props.part.state.status === "running")
-  const meta = createMemo(
-    () =>
-      (props.metadata ?? {}) as {
-        progress?: string
-        output?: string
-        phase?: string
-        elapsedMs?: number
-        idleMs?: number
-        timeoutMs?: number
-        logPath?: string
-        conflicts?: string[]
-        cancelled?: boolean
-        timedOut?: boolean
-        ok?: boolean
-      },
-  )
-  const output = createMemo(() => stripAnsi((meta().progress ?? meta().output ?? "").trim()))
-  const [expanded, setExpanded] = createSignal(false)
-  const lines = createMemo(() => output().split("\n").filter((line) => line.trim().length > 0))
-  const visible = createMemo(() => {
-    if (expanded()) return output()
-    return lines().slice(-8).join("\n")
+  const running = createMemo(() => props.part.state.status === "running")
+  const progress = useWorktreeProgress({
+    input: () => (props.input ?? {}) as Record<string, unknown>,
+    metadata: () => (props.metadata ?? {}) as Record<string, unknown>,
+    running,
   })
-  const overflow = createMemo(() => lines().length > 8)
-
-  // Elapsed time must advance even while git is silent; metadata updates only
-  // when there is output.
-  const [tick, setTick] = createSignal(0)
-  onMount(() => {
-    const timer = setInterval(() => setTick((value) => value + 1), 1000)
-    onCleanup(() => clearInterval(timer))
-  })
-  // `time.start` on the part is reset by every metadata update, so it cannot
-  // drive an operation timer. The component mounts when the tool call appears;
-  // use that as the stable start while running.
-  const mountedAt = Date.now()
-  const elapsed = createMemo(() => {
-    tick()
-    const ms = isRunning() ? Date.now() - mountedAt : meta().elapsedMs
-    if (typeof ms !== "number" || ms < 0) return ""
-    return t("tool.worktree.elapsed", { seconds: Math.round(ms / 1000) })
-  })
-
-  const input = createMemo(() => props.input as { action?: string; id?: string })
-  const action = createMemo(() => String(input().action ?? ""))
-  const id = createMemo(() => (input().id ? String(input().id) : ""))
-  const title = createMemo(() => {
-    const base = action() === "finish" ? t("tool.worktree.merge") : `worktree ${action()}`
-    return id() ? `${base}: ${id()}` : base
-  })
-  const status = createMemo(() => {
-    const value = meta()
-    if (value.timedOut || value.phase === "timeout") return t("tool.worktree.timeout")
-    if (value.cancelled || value.phase === "cancelled") return t("tool.worktree.cancelled")
-    if (value.phase === "stall") return t("tool.worktree.stall")
-    if (isRunning()) return t("tool.worktree.running")
-    if (value.ok === false) return t("tool.worktree.failed")
-    return t("tool.worktree.done")
-  })
-  const conflicts = createMemo(() => (meta().conflicts ?? []).filter(Boolean))
 
   return (
     <BlockTool
-      title={title()}
+      title={progress.title()}
       part={props.part}
-      spinner={isRunning()}
-      onClick={overflow() ? () => setExpanded((value) => !value) : undefined}
+      spinner={running()}
+      onClick={progress.overflow() ? progress.toggle : undefined}
     >
       <box gap={1}>
         <text fg={theme.textMuted}>
-          {status()}
-          {elapsed() ? ` · ${elapsed()}` : ""}
+          {progress.status()}
+          {progress.elapsed() ? ` · ${progress.elapsed()}` : ""}
         </text>
-        <Show when={output()}>
-          <text fg={theme.text}>{visible()}</text>
+        <Show when={progress.visible()}>
+          <text fg={theme.text}>{progress.visible()}</text>
         </Show>
-        <Show when={overflow()}>
-          <text fg={theme.textMuted}>{expanded() ? "collapse" : `${lines().length} lines`}</text>
+        <Show when={progress.overflow()}>
+          <text fg={theme.textMuted}>{progress.expanded() ? t("tool.collapse") : t("tool.moreLines", { count: progress.lines().length })}</text>
         </Show>
-        <Show when={conflicts().length > 0}>
+        <Show when={progress.conflicts().length > 0}>
           <text fg={theme.error}>
-            {t("tool.worktree.conflict")}: {conflicts().join(", ")}
+            {t("tool.worktree.conflict")}: {progress.conflicts().join(", ")}
           </text>
         </Show>
-        <Show when={isRunning()}>
+        <Show when={running()}>
           <text fg={theme.textMuted}>{t("tool.worktree.hint.cancel")}</text>
         </Show>
-        <Show when={!isRunning() && meta().ok === false}>
+        <Show when={!running() && progress.meta().ok === false}>
           <text fg={theme.textMuted}>{t("tool.worktree.hint.retry")}</text>
         </Show>
-        <Show when={meta().logPath}>
-          <text fg={theme.textMuted}>{t("tool.worktree.hint.log", { path: meta().logPath! })}</text>
+        <Show when={progress.verbosity() !== "min" && progress.meta().logPath}>
+          <text fg={theme.textMuted}>{t("tool.worktree.hint.log", { path: progress.meta().logPath! })}</text>
+        </Show>
+      </box>
+    </BlockTool>
+  )
+}
+
+function Commit(props: ToolProps<any>) {
+  const { theme } = useTheme()
+  const running = createMemo(() => props.part.state.status === "running")
+  const op = useOperationProgress({
+    metadata: () => (props.metadata ?? {}) as Record<string, unknown>,
+    running,
+  })
+  const failed = createMemo(() => op.meta().ok === false)
+  const status = createMemo(() => {
+    if (running()) return t("tool.commit.running")
+    return failed() ? t("tool.commit.failed") : t("tool.commit.done")
+  })
+
+  return (
+    <BlockTool
+      title={t("tool.commit.title")}
+      part={props.part}
+      spinner={running()}
+      onClick={op.overflow() ? op.toggle : undefined}
+    >
+      <box gap={1}>
+        <text fg={failed() && !running() ? theme.error : theme.textMuted}>
+          {status()}
+          {op.elapsed() ? ` · ${op.elapsed()}` : ""}
+        </text>
+        <Show when={op.visible()}>
+          <text fg={theme.text}>{op.visible()}</text>
+        </Show>
+        <Show when={op.overflow()}>
+          <text fg={theme.textMuted}>{op.expanded() ? "collapse" : `${op.lines().length} lines`}</text>
         </Show>
       </box>
     </BlockTool>
@@ -2083,7 +2072,14 @@ function Worktree(props: ToolProps<any>) {
 function GenericTool(props: ToolProps<any>) {
   const { theme } = useTheme()
   const ctx = use()
-  const output = createMemo(() => props.output?.trim() ?? "")
+  // Live metadata wins over the final output: an unknown tool that streams
+  // progress must not render as a silent gear row while it runs.
+  const output = createMemo(() => {
+    const live = (props.metadata as Record<string, unknown> | undefined)?.progress
+    const current = (props.metadata as Record<string, unknown> | undefined)?.output
+    const value = typeof live === "string" ? live : typeof current === "string" ? current : props.output
+    return stripAnsi(value?.trim() ?? "")
+  })
   const [expanded, setExpanded] = createSignal(false)
   const lines = createMemo(() => output().split("\n"))
   const maxLines = 1
@@ -2095,7 +2091,7 @@ function GenericTool(props: ToolProps<any>) {
 
   return (
     <Show
-      when={props.output && ctx.showGenericToolOutput()}
+      when={output() && ctx.showGenericToolOutput()}
       fallback={
         <InlineTool icon={icons.settings} pending="Writing command..." complete={true} part={props.part}>
           {props.tool} {input(props.input)}
@@ -2105,12 +2101,13 @@ function GenericTool(props: ToolProps<any>) {
       <BlockTool
         title={`# ${props.tool} ${input(props.input)}`}
         part={props.part}
+        spinner={props.part.state.status === "running"}
         onClick={overflow() ? () => setExpanded((prev) => !prev) : undefined}
       >
         <box gap={1}>
           <text fg={theme.text}>{limited()}</text>
           <Show when={overflow()}>
-            <text fg={theme.textMuted}>{expanded() ? icons.foldOpen + " collapse" : `${lines().length - 1} more line${lines().length - 1 !== 1 ? "s" : ""}`}</text>
+            <text fg={theme.textMuted}>{expanded() ? icons.foldOpen + " " + t("tool.collapse") : t("tool.moreLines", { count: lines().length - 1 })}</text>
           </Show>
         </box>
       </BlockTool>
@@ -2299,7 +2296,7 @@ function Shell(props: ToolProps<typeof ShellTool>) {
               <text fg={theme.text}>{limited()}</text>
             </Show>
             <Show when={overflow()}>
-              <text fg={theme.textMuted}>{expanded() ? icons.foldOpen + " collapse" : `${lines().length - 1} more line${lines().length - 1 !== 1 ? "s" : ""}`}</text>
+              <text fg={theme.textMuted}>{expanded() ? icons.foldOpen + " " + t("tool.collapse") : t("tool.moreLines", { count: lines().length - 1 })}</text>
             </Show>
           </box>
         </BlockTool>

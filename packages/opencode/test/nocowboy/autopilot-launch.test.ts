@@ -3,7 +3,7 @@ import type { KiloClient } from "@nocowboy/sdk/v2"
 import type { useToast } from "@tui/ui/toast"
 import { launchAutopilot } from "@/nocowboy/cli/cmd/tui/component/autopilot-row"
 
-function harness(options: { onCommand?: () => void } = {}) {
+function harness(options: { onCommand?: () => void; result?: unknown } = {}) {
   const calls: any[] = []
   const toasts: { message: string; variant?: string }[] = []
   const client = {
@@ -11,7 +11,7 @@ function harness(options: { onCommand?: () => void } = {}) {
       command: async (input: any) => {
         calls.push(input)
         options.onCommand?.()
-        return { data: {} }
+        return options.result ?? { data: {} }
       },
     },
   } as unknown as KiloClient
@@ -57,6 +57,32 @@ describe("launchAutopilot", () => {
     expect(id).toBe("ses_new")
     expect(h.calls).toEqual([])
     expect(h.toasts).toEqual([])
+  })
+
+  it("reports a failed commit part as an error, not a successful launch", async () => {
+    const h = harness({
+      result: {
+        data: {
+          info: { agent: "auto" },
+          parts: [
+            {
+              type: "tool",
+              tool: "commit",
+              state: { status: "error", error: "git commit failed: hook rejected", metadata: { ok: false } },
+            },
+          ],
+        },
+      },
+    })
+    await launchAutopilot({
+      sdk: h.sdk,
+      toast: h.toast,
+      sessionID: "ses_1",
+      command: "commit-clean",
+      createSession: async () => undefined,
+    })
+
+    expect(h.toasts).toEqual([{ message: "git commit failed: hook rejected", variant: "error" }])
   })
 
   it("does not claim success when the user cancelled during the command round trip", async () => {

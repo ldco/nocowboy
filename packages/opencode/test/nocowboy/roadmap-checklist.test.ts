@@ -74,7 +74,7 @@ describe("buildChecklist", () => {
     ).toBe(view.total)
   })
 
-  it("keeps blocked in its own counted state and never drops unknown-status work", () => {
+  it("ignores an unknown status like blocked and keeps it visible in Unknown", () => {
     const view = buildChecklist([
       { id: "A", status: "planned" },
       { id: "B", status: "blocked" },
@@ -87,17 +87,54 @@ describe("buildChecklist", () => {
     // up next, so it is not queued. It still counts in `total`, which is what
     // keeps the arithmetic honest. Archived non-done history (`abandoned`) is
     // outside the plan and must not inflate the total — that was the ghost.
-    expect(view.queued.map((item) => item.id)).toEqual(["A", "C"])
-    expect(view.active.map((item) => item.id)).toEqual(["A", "C"])
+    expect(view.queued.map((item) => item.id)).toEqual(["A"])
+    expect(view.active.map((item) => item.id)).toEqual(["A"])
     expect(view.blocked.map((item) => item.id)).toEqual(["B"])
     expect(view.blocked[0]?.status).toBe("blocked")
+    // An unknown status cannot be classified, so the run ignores it the same
+    // way it ignores blocked work. It is not queued and not startable; it stays
+    // visible in Unknown with the raw value that needs fixing.
+    expect(view.invalid.map((item) => item.id)).toEqual(["C"])
+    expect(view.invalid[0]?.unknown).toBe(true)
+    expect(view.invalid[0]?.statusUnknown).toBe("mystery-status")
     expect(view.excluded).toBe(1)
-    expect(view.total).toBe(4)
+    expect(view.total).toBe(3)
     expect(view.doneTotal).toBe(1)
     expect(view.done.map((item) => item.id)).toEqual(["E"])
+    expect(view.source).toBe(5)
+    expect(view.source).toBe(view.total + view.excluded + view.invalid.length)
     expect(view.balanced).toBe(true)
-    expect(view.progress).toBe("1/4")
+    expect(view.progress).toBe("1/3")
     expect(view.doneTotal + view.running.length + view.queued.length + view.blocked.length).toBe(view.total)
+  })
+
+  it("does not queue an entry whose status is missing", () => {
+    const view = buildChecklist([{ id: "A" }, { id: "B", status: null as any }])
+
+    expect(view.queued).toEqual([])
+    expect(view.invalid.map((item) => item.id)).toEqual(["A", "B"])
+    expect(view.invalid.map((item) => item.statusUnknown)).toEqual(["(missing)", "(missing)"])
+    expect(view.total).toBe(0)
+    expect(view.source).toBe(2)
+    expect(view.balanced).toBe(true)
+  })
+
+  it("carries the review trail so the sidebar can explain an in-review wait", () => {
+    const view = buildChecklist([
+      {
+        id: "A",
+        status: "in_review",
+        review: {
+          started_at: "2026-11-04T00:00:00.000Z",
+          failed_at: "2026-11-04T01:00:00.000Z",
+          audit: { ok: false, at: "2026-11-04T01:00:00.000Z", error: "verify failed: exit 1" },
+        },
+      },
+    ])
+
+    expect(view.review).toHaveLength(1)
+    expect(view.review[0]?.review?.audit?.ok).toBe(false)
+    expect(view.review[0]?.review?.audit?.error).toContain("verify failed")
   })
 
   it("normalizes legacy backlog status instead of hiding it", () => {
@@ -135,6 +172,40 @@ describe("buildChecklist", () => {
     expect(view.queued.map((item) => item.id)).toEqual(["queued-1"])
     expect(view.blocked.map((item) => item.id)).toEqual(["queued-blocked"])
     expect(view.progress).toBe("2/7")
+  })
+
+  it("accounts for every source entry in the 237/187/3/43 regression", () => {
+    // The reported state: 187 completed + 3 in progress + 43 queued = 233,
+    // while the header said 237. The four ghost items were 4 blocked rows
+    // (wrongly left out of every counted section) plus archived history that
+    // was wrongly inside the total. Reproduce the full shape and require every
+    // single source entry to land in exactly one bucket.
+    const features = [
+      ...Array.from({ length: 187 }, (_, i) => ({ id: `done-${i}`, status: "done" })),
+      ...Array.from({ length: 3 }, (_, i) => ({ id: `run-${i}`, status: "in_progress" })),
+      ...Array.from({ length: 43 }, (_, i) => ({ id: `queued-${i}`, status: "planned" })),
+      ...Array.from({ length: 4 }, (_, i) => ({ id: `blocked-${i}`, status: "blocked" })),
+      { id: "archived-1", status: "abandoned" },
+      { id: "archived-2", status: "removed" },
+      { id: "archived-3", status: "cancelled" },
+    ]
+
+    const view = buildChecklist(features)
+
+    expect(view.doneTotal).toBe(187)
+    expect(view.running.length).toBe(3)
+    expect(view.queued.length).toBe(43)
+    expect(view.blocked.length).toBe(4)
+    // The ghost four are visible in Blocked instead of vanishing.
+    expect(view.total).toBe(237)
+    expect(view.excluded).toBe(3)
+    expect(view.source).toBe(features.length)
+    expect(view.doneTotal + view.review.length + view.running.length + view.queued.length + view.blocked.length).toBe(
+      view.total,
+    )
+    expect(view.total + view.excluded + view.invalid.length).toBe(view.source)
+    expect(view.balanced).toBe(true)
+    expect(view.progress).toBe("187/237")
   })
 
   it("surfaces malformed and duplicate entries instead of miscounting them", () => {

@@ -314,6 +314,17 @@ const BASE_FIELDS: readonly SettingsField[] = [
     kind: "number",
     nullable: true,
   },
+  {
+    key: "feedback.verbosity",
+    section: "tools",
+    labelKey: "settings.field.feedbackVerbosity",
+    descriptionKey: "settings.field.feedbackVerbosityDesc",
+    path: ["feedback", "verbosity"],
+    kind: "select",
+    options: ["min", "normal", "verbose"],
+    allowDefault: true,
+    defaultValue: "normal",
+  },
 ]
 
 export type SettingsFieldsInput = {

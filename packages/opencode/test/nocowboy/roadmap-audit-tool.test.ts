@@ -10,7 +10,7 @@ import * as Tool from "../../src/tool/tool"
 import { InstanceRef } from "../../src/effect/instance-ref"
 import { GoalService } from "../../src/nocowboy/session/goal"
 import { RoadmapAuditTool, resolveAuditCommand } from "../../src/nocowboy/tool/roadmap-audit"
-import { run, runIfDue } from "../../src/nocowboy/roadmap/audit"
+import { formatResult, run, runIfDue } from "../../src/nocowboy/roadmap/audit"
 import { tmpdirScoped } from "../fixture/fixture"
 import { testEffect } from "../lib/effect"
 
@@ -77,6 +77,68 @@ describe("resolveAuditCommand", () => {
       rmSync(root, { recursive: true, force: true })
     }
   })
+})
+
+describe("audit progress and result formatting", () => {
+  test("formatResult reports the verdict, promotions and the failure tail", () => {
+    const passed = formatResult(
+      {
+        ok: true,
+        head: "abcdef1234567890",
+        done: 2,
+        total: 3,
+        inProgress: [],
+        output: "all green",
+        durationMs: 1500,
+        promoted: ["a"],
+        returned: [],
+        warnings: ["note"],
+      },
+      { root: "/repo", build: "build-1" },
+    )
+    expect(passed).toContain("audit #2) — PASS")
+    expect(passed).toContain("root: /repo")
+    expect(passed).toContain("build: build-1")
+    expect(passed).toContain("promoted to done: a")
+    expect(passed).toContain("note")
+
+    const failed = formatResult({
+      ok: false,
+      head: "",
+      done: 0,
+      total: 1,
+      inProgress: [],
+      output: "boom",
+      durationMs: 1,
+      promoted: [],
+      returned: ["a"],
+      warnings: [],
+    })
+    expect(failed).toContain("FAIL")
+    expect(failed).toContain("returned to in_progress: a")
+    expect(failed).toContain("The audit FAILED")
+  })
+
+  it.live("streams verifier output through onProgress while the audit runs", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "done" }])
+      writeFileSync(
+        path.join(root, "scripts", "verify-roadmap.ts"),
+        'console.log("hello-audit"); console.error("warn-audit")\n',
+      )
+
+      const chunks: string[] = []
+      const result = yield* Effect.promise(() =>
+        run({ root, onProgress: (chunk) => chunks.push(chunk) }),
+      )
+
+      expect(result.ok).toBe(true)
+      const streamed = chunks.join("")
+      expect(streamed).toContain("hello-audit")
+      expect(streamed).toContain("warn-audit")
+    }),
+  )
 })
 
 describe("RoadmapAudit.runIfDue", () => {

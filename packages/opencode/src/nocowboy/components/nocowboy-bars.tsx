@@ -1,12 +1,13 @@
 import { For, createSignal, createContext, useContext, createMemo, onMount, onCleanup, type Accessor, type Setter, type JSX } from "solid-js"
 import { RGBA, TextAttributes, MouseEvent } from "@opentui/core"
 import { useTheme } from "@tui/context/theme"
+import { useI18n, type T } from "@tui/context/i18n"
 import { useSync } from "@tui/context/sync"
 import { Clipboard } from "@tui/util/clipboard"
 import { sidebarOpen, toggle as toggleSidebar } from "@/nocowboy/cli/cmd/tui/context/sidebar-state"
 import { hasNutausik } from "@/nocowboy/nutausik-client" // health via the MemoryAdapter, not a literal endpoint
 import { defaultGitPort, type GitState } from "@/nocowboy/git/git-port" // async git state, no render-path execSync
-import { createButtonPort, SCREEN_LABELS, type ButtonPort, type ScreenKey } from "@/nocowboy/ui/input-port" // button propagation + navigation contract
+import { createButtonPort, SCREEN_LABEL_KEYS, type ButtonPort, type ScreenKey } from "@/nocowboy/ui/input-port" // button propagation + navigation contract
 import { icons } from "@/nocowboy/icons"
 
 function shortPath(p: string): string {
@@ -76,6 +77,7 @@ export function TopBar() {
 
 function Btn(props: { port: ButtonPort; screenKey: ScreenKey }) {
   const { theme } = useTheme()
+  const t = useI18n()
   return (
     <text
       fg={props.port.active(props.screenKey) ? brandOrange : theme.textMuted}
@@ -87,7 +89,7 @@ function Btn(props: { port: ButtonPort; screenKey: ScreenKey }) {
         if (props.port.click({ button: evt.button, key: props.screenKey }).handled) evt.preventDefault?.()
       }}
     >
-      {SCREEN_LABELS[props.screenKey]}
+      {t(SCREEN_LABEL_KEYS[props.screenKey] as Parameters<T>[0])}
     </text>
   )
 }

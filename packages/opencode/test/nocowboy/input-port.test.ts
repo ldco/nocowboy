@@ -4,6 +4,7 @@ import {
   isClick,
   nextScreen,
   prevScreen,
+  SCREEN_LABEL_KEYS,
   SCREEN_ORDER,
   screenIndex,
   type ScreenKey,
@@ -30,6 +31,25 @@ describe("screen order and navigation", () => {
     const order: readonly ScreenKey[] = ["chat", "api"]
     expect(nextScreen("api", order)).toBe("chat")
     expect(prevScreen("chat", order)).toBe("api")
+  })
+})
+
+describe("bottom-bar labels", () => {
+  test("every screen maps to its own i18n key", () => {
+    expect(SCREEN_LABEL_KEYS).toEqual({
+      chat: "screen.chat",
+      api: "screen.api",
+      git: "screen.git",
+      db: "screen.db",
+      files: "screen.files",
+      edit: "screen.edit",
+    })
+  })
+
+  test("no two screens share a label key", () => {
+    const keys = Object.values(SCREEN_LABEL_KEYS)
+    expect(new Set(keys).size).toBe(keys.length)
+    expect(new Set(keys).size).toBe(SCREEN_ORDER.length)
   })
 })
 

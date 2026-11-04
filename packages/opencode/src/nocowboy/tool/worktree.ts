@@ -196,10 +196,8 @@ export const WorktreeTool = Tool.define(
       const path = logPathFor(root, id)
 
       const fiber = yield* Effect.forkChild(
-        Stream.runForEach(Stream.fromQueue(queue), (event) => {
-          text = appendEvent(text, event)
-          if (text.length > MAX_LIVE_OUTPUT) text = text.slice(-MAX_LIVE_OUTPUT)
-          return _ctx.metadata({
+        Stream.runForEach(Stream.fromQueue(queue), (event) =>
+          _ctx.metadata({
             metadata: {
               output: text,
               phase: event.phase,
@@ -209,8 +207,8 @@ export const WorktreeTool = Tool.define(
               timeoutMs: event.timeoutMs,
               logPath: path,
             },
-          })
-        }),
+          }),
+        ),
       )
 
       const options: WorktreeRunOptions = {
@@ -220,6 +218,11 @@ export const WorktreeTool = Tool.define(
         verifyTimeoutMs: worktree?.verify_timeout_ms ?? undefined,
         stallMs: worktree?.stall_ms ?? undefined,
         onProgress: (event) => {
+          // Accumulate synchronously: the stream fiber may be interrupted the
+          // instant the operation settles, and the final tool result must carry
+          // every line the user already saw.
+          text = appendEvent(text, event)
+          if (text.length > MAX_LIVE_OUTPUT) text = text.slice(-MAX_LIVE_OUTPUT)
           Queue.offerUnsafe(queue, event)
         },
       }
