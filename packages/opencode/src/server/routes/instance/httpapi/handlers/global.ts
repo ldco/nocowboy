@@ -19,6 +19,9 @@ import { HttpApiBuilder } from "effect/unstable/httpapi"
 import * as Sse from "effect/unstable/encoding/Sse"
 import { RootHttpApi } from "../api"
 import { GlobalUpgradeInput } from "../groups/global"
+import { ClientPresence } from "@/server/client-presence"
+import { ClientId } from "@/server/client-id"
+import { OrphanStop } from "@/nocowboy/session/orphan-stop"
 
 const log = Log.create({ service: "server" })
 
@@ -101,8 +104,7 @@ function parseBody(body: string) {
   }
 }
 
-function eventResponse() {
-  log.info("global event connected")
+function eventResponse(project: string | undefined, client: string | undefined) {
   const events = Stream.callback<GlobalBusEvent>((queue) => {
     const handler = (event: GlobalBusEvent) => Queue.offerUnsafe(queue, event)
     return Effect.acquireRelease(
@@ -116,14 +118,22 @@ function eventResponse() {
   )
 
   return HttpServerResponse.stream(
-    Stream.make({ payload: { id: Bus.createID(), type: "server.connected", properties: {} } }).pipe(
-      Stream.concat(goalSeedStream()),
-      Stream.concat(events.pipe(Stream.merge(heartbeat, { haltStrategy: "left" }))),
-      Stream.map(eventData),
-      Stream.pipeThroughChannel(Sse.encode()),
-      Stream.encodeText,
-      Stream.ensuring(Effect.sync(() => log.info("global event disconnected"))),
-    ),
+    // Presence is counted per subscription, not per handler: the stream is
+    // consumed once and `ensuring` runs on every termination, including a
+    // client whose terminal was killed (the socket closes, the stream ends).
+    Stream.suspend(() => {
+      const release = ClientPresence.attach(project, client)
+      log.info("global event connected", { project, client, clients: ClientPresence.count() })
+      return Stream.make({ payload: { id: Bus.createID(), type: "server.connected", properties: {} } }).pipe(
+        Stream.concat(goalSeedStream()),
+        Stream.concat(events.pipe(Stream.merge(heartbeat, { haltStrategy: "left" }))),
+        Stream.map(eventData),
+        Stream.pipeThroughChannel(Sse.encode()),
+        Stream.encodeText,
+        Stream.ensuring(Effect.sync(release)),
+        Stream.ensuring(Effect.sync(() => log.info("global event disconnected"))),
+      )
+    }),
     {
       contentType: "text/event-stream",
       headers: {
@@ -137,6 +147,10 @@ function eventResponse() {
 
 export const globalHandlers = HttpApiBuilder.group(RootHttpApi, "global", (handlers) =>
   Effect.gen(function* () {
+    // A daemon outlives the TUI that attached to it. When the last event
+    // stream closes, pause armed goals and interrupt in-flight runs instead of
+    // continuing a roadmap with nobody watching.
+    OrphanStop.watch()
     const config = yield* Config.Service
     const installation = yield* Installation.Service
     const bridge = yield* EffectBridge.make()
@@ -145,8 +159,11 @@ export const globalHandlers = HttpApiBuilder.group(RootHttpApi, "global", (handl
       return BuildIdentity.health()
     })
 
-    const event = Effect.fn("GlobalHttpApi.event")(function* () {
-      return eventResponse()
+    const event = Effect.fn("GlobalHttpApi.event")(function* (ctx: {
+      request: HttpServerRequest.HttpServerRequest
+    }) {
+      const headers = ctx.request.headers as Record<string, string | undefined>
+      return eventResponse(ClientId.projectOf(ctx.request), ClientId.fromHeaders(headers))
     })
 
     const configGet = Effect.fn("GlobalHttpApi.configGet")(function* () {

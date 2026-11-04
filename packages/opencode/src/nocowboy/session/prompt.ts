@@ -756,7 +756,13 @@ export namespace NoCowboySessionPrompt {
         }
       }
       const moved = GoalService.transfer(input.liveRun.sessionID, input.sessionID)
-      if (moved) return { kind: "continue", transferredFrom: input.liveRun.sessionID }
+      if (moved) {
+        // `/roadmap` is an explicit request to run: adopting a paused run
+        // (after /autopilot off or a crash sweep) must arm it again, otherwise
+        // the handoff turn runs once and silently stops.
+        GoalService.setAuto(input.sessionID, true)
+        return { kind: "continue", transferredFrom: input.liveRun.sessionID }
+      }
     }
     const isolate = parsed.isolate ?? true
     // Without isolation the run is sequential. An explicit --parallel is still
@@ -836,12 +842,16 @@ export namespace NoCowboySessionPrompt {
         }
       }
       GoalService.setAuto(input.sessionID, true)
+      // The run is live in this process now: re-stamp a goal restored from a
+      // previous server so the live-run rule sees it (see GoalService.touch).
+      GoalService.touch(input.sessionID)
       return { kind: "run", arguments: goal.condition }
     }
     if (arg === "on" || arg === "arm") {
       const goal = GoalService.get(input.sessionID)
       if (!goal) return noGoal
       GoalService.setAuto(input.sessionID, true)
+      GoalService.touch(input.sessionID)
       return { kind: "run", arguments: goal.condition }
     }
     if (arg === "resume") {
@@ -851,6 +861,8 @@ export namespace NoCowboySessionPrompt {
       if (!goal?.auto) {
         return { kind: "handled", output: "No active autopilot run to resume." }
       }
+      // Budget and progress untouched; only liveness/ownership re-stamped.
+      GoalService.touch(input.sessionID)
       return { kind: "run", arguments: goal.condition }
     }
 
@@ -863,6 +875,7 @@ export namespace NoCowboySessionPrompt {
       const goal = GoalService.get(input.sessionID)
       if (!goal) return noGoal
       GoalService.setAuto(input.sessionID, true)
+      GoalService.touch(input.sessionID)
       // The template's `$ARGUMENTS` is the target, so the conductor is told the
       // real condition instead of the empty argument list.
       return { kind: "run", arguments: goal.condition }

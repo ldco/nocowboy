@@ -21,6 +21,7 @@ import { TuiConfig } from "@tui/config/tui"
 import { KiloTuiThreadDaemon } from "./thread-daemon"
 import { DaemonClient } from "@/nocowboy/daemon/client"
 import { Daemon } from "@/nocowboy/daemon/daemon"
+import { ClientId } from "@/server/client-id"
 import {
   KILO_PROCESS_ROLE,
   KILO_RUN_ID,
@@ -424,12 +425,14 @@ export const TuiThreadCommand = cmd({
             events: createEventSource(client),
           }
 
+      const clientHeaders = { [ClientId.HEADER]: ClientId.instance() }
       try {
         await validateSession({
           url: transport.url,
           sessionID: args.session,
           directory: cwd,
           fetch: transport.fetch,
+          headers: clientHeaders,
         })
       } catch (error) {
         UI.error(errorMessage(error))
@@ -448,6 +451,7 @@ export const TuiThreadCommand = cmd({
             baseUrl: transport.url,
             fetch: transport.fetch,
             directory: cwd,
+            headers: clientHeaders,
           })
           const id = await importCloudSession(sdk, args.session).catch(() => undefined)
           if (!id) {
@@ -470,6 +474,7 @@ export const TuiThreadCommand = cmd({
           directory: cwd,
           fetch: transport.fetch,
           events: transport.events,
+          headers: clientHeaders,
           args: {
             continue: args.continue,
             sessionID: args.session,

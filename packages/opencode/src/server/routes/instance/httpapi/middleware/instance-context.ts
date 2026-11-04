@@ -1,7 +1,8 @@
 import { InstanceRef, WorkspaceRef } from "@/effect/instance-ref"
 import { InstanceStore } from "@/project/instance-store"
+import { ClientId } from "@/server/client-id"
 import { Effect, Layer } from "effect"
-import { HttpRouter, HttpServerResponse } from "effect/unstable/http"
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/unstable/http"
 import { HttpApiMiddleware } from "effect/unstable/httpapi"
 import { WorkspaceRouteContext } from "./workspace-routing"
 
@@ -23,13 +24,22 @@ function decode(input: string): string {
 function provideInstanceContext<E>(
   effect: Effect.Effect<HttpServerResponse.HttpServerResponse, E>,
   store: InstanceStore.Interface,
-): Effect.Effect<HttpServerResponse.HttpServerResponse, E, WorkspaceRouteContext> {
+): Effect.Effect<
+  HttpServerResponse.HttpServerResponse,
+  E,
+  WorkspaceRouteContext | HttpServerRequest.HttpServerRequest
+> {
   return Effect.gen(function* () {
     const route = yield* WorkspaceRouteContext
+    const request = yield* HttpServerRequest.HttpServerRequest
     const ctx = yield* store.load({ directory: decode(route.directory) })
+    // The window that made this request. Runs and goals are stamped with it,
+    // so a window that dies takes its own work down and nobody else's.
+    const client = ClientId.fromHeaders(request.headers as Record<string, string | undefined>)
     return yield* effect.pipe(
       Effect.provideService(InstanceRef, ctx),
       Effect.provideService(WorkspaceRef, route.workspaceID),
+      Effect.provideService(ClientId.Ref, client),
     )
   })
 }

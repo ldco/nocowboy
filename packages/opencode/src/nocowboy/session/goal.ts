@@ -4,6 +4,8 @@ import path from "node:path"
 import { z } from "zod"
 import { Global } from "@nocowboy/core/global"
 import * as Log from "@nocowboy/core/util/log"
+import { ClientId } from "@/server/client-id"
+import { capture as captureInstance } from "@/nocowboy/instance"
 
 const log = Log.create({ service: "session.goal" })
 
@@ -39,6 +41,15 @@ export type Goal = {
    * means DEFAULT_ROADMAP_PARALLEL; `/roadmap --parallel 1` is sequential.
    */
   parallel?: number
+  /**
+   * The project the run belongs to (the instance directory of the window that
+   * armed it). A run may continue while a window of its project is open and
+   * must stop when that project has no window left, even if other projects are
+   * open. Absent for CLI/headless goals.
+   */
+  project?: string
+  /** The UI window (process) that armed the run — logs and diagnostics. */
+  client?: string
   /** Done-count when this run started; any increase requires an audit. */
   auditBase?: number
   /** Merges completed since the last passing roadmap-wide audit. */
@@ -199,6 +210,8 @@ function read(sessionID: string): Goal | undefined {
       createdAt: typeof parsed.createdAt === "number" ? parsed.createdAt : Date.now(),
       auto: parsed.auto === true,
       roadmap: parsed.roadmap === true,
+      ...(typeof parsed.project === "string" && parsed.project.length > 0 ? { project: parsed.project } : {}),
+      ...(typeof parsed.client === "string" && parsed.client.length > 0 ? { client: parsed.client } : {}),
       ...(typeof parsed.isolate === "boolean" ? { isolate: parsed.isolate } : {}),
       ...(typeof parsed.parallel === "number" && parsed.parallel > 0 ? { parallel: parsed.parallel } : {}),
       ...(typeof parsed.auditBase === "number" ? { auditBase: parsed.auditBase } : {}),
@@ -255,7 +268,16 @@ export namespace GoalService {
     roadmap = false,
     isolate?: boolean,
     parallel?: number,
+    /** Owning window; defaults to the client of the current request. */
+    owner?: string,
+    /** Owning project; defaults to the instance directory of the current request. */
+    projectDir?: string,
   ): void {
+    // The goal belongs to the project whose window armed it (the client id is
+    // diagnostics). Captured here, not passed by every caller, so a tool call
+    // or a command handler cannot forget it.
+    const client = owner ?? ClientId.capture()
+    const project = projectDir ?? captureInstance()?.directory
     write(sessionID, {
       condition,
       react: 0,
@@ -263,6 +285,8 @@ export namespace GoalService {
       createdAt: Date.now(),
       auto,
       roadmap,
+      ...(project ? { project } : {}),
+      ...(client ? { client } : {}),
       ...(isolate !== undefined ? { isolate } : {}),
       ...(parallel !== undefined ? { parallel } : {}),
     })
@@ -325,6 +349,31 @@ export namespace GoalService {
    * re-arming a run never restarts it. Returns the updated goal, or undefined
    * when there is no goal to arm (the caller reports the guidance).
    */
+  /**
+   * Mark an existing goal as live in THIS process: `createdAt` moves to now and
+   * ownership follows the window that armed it. Budget, condition and turn
+   * counter stay untouched — resume must not reset progress.
+   *
+   * Without this, a goal restored from a previous server process stays older
+   * than `PROCESS_STARTED_AT` even after `/autopilot resume` starts it here,
+   * and the live-run rule (`isRestoredFromPreviousRun`) keeps treating a
+   * running conductor as a ghost — which lets a second `/roadmap` arm a
+   * parallel conductor over it.
+   */
+  export function touch(sessionID: string): Goal | undefined {
+    const goal = read(sessionID)
+    if (!goal) return undefined
+    const client = ClientId.capture()
+    const project = captureInstance()?.directory
+    write(sessionID, {
+      ...goal,
+      createdAt: Date.now(),
+      ...(client ? { client } : {}),
+      ...(project ? { project } : {}),
+    })
+    return read(sessionID)
+  }
+
   export function setAuto(sessionID: string, auto: boolean): Goal | undefined {
     const goal = read(sessionID)
     if (!goal) return undefined
@@ -348,7 +397,16 @@ export namespace GoalService {
     if (fromSessionID === toSessionID) return read(fromSessionID)
     const goal = read(fromSessionID)
     if (!goal) return undefined
-    write(toSessionID, { ...goal, createdAt: Date.now() })
+    // The adopting project now owns the run: when that project has no window
+    // left, the work it took over stops — not the project that first armed it.
+    const client = ClientId.capture()
+    const project = captureInstance()?.directory
+    write(toSessionID, {
+      ...goal,
+      createdAt: Date.now(),
+      ...(project ? { project } : {}),
+      ...(client ? { client } : {}),
+    })
     remove(fromSessionID)
     return read(toSessionID)
   }

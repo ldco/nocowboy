@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it } from "bun:test"
-import { DEFAULT_ROADMAP_PARALLEL, GoalService, UNBOUNDED_MAX_TURNS } from "@/nocowboy/session/goal"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import path from "node:path"
+import {
+  DEFAULT_ROADMAP_PARALLEL,
+  GoalService,
+  isRestoredFromPreviousRun,
+  UNBOUNDED_MAX_TURNS,
+} from "@/nocowboy/session/goal"
 import { NoCowboySessionPrompt } from "@/nocowboy/session/prompt"
 
 describe("NoCowboySessionPrompt.handleRoadmapCommand", () => {
@@ -208,6 +216,32 @@ describe("NoCowboySessionPrompt.handleRoadmapCommand", () => {
     expect(goal?.auto).toBe(true)
     expect(goal?.react).toBe(1)
     GoalService.clear("roadmap-other-session")
+  })
+
+  it("re-arms a run that was paused before it is handed over", () => {
+    NoCowboySessionPrompt.handleRoadmapCommand({
+      sessionID: "roadmap-other-session" as never,
+      arguments: "",
+    })
+    GoalService.bumpReact("roadmap-other-session")
+    // A crash sweep (or /autopilot off) pauses the run: the goal stays on disk
+    // so it can be resumed, but its autopilot flag is off.
+    GoalService.setAuto("roadmap-other-session", false)
+
+    const adopted = NoCowboySessionPrompt.handleRoadmapCommand({
+      sessionID: "roadmap-cmd-session" as never,
+      arguments: "",
+      liveRun: { sessionID: "roadmap-other-session", busy: false },
+    })
+
+    expect(adopted.kind).toBe("continue")
+    const goal = GoalService.get("roadmap-cmd-session")
+    // Explicitly asking for the roadmap arms the adopted run again; otherwise
+    // the handoff turn would run once and stop because auto is false.
+    expect(goal?.auto).toBe(true)
+    expect(goal?.react).toBe(1)
+    GoalService.clear("roadmap-other-session")
+    GoalService.clear("roadmap-cmd-session")
   })
 
   it("refuses to run two conductors while the other session is busy", () => {
@@ -451,6 +485,44 @@ describe("NoCowboySessionPrompt.handleAutopilotCommand", () => {
     })
     expect(stop.kind).toBe("handled")
     expect(GoalService.get("autopilot-cmd-session")).toBeUndefined()
+  })
+
+  it("re-stamps a goal restored from a previous process when it is resumed", () => {
+    // A goal restored from a previous server process predates PROCESS_STARTED_AT.
+    // If resume does not re-stamp it, the live-run rule keeps treating the
+    // running conductor as a ghost and a second /roadmap arms a parallel run
+    // over it. Own goals dir: this test writes a hand-aged goal file.
+    const goals = mkdtempSync(path.join(tmpdir(), "nocowboy-resume-stale-"))
+    const session = "resume-stale-session"
+    process.env.NOCOWBOY_GOALS_DIR = goals
+    try {
+      GoalService.set(session, "finish the roadmap", 10, true, true)
+      const file = path.join(goals, `${session}.json`)
+      const parsed = JSON.parse(readFileSync(file, "utf-8"))
+      parsed.createdAt = Date.now() - 60_000
+      writeFileSync(file, JSON.stringify(parsed))
+      const stale = GoalService.get(session)!
+      expect(isRestoredFromPreviousRun(stale, Date.now())).toBe(true)
+
+      const result = NoCowboySessionPrompt.handleAutopilotCommand({
+        sessionID: session as never,
+        arguments: "resume",
+      })
+
+      expect(result.kind).toBe("run")
+      const goal = GoalService.get(session)!
+      // Live in this process now — the stale rule no longer hides it.
+      expect(isRestoredFromPreviousRun(goal, Date.now() - 5_000)).toBe(false)
+      // Resume keeps budget and progress: only liveness/ownership re-stamped.
+      expect(goal.react).toBe(stale.react)
+      expect(goal.maxTurns).toBe(10)
+      expect(goal.auto).toBe(true)
+      expect(goal.condition).toBe("finish the roadmap")
+      GoalService.clear(session)
+    } finally {
+      delete process.env.NOCOWBOY_GOALS_DIR
+      rmSync(goals, { recursive: true, force: true })
+    }
   })
 })
 

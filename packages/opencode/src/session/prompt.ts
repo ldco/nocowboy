@@ -2836,7 +2836,16 @@ export const layer = Layer.effect(
         // second run and re-sending the whole conductor template.
         const liveRun = yield* Effect.gen(function* () {
           const candidates = GoalService.list()
-            .filter((entry) => entry.goal.roadmap === true && entry.sessionID !== input.sessionID)
+            // A goal created before this process started cannot have a runner
+            // here: its conductor died with the previous process. Treating such
+            // a goal as "live" is how a new /roadmap got refused by a run no
+            // process was executing (the stale-run report uses the same rule).
+            .filter(
+              (entry) =>
+                entry.goal.roadmap === true &&
+                entry.sessionID !== input.sessionID &&
+                !isRestoredFromPreviousRun(entry.goal, PROCESS_STARTED_AT),
+            )
             .sort((a, b) => b.goal.createdAt - a.goal.createdAt)
           for (const entry of candidates) {
             const session = yield* sessions

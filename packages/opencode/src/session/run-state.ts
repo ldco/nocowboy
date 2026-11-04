@@ -6,6 +6,7 @@ import * as Session from "./session"
 import { MessageV2 } from "./message-v2"
 import { SessionID } from "./schema"
 import { SessionStatus } from "./status"
+import { LiveRuns } from "./live-runs"
 
 export interface Interface {
   readonly assertNotBusy: (sessionID: SessionID) => Effect.Effect<void, Session.BusyError>
@@ -41,6 +42,7 @@ export const layer = Layer.effect(
               concurrency: "unbounded",
               discard: true,
             })
+            for (const sessionID of runners.keys()) LiveRuns.unregister(sessionID)
             runners.clear()
           }),
         )
@@ -58,6 +60,7 @@ export const layer = Layer.effect(
       const next = Runner.make<MessageV2.WithParts>(data.scope, {
         onIdle: Effect.gen(function* () {
           data.runners.delete(sessionID)
+          LiveRuns.unregister(sessionID)
           yield* status.set(sessionID, { type: "idle" })
         }),
         onBusy: status.set(sessionID, { type: "busy" }),
@@ -89,7 +92,15 @@ export const layer = Layer.effect(
       onInterrupt: Effect.Effect<MessageV2.WithParts>,
       work: Effect.Effect<MessageV2.WithParts>,
     ) {
-      return yield* (yield* runner(sessionID, onInterrupt)).ensureRunning(work)
+      const next = yield* runner(sessionID, onInterrupt)
+      // Register only while work is in flight: an idle runner is not something
+      // a daemon sweep should cancel, and an entry that never reaches onIdle
+      // (a cancelled run) is dropped by the sweep itself. The handle is the
+      // service's full cancel, not just the runner's: the task workers of a
+      // roadmap turn are background jobs of this session, and a window dying
+      // must take them down too.
+      LiveRuns.register(sessionID, cancel(sessionID))
+      return yield* next.ensureRunning(work)
     })
 
     const startShell = Effect.fn("SessionRunState.startShell")(function* (
@@ -98,7 +109,9 @@ export const layer = Layer.effect(
       work: Effect.Effect<MessageV2.WithParts>,
       ready?: Latch.Latch,
     ) {
-      return yield* (yield* runner(sessionID, onInterrupt))
+      const next = yield* runner(sessionID, onInterrupt)
+      LiveRuns.register(sessionID, cancel(sessionID))
+      return yield* next
         .startShell(work, ready)
         .pipe(Effect.catchTag("RunnerBusy", () => Effect.fail(busyError(sessionID))))
     })

@@ -7,6 +7,7 @@ import { probe } from "./attach-retry" // nocowboy_change - prove build identity
 import * as Log from "@nocowboy/core/util/log"
 import { importCloudSession } from "@/nocowboy/cloud-session"
 import { DaemonClient } from "@/nocowboy/daemon/client"
+import { ClientId } from "@/server/client-id"
 import { createNocowboyClient } from "@nocowboy/sdk/v2"
 
 type TuiInput = Parameters<typeof import("./app").tui>[0]
@@ -28,14 +29,14 @@ type Input = {
   start: (input: TuiInput) => Promise<void>
 }
 
-async function session(input: Input, daemon: DaemonClient.Connection) {
+async function session(input: Input, daemon: DaemonClient.Connection, headers: Record<string, string>) {
   if (!input.args.cloudFork || !input.args.session) return { ok: true as const, id: input.args.session }
 
   UI.println("Importing session from cloud...")
   const client = createNocowboyClient({
     baseUrl: daemon.url,
     directory: input.cwd,
-    headers: daemon.headers,
+    headers,
   })
   const id = await importCloudSession(client, input.args.session).catch(() => undefined)
   if (id) return { ok: true as const, id }
@@ -52,10 +53,14 @@ export namespace KiloTuiThreadDaemon {
 
     const prompt = await input.input()
     const config = await TuiConfig.get()
+    // This window's identity. Every request and event stream carries it, so
+    // the shared daemon can stop this window's work if the window dies and
+    // leave other windows alone.
+    const headers = { ...daemon.headers, [ClientId.HEADER]: ClientId.instance() }
 
     // Prove the daemon owns this build before using it. A version string is not
     // identity: the 2026-11-04 incident had three builds all reporting 1.11.2.
-    const handshake = await probe({ url: daemon.url, headers: daemon.headers })
+    const handshake = await probe({ url: daemon.url, headers })
     if (!handshake.ok) {
       Log.create({ service: "tui.attach" }).warn("daemon handshake refused", {
         url: daemon.url,
@@ -76,7 +81,7 @@ export namespace KiloTuiThreadDaemon {
         url: daemon.url,
         sessionID: input.args.session,
         directory: input.cwd,
-        headers: daemon.headers,
+        headers,
       })
     } catch (error) {
       UI.error(errorMessage(error))
@@ -84,14 +89,14 @@ export namespace KiloTuiThreadDaemon {
       return true
     }
 
-    const fork = await session(input, daemon)
+    const fork = await session(input, daemon, headers)
     if (!fork.ok) return true
 
     await input.start({
       url: daemon.url,
       config,
       directory: input.cwd,
-      headers: daemon.headers,
+      headers,
       args: {
         continue: input.args.continue,
         sessionID: fork.id,
