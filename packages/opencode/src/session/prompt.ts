@@ -271,6 +271,14 @@ export const layer = Layer.effect(
       yield* NoCowboySessionPromptQueue.cancel(sessionID)
       NoCowboySessionPrompt.abortPlanFollowup(sessionID)
       yield* state.cancel(sessionID)
+      // A tool runs in its own fiber. The abort signal stops it, but the
+      // processor may already be gone by the time its result is written, so the
+      // persisted part can stay `running` and the TUI then shows a frozen
+      // spinner forever (also across a GUI restart). Settle it now and emit the
+      // part event so the open transcript updates without a reload.
+      yield* sessions.settleInterrupted({ sessionID }).pipe(
+        Effect.catchCause((cause) => Effect.logWarning("failed to settle interrupted parts", { sessionID, cause })),
+      )
     })
 
     const resolvePromptParts = Effect.fn("SessionPrompt.resolvePromptParts")(function* (template: string) {

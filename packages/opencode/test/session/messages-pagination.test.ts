@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { Effect, Option } from "effect"
 import { Session as SessionNs } from "@/session/session"
+import { LiveRuns } from "@/session/live-runs"
 import { MessageV2 } from "../../src/session/message-v2"
 import { MessageID, PartID, type SessionID } from "../../src/session/schema"
 import { ModelID, ProviderID } from "../../src/provider/schema"
@@ -573,6 +574,64 @@ describe("Session.messages", () => {
       expect(error).toBeInstanceOf(NotFoundError)
       expect(error.message).toBe(`Session not found: ${fake}`)
     }),
+  )
+
+  it.instance("settles a tool part left running by a dead process", () =>
+    withSession(({ session, sessionID }) =>
+      Effect.gen(function* () {
+        const user = yield* addUser(sessionID, "run it")
+        const assistant = yield* addAssistant(sessionID, user)
+        const part = yield* session.updatePart({
+          id: PartID.ascending(),
+          sessionID,
+          messageID: assistant,
+          type: "tool",
+          callID: "call_1",
+          tool: "bash",
+          state: { status: "running", input: { command: "sleep 300" }, time: { start: 1000 } },
+        } as any)
+
+        const result = yield* session.messages({ sessionID })
+        const loaded = result.find((item) => item.info.id === assistant)!
+        expect(loaded.info.role).toBe("assistant")
+        if (loaded.info.role === "assistant") {
+          expect(loaded.info.time.completed).toBeNumber()
+          expect(loaded.info.error?.name).toBe("MessageAbortedError")
+        }
+        const tool = loaded.parts.find((item) => item.id === part.id)!
+        expect(tool.type).toBe("tool")
+        if (tool.type === "tool") {
+          expect(tool.state.status).toBe("error")
+          if (tool.state.status === "error") expect(tool.state.error).toContain("Interrupted by a restart")
+        }
+      }),
+    ),
+  )
+
+  it.instance("does not touch a part while the session has a live run", () =>
+    withSession(({ session, sessionID }) =>
+      Effect.gen(function* () {
+        const user = yield* addUser(sessionID, "run it")
+        const assistant = yield* addAssistant(sessionID, user)
+        const part = yield* session.updatePart({
+          id: PartID.ascending(),
+          sessionID,
+          messageID: assistant,
+          type: "tool",
+          callID: "call_2",
+          tool: "bash",
+          state: { status: "running", input: { command: "sleep 300" }, time: { start: 1000 } },
+        } as any)
+
+        LiveRuns.register(sessionID, Effect.void)
+        const settled = yield* session.settleInterrupted({ sessionID })
+        LiveRuns.unregister(sessionID)
+        expect(settled).toBe(0)
+        const stored = yield* session.getPart({ sessionID, messageID: assistant, partID: part.id })
+        expect(stored?.type).toBe("tool")
+        if (stored?.type === "tool") expect(stored.state.status).toBe("running")
+      }),
+    ),
   )
 })
 

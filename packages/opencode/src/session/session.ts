@@ -37,6 +37,7 @@ import { recordPhase } from "@/nocowboy/phase-cost-store"
 import { Effect, Layer, Option, Context, Schema, Types } from "effect"
 import { NonNegativeInt, optionalOmitUndefined } from "@nocowboy/core/schema"
 import { RuntimeFlags } from "@/effect/runtime-flags"
+import { LiveRuns } from "./live-runs" // nocowboy_change - recover parts orphaned by a restart
 
 const log = Log.create({ service: "session" })
 
@@ -490,6 +491,11 @@ export interface Interface {
   readonly setSummary: (input: { sessionID: SessionID; summary: Info["summary"] }) => Effect.Effect<void>
   readonly diff: (sessionID: SessionID) => Effect.Effect<Snapshot.FileDiff[]>
   readonly messages: (input: { sessionID: SessionID; limit?: number }) => Effect.Effect<MessageV2.WithParts[], NotFound>
+  /**
+   * Settle tool parts and assistant messages left `running` by a process that
+   * died mid-turn. No-op while the session has a live runner.
+   */
+  readonly settleInterrupted: (input: { sessionID: SessionID }) => Effect.Effect<number, NotFound>
   readonly children: (parentID: SessionID) => Effect.Effect<Info[]>
   readonly remove: (sessionID: SessionID) => Effect.Effect<void, NotFound>
   readonly updateMessage: <T extends MessageV2.Info>(msg: T) => Effect.Effect<T>
@@ -826,9 +832,57 @@ export const layer: Layer.Layer<
         .pipe(Effect.orElseSucceed((): Snapshot.FileDiff[] => []))
     })
 
+    /**
+     * A tool runs in this process's fibers. If the process died mid-tool (crash,
+     * daemon restart, the 2026-11-04 disk incident), the persisted part stays
+     * `running` forever and the TUI renders a frozen spinner across restarts.
+     * Settle those rows when the session has no live runner: the tool was
+     * interrupted, say so, and complete the assistant message.
+     */
+    const settleItems = Effect.fnUntraced(function* (sessionID: SessionID, items: MessageV2.WithParts[]) {
+      if (LiveRuns.list().includes(sessionID)) return 0
+      let settled = 0
+      for (const item of items) {
+        if (item.info.role !== "assistant") continue
+        let touched = false
+        for (const part of item.parts) {
+          if (part.type !== "tool") continue
+          if (part.state.status !== "running" && part.state.status !== "pending") continue
+          const start = part.state.status === "running" ? part.state.time.start : item.info.time.created
+          part.state = {
+            status: "error",
+            input: part.state.input,
+            error: "Interrupted by a restart",
+            time: { start, end: Date.now() },
+          }
+          yield* updatePart(part)
+          touched = true
+          settled++
+        }
+        if (!item.info.time.completed || touched) {
+          item.info.time = { ...item.info.time, completed: item.info.time.completed ?? Date.now() }
+          if (!item.info.error) {
+            item.info.error = new MessageV2.AbortedError(
+              { message: "Interrupted by a restart" },
+              {},
+            ).toObject() as NonNullable<typeof item.info.error>
+          }
+          yield* updateMessage(item.info)
+        }
+      }
+      return settled
+    })
+
+    const settleInterrupted: Interface["settleInterrupted"] = Effect.fnUntraced(function* (input) {
+      if (LiveRuns.list().includes(input.sessionID)) return 0
+      const page = yield* MessageV2.page({ sessionID: input.sessionID, limit: 20 })
+      return yield* settleItems(input.sessionID, page.items)
+    })
     const messages: Interface["messages"] = Effect.fn("Session.messages")(function* (input) {
       if (input.limit) {
-        return (yield* MessageV2.page({ sessionID: input.sessionID, limit: input.limit })).items
+        const items = (yield* MessageV2.page({ sessionID: input.sessionID, limit: input.limit })).items
+        yield* settleItems(input.sessionID, items)
+        return items
       }
 
       const size = 50
@@ -844,6 +898,7 @@ export const layer: Layer.Layer<
         if (!page.more || !page.cursor) break
         before = page.cursor
       }
+      yield* settleItems(input.sessionID, result)
       return result.reverse()
     })
 
@@ -912,6 +967,7 @@ export const layer: Layer.Layer<
       setSummary,
       diff,
       messages,
+      settleInterrupted,
       children,
       remove,
       updateMessage,
