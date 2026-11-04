@@ -1,7 +1,7 @@
 # Архитектура вкладок NoCowboy TUI
 
 **Статус:** blueprint (единственный источник правды для UI/UX вкладок)
-**Версия:** 1.15.0+ (`7150b217dc`)
+**Версия:** 1.16.0+ (`8ad61ff897`)
 **Дата:** 2026-11-04
 **Область:** `packages/opencode/src/nocowboy/cli/cmd/tui`, `packages/opencode/src/nocowboy/components`, `packages/opencode/src/nocowboy/plugins`
 
