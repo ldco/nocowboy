@@ -14,6 +14,7 @@ export type IdleEvent = {
 }
 
 type Listener = (event: IdleEvent) => void
+type ActivityListener = (event: { project: string | undefined; client: string | undefined; count: number }) => void
 
 /**
  * Open event streams per project (`""` is a connection without a directory).
@@ -27,6 +28,7 @@ const connections = new Map<string, number>()
 const lastClient = new Map<string, string | undefined>()
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
 const listeners = new Set<Listener>()
+const activityListeners = new Set<ActivityListener>()
 
 function graceMs() {
   const value = Number(process.env.NOCOWBOY_CLIENT_GRACE_MS ?? DEFAULT_GRACE_MS)
@@ -83,6 +85,13 @@ export namespace ClientPresence {
       clearTimeout(pending)
       timers.delete(key)
     }
+    for (const listener of [...activityListeners]) {
+      try {
+        listener({ project: projectName(key), client, count: count() })
+      } catch (err) {
+        log.warn("client-presence activity listener failed", { err })
+      }
+    }
     let released = false
     return () => {
       if (released) return
@@ -132,6 +141,17 @@ export namespace ClientPresence {
     }
   }
 
+  /**
+   * Run `listener` whenever a client attaches. The daemon uses this to keep its
+   * registry entry marked as in-use, so a concurrent start's sweep preserves it.
+   */
+  export function onActivity(listener: ActivityListener): () => void {
+    activityListeners.add(listener)
+    return () => {
+      activityListeners.delete(listener)
+    }
+  }
+
   /** Test hook: forget connections, timers and listeners. */
   export function reset(): void {
     for (const timer of timers.values()) clearTimeout(timer)
@@ -139,5 +159,6 @@ export namespace ClientPresence {
     connections.clear()
     lastClient.clear()
     listeners.clear()
+    activityListeners.clear()
   }
 }

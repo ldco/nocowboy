@@ -2,11 +2,12 @@ import path from "path"
 import { existsSync } from "fs"
 import { spawn } from "child_process"
 import { createServer } from "net"
-import { open, readFile, rm, mkdir } from "fs/promises"
+import { open, readFile, readdir, rm, mkdir, stat as statFile } from "fs/promises"
 import z from "zod"
 import { Global } from "@nocowboy/core/global"
 import { Flock } from "@nocowboy/core/util/flock"
 import { InstallationVersion } from "@nocowboy/core/installation/version"
+import * as Log from "@nocowboy/core/util/log"
 import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - build identity handshake
 import { Filesystem } from "@/util/filesystem"
 import { Process } from "@/util/process"
@@ -14,6 +15,16 @@ import { Process } from "@/util/process"
 export namespace Daemon {
   const username = "nocowboy"
   const lock = "nocowboy-daemon"
+  const logger = Log.create({ service: "daemon" })
+  /** Daemons identify themselves in their environment (launch() below). */
+  const IDENTITY = "KILOCODE_FEATURE=daemon"
+  /** SIGTERM grace before SIGKILL; real death is awaited after both. */
+  const TERM_GRACE_MS = 5_000
+  const KILL_GRACE_MS = 2_000
+  /** Health retries: one slow probe is not proof that a live process is dead. */
+  const HEALTH_ATTEMPTS = 3
+  const HEALTH_TIMEOUT_MS = 2_000
+  const HEALTH_RETRY_MS = 300
   export const PortRange = { start: 4097, end: 4116 } as const
 
   export const Network = z.object({
@@ -127,6 +138,197 @@ export namespace Daemon {
     await rm(file(), { force: true })
   }
 
+  /**
+   * Per-daemon registry. `daemon.json` records only the ONE daemon the current
+   * launch reuses; every other daemon spawned before it was invisible and
+   * therefore unkillable (the 2026-11-04 leak). One file per pid is additive:
+   * deleting the directory resets the registry, and the legacy path still works.
+   */
+  export const RegistryEntry = z.object({
+    pid: z.number().int().positive(),
+    port: z.number().int().nonnegative(),
+    startedAt: z.string(),
+    cwd: z.string().optional(),
+    buildId: z.string().optional(),
+    /** Open client event streams reported by the daemon itself. */
+    clients: z.number().int().nonnegative().optional(),
+    /** Last registry update, for cheap staleness diagnostics. */
+    updatedAt: z.string().optional(),
+  })
+  export type RegistryEntry = z.infer<typeof RegistryEntry>
+
+  export function registryDir() {
+    return path.join(root(), "daemons")
+  }
+
+  export function registryFile(pid: number) {
+    return path.join(registryDir(), `${pid}.json`)
+  }
+
+  /** Record a daemon that is alive now (called by the daemon on startup). */
+  export async function register(input: {
+    pid: number
+    port: number
+    cwd?: string
+    clients?: number
+    buildId?: string
+  }): Promise<RegistryEntry> {
+    const previous = await Filesystem.readJson(registryFile(input.pid)).catch(() => undefined)
+    const parsed = RegistryEntry.safeParse(previous)
+    const now = new Date().toISOString()
+    const previousEntry = parsed.success ? parsed.data : undefined
+    const entry: RegistryEntry = {
+      pid: input.pid,
+      port: input.port,
+      startedAt: previousEntry?.startedAt ?? now,
+      cwd: input.cwd ?? previousEntry?.cwd ?? process.cwd(),
+      buildId: input.buildId ?? previousEntry?.buildId ?? BuildIdentity.id(),
+      clients: input.clients ?? previousEntry?.clients ?? 0,
+      updatedAt: now,
+    }
+    await Filesystem.writeJson(registryFile(input.pid), entry, 0o600)
+    return entry
+  }
+
+  /** Update only the fields a running daemon can observe (client presence). */
+  export async function touch(pid: number, patch: Partial<Pick<RegistryEntry, "clients" | "port">>) {
+    const current = await Filesystem.readJson(registryFile(pid)).catch(() => undefined)
+    const parsed = RegistryEntry.safeParse(current)
+    if (!parsed.success) return
+    await Filesystem.writeJson(
+      registryFile(pid),
+      { ...parsed.data, ...patch, updatedAt: new Date().toISOString() },
+      0o600,
+    )
+  }
+
+  export async function unregister(pid: number) {
+    await rm(registryFile(pid), { force: true })
+  }
+
+  /** Parse every registry file, deleting entries that are malformed or renamed. */
+  export async function registry(): Promise<RegistryEntry[]> {
+    const names = await readdir(registryDir()).catch((err) => {
+      if (code(err) === "ENOENT") return [] as string[]
+      throw err
+    })
+    const entries: RegistryEntry[] = []
+    for (const name of names) {
+      if (!name.endsWith(".json")) continue
+      const file = path.join(registryDir(), name)
+      const parsed = RegistryEntry.safeParse(await Filesystem.readJson(file).catch(() => undefined))
+      if (!parsed.success || `${parsed.data.pid}.json` !== name) {
+        await rm(file, { force: true })
+        continue
+      }
+      entries.push(parsed.data)
+    }
+    return entries
+  }
+
+  /**
+   * Linux-only identity scan: a daemon is any process of this user whose
+   * environment carries `KILOCODE_FEATURE=daemon` (set by `launch`). Other
+   * platforms have no /proc and fall back to the registry files alone.
+   */
+  export async function scanProcDaemons(procRoot = "/proc"): Promise<number[]> {
+    if (process.platform !== "linux") return []
+    const names = await readdir(procRoot).catch(() => [] as string[])
+    const uid = typeof process.getuid === "function" ? process.getuid() : undefined
+    const pids: number[] = []
+    for (const name of names) {
+      if (!/^\d+$/.test(name)) continue
+      const pid = Number(name)
+      if (pid === process.pid) continue
+      const dir = path.join(procRoot, name)
+      if (uid !== undefined) {
+        const info = await statFile(dir).catch(() => undefined)
+        // Never signal a process owned by another user.
+        if (!info || info.uid !== uid) continue
+      }
+      const environ = await readFile(path.join(dir, "environ")).catch(() => undefined)
+      if (!environ) continue
+      if (environ.toString("utf8").split("\0").includes(IDENTITY)) pids.push(pid)
+    }
+    return pids
+  }
+
+  export type SweepOptions = {
+    /** Pids to keep alive regardless of client count (e.g. the reuse target). */
+    protect?: number[]
+    /** Env-marked daemon pids; defaults to /proc scan (disabled under test state). */
+    scan?: () => Promise<number[]>
+    alive?: (pid: number) => boolean
+    kill?: (pid: number) => Promise<boolean>
+    entries?: RegistryEntry[]
+  }
+
+  export type SweepResult = {
+    killed: number[]
+    preserved: number[]
+    /** Registry files dropped because the process was already gone or invalid. */
+    removed: number[]
+    /** Daemons we could not kill; they stay tracked for the next sweep. */
+    failed: number[]
+  }
+
+  /**
+   * Bound the daemon population: kill every daemon that is not protected and
+   * has no connected client, and drop registry files whose pid is dead.
+   */
+  export async function sweep(options: SweepOptions = {}): Promise<SweepResult> {
+    const checkAlive = options.alive ?? alive
+    const kill = options.kill ?? ((pid: number) => terminate(pid, false))
+    const protect = new Set(options.protect ?? [])
+    protect.add(process.pid)
+    const entries = options.entries ?? (await registry())
+    const scanned = options.scan
+      ? await options.scan()
+      : process.env.NOCOWBOY_TEST_DAEMON_STATE_DIR
+        ? // Tests must never signal daemons outside their isolated registry.
+          []
+        : await scanProcDaemons()
+    const result: SweepResult = { killed: [], preserved: [], removed: [], failed: [] }
+    const known = new Set<number>()
+    // Kill in parallel: a series of 5 s SIGTERM graces is how a sweep takes
+    // minutes on a machine that is already thrashing.
+    const jobs: Promise<void>[] = []
+    const stop = (pid: number, drop: boolean) =>
+      jobs.push(
+        kill(pid).then(async (ok) => {
+          if (!ok) {
+            result.failed.push(pid)
+            return
+          }
+          result.killed.push(pid)
+          if (drop) await rm(registryFile(pid), { force: true })
+        }),
+      )
+    for (const entry of entries) {
+      known.add(entry.pid)
+      if (!checkAlive(entry.pid)) {
+        await rm(registryFile(entry.pid), { force: true })
+        result.removed.push(entry.pid)
+        continue
+      }
+      if (protect.has(entry.pid) || (entry.clients ?? 0) > 0) {
+        result.preserved.push(entry.pid)
+        continue
+      }
+      stop(entry.pid, true)
+    }
+    for (const pid of new Set(scanned)) {
+      if (known.has(pid) || protect.has(pid) || !checkAlive(pid)) continue
+      stop(pid, false)
+    }
+    await Promise.all(jobs)
+    if (result.killed.length > 0 || result.failed.length > 0) {
+      if (result.failed.length > 0) logger.error("failed to stop some daemons", result)
+      else logger.info("swept untracked daemons", result)
+    }
+    return result
+  }
+
   function code(err: unknown) {
     if (!err || typeof err !== "object" || !("code" in err)) return undefined
     const value = err.code
@@ -144,9 +346,9 @@ export namespace Daemon {
     }
   }
 
-  async function health(input: State) {
+  async function healthOnce(input: State, timeoutMs: number) {
     const ctl = new AbortController()
-    const timer = setTimeout(() => ctl.abort(), 2_000)
+    const timer = setTimeout(() => ctl.abort(), timeoutMs)
     try {
       const res = await fetch(`${input.url}/global/health`, {
         signal: ctl.signal,
@@ -154,7 +356,11 @@ export namespace Daemon {
           authorization: `Basic ${input.token}`,
         },
       })
-      if (!res.ok) return undefined
+      if (!res.ok) {
+        // Drain the body so the connection can be reused by the retry.
+        await res.body?.cancel().catch(() => undefined)
+        return undefined
+      }
       return z
         .object({
           healthy: z.boolean(),
@@ -171,15 +377,59 @@ export namespace Daemon {
     }
   }
 
-  export async function status(): Promise<Status> {
+  export type HealthOptions = {
+    /** Total probes before a live process is called unhealthy (default 3). */
+    attempts?: number
+    /** Per-probe request timeout (default 2s). */
+    timeoutMs?: number
+    /** Delay between probes (default 300ms). */
+    retryMs?: number
+    /** Process liveness probe (test hook). */
+    alive?: (pid: number) => boolean
+  }
+
+  /**
+   * A single 2 s timeout is not proof that a live daemon is dead — under IO
+   * thrash (the 2026-11-04 incident) the process answers a moment later and the
+   * next launch would otherwise kill and duplicate it. Retry a few times, and
+   * stop immediately once the pid itself is gone.
+   */
+  async function health(input: State, options: HealthOptions = {}) {
+    const attempts = Math.max(1, options.attempts ?? HEALTH_ATTEMPTS)
+    const timeoutMs = options.timeoutMs ?? HEALTH_TIMEOUT_MS
+    const retryMs = options.retryMs ?? HEALTH_RETRY_MS
+    const checkAlive = options.alive ?? alive
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const probe = await healthOnce(input, timeoutMs)
+      if (probe) return probe
+      if (!checkAlive(input.pid)) return undefined
+      if (attempt < attempts - 1) await sleep(retryMs)
+    }
+    return undefined
+  }
+
+  export async function status(options: HealthOptions = {}): Promise<Status> {
     const state = await read().catch((err) => {
       if (err instanceof z.ZodError || err instanceof SyntaxError) return undefined
       throw err
     })
     if (!state) return { running: false, stale: false, file: file(), reason: "not running" }
     if (!alive(state.pid)) return { running: false, stale: true, state, file: file(), reason: "process is not running" }
-    const probe = await health(state)
-    if (!probe) return { running: false, stale: true, state, file: file(), reason: "health check failed" }
+    const probe = await health(state, options)
+    if (!probe) {
+      // The process may have exited while we were retrying.
+      if (!alive(state.pid)) {
+        return { running: false, stale: true, state, file: file(), reason: "process is not running" }
+      }
+      const attempts = Math.max(1, options.attempts ?? HEALTH_ATTEMPTS)
+      return {
+        running: false,
+        stale: true,
+        state,
+        file: file(),
+        reason: attempts > 1 ? `health check failed after ${attempts} attempts` : "health check failed",
+      }
+    }
     if (probe.version !== InstallationVersion) {
       return { running: false, stale: true, state, health: probe, file: file(), reason: "version mismatch" }
     }
@@ -226,9 +476,22 @@ export namespace Daemon {
           return { result: { ...current, started: false, reused: true }, restarted: false }
         }
         if (current.state && (current.stale || restarted)) {
-          await terminate(current.state.pid, current.stale)
-          if (alive(current.state.pid)) await terminate(current.state.pid, true)
+          const pid = current.state.pid
+          // Do not overwrite the only record of a live daemon that we failed to
+          // stop: that is exactly how the untracked orphans of 2026-11-04 were
+          // created. `terminate` already escalates SIGTERM → SIGKILL and waits.
+          const dead = await terminate(pid, current.stale)
+          if (!dead) {
+            logger.error("old daemon survived SIGKILL; refusing to spawn a second daemon", {
+              pid,
+              url: current.state.url,
+            })
+            throw new Error(`Daemon ${pid} did not exit after SIGKILL; refusing to start a second daemon`)
+          }
         }
+        // Every earlier daemon that is not the reuse target and has no client
+        // is an orphan. Sweep before launching so the population stays bounded.
+        await sweep()
         await clear()
         const password = "nocowboy"
         const token = auth(password)
@@ -273,9 +536,15 @@ export namespace Daemon {
         const current = await status()
         if (!current.state) return { ...current, stopped: false }
         if (alive(current.state.pid)) {
-          await terminate(current.state.pid, false)
-          if (alive(current.state.pid)) await terminate(current.state.pid, true)
+          const dead = await terminate(current.state.pid, false)
+          if (!dead) {
+            // Keep the state file: erasing the only record of a live daemon is
+            // how an untracked orphan is born.
+            logger.error("daemon survived SIGKILL; keeping its state file", { pid: current.state.pid })
+            return { ...current, stopped: false }
+          }
         }
+        await unregister(current.state.pid)
         await clear()
         return { ...current, running: false, stale: false, stopped: true }
       },
@@ -412,26 +681,88 @@ export namespace Daemon {
     return new Promise((resolve) => setTimeout(resolve, ms))
   }
 
-  async function terminate(pid: number, force: boolean) {
-    if (pid === process.pid) return
-    if (process.platform === "win32") {
-      await Process.run(["taskkill", "/pid", String(pid), "/T", force ? "/F" : ""].filter(Boolean), { nothrow: true })
-      return
-    }
-    try {
-      process.kill(-pid, force ? "SIGKILL" : "SIGTERM")
-    } catch (err) {
-      if (code(err) !== "ESRCH") process.kill(pid, force ? "SIGKILL" : "SIGTERM")
-    }
-    await waitDead(pid, force ? 1_000 : 5_000)
+  export type TerminateDeps = {
+    alive: (pid: number) => boolean
+    signal: (pid: number, signal: NodeJS.Signals) => void
+    sleep: (ms: number) => Promise<unknown>
+    now: () => number
   }
 
-  async function waitDead(pid: number, timeout: number) {
-    const started = Date.now()
+  export type TerminateOptions = {
+    /** How long to wait after SIGTERM before escalating to SIGKILL. */
+    graceMs?: number
+    /** How long to wait for death after SIGKILL. */
+    killMs?: number
+    deps?: Partial<TerminateDeps>
+  }
+
+  function resolveDeps(input?: Partial<TerminateDeps>): TerminateDeps {
+    return {
+      alive: input?.alive ?? alive,
+      signal: input?.signal ?? signalPid,
+      sleep: input?.sleep ?? sleep,
+      now: input?.now ?? Date.now,
+    }
+  }
+
+  /** Signal the process group first (the daemon is spawned detached), then the pid. */
+  function signalPid(pid: number, sig: NodeJS.Signals) {
+    try {
+      process.kill(-pid, sig)
+      return
+    } catch (err) {
+      if (code(err) !== "ESRCH") {
+        process.kill(pid, sig)
+        return
+      }
+    }
+    try {
+      process.kill(pid, sig)
+    } catch (err) {
+      if (code(err) !== "ESRCH") throw err
+    }
+  }
+
+  /**
+   * Stop `pid` and wait until the OS says it is gone. Returns true only when the
+   * process is confirmed dead: a daemon that survives SIGTERM gets SIGKILL
+   * after the grace period, and even SIGKILL is followed by a real poll. The
+   * caller must not spawn a replacement while this returns false.
+   */
+  export async function terminate(pid: number, force: boolean, options: TerminateOptions = {}): Promise<boolean> {
+    // A daemon state file pointing at this very process is corruption: never
+    // signal ourselves, and report it as "not dead" so the caller refuses to spawn.
+    if (pid === process.pid) return false
+    const deps = resolveDeps(options.deps)
+    const grace = options.graceMs ?? TERM_GRACE_MS
+    const kill = options.killMs ?? KILL_GRACE_MS
+    if (!deps.alive(pid)) return true
+    if (process.platform === "win32") {
+      await Process.run(["taskkill", "/pid", String(pid), "/T", force ? "/F" : ""].filter(Boolean), { nothrow: true })
+      if (await waitDead(pid, force ? kill : grace, deps)) return true
+      if (force) return false
+      await Process.run(["taskkill", "/pid", String(pid), "/T", "/F"], { nothrow: true })
+      return await waitDead(pid, kill, deps)
+    }
+    if (force) {
+      deps.signal(pid, "SIGKILL")
+      return await waitDead(pid, kill, deps)
+    }
+    deps.signal(pid, "SIGTERM")
+    if (await waitDead(pid, grace, deps)) return true
+    logger.warn("daemon ignored SIGTERM; escalating to SIGKILL", { pid, graceMs: grace })
+    deps.signal(pid, "SIGKILL")
+    return await waitDead(pid, kill, deps)
+  }
+
+  /** Poll until `pid` disappears. Returns true when it is gone, false on timeout. */
+  export async function waitDead(pid: number, timeout: number, input?: Partial<TerminateDeps>): Promise<boolean> {
+    const deps = resolveDeps(input)
+    const started = deps.now()
     while (true) {
-      if (!alive(pid)) return
-      if (Date.now() - started > timeout) return
-      await sleep(100)
+      if (!deps.alive(pid)) return true
+      if (deps.now() - started > timeout) return false
+      await deps.sleep(100)
     }
   }
 }

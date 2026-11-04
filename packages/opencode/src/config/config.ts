@@ -170,6 +170,18 @@ export const Info = Schema.Struct({
   server: Schema.optional(ConfigServer.Server).annotate({
     description: "Server configuration for the kilo serve command",
   }),
+  daemon: Schema.optional(
+    Schema.Struct({
+      // 0 disables self-termination. Defaults to 10 minutes when unset.
+      idleTimeoutMinutes: Schema.optional(
+        Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)).annotate({
+          description: "Minutes without a connected client before a daemon exits; 0 disables (default 10)",
+        }),
+      ),
+    }),
+  ).annotate({
+    description: "Lifecycle settings for the shared background daemon",
+  }),
   command: Schema.optional(Schema.Record(Schema.String, ConfigCommand.Info)).annotate({
     description: "Command configuration, see https://nocowboy.dev/docs/customize/workflows",
   }),

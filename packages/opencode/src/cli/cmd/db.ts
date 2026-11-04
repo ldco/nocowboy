@@ -6,6 +6,7 @@ import { Database as BunDatabase } from "bun:sqlite"
 import { UI } from "../ui"
 import { cmd } from "./cmd"
 import { JsonMigration } from "@/storage/json-migration"
+import { Retention } from "@/storage/retention" // nocowboy_change - dev DB retention (daemon leak amplifier)
 import { EOL } from "os"
 import { errorMessage } from "../../util/error"
 
@@ -111,11 +112,90 @@ const MigrateCommand = cmd({
   },
 })
 
+const PruneCommand = cmd({
+  command: "prune",
+  describe: "delete messages and parts older than --days and VACUUM the database",
+  builder: (yargs: Argv) =>
+    yargs
+      .option("days", {
+        type: "number",
+        default: 30,
+        describe: "Keep messages newer than this many days",
+      })
+      .option("dry-run", {
+        type: "boolean",
+        default: false,
+        describe: "Report counts and before/after bytes without deleting anything",
+      }),
+  handler: async (args: { days: number; dryRun?: boolean }) => {
+    if (!Number.isFinite(args.days) || args.days < 0) {
+      UI.error(`--days must be a non-negative number, got ${args.days}`)
+      process.exit(1)
+    }
+    const file = Database.getPath()
+    const sqlite = new BunDatabase(file)
+    try {
+      const cutoff = Retention.cutoffFromDays(args.days)
+      if (args.dryRun) {
+        const plan = Retention.plan(sqlite, cutoff, file)
+        UI.println(`before: ${plan.beforeBytes} bytes`)
+        UI.println(`after: ${plan.afterBytes} bytes (estimated; dry run deletes nothing and does not VACUUM)`)
+        UI.println(
+          `would delete: ${plan.messages.count} messages (${plan.messages.bytes} bytes), ` +
+            `${plan.parts.count} parts (${plan.parts.bytes} bytes), ` +
+            `${plan.sessionMessages.count} session_messages (${plan.sessionMessages.bytes} bytes)`,
+        )
+        return
+      }
+      const before = Retention.fileBytes(file)
+      const result = Retention.prune(sqlite, cutoff)
+      Retention.vacuum(sqlite)
+      const after = Retention.fileBytes(file)
+      UI.println(`before: ${before} bytes`)
+      UI.println(`after: ${after} bytes`)
+      UI.println(
+        `deleted: ${result.messages} messages, ${result.parts} parts, ${result.sessionMessages} session_messages`,
+      )
+    } catch (err) {
+      UI.error(errorMessage(err))
+      process.exit(1)
+    } finally {
+      sqlite.close()
+    }
+  },
+})
+
+const VacuumCommand = cmd({
+  command: "vacuum",
+  describe: "reclaim unused space in the database",
+  handler: async () => {
+    const file = Database.getPath()
+    const before = Retention.fileBytes(file)
+    const sqlite = new BunDatabase(file)
+    try {
+      Retention.vacuum(sqlite)
+    } catch (err) {
+      UI.error(errorMessage(err))
+      process.exit(1)
+    } finally {
+      sqlite.close()
+    }
+    UI.println(`before: ${before} bytes`)
+    UI.println(`after: ${Retention.fileBytes(file)} bytes`)
+  },
+})
+
 export const DbCommand = cmd({
   command: "db",
   describe: "database tools",
   builder: (yargs: Argv) => {
-    return yargs.command(QueryCommand).command(PathCommand).command(MigrateCommand).demandCommand()
+    return yargs
+      .command(QueryCommand)
+      .command(PathCommand)
+      .command(MigrateCommand)
+      .command(PruneCommand)
+      .command(VacuumCommand)
+      .demandCommand()
   },
   handler: () => {},
 })

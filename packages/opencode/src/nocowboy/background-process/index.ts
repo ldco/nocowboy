@@ -27,6 +27,20 @@ export namespace BackgroundProcess {
   const PORT_MS = 5_000
   const PORT_LIMIT_MS = 30_000
 
+  /**
+   * Background processes alive in this process, across every project.
+   *
+   * The daemon's idle watchdog must not exit while a background process it
+   * owns is still running: `background_process` work counts as a live client
+   * (plan decision D3). InstanceState is not enumerable from `serve`, so keep
+   * a process-wide counter next to the spawn/exit transitions.
+   */
+  const live = new Set<string>()
+
+  export function activeCount(): number {
+    return live.size
+  }
+
   const idSchema = Schema.String.annotate({ [ZodOverride]: z.string().startsWith("bgp") }).pipe(
     Schema.brand("BackgroundProcessID"),
   )
@@ -286,6 +300,7 @@ export namespace BackgroundProcess {
     active.info.ports = []
     active.info.ready = active.info.ready && code === 0
     active.info.status = active.info.status === "stopping" ? "stopped" : code === 0 ? "exited" : "failed"
+    live.delete(active.info.id)
     active.info.time.updated = Date.now()
     active.info.time.ended = active.info.time.updated
     active.resolve?.(false)
@@ -446,6 +461,7 @@ export namespace BackgroundProcess {
     }
     if (!opts?.remove) return
     active.disposed = true
+    live.delete(active.info.id)
     state.processes.delete(active.info.id)
     if (active.notify) clearTimeout(active.notify)
     if (active.poll) clearTimeout(active.poll)
@@ -500,6 +516,7 @@ export namespace BackgroundProcess {
       pattern: readyPattern,
     }
     state.processes.set(id, active)
+    live.add(active.info.id)
     proc.stdout?.on("data", (chunk) => append(active, chunk.toString("utf-8")))
     proc.stderr?.on("data", (chunk) => append(active, chunk.toString("utf-8")))
     proc.once("error", (err) => failed(active, err))
