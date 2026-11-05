@@ -31,9 +31,12 @@ export class KiloEmbedder implements IEmbedder {
 
     this.embedder = new OpenAICompatibleEmbedder(
       // An explicit baseUrl wins; otherwise the gateway base URL is derived from
-      // the environment/token. resolveNoCowboyGatewayBaseUrl applies the canonical
-      // /api/gateway/ route normalisation in both cases.
-      resolveNoCowboyGatewayBaseUrl({ baseURL: input.baseUrl }),
+      // the token, then the environment. resolveNoCowboyGatewayBaseUrl applies the
+      // canonical /api/gateway/ route normalisation in both cases. Passing the
+      // token matches fetchEmbeddingModelCatalog, so an account whose gateway URL
+      // lives only in its token is not silently routed to the wrong host (a 401
+      // that reads as "Authentication failed").
+      resolveNoCowboyGatewayBaseUrl({ baseURL: input.baseUrl, token: input.apiKey }),
       input.apiKey,
       this.model,
       MAX_ITEM_TOKENS,
