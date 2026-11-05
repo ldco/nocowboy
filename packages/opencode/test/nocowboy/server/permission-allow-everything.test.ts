@@ -197,7 +197,7 @@ describe("AllowEverythingPermission", () => {
     ),
   )
 
-  it.live("YOLO lifts an agent/read-only deny rule (the architect ceiling)", () =>
+  it.live("YOLO does not lift an agent/read-only deny rule (the architect ceiling)", () =>
     provideTmpdirInstance(
       () =>
         Effect.gen(function* () {
@@ -207,12 +207,12 @@ describe("AllowEverythingPermission", () => {
 
           const session = yield* sessions.create({})
           // Mirrors the read-only architect ceiling (readOnlyBash): the agent
-          // ruleset denies `git add`/`nocowboy *`, and the hard ruleset makes it
-          // a ceiling. In YOLO the user explicitly allowed everything, so both
-          // must be lifted instead of dead-ending the run.
+          // ruleset denies `git add`/`nocowboy *` as a hard ceiling. YOLO is a
+          // "stop asking me", not "ignore the role" — lifting this would let the
+          // architect write code instead of routing to the worker.
           const exit = yield* permission
             .ask({
-              id: PermissionID.make("permission_yolo_lifts_deny"),
+              id: PermissionID.make("permission_yolo_keeps_deny"),
               sessionID: session.id,
               permission: "bash",
               patterns: ["git add -A"],
@@ -223,6 +223,33 @@ describe("AllowEverythingPermission", () => {
                 { permission: "bash", pattern: "*", action: "deny" },
                 { permission: "bash", pattern: "git *", action: "deny" },
               ],
+            })
+            .pipe(Effect.timeout("2 seconds"), Effect.exit)
+          expect(Exit.isFailure(exit)).toBe(true)
+          expect(yield* AllowEverythingPermission.effect({ enable: false })).toBe(true)
+        }),
+      { git: true },
+    ),
+  )
+
+  it.live("YOLO still skips a plain ask prompt (the reason the grant exists)", () =>
+    provideTmpdirInstance(
+      () =>
+        Effect.gen(function* () {
+          const sessions = yield* Session.Service
+          const permission = yield* Permission.Service
+          expect(yield* AllowEverythingPermission.effect({ enable: true })).toBe(true)
+
+          const session = yield* sessions.create({})
+          const exit = yield* permission
+            .ask({
+              id: PermissionID.make("permission_yolo_skips_ask"),
+              sessionID: session.id,
+              permission: "bash",
+              patterns: ["rm -rf node_modules"],
+              metadata: {},
+              always: [],
+              ruleset: [{ permission: "bash", pattern: "*", action: "ask" }],
             })
             .pipe(Effect.timeout("2 seconds"), Effect.exit)
           expect(Exit.isSuccess(exit)).toBe(true)

@@ -334,23 +334,13 @@ export const layer = Layer.effect(
           continue
         }
 
-        // YOLO is consulted BEFORE the hard-ruleset veto and the deny checks so
-        // a global allow-everything grant really allows everything the user did
-        // not explicitly forbid in config — including the built-in read-only
-        // agent policy. Previously the read-only ceiling (hardRuleset) and agent
-        // `deny` rules survived YOLO, which silently dead-ended an
-        // architect/planner/reviewer run: it could not run `git add/commit` or
-        // `nocowboy roadmap generate` and had to stop and ask the user, even in
-        // YOLO.
-        if (yield* yoloAllows()) {
-          if (!(yield* configForbids(request.permission, pattern))) {
-            log.info("evaluated", { permission: request.permission, pattern, action: { action: "allow", via: "yolo" } })
-            continue
-          }
-        }
-
-        // Hard ceilings are absolute without YOLO: an explicit plan/read-only
-        // deny preempts even a saved "always allow" rule.
+        // Hard ceilings are absolute even under YOLO: the built-in read-only
+        // agent policy (architect/planner/reviewer) and any agent `deny` stay
+        // deny. YOLO is a "stop asking me", not "ignore the role": if it lifted
+        // the read-only ceiling, an architect could write implementation code
+        // instead of routing to the worker (which is exactly the defect this
+        // guards). The architect still writes its ADRs through the explicit
+        // `docs/**` allow, so the read-only role keeps its one writable path.
         if (veto(request.permission, pattern, hardRuleset)) {
           return yield* new DeniedError({ ruleset: subset(request.permission, hardRuleset ?? []) })
         }
@@ -362,6 +352,15 @@ export const layer = Layer.effect(
         if (rule.action === "allow") {
           log.info("evaluated", { permission: request.permission, pattern, action: rule })
           continue
+        }
+        // A global allow-everything grant skips the remaining ask prompt (the
+        // reason YOLO exists) unless the user explicitly forbade it in the
+        // top-level config. It never turns an earlier deny into an allow.
+        if (yield* yoloAllows()) {
+          if (!(yield* configForbids(request.permission, pattern))) {
+            log.info("evaluated", { permission: request.permission, pattern, action: { action: "allow", via: "yolo" } })
+            continue
+          }
         }
         log.info("evaluated", { permission: request.permission, pattern, action: rule })
         needsAsk = true

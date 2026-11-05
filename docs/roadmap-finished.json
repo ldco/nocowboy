@@ -3849,7 +3849,7 @@
         {
           "type": "grep",
           "path": "packages/opencode/src/permission/index.ts",
-          "pattern": "YOLO is consulted BEFORE"
+          "pattern": "yoloAllows"
         },
         {
           "type": "grep",

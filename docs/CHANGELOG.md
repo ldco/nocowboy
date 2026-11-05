@@ -551,7 +551,7 @@
   `verify:grep packages/opencode/src/nocowboy/session/index.ts export function noHumanReason`
   `verify:grep packages/opencode/src/nocowboy/suggestion/tool.ts noHumanReason`
   `verify:grep packages/opencode/src/tool/question.ts noHumanReason`
-  `verify:grep packages/opencode/src/permission/index.ts YOLO is consulted BEFORE`
+  `verify:grep packages/opencode/src/permission/index.ts yoloAllows`
   `verify:grep packages/opencode/src/agent/prompt/auto.ru.txt работай сам`
   `verify:file packages/opencode/test/nocowboy/suggestion/tool.test.ts`
   `verify:test packages/opencode/test/nocowboy/suggestion/tool.test.ts`
