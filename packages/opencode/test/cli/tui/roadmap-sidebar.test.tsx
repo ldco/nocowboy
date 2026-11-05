@@ -135,7 +135,7 @@ test("renders every pending item — blocked included — and collapses only don
   expect(frame).not.toContain("R04-finished")
 })
 
-test("the audit hint is a mouse target, not only alt+a", async () => {
+test("the audit starts automatically with no manual shortcut, and [Audit] stays a mouse target", async () => {
   writeRoadmap([{ id: "R01-review", status: "in_review" }])
 
   const base = harnessFetch()
@@ -161,68 +161,19 @@ test("the audit hint is a mouse target, not only alt+a", async () => {
   )
 
   const frame = await waitForText(current.renderer, "In review · 1")
-  expect(frame).toContain("alt+a — run the audit manually")
+  // The harness owns the transition: no manual "alt+a" hint is advertised.
+  expect(frame).not.toContain("alt+a")
 
-  // Mouse-first: the label that advertises the shortcut must itself start the
-  // audit, so a keyboard-only exit never exists.
-  const hint = locate(frame, "alt+a")
-  await current.renderer.mockMouse.click(hint.x + 1, hint.y)
+  // The audit fires by itself — no click, no goal required.
   const deadline = Date.now() + 3000
   while (commands === 0 && Date.now() < deadline) {
     await current.renderer.renderOnce()
     await Bun.sleep(10)
   }
   expect(commands).toBe(1)
-})
 
-test("autopilot hides the manual audit hint and starts the audit itself", async () => {
-  writeRoadmap([{ id: "R01-review", status: "in_review" }])
-
-  const base = harnessFetch()
-  const events = createEventSource()
-  let commands = 0
-  const fetch = (async (
-    input: Parameters<typeof globalThis.fetch>[0],
-    init?: Parameters<typeof globalThis.fetch>[1],
-  ) => {
-    const url = new URL(input instanceof Request ? input.url : String(input))
-    if (url.pathname.startsWith("/session/") && url.pathname.endsWith("/command")) commands++
-    return base.fetch(input, init)
-  }) as typeof globalThis.fetch
-
-  current = await mountHeadless(
-    () => (
-      <box width={WIDTH} height={HEIGHT}>
-        <RoadmapChecklistView session_id="ses_harness" />
-      </box>
-    ),
-    { width: WIDTH, height: HEIGHT, input: { fetch, events: events.source } },
-  )
-
-  const frame = await waitForText(current.renderer, "In review · 1")
-  // In manual mode the shortcut is advertised; in autopilot it must not be.
-  expect(frame).toContain("alt+a — run the audit manually")
-  events.emit({
-    directory: "/tmp/harness",
-    project: "proj_test",
-    payload: {
-      type: "session.goal",
-      properties: {
-        sessionID: "ses_harness",
-        goal: { condition: "finish the roadmap", react: 0, maxTurns: 0, auto: true, roadmap: true },
-      },
-    },
-  } as any)
-
-  const deadline = Date.now() + 3000
-  while (commands === 0 && Date.now() < deadline) {
-    await current.renderer.renderOnce()
-    await Bun.sleep(10)
-  }
-  // The audit starts without a human: exactly one command, from the effect.
-  expect(commands).toBe(1)
-  const after = await waitForText(current.renderer, "The audit starts automatically")
-  expect(after).not.toContain("alt+a")
+  // [Audit] remains a mouse-first fallback for a manual re-run.
+  expect(frame).toContain("[Audit]")
 })
 
 test("a failed audit keeps its reason visible after the item returns to in_progress", async () => {

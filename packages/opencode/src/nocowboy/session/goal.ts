@@ -122,19 +122,19 @@ export function formatMaxTurns(maxTurns: number): string {
 /**
  * Whether a roadmap-wide audit is due before the next stage may start.
  *
- * Three independent signals: a finish that merged code since the last passing
- * audit, an item waiting in review (the audit is its only exit), and a
- * completed-work count above the baseline. The count is `done + inReview`:
- * in-review work is exactly what the audit must still accept, so comparing only
- * `done` would make a finished stage invisible to the gate.
+ * The audit is the only thing that promotes in-review work to done, so it is
+ * due exactly when there is such work AND the run has nothing it can start right
+ * now — the end of the roadmap, or a dependency boundary where every next item
+ * needs an in-review predecessor done. Without `ready.length === 0`, a
+ * dependency-free roadmap would re-audit after every batch instead of exactly
+ * once at the end of the run.
  */
-export function auditPending(goal: Goal, done: number, inReview = 0): boolean {
+export function auditPending(
+  goal: Goal,
+  summary: { inReview: readonly string[]; ready: readonly string[]; inProgress: readonly string[] },
+): boolean {
   if (!goal.roadmap) return false
-  if ((goal.mergedSinceAudit ?? 0) > 0) return true
-  if (inReview > 0) return true
-  const baseline = goal.audit?.ok ? goal.audit.done : goal.auditBase
-  if (baseline === undefined) return false
-  return done > baseline
+  return summary.inReview.length > 0 && summary.ready.length === 0 && summary.inProgress.length === 0
 }
 
 /**

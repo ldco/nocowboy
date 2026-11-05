@@ -2440,9 +2440,6 @@ export const layer = Layer.effect(
                     root: roadmapRootForRun,
                     sessionID,
                     goal: auditState,
-                    done: summary.done,
-                    inReview: summary.inReview.length,
-                    inProgress: summary.inProgress,
                   }),
                 )
               : { pending: false, ran: false, text: "" }

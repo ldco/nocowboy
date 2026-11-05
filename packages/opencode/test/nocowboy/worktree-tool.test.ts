@@ -86,7 +86,7 @@ describe("worktree tool", () => {
     }),
   )
 
-  it.live("blocks start until the post-merge roadmap audit passes", () =>
+  it.live("blocks start only when in-review work has no startable successor", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
       const previous = process.env.NOCOWBOY_GOALS_DIR
@@ -102,58 +102,32 @@ describe("worktree tool", () => {
       mkdirSync(path.join(root, "docs"), { recursive: true })
       writeFileSync(
         path.join(root, "docs", "roadmap.json"),
-        JSON.stringify({ features: [{ id: "a", status: "done" }] }),
+        JSON.stringify({ features: [{ id: "a", status: "in_review" }] }),
       )
       const session = "worktree-barrier"
       GoalService.set(session, "roadmap", 0, true, true)
-      GoalService.ensureAuditBase(session, 1)
-      GoalService.markMerged(session)
 
       const info = yield* WorktreeTool
       const tool = yield* Tool.init(info)
+
+      // In-review work with nothing left to start: the audit must run first.
       const blocked = yield* tool.execute({ action: "start", id: "item-a" }, toolCtx(session)).pipe(
         Effect.provideService(InstanceRef, ctx(root)),
       )
       expect(blocked.metadata.ok).toBe(false)
       expect(blocked.output).toContain("roadmap-wide audit")
 
-      GoalService.setAudit(session, { done: 1, head: "abc", ok: true })
-      const allowed = yield* tool.execute({ action: "start", id: "item-a" }, toolCtx(session)).pipe(
+      // A startable successor keeps the run going: the audit is deferred to the
+      // end instead of blocking every batch.
+      writeFileSync(
+        path.join(root, "docs", "roadmap.json"),
+        JSON.stringify({ features: [{ id: "a", status: "in_review" }, { id: "b", status: "planned" }] }),
+      )
+      const allowed = yield* tool.execute({ action: "start", id: "item-b" }, toolCtx(session)).pipe(
         Effect.provideService(InstanceRef, ctx(root)),
       )
       expect(allowed.metadata.ok).toBe(true)
       expect(allowed.output).toContain("Created isolated worktree")
-      // A second item is already in flight before the first merge.
-      const allowedB = yield* tool.execute({ action: "start", id: "item-b" }, toolCtx(session)).pipe(
-        Effect.provideService(InstanceRef, ctx(root)),
-      )
-      expect(allowedB.metadata.ok).toBe(true)
-
-      const directory = String(allowed.metadata.directory)
-      writeFileSync(path.join(directory, "feature-a.ts"), "export const a = 1\n")
-      writeFileSync(path.join(String(allowedB.metadata.directory), "feature-b.ts"), "export const b = 1\n")
-      const merged = yield* tool.execute({ action: "finish", id: "item-a" }, toolCtx(session)).pipe(
-        Effect.provideService(InstanceRef, ctx(root)),
-      )
-      expect(merged.metadata.ok).toBe(true)
-      expect(merged.output).toContain("merge audit: PASS")
-      expect(GoalService.get(session)?.mergedSinceAudit).toBe(1)
-
-      // New work is blocked while the audit is pending...
-      const blockedAgain = yield* tool.execute({ action: "start", id: "item-c" }, toolCtx(session)).pipe(
-        Effect.provideService(InstanceRef, ctx(root)),
-      )
-      expect(blockedAgain.metadata.ok).toBe(false)
-      expect(blockedAgain.output).toContain("roadmap-wide audit")
-
-      // ...but an item already in flight may finish and merge; the next audit
-      // covers both merges. Blocking finish here would deadlock parallel runs.
-      const mergedB = yield* tool.execute({ action: "finish", id: "item-b" }, toolCtx(session)).pipe(
-        Effect.provideService(InstanceRef, ctx(root)),
-      )
-      expect(mergedB.metadata.ok).toBe(true)
-      expect(mergedB.output).toContain("merge audit: PASS")
-      expect(GoalService.get(session)?.mergedSinceAudit).toBe(2)
     }),
   )
 

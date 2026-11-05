@@ -217,17 +217,15 @@ export function RoadmapChecklistView(props: {
   const [hover, setHover] = createSignal<string | undefined>()
   const [focus, setFocus] = createSignal<string | undefined>()
   const [auditBusy, setAuditBusy] = createSignal(false)
-  // Autopilot is the mode where finishing a roadmap stage must not ask the
-  // human to press a shortcut. The audit is triggered by the harness; a manual
-  // hint is noise while automation is healthy and an error is shown when it is
-  // not. `autoError` is that error, rendered in red in the review section.
+  // The audit is triggered by the harness, not the human: an in_review stage
+  // auto-runs audit #2 on an idle session with nothing in progress. `autoError`
+  // is the failure shown in red when an automatic start could not run.
   const [autoError, setAutoError] = createSignal<string | undefined>()
   // Bumped after a failed automatic start so the effect can retry without
   // spinning: a network error must not become a busy loop.
   const [autoRetry, setAutoRetry] = createSignal(0)
 
   const goal = createMemo(() => sync.data.goal[props.session_id])
-  const autopilot = createMemo(() => Boolean(goal()?.roadmap))
   const sessionStatus = createMemo(() => sync.data.session_status?.[props.session_id]?.type ?? "idle")
   const root = createMemo(() => project.instance.directory())
   const live = createRoadmapRevision({ root, visible: props.visible })
@@ -353,7 +351,6 @@ export function RoadmapChecklistView(props: {
   // reviewed set so it runs once and retries only after a failure backoff.
   let autoKey = ""
   createEffect(() => {
-    if (!autopilot()) return
     if (props.visible?.() === false) return
     void autoRetry()
     const ids = review()
@@ -630,7 +627,7 @@ export function RoadmapChecklistView(props: {
                         when={auditFailure()}
                         fallback={
                           <text fg={theme.textMuted} wrapMode="word">
-                            {autopilot() ? t("roadmap.auditAutoWaiting") : t("roadmap.auditWaiting")}
+                            {t("roadmap.auditAutoWaiting")}
                           </text>
                         }
                       >
@@ -642,23 +639,11 @@ export function RoadmapChecklistView(props: {
                   >
                     <text fg={theme.textMuted} wrapMode="word">{t("roadmap.auditBlockedByRunning")}</text>
                   </Show>
-                  {/* In autopilot the harness starts the audit; a manual shortcut
-                      is noise and implies the user must babysit the run. The
-                      mouse target stays for the manual (no-goal) mode, and an
-                      automatic start failure is shown in red instead. */}
-                  <Show when={!autopilot()}>
-                    <text
-                      fg={theme.textMuted}
-                      wrapMode="none"
-                      onMouseDown={(event: any) => {
-                        event?.preventDefault?.()
-                        void startAudit()
-                      }}
-                    >
-                      {t("roadmap.auditHintKey")}
-                    </text>
-                  </Show>
-                  <Show when={autopilot() && !auditBusy() && running().length === 0 && review().length > 0}>
+                  {/* The audit always starts automatically; the [Audit] header
+                      action is the mouse fallback when a start fails or the
+                      user wants to re-run it. No manual keyboard shortcut — the
+                      harness owns the transition. */}
+                  <Show when={!auditBusy() && running().length === 0 && review().length > 0}>
                     <text fg={theme.textMuted} wrapMode="word">{t("roadmap.auditAuto")}</text>
                   </Show>
                   <Show when={autoError()}>

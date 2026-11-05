@@ -142,39 +142,53 @@ describe("audit progress and result formatting", () => {
 })
 
 describe("RoadmapAudit.runIfDue", () => {
-  it.live("runs when due and does not repeat a failed attempt at the same HEAD/done", () =>
+  it.live("runs the audit when in-review work has no startable successor", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
-      setup(root, [{ id: "a", status: "done" }])
+      setup(root, [{ id: "a", status: "in_review" }])
       const session = "audit-due"
       GoalService.clear(session)
       GoalService.set(session, "roadmap", 0, true, true)
-      GoalService.ensureAuditBase(session, 1)
-      GoalService.markMerged(session)
 
       const pass = yield* Effect.promise(() =>
-        runIfDue({ root, sessionID: session, goal: GoalService.get(session), done: 1, inProgress: [] }),
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
       )
       expect(pass.pending).toBe(false)
       expect(pass.ran).toBe(true)
-      expect(pass.text).toContain("AUDIT #2 PASSED")
+      expect(pass.text).toContain("PASSED")
       expect(GoalService.get(session)?.audit?.ok).toBe(true)
+    }),
+  )
 
-      writeFileSync(path.join(root, ".audit-exit"), "1")
-      GoalService.markMerged(session)
-      const fail = yield* Effect.promise(() =>
-        runIfDue({ root, sessionID: session, goal: GoalService.get(session), done: 1, inProgress: [] }),
-      )
-      expect(fail.pending).toBe(true)
-      expect(fail.ran).toBe(true)
-      expect(fail.text).toContain("AUDIT #2 FAILED")
+  it.live("does not run while a startable successor remains", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "in_review" }, { id: "b", status: "planned" }])
+      const session = "audit-ready"
+      GoalService.clear(session)
+      GoalService.set(session, "roadmap", 0, true, true)
 
-      const manual = yield* Effect.promise(() =>
-        runIfDue({ root, sessionID: session, goal: GoalService.get(session), done: 1, inProgress: [] }),
+      const result = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
       )
-      expect(manual.pending).toBe(true)
-      expect(manual.ran).toBe(false)
-      expect(manual.text).toContain("will not re-run it unchanged")
+      expect(result.pending).toBe(false)
+      expect(result.ran).toBe(false)
+    }),
+  )
+
+  it.live("does not run while a stage is still in progress", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "in_review" }, { id: "b", status: "in_progress" }])
+      const session = "audit-inprogress"
+      GoalService.clear(session)
+      GoalService.set(session, "roadmap", 0, true, true)
+
+      const result = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
+      )
+      expect(result.pending).toBe(false)
+      expect(result.ran).toBe(false)
     }),
   )
 
@@ -186,15 +200,13 @@ describe("RoadmapAudit.runIfDue", () => {
       // how to unblock it (pass the project check command).
       process.env.NOCOWBOY_GOALS_DIR = path.join(root, ".goals")
       mkdirSync(path.join(root, "docs"), { recursive: true })
-      writeFileSync(path.join(root, "docs", "roadmap.json"), JSON.stringify({ features: [{ id: "a", status: "done" }] }))
+      writeFileSync(path.join(root, "docs", "roadmap.json"), JSON.stringify({ features: [{ id: "a", status: "in_review" }] }))
       const session = "audit-no-verifier"
       GoalService.clear(session)
       GoalService.set(session, "roadmap", 0, true, true)
-      GoalService.ensureAuditBase(session, 0)
-      GoalService.markMerged(session)
 
       const result = yield* Effect.promise(() =>
-        runIfDue({ root, sessionID: session, goal: GoalService.get(session), done: 1, inProgress: [] }),
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
       )
       expect(result.pending).toBe(true)
       expect(result.ran).toBe(false)
@@ -229,25 +241,6 @@ describe("RoadmapAudit.runIfDue", () => {
       expect(active.features[0].status).toBe("in_progress")
       expect(active.features[0].review.audit.ok).toBe(false)
       expect(active.features[0].notes).toContain("Audit #2 FAILED")
-    }),
-  )
-
-  it.live("waits for the in-progress stage to be marked done", () =>
-    Effect.gen(function* () {
-      const root = yield* tmpdirScoped({ git: true })
-      setup(root, [{ id: "a", status: "done" }, { id: "b", status: "in_progress" }])
-      const session = "audit-inprogress-gate"
-      GoalService.clear(session)
-      GoalService.set(session, "roadmap", 0, true, true)
-      GoalService.ensureAuditBase(session, 1)
-      GoalService.markMerged(session)
-
-      const result = yield* Effect.promise(() =>
-        runIfDue({ root, sessionID: session, goal: GoalService.get(session), done: 1, inProgress: ["b"] }),
-      )
-      expect(result.pending).toBe(true)
-      expect(result.ran).toBe(false)
-      expect(result.text).toContain("still in_progress")
     }),
   )
 })

@@ -441,26 +441,14 @@ export async function runIfDue(input: {
   root: string
   sessionID: string
   goal: Goal | undefined
-  done: number
-  /** In-review work is pending audit even though `done` has not moved. */
-  inReview?: number
-  inProgress: string[]
 }): Promise<{ pending: boolean; ran: boolean; text: string }> {
   if (!input.goal?.roadmap) return { pending: false, ran: false, text: "" }
-  // Derive the review count from the roadmap when the caller did not pass it:
-  // in-review work is the clearest signal that the audit is due, and forgetting
-  // it would let a finished stage skip the gate.
+  // The audit is due only when merged work waits in review AND the run has
+  // nothing it can start (see `auditPending`). Re-read the roadmap here so the
+  // gate sees the freshest trunk, not a stale caller snapshot.
   const current = readRoadmapFile(input.root)
-  const currentSummary = current.error ? undefined : Autopilot.roadmapSummaryFrom(current.json)
-  const inReview = input.inReview ?? currentSummary?.inReview.length ?? 0
-  if (!auditPending(input.goal, input.done, inReview)) return { pending: false, ran: false, text: "" }
-  if (input.inProgress.length > 0) {
-    return {
-      pending: true,
-      ran: false,
-      text: Autopilot.auditInstruction({ pending: true, inProgress: input.inProgress }),
-    }
-  }
+  const summary = current.error ? undefined : Autopilot.roadmapSummaryFrom(current.json)
+  if (!summary || !auditPending(input.goal, summary)) return { pending: false, ran: false, text: "" }
 
   const headNow = head(input.root)
   if (
@@ -468,7 +456,7 @@ export async function runIfDue(input: {
       pending: true,
       inProgress: [],
       head: headNow,
-      done: input.done + inReview,
+      done: summary.done + summary.inReview.length,
       last: input.goal.audit,
     })
   ) {

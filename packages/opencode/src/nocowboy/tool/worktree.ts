@@ -95,7 +95,7 @@ function auditBlock(directory: string, worktree: string, sessionID: string): str
   if (!roadmap.data) return undefined
   const summary = Autopilot.roadmapSummaryFrom(roadmap.data)
   // In-review work is pending audit too: it is the exact reason the audit is due.
-  if (!auditPending(goal, summary.done, summary.inReview.length)) return undefined
+  if (!auditPending(goal, summary)) return undefined
   return [
     "A previous merge has not passed the roadmap-wide audit (audit #2).",
     'Run roadmap_audit(action="run") in the trunk first. Do not start new worktrees until it passes; items already in flight may finish and merge.',

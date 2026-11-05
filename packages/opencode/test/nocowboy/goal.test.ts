@@ -96,40 +96,35 @@ describe("GoalService", () => {
     expect(GoalService.get("test-session-2")?.condition).toBe("goal two")
   })
 
-  it("requires a roadmap audit after a merge and clears it only on PASS", () => {
+  it("opens the audit gate only when in-review work has no startable successor", () => {
     GoalService.set("test-session-1", "roadmap", 0, true, true)
-    GoalService.ensureAuditBase("test-session-1", 5)
-    expect(auditPending(GoalService.get("test-session-1")!, 5)).toBe(false)
+    const goal = GoalService.get("test-session-1")!
+    // No in-review work: never due.
+    expect(auditPending(goal, { inReview: [], ready: [], inProgress: [] })).toBe(false)
+    // In-review work with nothing left to start: due (end of run / dependency boundary).
+    expect(auditPending(goal, { inReview: ["a"], ready: [], inProgress: [] })).toBe(true)
+    // In-review work but a startable successor remains: not due yet.
+    expect(auditPending(goal, { inReview: ["a"], ready: ["b"], inProgress: [] })).toBe(false)
+    // In-review work but a stage is still in progress: not due yet.
+    expect(auditPending(goal, { inReview: ["a"], ready: [], inProgress: ["c"] })).toBe(false)
+  })
 
+  it("is never due for a non-roadmap goal", () => {
+    GoalService.set("test-session-2", "plain goal", 2)
+    const goal = GoalService.get("test-session-2")!
+    expect(auditPending(goal, { inReview: ["a"], ready: [], inProgress: [] })).toBe(false)
+  })
+
+  it("records merges and clears them only on a passing audit", () => {
+    GoalService.set("test-session-1", "roadmap", 0, true, true)
     GoalService.markMerged("test-session-1")
-    expect(auditPending(GoalService.get("test-session-1")!, 5)).toBe(true)
-
+    expect(GoalService.get("test-session-1")?.mergedSinceAudit).toBe(1)
     GoalService.setAudit("test-session-1", { done: 5, head: "abc", ok: true })
-    const passed = GoalService.get("test-session-1")!
-    expect(auditPending(passed, 5)).toBe(false)
-    expect(passed.mergedSinceAudit).toBeUndefined()
-    // A new done item re-opens the gate even without a recorded merge.
-    expect(auditPending(passed, 6)).toBe(true)
-  })
-
-  it("opens the audit gate for in-review work even before done moves", () => {
-    GoalService.set("test-session-1", "roadmap", 0, true, true)
-    GoalService.ensureAuditBase("test-session-1", 5)
-    const goal = GoalService.get("test-session-1")!
-    // A finished merge sits in review: done is still 5, but the audit is due.
-    expect(auditPending(goal, 5, 1)).toBe(true)
-    expect(auditPending(goal, 5, 0)).toBe(false)
-  })
-
-  it("keeps the gate closed after a failed audit", () => {
-    GoalService.set("test-session-1", "roadmap", 0, true, true)
-    GoalService.ensureAuditBase("test-session-1", 5)
+    expect(GoalService.get("test-session-1")?.mergedSinceAudit).toBeUndefined()
     GoalService.markMerged("test-session-1")
-    GoalService.setAudit("test-session-1", { done: 5, head: "abc", ok: false, command: "verify" })
-    const goal = GoalService.get("test-session-1")!
-    expect(goal.audit?.ok).toBe(false)
-    expect(goal.mergedSinceAudit).toBe(1)
-    expect(auditPending(goal, 5)).toBe(true)
+    GoalService.setAudit("test-session-1", { done: 5, head: "abc", ok: false })
+    expect(GoalService.get("test-session-1")?.mergedSinceAudit).toBe(1)
+    expect(GoalService.get("test-session-1")?.audit?.ok).toBe(false)
   })
 
   it("does not move the audit baseline once set", () => {

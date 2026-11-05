@@ -89,7 +89,7 @@ export const RoadmapAuditTool = Tool.define(
           const summary = current.summary
 
           if (params.action === "status") {
-            const due = goal ? auditPending(goal, summary.done, summary.inReview.length) : false
+            const due = goal ? auditPending(goal, summary) : false
             const last = goal?.audit
             return {
               title: due ? "Roadmap audit is due" : "Roadmap audit status",
