@@ -1003,6 +1003,9 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
           stays mounted (visible=false elsewhere) so state survives tab switches. */}
       <Show when={roadmapMounted()}>
         <box flexDirection="column" flexGrow={1} minHeight={0} visible={tab() === "roadmap"}>
+          <box flexShrink={0}>
+            <TuiPluginRuntime.Slot name="sidebar_roadmap_tasks" session_id={props.sessionID} />
+          </box>
           <TuiPluginRuntime.Slot
             name="sidebar_roadmap"
             mode="single_winner"

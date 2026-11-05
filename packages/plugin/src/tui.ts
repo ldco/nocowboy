@@ -501,6 +501,10 @@ export type TuiHostSlotMap = {
     session_id: string
     visible?: () => boolean
   }
+  /** Execution task list, rendered in the Roadmap tab above the checklist. */
+  sidebar_roadmap_tasks: {
+    session_id: string
+  }
   sidebar_footer: {
     session_id: string
   }
