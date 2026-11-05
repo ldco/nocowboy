@@ -988,7 +988,7 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
       <TabBar
         active={tab()}
         onSelect={(t) => { setTab(t); setSelectedIdx(0) }}
-        muted={(key) => key === "roadmap" && !roadmapPending()}
+        muted={(key) => key === "roadmap" && !roadmapPending() && (sync.data.todo[props.sessionID]?.length ?? 0) === 0}
         hidden={(key) => key === "activity" && !activityLog()}
       />
 

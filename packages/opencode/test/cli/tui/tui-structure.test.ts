@@ -195,3 +195,16 @@ test("B15. The sidebar mounts the language switcher and keeps no debug logging",
   expect(row).toContain(".update(")
   expect(row).toContain("lang")
 })
+
+test("B17. The task list moved from the Info tab into the Roadmap tab", async () => {
+  // The todo plugin used to register into `sidebar_content` (the Info tab), so
+  // it competed for space with ~10 unrelated plugins. The Roadmap tab owns it.
+  const todo = await readFile(tui("feature-plugins/sidebar/todo.tsx"))
+  expect(todo).toContain("sidebar_roadmap_tasks")
+  expect(todo).not.toContain("sidebar_content")
+
+  const sidebar = await readFile(tui("routes/session/sidebar.tsx"))
+  expect(sidebar).toContain('name="sidebar_roadmap_tasks"')
+  // The tab icon must not be muted while the session still has tasks.
+  expect(sidebar).toContain("sync.data.todo[props.sessionID]")
+})
