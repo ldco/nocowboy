@@ -230,17 +230,20 @@ function main(): number {
   const roadmap = generateRoadmap(active);
   const changelog = generateChangelog(merged);
 
+  // The version claimed by a current-state doc must equal the package version.
+  // Source of truth is the code; a docs-only edit can never move the release.
+  // Checked in BOTH modes on purpose: pre-commit runs this script WITHOUT
+  // --check, so a release bump that forgets known-issues.md used to land and
+  // only fail at `git push` (version-sync sees package 1.20.0, doc 1.19.1).
+  const version = checkKnownIssuesVersion(ROOT);
+  if (version.error) {
+    console.error(`❌ ${version.error}`);
+    console.error(`   Update the "Текущая версия" line in docs/known-issues.md.`);
+    return 1;
+  }
+
   // ── --check: verify the committed docs match roadmap.json, do not write ──
   if (process.argv.includes("--check")) {
-    // The version claimed by a current-state doc must equal the package version.
-    // Source of truth is the code; a docs-only edit can never move the release.
-    const version = checkKnownIssuesVersion(ROOT);
-    if (version.error) {
-      console.error(`❌ ${version.error}`);
-      console.error(`   Update the "Текущая версия" line in docs/known-issues.md.`);
-      return 1;
-    }
-
     const generated: [string, string][] = [
       ["ROADMAP.md", roadmap],
       ["CHANGELOG.md", changelog],

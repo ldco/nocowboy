@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it } from "bun:test"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { checkKnownIssuesVersion, extractClaimedVersion } from "../../../../scripts/lib/version-sync"
+
+const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url))
 
 /**
  * The docs must never claim a version the code does not have. This guard runs in
@@ -70,5 +73,62 @@ describe("repository state", () => {
   it("keeps docs/known-issues.md in sync with packages/opencode/package.json", () => {
     const root = join(import.meta.dir, "../../../..")
     expect(checkKnownIssuesVersion(root).error).toBeNull()
+  })
+})
+
+/**
+ * Regression: a release bump edits `packages/opencode/package.json` but forgot
+ * `docs/known-issues.md`. Pre-commit runs `generate-docs.ts` WITHOUT `--check`,
+ * and the version gate used to live inside the `--check` branch only — so the
+ * drift landed and only `git push` (which runs `--check`) blocked. Spawn the
+ * real script in a throwaway tree to prove BOTH modes fail on drift.
+ */
+describe("generate-docs version gate", () => {
+  function scriptFixture(claimed: string, actual: string): string {
+    const root = mkdtempSync(join(tmpdir(), "nocowboy-generate-docs-"))
+    roots.push(root)
+    mkdirSync(join(root, "docs"), { recursive: true })
+    mkdirSync(join(root, "packages", "opencode"), { recursive: true })
+    cpSync(join(REPO_ROOT, "scripts", "generate-docs.ts"), join(root, "scripts", "generate-docs.ts"))
+    cpSync(join(REPO_ROOT, "scripts", "lib"), join(root, "scripts", "lib"), { recursive: true })
+    writeFileSync(
+      join(root, "docs", "known-issues.md"),
+      `# Known Issues\n\nТекущая версия: **${claimed}** (\`packages/opencode/package.json\`).\n`,
+      "utf-8",
+    )
+    writeFileSync(
+      join(root, "docs", "roadmap.json"),
+      JSON.stringify({ versions: [{ tag: "v9.9.9", description: "fixture" }], features: [] }),
+      "utf-8",
+    )
+    writeFileSync(join(root, "packages", "opencode", "package.json"), JSON.stringify({ name: "nocowboy-tui", version: actual }), "utf-8")
+    return root
+  }
+
+  function run(root: string, check: boolean) {
+    return Bun.spawnSync(["bun", join(root, "scripts", "generate-docs.ts"), ...(check ? ["--check"] : [])], {
+      cwd: root,
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+  }
+
+  it("fails on drift in the plain (pre-commit) mode", () => {
+    const result = run(scriptFixture("1.19.1", "1.20.0"), false)
+    expect(result.exitCode).toBe(1)
+    expect(result.stderr.toString()).toContain("claims 1.19.1")
+  })
+
+  it("fails on drift in --check (pre-push) mode", () => {
+    const result = run(scriptFixture("1.19.1", "1.20.0"), true)
+    expect(result.exitCode).toBe(1)
+    expect(result.stderr.toString()).toContain("claims 1.19.1")
+  })
+
+  it("passes in both modes when the doc matches", () => {
+    const root = scriptFixture("1.20.0", "1.20.0")
+    // Plain mode writes ROADMAP.md/CHANGELOG.md; --check then compares them.
+    expect(run(root, false).exitCode).toBe(0)
+    expect(run(root, true).exitCode).toBe(0)
   })
 })
