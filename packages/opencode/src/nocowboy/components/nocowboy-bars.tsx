@@ -65,7 +65,7 @@ export function TopBar() {
   const gitLabel = createMemo(() => {
     const state = git()
     if (state.status !== "ok") return ""
-    return `${state.branch}${state.ahead > 0 ? ` ${icons.upload}${state.ahead}` : ""}${state.behind > 0 ? ` ${icons.download}${state.behind}` : ""}${state.dirty > 0 ? ` !${state.dirty}` : ""}${state.untracked > 0 ? ` ?${state.untracked}` : ""}`
+    return `${state.branch}${state.ahead > 0 ? ` ${icons.upload}${state.ahead}` : ""}${state.behind > 0 ? ` ${icons.download}${state.behind}` : ""}${state.dirty > 0 ? ` !${state.dirty}` : ""}${state.untracked > 0 ? ` ?${state.untracked}` : ""}${state.stashes > 0 ? ` *${state.stashes}` : ""}`
   })
   const gitFg = createMemo(() => (git().status === "ok" ? theme.success : theme.textMuted))
 

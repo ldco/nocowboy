@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { createGitPort, findRepoRoot, parseGitHead, parseGitStatus, type RunGit } from "@/nocowboy/git/git-port"
+import { createGitPort, findRepoRoot, parseGitHead, parseGitStashList, parseGitStatus, type RunGit } from "@/nocowboy/git/git-port"
 
 describe("parseGitHead", () => {
   test("a branch ref yields the branch name", () => {
@@ -18,6 +18,16 @@ describe("parseGitStatus", () => {
 
   test("an empty status is a clean tree", () => {
     expect(parseGitStatus("\n")).toEqual({ dirty: 0, untracked: 0 })
+  })
+})
+
+describe("parseGitStashList", () => {
+  test("counts one stash per non-empty line", () => {
+    expect(parseGitStashList("stash@{0}: On master: a\nstash@{1}: On task/x: b\n")).toBe(2)
+  })
+
+  test("an empty list is zero stashes", () => {
+    expect(parseGitStashList("\n")).toBe(0)
   })
 })
 
@@ -46,6 +56,7 @@ describe("createGitPort", () => {
     const run: RunGit = async (args) => {
       if (args[0] === "rev-list" && args[2] === "@{upstream}..HEAD") return { ok: true, stdout: "3" }
       if (args[0] === "rev-list") return { ok: true, stdout: "1" }
+      if (args[0] === "stash") return { ok: true, stdout: "stash@{0}: On master: a\nstash@{1}: On task/x: b\n" }
       return { ok: true, stdout: "?? u.ts\n M d.ts\n" }
     }
     const port = createGitPort({ run, exists: existsRepo, readFile })
@@ -58,6 +69,7 @@ describe("createGitPort", () => {
       behind: 1,
       dirty: 1,
       untracked: 1,
+      stashes: 2,
     })
   })
 
@@ -74,6 +86,7 @@ describe("createGitPort", () => {
       expect(state.behind).toBe(0)
       expect(state.dirty).toBe(0)
       expect(state.untracked).toBe(0)
+      expect(state.stashes).toBe(0)
     }
   })
 

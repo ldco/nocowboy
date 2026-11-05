@@ -27,6 +27,8 @@ export type GitState =
       behind: number
       dirty: number
       untracked: number
+      /** Number of stash entries (`git stash list`), 0 when none. */
+      stashes: number
     }
   | { status: "unknown"; dir?: string; reason: string }
   | { status: "error"; dir?: string; reason: string }
@@ -49,6 +51,13 @@ export function parseGitStatus(text: string): { dirty: number; untracked: number
     else dirty++
   }
   return { dirty, untracked }
+}
+
+/** Count stash entries from `git stash list` output (one entry per line). */
+export function parseGitStashList(text: string): number {
+  let count = 0
+  for (const line of text.split("\n")) if (line.trim()) count++
+  return count
 }
 
 /** Find the nearest ancestor directory containing `.git/HEAD`. */
@@ -107,6 +116,9 @@ export function createGitPort(deps: GitPortDeps): GitPort {
         const statusResult = await deps.run(["status", "--porcelain"], root)
         if (!statusResult.ok) return { status: "error", dir: root, reason: statusResult.error }
 
+        // `stash list` never fails on a repo; a failure is 0 stashes, not an error
+        // (and it must stay cheap: it reads the stash reflog, not rev-list).
+        const stashResult = await deps.run(["stash", "list"], root)
         const { dirty, untracked } = parseGitStatus(statusResult.stdout)
         return {
           status: "ok",
@@ -117,6 +129,7 @@ export function createGitPort(deps: GitPortDeps): GitPort {
           behind: behindResult.ok ? toInt(behindResult.stdout) : 0,
           dirty,
           untracked,
+          stashes: stashResult.ok ? parseGitStashList(stashResult.stdout) : 0,
         }
       } catch (error) {
         return { status: "error", reason: error instanceof Error ? error.message : String(error) }

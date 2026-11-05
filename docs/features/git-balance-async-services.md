@@ -8,10 +8,10 @@ Git-состояние в верхнем баре читалось синхро�
 
 ### GitPort (чистое ядро) — `packages/opencode/src/nocowboy/git/git-port.ts`
 
-- `GitState = { status: "ok"; dir; branch; detached; ahead; behind; dirty; untracked }
+- `GitState = { status: "ok"; dir; branch; detached; ahead; behind; dirty; untracked; stashes }
   | { status: "unknown"; dir?; reason } | { status: "error"; dir?; reason }`.
-- `parseGitHead(text)` / `parseGitStatus(porcelain)` / `findRepoRoot(cwd, exists)` —
-  чистые, юнит-тестируемые.
+- `parseGitHead(text)` / `parseGitStatus(porcelain)` / `parseGitStashList(text)` /
+  `findRepoRoot(cwd, exists)` — чистые, юнит-тестируемые.
 - `GitPort` интерфейс + `createGitPort({ run, exists, readFile })` — асинхронный,
   инъектируемый; `read()` никогда не бросает.
   - нет репозитория → `unknown` (не поддельное чистое дерево);
@@ -41,6 +41,7 @@ bun test test/nocowboy/provider-balance.test.ts
 bun run typecheck
 ```
 
-Покрыто: парсинг HEAD (ветка/деточ) и `status --porcelain` (dirty/untracked);
-`findRepoRoot`; `createGitPort` — не-репозиторий → unknown, ok-репозиторий с
-counts, отсутствие upstream → 0/0 ok, сбой status → error, нечитаемый HEAD → error.
+Покрыто: парсинг HEAD (ветка/деточ), `status --porcelain` (dirty/untracked) и
+`stash list` (stashes); `findRepoRoot`; `createGitPort` — не-репозиторий → unknown,
+ok-репозиторий с counts, отсутствие upstream → 0/0 ok, сбой status → error,
+нечитаемый HEAD → error.
