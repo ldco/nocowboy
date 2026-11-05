@@ -67,13 +67,28 @@ function scanFailedIds(stdout: string, output: string): string[] {
   return fromStdout.length > 0 ? fromStdout : parseFailedIds(output)
 }
 
-/** Resolve the whole-roadmap verifier for this checkout. */
-export function resolveAuditCommand(root: string, explicit?: string): string | undefined {
+/**
+ * Resolve the whole-roadmap verifier for this checkout.
+ *
+ * Two tiers, because the two moments have different jobs:
+ * - `active` is the frequent pre-flight: verify only the plan that is about to
+ *   be promoted (the verifier's `--changed` contract reads docs/roadmap.json and
+ *   checks only the completed features there). It must be fast — the pre-flight
+ *   runs before dispatching work, and re-checking the finished archive blocks
+ *   the session for minutes.
+ * - `all` is the completion audit: the full regression sweep over the active
+ *   plan AND the finished archive, run when the roadmap is actually finishing.
+ */
+export function resolveAuditCommand(
+  root: string,
+  explicit?: string,
+  scope: "active" | "all" = "all",
+): string | undefined {
   const given = explicit?.trim()
   if (given) return given
-  // Audit #2 is the full check: the active plan AND the finished archive.
-  // The default (active-only) scope is for ordinary commits.
-  if (existsSync(path.join(root, "scripts", "verify-roadmap.ts"))) return "bun run scripts/verify-roadmap.ts --all"
+  if (existsSync(path.join(root, "scripts", "verify-roadmap.ts"))) {
+    return scope === "active" ? "bun run scripts/verify-roadmap.ts --changed" : "bun run scripts/verify-roadmap.ts --all"
+  }
   for (const name of ["opencode", "nocowboy"]) {
     if (existsSync(path.join(root, "packages", name, "src", "index.ts"))) {
       return `bun run --cwd packages/${name} src/index.ts roadmap verify`
@@ -691,6 +706,11 @@ function commitReviewMetadata(root: string, message: string): { ok: boolean; com
 export interface AuditInput {
   root: string
   command?: string
+  /**
+   * Pre-flight ("active") vs completion ("all"). See `resolveAuditCommand`.
+   * Defaults to "all": a manual/forced audit is a full regression sweep.
+   */
+  scope?: "active" | "all"
   timeoutMs?: number
   /** Tool-call abort signal: a deadline or Esc must kill the verifier tree. */
   signal?: AbortSignal
@@ -745,7 +765,7 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
     return { ...empty, warnings, error: `docs/roadmap.json in ${input.root} has no features to audit` }
   }
 
-  const command = resolveAuditCommand(input.root, input.command)
+  const command = resolveAuditCommand(input.root, input.command, input.scope ?? "all")
   if (!command) {
     return {
       ...empty,
@@ -1011,7 +1031,13 @@ export async function runIfDue(input: {
     }
   }
 
-  const result = await run({ root: input.root })
+  // Two-tier audit: while actionable work remains, the pre-flight only has to
+  // promote what is waiting — verify the active plan's completed features
+  // ("active", cheap, runs every finish) and let `verifyInReviewFeatures` prove
+  // the in-review items below. Only when nothing is actionable (the run is
+  // finishing) do we pay for the full archive sweep ("all").
+  const scope = summary.actionable.length > 0 ? "active" : "all"
+  const result = await run({ root: input.root, scope })
   // Another process is auditing this trunk right now. Stay pending without
   // recording an attempt: the running audit owns the verdict, and a second
   // concurrent verifier would corrupt the shared build/DB/Playwright state.

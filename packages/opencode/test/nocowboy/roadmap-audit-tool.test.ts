@@ -101,6 +101,8 @@ describe("resolveAuditCommand", () => {
       mkdirSync(path.join(root, "scripts"), { recursive: true })
       writeFileSync(path.join(root, "scripts", "verify-roadmap.ts"), "")
       expect(resolveAuditCommand(root)).toBe("bun run scripts/verify-roadmap.ts --all")
+      // The pre-flight scope is the cheap active-plan check.
+      expect(resolveAuditCommand(root, undefined, "active")).toBe("bun run scripts/verify-roadmap.ts --changed")
 
       rmSync(path.join(root, "scripts"), { recursive: true, force: true })
       mkdirSync(path.join(root, "packages", "opencode", "src"), { recursive: true })
@@ -226,6 +228,44 @@ describe("RoadmapAudit.runIfDue", () => {
         runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
       )
       expect(third.ran).toBe(true)
+    }),
+  )
+
+  it.live("pre-flight uses the cheap active scope while actionable work remains", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "in_review" }, { id: "b", status: "planned" }])
+      const session = "audit-scope-active"
+      GoalService.clear(session)
+      GoalService.set(session, "roadmap", 0, true, true) // arms the pre-flight
+
+      const result = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
+      )
+      expect(result.ran).toBe(true)
+      const command = GoalService.get(session)?.audit?.command ?? ""
+      expect(command).toContain("--changed")
+      expect(command).not.toContain("--all")
+      // The in-review item is still promoted: its own directives were verified.
+      expect(result.pending).toBe(false)
+      const finished = JSON.parse(readFileSync(path.join(root, "docs", "roadmap-finished.json"), "utf-8"))
+      expect(finished.features.map((feature: any) => feature.id)).toEqual(["a"])
+    }),
+  )
+
+  it.live("completion audit uses the full scope when nothing is actionable", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "in_review" }])
+      const session = "audit-scope-all"
+      GoalService.clear(session)
+      GoalService.set(session, "roadmap", 0, true, true)
+
+      const result = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
+      )
+      expect(result.ran).toBe(true)
+      expect(GoalService.get(session)?.audit?.command ?? "").toContain("--all")
     }),
   )
 
