@@ -890,7 +890,7 @@ export namespace I18n {
     "tool.worktree.running": "Выполняется…",
     "tool.worktree.cancelled": "Операция отменена пользователем",
     "tool.worktree.timeout": "Таймаут операции",
-    "tool.worktree.stall": "Нет вывода — процесс не отвечает",
+    "tool.worktree.stall": "Нет вывода — команда ещё выполняется",
     "tool.worktree.conflict": "Конфликт слияния",
     "tool.worktree.elapsed": "прошло {seconds}с",
     "tool.worktree.hint.cancel": "Esc — отменить и сохранить worktree",

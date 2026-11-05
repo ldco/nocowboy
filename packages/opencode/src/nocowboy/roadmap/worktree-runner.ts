@@ -392,7 +392,10 @@ export async function runCommand(input: RunCommandInput): Promise<CommandResult>
     if (settled) return
     const idle = Date.now() - lastOutput
     if (idle < input.stallMs) return
-    const line = `⚠ Нет вывода ${seconds(idle)}с — процесс не отвечает. Esc принудительно завершит операцию.`
+    // Silence is not a hang: a build or a test runner can buffer its output.
+    // Say what is true — the command is alive but quiet — so nobody cancels a
+    // multi-minute verify by reflex.
+    const line = `⚠ Нет вывода ${seconds(idle)}с — команда ещё выполняется. Esc прервёт операцию.`
     input.log?.write(`[stall] ${line}`)
     emit({
       phase: "stall",
