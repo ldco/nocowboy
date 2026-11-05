@@ -177,6 +177,32 @@ function enrichNocowboy(input: ReturnType<typeof toIndexingConfigInput>, auth: N
   }
 }
 
+/** The provider's live API key/token from the auth store — the source of truth. */
+async function providerAuthKey(providerID: string): Promise<string | undefined> {
+  try {
+    const info: any = await auth.runPromise((svc) => svc.get(providerID))
+    if (!info || typeof info !== "object") return undefined
+    if (info.type === "api" && typeof info.key === "string" && info.key.trim()) return info.key.trim()
+    if (info.type === "oauth" && typeof info.access === "string" && info.access.trim()) return info.access.trim()
+    return undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Prefer the provider's live auth key over the indexing config copy. The config
+ * `indexing.<provider>.apiKey` is a snapshot that goes stale when the provider is
+ * reconnected; a stale key silently breaks indexing with "Authentication failed"
+ * even though the account is fine. Auth (auth.json) is what the user maintains.
+ */
+async function applyProviderAuth(input: ReturnType<typeof toIndexingConfigInput>) {
+  if (input.embedderProvider !== "openrouter") return input
+  const key = await providerAuthKey("openrouter")
+  if (!key) return input
+  return { ...input, openRouterApiKey: key }
+}
+
 async function model(input: ReturnType<typeof toIndexingConfigInput>, auth: NoCowboyIndexingAuth) {
   if (input.embedderProvider !== "kilo") return input
 
@@ -356,7 +382,7 @@ export namespace KiloIndexing {
     // ollama section is configured, index with local ollama embeddings until voyage is back.
     const resolved = await resolveEmbedderFailover(merged)
     const primaryMerged = resolved.fallback ? merged : undefined
-    const cfgInput = await model(enrichNocowboy(input(resolved.config, global), auth), auth)
+    const cfgInput = await model(enrichNocowboy(await applyProviderAuth(input(resolved.config, global)), auth), auth)
     const workspaces = new Set<WorkspaceID | undefined>([WorkspaceContext.workspaceID])
     const box = { status: pending() }
     const warnings = new Map<string, IndexingWarning>()
@@ -499,7 +525,7 @@ export namespace KiloIndexing {
           log.info("voyage api is reachable again — switching indexing back to primary", { workspacePath: dir })
           stopFailoverMonitor()
           base.initialized = false
-          const primaryCfgInput = await model(enrichNocowboy(input(primary, global), auth), auth)
+          const primaryCfgInput = await model(enrichNocowboy(await applyProviderAuth(input(primary, global)), auth), auth)
           await base.engine?.dispose().catch((err) => {
             log.warn("dispose failed during failover recovery", { err, workspacePath: dir })
           })
