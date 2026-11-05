@@ -349,7 +349,11 @@ export function normalizeUnreviewedDone(root: string, at = new Date().toISOStrin
  * FAIL  — the item is NOT complete: it goes back to `in_progress` with the
  *         failure in its trail and notes, so the conductor resumes it.
  */
-export function settleReviews(root: string, audit: ReviewAudit): SettleReviewsResult {
+export function settleReviews(
+  root: string,
+  audit: ReviewAudit,
+  options?: { returnOnly?: string[] },
+): SettleReviewsResult {
   const empty: SettleReviewsResult = { ok: false, promoted: [], returned: [], warnings: [] }
   const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
   if (!existsSync(activePath)) return { ...empty, error: `${ACTIVE_ROADMAP_PATH} not found` }
@@ -376,12 +380,14 @@ export function settleReviews(root: string, audit: ReviewAudit): SettleReviewsRe
       feature.status = "done"
       review.completed_at = audit.at
       promoted.push(feature.id)
-    } else {
+    } else if (!options?.returnOnly || options.returnOnly.includes(feature.id)) {
       feature.status = "in_progress"
       review.failed_at = audit.at
       returned.push(feature.id)
       appendFailNote(feature, audit)
     }
+    // else: the audit failed on a DIFFERENT (done) feature; keep this good item
+    // in review so a later passing audit promotes it without re-work.
     feature.review = review
   }
 
@@ -402,6 +408,94 @@ export function settleReviews(root: string, audit: ReviewAudit): SettleReviewsRe
     ...(archived ? { archived } : {}),
     warnings,
   }
+}
+
+export interface ReopenResult {
+  ok: boolean
+  reopened: string[]
+  warnings: string[]
+  error?: string
+}
+
+/**
+ * Re-open DONE features that the whole-roadmap audit found broken: their verify
+ * directive no longer passes. They move back to the ACTIVE roadmap as `planned`
+ * with the failure in `notes`, so the conductor schedules a fix.
+ *
+ * Without this, a failing done feature never becomes work — the audit just
+ * re-bounces every in-review item on each run (the loop users see when a merge
+ * regresses an already-finished feature, e.g. a bundle budget).
+ */
+export function reopenFeatures(
+  root: string,
+  ids: string[],
+  reason: string,
+  at = new Date().toISOString(),
+): ReopenResult {
+  const result: ReopenResult = { ok: true, reopened: [], warnings: [] }
+  if (ids.length === 0) return result
+  const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
+  if (!existsSync(activePath)) return { ...result, ok: false, error: `${ACTIVE_ROADMAP_PATH} not found` }
+
+  let active: RoadmapFile
+  try {
+    active = read(activePath)
+  } catch (error: any) {
+    return { ...result, ok: false, error: `${ACTIVE_ROADMAP_PATH} is not valid JSON: ${error?.message ?? error}` }
+  }
+  const finishedPath = path.join(root, FINISHED_ROADMAP_PATH)
+  let finished: RoadmapFile | undefined
+  if (existsSync(finishedPath)) {
+    try {
+      finished = read(finishedPath)
+    } catch (error: any) {
+      return { ...result, ok: false, error: `${FINISHED_ROADMAP_PATH} is not valid JSON: ${error?.message ?? error}` }
+    }
+  }
+
+  const wanted = new Set(ids)
+  const activeIds = new Set((active.features ?? []).map((feature) => feature.id))
+  const revived: RoadmapFeature[] = []
+  const keptFinished: RoadmapFeature[] = []
+  const note = `Audit #2 FAILED — re-opened for a fix: ${reason.trim().slice(0, 300)}`
+  const revive = (feature: RoadmapFeature) => {
+    feature.status = "planned"
+    delete (feature as any).review
+    feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${note}` : note
+    result.reopened.push(feature.id)
+  }
+
+  for (const feature of finished?.features ?? []) {
+    if (!feature?.id || !wanted.has(feature.id) || activeIds.has(feature.id)) {
+      keptFinished.push(feature)
+      continue
+    }
+    revive(feature)
+    revived.push(feature)
+    activeIds.add(feature.id)
+  }
+  // A done feature may still be in the active file (not archived yet).
+  for (const feature of active.features ?? []) {
+    if (feature?.id && wanted.has(feature.id) && feature.status === "done" && !result.reopened.includes(feature.id)) {
+      revive(feature)
+    }
+  }
+  if (result.reopened.length === 0) return result
+
+  if (revived.length > 0) active.features = [...(active.features ?? []), ...revived]
+  try {
+    write(activePath, active)
+  } catch (error: any) {
+    return { ...result, ok: false, error: `could not update ${ACTIVE_ROADMAP_PATH}: ${error?.message ?? error}` }
+  }
+  if (finished && keptFinished.length !== (finished.features ?? []).length) {
+    try {
+      write(finishedPath, { ...finished, features: keptFinished })
+    } catch (error: any) {
+      return { ...result, ok: false, error: `could not update ${FINISHED_ROADMAP_PATH}: ${error?.message ?? error}` }
+    }
+  }
+  return result
 }
 
 /**

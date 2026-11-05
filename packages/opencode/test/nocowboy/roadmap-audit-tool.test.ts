@@ -245,6 +245,39 @@ describe("RoadmapAudit.runIfDue", () => {
   )
 })
 
+  it.live("re-opens a failing DONE feature and keeps good in-review work", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "good", status: "in_review" }])
+      // A done feature, already archived, whose verify directive no longer passes.
+      writeFileSync(
+        path.join(root, "docs", "roadmap-finished.json"),
+        JSON.stringify({ versions: [], features: [{ id: "broken", status: "done" }] }),
+      )
+      // The verifier contract: report WHICH feature failed.
+      writeFileSync(
+        path.join(root, "scripts", "verify-roadmap.ts"),
+        'console.log("FAIL broken")\nprocess.exit(1)\n',
+      )
+
+      const result = yield* Effect.promise(() => run({ root }))
+      expect(result.ok).toBe(false)
+      expect(result.reopened).toEqual(["broken"])
+      // The good in-review item must NOT be thrown away for someone else's failure.
+      expect(result.returned).toEqual([])
+
+      const active = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
+      const good = active.features.find((feature: any) => feature.id === "good")
+      const broken = active.features.find((feature: any) => feature.id === "broken")
+      expect(good.status).toBe("in_review")
+      expect(broken?.status).toBe("planned")
+      expect(broken?.notes).toContain("Audit #2 FAILED")
+
+      const finished = JSON.parse(readFileSync(path.join(root, "docs", "roadmap-finished.json"), "utf-8"))
+      expect(finished.features.some((feature: any) => feature.id === "broken")).toBe(false)
+    }),
+  )
+
 describe("roadmap_audit tool", () => {
   it.live("runs the full roadmap verifier in the trunk and records a passing audit", () =>
     Effect.gen(function* () {

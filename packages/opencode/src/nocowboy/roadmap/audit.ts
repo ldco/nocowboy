@@ -10,7 +10,7 @@
 import { existsSync } from "node:fs"
 import path from "node:path"
 import { Autopilot } from "@/nocowboy/session/autopilot"
-import { normalizeUnreviewedDone, readRoadmapMerged, settleReviews, type ReviewAudit } from "@/nocowboy/roadmap/archive"
+import { normalizeUnreviewedDone, readRoadmapMerged, reopenFeatures, settleReviews, type ReviewAudit } from "@/nocowboy/roadmap/archive"
 import { REVIEW_STATUS } from "@/nocowboy/roadmap/status"
 import { GoalService, auditAttemptNeeded, auditPending, type Goal } from "@/nocowboy/session/goal"
 import { emptyTokens } from "@/nocowboy/phase-cost"
@@ -34,8 +34,27 @@ export interface AuditRun {
   promoted: string[]
   /** In-review items the failing audit returned to in_progress. */
   returned: string[]
+  /** Done features the failing audit re-opened for a fix (self-heal). */
+  reopened?: string[]
   /** Non-fatal problems while persisting the review result. */
   warnings: string[]
+}
+
+/**
+ * Feature ids the project verifier reported as failing (`FAIL <id>` lines).
+ * The verifier contract exists so the audit can turn a failure into work
+ * instead of blindly re-bouncing every in-review item.
+ */
+export function parseFailedIds(output: string): string[] {
+  const ids: string[] = []
+  const seen = new Set<string>()
+  for (const line of output.split("\n")) {
+    const match = line.match(/^\s*FAIL\s+(\S+)/)
+    if (!match?.[1] || seen.has(match[1])) continue
+    seen.add(match[1])
+    ids.push(match[1])
+  }
+  return ids
 }
 
 /** Resolve the whole-roadmap verifier for this checkout. */
@@ -343,7 +362,24 @@ export async function run(input: {
   // above may have skipped in_review features; their own verify directives were
   // executed above, so promotion is earned rather than assumed.
   const expected = reviewed.map((feature: any) => feature.id).filter((id: unknown): id is string => typeof id === "string")
-  const settled = settleReviews(input.root, verdict)
+  // Self-heal: a verifier that prints `FAIL <id>` tells us WHICH features are
+  // broken. A broken DONE feature is re-opened as work — otherwise the audit
+  // re-bounces every in-review item forever and the run loops. Only the
+  // in-review items that are themselves listed are returned, so good merged
+  // work is not thrown away when an unrelated done feature regressed.
+  const failedIds = result.ok ? [] : parseFailedIds(result.output)
+  const reviewedIds = new Set(expected)
+  const failedInReview = failedIds.filter((id) => reviewedIds.has(id))
+  const failedDone = failedIds.filter((id) => !reviewedIds.has(id))
+  const reopen =
+    failedDone.length > 0
+      ? reopenFeatures(input.root, failedDone, tail(result.output, 20))
+      : { ok: true, reopened: [] as string[], warnings: [] as string[] }
+  warnings.push(...reopen.warnings)
+  if (!reopen.ok) warnings.push(`could not re-open failing feature(s): ${reopen.error ?? "unknown error"}`)
+  const settled = settleReviews(input.root, verdict, {
+    returnOnly: result.ok ? undefined : failedIds.length > 0 ? failedInReview : undefined,
+  })
   if (!settled.ok) warnings.push(`could not settle reviews: ${settled.error ?? "unknown error"}`)
   warnings.push(...settled.warnings)
 
@@ -363,10 +399,11 @@ export async function run(input: {
     warnings.push("the verifier passed but the review state could not be written; reporting FAIL to avoid a false promotion")
   }
 
-  if (settled.promoted.length > 0 || settled.returned.length > 0) {
+  if (settled.promoted.length > 0 || settled.returned.length > 0 || reopen.reopened.length > 0) {
     const message = result.ok
       ? `docs(roadmap): audit passed — promote ${settled.promoted.length} reviewed feature(s) to done`
-      : `docs(roadmap): audit failed — return ${settled.returned.length} feature(s) to in_progress`
+      : `docs(roadmap): audit failed — return ${settled.returned.length} to in_progress` +
+        (reopen.reopened.length > 0 ? `, re-open ${reopen.reopened.length} done feature(s) for a fix` : "")
     const committed = commitReviewMetadata(input.root, message)
     if (!committed.ok) warnings.push(`could not commit the audit result: ${committed.error ?? "unknown error"}`)
   }
@@ -388,6 +425,7 @@ export async function run(input: {
     durationMs: result.durationMs,
     promoted: settled.promoted,
     returned: settled.returned,
+    reopened: reopen.reopened,
     warnings,
   }
 }
@@ -412,13 +450,16 @@ export function formatResult(
     ...(input.build ? [`build: ${input.build}`] : []),
     ...(result.promoted.length > 0 ? [`promoted to done: ${result.promoted.join(", ")}`] : []),
     ...(result.returned.length > 0 ? [`returned to in_progress: ${result.returned.join(", ")}`] : []),
+    ...(result.reopened && result.reopened.length > 0
+      ? [`re-opened a failing done feature for a fix: ${result.reopened.join(", ")}`]
+      : []),
     ...(result.warnings.length > 0 ? ["warnings:", ...result.warnings.map((item) => `  ${item}`)] : []),
     ...(result.output ? ["", "--- last output ---", tail(result.output, result.ok ? 20 : 80)] : []),
   ]
   if (!result.ok) {
     lines.push(
       "",
-      "The audit FAILED. Reviewed items were returned to in_progress; fix the trunk and audit again.",
+      "The audit FAILED. Failing items were returned/re-opened for a fix; the harness will work them.",
       "Do not mark anything done yourself, do not start the next item, and do not merge another branch.",
       "Fix the trunk (or the regressed feature), then run the audit again.",
     )

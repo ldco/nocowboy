@@ -323,7 +323,12 @@ function main(): number {
       }
     }
 
-    if (featOk) passed++; else failed++;
+    if (featOk) passed++;
+    else {
+      failed++;
+      // Machine-readable: the roadmap audit re-opens this feature as work.
+      console.error(`FAIL ${feature.id}`);
+    }
   }
 
   console.log(`\n📊 ${passed}/${runs.length} features passed (${passedDirs}/${totalDirs} directives)`);
