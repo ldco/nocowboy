@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { Effect, Layer } from "effect"
@@ -11,7 +11,7 @@ import * as Tool from "../../src/tool/tool"
 import { InstanceRef } from "../../src/effect/instance-ref"
 import { GoalService } from "../../src/nocowboy/session/goal"
 import { RoadmapAuditTool, resolveAuditCommand } from "../../src/nocowboy/tool/roadmap-audit"
-import { formatResult, run, runIfDue } from "../../src/nocowboy/roadmap/audit"
+import { formatResult, readProcStartTime, reapStaleVerifiers, run, runIfDue } from "../../src/nocowboy/roadmap/audit"
 import { tmpdirScoped } from "../fixture/fixture"
 import { testEffect } from "../lib/effect"
 
@@ -43,6 +43,28 @@ function setup(root: string, features: Array<Record<string, unknown> & { id: str
   )
   writeFileSync(path.join(root, ".audit-exit"), "0")
   return goals
+}
+
+function groupAlive(pgid: number): boolean {
+  try {
+    process.kill(-pgid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** A pid that is guaranteed dead in this namespace. */
+function deadPid(): number {
+  const max = Number(readFileSync("/proc/sys/kernel/pid_max", "utf8").trim())
+  const pid = Number.isFinite(max) && max > 0 ? max + 1 : 2 ** 22 + 1
+  try {
+    process.kill(pid, 0)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "ESRCH") return pid
+    throw error
+  }
+  throw new Error(`expected pid ${pid} to be dead`)
 }
 
 const context = (sessionID: string) =>
@@ -557,6 +579,131 @@ describe("audit promotion is earned and complete", () => {
       const result = yield* Effect.promise(() => run({ root }))
       expect(result.ok).toBe(false)
       expect(result.warnings.join("\n")).toContain("could not settle reviews")
+    }),
+  )
+})
+
+describe("orphaned verifier groups", () => {
+  async function withRegistry(
+    body: (registry: string) => Promise<void>,
+  ): Promise<void> {
+    const registry = mkdtempSync(path.join(os.tmpdir(), "ncb-verifier-registry-"))
+    const previous = process.env.NOCOWBOY_VERIFIER_REGISTRY_DIR
+    process.env.NOCOWBOY_VERIFIER_REGISTRY_DIR = registry
+    try {
+      await body(registry)
+    } finally {
+      if (previous === undefined) delete process.env.NOCOWBOY_VERIFIER_REGISTRY_DIR
+      else process.env.NOCOWBOY_VERIFIER_REGISTRY_DIR = previous
+      rmSync(registry, { recursive: true, force: true })
+    }
+  }
+
+  function spawnGroup(): Bun.Subprocess {
+    // `setsid` makes the child a session/group leader, exactly like the
+    // detached verifier spawn in audit.ts.
+    return Bun.spawn(["setsid", "sleep", "30"], { stdout: "ignore", stderr: "ignore", detached: true })
+  }
+
+  it.live("reaps a verifier group whose owning app is dead", () =>
+    Effect.promise(() =>
+      withRegistry(async (registry) => {
+        const verifier = spawnGroup()
+        try {
+          const starttime = readProcStartTime(verifier.pid)
+          expect(typeof starttime).toBe("string")
+          const file = path.join(registry, `${verifier.pid}.json`)
+          writeFileSync(
+            file,
+            JSON.stringify({
+              pgid: verifier.pid,
+              appPid: deadPid(),
+              starttime,
+              command: "setsid sleep 30",
+              root: registry,
+              startedAt: new Date().toISOString(),
+            }),
+          )
+
+          const reaped = await reapStaleVerifiers()
+          expect(reaped).toBe(1)
+          expect(groupAlive(verifier.pid)).toBe(false)
+          expect(existsSync(file)).toBe(false)
+        } finally {
+          try {
+            process.kill(-verifier.pid, "SIGKILL")
+          } catch {
+            // Already reaped.
+          }
+        }
+      }),
+    ),
+  )
+
+  it.live("does not kill a group whose start time does not match the record", () =>
+    Effect.promise(() =>
+      withRegistry(async (registry) => {
+        const verifier = spawnGroup()
+        try {
+          const starttime = readProcStartTime(verifier.pid)
+          expect(typeof starttime).toBe("string")
+          const file = path.join(registry, `${verifier.pid}.json`)
+          writeFileSync(
+            file,
+            JSON.stringify({
+              // A reused pgid: the group leader is a DIFFERENT process now.
+              pgid: verifier.pid,
+              appPid: deadPid(),
+              starttime: String(Number(starttime) + 1),
+              command: "setsid sleep 30",
+              root: registry,
+              startedAt: new Date().toISOString(),
+            }),
+          )
+
+          const reaped = await reapStaleVerifiers()
+          expect(reaped).toBe(0)
+          expect(groupAlive(verifier.pid)).toBe(true)
+          // The stale entry is dropped even when nothing is killed.
+          expect(existsSync(file)).toBe(false)
+        } finally {
+          try {
+            process.kill(-verifier.pid, "SIGKILL")
+          } catch {
+            // Already gone.
+          }
+        }
+      }),
+    ),
+  )
+})
+
+describe("audit reason", () => {
+  it.live("does not surface shell-init stderr as the reason", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "in_review" }])
+      // `bash -lc` runs the user's profile first; a broken profile prints to
+      // stderr, which used to be appended last and became the audit "reason".
+      writeFileSync(
+        path.join(root, "scripts", "verify-roadmap.ts"),
+        [
+          'console.log("baseline green")',
+          'console.error("/home/ldco/.bash_profile: line 6: /home/ldco/.cargo/env: No such file or directory")',
+          "process.exit(1)",
+        ].join("\n"),
+      )
+
+      const result = yield* Effect.promise(() => run({ root }))
+      expect(result.ok).toBe(false)
+      // Back-compat: the combined output still carries both streams.
+      expect(result.output).toContain(".bash_profile")
+
+      const active = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
+      const audit = active.features[0].review?.audit
+      expect(audit.ok).toBe(false)
+      expect(audit.error).toContain("baseline green")
+      expect(audit.error).not.toContain(".bash_profile")
     }),
   )
 })

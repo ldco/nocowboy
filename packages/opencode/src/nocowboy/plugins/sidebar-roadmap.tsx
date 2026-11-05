@@ -217,16 +217,12 @@ export function RoadmapChecklistView(props: {
   const [hover, setHover] = createSignal<string | undefined>()
   const [focus, setFocus] = createSignal<string | undefined>()
   const [auditBusy, setAuditBusy] = createSignal(false)
-  // The audit is triggered by the harness, not the human: an in_review stage
-  // auto-runs audit #2 on an idle session with nothing in progress. `autoError`
-  // is the failure shown in red when an automatic start could not run.
-  const [autoError, setAutoError] = createSignal<string | undefined>()
-  // Bumped after a failed automatic start so the effect can retry without
-  // spinning: a network error must not become a busy loop.
-  const [autoRetry, setAutoRetry] = createSignal(0)
+  // The last audit start failure, shown in red. Opening this tab never starts
+  // an audit: only the [Audit] action, alt+a, /roadmap-audit, or the harness
+  // during an active roadmap goal may start one.
+  const [auditError, setAuditError] = createSignal<string | undefined>()
 
   const goal = createMemo(() => sync.data.goal[props.session_id])
-  const sessionStatus = createMemo(() => sync.data.session_status?.[props.session_id]?.type ?? "idle")
   const root = createMemo(() => project.instance.directory())
   const live = createRoadmapRevision({ root, visible: props.visible })
 
@@ -282,23 +278,21 @@ export function RoadmapChecklistView(props: {
     return reason
   })
 
-  async function startAudit(options: { auto?: boolean } = {}): Promise<boolean> {
+  async function startAudit(): Promise<boolean> {
     if (auditBusy()) return false
     // The audit runs in the trunk and would skip the verify directives of an
     // in-progress item, which is exactly how a false PASS is produced. Refuse
     // and say why instead of letting the server reject it silently.
     if (running().length > 0) {
-      if (!options.auto) {
-        toast.show({
-          variant: "error",
-          title: t("roadmap.title"),
-          message: t("roadmap.auditBlockedByRunning"),
-        })
-      }
+      toast.show({
+        variant: "error",
+        title: t("roadmap.title"),
+        message: t("roadmap.auditBlockedByRunning"),
+      })
       return false
     }
     setAuditBusy(true)
-    setAutoError(undefined)
+    setAuditError(undefined)
     try {
       const result = await sdk.client.session.command({
         sessionID: props.session_id,
@@ -307,7 +301,7 @@ export function RoadmapChecklistView(props: {
       })
       if (result.error) {
         const reason = result.error.data?.message ?? ""
-        setAutoError(reason || t("roadmap.auditFailed"))
+        setAuditError(reason || t("roadmap.auditFailed"))
         toast.show({
           variant: "error",
           title: t("roadmap.title"),
@@ -321,21 +315,20 @@ export function RoadmapChecklistView(props: {
       ) as { state?: { status?: string; error?: string; metadata?: { ok?: boolean } } } | undefined
       const failed = part?.state?.status === "error" || part?.state?.metadata?.ok === false
       if (failed) {
-        setAutoError(part?.state?.error ?? t("roadmap.auditFailed"))
+        setAuditError(part?.state?.error ?? t("roadmap.auditFailed"))
       }
       toast.show({
         variant: failed ? "error" : "success",
         title: t("roadmap.title"),
         message: failed ? (part?.state?.error ?? t("roadmap.auditFailed")) : t("roadmap.auditPassed"),
       })
-      // A completed audit — PASS or FAIL — must not be retried on a timer:
-      // its verdict is bound to this HEAD, and only a new commit re-arms
-      // audit #2. Returning false was retrying a FAIL every 15s forever, each
-      // retry a full verifier run. Keep the failure visible via `autoError`.
+      // A completed audit — PASS or FAIL — is never retried on a timer: its
+      // verdict is bound to this HEAD, and only a new commit re-arms audit #2.
+      // Keep the failure visible via `auditError`.
       return true
     } catch (error) {
       const reason = error instanceof Error ? error.message : t("roadmap.auditFailed")
-      setAutoError(reason)
+      setAuditError(reason)
       toast.show({
         variant: "error",
         title: t("roadmap.title"),
@@ -348,36 +341,11 @@ export function RoadmapChecklistView(props: {
     }
   }
 
-  // Autopilot owns the audit transition. A stage that reaches `in_review` on an
-  // idle session used to sit there forever: the automatic audit only ran at the
-  // end of an agent turn, so the roadmap said "In review" while no turn — and no
-  // Activity row — existed. Start the deterministic audit here, keyed by the
-  // reviewed set so it runs once and retries only after a failure backoff.
-  let autoKey = ""
-  createEffect(() => {
-    if (props.visible?.() === false) return
-    void autoRetry()
-    const ids = review()
-      .map((item) => item.id)
-      .join(",")
-    if (!ids) {
-      autoKey = ""
-      return
-    }
-    // Never start a second audit, and never race an in-progress stage.
-    if (auditBusy() || running().length > 0) return
-    if (sessionStatus() !== "idle") return
-    const key = `${ids}|${autoRetry()}`
-    if (key === autoKey) return
-    autoKey = key
-    void startAudit({ auto: true }).then((ok) => {
-      if (ok) return
-      // A failed start is a real error state: show it and try again after the
-      // backoff. Without the timer the effect would never re-run, and the user
-      // would be back to pressing a manual shortcut.
-      setTimeout(() => setAutoRetry((value) => value + 1), 15_000)
-    })
-  })
+  // Opening this tab must only read and render the roadmap. There is
+  // deliberately no effect here that starts an audit: mounting the view used to
+  // launch a full verifier on its own. Audits start only from the [Audit]
+  // action below, alt+a, /roadmap-audit, or the harness `runIfDue` while an
+  // active roadmap goal exists.
 
   // Keyboard-first: the audit is an action on this tab, so it must not require
   // a mouse. `alt+a` (meta) is used deliberately: a bare `a` would fire while
@@ -643,16 +611,14 @@ export function RoadmapChecklistView(props: {
                   >
                     <text fg={theme.textMuted} wrapMode="word">{t("roadmap.auditBlockedByRunning")}</text>
                   </Show>
-                  {/* The audit always starts automatically; the [Audit] header
-                      action is the mouse fallback when a start fails or the
-                      user wants to re-run it. No manual keyboard shortcut — the
-                      harness owns the transition. */}
+                  {/* The tab never starts the audit on its own: the header
+                      action below (or alt+a) is the only in-TUI trigger. */}
                   <Show when={!auditBusy() && running().length === 0 && review().length > 0}>
                     <text fg={theme.textMuted} wrapMode="word">{t("roadmap.auditAuto")}</text>
                   </Show>
-                  <Show when={autoError()}>
+                  <Show when={auditError()}>
                     <text fg={theme.error} wrapMode="word">
-                      {t("roadmap.auditAutoFailed", { reason: autoError()! })}
+                      {t("roadmap.auditAutoFailed", { reason: auditError()! })}
                     </text>
                   </Show>
                   <For each={review()}>

@@ -135,11 +135,9 @@ test("renders every pending item — blocked included — and collapses only don
   expect(frame).not.toContain("R04-finished")
 })
 
-test("the audit starts automatically with no manual shortcut, and [Audit] stays a mouse target", async () => {
-  writeRoadmap([{ id: "R01-review", status: "in_review" }])
-
+function auditFetch() {
   const base = harnessFetch()
-  let commands = 0
+  const calls = { commands: 0 }
   const fetch = (async (
     input: Parameters<typeof globalThis.fetch>[0],
     init?: Parameters<typeof globalThis.fetch>[1],
@@ -147,10 +145,16 @@ test("the audit starts automatically with no manual shortcut, and [Audit] stays 
     const url = new URL(input instanceof Request ? input.url : String(input))
     // `/command` is also the GET that lists available commands; only the
     // session-scoped POST is the audit action.
-    if (url.pathname.startsWith("/session/") && url.pathname.endsWith("/command")) commands++
+    if (url.pathname.startsWith("/session/") && url.pathname.endsWith("/command")) calls.commands++
     return base.fetch(input, init)
   }) as typeof globalThis.fetch
+  return { calls, fetch }
+}
 
+test("mounting the roadmap tab never starts an audit", async () => {
+  writeRoadmap([{ id: "R01-review", status: "in_review" }])
+
+  const { calls, fetch } = auditFetch()
   current = await mountHeadless(
     () => (
       <box width={WIDTH} height={HEIGHT}>
@@ -161,19 +165,43 @@ test("the audit starts automatically with no manual shortcut, and [Audit] stays 
   )
 
   const frame = await waitForText(current.renderer, "In review · 1")
-  // The harness owns the transition: no manual "alt+a" hint is advertised.
-  expect(frame).not.toContain("alt+a")
+  // The hint is honest: opening the tab does not launch the verifier.
+  expect(frame).toContain("The audit does not start by itself")
+  expect(frame).toContain("[Audit]")
 
-  // The audit fires by itself — no click, no goal required.
-  const deadline = Date.now() + 3000
-  while (commands === 0 && Date.now() < deadline) {
+  // Give the old auto-effect (and any timer it armed) time to fire. Nothing
+  // may reach the session command endpoint: opening the tab is read-only.
+  const deadline = Date.now() + 1000
+  while (Date.now() < deadline) {
     await current.renderer.renderOnce()
     await Bun.sleep(10)
   }
-  expect(commands).toBe(1)
+  expect(calls.commands).toBe(0)
+})
 
-  // [Audit] remains a mouse-first fallback for a manual re-run.
-  expect(frame).toContain("[Audit]")
+test("the [Audit] header action starts the audit", async () => {
+  writeRoadmap([{ id: "R01-review", status: "in_review" }])
+
+  const { calls, fetch } = auditFetch()
+  current = await mountHeadless(
+    () => (
+      <box width={WIDTH} height={HEIGHT}>
+        <RoadmapChecklistView session_id="ses_harness" />
+      </box>
+    ),
+    { width: WIDTH, height: HEIGHT, input: { fetch } },
+  )
+
+  const frame = await waitForText(current.renderer, "In review · 1")
+  const audit = locate(frame, "[Audit]")
+  await current.renderer.mockMouse.click(audit.x + 1, audit.y)
+
+  const deadline = Date.now() + 3000
+  while (calls.commands === 0 && Date.now() < deadline) {
+    await current.renderer.renderOnce()
+    await Bun.sleep(10)
+  }
+  expect(calls.commands).toBe(1)
 })
 
 test("a failed audit keeps its reason visible after the item returns to in_progress", async () => {

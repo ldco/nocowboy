@@ -7,8 +7,9 @@
 // audit is due and no stage is in progress; the roadmap_audit tool exposes the
 // same runner for manual re-runs and status.
 
-import { existsSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
+import { Global } from "@nocowboy/core/global"
 import { Autopilot } from "@/nocowboy/session/autopilot"
 import { normalizeUnreviewedDone, readRoadmapMerged, reopenFeatures, settleReviews, type ReviewAudit } from "@/nocowboy/roadmap/archive"
 import { REVIEW_STATUS } from "@/nocowboy/roadmap/status"
@@ -55,6 +56,12 @@ export function parseFailedIds(output: string): string[] {
     ids.push(match[1])
   }
   return ids
+}
+
+/** FAIL lines from stdout first, then the combined output as a fallback. */
+function scanFailedIds(stdout: string, output: string): string[] {
+  const fromStdout = parseFailedIds(stdout)
+  return fromStdout.length > 0 ? fromStdout : parseFailedIds(output)
 }
 
 /** Resolve the whole-roadmap verifier for this checkout. */
@@ -135,9 +142,184 @@ function killTree(proc: { pid: number; kill: () => void }) {
  */
 const liveVerifiers = new Set<{ pid: number; kill: () => void }>()
 let verifierReaperInstalled = false
+
+/**
+ * Durable verifier registry.
+ *
+ * In-process tracking cannot survive a SIGKILL or a hard restart: no handler
+ * runs, so the detached group (bun -> pnpm -> Playwright) keeps running with
+ * nothing pointing at it. `<pgid>.json` names the group, the app that owns it,
+ * and the group leader's kernel start time. The start time is what makes a
+ * later reap safe: a pgid can be reused, and killing a reused group would kill
+ * an unrelated process.
+ */
+export interface VerifierRecord {
+  pgid: number
+  appPid: number
+  /** Field 22 of `/proc/<pgid>/stat`: the group leader's kernel start time. */
+  starttime: string
+  command: string
+  root: string
+  startedAt: string
+}
+
+export function verifierRegistryDir(): string {
+  return (
+    process.env["NOCOWBOY_VERIFIER_REGISTRY_DIR"] ?? path.join(Global.Path.data, "roadmap-verifiers")
+  )
+}
+
+/** Field 22 of `/proc/<pid>/stat`, or undefined when the process is gone. */
+export function readProcStartTime(pid: number): string | undefined {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8")
+    // Field 2 (comm) may contain spaces and parens; fields after the LAST ")"
+    // start at field 3 (state), so field 22 is index 19 of that slice.
+    const close = stat.lastIndexOf(")")
+    if (close < 0) return undefined
+    const fields = stat.slice(close + 2).trim().split(/\s+/)
+    const starttime = fields[19]
+    return starttime && /^\d+$/.test(starttime) ? starttime : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function procAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    // EPERM means the process exists but belongs to another user.
+    return (error as NodeJS.ErrnoException)?.code === "EPERM"
+  }
+}
+
+function removeRegistryFile(file: string) {
+  try {
+    rmSync(file, { force: true })
+  } catch {
+    // Already gone.
+  }
+}
+
+function readVerifierRecord(file: string): VerifierRecord | undefined {
+  try {
+    const parsed = JSON.parse(readFileSync(file, "utf8")) as Partial<VerifierRecord>
+    const pgid = Number(parsed.pgid)
+    const appPid = Number(parsed.appPid)
+    const starttime = typeof parsed.starttime === "string" ? parsed.starttime : ""
+    if (!Number.isInteger(pgid) || pgid <= 0) return undefined
+    if (!Number.isInteger(appPid) || appPid <= 0) return undefined
+    if (!/^\d+$/.test(starttime)) return undefined
+    return {
+      pgid,
+      appPid,
+      starttime,
+      command: typeof parsed.command === "string" ? parsed.command : "",
+      root: typeof parsed.root === "string" ? parsed.root : "",
+      startedAt: typeof parsed.startedAt === "string" ? parsed.startedAt : "",
+    }
+  } catch {
+    return undefined
+  }
+}
+
+function registerVerifier(proc: { pid: number }, command: string, root: string): VerifierRecord | undefined {
+  // Windows has no process groups to kill, so a detached verifier cannot be
+  // reaped as a tree there; the registry exists for the POSIX case.
+  if (process.platform === "win32") return undefined
+  const starttime = readProcStartTime(proc.pid)
+  // Without a start time a later reap could not tell this group from a reused
+  // pgid, and killing the wrong group is worse than leaking one.
+  if (!starttime) return undefined
+  const record: VerifierRecord = {
+    pgid: proc.pid,
+    appPid: process.pid,
+    starttime,
+    command,
+    root,
+    startedAt: new Date().toISOString(),
+  }
+  try {
+    const dir = verifierRegistryDir()
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(path.join(dir, `${record.pgid}.json`), JSON.stringify(record))
+    return record
+  } catch {
+    // The registry is best-effort: a read-only data dir must not fail an audit.
+    return undefined
+  }
+}
+
+function unregisterVerifier(pgid: number | undefined) {
+  if (pgid === undefined) return
+  removeRegistryFile(path.join(verifierRegistryDir(), `${pgid}.json`))
+}
+
+/**
+ * Kill verifier groups whose owning app died without reaping them (SIGKILL,
+ * crash, restart). Safe by construction: an entry is only killed when the group
+ * leader's current start time equals the recorded one, i.e. it is the very
+ * process the dead app spawned and not a reused pgid.
+ */
+export async function reapStaleVerifiers(): Promise<number> {
+  if (process.platform === "win32") return 0
+  const dir = verifierRegistryDir()
+  let names: string[]
+  try {
+    names = readdirSync(dir)
+  } catch {
+    return 0
+  }
+  let reaped = 0
+  for (const name of names) {
+    if (!name.endsWith(".json")) continue
+    const file = path.join(dir, name)
+    const record = readVerifierRecord(file)
+    if (!record) {
+      removeRegistryFile(file)
+      continue
+    }
+    // This process owns the entry: the verifier is live or already reaped here.
+    if (record.appPid === process.pid) continue
+    // The owning app is alive, so it remains responsible for its verifier.
+    if (procAlive(record.appPid)) continue
+    const starttime = readProcStartTime(record.pgid)
+    // Group already gone (no /proc entry) or the pgid was reused (different
+    // start time): drop the entry without killing anything.
+    if (!starttime || starttime !== record.starttime) {
+      removeRegistryFile(file)
+      continue
+    }
+    try {
+      process.kill(-record.pgid, "SIGTERM")
+    } catch {
+      removeRegistryFile(file)
+      continue
+    }
+    // Give the tree a moment to shut down, then SIGKILL whatever is left.
+    const deadline = Date.now() + 2000
+    while (Date.now() < deadline && procAlive(-record.pgid)) await Bun.sleep(50)
+    if (procAlive(-record.pgid)) {
+      try {
+        process.kill(-record.pgid, "SIGKILL")
+      } catch {
+        // Already gone.
+      }
+    }
+    removeRegistryFile(file)
+    reaped++
+  }
+  return reaped
+}
+
 function installVerifierReaper() {
   if (verifierReaperInstalled) return
   verifierReaperInstalled = true
+  // A previous app may have died without running any handler. Its registry
+  // entries are the only record of those orphaned groups.
+  void reapStaleVerifiers()
   const reap = () => {
     for (const proc of liveVerifiers) {
       try {
@@ -151,9 +333,10 @@ function installVerifierReaper() {
   // Normal exit (quit key, process.exit) and a drained event loop.
   process.on("exit", reap)
   process.on("beforeExit", reap)
-  // A closed terminal sends SIGHUP; a supervisor/subagent stop sends SIGTERM.
-  // Reap, then let the default disposition terminate this process.
-  for (const signal of ["SIGHUP", "SIGTERM"] as const) {
+  // A closed terminal sends SIGHUP; a supervisor/subagent stop sends SIGTERM;
+  // Ctrl-C / kill / a crash sends SIGINT / SIGQUIT / SIGABRT. Reap, then let
+  // the default disposition terminate this process.
+  for (const signal of ["SIGHUP", "SIGTERM", "SIGINT", "SIGQUIT", "SIGABRT"] as const) {
     process.on(signal, () => {
       reap()
       process.removeAllListeners(signal)
@@ -174,13 +357,26 @@ async function runVerifier(input: {
   code: number
   timedOut: boolean
   cancelled: boolean
+  /** stdout and stderr separately: stderr is not a verdict (see `run`). */
+  stdout: string
+  stderr: string
+  /** Combined stdout + stderr, kept for display and back-compat. */
   output: string
   durationMs: number
 }> {
   const started = Date.now()
   const shell = process.platform === "win32" ? ["cmd", "/c", input.command] : ["bash", "-lc", input.command]
   if (input.signal?.aborted) {
-    return { ok: false, code: 1, timedOut: false, cancelled: true, output: "cancelled before start", durationMs: 0 }
+    return {
+      ok: false,
+      code: 1,
+      timedOut: false,
+      cancelled: true,
+      stdout: "",
+      stderr: "",
+      output: "cancelled before start",
+      durationMs: 0,
+    }
   }
   installVerifierReaper()
   const proc = Bun.spawn(shell, {
@@ -190,6 +386,9 @@ async function runVerifier(input: {
     detached: process.platform !== "win32",
   })
   liveVerifiers.add(proc)
+  // Register the group on disk so a process that dies without running a
+  // handler (SIGKILL, hard restart) leaves a reapable record behind.
+  const record = registerVerifier(proc, input.command, input.root)
   let timedOut = false
   let cancelled = false
   const stop = () => {
@@ -237,6 +436,7 @@ async function runVerifier(input: {
     read(proc.stderr as ReadableStream<Uint8Array> | undefined, "stderr"),
   ]).finally(() => {
     liveVerifiers.delete(proc)
+    unregisterVerifier(record?.pgid)
   })
   clearTimeout(timer)
   input.signal?.removeEventListener("abort", onAbort)
@@ -245,6 +445,8 @@ async function runVerifier(input: {
     code,
     timedOut,
     cancelled,
+    stdout,
+    stderr,
     output: `${stdout}\n${stderr}`.trim(),
     durationMs: Date.now() - started,
   }
@@ -363,6 +565,9 @@ export async function run(input: {
   /** Streams a visible line for the tool/chat row while the audit runs. */
   onProgress?: (line: string) => void
 }): Promise<AuditRun> {
+  // A previous process may have left a verifier group running. Reap it before
+  // this audit starts, so ghosts do not accumulate across restarts.
+  await reapStaleVerifiers()
   const empty: AuditRun = {
     ok: false,
     head: "",
@@ -429,10 +634,11 @@ export async function run(input: {
   const reviewed = (roadmap.json as any)?.features?.filter?.((feature: any) => feature?.status === REVIEW_STATUS) ?? []
   const expected = reviewed.map((feature: any) => feature.id).filter((id: unknown): id is string => typeof id === "string")
   const reviewedIds = new Set(expected)
-  // Attribution must come from the verifier's own output, captured before any
-  // in-review directive appends its failure text below.
-  const verifierOutput = result.output
-  const failedIds = result.ok ? [] : parseFailedIds(verifierOutput)
+  // Attribution must come from the verifier's own report, captured before any
+  // in-review directive appends its failure text below. stdout is the report;
+  // stderr is appended last and under `bash -lc` starts with shell-init noise
+  // from a broken profile, so it is only a fallback when stdout is empty.
+  const failedIds = result.ok ? [] : scanFailedIds(result.stdout, result.output)
   const failedInReview = failedIds.filter((id) => reviewedIds.has(id))
   const failedDone = failedIds.filter((id) => !reviewedIds.has(id))
   // 128+n is a signal kill: the verifier itself died, so its output ended
@@ -479,12 +685,21 @@ export async function run(input: {
   }
 
   const auditHead = head(input.root)
+  // The reason shown to the user is a FAIL line or the verifier's own stdout
+  // tail — never the shell-init noise `bash -lc` prints on stderr. A synthesize
+  // directive failure is the most precise reason when present.
+  const reasonSource =
+    directiveFailures.length > 0
+      ? directiveFailures.map((item) => item.text).join("\n")
+      : result.stdout.trim().length > 0
+        ? result.stdout
+        : result.output
   const verdict: ReviewAudit = {
     ok: result.ok,
     at: new Date().toISOString(),
     ...(auditHead ? { head: auditHead } : {}),
     command,
-    ...(result.ok ? {} : { error: tail(result.output, 40) }),
+    ...(result.ok ? {} : { error: tail(reasonSource, 40) }),
   }
   // The audit is the state transition: PASS promotes in_review -> done,
   // FAIL returns only the in-review items that are actually broken. A broken
