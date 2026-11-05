@@ -1,5 +1,4 @@
 import { createMemo } from "solid-js"
-import { reconcile } from "solid-js/store"
 import { useLocal } from "@tui/context/local"
 import { useSync } from "@tui/context/sync"
 import { useSDK } from "@tui/context/sdk"
@@ -61,12 +60,8 @@ export function DialogAgentModel() {
               toast.show({ message: t("model.agentAssignFailed", { agent: name }), variant: "error" })
               return
             }
-            const [configResponse, globalResponse] = await Promise.all([
-              sdk.client.config.get({}),
-              sdk.client.global.config.get({}),
-            ])
-            if (configResponse.data) sync.set("config", reconcile(configResponse.data))
-            if (globalResponse.data) sync.set("globalConfig", reconcile(globalResponse.data))
+            // Re-fetch agents so the highlighted current model updates live.
+            await sync.refreshAgents()
             toast.show({
               message: t("model.agentAssigned", { agent: name, model: model.modelID }),
               variant: "success",

@@ -883,6 +883,24 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
         },
         evict,
       },
+      /**
+       * Re-fetch agents + config. The agent list is otherwise a startup snapshot;
+       * after a model assignment (or any external config edit) the settings view
+       * must see the new `agent.<name>.model` without a full TUI restart.
+       */
+      async refreshAgents() {
+        const workspace = project.workspace.current()
+        const [agents, config, globalConfig] = await Promise.all([
+          sdk.client.app.agents({ workspace }, { throwOnError: true }),
+          sdk.client.config.get({ workspace }, { throwOnError: true }),
+          sdk.client.global.config.get({ throwOnError: true }),
+        ])
+        batch(() => {
+          setStore("agent", reconcile(agents.data ?? []))
+          if (config.data) setStore("config", reconcile(config.data))
+          if (globalConfig.data) setStore("globalConfig", reconcile(globalConfig.data))
+        })
+      },
       bootstrap,
     }
     return result

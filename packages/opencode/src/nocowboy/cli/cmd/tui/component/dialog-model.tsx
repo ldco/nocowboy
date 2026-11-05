@@ -1,6 +1,5 @@
 import { useTerminalDimensions } from "@opentui/solid"
 import { createEffect, createMemo, createSignal, Show } from "solid-js"
-import { reconcile } from "solid-js/store"
 import { useLocal } from "@tui/context/local"
 import { useSync } from "@tui/context/sync"
 import { useSDK } from "@tui/context/sdk"
@@ -217,12 +216,9 @@ export function DialogModel(props: { providerID?: string }) {
       unset: undefined,
     })
     if (response.error) return
-    const [configResponse, globalResponse] = await Promise.all([
-      sdk.client.config.get({}),
-      sdk.client.global.config.get({}),
-    ])
-    if (configResponse.data) sync.set("config", reconcile(configResponse.data))
-    if (globalResponse.data) sync.set("globalConfig", reconcile(globalResponse.data))
+    // Re-fetch agents (not just config) so `currentAgentModel` reflects the new
+    // assignment immediately instead of the startup snapshot.
+    await sync.refreshAgents()
     toast.show({ message: t("model.agentAssigned", { agent: agent.name, model: modelID }), variant: "success" })
   }
 
