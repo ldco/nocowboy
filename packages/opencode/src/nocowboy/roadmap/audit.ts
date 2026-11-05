@@ -250,6 +250,71 @@ async function runVerifier(input: {
   }
 }
 
+interface InReviewFailure {
+  id: string
+  text: string
+}
+
+/**
+ * Run the verify directives of in-review features in the merged trunk.
+ *
+ * This is the only honest source of blame for an in-review item: the project
+ * verifier usually checks `done` features only, and a verifier that dies mid-run
+ * (SIGKILL/OOM, exit 137) never reaches the failing feature at all. The audit
+ * never returns an item to `in_progress` without this evidence or a
+ * `FAIL <id>` line naming that exact item.
+ */
+async function verifyInReviewFeatures(input: {
+  root: string
+  features: any[]
+  timeoutMs: number
+  signal?: AbortSignal
+  onProgress?: (line: string) => void
+}): Promise<{ failures: InReviewFailure[]; timedOut: boolean; cancelled: boolean }> {
+  const failures: InReviewFailure[] = []
+  let timedOut = false
+  // An abort is not evidence against a feature: stop instead of recording the
+  // cancellation as a failed directive.
+  if (input.signal?.aborted) return { failures, timedOut, cancelled: true }
+  for (const feature of input.features) {
+    const id = typeof feature?.id === "string" ? feature.id : ""
+    const commands: string[] = Array.isArray(feature?.verify)
+      ? feature.verify.filter((command: unknown): command is string => typeof command === "string" && command.trim().length > 0)
+      : []
+    for (const command of commands) {
+      input.onProgress?.(`▶ verify ${id}: ${command}\n`)
+      const verified = await runVerifier({
+        root: input.root,
+        command,
+        timeoutMs: input.timeoutMs,
+        signal: input.signal,
+        onOutput: input.onProgress,
+      })
+      recordPhase({ phase: "audit", tokens: emptyTokens(), calls: 1, wallMs: verified.durationMs })
+      if (verified.ok) continue
+      // A cancelled run, or one killed by a signal (OOM, external kill, exit
+      // 128+n), did not produce a verdict. Do not record it as a failure of the
+      // feature: the audit would throw away work nobody disproved.
+      if (verified.cancelled || (verified.code > 128 && verified.code <= 192)) {
+        return { failures, timedOut, cancelled: true }
+      }
+      timedOut = timedOut || verified.timedOut
+      failures.push({
+        id,
+        text: [
+          `in-review feature "${id}" failed its verify directive: ${command}`,
+          `exit: ${verified.code}${verified.timedOut ? " (timeout)" : ""}`,
+          tail(verified.output, 40),
+        ].join("\n"),
+      })
+      // One failing directive is enough to blame this item; keep checking the
+      // other in-review items so the audit returns exactly the broken ones.
+      break
+    }
+  }
+  return { failures, timedOut, cancelled: false }
+}
+
 /**
  * Commit only the roadmap metadata an audit touched, so a passing audit leaves
  * the trunk clean instead of relying on the next stage's finish to pick it up.
@@ -347,50 +412,70 @@ export async function run(input: {
   })
   recordPhase({ phase: "audit", tokens: emptyTokens(), calls: 1, wallMs: result.durationMs })
 
-  // H5: a project verifier may only inspect `done` features (PM4's
-  // scripts/verify-roadmap.ts does exactly that). A PASS from it would then
-  // promote in_review work whose own verify directives never ran. Run those
-  // directives here, in the merged trunk, before any promotion.
+  // Attribution and the promotion gate.
+  //
+  // The project verifier may only inspect `done` features (PM4's
+  // scripts/verify-roadmap.ts does exactly that), so a PASS from it does not
+  // prove in-review work is complete: run those directives here, in the merged
+  // trunk, before any promotion.
+  //
+  // The same directives are the only honest source of blame when a verifier
+  // fails WITHOUT naming a feature. A `FAIL <id>` line comes from the project
+  // verifier's output contract, and a verifier killed mid-run (SIGKILL/OOM,
+  // exit 128+signal) never reaches the failing feature at all. An audit that
+  // cannot name an in-review item must not send it back to in_progress — the
+  // 2026-11-05 incident returned four good ds-* items because the verifier was
+  // killed at 18.7s and its output contained no FAIL line.
   const reviewed = (roadmap.json as any)?.features?.filter?.((feature: any) => feature?.status === REVIEW_STATUS) ?? []
-  if (result.ok && reviewed.length > 0) {
-    const failures: string[] = []
-    let timedOut = false
-    for (const feature of reviewed) {
-      const commands: string[] = Array.isArray(feature?.verify)
-        ? feature.verify.filter((command: unknown): command is string => typeof command === "string" && command.trim().length > 0)
-        : []
-      for (const command of commands) {
-        input.onProgress?.(`▶ verify ${feature.id}: ${command}\n`)
-        const verified = await runVerifier({
-          root: input.root,
-          command,
-          timeoutMs,
-          signal: input.signal,
-          onOutput: input.onProgress,
-        })
-        recordPhase({ phase: "audit", tokens: emptyTokens(), calls: 1, wallMs: verified.durationMs })
-        if (verified.ok) continue
-        timedOut = timedOut || verified.timedOut
-        failures.push(
-          [
-            `in-review feature "${feature.id}" failed its verify directive: ${command}`,
-            `exit: ${verified.code}${verified.timedOut ? " (timeout)" : ""}`,
-            tail(verified.output, 40),
-          ].join("\n"),
-        )
-        break
-      }
-      if (failures.length > 0) break
-    }
-    if (failures.length > 0) {
+  const expected = reviewed.map((feature: any) => feature.id).filter((id: unknown): id is string => typeof id === "string")
+  const reviewedIds = new Set(expected)
+  // Attribution must come from the verifier's own output, captured before any
+  // in-review directive appends its failure text below.
+  const verifierOutput = result.output
+  const failedIds = result.ok ? [] : parseFailedIds(verifierOutput)
+  const failedInReview = failedIds.filter((id) => reviewedIds.has(id))
+  const failedDone = failedIds.filter((id) => !reviewedIds.has(id))
+  // 128+n is a signal kill: the verifier itself died, so its output ended
+  // wherever the kill landed and it never reached a verdict.
+  const verifierInterrupted = !result.ok && (result.timedOut || result.cancelled || (result.code > 128 && result.code <= 192))
+  const shouldVerifyReviewed = reviewed.length > 0 && (result.ok || (!verifierInterrupted && failedIds.length === 0))
+  let directiveFailures: InReviewFailure[] = []
+  let directivesCancelled = false
+  if (shouldVerifyReviewed) {
+    const verified = await verifyInReviewFeatures({
+      root: input.root,
+      features: reviewed,
+      timeoutMs,
+      signal: input.signal,
+      onProgress: input.onProgress,
+    })
+    directiveFailures = verified.failures
+    directivesCancelled = verified.cancelled
+    // A cancelled audit must never promote (it did not finish) and must never
+    // blame an item (the cancellation is not a code failure).
+    if (result.ok && (verified.failures.length > 0 || verified.cancelled)) {
       result = {
         ...result,
         ok: false,
         code: 1,
-        timedOut,
-        output: [result.output, "", ...failures].join("\n"),
+        timedOut: verified.timedOut,
+        output: verified.failures.length > 0
+          ? [result.output, "", ...verified.failures.map((item) => item.text)].join("\n")
+          : result.output,
       }
     }
+  }
+  const interrupted = verifierInterrupted || directivesCancelled
+  if (interrupted) {
+    warnings.push(
+      `the roadmap audit was interrupted before it finished (${result.cancelled || directivesCancelled ? "cancelled" : result.timedOut ? "timeout" : `exit ${result.code}`}); ` +
+        `its verdict is incomplete, so no in-review item was returned — ${expected.length} item(s) stay in review`,
+    )
+  } else if (!result.ok && failedIds.length === 0 && directiveFailures.length === 0 && expected.length > 0) {
+    warnings.push(
+      "the roadmap verifier failed without naming a feature and no in-review verify directive failed; " +
+        `${expected.length} item(s) stay in review`,
+    )
   }
 
   const auditHead = head(input.root)
@@ -402,28 +487,23 @@ export async function run(input: {
     ...(result.ok ? {} : { error: tail(result.output, 40) }),
   }
   // The audit is the state transition: PASS promotes in_review -> done,
-  // FAIL returns in_review -> in_progress with the trail. The project verifier
-  // above may have skipped in_review features; their own verify directives were
-  // executed above, so promotion is earned rather than assumed.
-  const expected = reviewed.map((feature: any) => feature.id).filter((id: unknown): id is string => typeof id === "string")
-  // Self-heal: a verifier that prints `FAIL <id>` tells us WHICH features are
-  // broken. A broken DONE feature is re-opened as work — otherwise the audit
-  // re-bounces every in-review item forever and the run loops. Only the
-  // in-review items that are themselves listed are returned, so good merged
-  // work is not thrown away when an unrelated done feature regressed.
-  const failedIds = result.ok ? [] : parseFailedIds(result.output)
-  const reviewedIds = new Set(expected)
-  const failedInReview = failedIds.filter((id) => reviewedIds.has(id))
-  const failedDone = failedIds.filter((id) => !reviewedIds.has(id))
+  // FAIL returns only the in-review items that are actually broken. A broken
+  // DONE feature (its `FAIL <id>` line) re-opens as `planned` so the conductor
+  // schedules a fix instead of re-bouncing every in-review item forever.
   const reopen =
     failedDone.length > 0
       ? reopenFeatures(input.root, failedDone, tail(result.output, 20))
       : { ok: true, reopened: [] as string[], warnings: [] as string[] }
   warnings.push(...reopen.warnings)
   if (!reopen.ok) warnings.push(`could not re-open failing feature(s): ${reopen.error ?? "unknown error"}`)
-  const settled = settleReviews(input.root, verdict, {
-    returnOnly: result.ok ? undefined : failedIds.length > 0 ? failedInReview : undefined,
-  })
+  const returnOnly = (() => {
+    if (result.ok) return undefined
+    if (interrupted) return [] as string[]
+    if (directiveFailures.length > 0) return directiveFailures.map((item) => item.id)
+    if (failedIds.length > 0) return failedInReview
+    return [] as string[]
+  })()
+  const settled = settleReviews(input.root, verdict, { returnOnly })
   if (!settled.ok) warnings.push(`could not settle reviews: ${settled.error ?? "unknown error"}`)
   warnings.push(...settled.warnings)
 

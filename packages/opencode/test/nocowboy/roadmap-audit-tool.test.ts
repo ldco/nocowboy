@@ -238,7 +238,12 @@ describe("RoadmapAudit.runIfDue", () => {
 
       const failRoot = yield* tmpdirScoped({ git: true })
       setup(failRoot, [{ id: "a", status: "in_review" }])
-      writeFileSync(path.join(failRoot, ".audit-exit"), "1")
+      // The verifier must NAME the failing item: an unattributed failure may not
+      // bounce good in-review work (see the self-heal tests below).
+      writeFileSync(
+        path.join(failRoot, "scripts", "verify-roadmap.ts"),
+        'console.log("FAIL a")\nprocess.exit(1)\n',
+      )
       const failed = yield* Effect.promise(() => run({ root: failRoot }))
       expect(failed.ok).toBe(false)
       expect(failed.returned).toEqual(["a"])
@@ -280,6 +285,98 @@ describe("RoadmapAudit.runIfDue", () => {
 
       const finished = JSON.parse(readFileSync(path.join(root, "docs", "roadmap-finished.json"), "utf-8"))
       expect(finished.features.some((feature: any) => feature.id === "broken")).toBe(false)
+    }),
+  )
+
+  it.live("keeps in-review work when the verifier is killed before it reports", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "good", status: "in_review" }])
+      // SIGKILL (OOM / external kill) leaves output that ends mid-run: no FAIL
+      // line exists, so the failure cannot be attributed to any feature.
+      writeFileSync(path.join(root, "scripts", "verify-roadmap.ts"), 'process.kill(process.pid, "SIGKILL")\n')
+
+      const result = yield* Effect.promise(() => run({ root }))
+      expect(result.ok).toBe(false)
+      expect(result.returned).toEqual([])
+      expect(result.reopened).toEqual([])
+      expect(result.warnings.join("\n")).toContain("interrupted before it finished")
+
+      // The good merged work must survive a verifier that never reached a verdict.
+      const active = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
+      expect(active.features[0].status).toBe("in_review")
+      expect(active.features[0].review.audit.ok).toBe(false)
+    }),
+  )
+
+  it.live("keeps in-review work when the audit is cancelled", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "good", status: "in_review", verify: ["true"] }])
+
+      const result = yield* Effect.promise(() => run({ root, signal: AbortSignal.abort() }))
+      expect(result.ok).toBe(false)
+      expect(result.returned).toEqual([])
+      expect(result.warnings.join("\n")).toContain("cancelled")
+
+      const active = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
+      expect(active.features[0].status).toBe("in_review")
+    }),
+  )
+
+  it.live("keeps in-review work when its own verify directive is killed by a signal", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "good", status: "in_review", verify: ["kill -9 $$"] }])
+
+      const result = yield* Effect.promise(() => run({ root }))
+      expect(result.ok).toBe(false)
+      expect(result.returned).toEqual([])
+      expect(result.warnings.join("\n")).toContain("cancelled")
+
+      const active = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
+      expect(active.features[0].status).toBe("in_review")
+    }),
+  )
+
+  it.live("returns only the in-review item whose own directive fails when the verifier names nothing", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [
+        { id: "good", status: "in_review", verify: ["true"] },
+        { id: "bad", status: "in_review", verify: ["exit 1"] },
+      ])
+      // A verifier without the FAIL contract (or one that fails before it can
+      // name a feature) exits 1 with no attribution at all.
+      writeFileSync(path.join(root, ".audit-exit"), "1")
+
+      const result = yield* Effect.promise(() => run({ root }))
+      expect(result.ok).toBe(false)
+      expect(result.returned).toEqual(["bad"])
+
+      const active = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
+      const good = active.features.find((feature: any) => feature.id === "good")
+      const bad = active.features.find((feature: any) => feature.id === "bad")
+      expect(good.status).toBe("in_review")
+      expect(bad.status).toBe("in_progress")
+    }),
+  )
+
+  it.live("does not return a passing in-review item when a sibling fails its own directive", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [
+        { id: "good", status: "in_review", verify: ["true"] },
+        { id: "bad", status: "in_review", verify: ["exit 1"] },
+      ])
+
+      const result = yield* Effect.promise(() => run({ root }))
+      expect(result.ok).toBe(false)
+      expect(result.returned).toEqual(["bad"])
+
+      const active = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
+      expect(active.features.find((feature: any) => feature.id === "good").status).toBe("in_review")
+      expect(active.features.find((feature: any) => feature.id === "bad").status).toBe("in_progress")
     }),
   )
 
