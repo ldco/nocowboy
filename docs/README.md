@@ -33,7 +33,7 @@ BACKLOG  →  ROADMAP  →  CHANGELOG
 
 ## Проектирование и решения
 
-- [adr/](adr/) — архитектурные решения (external patterns, upstream sync, release audit, NUTAUSIK, durable workflows, autopilot continuation).
+- [adr/](adr/) — архитектурные решения (external patterns, upstream sync, release audit, NUTAUSIK, durable workflows, autopilot continuation, audit scoping и single-flight).
 - [plans/](plans/) — планы в работе.
 - [analysis/](analysis/) — аудиты и разборы (fork management, token-cost, harness comparison, indexing).
 
