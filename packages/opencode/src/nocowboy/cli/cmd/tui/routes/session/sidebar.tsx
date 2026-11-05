@@ -16,7 +16,7 @@ import { useTuiConfig } from "@tui/context/tui-config"
 import { InstallationVersion } from "@nocowboy/core/installation/version"
 import { TuiPluginRuntime } from "@tui/plugin/runtime"
 import { RGBA, TextAttributes } from "@opentui/core"
-import { useKeyboard } from "@opentui/solid"
+import { useKeyboard, useTerminalDimensions } from "@opentui/solid"
 import { getScrollAcceleration } from "@tui/util/scroll"
 import { WorkspaceLabel } from "@/nocowboy/cli/cmd/tui/component/workspace-label"
 import { useBindings } from "@tui/keymap"
@@ -47,6 +47,11 @@ import { createRoadmapRevision } from "@/nocowboy/plugins/roadmap-live"
 import { icons } from "@/nocowboy/icons"
 import { collectActivity, systemStatusLine, type ActivityEntry } from "@/nocowboy/components/activity-log"
 import { Spinner } from "@tui/component/spinner"
+import {
+  SIDEBAR_DIVIDER_WIDTH,
+  sidebarWidth,
+  useSidebarResize,
+} from "@/nocowboy/cli/cmd/tui/context/sidebar-state"
 
 let _historyScrollbox: any = undefined
 
@@ -54,6 +59,43 @@ const log = Log.create({ service: "tui.sidebar" })
 
 type SidebarTab = "info" | "roadmap" | "activity" | "history" | "commands" | "settings"
 const brand = RGBA.fromInts(0xff, 0x68, 0x00)
+
+/**
+ * One-column drag handle between the sidebar and the transcript. The sidebar
+ * sits left of this divider, so the pointer column is the sidebar width; the
+ * pointer tracking itself lives on the session row (see routes/session), since
+ * a one-column target loses the pointer as soon as the drag starts.
+ */
+export function SidebarDivider() {
+  const { theme } = useTheme()
+  const dimensions = useTerminalDimensions()
+  const resize = useSidebarResize(() => dimensions().width)
+
+  return (
+    <box
+      width={SIDEBAR_DIVIDER_WIDTH}
+      height="100%"
+      flexShrink={0}
+      border={["left"]}
+      borderColor={resize.dragging() ? theme.accent : theme.border}
+      backgroundColor={resize.dragging() ? theme.accent : undefined}
+      onMouseDown={(event: any) => {
+        event?.preventDefault?.()
+        resize.begin()
+      }}
+      onMouseDrag={(event: any) => {
+        event?.preventDefault?.()
+        resize.dragTo(event.x)
+      }}
+      onMouseMove={(event: any) => {
+        event?.preventDefault?.()
+        resize.dragTo(event.x)
+      }}
+      onMouseUp={() => resize.end()}
+      onMouseDragEnd={() => resize.end()}
+    />
+  )
+}
 
 /**
  * One icon per tab, spread across the fixed-width sidebar, plus a hint line
@@ -802,6 +844,9 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
   const sdk = useSDK()
   const toast = useToast()
   const dialog = useDialog()
+  const dimensions = useTerminalDimensions()
+  // Restore the persisted width and keep it inside the terminal-safe range.
+  useSidebarResize(() => dimensions().width)
   log.debug("sidebar.mount", { sessionID: props.sessionID, overlay: props.overlay })
   const session = createMemo(() => sync.session.get(props.sessionID))
   const workspace = () => {
@@ -977,7 +1022,7 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
   return (
     <box
       backgroundColor={theme.backgroundPanel}
-      width={42}
+      width={sidebarWidth()}
       height="100%"
       paddingTop={1}
       paddingBottom={1}

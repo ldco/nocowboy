@@ -72,7 +72,7 @@ import { PromptResetButton, PromptSubmitButton } from "@/nocowboy/components/pro
 import { DialogTimeline } from "@/nocowboy/cli/cmd/tui/routes/session/dialog-timeline"
 import { DialogForkFromTimeline } from "@/nocowboy/cli/cmd/tui/routes/session/dialog-fork-from-timeline"
 import { DialogSessionRename } from "@/nocowboy/cli/cmd/tui/component/dialog-session-rename"
-import { Sidebar } from "@/nocowboy/cli/cmd/tui/routes/session/sidebar"
+import { Sidebar, SidebarDivider } from "@/nocowboy/cli/cmd/tui/routes/session/sidebar"
 import { SubagentFooter } from "@/nocowboy/cli/cmd/tui/routes/session/subagent-footer"
 import { LANGUAGE_EXTENSIONS } from "@/lsp/language"
 import parsers from "../../../../../../../parsers-config.ts"
@@ -95,7 +95,12 @@ import * as Model from "@tui/util/model"
 import { formatTranscript } from "@tui/util/transcript"
 import { UI } from "@/cli/ui.ts"
 import { useTuiConfig } from "@tui/context/tui-config"
-import { sidebarOpen as globalSidebarOpen } from "@/nocowboy/cli/cmd/tui/context/sidebar-state"
+import {
+  SIDEBAR_DIVIDER_WIDTH,
+  sidebarOpen as globalSidebarOpen,
+  sidebarWidth,
+  useSidebarResize,
+} from "@/nocowboy/cli/cmd/tui/context/sidebar-state"
 import { splitDiffHunks } from "@/nocowboy/tui/diff"
 import { session as banner } from "@/nocowboy/cli/logo"
 
@@ -307,7 +312,15 @@ export function Session() {
     return false
   })
   const showTimestamps = createMemo(() => timestamps() === "show")
-  const contentWidth = createMemo(() => dimensions().width - (sidebarVisible() ? 42 : 0) - 4)
+  const resize = useSidebarResize(() => dimensions().width)
+  let resizeRow: any
+  // The sidebar (and, in wide mode, its 1-column divider) consumes real layout
+  // columns; the transcript wraps to what is actually left of it.
+  const contentWidth = createMemo(() => {
+    if (!sidebarVisible()) return dimensions().width - 4
+    const divider = wide() ? SIDEBAR_DIVIDER_WIDTH : 0
+    return dimensions().width - sidebarWidth() - divider - 4
+  })
   const providers = createMemo(() => Model.index(sync.data.provider))
 
   const scrollAcceleration = createMemo(() => getScrollAcceleration(tuiConfig))
@@ -1240,7 +1253,37 @@ export function Session() {
           tui: tuiConfig,
         }}
       >
-        <box flexDirection="row" flexGrow={1} minHeight={0}>
+        {/* Row-reverse keeps the sidebar on the left while the sidebar block
+            stays after the transcript in the tree, so the narrow overlay still
+            paints above the chat. */}
+        <box
+          ref={(node: any) => (resizeRow = node)}
+          flexDirection="row-reverse"
+          flexGrow={1}
+          minHeight={0}
+          onMouseDrag={(event: any) => {
+            event?.preventDefault?.()
+            resize.dragTo(event.x)
+          }}
+          // Terminals that report held-pointer movement as `move` still resize.
+          onMouseMove={(event: any) => {
+            event?.preventDefault?.()
+            resize.dragTo(event.x)
+          }}
+          onMouseUp={() => resize.end()}
+          onMouseDragEnd={() => resize.end()}
+          // `out` also fires when the pointer crosses between children, so end
+          // the drag only when the pointer actually left the session row.
+          onMouseOut={(event: any) => {
+            if (!resizeRow) return
+            const inside =
+              event.x >= resizeRow.x &&
+              event.x < resizeRow.x + resizeRow.width &&
+              event.y >= resizeRow.y &&
+              event.y < resizeRow.y + resizeRow.height
+            if (!inside) resize.end()
+          }}
+        >
           <box flexGrow={1} minHeight={0} paddingLeft={2} paddingRight={2} gap={1}>
             <Show when={session()}>
               <scrollbox
@@ -1488,6 +1531,9 @@ export function Session() {
             </Show>
             <Toast />
           </box>
+          <Show when={sidebarVisible() && wide()}>
+            <SidebarDivider />
+          </Show>
           <Show when={sidebarVisible()}>
             <Switch>
               <Match when={wide()}>

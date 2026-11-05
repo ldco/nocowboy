@@ -83,7 +83,7 @@ import { ArgsProvider, useArgs, type Args } from "@tui/context/args"
 import open from "open"
 import { PromptRefProvider, usePromptRef } from "@tui/context/prompt"
 import * as NoCowboyApp from "./app-customizations"
-import { sidebarOpen, toggle as toggleSidebar } from "@/nocowboy/cli/cmd/tui/context/sidebar-state"
+import { sidebarOpen, sidebarWidth, toggle as toggleSidebar } from "@/nocowboy/cli/cmd/tui/context/sidebar-state"
 import { configureIcons } from "@/nocowboy/icons"
 import { createAutopilotSessionFromLocal, launchAutopilot } from "@/nocowboy/cli/cmd/tui/component/autopilot-row" // nocowboy_change
 import { TuiConfigProvider, useTuiConfig } from "@tui/context/tui-config"
@@ -1276,7 +1276,7 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
                     e?.stopPropagation?.()
                   }}
                   backgroundColor={theme.backgroundPanel}
-                  width={42}
+                  width={sidebarWidth()}
                   height="100%" />
               </box>
             </Show>
