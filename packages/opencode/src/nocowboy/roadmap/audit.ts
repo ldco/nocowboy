@@ -13,7 +13,7 @@ import path from "node:path"
 import { Global } from "@nocowboy/core/global"
 import { Autopilot } from "@/nocowboy/session/autopilot"
 import { normalizeUnreviewedDone, readRoadmapMerged, reopenFeatures, settleReviews, type ReviewAudit } from "@/nocowboy/roadmap/archive"
-import { REVIEW_STATUS } from "@/nocowboy/roadmap/status"
+import { MERGED_STATUS, normalizeStatus } from "@/nocowboy/roadmap/status"
 import { GoalService, auditAttemptNeeded, auditPending, type Goal } from "@/nocowboy/session/goal"
 import { emptyTokens } from "@/nocowboy/phase-cost"
 import { recordPhase } from "@/nocowboy/phase-cost-store"
@@ -47,7 +47,7 @@ export interface AuditRun {
 /**
  * Feature ids the project verifier reported as failing (`FAIL <id>` lines).
  * The verifier contract exists so the audit can turn a failure into work
- * instead of blindly re-bouncing every in-review item.
+ * instead of blindly re-bouncing every merged item.
  */
 export function parseFailedIds(output: string): string[] {
   const ids: string[] = []
@@ -606,9 +606,9 @@ interface InReviewFailure {
 }
 
 /**
- * Run the verify directives of in-review features in the merged trunk.
+ * Run the verify directives of merged features in the trunk.
  *
- * This is the only honest source of blame for an in-review item: the project
+ * This is the only honest source of blame for a merged item: the project
  * verifier usually checks `done` features only, and a verifier that dies mid-run
  * (SIGKILL/OOM, exit 137) never reaches the failing feature at all. The audit
  * never returns an item to `in_progress` without this evidence or a
@@ -652,13 +652,13 @@ async function verifyInReviewFeatures(input: {
       failures.push({
         id,
         text: [
-          `in-review feature "${id}" failed its verify directive: ${command}`,
+          `merged feature "${id}" failed its verify directive: ${command}`,
           `exit: ${verified.code}${verified.timedOut ? " (timeout)" : ""}`,
           tail(verified.output, 40),
         ].join("\n"),
       })
       // One failing directive is enough to blame this item; keep checking the
-      // other in-review items so the audit returns exactly the broken ones.
+      // other merged items so the audit returns exactly the broken ones.
       break
     }
   }
@@ -792,21 +792,21 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
   //
   // The project verifier may only inspect `done` features (PM4's
   // scripts/verify-roadmap.ts does exactly that), so a PASS from it does not
-  // prove in-review work is complete: run those directives here, in the merged
+  // prove merged work is complete: run those directives here, in the merged
   // trunk, before any promotion.
   //
   // The same directives are the only honest source of blame when a verifier
   // fails WITHOUT naming a feature. A `FAIL <id>` line comes from the project
   // verifier's output contract, and a verifier killed mid-run (SIGKILL/OOM,
   // exit 128+signal) never reaches the failing feature at all. An audit that
-  // cannot name an in-review item must not send it back to in_progress — the
+  // cannot name a merged item must not send it back to in_progress — the
   // 2026-11-05 incident returned four good ds-* items because the verifier was
   // killed at 18.7s and its output contained no FAIL line.
-  const reviewed = (roadmap.json as any)?.features?.filter?.((feature: any) => feature?.status === REVIEW_STATUS) ?? []
+  const reviewed = (roadmap.json as any)?.features?.filter?.((feature: any) => normalizeStatus(feature?.status) === MERGED_STATUS) ?? []
   const expected = reviewed.map((feature: any) => feature.id).filter((id: unknown): id is string => typeof id === "string")
   const reviewedIds = new Set(expected)
   // Attribution must come from the verifier's own report, captured before any
-  // in-review directive appends its failure text below. stdout is the report;
+  // merged directive appends its failure text below. stdout is the report;
   // stderr is appended last and under `bash -lc` starts with shell-init noise
   // from a broken profile, so it is only a fallback when stdout is empty.
   const failedIds = result.ok ? [] : scanFailedIds(result.stdout, result.output)
@@ -846,11 +846,11 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
   if (interrupted) {
     warnings.push(
       `the roadmap audit was interrupted before it finished (${result.cancelled || directivesCancelled ? "cancelled" : result.timedOut ? "timeout" : `exit ${result.code}`}); ` +
-        `its verdict is incomplete, so no in-review item was returned — ${expected.length} item(s) stay in review`,
+        `its verdict is incomplete, so no merged item was returned — ${expected.length} item(s) stay merged`,
     )
   } else if (!result.ok && failedIds.length === 0 && directiveFailures.length === 0 && expected.length > 0) {
     warnings.push(
-      "the roadmap verifier failed without naming a feature and no in-review verify directive failed; " +
+      "the roadmap verifier failed without naming a feature and no merged verify directive failed; " +
         `${expected.length} item(s) stay in review`,
     )
   }
@@ -875,10 +875,10 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
     command,
     ...(result.ok ? {} : { error: reason }),
   }
-  // The audit is the state transition: PASS promotes in_review -> done,
-  // FAIL returns only the in-review items that are actually broken. A broken
+  // The audit is the state transition: PASS promotes merged -> done,
+  // FAIL returns only the merged items that are actually broken. A broken
   // DONE feature (its `FAIL <id>` line) re-opens as `planned` so the conductor
-  // schedules a fix instead of re-bouncing every in-review item forever.
+  // schedules a fix instead of re-bouncing every merged item forever.
   const reopen =
     failedDone.length > 0
       ? reopenFeatures(input.root, failedDone, reason)
@@ -904,7 +904,7 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
     if (missing.length > 0) {
       ok = false
       warnings.push(
-        `audit promotion invariant violated: the verifier passed but these in-review item(s) were not promoted: ${missing.join(", ")}. ` +
+        `audit promotion invariant violated: the verifier passed but these merged item(s) were not promoted: ${missing.join(", ")}. ` +
           "This is a harness failure, not a code failure; the audit is reported as FAIL so the state cannot silently diverge.",
       )
     }
@@ -997,7 +997,7 @@ export async function runIfDue(input: {
   goal: Goal | undefined
 }): Promise<{ pending: boolean; ran: boolean; text: string }> {
   if (!input.goal?.roadmap) return { pending: false, ran: false, text: "" }
-  // The audit is due only when merged work waits in review AND the run has
+  // The audit is due only when merged work waits for audit #2 AND the run has
   // nothing it can start (see `auditPending`). Re-read the roadmap here so the
   // gate sees the freshest trunk, not a stale caller snapshot.
   const current = readRoadmapFile(input.root)
@@ -1006,10 +1006,10 @@ export async function runIfDue(input: {
 
   const headNow = head(input.root)
   // The replay guard is (HEAD, done). `done` must be the PLAIN done count —
-  // exactly what `setAudit` stores via `result.done` — otherwise an in-review
+  // exactly what `setAudit` stores via `result.done` — otherwise a merged
   // item makes the computed value drift from the stored one and every turn
   // replays the whole verifier at an unchanged state. A new HEAD (any merge or
-  // fix commit) re-arms the audit; in-review items do not count as done here.
+  // fix commit) re-arms the audit; merged items do not count as done here.
   if (
     !auditAttemptNeeded({
       pending: true,
@@ -1034,7 +1034,7 @@ export async function runIfDue(input: {
   // Two-tier audit: while actionable work remains, the pre-flight only has to
   // promote what is waiting — verify the active plan's completed features
   // ("active", cheap, runs every finish) and let `verifyInReviewFeatures` prove
-  // the in-review items below. Only when nothing is actionable (the run is
+  // the merged items below. Only when nothing is actionable (the run is
   // finishing) do we pay for the full archive sweep ("all").
   const scope = summary.actionable.length > 0 ? "active" : "all"
   const result = await run({ root: input.root, scope })

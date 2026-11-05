@@ -45,17 +45,17 @@ export function roadmapCommand(): Command.Info {
 }
 
 /**
- * /roadmap-audit — run audit #2 in the trunk and settle every in-review item.
+ * /roadmap-audit — run audit #2 in the trunk and settle every merged item.
  *
  * The harness intercepts it deterministically, exactly like `/commit-clean`;
  * the template is only the fallback if that interception is unreachable. Without
- * this command an item moved to `in_review` from the TUI had no keyboard path
+ * this command gives the operator a keyboard path for a merged item that the
  * out of review — the audit could only be triggered from an agent turn.
  */
 export function roadmapAuditCommand(): Command.Info {
   return {
     name: "roadmap-audit",
-    description: "Run audit #2 — verify the merged trunk and promote or return every in-review item",
+    description: "Run audit #2 — verify the merged trunk and promote or return every merged item",
     when: "When the roadmap shows items in review and you want the whole-roadmap audit to accept or reject them.",
     agent: "auto",
     template: ROADMAP_AUDIT,

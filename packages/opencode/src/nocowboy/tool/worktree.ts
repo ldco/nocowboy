@@ -15,6 +15,7 @@ import {
   abort,
   finish,
   normalizeID,
+  review,
   start,
   status,
   type TaskWorktreeInfo,
@@ -31,11 +32,13 @@ Protocol:
 1. start  — create the worktree (idempotent; re-attaches after a crash).
 2. Pass the returned directory to the worker AND the reviewer:
    task(subagent_type: "worker", directory: "<dir>", ...)
+   Once the reviewer passes, call review to record the reviewer stage
+   (in_review) in the roadmap.
 3. finish — optionally run verification commands in the worktree, commit the
    work, commit roadmap metadata in the trunk, rebase onto the trunk's current
-   HEAD, fast-forward merge, move the item to in_review, remove the worktree and
-   branch. Call it only after the reviewer passed. The item becomes done only
-   when audit #2 passes — never mark it done yourself.
+   HEAD, fast-forward merge and move the item to merged, then remove the
+   worktree and branch. It refuses an item that is not in_review. The item
+   becomes done only when audit #2 passes — never mark it done yourself.
 4. abort  — discard the worktree and branch (blocked/abandoned item).
 
 Every command streams its output and has a hard timeout (120s by default, 60s
@@ -47,11 +50,11 @@ A finish never forces a merge: a conflict is reported with the conflicted files
 and leaves the worktree intact so it can be resolved and finished again.`
 
 export const Parameters = Schema.Struct({
-  action: Schema.Literals(["start", "status", "finish", "abort"]).annotate({
-    description: "start: create/attach the worktree. status: list task worktrees. finish: merge and clean up. abort: discard.",
+  action: Schema.Literals(["start", "status", "review", "finish", "abort"]).annotate({
+    description: "start: create/attach the worktree. status: list task worktrees. review: mark the item in_review before the reviewer runs. finish: merge and clean up. abort: discard.",
   }),
   id: Schema.optional(
-    Schema.String.annotate({ description: "Roadmap item id (start/finish/abort). Used as the branch and directory name." }),
+    Schema.String.annotate({ description: "Roadmap item id (start/review/finish/abort). Used as the branch and directory name." }),
   ),
   base: Schema.optional(
     Schema.String.annotate({ description: "Branch to base a new worktree on. Defaults to the trunk's current branch." }),
@@ -94,7 +97,7 @@ function auditBlock(directory: string, worktree: string, sessionID: string): str
   const roadmap = readRoadmapMerged(root)
   if (!roadmap.data) return undefined
   const summary = Autopilot.roadmapSummaryFrom(roadmap.data)
-  // In-review work is pending audit too: it is the exact reason the audit is due.
+  // Merged work is pending audit: it is the exact reason the audit is due.
   if (!auditPending(goal, summary)) return undefined
   return [
     "A previous merge has not passed the roadmap-wide audit (audit #2).",
@@ -114,7 +117,7 @@ function renderStart(info: TaskWorktreeInfo, created: boolean, logPath: string):
     `log: ${logPath}`,
     "",
     `Run the worker and the reviewer with directory="${info.directory}".`,
-    `After the reviewer passes, call worktree(action="finish", id="${info.id}").`,
+    `Call worktree(action="review", id="${info.id}") before the reviewer, then worktree(action="finish", id="${info.id}") after it passes.`,
   ].join("\n")
 }
 
@@ -281,7 +284,7 @@ export const WorktreeTool = Tool.define(
                 ...(result.unrecorded.length
                   ? [
                       "",
-                      "merged-but-unrecorded (branch is in trunk, roadmap does not say in_review/done):",
+                      "merged-but-unrecorded (branch is in trunk, roadmap does not say merged/done):",
                       ...result.unrecorded.map((id) => `  ${id}`),
                       'Run worktree(action="status") again after the session-start reconciliation, or repair with roadmap_audit.',
                     ]
@@ -365,6 +368,29 @@ export const WorktreeTool = Tool.define(
             }
           }
 
+          if (params.action === "review") {
+            const { result, logPath, live } = yield* runStreaming(ctx.directory, id, _ctx, (options) =>
+              review({ root: ctx.directory, id, ...options }),
+            )
+            if (!result.ok) {
+              return {
+                title: "Worktree review failed",
+                output: failureOutput(result.error ?? "unknown error", { logPath: result.logPath ?? logPath }, 0),
+                metadata: { ok: false, logPath: result.logPath ?? logPath, progress: live },
+              }
+            }
+            return {
+              title: "Worktree in review",
+              output: [
+                `"${id}" is now in_review (reviewer stage; not merged).`,
+                `Spawn the reviewer with directory="<worktree>" and review it against its acceptance criteria.`,
+                `After it passes, call worktree(action="finish", id="${id}").`,
+                ...(result.warnings.length ? ["", "warnings:", ...result.warnings.map((item) => `  ${item}`)] : []),
+              ].join("\n"),
+              metadata: { ok: true, changed: result.changed, logPath: result.logPath ?? logPath, progress: live },
+            }
+          }
+
           const key = `${_ctx.sessionID}:${id}:finish`
           const { result, logPath, live } = yield* runStreaming(ctx.directory, id, _ctx, (options) =>
             finish({
@@ -417,8 +443,8 @@ export const WorktreeTool = Tool.define(
               `log: ${result.logPath}`,
               ...(result.warnings.length ? ["", "warnings:", ...result.warnings.map((item) => `  ${item}`)] : []),
               "",
-              `The worktree and branch were removed. "${id}" is now in_review — NOT completed.`,
-              'Do NOT mark it done. Run roadmap_audit(action="run"): a passing audit promotes it to done; a failing one returns it to in_progress with the failure recorded.',
+              `The worktree and branch were removed. "${id}" is now merged — NOT completed.`,
+              'Audit #2 runs automatically at the end of the run. Do NOT mark it done: a passing audit promotes it; a failing one returns it to in_progress with the failure recorded.',
             ].join("\n"),
             metadata: {
               ok: true,

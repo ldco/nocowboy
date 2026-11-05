@@ -26,6 +26,7 @@ export type VerifyType = typeof VALID_VERIFY_TYPES[number];
 export const VALID_STATUSES = [
   "done",
   "in_review",
+  "merged",
   "planned",
   "in_progress",
   "backlog",
@@ -35,8 +36,8 @@ export const VALID_STATUSES = [
   "cancelled",
 ] as const;
 
-/** Statuses whose verify directives run in an audit: completed + awaiting review. */
-export const AUDITED_STATUSES = ["done", "in_review"] as const;
+/** Statuses whose verify directives run in an audit: completed + merged work. */
+export const AUDITED_STATUSES = ["done", "merged"] as const;
 export type FeatureStatus = typeof VALID_STATUSES[number];
 
 /**
@@ -87,7 +88,7 @@ export interface Feature {
   id: string;
   title: string;
   status: string;
-  /** Review/audit trail for the in_review lifecycle. */
+  /** Review/audit trail for the in_review -> merged -> done lifecycle. */
   review?: FeatureReview;
   version?: string;
   /** Repo-relative backlog file this feature was imported from. */

@@ -108,6 +108,7 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
               maxTurns: number
               auto: boolean
               roadmap?: boolean
+              preflight?: boolean
               stage?: string
               done?: number
               total?: number
@@ -226,6 +227,7 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
                 maxTurns: number
                 auto: boolean
                 roadmap?: boolean
+                preflight?: boolean
                 stage?: string
                 done?: number
                 total?: number

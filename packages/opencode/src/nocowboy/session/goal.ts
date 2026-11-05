@@ -128,26 +128,34 @@ export function formatMaxTurns(maxTurns: number): string {
 /**
  * Whether a roadmap-wide audit is due before the next stage may start.
  *
- * The audit is the only thing that promotes in-review work to done, so it is
+ * The audit is the only thing that promotes merged work to done, so it is
  * due exactly when there is such work AND the run has nothing it can start right
  * now — the end of the roadmap, or a dependency boundary where every next item
- * needs an in-review predecessor done. Without `ready.length === 0`, a
+ * needs a merged predecessor done. Without `ready.length === 0`, a
  * dependency-free roadmap would re-audit after every batch instead of exactly
  * once at the end of the run.
  */
 export function auditPending(
   goal: Goal,
-  summary: { inReview: readonly string[]; ready: readonly string[]; inProgress: readonly string[] },
+  summary: {
+    inReview: readonly string[]
+    merged: readonly string[]
+    ready: readonly string[]
+    inProgress: readonly string[]
+  },
 ): boolean {
   if (!goal.roadmap) return false
-  // Pre-flight: in-review work that predates this run (no merge yet) is audited
-  // immediately, before dispatching fresh items — that is what resolves a stale
-  // review and a pre-existing regression before the run keeps piling merges on
-  // top. Work produced by this run's own merges waits until nothing is startable
+  // Pre-flight: merged work that predates this run is audited immediately,
+  // before dispatching fresh items — that is what resolves a stale merge and a
+  // pre-existing regression before the run keeps piling merges on top. Work
+  // produced by this run's own merges waits until nothing is startable
   // (ready === 0): the end of the run.
   const preflight = goal.preflight === true
   return (
-    summary.inReview.length > 0 &&
+    summary.merged.length > 0 &&
+    // A ticket still with the reviewer is not in the trunk yet: audit #2 must
+    // wait until every review has either merged or been sent back.
+    summary.inReview.length === 0 &&
     summary.inProgress.length === 0 &&
     (preflight || summary.ready.length === 0)
   )

@@ -52,6 +52,8 @@ function statusLabel(status: string | undefined): string {
       return t("roadmap.inProgress")
     case "in_review":
       return t("roadmap.inReview")
+    case "merged":
+      return t("roadmap.merged")
     case "done":
       return t("roadmap.completed")
     case "blocked":
@@ -68,6 +70,7 @@ function statusLabel(status: string | undefined): string {
 function statusColor(status: string | undefined, theme: TuiThemeCurrent) {
   if (status === "done") return theme.success
   if (status === "in_review") return theme.info
+  if (status === "merged") return theme.accent
   if (status === "in_progress") return theme.warning
   if (status === "blocked") return theme.error
   return theme.textMuted

@@ -47,8 +47,8 @@
 
 ### Аудит роадмапа тоже говорит
 
-`/roadmap-audit` (и кнопка `[Аудит]` в секции `In review`) выполняет
-`roadmap_audit(action="run")` детерминированно, без агентского turn. Раннер
+`/roadmap-audit` (аварийный путь; кнопки `[Аудит]` в TUI больше нет)
+выполняет `roadmap_audit(action="run")` детерминированно, без агентского turn. Раннер
 `roadmap/audit.ts` читает stdout/stderr потоково и отдаёт чанки через
 `onProgress`; сервер обновляет metadata tool-part раз в 500 мс, поэтому
 долгий (до 30 минут) verifier виден в чате и в Activity как живой вывод, а не

@@ -8,12 +8,13 @@
 //
 // THE ACCOUNTING INVARIANT
 //
-// Roadmap data has five mutually exclusive work states, and the view keeps all
-// five rather than lying about one of them:
+// Roadmap data has six mutually exclusive work states, and the view keeps all
+// six rather than lying about one of them:
 //   - done        — completed and not removed from this view by "hide";
-//   - in_review   — implementation is finished, but the whole-roadmap audit has
-//                   not passed. NOT complete: it must not count toward the
-//                   progress bar until the audit promotes it to `done`;
+//   - in_review   — the ticket is with the reviewer. NOT complete and NOT
+//                   merged: it must not count toward the progress bar;
+//   - merged      — the code is in the trunk, the whole-roadmap audit has not
+//                   passed. NOT complete until audit #2 promotes it to `done`;
 //   - in_progress — an agent is on it right now. Three independent signals:
 //                   the roadmap row is `in_progress`, the goal points at it as
 //                   the current stage, or a task worktree for it exists on
@@ -25,7 +26,7 @@
 //
 // `total` is the size of that plan, and this invariant must always hold:
 //
-//     total === doneTotal + review.length + running.length + queued.length + blocked.length
+//     total === doneTotal + review.length + merged.length + running.length + queued.length + blocked.length
 //
 // No source entry may leave the accounting either:
 //
@@ -53,7 +54,7 @@ import { normalizeID } from "@/nocowboy/roadmap/task-worktree"
 const EXCLUDED_STATUSES = new Set(["abandoned", "removed", "cancelled"])
 
 /** The five work states every roadmap feature belongs to. */
-export type RoadmapPhase = "done" | "in_review" | "in_progress" | "queued" | "blocked"
+export type RoadmapPhase = "done" | "in_review" | "merged" | "in_progress" | "queued" | "blocked"
 
 /**
  * The durable review trail written by the roadmap archive. The sidebar only
@@ -104,8 +105,10 @@ export interface RoadmapChecklistItem {
 }
 
 export interface RoadmapChecklist {
-  /** Items whose implementation finished and are waiting for audit #2. */
+  /** Tickets with the reviewer: their own review has not passed yet. */
   review: RoadmapChecklistItem[]
+  /** Tickets merged into the trunk and waiting for audit #2. */
+  merged: RoadmapChecklistItem[]
   /** Items an agent is working on right now, in roadmap order. */
   running: RoadmapChecklistItem[]
   /** Pending items the run can pick up, in roadmap order. Never blocked rows. */
@@ -132,7 +135,7 @@ export interface RoadmapChecklist {
   invalid: RoadmapChecklistItem[]
   /**
    * Both accounting identities hold:
-   *   total === doneTotal + review.length + running.length + queued.length + blocked.length
+   *   total === doneTotal + review.length + merged.length + running.length + queued.length + blocked.length
    *   source === total + excluded + invalid.length
    */
   balanced: boolean
@@ -182,6 +185,7 @@ export function buildChecklist(
     if (normalized) runningIDs.add(normalized)
   }
   const reviewItems: RoadmapChecklistItem[] = []
+  const mergedItems: RoadmapChecklistItem[] = []
   const runningItems: RoadmapChecklistItem[] = []
   const queued: RoadmapChecklistItem[] = []
   const active: RoadmapChecklistItem[] = []
@@ -261,6 +265,13 @@ export function buildChecklist(
       return
     }
 
+    // Merged is the audit gate: the code is in the trunk, but audit #2 has not
+    // accepted it. It owns a counted state and never inflates progress.
+    if (status === "merged") {
+      mergedItems.push(item(feature, "merged"))
+      return
+    }
+
     // Blocked work is pending but not queued: the run will not pick it up until
     // the blocker clears, so presenting it as "up next" is a lie. It still owns
     // a counted state, so it can never become a ghost item either.
@@ -285,7 +296,8 @@ export function buildChecklist(
     else queued.push(row)
   })
 
-  const accounted = doneTotal + reviewItems.length + runningItems.length + queued.length + blockedItems.length
+  const accounted =
+    doneTotal + reviewItems.length + mergedItems.length + runningItems.length + queued.length + blockedItems.length
   // `source` is read from the input itself, so the two identities below check
   // the loop rather than restating it: an entry that reaches no branch makes
   // `source` outgrow the sum, and a duplicate bucket makes `accounted` outgrow
@@ -296,6 +308,7 @@ export function buildChecklist(
 
   return {
     review: reviewItems,
+    merged: mergedItems,
     running: runningItems,
     queued,
     active,

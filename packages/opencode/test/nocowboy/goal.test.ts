@@ -96,31 +96,34 @@ describe("GoalService", () => {
     expect(GoalService.get("test-session-2")?.condition).toBe("goal two")
   })
 
-  it("audits pre-existing in-review work first, then defers to the end", () => {
+  it("audits merged work at the end, never a ticket still with the reviewer", () => {
     GoalService.set("test-session-1", "roadmap", 0, true, true)
     const fresh = GoalService.get("test-session-1")!
-    // No in-review work: never due.
-    expect(auditPending(fresh, { inReview: [], ready: [], inProgress: [] })).toBe(false)
-    // Pre-flight: in-review work that predates this run (no merge yet) is audited
-    // even while startable successors remain.
-    expect(auditPending(fresh, { inReview: ["a"], ready: ["b"], inProgress: [] })).toBe(true)
-    expect(auditPending(fresh, { inReview: ["a"], ready: [], inProgress: [] })).toBe(true)
-    // A stage still in progress: never due.
-    expect(auditPending(fresh, { inReview: ["a"], ready: ["b"], inProgress: ["c"] })).toBe(false)
+    // No merged work: never due.
+    expect(auditPending(fresh, { merged: [], inReview: [], ready: [], inProgress: [] })).toBe(false)
+    // A ticket still with the reviewer is not in the trunk yet.
+    expect(auditPending(fresh, { merged: [], inReview: ["a"], ready: [], inProgress: [] })).toBe(false)
+    // Pre-flight: merged work that predates this run is audited even while
+    // startable successors remain.
+    expect(auditPending(fresh, { merged: ["a"], inReview: [], ready: ["b"], inProgress: [] })).toBe(true)
+    expect(auditPending(fresh, { merged: ["a"], inReview: [], ready: [], inProgress: [] })).toBe(true)
+    // A stage still in progress or a ticket still in review: never due.
+    expect(auditPending(fresh, { merged: ["a"], inReview: [], ready: ["b"], inProgress: ["c"] })).toBe(false)
+    expect(auditPending(fresh, { merged: ["a"], inReview: ["c"], ready: [], inProgress: [] })).toBe(false)
 
     // After the pre-flight audit, merges this run defer the next audit to the end.
     GoalService.setAudit("test-session-1", { done: 0, head: "h", ok: true })
     GoalService.markMerged("test-session-1")
-    const merged = GoalService.get("test-session-1")!
-    expect(merged.preflight).not.toBe(true)
-    expect(auditPending(merged, { inReview: ["a"], ready: ["b"], inProgress: [] })).toBe(false)
-    expect(auditPending(merged, { inReview: ["a"], ready: [], inProgress: [] })).toBe(true)
+    const after = GoalService.get("test-session-1")!
+    expect(after.preflight).not.toBe(true)
+    expect(auditPending(after, { merged: ["a"], inReview: [], ready: ["b"], inProgress: [] })).toBe(false)
+    expect(auditPending(after, { merged: ["a"], inReview: [], ready: [], inProgress: [] })).toBe(true)
   })
 
   it("is never due for a non-roadmap goal", () => {
     GoalService.set("test-session-2", "plain goal", 2)
     const goal = GoalService.get("test-session-2")!
-    expect(auditPending(goal, { inReview: ["a"], ready: [], inProgress: [] })).toBe(false)
+    expect(auditPending(goal, { merged: [], inReview: ["a"], ready: [], inProgress: [] })).toBe(false)
   })
 
   it("records merges and clears them only on a passing audit", () => {

@@ -27,6 +27,15 @@ export namespace I18n {
     | "screen.files"
     | "screen.edit"
     | "screen.placeholder"
+    | "external.checking"
+    | "external.recheck"
+    | "external.missing"
+    | "external.install"
+    | "external.afterInstall"
+    | "external.openHint"
+    | "external.reopenHint"
+    | "external.opening"
+    | "external.openFailed"
     | "files.changed"
     | "files.project"
     | "files.empty"
@@ -78,6 +87,7 @@ export namespace I18n {
     | "roadmap.title"
     | "roadmap.inProgress"
     | "roadmap.inReview"
+    | "roadmap.merged"
     | "roadmap.queued"
     | "roadmap.noActive"
     | "roadmap.completed"
@@ -100,14 +110,10 @@ export namespace I18n {
     | "roadmap.unknownHint"
     | "roadmap.mismatch"
     | "roadmap.excluded"
-    | "roadmap.auditRun"
-    | "roadmap.auditRunning"
     | "roadmap.auditWaiting"
-    | "roadmap.auditAutoWaiting"
-    | "roadmap.auditAuto"
-    | "roadmap.auditAutoFailed"
+    | "roadmap.auditAutoRun"
+    | "roadmap.auditAutoNextRun"
     | "roadmap.auditLastFailed"
-    | "roadmap.auditHintKey"
     | "roadmap.auditPassed"
     | "roadmap.auditFailed"
     | "roadmap.auditBlockedByRunning"
@@ -704,6 +710,15 @@ export namespace I18n {
     "screen.files": "Файлы",
     "screen.edit": "Редактор",
     "screen.placeholder": "{name} — раздел в разработке",
+    "external.checking": "Проверяю…",
+    "external.recheck": "проверить снова",
+    "external.missing": "не установлен",
+    "external.install": "Установите:",
+    "external.afterInstall": "После установки переключитесь на другую вкладку и обратно.",
+    "external.openHint": "Enter — открыть",
+    "external.reopenHint": "Enter — открыть снова",
+    "external.opening": "Открываю…",
+    "external.openFailed": "Не удалось открыть",
     "files.changed": "Изменённые файлы",
     "files.project": "Проект",
     "files.empty": "Нет изменённых файлов",
@@ -746,6 +761,7 @@ export namespace I18n {
     "roadmap.title": "Роадмап",
     "roadmap.inProgress": "В работе",
     "roadmap.inReview": "На проверке",
+    "roadmap.merged": "Смержено",
     "roadmap.queued": "В очереди",
     "roadmap.noActive": "Активных задач нет",
     "roadmap.completed": "Завершено",
@@ -761,7 +777,7 @@ export namespace I18n {
     "roadmap.markFailed": "Не удалось отметить «{id}» готовым",
     "roadmap.sendReviewTitle": "Отправить на проверку",
     "roadmap.sendReviewMessage":
-      "Отправить «{id}» на аудит? Статус станет in_review; готовым он станет только после прохождения аудита.",
+      "Отправить «{id}» на аудит? Статус станет merged (смержено, ожидает аудита #2); готовым он станет только после прохождения аудита #2.",
     "roadmap.sentReview": "«{id}» переведён на проверку",
     "roadmap.empty": "В роадмапе нет задач",
     "roadmap.unavailable": "Роадмап недоступен",
@@ -769,14 +785,10 @@ export namespace I18n {
     "roadmap.unknownHint": "Записи без id, с повторяющимся id или с неизвестным статусом не входят в план и игнорируются прогоном.",
     "roadmap.mismatch": "Счёт роадмапа не сходится: учтено {accounted} из {total}",
     "roadmap.excluded": "Вне плана (архив): {count}",
-    "roadmap.auditRun": "Аудит",
-    "roadmap.auditRunning": "Аудит…",
     "roadmap.auditWaiting": "Ожидает аудита #2",
-    "roadmap.auditAutoWaiting": "Аудит не запускается сам — нажми [Аудит]",
-    "roadmap.auditAuto": "Аудит запускается только по кнопке [Аудит] или alt+a",
-    "roadmap.auditAutoFailed": "Аудит не запустился: {reason}",
+    "roadmap.auditAutoRun": "Аудит #2 запустится сам в конце прогона.",
+    "roadmap.auditAutoNextRun": "Аудит #2 запустится в начале следующего прогона.",
     "roadmap.auditLastFailed": "Аудит #2: FAIL · {reason}",
-    "roadmap.auditHintKey": "alt+a — запустить аудит вручную",
     "roadmap.auditPassed": "Аудит #2 пройден",
     "roadmap.auditFailed": "Аудит #2 не пройден",
     "roadmap.auditBlockedByRunning": "Аудит после завершения работ в процессе",
@@ -1381,6 +1393,15 @@ export namespace I18n {
     "screen.files": "Files",
     "screen.edit": "Edit",
     "screen.placeholder": "{name} — coming soon",
+    "external.checking": "Checking…",
+    "external.recheck": "check again",
+    "external.missing": "not installed",
+    "external.install": "Install:",
+    "external.afterInstall": "After installing, switch to another tab and back.",
+    "external.openHint": "Enter — open",
+    "external.reopenHint": "Enter — open again",
+    "external.opening": "Opening…",
+    "external.openFailed": "Could not open",
     "files.changed": "Changed files",
     "files.project": "Project",
     "files.empty": "No changed files",
@@ -1423,6 +1444,7 @@ export namespace I18n {
     "roadmap.title": "Roadmap",
     "roadmap.inProgress": "In progress",
     "roadmap.inReview": "In review",
+    "roadmap.merged": "Merged",
     "roadmap.queued": "Queued",
     "roadmap.noActive": "No active items",
     "roadmap.completed": "Completed",
@@ -1438,7 +1460,7 @@ export namespace I18n {
     "roadmap.markFailed": "Could not mark \"{id}\" done",
     "roadmap.sendReviewTitle": "Send to review",
     "roadmap.sendReviewMessage":
-      "Send \"{id}\" to the audit? Its status becomes in_review; it is completed only after the audit passes.",
+      "Send \"{id}\" to review? Its status becomes merged (in the trunk, awaiting audit #2); it is completed only after the roadmap-wide audit #2 passes.",
     "roadmap.sentReview": "\"{id}\" is in review",
     "roadmap.empty": "No roadmap items",
     "roadmap.unavailable": "Roadmap unavailable",
@@ -1446,14 +1468,10 @@ export namespace I18n {
     "roadmap.unknownHint": "Entries without an id, with a duplicate id, or with an unknown status are not part of the plan and are ignored by the run.",
     "roadmap.mismatch": "Roadmap accounting mismatch: {accounted} of {total} accounted",
     "roadmap.excluded": "Outside the plan (archive): {count}",
-    "roadmap.auditRun": "Audit",
-    "roadmap.auditRunning": "Auditing…",
     "roadmap.auditWaiting": "Waiting for audit #2",
-    "roadmap.auditAutoWaiting": "The audit does not start by itself — press [Audit]",
-    "roadmap.auditAuto": "The audit starts only from [Audit] or alt+a",
-    "roadmap.auditAutoFailed": "The audit did not start: {reason}",
+    "roadmap.auditAutoRun": "Audit #2 runs automatically at the end of the run.",
+    "roadmap.auditAutoNextRun": "Audit #2 runs at the start of the next run.",
     "roadmap.auditLastFailed": "Audit #2: FAIL · {reason}",
-    "roadmap.auditHintKey": "alt+a — run the audit manually",
     "roadmap.auditPassed": "Audit #2 passed",
     "roadmap.auditFailed": "Audit #2 failed",
     "roadmap.auditBlockedByRunning": "Audit after in-progress work finishes",

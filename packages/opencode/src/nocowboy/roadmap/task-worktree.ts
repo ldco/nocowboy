@@ -22,8 +22,8 @@
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
-import { archiveTerminalFeatures, markFeatureInReview, readRoadmapMerged } from "./archive"
-import { REVIEW_STATUS, TERMINAL_STATUSES } from "./status"
+import { archiveTerminalFeatures, markFeatureInReview, markFeatureMerged, readFeatureStatus, readRoadmapMerged } from "./archive"
+import { MERGED_STATUS, REVIEW_STATUS, TERMINAL_STATUSES } from "./status"
 import {
   createWorktreeLog,
   resolveTimeouts,
@@ -787,6 +787,37 @@ export type FinishInput = {
   verify?: string[]
 } & WorktreeRunOptions
 
+export interface ReviewResult {
+  ok: boolean
+  changed: boolean
+  warnings: string[]
+  error?: string
+  logPath?: string
+}
+
+/**
+ * Move a roadmap item into in_review before the reviewer runs.
+ *
+ * This is the review gate: finish refuses an item that was never marked
+ * in_review, so the reviewer stage is visible in the roadmap and in the TUI.
+ * The worktree and branch stay; only roadmap metadata changes.
+ */
+export async function review(input: { root: string; id: string } & WorktreeRunOptions): Promise<ReviewResult> {
+  const id = normalizeID(input.id)
+  if (!id) return { ok: false, changed: false, warnings: [], error: "invalid task id: " + JSON.stringify(input.id) }
+  const provisional = makeContext(input.root, input, id)
+  const located = await locateRoot(provisional, input.root)
+  if (!located.ok) return { ok: false, changed: false, warnings: [], error: located.error, logPath: provisional.log.path }
+  const root = located.root
+  const ctx = makeContext(root, input, id)
+
+  const marked = markFeatureInReview(root, id)
+  if (!marked.ok) return { ok: false, changed: false, warnings: marked.warnings, error: marked.error, logPath: ctx.log.path }
+  const docs = await commitTrunkDocs(ctx, marked.changed ? `docs(roadmap): move ${id} to review` : undefined)
+  if (!docs.ok) return { ok: false, changed: marked.changed, warnings: [], error: docs.error, logPath: ctx.log.path }
+  return { ok: true, changed: marked.changed, warnings: [...marked.warnings, ...docs.warnings], logPath: ctx.log.path }
+}
+
 /**
  * Finish a task worktree: commit its work, commit roadmap metadata in the trunk,
  * rebase onto the trunk's current HEAD, fast-forward merge, then remove the
@@ -912,12 +943,33 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
     }
   }
 
-  // Record the review state BEFORE the merge becomes visible. A crash after
-  // the fast-forward but before the metadata write used to leave merged code
-  // that the roadmap still called `planned` (incident 2026-11-04). Writing it
-  // first means the only possible crash state is "in_review, not merged yet",
-  // which `reconcile` reports deterministically.
+  // The finish gate: the ticket must have gone through its own review first.
+  // in_review is written by worktree(action="review") before the reviewer
+  // runs; merged is only a retry after a crash that landed the merge. Finishing
+  // a planned/in_progress ticket would merge code nobody reviewed.
   const roadmapPath = path.join(root, "docs", "roadmap.json")
+  const currentStatus = existsSync(roadmapPath) ? readFeatureStatus(root, id) : undefined
+  if (
+    currentStatus &&
+    currentStatus !== REVIEW_STATUS &&
+    currentStatus !== MERGED_STATUS &&
+    currentStatus !== "done"
+  ) {
+    return {
+      ok: false,
+      error: [
+        '"' + id + '" is ' + currentStatus + ', not in_review: the ticket has not passed its own review.',
+        'Spawn the reviewer with directory="<worktree>" and, once it passes, call worktree(action="review", id="<item>") before finish.',
+        'The worktree and branch were kept; the trunk was not changed.',
+      ].join("\n"),
+      logPath,
+      worktreeKept: true,
+    }
+  }
+
+  // Keep the crash state deterministic: the ticket stays in_review (already
+  // true when the review action ran) until the merge actually lands.
+
   const preReviewOriginal = existsSync(roadmapPath) ? readFileSync(roadmapPath, "utf-8") : undefined
   let preReview = existsSync(roadmapPath) ? markFeatureInReview(root, id) : undefined
   if (preReview && !preReview.ok) {
@@ -1165,19 +1217,15 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
   }
 
   // The merge landed, so implementation is finished — but audit #2 has not
-  // accepted it. `finish` therefore writes `in_review`, never `done`: the item
+  // accepted it. `finish` therefore writes `merged`, never `done`: the item
   // must stay countable and auditable, and the audit is the only thing that may
   // promote it to Completed. Downgrading a `done` written by the worker is
   // intentional: the worker does not get to decide that the audit passed.
   //
-  // This happens BEFORE the level-A verifier: that verifier rejects an active
-  // `done` without a passing review, and the worker's branch may have written
-  // exactly that. Marking review first makes the merge auditable instead of
-  // failing on its own status.
-  // Re-assert after the merge: the branch may have written its own status
-  // (`done` is the common case) and a fast-forward merge makes the branch tree
-  // authoritative. The pre-merge write is crash protection; this one is truth.
-  const reviewed = existsSync(roadmapPath) ? markFeatureInReview(root, id) : preReview
+  // This happens AFTER the merge: `merged` may only describe code that is in the
+  // trunk. The branch may have written its own `done`; the fast-forward merge
+  // makes the branch tree authoritative, so this write is the truth.
+  const reviewed = existsSync(roadmapPath) ? markFeatureMerged(root, id) : undefined
   if (reviewed && !reviewed.ok && !/not in docs\/roadmap\.json/.test(reviewed.error ?? "")) {
     return {
       ok: false,
@@ -1203,9 +1251,9 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
       merged: true,
       error: [
         levelA.cancelled
-          ? "Операция отменена во время проверки регрессий. Слияние уже выполнено; item остаётся in_review."
+          ? "Операция отменена во время проверки регрессий. Слияние уже выполнено; item остаётся merged."
           : levelA.timedOut
-            ? "Проверка регрессий (level A) превысила время ожидания. Слияние уже выполнено; item остаётся in_review."
+            ? "Проверка регрессий (level A) превысила время ожидания. Слияние уже выполнено; item остаётся merged."
             : "level-A audit failed: this merge regressed a done feature.",
         `changed files: ${levelA.files.join(", ")}`,
         "",
@@ -1242,7 +1290,7 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
           "commit",
           "--no-verify",
           "-m",
-          `docs(roadmap): ${archived && archived.moved > 0 ? `archive ${archived.moved} finished feature(s); ` : ""}move ${id} to review`,
+          `docs(roadmap): ${archived && archived.moved > 0 ? `archive ${archived.moved} finished feature(s); ` : ""}move ${id} to merged`,
         ], "Коммит статуса roadmap", { quiet: true })
       : add
     if (!commit.ok) warnings.push(`could not commit the roadmap review status: ${failure(commit, "git commit failed")}`)
@@ -1325,9 +1373,9 @@ export async function abort(input: { root: string; id: string } & WorktreeRunOpt
 
 export interface ReconcileResult {
   ok: boolean
-  /** Task branches already merged into the trunk whose feature is not in_review/done. */
+  /** Task branches already merged into the trunk whose feature is not merged/done. */
   unrecorded: string[]
-  /** Items repaired to in_review during this call. */
+  /** Items repaired to merged during this call. */
   repaired: string[]
   warnings: string[]
   error?: string
@@ -1337,12 +1385,12 @@ export interface ReconcileResult {
  * Detect merged-but-unrecorded work.
  *
  * A crash after `git merge --ff-only` and before the roadmap metadata write
- * leaves the trunk with code the plan still calls `planned`. `finish` now writes
- * `in_review` before the merge, but a process kill, a manual merge, or an older
+ * leaves the trunk with code the plan still calls `planned`. `finish` writes
+ * `merged` after the merge, but a process kill, a manual merge, or an older
  * build can still produce this state. Reconciliation is deterministic: the
  * branch is an ancestor of HEAD, the branch name identifies the feature, and a
- * feature that is not in_review/done is repaired to in_review (never `done` —
- * the audit still has to accept it).
+ * feature that is not merged/done is repaired to merged (never `done` — the
+ * audit still has to accept it).
  */
 export async function reconcile(
   input: { root: string; repair?: boolean } & WorktreeRunOptions,
@@ -1373,16 +1421,16 @@ export async function reconcile(
     if (!ancestor.ok) continue
     const feature = features.find((item) => item.id === id)
     const status = feature?.status
-    if (status === REVIEW_STATUS || (status && TERMINAL_STATUSES.has(status))) continue
+    if (status === MERGED_STATUS || (status && TERMINAL_STATUSES.has(status))) continue
     unrecorded.push(id)
     if (input.repair === false) continue
     if (!feature) {
       warnings.push(`branch ${branch} is merged but "${id}" is not in docs/roadmap.json; cannot record it`)
       continue
     }
-    const marked = markFeatureInReview(root, id)
+    const marked = markFeatureMerged(root, id)
     if (!marked.ok) {
-      warnings.push(`could not move "${id}" to in_review: ${marked.error ?? "unknown error"}`)
+      warnings.push(`could not move "${id}" to merged: ${marked.error ?? "unknown error"}`)
       continue
     }
     repaired.push(id)

@@ -86,7 +86,7 @@ describe("worktree tool", () => {
     }),
   )
 
-  it.live("blocks start only when in-review work has no startable successor", () =>
+  it.live("blocks start only when merged work has no startable successor", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
       const previous = process.env.NOCOWBOY_GOALS_DIR
@@ -102,7 +102,7 @@ describe("worktree tool", () => {
       mkdirSync(path.join(root, "docs"), { recursive: true })
       writeFileSync(
         path.join(root, "docs", "roadmap.json"),
-        JSON.stringify({ features: [{ id: "a", status: "in_review" }] }),
+        JSON.stringify({ features: [{ id: "a", status: "merged" }] }),
       )
       const session = "worktree-barrier"
       GoalService.set(session, "roadmap", 0, true, true)
@@ -110,7 +110,7 @@ describe("worktree tool", () => {
       const info = yield* WorktreeTool
       const tool = yield* Tool.init(info)
 
-      // In-review work with nothing left to start: the audit must run first.
+      // Merged work with nothing left to start: the audit must run first.
       const blocked = yield* tool.execute({ action: "start", id: "item-a" }, toolCtx(session)).pipe(
         Effect.provideService(InstanceRef, ctx(root)),
       )
@@ -122,7 +122,7 @@ describe("worktree tool", () => {
       GoalService.setAudit(session, { done: 0, head: "abc", ok: true })
       writeFileSync(
         path.join(root, "docs", "roadmap.json"),
-        JSON.stringify({ features: [{ id: "a", status: "in_review" }, { id: "b", status: "planned" }] }),
+        JSON.stringify({ features: [{ id: "a", status: "merged" }, { id: "b", status: "planned" }] }),
       )
       const allowed = yield* tool.execute({ action: "start", id: "item-b" }, toolCtx(session)).pipe(
         Effect.provideService(InstanceRef, ctx(root)),

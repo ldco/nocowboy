@@ -20,7 +20,7 @@ Two different jobs were conflated:
 Two files, one source of truth per lifecycle stage:
 
 - `docs/roadmap.json` — the active plan: `planned`, `in_progress`, `in_review`,
-  `blocked`.
+  `merged`, `blocked`.
 - `docs/roadmap-finished.json` — terminal features: `done`, `abandoned`.
 
 Archiving is a storage split, not a deletion: readers merge both files, so
@@ -47,7 +47,7 @@ the plan:
 
 - `docs/roadmap-finished.json` is created if it does not exist;
 - only terminal features (`done`, `abandoned`) move out of `docs/roadmap.json`;
-  `planned` / `in_progress` / `in_review` / `blocked` stay;
+  `planned` / `in_progress` / `in_review` / `merged` / `blocked` stay;
 - the command then reads the archived plan, so a roadmap with nothing left
   answers "Roadmap complete: archived N finished feature(s)" instead of arming
   a run with no work.
@@ -55,7 +55,7 @@ the plan:
 The toolbar's finish button stays available for a roadmap whose finished work
 still sits in `docs/roadmap.json` (`hasUnfinishedRoadmap || hasTerminalFeatures`),
 which is the transition that creates the file. Worktree finish keeps the
-no-create behaviour: an item that only reaches `in_review` must not sprout an
+no-create behaviour: an item that only reaches `merged` must not sprout an
 empty archive. A new project needs nothing but `docs/roadmap.json`: the harness
 creates the second file itself.
 

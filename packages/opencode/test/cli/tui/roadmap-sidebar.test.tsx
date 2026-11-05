@@ -165,9 +165,9 @@ test("mounting the roadmap tab never starts an audit", async () => {
   )
 
   const frame = await waitForText(current.renderer, "In review · 1")
-  // The hint is honest: opening the tab does not launch the verifier.
-  expect(frame).toContain("The audit does not start by itself")
-  expect(frame).toContain("[Audit]")
+  // The tab has no audit control at all: opening it is read-only and the
+  // harness owns audit #2.
+  expect(frame).not.toContain("[Audit]")
 
   // Give the old auto-effect (and any timer it armed) time to fire. Nothing
   // may reach the session command endpoint: opening the tab is read-only.
@@ -179,29 +179,44 @@ test("mounting the roadmap tab never starts an audit", async () => {
   expect(calls.commands).toBe(0)
 })
 
-test("the [Audit] header action starts the audit", async () => {
-  writeRoadmap([{ id: "R01-review", status: "in_review" }])
+test("an active roadmap run explains that the audit starts by itself", async () => {
+  writeRoadmap([
+    { id: "R01-review", status: "merged" },
+    { id: "R02-next", status: "planned" },
+  ])
 
-  const { calls, fetch } = auditFetch()
+  const events = createEventSource()
   current = await mountHeadless(
     () => (
       <box width={WIDTH} height={HEIGHT}>
         <RoadmapChecklistView session_id="ses_harness" />
       </box>
     ),
-    { width: WIDTH, height: HEIGHT, input: { fetch } },
+    { width: WIDTH, height: HEIGHT, input: { events: events.source } },
   )
 
-  const frame = await waitForText(current.renderer, "In review · 1")
-  const audit = locate(frame, "[Audit]")
-  await current.renderer.mockMouse.click(audit.x + 1, audit.y)
+  await waitForText(current.renderer, "Merged · 1")
+  // The run arm says when audit #2 runs: automatically at the end of the run,
+  // not after a click. There is no manual control.
+  events.emit({
+    project: "proj_test",
+    payload: {
+      type: "session.goal",
+      properties: {
+        sessionID: "ses_harness",
+        goal: {
+          condition: "roadmap",
+          react: 1,
+          maxTurns: Number.MAX_SAFE_INTEGER,
+          auto: true,
+          roadmap: true,
+        },
+      },
+    },
+  } as never)
 
-  const deadline = Date.now() + 3000
-  while (calls.commands === 0 && Date.now() < deadline) {
-    await current.renderer.renderOnce()
-    await Bun.sleep(10)
-  }
-  expect(calls.commands).toBe(1)
+  const frame = await waitForText(current.renderer, "Audit #2 runs automatically at the end of the run.")
+  expect(frame).not.toContain("will not start by itself")
 })
 
 test("a failed audit keeps its reason visible after the item returns to in_progress", async () => {

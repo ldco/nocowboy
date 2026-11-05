@@ -79,7 +79,7 @@ interface RoadmapData { versions: Version[]; features: Feature[] }
 // "overseer" is the canonical type used by docs/roadmap.json; "reviewer" is kept
 // as a legacy alias so older roadmaps keep verifying.
 const VALID_VERIFY_TYPES = ["file", "grep", "test", "typecheck", "cmd", "agent", "overseer", "reviewer"]
-const VALID_STATUSES = ["done", "in_review", "planned", "in_progress", "backlog", "abandoned", "blocked", "removed", "cancelled"]
+const VALID_STATUSES = ["done", "merged", "in_review", "planned", "in_progress", "backlog", "abandoned", "blocked", "removed", "cancelled"]
 
 function loadRoadmap(): RoadmapData | null {
   const pair = readRoadmapPair(PROJECT_ROOT)
@@ -216,7 +216,7 @@ function generateDocs(): boolean {
   }
 
   const doneFeatures = data.features.filter(f => f.status === "done")
-  const reviewFeatures = data.features.filter(f => f.status === "in_review")
+  const reviewFeatures = data.features.filter(f => f.status === "in_review" || f.status === "merged")
   const plannedFeatures = data.features.filter(f => f.status === "planned" || f.status === "in_progress")
   const blockedFeatures = data.features.filter(f => f.status === "blocked")
 
@@ -266,7 +266,7 @@ function generateDocs(): boolean {
         const icon =
           f.status === "blocked"
             ? "🔴"
-            : f.status === "in_review"
+            : f.status === "in_review" || f.status === "merged"
               ? "🔵"
               : f.status === "in_progress"
                 ? "🏗️"
@@ -409,21 +409,21 @@ function verifyRoadmap(opts: { all?: boolean; changed?: string } = {}): number {
     return 0
   }
 
-  // An active `done` without a passing review skipped in_review (and therefore
-  // the audit of its own directives). Finished history is exempt.
+  // An active `done` without a passing review skipped the merged stage (and
+  // therefore the audit of its own directives). Finished history is exempt.
   const active = loadRoadmap()
   const unreviewed = (active?.features ?? []).filter((f) => f.status === "done" && f.review?.audit?.ok !== true)
   if (unreviewed.length > 0) {
     process.stderr.write(`Active features marked DONE without a passing audit:${EOL}`)
-    for (const f of unreviewed) process.stderr.write(`  ${f.id}: use status "in_review" until the audit passes${EOL}`)
+    for (const f of unreviewed) process.stderr.write(`  ${f.id}: use status "merged" until the audit passes${EOL}`)
     return 1
   }
 
   const doneFeatures = data.features.filter(
-    (f) => (f.status === "done" || f.status === "in_review") && f.verify && f.verify.length > 0,
+    (f) => (f.status === "done" || f.status === "in_review" || f.status === "merged") && f.verify && f.verify.length > 0,
   )
   if (doneFeatures.length === 0) {
-    process.stdout.write(`No DONE/IN_REVIEW features with verify directives to check.${EOL}`)
+    process.stdout.write(`No DONE/IN_REVIEW/MERGED features with verify directives to check.${EOL}`)
     return 0
   }
 

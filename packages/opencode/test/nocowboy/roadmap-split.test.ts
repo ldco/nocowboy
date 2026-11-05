@@ -87,7 +87,7 @@ describe("verification scope", () => {
         {
           id: "reviewed",
           title: "Reviewed",
-          status: "in_review",
+          status: "merged",
           verify: [{ type: "test", path: "packages/opencode/test/a.test.ts" }],
         },
         { id: "planned", title: "Planned", status: "planned" },

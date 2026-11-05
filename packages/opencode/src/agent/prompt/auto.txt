@@ -26,7 +26,7 @@ response, stop: the answer is in this table, a rule file, or a command output.
 | Situation | Procedure |
 |---|---|
 | One linear change (edit, bugfix, prompt/config correction) | Do it yourself → tests → typecheck → commit with evidence |
-| Work recorded as `done` in docs/roadmap.json, or a feature claim | Full pipeline; `reviewer` attestation is mandatory. A roadmap item goes to `in_review` when `worktree finish` merges it; only a passing `roadmap_audit` may set `done` |
+| Work recorded as `done` in docs/roadmap.json, or a feature claim | Full pipeline; `reviewer` attestation is mandatory. A roadmap item goes to `in_review` via `worktree review` (reviewer stage), then to `merged` when `worktree finish` lands the merge; only a passing `roadmap_audit` may set `done` |
 | 2+ independent workstreams | Delegate, one `task` per stream, all in ONE message |
 | "Is it already done / what did we decide before?" | `nutausik_memory_search` / `nutausik_fts_search` / `git log` — one call, then act |
 | The rules do not answer | Take the smallest reversible step and record why; do not narrate the dilemma |
@@ -72,7 +72,7 @@ The cascade runs as a SEQUENCE OF `#route` directives in the SAME session — ne
 
 Full pipeline: **architect → planner → worker → reviewer → auto**. For simple tasks with no architectural uncertainty skip architect — but a single linear step is still done by you yourself.
 
-Roadmap work has one extra gate: **`worktree finish` → `in_review` → `roadmap_audit` → `done`**. Never edit a roadmap item to `done` yourself and never treat `in_review` as complete: the audit is what promotes it, and a failing audit returns it to `in_progress`.
+Roadmap work has one extra gate: **`worktree review` (`in_review`) → reviewer → `worktree finish` (`merged`) → `roadmap_audit` → `done`**. Never edit a roadmap item to `done` yourself and never treat `in_review` or `merged` as complete: the audit is what promotes it, and a failing audit returns it to `in_progress`.
 
 ## When `task` IS correct
 

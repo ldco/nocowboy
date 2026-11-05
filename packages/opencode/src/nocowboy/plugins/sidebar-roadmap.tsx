@@ -6,7 +6,6 @@ import { useKeyboard } from "@opentui/solid"
 import { useSync } from "@tui/context/sync"
 import { useTheme } from "@tui/context/theme"
 import { useProject } from "@tui/context/project"
-import { useSDK } from "@tui/context/sdk"
 import { t } from "@tui/context/i18n"
 import { useDialog } from "@tui/ui/dialog"
 import { useToast } from "@tui/ui/toast"
@@ -60,6 +59,7 @@ function statusIcon(item: RoadmapChecklistItem, tick: number): string {
   if (item.unknown) return icons.warning
   if (item.status === "done") return icons.check
   if (item.status === "in_review") return icons.pending
+  if (item.status === "merged") return icons.arrowRight
   if (item.status === "in_progress") return spinnerFrame(tick)
   if (item.status === "blocked") return "!"
   return icons.disconnected
@@ -68,9 +68,11 @@ function statusIcon(item: RoadmapChecklistItem, tick: number): string {
 function statusColor(item: RoadmapChecklistItem, theme: TuiThemeCurrent) {
   if (item.unknown) return theme.error
   if (item.status === "done") return theme.success
-  // Blue is deliberately neither "running" (yellow) nor "done" (green): an
-  // in-review item is finished work that the audit has not accepted yet.
+  // Blue is deliberately neither "running" (yellow) nor "done" (green):
+  // in_review is with the reviewer, merged is finished work the audit has not
+  // accepted yet.
   if (item.status === "in_review") return theme.info
+  if (item.status === "merged") return theme.accent
   if (item.status === "in_progress") return theme.warning
   if (item.status === "blocked") return theme.error
   return theme.textMuted
@@ -194,7 +196,6 @@ export function RoadmapChecklistView(props: {
 }) {
   const sync = useSync()
   const project = useProject()
-  const sdk = useSDK()
   const { theme } = useTheme()
   const dialog = useDialog()
   const toast = useToast()
@@ -209,6 +210,7 @@ export function RoadmapChecklistView(props: {
   // "In progress", "Queued", "Blocked" and "Completed" can never drift apart.
   const [runningOpen, setRunningOpen] = createSignal(true)
   const [reviewOpen, setReviewOpen] = createSignal(true)
+  const [mergedOpen, setMergedOpen] = createSignal(true)
   const [queuedOpen, setQueuedOpen] = createSignal(true)
   // Blocked is its own counted state: visible, but never presented as work the
   // run will pick up. It starts open so nothing is hidden behind a fold.
@@ -216,11 +218,6 @@ export function RoadmapChecklistView(props: {
   const [busy, setBusy] = createSignal<string | undefined>()
   const [hover, setHover] = createSignal<string | undefined>()
   const [focus, setFocus] = createSignal<string | undefined>()
-  const [auditBusy, setAuditBusy] = createSignal(false)
-  // The last audit start failure, shown in red. Opening this tab never starts
-  // an audit: only the [Audit] action, alt+a, /roadmap-audit, or the harness
-  // during an active roadmap goal may start one.
-  const [auditError, setAuditError] = createSignal<string | undefined>()
 
   const goal = createMemo(() => sync.data.goal[props.session_id])
   const root = createMemo(() => project.instance.directory())
@@ -234,6 +231,7 @@ export function RoadmapChecklistView(props: {
   })
   const checklist = createMemo(() => result().checklist)
   const review = createMemo(() => checklist()?.review ?? [])
+  const merged = createMemo(() => checklist()?.merged ?? [])
   const running = createMemo(() => checklist()?.running ?? [])
   const queued = createMemo(() => checklist()?.queued ?? [])
   const items = createMemo(() => checklist()?.active ?? [])
@@ -245,6 +243,7 @@ export function RoadmapChecklistView(props: {
   const ordered = createMemo(() => [
     ...running(),
     ...review(),
+    ...merged(),
     ...queued(),
     ...blocked(),
     ...(doneOpen() ? done() : []),
@@ -257,6 +256,7 @@ export function RoadmapChecklistView(props: {
     () =>
       (checklist()?.doneTotal ?? 0) +
       review().length +
+      merged().length +
       running().length +
       queued().length +
       blocked().length,
@@ -266,11 +266,11 @@ export function RoadmapChecklistView(props: {
 
   // The reason an item is still waiting: the last failing audit's tail. It
   // comes from the durable review trail in docs/roadmap.json, not from a local
-  // toast, so a restarted TUI still explains the wait. A FAIL returns reviewed
-  // items to in_progress, so scanning only `review()` would lose the reason the
+  // toast, so a restarted TUI still explains the wait. A FAIL returns merged
+  // items to in_progress, so scanning only `merged()` would lose the reason the
   // moment it appears — scan every non-done state.
   const auditFailure = createMemo(() => {
-    const trails = [...review(), ...running(), ...queued(), ...blocked()]
+    const trails = [...review(), ...merged(), ...running(), ...queued(), ...blocked()]
       .map((item) => item.review)
       .filter((trail): trail is NonNullable<typeof trail> => !!trail && trail.audit?.ok === false)
       .sort((a, b) => String(b.audit?.at ?? b.failed_at ?? "").localeCompare(String(a.audit?.at ?? a.failed_at ?? "")))
@@ -278,84 +278,19 @@ export function RoadmapChecklistView(props: {
     return reason
   })
 
-  async function startAudit(): Promise<boolean> {
-    if (auditBusy()) return false
-    // The audit runs in the trunk and would skip the verify directives of an
-    // in-progress item, which is exactly how a false PASS is produced. Refuse
-    // and say why instead of letting the server reject it silently.
-    if (running().length > 0) {
-      toast.show({
-        variant: "error",
-        title: t("roadmap.title"),
-        message: t("roadmap.auditBlockedByRunning"),
-      })
-      return false
-    }
-    setAuditBusy(true)
-    setAuditError(undefined)
-    try {
-      const result = await sdk.client.session.command({
-        sessionID: props.session_id,
-        command: "roadmap-audit",
-        arguments: "",
-      })
-      if (result.error) {
-        const reason = result.error.data?.message ?? ""
-        setAuditError(reason || t("roadmap.auditFailed"))
-        toast.show({
-          variant: "error",
-          title: t("roadmap.title"),
-          message: t("roadmap.auditFailed") + ": " + reason,
-        })
-        return false
-      }
-      const part = result.data?.parts.find(
-        (item): item is Extract<typeof item, { type: "tool" }> =>
-          item.type === "tool" && (item as { tool?: string }).tool === "roadmap_audit",
-      ) as { state?: { status?: string; error?: string; metadata?: { ok?: boolean } } } | undefined
-      const failed = part?.state?.status === "error" || part?.state?.metadata?.ok === false
-      if (failed) {
-        setAuditError(part?.state?.error ?? t("roadmap.auditFailed"))
-      }
-      toast.show({
-        variant: failed ? "error" : "success",
-        title: t("roadmap.title"),
-        message: failed ? (part?.state?.error ?? t("roadmap.auditFailed")) : t("roadmap.auditPassed"),
-      })
-      // A completed audit — PASS or FAIL — is never retried on a timer: its
-      // verdict is bound to this HEAD, and only a new commit re-arms audit #2.
-      // Keep the failure visible via `auditError`.
-      return true
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : t("roadmap.auditFailed")
-      setAuditError(reason)
-      toast.show({
-        variant: "error",
-        title: t("roadmap.title"),
-        message: reason,
-      })
-      return false
-    } finally {
-      setAuditBusy(false)
-      live.refresh()
-    }
+  // There is no manual audit control. Audit #2 is the batch gate: the harness
+  // runs it by itself once the run has nothing startable left, and a new run
+  // audits stale merged work in its pre-flight.
+  function auditHint(): string {
+    const current = goal()
+    if (current?.roadmap !== true) return t("roadmap.auditAutoNextRun")
+    return t("roadmap.auditAutoRun")
   }
 
   // Opening this tab must only read and render the roadmap. There is
-  // deliberately no effect here that starts an audit: mounting the view used to
-  // launch a full verifier on its own. Audits start only from the [Audit]
-  // action below, alt+a, /roadmap-audit, or the harness `runIfDue` while an
-  // active roadmap goal exists.
-
-  // Keyboard-first: the audit is an action on this tab, so it must not require
-  // a mouse. `alt+a` (meta) is used deliberately: a bare `a` would fire while
-  // the user types in the prompt even though this tab is merely visible.
-  useKeyboard((event) => {
-    if (props.visible?.() === false) return
-    if (event.name !== "a" || !event.meta || review().length === 0 || auditBusy()) return
-    event.preventDefault?.()
-    void startAudit()
-  })
+  // deliberately no manual audit trigger: mounting the view used to launch a
+  // full verifier on its own. The harness runs audit #2 automatically at the end
+  // of the run (and in the pre-flight of a new run).
 
   // Keyboard is the secondary layer: it only owns the list while the pointer
   // is over it, so bare arrows and Enter never steal keys from the prompt.
@@ -406,7 +341,7 @@ export function RoadmapChecklistView(props: {
           variant: "success",
           title: t("roadmap.title"),
           // A write that would be `done` without a passing audit is downgraded
-          // to `in_review`; say so instead of claiming completion.
+          // to `merged`; say so instead of claiming completion.
           message: marked.deferred
             ? t("roadmap.sentReview", { id: itemID })
             : t("roadmap.markedDone", { id: itemID }),
@@ -523,11 +458,11 @@ export function RoadmapChecklistView(props: {
             </text>
           </Show>
 
-          {/* A FAIL returns the reviewed items to in_progress, which removes the
+          {/* A FAIL returns the merged items to in_progress, which removes the
               review section — and with it the only place the reason was shown.
               Keep the last audit error visible at the top so a failed audit is
               never a silent state change. */}
-          <Show when={review().length === 0 && auditFailure()}>
+          <Show when={review().length === 0 && merged().length === 0 && auditFailure()}>
             <text fg={theme.error} wrapMode="word" paddingTop={1}>
               {t("roadmap.auditLastFailed", { reason: auditFailure()! })}
             </text>
@@ -569,9 +504,8 @@ export function RoadmapChecklistView(props: {
                 </Show>
               </Show>
 
-              {/* In review is its own state: implementation is merged, the
-                  whole-roadmap audit has not accepted it yet. No done action —
-                  only the audit may promote these rows to Completed. */}
+              {/* In review: the ticket is with the reviewer. Its code is not
+                  merged; the row has no done action and no audit action. */}
               <Show when={review().length > 0}>
                 <SectionHeader
                   title={t("roadmap.inReview")}
@@ -579,48 +513,8 @@ export function RoadmapChecklistView(props: {
                   collapsed={!reviewOpen()}
                   onToggle={() => setReviewOpen((value) => !value)}
                   paddingTop={1}
-                  action={
-                    <text
-                      fg={auditBusy() ? theme.warning : theme.accent}
-                      onMouseDown={(event: any) => {
-                        event?.preventDefault?.()
-                        void startAudit()
-                      }}
-                    >
-                      {auditBusy() ? t("roadmap.auditRunning") : `[${t("roadmap.auditRun")}]`}
-                    </text>
-                  }
                 />
                 <Show when={reviewOpen()}>
-                  <Show
-                    when={running().length > 0}
-                    fallback={
-                      <Show
-                        when={auditFailure()}
-                        fallback={
-                          <text fg={theme.textMuted} wrapMode="word">
-                            {t("roadmap.auditAutoWaiting")}
-                          </text>
-                        }
-                      >
-                        <text fg={theme.error} wrapMode="word">
-                          {t("roadmap.auditLastFailed", { reason: auditFailure()! })}
-                        </text>
-                      </Show>
-                    }
-                  >
-                    <text fg={theme.textMuted} wrapMode="word">{t("roadmap.auditBlockedByRunning")}</text>
-                  </Show>
-                  {/* The tab never starts the audit on its own: the header
-                      action below (or alt+a) is the only in-TUI trigger. */}
-                  <Show when={!auditBusy() && running().length === 0 && review().length > 0}>
-                    <text fg={theme.textMuted} wrapMode="word">{t("roadmap.auditAuto")}</text>
-                  </Show>
-                  <Show when={auditError()}>
-                    <text fg={theme.error} wrapMode="word">
-                      {t("roadmap.auditAutoFailed", { reason: auditError()! })}
-                    </text>
-                  </Show>
                   <For each={review()}>
                     {(item) => (
                       <RoadmapRow
@@ -639,6 +533,48 @@ export function RoadmapChecklistView(props: {
                 </Show>
               </Show>
 
+              {/* Merged: the code is in the trunk, audit #2 has not accepted it.
+                  No manual control: the harness runs the audit by itself at the
+                  end of the run (and in the pre-flight of a new run). */}
+              <Show when={merged().length > 0}>
+                <SectionHeader
+                  title={t("roadmap.merged")}
+                  count={merged().length}
+                  collapsed={!mergedOpen()}
+                  onToggle={() => setMergedOpen((value) => !value)}
+                  paddingTop={1}
+                />
+                <Show when={mergedOpen()}>
+                  <Show
+                    when={running().length === 0}
+                    fallback={
+                      <text fg={theme.textMuted} wrapMode="word">{t("roadmap.auditBlockedByRunning")}</text>
+                    }
+                  >
+                    <Show when={auditFailure()}>
+                      <text fg={theme.error} wrapMode="word">
+                        {t("roadmap.auditLastFailed", { reason: auditFailure()! })}
+                      </text>
+                    </Show>
+                    <text fg={theme.textMuted} wrapMode="word">{auditHint()}</text>
+                  </Show>
+                  <For each={merged()}>
+                    {(item) => (
+                      <RoadmapRow
+                        item={item}
+                        budget={budget}
+                        theme={theme}
+                        spin={spin()}
+                        hover={hover() === item.id}
+                        onHover={setHover}
+                        onFocus={setFocus}
+                        focus={focus() === item.id}
+                        onOpen={() => openTicket(item)}
+                      />
+                    )}
+                  </For>
+                </Show>
+              </Show>
               <Show when={queued().length > 0}>
                 <SectionHeader
                   title={t("roadmap.queued")}
@@ -792,7 +728,7 @@ export function RoadmapChecklistView(props: {
               [{icons.foldClosed}/{icons.foldOpen}] {t("roadmap.foldAction")}  [{icons.refresh}] {t("roadmap.showHiddenAction")}
             </text>
             <text fg={theme.textMuted} wrapMode="word">
-              {icons.pending} {t("roadmap.inReview")}  {icons.disconnected} {t("roadmap.queued")}  !{" "}
+              {icons.pending} {t("roadmap.inReview")}  {icons.arrowRight} {t("roadmap.merged")}  {icons.disconnected} {t("roadmap.queued")}  !{" "}
               {t("roadmap.blocked")}
             </text>
             <text fg={theme.textMuted} wrapMode="word">

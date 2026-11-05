@@ -16,11 +16,12 @@ Every isolated stage gets a cheap merge-integrity audit inside worktree finish
 roadmap verifier in the merged trunk, so a new item cannot silently break a
 feature that was already done.
 
-A finished stage is moved to in_review by worktree finish, never to done. The
-harness runs this audit automatically once such work exists; this tool exists
-for manual re-runs, status, and projects where the harness cannot resolve a
-verifier command. PASS promotes every in-review item to done and archives it;
-FAIL returns them to in_progress with the failure in their review trail.
+A finished stage is moved to merged by worktree finish, never to done. The
+harness runs this audit automatically at the end of the run (and in the
+pre-flight of a new run); this tool exists for status and for projects where
+the harness cannot resolve a verifier command. PASS promotes every merged item
+to done and archives it; FAIL returns them to in_progress with the failure in
+their review trail.
 A pending audit blocks starting new work; items already in flight may finish
 and merge, and the next audit covers all their merges. Pass only when the
 verifier exits 0.
@@ -94,7 +95,7 @@ export const RoadmapAuditTool = Tool.define(
             return {
               title: due ? "Roadmap audit is due" : "Roadmap audit status",
               output: [
-                `roadmap: ${summary.done}/${summary.total} done${summary.inReview.length ? `, in review: ${summary.inReview.join(", ")}` : ""}${summary.inProgress.length ? `, in progress: ${summary.inProgress.join(", ")}` : ""}`,
+                `roadmap: ${summary.done}/${summary.total} done${summary.inReview.length ? `, in review: ${summary.inReview.join(", ")}` : ""}${summary.merged.length ? `, merged: ${summary.merged.join(", ")}` : ""}${summary.inProgress.length ? `, in progress: ${summary.inProgress.join(", ")}` : ""}`,
                 `pending: ${due ? "yes" : "no"}${goal?.mergedSinceAudit ? ` (${goal.mergedSinceAudit} merge(s) since the last audit)` : ""}`,
                 `build: ${BuildIdentity.id()}`,
                 last
@@ -105,12 +106,12 @@ export const RoadmapAuditTool = Tool.define(
             }
           }
 
-          if (summary.inProgress.length > 0 && !params.force) {
+          if ((summary.inProgress.length > 0 || summary.inReview.length > 0) && !params.force) {
             return {
               title: "Roadmap audit refused",
               output: [
-                `A stage is still in_progress: ${summary.inProgress.join(", ")}.`,
-                "Mark it done first — otherwise its verify directives are skipped and this audit would be a false pass.",
+                `Still in flight — in_progress: ${summary.inProgress.join(", ") || "none"}; in_review: ${summary.inReview.join(", ") || "none"}.`,
+                "Finish and merge it first — otherwise its verify directives are skipped and this audit would be a false pass.",
                 "Use force=true only when you deliberately want the remaining done-features audit.",
               ].join("\n"),
               metadata: { ok: false, due: true },

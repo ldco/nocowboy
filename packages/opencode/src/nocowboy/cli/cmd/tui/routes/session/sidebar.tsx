@@ -835,7 +835,7 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
     // An unavailable roadmap is not an empty one: keep the tab at full contrast.
     if (!read.checklist) return true
     // Review is pending work too: the audit still has to accept it.
-    return read.checklist.active.length > 0 || read.checklist.review.length > 0
+    return read.checklist.active.length > 0 || read.checklist.review.length > 0 || read.checklist.merged.length > 0
   })
 
   const [sessions] = createResource(async () => {

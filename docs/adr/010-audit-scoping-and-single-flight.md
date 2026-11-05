@@ -52,7 +52,7 @@ this specific merge, not the release gate.
 
 A level-A failure fails the **finish**: the merge stays in the trunk (it already
 happened and reverting it silently would be worse), the item is **not** marked
-`done`, and it remains `in_review` so the next full audit can judge it.
+`done`, and it remains `merged` so the next full audit can judge it.
 
 **Level B — whole-roadmap audit (final gate).**
 `run` / `runLocked` / `runIfDue` in
@@ -62,7 +62,7 @@ happened and reverting it silently would be worse), the item is **not** marked
 | Moment | Scope | Command |
 | --- | --- | --- |
 | Actionable work still remains | `"active"` | `bun run scripts/verify-roadmap.ts --changed` (the active plan's completed features) |
-| Only in-review work is left (completion) | `"all"` | `bun run scripts/verify-roadmap.ts --all` (active plan + finished archive) |
+| Only merged work is left (completion) | `"all"` | `bun run scripts/verify-roadmap.ts --all` (active plan + finished archive) |
 | Explicit manual `roadmap_audit(action="run")` | `"all"` unless overridden | same resolution; an explicit `command` always wins |
 
 `runIfDue` computes `scope = summary.actionable.length > 0 ? "active" : "all"`.
@@ -180,7 +180,7 @@ it must be revisited.
   `pending: true, ran: false` and records no attempt, so the next turn retries;
   busy never promotes or re-opens anything.
 - 🟡 **Level-A failure leaving a bad merge in the trunk.** The item stays
-  `in_review` and level B judges it; the failure text names the changed files
+  `merged` and level B judges it; the failure text names the changed files
   and the verifier tail, so the merge is attributable, not silent.
 
 ## Revisit triggers

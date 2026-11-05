@@ -12,12 +12,12 @@
 
 ### P1. Статус = доказательство — ENFORCED
 
-`DONE` существует только если все `verify`-директивы фичи проходят. Проверяются статусы `done` **и** `in_review` (последние — чтобы аудит мог доказать, что работа в review достойна промоушена).
+`DONE` существует только если все `verify`-директивы фичи проходят. Проверяются статусы `done` **и** `merged` (последние — чтобы аудит мог доказать, что смерженная работа достойна промоушена).
 
 **Якоря:**
 - `scripts/verify-roadmap.ts` → `main()`: активная `done`-фича без прошедшего аудита (`feature.review?.audit?.ok !== true`) отклоняется; `runVerify()` прогоняет каждую директиву; при любом провале печатается машинночитаемая строка `FAIL <id>` и `main()` возвращает `1` (`process.exit(main())`).
-- `scripts/lib/roadmap-types.ts` → `AUDITED_STATUSES = ["done", "in_review"]` и `selectVerification()`: в скоуп попадают только фичи с `verify.length > 0`.
-- `packages/opencode/src/nocowboy/roadmap/audit.ts` → инвариант промоушена: PASS, не продвинувший **каждый** проверенный in-review пункт (`missing`), принудительно превращается в FAIL — «the state cannot silently diverge».
+- `scripts/lib/roadmap-types.ts` → `AUDITED_STATUSES = ["done", "merged"]` и `selectVerification()`: в скоуп попадают только фичи с `verify.length > 0`.
+- `packages/opencode/src/nocowboy/roadmap/audit.ts` → инвариант промоушена: PASS, не продвинувший **каждый** проверенный merged пункт (`missing`), принудительно превращается в FAIL — «the state cannot silently diverge».
 
 **Гейт:** `bun run scripts/verify-roadmap.ts --all` (или `roadmap_audit(action="run")`).
 
@@ -25,11 +25,11 @@
 
 ### P2. Неполное ≠ провал ≠ успех — ENFORCED
 
-Прерванный аудит (SIGKILL/OOM, timeout, cancel) не продвигает и не откатывает пункты: он оставляет их в `in_review` с вердиктом «incomplete».
+Прерванный аудит (SIGKILL/OOM, timeout, cancel) не продвигает и не откатывает пункты: он оставляет их в `merged` с вердиктом «incomplete».
 
 **Якоря:**
-- `audit.ts` → `verifierInterrupted` = `timedOut || cancelled || (code > 128 && code <= 192)` (128+n — смерть от сигнала); `returnOnly` возвращает пустой список при прерывании; предупреждение содержит «its verdict is incomplete, so no in-review item was returned».
-- `audit.ts` → `shouldVerifyReviewed`: прерванный верификатор не запускает до-проверку in-review директив и не назначает виновных.
+- `audit.ts` → `verifierInterrupted` = `timedOut || cancelled || (code > 128 && code <= 192)` (128+n — смерть от сигнала); `returnOnly` возвращает пустой список при прерывании; предупреждение содержит «its verdict is incomplete, so no merged item was returned».
+- `audit.ts` → `shouldVerifyReviewed`: прерванный верификатор не запускает до-проверку merged директив и не назначает виновных.
 
 **Гейт:** тот же `roadmap_audit(action="run")`.
 
@@ -92,12 +92,13 @@ Preflight дешёвый (активный план / только затрон�
 
 ### P7. Работа начинается только по намерению — ENFORCED
 
-Открытие таба/сайдбара ничего не запускает. Аудит стартует только по явному действию или харнессу при активной roadmap-цели.
+Открытие таба/сайдбара ничего не запускает. Аудит #2 запускает только harness: в конце прогона (когда не осталось стартуемой работы) и в pre-flight нового прогона.
 
 **Якоря:**
-- `packages/opencode/src/nocowboy/plugins/sidebar-roadmap.tsx`: «Opening this tab must only read and render the roadmap. There is deliberately no effect here that starts an audit»; кнопка `[Аудит]` → `session.command("roadmap-audit")`; `alt+a` через `useKeyboard`; `/roadmap-audit` — команда в `packages/opencode/src/command/index.ts`.
+- `packages/opencode/src/nocowboy/plugins/sidebar-roadmap.tsx`: «Opening this tab must only read and render the roadmap. There is deliberately no manual audit trigger». Кнопки `[Аудит]` и `alt+a` нет.
 - `packages/opencode/src/session/prompt.ts` → `RoadmapAudit.runIfDue(...)` — единственный автоматический триггер, и только при активной цели.
-- `packages/opencode/src/cli/cmd/tui/context/i18n-catalog.ts` → ключи `roadmap.auditAuto` («Аудит запускается только по кнопке [Аудит] или alt+a») и `roadmap.auditAutoWaiting`.
+- `/roadmap-audit` — аварийная команда для повторного запуска на том же HEAD после фикса.
+- `packages/opencode/src/cli/cmd/tui/context/i18n-catalog.ts` → ключи `roadmap.auditAutoRun` и `roadmap.auditAutoNextRun`.
 
 **Гейт:** монтирование сайдбара не порождает процесс верификатора.
 

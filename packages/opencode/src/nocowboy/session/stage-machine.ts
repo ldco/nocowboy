@@ -114,16 +114,22 @@ export function roadmapGate(input: {
   hasFeatures: boolean
   actionable: string[]
   inProgress: string[]
-  /** Finished work awaiting audit #2. Not complete until the audit passes. */
+  /** Tickets with the reviewer. Not complete until they merge. */
   inReview?: string[]
+  /** Merged work awaiting audit #2. Not complete until the audit passes. */
+  merged?: string[]
 }): RoadmapGate {
+  const reviewing = input.inReview?.length ?? 0
+  const merged = input.merged?.length ?? 0
   if (!input.hasFeatures) return { stage: "design", complete: false, continue: true }
-  if (input.actionable.length === 0 && (input.inReview?.length ?? 0) === 0) {
+  if (input.actionable.length === 0 && reviewing === 0 && merged === 0) {
     return { stage: "accept", complete: true, continue: false }
   }
   if (input.inProgress.length > 0) return { stage: "verify", item: input.inProgress[0], complete: false, continue: true }
-  // Review is the audit gate: the item exists, but no new work starts until the
-  // whole-roadmap audit accepts it.
-  if ((input.inReview?.length ?? 0) > 0) return { stage: "verify", item: input.inReview![0], complete: false, continue: true }
-  return { stage: "plan", item: input.actionable[0], complete: false, continue: true }
+  if (reviewing > 0) return { stage: "verify", item: input.inReview![0], complete: false, continue: true }
+  // Merged work waits for audit #2 only when nothing else is startable; while a
+  // planned item is ready the run keeps working and the audit stays deferred.
+  if (input.actionable.length > 0) return { stage: "plan", item: input.actionable[0], complete: false, continue: true }
+  if (merged > 0) return { stage: "verify", item: input.merged![0], complete: false, continue: true }
+  return { stage: "accept", complete: true, continue: false }
 }

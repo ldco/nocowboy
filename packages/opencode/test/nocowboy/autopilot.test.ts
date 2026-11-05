@@ -189,7 +189,8 @@ describe("Autopilot.isolationInstruction", () => {
     expect(text).toContain('branch="task/item-1"')
     expect(text).toContain("directory=")
     expect(text).toContain('worktree(action="finish", id="<item>")')
-    expect(text).toContain("moves the item to in_review; never mark it done yourself")
+    expect(text).toContain('worktree(action="review"')
+    expect(text).toContain("moves the item to merged, never done")
     expect(text).toContain("Sequential run: finish and merge this item")
   })
 
@@ -300,6 +301,7 @@ describe("Autopilot.runShouldEnd", () => {
     hasFeatures: true,
     inProgress: [] as string[],
     inReview: [] as string[],
+    merged: [] as string[],
     remaining: [] as string[],
     actionable: [] as string[],
     ready: [] as string[],
@@ -337,7 +339,7 @@ describe("Autopilot.auditInstruction", () => {
   it("tells the conductor to move merged work to review before auditing", () => {
     const text = Autopilot.auditInstruction({ pending: true, inProgress: ["item-1"] })
     expect(text).toContain("still in_progress")
-    expect(text).toContain("moves only reviewer-verified merged work to in_review")
+    expect(text).toContain("moves only reviewer-verified merged work to merged")
     expect(text).toContain("never an unmerged item")
   })
 
@@ -611,6 +613,7 @@ describe("Autopilot stage gate", () => {
       hasFeatures: true,
       inProgress: ["b"],
       inReview: [],
+      merged: [],
       remaining: ["b", "c", "d"],
       actionable: ["b", "c"],
       ready: ["b", "c"],
@@ -725,6 +728,7 @@ describe("Autopilot stage gate", () => {
       hasFeatures: true,
       inProgress: ["x"],
       inReview: [],
+      merged: [],
       remaining: ["x"],
       actionable: ["x"],
       ready: ["x"],
@@ -741,6 +745,7 @@ describe("Autopilot stage gate", () => {
       hasFeatures: false,
       inProgress: [],
       inReview: [],
+      merged: [],
       remaining: [],
       actionable: [],
       ready: [],
@@ -869,6 +874,7 @@ describe("Autopilot.currentStage", () => {
         hasFeatures: true,
         inProgress: ["b"],
         inReview: [],
+        merged: [],
         remaining: ["b", "c"],
         actionable: ["b", "c"],
         ready: ["b", "c"],
@@ -881,6 +887,7 @@ describe("Autopilot.currentStage", () => {
         hasFeatures: true,
         inProgress: [],
         inReview: [],
+        merged: [],
         remaining: ["c"],
         actionable: ["c"],
         ready: ["c"],
@@ -986,7 +993,7 @@ describe("Autopilot.resumeHandoff", () => {
     expect(text).toContain("turn=\"7/∞\"")
     expect(text).toContain("b-44, b-45")
     expect(text).toContain("/tmp/wt/b-44")
-    expect(text).toContain("Gate: worker → reviewer")
+    expect(text).toContain("Gate: worker → worktree review")
     // Nothing to rediscover: no resume checklist, no re-arming.
     expect(text).not.toContain("RESUME FIRST")
     expect(text).not.toContain("worktree(action=\"status\")")

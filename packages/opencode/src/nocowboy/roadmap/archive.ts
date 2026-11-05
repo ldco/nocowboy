@@ -18,7 +18,7 @@
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, writeFileSync } from "node:fs"
 import path from "node:path"
-import { REVIEW_STATUS, TERMINAL_STATUSES } from "./status"
+import { MERGED_STATUS, REVIEW_STATUS, TERMINAL_STATUSES, normalizeStatus } from "./status"
 
 export const ACTIVE_ROADMAP_PATH = "docs/roadmap.json"
 export const FINISHED_ROADMAP_PATH = "docs/roadmap-finished.json"
@@ -34,7 +34,7 @@ export interface RoadmapVersion {
 }
 
 /**
- * The durable audit trail of one review cycle. `in_review` is a real state, not
+ * The durable audit trail of one review cycle. `merged` is a real state, not
  * a cosmetic badge: the item is verified by audit #2 in this state and only a
  * passing audit may flip it to `done`.
  */
@@ -51,8 +51,10 @@ export interface ReviewAudit {
 }
 
 export interface FeatureReview {
-  /** ISO timestamp of the latest move into `in_review`. */
+  /** ISO timestamp of the move into `in_review` (reviewer stage). */
   started_at: string
+  /** ISO timestamp of the fast-forward merge that produced `merged`. */
+  merged_at?: string
   /** ISO timestamp of the passing audit that completed the item. */
   completed_at?: string
   /** ISO timestamp of the latest failing audit. */
@@ -69,7 +71,7 @@ export interface RoadmapFeature {
   status?: string
   /** Repo-relative backlog file this feature came from, when imported. */
   source?: string
-  /** Review/audit trail for the `in_review` lifecycle. */
+  /** Review/audit trail for the in_review -> merged -> done lifecycle. */
   review?: FeatureReview
   [key: string]: unknown
 }
@@ -77,6 +79,8 @@ export interface RoadmapFeature {
 export interface RoadmapFile {
   versions?: RoadmapVersion[]
   features?: RoadmapFeature[]
+  /** 2 = two-status lifecycle: in_review (reviewer) vs merged (audit #2). */
+  status_model?: number
   [key: string]: unknown
 }
 
@@ -86,6 +90,9 @@ function read(file: string): RoadmapFile {
 
 /** Write via a temp file so a crash cannot leave half a roadmap behind. */
 function write(file: string, data: RoadmapFile): void {
+  // Every roadmap written by this model carries the marker, so the one-time
+  // legacy migration can never convert a genuine reviewer-stage in_review.
+  data.status_model = 2
   mkdirSync(path.dirname(file), { recursive: true })
   const tmp = `${file}.tmp`
   writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n", "utf-8")
@@ -195,7 +202,7 @@ function finishBacklogFile(root: string, feature: RoadmapFeature, warnings: stri
 export interface MarkDoneResult {
   ok: boolean
   /**
-   * The item was moved to `in_review` instead of `done`: no passing audit has
+   * The item was moved to `merged` instead of `done`: no passing audit has
    * covered it yet. The caller should tell the user the audit is the next step.
    */
   deferred?: boolean
@@ -269,6 +276,9 @@ export function markFeatureInReview(root: string, id: string, at = new Date().to
   const feature = (active.features ?? []).find((item) => item?.id === id)
   if (!feature) return { ...empty, error: `feature "${id}" is not in ${ACTIVE_ROADMAP_PATH}` }
   if (feature.status === REVIEW_STATUS) return { ok: true, changed: false, warnings: [] }
+  // The review already passed and the code is merged: never downgrade it back to
+  // the reviewer stage.
+  if (feature.status === MERGED_STATUS) return { ok: true, changed: false, warnings: [] }
 
   const previous = reviewOf(feature)
   feature.status = REVIEW_STATUS
@@ -286,9 +296,107 @@ export function markFeatureInReview(root: string, id: string, at = new Date().to
   return { ok: true, changed: true, warnings: [] }
 }
 
+/**
+ * Move an item into merged: the code is in the trunk, audit #2 has not
+ * accepted it. in_review means the ticket is still with the reviewer and its
+ * branch is not merged, so the roadmap can never claim review for code that is
+ * absent from the trunk. Idempotent.
+ */
+export function markFeatureMerged(root: string, id: string, at = new Date().toISOString()): MarkReviewResult {
+  const empty: MarkReviewResult = { ok: false, changed: false, warnings: [] }
+  const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
+  if (!existsSync(activePath)) return { ...empty, error: ACTIVE_ROADMAP_PATH + " not found" }
+
+  let active: RoadmapFile
+  try {
+    active = read(activePath)
+  } catch (error: any) {
+    return { ...empty, error: ACTIVE_ROADMAP_PATH + " is not valid JSON: " + (error?.message ?? error) }
+  }
+
+  const feature = (active.features ?? []).find((item) => item?.id === id)
+  if (!feature) return { ...empty, error: "feature " + id + " is not in " + ACTIVE_ROADMAP_PATH }
+  if (feature.status === MERGED_STATUS) return { ok: true, changed: false, warnings: [] }
+
+  const previous = reviewOf(feature)
+  feature.status = MERGED_STATUS
+  feature.review = {
+    ...(previous?.failed_at ? { failed_at: previous.failed_at } : {}),
+    ...(previous?.started_at ? { started_at: previous.started_at } : { started_at: at }),
+    merged_at: at,
+    attempts: previous?.attempts ?? 1,
+  }
+
+  try {
+    write(activePath, active)
+  } catch (error: any) {
+    return { ...empty, error: "could not update " + ACTIVE_ROADMAP_PATH + ": " + (error?.message ?? error) }
+  }
+  return { ok: true, changed: true, warnings: [] }
+}
+
+/** Current status of one active feature, used by the finish gate. */
+export function readFeatureStatus(root: string, id: string): string | undefined {
+  const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
+  if (!existsSync(activePath)) return undefined
+  try {
+    const active = read(activePath)
+    return (active.features ?? []).find((item) => item?.id === id)?.status
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * One-time migration from the single-status lifecycle to the two-status one.
+ *
+ * Before status_model 2, in_review meant merged work awaiting audit #2. The new
+ * model uses merged for that state and in_review for the reviewer stage, so a
+ * legacy roadmap is converted once. A roadmap that already carries the marker
+ * is untouched.
+ */
+export function migrateStatusModel(root: string, at = new Date().toISOString()): {
+  ok: boolean
+  migrated: string[]
+  warnings: string[]
+  error?: string
+} {
+  const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
+  if (!existsSync(activePath)) return { ok: true, migrated: [], warnings: [] }
+  let active: RoadmapFile
+  try {
+    active = read(activePath)
+  } catch (error: any) {
+    return { ok: false, migrated: [], warnings: [], error: ACTIVE_ROADMAP_PATH + " is not valid JSON: " + (error?.message ?? error) }
+  }
+  if (active.status_model === 2) return { ok: true, migrated: [], warnings: [] }
+
+  const migrated: string[] = []
+  for (const feature of active.features ?? []) {
+    if (feature?.status !== REVIEW_STATUS) continue
+    const previous = reviewOf(feature)
+    feature.status = MERGED_STATUS
+    feature.review = {
+      ...(previous?.failed_at ? { failed_at: previous.failed_at } : {}),
+      started_at: previous?.started_at ?? at,
+      merged_at: previous?.merged_at ?? previous?.started_at ?? at,
+      ...(previous?.attempts !== undefined ? { attempts: previous.attempts } : {}),
+      ...(previous?.audit ? { audit: previous.audit } : {}),
+    }
+    migrated.push(feature.id)
+  }
+  active.status_model = 2
+  try {
+    write(activePath, active)
+  } catch (error: any) {
+    return { ok: false, migrated: [], warnings: [], error: "could not update " + ACTIVE_ROADMAP_PATH + ": " + (error?.message ?? error) }
+  }
+  return { ok: true, migrated, warnings: [] }
+}
+
 export interface NormalizeReviewResult {
   ok: boolean
-  /** Active `done` items that had no passing audit and were moved to review. */
+  /** Active `done` items that had no passing audit and were moved to merged. */
   corrected: string[]
   warnings: string[]
   error?: string
@@ -299,7 +407,7 @@ export interface NormalizeReviewResult {
  *
  * An agent (or a human) can edit docs/roadmap.json directly. Before the audit
  * verifies anything, every active `done` without a passing review is moved to
- * `in_review`: its verify directives then run in this audit, PASS promotes it
+ * `merged`: its verify directives then run in this audit, PASS promotes it
  * legitimately, and FAIL returns it to `in_progress`. Finished history is not
  * touched — it was completed before the review trail existed.
  */
@@ -319,11 +427,12 @@ export function normalizeUnreviewedDone(root: string, at = new Date().toISOStrin
   for (const feature of active.features ?? []) {
     if (feature?.status !== "done" || reviewPassed(feature)) continue
     const previous = reviewOf(feature)
-    feature.status = REVIEW_STATUS
+    feature.status = MERGED_STATUS
     feature.review = {
       ...(previous?.failed_at ? { failed_at: previous.failed_at } : {}),
       attempts: (previous?.attempts ?? 0) + 1,
-      started_at: at,
+      started_at: previous?.started_at ?? at,
+      merged_at: at,
     }
     corrected.push(feature.id)
   }
@@ -337,12 +446,12 @@ export function normalizeUnreviewedDone(root: string, at = new Date().toISOStrin
   return {
     ok: true,
     corrected,
-    warnings: corrected.map((id) => `"${id}" was done without a passing audit; moved to in_review`),
+    warnings: corrected.map((id) => `"${id}" was done without a passing audit; moved to merged`),
   }
 }
 
 /**
- * Apply the result of audit #2 to every item currently in review.
+ * Apply the result of audit #2 to every item currently merged.
  *
  * PASS  — the item's verify directives ran in the merged trunk, so it becomes
  *         `done`, gets the audit record, and is archived.
@@ -365,7 +474,7 @@ export function settleReviews(
     return { ...empty, error: `${ACTIVE_ROADMAP_PATH} is not valid JSON: ${error?.message ?? error}` }
   }
 
-  const reviewed = (active.features ?? []).filter((feature) => feature?.status === REVIEW_STATUS)
+  const reviewed = (active.features ?? []).filter((feature) => normalizeStatus(feature?.status) === MERGED_STATUS)
   if (reviewed.length === 0) return { ok: true, promoted: [], returned: [], warnings: [] }
 
   const promoted: string[] = []
@@ -387,7 +496,7 @@ export function settleReviews(
       appendFailNote(feature, audit)
     }
     // else: the audit failed on a DIFFERENT (done) feature; keep this good item
-    // in review so a later passing audit promotes it without re-work.
+    // merged so a later passing audit promotes it without re-work.
     feature.review = review
   }
 
@@ -530,15 +639,16 @@ export function markFeatureDone(root: string, id: string): MarkDoneResult {
   if (!TERMINAL_STATUSES.has(String(feature.status))) {
     // The audit is the gate, not a formality after the fact. Without a passing
     // audit covering this item, "done" would be a false positive, so the write
-    // is downgraded to `in_review` and the item stays in the plan.
+    // is downgraded to `merged` and the item stays in the plan.
     if (!reviewPassed(feature)) {
-      const wasReview = feature.status === REVIEW_STATUS
       const previous = reviewOf(feature)
-      feature.status = REVIEW_STATUS
+      const at = new Date().toISOString()
+      feature.status = MERGED_STATUS
       feature.review = {
         ...(previous?.failed_at ? { failed_at: previous.failed_at } : {}),
-        attempts: (previous?.attempts ?? 0) + (wasReview ? 0 : 1),
-        started_at: wasReview && previous ? previous.started_at : new Date().toISOString(),
+        attempts: previous?.attempts ?? 1,
+        started_at: previous?.started_at ?? at,
+        merged_at: at,
       }
       deferred = true
     } else {

@@ -27,8 +27,9 @@
 - команда: `/roadmap`.
 
 Прогон идёт **до конца roadmap** и завершается сам, когда не осталось ни одного
-actionable-пункта и ни одного пункта на проверке (`done` / `blocked` /
-`abandoned` — терминальные статусы; `in_review` ждёт аудита). Бюджета ходов у
+actionable-пункта, ни одного пункта в `in_review` и ни одного в `merged`
+(`done` / `blocked` / `abandoned` — терминальные статусы; `in_review` у
+reviewer, `merged` ждёт аудита). Бюджета ходов у
 roadmap-прогона нет.
 
 ### Своя задача под автопилотом
@@ -91,7 +92,7 @@ docs/backlog/finished/<name>.md фича done или abandoned
 Старые `docs/BACKLOG.md` и `docs/human_backlog/` больше не читаются — импорт
 просто предупреждает, если они есть.
 
-После merge `worktree finish` переводит фичу в `in_review` — она остаётся в
+После merge `worktree finish` переводит фичу в `merged` — она остаётся в
 `docs/roadmap.json`, потому что аудит #2 ещё не принял её. PASS аудита ставит
 `done` и переносит фичу в `docs/roadmap-finished.json`, а её файл — из
 `working/` в `finished/`; FAIL возвращает её в `in_progress` и записывает

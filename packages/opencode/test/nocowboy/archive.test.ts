@@ -6,6 +6,7 @@ import {
   archiveTerminalFeatures,
   markFeatureDone,
   markFeatureInReview,
+  markFeatureMerged,
   mergeRoadmaps,
   normalizeUnreviewedDone,
   readRoadmapMerged,
@@ -67,6 +68,13 @@ describe("review lifecycle", () => {
     expect(feature.review.started_at).toBe("2026-11-04T00:00:00.000Z")
     expect(feature.review.attempts).toBe(1)
 
+    const merged = markFeatureMerged(root, "a", "2026-11-04T00:30:00.000Z")
+    expect(merged.ok).toBe(true)
+    expect(merged.changed).toBe(true)
+    feature = readJSON(path.join(root, "docs", "roadmap.json")).features.find((f: any) => f.id === "a")
+    expect(feature.status).toBe("merged")
+    expect(feature.review.merged_at).toBe("2026-11-04T00:30:00.000Z")
+
     const passed = settleReviews(root, { ok: true, at: "2026-11-04T01:00:00.000Z", head: "abc" })
     expect(passed.promoted).toEqual(["a"])
     expect(readJSON(path.join(root, "docs", "roadmap.json")).features.map((f: any) => f.id)).toEqual(["b"])
@@ -87,7 +95,7 @@ describe("review lifecycle", () => {
     expect(marked.ok).toBe(true)
     expect(marked.deferred).toBe(true)
     expect(marked.archived?.moved).toBe(0)
-    expect(readJSON(path.join(root, "docs", "roadmap.json")).features[0].status).toBe("in_review")
+    expect(readJSON(path.join(root, "docs", "roadmap.json")).features[0].status).toBe("merged")
   })
 
   it("normalizes a hand-edited done without a passing audit", () => {
@@ -104,7 +112,7 @@ describe("review lifecycle", () => {
     expect(normalized.ok).toBe(true)
     expect(normalized.corrected).toEqual(["a"])
     const features = readJSON(path.join(root, "docs", "roadmap.json")).features
-    expect(features.find((f: any) => f.id === "a").status).toBe("in_review")
+    expect(features.find((f: any) => f.id === "a").status).toBe("merged")
     expect(features.find((f: any) => f.id === "a").review.started_at).toBe("2026-11-04T00:00:00.000Z")
     // Already audited work is not re-opened.
     expect(features.find((f: any) => f.id === "b").status).toBe("done")
@@ -115,7 +123,7 @@ describe("review lifecycle", () => {
     const root = tmpProject()
     writeJSON(path.join(root, "docs", "roadmap.json"), {
       versions: [{ tag: "v1.0.0" }],
-      features: [{ id: "a", title: "A", status: "in_review", review: { started_at: "2026-11-04T00:00:00.000Z" } }],
+      features: [{ id: "a", title: "A", status: "merged", review: { started_at: "2026-11-04T00:00:00.000Z" } }],
     })
 
     const failed = settleReviews(root, {

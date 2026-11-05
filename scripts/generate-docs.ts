@@ -39,7 +39,7 @@ const OUTPUT_DIR = join(ROOT, "docs");
 const GENERATED_MARKER = "AUTO-GENERATED from docs/roadmap.json";
 
 /** Non-terminal states ROADMAP.md renders — every one is "planned" in the summary. */
-const ACTIVE_STATUSES: FeatureStatus[] = ["planned", "in_progress", "in_review", "blocked"];
+const ACTIVE_STATUSES: FeatureStatus[] = ["planned", "in_progress", "in_review", "merged", "blocked"];
 
 /**
  * Write a generated file, backing up a hand-edited one first.
@@ -124,7 +124,7 @@ export function generateRoadmap(data: RoadmapData): string {
   const renderFeature = (feat: Feature): string[] => {
     const out: string[] = [];
     const prefix =
-      feat.status === "blocked" ? "🚫" : feat.status === "in_review" ? "🔵" : "⬜";
+      feat.status === "blocked" ? "🚫" : feat.status === "in_review" || feat.status === "merged" ? "🔵" : "⬜";
     out.push(`- ${prefix} ${feat.title}`);
     if (feat.notes) {
       out.push(...quoteBlock(feat.notes));

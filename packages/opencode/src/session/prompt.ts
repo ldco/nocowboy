@@ -3052,9 +3052,9 @@ export const layer = Layer.effect(
         }
       }
       if (input.command === "roadmap-audit") {
-        // Deterministic audit #2 entry point. The TUI moves an item to
-        // `in_review`; without this command there was no keyboard path out of
-        // review, because only an agent turn could call the roadmap_audit tool.
+        // Deterministic audit #2 entry point. The TUI no longer starts an audit;
+        // this command remains the manual path for a re-run at the same HEAD
+        // (for example after a failed audit was fixed without a new commit).
         // It is modelled as a tool part so the chat and the Activity log show
         // the same live output as any other long operation.
         const startedAt = Date.now()

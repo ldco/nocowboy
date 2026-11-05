@@ -180,7 +180,7 @@ describe("RoadmapAudit.runIfDue", () => {
   it.live("runs the audit when in-review work has no startable successor", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
-      setup(root, [{ id: "a", status: "in_review" }])
+      setup(root, [{ id: "a", status: "merged" }])
       const session = "audit-due"
       GoalService.clear(session)
       GoalService.set(session, "roadmap", 0, true, true)
@@ -198,7 +198,7 @@ describe("RoadmapAudit.runIfDue", () => {
   it.live("does not replay a FAILED audit at the same HEAD/done state", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
-      setup(root, [{ id: "a", status: "in_review" }])
+      setup(root, [{ id: "a", status: "merged" }])
       // The verifier fails without naming an item, so `a` stays in_review and
       // the plain done count stays 0 — the exact state that used to replay the
       // whole verifier on every turn.
@@ -213,7 +213,7 @@ describe("RoadmapAudit.runIfDue", () => {
       expect(first.ran).toBe(true)
       expect(first.pending).toBe(true)
       const failed = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
-      expect(failed.features[0].status).toBe("in_review")
+      expect(failed.features[0].status).toBe("merged")
       expect(GoalService.get(session)?.audit).toMatchObject({ ok: false, done: 0 })
 
       const second = yield* Effect.promise(() =>
@@ -234,7 +234,7 @@ describe("RoadmapAudit.runIfDue", () => {
   it.live("pre-flight uses the cheap active scope while actionable work remains", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
-      setup(root, [{ id: "a", status: "in_review" }, { id: "b", status: "planned" }])
+      setup(root, [{ id: "a", status: "merged" }, { id: "b", status: "planned" }])
       const session = "audit-scope-active"
       GoalService.clear(session)
       GoalService.set(session, "roadmap", 0, true, true) // arms the pre-flight
@@ -256,7 +256,7 @@ describe("RoadmapAudit.runIfDue", () => {
   it.live("completion audit uses the full scope when nothing is actionable", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
-      setup(root, [{ id: "a", status: "in_review" }])
+      setup(root, [{ id: "a", status: "merged" }])
       const session = "audit-scope-all"
       GoalService.clear(session)
       GoalService.set(session, "roadmap", 0, true, true)
@@ -272,7 +272,7 @@ describe("RoadmapAudit.runIfDue", () => {
   it.live("pre-flight audits stale in-review work before successors are dispatched", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
-      setup(root, [{ id: "a", status: "in_review" }, { id: "b", status: "planned" }])
+      setup(root, [{ id: "a", status: "merged" }, { id: "b", status: "planned" }])
       const session = "audit-ready"
       GoalService.clear(session)
       GoalService.set(session, "roadmap", 0, true, true) // arms the pre-flight
@@ -293,7 +293,7 @@ describe("RoadmapAudit.runIfDue", () => {
   it.live("does not run while a stage is still in progress", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
-      setup(root, [{ id: "a", status: "in_review" }, { id: "b", status: "in_progress" }])
+      setup(root, [{ id: "a", status: "merged" }, { id: "b", status: "in_progress" }])
       const session = "audit-inprogress"
       GoalService.clear(session)
       GoalService.set(session, "roadmap", 0, true, true)
@@ -314,7 +314,7 @@ describe("RoadmapAudit.runIfDue", () => {
       // how to unblock it (pass the project check command).
       process.env.NOCOWBOY_GOALS_DIR = path.join(root, ".goals")
       mkdirSync(path.join(root, "docs"), { recursive: true })
-      writeFileSync(path.join(root, "docs", "roadmap.json"), JSON.stringify({ features: [{ id: "a", status: "in_review" }] }))
+      writeFileSync(path.join(root, "docs", "roadmap.json"), JSON.stringify({ features: [{ id: "a", status: "merged" }] }))
       const session = "audit-no-verifier"
       GoalService.clear(session)
       GoalService.set(session, "roadmap", 0, true, true)
@@ -334,7 +334,7 @@ describe("RoadmapAudit.runIfDue", () => {
   it.live("promotes in-review items on PASS and returns them on FAIL", () =>
     Effect.gen(function* () {
       const passRoot = yield* tmpdirScoped({ git: true })
-      setup(passRoot, [{ id: "a", status: "in_review" }])
+      setup(passRoot, [{ id: "a", status: "merged" }])
       const passed = yield* Effect.promise(() => run({ root: passRoot }))
       expect(passed.ok).toBe(true)
       expect(passed.promoted).toEqual(["a"])
@@ -346,7 +346,7 @@ describe("RoadmapAudit.runIfDue", () => {
       expect(finished[0].review.audit.ok).toBe(true)
 
       const failRoot = yield* tmpdirScoped({ git: true })
-      setup(failRoot, [{ id: "a", status: "in_review" }])
+      setup(failRoot, [{ id: "a", status: "merged" }])
       // The verifier must NAME the failing item: an unattributed failure may not
       // bounce good in-review work (see the self-heal tests below).
       writeFileSync(
@@ -367,7 +367,7 @@ describe("RoadmapAudit.runIfDue", () => {
   it.live("re-opens a failing DONE feature and keeps good in-review work", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
-      setup(root, [{ id: "good", status: "in_review" }])
+      setup(root, [{ id: "good", status: "merged" }])
       // A done feature, already archived, whose verify directive no longer passes.
       writeFileSync(
         path.join(root, "docs", "roadmap-finished.json"),
@@ -388,7 +388,7 @@ describe("RoadmapAudit.runIfDue", () => {
       const active = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
       const good = active.features.find((feature: any) => feature.id === "good")
       const broken = active.features.find((feature: any) => feature.id === "broken")
-      expect(good.status).toBe("in_review")
+      expect(good.status).toBe("merged")
       expect(broken?.status).toBe("planned")
       expect(broken?.notes).toContain("Audit #2 FAILED")
 
@@ -400,7 +400,7 @@ describe("RoadmapAudit.runIfDue", () => {
   it.live("keeps in-review work when the verifier is killed before it reports", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
-      setup(root, [{ id: "good", status: "in_review" }])
+      setup(root, [{ id: "good", status: "merged" }])
       // SIGKILL (OOM / external kill) leaves output that ends mid-run: no FAIL
       // line exists, so the failure cannot be attributed to any feature.
       writeFileSync(path.join(root, "scripts", "verify-roadmap.ts"), 'process.kill(process.pid, "SIGKILL")\n')
@@ -413,7 +413,7 @@ describe("RoadmapAudit.runIfDue", () => {
 
       // The good merged work must survive a verifier that never reached a verdict.
       const active = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
-      expect(active.features[0].status).toBe("in_review")
+      expect(active.features[0].status).toBe("merged")
       expect(active.features[0].review.audit.ok).toBe(false)
     }),
   )
@@ -421,7 +421,7 @@ describe("RoadmapAudit.runIfDue", () => {
   it.live("keeps in-review work when the audit is cancelled", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
-      setup(root, [{ id: "good", status: "in_review", verify: ["true"] }])
+      setup(root, [{ id: "good", status: "merged", verify: ["true"] }])
 
       const result = yield* Effect.promise(() => run({ root, signal: AbortSignal.abort() }))
       expect(result.ok).toBe(false)
@@ -429,14 +429,14 @@ describe("RoadmapAudit.runIfDue", () => {
       expect(result.warnings.join("\n")).toContain("cancelled")
 
       const active = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
-      expect(active.features[0].status).toBe("in_review")
+      expect(active.features[0].status).toBe("merged")
     }),
   )
 
   it.live("keeps in-review work when its own verify directive is killed by a signal", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
-      setup(root, [{ id: "good", status: "in_review", verify: ["kill -9 $$"] }])
+      setup(root, [{ id: "good", status: "merged", verify: ["kill -9 $$"] }])
 
       const result = yield* Effect.promise(() => run({ root }))
       expect(result.ok).toBe(false)
@@ -444,7 +444,7 @@ describe("RoadmapAudit.runIfDue", () => {
       expect(result.warnings.join("\n")).toContain("cancelled")
 
       const active = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
-      expect(active.features[0].status).toBe("in_review")
+      expect(active.features[0].status).toBe("merged")
     }),
   )
 
@@ -452,8 +452,8 @@ describe("RoadmapAudit.runIfDue", () => {
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
       setup(root, [
-        { id: "good", status: "in_review", verify: ["true"] },
-        { id: "bad", status: "in_review", verify: ["exit 1"] },
+        { id: "good", status: "merged", verify: ["true"] },
+        { id: "bad", status: "merged", verify: ["exit 1"] },
       ])
       // A verifier without the FAIL contract (or one that fails before it can
       // name a feature) exits 1 with no attribution at all.
@@ -466,7 +466,7 @@ describe("RoadmapAudit.runIfDue", () => {
       const active = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
       const good = active.features.find((feature: any) => feature.id === "good")
       const bad = active.features.find((feature: any) => feature.id === "bad")
-      expect(good.status).toBe("in_review")
+      expect(good.status).toBe("merged")
       expect(bad.status).toBe("in_progress")
     }),
   )
@@ -475,8 +475,8 @@ describe("RoadmapAudit.runIfDue", () => {
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
       setup(root, [
-        { id: "good", status: "in_review", verify: ["true"] },
-        { id: "bad", status: "in_review", verify: ["exit 1"] },
+        { id: "good", status: "merged", verify: ["true"] },
+        { id: "bad", status: "merged", verify: ["exit 1"] },
       ])
 
       const result = yield* Effect.promise(() => run({ root }))
@@ -484,7 +484,7 @@ describe("RoadmapAudit.runIfDue", () => {
       expect(result.returned).toEqual(["bad"])
 
       const active = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
-      expect(active.features.find((feature: any) => feature.id === "good").status).toBe("in_review")
+      expect(active.features.find((feature: any) => feature.id === "good").status).toBe("merged")
       expect(active.features.find((feature: any) => feature.id === "bad").status).toBe("in_progress")
     }),
   )
@@ -574,14 +574,14 @@ describe("audit promotion is earned and complete", () => {
   it.live("runs the in-review verify directives even when the project verifier only reads done", () =>
     Effect.gen(function* () {
       const passRoot = yield* tmpdirScoped({ git: true })
-      setup(passRoot, [{ id: "a", status: "in_review", verify: ["test -f proof.txt"] }])
+      setup(passRoot, [{ id: "a", status: "merged", verify: ["test -f proof.txt"] }])
       writeFileSync(path.join(passRoot, "proof.txt"), "ok")
       const passed = yield* Effect.promise(() => run({ root: passRoot }))
       expect(passed.ok).toBe(true)
       expect(passed.promoted).toEqual(["a"])
 
       const failRoot = yield* tmpdirScoped({ git: true })
-      setup(failRoot, [{ id: "a", status: "in_review", verify: ["exit 1"] }])
+      setup(failRoot, [{ id: "a", status: "merged", verify: ["exit 1"] }])
       const failed = yield* Effect.promise(() => run({ root: failRoot }))
       expect(failed.ok).toBe(false)
       expect(failed.promoted).toEqual([])
@@ -596,7 +596,7 @@ describe("audit promotion is earned and complete", () => {
   it.live("fails when a passing verifier does not promote every in-review item", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
-      setup(root, [{ id: "a", status: "in_review" }])
+      setup(root, [{ id: "a", status: "merged" }])
       // A verifier that exits 0 but changes the state it claims to audit. The
       // audit must not report PASS with promoted: [].
       writeFileSync(
@@ -619,7 +619,7 @@ describe("audit promotion is earned and complete", () => {
   it.live("fails closed when the review state cannot be written after a PASS", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
-      setup(root, [{ id: "a", status: "in_review" }])
+      setup(root, [{ id: "a", status: "merged" }])
       writeFileSync(
         path.join(root, "scripts", "verify-roadmap.ts"),
         ['import { writeFileSync } from "node:fs"', 'writeFileSync("docs/roadmap.json", "{ broken")', "process.exit(0)"].join(
@@ -732,7 +732,7 @@ describe("audit reason", () => {
   it.live("does not surface shell-init stderr as the reason", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
-      setup(root, [{ id: "a", status: "in_review" }])
+      setup(root, [{ id: "a", status: "merged" }])
       // `bash -lc` runs the user's profile first; a broken profile prints to
       // stderr, which used to be appended last and became the audit "reason".
       writeFileSync(
@@ -823,7 +823,7 @@ describe("audit reason names the failing feature", () => {
   it.live("puts the FAIL id first instead of the trailing passes", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
-      setup(root, [{ id: "good", status: "in_review" }])
+      setup(root, [{ id: "good", status: "merged" }])
       writeFileSync(
         path.join(root, "docs", "roadmap-finished.json"),
         JSON.stringify({ versions: [], features: [{ id: "bundle-budget-payback", status: "done" }] }),

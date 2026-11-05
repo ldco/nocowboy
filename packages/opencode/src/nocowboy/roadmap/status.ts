@@ -10,6 +10,7 @@ export const TERMINAL_STATUSES = new Set(["done", "abandoned"])
 export const KNOWN_STATUSES: ReadonlySet<string> = new Set([
   "done",
   "in_review",
+  "merged",
   "in_progress",
   "planned",
   "blocked",
@@ -19,11 +20,18 @@ export const KNOWN_STATUSES: ReadonlySet<string> = new Set([
 ])
 
 /**
- * Implementation is finished but the whole-roadmap audit has not passed yet.
- * A reviewed item is NOT complete: it still owns a counted state and its verify
- * directives run in audit #2, but it does not count toward progress.
+ * The ticket is with the reviewer: its own review has not passed yet, so it is
+ * not merged and no other worker may start it. Not complete.
  */
 export const REVIEW_STATUS = "in_review"
+
+/**
+ * The ticket passed its own review and its code is merged into the trunk, but
+ * the whole-roadmap audit #2 has not accepted the batch yet. A merged item is
+ * NOT complete: its verify directives run in audit #2, but it does not count
+ * toward progress and audit #2 is the only thing that may promote it to done.
+ */
+export const MERGED_STATUS = "merged"
 
 /**
  * Legacy status aliases. `backlog` used to be a roadmap status, which collided
@@ -33,7 +41,8 @@ export const REVIEW_STATUS = "in_review"
  */
 export const LEGACY_STATUS_ALIASES: Record<string, string> = {
   backlog: "planned",
-  review: REVIEW_STATUS,
+  // Legacy "review" meant merged work awaiting audit #2.
+  review: MERGED_STATUS,
 }
 
 /** Normalize a legacy status to its current name (`backlog` → `planned`). */

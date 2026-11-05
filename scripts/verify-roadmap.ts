@@ -234,7 +234,7 @@ function main(): number {
   );
   if (unreviewed.length > 0) {
     console.error("❌ Active features marked done without a passing audit:");
-    for (const feature of unreviewed) console.error(`   ${feature.id}: use status "in_review" until roadmap_audit passes`);
+    for (const feature of unreviewed) console.error(`   ${feature.id}: use status "merged" until roadmap_audit passes`);
     return 1;
   }
 

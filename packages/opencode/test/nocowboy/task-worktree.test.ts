@@ -285,7 +285,7 @@ describe("task worktree lifecycle", () => {
     // promote it, so the item stays in the active roadmap with its trail.
     const active = JSON.parse(read(root, "docs/roadmap.json"))
     expect(active.features).toHaveLength(1)
-    expect(active.features[0].status).toBe("in_review")
+    expect(active.features[0].status).toBe("merged")
     expect(typeof active.features[0].review.started_at).toBe("string")
     expect(existsSync(path.join(root, "docs", "roadmap-finished.json"))).toBe(false)
     expect(existsSync(started.info.directory)).toBe(false)
@@ -380,7 +380,7 @@ describe("task worktree lifecycle", () => {
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
-    writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"in_progress"}]}\n')
+    writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"in_review"}]}\n')
 
     const result = await finish({ root, id: "item-1" })
     expect(result.ok).toBe(false)
@@ -396,7 +396,7 @@ describe("task worktree lifecycle", () => {
     expect(Bun.spawnSync(["git", "show-ref", "--verify", "--quiet", "refs/heads/task/item-1"], { cwd: root }).exitCode).toBe(0)
     // ...the metadata commit is gone, and its content is back as a dirty file...
     expect(git(root, "log", "--oneline", "--max-count=5")).not.toContain("record item-1 stage metadata")
-    expect(read(root, "docs/roadmap.json")).toContain('"status":"in_progress"')
+    expect(read(root, "docs/roadmap.json")).toContain('"status":"in_review"')
     // ...and the edit the audit detected is preserved, not destroyed by reset --hard.
     expect(existsSync(path.join(root, "post-merge-dirt"))).toBe(true)
   })
@@ -452,7 +452,7 @@ describe("task worktree lifecycle", () => {
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "README.md"), "task branch\n")
     writeFileSync(path.join(root, "README.md"), "trunk change\n")
-    writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"in_progress"}]}\n')
+    writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"in_review"}]}\n')
     git(root, "add", "README.md")
     git(root, "commit", "-m", "trunk competes")
 
@@ -464,7 +464,7 @@ describe("task worktree lifecycle", () => {
     }
     // The metadata commit for a stage that did not merge must be rolled back.
     expect(git(root, "log", "--oneline", "--max-count=5")).not.toContain("record item-1 stage metadata")
-    expect(read(root, "docs/roadmap.json")).toContain("in_progress")
+    expect(read(root, "docs/roadmap.json")).toContain("in_review")
 
     const cleaned = await abort({ root, id: "item-1" })
     expect(cleaned.ok).toBe(true)
@@ -586,7 +586,7 @@ describe("merged-but-unrecorded reconciliation", () => {
     expect(repaired.ok).toBe(true)
     expect(repaired.unrecorded).toEqual(["item-1"])
     expect(repaired.repaired).toEqual(["item-1"])
-    expect(read(root, "docs/roadmap.json")).toContain('"in_review"')
+    expect(read(root, "docs/roadmap.json")).toContain('"merged"')
 
     const again = await reconcile({ root })
     expect(again.unrecorded).toEqual([])
@@ -612,7 +612,7 @@ describe("merged-but-unrecorded reconciliation", () => {
     if (!listed.ok) return
     expect(listed.unrecorded).toEqual(["item-1"])
     expect(listed.repaired).toEqual(["item-1"])
-    expect(read(root, "docs/roadmap.json")).toContain('"in_review"')
+    expect(read(root, "docs/roadmap.json")).toContain('"merged"')
   })
 
   it("does not touch an unmerged branch", async () => {

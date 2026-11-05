@@ -19,7 +19,7 @@ dispatched together.
 
 If the target names the whole roadmap (it mentions `docs/roadmap.json` — the
 target `/roadmap` records), work is the **whole roadmap**: every planned and
-in-progress item implemented, reviewer-verified, merged into `in_review`, and
+in-progress item implemented, reviewed, merged into `merged`, and
 promoted to `done` only by a passing audit #2. This run has no turn budget — it
 continues across stages until the roadmap has no actionable items left, so never
 stop early and never wait for a human.
@@ -85,8 +85,8 @@ conductor has completed **(b)**:
   worktree**, and returns evidence.
 - **(b) the roadmap is up to date for it and the whole roadmap still works** —
   after the worktree is merged into the trunk: `worktree finish` has moved the
-  item to `in_review`, `roadmap_audit(action="run")` (which runs
-  `bun run scripts/verify-roadmap.ts --all` and therefore every done **and in-review**
+  item to `merged`, `roadmap_audit(action="run")` (which runs
+  `bun run scripts/verify-roadmap.ts --all` and therefore every done **and merged**
   feature, active plan and finished archive) PASSES **in the trunk**, and only that passing audit sets `done`.
   There are no stale or false `done` entries left by this stage, and no item is
   ever edited to `done` by hand.
@@ -133,11 +133,14 @@ For every item in the continuation's `ISOLATED TASK WORKTREES` block:
    `task(subagent_type: "reviewer", directory: "<dir>", ...)`.
    A worker without `directory` edits the human's tree — that stage has failed
    isolation, so re-run it correctly.
-2. **Finish before done.** Once the reviewer passes, call
+2. **Review first, then finish.** Before spawning the reviewer, call
+   `worktree(action="review", id="<item>")`: it records `in_review` (the
+   ticket is with the reviewer) and keeps the worktree. `finish` refuses an item
+   that was never marked `in_review`. Once the reviewer passes, call
    `worktree(action="finish", id="<item>", verify=["<project verify command>"])`.
    It runs the verify commands in the worktree, commits the branch, commits
    roadmap metadata, audits the merge, rebases onto the trunk's current HEAD,
-   fast-forward merges, moves the item to `in_review`, and removes the worktree
+   fast-forward merges, moves the item to `merged`, and removes the worktree
    and branch. It never writes `done`. Only a passing audit #2 promotes the
    item to `done`; do not edit the status yourself.
 3. **Conflict = resolve, do not force.** If `finish` reports conflicted files,
@@ -161,9 +164,9 @@ work in the current workspace for that stage and record why in the task log.
    A failure rolls the trunk back to the pre-merge commit and keeps the
    worktree/branch. The stage is not done.
 2. **Audit #2 — the whole roadmap really works.** After `worktree finish` moves
-   the item to `in_review`, the **harness runs it automatically** in the trunk.
+   the item to `merged`, the **harness runs it automatically** in the trunk.
    It runs the project's full roadmap verifier against **every done and
-   in-review feature**, not just this item. On PASS the harness promotes the
+   merged feature**, not just this item. On PASS the harness promotes the
    reviewed items to `done` and archives them; on FAIL it returns them to
    `in_progress` and records the failure in their review trail. It must PASS
    before new work may start. The harness blocks `worktree start` until it
@@ -233,7 +236,7 @@ sequential mode. A batch is dispatched concurrently and merged serially.
    review. It verifies those findings plus any regression in the changed files.
    The reviewer does not judge the roadmap status: the trunk is the source of
    truth, and the item is not merged into it yet.
-   Do not mark `done` yet — `worktree finish` moves it to `in_review`, and the
+   Do not mark `done` yet — `worktree finish` moves it to `merged`, and the
    audit is the only thing that may promote it.
 6. **Gate each item.** A stage is NOT finished until its reviewer passes.
    - A **partial delivery is a FAIL**, not a pass with a note. "Stage 1 of 2",
@@ -252,7 +255,7 @@ sequential mode. A batch is dispatched concurrently and merged serially.
      and finish again.
 7. **Merge one at a time, in roadmap order.** For each passed item call
    `worktree(action="finish", id="<item>")` (with the project's verify commands
-   when the reviewer did not run them). `finish` moves the item to `in_review`
+   when the reviewer did not run them). `finish` moves the item to `merged`
    and commits that metadata — do NOT set it to `done`. Run
    `bun run scripts/generate-docs.ts`, confirm `docs/features/<id>.md` arrived
    with the merge (never create it in the trunk afterwards — that leaves the
@@ -281,7 +284,7 @@ completion signal is `docs/roadmap.json` having no actionable items, nothing els
 ## Honesty
 
 A status is `done` only with evidence: a diff, test output, or a commit SHA, and
-only a passing audit #2 may write it. `in_review` is the honest state for merged
+only a passing audit #2 may write it. `merged` is the honest state for merged
 work the audit has not accepted. The roadmap must reflect reality at all times —
 unmarked anything you cannot prove, and never leave a `done` that the reviewer or
 the audit could not confirm. Never call a failure "pre-existing" — every bug in

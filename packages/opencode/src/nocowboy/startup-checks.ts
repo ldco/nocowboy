@@ -1,4 +1,5 @@
 import { callTool, hasNutausik } from "./nutausik-client"
+import { migrateStatusModel } from "./roadmap/archive"
 import * as Log from "@nocowboy/core/util/log"
 import * as fs from "node:fs"
 import * as path from "node:path"
@@ -19,7 +20,7 @@ export async function roadmapSpecCheck(projectRoot: string): Promise<void> {
 
     const data = JSON.parse(fs.readFileSync(roadmapPath, "utf-8"))
     const noSpec = data.features?.filter((f: any) =>
-      (f.status === "planned" || f.status === "in_progress" || f.status === "in_review" || f.status === "backlog") &&
+      (f.status === "planned" || f.status === "in_progress" || f.status === "in_review" || f.status === "merged" || f.status === "backlog") &&
       !fs.existsSync(path.join(projectRoot, ".nocowboy", "specs", `${f.id}.md`))
     )
     if (!noSpec || noSpec.length === 0) return
@@ -56,8 +57,19 @@ export async function roadmapSpecCheck(projectRoot: string): Promise<void> {
   }
 }
 
+export async function roadmapStatusMigration(projectRoot: string): Promise<void> {
+  try {
+    const result = migrateStatusModel(projectRoot)
+    if (result.migrated.length > 0) log.info("roadmap status migration: in_review -> merged", { count: result.migrated.length })
+    if (!result.ok) log.warn("roadmap status migration failed", { error: result.error })
+  } catch {
+    log.warn("roadmap status migration failed")
+  }
+}
+
 export async function runAll(projectRoot: string): Promise<void> {
   await Promise.all([
+    roadmapStatusMigration(projectRoot),
     roadmapSpecCheck(projectRoot),
   ])
 }

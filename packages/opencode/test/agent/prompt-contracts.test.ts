@@ -97,9 +97,9 @@ describe("silent reasoning contract", () => {
     // and a question the rules answer is not a question.
     expect(flat(AUTO)).toContain("Procedure is decided, not debated")
     expect(flat(AUTO)).toContain("Do not spend a turn deciding whether to delegate, review, or commit")
-    expect(flat(AUTO)).toContain("reviewer` attestation is mandatory. A roadmap item goes to `in_review`")
+    expect(flat(AUTO)).toContain("reviewer` attestation is mandatory. A roadmap item goes to `in_review` via `worktree review`")
     expect(flat(AUTO_RU)).toContain("Процедура решена, а не обсуждается")
-    expect(flat(AUTO_RU)).toContain("attestation `reviewer` обязателен. Пункт роадмапа переходит в `in_review`")
+    expect(flat(AUTO_RU)).toContain("attestation `reviewer` обязателен. Пункт роадмапа проходит `worktree review` (`in_review`)")
     // The old vague escape hatch ("when in doubt") is gone in both languages.
     expect(flat(AUTO)).not.toContain("When in doubt — do it yourself")
     expect(flat(AUTO_RU)).not.toContain("Сомневаешься — делай сам")

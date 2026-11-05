@@ -359,13 +359,13 @@ describe("roadmap checklist source", () => {
     const marked = markRoadmapItemDone(root, "A")
     expect(marked.ok).toBe(true)
     // A direct "done" write without a passing audit is a false positive, so the
-    // source downgrades it to in_review instead.
+    // source downgrades it to merged instead.
     expect(marked.deferred).toBe(true)
     expect(marked.archived?.moved).toBe(0)
 
     let active = readJSON(path.join(root, "docs", "roadmap.json"))
     const reviewed = active.features.find((feature: any) => feature.id === "A")
-    expect(reviewed.status).toBe("in_review")
+    expect(reviewed.status).toBe("merged")
     expect(typeof reviewed.review.started_at).toBe("string")
 
     const settled = settleReviews(root, { ok: true, at: "2026-11-04T00:00:00.000Z", head: "abc" })
@@ -405,12 +405,12 @@ describe("roadmap checklist source", () => {
 
     expect(markRoadmapItemDone(root, "A").ok).toBe(true)
 
-    // A is in review, not done: the stale goal payload cannot resurrect it as
+    // A is merged, not done: the stale goal payload cannot resurrect it as
     // active, and the progress block must not count it as completed.
     const reviewing = readRoadmapChecklist(root, stale)
     expect(reviewing.error).toBeUndefined()
     expect(reviewing.checklist?.active.map((item) => item.id)).toEqual(["B"])
-    expect(reviewing.checklist?.review.map((item) => item.id)).toEqual(["A"])
+    expect(reviewing.checklist?.merged.map((item) => item.id)).toEqual(["A"])
     expect(reviewing.checklist?.done.map((item) => item.id)).toEqual([])
     expect(reviewing.checklist?.doneTotal).toBe(0)
     expect(reviewing.checklist?.percent).toBe(0)

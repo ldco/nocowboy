@@ -41,7 +41,7 @@ nocowboy roadmap archive   # done/abandoned → docs/roadmap_implemented.json
 
 ## Два файла роадмапа
 
-- `docs/roadmap.json` — активный план: `planned`, `in_progress`, `in_review`, `blocked`.
+- `docs/roadmap.json` — активный план: `planned`, `in_progress`, `in_review`, `merged`, `blocked`.
 - `docs/roadmap_implemented.json` — архив терминальных (`done`, `abandoned`).
   Архивация — это разделение хранения, а не удаление: генератор
   CHANGELOG.md и полный аудит (`--all`) читают оба файла.
