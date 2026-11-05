@@ -235,7 +235,6 @@ export function Session() {
   const nonBlockingQuestions = createMemo(() => questions().filter((q) => q.blocking === false))
   const question = createMemo(() => blockingQuestions()[0] ?? nonBlockingQuestions()[0])
   const blockingSuggestions = createMemo(() => suggestions().filter((s) => s.blocking !== false))
-  // non-blocking ones render inline at the tool-part slot via `SuggestBar`.
   const blockingSuggestion = createMemo(() => blockingSuggestions()[0])
   const visible = createMemo(
     () =>
@@ -1941,18 +1940,8 @@ function ToolPart(props: { last: boolean; part: ToolPart; message: AssistantMess
           <Question {...toolprops} />
         </Match>
         <Match when={props.part.tool === "suggest"}>
-          {(() => {
-            const pending = createMemo(() => {
-              const requests = sync.data.suggestion[props.message.sessionID] ?? []
-              return requests.find(
-                (r) =>
-                  r.blocking === false &&
-                  r.tool?.callID === props.part.callID &&
-                  r.tool?.messageID === props.part.messageID,
-              )
-            })
-            return <Suggest {...toolprops} InlineTool={InlineTool} BlockTool={BlockTool} pendingRequest={pending()} />
-          })()}
+          {/* The decision renders through the shared question picker in the footer. */}
+          <Suggest {...toolprops} InlineTool={InlineTool} BlockTool={BlockTool} />
         </Match>
         <Match when={props.part.tool === "skill"}>
           <Skill {...toolprops} />

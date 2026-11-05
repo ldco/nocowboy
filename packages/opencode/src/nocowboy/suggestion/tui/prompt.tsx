@@ -10,10 +10,9 @@ import { tint, useTheme } from "../../../cli/cmd/tui/context/theme"
 import { useDialog } from "../../../cli/cmd/tui/ui/dialog"
 import { icons } from "@/nocowboy/icons"
 
-// The footer-mounted overlay only ever hosts blocking suggestions now; the
-// built-in suggest tool emits non-blocking requests that render inline at
-// the tool-part slot via `SuggestBar`. See `./bar.tsx` and the dispatch in
-// `cli/cmd/tui/routes/session/index.tsx`.
+// The footer-mounted overlay hosts blocking suggestions from clients that still
+// publish them over the suggestion API. The built-in suggest tool now renders
+// through the shared question picker instead.
 export function SuggestPrompt(props: { request: SuggestionRequest }) {
   const sdk = useSDK()
   const { theme } = useTheme()

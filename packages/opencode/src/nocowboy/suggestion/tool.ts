@@ -3,6 +3,8 @@ import * as Log from "@nocowboy/core/util/log"
 import { Effect, Schema } from "effect"
 import DESCRIPTION from "./tool.txt"
 import { Tool } from "../../tool/tool"
+import { Question } from "../../question"
+import { KiloQuestionTool } from "../tool/question"
 import { Suggestion } from "./index"
 import { SessionStatus } from "../../session/status"
 import { SessionID } from "../../session/schema"
@@ -62,18 +64,24 @@ export function resolvePrompt(prompt: string, commands: Command.Interface) {
   })
 }
 
-export const SuggestTool = Tool.define<typeof Params, Meta, Command.Service | SessionStatus.Service, "suggest">(
+export const SuggestTool = Tool.define<
+  typeof Params,
+  Meta,
+  Command.Service | SessionStatus.Service | Question.Service,
+  "suggest"
+>(
   "suggest",
   Effect.gen(function* () {
     const commands = yield* Command.Service
     const status = yield* SessionStatus.Service
+    const question = yield* Question.Service
     return {
       description: DESCRIPTION,
       parameters: Params,
       execute: (params, ctx) =>
         Effect.gen(function* () {
           // A suggestion is a request for a HUMAN decision. In sessions with no
-          // human at the other end the promise below never resolves, so the tool
+          // human at the other end the ask below never resolves, so the tool
           // parks forever and freezes the caller (the parent agent waiting on a
           // subagent result, or an autopilot/roadmap turn). Short-circuit with
           // guidance instead of blocking.
@@ -95,21 +103,6 @@ export const SuggestTool = Tool.define<typeof Params, Meta, Command.Service | Se
             }
           }
 
-          const promise = Suggestion.show({
-            sessionID: ctx.sessionID,
-            text: params.suggest,
-            actions: params.actions.map((a) => ({ ...a })),
-            blocking: false, // render above an active input; VS Code does the same
-            tool: ctx.callID ? { messageID: ctx.messageID, callID: ctx.callID } : undefined,
-          })
-
-          const listener = () =>
-            Suggestion.list().then((items: Suggestion.Request[]) => {
-              const match = items.find((item: Suggestion.Request) => item.tool?.callID === ctx.callID)
-              if (match) return Suggestion.dismiss(match.id)
-            })
-          ctx.abort.addEventListener("abort", listener, { once: true })
-
           // Mark the session as idle while waiting for user interaction so the
           // session doesn't appear stuck/busy. The loop will set it back to busy
           // when the suggestion resolves and processing continues.
@@ -117,29 +110,31 @@ export const SuggestTool = Tool.define<typeof Params, Meta, Command.Service | Se
             .set(SessionID.make(ctx.sessionID), { type: "idle" })
             .pipe(Effect.catchCause((cause) => Effect.sync(() => log.warn("failed to set idle status", { cause }))))
 
-          const action = yield* Effect.promise(() =>
-            promise
-              .catch((error) => {
-                if (error instanceof Suggestion.DismissedError) return undefined
-                throw error
-              })
-              .finally(() => {
-                ctx.abort.removeEventListener("abort", listener)
-              }),
-          )
+          // The suggestion renders through the same human-decision surface as
+          // `question`: the footer picker with option descriptions and the
+          // always-present free-text field. The model supplies the content; the
+          // harness owns the UI.
+          const answers = yield* question
+            .ask({
+              sessionID: ctx.sessionID,
+              blocking: true,
+              questions: [
+                {
+                  question: params.suggest,
+                  header: "Next step",
+                  options: params.actions.map((a) => ({
+                    label: a.label,
+                    description: a.description ?? "",
+                    ...(a.mode ? { mode: a.mode } : {}),
+                  })),
+                  custom: true,
+                },
+              ],
+              tool: ctx.callID ? { messageID: ctx.messageID, callID: ctx.callID } : undefined,
+            })
+            .pipe(KiloQuestionTool.catchDismissed)
 
-          // Restore busy immediately on accept so the session doesn't flash idle
-          // while the follow-up response is being generated. The next runLoop
-          // iteration sets busy too, but not until after the stream finalizes.
-          if (action) {
-            yield* status
-              .set(SessionID.make(ctx.sessionID), { type: "busy" })
-              .pipe(
-                Effect.catchCause((cause) => Effect.sync(() => log.warn("failed to restore busy status", { cause }))),
-              )
-          }
-
-          if (!action) {
+          if (KiloQuestionTool.isDismissed(answers)) {
             const metadata: Meta = {
               accepted: undefined,
               dismissed: true,
@@ -148,6 +143,44 @@ export const SuggestTool = Tool.define<typeof Params, Meta, Command.Service | Se
             return {
               title: "Suggestion dismissed",
               output: "User dismissed the suggestion.",
+              metadata,
+            }
+          }
+
+          // Restore busy immediately on accept so the session doesn't flash idle
+          // while the follow-up response is being generated. The next runLoop
+          // iteration sets busy too, but not until after the stream finalizes.
+          yield* status.set(SessionID.make(ctx.sessionID), { type: "busy" }).pipe(
+            Effect.catchCause((cause) => Effect.sync(() => log.warn("failed to restore busy status", { cause }))),
+          )
+
+          const picked = (answers[0] ?? []).join(", ")
+          const action = params.actions.find((item) => item.label === picked)
+
+          // A free-text answer that matches no action label is the human's own
+          // request: pass it through verbatim as the synthetic prompt.
+          if (!action) {
+            if (!picked) {
+              const metadata: Meta = {
+                accepted: undefined,
+                dismissed: true,
+                truncated: false,
+              }
+              return {
+                title: "Suggestion dismissed",
+                output: "User dismissed the suggestion.",
+                metadata,
+              }
+            }
+
+            const metadata: Meta = {
+              accepted: { label: picked, prompt: picked },
+              dismissed: false,
+              truncated: false,
+            }
+            return {
+              title: `User answered: ${picked}`,
+              output: `User answered: ${picked}`,
               metadata,
             }
           }

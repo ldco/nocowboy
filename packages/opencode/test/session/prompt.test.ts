@@ -38,7 +38,6 @@ import { SessionProcessor } from "../../src/session/processor"
 import { SessionPrompt } from "../../src/session/prompt"
 import { SessionRevert } from "../../src/session/revert"
 import { SessionRunState } from "../../src/session/run-state"
-import { Suggestion } from "../../src/nocowboy/suggestion" // kilocode_change - accept suggestion in telemetry test
 import { MessageID, PartID, SessionID } from "../../src/session/schema"
 import { SessionStatus } from "../../src/session/status"
 import { SessionV2 } from "../../src/v2/session"
@@ -2917,14 +2916,13 @@ it.live(
             parts: [{ type: "text", text: "Suggest a review action." }],
           })
           .pipe(Effect.forkChild)
+        const question = yield* Question.Service
         const request = yield* waitFor(
           "suggestion request",
-          Effect.promise(() => Suggestion.list()).pipe(
-            Effect.map((items) => items.find((item) => item.sessionID === chat.id)),
-          ),
+          question.list().pipe(Effect.map((items) => items.find((item) => item.sessionID === chat.id))),
         )
 
-        yield* Effect.promise(() => Suggestion.accept({ requestID: request.id, index: 0 }))
+        yield* question.reply({ requestID: request.id, answers: [["Review"]] })
         yield* Fiber.join(fiber)
 
         const tagged = trackSpy.mock.calls

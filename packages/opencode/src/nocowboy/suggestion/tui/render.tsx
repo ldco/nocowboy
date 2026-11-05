@@ -3,8 +3,7 @@
 import { createMemo, Match, Show, Switch, type JSX } from "solid-js"
 import { useTheme } from "../../../cli/cmd/tui/context/theme"
 import { t } from "@tui/context/i18n"
-import type { SuggestionRequest, ToolPart as MessageToolPart } from "@nocowboy/sdk/v2"
-import { SuggestBar } from "./bar"
+import type { ToolPart as MessageToolPart } from "@nocowboy/sdk/v2"
 import { icons } from "@/nocowboy/icons"
 
 type InlineProps = {
@@ -21,6 +20,12 @@ type BlockProps = {
   children: JSX.Element
 }
 
+/**
+ * Resolved (or in-flight) row for a `suggest` tool call. The pending decision
+ * itself renders through the shared question picker in the session footer —
+ * this component only reports the outcome, so the model's choice of tool no
+ * longer leaks into the human's UI.
+ */
 export function Suggest(props: {
   input: {
     suggest?: string
@@ -34,7 +39,6 @@ export function Suggest(props: {
   part: MessageToolPart
   InlineTool: (props: InlineProps) => JSX.Element
   BlockTool: (props: BlockProps) => JSX.Element
-  pendingRequest?: SuggestionRequest
 }) {
   const { theme } = useTheme()
   const accepted = createMemo(() => props.metadata.accepted)
@@ -61,9 +65,6 @@ export function Suggest(props: {
             ),
           })
         }
-      </Match>
-      <Match when={props.pendingRequest} keyed>
-        {(request) => <SuggestBar request={request} />}
       </Match>
       <Match when={true}>
         {(_) =>

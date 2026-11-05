@@ -19,6 +19,7 @@ export namespace Suggestion {
       label: z.string().describe("Button or option label (1-5 words)"),
       description: z.string().optional().describe("Brief explanation of what this action does"),
       prompt: z.string().describe("Synthetic user prompt to inject when this action is accepted"),
+      mode: z.string().optional().describe("Optional agent/mode name to pre-select in the UI when this action is picked"),
     })
     .meta({
       ref: "SuggestionAction",
@@ -32,6 +33,9 @@ export namespace Suggestion {
     }),
     prompt: Schema.String.annotate({
       description: "Synthetic user prompt to inject when this action is accepted",
+    }),
+    mode: Schema.optional(Schema.String).annotate({
+      description: "Optional agent/mode name to pre-select in the UI when this action is picked",
     }),
   })
 

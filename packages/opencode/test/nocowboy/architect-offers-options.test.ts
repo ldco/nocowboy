@@ -1,10 +1,10 @@
 // kilocode_change - new file
-import { afterEach, describe, expect, spyOn } from "bun:test"
+import { beforeEach, describe, expect } from "bun:test"
 import { Effect, Layer, Result, Schema } from "effect"
 import { Agent } from "../../src/agent/agent"
 import { Permission } from "../../src/permission"
 import { Command } from "../../src/command"
-import { Suggestion } from "../../src/nocowboy/suggestion"
+import { Question } from "../../src/question"
 import { SuggestTool } from "../../src/nocowboy/suggestion/tool"
 import { SessionStatus } from "../../src/session/status"
 import { Tool } from "../../src/tool/tool"
@@ -26,7 +26,25 @@ const status = Layer.succeed(
     set: () => Effect.void,
   }),
 )
-const it = testEffect(Layer.mergeAll(Truncate.defaultLayer, Agent.defaultLayer, command, status))
+const asked: Array<Parameters<Question.Interface["ask"]>[0]> = []
+let answer: (
+  input: Parameters<Question.Interface["ask"]>[0],
+) => Effect.Effect<ReadonlyArray<Question.Answer>, Question.RejectedError> = () =>
+  Effect.die("unexpected question.ask")
+const question = Layer.succeed(
+  Question.Service,
+  Question.Service.of({
+    ask: (input) => {
+      asked.push(input)
+      return answer(input)
+    },
+    reply: () => Effect.void,
+    reject: () => Effect.void,
+    list: () => Effect.succeed([]),
+    dismissAll: () => Effect.void,
+  }),
+)
+const it = testEffect(Layer.mergeAll(Truncate.defaultLayer, Agent.defaultLayer, command, status, question))
 
 const edit = (agent: Agent.Info, pattern: string) => Permission.evaluate("edit", pattern, agent.permission).action
 
@@ -72,10 +90,9 @@ const threeActions = [
 ]
 
 describe("architect offers options", () => {
-  let show: ReturnType<typeof spyOn>
-
-  afterEach(() => {
-    show?.mockRestore()
+  beforeEach(() => {
+    asked.length = 0
+    answer = () => Effect.die("unexpected question.ask")
   })
 
   // AC1 + AC4: the prompt loaded into the real architect agent (not a copy in
@@ -162,13 +179,13 @@ describe("architect offers options", () => {
   // then, on the chosen option.
   it.live("runtime suggestion carries all three options and acts only after a choice", () =>
     Effect.gen(function* () {
-      show = spyOn(Suggestion, "show").mockResolvedValueOnce(threeActions[0] as any)
+      answer = () => Effect.succeed([[threeActions[0].label]])
       const loaded = yield* Tool.init(yield* SuggestTool)
 
       const result = yield* loaded.execute({ suggest: "What next?", actions: threeActions } as any, ctx as any)
 
-      expect(show).toHaveBeenCalledTimes(1)
-      expect((show.mock.calls[0][0] as any).actions).toHaveLength(3)
+      expect(asked).toHaveLength(1)
+      expect(asked[0]?.questions[0]?.options).toHaveLength(3)
       expect(result.metadata.dismissed).toBe(false)
       expect(result.output).toContain(threeActions[0].prompt)
       expect(result.output).toContain("Carry out the following request now")
@@ -180,7 +197,7 @@ describe("architect offers options", () => {
   // produced by this path.
   it.live("dismissing the suggestion writes nothing and instructs nothing", () =>
     Effect.gen(function* () {
-      show = spyOn(Suggestion, "show").mockRejectedValueOnce(new Suggestion.DismissedError())
+      answer = () => Effect.fail(new Question.RejectedError())
       const loaded = yield* Tool.init(yield* SuggestTool)
 
       const result = yield* loaded.execute({ suggest: "What next?", actions: threeActions } as any, ctx as any)

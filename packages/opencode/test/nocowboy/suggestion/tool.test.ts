@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, describe, expect, spyOn } from "bun:test"
-import { Effect, Fiber, Layer } from "effect"
+import { afterEach, beforeEach, describe, expect } from "bun:test"
+import { Deferred, Effect, Fiber, Layer } from "effect"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { Command } from "../../../src/command"
-import { Suggestion } from "../../../src/nocowboy/suggestion"
+import { Question } from "../../../src/question"
 import { SuggestTool } from "../../../src/nocowboy/suggestion/tool"
 import { NoCowboySession } from "../../../src/nocowboy/session"
 import { GoalService } from "../../../src/nocowboy/session/goal"
@@ -36,7 +36,27 @@ const status = Layer.succeed(
     set: (sessionID, value) => Effect.sync(() => statuses.push([sessionID, value])),
   }),
 )
-const it = testEffect(Layer.mergeAll(Truncate.defaultLayer, Agent.defaultLayer, command, status))
+
+const asked: Array<Parameters<Question.Interface["ask"]>[0]> = []
+let answer: (
+  input: Parameters<Question.Interface["ask"]>[0],
+) => Effect.Effect<ReadonlyArray<Question.Answer>, Question.RejectedError> = () =>
+  Effect.die("unexpected question.ask")
+const question = Layer.succeed(
+  Question.Service,
+  Question.Service.of({
+    ask: (input) => {
+      asked.push(input)
+      return answer(input)
+    },
+    reply: () => Effect.void,
+    reject: () => Effect.void,
+    list: () => Effect.succeed([]),
+    dismissAll: () => Effect.void,
+  }),
+)
+
+const it = testEffect(Layer.mergeAll(Truncate.defaultLayer, Agent.defaultLayer, command, status, question))
 
 const init = Effect.fn("SuggestToolTest.init")(function* () {
   const info = yield* SuggestTool
@@ -67,23 +87,73 @@ const ctx = {
 }
 
 describe("tool.suggest", () => {
-  let show: ReturnType<typeof spyOn>
-
   beforeEach(() => {
-    show = spyOn(Suggestion, "show")
+    asked.length = 0
     names.length = 0
     statuses.length = 0
     for (const name of Object.keys(cmds)) delete cmds[name]
+    answer = () => Effect.die("unexpected question.ask")
   })
 
   afterEach(() => {
-    show.mockRestore()
+    // no shared spies to restore
   })
 
-  it.live("returns dismissal result when suggestion is dismissed", () =>
+  it.live("renders through the shared footer question picker", () =>
     Effect.gen(function* () {
       const tool = yield* init()
-      show.mockRejectedValueOnce(new Suggestion.DismissedError())
+      answer = () => Effect.succeed([["Start review"]])
+
+      yield* tool.execute(
+        {
+          suggest: "Run review?",
+          actions: [{ label: "Start review", description: "Run a local review now", prompt: "/local-review-uncommitted" }],
+        },
+        ctx as any,
+      )
+
+      expect(asked).toHaveLength(1)
+      expect(asked[0]).toMatchObject({
+        sessionID: ctx.sessionID,
+        blocking: true,
+        tool: { messageID: ctx.messageID, callID: ctx.callID },
+        questions: [
+          {
+            question: "Run review?",
+            header: "Next step",
+            custom: true,
+            options: [{ label: "Start review", description: "Run a local review now" }],
+          },
+        ],
+      })
+    }),
+  )
+
+  it.live("forwards an action mode to the picker option", () =>
+    Effect.gen(function* () {
+      const tool = yield* init()
+      answer = () => Effect.succeed([["Implement"]])
+
+      yield* tool.execute(
+        {
+          suggest: "What next?",
+          actions: [{ label: "Implement", prompt: "implement it", mode: "worker" }],
+        },
+        ctx as any,
+      )
+
+      expect((asked[0]?.questions[0] as any).options[0]).toEqual({
+        label: "Implement",
+        description: "",
+        mode: "worker",
+      })
+    }),
+  )
+
+  it.live("returns dismissal result when the picker is dismissed", () =>
+    Effect.gen(function* () {
+      const tool = yield* init()
+      answer = () => Effect.fail(new Question.RejectedError())
 
       const result = yield* tool.execute(
         {
@@ -96,17 +166,14 @@ describe("tool.suggest", () => {
       expect(result.title).toBe("Suggestion dismissed")
       expect(result.output).toBe("User dismissed the suggestion.")
       expect(result.metadata.dismissed).toBe(true)
+      expect(result.metadata.accepted).toBeUndefined()
     }),
   )
 
   it.live("resolves command template for slash-command action prompt", () =>
     Effect.gen(function* () {
       const tool = yield* init()
-      show.mockResolvedValueOnce({
-        label: "Start review",
-        description: "Run a local review now",
-        prompt: "/local-review-uncommitted",
-      })
+      answer = () => Effect.succeed([["Start review"]])
       cmds["local-review-uncommitted"] = {
         name: "local-review-uncommitted",
         description: "local review (uncommitted changes)",
@@ -128,7 +195,6 @@ describe("tool.suggest", () => {
       expect(result.metadata.dismissed).toBe(false)
       expect(result.metadata.accepted).toEqual({
         label: "Start review",
-        description: "Run a local review now",
         prompt: "/local-review-uncommitted",
       })
       expect(names).toEqual(["local-review-uncommitted"])
@@ -138,10 +204,7 @@ describe("tool.suggest", () => {
   it.live("returns plain-text prompt directly for non-command actions", () =>
     Effect.gen(function* () {
       const tool = yield* init()
-      show.mockResolvedValueOnce({
-        label: "Run tests",
-        prompt: "Run the test suite and fix any failures",
-      })
+      answer = () => Effect.succeed([["Run tests"]])
 
       const result = yield* tool.execute(
         {
@@ -162,10 +225,7 @@ describe("tool.suggest", () => {
   it.live("falls back to raw prompt when command is not found", () =>
     Effect.gen(function* () {
       const tool = yield* init()
-      show.mockResolvedValueOnce({
-        label: "Unknown cmd",
-        prompt: "/nonexistent-command",
-      })
+      answer = () => Effect.succeed([["Unknown cmd"]])
 
       const result = yield* tool.execute(
         {
@@ -184,10 +244,7 @@ describe("tool.suggest", () => {
   it.live("falls back to raw prompt when template resolution fails", () =>
     Effect.gen(function* () {
       const tool = yield* init()
-      show.mockResolvedValueOnce({
-        label: "Start review",
-        prompt: "/local-review-uncommitted",
-      })
+      answer = () => Effect.succeed([["Start review"]])
       cmds["local-review-uncommitted"] = {
         name: "local-review-uncommitted",
         description: "local review (uncommitted changes)",
@@ -209,44 +266,39 @@ describe("tool.suggest", () => {
     }),
   )
 
-  // The suggest tool must emit non-blocking suggestions so the main CLI input
-  // stays focused and submittable while the picker is visible (matches the
-  // VS Code extension). Blocking suggestions hide the main prompt entirely.
-  it.live("emits non-blocking suggestions so the main input stays active", () =>
+  // The free-text field is always present: a typed answer that matches no
+  // action label is the human's own request, passed through verbatim.
+  it.live("treats a typed answer as a free-text prompt", () =>
     Effect.gen(function* () {
       const tool = yield* init()
-      show.mockRejectedValueOnce(new Suggestion.DismissedError())
+      answer = () => Effect.succeed([["Do the other thing instead"]])
 
-      yield* tool.execute(
+      const result = yield* tool.execute(
         {
-          suggest: "Run review?",
-          actions: [{ label: "Start", prompt: "/local-review-uncommitted" }],
+          suggest: "Pick a direction",
+          actions: [{ label: "Go", prompt: "go" }],
         },
         ctx as any,
       )
 
-      expect(show).toHaveBeenCalledWith(
-        expect.objectContaining({
-          sessionID: ctx.sessionID,
-          blocking: false,
-        }),
-      )
+      expect(result.title).toBe("User answered: Do the other thing instead")
+      expect(result.output).toBe("User answered: Do the other thing instead")
+      expect(result.metadata.dismissed).toBe(false)
+      expect(result.metadata.accepted).toEqual({
+        label: "Do the other thing instead",
+        prompt: "Do the other thing instead",
+      })
     }),
   )
 
   // Regression for https://github.com/Kilo-Org/kilocode/pull/9199: while the
   // suggest tool is blocked on user input the session status must be flipped
-  // to idle so a session left with an open suggestion (e.g. VS Code closed
-  // mid-prompt) does not appear stuck as busy.
+  // to idle so a session left with an open picker does not appear stuck busy.
   it.live("marks session idle while waiting for user response", () =>
     Effect.gen(function* () {
       const tool = yield* init()
-      let resolveShow: (action: Suggestion.Action) => void = () => {}
-      show.mockReturnValueOnce(
-        new Promise<Suggestion.Action>((resolve) => {
-          resolveShow = resolve
-        }),
-      )
+      const deferred = yield* Deferred.make<ReadonlyArray<Question.Answer>, Question.RejectedError>()
+      answer = () => Deferred.await(deferred)
 
       const pending = yield* tool
         .execute(
@@ -258,26 +310,24 @@ describe("tool.suggest", () => {
         )
         .pipe(Effect.forkScoped)
 
-      // Wait for the tool to reach the await on the suggestion promise so the
-      // idle status call has been issued.
       yield* Effect.sleep("10 millis")
 
       expect(statuses).toContainEqual([ctx.sessionID, { type: "idle" }])
       expect(statuses).not.toContainEqual([ctx.sessionID, { type: "busy" }])
 
-      resolveShow({ label: "Start", prompt: "do it" })
+      yield* Deferred.succeed(deferred, [["Start"]])
       yield* Fiber.join(pending)
     }),
   )
 
   // Regression for https://github.com/Kilo-Org/kilocode/pull/9199: once the
-  // user accepts a suggestion the session must be flipped back to busy
+  // user accepts an action the session must be flipped back to busy
   // immediately so there is no idle flash while the follow-up response is
   // generated.
   it.live("restores busy status after accept, in order (idle then busy)", () =>
     Effect.gen(function* () {
       const tool = yield* init()
-      show.mockResolvedValueOnce({ label: "Go", prompt: "go" })
+      answer = () => Effect.succeed([["Go"]])
 
       yield* tool.execute(
         {
@@ -291,14 +341,13 @@ describe("tool.suggest", () => {
     }),
   )
 
-  // Regression for https://github.com/Kilo-Org/kilocode/pull/9199: a dismissed
-  // suggestion leaves the session idle - the runLoop will restore busy on the
-  // next iteration, so the tool must not flip busy itself when the user
-  // walked away.
+  // A dismissed suggestion leaves the session idle - the runLoop will restore
+  // busy on the next iteration, so the tool must not flip busy itself when the
+  // user walked away.
   it.live("leaves session idle when suggestion is dismissed", () =>
     Effect.gen(function* () {
       const tool = yield* init()
-      show.mockRejectedValueOnce(new Suggestion.DismissedError())
+      answer = () => Effect.fail(new Question.RejectedError())
 
       yield* tool.execute(
         {
@@ -328,7 +377,7 @@ describe("tool.suggest", () => {
           { ...ctx, sessionID: "ses_child" } as any,
         )
 
-        expect(show).not.toHaveBeenCalled()
+        expect(asked).toHaveLength(0)
         expect(result.title).toBe("Suggestion skipped (no human available)")
         expect(result.output).toContain("subagent")
         expect(result.metadata.dismissed).toBe(true)
@@ -339,7 +388,7 @@ describe("tool.suggest", () => {
   )
 
   // An autopilot/roadmap run keeps continuing with no user watching: a
-  // suggestion there freezes the whole pipeline until someone clicks it.
+  // suggestion there freezes the whole pipeline until someone picks an option.
   it.live("does not block in an autonomous (autopilot) session", () =>
     Effect.gen(function* () {
       const tool = yield* init()
@@ -355,7 +404,7 @@ describe("tool.suggest", () => {
           { ...ctx, sessionID: "ses_auto" } as any,
         )
 
-        expect(show).not.toHaveBeenCalled()
+        expect(asked).toHaveLength(0)
         expect(result.title).toBe("Suggestion skipped (no human available)")
         expect(result.output).toContain("autonomously")
         expect(result.metadata.dismissed).toBe(true)
