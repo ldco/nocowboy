@@ -616,12 +616,17 @@ export async function runIfDue(input: {
   if (!summary || !auditPending(input.goal, summary)) return { pending: false, ran: false, text: "" }
 
   const headNow = head(input.root)
+  // The replay guard is (HEAD, done). `done` must be the PLAIN done count —
+  // exactly what `setAudit` stores via `result.done` — otherwise an in-review
+  // item makes the computed value drift from the stored one and every turn
+  // replays the whole verifier at an unchanged state. A new HEAD (any merge or
+  // fix commit) re-arms the audit; in-review items do not count as done here.
   if (
     !auditAttemptNeeded({
       pending: true,
       inProgress: [],
       head: headNow,
-      done: summary.done + summary.inReview.length,
+      done: summary.done,
       last: input.goal.audit,
     })
   ) {

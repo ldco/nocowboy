@@ -328,7 +328,11 @@ export function RoadmapChecklistView(props: {
         title: t("roadmap.title"),
         message: failed ? (part?.state?.error ?? t("roadmap.auditFailed")) : t("roadmap.auditPassed"),
       })
-      return !failed
+      // A completed audit — PASS or FAIL — must not be retried on a timer:
+      // its verdict is bound to this HEAD, and only a new commit re-arms
+      // audit #2. Returning false was retrying a FAIL every 15s forever, each
+      // retry a full verifier run. Keep the failure visible via `autoError`.
+      return true
     } catch (error) {
       const reason = error instanceof Error ? error.message : t("roadmap.auditFailed")
       setAutoError(reason)

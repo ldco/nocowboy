@@ -163,7 +163,7 @@ export function auditAttemptNeeded(input: {
   pending: boolean
   inProgress: string[]
   head: string
-  /** Completed work: done + in_review. A review changes this even before done. */
+  /** Plain done count, matching what `setAudit` stores. Pairs with `head`. */
   done: number
   last?: Goal["audit"]
 }): boolean {

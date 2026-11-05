@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
+import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -157,6 +158,42 @@ describe("RoadmapAudit.runIfDue", () => {
       expect(pass.ran).toBe(true)
       expect(pass.text).toContain("PASSED")
       expect(GoalService.get(session)?.audit?.ok).toBe(true)
+    }),
+  )
+
+  it.live("does not replay a FAILED audit at the same HEAD/done state", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "in_review" }])
+      // The verifier fails without naming an item, so `a` stays in_review and
+      // the plain done count stays 0 — the exact state that used to replay the
+      // whole verifier on every turn.
+      writeFileSync(path.join(root, ".audit-exit"), "1")
+      const session = "audit-fail-replay"
+      GoalService.clear(session)
+      GoalService.set(session, "roadmap", 0, true, true)
+
+      const first = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
+      )
+      expect(first.ran).toBe(true)
+      expect(first.pending).toBe(true)
+      const failed = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
+      expect(failed.features[0].status).toBe("in_review")
+      expect(GoalService.get(session)?.audit).toMatchObject({ ok: false, done: 0 })
+
+      const second = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
+      )
+      expect(second.ran).toBe(false)
+      expect(second.pending).toBe(true)
+
+      // A fix commits: the new HEAD re-arms the audit.
+      execFileSync("git", ["commit", "--allow-empty", "-m", "fix"], { cwd: root })
+      const third = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
+      )
+      expect(third.ran).toBe(true)
     }),
   )
 
