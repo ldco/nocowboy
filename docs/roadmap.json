@@ -297,7 +297,7 @@
     {
       "id": "sidebar-mouse-resize",
       "title": "Сайдбар: ресайз мышью в одну сторону (только расширение)",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.21.0",
       "notes": "## Контекст\n\nШирина сайдбара захардкожена в двух местах и меняется только хоткеем Ctrl+X b:\n\n- `routes/session/sidebar.tsx` — корневой `box` с `width={42}`;\n- `routes/session/index.tsx` — `contentWidth = dimensions().width - (visible ? 42 : 0) - 4`;\n- `session.sidebar.toggle` (~766) переключает `kv.signal(\"sidebar\")` и\n  `sidebarOpen()`; `sidebarVisible()` учитывает `wide()` (ширина терминала\n  > 120), в узком режиме сайдбар рисуется overlay'ем (`position=\"absolute\"`).\n\nИнтерактивного изменения ширины нет. Нужен divider между сайдбаром и основным\nполотном, который тянется мышью, но НЕ даёт сайдбару стать уже базовой ширины.\n\n## Что делает\n\n- Сигналы `sidebarWidth` (initial `DEFAULT_WIDTH = 42`) и `dragging`.\n- Вертикальный divider шириной 1 колонка (`│`) между сайдбаром и main-панелью:\n  `onMouseDown` стартует drag, `onMouseMove` считает новую ширину,\n  `onMouseUp`/mouse-out завершает. При drag — акцентная подсветка divider.\n- Клампинг строго в одну сторону:\n  `Math.max(DEFAULT_WIDTH, Math.min(MAX_WIDTH, x))`, где `x` — позиция\n  указателя в колонках; `MAX_WIDTH` (например 80) дополнительно ограничен\n  шириной терминала, чтобы main-панель не схлопнулась.\n- `width={sidebarWidth()}` в сайдбаре и `contentWidth` в `index.tsx` считают\n  реальную ширину, а не константу 42.\n- Совместимость с Ctrl+X b: при скрытии сайдбара ширина сохраняется, при\n  показе — восстанавливается; в overlay-режиме (`!wide()`) ресайз выключен,\n  ширина прежняя.\n- `sidebarWidth` живёт в контексте/`kv`, чтобы переживать переключение сессий;\n  в `localStorage`/kv пишется только по завершении drag, не на каждый mousemove.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/cli/cmd/tui/routes/session/sidebar.tsx`\n  — `width={42}` (~980), корневой контейнер табов.\n- `packages/opencode/src/nocowboy/cli/cmd/tui/routes/session/index.tsx`\n  — `dimensions`/`wide()` (~286–301), `contentWidth` (~310),\n  `session.sidebar.toggle` (~766), рендер `Sidebar` (~1491–1509).\n- `packages/opencode/src/nocowboy/cli/cmd/tui/context/sidebar-state.ts`\n  — глобальное состояние видимости сайдбара.\n- `packages/opencode/src/cli/cmd/tui/config/keybind.ts` —\n  `command_list`/`session.sidebar.toggle` (не менять поведение).\n- Тесты: `packages/opencode/test/nocowboy/cli/cmd/tui/`,\n  `packages/opencode/test/nocowboy/hover-tip.test.tsx` (образец `testRender`\n  и `mockMouse`).\n\n## AC\n\n- Drag divider'а вправо расширяет сайдбар до `MAX_WIDTH` и не дальше; влево\n  ширина клампится на `DEFAULT_WIDTH` и сайдбар никогда не становится уже базы.\n- Divider видим, шириной 1 колонка, ловит мышь; во время drag имеет отличный\n  акцентный вид.\n- Ctrl+X b скрывает и показывает сайдбар с сохранённой шириной; навигационные\n  биндинги и `command_list` не регрессируют.\n- В узком терминале (`wide() === false`) overlay-сайдбар работает как раньше,\n  ресайз не активен.\n- `contentWidth` совпадает с фактической шириной main-панели (нет зазора или\n  наложения на divider).\n- `bun run --cwd packages/opencode typecheck` и\n  `bun test test/nocowboy/cli/cmd/tui` — зелёные; drag проверен в `bun dev`.\n\n**Priority:** P2 (UX, не блокирует работу)\n\nSource: docs/backlog/working/1.21.0/sidebar-mouse-resize.md",
       "source": "docs/backlog/working/1.21.0/sidebar-mouse-resize.md",
@@ -320,8 +320,10 @@
         }
       ],
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-05T23:43:12.110Z"
+        "started_at": "2026-11-05T23:43:12.110Z",
+        "merged_at": "2026-11-05T23:47:47.924Z",
+        "merged_sha": "9094b4e94dfe0e894f0178222d1d63803fa8285d",
+        "attempts": 1
       }
     },
     {
