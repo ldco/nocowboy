@@ -56,7 +56,7 @@ Pro: MVCC, encryption, bleeding edge. Con: Drizzle beta — may break.
 | Database engine | SQLite (single-writer) | SQLite + MVCC | PostgreSQL (remote, requires account) |
 | Vector search | LanceDB (separate engine) | libSQL vectors (same engine) | pgvector |
 | Encryption at rest | None | Built-in (AEGIS-256) | Disk-level only |
-| Cross-device sync | None | Future (Turso Sync) | Account-gated cloud |
+| Cross-device sync | None | Future (self-hosted only, 152-ФЗ) | Account-gated cloud |
 | Local-first | Yes | Yes (no network) | No (remote only) |
 | Identical offline UX | Yes | Yes | No |
 
@@ -72,3 +72,6 @@ Pro: MVCC, encryption, bleeding edge. Con: Drizzle beta — may break.
 - **2026-06-24**: Phase 2 complete —  replaces LanceDB. Vectors stored as JSON TEXT in SQLite, cosine similarity in TS.  = . LanceDB deps removed (~15MB saved).
 - **2026-06-24**:  installed but  not available in this build. Upgrade path: swap TS cosine to native SQL when libsql-vector is packaged in npm.
 - **2026-06-24**: Phase 1 blocked —  has no  subpath. Waiting for drizzle-orm to ship it.
+
+## Compliance (152-ФЗ)
+Turso **Cloud/Sync** (hosted abroad) is not permitted: NoCowboy is a Russian harness and complies with 152-ФЗ; personal data must stay in the user's/RF perimeter. The **local engine** (`file:` URL) and a **self-hosted** `sqld` are acceptable. Cross-device sync must run over user-controlled infrastructure — see `docs/backlog/2.0.0/multi-machine-sync.md`.
