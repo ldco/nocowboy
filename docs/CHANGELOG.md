@@ -961,10 +961,6 @@
   `verify:file docs/features/mcp-minimize.md`
   `verify:file packaging/config/nocowboy.json`
   `verify:file packages/opencode/src/nocowboy/mcp/launcher.ts`
-- **DONE** Мульти-инстанс: максимум проектов на одном лэптопе без фриза
-  `verify:file docs/features/multi-instance-low-rss.md`
-  `verify:file packages/opencode/src/nocowboy/budget.ts`
-  `verify:file packages/opencode/src/nocowboy/daemon/daemon.ts`
 - **DONE** Perf-гейт: cold-start, RSS, первый кадр TUI — воспроизводимый протокол с baseline
   `verify:file scripts/perf-check.ts`
   `verify:file scripts/perf-baseline.json`
@@ -1018,13 +1014,6 @@
   `verify:cmd bun run scripts/engine-manifest.ts --check`
 
 ## v1.10.0 — Product-quality TUI pass — model/agent configuration hierarchy with real selectors, readable permissions, complete RU/EN localization, and independent resumable indexing memory budget (2026-11-03)
-
-### Settings UX
-
-- **DONE** Settings — model/agent hierarchy, real selectors, responsive permissions
-  `verify:file docs/features/settings-config-editor.md`
-  `verify:test packages/opencode/test/nocowboy/settings-config-model.test.ts`
-  `verify:test packages/opencode/test/cli/tui/tui-comprehensive.test.ts`
 
 ### Localization
 

@@ -110,16 +110,18 @@ nocowboy attach http://127.0.0.1:4096 --dir ~/work/project-b
   `InstanceStore` caches one instance **per directory** inside the same process.
 - `nocowboy attach <url>` runs only the TUI client; it never starts a worker,
   a server, or an MCP stack.
-- The plain `nocowboy [project]` path also reuses one daemon across caller
-  directories (`Daemon.start` returns the same PID and `reused: true`).
+- The plain `nocowboy [project]` path runs its own embedded worker: the
+  automatic shared daemon was removed in 1.18.1 (ADR-009), so two TUI windows
+  are two processes with two budgets. `nocowboy serve` + `attach` remains the
+  explicit way to share one listener across projects.
 
 Proof:
 
 - `test/server/multi-instance-shared-server.test.ts` starts one listener, creates
   a session in two different project directories, and asserts both live on the
   same listener with per-project session lists.
-- `test/nocowboy/daemon.test.ts` already asserts one daemon is reused across
-  caller directories.
+- The daemon-reuse assertion moved out of scope with the daemon itself
+  (1.18.1, ADR-009); the `serve` + `attach` topology above is its replacement.
 
 ## 3. Shared MCP set
 
