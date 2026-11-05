@@ -7,6 +7,7 @@
 // audit is due and no stage is in progress; the roadmap_audit tool exposes the
 // same runner for manual re-runs and status.
 
+import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { Global } from "@nocowboy/core/global"
@@ -39,6 +40,8 @@ export interface AuditRun {
   reopened?: string[]
   /** Non-fatal problems while persisting the review result. */
   warnings: string[]
+  /** Another audit for this project root holds the single-flight lock. */
+  busy?: boolean
 }
 
 /**
@@ -104,6 +107,135 @@ export function tail(text: string, lines: number): string {
 export function head(root: string): string {
   const result = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: root, stdout: "pipe", stderr: "pipe" })
   return result.exitCode === 0 ? new TextDecoder().decode(result.stdout).trim() : ""
+}
+
+/**
+ * Single-flight lock for audit #2.
+ *
+ * Two audits of the same checkout at once share mutable state (`build/`, the
+ * database, Playwright) and turn each other's intermediate state into false
+ * FAILs, which self-heal then converts into re-opened DONE work. The lock is on
+ * disk and keyed by the project root, so it also spans processes and restarts.
+ * The owner's kernel start time guards against a reused pid.
+ */
+export interface AuditLockRecord {
+  pid: number
+  /** Field 22 of `/proc/<pid>/stat`; empty when the platform has no /proc. */
+  starttime: string
+  root: string
+  at: string
+}
+
+export function auditLockDir(): string {
+  return process.env["NOCOWBOY_AUDIT_LOCK_DIR"] ?? path.join(Global.Path.data, "roadmap-audit-locks")
+}
+
+export function auditLockPath(root: string): string {
+  return path.join(auditLockDir(), `${createHash("sha1").update(root).digest("hex").slice(0, 16)}.lock`)
+}
+
+function readAuditLock(file: string): AuditLockRecord | undefined {
+  try {
+    const parsed = JSON.parse(readFileSync(file, "utf8")) as Partial<AuditLockRecord>
+    const pid = Number(parsed.pid)
+    if (!Number.isInteger(pid) || pid <= 0) return undefined
+    return {
+      pid,
+      starttime: typeof parsed.starttime === "string" ? parsed.starttime : "",
+      root: typeof parsed.root === "string" ? parsed.root : "",
+      at: typeof parsed.at === "string" ? parsed.at : "",
+    }
+  } catch {
+    return undefined
+  }
+}
+
+function lockOwnerAlive(record: AuditLockRecord): boolean {
+  if (!procAlive(record.pid)) return false
+  const current = readProcStartTime(record.pid)
+  // No /proc on this platform: an alive pid is the best evidence available.
+  if (current === undefined) return record.starttime === ""
+  // A different start time means the pid now belongs to an unrelated process.
+  return current === record.starttime
+}
+
+/** Take the per-root audit lock; a live owner makes the caller busy. */
+function acquireAuditLock(
+  root: string,
+): { acquired: true; path: string } | { acquired: false; pid?: number } {
+  const file = auditLockPath(root)
+  try {
+    mkdirSync(auditLockDir(), { recursive: true })
+  } catch {
+    // The write below reports the real problem.
+  }
+  const record: AuditLockRecord = {
+    pid: process.pid,
+    starttime: readProcStartTime(process.pid) ?? "",
+    root,
+    at: new Date().toISOString(),
+  }
+  const write = () => {
+    try {
+      writeFileSync(file, JSON.stringify(record), { flag: "wx" })
+      return true
+    } catch {
+      return false
+    }
+  }
+  if (write()) return { acquired: true, path: file }
+
+  const existing = readAuditLock(file)
+  if (existing && lockOwnerAlive(existing)) return { acquired: false, pid: existing.pid }
+
+  // A dead owner, a reused pid, or an unreadable lock: reclaim the slot once.
+  try {
+    rmSync(file, { force: true })
+  } catch {
+    // Another process may have reclaimed it already.
+  }
+  if (write()) return { acquired: true, path: file }
+  const raced = readAuditLock(file)
+  return { acquired: false, ...(raced ? { pid: raced.pid } : {}) }
+}
+
+/** Best-effort: drop lock files whose owner died without releasing them. */
+function reapStaleAuditLocks(): void {
+  const dir = auditLockDir()
+  let names: string[]
+  try {
+    names = readdirSync(dir)
+  } catch {
+    return
+  }
+  for (const name of names) {
+    if (!name.endsWith(".lock")) continue
+    const file = path.join(dir, name)
+    const record = readAuditLock(file)
+    if (!record) {
+      removeRegistryFile(file)
+      continue
+    }
+    // Never remove the lock this process is holding.
+    if (record.pid === process.pid) continue
+    if (lockOwnerAlive(record)) continue
+    removeRegistryFile(file)
+  }
+}
+
+function emptyRun(): AuditRun {
+  return {
+    ok: false,
+    head: "",
+    done: 0,
+    total: 0,
+    inProgress: [],
+    output: "",
+    durationMs: 0,
+    promoted: [],
+    returned: [],
+    warnings: [],
+  }
 }
 
 function timeoutFromEnv(): number {
@@ -264,6 +396,7 @@ function unregisterVerifier(pgid: number | undefined) {
  * process the dead app spawned and not a reused pgid.
  */
 export async function reapStaleVerifiers(): Promise<number> {
+  reapStaleAuditLocks()
   if (process.platform === "win32") return 0
   const dir = verifierRegistryDir()
   let names: string[]
@@ -555,8 +688,7 @@ function commitReviewMetadata(root: string, message: string): { ok: boolean; com
   return { ok: true, committed: true }
 }
 
-/** Run the whole-roadmap verifier in the trunk. Never throws. */
-export async function run(input: {
+export interface AuditInput {
   root: string
   command?: string
   timeoutMs?: number
@@ -564,22 +696,41 @@ export async function run(input: {
   signal?: AbortSignal
   /** Streams a visible line for the tool/chat row while the audit runs. */
   onProgress?: (line: string) => void
-}): Promise<AuditRun> {
+}
+
+/** Run the whole-roadmap verifier in the trunk. Never throws. */
+export async function run(input: AuditInput): Promise<AuditRun> {
   // A previous process may have left a verifier group running. Reap it before
   // this audit starts, so ghosts do not accumulate across restarts.
   await reapStaleVerifiers()
-  const empty: AuditRun = {
-    ok: false,
-    head: "",
-    done: 0,
-    total: 0,
-    inProgress: [],
-    output: "",
-    durationMs: 0,
-    promoted: [],
-    returned: [],
-    warnings: [],
+  // Only one audit may run per project root: they share `build/`, the database
+  // and Playwright, so two concurrent runs produce false FAILs that self-heal
+  // turns into re-opened DONE work (2026-11-05). Acquire BEFORE any status
+  // mutation, so only the owner normalizes and settles.
+  const lock = acquireAuditLock(input.root)
+  if (!lock.acquired) {
+    const snapshot = summarize(input.root)
+    const summary = snapshot.ok ? snapshot.summary : undefined
+    return {
+      ...emptyRun(),
+      busy: true,
+      error: lock.pid
+        ? `another roadmap audit is already running for this project (pid ${lock.pid})`
+        : "another roadmap audit is already running for this project",
+      done: summary?.done ?? 0,
+      total: summary?.total ?? 0,
+      inProgress: summary?.inProgress ?? [],
+    }
   }
+  try {
+    return await runLocked(input)
+  } finally {
+    rmSync(lock.path, { force: true })
+  }
+}
+
+async function runLocked(input: AuditInput): Promise<AuditRun> {
+  const empty: AuditRun = emptyRun()
   // A direct edit to `done` must not skip the review state: normalize it first,
   // so this audit verifies it and is the only thing that can keep it done.
   const warnings: string[] = []
@@ -685,21 +836,24 @@ export async function run(input: {
   }
 
   const auditHead = head(input.root)
-  // The reason shown to the user is a FAIL line or the verifier's own stdout
-  // tail — never the shell-init noise `bash -lc` prints on stderr. A synthesize
-  // directive failure is the most precise reason when present.
-  const reasonSource =
-    directiveFailures.length > 0
-      ? directiveFailures.map((item) => item.text).join("\n")
-      : result.stdout.trim().length > 0
-        ? result.stdout
-        : result.output
+  // The reason must NAME the failing feature: the tail of the output is the
+  // trailing ✅ passes, which told nobody which directive broke. A `FAIL <id>`
+  // line from the verifier contract is the most precise blame; a synthesized
+  // directive failure is next. stderr is never the reason — `bash -lc` prints
+  // shell-init noise there.
+  const reasonStdout = result.stdout.trim().length > 0 ? result.stdout : result.output
+  const reason =
+    failedIds.length > 0
+      ? `FAIL ${failedIds.join(", ")}\n${tail(reasonStdout, 20)}`
+      : directiveFailures.length > 0
+        ? directiveFailures.map((item) => item.text).join("\n")
+        : tail(reasonStdout, 40)
   const verdict: ReviewAudit = {
     ok: result.ok,
     at: new Date().toISOString(),
     ...(auditHead ? { head: auditHead } : {}),
     command,
-    ...(result.ok ? {} : { error: tail(reasonSource, 40) }),
+    ...(result.ok ? {} : { error: reason }),
   }
   // The audit is the state transition: PASS promotes in_review -> done,
   // FAIL returns only the in-review items that are actually broken. A broken
@@ -707,7 +861,7 @@ export async function run(input: {
   // schedules a fix instead of re-bouncing every in-review item forever.
   const reopen =
     failedDone.length > 0
-      ? reopenFeatures(input.root, failedDone, tail(result.output, 20))
+      ? reopenFeatures(input.root, failedDone, reason)
       : { ok: true, reopened: [] as string[], warnings: [] as string[] }
   warnings.push(...reopen.warnings)
   if (!reopen.ok) warnings.push(`could not re-open failing feature(s): ${reopen.error ?? "unknown error"}`)
@@ -858,6 +1012,16 @@ export async function runIfDue(input: {
   }
 
   const result = await run({ root: input.root })
+  // Another process is auditing this trunk right now. Stay pending without
+  // recording an attempt: the running audit owns the verdict, and a second
+  // concurrent verifier would corrupt the shared build/DB/Playwright state.
+  if (result.busy) {
+    return {
+      pending: true,
+      ran: false,
+      text: `AUDIT #2 is already running for this project (${result.error}); wait for it to finish.`,
+    }
+  }
   if (result.error) {
     // Not a failing verifier — the audit could not even start (no roadmap, no
     // verifier). Fail closed, but tell the conductor the one action that can

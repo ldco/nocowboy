@@ -11,7 +11,14 @@ import * as Tool from "../../src/tool/tool"
 import { InstanceRef } from "../../src/effect/instance-ref"
 import { GoalService } from "../../src/nocowboy/session/goal"
 import { RoadmapAuditTool, resolveAuditCommand } from "../../src/nocowboy/tool/roadmap-audit"
-import { formatResult, readProcStartTime, reapStaleVerifiers, run, runIfDue } from "../../src/nocowboy/roadmap/audit"
+import {
+  auditLockPath,
+  formatResult,
+  readProcStartTime,
+  reapStaleVerifiers,
+  run,
+  runIfDue,
+} from "../../src/nocowboy/roadmap/audit"
 import { tmpdirScoped } from "../fixture/fixture"
 import { testEffect } from "../lib/effect"
 
@@ -26,9 +33,12 @@ const it = testEffect(
 )
 
 const originalGoals = process.env.NOCOWBOY_GOALS_DIR
+const originalLockDir = process.env.NOCOWBOY_AUDIT_LOCK_DIR
 afterEach(() => {
   if (originalGoals === undefined) delete process.env.NOCOWBOY_GOALS_DIR
   else process.env.NOCOWBOY_GOALS_DIR = originalGoals
+  if (originalLockDir === undefined) delete process.env.NOCOWBOY_AUDIT_LOCK_DIR
+  else process.env.NOCOWBOY_AUDIT_LOCK_DIR = originalLockDir
 })
 
 function setup(root: string, features: Array<Record<string, unknown> & { id: string; status: string }>): string {
@@ -704,6 +714,103 @@ describe("audit reason", () => {
       expect(audit.ok).toBe(false)
       expect(audit.error).toContain("baseline green")
       expect(audit.error).not.toContain(".bash_profile")
+    }),
+  )
+})
+
+describe("single-flight audit lock", () => {
+  it.live("refuses to start while another live audit holds the lock", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "done" }])
+      const lockDir = path.join(root, ".audit-locks")
+      process.env.NOCOWBOY_AUDIT_LOCK_DIR = lockDir
+      mkdirSync(lockDir, { recursive: true })
+      // The fake verifier leaves a marker: it must NOT run while the lock is held.
+      writeFileSync(
+        path.join(root, "scripts", "verify-roadmap.ts"),
+        'import { writeFileSync } from "node:fs"\nwriteFileSync("verifier-ran", "yes")\nprocess.exit(0)\n',
+      )
+      writeFileSync(
+        auditLockPath(root),
+        JSON.stringify({
+          pid: process.pid,
+          starttime: readProcStartTime(process.pid),
+          root,
+          at: new Date().toISOString(),
+        }),
+      )
+
+      const result = yield* Effect.promise(() => run({ root }))
+      expect(result.busy).toBe(true)
+      expect(result.error).toContain("already running")
+      expect(existsSync(path.join(root, "verifier-ran"))).toBe(false)
+      // A refusal must not steal the live owner's lock.
+      expect(existsSync(auditLockPath(root))).toBe(true)
+    }),
+  )
+
+  it.live("reclaims a lock whose owner pid is dead", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "done" }])
+      const lockDir = path.join(root, ".audit-locks")
+      process.env.NOCOWBOY_AUDIT_LOCK_DIR = lockDir
+      mkdirSync(lockDir, { recursive: true })
+      // A child that has already exited: its pid is dead when the audit starts.
+      const child = Bun.spawn(["true"], { stdout: "ignore", stderr: "ignore" })
+      yield* Effect.promise(() => child.exited)
+      writeFileSync(
+        auditLockPath(root),
+        JSON.stringify({ pid: child.pid, starttime: "0", root, at: new Date().toISOString() }),
+      )
+      writeFileSync(
+        path.join(root, "scripts", "verify-roadmap.ts"),
+        'import { writeFileSync } from "node:fs"\nwriteFileSync("verifier-ran", "yes")\nprocess.exit(0)\n',
+      )
+
+      const result = yield* Effect.promise(() => run({ root }))
+      expect(result.busy).toBeUndefined()
+      expect(result.ok).toBe(true)
+      expect(readFileSync(path.join(root, "verifier-ran"), "utf-8")).toBe("yes")
+      // The run releases its own lock.
+      expect(existsSync(auditLockPath(root))).toBe(false)
+    }),
+  )
+})
+
+describe("audit reason names the failing feature", () => {
+  it.live("puts the FAIL id first instead of the trailing passes", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "good", status: "in_review" }])
+      writeFileSync(
+        path.join(root, "docs", "roadmap-finished.json"),
+        JSON.stringify({ versions: [], features: [{ id: "bundle-budget-payback", status: "done" }] }),
+      )
+      // The verifier's contract names the culprit, then prints its green tail.
+      writeFileSync(
+        path.join(root, "scripts", "verify-roadmap.ts"),
+        [
+          'console.log("FAIL bundle-budget-payback")',
+          'console.log("✅ 138 other features pass")',
+          'console.log("✅ 139 other features pass")',
+          "process.exit(1)",
+        ].join("\n"),
+      )
+
+      const result = yield* Effect.promise(() => run({ root }))
+      expect(result.ok).toBe(false)
+      expect(result.reopened).toEqual(["bundle-budget-payback"])
+
+      const active = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
+      const good = active.features.find((feature: any) => feature.id === "good")
+      expect(good.review?.audit?.error.startsWith("FAIL bundle-budget-payback")).toBe(true)
+      expect(good.review?.audit?.error.trimStart().startsWith("✅")).toBe(false)
+
+      const reopened = active.features.find((feature: any) => feature.id === "bundle-budget-payback")
+      expect(reopened?.status).toBe("planned")
+      expect(reopened?.notes).toContain("FAIL bundle-budget-payback")
     }),
   )
 })
