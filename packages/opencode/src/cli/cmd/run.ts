@@ -36,7 +36,6 @@ import { INTERACTIVE_INPUT_ERROR, resolveInteractiveStdin } from "./run/runtime.
 import { event as normalizeEvent } from "./run/event"
 import { importCloudSession, validateCloudFork } from "@/nocowboy/cloud-session"
 import { KiloRunAuto } from "@/nocowboy/cli/run-auto"
-import { KiloRunDaemon } from "@/nocowboy/cli/cmd/run"
 import { resolveRunCommand } from "@/nocowboy/cli/cmd/run-autopilot" // nocowboy_change - headless autopilot
 
 const runtimeTask = import("./run/runtime")
@@ -989,8 +988,6 @@ export const RunCommand = effectCmd({
         const sdk = attachSDK(directory)
         return await execute(sdk)
       }
-
-      if (await KiloRunDaemon.attach({ directory, execute })) return
 
       const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
         const { Server } = await import("@/server/server")

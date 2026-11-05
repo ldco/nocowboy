@@ -270,6 +270,18 @@ const scenarios: Scenario[] = [
       object(body)
       check(body.type === "text" && body.content === "", "missing file content should return an empty text result")
     }),
+  http.protected
+    .post("/file/content", "file.write")
+    .seeded((ctx) => ctx.file("hello.txt", "hello\n"))
+    .at((ctx) => ({
+      path: "/file/content",
+      headers: ctx.headers(),
+      body: { path: "hello.txt", content: "written\n" },
+    }))
+    .json(200, (body) => {
+      object(body)
+      check(body.ok === true, "file write should acknowledge the write")
+    }),
   http.protected.get("/file/status", "file.status").json(200, array),
   http.protected
     .get("/find", "find.text")

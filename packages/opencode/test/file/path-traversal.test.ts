@@ -12,6 +12,7 @@ import { testEffect } from "../lib/effect"
 const it = testEffect(File.defaultLayer)
 const read = (file: string) => File.Service.use((svc) => svc.read(file))
 const list = (dir?: string) => File.Service.use((svc) => svc.list(dir))
+const write = (file: string, content: string) => File.Service.use((svc) => svc.write(file, content))
 const expectAccessDenied = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const exit = yield* effect.pipe(Effect.exit)
@@ -83,6 +84,40 @@ describe("File.read path traversal protection", () => {
 
       const result = yield* read("valid.txt")
       expect(result.content).toBe("valid content")
+    }),
+  )
+})
+
+describe("File.write path traversal protection", () => {
+  it.instance("rejects ../ traversal attempting to write outside the project", () =>
+    Effect.gen(function* () {
+      yield* expectAccessDenied(write("../../../tmp/nocowboy-escape.txt", "owned"))
+    }),
+  )
+
+  it.instance("rejects an absolute path outside the project", () =>
+    Effect.gen(function* () {
+      yield* expectAccessDenied(write("/tmp/nocowboy-escape.txt", "owned"))
+    }),
+  )
+
+  it.instance("rejects writing inside .git", () =>
+    Effect.gen(function* () {
+      const exit = yield* write(".git/config", "owned").pipe(Effect.exit)
+      if (Exit.isSuccess(exit)) throw new Error("expected access denied")
+      expect(Cause.squash(exit.cause)).toHaveProperty("message", "Access denied: protected path")
+    }),
+  )
+
+  it.instance("writes a project file and creates missing directories", () =>
+    Effect.gen(function* () {
+      const test = yield* TestInstance
+      yield* write("docs/features/new.md", "# New\n")
+
+      const text = yield* Effect.promise(() =>
+        fs.readFile(path.join(test.directory, "docs", "features", "new.md"), "utf8"),
+      )
+      expect(text).toBe("# New\n")
     }),
   )
 })

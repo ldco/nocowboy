@@ -5,7 +5,7 @@ import path from "node:path"
 import { Sidebar } from "@/nocowboy/cli/cmd/tui/routes/session/sidebar"
 import { RoadmapChecklistView } from "@/nocowboy/plugins/sidebar-roadmap"
 import { icons } from "@/nocowboy/icons"
-import { directory } from "../cmd/tui/sync-fixture"
+import { createEventSource, directory } from "../cmd/tui/sync-fixture"
 import { harnessFetch, locateGlyph, mountHeadless, type HeadlessHarness, waitForText } from "./headless-harness"
 
 const WIDTH = 100
@@ -173,6 +173,81 @@ test("the audit hint is a mouse target, not only alt+a", async () => {
     await Bun.sleep(10)
   }
   expect(commands).toBe(1)
+})
+
+test("autopilot hides the manual audit hint and starts the audit itself", async () => {
+  writeRoadmap([{ id: "R01-review", status: "in_review" }])
+
+  const base = harnessFetch()
+  const events = createEventSource()
+  let commands = 0
+  const fetch = (async (
+    input: Parameters<typeof globalThis.fetch>[0],
+    init?: Parameters<typeof globalThis.fetch>[1],
+  ) => {
+    const url = new URL(input instanceof Request ? input.url : String(input))
+    if (url.pathname.startsWith("/session/") && url.pathname.endsWith("/command")) commands++
+    return base.fetch(input, init)
+  }) as typeof globalThis.fetch
+
+  current = await mountHeadless(
+    () => (
+      <box width={WIDTH} height={HEIGHT}>
+        <RoadmapChecklistView session_id="ses_harness" />
+      </box>
+    ),
+    { width: WIDTH, height: HEIGHT, input: { fetch, events: events.source } },
+  )
+
+  const frame = await waitForText(current.renderer, "In review · 1")
+  // In manual mode the shortcut is advertised; in autopilot it must not be.
+  expect(frame).toContain("alt+a — run the audit manually")
+  events.emit({
+    directory: "/tmp/harness",
+    project: "proj_test",
+    payload: {
+      type: "session.goal",
+      properties: {
+        sessionID: "ses_harness",
+        goal: { condition: "finish the roadmap", react: 0, maxTurns: 0, auto: true, roadmap: true },
+      },
+    },
+  } as any)
+
+  const deadline = Date.now() + 3000
+  while (commands === 0 && Date.now() < deadline) {
+    await current.renderer.renderOnce()
+    await Bun.sleep(10)
+  }
+  // The audit starts without a human: exactly one command, from the effect.
+  expect(commands).toBe(1)
+  const after = await waitForText(current.renderer, "The audit starts automatically")
+  expect(after).not.toContain("alt+a")
+})
+
+test("a failed audit keeps its reason visible after the item returns to in_progress", async () => {
+  writeRoadmap([
+    {
+      id: "R01-failed",
+      status: "in_progress",
+      review: { audit: { ok: false, at: "2026-11-04T20:00:00.000Z", error: "verify failed\nboom" } },
+    },
+  ])
+
+  current = await mountHeadless(
+    () => (
+      <box width={WIDTH} height={HEIGHT}>
+        <RoadmapChecklistView session_id="ses_harness" />
+      </box>
+    ),
+    { width: WIDTH, height: HEIGHT },
+  )
+
+  // The review section is gone (the item is back in progress), so the reason
+  // must live in the top banner instead of disappearing with it.
+  const frame = await waitForText(current.renderer, "boom")
+  expect(frame).toContain("R01-failed")
+  expect(frame).not.toContain("In review ·")
 })
 
 test("shows every parallel worker as in progress, not only one", async () => {
@@ -429,7 +504,7 @@ test("Roadmap is a dedicated tab and its hidden state survives tab switches", as
   expect(frame).toContain("R01-active")
 })
 
-test("all six tab icons fit on one row", async () => {
+test("all sidebar tab icons fit on one row", async () => {
   writeRoadmap([{ id: "R01-active", status: "planned" }])
 
   current = await mountHeadless(
@@ -442,7 +517,7 @@ test("all six tab icons fit on one row", async () => {
   )
 
   const frame = await waitForText(current.renderer, icons.settings)
-  const rows = [icons.info, icons.roadmap, icons.files, icons.history, icons.commands, icons.settings].map(
+  const rows = [icons.info, icons.roadmap, icons.history, icons.commands, icons.settings].map(
     (glyph) => locate(frame, glyph).y,
   )
   // One row, never the old "Settings wraps onto its own line" layout.

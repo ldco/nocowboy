@@ -17,7 +17,6 @@ export namespace I18n {
     | "sidebar.info"
     | "sidebar.history"
     | "sidebar.templates"
-    | "sidebar.changed"
     | "sidebar.roadmap"
     | "sidebar.activity"
     | "sidebar.tabHint"
@@ -40,11 +39,30 @@ export namespace I18n {
     | "editor.backToChat"
     | "editor.lines"
     | "editor.truncated"
+    | "editor.view"
+    | "editor.diff"
+    | "editor.edit"
+    | "editor.save"
+    | "editor.saved"
+    | "editor.saveFailed"
+    | "editor.dirty"
+    | "editor.diffUnavailable"
     | "activity.empty"
     | "activity.running"
     | "activity.stop"
     | "activity.restart"
     | "activity.stopTurn"
+    | "activity.systemIdle"
+    | "activity.systemWorking"
+    | "activity.systemAuditing"
+    | "activity.systemBackground"
+    | "activity.systemUnresponsive"
+    | "activity.stopping"
+    | "activity.stopDone"
+    | "activity.restartDone"
+    | "activity.stopProcessFailed"
+    | "activity.restartProcessFailed"
+    | "activity.stopTurnFailed"
     | "tool.commit.title"
     | "tool.commit.running"
     | "tool.commit.done"
@@ -85,11 +103,33 @@ export namespace I18n {
     | "roadmap.auditRun"
     | "roadmap.auditRunning"
     | "roadmap.auditWaiting"
+    | "roadmap.auditAutoWaiting"
+    | "roadmap.auditAuto"
+    | "roadmap.auditAutoFailed"
     | "roadmap.auditLastFailed"
     | "roadmap.auditHintKey"
     | "roadmap.auditPassed"
     | "roadmap.auditFailed"
     | "roadmap.auditBlockedByRunning"
+    | "roadmap.openAction"
+    | "roadmap.ticketStatus"
+    | "roadmap.ticketAgent"
+    | "roadmap.ticketCreated"
+    | "roadmap.ticketChanged"
+    | "roadmap.ticketLoading"
+    | "roadmap.ticketNotFound"
+    | "roadmap.ticketEmpty"
+    | "roadmap.ticketCreate"
+    | "roadmap.ticketEditEmpty"
+    | "roadmap.ticketCreatedToast"
+    | "roadmap.ticketCreateFailed"
+    | "roadmap.ticketEditFailed"
+    | "roadmap.ticketNoEditor"
+    | "roadmap.ticketExpectedPath"
+    | "roadmap.ticketInvalidID"
+    | "roadmap.ticketUnknownStatus"
+    | "roadmap.ticketArchived"
+    | "roadmap.ticketReadFailed"
     | "sessions.allWorktrees"
     | "sessions.currentWorktree"
     | "dialog.ok"
@@ -314,7 +354,6 @@ export namespace I18n {
     | "sidebar.todo"
     | "sidebar.modifiedFiles"
     | "sidebar.changedFilesSummary"
-    | "sidebar.noChangedFiles"
     | "sidebar.context"
     | "mcp.connected"
     | "mcp.disabled"
@@ -535,6 +574,9 @@ export namespace I18n {
     | "notification.done"
     | "status.interrupt"
     | "status.interruptAgain"
+    | "status.interruptStopped"
+    | "status.interruptFailed"
+    | "status.interruptTimeout"
     | "status.againToExit"
     | "status.agents"
     | "status.shell"
@@ -652,7 +694,6 @@ export namespace I18n {
     "sidebar.info": "Инфо",
     "sidebar.history": "История",
     "sidebar.templates": "Шаблоны",
-    "sidebar.changed": "Файлы",
     "sidebar.roadmap": "Роадмап",
     "sidebar.activity": "Активность",
     "sidebar.tabHint": "{name} · alt+←/→",
@@ -675,11 +716,30 @@ export namespace I18n {
     "editor.backToChat": "Чат",
     "editor.lines": "{count} строк",
     "editor.truncated": "Показаны первые {count} строк",
+    "editor.view": "Смотреть",
+    "editor.diff": "Диф",
+    "editor.edit": "Редактировать",
+    "editor.save": "Сохранить",
+    "editor.saved": "Файл сохранён",
+    "editor.saveFailed": "Не удалось сохранить файл",
+    "editor.dirty": "● не сохранено",
+    "editor.diffUnavailable": "Для файла нет изменений",
     "activity.empty": "Операций пока нет.",
     "activity.running": "Выполняется…",
     "activity.stop": "остановить",
     "activity.restart": "перезапустить",
     "activity.stopTurn": "прервать ход",
+    "activity.systemIdle": "СИСТЕМА: свободна",
+    "activity.systemWorking": "СИСТЕМА: работает · инструментов: {tools}",
+    "activity.systemAuditing": "СИСТЕМА: аудит роадмапа · инструментов: {tools}",
+    "activity.systemBackground": "СИСТЕМА: свободна · фоновых процессов: {count}",
+    "activity.systemUnresponsive": "СИСТЕМА: не отвечает — нет активности {seconds}с",
+    "activity.stopping": "Останавливаю…",
+    "activity.stopDone": "Процесс остановлен",
+    "activity.restartDone": "Процесс перезапущен",
+    "activity.stopProcessFailed": "Не удалось остановить процесс",
+    "activity.restartProcessFailed": "Не удалось перезапустить процесс",
+    "activity.stopTurnFailed": "Не удалось остановить ход",
     "agents.title": "Агенты",
     "agents.main": "Главный агент",
     "agents.subagent": "Субагент",
@@ -712,11 +772,33 @@ export namespace I18n {
     "roadmap.auditRun": "Аудит",
     "roadmap.auditRunning": "Аудит…",
     "roadmap.auditWaiting": "Ожидает аудита #2",
+    "roadmap.auditAutoWaiting": "Ожидает аудита — запускается автоматически",
+    "roadmap.auditAuto": "Аудит запускается автоматически",
+    "roadmap.auditAutoFailed": "Аудит не запустился автоматически: {reason}",
     "roadmap.auditLastFailed": "Аудит #2: FAIL · {reason}",
     "roadmap.auditHintKey": "alt+a — запустить аудит вручную",
     "roadmap.auditPassed": "Аудит #2 пройден",
     "roadmap.auditFailed": "Аудит #2 не пройден",
     "roadmap.auditBlockedByRunning": "Аудит после завершения работ в процессе",
+    "roadmap.openAction": "клик — открыть тикет",
+    "roadmap.ticketStatus": "Статус",
+    "roadmap.ticketAgent": "Агент",
+    "roadmap.ticketCreated": "Создан",
+    "roadmap.ticketChanged": "Изменён",
+    "roadmap.ticketLoading": "Загрузка…",
+    "roadmap.ticketNotFound": "Файл тикета не найден",
+    "roadmap.ticketEmpty": "Тикет пуст",
+    "roadmap.ticketCreate": "Создать файл",
+    "roadmap.ticketEditEmpty": "Редактировать",
+    "roadmap.ticketCreatedToast": "Файл тикета создан",
+    "roadmap.ticketCreateFailed": "Не удалось создать файл тикета",
+    "roadmap.ticketEditFailed": "Не удалось открыть редактор",
+    "roadmap.ticketNoEditor": "Редактор не задан (EDITOR/VISUAL)",
+    "roadmap.ticketExpectedPath": "Ожидаемый путь: {path}",
+    "roadmap.ticketInvalidID": "Некорректный id — файл нельзя создать",
+    "roadmap.ticketUnknownStatus": "Неизвестно",
+    "roadmap.ticketArchived": "В архиве",
+    "roadmap.ticketReadFailed": "Не удалось прочитать файл",
     "sessions.allWorktrees": "Сессии (все worktree)",
     "sessions.currentWorktree": "Сессии (текущий worktree)",
     "dialog.ok": "OK",
@@ -950,7 +1032,6 @@ export namespace I18n {
     "sidebar.todo": "Задачи",
     "sidebar.modifiedFiles": "Изменённые файлы",
     "sidebar.changedFilesSummary": "файлов: {count} (+{added}/-{removed})",
-    "sidebar.noChangedFiles": "Нет изменённых файлов",
     "sidebar.context": "Контекст",
     "mcp.connected": "Подключено",
     "mcp.disabled": "Отключено",
@@ -1171,6 +1252,9 @@ export namespace I18n {
     "notification.done": "Сессия завершена",
     "status.interrupt": "прервать",
     "status.interruptAgain": "ещё раз, чтобы прервать",
+    "status.interruptStopped": "Сессия остановлена",
+    "status.interruptFailed": "Не удалось остановить сессию",
+    "status.interruptTimeout": "Сервер не ответил — перезапустите NoCowboy",
     "status.againToExit": "ещё раз для выхода",
     "status.agents": "агенты",
     "status.shell": "Оболочка",
@@ -1287,7 +1371,6 @@ export namespace I18n {
     "sidebar.info": "Info",
     "sidebar.history": "History",
     "sidebar.templates": "Templates",
-    "sidebar.changed": "Files",
     "sidebar.roadmap": "Roadmap",
     "sidebar.activity": "Activity",
     "sidebar.tabHint": "{name} · alt+←/→",
@@ -1310,11 +1393,30 @@ export namespace I18n {
     "editor.backToChat": "Chat",
     "editor.lines": "{count} lines",
     "editor.truncated": "Showing the first {count} lines",
+    "editor.view": "View",
+    "editor.diff": "Diff",
+    "editor.edit": "Edit",
+    "editor.save": "Save",
+    "editor.saved": "File saved",
+    "editor.saveFailed": "Could not save the file",
+    "editor.dirty": "● unsaved",
+    "editor.diffUnavailable": "No changes for this file",
     "activity.empty": "No operations yet.",
     "activity.running": "Running…",
     "activity.stop": "stop",
     "activity.restart": "restart",
     "activity.stopTurn": "stop turn",
+    "activity.systemIdle": "SYSTEM: idle",
+    "activity.systemWorking": "SYSTEM: working · {tools} tool(s) running",
+    "activity.systemAuditing": "SYSTEM: auditing the roadmap · {tools} tool(s) running",
+    "activity.systemBackground": "SYSTEM: idle · {count} background process(es)",
+    "activity.systemUnresponsive": "SYSTEM: unresponsive — no activity for {seconds}s",
+    "activity.stopping": "Stopping…",
+    "activity.stopDone": "Process stopped",
+    "activity.restartDone": "Process restarted",
+    "activity.stopProcessFailed": "Failed to stop process",
+    "activity.restartProcessFailed": "Failed to restart process",
+    "activity.stopTurnFailed": "Failed to stop the turn",
     "agents.title": "Agents",
     "agents.main": "Main agent",
     "agents.subagent": "Subagent",
@@ -1347,11 +1449,33 @@ export namespace I18n {
     "roadmap.auditRun": "Audit",
     "roadmap.auditRunning": "Auditing…",
     "roadmap.auditWaiting": "Waiting for audit #2",
+    "roadmap.auditAutoWaiting": "Waiting for the audit — it starts automatically",
+    "roadmap.auditAuto": "The audit starts automatically",
+    "roadmap.auditAutoFailed": "The audit did not start automatically: {reason}",
     "roadmap.auditLastFailed": "Audit #2: FAIL · {reason}",
     "roadmap.auditHintKey": "alt+a — run the audit manually",
     "roadmap.auditPassed": "Audit #2 passed",
     "roadmap.auditFailed": "Audit #2 failed",
     "roadmap.auditBlockedByRunning": "Audit after in-progress work finishes",
+    "roadmap.openAction": "click to open a ticket",
+    "roadmap.ticketStatus": "Status",
+    "roadmap.ticketAgent": "Agent",
+    "roadmap.ticketCreated": "Created",
+    "roadmap.ticketChanged": "Changed",
+    "roadmap.ticketLoading": "Loading…",
+    "roadmap.ticketNotFound": "Ticket file not found",
+    "roadmap.ticketEmpty": "Ticket is empty",
+    "roadmap.ticketCreate": "Create file",
+    "roadmap.ticketEditEmpty": "Edit",
+    "roadmap.ticketCreatedToast": "Ticket file created",
+    "roadmap.ticketCreateFailed": "Could not create the ticket file",
+    "roadmap.ticketEditFailed": "Could not open the editor",
+    "roadmap.ticketNoEditor": "No editor configured (EDITOR/VISUAL)",
+    "roadmap.ticketExpectedPath": "Expected path: {path}",
+    "roadmap.ticketInvalidID": "Invalid id — the file cannot be created",
+    "roadmap.ticketUnknownStatus": "Unknown",
+    "roadmap.ticketArchived": "Archived",
+    "roadmap.ticketReadFailed": "Could not read the file",
     "sessions.allWorktrees": "Sessions (all worktrees)",
     "sessions.currentWorktree": "Sessions (current worktree)",
     "dialog.ok": "OK",
@@ -1576,7 +1700,6 @@ export namespace I18n {
     "sidebar.todo": "Todo",
     "sidebar.modifiedFiles": "Modified Files",
     "sidebar.changedFilesSummary": "{count} files (+{added}/-{removed})",
-    "sidebar.noChangedFiles": "No changed files",
     "sidebar.context": "Context",
     "mcp.connected": "Connected",
     "mcp.disabled": "Disabled",
@@ -1806,6 +1929,9 @@ export namespace I18n {
     "notification.done": "Session done",
     "status.interrupt": "interrupt",
     "status.interruptAgain": "again to interrupt",
+    "status.interruptStopped": "Session stopped",
+    "status.interruptFailed": "Failed to stop the session",
+    "status.interruptTimeout": "The server did not respond — restart NoCowboy",
     "status.againToExit": "again to exit",
     "status.agents": "agents",
     "status.shell": "Shell",

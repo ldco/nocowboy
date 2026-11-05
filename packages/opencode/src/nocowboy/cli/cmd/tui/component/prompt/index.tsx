@@ -73,6 +73,7 @@ import { type WorkspaceStatus } from "@/nocowboy/cli/cmd/tui/component/workspace
 import { useCommandPalette } from "@tui/context/command-palette"
 import { useBindings, useCommandShortcut, useLeaderActive, useOpencodeKeymap } from "@tui/keymap"
 import { useTuiConfig } from "@tui/context/tui-config"
+import { isTurnAbortTimeout, turnAbortSignal } from "@/nocowboy/cli/cmd/tui/abort-turn" // nocowboy_change - bounded ESC abort
 
 export type PromptProps = {
   sessionID?: string
@@ -173,6 +174,43 @@ export function Prompt(props: PromptProps) {
   const dialog = useDialog()
   const toast = useToast()
   const status = createMemo(() => sync.data.session_status?.[props.sessionID ?? ""] ?? { type: "idle" })
+  // A turn can be live while the server still reports the session idle: a
+  // subagent (`Reviewer Task…`) runs under a child session, and a task tool
+  // part stays `running` in the parent until the child settles. The input area
+  // must not look frozen in that state, so "working" is derived from the
+  // message/tool state as well as from the status event.
+  const hasRunningTool = (sessionID: string) => {
+    const messages = sync.data.message[sessionID] ?? []
+    // Only the newest assistant message can still be live. An old message with
+    // a stale `running` part must not pin the spinner forever.
+    for (let index = messages.length - 1; index >= 0; index--) {
+      const message = messages[index]!
+      if (message.role !== "assistant") continue
+      for (const part of sync.data.part[message.id] ?? []) {
+        if (part.type !== "tool") continue
+        const state = part.state as { status?: string } | undefined
+        if (state?.status === "running" || state?.status === "pending") return true
+      }
+      return false
+    }
+    return false
+  }
+  const sessionIsWorking = (sessionID: string) => {
+    const current = sync.data.session_status?.[sessionID]
+    if (current?.type === "busy" || current?.type === "retry") return true
+    if (hasRunningTool(sessionID)) return true
+    const messages = sync.data.message[sessionID] ?? []
+    const last = messages.at(-1)
+    if (last?.role === "assistant" && !last.time?.completed) return true
+    for (const child of sync.data.session) {
+      if (child.parentID !== sessionID) continue
+      const childStatus = sync.data.session_status?.[child.id]
+      if (childStatus?.type === "busy" || childStatus?.type === "retry") return true
+      if (hasRunningTool(child.id)) return true
+    }
+    return false
+  }
+  const working = createMemo(() => (props.sessionID ? sessionIsWorking(props.sessionID) : false))
   // nocowboy_change: the indicator shows who is running NOW, not the value the
   // user picked before the turn. A `#route:` handoff switches the agent on the
   // server without touching the manual selection, so the only live signal is
@@ -524,7 +562,9 @@ export function Prompt(props: PromptProps) {
         name: "session.interrupt",
         category: "Session",
         hidden: true,
-        enabled: status().type !== "idle",
+        // No `enabled: status !== idle`: the stuck case is exactly a session the
+        // server already reports idle while a persisted tool part still spins.
+        // ESC must be able to reach the abort/settle path in that state too.
         run: () => {
           if (auto()?.visible) return
           // Do NOT gate on input.focused: while a long tool runs the human is
@@ -544,10 +584,23 @@ export function Prompt(props: PromptProps) {
           }, 5000)
 
           if (store.interrupt >= 2) {
-            void sdk.client.session.abort({
-              sessionID: props.sessionID,
-            })
             setStore("interrupt", 0)
+            const sessionID = props.sessionID
+            void sdk.client.session
+              .abort({ sessionID }, { signal: turnAbortSignal() })
+              .then(() => {
+                toast.show({ variant: "info", message: t("status.interruptStopped") })
+              })
+              .catch((error: unknown) => {
+                toast.show({
+                  variant: "error",
+                  message: isTurnAbortTimeout(error)
+                    ? t("status.interruptTimeout")
+                    : error instanceof Error
+                      ? error.message
+                      : t("status.interruptFailed"),
+                })
+              })
           }
           dialog.clear()
         },
@@ -695,7 +748,6 @@ export function Prompt(props: PromptProps) {
       "prompt.stash",
       "prompt.stash.pop",
       "prompt.stash.list",
-      "session.interrupt",
       "workspace.set",
     ]),
   }))
@@ -1699,7 +1751,7 @@ export function Prompt(props: PromptProps) {
 
   return (
     <>
-      <box ref={(r: BoxRenderable) => (anchor = r)} visible={props.visible !== false}>
+      <box ref={(r: BoxRenderable) => (anchor = r)} visible={props.visible !== false} width="100%" minWidth={0}>
         <box
           border={["left"]}
           borderColor="#ff6800"
@@ -1707,6 +1759,8 @@ export function Prompt(props: PromptProps) {
             ...SplitBorder.customBorderChars,
             bottomLeft: "╹",
           }}
+          width="100%"
+          minWidth={0}
         >
           <box
             paddingLeft={2}
@@ -1715,6 +1769,8 @@ export function Prompt(props: PromptProps) {
             flexShrink={0}
             backgroundColor={theme.backgroundElement}
             flexGrow={1}
+            width="100%"
+            minWidth={0}
           >
             <textarea
               placeholder={placeholderText()}
@@ -1840,6 +1896,8 @@ onCursorChange={() => {
         <box
           height={1}
 flexShrink={0}
+          width="100%"
+          minWidth={0}
           border={["left"]}
           borderColor="#ff6800"
           customBorderChars={{
@@ -1864,9 +1922,15 @@ flexShrink={0}
             }
           />
         </box>
-        <box width="100%" flexDirection="row" justifyContent="space-between">
-          <Switch>
-            <Match when={status().type !== "idle"}>
+        <box width="100%" flexDirection="row">
+          {/* Always-present growing left cell. Without it the idle branch
+              renders no first child, and a single space-between child sits at
+              the LEFT: `ctrl+p команды` jumped left the moment the turn ended
+              (seen live 2026-11-05). The wrapper makes the right group stay
+              pinned to the right in both idle and working states. */}
+          <box flexGrow={1} flexShrink={1} minWidth={0} flexDirection="row">
+            <Switch>
+            <Match when={working()}>
               <box
                 flexDirection="row"
                 gap={1}
@@ -1879,6 +1943,11 @@ flexShrink={0}
                       <spinner color={spinnerDef().color} frames={spinnerDef().frames} interval={40} />
                     </Show>
                   </box>
+                  <Show when={status().type !== "retry"}>
+                    <text fg={theme.textMuted}>
+                      {status().type === "busy" ? t("status.thinking") : t("status.working")}
+                    </text>
+                  </Show>
                   <box flexDirection="row" gap={1} flexShrink={0}>
                     {(() => {
                       const retry = createMemo(() => {
@@ -1981,14 +2050,9 @@ flexShrink={0}
                 <text
                   fg={store.interrupt > 0 ? theme.primary : theme.text}
                   onMouseUp={() => {
-                    if (!props.sessionID) return
-                    setStore("interrupt", store.interrupt + 1)
-                    setTimeout(() => setStore("interrupt", 0), 5000)
-                    if (store.interrupt >= 2) {
-                      void sdk.client.session.abort({ sessionID: props.sessionID })
-                      setStore("interrupt", 0)
-                    }
-                    dialog.clear()
+                    // One implementation of the double-press state and the
+                    // bounded abort: the same command the keymap runs.
+                    command.run("session.interrupt")
                   }}
                 >
                   esc{" "}
@@ -2039,8 +2103,9 @@ flexShrink={0}
             </Match>
             <Match when={true}>{props.hint}</Match>
           </Switch>
+          </box>
           <Show when={status().type !== "retry"}>
-            <box gap={2} flexDirection="row">
+            <box gap={2} flexDirection="row" flexShrink={0}>
               {/* nocowboy_change start - show the ctrl+c double-press exit hint */}
               <Show when={store.exitPress > 0}>
                 <text fg={theme.primary}>

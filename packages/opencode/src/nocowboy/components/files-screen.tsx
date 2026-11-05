@@ -15,7 +15,7 @@ import { t } from "@tui/context/i18n"
 import { icons } from "@/nocowboy/icons"
 import { SectionHeader } from "@/nocowboy/components/section-header"
 import { useScreen } from "@/nocowboy/components/nocowboy-bars"
-import { useWorkbench } from "@/nocowboy/components/workbench"
+import { useWorkbench, type FileMode } from "@/nocowboy/components/workbench"
 import {
   changedFileMarker,
   toChangedFiles,
@@ -114,16 +114,18 @@ export function FilesScreen() {
   const rows = createMemo<Row[]>(() => [...changedRows(), ...projectRows()])
   const projectOffset = createMemo(() => changedRows().length)
 
-  async function open(path: string) {
+  async function open(path: string, mode: FileMode) {
     screen.setScreen("edit")
-    await workbench.openFile(path)
+    await workbench.openFile(path, { mode })
   }
 
   function activate(row: Row) {
-    if (row.kind === "changed") return void open(row.file.file)
+    // A changed row is a working-tree change: open its diff. The project tree
+    // is just reading, so it opens in view mode.
+    if (row.kind === "changed") return void open(row.file.file, "diff")
     if (row.kind === "parent") return setDir(row.path)
     if (row.kind === "directory") return setDir(row.node.path)
-    return void open(row.node.path)
+    return void open(row.node.path, "view")
   }
 
   useKeyboard((event) => {
@@ -185,7 +187,14 @@ export function FilesScreen() {
                       justifyContent="space-between"
                       backgroundColor={rowBackground(index())}
                       onMouseOver={() => setSelected(index())}
-                      onMouseDown={() => activate(row)}
+                      onMouseUp={(event: { button?: number; preventDefault?: () => void }) => {
+                        // Open on mouse-up: switching the screen on mouse-down
+                        // moves the editor toolbar under the cursor, and the
+                        // matching mouse-up would click its first button.
+                        if (event?.button !== undefined && event.button !== 0) return
+                        event?.preventDefault?.()
+                        activate(row)
+                      }}
                     >
                       <box flexDirection="row" gap={1} flexShrink={1}>
                         <text
@@ -237,7 +246,14 @@ export function FilesScreen() {
                       flexDirection="row"
                       backgroundColor={rowBackground(position())}
                       onMouseOver={() => setSelected(position())}
-                      onMouseDown={() => activate(row)}
+                      onMouseUp={(event: { button?: number; preventDefault?: () => void }) => {
+                        // Open on mouse-up: switching the screen on mouse-down
+                        // moves the editor toolbar under the cursor, and the
+                        // matching mouse-up would click its first button.
+                        if (event?.button !== undefined && event.button !== 0) return
+                        event?.preventDefault?.()
+                        activate(row)
+                      }}
                     >
                       <text fg={theme.textMuted} wrapMode="none">
                         {icons.arrowLeft} {t("files.parent")}
@@ -251,7 +267,14 @@ export function FilesScreen() {
                       flexDirection="row"
                       backgroundColor={rowBackground(position())}
                       onMouseOver={() => setSelected(position())}
-                      onMouseDown={() => activate(row)}
+                      onMouseUp={(event: { button?: number; preventDefault?: () => void }) => {
+                        // Open on mouse-up: switching the screen on mouse-down
+                        // moves the editor toolbar under the cursor, and the
+                        // matching mouse-up would click its first button.
+                        if (event?.button !== undefined && event.button !== 0) return
+                        event?.preventDefault?.()
+                        activate(row)
+                      }}
                     >
                       <text
                         fg={row.node.ignored ? theme.textMuted : theme.info}
@@ -268,7 +291,14 @@ export function FilesScreen() {
                       flexDirection="row"
                       backgroundColor={rowBackground(position())}
                       onMouseOver={() => setSelected(position())}
-                      onMouseDown={() => activate(row)}
+                      onMouseUp={(event: { button?: number; preventDefault?: () => void }) => {
+                        // Open on mouse-up: switching the screen on mouse-down
+                        // moves the editor toolbar under the cursor, and the
+                        // matching mouse-up would click its first button.
+                        if (event?.button !== undefined && event.button !== 0) return
+                        event?.preventDefault?.()
+                        activate(row)
+                      }}
                     >
                       <text
                         fg={row.node.ignored ? theme.textMuted : theme.text}

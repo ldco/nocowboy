@@ -145,6 +145,7 @@ export async function captureTui(options: PtyRenderOptions): Promise<PtyRender> 
 
   let output = ""
   let stopped = false
+  let fdClosed = false
   let resolveReady!: (value: PtyRender) => void
   let rejectReady!: (error: Error) => void
   const ready = new Promise<PtyRender>((resolve, reject) => {
@@ -152,19 +153,47 @@ export async function captureTui(options: PtyRenderOptions): Promise<PtyRender> 
     rejectReady = reject
   })
 
+  const childPid = () => (child as unknown as { pid: number }).pid
+  const childFd = () => (child as unknown as { fd: number }).fd
+
+  // Kill the whole foreground process group, not just the direct child. The
+  // direct child is `bun run`, which forks the real TUI; killing only `bun run`
+  // left the grandchild holding the pty slave open, so the master read never
+  // returned EIO and the readLoop (and the bun test process) spun forever.
+  const signalGroup = (signal: NodeJS.Signals) => {
+    const pid = childPid()
+    if (!pid) return
+    try {
+      process.kill(-pid, signal)
+    } catch {
+      try {
+        process.kill(pid, signal)
+      } catch {
+        // already gone
+      }
+    }
+  }
+
   const stop = async () => {
     if (stopped) return
     stopped = true
-    try {
-      child.write("\x03")
-    } catch {
-      // the process may already be gone
-    }
-    await Bun.sleep(200)
+    signalGroup("SIGTERM")
+    await Bun.sleep(300)
+    signalGroup("SIGKILL")
     try {
       child.kill()
     } catch {
       // already exited
+    }
+    // Close the master so readLoop gets EBADF and returns, even if some
+    // descendant survived the group kill and still holds the slave open.
+    if (!fdClosed) {
+      fdClosed = true
+      try {
+        fs.closeSync(childFd())
+      } catch {
+        // already closed
+      }
     }
   }
 
@@ -184,14 +213,17 @@ export async function captureTui(options: PtyRenderOptions): Promise<PtyRender> 
       }
     }
     if (!stopped && options.ready(plain(output))) {
-      stopped = true
       clearTimeout(deadline)
+      // Let the final frames flush, then resolve with the captured output and
+      // tear the process down (graceful Ctrl-C, group kill as fallback).
       setTimeout(() => {
         try {
           child.write("\x03")
         } catch {}
-        // Let the final frames flush before resolving.
-        setTimeout(() => resolveReady({ output, stop }), 100)
+        setTimeout(() => {
+          void stop()
+          resolveReady({ output, stop })
+        }, 100)
       }, settleMs)
     }
   }

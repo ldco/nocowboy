@@ -4,16 +4,13 @@ import { Context, Fiber } from "effect"
 /**
  * Identity and project of a UI request.
  *
- * The daemon is shared, but project work is not: a run belongs to the project
- * whose window can watch it. Presence is keyed by the project directory that
- * the SDK sends with every request; the per-process id names the window in
+ * A run belongs to the project whose window is watching it. The project
+ * directory rides with every request; the per-process id names the window in
  * logs and on a goal (Goal.client) so a crash report can say which window
- * armed it. Neither value is a secret — the daemon already authenticates the
- * connection.
+ * armed it. Neither value is a secret.
  */
 export namespace ClientId {
   export const HEADER = "x-nocowboy-client"
-
   export const Ref = Context.Reference<string | undefined>("~nocowboy/ClientID", {
     defaultValue: () => undefined,
   })
@@ -85,4 +82,5 @@ export namespace ClientId {
     const fiber = Fiber.getCurrent()
     return fiber ? Context.getReferenceUnsafe(fiber.context, Ref) : undefined
   }
+
 }

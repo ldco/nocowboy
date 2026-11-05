@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test"
-import { collectActivity } from "@/nocowboy/components/activity-log"
+import { collectActivity, SYSTEM_SILENT_MS, systemStatusLine } from "@/nocowboy/components/activity-log"
 
 describe("collectActivity", () => {
   it("lists running work first, then newest first with durations", () => {
@@ -64,5 +64,27 @@ describe("collectActivity", () => {
       },
     })
     expect(entries).toEqual([])
+  })
+
+  it("reports one system truth: auditing is never idle, silence is unresponsive", () => {
+    expect(systemStatusLine({ busy: false, auditing: false, runningTools: 0, background: 0, silentMs: 0 })).toEqual({
+      key: "activity.systemIdle",
+      params: {},
+    })
+    expect(systemStatusLine({ busy: true, auditing: true, runningTools: 2, background: 0, silentMs: 1_000 })).toEqual({
+      key: "activity.systemAuditing",
+      params: { tools: 2 },
+    })
+    expect(systemStatusLine({ busy: true, auditing: false, runningTools: 1, background: 0, silentMs: 1_000 })).toEqual({
+      key: "activity.systemWorking",
+      params: { tools: 1 },
+    })
+    expect(systemStatusLine({ busy: false, auditing: false, runningTools: 0, background: 3, silentMs: 0 })).toEqual({
+      key: "activity.systemBackground",
+      params: { count: 3 },
+    })
+    expect(
+      systemStatusLine({ busy: true, auditing: true, runningTools: 1, background: 0, silentMs: SYSTEM_SILENT_MS }),
+    ).toEqual({ key: "activity.systemUnresponsive", params: { seconds: 30 } })
   })
 })

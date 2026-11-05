@@ -100,7 +100,7 @@ function statOf(file: string): Stat | undefined {
 
 // Capture the executable's identity at process start. Comparing later against
 // a lazily-captured baseline would miss a replacement that happened before the
-// first health check — exactly the long-lived-daemon case.
+// first health check — exactly the long-lived-server case.
 const STARTUP_STAT: Stat | undefined = EMBEDDED_ID ? statOf(process.execPath) : undefined
 
 /**
@@ -109,7 +109,7 @@ const STARTUP_STAT: Stat | undefined = EMBEDDED_ID ? statOf(process.execPath) : 
  * A release binary is a single file. When it is rebuilt in place the running
  * process keeps executing the old inode (Linux reports the path as `(deleted)`),
  * but `stat(process.execPath)` now points at the new file. Comparing the two
- * snapshots detects exactly the incident's stale-daemon condition.
+ * snapshots detects exactly the incident's stale-server condition.
  */
 export function executableChanged(before: Stat | undefined, after: Stat | undefined): boolean {
   if (!before || !after) return true

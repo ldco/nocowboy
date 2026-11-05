@@ -79,6 +79,7 @@ import * as EffectLogger from "@nocowboy/core/effect/logger"
 import { InstanceState } from "@/effect/instance-state"
 import { TaskTool, type TaskPromptOps } from "@/tool/task"
 import { SessionRunState } from "./run-state"
+import { LiveRuns } from "./live-runs" // nocowboy_change - settle parts of a wedged run
 import { EffectBridge } from "@/effect/bridge"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import { EventV2 } from "@nocowboy/core/event"
@@ -270,7 +271,27 @@ export const layer = Layer.effect(
       yield* elog.info("cancel", { sessionID })
       yield* NoCowboySessionPromptQueue.cancel(sessionID)
       NoCowboySessionPrompt.abortPlanFollowup(sessionID)
-      yield* state.cancel(sessionID)
+      // Reach the tool layer before anything that can block. The tool wrapper
+      // finalizes a cancelled call as completed (truncated output), so this
+      // does not turn an interrupted bash command into an error.
+      ToolCancellation.abort(sessionID)
+      // The cancellation is bounded: the HTTP abort endpoint must always answer.
+      // A runner wedged in an uninterruptible JS promise cannot be interrupted,
+      // so after the deadline we sever its registration and settle the parts.
+      // Without this, the second ESC press looked like a no-op: the request hung
+      // forever while the TUI had already reset its "press again" state.
+      const cancelled = yield* state.cancel(sessionID).pipe(
+        Effect.timeoutOption("3 seconds"),
+        Effect.catchCause((cause) => {
+          return Effect.logWarning("session cancel failed", { sessionID, cause }).pipe(Effect.as(Option.none()))
+        }),
+      )
+      if (Option.isNone(cancelled)) {
+        yield* Effect.logWarning("session cancel timed out; forcing the session idle", { sessionID })
+        LiveRuns.unregister(sessionID)
+        ToolCancellation.abort(sessionID)
+        yield* status.set(sessionID, { type: "idle" })
+      }
       // A tool runs in its own fiber. The abort signal stops it, but the
       // processor may already be gone by the time its result is written, so the
       // persisted part can stay `running` and the TUI then shows a frozen
@@ -706,7 +727,12 @@ export const layer = Layer.effect(
                       { tool: item.id, sessionID: ctx.sessionID, callID: ctx.callID, args },
                       output,
                     )
-                    if (options.abortSignal?.aborted) {
+                    // A session-level cancel (ESC / orphan sweep) aborts the
+                    // tool through `cancellation`, which may win the race
+                    // against the AI SDK signal. Both are authoritative: a
+                    // cancelled tool must still persist its final output
+                    // (truncated bash output) instead of becoming an error.
+                    if (options.abortSignal?.aborted || cancellation.signal.aborted) {
                       yield* input.processor.completeToolCall(options.toolCallId, output)
                     }
                     return output
@@ -2557,7 +2583,17 @@ export const layer = Layer.effect(
               // The audit was already evaluated above (before the completion
               // check); reuse that result so the expensive verifier never runs
               // twice in one turn.
-              const contGoal = GoalService.get(sessionID) ?? goal
+              //
+              // A goal cleared during the turn (goal_clear, the session being
+              // deleted, a transfer to another window) must stop the loop. The
+              // start-of-turn snapshot is stale by definition: falling back to
+              // it re-injected work nobody owned (the 2026-11-05 ghost run).
+              continuation: {
+              const contGoal = GoalService.get(sessionID)
+              if (!contGoal) {
+                yield* Effect.logInfo("autopilot stopped: goal was cleared during the turn", { sessionID })
+                break continuation
+              }
               const isolated = goal.roadmap === true && goal.isolate !== false
               // Roadmap runs work in batches: width comes from the goal, and
               // a custom goal is always sequential. The stored value may be
@@ -2669,6 +2705,7 @@ export const layer = Layer.effect(
               // retargeted as an owned follow-up, so the next turn sees it.
               NoCowboySessionPromptQueue.retarget(sessionID, continuation.info.id)
               yield* Effect.logInfo("autopilot injected a continuation", { turn: contGoal.react })
+              }
             }
           }
 

@@ -17,6 +17,15 @@ export const FileQuery = Schema.Struct({
   path: Schema.String,
 })
 
+export const WritePayload = Schema.Struct({
+  path: Schema.String,
+  content: Schema.String,
+})
+
+export const WriteResponse = Schema.Struct({
+  ok: Schema.Literal(true),
+})
+
 export const FindTextQuery = Schema.Struct({
   ...WorkspaceRoutingQueryFields,
   pattern: Schema.String,
@@ -98,6 +107,17 @@ export const FileApi = HttpApi.make("file")
             identifier: "file.read",
             summary: "Read file",
             description: "Read the content of a specified file.",
+          }),
+        ),
+        HttpApiEndpoint.post("write", FilePaths.content, {
+          query: WorkspaceRoutingQuery,
+          payload: WritePayload,
+          success: described(WriteResponse, "File written"),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "file.write",
+            summary: "Write file",
+            description: "Write text content to a file inside the project directory.",
           }),
         ),
         HttpApiEndpoint.get("status", FilePaths.status, {

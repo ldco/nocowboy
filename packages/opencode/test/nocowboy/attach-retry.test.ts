@@ -48,6 +48,18 @@ describe("attach retry policy", () => {
     expect(capped.action).toBe("stop")
   })
 
+  test("a transport failure after a successful attach never gives up", () => {
+    // A daemon restart is normal: a TUI that was attached must wait for it,
+    // not exit its reconnect loop after 31 seconds.
+    const late = decide({
+      failure: { kind: "transport", message: "Unable to connect" },
+      attempt: 99,
+      bounds: { maxAttempts: 6, initial: 1_000, max: 30_000 },
+      connected: true,
+    })
+    expect(late).toEqual({ action: "retry", delayMs: 30_000 })
+  })
+
   test("build skew is permanent and never retried", () => {
     const decision = decide({ failure: { kind: "build", message: "client build A != server build B" }, attempt: 1 })
     expect(decision.action).toBe("stop")
@@ -115,6 +127,42 @@ describe("attachWithRetry", () => {
     expect(events).toEqual([1, 2])
     expect(result.stopped).toBe(false)
     expect(result.connected).toBe(true)
+  })
+
+  test("reconnects after the stream dies instead of giving up", async () => {
+    const controller = new AbortController()
+    const events: string[] = []
+    const errors: Array<{ message: string; permanent: boolean }> = []
+    let connects = 0
+    let probes = 0
+    const result = await attachWithRetry<string>({
+      signal: controller.signal,
+      // The daemon goes down between the two streams: the probe fails once,
+      // which must not end the loop, then succeeds again after a restart.
+      probe: async () => {
+        probes += 1
+        return probes === 2
+          ? ({ ok: false, failure: { kind: "transport", message: "Unable to connect" } } as const)
+          : ({ ok: true, identity: { buildId: BuildIdentity.id() } } as const)
+      },
+      connect: async () => {
+        connects += 1
+        return (async function* () {
+          yield connects === 1 ? "first" : "second"
+          if (connects === 1) throw new Error("fetch failed")
+        })()
+      },
+      onEvent: (event) => {
+        events.push(event)
+        if (event === "second") controller.abort()
+      },
+      onError: (message, permanent) => errors.push({ message, permanent }),
+      bounds: { initial: 1, max: 2, maxAttempts: 2 },
+    })
+    expect(events).toEqual(["first", "second"])
+    expect(connects).toBe(2)
+    expect(errors).toHaveLength(0)
+    expect(result.stopped).toBe(false)
   })
 })
 

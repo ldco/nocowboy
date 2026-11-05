@@ -73,7 +73,7 @@ test("the sidebar renders its tab bar and the Info tab in memory", async () => {
 
   // Tabs are icons; the hint line names the active one so the bar stays
   // discoverable without wrapping a long localized label onto a second row.
-  for (const icon of [icons.info, icons.roadmap, icons.files, icons.history, icons.commands, icons.settings]) {
+  for (const icon of [icons.info, icons.roadmap, icons.history, icons.commands, icons.settings]) {
     expect(frame).toContain(icon)
   }
   expect(frame).toContain("Info · alt+←/→")
@@ -85,7 +85,6 @@ test("the sidebar renders its tab bar and the Info tab in memory", async () => {
 test("every sidebar tab renders its own real content", async () => {
   const harness = await mountSidebar()
 
-  expect(await clickTab(harness, icons.files, "No changed files")).toContain("No changed files")
   expect(await clickTab(harness, icons.history, "Earlier session")).toContain("Earlier session")
   expect(await clickTab(harness, icons.commands, "/review")).toContain("Review the current diff")
   // Settings is a direct config editor now: config sections, not the status rows

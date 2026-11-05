@@ -39,12 +39,19 @@ export namespace ToolCancellation {
     }
   }
 
-  /** Abort every tool in flight for the session. Safe to call repeatedly. */
+  /**
+   * Abort every tool in flight for the session. Safe to call repeatedly.
+   *
+   * The entries stay registered until each tool's own `release()` runs: a tool
+   * that is finalizing (killing a process group, truncating output) is still
+   * in flight, and `count()` must tell the processor not to mark its part as
+   * an orphan. Clearing the set here made every abort look settled and raced
+   * the finalization (the 2026-11-05 cancel regression).
+   */
   export function abort(sessionID: string) {
     const current = active.get(sessionID)
     if (!current) return
     for (const entry of current) entry.controller.abort()
-    active.delete(sessionID)
   }
 
   export function count(sessionID: string) {

@@ -10,15 +10,15 @@ const log = Log.create({ service: "session.live-runs" })
  * The in-flight session runners of this process, keyed by session.
  *
  * `SessionRunState` keeps its runners in per-directory instance state: a
- * request that starts a prompt, a subagent it spawns and a daemon sweep that
+ * request that starts a prompt, a subagent it spawns and a cancellation that
  * wants to stop both do not share a map. This registry is the one process-wide
  * view, and it carries the instance context captured at registration so a
  * cancellation can run outside the request that created the run.
  *
- * It exists because a daemon outlives the UI that started a run: when the
- * terminal dies the HTTP request is gone, but the fiber is not. Without this
- * map the only way to find the fiber is to re-load every project instance,
- * which is both expensive and racy.
+ * It exists because a run fiber can outlive the HTTP request that started it:
+ * when the terminal dies the request is gone, but the fiber is not. Without
+ * this map the only way to find the fiber is to re-load every project
+ * instance, which is both expensive and racy.
  */
 type Entry = {
   /** The instance the runner belongs to; `undefined` when it could not be captured. */

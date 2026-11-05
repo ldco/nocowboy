@@ -316,6 +316,7 @@ export interface Interface {
   readonly init: () => Effect.Effect<void>
   readonly status: () => Effect.Effect<Info[]>
   readonly read: (file: string) => Effect.Effect<Content>
+  readonly write: (file: string, content: string) => Effect.Effect<void>
   readonly list: (dir?: string) => Effect.Effect<Node[]>
   readonly search: (input: {
     query: string
@@ -541,8 +542,9 @@ export const layer = Layer.effect(
         }
       }
 
+      // The editor writes this text back: trimming here would silently delete
+      // leading/trailing whitespace and the final newline on every save.
       const content = yield* appFs.readFileString(full).pipe(
-        Effect.map((s) => s.trim()),
         Effect.catch(() => Effect.succeed("")),
       )
 
@@ -568,6 +570,39 @@ export const layer = Layer.effect(
       }
 
       return { type: "text" as const, content }
+    })
+
+    /**
+     * Write a text file inside the project. The trust boundary matches `read`:
+     * a path that escapes the project directory is refused, and so is `.git`
+     * (a stray write there corrupts the repository). Directories are created
+     * on demand so a new ticket file needs no separate mkdir call.
+     */
+    const write: Interface["write"] = Effect.fn("File.write")(function* (file: string, content: string) {
+      using _ = log.time("write", { file })
+      const ctx = yield* InstanceState.context
+      if (path.isAbsolute(file)) throw new Error("Access denied: path escapes project directory")
+      const full = path.join(ctx.directory, file)
+
+      if (!containsPath(full, ctx)) {
+        throw new Error("Access denied: path escapes project directory")
+      }
+
+      const relative = path.relative(ctx.directory, full)
+      if (relative.split(path.sep).includes(".git")) {
+        throw new Error("Access denied: protected path")
+      }
+      const protectedNames = Protected.names()
+      if (protectedNames.has(path.basename(full))) {
+        throw new Error("Access denied: protected path")
+      }
+      for (const protectedPath of Protected.paths()) {
+        if (AppFileSystem.contains(protectedPath, full)) {
+          throw new Error("Access denied: protected path")
+        }
+      }
+
+      yield* appFs.writeWithDirs(full, content).pipe(Effect.orDie)
     })
 
     const list = Effect.fn("File.list")(function* (dir?: string) {
@@ -644,7 +679,7 @@ export const layer = Layer.effect(
     })
 
     log.info("init")
-    return Service.of({ init, status, read, list, search })
+    return Service.of({ init, status, read, write, list, search })
   }),
 )
 

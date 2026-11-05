@@ -31,7 +31,6 @@ import { PluginCommand } from "../cli/cmd/plug"
 import { DevSetupCommand, DevAliasCommand } from "./cli/dev-setup"
 import { RollCallCommand } from "./cli/cmd/roll-call"
 import { ProfileCommand } from "./cli/cmd/profile"
-import { DaemonCommand } from "./cli/cmd/daemon"
 import { NocowboyConsoleCommand } from "./cli/cmd/console"
 import { RoadmapCommand } from "../cli/cmd/roadmap"
 import { ScheduleCommand } from "./cli/cmd/schedule"
@@ -79,7 +78,6 @@ export const commands = [
   PrCommand,
   SessionCommand,
   RemoteCommand,
-  DaemonCommand,
   NocowboyConsoleCommand,
   DbCommand,
   ConfigCLICommand,

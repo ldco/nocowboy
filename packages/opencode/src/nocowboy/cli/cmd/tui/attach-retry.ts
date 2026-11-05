@@ -56,6 +56,8 @@ export function decide(input: {
   failure: AttachFailure
   attempt: number
   bounds?: Partial<Bounds>
+  /** True once this client has successfully attached at least once. */
+  connected?: boolean
 }): Decision {
   const bounds = { ...DEFAULT_BOUNDS, ...input.bounds }
   const { failure } = input
@@ -75,6 +77,12 @@ export function decide(input: {
     if (failure.status !== 404 && failure.status !== 408 && failure.status !== 429 && failure.status < 500) {
       return { action: "stop", permanent: true, reason: `the server rejected the attach (HTTP ${failure.status}): ${failure.message}` }
     }
+  }
+  // A transport failure after a successful attach is a server restart,
+  // not a bad URL: a TUI that was already attached must wait for it instead of
+  // tearing down its reconnect loop.
+  if (input.connected && failure.kind === "transport") {
+    return { action: "retry", delayMs: bounds.max }
   }
   if (input.attempt >= bounds.maxAttempts) {
     return {
@@ -228,7 +236,7 @@ export async function attachWithRetry<T>(input: {
       await sleep(retry.delayMs, input.signal)
       continue
     }
-    const decision = decide({ failure, attempt, bounds })
+    const decision = decide({ failure, attempt, bounds, connected })
     if (decision.action === "stop") {
       input.onError(decision.reason, true)
       return { attempts: attempt, stopped: true, reason: decision.reason, connected }

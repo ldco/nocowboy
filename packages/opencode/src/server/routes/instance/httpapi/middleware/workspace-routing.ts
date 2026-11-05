@@ -74,7 +74,7 @@ function defaultDirectory(request: HttpServerRequest.HttpServerRequest, url: URL
   // The SDK sends the caller's project directory as `x-kilo-directory`
   // (URL-encoded) on every request. The older `x-nocowboy-directory` stays
   // supported. Without this, non-GET requests (which are not rewritten into a
-  // `?directory=` query) fell back to the server process cwd — a shared daemon
+  // `?directory=` query) fell back to the server process cwd — a long-lived server
   // hosted at /home then resolved every session's roadmap against /home.
   const header = request.headers["x-nocowboy-directory"] ?? request.headers["x-kilo-directory"]
   if (header) {

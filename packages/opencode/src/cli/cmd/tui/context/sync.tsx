@@ -244,6 +244,15 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
         return
       }
       switch (event.type) {
+        case "server.connected":
+          // The event stream reconnected. A server restart drops every in-flight
+          // run, so the last status this window saw can be a stale `busy`: refresh
+          // it instead of leaving the spinner and the Esc hint stuck forever.
+          void sdk.client.session
+            .status({ workspace })
+            .then((x) => setStore("session_status", reconcile(x.data ?? {})))
+            .catch(() => {})
+          break
         case "server.instance.disposed":
           deleted.clear()
           setStore("background_process", {})

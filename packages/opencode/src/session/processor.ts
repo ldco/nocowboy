@@ -5,6 +5,7 @@ import { Bus } from "@/bus"
 import { Config } from "@/config/config"
 import { EffectBridge } from "@/effect/bridge"
 import type { StallInfo } from "@/nocowboy/session/stream-idle"
+import { ToolCancellation } from "@/nocowboy/session/tool-cancellation" // nocowboy_change - a live tool owns its final state
 import { Permission } from "@/permission"
 import { Plugin } from "@/plugin"
 import { Snapshot } from "@/snapshot"
@@ -925,9 +926,17 @@ export const layer = Layer.effect(
         }
         ctx.reasoningMap = {}
 
+        // A tool that is still registered is in flight, not orphaned: wait for
+        // its own completion so the truncated output is persisted. The outer
+        // cancel budget (3 s) is the bound for a tool that ignores the abort,
+        // so this wait cannot pin the turn forever.
+        const liveTools = ToolCancellation.count(ctx.sessionID) > 0
         yield* Effect.forEach(
           Object.values(ctx.toolcalls),
-          (call) => Deferred.await(call.done).pipe(Effect.timeout("250 millis"), Effect.ignore),
+          (call) =>
+            liveTools
+              ? Deferred.await(call.done).pipe(Effect.timeout("2 seconds"), Effect.ignore)
+              : Deferred.await(call.done).pipe(Effect.timeout("250 millis"), Effect.ignore),
           { concurrency: "unbounded" },
         )
 
@@ -941,6 +950,8 @@ export const layer = Layer.effect(
             delete ctx.toolcalls[toolCallID]
             continue
           }
+          // Still registered after the wait: the tool owns the final state.
+          if (ToolCancellation.count(ctx.sessionID) > 0) continue
           const end = Date.now()
           const metadata = "metadata" in part.state && isRecord(part.state.metadata) ? part.state.metadata : {}
           yield* session.updatePart({

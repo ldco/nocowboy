@@ -4,8 +4,6 @@ import { AppRuntime } from "../../src/effect/app-runtime"
 import { InstanceRef } from "../../src/effect/instance-ref"
 import { Server } from "../../src/server/server"
 import { EventPaths } from "../../src/server/routes/instance/httpapi/groups/event"
-import { ClientPresence } from "../../src/server/client-presence"
-import { ClientId } from "../../src/server/client-id"
 import { Event as ServerEvent } from "../../src/server/event"
 // kilocode_change start - verify transformed EventV2 values at the legacy SSE boundary
 import { Catalog } from "@nocowboy/core/catalog"
@@ -165,47 +163,6 @@ describe("event HttpApi", () => {
     expect(response.headers.get("x-accel-buffering")).toBe("no")
     expect(response.headers.get("x-content-type-options")).toBe("nosniff")
     expect(await readFirstEvent(response)).toMatchObject({ type: "server.connected", properties: {} })
-  })
-
-  test("tracks an event stream by its project", async () => {
-    await using tmp = await tmpdir({ git: true, config: { formatter: false, lsp: false } })
-    const client = "test-window-presence"
-    const response = await app().request(EventPaths.event, {
-      headers: { "x-nocowboy-directory": tmp.path, [ClientId.HEADER]: client },
-    })
-
-    expect(response.status).toBe(200)
-    expect(ClientPresence.countOf(tmp.path)).toBe(1)
-    await readFirstEvent(response)
-
-    const started = Date.now()
-    while (ClientPresence.countOf(tmp.path) > 0) {
-      if (Date.now() - started > 2_000) throw new Error("presence was not released when the stream ended")
-      await Bun.sleep(5)
-    }
-  })
-
-  test("tracks the global event stream by its directory query", async () => {
-    // The SDK moves x-kilo-directory into ?directory= for GET requests, so
-    // this is the shape the TUI actually sends.
-    await using tmp = await tmpdir({ git: true, config: { formatter: false, lsp: false } })
-    const response = await app().request(`${GlobalPaths.event}?directory=${encodeURIComponent(tmp.path)}`)
-    expect(response.status).toBe(200)
-    if (!response.body) throw new Error("missing response body")
-
-    const reader = response.body.getReader()
-    try {
-      expect(ClientPresence.countOf(tmp.path)).toBe(1)
-      await readChunk(reader)
-    } finally {
-      await reader.cancel()
-    }
-
-    const started = Date.now()
-    while (ClientPresence.countOf(tmp.path) > 0) {
-      if (Date.now() - started > 2_000) throw new Error("presence was not released when the stream ended")
-      await Bun.sleep(5)
-    }
   })
 
   test("keeps the event stream open after the initial event", async () => {

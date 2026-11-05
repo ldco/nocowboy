@@ -45,6 +45,7 @@ import { ProjectProvider } from "@tui/context/project"
 import { EditorContextProvider } from "@tui/context/editor"
 import { useEvent } from "@tui/context/event"
 import { SDKProvider, useSDK } from "@tui/context/sdk"
+import { isTurnAbortTimeout, turnAbortSignal } from "@/nocowboy/cli/cmd/tui/abort-turn" // nocowboy_change - bounded ESC abort
 import { StartupLoading } from "@/nocowboy/cli/cmd/tui/component/startup-loading"
 import { SyncProvider, useSync } from "@tui/context/sync"
 import { SyncProviderV2 } from "@tui/context/sync-v2"
@@ -1024,6 +1025,49 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
   useBindings(() => ({
     enabled: () => AppExit.enabled(command.matcher.get(), promptRef.current),
     bindings: tuiConfig.keybinds.gather("app_exit", ["app.exit"]),
+  }))
+
+  // Global interrupt. The prompt-owned escape binding disappeared with the
+  // prompt itself (Files/Editor screens, sidebar-only tabs) and was disabled
+  // whenever the server reported the session idle — the exact state an orphaned
+  // tool part leaves behind. Keep the double-press, but bind it at the app
+  // shell so it works on every screen and can settle a stuck idle session.
+  const [interruptArmed, setInterruptArmed] = createSignal(false)
+  let interruptTimer: ReturnType<typeof setTimeout> | undefined
+  useBindings(() => ({
+    enabled: command.matcher,
+    bindings: [
+      {
+        key: "escape",
+        desc: "Interrupt the current session (press twice)",
+        group: "Session",
+        cmd: () => {
+          const sessionID = route.data.type === "session" ? route.data.sessionID : undefined
+          if (!sessionID) return
+          if (!interruptArmed()) {
+            setInterruptArmed(true)
+            toast.show({ variant: "info", message: t("status.interruptAgain") })
+            interruptTimer = setTimeout(() => setInterruptArmed(false), 5000)
+            return
+          }
+          if (interruptTimer) clearTimeout(interruptTimer)
+          setInterruptArmed(false)
+          void sdk.client.session
+            .abort({ sessionID }, { signal: turnAbortSignal() })
+            .then(() => toast.show({ variant: "success", message: t("status.interruptStopped") }))
+            .catch((error: unknown) =>
+              toast.show({
+                variant: "error",
+                message: isTurnAbortTimeout(error)
+                  ? t("status.interruptTimeout")
+                  : error instanceof Error
+                    ? error.message
+                    : t("status.interruptFailed"),
+              }),
+            )
+        },
+      },
+    ],
   }))
 
   NoCowboyApp.init()

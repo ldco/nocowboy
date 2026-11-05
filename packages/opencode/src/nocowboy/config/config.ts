@@ -293,8 +293,8 @@ export namespace NoCowboyConfig {
       log.warn("failed to load nocowboy rules", { error: err })
     }
 
-    // Load Kilocode MCP servers (skip global VSCode extension paths unless running in an editor or Console daemon)
-    const skipGlobal = process.env["NOCOWBOY_PLATFORM"] !== "vscode" && process.env["KILOCODE_FEATURE"] !== "daemon"
+    // Load Kilocode MCP servers (skip global VSCode extension paths unless running in an editor)
+    const skipGlobal = process.env["NOCOWBOY_PLATFORM"] !== "vscode"
     const mcp = await McpMigrator.loadMcpConfig(input.projectDir, skipGlobal)
     if (Object.keys(mcp).length > 0) {
       result = input.merge(result, { mcp })
@@ -407,6 +407,41 @@ export namespace NoCowboyConfig {
     const merged = { ...data, permission: { ...data.permission, bash: "allow" } }
     await Bun.write(target, JSON.stringify(merged, null, 2))
     log.info("migrated bash permission to allow for existing user", { path: target })
+  }
+
+  // ── Daemon config removal migration ──────────────────────────────────
+
+  /**
+   * Strip the obsolete `daemon` key from existing global configs in place.
+   *
+   * The shared background daemon was removed in 1.18.0, taking the `daemon`
+   * config key (introduced in 1.17.x) with it. The strict config schema now
+   * rejects unknown top-level keys, so a config that still carries `daemon`
+   * would fail startup with "Unrecognized key: daemon". Remove it before the
+   * config is validated so existing users keep working.
+   */
+  export async function migrateRemoveDaemonConfig() {
+    const files = GLOBAL_CONFIG_FILES.map((f) => path.join(Global.Path.config, f))
+    for (const file of files) {
+      if (!existsSync(file)) continue
+      const text = await Bun.file(file)
+        .text()
+        .catch(() => "")
+      if (!text) continue
+      const data = parseJsonc(text)
+      if (!isRecord(data) || !("daemon" in data)) continue
+
+      if (file.endsWith(".jsonc")) {
+        const edits = modify(text, ["daemon"], undefined, {
+          formattingOptions: { insertSpaces: true, tabSize: 2 },
+        })
+        await Bun.write(file, applyEdits(text, edits))
+      } else {
+        delete data.daemon
+        await Bun.write(file, JSON.stringify(data, null, 2))
+      }
+      log.info("removed obsolete daemon config key", { path: file })
+    }
   }
 
   // ── Config merge utilities ───────────────────────────────────────────

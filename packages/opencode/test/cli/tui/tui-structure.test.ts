@@ -1,14 +1,13 @@
 /**
- * Comprehensive TUI test suite — covers all aspects of the TUI.
- *
- * Part A: Runtime tests (spawn TUI, check output)
- * Part B: Source code structure tests (verify files, imports, functions exist)
+ * TUI source-structure tests — compile-time verification of files, imports and
+ * labels. Pure and fast: no pty, no spawned process, no server. The runtime
+ * (real TUI on a pty) checks live in `tui-pty.test.ts` so a slow or leaking
+ * integration harness can never hang this suite.
  */
-import { beforeAll, expect, test } from "bun:test"
+import { expect, test } from "bun:test"
 import { existsSync } from "node:fs"
 import { readdir } from "node:fs/promises"
 import { resolve } from "node:path"
-import { captureTui, plain, type PtyRender } from "./pty-harness"
 
 // Resolve the project root by walking up from this test file until we find package.json
 function findProjectRoot(startDir: string): string {
@@ -30,58 +29,6 @@ const tui = (rel: string) => {
   const feature = resolve(FEATURE_ROOT, rel)
   return existsSync(feature) ? feature : resolve(PLATFORM_ROOT, rel)
 }
-
-// ============================================================
-// PART A — Runtime tests (real TUI process on a node-pty terminal)
-// ============================================================
-
-let render: PtyRender | undefined
-let output = ""
-let frame = ""
-
-beforeAll(async () => {
-  render = await captureTui({
-    cwd: PROJECT_ROOT,
-    command: "bun",
-    args: ["run", "--conditions=browser", resolve(PROJECT_ROOT, "src/index.ts")],
-    ready: (text) => text.includes("NoCowboy") && text.length > 5_000,
-  })
-  output = render.output
-  frame = plain(output)
-}, 45_000)
-
-test("A1. TUI starts on a pty and renders a full frame", () => {
-  expect(output).toContain("\x1b[?1049h") // entered the alternate screen
-  expect(output.length).toBeGreaterThan(5_000)
-  expect(frame.length).toBeGreaterThan(200)
-  expect(output).toMatch(/\x1b\[38;2;\d+;\d+;\d+m/)
-})
-
-test("A2. No fatal errors on startup", () => {
-  const fatal = [
-    "TuiConfig context must be used",
-    "Keymap not found",
-    "require is not defined",
-    "appears to be invalid",
-    "may have expired",
-    "invalid API key",
-    "Declaration or statement expected",
-  ]
-  for (const p of fatal) expect(output).not.toMatch(new RegExp(p, "i"))
-})
-
-test("A3. Brand orange #ff6800 present in rendered output", () => {
-  expect(output).toMatch(/\x1b\[38;2;255;104;0m/)
-})
-
-test("A4. No debug console.error left in startup output", () => {
-  expect(output).not.toContain("LSP toggle")
-  expect(output).not.toContain("toggleLsp called")
-})
-
-// ============================================================
-// PART B — Source code structure tests (compile-time verification)
-// ============================================================
 
 const readFile = (p: string) => Bun.file(p).text()
 
@@ -125,7 +72,6 @@ test("B6. Theme mappings use semantic names (warning, error, success)", async ()
   expect(t.theme.primary).toBeDefined()
   expect(t.theme.accent).toBeDefined()
 })
-
 
 test("B7. LSP sidebar plugin exposes a click target", async () => {
   // LSP status moved out of the settings editor into its own feature plugin.

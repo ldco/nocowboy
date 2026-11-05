@@ -1,20 +1,9 @@
 import open from "open"
 import { cmd } from "@/cli/cmd/cmd"
-import { explicitNetworkOptions, withNetworkOptions, resolveNetworkOptions } from "@/cli/network"
+import { withNetworkOptions, resolveNetworkOptions } from "@/cli/network"
 import { AppRuntime } from "@/effect/app-runtime"
-import { Daemon } from "@/nocowboy/daemon/daemon"
-import { warnPort } from "@/nocowboy/cli/port-warning"
-
-function publicUrl(state: Daemon.State) {
-  return new URL("/console", state.url).toString()
-}
-
-function browserUrl(state: Daemon.State) {
-  const url = new URL("/console", state.url)
-  url.username = state.username
-  url.password = state.password
-  return url.toString()
-}
+import { Server } from "@/server/server"
+import { ServerAuth } from "@/server/auth"
 
 async function launch(url: string) {
   const child = await open(url)
@@ -42,16 +31,25 @@ export const NocowboyConsoleCommand = cmd({
   builder: (yargs) => withNetworkOptions(yargs),
   handler: async (args) => {
     const opts = await AppRuntime.runPromise(resolveNetworkOptions(args))
-    warnPort(opts.port)
-    const daemon = await Daemon.ensure(opts, explicitNetworkOptions())
-    if (daemon.restarted) console.warn("Restarted the daemon to apply the requested network options")
-    const state = daemon.result.state
-    if (!state) throw new Error("Daemon did not provide connection state")
-
-    const url = publicUrl(state)
-    await launch(browserUrl(state)).catch((err) => {
+    // No shared daemon: the console runs its own embedded server in this
+    // process. It lives exactly as long as this command does (Ctrl+C stops it),
+    // so there is no server without a client.
+    const server = await Server.listen(opts)
+    const url = new URL("/console", server.url.toString())
+    const password = ServerAuth.resolvePassword()
+    if (password) {
+      url.username = process.env["NOCOWBOY_SERVER_USERNAME"] ?? "nocowboy"
+      url.password = password
+    }
+    await launch(url.toString()).catch((err) => {
       console.warn(`Could not open browser automatically: ${err instanceof Error ? err.message : String(err)}`)
     })
-    console.log(`NoCowboy Console: ${url}`)
+    console.log(`NoCowboy Console: ${url.toString()}`)
+    console.log("Press Ctrl+C to stop.")
+    await new Promise<void>((resolve) => {
+      process.once("SIGINT", resolve)
+      process.once("SIGTERM", resolve)
+    })
+    await server.stop(true)
   },
 })

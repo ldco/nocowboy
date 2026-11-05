@@ -6,8 +6,6 @@ import { HttpServerRequest, HttpServerResponse } from "effect/unstable/http"
 import { HttpApiBuilder } from "effect/unstable/httpapi"
 import * as Sse from "effect/unstable/encoding/Sse"
 import { EventReplay } from "../event-replay"
-import { ClientPresence } from "@/server/client-presence"
-import { ClientId } from "@/server/client-id"
 import { EventApi } from "../groups/event"
 
 const log = Log.create({ service: "server" })
@@ -34,28 +32,19 @@ function lastEventID(request: HttpServerRequest.HttpServerRequest): string | und
   return trimmed === "" ? undefined : trimmed
 }
 
-function eventResponse(
-  replay: EventReplay.Interface,
-  resumeFrom: string | undefined,
-  project: string | undefined,
-  client: string | undefined,
-) {
+function eventResponse(replay: EventReplay.Interface, resumeFrom: string | undefined) {
   return Effect.gen(function* () {
     // `connect` must run in the request context: the replay stream resolves
     // instance services when it is created, not when it is consumed.
     const frames = yield* replay.connect(resumeFrom)
     return HttpServerResponse.stream(
       Stream.suspend(() => {
-        // Count this UI subscription exactly like the global stream: an
-        // instance-scoped client is still a human watching the run.
-        const release = ClientPresence.attach(project, client)
-        log.info("event connected", { project, client, clients: ClientPresence.count() })
+        log.info("event connected")
         return frames.pipe(
           Stream.takeUntil((frame) => frameType(frame) === "server.instance.disposed"),
           Stream.map(eventData),
           Stream.pipeThroughChannel(Sse.encode()),
           Stream.encodeText,
-          Stream.ensuring(Effect.sync(release)),
           Stream.ensuring(Effect.sync(() => log.info("event disconnected"))),
         )
       }),
@@ -78,13 +67,7 @@ export const eventHandlers = HttpApiBuilder.group(EventApi, "event", (handlers) 
     return handlers.handleRaw(
       "subscribe",
       Effect.fn("EventHttpApi.subscribe")(function* (ctx: { request: HttpServerRequest.HttpServerRequest }) {
-        const headers = ctx.request.headers as Record<string, string | undefined>
-        return yield* eventResponse(
-          replay,
-          lastEventID(ctx.request),
-          ClientId.projectOf(ctx.request),
-          ClientId.fromHeaders(headers),
-        )
+        return yield* eventResponse(replay, lastEventID(ctx.request))
       }),
     )
   }),

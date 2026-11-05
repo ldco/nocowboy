@@ -38,6 +38,7 @@ import { Effect, Layer, Option, Context, Schema, Types } from "effect"
 import { NonNegativeInt, optionalOmitUndefined } from "@nocowboy/core/schema"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import { LiveRuns } from "./live-runs" // nocowboy_change - recover parts orphaned by a restart
+import { ToolCancellation } from "@/nocowboy/session/tool-cancellation" // nocowboy_change - a live tool is not an orphan
 
 const log = Log.create({ service: "session" })
 
@@ -742,7 +743,25 @@ export const layer: Layer.Layer<
         workspaceID: original.workspaceID,
         title,
       })
-      const msgs = yield* messages({ sessionID: input.sessionID })
+      // Read the source WITHOUT settling: a pending task call must reach
+      // `detachPart`, which turns it into "still pending when forked". The
+      // public `messages` helper settles orphaned parts on read, which would
+      // relabel the call "Interrupted by a restart" first and lose the fork
+      // contract (the 2026-11-05 fork regression).
+      const msgs: MessageV2.WithParts[] = []
+      {
+        let before: string | undefined
+        while (true) {
+          const page = yield* MessageV2.page({ sessionID: input.sessionID, limit: 50, before })
+          for (let i = page.items.length - 1; i >= 0; i--) {
+            const item = page.items[i]
+            if (item) msgs.push(item)
+          }
+          if (!page.more || !page.cursor) break
+          before = page.cursor
+        }
+        msgs.reverse()
+      }
       const idMap = new Map<string, MessageID>()
       const writer = NoCowboySession.writer(session.id, sync)
 
@@ -834,13 +853,18 @@ export const layer: Layer.Layer<
 
     /**
      * A tool runs in this process's fibers. If the process died mid-tool (crash,
-     * daemon restart, the 2026-11-04 disk incident), the persisted part stays
+     * process restart, the 2026-11-04 disk incident), the persisted part stays
      * `running` forever and the TUI renders a frozen spinner across restarts.
      * Settle those rows when the session has no live runner: the tool was
      * interrupted, say so, and complete the assistant message.
      */
     const settleItems = Effect.fnUntraced(function* (sessionID: SessionID, items: MessageV2.WithParts[]) {
       if (LiveRuns.list().includes(sessionID)) return 0
+      // A tool that is still registered is not orphaned: it is in flight and
+      // will persist its own result. Settling it here raced the tool's
+      // completion and turned an aborted bash call into `error`, losing the
+      // truncated output (the 2026-11-05 cancel regression).
+      if (ToolCancellation.count(sessionID) > 0) return 0
       let settled = 0
       for (const item of items) {
         if (item.info.role !== "assistant") continue
@@ -859,7 +883,11 @@ export const layer: Layer.Layer<
           touched = true
           settled++
         }
-        if (!item.info.time.completed || touched) {
+        // Only a message whose tool part was actually settled is interrupted.
+        // A dangling assistant row with no parts is a different recovery case:
+        // marking it `error` here hid it from recoverDanglingAssistant, which
+        // then left the row in history forever (the 2026-11-05 recovery bug).
+        if (touched) {
           item.info.time = { ...item.info.time, completed: item.info.time.completed ?? Date.now() }
           if (!item.info.error) {
             item.info.error = new MessageV2.AbortedError(

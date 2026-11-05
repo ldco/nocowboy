@@ -43,6 +43,31 @@ describe("tui sync", () => {
     }
   })
 
+  test("a reconnected stream clears a stale busy status", async () => {
+    const previous = Global.Path.state
+    await using tmp = await tmpdir()
+    Global.Path.state = tmp.path
+    await Bun.write(`${tmp.path}/kv.json`, "{}")
+    const { app, emit, sync } = await mount()
+
+    try {
+      // After a daemon restart this window still holds the pre-restart busy
+      // status; the run is gone and the spinner would never stop without a
+      // refresh on reconnect.
+      sync.set("session_status", "ses_stale", { type: "busy" })
+      emit({
+        directory: "global",
+        project: "proj_test",
+        workspace: undefined,
+        payload: { id: "evt_connected", type: "server.connected", properties: {} },
+      })
+      await wait(() => sync.data.session_status["ses_stale"] === undefined)
+    } finally {
+      app.renderer.destroy()
+      Global.Path.state = previous
+    }
+  })
+
   test("vcs branch updates only apply for the active workspace", async () => {
     const previous = Global.Path.state
     await using tmp = await tmpdir()

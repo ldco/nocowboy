@@ -11,6 +11,7 @@ import { DialogSettingsAgent } from "@/nocowboy/cli/cmd/tui/component/dialog-set
 import { createEffect, createMemo, createSignal, createResource, onCleanup, onMount, Show, For, type JSX } from "solid-js"
 import { useTheme } from "@tui/context/theme"
 import { useI18n } from "@tui/context/i18n"
+import { isTurnAbortTimeout, turnAbortSignal } from "@/nocowboy/cli/cmd/tui/abort-turn" // nocowboy_change - bounded ESC abort
 import { useTuiConfig } from "@tui/context/tui-config"
 import { InstallationVersion } from "@nocowboy/core/installation/version"
 import { TuiPluginRuntime } from "@tui/plugin/runtime"
@@ -40,30 +41,18 @@ import {
   type SettingsField,
 } from "@/nocowboy/cli/cmd/tui/component/settings-config-model"
 import { t } from "@tui/context/i18n"
-import { ChangedFilesTab, toChangedFiles } from "@/nocowboy/cli/cmd/tui/component/changed-files"
-import { useScreenOptional } from "@/nocowboy/components/nocowboy-bars"
-import { useWorkbenchOptional } from "@/nocowboy/components/workbench"
 import { RoadmapChecklistView } from "@/nocowboy/plugins/sidebar-roadmap"
 import { readRoadmapChecklist } from "@/nocowboy/plugins/roadmap-checklist-source"
 import { createRoadmapRevision } from "@/nocowboy/plugins/roadmap-live"
 import { icons } from "@/nocowboy/icons"
-import { DiffViewer, formatDiff } from "@/nocowboy/cli/cmd/tui/routes/session/dialog-timeline"
-import { collectActivity, type ActivityEntry } from "@/nocowboy/components/activity-log"
+import { collectActivity, systemStatusLine, type ActivityEntry } from "@/nocowboy/components/activity-log"
 import { Spinner } from "@tui/component/spinner"
-
-type GitFileStatus = {
-  file: string
-  additions: number
-  deletions: number
-  status: "added" | "deleted" | "modified"
-  code?: string
-}
 
 let _historyScrollbox: any = undefined
 
 const log = Log.create({ service: "tui.sidebar" })
 
-type SidebarTab = "info" | "roadmap" | "changed" | "activity" | "history" | "commands" | "settings"
+type SidebarTab = "info" | "roadmap" | "activity" | "history" | "commands" | "settings"
 const brand = RGBA.fromInts(0xff, 0x68, 0x00)
 
 /**
@@ -86,7 +75,6 @@ function TabBar(props: {
   const tabs: { key: SidebarTab; labelKey: Parameters<typeof t>[0]; icon: string }[] = [
     { key: "info", labelKey: "sidebar.info", icon: icons.info },
     { key: "roadmap", labelKey: "sidebar.roadmap", icon: icons.roadmap },
-    { key: "changed", labelKey: "sidebar.changed", icon: icons.files },
     { key: "activity", labelKey: "sidebar.activity", icon: icons.bolt },
     { key: "history", labelKey: "sidebar.history", icon: icons.history },
     { key: "commands", labelKey: "sidebar.templates", icon: icons.commands },
@@ -593,8 +581,13 @@ function ActivityTab(props: { sessionID: string }) {
       if (result.error) {
         toast.show({
           variant: "error",
-          title: kind === "stop" ? "Failed to stop process" : "Failed to restart process",
+          title: kind === "stop" ? t("activity.stopProcessFailed") : t("activity.restartProcessFailed"),
           message: errorMessage(result.error),
+        })
+      } else {
+        toast.show({
+          variant: "success",
+          message: kind === "stop" ? t("activity.stopDone") : t("activity.restartDone"),
         })
       }
     } catch (err) {
@@ -608,10 +601,22 @@ function ActivityTab(props: { sessionID: string }) {
     }
   }
 
+  const [stopping, setStopping] = createSignal(false)
   function stopTurn() {
-    void sdk.client.session.abort({ sessionID: props.sessionID }).catch((err) => {
-      toast.show({ variant: "error", title: "Failed to stop the turn", message: errorMessage(err) })
-    })
+    if (stopping()) return
+    setStopping(true)
+    toast.show({ variant: "info", message: t("activity.stopping") })
+    void sdk.client.session
+      .abort({ sessionID: props.sessionID }, { signal: turnAbortSignal() })
+      .then(() => toast.show({ variant: "success", message: t("status.interruptStopped") }))
+      .catch((err) => {
+        toast.show({
+          variant: "error",
+          title: t("activity.stopTurnFailed"),
+          message: isTurnAbortTimeout(err) ? t("status.interruptTimeout") : errorMessage(err),
+        })
+      })
+      .finally(() => setStopping(false))
   }
   // A running entry must visibly age even when the server sends no new output.
   const [now, setNow] = createSignal(Date.now())
@@ -628,6 +633,7 @@ function ActivityTab(props: { sessionID: string }) {
       now: now(),
     })
   })
+
   const clock = (ts: number) =>
     new Date(ts).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
   const duration = (entry: ActivityEntry) => {
@@ -643,8 +649,75 @@ function ActivityTab(props: { sessionID: string }) {
     return lines.at(-1) ?? ""
   }
 
+  // ---------------------------------------------------------------------------
+  // Global system truth. The roadmap tab used to say "In review" while this tab
+  // showed nothing and the chat looked idle, because each surface guessed at the
+  // state independently. This line is the single operator-facing answer to
+  // "what is the machine doing right now?", including a heartbeat: a busy
+  // session that stops producing updates for 30s is called out as unresponsive
+  // instead of showing a spinner forever.
+  // ---------------------------------------------------------------------------
+  const sessionStatus = createMemo(() => sync.data.session_status?.[props.sessionID]?.type ?? "idle")
+  const working = createMemo(() => sessionStatus() !== "idle")
+  const runningTools = createMemo(() => entries().filter((entry) => entry.status === "running"))
+  const activeProcesses = createMemo(() => processes().filter((item) => !processTerminal(item.status)))
+  const auditing = createMemo(() => runningTools().some((entry) => entry.tool === "roadmap_audit"))
+  // A fingerprint of everything that proves work is moving: message count, tool
+  // states and streamed text length. It deliberately excludes the 1s clock so a
+  // ticking `now()` can never fake a heartbeat.
+  const dataVersion = createMemo(() => {
+    const messages = sync.data.message[props.sessionID] ?? []
+    let stamp = messages.length
+    for (const message of messages) {
+      for (const part of sync.data.part[message.id] ?? []) {
+        if (part?.type === "text") stamp += part.text?.length ?? 0
+        else if (part?.type === "tool") {
+          const state = part.state as { status?: string; time?: { start?: number; end?: number } }
+          stamp += state.time?.end ?? state.time?.start ?? 0
+          stamp += String(state.status ?? "").length
+        }
+      }
+    }
+    stamp += processes().length
+    for (const item of processes()) stamp += String(item.status).length + (item.time?.updated ?? 0)
+    return stamp
+  })
+  const [lastSeen, setLastSeen] = createSignal(Date.now())
+  createEffect(() => {
+    void dataVersion()
+    setLastSeen(Date.now())
+  })
+  const silentMs = createMemo(() => (working() ? Math.max(0, now() - lastSeen()) : 0))
+  const unresponsive = createMemo(() => silentMs() >= 30_000)
+  const pulse = createMemo(() => (working() ? "|/-\\"[Math.floor(now() / 400) % 4] : "·"))
+  const systemLine = createMemo(() => {
+    const line = systemStatusLine({
+      busy: working(),
+      auditing: auditing(),
+      runningTools: runningTools().length,
+      background: activeProcesses().length,
+      silentMs: silentMs(),
+    })
+    return t(line.key, line.params as never)
+  })
+  const systemColor = createMemo(() =>
+    unresponsive() ? theme.error : auditing() || working() ? theme.warning : activeProcesses().length > 0 ? theme.info : theme.textMuted,
+  )
+
   return (
     <scrollbox flexGrow={1} paddingRight={1}>
+      <box flexDirection="column" paddingBottom={1} flexShrink={0}>
+        <text fg={systemColor()} wrapMode="word">
+          <b>{pulse()}</b> {systemLine()}
+        </text>
+        {/* The sidebar is 42 cells wide: the stop control must live on its own
+            line, otherwise it overflows the row and clips to an unclickable
+            "[stop". */}
+        <Show when={unresponsive() || working()}>
+          <text fg={theme.error} onMouseUp={stopTurn}>[{t("activity.stopTurn")}]</text>
+        </Show>
+      </box>
+
       <Show when={processes().length > 0}>
         <box flexDirection="column" paddingBottom={1}>
           <text fg={theme.text} attributes={TextAttributes.BOLD}>{t("sidebar.backgroundProcesses")}</text>
@@ -729,10 +802,6 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
   const sdk = useSDK()
   const toast = useToast()
   const dialog = useDialog()
-  // Present in the app shell; absent when this widget is mounted standalone in
-  // a render test. Navigation and the editor store live in the shell.
-  const screen = useScreenOptional()
-  const workbench = useWorkbenchOptional()
   log.debug("sidebar.mount", { sessionID: props.sessionID, overlay: props.overlay })
   const session = createMemo(() => sync.session.get(props.sessionID))
   const workspace = () => {
@@ -751,29 +820,6 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
   const [selectedIdx, setSelectedIdx] = createSignal(0)
   const [navigating, setNavigating] = createSignal(false)
 
-  // The Files tab is the *working tree*, not the session diff: git status is the
-  // source of truth, so uncommitted edits made outside this session still show
-  // up. Poll while the tab is visible and refetch on every tab open.
-  const [filesTick, setFilesTick] = createSignal(0)
-  const [gitChangedFiles] = createResource(
-    () => (tab() === "changed" ? { tick: filesTick(), directory: project.instance.directory() } : undefined),
-    async (input) => {
-      const result = await sdk.client.vcs.status(
-        { directory: input.directory },
-        { throwOnError: false },
-      )
-      return toChangedFiles((result.data ?? []) as GitFileStatus[])
-    },
-  )
-  const changedFiles = createMemo(() => gitChangedFiles.latest ?? gitChangedFiles() ?? [])
-  const filesLoading = () => gitChangedFiles.loading && changedFiles().length === 0
-
-  createEffect(() => {
-    if (tab() !== "changed") return
-    const timer = setInterval(() => setFilesTick((tick) => tick + 1), 2_000)
-    onCleanup(() => clearInterval(timer))
-  })
-
   // "Is there anything left to do?" for the roadmap tab. The roadmap view owns
   // this data only after the tab is opened, so the shell keeps its own cheap
   // live read: no actionable work means the tab icon is muted, not hidden.
@@ -791,27 +837,6 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
     // Review is pending work too: the audit still has to accept it.
     return read.checklist.active.length > 0 || read.checklist.review.length > 0
   })
-
-  const openDiff = async (file: ReturnType<typeof toChangedFiles>[number]) => {
-    // Inside the app shell a file opens in the dedicated Editor screen: the Chat
-    // tab keeps its history and scroll position. Only a standalone widget (no
-    // screen/workbench context) falls back to the over-chat diff dialog.
-    if (screen && workbench) {
-      screen.setScreen("edit")
-      await workbench.openFile(file.file)
-      return
-    }
-    // `git status` has no patch text; fetch the working-tree diff for the click
-    // so the dialog still shows the change instead of an empty body.
-    let patch = file.patch
-    if (!patch) {
-      const result = await sdk.client.vcs
-        .diff({ mode: "git", directory: project.instance.directory() }, { throwOnError: false })
-        .catch(() => undefined)
-      patch = result?.data?.find((item) => item.file === file.file)?.patch
-    }
-    dialog.replace(() => <DiffViewer content={formatDiff({ ...file, patch })} />)
-  }
 
   const [sessions] = createResource(async () => {
     const result = await sdk.client.experimental.session.list(
@@ -868,7 +893,6 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
   const tabKeys = createMemo<SidebarTab[]>(() => [
     "info",
     "roadmap",
-    "changed",
     ...(activityLog() ? ["activity" as const] : []),
     "history",
     "commands",
@@ -997,18 +1021,6 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
           duration and last live line. */}
       <Show when={tab() === "activity"}>
         <ActivityTab sessionID={props.sessionID} />
-      </Show>
-
-      {/* Changed files Tab — full diff list; Info keeps only the summary */}
-      <Show when={tab() === "changed"}>
-        <box flexDirection="column" flexGrow={1}>
-          <ChangedFilesTab
-            files={changedFiles()}
-            theme={theme}
-            onOpen={openDiff}
-            loading={filesLoading()}
-          />
-        </box>
       </Show>
 
       {/* History Tab — session list / nocowboy_change start */}

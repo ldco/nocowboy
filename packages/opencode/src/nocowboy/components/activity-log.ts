@@ -96,3 +96,41 @@ export function collectActivity(input: {
   })
   return entries.slice(0, input.limit ?? 60)
 }
+
+/**
+ * The Activity tab's global status line. Kept pure so the "one truth" rule is
+ * testable: an auditing run is never presented as idle, a busy system that has
+ * gone silent is called out, and background work is not hidden.
+ */
+export type SystemStatus = {
+  /** The server reports the session as busy (a turn or tool is running). */
+  busy: boolean
+  /** A roadmap audit tool is currently running. */
+  auditing: boolean
+  /** Tool rows with status `running`. */
+  runningTools: number
+  /** Background processes that have not terminated. */
+  background: number
+  /** Milliseconds since the last observable update while busy. */
+  silentMs: number
+}
+
+export type SystemStatusLine =
+  | { key: "activity.systemUnresponsive"; params: { seconds: number } }
+  | { key: "activity.systemAuditing"; params: { tools: number } }
+  | { key: "activity.systemWorking"; params: { tools: number } }
+  | { key: "activity.systemBackground"; params: { count: number } }
+  | { key: "activity.systemIdle"; params: Record<string, never> }
+
+/** A busy turn with no update for this long is shown as unresponsive. */
+export const SYSTEM_SILENT_MS = 30_000
+
+export function systemStatusLine(state: SystemStatus): SystemStatusLine {
+  if (state.busy && state.silentMs >= SYSTEM_SILENT_MS) {
+    return { key: "activity.systemUnresponsive", params: { seconds: Math.floor(state.silentMs / 1000) } }
+  }
+  if (state.auditing) return { key: "activity.systemAuditing", params: { tools: state.runningTools } }
+  if (state.busy) return { key: "activity.systemWorking", params: { tools: state.runningTools } }
+  if (state.background > 0) return { key: "activity.systemBackground", params: { count: state.background } }
+  return { key: "activity.systemIdle", params: {} }
+}

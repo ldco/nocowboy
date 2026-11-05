@@ -52,10 +52,49 @@ function WorkbenchHarness() {
   )
 }
 
-async function mountWorkbench(content = "line one\nline two\nline three") {
+type Override = (
+  url: URL,
+  input: Parameters<typeof globalThis.fetch>[0],
+  init?: Parameters<typeof globalThis.fetch>[1],
+) => Response | undefined | Promise<Response | undefined>
+
+type WriteBody = { path: string; content: string }
+
+function methodOf(
+  input: Parameters<typeof globalThis.fetch>[0],
+  init?: Parameters<typeof globalThis.fetch>[1],
+): string {
+  if (init?.method) return init.method.toUpperCase()
+  return input instanceof Request ? input.method.toUpperCase() : "GET"
+}
+
+async function bodyOf(
+  input: Parameters<typeof globalThis.fetch>[0],
+  init?: Parameters<typeof globalThis.fetch>[1],
+): Promise<WriteBody | undefined> {
+  const raw =
+    init?.body !== undefined && init?.body !== null
+      ? String(init.body)
+      : input instanceof Request
+        ? await input.clone().text()
+        : ""
+  if (!raw) return undefined
+  try {
+    return JSON.parse(raw) as WriteBody
+  } catch {
+    return undefined
+  }
+}
+
+async function mountWorkbench(content = "line one\nline two\nline three", override?: Override) {
   const base = harnessFetch()
-  const fetch = (async (input: Parameters<typeof globalThis.fetch>[0]) => {
+  const fetch = (async (
+    input: Parameters<typeof globalThis.fetch>[0],
+    init?: Parameters<typeof globalThis.fetch>[1],
+  ) => {
     const url = new URL(input instanceof Request ? input.url : String(input))
+    const custom = await override?.(url, input, init)
+    if (custom) return custom
     if (url.pathname === "/vcs/status") {
       return json([
         { file: "src/app.ts", additions: 2, deletions: 1, status: "modified", code: " M" },
@@ -67,7 +106,7 @@ async function mountWorkbench(content = "line one\nline two\nline three") {
     if (url.pathname === "/file/content") {
       return json({ type: "text", content })
     }
-    return base.fetch(input)
+    return base.fetch(input, init)
   }) as typeof globalThis.fetch
 
   const harness = await mountHeadless(
@@ -192,4 +231,58 @@ test("the Editor explains an unreadable file", async () => {
   await harness.renderer.mockMouse.click(row.x, row.y)
   const editor = await waitForText(harness.renderer, "File not found")
   expect(editor).toContain("gone.ts")
+})
+
+test("a changed row opens the diff mode and renders the added line", async () => {
+  const patch = ["@@ -1,2 +1,3 @@", " line one", " line two", "+line added"].join("\n")
+  const harness = await mountWorkbench("line one\nline two", (url) => {
+    if (url.pathname === "/file/content") {
+      return json({ type: "text", content: "line one\nline two", diff: patch })
+    }
+  })
+
+  const files = await waitForText(harness.renderer, "src/app.ts")
+  const row = locate(files, "src/app.ts")
+  await harness.renderer.mockMouse.click(row.x, row.y)
+
+  const editor = await waitForText(harness.renderer, "line added")
+  expect(editor).toContain("[Diff]")
+})
+
+test("[Edit] shows the textarea and [Save] posts the edited text", async () => {
+  const writes: WriteBody[] = []
+  const harness = await mountWorkbench(undefined, async (url, input, init) => {
+    if (url.pathname === "/file/content" && methodOf(input, init) === "POST") {
+      const body = await bodyOf(input, init)
+      if (body) writes.push(body)
+      return json({ ok: true })
+    }
+  })
+
+  const files = await waitForText(harness.renderer, "src/app.ts")
+  const row = locate(files, "src/app.ts")
+  await harness.renderer.mockMouse.click(row.x, row.y)
+  const view = await waitForText(harness.renderer, "line one")
+
+  const edit = locate(view, "[Edit]")
+  await harness.renderer.mockMouse.click(edit.x, edit.y)
+  await waitForText(harness.renderer, "[Save]")
+
+  // The textarea is focused on mount; one keystroke makes it dirty.
+  await harness.renderer.mockInput.typeText("X")
+  const dirty = await waitForText(harness.renderer, "unsaved")
+  expect(dirty).toContain("[Save]")
+
+  const save = locate(dirty, "[Save]")
+  await harness.renderer.mockMouse.click(save.x, save.y)
+
+  const deadline = Date.now() + 3000
+  while (writes.length === 0 && Date.now() < deadline) {
+    await harness.renderer.renderOnce()
+    await Bun.sleep(10)
+  }
+  expect(writes).toHaveLength(1)
+  expect(writes[0]!.path).toBe("src/app.ts")
+  expect(writes[0]!.content).toContain("X")
+  expect(writes[0]!.content).toContain("line one")
 })

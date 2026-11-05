@@ -78,19 +78,28 @@ export const layer = Layer.effect(
     })
 
     const cancel = Effect.fn("SessionRunState.cancel")(function* (sessionID: SessionID) {
-      // Reach the tool layer first. Tools run in their own runtime fibers, so a
-      // turn fiber stuck in an uninterruptible await would otherwise keep a
-      // child process or an MCP request alive and the session busy until the
-      // tool deadline (20 min by default). ESC must mean "stop now".
+      // Reach the tool layer immediately: the tool runs in its own fiber and
+      // must see the cancel even when the turn fiber is stuck in the processor
+      // cleanup (which is what made the old order wait for the runner grace).
       ToolCancellation.abort(sessionID)
       yield* cancelBackgroundJobs(background, sessionID)
       const data = yield* InstanceState.get(state)
       const existing = data.runners.get(sessionID)
       if (!existing || !existing.busy) {
+        // No turn owns a tool any more, but a tool fiber may still be alive.
+        ToolCancellation.abort(sessionID)
         yield* status.set(sessionID, { type: "idle" })
         return
       }
+      // Interrupt the turn, then re-assert the tool signal. The early
+      // `ToolCancellation.abort` above already reached the tool layer; the
+      // turn interrupt is the AI SDK's own abort (`ctx.abort`). The tool
+      // wrapper completes a cancelled call on `cancellation.signal.aborted`,
+      // so the early signal persists the truncated output instead of turning
+      // the interrupted bash call into `error`. The second abort is a no-op
+      // fallback for a tool that ignored the signal and is now orphaned.
       yield* existing.cancel
+      ToolCancellation.abort(sessionID)
     })
 
     const ensureRunning = Effect.fn("SessionRunState.ensureRunning")(function* (
@@ -100,7 +109,7 @@ export const layer = Layer.effect(
     ) {
       const next = yield* runner(sessionID, onInterrupt)
       // Register only while work is in flight: an idle runner is not something
-      // a daemon sweep should cancel, and an entry that never reaches onIdle
+      // a cancellation should cancel, and an entry that never reaches onIdle
       // (a cancelled run) is dropped by the sweep itself. The handle is the
       // service's full cancel, not just the runner's: the task workers of a
       // roadmap turn are background jobs of this session, and a window dying

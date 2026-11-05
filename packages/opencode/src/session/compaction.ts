@@ -151,18 +151,21 @@ function preserveRecentBudget(input: { cfg: Config.Info; model: Provider.Model; 
 
 function turns(messages: MessageV2.WithParts[]) {
   const result: Turn[] = []
+  let prev: Turn | undefined
   for (let i = 0; i < messages.length; i++) {
     const msg = messages[i]
     if (msg.info.role !== "user") continue
-    if (msg.parts.some((part) => part.type === "compaction")) continue
-    result.push({
-      start: i,
-      end: messages.length,
-      id: msg.info.id,
-    })
-  }
-  for (let i = 0; i < result.length - 1; i++) {
-    result[i].end = result[i + 1].start
+    // Every user row is a boundary, including a compaction marker. The
+    // summary assistant row that follows a marker must not be glued to the
+    // previous turn: its (potentially huge) size would consume the tail
+    // budget and push a real turn out of the retained tail.
+    if (prev) prev.end = i
+    if (msg.parts.some((part) => part.type === "compaction")) {
+      prev = undefined
+      continue
+    }
+    prev = { start: i, end: messages.length, id: msg.info.id }
+    result.push(prev)
   }
   return result
 }

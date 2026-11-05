@@ -1,6 +1,7 @@
 import type { TuiPlugin, TuiPluginModule, TuiThemeCurrent } from "@nocowboy/plugin/tui"
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { TextAttributes } from "@opentui/core"
+import path from "node:path"
 import { useKeyboard } from "@opentui/solid"
 import { useSync } from "@tui/context/sync"
 import { useTheme } from "@tui/context/theme"
@@ -16,6 +17,9 @@ import { markRoadmapItemDone, readRoadmapChecklist } from "./roadmap-checklist-s
 import { createRoadmapRevision } from "./roadmap-live"
 import { icons, spinnerFrame } from "@/nocowboy/icons"
 import { SectionHeader } from "@/nocowboy/components/section-header"
+import { useScreenOptional } from "@/nocowboy/components/nocowboy-bars"
+import { useWorkbenchOptional } from "@/nocowboy/components/workbench"
+import { defaultTicketPath, readTicket, toOrigin } from "./roadmap-ticket"
 
 const id = "internal:nocowboy-sidebar-roadmap"
 
@@ -95,8 +99,11 @@ function RoadmapRow(props: {
   spin: number
   busy?: boolean
   hover?: boolean
+  focus?: boolean
   onAction?: () => void
   onHover: (id?: string) => void
+  onFocus?: (id: string) => void
+  onOpen?: () => void
 }) {
   return (
     <box
@@ -104,9 +111,17 @@ function RoadmapRow(props: {
       justifyContent="space-between"
       alignItems="center"
       gap={1}
-      backgroundColor={props.hover ? props.theme.backgroundElement : undefined}
-      onMouseOver={() => props.onHover(props.item.id)}
+      backgroundColor={props.hover || props.focus ? props.theme.backgroundElement : undefined}
+      onMouseOver={() => {
+        props.onHover(props.item.id)
+        props.onFocus?.(props.item.id)
+      }}
       onMouseOut={() => props.onHover(undefined)}
+      onMouseUp={(event: { button?: number; preventDefault?: () => void }) => {
+        if (event?.button !== undefined && event.button !== 0) return
+        event?.preventDefault?.()
+        props.onOpen?.()
+      }}
     >
       <box flexDirection="row" gap={1} flexGrow={1} flexShrink={1} minWidth={0}>
         <text flexShrink={0} fg={statusColor(props.item, props.theme)}>
@@ -130,7 +145,14 @@ function RoadmapRow(props: {
                 fg={props.action === "done" ? props.theme.success : props.theme.textMuted}
                 onMouseDown={(event: any) => {
                   event?.preventDefault?.()
+                  event?.stopPropagation?.()
                   props.onAction?.()
+                }}
+                onMouseUp={(event: any) => {
+                  // The row opens the ticket on mouse-up; an action click must
+                  // not also open it.
+                  event?.preventDefault?.()
+                  event?.stopPropagation?.()
                 }}
               >
                 {/* "Advance to done", not a check: a check here made every
@@ -176,6 +198,10 @@ export function RoadmapChecklistView(props: {
   const { theme } = useTheme()
   const dialog = useDialog()
   const toast = useToast()
+  // Present in the app shell; absent when this widget is mounted standalone in
+  // a render test. Navigation and the editor store live in the shell.
+  const screen = useScreenOptional()
+  const workbench = useWorkbenchOptional()
 
   const [hidden, setHidden] = createSignal<string[]>([])
   const [doneOpen, setDoneOpen] = createSignal(false)
@@ -189,9 +215,20 @@ export function RoadmapChecklistView(props: {
   const [blockedOpen, setBlockedOpen] = createSignal(true)
   const [busy, setBusy] = createSignal<string | undefined>()
   const [hover, setHover] = createSignal<string | undefined>()
+  const [focus, setFocus] = createSignal<string | undefined>()
   const [auditBusy, setAuditBusy] = createSignal(false)
+  // Autopilot is the mode where finishing a roadmap stage must not ask the
+  // human to press a shortcut. The audit is triggered by the harness; a manual
+  // hint is noise while automation is healthy and an error is shown when it is
+  // not. `autoError` is that error, rendered in red in the review section.
+  const [autoError, setAutoError] = createSignal<string | undefined>()
+  // Bumped after a failed automatic start so the effect can retry without
+  // spinning: a network error must not become a busy loop.
+  const [autoRetry, setAutoRetry] = createSignal(0)
 
   const goal = createMemo(() => sync.data.goal[props.session_id])
+  const autopilot = createMemo(() => Boolean(goal()?.roadmap))
+  const sessionStatus = createMemo(() => sync.data.session_status?.[props.session_id]?.type ?? "idle")
   const root = createMemo(() => project.instance.directory())
   const live = createRoadmapRevision({ root, visible: props.visible })
 
@@ -209,6 +246,16 @@ export function RoadmapChecklistView(props: {
   const blocked = createMemo(() => checklist()?.blocked ?? [])
   const done = createMemo(() => checklist()?.done ?? [])
   const invalid = createMemo(() => checklist()?.invalid ?? [])
+  // Visual order = keyboard navigation order for the roadmap list. Collapsed
+  // sections are not on screen, so their rows are not adjacent to a visible one.
+  const ordered = createMemo(() => [
+    ...running(),
+    ...review(),
+    ...queued(),
+    ...blocked(),
+    ...(doneOpen() ? done() : []),
+  ])
+  const focused = createMemo(() => ordered().find((item) => item.id === focus()))
   // The four counted states must add up to the same total the header prints.
   // `balanced` is computed in the pure model, so this banner can never disagree
   // with the data it warns about.
@@ -223,11 +270,13 @@ export function RoadmapChecklistView(props: {
   const budget = titleWidth()
   const filledCells = createMemo(() => Math.round(((checklist()?.percent ?? 0) / 100) * BAR_CELLS))
 
-  // The reason an item is still in review: the last failing audit's tail. It
+  // The reason an item is still waiting: the last failing audit's tail. It
   // comes from the durable review trail in docs/roadmap.json, not from a local
-  // toast, so a restarted TUI still explains the wait.
+  // toast, so a restarted TUI still explains the wait. A FAIL returns reviewed
+  // items to in_progress, so scanning only `review()` would lose the reason the
+  // moment it appears — scan every non-done state.
   const auditFailure = createMemo(() => {
-    const trails = review()
+    const trails = [...review(), ...running(), ...queued(), ...blocked()]
       .map((item) => item.review)
       .filter((trail): trail is NonNullable<typeof trail> => !!trail && trail.audit?.ok === false)
       .sort((a, b) => String(b.audit?.at ?? b.failed_at ?? "").localeCompare(String(a.audit?.at ?? a.failed_at ?? "")))
@@ -235,20 +284,23 @@ export function RoadmapChecklistView(props: {
     return reason
   })
 
-  async function startAudit() {
-    if (auditBusy()) return
+  async function startAudit(options: { auto?: boolean } = {}): Promise<boolean> {
+    if (auditBusy()) return false
     // The audit runs in the trunk and would skip the verify directives of an
     // in-progress item, which is exactly how a false PASS is produced. Refuse
     // and say why instead of letting the server reject it silently.
     if (running().length > 0) {
-      toast.show({
-        variant: "error",
-        title: t("roadmap.title"),
-        message: t("roadmap.auditBlockedByRunning"),
-      })
-      return
+      if (!options.auto) {
+        toast.show({
+          variant: "error",
+          title: t("roadmap.title"),
+          message: t("roadmap.auditBlockedByRunning"),
+        })
+      }
+      return false
     }
     setAuditBusy(true)
+    setAutoError(undefined)
     try {
       const result = await sdk.client.session.command({
         sessionID: props.session_id,
@@ -256,34 +308,75 @@ export function RoadmapChecklistView(props: {
         arguments: "",
       })
       if (result.error) {
+        const reason = result.error.data?.message ?? ""
+        setAutoError(reason || t("roadmap.auditFailed"))
         toast.show({
           variant: "error",
           title: t("roadmap.title"),
-          message: t("roadmap.auditFailed") + ": " + (result.error.data?.message ?? ""),
+          message: t("roadmap.auditFailed") + ": " + reason,
         })
-        return
+        return false
       }
       const part = result.data?.parts.find(
         (item): item is Extract<typeof item, { type: "tool" }> =>
           item.type === "tool" && (item as { tool?: string }).tool === "roadmap_audit",
       ) as { state?: { status?: string; error?: string; metadata?: { ok?: boolean } } } | undefined
       const failed = part?.state?.status === "error" || part?.state?.metadata?.ok === false
+      if (failed) {
+        setAutoError(part?.state?.error ?? t("roadmap.auditFailed"))
+      }
       toast.show({
         variant: failed ? "error" : "success",
         title: t("roadmap.title"),
         message: failed ? (part?.state?.error ?? t("roadmap.auditFailed")) : t("roadmap.auditPassed"),
       })
+      return !failed
     } catch (error) {
+      const reason = error instanceof Error ? error.message : t("roadmap.auditFailed")
+      setAutoError(reason)
       toast.show({
         variant: "error",
         title: t("roadmap.title"),
-        message: error instanceof Error ? error.message : t("roadmap.auditFailed"),
+        message: reason,
       })
+      return false
     } finally {
       setAuditBusy(false)
       live.refresh()
     }
   }
+
+  // Autopilot owns the audit transition. A stage that reaches `in_review` on an
+  // idle session used to sit there forever: the automatic audit only ran at the
+  // end of an agent turn, so the roadmap said "In review" while no turn — and no
+  // Activity row — existed. Start the deterministic audit here, keyed by the
+  // reviewed set so it runs once and retries only after a failure backoff.
+  let autoKey = ""
+  createEffect(() => {
+    if (!autopilot()) return
+    if (props.visible?.() === false) return
+    void autoRetry()
+    const ids = review()
+      .map((item) => item.id)
+      .join(",")
+    if (!ids) {
+      autoKey = ""
+      return
+    }
+    // Never start a second audit, and never race an in-progress stage.
+    if (auditBusy() || running().length > 0) return
+    if (sessionStatus() !== "idle") return
+    const key = `${ids}|${autoRetry()}`
+    if (key === autoKey) return
+    autoKey = key
+    void startAudit({ auto: true }).then((ok) => {
+      if (ok) return
+      // A failed start is a real error state: show it and try again after the
+      // backoff. Without the timer the effect would never re-run, and the user
+      // would be back to pressing a manual shortcut.
+      setTimeout(() => setAutoRetry((value) => value + 1), 15_000)
+    })
+  })
 
   // Keyboard-first: the audit is an action on this tab, so it must not require
   // a mouse. `alt+a` (meta) is used deliberately: a bare `a` would fire while
@@ -293,6 +386,24 @@ export function RoadmapChecklistView(props: {
     if (event.name !== "a" || !event.meta || review().length === 0 || auditBusy()) return
     event.preventDefault?.()
     void startAudit()
+  })
+
+  // Keyboard is the secondary layer: it only owns the list while the pointer
+  // is over it, so bare arrows and Enter never steal keys from the prompt.
+  useKeyboard((event) => {
+    if (props.visible?.() === false) return
+    if (dialog.stack.length > 0) return
+    if (!hover()) return
+    if (event.name === "up" || event.name === "down") {
+      event.preventDefault?.()
+      moveFocus(event.name === "up" ? -1 : 1)
+      return
+    }
+    if (event.name === "return") {
+      event.preventDefault?.()
+      const item = focused()
+      if (item) openTicket(item)
+    }
   })
 
   // One spinner clock for all running rows, and only while at least one worker
@@ -360,6 +471,42 @@ export function RoadmapChecklistView(props: {
     setHidden([])
   }
 
+  function moveFocus(delta: number) {
+    const list = ordered()
+    if (list.length === 0) return
+    const current = list.findIndex((item) => item.id === focus())
+    const next = current < 0 ? 0 : (current + delta + list.length) % list.length
+    const item = list[next]!
+    setFocus(item.id)
+    setHover(item.id)
+  }
+
+  /**
+   * Open the ticket in the Editor screen, not a modal. The file is resolved
+   * synchronously (source → canonical → backlog); a missing ticket still opens
+   * its canonical path so the Editor can offer to create it. Standalone widgets
+   * outside the app shell have no navigation target, so the click is a no-op.
+   */
+  async function openTicket(item: RoadmapChecklistItem) {
+    setFocus(item.id)
+    if (!screen || !workbench) return
+    const base = root()
+    if (!base) return
+    // Switch first: the read is a tiny markdown file and the Editor shows its
+    // loading state instead of leaving the user on the previous screen.
+    screen.setScreen("edit")
+    const ticket = await readTicket(base, item.id)
+    const absolute = ticket.path ?? defaultTicketPath(base, item.id)
+    const relative = path.relative(base, absolute)
+    await workbench.openFile(relative, {
+      mode: "view",
+      origin: {
+        ...toOrigin(base, item.id, ticket.status === "missing" ? undefined : ticket),
+        missing: ticket.status === "missing",
+      },
+    })
+  }
+
   return (
     <box flexDirection="column" flexGrow={1} minHeight={0}>
       <box flexDirection="row" justifyContent="space-between" alignItems="center" flexShrink={0}>
@@ -407,6 +554,16 @@ export function RoadmapChecklistView(props: {
             </text>
           </Show>
 
+          {/* A FAIL returns the reviewed items to in_progress, which removes the
+              review section — and with it the only place the reason was shown.
+              Keep the last audit error visible at the top so a failed audit is
+              never a silent state change. */}
+          <Show when={review().length === 0 && auditFailure()}>
+            <text fg={theme.error} wrapMode="word" paddingTop={1}>
+              {t("roadmap.auditLastFailed", { reason: auditFailure()! })}
+            </text>
+          </Show>
+
           <scrollbox flexGrow={1} minHeight={0} paddingRight={1}>
             <box flexDirection="column">
               {/* Running first: parallel workers are the state the user must
@@ -433,6 +590,9 @@ export function RoadmapChecklistView(props: {
                         busy={busy() === item.id}
                         hover={hover() === item.id}
                         onHover={setHover}
+                        onFocus={setFocus}
+                        focus={focus() === item.id}
+                        onOpen={() => openTicket(item)}
                         onAction={() => confirmDone(item)}
                       />
                     )}
@@ -468,7 +628,11 @@ export function RoadmapChecklistView(props: {
                     fallback={
                       <Show
                         when={auditFailure()}
-                        fallback={<text fg={theme.textMuted} wrapMode="word">{t("roadmap.auditWaiting")}</text>}
+                        fallback={
+                          <text fg={theme.textMuted} wrapMode="word">
+                            {autopilot() ? t("roadmap.auditAutoWaiting") : t("roadmap.auditWaiting")}
+                          </text>
+                        }
                       >
                         <text fg={theme.error} wrapMode="word">
                           {t("roadmap.auditLastFailed", { reason: auditFailure()! })}
@@ -478,18 +642,30 @@ export function RoadmapChecklistView(props: {
                   >
                     <text fg={theme.textMuted} wrapMode="word">{t("roadmap.auditBlockedByRunning")}</text>
                   </Show>
-                  {/* Mouse-first: the shortcut label is itself a click target,
-                      so `alt+a` never becomes the only way to start the audit. */}
-                  <text
-                    fg={theme.textMuted}
-                    wrapMode="none"
-                    onMouseDown={(event: any) => {
-                      event?.preventDefault?.()
-                      void startAudit()
-                    }}
-                  >
-                    {t("roadmap.auditHintKey")}
-                  </text>
+                  {/* In autopilot the harness starts the audit; a manual shortcut
+                      is noise and implies the user must babysit the run. The
+                      mouse target stays for the manual (no-goal) mode, and an
+                      automatic start failure is shown in red instead. */}
+                  <Show when={!autopilot()}>
+                    <text
+                      fg={theme.textMuted}
+                      wrapMode="none"
+                      onMouseDown={(event: any) => {
+                        event?.preventDefault?.()
+                        void startAudit()
+                      }}
+                    >
+                      {t("roadmap.auditHintKey")}
+                    </text>
+                  </Show>
+                  <Show when={autopilot() && !auditBusy() && running().length === 0 && review().length > 0}>
+                    <text fg={theme.textMuted} wrapMode="word">{t("roadmap.auditAuto")}</text>
+                  </Show>
+                  <Show when={autoError()}>
+                    <text fg={theme.error} wrapMode="word">
+                      {t("roadmap.auditAutoFailed", { reason: autoError()! })}
+                    </text>
+                  </Show>
                   <For each={review()}>
                     {(item) => (
                       <RoadmapRow
@@ -499,6 +675,9 @@ export function RoadmapChecklistView(props: {
                         spin={spin()}
                         hover={hover() === item.id}
                         onHover={setHover}
+                        onFocus={setFocus}
+                        focus={focus() === item.id}
+                        onOpen={() => openTicket(item)}
                       />
                     )}
                   </For>
@@ -525,6 +704,9 @@ export function RoadmapChecklistView(props: {
                         busy={busy() === item.id}
                         hover={hover() === item.id}
                         onHover={setHover}
+                        onFocus={setFocus}
+                        focus={focus() === item.id}
+                        onOpen={() => openTicket(item)}
                         onAction={() => confirmDone(item)}
                       />
                     )}
@@ -561,6 +743,9 @@ export function RoadmapChecklistView(props: {
                         spin={spin()}
                         hover={hover() === item.id}
                         onHover={setHover}
+                        onFocus={setFocus}
+                        focus={focus() === item.id}
+                        onOpen={() => openTicket(item)}
                       />
                     )}
                   </For>
@@ -612,6 +797,9 @@ export function RoadmapChecklistView(props: {
                         spin={spin()}
                         hover={hover() === item.id}
                         onHover={setHover}
+                        onFocus={setFocus}
+                        focus={focus() === item.id}
+                        onOpen={() => openTicket(item)}
                         onAction={() => hide(item.id)}
                       />
                     )}
@@ -651,6 +839,9 @@ export function RoadmapChecklistView(props: {
             <text fg={theme.textMuted} wrapMode="word">
               {icons.pending} {t("roadmap.inReview")}  {icons.disconnected} {t("roadmap.queued")}  !{" "}
               {t("roadmap.blocked")}
+            </text>
+            <text fg={theme.textMuted} wrapMode="word">
+              {icons.pointer} {t("roadmap.openAction")}
             </text>
           </box>
         </Show>

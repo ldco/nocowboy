@@ -581,6 +581,71 @@ describe("bash permission migration", () => {
   })
 })
 
+describe("daemon config removal migration", () => {
+  test("strips the obsolete daemon key from json config", async () => {
+    await using tmp = await tmpdir({
+      init: async (dir) => {
+        await Filesystem.write(
+          path.join(dir, "nocowboy.json"),
+          JSON.stringify({ $schema: "https://app.kilo.ai/config.json", daemon: { idleTimeoutMinutes: 0.5 } }),
+        )
+      },
+    })
+
+    const prev = Global.Path.config
+    ;(Global.Path as { config: string }).config = tmp.path
+    await clear()
+    await disposeAllInstances()
+
+    try {
+      await NoCowboyConfig.migrateRemoveDaemonConfig()
+
+      const file = path.join(tmp.path, "nocowboy.json")
+      const text = await Filesystem.readText(file)
+      const parsed = ConfigParse.schema(Config.Info, ConfigParse.jsonc(text, file), file)
+      expect(parsed).not.toHaveProperty("daemon")
+    } finally {
+      ;(Global.Path as { config: string }).config = prev
+      await clear()
+      await disposeAllInstances()
+    }
+  })
+
+  test("strips the obsolete daemon key from jsonc config", async () => {
+    await using tmp = await tmpdir({
+      init: async (dir) => {
+        await Filesystem.write(
+          path.join(dir, "nocowboy.jsonc"),
+          `{
+  "$schema": "https://app.kilo.ai/config.json",
+  "daemon": {
+    "idleTimeoutMinutes": 0.5
+  }
+}`,
+        )
+      },
+    })
+
+    const prev = Global.Path.config
+    ;(Global.Path as { config: string }).config = tmp.path
+    await clear()
+    await disposeAllInstances()
+
+    try {
+      await NoCowboyConfig.migrateRemoveDaemonConfig()
+
+      const file = path.join(tmp.path, "nocowboy.jsonc")
+      const text = await Filesystem.readText(file)
+      const parsed = ConfigParse.schema(Config.Info, ConfigParse.jsonc(text, file), file)
+      expect(parsed).not.toHaveProperty("daemon")
+    } finally {
+      ;(Global.Path as { config: string }).config = prev
+      await clear()
+      await disposeAllInstances()
+    }
+  })
+})
+
 // nocowboy_change — subagent hang watchdog config surface
 describe("subagent hang watchdog config", () => {
   test("decodes the watchdog timeouts and accepts 0 to disable", () => {

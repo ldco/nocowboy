@@ -41,7 +41,6 @@ const always: LazyCommand[] = [
   lazy("attach <url>", "attach to a running nocowboy server", async () => (await import("@/nocowboy/cli/cmd/tui/attach")).AttachCommand),
   lazy("config", "configuration tools", async () => (await import("./cmd/config")).ConfigCommand),
   lazy("console", "open the local NoCowboy Console", async () => (await import("@/nocowboy/cli/cmd/console")).NocowboyConsoleCommand),
-  lazy("daemon", "manage the local nocowboy daemon", async () => (await import("@/nocowboy/cli/cmd/daemon")).DaemonCommand),
   lazy("db", "database tools", async () => (await import("./cmd/db")).DbCommand),
   lazy("debug", "debugging and troubleshooting tools", async () => (await import("./cmd/debug")).DebugCommand),
   lazy("distill [hours]", "scan recent sessions and generate skill/command files for recurring workflows", async () =>

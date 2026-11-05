@@ -21,7 +21,7 @@ import { Plugin } from "@/plugin"
 import { normalizeUrls } from "@/nocowboy/util/url"
 import { CommandTimeout } from "@/nocowboy/command-timeout"
 import { ChildProcess } from "effect/unstable/process"
-import { ChildProcessSpawner } from "effect/unstable/process/ChildProcessSpawner"
+import { ChildProcessSpawner, type ChildProcessHandle } from "effect/unstable/process/ChildProcessSpawner"
 import { ShellPrompt, type Parameters } from "./shell/prompt"
 import { BashArity } from "@/permission/arity"
 
@@ -321,6 +321,50 @@ function cmd(shell: string, command: string, cwd: string, env: NodeJS.ProcessEnv
     detached: process.platform !== "win32",
   })
 }
+
+/**
+ * Kill the shell child's whole process group, not just the direct child.
+ *
+ * `ChildProcessSpawner.kill` sends the signal only to the spawned shell; its
+ * descendants (`bun run`, the test runner, per-file `bun test`) are orphaned
+ * and reparented to init, so an abort looked like it did nothing while the
+ * "frozen background process" ran to its own deadline. Because the command is
+ * spawned `detached` it is a session leader (`pgid == pid`), so `kill(-pid)`
+ * reaches every descendant at once.
+ */
+function killProcessTree(handle: ChildProcessHandle): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    const pid = Number(handle.pid)
+    if (pid > 0 && process.platform !== "win32") {
+      const signal = (sig: NodeJS.Signals) => {
+        try {
+          process.kill(-pid, sig)
+        } catch {
+          try {
+            process.kill(pid, sig)
+          } catch {
+            // already gone
+          }
+        }
+      }
+      signal("SIGTERM")
+      // Wait for the process to actually exit, not a blind 3 s sleep: a
+      // well-behaved child dies immediately and the abort path must not stall
+      // every cancel. Escalate to SIGKILL only if SIGTERM is ignored.
+      // Uninterruptible: even if the turn fiber is torn down around us, the
+      // escalation must land, or a SIGTERM-surviving descendant leaks forever.
+      yield* handle.exitCode.pipe(
+        Effect.timeoutOrElse({ duration: "3 seconds", orElse: () => Effect.void }),
+        Effect.ignore,
+        Effect.uninterruptible,
+      )
+      signal("SIGKILL")
+      return
+    }
+    // Windows has no process group: only the direct-child kill path exists.
+    yield* handle.kill({ forceKillAfter: "3 seconds" }).pipe(Effect.ignore)
+  })
+}
 const parser = lazy(async () => {
   const { Parser } = await import("web-tree-sitter")
   const { default: treeWasm } = await import("web-tree-sitter/tree-sitter.wasm" as string, {
@@ -574,11 +618,11 @@ export const ShellTool = Tool.define(
 
           if (exit.kind === "abort") {
             aborted = true
-            yield* handle.kill({ forceKillAfter: "3 seconds" }).pipe(Effect.orDie)
+            yield* killProcessTree(handle).pipe(Effect.orDie)
           }
           if (exit.kind === "timeout") {
             expired = true
-            yield* handle.kill({ forceKillAfter: "3 seconds" }).pipe(Effect.orDie)
+            yield* killProcessTree(handle).pipe(Effect.orDie)
           }
 
           return exit.kind === "exit" ? exit.code : null

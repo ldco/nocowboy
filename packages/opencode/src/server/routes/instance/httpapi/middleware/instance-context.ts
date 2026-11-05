@@ -35,7 +35,8 @@ function provideInstanceContext<E>(
     const ctx = yield* store.load({ directory: decode(route.directory) })
     // The window that made this request. Runs and goals are stamped with it,
     // so a window that dies takes its own work down and nobody else's.
-    const client = ClientId.fromHeaders(request.headers as Record<string, string | undefined>)
+    const headers = request.headers as Record<string, string | undefined>
+    const client = ClientId.fromHeaders(headers)
     return yield* effect.pipe(
       Effect.provideService(InstanceRef, ctx),
       Effect.provideService(WorkspaceRef, route.workspaceID),

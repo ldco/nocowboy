@@ -77,6 +77,7 @@ import type {
   FilePartInput,
   FilePartSource,
   FileReadResponses,
+  FileWriteResponses,
   FileStatusResponses,
   FindFilesResponses,
   FindSymbolsResponses,
@@ -2174,6 +2175,44 @@ export class File extends HeyApiClient {
     );
     return (options?.client ?? this.client).get<
       FileReadResponses,
+      unknown,
+      ThrowOnError
+    >({
+      url: "/file/content",
+      ...options,
+      ...params,
+    });
+  }
+
+  /**
+   * Write file
+   *
+   * Write text content to a file inside the project directory.
+   */
+  public write<ThrowOnError extends boolean = false>(
+    parameters: {
+      directory?: string;
+      workspace?: string;
+      path: string;
+      content: string;
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+            { in: "body", key: "path" },
+            { in: "body", key: "content" },
+          ],
+        },
+      ],
+    );
+    return (options?.client ?? this.client).post<
+      FileWriteResponses,
       unknown,
       ThrowOnError
     >({

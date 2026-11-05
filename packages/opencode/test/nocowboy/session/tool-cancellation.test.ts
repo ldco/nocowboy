@@ -17,6 +17,11 @@ describe("ToolCancellation", () => {
 
     expect(first).toBe(true)
     expect(second).toBe(true)
+    // Aborting is not settling: the entries stay until each tool releases, so
+    // the processor can tell an in-flight finalization from an orphan.
+    expect(ToolCancellation.count("ses_a")).toBe(2)
+    a.release()
+    b.release()
     expect(ToolCancellation.count("ses_a")).toBe(0)
   })
 
