@@ -122,6 +122,46 @@ function killTree(proc: { pid: number; kill: () => void }) {
   }
 }
 
+/**
+ * Live verifier processes.
+ *
+ * `detached: true` puts each verifier in its own process group so `killTree`
+ * can SIGKILL the whole tree (bun -> tests -> ...) without touching the TUI.
+ * The cost: a detached child is NOT killed when this process exits, so closing
+ * the TUI (or quitting the app) orphaned a running audit — the 2026-11-05
+ * incident where `verify-roadmap --all` kept running after the window closed.
+ * Track live procs and reap them on exit and on the signals a closing terminal
+ * or supervisor sends.
+ */
+const liveVerifiers = new Set<{ pid: number; kill: () => void }>()
+let verifierReaperInstalled = false
+function installVerifierReaper() {
+  if (verifierReaperInstalled) return
+  verifierReaperInstalled = true
+  const reap = () => {
+    for (const proc of liveVerifiers) {
+      try {
+        killTree(proc)
+      } catch {
+        // Already gone.
+      }
+    }
+    liveVerifiers.clear()
+  }
+  // Normal exit (quit key, process.exit) and a drained event loop.
+  process.on("exit", reap)
+  process.on("beforeExit", reap)
+  // A closed terminal sends SIGHUP; a supervisor/subagent stop sends SIGTERM.
+  // Reap, then let the default disposition terminate this process.
+  for (const signal of ["SIGHUP", "SIGTERM"] as const) {
+    process.on(signal, () => {
+      reap()
+      process.removeAllListeners(signal)
+      process.kill(process.pid, signal)
+    })
+  }
+}
+
 async function runVerifier(input: {
   root: string
   command: string
@@ -142,12 +182,14 @@ async function runVerifier(input: {
   if (input.signal?.aborted) {
     return { ok: false, code: 1, timedOut: false, cancelled: true, output: "cancelled before start", durationMs: 0 }
   }
+  installVerifierReaper()
   const proc = Bun.spawn(shell, {
     cwd: input.root,
     stdout: "pipe",
     stderr: "pipe",
     detached: process.platform !== "win32",
   })
+  liveVerifiers.add(proc)
   let timedOut = false
   let cancelled = false
   const stop = () => {
@@ -193,7 +235,9 @@ async function runVerifier(input: {
     proc.exited,
     read(proc.stdout as ReadableStream<Uint8Array> | undefined, "stdout"),
     read(proc.stderr as ReadableStream<Uint8Array> | undefined, "stderr"),
-  ])
+  ]).finally(() => {
+    liveVerifiers.delete(proc)
+  })
   clearTimeout(timer)
   input.signal?.removeEventListener("abort", onAbort)
   return {
