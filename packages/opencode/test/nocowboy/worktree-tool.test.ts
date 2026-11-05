@@ -117,8 +117,9 @@ describe("worktree tool", () => {
       expect(blocked.metadata.ok).toBe(false)
       expect(blocked.output).toContain("roadmap-wide audit")
 
-      // A startable successor keeps the run going: the audit is deferred to the
-      // end instead of blocking every batch.
+      // The pre-flight audit runs once, then the run proceeds: a startable
+      // successor is dispatched (the next audit waits until the end).
+      GoalService.setAudit(session, { done: 0, head: "abc", ok: true })
       writeFileSync(
         path.join(root, "docs", "roadmap.json"),
         JSON.stringify({ features: [{ id: "a", status: "in_review" }, { id: "b", status: "planned" }] }),

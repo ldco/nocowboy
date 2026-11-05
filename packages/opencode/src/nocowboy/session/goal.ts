@@ -54,6 +54,12 @@ export type Goal = {
   auditBase?: number
   /** Merges completed since the last passing roadmap-wide audit. */
   mergedSinceAudit?: number
+  /**
+   * A roadmap run starts with a pre-flight audit: stale in-review work and a
+   * pre-existing regression are resolved before new items are dispatched.
+   * Cleared by the first audit of the run (pass or fail).
+   */
+  preflight?: boolean
   /** The last roadmap-wide audit and the state it verified. */
   audit?: {
     done: number
@@ -134,7 +140,17 @@ export function auditPending(
   summary: { inReview: readonly string[]; ready: readonly string[]; inProgress: readonly string[] },
 ): boolean {
   if (!goal.roadmap) return false
-  return summary.inReview.length > 0 && summary.ready.length === 0 && summary.inProgress.length === 0
+  // Pre-flight: in-review work that predates this run (no merge yet) is audited
+  // immediately, before dispatching fresh items — that is what resolves a stale
+  // review and a pre-existing regression before the run keeps piling merges on
+  // top. Work produced by this run's own merges waits until nothing is startable
+  // (ready === 0): the end of the run.
+  const preflight = goal.preflight === true
+  return (
+    summary.inReview.length > 0 &&
+    summary.inProgress.length === 0 &&
+    (preflight || summary.ready.length === 0)
+  )
 }
 
 /**
@@ -218,6 +234,7 @@ function read(sessionID: string): Goal | undefined {
       ...(typeof parsed.mergedSinceAudit === "number" && parsed.mergedSinceAudit > 0
         ? { mergedSinceAudit: parsed.mergedSinceAudit }
         : {}),
+      ...(parsed.preflight === true ? { preflight: true } : {}),
       ...(parsed.audit &&
       typeof parsed.audit === "object" &&
       typeof parsed.audit.done === "number" &&
@@ -285,6 +302,7 @@ export namespace GoalService {
       createdAt: Date.now(),
       auto,
       roadmap,
+      ...(roadmap ? { preflight: true } : {}),
       ...(project ? { project } : {}),
       ...(client ? { client } : {}),
       ...(isolate !== undefined ? { isolate } : {}),
@@ -336,6 +354,7 @@ export namespace GoalService {
     if (!goal?.roadmap) return
     goal.audit = { ...audit, at: Date.now() }
     if (audit.ok) goal.mergedSinceAudit = 0
+    goal.preflight = false
     write(sessionID, goal)
   }
 

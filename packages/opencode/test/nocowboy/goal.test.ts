@@ -96,17 +96,25 @@ describe("GoalService", () => {
     expect(GoalService.get("test-session-2")?.condition).toBe("goal two")
   })
 
-  it("opens the audit gate only when in-review work has no startable successor", () => {
+  it("audits pre-existing in-review work first, then defers to the end", () => {
     GoalService.set("test-session-1", "roadmap", 0, true, true)
-    const goal = GoalService.get("test-session-1")!
+    const fresh = GoalService.get("test-session-1")!
     // No in-review work: never due.
-    expect(auditPending(goal, { inReview: [], ready: [], inProgress: [] })).toBe(false)
-    // In-review work with nothing left to start: due (end of run / dependency boundary).
-    expect(auditPending(goal, { inReview: ["a"], ready: [], inProgress: [] })).toBe(true)
-    // In-review work but a startable successor remains: not due yet.
-    expect(auditPending(goal, { inReview: ["a"], ready: ["b"], inProgress: [] })).toBe(false)
-    // In-review work but a stage is still in progress: not due yet.
-    expect(auditPending(goal, { inReview: ["a"], ready: [], inProgress: ["c"] })).toBe(false)
+    expect(auditPending(fresh, { inReview: [], ready: [], inProgress: [] })).toBe(false)
+    // Pre-flight: in-review work that predates this run (no merge yet) is audited
+    // even while startable successors remain.
+    expect(auditPending(fresh, { inReview: ["a"], ready: ["b"], inProgress: [] })).toBe(true)
+    expect(auditPending(fresh, { inReview: ["a"], ready: [], inProgress: [] })).toBe(true)
+    // A stage still in progress: never due.
+    expect(auditPending(fresh, { inReview: ["a"], ready: ["b"], inProgress: ["c"] })).toBe(false)
+
+    // After the pre-flight audit, merges this run defer the next audit to the end.
+    GoalService.setAudit("test-session-1", { done: 0, head: "h", ok: true })
+    GoalService.markMerged("test-session-1")
+    const merged = GoalService.get("test-session-1")!
+    expect(merged.preflight).not.toBe(true)
+    expect(auditPending(merged, { inReview: ["a"], ready: ["b"], inProgress: [] })).toBe(false)
+    expect(auditPending(merged, { inReview: ["a"], ready: [], inProgress: [] })).toBe(true)
   })
 
   it("is never due for a non-roadmap goal", () => {

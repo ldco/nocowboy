@@ -160,19 +160,24 @@ describe("RoadmapAudit.runIfDue", () => {
     }),
   )
 
-  it.live("does not run while a startable successor remains", () =>
+  it.live("pre-flight audits stale in-review work before successors are dispatched", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
       setup(root, [{ id: "a", status: "in_review" }, { id: "b", status: "planned" }])
       const session = "audit-ready"
       GoalService.clear(session)
-      GoalService.set(session, "roadmap", 0, true, true)
+      GoalService.set(session, "roadmap", 0, true, true) // arms the pre-flight
 
-      const result = yield* Effect.promise(() =>
+      const preflight = yield* Effect.promise(() =>
         runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
       )
-      expect(result.pending).toBe(false)
-      expect(result.ran).toBe(false)
+      expect(preflight.ran).toBe(true)
+
+      // The pre-flight resolved "a"; "b" still being ready does not re-trigger.
+      const next = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
+      )
+      expect(next.ran).toBe(false)
     }),
   )
 
