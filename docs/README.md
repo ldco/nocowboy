@@ -1,5 +1,9 @@
 # NoCowboy Documentation
 
+## Принципы
+
+- [PRINCIPLES.md](PRINCIPLES.md) — канон харнесс-принципов: каждый принцип либо ENFORCED (гейт + код-якорь), либо честно помечен ADVISORY с названной дырой.
+
 ## Система
 
 ```
