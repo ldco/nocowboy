@@ -75,7 +75,13 @@ export const MAX_MANAGER_RECOVERY_ATTEMPTS = 3
 export const INITIAL_MANAGER_RECOVERY_DELAY_MS = 500
 
 /**Embedder Validation */
-export const REMOTE_EMBEDDER_VALIDATION_TIMEOUT_MS = 15_000
+/**
+ * Startup probe budget. The probe is advisory: a timeout is classified as a
+ * transient connectivity failure and indexing starts anyway (see
+ * CodeIndexManager._recreateServices), so this bounds the wait rather than
+ * deciding whether indexing is allowed to run.
+ */
+export const REMOTE_EMBEDDER_VALIDATION_TIMEOUT_MS = 10_000
 export const REMOTE_EMBEDDER_VALIDATION_MAX_RETRIES = 0
 export const OLLAMA_EMBEDDER_REQUEST_TIMEOUT_MS = 120_000
 

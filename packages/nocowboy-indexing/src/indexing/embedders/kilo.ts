@@ -56,7 +56,7 @@ export class KiloEmbedder implements IEmbedder {
     }
   }
 
-  async validateConfiguration(): Promise<{ valid: boolean; error?: string }> {
+  async validateConfiguration(): Promise<{ valid: boolean; error?: string; transient?: boolean }> {
     try {
       return await this.embedder.validateConfiguration()
     } catch (err) {

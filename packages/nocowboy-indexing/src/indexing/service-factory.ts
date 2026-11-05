@@ -27,6 +27,11 @@ import {
   REMOTE_EMBEDDER_VALIDATION_TIMEOUT_MS,
   getDefaultBatchSegmentThreshold,
 } from "./constants"
+import {
+  CONNECTION_FAILED_MESSAGE,
+  isTransientConnectionError,
+  isTransientValidationError,
+} from "./shared/validation-helpers"
 import { Log } from "../util/log"
 
 const log = Log.create({ service: "indexing-factory" })
@@ -128,19 +133,29 @@ export class CodeIndexServiceFactory {
     throw new Error(`Unsupported embedder provider: ${provider}`)
   }
 
-  public async validateEmbedder(embedder: IEmbedder): Promise<{ valid: boolean; error?: string }> {
+  /**
+   * Probe the embedder before indexing starts. A failed probe is only fatal for
+   * a genuine configuration error: connectivity timeouts, 5xx and rate limits
+   * are reported as `transient` so the caller can start indexing and let its
+   * own retry policy recover instead of pinning the feature in an Error state
+   * until the next process start.
+   */
+  public async validateEmbedder(
+    embedder: IEmbedder,
+  ): Promise<{ valid: boolean; error?: string; transient?: boolean }> {
     const ms = timeout(embedder.embedderInfo.name)
     let timer: ReturnType<typeof setTimeout> | undefined
     const wait = embedder.validateConfiguration()
-    const fail = new Promise<{ valid: boolean; error?: string }>((resolve) => {
+    const fail = new Promise<{ valid: boolean; error?: string; transient?: boolean }>((resolve) => {
       timer = setTimeout(
         () =>
           resolve({
             valid: false,
+            transient: true,
             error:
               embedder.embedderInfo.name === "ollama"
                 ? "Connection to embedding service failed (timeout)"
-                : "Connection failed. Please check the endpoint URL and network connectivity.",
+                : CONNECTION_FAILED_MESSAGE,
           }),
         ms,
       )
@@ -156,14 +171,17 @@ export class CodeIndexServiceFactory {
         log.warn("embedder validation failed", {
           provider: embedder.embedderInfo.name,
           error: result.error,
+          transient: result.transient === true,
         })
       }
       return result
     } catch (err) {
+      const error = err instanceof Error ? err.message : "Configuration validation error"
       log.error("embedder validation failed", { err })
       return {
         valid: false,
-        error: err instanceof Error ? err.message : "Configuration validation error",
+        error,
+        transient: isTransientConnectionError(err) || isTransientValidationError(error),
       }
     } finally {
       if (timer) clearTimeout(timer)

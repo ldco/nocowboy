@@ -13,9 +13,12 @@ export interface IEmbedder {
 
   /**
    * Validates the embedder configuration by testing connectivity and credentials.
+   * `transient` marks a connectivity/timeout/5xx/rate-limit failure that may
+   * succeed later without the user changing configuration; the host must not
+   * treat it as a permanent startup error.
    * @returns Promise resolving to validation result with success status and optional error message
    */
-  validateConfiguration(): Promise<{ valid: boolean; error?: string }>
+  validateConfiguration(): Promise<{ valid: boolean; error?: string; transient?: boolean }>
 
   get embedderInfo(): EmbedderInfo
 }

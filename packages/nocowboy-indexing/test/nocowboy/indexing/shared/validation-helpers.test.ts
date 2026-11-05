@@ -1,5 +1,11 @@
 import { describe, test, expect } from "bun:test"
-import { sanitizeErrorMessage } from "../../../../src/indexing/shared/validation-helpers"
+import {
+  CONNECTION_FAILED_MESSAGE,
+  SERVICE_UNAVAILABLE_MESSAGE,
+  handleValidationError,
+  isTransientValidationError,
+  sanitizeErrorMessage,
+} from "../../../../src/indexing/shared/validation-helpers"
 
 describe("sanitizeErrorMessage", () => {
   test("should sanitize Unix-style file paths", () => {
@@ -89,5 +95,69 @@ describe("sanitizeErrorMessage", () => {
     const input = "Copy from /src/file1.js to /dest/file2.js failed"
     const expected = "Copy from [REDACTED_PATH] to [REDACTED_PATH] failed"
     expect(sanitizeErrorMessage(input)).toBe(expected)
+  })
+})
+
+
+describe("transient validation failures", () => {
+  test("classifies the OpenAI SDK connection error as transient", () => {
+    // The SDK emits APIConnectionError with this exact message and no status,
+    // which used to escape the network marker list and sit in the Error state.
+    const result = handleValidationError(new Error("Connection error."), "openrouter")
+
+    expect(result.valid).toBe(false)
+    expect(result.error).toBe(CONNECTION_FAILED_MESSAGE)
+    expect(result.transient).toBe(true)
+  })
+
+  test("classifies a request timeout as transient", () => {
+    const result = handleValidationError(new Error("Request timed out."), "openai")
+
+    expect(result.error).toBe(CONNECTION_FAILED_MESSAGE)
+    expect(result.transient).toBe(true)
+  })
+
+  test("classifies network error codes on the cause as transient", () => {
+    const error = new Error("fetch failed")
+    ;(error as any).cause = { code: "ECONNREFUSED" }
+
+    expect(handleValidationError(error, "openai")).toEqual({
+      valid: false,
+      error: CONNECTION_FAILED_MESSAGE,
+      transient: true,
+    })
+  })
+
+  test("keeps authentication failures permanent", () => {
+    const error = new Error("Invalid API key")
+    ;(error as any).status = 401
+
+    expect(handleValidationError(error, "openai")).toEqual({
+      valid: false,
+      error: "Authentication failed. Please check your API key.",
+      transient: false,
+    })
+  })
+
+  test("classifies rate limits and server errors as transient", () => {
+    const rate = new Error("Rate limit exceeded")
+    ;(rate as any).status = 429
+    expect(handleValidationError(rate, "openai").transient).toBe(true)
+
+    const server = new Error("Internal server error")
+    ;(server as any).status = 500
+    expect(handleValidationError(server, "openai")).toEqual({
+      valid: false,
+      error: SERVICE_UNAVAILABLE_MESSAGE,
+      transient: true,
+    })
+  })
+
+  test("recognizes the centralized transient messages", () => {
+    expect(isTransientValidationError(CONNECTION_FAILED_MESSAGE)).toBe(true)
+    expect(isTransientValidationError(SERVICE_UNAVAILABLE_MESSAGE)).toBe(true)
+    expect(isTransientValidationError("Connection to embedding service failed (timeout)")).toBe(true)
+    expect(isTransientValidationError("Authentication failed. Please check your API key.")).toBe(false)
+    expect(isTransientValidationError(undefined)).toBe(false)
   })
 })

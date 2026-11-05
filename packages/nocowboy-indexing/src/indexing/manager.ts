@@ -12,7 +12,7 @@ import { CacheManager } from "./cache-manager"
 import { Emitter } from "./runtime"
 import { Log } from "../util/log"
 import { loadIgnore } from "./shared/load-ignore"
-import { sanitizeErrorMessage } from "./shared/validation-helpers"
+import { isTransientValidationError, sanitizeErrorMessage } from "./shared/validation-helpers"
 import { WorktreeOverlay } from "./worktree-overlay"
 import { getDefaultModelId } from "./model-registry"
 import type { SqliteDatabase } from "./vector-store/sqlite-vector-store"
@@ -578,13 +578,26 @@ export class CodeIndexManager {
       const validationResult = await factory.validateEmbedder(embedder)
       if (!validationResult.valid) {
         const errorMessage = validationResult.error || "Embedder configuration validation failed"
-        this._stateManager.setSystemState("Error", errorMessage)
-        throw new Error(errorMessage)
+        // A transient outage (timeout, 5xx, rate limit) is not a configuration
+        // error: starting indexing lets its retry policy recover on its own.
+        // Only an actionable config failure (bad key, credits, model, URL) may
+        // pin the feature in the Error state.
+        if (validationResult.transient || isTransientValidationError(errorMessage)) {
+          log.warn("embedder validation failed temporarily; starting indexing anyway", {
+            workspacePath: this.workspacePath,
+            provider: embedder.embedderInfo.name,
+            error: errorMessage,
+          })
+        } else {
+          this._stateManager.setSystemState("Error", errorMessage)
+          throw new Error(errorMessage)
+        }
+      } else {
+        log.info("embedder configuration validated", {
+          workspacePath: this.workspacePath,
+          provider: embedder.embedderInfo.name,
+        })
       }
-      log.info("embedder configuration validated", {
-        workspacePath: this.workspacePath,
-        provider: embedder.embedderInfo.name,
-      })
     }
 
     const orchestrator = new CodeIndexOrchestrator(

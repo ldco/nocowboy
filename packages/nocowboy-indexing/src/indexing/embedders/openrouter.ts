@@ -295,7 +295,7 @@ export class OpenRouterEmbedder implements IEmbedder {
    * Validates the OpenRouter embedder configuration by testing API connectivity
    * @returns Promise resolving to validation result with success status and optional error message
    */
-  async validateConfiguration(): Promise<{ valid: boolean; error?: string }> {
+  async validateConfiguration(): Promise<{ valid: boolean; error?: string; transient?: boolean }> {
     return withValidationErrorHandling(async () => {
       try {
         // Test with a minimal embedding request

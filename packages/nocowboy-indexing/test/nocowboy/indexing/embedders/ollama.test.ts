@@ -250,7 +250,10 @@ describe("CodeIndexOllamaEmbedder", () => {
       const result = await embedder.validateConfiguration()
 
       expect(result.valid).toBe(false)
-      expect(result.error).toBe("Network timeout")
+      // A network timeout is transient, not a configuration error: surface the
+      // friendly connectivity message and let the host retry.
+      expect(result.error).toBe("Connection failed. Please check the endpoint URL and network connectivity.")
+      expect(result.transient).toBe(true)
     })
   })
 })

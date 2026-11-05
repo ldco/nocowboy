@@ -208,7 +208,7 @@ export class VoyageEmbedder implements IEmbedder {
    * Validates the Voyage AI embedder configuration by attempting a minimal embedding request
    * @returns Promise resolving to validation result with success status and optional error message
    */
-  async validateConfiguration(): Promise<{ valid: boolean; error?: string }> {
+  async validateConfiguration(): Promise<{ valid: boolean; error?: string; transient?: boolean }> {
     return withValidationErrorHandling(async () => {
       try {
         const ctl = new AbortController()

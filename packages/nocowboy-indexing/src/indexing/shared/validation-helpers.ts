@@ -81,6 +81,9 @@ export function getErrorMessageForStatus(status: number | undefined, embedderTyp
     case 402:
       return "Add credits to continue, or switch to a free embedding model."
     default:
+      if (status && status >= 500 && status < 600) {
+        return SERVICE_UNAVAILABLE_MESSAGE
+      }
       if (status && status >= 400 && status < 600) {
         return "Configuration error. Please verify your embedder settings."
       }
@@ -133,6 +136,98 @@ export function extractErrorMessage(error: any): string {
 }
 
 /**
+ * User-facing message for a network/connectivity failure. The wording is
+ * centralized so the host can recognize a *transient* failure without
+ * duplicating the string: a single slow or briefly unreachable endpoint must
+ * never be mistaken for a permanently broken configuration.
+ */
+export const CONNECTION_FAILED_MESSAGE = "Connection failed. Please check the endpoint URL and network connectivity."
+
+/** 5xx / rate-limit responses are the service's problem, not the user's config. */
+export const SERVICE_UNAVAILABLE_MESSAGE = "The embedding service is temporarily unavailable. Please try again later."
+
+const NETWORK_ERROR_CODES = new Set([
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ENOTFOUND",
+  "ETIMEDOUT",
+  "EAI_AGAIN",
+  "ENETUNREACH",
+  "EHOSTUNREACH",
+  "EPIPE",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_SOCKET",
+])
+
+const NETWORK_ERROR_MESSAGES = [
+  // The OpenAI SDK reports an unreachable host as `APIConnectionError`
+  // ("Connection error.") and a hung request as `APIConnectionTimeoutError`
+  // ("Request timed out."). Neither carries a status code, so both used to fall
+  // through as generic configuration errors.
+  "connection error",
+  "connection failed",
+  "connection refused",
+  "connection reset",
+  "econnrefused",
+  "econnreset",
+  "enotfound",
+  "etimedout",
+  "eai_again",
+  "enetunreach",
+  "ehostunreach",
+  "epipe",
+  "request timed out",
+  "timed out",
+  "timeout",
+  "fetch failed",
+  "socket hang up",
+  "network error",
+  "no response",
+  "http 0:",
+]
+
+function errorCode(value: unknown): string | undefined {
+  if (!value || typeof value !== "object") return undefined
+  const code = (value as Record<string, unknown>).code
+  if (typeof code !== "string") return undefined
+  const trimmed = code.trim()
+  return trimmed || undefined
+}
+
+/**
+ * True when the error is a network/connectivity/timeout failure or a 5xx/429
+ * response — i.e. something that can succeed on a later attempt without the
+ * user changing configuration.
+ */
+export function isTransientConnectionError(error: unknown): boolean {
+  if (!error) return false
+
+  const status = extractStatusCode(error)
+  if (status !== undefined) return status === 429 || status >= 500
+
+  const cause = (error as { cause?: unknown }).cause
+  const codes = [errorCode(error), errorCode(cause)].filter((code): code is string => !!code)
+  if (codes.some((code) => NETWORK_ERROR_CODES.has(code))) return true
+
+  const message = extractErrorMessage(error).toLowerCase()
+  if (!message) return false
+  if (message.includes("aborterror")) return true
+  return NETWORK_ERROR_MESSAGES.some((marker) => message.includes(marker))
+}
+
+/**
+ * Classifies a validation error *message* (the only thing that survives the
+ * embedder wrappers) as a transient connectivity/service failure.
+ */
+export function isTransientValidationError(message: string | undefined): boolean {
+  if (!message) return false
+  if (message === CONNECTION_FAILED_MESSAGE || message === SERVICE_UNAVAILABLE_MESSAGE) return true
+  if (/temporarily unavailable|connection to embedding service failed/i.test(message)) return true
+  return isTransientConnectionError(new Error(message))
+}
+
+/**
  * Standard validation error handler for embedder configuration validation
  * Returns a consistent error response based on the error type
  */
@@ -140,9 +235,9 @@ export function handleValidationError(
   error: any,
   embedderType: string,
   customHandlers?: {
-    beforeStandardHandling?: (error: any) => { valid: boolean; error: string } | undefined
+    beforeStandardHandling?: (error: any) => { valid: boolean; error: string; transient?: boolean } | undefined
   },
-): { valid: boolean; error: string } {
+): { valid: boolean; error: string; transient?: boolean } {
   // Allow custom handling first
   if (customHandlers?.beforeStandardHandling) {
     const customResult = customHandlers.beforeStandardHandling(error)
@@ -155,25 +250,19 @@ export function handleValidationError(
   // Check for status-based errors first
   const statusError = getErrorMessageForStatus(statusCode, embedderType)
   if (statusError) {
-    return { valid: false, error: statusError }
+    return {
+      valid: false,
+      error: statusError,
+      transient: statusCode === 429 || (statusCode !== undefined && statusCode >= 500),
+    }
   }
 
   // Check for connection errors
-  if (errorMessage) {
-    if (
-      errorMessage.includes("ENOTFOUND") ||
-      errorMessage.includes("ECONNREFUSED") ||
-      errorMessage.includes("ETIMEDOUT") ||
-      errorMessage === "AbortError" ||
-      errorMessage.includes("HTTP 0:") ||
-      errorMessage === "No response"
-    ) {
-      return { valid: false, error: "Connection failed. Please check the endpoint URL and network connectivity." }
-    }
-
-    if (errorMessage.includes("Failed to parse response JSON")) {
-      return { valid: false, error: "Received an invalid response from the embedding service." }
-    }
+  if (isTransientConnectionError(error)) {
+    return { valid: false, error: CONNECTION_FAILED_MESSAGE, transient: true }
+  }
+  if (errorMessage.includes("Failed to parse response JSON")) {
+    return { valid: false, error: "Received an invalid response from the embedding service." }
   }
 
   // For generic errors, preserve the original error message if it's not a standard one
@@ -192,7 +281,7 @@ export async function withValidationErrorHandling<T extends { valid: boolean; er
   validationFn: () => Promise<T>,
   embedderType: string,
   customHandlers?: Parameters<typeof handleValidationError>[2],
-): Promise<{ valid: boolean; error?: string }> {
+): Promise<{ valid: boolean; error?: string; transient?: boolean }> {
   try {
     return await validationFn()
   } catch (error) {

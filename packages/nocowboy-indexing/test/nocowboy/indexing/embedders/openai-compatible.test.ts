@@ -969,7 +969,7 @@ describe("OpenAICompatibleEmbedder", () => {
       const result = await embedder.validateConfiguration()
 
       expect(result.valid).toBe(false)
-      expect(result.error).toBe("Configuration error. Please verify your embedder settings.")
+      expect(result.error).toBe("The embedding service is temporarily unavailable. Please try again later.")
     })
   })
 })

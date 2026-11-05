@@ -135,7 +135,7 @@ export class CodeIndexOllamaEmbedder implements IEmbedder {
    * Validates the Ollama embedder configuration by checking service availability and model existence
    * @returns Promise resolving to validation result with success status and optional error message
    */
-  async validateConfiguration(): Promise<{ valid: boolean; error?: string }> {
+  async validateConfiguration(): Promise<{ valid: boolean; error?: string; transient?: boolean }> {
     return withValidationErrorHandling(
       async () => {
         // First check if Ollama service is running by trying to list models
