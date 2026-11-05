@@ -175,7 +175,14 @@ export const layer: Layer.Layer<Service, never, Requirements> = Layer.effect(
 
     const fetchAndWrite = Effect.fn("ModelsDev.fetchAndWrite")(function* () {
       const text = yield* fetchApi()
-      yield* fs.writeWithDirs(filepath, text)
+      // Write through a sibling temp file and rename into place. Since the
+      // shared daemon was removed every TUI process owns this cache, and a
+      // kill mid-write can leave a truncated models.json; the next read then
+      // dies in JSON.parse and the provider list disappears. Rename is atomic
+      // on POSIX, so readers only ever see the previous or the complete file.
+      const tmp = `${filepath}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`
+      yield* fs.writeWithDirs(tmp, text)
+      yield* fs.rename(tmp, filepath).pipe(Effect.tapError(() => fs.remove(tmp).pipe(Effect.ignore)))
       return text
     })
 

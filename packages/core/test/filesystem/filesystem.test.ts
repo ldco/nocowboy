@@ -109,6 +109,20 @@ describe("AppFileSystem", () => {
         expect(result).toEqual(data)
       }),
     )
+
+    it(
+      "returns a catchable error (not a defect) for corrupted JSON",
+      Effect.gen(function* () {
+        const fs = yield* AppFileSystem.Service
+        const filesys = yield* FileSystem.FileSystem
+        const tmp = yield* filesys.makeTempDirectoryScoped()
+        const file = path.join(tmp, "broken.json")
+        yield* filesys.writeFileString(file, "{ not valid json")
+
+        const result = yield* fs.readJson(file).pipe(Effect.catch(() => Effect.succeed("caught")))
+        expect(result).toBe("caught")
+      }),
+    )
   })
 
   describe("ensureDir", () => {

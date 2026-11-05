@@ -6,7 +6,7 @@ import { Flag } from "@nocowboy/core/flag/flag"
 import { Global } from "@nocowboy/core/global"
 import { ModelsDev } from "@nocowboy/core/models"
 import { it } from "./lib/effect"
-import { rm, writeFile, utimes, mkdir } from "fs/promises"
+import { rm, writeFile, utimes, mkdir, readdir, readFile } from "fs/promises"
 import path from "path"
 
 // test/preload.ts pins KILO_MODELS_PATH to a fixture so other tests can
@@ -261,4 +261,20 @@ describe("ModelsDev Service", () => {
       expect(final.calls.length).toBeGreaterThanOrEqual(1)
     }),
   )
+
+  it.live("refresh writes the cache atomically and leaves no temp file behind", () =>
+    Effect.gen(function* () {
+      yield* writeCache(fixture)
+      const state = yield* Ref.make({ ...initialState, body: JSON.stringify(fixture2) })
+      yield* provided(
+        state,
+        ModelsDev.Service.use((s) => s.refresh(true)),
+      )
+      const entries = yield* Effect.promise(() => readdir(Global.Path.cache))
+      expect(entries.filter((e) => e.startsWith("models.json.tmp-"))).toEqual([])
+      const data = JSON.parse(yield* Effect.promise(() => readFile(cacheFile, "utf-8")))
+      expect(data).toEqual(fixture2)
+    }),
+  )
+
 })
