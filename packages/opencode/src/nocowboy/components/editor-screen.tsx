@@ -84,6 +84,7 @@ function ToolButton(props: {
   active?: boolean
 }) {
   const { theme } = useTheme()
+  const renderer = useRenderer()
   const [hover, setHover] = createSignal(false)
   const highlighted = () => !props.disabled && (props.active || hover())
   return (
@@ -101,6 +102,7 @@ function ToolButton(props: {
       onMouseUp={(event: { preventDefault?: () => void; stopPropagation?: () => void }) => {
         event?.preventDefault?.()
         event?.stopPropagation?.()
+        renderer.clearSelection()
         if (!props.disabled) props.onClick()
       }}
     >

@@ -67,7 +67,7 @@ export const Attention = Schema.Struct({
 
 export const IconPreference = Schema.Literals(["auto", "nerd", "unicode", "ascii"]).annotate({
   description:
-    "Icon rendering tier. 'auto' uses the Nerd Font glyphs on a UTF-8 terminal and plain ASCII elsewhere; 'nerd' forces Nerd Font glyphs; 'unicode' uses BMP symbols for terminals without the patched font; 'ascii' uses plain ASCII and always renders.",
+    "Icon rendering tier. 'auto' uses widely supported Unicode BMP glyphs on a UTF-8 terminal and plain ASCII elsewhere; 'nerd' opts into Nerd Font glyphs (requires the patched font); 'unicode' forces BMP symbols; 'ascii' forces plain ASCII.",
 })
 
 export const TuiInfo = Schema.Struct({

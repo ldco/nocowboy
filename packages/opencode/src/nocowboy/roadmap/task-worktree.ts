@@ -22,8 +22,15 @@
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
-import { archiveTerminalFeatures, markFeatureInReview, markFeatureMerged, readFeatureStatus, readRoadmapMerged } from "./archive"
-import { MERGED_STATUS, REVIEW_STATUS, TERMINAL_STATUSES } from "./status"
+import {
+  archiveTerminalFeatures,
+  markFeatureInProgress,
+  markFeatureInReview,
+  markFeatureMerged,
+  readFeatureStatus,
+  readRoadmapMerged,
+} from "./archive"
+import { MERGED_STATUS, REVIEW_STATUS, TERMINAL_STATUSES, normalizeStatus } from "./status"
 import {
   createWorktreeLog,
   resolveTimeouts,
@@ -35,14 +42,26 @@ import {
   type WorktreeTimeouts,
 } from "./worktree-runner"
 
-/** Every task branch shares this prefix. */
-export const TASK_BRANCH_PREFIX = "task/"
+import { TASK_BRANCH_PREFIX, normalizeID, taskBranch } from "./id"
+
+export { TASK_BRANCH_PREFIX, normalizeID, taskBranch } from "./id"
 
 /** Worktrees live here, relative to the repository root. */
 export const WORKTREE_DIR = ".nocowboy/worktrees"
 
 /** The git config key that records the branch a task worktree was based on. */
 export const BASE_CONFIG_KEY = "nocowboyBase"
+
+/**
+ * The git config key that records the commit a task worktree branched from.
+ *
+ * The base BRANCH is not enough to prove a merge: after `merge --ff-only` the
+ * base branch points at the task branch's tip, so `base..task` is empty even
+ * for real merged work. The base COMMIT stays fixed and answers the only
+ * question reconcile must not get wrong: did this branch ever carry a commit
+ * of its own?
+ */
+export const BASE_SHA_CONFIG_KEY = "nocowboyBaseSha"
 
 /** Files a roadmap stage may leave dirty in the trunk and that `finish` commits. */
 export const ROADMAP_DOC_PATHS = [
@@ -79,37 +98,16 @@ export interface TaskWorktreeInfo {
   branch: string
   /** The trunk branch the worktree was based on, when known. */
   base?: string
+  /** Uncommitted/untracked files in the worktree, when its status is readable. */
+  dirty?: string[]
+  /** Commits on the task branch that are not in the current HEAD. */
+  commits?: number
 }
 
 export interface WorktreeStep {
   cwd: "root" | "worktree"
   args: string[]
   description: string
-}
-
-/**
- * A git-safe slug for a roadmap item id. Roadmap ids are written by humans and
- * by generators, so this is a trust boundary: the result is used both as a path
- * segment and as a ref name. Reject anything git would reject instead of
- * silently mangling it.
- */
-export function normalizeID(input: string): string | undefined {
-  const safe = input
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, "-")
-    .replace(/^[-._]+/, "")
-    .replace(/[-._]+$/, "")
-    .slice(0, 80)
-    .replace(/[-._]+$/, "")
-  if (!safe || safe === "." || safe === "..") return undefined
-  if (safe.includes("..")) return undefined
-  if (safe.endsWith(".lock")) return undefined
-  return safe
-}
-
-export function taskBranch(id: string): string {
-  return `${TASK_BRANCH_PREFIX}${id}`
 }
 
 export function worktreePath(root: string, id: string): string {
@@ -122,7 +120,13 @@ export function isTaskWorktreeRoot(root: string, directory: string): boolean {
   return path.resolve(directory) === path.resolve(base) || path.resolve(directory).startsWith(path.resolve(base) + path.sep)
 }
 
-export function planCreate(input: { root: string; id: string; base: string }): { info: TaskWorktreeInfo; steps: WorktreeStep[] } {
+export function planCreate(input: {
+  root: string
+  id: string
+  base: string
+  /** Resolved commit the branch starts from; makes merge proof possible. */
+  baseSha?: string
+}): { info: TaskWorktreeInfo; steps: WorktreeStep[] } {
   const directory = worktreePath(input.root, input.id)
   const branch = taskBranch(input.id)
   return {
@@ -138,6 +142,15 @@ export function planCreate(input: { root: string; id: string; base: string }): {
         args: ["config", `branch.${branch}.${BASE_CONFIG_KEY}`, input.base],
         description: `record base branch ${input.base}`,
       },
+      ...(input.baseSha
+        ? [
+            {
+              cwd: "root" as const,
+              args: ["config", `branch.${branch}.${BASE_SHA_CONFIG_KEY}`, input.baseSha],
+              description: `record base commit ${input.baseSha}`,
+            },
+          ]
+        : []),
     ],
   }
 }
@@ -482,6 +495,34 @@ async function baseFor(ctx: Ctx, root: string, branch: string): Promise<string |
   return result.ok && result.stdout.trim() ? result.stdout.trim() : undefined
 }
 
+/**
+ * The commit the task branch was created from.
+ *
+ * New branches record it in git config. Branches created by older builds carry
+ * only the base branch name, whose tip moves after a fast-forward merge — so
+ * fall back to the oldest reflog entry, which is the commit the branch was
+ * created at. If even that is unavailable, return `undefined`: reconcile then
+ * leaves the branch alone, because a missed repair is recoverable while a
+ * false merge is not.
+ */
+async function baseShaFor(ctx: Ctx, root: string, branch: string): Promise<string | undefined> {
+  const recorded = await git(ctx, root, ["config", "--get", `branch.${branch}.${BASE_SHA_CONFIG_KEY}`], "config", { quiet: true })
+  if (recorded.ok && recorded.stdout.trim()) return recorded.stdout.trim()
+  // Worktrees created by older builds recorded only the base branch name.
+  // The branch reflog keeps the commit the branch was created at as its
+  // oldest entry, so recover the branch point from there instead of guessing.
+  const log = await git(ctx, root, ["reflog", "show", "--format=%H", branch], "История ветки", { quiet: true })
+  if (!log.ok) return undefined
+  const oldest = log.stdout
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .at(-1)
+  if (!oldest) return undefined
+  const verified = await git(ctx, root, ["rev-parse", "--verify", `${oldest}^{commit}`], "Проверка базового коммита", { quiet: true })
+  return verified.ok && verified.stdout.trim() ? verified.stdout.trim() : undefined
+}
+
 /** Keep the worktree directory out of `git status` without editing a tracked file. */
 async function ensureExcluded(ctx: Ctx, root: string): Promise<void> {
   const probe = await git(ctx, root, ["check-ignore", "-q", `${WORKTREE_DIR}/`], "check-ignore", { quiet: true })
@@ -614,6 +655,7 @@ export async function start(input: { root: string; id: string; base?: string } &
     }
   }
   const verified = await git(ctx, root, ["rev-parse", "--verify", `${base}^{commit}`], "Проверка базовой ветки", { quiet: true })
+  const baseSha = verified.ok ? verified.stdout.trim() : undefined
   if (!verified.ok) {
     if (interrupted(verified)) {
       return { ok: false, error: failure(verified, "base check interrupted"), logPath: ctx.log.path, cancelled: verified.cancelled, timedOut: verified.timedOut }
@@ -647,7 +689,7 @@ export async function start(input: { root: string; id: string; base?: string } &
           description: "Запись базовой ветки",
         },
       ]
-    : planCreate({ root, id, base }).steps.map((step) => ({
+    : planCreate({ root, id, base, ...(baseSha ? { baseSha } : {}) }).steps.map((step) => ({
         ...step,
         description: step.args[0] === "worktree" ? "Создание worktree" : "Запись базовой ветки",
       }))
@@ -1225,7 +1267,7 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
   // This happens AFTER the merge: `merged` may only describe code that is in the
   // trunk. The branch may have written its own `done`; the fast-forward merge
   // makes the branch tree authoritative, so this write is the truth.
-  const reviewed = existsSync(roadmapPath) ? markFeatureMerged(root, id) : undefined
+  const reviewed = existsSync(roadmapPath) ? markFeatureMerged(root, id, undefined, tip) : undefined
   if (reviewed && !reviewed.ok && !/not in docs\/roadmap\.json/.test(reviewed.error ?? "")) {
     return {
       ok: false,
@@ -1377,6 +1419,10 @@ export interface ReconcileResult {
   unrecorded: string[]
   /** Items repaired to merged during this call. */
   repaired: string[]
+  /** Falsely merged items returned to in_progress during this call. */
+  reverted: string[]
+  /** Merged items whose merge proof (commit SHA) was recorded this call. */
+  proven: string[]
   warnings: string[]
   error?: string
 }
@@ -1395,7 +1441,7 @@ export interface ReconcileResult {
 export async function reconcile(
   input: { root: string; repair?: boolean } & WorktreeRunOptions,
 ): Promise<ReconcileResult> {
-  const empty: ReconcileResult = { ok: false, unrecorded: [], repaired: [], warnings: [] }
+  const empty: ReconcileResult = { ok: false, unrecorded: [], repaired: [], reverted: [], proven: [], warnings: [] }
   const provisional = makeContext(input.root, input, "reconcile", NOOP_LOG)
   const located = await locateRoot(provisional, input.root)
   if (!located.ok) return { ...empty, error: located.error }
@@ -1405,30 +1451,107 @@ export async function reconcile(
   const roadmap = readRoadmapMerged(root)
   if (!roadmap.data) return { ...empty, error: roadmap.error ?? "roadmap is not readable" }
 
-  const refs = await git(ctx, root, ["for-each-ref", "--format=%(refname:short)", `refs/heads/${TASK_BRANCH_PREFIX}`], "Список task-веток", {
-    quiet: true,
-  })
+  const refs = await git(
+    ctx,
+    root,
+    ["for-each-ref", "--format=%(refname:short) %(objectname)", `refs/heads/${TASK_BRANCH_PREFIX}`],
+    "Список task-веток",
+    { quiet: true },
+  )
   if (!refs.ok) return { ...empty, error: failure(refs, "failed to list task branches") }
 
   const features = roadmap.data.features ?? []
   const warnings: string[] = []
   const unrecorded: string[] = []
   const repaired: string[] = []
-  for (const branch of refs.stdout.split("\n").map((line) => line.trim()).filter(Boolean)) {
+  const reverted: string[] = []
+  const proven: string[] = []
+  const revertMerge = async (id: string, reason: string): Promise<void> => {
+    if (input.repair === false) {
+      unrecorded.push(id)
+      return
+    }
+    const result = markFeatureInProgress(root, id, reason)
+    if (!result.ok) {
+      warnings.push(`could not return "${id}" to in_progress: ${result.error ?? "unknown error"}`)
+      return
+    }
+    if (result.changed) reverted.push(id)
+  }
+  for (const line of refs.stdout.split("\n").map((row) => row.trim()).filter(Boolean)) {
+    const [branch, branchSha] = line.split(/\s+/)
+    if (!branch || !branchSha) continue
     const id = branch.slice(TASK_BRANCH_PREFIX.length)
     if (!id) continue
+    const feature = features.find((item) => item.id === id)
+    const status = normalizeStatus(feature?.status)
+    if (status && TERMINAL_STATUSES.has(status)) continue
+
+    // `merge-base --is-ancestor` is true for a branch with no commits of its
+    // own: a freshly started stage points at its base, which is already in
+    // HEAD. Treating that as merged is how an interrupted run lost four
+    // unfinished tickets — the work was still uncommitted in the worktree, the
+    // branch had not moved off its base, and the restart's reconcile marked
+    // all of them merged. A merge requires the branch to have contributed at
+    // least one commit that is now in HEAD.
+    const baseSha = await baseShaFor(ctx, root, branch)
+    const own = baseSha
+      ? await git(ctx, root, ["rev-list", "--count", `${baseSha}..${branch}`], "Счёт коммитов ветки", { quiet: true })
+      : undefined
+    const ownCount = own?.ok ? Number(own.stdout.trim()) : undefined
+
+    // Reverse check: `merged` is a claim that this item's commit is in HEAD.
+    // Prove it from the recorded merge SHA, or from a task branch that carries
+    // its own commits and is an ancestor of HEAD. Anything else is a false
+    // merge: return it to work instead of auditing an empty stage. A branch
+    // already deleted by a successful `finish` is not in the loop — its
+    // recorded SHA is the proof.
+    if (status === MERGED_STATUS) {
+      const rawSha = (feature as { review?: { merged_sha?: unknown } } | undefined)?.review?.merged_sha
+      const recordedSha = typeof rawSha === "string" && rawSha.length > 0 ? rawSha : undefined
+      if (recordedSha) {
+        const proof = await git(
+          ctx,
+          root,
+          ["merge-base", "--is-ancestor", recordedSha, "HEAD"],
+          "Проверка коммита слияния",
+          { quiet: true },
+        )
+        if (!proof.ok) await revertMerge(id, `recorded merge commit ${recordedSha.slice(0, 12)} is not in HEAD`)
+        continue
+      }
+      if (ownCount === undefined) continue
+      if (ownCount === 0) {
+        await revertMerge(id, `task branch ${branch} has no commits of its own; the merge cannot be proven`)
+        continue
+      }
+      const ancestor = await git(ctx, root, ["merge-base", "--is-ancestor", branch, "HEAD"], "merge-base", { quiet: true })
+      if (!ancestor.ok) {
+        warnings.push(`cannot prove the merge for "${id}": branch ${branch} is not an ancestor of HEAD`)
+        continue
+      }
+      // The branch is here, carries commits and is in HEAD: its tip is the
+      // merged commit. Backfill it for items merged before the SHA existed.
+      const recorded = await markFeatureMerged(root, id, undefined, branchSha)
+      if (recorded.changed) proven.push(id)
+      if (!recorded.ok) warnings.push(`could not record the merge commit for "${id}": ${recorded.error ?? "unknown error"}`)
+      continue
+    }
+
     const ancestor = await git(ctx, root, ["merge-base", "--is-ancestor", branch, "HEAD"], "merge-base", { quiet: true })
     if (!ancestor.ok) continue
-    const feature = features.find((item) => item.id === id)
-    const status = feature?.status
-    if (status === MERGED_STATUS || (status && TERMINAL_STATUSES.has(status))) continue
+    if (ownCount === 0) continue
+    if (ownCount === undefined) {
+      warnings.push(`branch ${branch} is in the trunk but its base is not recorded; not repairing "${id}" (cannot prove it carried work)`)
+      continue
+    }
     unrecorded.push(id)
     if (input.repair === false) continue
     if (!feature) {
       warnings.push(`branch ${branch} is merged but "${id}" is not in docs/roadmap.json; cannot record it`)
       continue
     }
-    const marked = markFeatureMerged(root, id)
+    const marked = markFeatureMerged(root, id, undefined, branchSha)
     if (!marked.ok) {
       warnings.push(`could not move "${id}" to merged: ${marked.error ?? "unknown error"}`)
       continue
@@ -1436,7 +1559,7 @@ export async function reconcile(
     repaired.push(id)
   }
 
-  if (repaired.length > 0) {
+  if (repaired.length > 0 || reverted.length > 0 || proven.length > 0) {
     const docs = await commitTrunkDocs(ctx)
     if (!docs.ok) {
       warnings.push(`could not commit reconciled roadmap status: ${docs.error}`)
@@ -1445,12 +1568,23 @@ export async function reconcile(
     }
   }
 
-  return { ok: true, unrecorded, repaired, warnings }
+  return { ok: true, unrecorded, repaired, reverted, proven, warnings }
 }
 
 export async function status(
   input: { root: string } & WorktreeRunOptions,
-): Promise<{ ok: true; items: TaskWorktreeInfo[]; unrecorded: string[]; repaired: string[]; warnings: string[] } | { ok: false; error: string }> {
+): Promise<
+  | {
+      ok: true
+      items: TaskWorktreeInfo[]
+      unrecorded: string[]
+      repaired: string[]
+      reverted: string[]
+      proven: string[]
+      warnings: string[]
+    }
+  | { ok: false; error: string }
+> {
   const provisional = makeContext(input.root, input, "status", NOOP_LOG)
   const located = await locateRoot(provisional, input.root)
   if (!located.ok) return { ok: false, error: located.error }
@@ -1460,7 +1594,19 @@ export async function status(
   if (!listed.ok) return { ok: false, error: failure(listed, "failed to list worktrees") }
   const items: TaskWorktreeInfo[] = []
   for (const item of taskWorktrees(root, parseWorktreeList(listed.stdout))) {
-    items.push({ ...item, base: await baseFor(ctx, root, item.branch) })
+    // "Where did the previous process stop" needs the worktree's own state,
+    // not just its existence: uncommitted files are progress to continue, and
+    // branch commits are work that still has to be reviewed and merged.
+    const dirty = await git(ctx, item.directory, ["status", "--porcelain", "--untracked-files=all"], "Состояние worktree", {
+      quiet: true,
+    })
+    const ahead = await git(ctx, root, ["rev-list", "--count", `HEAD..${item.branch}`], "Коммиты ветки", { quiet: true })
+    items.push({
+      ...item,
+      base: await baseFor(ctx, root, item.branch),
+      ...(dirty.ok ? { dirty: parseStatus(dirty.stdout).map((entry) => entry.path) } : {}),
+      ...(ahead.ok ? { commits: Number(ahead.stdout.trim()) } : {}),
+    })
   }
   // `status` is the operator's health check: repair by default so a crashed
   // finish cannot stay merged-but-unrecorded. The repair is deterministic and
@@ -1471,6 +1617,8 @@ export async function status(
     items,
     unrecorded: reconciled.unrecorded,
     repaired: reconciled.repaired,
+    reverted: reconciled.reverted,
+    proven: reconciled.proven,
     warnings: reconciled.warnings,
   }
 }

@@ -263,6 +263,14 @@ export function RoadmapChecklistView(props: {
   )
   const budget = titleWidth()
   const filledCells = createMemo(() => Math.round(((checklist()?.percent ?? 0) / 100) * BAR_CELLS))
+  // Contextual, not a permanent legend: the action controls exist only on the
+  // rows that are on screen right now.
+  const rowHints = createMemo(() => {
+    const hints: string[] = []
+    if (running().length + queued().length > 0) hints.push(`[${icons.arrowRight}] ${t("roadmap.doneAction")}`)
+    if (doneOpen() && done().length > 0) hints.push(`[${icons.xmark}] ${t("roadmap.hideAction")}`)
+    return hints.join("   ")
+  })
 
   // The reason an item is still waiting: the last failing audit's tail. It
   // comes from the durable review trail in docs/roadmap.json, not from a local
@@ -325,8 +333,8 @@ export function RoadmapChecklistView(props: {
   function confirmDone(item: RoadmapChecklistItem) {
     dialog.replace(() => (
       <DialogConfirm
-        title={t("roadmap.sendReviewTitle")}
-        message={t("roadmap.sendReviewMessage", { id: item.id })}
+        title={t("roadmap.markDoneTitle")}
+        message={t("roadmap.markDoneMessage", { id: item.id })}
         onConfirm={() => markDone(item.id)}
       />
     ))
@@ -343,7 +351,7 @@ export function RoadmapChecklistView(props: {
           // A write that would be `done` without a passing audit is downgraded
           // to `merged`; say so instead of claiming completion.
           message: marked.deferred
-            ? t("roadmap.sentReview", { id: itemID })
+            ? t("roadmap.sentMerged", { id: itemID })
             : t("roadmap.markedDone", { id: itemID }),
         })
         return
@@ -433,9 +441,16 @@ export function RoadmapChecklistView(props: {
         <Show
           when={checklist()!.total > 0}
           fallback={
-            <text fg={theme.textMuted} wrapMode="word">
-              {t("roadmap.empty")}
-            </text>
+            <box flexDirection="column" paddingTop={1}>
+              <text fg={theme.textMuted} wrapMode="word">
+                {t("roadmap.empty")}
+              </text>
+              <Show when={(checklist()!.excluded ?? 0) > 0}>
+                <text fg={theme.textMuted} wrapMode="word">
+                  {t("roadmap.archived", { count: checklist()!.excluded })}
+                </text>
+              </Show>
+            </box>
           }
         >
           <box flexDirection="row" gap={1} alignItems="center" flexShrink={0} paddingTop={1}>
@@ -610,6 +625,11 @@ export function RoadmapChecklistView(props: {
                   <text fg={theme.textMuted} wrapMode="word">
                     {t("roadmap.noActive")}
                   </text>
+                  <Show when={(checklist()!.excluded ?? 0) > 0}>
+                    <text fg={theme.textMuted} wrapMode="word">
+                      {t("roadmap.archived", { count: checklist()!.excluded })}
+                    </text>
+                  </Show>
                 </box>
               </Show>
 
@@ -713,27 +733,16 @@ export function RoadmapChecklistView(props: {
                 {icons.refresh} {t("roadmap.showHidden", { count: hidden().length })}
               </text>
             </Show>
-            <Show when={(checklist()!.excluded ?? 0) > 0}>
+            {/* One contextual line, only when a row actually offers an action.
+                The permanent symbol legend that lived here described controls
+                the user could see; it was five lines of noise in a 42-column
+                sidebar and read as garbage. Section headers already name every
+                state, and fold markers are standard. */}
+            <Show when={rowHints()}>
               <text fg={theme.textMuted} wrapMode="word">
-                {t("roadmap.excluded", { count: checklist()!.excluded })}
+                {rowHints()}
               </text>
             </Show>
-            {/* Every interactive glyph gets a hint — nothing in this tab is a
-                mystery symbol the user has to guess at. The mark-done action is
-                an arrow, never a check: a check on a pending row read as "done". */}
-            <text fg={theme.textMuted} wrapMode="word">
-              [{icons.arrowRight}] {t("roadmap.doneAction")}  [{icons.xmark}] {t("roadmap.hideAction")}
-            </text>
-            <text fg={theme.textMuted} wrapMode="word">
-              [{icons.foldClosed}/{icons.foldOpen}] {t("roadmap.foldAction")}  [{icons.refresh}] {t("roadmap.showHiddenAction")}
-            </text>
-            <text fg={theme.textMuted} wrapMode="word">
-              {icons.pending} {t("roadmap.inReview")}  {icons.arrowRight} {t("roadmap.merged")}  {icons.disconnected} {t("roadmap.queued")}  !{" "}
-              {t("roadmap.blocked")}
-            </text>
-            <text fg={theme.textMuted} wrapMode="word">
-              {icons.pointer} {t("roadmap.openAction")}
-            </text>
           </box>
         </Show>
       </Show>

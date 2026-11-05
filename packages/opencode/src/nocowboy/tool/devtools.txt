@@ -1,0 +1,22 @@
+Structured workspace access for the agent: git state, database schema/query, and HTTP requests.
+
+Use this instead of parsing human-facing commands when you need a compact, bounded answer. Output is JSON (or a JSON-encoded string for large patches). Limits are applied by default so a call cannot flood the context.
+
+Actions:
+- `git_context` — branch, dirty split, last commits and diffstat in one call. Start here when you need orientation.
+- `git_status` — branch, staged/unstaged/untracked/conflict files, dirty count. Use when you only need the file split.
+- `git_diff` — `mode: "stat"` (default) returns per-file additions/deletions; `mode: "patch"` returns the patch for `path` or the whole tree, capped at `max_bytes`.
+- `git_log` — last `limit` commits as `sha message` lines (default 10).
+- `db_schema` — tables/views and columns, without row data. Use this before writing a query.
+- `db_query` — read-only by default, rows capped by `limit` (default 100). Mutating SQL is refused unless `read_only: false` is explicit.
+- `http_request` — `method`, `url`, `headers`, optional `body`; response status, headers and a capped body. Only http/https.
+
+Database selection:
+- `database` argument, otherwise `NOCOWBOY_DATABASE_URL`, `DATABASE_URL`, or `NOCOWBOY_DB_FILE`.
+- SQLite: a path or `file:` URL. PostgreSQL: `postgres://` / `postgresql://`. MySQL: `mysql://`.
+
+Rules:
+- Never ask this tool to dump a whole table: pass a `WHERE`, an aggregate, or a small `limit`.
+- `db_query` returns at most `limit` rows; increase it only when the answer needs more.
+- `read_only: false` is a deliberate write. Do not use it to "try" a statement.
+- The tool needs `git`, `sqlite3`/`psql`/`mysql` for the matching action; a missing binary is returned as `{ error: "missing_binary", install }`.

@@ -427,6 +427,53 @@ test("hide prunes completed rows only and Show hidden restores them", async () =
   expect(frame).not.toContain("Show hidden (1)")
 })
 
+test("renders no permanent legend or pointer hints", async () => {
+  writeRoadmap([
+    { id: "R01-active", status: "planned" },
+    { id: "R02-finished", status: "done" },
+  ])
+
+  current = await mountHeadless(
+    () => (
+      <box width={WIDTH} height={HEIGHT}>
+        <RoadmapChecklistView session_id="ses_harness" />
+      </box>
+    ),
+    { width: WIDTH, height: HEIGHT },
+  )
+
+  const frame = await waitForText(current.renderer, "R01-active")
+  // The five-line legend that used to live in the footer is gone.
+  expect(frame).not.toContain("collapse/expand")
+  expect(frame).not.toContain("restore hidden")
+  expect(frame).not.toContain("click to open")
+  expect(frame).not.toContain("Outside the plan")
+  // Only the action that a visible row actually offers is named.
+  expect(frame).toContain(`[${icons.arrowRight}] mark done`)
+  expect(frame).not.toContain(`[${icons.xmark}] hide`)
+})
+
+test("shows the archive count in an empty plan without a legend", async () => {
+  writeRoadmap([
+    { id: "OLD-1", status: "abandoned" },
+    { id: "OLD-2", status: "removed" },
+  ])
+
+  current = await mountHeadless(
+    () => (
+      <box width={WIDTH} height={HEIGHT}>
+        <RoadmapChecklistView session_id="ses_harness" />
+      </box>
+    ),
+    { width: WIDTH, height: HEIGHT },
+  )
+
+  const frame = await waitForText(current.renderer, "No roadmap items")
+  expect(frame).toContain("Archived: 2")
+  expect(frame).not.toContain("Outside the plan")
+  expect(frame).not.toContain("collapse/expand")
+})
+
 test("long titles are truncated and never push the action out of the row", async () => {
   writeRoadmap([
     {

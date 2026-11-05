@@ -24,8 +24,15 @@ type SelectionKeyEvent = {
 }
 
 export function copy(renderer: Renderer, toast: Toast): boolean {
-  const text = renderer.getSelection()?.getSelectedText()
-  if (!text) return false
+  const selection = renderer.getSelection()
+  if (!selection) return false
+  const text = selection.getSelectedText()
+  if (!text) {
+    // A plain click can leave a one-cell selection behind; it is not text the
+    // user meant to copy, but its highlight is visible. Clear it.
+    renderer.clearSelection()
+    return false
+  }
 
   Clipboard.copy(text)
     .then(() => toast.show({ message: t("common.copiedClipboard"), variant: "info" }))

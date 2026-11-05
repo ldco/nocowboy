@@ -257,5 +257,6 @@
       "description": "Roadmap split: active plan + finished archive, scoped verification"
     }
   ],
-  "features": []
+  "features": [],
+  "status_model": 2
 }

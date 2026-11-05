@@ -13,6 +13,7 @@ import path from "node:path"
 import { Global } from "@nocowboy/core/global"
 import { Autopilot } from "@/nocowboy/session/autopilot"
 import { normalizeUnreviewedDone, readRoadmapMerged, reopenFeatures, settleReviews, type ReviewAudit } from "@/nocowboy/roadmap/archive"
+import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
 import { MERGED_STATUS, normalizeStatus } from "@/nocowboy/roadmap/status"
 import { GoalService, auditAttemptNeeded, auditPending, type Goal } from "@/nocowboy/session/goal"
 import { emptyTokens } from "@/nocowboy/phase-cost"
@@ -117,6 +118,16 @@ export function summarize(root: string):
 export function tail(text: string, lines: number): string {
   const all = text.trimEnd().split("\n")
   return all.slice(-lines).join("\n")
+}
+
+/** True when `sha` is an ancestor of the repo's HEAD (i.e. its code is in the trunk). */
+function commitInTrunk(root: string, sha: string): boolean {
+  const result = Bun.spawnSync(["git", "merge-base", "--is-ancestor", sha, "HEAD"], {
+    cwd: root,
+    stdout: "ignore",
+    stderr: "ignore",
+  })
+  return result.exitCode === 0
 }
 
 export function head(root: string): string {
@@ -856,6 +867,22 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
   }
 
   const auditHead = head(input.root)
+  // The merge SHA recorded by `finish`/`reconcile` is the only durable proof
+  // that the item's commit is in this trunk (the task branch is deleted after
+  // the merge). A merged row whose proof is not an ancestor of HEAD is a false
+  // merge: a passing verifier must not promote it to done.
+  const unprovenMerged: string[] = []
+  for (const feature of reviewed as any[]) {
+    const id = feature?.id
+    const sha = feature?.review?.merged_sha
+    if (typeof id !== "string" || typeof sha !== "string" || sha.length === 0) continue
+    if (!commitInTrunk(input.root, sha)) unprovenMerged.push(id)
+  }
+  if (unprovenMerged.length > 0) {
+    warnings.push(
+      `merged item(s) have no commit in the audited trunk: ${unprovenMerged.join(", ")}; they cannot be promoted to done`,
+    )
+  }
   // The reason must NAME the failing feature: the tail of the output is the
   // trailing ✅ passes, which told nobody which directive broke. A `FAIL <id>`
   // line from the verifier contract is the most precise blame; a synthesized
@@ -892,7 +919,10 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
     if (failedIds.length > 0) return failedInReview
     return [] as string[]
   })()
-  const settled = settleReviews(input.root, verdict, { returnOnly })
+  const settled = settleReviews(input.root, verdict, {
+    returnOnly,
+    ...(unprovenMerged.length > 0 ? { reject: unprovenMerged } : {}),
+  })
   if (!settled.ok) warnings.push(`could not settle reviews: ${settled.error ?? "unknown error"}`)
   warnings.push(...settled.warnings)
 
@@ -987,6 +1017,35 @@ export function formatResult(
 }
 
 /**
+ * Open task worktrees that are not merged/done. Their items are unfinished
+ * work: audit #2 must wait until they are resumed and finished.
+ */
+async function worktreesBlockingAudit(root: string): Promise<string[]> {
+  const listed = await TaskWorktree.status({ root })
+  if (!listed.ok) return []
+  // `status` reconciles, so read the plan AFTER it: a worktree whose item was
+  // just returned from a false `merged` to `in_progress` must block the audit.
+  const fresh = readRoadmapFile(root)
+  const features = (fresh.error ? undefined : (fresh.json as { features?: unknown }))?.features
+  const statusById = new Map<string, string | undefined>()
+  if (Array.isArray(features)) {
+    for (const feature of features) {
+      if (!feature || typeof feature !== "object") continue
+      const id = (feature as { id?: unknown }).id
+      if (typeof id !== "string") continue
+      statusById.set(id, normalizeStatus((feature as { status?: unknown }).status))
+    }
+  }
+  return listed.items
+    .filter((item) => {
+      const status = statusById.get(item.id)
+      if (status && ["merged", "done", "abandoned", "removed", "cancelled"].includes(status)) return false
+      return true
+    })
+    .map((item) => item.id)
+}
+
+/**
  * The harness-facing gate: run audit #2 only when it is due, no stage is in
  * progress, and the last failed attempt was at a different HEAD/done state.
  * The loop calls this; keeping the decision here makes it testable end-to-end.
@@ -1000,9 +1059,24 @@ export async function runIfDue(input: {
   // The audit is due only when merged work waits for audit #2 AND the run has
   // nothing it can start (see `auditPending`). Re-read the roadmap here so the
   // gate sees the freshest trunk, not a stale caller snapshot.
-  const current = readRoadmapFile(input.root)
-  const summary = current.error ? undefined : Autopilot.roadmapSummaryFrom(current.json)
+  let current = readRoadmapFile(input.root)
+  let summary = current.error ? undefined : Autopilot.roadmapSummaryFrom(current.json)
   if (!summary || !auditPending(input.goal, summary)) return { pending: false, ran: false, text: "" }
+  // Resume first, merge later. An open task worktree is unfinished work even
+  // when the roadmap row still says `planned` (the crash hit between `worktree
+  // start` and the metadata write). Auditing merged items while that work sits
+  // in a worktree is exactly the wrong order: finish/resume it first.
+  // `status` reconciles first, so it can also turn a false `merged` back into
+  // `in_progress`; the plan must be re-read after it, or the audit decision
+  // would be made from the state the reconcile just corrected.
+  if (summary.inProgress.length === 0 && summary.inReview.length === 0) {
+    const blocked = await worktreesBlockingAudit(input.root)
+    if (blocked.length > 0) return { pending: false, ran: false, text: "" }
+    current = readRoadmapFile(input.root)
+    const refreshed = current.error ? undefined : Autopilot.roadmapSummaryFrom(current.json)
+    if (!refreshed || !auditPending(input.goal, refreshed)) return { pending: false, ran: false, text: "" }
+    summary = refreshed
+  }
 
   const headNow = head(input.root)
   // The replay guard is (HEAD, done). `done` must be the PLAIN done count —

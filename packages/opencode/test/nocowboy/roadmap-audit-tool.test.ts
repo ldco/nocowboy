@@ -21,6 +21,7 @@ import {
 } from "../../src/nocowboy/roadmap/audit"
 import { tmpdirScoped } from "../fixture/fixture"
 import { testEffect } from "../lib/effect"
+import * as TaskWorktree from "../../src/nocowboy/roadmap/task-worktree"
 
 const it = testEffect(
   Layer.mergeAll(
@@ -570,6 +571,54 @@ describe("roadmap_audit tool", () => {
   )
 })
 
+describe("resume before audit", () => {
+  it.live("does not audit merged work while an interrupted stage has an open worktree", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [
+        { id: "a", status: "merged" },
+        { id: "b", status: "planned" },
+      ])
+      const started = yield* Effect.promise(() => TaskWorktree.start({ root, id: "b" }))
+      expect(started.ok).toBe(true)
+
+      const result = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: "ses_test", goal: { roadmap: true, preflight: true } as never }),
+      )
+      expect(result.pending).toBe(false)
+      expect(result.ran).toBe(false)
+      const roadmap = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
+      expect(roadmap.features.find((feature: any) => feature.id === "a").status).toBe("merged")
+    }),
+  )
+
+  it.live("does not audit a false merge: reconcile returns it to work before the audit decision", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [
+        {
+          id: "a",
+          status: "merged",
+          review: { started_at: "2026-11-04T00:00:00.000Z", merged_at: "2026-11-04T00:00:00.000Z" },
+        },
+      ])
+      // The branch exists but carries no commits: a false merge from the old
+      // crash-recovery path. The audit must not run; reconcile returns it to
+      // in_progress and the open worktree blocks the audit.
+      const started = yield* Effect.promise(() => TaskWorktree.start({ root, id: "a" }))
+      expect(started.ok).toBe(true)
+
+      const result = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: "ses_test", goal: { roadmap: true, preflight: true } as never }),
+      )
+      expect(result.pending).toBe(false)
+      expect(result.ran).toBe(false)
+      const roadmap = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
+      expect(roadmap.features[0].status).toBe("in_progress")
+    }),
+  )
+})
+
 describe("audit promotion is earned and complete", () => {
   it.live("runs the in-review verify directives even when the project verifier only reads done", () =>
     Effect.gen(function* () {
@@ -613,6 +662,27 @@ describe("audit promotion is earned and complete", () => {
       expect(result.ok).toBe(false)
       expect(result.promoted).toEqual([])
       expect(result.warnings.join("\n")).toContain("promotion invariant violated")
+    }),
+  )
+
+  it.live("refuses to promote a merged item whose recorded commit is not in the trunk", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [
+        {
+          id: "a",
+          status: "merged",
+          review: { started_at: "2026-11-04T00:00:00.000Z", merged_sha: "0000000000000000000000000000000000000000" },
+        },
+      ])
+      const result = yield* Effect.promise(() => run({ root }))
+      expect(result.ok).toBe(false)
+      expect(result.promoted).toEqual([])
+      expect(result.returned).toEqual(["a"])
+      expect(result.warnings.join("\n")).toContain("no commit in the audited trunk")
+      const feature = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8")).features[0]
+      expect(feature.status).toBe("in_progress")
+      expect(feature.notes).toContain("Merge proof failed")
     }),
   )
 

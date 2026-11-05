@@ -16,6 +16,7 @@ export function Dialog(
 ) {
   const dimensions = useTerminalDimensions()
   const { theme } = useTheme()
+  const renderer = useRenderer()
 
   const width = () => {
     if (props.size === "xlarge") return 116
@@ -43,6 +44,7 @@ export function Dialog(
           e.stopPropagation()
         }}
         onMouseUp={(e: { stopPropagation(): void }) => {
+          if (Flag.NOCOWBOY_EXPERIMENTAL_DISABLE_COPY_ON_SELECT) renderer.clearSelection()
           e.stopPropagation()
         }}
         width={width()}
@@ -181,7 +183,13 @@ export function DialogProvider(props: ParentProps) {
           evt.preventDefault()
           evt.stopPropagation()
         }}
-        onMouseUp={/* kilocode_change */ !Flag.NOCOWBOY_EXPERIMENTAL_DISABLE_COPY_ON_SELECT ? () => Selection.copy(renderer, toast) : undefined}
+        onMouseUp={/* kilocode_change */ () => {
+          if (Flag.NOCOWBOY_EXPERIMENTAL_DISABLE_COPY_ON_SELECT) {
+            renderer.clearSelection()
+            return
+          }
+          Selection.copy(renderer, toast)
+        }}
       >
         <Show when={value.stack.length}>
           <Dialog onClose={() => value.clear()} size={value.size}>

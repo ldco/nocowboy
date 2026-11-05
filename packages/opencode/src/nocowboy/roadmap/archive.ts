@@ -55,6 +55,12 @@ export interface FeatureReview {
   started_at: string
   /** ISO timestamp of the fast-forward merge that produced `merged`. */
   merged_at?: string
+  /**
+   * Commit that landed in the trunk for this item. It is the durable proof of
+   * the merge: the task branch is deleted after `finish`, so without this SHA
+   * a later audit cannot tell merged work from a status written by mistake.
+   */
+  merged_sha?: string
   /** ISO timestamp of the passing audit that completed the item. */
   completed_at?: string
   /** ISO timestamp of the latest failing audit. */
@@ -302,7 +308,12 @@ export function markFeatureInReview(root: string, id: string, at = new Date().to
  * branch is not merged, so the roadmap can never claim review for code that is
  * absent from the trunk. Idempotent.
  */
-export function markFeatureMerged(root: string, id: string, at = new Date().toISOString()): MarkReviewResult {
+export function markFeatureMerged(
+  root: string,
+  id: string,
+  at = new Date().toISOString(),
+  mergedSha?: string,
+): MarkReviewResult {
   const empty: MarkReviewResult = { ok: false, changed: false, warnings: [] }
   const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
   if (!existsSync(activePath)) return { ...empty, error: ACTIVE_ROADMAP_PATH + " not found" }
@@ -316,16 +327,80 @@ export function markFeatureMerged(root: string, id: string, at = new Date().toIS
 
   const feature = (active.features ?? []).find((item) => item?.id === id)
   if (!feature) return { ...empty, error: "feature " + id + " is not in " + ACTIVE_ROADMAP_PATH }
-  if (feature.status === MERGED_STATUS) return { ok: true, changed: false, warnings: [] }
-
   const previous = reviewOf(feature)
+
+  // Already merged: only backfill the proof, never rewrite the timestamps.
+  if (feature.status === MERGED_STATUS) {
+    if (!mergedSha || previous?.merged_sha === mergedSha) return { ok: true, changed: false, warnings: [] }
+    feature.review = { ...(previous ?? { started_at: at }), merged_sha: mergedSha }
+    try {
+      write(activePath, active)
+    } catch (error: any) {
+      return { ...empty, error: "could not update " + ACTIVE_ROADMAP_PATH + ": " + (error?.message ?? error) }
+    }
+    return { ok: true, changed: true, warnings: [] }
+  }
+
   feature.status = MERGED_STATUS
   feature.review = {
     ...(previous?.failed_at ? { failed_at: previous.failed_at } : {}),
     ...(previous?.started_at ? { started_at: previous.started_at } : { started_at: at }),
     merged_at: at,
+    ...(mergedSha ? { merged_sha: mergedSha } : {}),
     attempts: previous?.attempts ?? 1,
   }
+
+  try {
+    write(activePath, active)
+  } catch (error: any) {
+    return { ...empty, error: "could not update " + ACTIVE_ROADMAP_PATH + ": " + (error?.message ?? error) }
+  }
+  return { ok: true, changed: true, warnings: [] }
+}
+
+/**
+ * Return a `merged` item to `in_progress` when the merge it claims cannot be
+ * proven.
+ *
+ * `reconcile` only marks an item merged when its task branch actually landed
+ * in the trunk, but a crash-recovery bug could claim a merge for a branch that
+ * never carried a commit (the branch was still at its base, which is already
+ * an ancestor of HEAD). Sending such an item back is safe: it keeps its review
+ * trail, gains a note with the reason, and the conductor resumes the work
+ * instead of auditing an empty stage. A real merged item (a branch with its
+ * own commits, or no branch left after a successful finish) is untouched.
+ */
+export function markFeatureInProgress(
+  root: string,
+  id: string,
+  reason: string,
+  at = new Date().toISOString(),
+): MarkReviewResult {
+  const empty: MarkReviewResult = { ok: false, changed: false, warnings: [] }
+  const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
+  if (!existsSync(activePath)) return { ...empty, error: ACTIVE_ROADMAP_PATH + " not found" }
+
+  let active: RoadmapFile
+  try {
+    active = read(activePath)
+  } catch (error: any) {
+    return { ...empty, error: ACTIVE_ROADMAP_PATH + " is not valid JSON: " + (error?.message ?? error) }
+  }
+
+  const feature = (active.features ?? []).find((item) => item?.id === id)
+  if (!feature) return { ...empty, error: "feature " + id + " is not in " + ACTIVE_ROADMAP_PATH }
+  if (feature.status !== MERGED_STATUS) return { ok: true, changed: false, warnings: [] }
+
+  const previous = reviewOf(feature)
+  feature.status = "in_progress"
+  feature.review = {
+    ...(previous?.started_at ? { started_at: previous.started_at } : { started_at: at }),
+    ...(previous?.failed_at ? { failed_at: previous.failed_at } : {}),
+    ...(previous?.attempts !== undefined ? { attempts: previous.attempts } : {}),
+    ...(previous?.audit ? { audit: previous.audit } : {}),
+  }
+  const note = `Merge proof missing at ${at}: ${reason}`
+  feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${note}` : note
 
   try {
     write(activePath, active)
@@ -461,7 +536,15 @@ export function normalizeUnreviewedDone(root: string, at = new Date().toISOStrin
 export function settleReviews(
   root: string,
   audit: ReviewAudit,
-  options?: { returnOnly?: string[] },
+  options?: {
+    returnOnly?: string[]
+    /**
+     * Items whose merge proof failed. Even a passing verifier may not promote
+     * them: their commit is not in the audited trunk, so `done` would claim
+     * code that is not there. They go back to `in_progress`.
+     */
+    reject?: string[]
+  },
 ): SettleReviewsResult {
   const empty: SettleReviewsResult = { ok: false, promoted: [], returned: [], warnings: [] }
   const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
@@ -485,15 +568,20 @@ export function settleReviews(
       ...(previous ?? { started_at: audit.at }),
       audit,
     }
-    if (audit.ok) {
+    if (audit.ok && !options?.reject?.includes(feature.id)) {
       feature.status = "done"
       review.completed_at = audit.at
       promoted.push(feature.id)
-    } else if (!options?.returnOnly || options.returnOnly.includes(feature.id)) {
+    } else if (audit.ok || !options?.returnOnly || options.returnOnly.includes(feature.id)) {
       feature.status = "in_progress"
       review.failed_at = audit.at
       returned.push(feature.id)
-      appendFailNote(feature, audit)
+      if (audit.ok) {
+        const note = `Merge proof failed at ${audit.at}: merged_sha is not in the audited trunk`
+        feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${note}` : note
+      } else {
+        appendFailNote(feature, audit)
+      }
     }
     // else: the audit failed on a DIFFERENT (done) feature; keep this good item
     // merged so a later passing audit promotes it without re-work.

@@ -268,11 +268,11 @@ export const WorktreeTool = Tool.define(
             if (!result.ok) {
               return { title: "Worktree status failed", output: result.error, metadata: { ok: false } }
             }
-            if (result.items.length === 0) {
+            if (result.items.length === 0 && result.reverted.length === 0) {
               return {
                 title: "No task worktrees",
                 output: `No isolated task worktrees are active.\nbuild: ${BuildIdentity.id()}`,
-                metadata: { ok: true, items: [], buildId: BuildIdentity.id() },
+                metadata: { ok: true, items: [], reverted: [], buildId: BuildIdentity.id() },
               }
             }
             return {
@@ -289,9 +289,23 @@ export const WorktreeTool = Tool.define(
                       'Run worktree(action="status") again after the session-start reconciliation, or repair with roadmap_audit.',
                     ]
                   : []),
+                ...(result.reverted.length
+                  ? [
+                      "",
+                      "false merges undone (the task branch carried no commits, so the merge was never proven):",
+                      ...result.reverted.map((id) => `  ${id} -> in_progress`),
+                      "Resume these items; their worktree and uncommitted work were kept.",
+                    ]
+                  : []),
                 `build: ${BuildIdentity.id()}`,
               ].join("\n"),
-              metadata: { ok: true, items: result.items, unrecorded: result.unrecorded, buildId: BuildIdentity.id() },
+              metadata: {
+                ok: true,
+                items: result.items,
+                unrecorded: result.unrecorded,
+                reverted: result.reverted,
+                buildId: BuildIdentity.id(),
+              },
             }
           }
 

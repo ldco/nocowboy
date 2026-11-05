@@ -214,9 +214,11 @@ export namespace Autopilot {
    * leaves behind: `docs/roadmap.json` may still say `planned` (the crash hit
    * before the metadata write) while the item's branch/worktree already exists.
    * Treating that worktree as free work is how a restart orphaned a half-done
-   * item and started the next one instead. So existing item worktrees (filtered
-   * to actionable rows) lead the batch, then the dependency-ready items fill the
-   * width. `in_progress` rows still win: they are the explicit resume signal.
+   * item and started the next one instead. Existing item worktrees (filtered to
+   * actionable rows) therefore ARE the batch when there is no explicit
+   * `in_progress` row: the run resumes them and fills nothing else, because a
+   * new item must never start while unfinished work sits in a worktree.
+   * `in_progress` rows still win: they are the explicit resume signal.
    */
   export function resumeBatch(input: {
     inProgress: string[]
@@ -231,15 +233,11 @@ export namespace Autopilot {
     const w = batchWidth(input.width)
     if (input.inProgress.length > 0) return input.inProgress
     const actionable = new Set(input.actionable)
-    const seen = new Set<string>()
-    const out: string[] = []
-    for (const id of [...input.existingWorktrees, ...input.ready]) {
-      if (!actionable.has(id) || seen.has(id)) continue
-      seen.add(id)
-      out.push(id)
-      if (out.length === w) break
-    }
-    return out
+    const resume = [...new Set(input.existingWorktrees)].filter((id) => actionable.has(id)).slice(0, w)
+    // Resume-only: do not fill the remaining width with new items while any
+    // interrupted worktree is open. That is the "unfinished work first" rule.
+    if (resume.length > 0) return resume
+    return input.ready.slice(0, w)
   }
 
   /**
@@ -391,6 +389,65 @@ export namespace Autopilot {
   }
 
   /**
+   * The deterministic state block delivered on the first turn of a run and on
+   * every resume: roadmap health, the exact items in flight, and what each open
+   * worktree already contains. The conductor must never have to rediscover
+   * this, and unfinished work must be named before any merge/audit step.
+   */
+  export function preflightInstruction(input: {
+    /** `formatRoadmapHealth` output. */
+    health: string
+    inProgress: string[]
+    inReview: string[]
+    merged: string[]
+    worktrees: TaskWorktreeInfo[]
+    /** The session already runs inside an item worktree. */
+    insideWorktree?: boolean
+  }): string {
+    const lines = ["<roadmap-preflight>", input.health]
+    const inFlight = new Set([...input.inProgress, ...input.worktrees.map((item) => item.id)])
+    lines.push("", "Where the previous process stopped:")
+    if (input.inProgress.length > 0) lines.push(`- in_progress in docs/roadmap.json: ${input.inProgress.join(", ")}`)
+    if (input.worktrees.length === 0) {
+      lines.push("- open task worktrees: none")
+    } else {
+      lines.push("- open task worktrees:")
+      for (const item of input.worktrees) {
+        const dirty = item.dirty?.length ?? 0
+        const commits = item.commits ?? 0
+        lines.push(
+          `  - ${item.id}: ${dirty} uncommitted file(s), ${commits} commit(s) on ${item.branch} — ${item.directory}`,
+        )
+      }
+    }
+    if (input.inReview.length > 0) lines.push(`- with the reviewer (in_review): ${input.inReview.join(", ")}`)
+    if (input.merged.length > 0) lines.push(`- merged, awaiting audit #2: ${input.merged.join(", ")}`)
+
+    if (input.insideWorktree) {
+      lines.push(
+        "",
+        "This session runs inside a task worktree. Finish only this item; do not touch the trunk roadmap.",
+      )
+    } else if (inFlight.size > 0) {
+      lines.push(
+        "",
+        `RESUME FIRST: continue ${[...inFlight].join(", ")} from the state above. Do not start a planned item while this work is open.`,
+        "Inspect each open worktree (`git status --short`, `git log --oneline -5`) and continue from its uncommitted files and commits; never reset or discard them.",
+        "A merge/audit comes after the in-flight work: finish these items (reviewer → worktree review → worktree finish), then run roadmap_audit. Do NOT run audit #2 or merge another item first.",
+      )
+    } else {
+      lines.push("", "Nothing is in progress and no task worktree is open. Start the next ready batch.")
+    }
+    if (input.merged.length > 0) {
+      lines.push(
+        `Merged items await audit #2 (${input.merged.join(", ")}); the audit runs only after the in-flight items above are finished.`,
+      )
+    }
+    lines.push("</roadmap-preflight>")
+    return lines.join("\n")
+  }
+
+  /**
    * The resume check every continuation starts with. A process can die (crash,
    * kill, freeze) in the middle of an item, so the next process must continue
    * that item instead of taking the next unstarted roadmap entry. The durable
@@ -435,6 +492,8 @@ export namespace Autopilot {
     transferredFrom?: string
     /** The whole-roadmap audit is pending — no new work may start. */
     auditDue?: boolean
+    /** Harness-resolved health + resume state (see `preflightInstruction`). */
+    preflight?: string
   }): string {
     const width = batchWidth(input.parallel)
     return [
@@ -451,6 +510,7 @@ export namespace Autopilot {
       ...(input.batch.length > 0 || input.inProgress.length > 0
         ? [`Batch width ${width}: one worker and one worktree per item, every worker call in ONE assistant message, merges one at a time.`]
         : []),
+      ...(input.preflight ? [input.preflight] : []),
       ...(input.isolation ? [input.isolation] : []),
       "Gate: worker → worktree review (in_review) → reviewer with evidence → worktree finish (merged) → audit #2 → completed. Do not mark an item done yourself; the audit promotes it. Do not start the next batch before the audit passes.",
       ...(input.auditDue ? ['An audit is pending: run roadmap_audit(action="run") and start no new work until it passes.'] : []),

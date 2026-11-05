@@ -3,6 +3,7 @@ import { TopBar, BottomBar, ScreenProvider, useScreen } from "@/nocowboy/compone
 import { WorkbenchProvider } from "@/nocowboy/components/workbench"
 import { FilesScreen } from "@/nocowboy/components/files-screen"
 import { EditorScreen } from "@/nocowboy/components/editor-screen"
+import { ExternalToolScreen } from "@/nocowboy/components/external-tool-screen"
 import { SCREEN_LABEL_KEYS, type ScreenKey } from "@/nocowboy/ui/input-port"
 // CommandsScreen removed
 import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
@@ -1190,7 +1191,13 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
         evt.preventDefault()
         evt.stopPropagation()
       }}
-      onMouseUp={Flag.NOCOWBOY_EXPERIMENTAL_DISABLE_COPY_ON_SELECT ? undefined : () => Selection.copy(renderer, toast)}
+      onMouseUp={() => {
+        if (Flag.NOCOWBOY_EXPERIMENTAL_DISABLE_COPY_ON_SELECT) {
+          renderer.clearSelection()
+          return
+        }
+        Selection.copy(renderer, toast)
+      }}
     >
       <Show when={Flag.NOCOWBOY_SHOW_TTFD}>
         <TimeToFirstDraw />
@@ -1203,35 +1210,47 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
             <TopBar />
             <box flexGrow={1} minHeight={0} flexDirection="row">
               <box flexGrow={1} minHeight={0} flexDirection="column">
-                <Show when={useScreen().screen() === "chat"}>
-                   <Switch>
-                    <Match when={route.data.type === "home"}>
-                      <Home />
-                    </Match>
-                    <Match when={route.data.type === "session"}>
-                      <Session />
-                    </Match>
-                  </Switch>
-                 {plugin()}
-                </Show>
-                {/* Files and Editor are dedicated screens: inspecting a file
-                    never hijacks the Chat tab, so the conversation keeps its
-                    history and scroll position. */}
-                <Show when={useScreen().screen() === "files"}>
-                  <FilesScreen />
-                </Show>
-                <Show when={useScreen().screen() === "edit"}>
-                  <EditorScreen />
-                </Show>
-                <Show when={useScreen().screen() !== "chat" && useScreen().screen() !== "files" && useScreen().screen() !== "edit"}>
-                <box flexGrow={1} alignItems="center" justifyContent="center">
-                  <text fg={useTheme().theme.textMuted}>
-                    {t("screen.placeholder", {
-                      name: t(SCREEN_LABEL_KEYS[useScreen().screen() as ScreenKey] as Parameters<typeof t>[0]),
-                    })}
-                  </text>
-                </box>
-                </Show>
+                <Switch
+                  fallback={
+                    <box flexGrow={1} alignItems="center" justifyContent="center">
+                      <text fg={useTheme().theme.textMuted}>
+                        {t("screen.placeholder", {
+                          name: t(SCREEN_LABEL_KEYS[useScreen().screen() as ScreenKey] as Parameters<typeof t>[0]),
+                        })}
+                      </text>
+                    </box>
+                  }
+                >
+                  <Match when={useScreen().screen() === "chat"}>
+                    <Switch>
+                      <Match when={route.data.type === "home"}>
+                        <Home />
+                      </Match>
+                      <Match when={route.data.type === "session"}>
+                        <Session />
+                      </Match>
+                    </Switch>
+                    {plugin()}
+                  </Match>
+                  {/* Files and Editor are dedicated screens: inspecting a file
+                      never hijacks the Chat tab, so the conversation keeps its
+                      history and scroll position. */}
+                  <Match when={useScreen().screen() === "files"}>
+                    <FilesScreen />
+                  </Match>
+                  <Match when={useScreen().screen() === "edit"}>
+                    <EditorScreen />
+                  </Match>
+                  <Match when={useScreen().screen() === "git"}>
+                    <ExternalToolScreen screen="git" />
+                  </Match>
+                  <Match when={useScreen().screen() === "db"}>
+                    <ExternalToolScreen screen="db" />
+                  </Match>
+                  <Match when={useScreen().screen() === "api"}>
+                    <ExternalToolScreen screen="api" />
+                  </Match>
+                </Switch>
               </box>
               <Show when={sidebarOpen() && (useScreen().screen() !== "chat" || route.data.type !== "session") && dimensions().width > 120}>
                 <Sidebar sessionID={sidebarSessionID()} />
@@ -1246,10 +1265,16 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
                 zIndex={3000}
                 alignItems="flex-end"
                 backgroundColor={RGBA.fromInts(0, 0, 0, 70)}
-                onMouseUp={() => toggleSidebar()}
+                onMouseUp={() => {
+                  renderer.clearSelection()
+                  toggleSidebar()
+                }}
               >
                 <box
-                  onMouseUp={(e: any) => e?.stopPropagation?.()}
+                  onMouseUp={(e: any) => {
+                    renderer.clearSelection()
+                    e?.stopPropagation?.()
+                  }}
                   backgroundColor={theme.backgroundPanel}
                   width={42}
                   height="100%" />

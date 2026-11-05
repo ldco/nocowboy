@@ -480,7 +480,7 @@ describe("Autopilot.resumeBatch", () => {
     ).toEqual(["a"])
   })
 
-  it("leads with an existing worktree whose row is still planned", () => {
+  it("resumes only the existing worktree whose row is still planned", () => {
     expect(
       Autopilot.resumeBatch({
         inProgress: [],
@@ -489,7 +489,7 @@ describe("Autopilot.resumeBatch", () => {
         existingWorktrees: ["a"],
         width: 2,
       }),
-    ).toEqual(["a", "b"])
+    ).toEqual(["a"])
   })
 
   it("drops a stale worktree for a terminal row and dedupes", () => {
@@ -979,6 +979,40 @@ describe("Autopilot continuation briefing", () => {
   })
 })
 
+describe("Autopilot.preflightInstruction", () => {
+  it("names the in-flight work and forbids merge/audit before it", () => {
+    const text = Autopilot.preflightInstruction({
+      health: "Roadmap health: ok — 4 feature(s)",
+      inProgress: ["a"],
+      inReview: ["b"],
+      merged: ["c"],
+      worktrees: [
+        { id: "a", directory: "/tmp/wt/a", branch: "task/a", dirty: ["src/a.ts", "src/b.ts"], commits: 2 },
+      ],
+    })
+    expect(text).toContain("<roadmap-preflight>")
+    expect(text).toContain("in_progress in docs/roadmap.json: a")
+    expect(text).toContain("a: 2 uncommitted file(s), 2 commit(s) on task/a")
+    expect(text).toContain("with the reviewer (in_review): b")
+    expect(text).toContain("merged, awaiting audit #2: c")
+    expect(text).toContain("RESUME FIRST: continue a")
+    expect(text).toContain("Do NOT run audit #2 or merge another item first")
+    expect(text).toContain("</roadmap-preflight>")
+  })
+
+  it("says the plan is clean when no worktree and no stage exist", () => {
+    const text = Autopilot.preflightInstruction({
+      health: "Roadmap health: ok — 2 feature(s)",
+      inProgress: [],
+      inReview: [],
+      merged: [],
+      worktrees: [],
+    })
+    expect(text).toContain("Nothing is in progress and no task worktree is open")
+    expect(text).not.toContain("RESUME FIRST")
+  })
+})
+
 describe("Autopilot.resumeHandoff", () => {
   it("states the exact batch and gate instead of the discovery checklist", () => {
     const text = Autopilot.resumeHandoff({
@@ -1011,6 +1045,18 @@ describe("Autopilot.resumeHandoff", () => {
     expect(text).toContain("resume exactly these first: a")
     expect(text).toContain("active in session ses_old")
     expect(text).toContain('"x"')
+  })
+
+  it("carries the preflight block when the harness resolved it", () => {
+    const text = Autopilot.resumeHandoff({
+      condition: "x",
+      turn: 2,
+      maxTurns: 20,
+      inProgress: ["a"],
+      batch: ["a"],
+      preflight: "<roadmap-preflight>Roadmap health: ok</roadmap-preflight>",
+    })
+    expect(text).toContain("<roadmap-preflight>Roadmap health: ok</roadmap-preflight>")
   })
 
   it("says so when no item is ready instead of inventing work", () => {

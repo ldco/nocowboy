@@ -64,6 +64,11 @@ branch/worktree, or uncommitted item work exists. If a worker already ran for th
 item, continue it with `task_id` (or review its output) — do not launch a second
 worker from scratch. Resume, finish, merge; only then take the next item.
 
+If the harness reports `Roadmap health: BLOCKED`, the run is paused and the
+listed errors must be fixed first. Do not work around them and do not start any
+item; the human owns that repair. Audit #2 never runs while unfinished work is
+open: the harness blocks it.
+
 ## Act, do not narrate
 
 Every turn starts with a tool call. No preamble, no plan narration, no
@@ -114,9 +119,11 @@ WORKTREES` block names exactly that batch and its real size. A roadmap that is a
 dependency chain therefore has exactly one ready item per turn — that is the
 right answer, not a failure to parallelise.
 
-On the **first** turn of a run the harness may not have provisioned the first
-worktrees yet: call `worktree(action="start", id="<item>")` yourself for each
-item in the batch. Later turns re-attach to them automatically (the call is
+The harness provisions the batch's worktrees before the first turn and names
+their directories in `<roadmap-preflight>` / `ISOLATED TASK WORKTREES`. Do not
+start a different item while one is in flight: unfinished work always comes
+first. If a continuation says a worktree could not be prepared, call
+`worktree(action="start", id="<item>")` for that item only (the call is
 idempotent).
 
 Roadmap metadata belongs to the **trunk**: mark the batched items `in_progress`

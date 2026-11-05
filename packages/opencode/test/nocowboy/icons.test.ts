@@ -66,12 +66,12 @@ describe("tier detection", () => {
     expect(detectIconTier({ TERM: "xterm-256color", LC_ALL: "POSIX" })).toBe("ascii")
   })
 
-  test("a UTF-8 terminal keeps the Nerd Font tier", () => {
-    expect(detectIconTier({ TERM: "xterm-256color", LANG: "en_US.UTF-8" })).toBe("nerd")
-    expect(detectIconTier({ TERM: "xterm-kitty", LC_ALL: "ru_RU.UTF-8" })).toBe("nerd")
+  test("a UTF-8 terminal uses the Unicode tier by default", () => {
+    expect(detectIconTier({ TERM: "xterm-256color", LANG: "en_US.UTF-8" })).toBe("unicode")
+    expect(detectIconTier({ TERM: "xterm-kitty", LC_ALL: "ru_RU.UTF-8" })).toBe("unicode")
   })
 
-  test("auto keeps Nerd Font glyphs on every UTF-8 terminal it can recognise", () => {
+  test("auto never assumes a patched font on a recognised UTF-8 terminal", () => {
     const envs = [
       { TERM: "xterm-256color", LANG: "en_US.UTF-8", TERM_PROGRAM: "iTerm.app" },
       { TERM: "xterm-kitty", LANG: "C.UTF-8", KITTY_WINDOW_ID: "1" },
@@ -79,8 +79,8 @@ describe("tier detection", () => {
       { TERM: "screen-256color", LANG: "en_US.UTF-8", SSH_CONNECTION: "1 2 3 4" },
     ]
     for (const env of envs) {
-      expect(detectIconTier(env)).toBe("nerd")
-      expect(resolveIconTier("auto", env)).toBe("nerd")
+      expect(detectIconTier(env)).toBe("unicode")
+      expect(resolveIconTier("auto", env)).toBe("unicode")
     }
   })
 
@@ -116,8 +116,8 @@ describe("the icons proxy", () => {
     configureIcons("auto", { TERM: "dumb", LANG: "en_US.UTF-8" })
     expect(icons.info).toBe("[i]")
     configureIcons("auto", { TERM: "xterm-256color", LANG: "en_US.UTF-8" })
-    expect(icons.info).toBe("\uf05a")
-    expect(icons.flag).toBe("\uf11e")
-    expect(icons.microphone).toBe("\uf130")
+    expect(icons.info).toBe("ℹ")
+    expect(icons.flag).toBe("⚑")
+    expect(icons.microphone).toBe("♫")
   })
 })

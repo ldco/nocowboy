@@ -119,6 +119,40 @@ describe("review lifecycle", () => {
     expect(normalized.warnings.join("\n")).toContain('"a" was done without a passing audit')
   })
 
+  it("records the merge commit and backfills it without rewriting timestamps", () => {
+    const root = tmpProject()
+    writeJSON(path.join(root, "docs", "roadmap.json"), {
+      versions: [{ tag: "v1.0.0" }],
+      features: [{ id: "a", title: "A", status: "planned" }],
+    })
+
+    const merged = markFeatureMerged(root, "a", "2026-11-04T00:30:00.000Z")
+    expect(merged.changed).toBe(true)
+    const backfilled = markFeatureMerged(root, "a", undefined, "abc123")
+    expect(backfilled.ok).toBe(true)
+    expect(backfilled.changed).toBe(true)
+
+    const feature = readJSON(path.join(root, "docs", "roadmap.json")).features[0]
+    expect(feature.review.merged_sha).toBe("abc123")
+    expect(feature.review.merged_at).toBe("2026-11-04T00:30:00.000Z")
+    expect(markFeatureMerged(root, "a", undefined, "abc123").changed).toBe(false)
+  })
+
+  it("refuses to promote a merged item whose commit proof is rejected", () => {
+    const root = tmpProject()
+    writeJSON(path.join(root, "docs", "roadmap.json"), {
+      versions: [{ tag: "v1.0.0" }],
+      features: [{ id: "a", title: "A", status: "merged", review: { started_at: "2026-11-04T00:00:00.000Z" } }],
+    })
+
+    const settled = settleReviews(root, { ok: true, at: "2026-11-04T01:00:00.000Z", head: "abc" }, { reject: ["a"] })
+    expect(settled.promoted).toEqual([])
+    expect(settled.returned).toEqual(["a"])
+    const feature = readJSON(path.join(root, "docs", "roadmap.json")).features[0]
+    expect(feature.status).toBe("in_progress")
+    expect(feature.notes).toContain("Merge proof failed")
+  })
+
   it("records a failing audit and returns the item to in_progress", () => {
     const root = tmpProject()
     writeJSON(path.join(root, "docs", "roadmap.json"), {

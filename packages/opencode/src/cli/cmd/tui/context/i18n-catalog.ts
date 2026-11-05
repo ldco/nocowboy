@@ -27,15 +27,13 @@ export namespace I18n {
     | "screen.files"
     | "screen.edit"
     | "screen.placeholder"
-    | "external.checking"
-    | "external.recheck"
     | "external.missing"
     | "external.install"
     | "external.afterInstall"
-    | "external.openHint"
-    | "external.reopenHint"
-    | "external.opening"
-    | "external.openFailed"
+    | "external.failed"
+    | "external.terminated"
+    | "external.restart"
+    | "external.detachHint"
     | "files.changed"
     | "files.project"
     | "files.empty"
@@ -90,26 +88,22 @@ export namespace I18n {
     | "roadmap.merged"
     | "roadmap.queued"
     | "roadmap.noActive"
+    | "roadmap.archived"
     | "roadmap.completed"
     | "roadmap.doneAction"
     | "roadmap.hideAction"
     | "roadmap.blocked"
     | "roadmap.showHidden"
-    | "roadmap.foldAction"
-    | "roadmap.showHiddenAction"
     | "roadmap.markDoneTitle"
     | "roadmap.markDoneMessage"
     | "roadmap.markedDone"
     | "roadmap.markFailed"
-    | "roadmap.sendReviewTitle"
-    | "roadmap.sendReviewMessage"
-    | "roadmap.sentReview"
+    | "roadmap.sentMerged"
     | "roadmap.empty"
     | "roadmap.unavailable"
     | "roadmap.unknown"
     | "roadmap.unknownHint"
     | "roadmap.mismatch"
-    | "roadmap.excluded"
     | "roadmap.auditWaiting"
     | "roadmap.auditAutoRun"
     | "roadmap.auditAutoNextRun"
@@ -117,7 +111,6 @@ export namespace I18n {
     | "roadmap.auditPassed"
     | "roadmap.auditFailed"
     | "roadmap.auditBlockedByRunning"
-    | "roadmap.openAction"
     | "roadmap.ticketStatus"
     | "roadmap.ticketAgent"
     | "roadmap.ticketCreated"
@@ -710,15 +703,13 @@ export namespace I18n {
     "screen.files": "Файлы",
     "screen.edit": "Редактор",
     "screen.placeholder": "{name} — раздел в разработке",
-    "external.checking": "Проверяю…",
-    "external.recheck": "проверить снова",
     "external.missing": "не установлен",
     "external.install": "Установите:",
     "external.afterInstall": "После установки переключитесь на другую вкладку и обратно.",
-    "external.openHint": "Enter — открыть",
-    "external.reopenHint": "Enter — открыть снова",
-    "external.opening": "Открываю…",
-    "external.openFailed": "Не удалось открыть",
+    "external.failed": "Ошибка запуска",
+    "external.terminated": "процесс завершён",
+    "external.restart": "Enter — запустить снова",
+    "external.detachHint": "Ctrl+\\ — к вкладкам",
     "files.changed": "Изменённые файлы",
     "files.project": "Проект",
     "files.empty": "Нет изменённых файлов",
@@ -764,27 +755,23 @@ export namespace I18n {
     "roadmap.merged": "Смержено",
     "roadmap.queued": "В очереди",
     "roadmap.noActive": "Активных задач нет",
+    "roadmap.archived": "В архиве: {count} (заброшено/удалено)",
     "roadmap.completed": "Завершено",
-    "roadmap.doneAction": "на проверку",
+    "roadmap.doneAction": "готово",
     "roadmap.hideAction": "скрыть",
     "roadmap.blocked": "Заблокировано",
     "roadmap.showHidden": "Показать скрытые ({count})",
-    "roadmap.foldAction": "свернуть/развернуть",
-    "roadmap.showHiddenAction": "вернуть скрытые",
     "roadmap.markDoneTitle": "Отметить готовым",
-    "roadmap.markDoneMessage": "Отметить «{id}» готовым и архивировать? Это изменит docs/roadmap.json.",
+    "roadmap.markDoneMessage":
+      "Отметить «{id}» готовым? Статус станет merged (смержено, ожидает аудита #2); готовым он станет только после прохождения общего аудита.",
     "roadmap.markedDone": "«{id}» отмечен готовым",
     "roadmap.markFailed": "Не удалось отметить «{id}» готовым",
-    "roadmap.sendReviewTitle": "Отправить на проверку",
-    "roadmap.sendReviewMessage":
-      "Отправить «{id}» на аудит? Статус станет merged (смержено, ожидает аудита #2); готовым он станет только после прохождения аудита #2.",
-    "roadmap.sentReview": "«{id}» переведён на проверку",
+    "roadmap.sentMerged": "«{id}» смержен; завершится после аудита #2",
     "roadmap.empty": "В роадмапе нет задач",
     "roadmap.unavailable": "Роадмап недоступен",
     "roadmap.unknown": "Неизвестные",
     "roadmap.unknownHint": "Записи без id, с повторяющимся id или с неизвестным статусом не входят в план и игнорируются прогоном.",
     "roadmap.mismatch": "Счёт роадмапа не сходится: учтено {accounted} из {total}",
-    "roadmap.excluded": "Вне плана (архив): {count}",
     "roadmap.auditWaiting": "Ожидает аудита #2",
     "roadmap.auditAutoRun": "Аудит #2 запустится сам в конце прогона.",
     "roadmap.auditAutoNextRun": "Аудит #2 запустится в начале следующего прогона.",
@@ -792,7 +779,6 @@ export namespace I18n {
     "roadmap.auditPassed": "Аудит #2 пройден",
     "roadmap.auditFailed": "Аудит #2 не пройден",
     "roadmap.auditBlockedByRunning": "Аудит после завершения работ в процессе",
-    "roadmap.openAction": "клик — открыть тикет",
     "roadmap.ticketStatus": "Статус",
     "roadmap.ticketAgent": "Агент",
     "roadmap.ticketCreated": "Создан",
@@ -1393,15 +1379,13 @@ export namespace I18n {
     "screen.files": "Files",
     "screen.edit": "Edit",
     "screen.placeholder": "{name} — coming soon",
-    "external.checking": "Checking…",
-    "external.recheck": "check again",
     "external.missing": "not installed",
     "external.install": "Install:",
     "external.afterInstall": "After installing, switch to another tab and back.",
-    "external.openHint": "Enter — open",
-    "external.reopenHint": "Enter — open again",
-    "external.opening": "Opening…",
-    "external.openFailed": "Could not open",
+    "external.failed": "Launch failed",
+    "external.terminated": "process exited",
+    "external.restart": "Enter — run again",
+    "external.detachHint": "Ctrl+\\ — tabs",
     "files.changed": "Changed files",
     "files.project": "Project",
     "files.empty": "No changed files",
@@ -1447,27 +1431,23 @@ export namespace I18n {
     "roadmap.merged": "Merged",
     "roadmap.queued": "Queued",
     "roadmap.noActive": "No active items",
+    "roadmap.archived": "Archived: {count} (abandoned/removed)",
     "roadmap.completed": "Completed",
-    "roadmap.doneAction": "review",
+    "roadmap.doneAction": "mark done",
     "roadmap.hideAction": "hide",
     "roadmap.blocked": "Blocked",
     "roadmap.showHidden": "Show hidden ({count})",
-    "roadmap.foldAction": "collapse/expand",
-    "roadmap.showHiddenAction": "restore hidden",
     "roadmap.markDoneTitle": "Mark done",
-    "roadmap.markDoneMessage": "Mark \"{id}\" done and archive it? This updates docs/roadmap.json.",
+    "roadmap.markDoneMessage":
+      "Mark \"{id}\" done? Its status becomes merged (in the trunk, awaiting audit #2); it is completed only after the roadmap-wide audit passes.",
     "roadmap.markedDone": "\"{id}\" marked done",
     "roadmap.markFailed": "Could not mark \"{id}\" done",
-    "roadmap.sendReviewTitle": "Send to review",
-    "roadmap.sendReviewMessage":
-      "Send \"{id}\" to review? Its status becomes merged (in the trunk, awaiting audit #2); it is completed only after the roadmap-wide audit #2 passes.",
-    "roadmap.sentReview": "\"{id}\" is in review",
+    "roadmap.sentMerged": "\"{id}\" is merged; audit #2 will complete it",
     "roadmap.empty": "No roadmap items",
     "roadmap.unavailable": "Roadmap unavailable",
     "roadmap.unknown": "Unknown",
     "roadmap.unknownHint": "Entries without an id, with a duplicate id, or with an unknown status are not part of the plan and are ignored by the run.",
     "roadmap.mismatch": "Roadmap accounting mismatch: {accounted} of {total} accounted",
-    "roadmap.excluded": "Outside the plan (archive): {count}",
     "roadmap.auditWaiting": "Waiting for audit #2",
     "roadmap.auditAutoRun": "Audit #2 runs automatically at the end of the run.",
     "roadmap.auditAutoNextRun": "Audit #2 runs at the start of the next run.",
@@ -1475,7 +1455,6 @@ export namespace I18n {
     "roadmap.auditPassed": "Audit #2 passed",
     "roadmap.auditFailed": "Audit #2 failed",
     "roadmap.auditBlockedByRunning": "Audit after in-progress work finishes",
-    "roadmap.openAction": "click to open a ticket",
     "roadmap.ticketStatus": "Status",
     "roadmap.ticketAgent": "Agent",
     "roadmap.ticketCreated": "Created",

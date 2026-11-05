@@ -264,6 +264,33 @@ describe("task worktree lifecycle", () => {
     }
   })
 
+  it("reports uncommitted files and branch commits for a resumable stage", async () => {
+    const root = tmpRepo()
+    writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"in_progress"}]}\n')
+    git(root, "add", "docs/roadmap.json")
+    git(root, "commit", "-m", "start item-1")
+
+    const started = await start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const wip = 1\n")
+
+    const dirty = await status({ root })
+    expect(dirty.ok).toBe(true)
+    if (!dirty.ok) return
+    expect(dirty.items[0]?.dirty).toEqual(["feature.ts"])
+    expect(dirty.items[0]?.commits).toBe(0)
+
+    git(started.info.directory, "add", "-A")
+    git(started.info.directory, "commit", "-m", "feat(item-1): work")
+
+    const committed = await status({ root })
+    expect(committed.ok).toBe(true)
+    if (!committed.ok) return
+    expect(committed.items[0]?.dirty).toEqual([])
+    expect(committed.items[0]?.commits).toBe(1)
+  })
+
   it("commits the work, rebases, fast-forward merges, and removes the worktree", async () => {
     const root = tmpRepo()
     const started = await start({ root, id: "item-1" })
@@ -287,6 +314,9 @@ describe("task worktree lifecycle", () => {
     expect(active.features).toHaveLength(1)
     expect(active.features[0].status).toBe("merged")
     expect(typeof active.features[0].review.started_at).toBe("string")
+    const mergedSha = active.features[0].review.merged_sha
+    expect(typeof mergedSha).toBe("string")
+    expect(Bun.spawnSync(["git", "merge-base", "--is-ancestor", mergedSha, "HEAD"], { cwd: root }).exitCode).toBe(0)
     expect(existsSync(path.join(root, "docs", "roadmap-finished.json"))).toBe(false)
     expect(existsSync(started.info.directory)).toBe(false)
     expect(Bun.spawnSync(["git", "show-ref", "--verify", "--quiet", "refs/heads/task/item-1"], { cwd: root }).exitCode).not.toBe(0)
@@ -613,6 +643,144 @@ describe("merged-but-unrecorded reconciliation", () => {
     expect(listed.unrecorded).toEqual(["item-1"])
     expect(listed.repaired).toEqual(["item-1"])
     expect(read(root, "docs/roadmap.json")).toContain('"merged"')
+  })
+
+  it("does not repair a started branch that has no commits yet (work is still uncommitted)", async () => {
+    const root = tmpRepo()
+    writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"in_progress"}]}\n')
+    git(root, "add", "docs/roadmap.json")
+    git(root, "commit", "-m", "start item-1")
+
+    const started = await start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    // The worker edited files but the process was killed before `finish`
+    // committed them. The branch is still at its base, which is already an
+    // ancestor of HEAD — that must never be read as "merged".
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const wip = 1\n")
+
+    const result = await reconcile({ root })
+    expect(result.ok).toBe(true)
+    expect(result.unrecorded).toEqual([])
+    expect(result.repaired).toEqual([])
+    expect(result.reverted).toEqual([])
+    expect(read(root, "docs/roadmap.json")).toContain('"in_progress"')
+  })
+
+  it("does not repair an untouched branch after the trunk moved", async () => {
+    const root = tmpRepo()
+    writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"planned"}]}\n')
+    git(root, "add", "docs/roadmap.json")
+    git(root, "commit", "-m", "plan item-1")
+
+    const started = await start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    // Another stage merges into the trunk while this one is idle. The task
+    // branch stays at its base and is therefore still "contained" in HEAD.
+    writeFileSync(path.join(root, "docs", "CHANGELOG.md"), "# Changelog\n\n- another stage\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-m", "docs: another stage")
+
+    const listed = await status({ root })
+    expect(listed.ok).toBe(true)
+    if (!listed.ok) return
+    expect(listed.unrecorded).toEqual([])
+    expect(listed.repaired).toEqual([])
+    expect(read(root, "docs/roadmap.json")).toContain('"planned"')
+  })
+
+  it("backfills the merge commit for an item merged before the SHA was recorded", async () => {
+    const root = tmpRepo()
+    writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"planned"}]}\n')
+    git(root, "add", "docs/roadmap.json")
+    git(root, "commit", "-m", "plan item-1")
+
+    const started = await start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+    git(started.info.directory, "add", "-A")
+    git(started.info.directory, "commit", "-m", "feat(item-1): work")
+    const tip = git(started.info.directory, "rev-parse", "HEAD")
+
+    // Simulate an old build: the code is merged and the roadmap says merged,
+    // but no merged_sha was recorded.
+    git(root, "merge", "--ff-only", "task/item-1")
+    writeFileSync(
+      path.join(root, "docs", "roadmap.json"),
+      '{"features":[{"id":"item-1","status":"merged","review":{"started_at":"2026-01-01T00:00:00.000Z","merged_at":"2026-01-01T00:00:00.000Z"}}]}\n',
+    )
+
+    const result = await reconcile({ root })
+    expect(result.ok).toBe(true)
+    expect(result.proven).toEqual(["item-1"])
+    const feature = JSON.parse(read(root, "docs/roadmap.json")).features[0]
+    expect(feature.status).toBe("merged")
+    expect(feature.review.merged_sha).toBe(tip)
+  })
+
+  it("returns an item to in_progress when its recorded merge commit is not in HEAD", async () => {
+    const root = tmpRepo()
+    writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"planned"}]}\n')
+    git(root, "add", "docs/roadmap.json")
+    git(root, "commit", "-m", "plan item-1")
+
+    const started = await start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+    git(started.info.directory, "add", "-A")
+    git(started.info.directory, "commit", "-m", "feat(item-1): work")
+
+    writeFileSync(
+      path.join(root, "docs", "roadmap.json"),
+      '{"features":[{"id":"item-1","status":"merged","review":{"started_at":"2026-01-01T00:00:00.000Z","merged_at":"2026-01-01T00:00:00.000Z","merged_sha":"0000000000000000000000000000000000000001"}}]}\n',
+    )
+
+    const result = await reconcile({ root })
+    expect(result.ok).toBe(true)
+    expect(result.reverted).toEqual(["item-1"])
+    const feature = JSON.parse(read(root, "docs/roadmap.json")).features[0]
+    expect(feature.status).toBe("in_progress")
+    expect(feature.notes).toContain("is not in HEAD")
+  })
+
+  it("returns a falsely merged item to in_progress when its branch carries no work", async () => {
+    const root = tmpRepo()
+    writeFileSync(
+      path.join(root, "docs", "roadmap.json"),
+      '{"features":[{"id":"item-1","status":"merged","review":{"started_at":"2026-01-01T00:00:00.000Z","merged_at":"2026-01-01T00:00:00.000Z"}}]}\n',
+    )
+    git(root, "add", "docs/roadmap.json")
+    git(root, "commit", "-m", "false merge")
+
+    const started = await start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+
+    const result = await reconcile({ root })
+    expect(result.ok).toBe(true)
+    expect(result.reverted).toEqual(["item-1"])
+    const roadmap = read(root, "docs/roadmap.json")
+    expect(roadmap).toContain('"in_progress"')
+    expect(roadmap).toContain("Merge proof missing")
+  })
+
+  it("recovers the branch point from the reflog when an older worktree has no base SHA", async () => {
+    const root = tmpRepo()
+    writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"in_progress"}]}\n')
+    git(root, "add", "docs/roadmap.json")
+    git(root, "commit", "-m", "start item-1")
+
+    const started = await start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    // Simulate a worktree created before `nocowboyBaseSha` existed.
+    git(root, "config", "--unset", "branch.task/item-1.nocowboyBaseSha")
+
+    const result = await reconcile({ root })
+    expect(result.ok).toBe(true)
+    expect(result.unrecorded).toEqual([])
+    expect(result.repaired).toEqual([])
+    expect(read(root, "docs/roadmap.json")).toContain('"in_progress"')
   })
 
   it("does not touch an unmerged branch", async () => {

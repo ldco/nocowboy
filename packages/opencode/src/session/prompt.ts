@@ -20,6 +20,7 @@ import { Autopilot, AUTO_CONTINUE_MAX } from "@/nocowboy/session/autopilot" // n
 import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
 import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
 import { archiveTerminalFeatures } from "@/nocowboy/roadmap/archive" // nocowboy_change - finish roadmap creates the finished archive
+import { formatRoadmapHealth, readRoadmapHealth } from "@/nocowboy/roadmap/health" // nocowboy_change - preflight gate
 import { NoCowboySessionProcessor } from "@/nocowboy/session/processor"
 import { ACVerificationHook } from "@/nocowboy/task/ac-verification-hook"
 import { StopHooks, STOP_HOOK_MAX } from "@/nocowboy/session/stop-hooks" // nocowboy_change - real turn-level stop continuation
@@ -2407,7 +2408,8 @@ export const layer = Layer.effect(
           // runs against the fresh transcript so it sees the step it judges
           // (the top-of-loop `msgs` snapshot predates this step).
           const goal = result !== "stop" && finished ? GoalService.get(sessionID) : undefined
-          if (goal) {
+          let roadmapBlocked = false
+          if (goal) goalBlock: {
             // A goal persisted by an earlier process is restored here: tell the
             // user once, so a session that keeps working is explained.
             if (isRestoredFromPreviousRun(goal, PROCESS_STARTED_AT) && !restoredGoalNotified.has(sessionID)) {
@@ -2427,6 +2429,31 @@ export const layer = Layer.effect(
             // "met" while later items are still pending (the R01 → R02 stop).
             const roadmapRootForRun = ctx.worktree !== "/" ? ctx.worktree : ctx.directory
             let summary = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRootForRun))
+            // A live run must not keep implementing a plan the human has to
+            // repair. A broken roadmap (dependency cycle, unknown status,
+            // duplicate/colliding id, malformed verify) is not a soft warning:
+            // pause the run and show the exact errors instead of working the
+            // wrong item. The command gate does the same before arming.
+            if (goal.roadmap) {
+              const health = readRoadmapHealth(roadmapRootForRun)
+              if (!health.ok) {
+                const paused = GoalService.setAuto(sessionID, false)
+                yield* bus.publish(NoCowboySession.Event.Goal, { sessionID, goal: paused ?? null })
+                yield* sessions.updatePart({
+                  id: PartID.ascending(),
+                  messageID: handle.message.id,
+                  sessionID,
+                  type: "text",
+                  text: `${formatRoadmapHealth(health)}\n\nRoadmap run paused: fix these errors, then resume it. Nothing was merged or audited.`,
+                  ignored: true,
+                })
+                yield* Effect.logWarning("roadmap run paused: roadmap health errors", {
+                  errors: health.errors.map((issue) => issue.code),
+                })
+                roadmapBlocked = true
+                break goalBlock
+              }
+            }
             // Audit #2 runs BEFORE the completion decision, not after. The last
             // merged item must be checked against the whole roadmap too; ending
             // the run on `roadmapComplete` alone would declare success while the
@@ -2540,7 +2567,7 @@ export const layer = Layer.effect(
             // stall key tracks actionable roadmap items only for a roadmap goal;
             // a custom judged goal keeps the old in-progress key so its own
             // budget, not the roadmap, decides when it stops.
-            const inProgress = summary.inProgress
+            let inProgress = summary.inProgress
             const stallKey =
               goal.roadmap && summary.hasFeatures
                 ? [...summary.actionable].sort().join(",")
@@ -2615,9 +2642,15 @@ export const layer = Layer.effect(
               if (isolated && !TaskWorktree.isTaskWorktreeRoot(roadmapRootForRun, ctx.directory)) {
                 // Reconcile merged-but-unrecorded stages before resuming: a
                 // crashed finish must not leave the plan describing stale state.
+                // It can also UNDO a false merge (a crash-recovery bug once
+                // moved four unfinished tickets to merged because a branch
+                // with no commits is trivially an ancestor of HEAD), so the
+                // summary must be re-read before the batch is computed.
                 yield* Effect.promise(() => TaskWorktree.reconcile({ root: roadmapRootForRun, repair: true }))
                 const listed = yield* Effect.promise(() => TaskWorktree.status({ root: roadmapRootForRun }))
                 resumableIDs = listed.ok ? listed.items.map((item) => item.id) : []
+                summary = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRootForRun))
+                inProgress = summary.inProgress
               }
               const batch = Autopilot.resumeBatch({
                 inProgress,
@@ -2706,6 +2739,7 @@ export const layer = Layer.effect(
             }
           }
 
+          if (roadmapBlocked) return "break" as const
           if (result === "stop") {
             if (handle.message.error) closeReasons.set(sessionID, "error")
             return "break" as const
@@ -2850,6 +2884,58 @@ export const layer = Layer.effect(
       // The roadmap lives at the repository root even when the session opened a
       // subdirectory; reading it from `directory` would silently see no features.
       const roadmapRoot = instance.worktree !== "/" ? instance.worktree : instance.directory
+      // One deterministic preparation for a new run and a resumed one:
+      // reconcile, read the plan and the open worktrees, choose the batch,
+      // and attach worktrees. The first turn then starts from facts instead
+      // of asking the model to rediscover where the previous process stopped.
+      const prepareRoadmap = (goal: NonNullable<ReturnType<typeof GoalService.get>>) =>
+        Effect.gen(function* () {
+          const isolated = goal.isolate !== false
+          const parallel = isolated ? roadmapParallel(goal.parallel) : 1
+          const insideWorktree = TaskWorktree.isTaskWorktreeRoot(roadmapRoot, directory)
+          let current = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRoot))
+          let items: TaskWorktree.TaskWorktreeInfo[] = []
+          if (isolated && !insideWorktree) {
+            yield* Effect.promise(() => TaskWorktree.reconcile({ root: roadmapRoot, repair: true }))
+            const listed = yield* Effect.promise(() => TaskWorktree.status({ root: roadmapRoot }))
+            items = listed.ok ? listed.items : []
+            // Reconcile may have undone a false merge or recorded a real one;
+            // resume from the corrected plan, not the pre-reconcile snapshot.
+            current = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRoot))
+          }
+          const batch = Autopilot.resumeBatch({
+            inProgress: current.inProgress,
+            actionable: current.actionable,
+            ready: Autopilot.batch(current, parallel),
+            existingWorktrees: items.map((item) => item.id),
+            width: parallel,
+          })
+          const worktrees: TaskWorktree.TaskWorktreeInfo[] = []
+          let worktreeError: string | undefined
+          let dirty: string[] = []
+          if (isolated && !insideWorktree) {
+            for (const item of batch) {
+              const prepared = yield* Effect.promise(() => TaskWorktree.ensure({ root: roadmapRoot, id: item }))
+              if (prepared.ok) worktrees.push(prepared.info)
+              else worktreeError ??= prepared.error
+            }
+            const changes = yield* Effect.promise(() => TaskWorktree.trunkChanges(roadmapRoot))
+            if (changes.ok) dirty = changes.blocked
+          }
+          const width = Math.max(1, batch.length)
+          const isolation = isolated
+            ? Autopilot.isolationInstruction({
+                enabled: true,
+                parallel: width,
+                inProgress: current.inProgress,
+                worktrees,
+                ...(worktreeError ? { error: worktreeError } : {}),
+                ...(dirty.length > 0 ? { dirty } : {}),
+                ...(insideWorktree ? { inside: true } : {}),
+              })
+            : Autopilot.isolationInstruction({ enabled: false, parallel: 1, inProgress: current.inProgress, worktrees: [] })
+          return { roadmap: current, items, batch, width, isolation, insideWorktree }
+        })
       const publishGoalState = Effect.fnUntraced(function* () {
         const goal = GoalService.get(input.sessionID)
         if (!goal) {
@@ -2895,6 +2981,32 @@ export const layer = Layer.effect(
           })
         }
         if (handled.arguments !== undefined) commandArguments = handled.arguments
+        // /autopilot resume|on|toggle can re-arm a roadmap goal without going
+        // through /roadmap. It must get the same health gate and the same
+        // deterministic resume state, or it would start from a broken plan.
+        const autopilotGoal = GoalService.get(input.sessionID)
+        if (autopilotGoal?.roadmap) {
+          const health = readRoadmapHealth(roadmapRoot)
+          if (!health.ok) {
+            GoalService.setAuto(input.sessionID, false)
+            yield* publishGoalState()
+            return yield* emitLocalMessage({
+              sessionID: input.sessionID,
+              messageID: input.messageID,
+              agent: "autopilot",
+              text: `${formatRoadmapHealth(health)}\n\nNothing was started, merged, or audited. Fix the roadmap errors above, then resume the run.`,
+            })
+          }
+          const prepared = yield* prepareRoadmap(autopilotGoal)
+          commandArguments = `${commandArguments}\n\n${Autopilot.preflightInstruction({
+            health: formatRoadmapHealth(health),
+            inProgress: prepared.roadmap.inProgress,
+            inReview: prepared.roadmap.inReview,
+            merged: prepared.roadmap.merged,
+            worktrees: prepared.items,
+            ...(prepared.insideWorktree ? { insideWorktree: true } : {}),
+          })}`
+        }
       }
       if (input.command === "roadmap") {
         // "Finish roadmap" is the moment the two-file layout is established:
@@ -2914,7 +3026,34 @@ export const layer = Layer.effect(
         }
         // Read the roadmap AFTER the archive, so the conductor and the
         // "nothing left to run" check see only unfinished work.
-        const roadmapForCommand = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRoot))
+        let roadmapForCommand = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRoot))
+        // Preflight before the button arms anything: repair a crashed merge,
+        // then validate the roadmap. A broken plan (unknown status, dependency
+        // cycle, duplicate/colliding id, malformed verify) does not fail on its
+        // own — the conductor silently works the wrong item instead. Block here.
+        const inspectRoadmap = !["status", "clear", "cancel", "stop"].includes(roadmapArg)
+        let healthText = ""
+        if (inspectRoadmap && roadmapForCommand.hasFeatures) {
+          if (!TaskWorktree.isTaskWorktreeRoot(roadmapRoot, directory)) {
+            yield* Effect.promise(() => TaskWorktree.reconcile({ root: roadmapRoot, repair: true }))
+            roadmapForCommand = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRoot))
+          }
+          const health = readRoadmapHealth(roadmapRoot)
+          healthText = formatRoadmapHealth(health)
+          if (!health.ok) {
+            // A live conductor must not keep working a plan the human has to
+            // repair: pause it instead of letting the next synthetic turn run.
+            const existing = GoalService.get(input.sessionID)
+            if (existing?.roadmap) GoalService.setAuto(input.sessionID, false)
+            yield* publishGoalState()
+            return yield* emitLocalMessage({
+              sessionID: input.sessionID,
+              messageID: input.messageID,
+              agent: "autopilot",
+              text: `${healthText}\n\nNothing was started, merged, or audited. Fix the roadmap errors above, then press Finish roadmap again.`,
+            })
+          }
+        }
         // A roadmap run is project state (docs/roadmap.json + task worktrees),
         // not session state: when one is already live in another top-level
         // session of this project, "finish roadmap" here means "continue THAT
@@ -2977,57 +3116,24 @@ export const layer = Layer.effect(
           const goal = GoalService.get(input.sessionID)
           if (goal?.roadmap) {
             GoalService.ensureAuditBase(input.sessionID, roadmapForCommand.done)
-            // Worktree provisioning is async git work; await it directly so the
-            // event loop stays responsive and the operation is cancellable.
-            const { batch, width, isolation } = yield* Effect.gen(function* () {
-              const isolated = goal.isolate !== false
-              const parallel = isolated ? roadmapParallel(goal.parallel) : 1
-              const insideWorktree = TaskWorktree.isTaskWorktreeRoot(roadmapRoot, directory)
-              let resumableIDs: string[] = []
-              if (isolated && !insideWorktree) {
-                yield* Effect.promise(() => TaskWorktree.reconcile({ root: roadmapRoot, repair: true }))
-                const listed = yield* Effect.promise(() => TaskWorktree.status({ root: roadmapRoot }))
-                resumableIDs = listed.ok ? listed.items.map((item) => item.id) : []
-              }
-              const batch = Autopilot.resumeBatch({
-                inProgress: roadmapForCommand.inProgress,
-                actionable: roadmapForCommand.actionable,
-                ready: Autopilot.batch(roadmapForCommand, parallel),
-                existingWorktrees: resumableIDs,
-                width: parallel,
-              })
-              const worktrees: TaskWorktree.TaskWorktreeInfo[] = []
-              if (isolated && !insideWorktree) {
-                for (const item of batch) {
-                  const prepared = yield* Effect.promise(() => TaskWorktree.ensure({ root: roadmapRoot, id: item }))
-                  if (prepared.ok) worktrees.push(prepared.info)
-                }
-              }
-              const width = Math.max(1, batch.length)
-              const isolation = isolated
-                ? Autopilot.isolationInstruction({
-                    enabled: true,
-                    parallel: width,
-                    inProgress: roadmapForCommand.inProgress,
-                    worktrees,
-                    ...(insideWorktree ? { inside: true } : {}),
-                  })
-                : Autopilot.isolationInstruction({
-                    enabled: false,
-                    parallel: 1,
-                    inProgress: roadmapForCommand.inProgress,
-                    worktrees: [],
-                  })
-              return { batch, width, isolation }
+            const prepared = yield* prepareRoadmap(goal)
+            const preflight = Autopilot.preflightInstruction({
+              health: healthText,
+              inProgress: prepared.roadmap.inProgress,
+              inReview: prepared.roadmap.inReview,
+              merged: prepared.roadmap.merged,
+              worktrees: prepared.items,
+              ...(prepared.insideWorktree ? { insideWorktree: true } : {}),
             })
             const text = Autopilot.resumeHandoff({
               condition: goal.condition,
               turn: goal.react,
               maxTurns: goal.maxTurns,
-              inProgress: roadmapForCommand.inProgress,
-              batch,
-              parallel: width,
-              isolation,
+              inProgress: prepared.roadmap.inProgress,
+              batch: prepared.batch,
+              parallel: prepared.width,
+              isolation: prepared.isolation,
+              preflight,
               ...(handled.transferredFrom ? { transferredFrom: handled.transferredFrom } : {}),
             })
             yield* publishGoalState()
@@ -3049,6 +3155,18 @@ export const layer = Layer.effect(
         const goal = GoalService.get(input.sessionID)
         if (goal?.roadmap) {
           GoalService.ensureAuditBase(input.sessionID, roadmapForCommand.done)
+          const prepared = yield* prepareRoadmap(goal)
+          const preflight = Autopilot.preflightInstruction({
+            health: healthText,
+            inProgress: prepared.roadmap.inProgress,
+            inReview: prepared.roadmap.inReview,
+            merged: prepared.roadmap.merged,
+            worktrees: prepared.items,
+            ...(prepared.insideWorktree ? { insideWorktree: true } : {}),
+          })
+          // The first turn of a new run gets the same facts a resumed run does;
+          // the conductor never has to rediscover the in-flight work itself.
+          commandArguments = `${commandArguments}\n\n${preflight}`
         }
       }
       if (input.command === "roadmap-audit") {
