@@ -264,28 +264,6 @@
   ],
   "features": [
     {
-      "id": "settings-config-ux",
-      "title": "Settings — model/agent hierarchy, real selectors, responsive permissions",
-      "status": "done",
-      "version": "v1.10.0",
-      "changelog": "Settings UX",
-      "notes": "Settings теперь объясняет наследование моделей и не заставляет вводить provider/model вручную.\n\n## Что делает\n- Иерархия: Providers → Default models (model, small_model) → Agents (default_agent, agent.<name>.model).\n- Agent row показывает `inherits: <model>`, если явного override нет; смена глобального default не переписывает явные agent-модели.\n- DialogSettingsModel: только модели настроенных провайдеров, поиск, provider/context/price, `inherit/automatic`, запись через config.update.\n- DialogSettingsAgent: primary-агенты с описанием роли и automatic.\n- Permissions: двухколоночный responsive layout, ellipsis вместо mid-word wrap, selector allow/ask/deny/default, keyboard ↑/↓/Enter/Esc.\n- Сохранение permission-правил сохраняет per-pattern rules и scalar shorthand.",
-      "verify": [
-        {
-          "type": "file",
-          "path": "docs/features/settings-config-editor.md"
-        },
-        {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/settings-config-model.test.ts"
-        },
-        {
-          "type": "test",
-          "path": "packages/opencode/test/cli/tui/tui-comprehensive.test.ts"
-        }
-      ]
-    },
-    {
       "id": "ui-localization-coverage",
       "title": "UI localization — complete RU/EN coverage and missing-key detection",
       "status": "done",
@@ -7047,28 +7025,6 @@
       ]
     },
     {
-      "id": "multi-instance-low-rss",
-      "title": "Мульти-инстанс: максимум проектов на одном лэптопе без фриза",
-      "status": "done",
-      "version": "v1.9.0",
-      "notes": "Задача-цель: запускать как можно больше проектов/сессий NoCowboy на одном лэптопе без\nзависания. Сейчас лэптоп фризится. Причина составная: высокий RSS на процесс + N×MCP-процессов\n+ несколько отдельных TUI-процессов.\n\nЭто критический путь — память/конкурентность сейчас важнее косметики.\n\n## Что делает\n- Жёсткий memory budget на сессию/инстанс (потолок RSS, отдача weak с превышением — как budget on_exceed).\n- Продвигать одну серверную инстанцию + много сессий (`nocowboy serve`/`attach`/`web`),\n  а не N отдельных TUI-процессов на проект.\n- MCP минимизирован до 1–2 (см. `mcp-minimize.md`); shared MCP уже есть — держать один набор.\n- Индексация/фоновые worker'ы не блокируют event loop и уступают память в idle.\n- Метрика: N одновременных сессий при пиковом RSS < порога; замер в `perf-gate.md`.\n\n## Точки кода\n- `packages/opencode/src/server/` — серверная инстанция (много сессий).\n- `packages/opencode/src/nocowboy/session-metrics.ts`, `budget.ts` — замер/потолки.\n- `packages/opencode/src/indexing-worker.ts` — фоновый worker (память/блокировка).\n- `packages/opencode/src/nocowboy/mcp/proxy-standalone.mjs` — shared MCP.\n\n## AC\n- N сессий (цель: 5–10) работают одновременно на целевом лэптопе без фриза.\n- Пик суммарного RSS укладывается в бюджет (порог задаётся baseline в perf-gate).\n- Вторая сессия не поднимает второй набор MCP (shared), не удваивает память пустыми процессами.\n\nSource: docs/backlog/working/1.9.0/multi-instance-low-rss.md",
-      "source": "docs/backlog/finished/1.9.0/multi-instance-low-rss.md",
-      "verify": [
-        {
-          "type": "file",
-          "path": "docs/features/multi-instance-low-rss.md"
-        },
-        {
-          "type": "file",
-          "path": "packages/opencode/src/nocowboy/budget.ts"
-        },
-        {
-          "type": "file",
-          "path": "packages/opencode/src/nocowboy/daemon/daemon.ts"
-        }
-      ]
-    },
-    {
       "id": "perf-gate",
       "title": "Perf-гейт: cold-start, RSS, первый кадр TUI — воспроизводимый протокол с baseline",
       "status": "done",
@@ -7427,5 +7383,6 @@
         }
       ]
     }
-  ]
+  ],
+  "status_model": 2
 }
