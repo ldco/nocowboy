@@ -1,6 +1,7 @@
 import { createMemo, createSignal, Show, type JSX } from "solid-js"
 import type { BoxRenderable, ColorInput } from "@opentui/core"
 import { useTheme } from "@tui/context/theme"
+import { formatShortcut } from "@/nocowboy/util/shortcut-format"
 
 /**
  * One hover tooltip for every prompt button.
@@ -50,9 +51,18 @@ export function HoverTipView(props: {
   // left edge.
   const [anchor, setAnchor] = createSignal(0)
 
+  // `shortcut` is declared as a string, but call sites read live keymap data:
+  // an unbound command or a plugin can still deliver `undefined` or an object
+  // at runtime. Only a string may reach the template; anything else renders the
+  // hint without parentheses instead of `[object Object]`.
+  const shortcut = createMemo(() => {
+    if (typeof props.shortcut !== "string") return ""
+    return formatShortcut(props.shortcut)
+  })
   const label = createMemo(() => {
     if (!props.hint) return ""
-    return props.shortcut ? `${props.hint} (${props.shortcut})` : props.hint
+    const value = shortcut()
+    return value ? `${props.hint} (${value})` : props.hint
   })
   // borders (2) + padding (2)
   const contentWidth = createMemo(() => Bun.stringWidth(label()) + 4)
@@ -72,6 +82,11 @@ export function HoverTipView(props: {
       onMouseOver={() => {
         if (host) setAnchor(host.screenX + host.width)
         setHover(true)
+      }}
+      // A resize re-lays out the toolbar under a still-hovered pointer. Re-read
+      // the anchor so the tooltip width is clamped against the new position.
+      onSizeChange={() => {
+        if (hover() && host) setAnchor(host.screenX + host.width)
       }}
       onMouseOut={() => setHover(false)}
       onMouseUp={() => {

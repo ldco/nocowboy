@@ -1,10 +1,7 @@
 import { type CliRenderer } from "@opentui/core"
 import * as addons from "@opentui/keymap/addons/opentui"
 import { stringifyKeyStroke } from "@opentui/keymap"
-import {
-  formatCommandBindings as formatCommandBindingsExtra,
-  formatKeySequence as formatKeySequenceExtra,
-} from "@opentui/keymap/extras"
+import { formatKeySequence as formatKeySequenceExtra } from "@opentui/keymap/extras"
 import {
   KeymapProvider,
   reactiveMatcherFromSignal,
@@ -16,6 +13,7 @@ import type { Accessor } from "solid-js"
 import type { TuiConfig } from "./config/tui"
 import { useTuiConfig } from "./context/tui-config"
 import { TuiKeybind } from "./config/keybind"
+import { formatShortcut } from "@/nocowboy/util/shortcut-format"
 
 export const LEADER_TOKEN = "leader"
 
@@ -109,15 +107,37 @@ function formatOptions(config: TuiConfig.Resolved) {
   } as const
 }
 
+/**
+ * The keymap returns parsed sequence parts, not text. Format through the
+ * package first (it resolves leader tokens and user aliases), then normalise
+ * through the single shortcut formatter so every caller gets the same readable
+ * string. The fallback covers a value that does not match the package's array
+ * shape: it is formatted directly instead of throwing or leaking an object.
+ */
 export function formatKeySequence(parts: Parameters<typeof formatKeySequenceExtra>[0], config: TuiConfig.Resolved) {
-  return formatKeySequenceExtra(parts, formatOptions(config))
+  let formatted = ""
+  try {
+    formatted = formatKeySequenceExtra(parts, formatOptions(config)) ?? ""
+  } catch {
+    return formatShortcut(parts)
+  }
+  return formatShortcut(formatted)
 }
 
 export function formatKeyBindings(
-  bindings: Parameters<typeof formatCommandBindingsExtra>[0],
+  bindings: readonly { sequence?: Parameters<typeof formatKeySequenceExtra>[0] }[] | undefined,
   config: TuiConfig.Resolved,
 ) {
-  return formatCommandBindingsExtra(bindings, formatOptions(config))
+  if (!bindings?.length) return ""
+  const seen = new Set<string>()
+  const labels: string[] = []
+  for (const binding of bindings) {
+    const label = formatKeySequence(binding?.sequence, config)
+    if (!label || seen.has(label)) continue
+    seen.add(label)
+    labels.push(label)
+  }
+  return labels.join(", ")
 }
 
 export function registerOpencodeKeymap(
