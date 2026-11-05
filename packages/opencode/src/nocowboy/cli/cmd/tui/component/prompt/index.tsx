@@ -160,6 +160,8 @@ let stashed: { prompt: PromptInfo; cursor: number } | undefined
 export function Prompt(props: PromptProps) {
   let input: TextareaRenderable
   let anchor: BoxRenderable
+  let systemRow: BoxRenderable | undefined
+  const [systemRowWidth, setSystemRowWidth] = createSignal(0)
   const [inputTarget, setInputTarget] = createSignal<TextareaRenderable | undefined>()
 
   const leader = useLeaderActive()
@@ -448,6 +450,19 @@ export function Prompt(props: PromptProps) {
     extmarkToPartIndex: new Map(),
     interrupt: 0,
     exitPress: 0,
+  })
+
+  // The system row is measured, not derived from the terminal width: the
+  // prompt can sit beside a sidebar, so the terminal width overestimates the
+  // space available for the message. An explicit message width is what makes
+  // `truncate` cut the text with «…» instead of pushing the ESC hint out.
+  const systemLabel = createMemo(() => t("status.system"))
+  const systemEsc = createMemo(() => (store.interrupt > 0 ? t("status.interruptAgain") : t("status.interrupt")))
+  const systemMessageWidth = createMemo(() => {
+    const row = systemRowWidth() || dimensions().width
+    const label = Bun.stringWidth(systemLabel())
+    const esc = working() ? Bun.stringWidth(`esc ${systemEsc()}`) : 0
+    return Math.max(1, row - 2 - label - (esc > 0 ? esc + 1 : 0))
   })
 
   createEffect(
@@ -1749,6 +1764,21 @@ export function Prompt(props: PromptProps) {
     }
   })
 
+  // Width left for the message text itself: the Knight Rider spinner is eight
+  // cells wide, «Думаю…»/«Работа…» adds its own lead, and the workspace spinner
+  // one more. Cutting the string to this width (instead of native `truncate`,
+  // which keeps a tail and emits "...") is what guarantees the «…» ending.
+  const systemTextWidth = createMemo(() => {
+    const width = systemMessageWidth()
+    if (status().type === "retry") return Math.max(1, width - 8 - 1)
+    if (working()) {
+      const lead = status().type === "busy" ? t("status.thinking") : t("status.working")
+      return Math.max(1, width - 8 - 1 - Bun.stringWidth(lead) - 1)
+    }
+    if (workspaceLabel() && workspaceCreating()) return Math.max(1, width - 2)
+    return width
+  })
+
   return (
     <>
       <box ref={(r: BoxRenderable) => (anchor = r)} visible={props.visible !== false} width="100%" minWidth={0}>
@@ -1922,233 +1952,260 @@ flexShrink={0}
             }
           />
         </box>
-        <box width="100%" flexDirection="row">
-          {/* Always-present growing left cell. Without it the idle branch
-              renders no first child, and a single space-between child sits at
-              the LEFT: `ctrl+p команды` jumped left the moment the turn ended
-              (seen live 2026-11-05). The wrapper makes the right group stay
-              pinned to the right in both idle and working states. */}
-          <box flexGrow={1} flexShrink={1} minWidth={0} flexDirection="row">
+        {/* Permanent system row. It is the only place for «Думаю…», stall and
+            retry messages, workspace/warp notices and the ESC hint, so the
+            token row below stays a clean statistics line. The row reserves
+            exactly one line even while idle: a message appearing or
+            disappearing cannot grow the footer or move the bottom edge.
+            The message cell truncates with «…» instead of wrapping, and the
+            ESC hint is a non-shrinking sibling so it is never swallowed. */}
+        <box
+          ref={(r: BoxRenderable) => {
+            systemRow = r
+            setSystemRowWidth(r.width)
+          }}
+          onSizeChange={() => {
+            if (systemRow) setSystemRowWidth(systemRow.width)
+          }}
+          height={1}
+          flexShrink={0}
+          width="100%"
+          minWidth={0}
+          flexDirection="row"
+          gap={1}
+          paddingLeft={1}
+        >
+          <text flexShrink={0} fg={theme.textMuted}>
+            {systemLabel()}
+          </text>
+          <box
+            width={systemMessageWidth()}
+            flexShrink={0}
+            minWidth={0}
+            height={1}
+            flexDirection="row"
+            gap={1}
+          >
             <Switch>
-            <Match when={working()}>
-              <box
-                flexDirection="row"
-                gap={1}
-                flexGrow={1}
-                justifyContent={status().type === "retry" ? "space-between" : "flex-start"}
-              >
-                <box flexShrink={0} flexDirection="row" gap={1}>
-                  <box marginLeft={1}>
-                    <Show when={kv.get("animations_enabled", true)} fallback={<text fg={theme.textMuted}>[⋯]</text>}>
-                      <spinner color={spinnerDef().color} frames={spinnerDef().frames} interval={40} />
-                    </Show>
-                  </box>
-                  <Show when={status().type !== "retry"}>
-                    <text fg={theme.textMuted}>
-                      {status().type === "busy" ? t("status.thinking") : t("status.working")}
-                    </text>
+              <Match when={working()}>
+                <box flexShrink={0} flexDirection="row">
+                  <Show when={kv.get("animations_enabled", true)} fallback={<text fg={theme.textMuted}>[⋯]</text>}>
+                    <spinner color={spinnerDef().color} frames={spinnerDef().frames} interval={40} />
                   </Show>
-                  <box flexDirection="row" gap={1} flexShrink={0}>
-                    {(() => {
-                      const retry = createMemo(() => {
-                        const s = status()
-                        if (s.type !== "retry") return
-                        return s
-                      })
-                      const message = createMemo(() => {
-                        const r = retry()
-                        if (!r) return
-                        if (r.message.includes("exceeded your current quota") && r.message.includes("gemini"))
-                          return t("status.geminiBusy")
-                        if (r.message.length > 80) return r.message.slice(0, 80) + "..."
-                        return r.message
-                      })
-                      const isTruncated = createMemo(() => {
-                        const r = retry()
-                        if (!r) return false
-                        return r.message.length > 120
-                      })
-                      const [seconds, setSeconds] = createSignal(0)
-                      onMount(() => {
-                        const timer = setInterval(() => {
-                          const next = retry()?.next
-                          if (next) setSeconds(Math.round((next - Date.now()) / 1000))
-                        }, 1000)
-
-                        onCleanup(() => {
-                          clearInterval(timer)
-                        })
-                      })
-                      const handleMessageClick = () => {
-                        const r = retry()
-                        if (!r) return
-                        if (isTruncated()) {
-                          void DialogAlert.show(dialog, t("status.retryErrorTitle"), r.message)
-                        }
-                      }
-
-                      const retryText = () => {
-                        const r = retry()
-                        if (!r) return ""
-                        const baseMessage = message()
-                        const truncatedHint = isTruncated() ? t("status.retryClickExpand") : ""
-                        const duration = formatDuration(seconds())
-                        const retryInfo = ` [${duration ? t("status.retryIn", { duration }) : ""}${t("status.retryAttempt", { attempt: r.attempt })}]`
-                        return baseMessage + truncatedHint + retryInfo
-                      }
-
-                      return (
-                        <Show when={retry()}>
-                          <box onMouseUp={handleMessageClick}>
-                            <text fg={theme.error}>{retryText()}</text>
-                          </box>
-                        </Show>
-                      )
-                    })()}
-                    {/* nocowboy_change start — provider stall countdown: silent
-                        streams used to look like a frozen spinner, so the
-                        watchdog abort felt random */}
-                    {(() => {
-                      const stall = createMemo(() => {
-                        const s = status()
-                        if (s.type !== "busy") return
-                        return s.stall
-                      })
-                      const [remaining, setRemaining] = createSignal(0)
-                      const updateRemaining = () => {
-                        const st = stall()
-                        if (!st) return
-                        setRemaining(Math.max(0, Math.round((st.stalled_at + st.budget_ms - Date.now()) / 1000)))
-                      }
-                      onMount(() => {
-                        updateRemaining()
-                        const timer = setInterval(updateRemaining, 1000)
-                        onCleanup(() => clearInterval(timer))
-                      })
-                      const stallText = () => {
-                        const st = stall()
-                        if (!st) return ""
-                        // The server sends an English `message`; the phase is
-                        // stable data, so the TUI localizes from it instead of
-                        // showing raw server text in a Russian UI.
-                        const message = t(
-                          st.phase === "first-event" ? "status.stallFirstEvent" : "status.stallBetweenEvents",
-                        )
-                        return `${message} — ${t("status.stallAborting", { seconds: remaining() })}`
-                      }
-                      return (
-                        <Show when={stall()}>
-                          <box>
-                            <text fg={theme.warning}>{stallText()}</text>
-                          </box>
-                        </Show>
-                      )
-                    })()}
-                    {/* nocowboy_change end */}
-                  </box>
                 </box>
-                <text
-                  fg={store.interrupt > 0 ? theme.primary : theme.text}
-                  onMouseUp={() => {
-                    // One implementation of the double-press state and the
-                    // bounded abort: the same command the keymap runs.
-                    command.run("session.interrupt")
-                  }}
-                >
-                  esc{" "}
-                  <span style={{ fg: store.interrupt > 0 ? theme.primary : theme.textMuted }}>
-                    {store.interrupt > 0 ? t("status.interruptAgain") : t("status.interrupt")}
-                  </span>
-                </text>
-              </box>
-            </Match>
-            <Match when={warpNotice()}>
-              {(notice) => (
-                <box paddingLeft={3}>
-                  <text fg={theme.accent}>{notice()}</text>
-                </box>
-              )}
-            </Match>
-            <Match when={workspaceLabel()}>
-              {(workspace) => (
-                <box paddingLeft={3} flexDirection="row" gap={1}>
-                  <Show when={workspaceCreating()}>
-                    <Spinner color={theme.accent} />
-                  </Show>
-                  <text fg={workspaceCreating() ? theme.accent : theme.text}>
-                    {(() => {
-                      const item = workspace()
-                      if (item.type === "new") {
-                        if (workspaceCreating())
-                          return t("status.workspaceCreating", { type: item.workspaceType }) + ".".repeat(workspaceCreatingDots())
-                        return (
-                          <>
-                            {t("status.workspace")}{" "}
-                            <span style={{ fg: theme.textMuted }}>
-                              {t("status.workspaceNew", { type: item.workspaceType })}
-                            </span>
-                          </>
-                        )
-                      }
-                      return (
-                        <>
-                          {t("status.workspace")}{" "}
-                          <span style={{ fg: theme.textMuted }}>{item.workspaceName}</span>
-                        </>
-                      )
-                    })()}
+                <Show when={status().type !== "retry"}>
+                  <text flexShrink={0} fg={theme.textMuted}>
+                    {status().type === "busy" ? t("status.thinking") : t("status.working")}
                   </text>
+                </Show>
+                <box flexGrow={1} flexShrink={1} minWidth={0} flexDirection="row" gap={1}>
+                  {(() => {
+                    const retry = createMemo(() => {
+                      const s = status()
+                      if (s.type !== "retry") return
+                      return s
+                    })
+                    const message = createMemo(() => {
+                      const r = retry()
+                      if (!r) return
+                      if (r.message.includes("exceeded your current quota") && r.message.includes("gemini"))
+                        return t("status.geminiBusy")
+                      if (r.message.length > 80) return Locale.truncate(r.message, 80)
+                      return r.message
+                    })
+                    const isTruncated = createMemo(() => {
+                      const r = retry()
+                      if (!r) return false
+                      return r.message.length > 120
+                    })
+                    const [seconds, setSeconds] = createSignal(0)
+                    onMount(() => {
+                      const timer = setInterval(() => {
+                        const next = retry()?.next
+                        if (next) setSeconds(Math.round((next - Date.now()) / 1000))
+                      }, 1000)
+
+                      onCleanup(() => {
+                        clearInterval(timer)
+                      })
+                    })
+                    const handleMessageClick = () => {
+                      const r = retry()
+                      if (!r) return
+                      if (isTruncated()) {
+                        void DialogAlert.show(dialog, t("status.retryErrorTitle"), r.message)
+                      }
+                    }
+
+                    const retryText = () => {
+                      const r = retry()
+                      if (!r) return ""
+                      const baseMessage = message()
+                      const truncatedHint = isTruncated() ? t("status.retryClickExpand") : ""
+                      const duration = formatDuration(seconds())
+                      const retryInfo = ` [${duration ? t("status.retryIn", { duration }) : ""}${t("status.retryAttempt", { attempt: r.attempt })}]`
+                      return baseMessage + truncatedHint + retryInfo
+                    }
+
+                    return (
+                      <Show when={retry()}>
+                        <box flexGrow={1} flexShrink={1} minWidth={0} onMouseUp={handleMessageClick}>
+                          <text width="100%" fg={theme.error} wrapMode="none">
+                            {Locale.truncate(retryText(), systemTextWidth())}
+                          </text>
+                        </box>
+                      </Show>
+                    )
+                  })()}
+                  {/* nocowboy_change start — provider stall countdown: silent
+                      streams used to look like a frozen spinner, so the
+                      watchdog abort felt random */}
+                  {(() => {
+                    const stall = createMemo(() => {
+                      const s = status()
+                      if (s.type !== "busy") return
+                      return s.stall
+                    })
+                    const [remaining, setRemaining] = createSignal(0)
+                    const updateRemaining = () => {
+                      const st = stall()
+                      if (!st) return
+                      setRemaining(Math.max(0, Math.round((st.stalled_at + st.budget_ms - Date.now()) / 1000)))
+                    }
+                    onMount(() => {
+                      updateRemaining()
+                      const timer = setInterval(updateRemaining, 1000)
+                      onCleanup(() => clearInterval(timer))
+                    })
+                    const stallText = () => {
+                      const st = stall()
+                      if (!st) return ""
+                      // The server sends an English `message`; the phase is
+                      // stable data, so the TUI localizes from it instead of
+                      // showing raw server text in a Russian UI.
+                      const message = t(
+                        st.phase === "first-event" ? "status.stallFirstEvent" : "status.stallBetweenEvents",
+                      )
+                      return `${message} — ${t("status.stallAborting", { seconds: remaining() })}`
+                    }
+                    return (
+                      <Show when={stall()}>
+                        <box flexGrow={1} flexShrink={1} minWidth={0}>
+                          <text width="100%" fg={theme.warning} wrapMode="none">
+                            {Locale.truncate(stallText(), systemTextWidth())}
+                          </text>
+                        </box>
+                      </Show>
+                    )
+                  })()}
+                  {/* nocowboy_change end */}
                 </box>
-              )}
-            </Match>
-            <Match when={true}>{props.hint}</Match>
-          </Switch>
-          </box>
-          <Show when={status().type !== "retry"}>
-            <box gap={2} flexDirection="row" flexShrink={0}>
-              {/* nocowboy_change start - show the ctrl+c double-press exit hint */}
-              <Show when={store.exitPress > 0}>
-                <text fg={theme.primary}>
-                  ctrl+c <span style={{ fg: theme.primary }}>{t("status.againToExit")}</span>
+              </Match>
+              <Match when={store.exitPress > 0}>
+                <text flexShrink={1} minWidth={0} fg={theme.primary} wrapMode="none">
+                  {Locale.truncate(`ctrl+c ${t("status.againToExit")}`, systemTextWidth())}
                 </text>
-              </Show>
-              <Show when={editorContextLabelState() !== "none" ? editorFileLabelDisplay() : undefined}>
-                {(file) => (
-                  <text fg={editorContextLabelState() === "pending" ? theme.secondary : theme.textMuted}>{file()}</text>
+              </Match>
+              <Match when={warpNotice()}>
+                {(notice) => (
+                  <text flexShrink={1} minWidth={0} fg={theme.accent} wrapMode="none">
+                    {Locale.truncate(notice(), systemTextWidth())}
+                  </text>
                 )}
-              </Show>
-              <Switch>
-                <Match when={store.mode === "normal"}>
-                  <Switch>
-                    <Match when={usage()}>
-                      {(item) => (
-                        <text fg={theme.textMuted} wrapMode="none">
-                          {item().context}
-                        </text>
+              </Match>
+              <Match when={props.hint}>
+                <box flexShrink={1} minWidth={0} flexDirection="row">
+                  {props.hint}
+                </box>
+              </Match>
+              <Match when={workspaceLabel()}>
+                {(workspace) => (
+                  <box flexShrink={1} minWidth={0} flexDirection="row" gap={1}>
+                    <Show when={workspaceCreating()}>
+                      <Spinner color={theme.accent} />
+                    </Show>
+                    <text
+                      flexShrink={1}
+                      minWidth={0}
+                      fg={workspaceCreating() ? theme.accent : theme.text}
+                      wrapMode="none"
+                    >
+                      {Locale.truncate(
+                        (() => {
+                          const item = workspace()
+                          if (item.type === "new") {
+                            if (workspaceCreating())
+                              return t("status.workspaceCreating", { type: item.workspaceType }) + ".".repeat(workspaceCreatingDots())
+                            return `${t("status.workspace")} ${t("status.workspaceNew", { type: item.workspaceType })}`
+                          }
+                          return `${t("status.workspace")} ${item.workspaceName}`
+                        })(),
+                        systemTextWidth(),
                       )}
-                    </Match>
-                    <Match when={true}>
-                      <text fg={theme.text}>
-                        {agentShortcut()} <span style={{ fg: theme.textMuted }}>{t("status.agents")}</span>
-                      </text>
-                    </Match>
-                  </Switch>
-                  <text
-                    selectable={false}
-                    fg={theme.text}
-                    onMouseDown={(e: MouseEvent) => { e.preventDefault?.(); command.show() }}
-                  >
-                    {paletteShortcut()} <span style={{ fg: theme.textMuted }}>{t("dialog.commandsHint")}</span>
-                  </text>
-                </Match>
-                <Match when={store.mode === "shell"}>
-                  <text fg={theme.text}>
-                    esc <span style={{ fg: theme.textMuted }}>{t("session.exitShellMode")}</span>
-                  </text>
-                </Match>
-              </Switch>
-            </box>
+                    </text>
+                  </box>
+                )}
+              </Match>
+            </Switch>
+          </box>
+          <Show when={working()}>
+            <text
+              flexShrink={0}
+              fg={store.interrupt > 0 ? theme.primary : theme.text}
+              onMouseUp={() => {
+                // One implementation of the double-press state and the
+                // bounded abort: the same command the keymap runs.
+                command.run("session.interrupt")
+              }}
+            >
+              esc{" "}
+              <span style={{ fg: store.interrupt > 0 ? theme.primary : theme.textMuted }}>
+                {systemEsc()}
+              </span>
+            </text>
           </Show>
+        </box>
+        {/* Token row: statistics and control hints only. System messages live
+            in the row above, so this line never wraps and never changes height. */}
+        <box width="100%" height={1} flexShrink={0} flexDirection="row" minWidth={0}>
+          <box flexGrow={1} />
+          <box gap={2} flexDirection="row" flexShrink={0}>
+            <Show when={editorContextLabelState() !== "none" ? editorFileLabelDisplay() : undefined}>
+              {(file) => (
+                <text fg={editorContextLabelState() === "pending" ? theme.secondary : theme.textMuted}>{file()}</text>
+              )}
+            </Show>
+            <Switch>
+              <Match when={store.mode === "normal"}>
+                <Switch>
+                  <Match when={usage()}>
+                    {(item) => (
+                      <text fg={theme.textMuted} wrapMode="none">
+                        {item().context}
+                      </text>
+                    )}
+                  </Match>
+                  <Match when={true}>
+                    <text fg={theme.text}>
+                      {agentShortcut()} <span style={{ fg: theme.textMuted }}>{t("status.agents")}</span>
+                    </text>
+                  </Match>
+                </Switch>
+                <text
+                  selectable={false}
+                  fg={theme.text}
+                  onMouseDown={(e: MouseEvent) => { e.preventDefault?.(); command.show() }}
+                >
+                  {paletteShortcut()} <span style={{ fg: theme.textMuted }}>{t("dialog.commandsHint")}</span>
+                </text>
+              </Match>
+              <Match when={store.mode === "shell"}>
+                <text fg={theme.text}>
+                  esc <span style={{ fg: theme.textMuted }}>{t("session.exitShellMode")}</span>
+                </text>
+              </Match>
+            </Switch>
+          </box>
         </box>
       </box>
       <Autocomplete

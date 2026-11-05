@@ -582,6 +582,7 @@ export namespace I18n {
     | "status.stallFirstEvent"
     | "status.stallBetweenEvents"
     | "status.stallAborting"
+    | "status.system"
     | "status.workspace"
     | "status.workspaceNew"
     | "status.workspaceCreating"
@@ -1259,6 +1260,7 @@ export namespace I18n {
     "status.stallFirstEvent": "Провайдер медленно отвечает — ждём первый токен",
     "status.stallBetweenEvents": "Провайдер перестал отвечать",
     "status.stallAborting": "прерывание через {seconds}с",
+    "status.system": "Система:",
     "status.workspace": "Рабочее пространство",
     "status.workspaceNew": "(новое: {type})",
     "status.workspaceCreating": "Создание {type}",
@@ -1935,6 +1937,7 @@ export namespace I18n {
     "status.stallFirstEvent": "Provider is slow to respond — waiting for first token",
     "status.stallBetweenEvents": "Provider stopped responding",
     "status.stallAborting": "aborting in {seconds}s",
+    "status.system": "System:",
     "status.workspace": "Workspace",
     "status.workspaceNew": "(new {type})",
     "status.workspaceCreating": "Creating {type}",
