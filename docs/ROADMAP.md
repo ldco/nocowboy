@@ -9,7 +9,7 @@
 
 ## v1.21.0 — Imported from the backlog
 
-- ⬜ Тултипы: шорткаты форматируются, а не печатаются как [object Object]
+- 🔵 Тултипы: шорткаты форматируются, а не печатаются как [object Object]
   > ## Контекст
   >
   > Тултип кнопки вставки показывает битую строку
@@ -92,7 +92,11 @@
   > **Priority:** P1 (видимый дефект UI)
   >
   > Source: docs/backlog/working/1.21.0/shortcut-tooltip-format.md
-- ⬜ Сайдбар: ресайз мышью в одну сторону (только расширение)
+  `verify:file packages/opencode/src/nocowboy/util/shortcut-format.ts`
+  `verify:test packages/opencode/test/nocowboy/shortcut-format.test.ts`
+  `verify:test packages/opencode/test/nocowboy/hover-tip.test.tsx`
+  `verify:file docs/features/shortcut-tooltip-format.md`
+- 🔵 Сайдбар: ресайз мышью в одну сторону (только расширение)
   > ## Контекст
   >
   > Ширина сайдбара захардкожена в двух местах и меняется только хоткеем Ctrl+X b:
@@ -157,7 +161,11 @@
   > **Priority:** P2 (UX, не блокирует работу)
   >
   > Source: docs/backlog/working/1.21.0/sidebar-mouse-resize.md
-- ⬜ Системная информационная строка: постоянный ряд статуса внизу
+  `verify:file packages/opencode/src/nocowboy/cli/cmd/tui/routes/session/sidebar.tsx`
+  `verify:file packages/opencode/src/nocowboy/cli/cmd/tui/context/sidebar-state.tsx`
+  `verify:test packages/opencode/test/nocowboy/cli/cmd/tui/sidebar-resize.test.tsx`
+  `verify:file docs/features/sidebar-mouse-resize.md`
+- 🔵 Системная информационная строка: постоянный ряд статуса внизу
   > ## Контекст
   >
   > Сейчас сообщения системного уровня и подсказки действий делят одну строку с
@@ -237,5 +245,8 @@
   > **Priority:** P1 (UI stability, видимый дефект)
   >
   > Source: docs/backlog/working/1.21.0/system-information-row.md
+  `verify:file packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx`
+  `verify:test packages/opencode/test/nocowboy/cli/cmd/tui/system-information-row.test.tsx`
+  `verify:file docs/features/system-information-row.md`
 
 ---
