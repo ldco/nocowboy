@@ -1139,3 +1139,18 @@
   `verify:file scripts/audit-baseline.json`
   `verify:file scripts/graph-audit.ts`
   `verify:file docs/features/audit-graph-core-rules.md`
+- **DONE** Инкрементальность, кэш и бюджет токенов
+  `verify:test packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/cache.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/incremental.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/incremental-run.ts`
+  `verify:file docs/features/audit-incremental-budget.md`
+- **DONE** Language packs — правила аудита по языкам
+  `verify:test packages/opencode/test/nocowboy/audit/languages/detect.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/languages/language-packs.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/registry.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/detect.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/typescript/pack.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/python/pack.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/go/pack.ts`
+  `verify:file docs/features/audit-language-packs.md`
