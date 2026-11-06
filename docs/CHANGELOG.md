@@ -1129,3 +1129,13 @@
   `verify:file packages/opencode/src/nocowboy/audit/rules/unsafe.ts`
   `verify:file scripts/quality-ratchet.ts`
   `verify:file docs/features/audit-unsafe-leaks.md`
+- **DONE** Детерминированные правила на knowledge-graph: циклы, слои, мёртвый код
+  `verify:test packages/opencode/test/nocowboy/audit/graph/graph.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/graph/capability.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/graph/baseline.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/rules/graph.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/capability.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/baseline.ts`
+  `verify:file scripts/audit-baseline.json`
+  `verify:file scripts/graph-audit.ts`
+  `verify:file docs/features/audit-graph-core-rules.md`
