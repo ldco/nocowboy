@@ -246,6 +246,48 @@ describe("unsupported frameworks are coverage, not silent passes", () => {
   })
 })
 
+describe("recursive FastAPI generic semantics", () => {
+  test("typed containers are clean through scanBoundaryProject", () => {
+    const root = makeProject({ "src/typed.py": sourceOf("python-typed-containers.py") })
+    try {
+      const result = scanBoundaryProject(root)
+      expect(result.findings).toHaveLength(0)
+      expect(result.sites).toHaveLength(1)
+      expect(result.sites[0]!.validated).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test("permissive containers are critical through scanBoundaryProject", () => {
+    const root = makeProject({ "src/permissive.py": sourceOf("python-permissive-containers.py") })
+    try {
+      const result = scanBoundaryProject(root)
+      expect(result.sites).toHaveLength(5)
+      expect(result.findings).toHaveLength(5)
+      expect(result.findings.every((finding) => finding.severity === "critical")).toBe(true)
+      expect(new Set(result.sites.map((site) => site.symbol))).toEqual(
+        new Set(["GET /bare-dict", "GET /dict-any", "GET /optional-dict", "GET /union-dict", "GET /list-dict"]),
+      )
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test("a multiline route decorator yields one clean site through scanBoundaryProject", () => {
+    const root = makeProject({ "src/orders.py": sourceOf("python-multiline-decorator.py") })
+    try {
+      const result = scanBoundaryProject(root)
+      expect(result.findings).toHaveLength(0)
+      expect(result.sites).toHaveLength(1)
+      expect(result.sites[0]!.symbol).toBe("POST /orders")
+      expect(result.sites[0]!.validated).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
 describe("project scan reaches every catalogue entry", () => {
   test("a NestJS controller yields unsupported-framework coverage", () => {
     const root = makeProject({

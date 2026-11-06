@@ -65,24 +65,33 @@ not a checked shape.
 
 ### Python pydantic / FastAPI
 
-The Python adapter reads class and route declarations line by line:
+The Python adapter reads class and route declarations line by line, but
+multi-line constructs are collected to balanced parentheses: a route decorator
+such as `@app.post(\n "/orders",\n)` and a long `async def` signature both
+produce one site.
 
 - a `BaseModel` subclass (or a subclass of one) is a schema;
-- a FastAPI route parameter annotated with that model is a validation point;
-- a **PascalCase annotation** (`payload: UserCreate`) is accepted as a model
-  schema even when the class is imported from another module, symmetric with
-  the TypeScript PascalCase rule; the class does not have to be declared in the
-  same file;
-- a **scalar/pseudo-scalar annotation** (`str`, `int`, `float`, `bool`,
-  `bytes`, `datetime`, `date`, `time`, `Decimal`, `UUID`, `EmailStr`, `HttpUrl`)
-  is validated by FastAPI, which answers 422 on bad input; `limit: int` and
-  `created: datetime` are therefore clean;
+- annotation validation is **recursive over `Outer[Args]`**, not decided by the
+  outer name:
+  - scalar/pseudo-scalar leaves (`str`, `int`, `float`, `bool`, `bytes`,
+    `datetime`, `date`, `time`, `Decimal`, `UUID`, `EmailStr`, `HttpUrl`) are
+    validated by FastAPI, which answers 422 on bad input;
+  - a bare PascalCase identifier (`payload: UserCreate`) is an imported
+    pydantic model and is validated even when declared in another module;
+  - a container/combinator (`list`, `List`, `Sequence`, `tuple`, `set`,
+    `Optional`, `Union`, `dict`, `Dict`, `Mapping`, …) is validated only when
+    every type argument is validated: `list[int]`, `Dict[str, str]` and
+    `Optional[list[str]]` are clean;
+  - permissive names (`dict`, `Dict`, `Mapping`, `MutableMapping`, `Any`,
+    `object`) with no validated argument are not validated: bare `Dict`,
+    `Dict[str, Any]`, `Optional[dict]`, `Union[dict, str]` and `list[dict]`
+    are findings;
 - `Model.model_validate(...)`, `Model.model_validate_json(...)`,
   `parse_obj_as(Model, ...)` and `TypeAdapter(Model).validate_python(...)` are
   validation points;
-- `dict`, `Any`, `Request`, an **unannotated parameter** (`async def search(q)`)
-  and an `await request.json()` read without a model are unvalidated
-  boundaries and remain findings.
+- `Request`, an **unannotated parameter** (`async def search(q)`) and an
+  `await request.json()` read without a model are unvalidated boundaries and
+  remain findings.
 
 ### Nested and partial schemas
 
@@ -191,8 +200,10 @@ cover:
   through the same project path yields a critical finding;
 - a declared zod schema without a parse call is still a finding, while a
   partial schema used as an endpoint payload is clean without a parse call;
-- an imported PascalCase pydantic model and an annotated scalar
-  (`limit: int`) are validated and not flagged, while an unannotated parameter
-  (`async def search(q)`) and a `dict` body remain findings;
+- imported model, scalar and typed-container annotations are validated and not
+  flagged, while permissive containers (`Dict[str, Any]`, `Optional[dict]`,
+  `Union[dict, str]`, `list[dict]`), an unannotated parameter
+  (`async def search(q)`) and a `dict`/`request.json()` body remain findings;
+- a multiline `@app.post(...)` decorator produces one clean site;
 - nested zod/pydantic schemas and a valid partial zod schema are understood;
 - the rule is registered for `typescript` and `python` in `CORE_RULES`.

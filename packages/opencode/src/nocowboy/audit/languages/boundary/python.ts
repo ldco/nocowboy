@@ -37,8 +37,26 @@ const SCALAR_ANNOTATIONS = new Set([
   "HttpUrl",
 ])
 
-const ROUTE_DECORATOR =
-  /^\s*@(app|router|api)\.(get|post|put|patch|delete)\(\s*["']([^"']+)["']/
+const PERMISSIVE_ANNOTATIONS = new Set(["dict", "Dict", "Mapping", "MutableMapping", "Any", "object"])
+const CONTAINER_ANNOTATIONS = new Set([
+  "list",
+  "List",
+  "Sequence",
+  "MutableSequence",
+  "tuple",
+  "Tuple",
+  "set",
+  "Set",
+  "frozenset",
+  "FrozenSet",
+  "Collection",
+  "Iterable",
+  "Iterator",
+])
+const COMBINATOR_ANNOTATIONS = new Set(["Optional", "Union"])
+const NULL_ANNOTATIONS = new Set(["None", "NoneType"])
+
+const ROUTE_START = /^\s*@(app|router|api)\.(get|post|put|patch|delete)\(/
 const CLASS_DECLARATION = /^\s*class\s+([A-Za-z_]\w*)\s*\(([^)]*)\)\s*:/
 const DEF_LINE = /^\s*(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(/
 const VALIDATION_CALL =
@@ -108,6 +126,121 @@ function collectFields(lines: readonly string[], block: PythonClass): void {
 function annotationBase(annotation: string): string {
   const stripped = annotation.replace(/\[.*\]/g, "").trim()
   return stripped.split(".").pop() ?? stripped
+}
+
+interface AnnotationNode {
+  outer: string
+  args: AnnotationNode[]
+  raw: string
+}
+
+function splitGenericArguments(text: string): string[] {
+  const parts: string[] = []
+  let depth = 0
+  let quote: string | undefined
+  let current = ""
+  for (const char of text) {
+    if (quote) {
+      current += char
+      if (char === quote) quote = undefined
+      continue
+    }
+    if (char === '"' || char === "'") {
+      quote = char
+      current += char
+      continue
+    }
+    if (char === "[" || char === "(" || char === "{") depth += 1
+    if (char === "]" || char === ")" || char === "}") depth -= 1
+    if (char === "," && depth === 0) {
+      parts.push(current)
+      current = ""
+      continue
+    }
+    current += char
+  }
+  if (current.trim()) parts.push(current)
+  return parts
+}
+
+function parseAnnotation(annotation: string): AnnotationNode {
+  const raw = annotation.trim()
+  let open = -1
+  let parenDepth = 0
+  for (let index = 0; index < raw.length; index += 1) {
+    const char = raw[index]
+    if (char === "[" && parenDepth === 0) {
+      open = index
+      break
+    }
+    if (char === "(" || char === "{") parenDepth += 1
+    if (char === ")" || char === "}") parenDepth -= 1
+  }
+  if (open === -1) {
+    const dot = raw.lastIndexOf(".")
+    return { outer: (dot === -1 ? raw : raw.slice(dot + 1)).trim(), args: [], raw }
+  }
+  let depth = 0
+  let close = -1
+  for (let index = open; index < raw.length; index += 1) {
+    const char = raw[index]
+    if (char === "[") depth += 1
+    if (char === "]") {
+      depth -= 1
+      if (depth === 0) {
+        close = index
+        break
+      }
+    }
+  }
+  const outerExpression = raw.slice(0, open).trim()
+  const dot = outerExpression.lastIndexOf(".")
+  const outer = (dot === -1 ? outerExpression : outerExpression.slice(dot + 1)).trim()
+  const inner = close === -1 ? raw.slice(open + 1) : raw.slice(open + 1, close)
+  return { outer, args: splitGenericArguments(inner).map(parseAnnotation), raw }
+}
+
+function validateAnnotation(node: AnnotationNode): boolean {
+  const name = node.outer
+  if (name === "Request") return false
+  if (node.args.length > 0) {
+    const every = node.args.every(validateAnnotation)
+    if (
+      PERMISSIVE_ANNOTATIONS.has(name) ||
+      COMBINATOR_ANNOTATIONS.has(name) ||
+      CONTAINER_ANNOTATIONS.has(name)
+    ) {
+      return every
+    }
+    // A generic model-shaped annotation (`Annotated[X, ...]`, `Model[T]`) is
+    // validated only when every type argument is validated.
+    return /^[A-Z]/.test(name) && every
+  }
+  if (PERMISSIVE_ANNOTATIONS.has(name)) return false
+  if (NULL_ANNOTATIONS.has(name)) return true
+  if (SCALAR_ANNOTATIONS.has(name)) return true
+  if (COMBINATOR_ANNOTATIONS.has(name) || CONTAINER_ANNOTATIONS.has(name)) return false
+  // A bare PascalCase identifier is an imported pydantic model (`UserCreate`).
+  return /^[A-Z]/.test(name)
+}
+
+function isAnnotationValidated(annotation: string): boolean {
+  return validateAnnotation(parseAnnotation(annotation))
+}
+
+function isModelAnnotation(annotation: string): boolean {
+  const node = parseAnnotation(annotation)
+  return (
+    node.args.length === 0 &&
+    /^[A-Z]/.test(node.outer) &&
+    node.outer !== "Request" &&
+    !SCALAR_ANNOTATIONS.has(node.outer)
+  )
+}
+
+function isBodyAnnotation(annotation: string): boolean {
+  const node = parseAnnotation(annotation)
+  return node.outer === "Request" || PERMISSIVE_ANNOTATIONS.has(node.outer) || isModelAnnotation(annotation)
 }
 
 function schemasOf(lines: readonly string[]): BoundarySchema[] {
@@ -198,6 +331,36 @@ function parametersOf(signature: string): Parameter[] {
     .filter((parameter): parameter is Parameter => Boolean(parameter))
 }
 
+function routeDecorator(
+  lines: readonly string[],
+  start: number,
+): { method: string; route: string; end: number } | undefined {
+  const match = ROUTE_START.exec(lines[start] ?? "")
+  if (!match) return undefined
+  let depth = 0
+  let seenOpen = false
+  let text = ""
+  let end = start
+  for (let index = start; index < lines.length; index += 1) {
+    const line = lines[index] ?? ""
+    text += (index === start ? "" : "\n") + line
+    for (const char of line) {
+      if (char === "(") {
+        depth += 1
+        seenOpen = true
+      }
+      if (char === ")") depth -= 1
+    }
+    if (seenOpen && depth <= 0) {
+      end = index
+      break
+    }
+  }
+  const route = /\(\s*["']([^"']+)["']/.exec(text)
+  if (!route) return undefined
+  return { method: match[2] ?? "", route: route[1] ?? "", end }
+}
+
 function routeSites(
   file: BoundaryFile,
   lines: readonly string[],
@@ -205,11 +368,11 @@ function routeSites(
 ): BoundarySite[] {
   const sites: BoundarySite[] = []
   for (let index = 0; index < lines.length; index += 1) {
-    const match = ROUTE_DECORATOR.exec(lines[index] ?? "")
-    if (!match) continue
-    const method = (match[2] ?? "").toUpperCase()
-    const route = match[3] ?? ""
-    let defIndex = index + 1
+    const decorator = routeDecorator(lines, index)
+    if (!decorator) continue
+    const method = decorator.method.toUpperCase()
+    const route = decorator.route
+    let defIndex = decorator.end + 1
     while (defIndex < lines.length && !DEF_LINE.test(lines[defIndex] ?? "")) {
       if ((lines[defIndex] ?? "").trim() !== "" && !/^\s*@/.test(lines[defIndex] ?? "")) break
       defIndex += 1
@@ -218,22 +381,13 @@ function routeSites(
     const signature = signatureOf(lines, defIndex)
     const body = functionBody(lines, defIndex)
     const parameters = parametersOf(signature.text)
-    const rawParameter = parameters.find((parameter) =>
-      ["Request", "dict", "Any"].includes(annotationBase(parameter.annotation)),
-    )
-    const untypedBodyParameter = parameters.find((parameter) => parameter.name === "body")
-    // FastAPI validates scalar annotations (`limit: int`, `created: datetime`)
-    // and pydantic models. A PascalCase annotation may be an imported model
-    // (`payload: UserCreate`), so it is accepted symmetrically with the
-    // TypeScript rule. `dict`, `Any`, `Request` and unannotated parameters are
-    // not validated.
-    const scalarParameter = parameters.find((parameter) =>
-      SCALAR_ANNOTATIONS.has(annotationBase(parameter.annotation)),
-    )
-    const modelParameter = parameters.find((parameter) => {
-      const base = annotationBase(parameter.annotation)
-      return /^[A-Z]/.test(base) && !["Request", "Any"].includes(base)
-    })
+    // Validation is semantic, recursively over generic arguments:
+    // `list[int]` / `Dict[str, str]` / `Optional[list[str]]` are validated;
+    // `Dict[str, Any]` / `Optional[dict]` / `Union[dict, str]` are not.
+    const allValidated =
+      parameters.length > 0 && parameters.every((parameter) => isAnnotationValidated(parameter.annotation))
+    const bodyParameter = parameters.find((parameter) => isBodyAnnotation(parameter.annotation))
+    const modelParameter = parameters.find((parameter) => isModelAnnotation(parameter.annotation))
     const readsBody = RAW_BODY.test(body.text)
     const validationMatch = VALIDATION_CALL.exec(body.text)
     const explicitValidation = validationMatch
@@ -241,10 +395,7 @@ function routeSites(
       : undefined
     const hasInput = parameters.length > 0 || readsBody
     if (!hasInput) continue
-    const unvalidatedRawInput = Boolean(rawParameter || untypedBodyParameter || readsBody)
-    const validatedAnnotation = Boolean(modelParameter || scalarParameter)
-    const validated =
-      Boolean(explicitValidation) || Boolean(validationMatch) || (validatedAnnotation && !unvalidatedRawInput)
+    const validated = Boolean(explicitValidation) || Boolean(validationMatch) || (allValidated && !readsBody)
     const mutating = ["POST", "PUT", "PATCH"].includes(method)
     sites.push({
       path: file.path,
@@ -254,7 +405,7 @@ function routeSites(
       framework: "fastapi",
       symbol: `${method} ${route}`,
       input:
-        readsBody || rawParameter || untypedBodyParameter || (modelParameter && mutating)
+        readsBody || Boolean(bodyParameter) || (modelParameter && mutating)
           ? "request body"
           : "request parameters",
       evidence: `${file.path}:${lineOf(index)} ${(lines[index] ?? "").trim()}`,
@@ -274,9 +425,9 @@ function routeSites(
       ...(!validated
         ? {
             reason:
-              rawParameter || untypedBodyParameter || readsBody
+              readsBody || bodyParameter
                 ? "request body is read without a pydantic model or model_validate call"
-                : "request parameters have no pydantic schema",
+                : "request parameters have no validated FastAPI annotation",
           }
         : {}),
     })

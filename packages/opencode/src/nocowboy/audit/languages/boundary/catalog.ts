@@ -50,8 +50,25 @@ const SUPPORTED_TYPESCRIPT_MARKERS: readonly string[] = [
   "createServer",
 ]
 
-/** Same receiver rule as the MCP adapter (`/server$/i` + `.tool`/`.registerTool`). */
-const MCP_TOOL_RECEIVER_MARKER = "(?:[A-Za-z_$][\\w$]*)?[sS][eE][rR][vV][eE][rR]\\.(?:tool|registerTool)\\("
+/** MCP tool methods; the adapter and the prefilter share this list. */
+const MCP_TOOL_METHODS = ["tool", "registerTool"] as const
+
+const MCP_SERVER_SUFFIX = "server"
+const MCP_SERVER_SUFFIX_SOURCE = [...MCP_SERVER_SUFFIX]
+  .map((char) => `[${char}${char.toUpperCase()}]`)
+  .join("")
+
+/** The single receiver rule used by the adapter and the project prefilter. */
+export function isMcpToolReceiver(receiver: string): boolean {
+  return receiver.toLowerCase().endsWith(MCP_SERVER_SUFFIX)
+}
+
+export function isMcpToolMethod(method: string): method is (typeof MCP_TOOL_METHODS)[number] {
+  return (MCP_TOOL_METHODS as readonly string[]).includes(method)
+}
+
+/** Marker source for the same receiver rule: `*server.tool` / `*server.registerTool`. */
+const MCP_TOOL_RECEIVER_MARKER = `(?:[A-Za-z_$][\\w$]*)?${MCP_SERVER_SUFFIX_SOURCE}\\.(?:${MCP_TOOL_METHODS.join("|")})\\(`
 
 interface UnsupportedBoundaryPattern {
   framework: string

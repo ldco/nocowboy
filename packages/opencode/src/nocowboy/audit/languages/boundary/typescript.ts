@@ -16,7 +16,7 @@
  */
 
 import * as ts from "typescript"
-import { EXPRESS_RECEIVERS, HTTP_METHODS } from "./catalog"
+import { EXPRESS_RECEIVERS, HTTP_METHODS, isMcpToolMethod, isMcpToolReceiver } from "./catalog"
 import type {
   BoundaryAnalysis,
   BoundaryFile,
@@ -615,7 +615,7 @@ function mcpSites(
     if (!ts.isPropertyAccessExpression(callee)) return
     const receiver = receiverName(callee.expression) ?? ""
     const method = callee.name.text
-    if (method === "setRequestHandler" && /server$/i.test(receiver)) {
+    if (method === "setRequestHandler" && isMcpToolReceiver(receiver)) {
       const requestType = stringArgument(node)
       if (!requestType?.includes("CallToolRequestSchema")) return
       const handler = node.arguments.find(isFunctionLike)
@@ -634,8 +634,8 @@ function mcpSites(
       )
       return
     }
-    if (method !== "tool" && method !== "registerTool") return
-    if (!/server$/i.test(receiver)) return
+    if (!isMcpToolMethod(method)) return
+    if (!isMcpToolReceiver(receiver)) return
     const symbol = stringArgument(node) ?? "tool"
     if (method === "tool") {
       const schemaArg = node.arguments.slice(1).find((argument) => isSchemaExpression(argument, declared))
