@@ -23,7 +23,7 @@
  */
 
 import { createHash } from "node:crypto"
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
 import { isAuditFinding, type AuditFinding } from "./finding"
 
@@ -143,18 +143,30 @@ function copyFindings(findings: readonly AuditFinding[]): AuditFinding[] {
  */
 export class AuditCache {
   private readonly entriesByKey = new Map<string, AuditCacheEntry>()
+  private changed = false
 
   private constructor(
     private readonly storePath?: string,
     entries: readonly AuditCacheEntry[] = [],
   ) {
-    for (const entry of entries) this.put(entry)
+    for (const entry of entries) this.put(entry, false)
   }
 
-  /** Load a persistent cache; a missing file is an empty cache. */
+  /**
+   * Load a persistent cache; a missing file is an empty cache.
+   *
+   * A cache is disposable derived state: a torn write, a foreign store version
+   * or a malformed entry must not fail the audit. Such a store degrades to a
+   * cold cache and the files are checked again. `parseCache` still validates
+   * strictly for callers that need the raw format contract.
+   */
   static load(storePath: string): AuditCache {
     if (!existsSync(storePath)) return new AuditCache(storePath)
-    return new AuditCache(storePath, parseCache(readFileSync(storePath, "utf-8")))
+    try {
+      return new AuditCache(storePath, parseCache(readFileSync(storePath, "utf-8")))
+    } catch {
+      return new AuditCache(storePath)
+    }
   }
 
   /** In-memory cache without a store path (`save()` is a no-op). */
@@ -172,7 +184,7 @@ export class AuditCache {
   }
 
   set(input: AuditCacheKeyInput, findings: readonly AuditFinding[]): void {
-    this.put({ ...input, path: normalizePath(input.path), findings: copyFindings(findings) })
+    this.put({ ...input, path: normalizePath(input.path), findings: copyFindings(findings) }, true)
   }
 
   entries(): AuditCacheEntry[] {
@@ -189,15 +201,32 @@ export class AuditCache {
     return this.storePath
   }
 
-  /** Persist the cache; no-op for an in-memory store. */
-  save(): void {
-    if (!this.storePath) return
-    const file: CacheFile = { version: AUDIT_CACHE_VERSION, entries: this.entries() }
-    mkdirSync(dirname(this.storePath), { recursive: true })
-    writeFileSync(this.storePath, JSON.stringify(file, null, 2) + "\n", "utf-8")
+  /** True when `set` was called since the last save (or load). */
+  get dirty(): boolean {
+    return this.changed
   }
 
-  private put(entry: AuditCacheEntry): void {
+  /**
+   * Persist the cache atomically; no-op for an in-memory store or a pure-hit
+   * run (nothing changed since load). Write-then-rename in the same directory
+   * means a crash mid-write cannot truncate the previous store.
+   */
+  save(): void {
+    if (!this.storePath || !this.changed) return
+    const file: CacheFile = { version: AUDIT_CACHE_VERSION, entries: this.entries() }
+    mkdirSync(dirname(this.storePath), { recursive: true })
+    const temporary = `${this.storePath}.tmp-${process.pid}`
+    try {
+      writeFileSync(temporary, JSON.stringify(file, null, 2) + "\n", "utf-8")
+      renameSync(temporary, this.storePath)
+    } catch (error) {
+      rmSync(temporary, { force: true })
+      throw error
+    }
+    this.changed = false
+  }
+
+  private put(entry: AuditCacheEntry, markDirty: boolean): void {
     const key = auditCacheKey(entry)
     // One record per path: a new file hash or graph hash supersedes the old one.
     for (const [existingKey, existing] of this.entriesByKey) {
@@ -205,5 +234,6 @@ export class AuditCache {
       this.entriesByKey.delete(existingKey)
     }
     this.entriesByKey.set(key, entry)
+    if (markDirty) this.changed = true
   }
 }

@@ -5237,11 +5237,6 @@
       "path": "packages/opencode/src/nocowboy/budget.ts"
     },
     {
-      "id": "af_a096a7c875254ad6419dded616502349",
-      "ruleId": "graph/dead-exports",
-      "path": "packages/opencode/src/nocowboy/audit/incremental-run.ts"
-    },
-    {
       "id": "af_a0d07127fa12e0c161086f8480b4971a",
       "ruleId": "graph/dead-exports",
       "path": "packages/opencode/src/nocowboy/agent/builder.ts"

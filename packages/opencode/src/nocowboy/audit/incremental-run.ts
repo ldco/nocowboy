@@ -342,7 +342,7 @@ export async function runIncrementalAudit(options: IncrementalAuditOptions): Pro
           path,
           source,
           graph,
-          neighbors: graphNeighbors(path, index),
+          neighbors: graphNeighbors(path, index).filter((neighbor) => available.has(neighbor)),
         })
         local.push(...result.findings)
         tokensUsed += result.tokensUsed ?? estimate

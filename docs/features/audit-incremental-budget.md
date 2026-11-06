@@ -31,10 +31,13 @@ Every component is part of the invalidation contract:
   excluded, so two runs over the same tree produce the same key.
 
 The store format is versioned (`AUDIT_CACHE_VERSION`). A cache written by
-another version is discarded (a deliberate invalidation); a malformed entry in
-the current version throws instead of being treated as a checked file. The
-store path is injectable (`AuditCache.load(path)`); `AuditCache.memory()` is
-the no-persistence variant.
+another version is discarded (a deliberate invalidation). Writes are atomic
+(temp file + rename in the same directory), so a crash cannot truncate the
+previous store. A corrupt or unreadable store degrades to a cold cache instead
+of failing the audit, while `parseCache` still rejects malformed entries for
+callers that need the raw format contract. A pure-hit run has no dirty entry
+and does not rewrite the store. The store path is injectable
+(`AuditCache.load(path)`); `AuditCache.memory()` is the no-persistence variant.
 
 The result: a repeat run with no changes makes **zero detector calls**. For a
 semantic detector that is zero LLM calls and zero tokens — the test suite

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import { cpSync, mkdtempSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { AUDIT_CACHE_VERSION, AuditCache, AuditCacheError, auditCacheKey } from "@/nocowboy/audit/cache"
+import { AUDIT_CACHE_VERSION, AuditCache, AuditCacheError, auditCacheKey, parseCache } from "@/nocowboy/audit/cache"
 import { createFinding } from "@/nocowboy/audit/finding"
 import {
   buildGraphIndex,
@@ -12,6 +12,7 @@ import {
 } from "@/nocowboy/audit/incremental"
 import {
   AUDIT_BUDGET_EXHAUSTED_EXIT_CODE,
+  AUDIT_EXIT_INCOMPLETE,
   runIncrementalAudit,
   ruleVersionDigest,
   type AuditDetector,
@@ -27,6 +28,7 @@ class SemanticProbe implements AuditDetector {
   readonly detector = "semantic" as const
   readonly estimatedTokens = 100
   calls: string[] = []
+  neighbors = new Map<string, readonly string[]>()
 
   constructor(
     readonly id = "test/semantic",
@@ -35,6 +37,7 @@ class SemanticProbe implements AuditDetector {
 
   async run(input: AuditDetectorInput) {
     this.calls.push(input.path)
+    this.neighbors.set(input.path, input.neighbors)
     return {
       findings: [
         createFinding({
@@ -164,12 +167,65 @@ describe("incremental cache", () => {
     expect(AuditCache.load(path).size).toBe(0)
   })
 
-  test("a malformed cache entry fails loudly instead of hiding unchecked work", () => {
+  test("a corrupt cache degrades to a cold cache while parseCache stays strict", () => {
     const path = workspaceCache()
-    writeFileSync(path, JSON.stringify({ version: AUDIT_CACHE_VERSION, entries: [{ path: "a.ts" }] }))
+    const json = JSON.stringify({ version: AUDIT_CACHE_VERSION, entries: [{ path: "a.ts" }] })
+    writeFileSync(path, json)
 
-    expect(() => AuditCache.load(path)).toThrow(AuditCacheError)
-    expect(() => AuditCache.load(path)).toThrow("invalid audit cache entry")
+    // The cache is disposable derived state: a corrupt store must not fail the
+    // audit. The strict format parser still rejects it for direct callers.
+    expect(AuditCache.load(path).size).toBe(0)
+    expect(() => parseCache(json)).toThrow(AuditCacheError)
+    expect(() => parseCache(json)).toThrow("invalid audit cache entry")
+  })
+
+  test("a corrupt cache file does not crash the run and is rewritten", async () => {
+    const cachePath = workspaceCache()
+    writeFileSync(cachePath, "{not json")
+    const probe = new SemanticProbe()
+    const report = await runIncrementalAudit({
+      root: ZONE,
+      files: ["a.ts"],
+      detectors: [probe],
+      budget: BIG_BUDGET,
+      cachePath,
+    })
+
+    expect(report.llmCalls).toBe(1)
+    expect(report.exitCode).toBe(1)
+    expect(AuditCache.load(cachePath).size).toBe(1)
+  })
+
+  test("a new hash for the same path evicts the stale entry", () => {
+    const cache = AuditCache.load(workspaceCache())
+    const first = { path: "a.ts", fileHash: "h1", ruleVersion: "probe@1.0.0", graphHash: "g1" }
+    const second = { ...first, fileHash: "h2" }
+
+    cache.set(first, [])
+    expect(cache.size).toBe(1)
+    cache.set(second, [])
+
+    expect(cache.size).toBe(1)
+    expect(cache.entries()).toHaveLength(1)
+    expect(cache.entries()[0]?.fileHash).toBe("h2")
+    expect(cache.has(first)).toBe(false)
+    expect(cache.has(second)).toBe(true)
+  })
+
+  test("a clean cache is not rewritten by save; set marks it dirty", () => {
+    const path = workspaceCache()
+    const input = { path: "a.ts", fileHash: "h1", ruleVersion: "probe@1.0.0", graphHash: "g1" }
+    const cache = AuditCache.load(path)
+
+    expect(cache.dirty).toBe(false)
+    cache.save()
+    expect(existsSync(path)).toBe(false)
+
+    cache.set(input, [])
+    expect(cache.dirty).toBe(true)
+    cache.save()
+    expect(cache.dirty).toBe(false)
+    expect(AuditCache.load(path).has(input)).toBe(true)
   })
 })
 
@@ -229,6 +285,7 @@ describe("diff-mode zones", () => {
     // Diff-mode includes graph neighbours, not only the changed file.
     expect([...probe.calls].sort()).toEqual(["a.ts", "b.ts", "entry.ts"])
     expect(probe.calls).not.toContain("c.ts")
+    expect(probe.neighbors.get("a.ts")).toEqual(["b.ts", "entry.ts"])
     expect(report.coverage.totalFiles).toBe(3)
     expect(report.coverage.checkedFiles).toEqual(["a.ts", "b.ts", "entry.ts"])
     expect(report.cacheHits).toBe(0)
@@ -274,6 +331,35 @@ describe("budget", () => {
     expect(report.coverage.unchecked.every((item) => item.reason === "token-budget")).toBe(true)
     expect(report.findings).toHaveLength(1)
     expect(report.llmCalls).toBe(1)
+  })
+
+  test("a budget-stopped run resumes from the cache instead of repeating paid work", async () => {
+    const cachePath = workspaceCache()
+    const first = new SemanticProbe()
+    const one = await runIncrementalAudit({
+      root: ZONE,
+      files: ZONE_FILES,
+      detectors: [first],
+      budget: { maxTokens: 150, maxDurationMs: 60_000 },
+      cachePath,
+    })
+    expect(one.coverage.checkedFiles).toEqual(["a.ts"])
+    expect(one.llmCalls).toBe(1)
+
+    const second = new SemanticProbe()
+    const two = await runIncrementalAudit({
+      root: ZONE,
+      files: ZONE_FILES,
+      detectors: [second],
+      budget: BIG_BUDGET,
+      cachePath,
+    })
+
+    expect(two.cacheHits).toBe(1)
+    expect([...second.calls].sort()).toEqual(["b.ts", "c.ts", "entry.ts"])
+    expect(two.llmCalls).toBe(3)
+    expect(two.coverage.checkedFiles).toEqual([...ZONE_FILES].sort())
+    expect(two.findings).toHaveLength(4)
   })
 
   test("a mid-file stop keeps the findings already obtained", async () => {
@@ -343,5 +429,59 @@ describe("budget", () => {
     expect(report.coverage.uncheckedFiles).toEqual([...ZONE_FILES].sort())
     expect(report.coverage.unchecked.every((item) => item.reason === "time-budget")).toBe(true)
     expect(probe.calls).toEqual([])
+  })
+})
+
+describe("incomplete runs", () => {
+  test("a failing detector yields exit 2 and records the failure", async () => {
+    class FailingProbe implements AuditDetector {
+      readonly id = "test/failing"
+      readonly version = "1.0.0"
+      readonly detector = "semantic" as const
+      readonly estimatedTokens = 100
+
+      async run(): Promise<never> {
+        throw new Error("detector exploded")
+      }
+    }
+
+    const report = await runIncrementalAudit({
+      root: ZONE,
+      files: ["a.ts"],
+      detectors: [new FailingProbe()],
+      budget: BIG_BUDGET,
+      cachePath: workspaceCache(),
+    })
+
+    expect(AUDIT_EXIT_INCOMPLETE).toBe(2)
+    expect(report.exitCode).toBe(2)
+    expect(report.budget.exhausted).toBe(false)
+    expect(report.complete).toBe(false)
+    expect(report.coverage.checkedFiles).toEqual([])
+    expect(report.coverage.unchecked).toEqual([
+      { path: "a.ts", detectorId: "test/failing", reason: "detector-error", detail: "detector exploded" },
+    ])
+  })
+
+  test("an unreadable file yields exit 2 without calling the detector", async () => {
+    const probe = new SemanticProbe()
+    const report = await runIncrementalAudit({
+      root: ZONE,
+      files: ["a.ts"],
+      detectors: [probe],
+      budget: BIG_BUDGET,
+      cachePath: workspaceCache(),
+      readSource: () => {
+        throw new Error("EACCES: permission denied")
+      },
+    })
+
+    expect(report.exitCode).toBe(AUDIT_EXIT_INCOMPLETE)
+    expect(report.llmCalls).toBe(0)
+    expect(probe.calls).toEqual([])
+    expect(report.coverage.checkedFiles).toEqual([])
+    expect(report.coverage.unchecked).toEqual([
+      { path: "a.ts", detectorId: "test/semantic", reason: "unreadable", detail: "EACCES: permission denied" },
+    ])
   })
 })
