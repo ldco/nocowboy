@@ -9,54 +9,6 @@
 
 ## v1.23.0
 
-- 🔵 Adversarial-верификация находок
-  > ## Контекст
-  >
-  > LLM-аудит без проверки врёт: часть находок — галлюцинации, часть — стиль,
-  > часть — неверная интерпретация кода. SENAR Rule 5 требует независимой проверки
-  > результата, а не доверия первому ответу. Верификация должна быть узкой:
-  > проверить одну находку дешевле, чем заново читать репозиторий.
-  >
-  > ## Что делает
-  >
-  > - Каждая semantic-находка проходит независимого верификатора: другая модель,
-  >   read-only, с правом запускать repro-команду.
-  > - Вердикт `confirmed`/`rejected` с evidence; rejected не попадает в основной
-  >   отчёт, а идёт в отдельный раздел с причиной.
-  > - Метрика precision = `confirmed / (confirmed + rejected)` по прогону.
-  > - Таймаут на repro и запрет на запись в дерево.
-  > - Ручной spot-check как attestation, если repro не автоматизируется.
-  >
-  > ## Точки кода
-  >
-  > - `packages/opencode/src/nocowboy/review/review.ts` — базовая модель ревью.
-  > - `packages/opencode/src/nocowboy/review/cascade.ts` — выбор модели.
-  > - `packages/opencode/src/nocowboy/agent-manager/` — запуск отдельного агента.
-  > - `packages/opencode/src/nocowboy/audit/verify/verifier.ts` — контракт
-  >   верификатора.
-  > - `packages/opencode/src/nocowboy/audit/verify/repro.ts` — запуск repro.
-  > - `packages/opencode/test/nocowboy/audit/verify/` — тесты.
-  >
-  > ## AC
-  >
-  > - Верификатор — отдельный агент/модель, read-only, с правом запускать repro;
-  >   конфигурация покрыта тестом (critical).
-  > - Поддельная находка отклоняется (тест с фикстурой).
-  > - Реальная находка подтверждается только с evidence.
-  > - Rejected не попадает в основной отчёт и имеет причину.
-  > - Precision считается и печатается.
-  > - `bun run typecheck` и целевые тесты зелёные.
-  >
-  > **Priority:** P1
-  > **Version при импорте:** v1.23.0
-  >
-  > Source: docs/backlog/working/1.23.0/audit-adversarial-verifier.md
-  `verify:test packages/opencode/test/nocowboy/audit/verify/verifier.test.ts`
-  `verify:test packages/opencode/test/nocowboy/audit/verify/repro.test.ts`
-  `verify:test packages/opencode/test/nocowboy/audit/verify/cli.test.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/verify/verifier.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/verify/repro.ts`
-  `verify:file docs/features/audit-adversarial-verifier.md`
 - ⬜ Проверка валидации на границах доверия
   > ## Контекст
   >
@@ -168,51 +120,6 @@
   > **Version при импорте:** v1.23.0
   >
   > Source: docs/backlog/working/1.23.0/audit-contract-drift.md
-- 🔵 Детектор дубликатов по нормализованному AST
-  > ## Контекст
-  >
-  > Текстовый поиск дублей ловит форматирование и не ловит копипасту с
-  > переименованными переменными. Дублирование — источник рассинхронизации
-  > контрактов и повторных багов; RENAR/SENAR требуют проверять поведение, а не
-  > форму. Нужен детерминированный AST-детектор, который переиспользует уже
-  > построенный граф и не тратит токены.
-  >
-  > ## Что делает
-  >
-  > - Нормализация AST: идентификаторы и литералы → placeholder, структура
-  >   сохраняется.
-  > - Хэширование скользящего окна токенов, порог настраивается.
-  > - Кластеризация совпадений и отчёт парами `file:line` + размер блока.
-  > - Исключения по путям (generated, fixtures — по конфигу).
-  > - Полный прогон ≤ 60 секунд.
-  >
-  > ## Точки кода
-  >
-  > - `packages/opencode/src/nocowboy/audit/rules/duplication.ts` — нормализация,
-  >   окно, хэш.
-  > - `packages/opencode/src/nocowboy/knowledge-graph/ast.ts` — источник AST.
-  > - `packages/opencode/src/nocowboy/repomap.ts` — список файлов (или заменить на
-  >   `listSourceFiles`).
-  > - `packages/opencode/test/nocowboy/audit/duplication/` — фикстуры.
-  >
-  > ## AC
-  >
-  > - Копипаста выше порога ловится, переименование идентификаторов не ломает
-  >   совпадение (critical).
-  > - Литералы нормализуются: два блока с разными константами считаются дубликатом.
-  > - Порог по токенам конфигурируем; ниже порога правило не срабатывает.
-  > - Отчёт содержит пару `file:line` и размер блока.
-  > - Полный прогон ≤ 60s на текущем репозитории (замер в тесте).
-  > - `bun run typecheck` и целевые тесты зелёные.
-  >
-  > **Priority:** P2
-  > **Version при импорте:** v1.23.0
-  >
-  > Source: docs/backlog/working/1.23.0/audit-duplication.md
-  `verify:test packages/opencode/test/nocowboy/audit/duplication/duplication.test.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/rules/duplication.ts`
-  `verify:file packages/nocowboy-indexing/src/tree-sitter/tokens.ts`
-  `verify:file docs/features/audit-duplication.md`
 - ⬜ Детерминированные правила на knowledge-graph: циклы, слои, мёртвый код
   > ## Контекст
   >
@@ -403,54 +310,6 @@
   > **Version при импорте:** v1.23.0
   >
   > Source: docs/backlog/working/1.23.0/audit-language-packs.md
-- 🔵 RENAR/SENAR-инварианты и метрики качества аудита
-  > ## Контекст
-  >
-  > `docs/archive/competitive-renar-senar.md` разбирает RENAR/SENAR: это
-  > методологии без тулинга. Их измеримые инварианты закрывают дыры нашего аудита:
-  > позитивные тесты без негативных, фейковые passing-тесты, scope creep и
-  > отсутствие метрик самого аудита. NUTAUSIK уже реализует QG-0/QG-2 и
-  > attestation; здесь эти идеи переносятся в аудит кода.
-  >
-  > ## Что делает
-  >
-  > - RENAR Rule 4: verify/спека без негативного кейса — находка `pos/neg`.
-  > - RENAR Rule 5: mutation spot-check на изменённых файлах; выживший мутант =
-  >   тест не проверяет поведение. Ручной spot-check как attestation.
-  > - Scope creep: файлы в diff вне scope задачи — находка.
-  > - Метрики: DER (дефекты, утекшие после PASS), ADR (подтверждённые adversarial),
-  >   FPSR; хранение истории и тренд по прогонам.
-  > - Отчёт содержит метрики и базу сравнения.
-  >
-  > ## Точки кода
-  >
-  > - `scripts/verify-roadmap.ts`, `scripts/lib/roadmap-types.ts` — verify-директивы.
-  > - `packages/opencode/src/nocowboy/roadmap/verify.ts` — проверка AC.
-  > - `packages/opencode/script/test-runner.ts` — запуск тестов для мутаций.
-  > - `packages/opencode/src/nocowboy/audit/metrics/` — DER/ADR/FPSR.
-  > - `packages/opencode/src/nocowboy/audit/rules/renar.ts` — pos/neg и scope creep.
-  > - `packages/opencode/test/nocowboy/audit/metrics/` — фикстуры.
-  >
-  > ## AC
-  >
-  > - Verify/спека без негативного кейса даёт находку; пара pos+neg — чисто
-  >   (Rule 4) (critical).
-  > - Mutation spot-check: выживший мутант на изменённом файле даёт находку,
-  >   убитый — нет (фикстура).
-  > - Scope creep: файл в diff вне scope задачи даёт находку.
-  > - DER, ADR, FPSR считаются из прогонов и сохраняются с трендом.
-  > - Отчёт содержит метрики и базу сравнения.
-  > - `bun run typecheck` и целевые тесты зелёные.
-  >
-  > **Priority:** P2
-  > **Version при импорте:** v1.23.0
-  >
-  > Source: docs/backlog/working/1.23.0/audit-renar-metrics.md
-  `verify:test packages/opencode/test/nocowboy/audit/metrics/renar.test.ts`
-  `verify:test packages/opencode/test/nocowboy/audit/metrics/metrics.test.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/rules/renar.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/metrics/compute.ts`
-  `verify:file docs/features/audit-renar-metrics.md`
 - ⬜ Семантический LLM-аудит по подсистемам на срезах графа
   > ## Контекст
   >
@@ -504,59 +363,6 @@
   > **Version при импорте:** v1.23.0
   >
   > Source: docs/backlog/working/1.23.0/audit-semantic-subsystems.md
-- 🔵 Правила unsafe-паттернов и утечек ресурсов
-  > ## Контекст
-  >
-  > `scripts/quality-ratchet.ts` уже охраняет два класса дефектов: необъяснённый
-  > пустой `catch` и рост `as any`. Это правильная модель (baseline, «только
-  > вниз»), но два правила не покрывают реальные аварии: orphan MCP proxy жил
-  > 1d10h, потому что spawn не имел idle exit; такие утечки и незавершённые
-  > промисы детерминированно ловятся по AST.
-  >
-  > ## Что делает
-  >
-  > Расширяет ratchet до восьми правил:
-  >
-  > - non-null assertion (`value!`);
-  > - floating promise (промис без `await`/`void`/`.catch`);
-  > - unawaited async call;
-  > - `process.exit` вне entrypoint;
-  > - raw `child_process` вместо разрешённого seam;
-  > - `spawn` без cleanup/kill;
-  > - listener без `off`/`removeListener`;
-  > - timer без `clearTimeout`/`clearInterval`.
-  >
-  > Каждое правило — отдельный matcher, baseline и запрет роста.
-  >
-  > ## Точки кода
-  >
-  > - `scripts/quality-ratchet.ts` — движок и реестр правил.
-  > - `scripts/quality-baseline.json` — baseline.
-  > - `packages/opencode/src/nocowboy/audit/rules/unsafe.ts` — AST-правила.
-  > - `packages/opencode/src/nocowboy/mcp/lifecycle.ts` — эталон класса
-  >   orphan-процесса.
-  > - `packages/opencode/test/nocowboy/audit/unsafe/` — fail/pass фикстуры.
-  >
-  > ## AC
-  >
-  > - Каждое из восьми правил имеет fail- и pass-фикстуру (critical).
-  > - Класс orphan MCP proxy: фикстура `spawn` без cleanup даёт находку с
-  >   `file:line`, версия с cleanup — нет.
-  > - Ratchet: рост baseline блокирует `exit 1`, уменьшение обновляет baseline.
-  > - Существующие `empty catch` и `as any` сохраняют поведение (регрессионный
-  >   тест).
-  > - На текущем дереве нет новых находок сверх baseline.
-  > - `bun run typecheck` и целевые тесты зелёные.
-  >
-  > **Priority:** P1
-  > **Version при импорте:** v1.23.0
-  >
-  > Source: docs/backlog/working/1.23.0/audit-unsafe-leaks.md
-  `verify:test packages/opencode/test/nocowboy/audit/unsafe/unsafe.test.ts`
-  `verify:test packages/opencode/test/nocowboy/audit/unsafe/quality-ratchet.test.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/rules/unsafe.ts`
-  `verify:file scripts/quality-ratchet.ts`
-  `verify:file docs/features/audit-unsafe-leaks.md`
 - ⬜ Findings → roadmap, ratchet и команда /audit
   > ## Контекст
   >

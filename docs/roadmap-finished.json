@@ -7775,6 +7775,190 @@
           "path": "docs/features/audit-finding-model.md"
         }
       ]
+    },
+    {
+      "id": "audit-adversarial-verifier",
+      "title": "Adversarial-верификация находок",
+      "status": "done",
+      "version": "v1.23.0",
+      "notes": "## Контекст\n\nLLM-аудит без проверки врёт: часть находок — галлюцинации, часть — стиль,\nчасть — неверная интерпретация кода. SENAR Rule 5 требует независимой проверки\nрезультата, а не доверия первому ответу. Верификация должна быть узкой:\nпроверить одну находку дешевле, чем заново читать репозиторий.\n\n## Что делает\n\n- Каждая semantic-находка проходит независимого верификатора: другая модель,\n  read-only, с правом запускать repro-команду.\n- Вердикт `confirmed`/`rejected` с evidence; rejected не попадает в основной\n  отчёт, а идёт в отдельный раздел с причиной.\n- Метрика precision = `confirmed / (confirmed + rejected)` по прогону.\n- Таймаут на repro и запрет на запись в дерево.\n- Ручной spot-check как attestation, если repro не автоматизируется.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/review/review.ts` — базовая модель ревью.\n- `packages/opencode/src/nocowboy/review/cascade.ts` — выбор модели.\n- `packages/opencode/src/nocowboy/agent-manager/` — запуск отдельного агента.\n- `packages/opencode/src/nocowboy/audit/verify/verifier.ts` — контракт\n  верификатора.\n- `packages/opencode/src/nocowboy/audit/verify/repro.ts` — запуск repro.\n- `packages/opencode/test/nocowboy/audit/verify/` — тесты.\n\n## AC\n\n- Верификатор — отдельный агент/модель, read-only, с правом запускать repro;\n  конфигурация покрыта тестом (critical).\n- Поддельная находка отклоняется (тест с фикстурой).\n- Реальная находка подтверждается только с evidence.\n- Rejected не попадает в основной отчёт и имеет причину.\n- Precision считается и печатается.\n- `bun run typecheck` и целевые тесты зелёные.\n\n**Priority:** P1\n**Version при импорте:** v1.23.0\n\nSource: docs/backlog/working/1.23.0/audit-adversarial-verifier.md",
+      "source": "docs/backlog/finished/1.23.0/audit-adversarial-verifier.md",
+      "depends_on": [
+        "audit-finding-model"
+      ],
+      "review": {
+        "started_at": "2026-11-06T20:33:33.337Z",
+        "merged_at": "2026-11-06T21:09:57.986Z",
+        "merged_sha": "c76d161d031fcbb0cb0b24485ca19dfee9e9e0df",
+        "attempts": 1,
+        "audit": {
+          "ok": true,
+          "at": "2026-11-06T21:18:03.575Z",
+          "head": "2ffc554aaa4080d3f7e2c387b5a8ee7311bc2397",
+          "command": "bun run scripts/verify-roadmap.ts --all"
+        },
+        "completed_at": "2026-11-06T21:18:03.575Z"
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/verify/verifier.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/verify/repro.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/verify/cli.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/verify/repro.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-adversarial-verifier.md"
+        }
+      ]
+    },
+    {
+      "id": "audit-duplication",
+      "title": "Детектор дубликатов по нормализованному AST",
+      "status": "done",
+      "version": "v1.23.0",
+      "notes": "## Контекст\n\nТекстовый поиск дублей ловит форматирование и не ловит копипасту с\nпереименованными переменными. Дублирование — источник рассинхронизации\nконтрактов и повторных багов; RENAR/SENAR требуют проверять поведение, а не\nформу. Нужен детерминированный AST-детектор, который переиспользует уже\nпостроенный граф и не тратит токены.\n\n## Что делает\n\n- Нормализация AST: идентификаторы и литералы → placeholder, структура\n  сохраняется.\n- Хэширование скользящего окна токенов, порог настраивается.\n- Кластеризация совпадений и отчёт парами `file:line` + размер блока.\n- Исключения по путям (generated, fixtures — по конфигу).\n- Полный прогон ≤ 60 секунд.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/rules/duplication.ts` — нормализация,\n  окно, хэш.\n- `packages/opencode/src/nocowboy/knowledge-graph/ast.ts` — источник AST.\n- `packages/opencode/src/nocowboy/repomap.ts` — список файлов (или заменить на\n  `listSourceFiles`).\n- `packages/opencode/test/nocowboy/audit/duplication/` — фикстуры.\n\n## AC\n\n- Копипаста выше порога ловится, переименование идентификаторов не ломает\n  совпадение (critical).\n- Литералы нормализуются: два блока с разными константами считаются дубликатом.\n- Порог по токенам конфигурируем; ниже порога правило не срабатывает.\n- Отчёт содержит пару `file:line` и размер блока.\n- Полный прогон ≤ 60s на текущем репозитории (замер в тесте).\n- `bun run typecheck` и целевые тесты зелёные.\n\n**Priority:** P2\n**Version при импорте:** v1.23.0\n\nSource: docs/backlog/working/1.23.0/audit-duplication.md",
+      "source": "docs/backlog/finished/1.23.0/audit-duplication.md",
+      "depends_on": [
+        "audit-finding-model"
+      ],
+      "review": {
+        "started_at": "2026-11-06T20:33:33.476Z",
+        "merged_at": "2026-11-06T20:44:05.936Z",
+        "merged_sha": "21f77411ce1dcccfb1d96bebdbfcf16da715c802",
+        "attempts": 1,
+        "audit": {
+          "ok": true,
+          "at": "2026-11-06T21:18:03.575Z",
+          "head": "2ffc554aaa4080d3f7e2c387b5a8ee7311bc2397",
+          "command": "bun run scripts/verify-roadmap.ts --all"
+        },
+        "completed_at": "2026-11-06T21:18:03.575Z"
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/duplication/duplication.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/rules/duplication.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/nocowboy-indexing/src/tree-sitter/tokens.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-duplication.md"
+        }
+      ]
+    },
+    {
+      "id": "audit-renar-metrics",
+      "title": "RENAR/SENAR-инварианты и метрики качества аудита",
+      "status": "done",
+      "version": "v1.23.0",
+      "notes": "## Контекст\n\n`docs/archive/competitive-renar-senar.md` разбирает RENAR/SENAR: это\nметодологии без тулинга. Их измеримые инварианты закрывают дыры нашего аудита:\nпозитивные тесты без негативных, фейковые passing-тесты, scope creep и\nотсутствие метрик самого аудита. NUTAUSIK уже реализует QG-0/QG-2 и\nattestation; здесь эти идеи переносятся в аудит кода.\n\n## Что делает\n\n- RENAR Rule 4: verify/спека без негативного кейса — находка `pos/neg`.\n- RENAR Rule 5: mutation spot-check на изменённых файлах; выживший мутант =\n  тест не проверяет поведение. Ручной spot-check как attestation.\n- Scope creep: файлы в diff вне scope задачи — находка.\n- Метрики: DER (дефекты, утекшие после PASS), ADR (подтверждённые adversarial),\n  FPSR; хранение истории и тренд по прогонам.\n- Отчёт содержит метрики и базу сравнения.\n\n## Точки кода\n\n- `scripts/verify-roadmap.ts`, `scripts/lib/roadmap-types.ts` — verify-директивы.\n- `packages/opencode/src/nocowboy/roadmap/verify.ts` — проверка AC.\n- `packages/opencode/script/test-runner.ts` — запуск тестов для мутаций.\n- `packages/opencode/src/nocowboy/audit/metrics/` — DER/ADR/FPSR.\n- `packages/opencode/src/nocowboy/audit/rules/renar.ts` — pos/neg и scope creep.\n- `packages/opencode/test/nocowboy/audit/metrics/` — фикстуры.\n\n## AC\n\n- Verify/спека без негативного кейса даёт находку; пара pos+neg — чисто\n  (Rule 4) (critical).\n- Mutation spot-check: выживший мутант на изменённом файле даёт находку,\n  убитый — нет (фикстура).\n- Scope creep: файл в diff вне scope задачи даёт находку.\n- DER, ADR, FPSR считаются из прогонов и сохраняются с трендом.\n- Отчёт содержит метрики и базу сравнения.\n- `bun run typecheck` и целевые тесты зелёные.\n\n**Priority:** P2\n**Version при импорте:** v1.23.0\n\nSource: docs/backlog/working/1.23.0/audit-renar-metrics.md",
+      "source": "docs/backlog/finished/1.23.0/audit-renar-metrics.md",
+      "depends_on": [
+        "audit-finding-model"
+      ],
+      "review": {
+        "started_at": "2026-11-06T20:33:33.591Z",
+        "merged_at": "2026-11-06T21:11:15.838Z",
+        "merged_sha": "fd6d7ef94fb6397281fda6cb5cc038a302496380",
+        "attempts": 1,
+        "audit": {
+          "ok": true,
+          "at": "2026-11-06T21:18:03.575Z",
+          "head": "2ffc554aaa4080d3f7e2c387b5a8ee7311bc2397",
+          "command": "bun run scripts/verify-roadmap.ts --all"
+        },
+        "completed_at": "2026-11-06T21:18:03.575Z"
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/metrics/renar.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/metrics/metrics.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/rules/renar.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/metrics/compute.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-renar-metrics.md"
+        }
+      ]
+    },
+    {
+      "id": "audit-unsafe-leaks",
+      "title": "Правила unsafe-паттернов и утечек ресурсов",
+      "status": "done",
+      "version": "v1.23.0",
+      "notes": "## Контекст\n\n`scripts/quality-ratchet.ts` уже охраняет два класса дефектов: необъяснённый\nпустой `catch` и рост `as any`. Это правильная модель (baseline, «только\nвниз»), но два правила не покрывают реальные аварии: orphan MCP proxy жил\n1d10h, потому что spawn не имел idle exit; такие утечки и незавершённые\nпромисы детерминированно ловятся по AST.\n\n## Что делает\n\nРасширяет ratchet до восьми правил:\n\n- non-null assertion (`value!`);\n- floating promise (промис без `await`/`void`/`.catch`);\n- unawaited async call;\n- `process.exit` вне entrypoint;\n- raw `child_process` вместо разрешённого seam;\n- `spawn` без cleanup/kill;\n- listener без `off`/`removeListener`;\n- timer без `clearTimeout`/`clearInterval`.\n\nКаждое правило — отдельный matcher, baseline и запрет роста.\n\n## Точки кода\n\n- `scripts/quality-ratchet.ts` — движок и реестр правил.\n- `scripts/quality-baseline.json` — baseline.\n- `packages/opencode/src/nocowboy/audit/rules/unsafe.ts` — AST-правила.\n- `packages/opencode/src/nocowboy/mcp/lifecycle.ts` — эталон класса\n  orphan-процесса.\n- `packages/opencode/test/nocowboy/audit/unsafe/` — fail/pass фикстуры.\n\n## AC\n\n- Каждое из восьми правил имеет fail- и pass-фикстуру (critical).\n- Класс orphan MCP proxy: фикстура `spawn` без cleanup даёт находку с\n  `file:line`, версия с cleanup — нет.\n- Ratchet: рост baseline блокирует `exit 1`, уменьшение обновляет baseline.\n- Существующие `empty catch` и `as any` сохраняют поведение (регрессионный\n  тест).\n- На текущем дереве нет новых находок сверх baseline.\n- `bun run typecheck` и целевые тесты зелёные.\n\n**Priority:** P1\n**Version при импорте:** v1.23.0\n\nSource: docs/backlog/working/1.23.0/audit-unsafe-leaks.md",
+      "source": "docs/backlog/finished/1.23.0/audit-unsafe-leaks.md",
+      "depends_on": [
+        "audit-finding-model"
+      ],
+      "review": {
+        "started_at": "2026-11-06T20:33:33.759Z",
+        "merged_at": "2026-11-06T21:13:01.067Z",
+        "merged_sha": "658f048ff92adfea698be9c2b89002ae65b5a4a0",
+        "attempts": 1,
+        "audit": {
+          "ok": true,
+          "at": "2026-11-06T21:18:03.575Z",
+          "head": "2ffc554aaa4080d3f7e2c387b5a8ee7311bc2397",
+          "command": "bun run scripts/verify-roadmap.ts --all"
+        },
+        "completed_at": "2026-11-06T21:18:03.575Z"
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/unsafe/unsafe.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/unsafe/quality-ratchet.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/rules/unsafe.ts"
+        },
+        {
+          "type": "file",
+          "path": "scripts/quality-ratchet.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-unsafe-leaks.md"
+        }
+      ]
     }
   ],
   "status_model": 2

@@ -1105,3 +1105,27 @@
   `verify:file packages/opencode/src/nocowboy/audit/registry.ts`
   `verify:file packages/opencode/src/nocowboy/audit/report.ts`
   `verify:file docs/features/audit-finding-model.md`
+- **DONE** Adversarial-верификация находок
+  `verify:test packages/opencode/test/nocowboy/audit/verify/verifier.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/verify/repro.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/verify/cli.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/verify/verifier.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/verify/repro.ts`
+  `verify:file docs/features/audit-adversarial-verifier.md`
+- **DONE** Детектор дубликатов по нормализованному AST
+  `verify:test packages/opencode/test/nocowboy/audit/duplication/duplication.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/rules/duplication.ts`
+  `verify:file packages/nocowboy-indexing/src/tree-sitter/tokens.ts`
+  `verify:file docs/features/audit-duplication.md`
+- **DONE** RENAR/SENAR-инварианты и метрики качества аудита
+  `verify:test packages/opencode/test/nocowboy/audit/metrics/renar.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/metrics/metrics.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/rules/renar.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/metrics/compute.ts`
+  `verify:file docs/features/audit-renar-metrics.md`
+- **DONE** Правила unsafe-паттернов и утечек ресурсов
+  `verify:test packages/opencode/test/nocowboy/audit/unsafe/unsafe.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/unsafe/quality-ratchet.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/rules/unsafe.ts`
+  `verify:file scripts/quality-ratchet.ts`
+  `verify:file docs/features/audit-unsafe-leaks.md`
