@@ -17,6 +17,7 @@ import { subagentStallTimeoutMs, toolHeartbeatIntervalMs } from "@/nocowboy/sess
 import { KiloCostPropagation } from "@/nocowboy/session/cost-propagation"
 import { GoalService, isRestoredFromPreviousRun, restoredGoalNotice, roadmapParallel } from "@/nocowboy/session/goal"
 import { Autopilot, AUTO_CONTINUE_MAX } from "@/nocowboy/session/autopilot" // nocowboy_change - unattended autopilot continuation
+import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - stale-process hard stop
 import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
 import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
 import { archiveTerminalFeatures } from "@/nocowboy/roadmap/archive" // nocowboy_change - finish roadmap creates the finished archive
@@ -1999,6 +2000,8 @@ export const layer = Layer.effect(
       let autoContinues = 0 // nocowboy_change - autopilot per-turn continuation budget
       // nocowboy_change - track consecutive continuations on an unchanged stage
       const autoStages = new Map<string, { key: string; count: number }>()
+      // nocowboy_change - throttled self-heal of merged-but-unrecorded stages
+      const roadmapReconcileAt = new Map<string, number>()
       const ctx = yield* InstanceState.context
       const slog = elog.with({ sessionID })
       let structured: unknown
@@ -2017,6 +2020,33 @@ export const layer = Layer.effect(
         yield* status.set(sessionID, { type: "busy" })
         yield* activity.touch(sessionID) // nocowboy_change — step boundary is progress
         yield* slog.info("loop", { step })
+
+        // nocowboy_change — self-heal the roadmap even during a long turn.
+        // The turn-boundary reconcile never runs while the model keeps making
+        // tool calls, which is exactly when a raw `git merge` or a crashed
+        // finish leaves code in HEAD that the plan still calls in_progress.
+        // Running it at a step boundary turns that into `merged` (never
+        // `done`), so the next audit can accept it instead of the run drifting.
+        {
+          const liveGoal = GoalService.get(sessionID)
+          if (liveGoal?.auto && liveGoal.roadmap) {
+            const last = roadmapReconcileAt.get(sessionID) ?? 0
+            if (Date.now() - last >= 60_000) {
+              roadmapReconcileAt.set(sessionID, Date.now())
+              const root = ctx.worktree !== "/" ? ctx.worktree : ctx.directory
+              if (!TaskWorktree.isTaskWorktreeRoot(root, ctx.directory)) {
+                const rec = yield* Effect.promise(() => TaskWorktree.reconcile({ root, repair: true }))
+                if (rec.repaired.length > 0 || rec.reverted.length > 0 || rec.proven.length > 0) {
+                  yield* slog.info("roadmap reconciled at a step boundary", {
+                    repaired: rec.repaired,
+                    reverted: rec.reverted,
+                    proven: rec.proven,
+                  })
+                }
+              }
+            }
+          }
+        }
 
         let msgs = yield* MessageV2.filterCompactedEffect(sessionID)
         msgs = NoCowboySessionPromptQueue.scope(sessionID, msgs)
@@ -2211,6 +2241,34 @@ export const layer = Layer.effect(
           sessionID,
         }
         yield* sessions.updateMessage(msg)
+
+        // nocowboy_change — a stale harness must not keep running an autonomous
+        // goal. The lifecycle tools refuse mutations, but a model can still work
+        // around a refusal with raw `git` or a hand-edited roadmap. Stop before
+        // the next model step, deterministically, and leave a visible reason.
+        {
+          const halt = Autopilot.staleBuildStop({
+            stale: BuildIdentity.staleReason(),
+            auto: GoalService.get(sessionID)?.auto === true,
+          })
+          if (halt.stop) {
+            const paused = GoalService.setAuto(sessionID, false)
+            yield* bus.publish(NoCowboySession.Event.Goal, { sessionID, goal: paused ?? null })
+            yield* sessions.updatePart({
+              id: PartID.ascending(),
+              messageID: msg.id,
+              sessionID,
+              type: "text",
+              text: halt.text ?? "Stale harness build: run paused.",
+            })
+            msg.finish = "stop"
+            msg.time.completed = Date.now()
+            yield* sessions.updateMessage(msg)
+            yield* slog.warn("autopilot paused: stale harness build", {})
+            break
+          }
+        }
+
         const finalize = Effect.gen(function* () {
           if (msg.time.completed) return
           msg.error ??= MessageV2.fromError(new DOMException("Aborted", "AbortError"), {

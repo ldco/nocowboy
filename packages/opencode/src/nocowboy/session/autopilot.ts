@@ -45,6 +45,29 @@ function batchWidth(parallel?: number): number {
 
 export namespace Autopilot {
   /**
+   * Deterministic stop for an autonomous run whose process is stale.
+   *
+   * The lifecycle tools already refuse to mutate when the executable on disk has
+   * been replaced, but a model can work around a refused tool with raw `git` or
+   * a hand-edited roadmap. The stop therefore has to be harness-level: the
+   * moment the running binary no longer matches the disk, no further autonomous
+   * step is allowed. This is a pure predicate so the rule is testable without a
+   * filesystem.
+   */
+  export function staleBuildStop(input: { stale: string | undefined; auto: boolean }): { stop: boolean; text?: string } {
+    if (!input.auto || !input.stale) return { stop: false }
+    return {
+      stop: true,
+      text: [
+        input.stale,
+        "",
+        "Roadmap/autopilot run paused: the state machine that would merge and audit stages is stale. Nothing was changed by this stop.",
+        "Restart the harness (and the TUI attached to it), then resume the run. Do not merge with raw git or edit docs/roadmap.json by hand.",
+      ].join("\n"),
+    }
+  }
+
+  /**
    * Whether the loop should inject a continuation for the active goal.
    *
    * The goal has already been judged at this point (met / impossible / budget

@@ -276,6 +276,22 @@ sequential mode. A batch is dispatched concurrently and merged serially.
 8. **Stop the turn.** Do not start the next batch in the same turn — the harness
    resumes you, and the next batch waits for audit #2 to pass.
 
+## Stale harness — stop, never improvise
+
+If a lifecycle tool returns `Stale harness build` / `buildMismatch`, or the
+harness pauses the run with that message, STOP. The running process is older
+than the binary on disk; its merge/audit state machine cannot be trusted.
+Do not merge with raw `git`, do not write `merged`/`done` into
+`docs/roadmap.json` by hand, and do not retry the refused tool. Tell the user to
+restart the harness, then resume the run. The harness also stops the turn on
+its own; this rule exists so you never try to work around it first.
+
+`worktree(action="finish")` is the ONLY transition to `merged`. A raw
+`git merge` or a hand-edited status is a protocol violation: the item stays
+`in_progress`, its worktree is never cleaned up, and audit #2 cannot prove it.
+The harness reconciles a merged-but-unrecorded branch at the next step
+boundary — let it, and never race it with your own status write.
+
 ## When to stop for real
 
 - The scope is fully done: every chosen item is `done` (promoted by a passing

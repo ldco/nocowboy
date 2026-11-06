@@ -59,6 +59,20 @@ describe("Autopilot.shouldContinue", () => {
   })
 })
 
+describe("Autopilot.staleBuildStop", () => {
+  it("stops an autonomous run when the executable was replaced", () => {
+    const result = Autopilot.staleBuildStop({ stale: "This server is running build 1.19.1", auto: true })
+    expect(result.stop).toBe(true)
+    expect(result.text).toContain("Restart the harness")
+    expect(result.text).toContain("Do not merge with raw git")
+  })
+
+  it("never stops a manual session or a fresh process", () => {
+    expect(Autopilot.staleBuildStop({ stale: "stale", auto: false }).stop).toBe(false)
+    expect(Autopilot.staleBuildStop({ stale: undefined, auto: true }).stop).toBe(false)
+  })
+})
+
 describe("autopilotCommand", () => {
   it("is a built-in conductor command that runs under the auto agent", () => {
     const cmd = autopilotCommand()
@@ -83,6 +97,12 @@ describe("autopilotCommand", () => {
     expect(template).toContain("Do not mark `done` yet")
     // Never ask the human to continue.
     expect(template).toContain("end a turn by asking the user to continue")
+  })
+
+  it("forbids improvising around a stale harness or a refused lifecycle tool", () => {
+    const template = autopilotCommand().template as string
+    expect(template).toContain("Stale harness — stop, never improvise")
+    expect(template).toContain('`worktree(action="finish")` is the ONLY transition to `merged`')
   })
 
   it("dispatches a roadmap batch in ONE message so the workers really run in parallel", () => {
