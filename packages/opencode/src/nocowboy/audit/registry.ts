@@ -20,6 +20,7 @@ import {
   type FindingDetector,
 } from "./finding"
 import { DUPLICATION_RULE } from "./rules/duplication"
+import { RENAR_LANGUAGE, RENAR_RULE_IDS, RENAR_RULE_VERSION } from "./rules/renar"
 
 export interface AuditRule {
   /** Canonical lowercase language id, e.g. `typescript`, `python`, `c++`. */
@@ -224,6 +225,38 @@ export const CORE_RULES: readonly AuditRule[] = [
     version: "1.0.0",
     scope: "{packages/opencode,packages/core,packages/llm}/src/**/*.ts",
     detector: "semantic",
+    autofixable: false,
+  },
+  {
+    language: RENAR_LANGUAGE,
+    id: RENAR_RULE_IDS.testCasePairing,
+    version: RENAR_RULE_VERSION,
+    scope: "verify directives and test specs (any language)",
+    detector: "deterministic",
+    autofixable: false,
+  },
+  {
+    language: RENAR_LANGUAGE,
+    id: RENAR_RULE_IDS.mutationSurvived,
+    version: RENAR_RULE_VERSION,
+    scope: "changed files with an injected mutation runner",
+    detector: "deterministic",
+    autofixable: false,
+  },
+  {
+    language: RENAR_LANGUAGE,
+    id: RENAR_RULE_IDS.spotCheckMissing,
+    version: RENAR_RULE_VERSION,
+    scope: "changed files without a mutation spot-check or attestation",
+    detector: "deterministic",
+    autofixable: false,
+  },
+  {
+    language: RENAR_LANGUAGE,
+    id: RENAR_RULE_IDS.scopeCreep,
+    version: RENAR_RULE_VERSION,
+    scope: "changed files outside the declared task scope",
+    detector: "deterministic",
     autofixable: false,
   },
 ]

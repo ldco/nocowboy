@@ -10,6 +10,8 @@
 
 import type { AuditCoverage } from "./registry"
 import type { AuditFinding, FindingSeverity } from "./finding"
+import { renderMetrics } from "./metrics/report"
+import type { MetricsReport } from "./metrics/types"
 
 export interface SarifTool {
   driver: {
@@ -63,6 +65,8 @@ export interface SarifLog {
   runs: Array<{
     tool: SarifTool
     results: SarifResult[]
+    /** SARIF property bag; carries audit metrics when a history is supplied. */
+    properties?: Record<string, unknown>
   }>
 }
 
@@ -172,6 +176,8 @@ export function toSarif(findings: readonly AuditFinding[], options: SarifOptions
 
 export interface TextOptions {
   coverage?: AuditCoverage
+  /** Audit-quality metrics and their comparison baseline. */
+  metrics?: MetricsReport
 }
 
 /** Human-readable report: every finding shows severity, confidence and evidence. */
@@ -195,6 +201,10 @@ export function renderText(findings: readonly AuditFinding[], options: TextOptio
   if (unknown) {
     lines.push("")
     lines.push(`coverage: ${unknown.findings} finding(s) in unknown language (${unknown.sources.join(", ")})`)
+  }
+  if (options.metrics) {
+    lines.push("")
+    lines.push(renderMetrics(options.metrics))
   }
   return lines.join("\n")
 }

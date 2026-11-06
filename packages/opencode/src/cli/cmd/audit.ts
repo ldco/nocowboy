@@ -31,6 +31,9 @@ import {
   type AuditVerifySettings,
   type VerifierConfig,
 } from "@/nocowboy/audit/verify/verifier"
+import { createFileHistoryStore } from "@/nocowboy/audit/metrics/history"
+import { buildMetricsReport } from "@/nocowboy/audit/metrics/report"
+import type { MetricsReport } from "@/nocowboy/audit/metrics/types"
 
 /** Output sink, injectable so tests exercise the same code the CLI runs. */
 export interface AuditIO {
@@ -84,6 +87,8 @@ export interface ReportArgs {
   json?: boolean
   /** Findings JSON file; `-` reads stdin. Omitted means an empty finding set. */
   input?: string
+  /** Audit-metrics history JSON file; attaches the metrics and their baseline. */
+  metrics?: string
 }
 
 async function readText(path: string): Promise<string> {
@@ -100,6 +105,10 @@ async function loadFindings(input: string | undefined) {
   return parseFindings(await readFindingsInput(input))
 }
 
+function loadMetrics(path: string): MetricsReport {
+  return buildMetricsReport(createFileHistoryStore(path).load())
+}
+
 /** `nocowboy audit report` — SARIF JSON or the human text report. */
 export async function runReport(
   args: ReportArgs = {},
@@ -113,12 +122,24 @@ export async function runReport(
     io.err(`audit: ${error instanceof Error ? error.message : String(error)}`)
     return 1
   }
+  let metrics: MetricsReport | undefined
+  if (args.metrics) {
+    try {
+      metrics = loadMetrics(args.metrics)
+    } catch (error) {
+      io.err(`audit: ${error instanceof Error ? error.message : String(error)}`)
+      return 1
+    }
+  }
   const normalized = applyLanguageCoverage(findings, registry)
   if (args.json) {
-    io.out(JSON.stringify(toSarif(normalized.findings), null, 2))
+    const sarif = toSarif(normalized.findings)
+    const run = sarif.runs[0]
+    if (metrics && run) run.properties = { auditMetrics: metrics }
+    io.out(JSON.stringify(sarif, null, 2))
     return 0
   }
-  const options: TextOptions = { coverage: normalized.coverage }
+  const options: TextOptions = { coverage: normalized.coverage, ...(metrics ? { metrics } : {}) }
   io.out(renderText(normalized.findings, options))
   return 0
 }
@@ -299,9 +320,13 @@ export const AuditCommand = cmd({
             .option("input", {
               type: "string",
               describe: "findings JSON file to report on; '-' reads stdin",
+            })
+            .option("metrics", {
+              type: "string",
+              describe: "audit-metrics history JSON file to attach to the report",
             }),
-        handler: async (args: { json: boolean; input?: string }) => {
-          const code = await runReport({ json: args.json, input: args.input })
+        handler: async (args: { json: boolean; input?: string; metrics?: string }) => {
+          const code = await runReport({ json: args.json, input: args.input, metrics: args.metrics })
           if (code !== 0) process.exitCode = code
         },
       })

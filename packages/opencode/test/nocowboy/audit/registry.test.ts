@@ -59,12 +59,13 @@ describe("AuditRuleRegistry", () => {
     expect(() => registry.register(rule("typescript", "x", { detector: "magic" as never }))).toThrow("invalid detector")
   })
 
-  test("catalog is sorted and the core registry is valid", () => {
+  test("catalog is sorted by language then rule id and the core registry is valid", () => {
     const registry = coreRegistry()
     expect(registry.size).toBe(CORE_RULES.length)
     const rules = registry.rules()
-    expect(rules.map((item) => item.id)).toEqual([...rules.map((item) => item.id)].sort())
-    expect(rules.every((item) => item.language === "typescript")).toBe(true)
+    const keys = rules.map((item) => `${item.language}\u0000${item.id}`)
+    expect(keys).toEqual([...keys].sort())
+    expect([...new Set(rules.map((item) => item.language))]).toEqual(["any", "typescript"])
   })
 })
 
