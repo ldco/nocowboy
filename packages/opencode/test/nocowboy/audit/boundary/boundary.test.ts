@@ -94,6 +94,13 @@ describe("TypeScript zod and Python pydantic are symmetric", () => {
     expect(result.sites[0]!.schema).toBe("UserCreate")
   })
 
+  test("a dict body remains a finding", () => {
+    const result = scan("python-dict.py")
+    expect(result.findings).toHaveLength(1)
+    expect(result.findings[0]!.severity).toBe("critical")
+    expect(result.sites[0]!.validated).toBe(false)
+  })
+
   test("an unannotated primitive route parameter remains a finding", () => {
     const result = scan("python-primitive.py")
     expect(result.findings).toHaveLength(1)
