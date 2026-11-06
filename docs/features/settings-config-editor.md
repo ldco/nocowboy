@@ -60,6 +60,13 @@ Permission saves still write only `permission.<key>.*`, preserving custom
 per-pattern rules. A scalar shorthand (`"permission": "allow"`) is carried
 forward as `permission."*"`.
 
+The save path is `saveSettingsField` -> `sdk.client.config.update` ->
+`Config.update` -> `patchJsonc`, so the on-disk `.nocowboy/nocowboy.jsonc`
+keeps every rule a Settings edit does not touch. The pure rules in
+`settings-config-model.ts` and this persistence behaviour are covered by
+`test/nocowboy/settings-config-model.test.ts`; the Settings tab's structure is
+covered by test B4 in `test/cli/tui/tui-structure.test.ts`.
+
 ## Localization
 
 Every row label and description is a key in the central catalog

@@ -238,6 +238,14 @@ describe("settings field model", () => {
     expect(changed.model).toBe("google/gemini")
     expect((changed.agent as Record<string, Record<string, string>>).build!.model).toBe("anthropic/claude-sonnet-4")
     expect((changed.agent as Record<string, Record<string, string>>).review!.model).toBe("openai/gpt-5")
+
+    // A row without an explicit override resolves against the current global
+    // default, so an inherited agent follows a default change instead of freezing
+    // the value that happened to be set when the row was created.
+    expect(modelAssignment(changed, field("agent.plan.model"))).toEqual({
+      inherited: "google/gemini",
+      isInherited: true,
+    })
   })
 
   test("model selector targets write only their own path", () => {
@@ -424,7 +432,69 @@ const updateConfig = (config: Config.Info) =>
 const loadConfig = () =>
   Effect.runPromise(Config.Service.use((svc) => svc.get()).pipe(Effect.scoped, Effect.provide(configLayer)))
 
+function writePermissionConfig(dir: string, permission: unknown) {
+  return Bun.write(
+    path.join(dir, ".nocowboy", "nocowboy.jsonc"),
+    JSON.stringify({ $schema: "https://nocowboy.dev/config.json", permission }, null, 2),
+  )
+}
+
 describe("settings save persistence", () => {
+  test("per-pattern permission rules survive a Settings save", async () => {
+    await using tmp = await tmpdir({
+      init: (dir) => writePermissionConfig(dir, { bash: { "*": "ask", "git status": "allow" } }),
+    })
+    await provideTestInstance({
+      directory: tmp.path,
+      fn: async () => {
+        await saveSettingsField({
+          field: field("permission.bash"),
+          value: "deny",
+          directory: tmp.path,
+          config: { permission: { bash: { "*": "ask", "git status": "allow" } } },
+          update: (input) => updateConfig(input.config as Config.Info),
+        })
+
+        // The jsonc patch rewrites only permission.bash."*"; the custom
+        // per-pattern rule must remain in the file.
+        const written = await Filesystem.readJson<{ permission: { bash: Record<string, string> } }>(
+          path.join(tmp.path, ".nocowboy", "nocowboy.jsonc"),
+        )
+        expect(written.permission.bash).toEqual({ "*": "deny", "git status": "allow" })
+
+        const loaded = await loadConfig()
+        expect(loaded.permission?.bash).toEqual({ "*": "deny", "git status": "allow" })
+      },
+    })
+  })
+
+  test("a scalar permission shorthand is promoted to a wildcard and preserved", async () => {
+    await using tmp = await tmpdir({ init: (dir) => writePermissionConfig(dir, "allow") })
+    await provideTestInstance({
+      directory: tmp.path,
+      fn: async () => {
+        await saveSettingsField({
+          field: field("permission.bash"),
+          value: "deny",
+          directory: tmp.path,
+          config: { permission: "allow" },
+          update: (input) => updateConfig(input.config as Config.Info),
+        })
+
+        // The server replaces the scalar `permission` node with the patch, which
+        // carries the shorthand forward as `"*": "allow"`.
+        const written = await Filesystem.readJson<{ permission: Record<string, unknown> }>(
+          path.join(tmp.path, ".nocowboy", "nocowboy.jsonc"),
+        )
+        expect(written.permission).toEqual({ "*": "allow", bash: { "*": "deny" } })
+
+        const loaded = await loadConfig()
+        expect((loaded.permission as Record<string, unknown>)["*"]).toBe("allow")
+        expect(loaded.permission?.bash).toEqual({ "*": "deny" })
+      },
+    })
+  })
+
   test("a field saved through config.update lands in the config file and survives reload", async () => {
     await using tmp = await tmpdir()
     await provideTestInstance({
