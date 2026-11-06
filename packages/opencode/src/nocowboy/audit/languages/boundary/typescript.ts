@@ -16,6 +16,7 @@
  */
 
 import * as ts from "typescript"
+import { EXPRESS_RECEIVERS, HTTP_METHODS } from "./catalog"
 import type {
   BoundaryAnalysis,
   BoundaryFile,
@@ -24,8 +25,6 @@ import type {
   BoundaryValidation,
 } from "./types"
 
-const HTTP_METHODS = new Set(["get", "post", "put", "patch", "delete", "all", "route"])
-const EXPRESS_RECEIVERS = new Set(["app", "router", "server", "fastify", "api"])
 const INPUT_KEYS = new Set(["payload", "query", "params", "headers"])
 const PERMISSIVE_NAMES = new Set([
   "z.any",

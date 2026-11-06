@@ -21,21 +21,6 @@ import type {
   BoundaryValidation,
 } from "./types"
 
-const PRIMITIVE_ANNOTATIONS = new Set([
-  "str",
-  "int",
-  "float",
-  "bool",
-  "bytes",
-  "UUID",
-  "datetime",
-  "date",
-  "time",
-  "Decimal",
-  "EmailStr",
-  "HttpUrl",
-])
-
 const ROUTE_DECORATOR =
   /^\s*@(app|router|api)\.(get|post|put|patch|delete)\(\s*["']([^"']+)["']/
 const CLASS_DECLARATION = /^\s*class\s+([A-Za-z_]\w*)\s*\(([^)]*)\)\s*:/
@@ -191,10 +176,8 @@ function parametersOf(signature: string): Parameter[] {
 function routeSites(
   file: BoundaryFile,
   lines: readonly string[],
-  schemas: readonly BoundarySchema[],
   validations: BoundaryValidation[],
 ): BoundarySite[] {
-  const schemaNames = new Set(schemas.map((schema) => schema.name))
   const sites: BoundarySite[] = []
   for (let index = 0; index < lines.length; index += 1) {
     const match = ROUTE_DECORATOR.exec(lines[index] ?? "")
@@ -210,14 +193,17 @@ function routeSites(
     const signature = signatureOf(lines, defIndex)
     const body = functionBody(lines, defIndex)
     const parameters = parametersOf(signature.text)
-    const schemaParameter = parameters.find((parameter) => schemaNames.has(annotationBase(parameter.annotation)))
     const rawParameter = parameters.find((parameter) =>
       ["Request", "dict", "Any"].includes(annotationBase(parameter.annotation)),
     )
     const untypedBodyParameter = parameters.find((parameter) => parameter.name === "body")
-    const primitiveParameter = parameters.find((parameter) =>
-      PRIMITIVE_ANNOTATIONS.has(annotationBase(parameter.annotation)),
-    )
+    // Symmetric with the TypeScript PascalCase rule: an imported model
+    // (`payload: UserCreate`) is a schema even when its class is declared in
+    // another module. Lower-case primitives and `dict` are not models.
+    const modelParameter = parameters.find((parameter) => {
+      const base = annotationBase(parameter.annotation)
+      return /^[A-Z]/.test(base) && !["Request", "Any"].includes(base)
+    })
     const readsBody = RAW_BODY.test(body.text)
     const validationMatch = VALIDATION_CALL.exec(body.text)
     const explicitValidation = validationMatch
@@ -225,16 +211,12 @@ function routeSites(
       : undefined
     const hasInput = parameters.length > 0 || readsBody
     if (!hasInput) continue
-    // FastAPI validates every annotated parameter, including primitives. A raw
-    // Request/dict body is not validated and still requires a pydantic model or
-    // an explicit model_validate call.
-    const typedParameter = schemaParameter ?? primitiveParameter
     const unvalidatedRawInput = Boolean(rawParameter || untypedBodyParameter || readsBody)
     const validated =
-      Boolean(schemaParameter) ||
       Boolean(explicitValidation) ||
       Boolean(validationMatch) ||
-      (Boolean(typedParameter) && !unvalidatedRawInput)
+      (Boolean(modelParameter) && !unvalidatedRawInput)
+    const mutating = ["POST", "PUT", "PATCH"].includes(method)
     sites.push({
       path: file.path,
       line: lineOf(index),
@@ -242,16 +224,19 @@ function routeSites(
       kind: "http",
       framework: "fastapi",
       symbol: `${method} ${route}`,
-      input: readsBody || rawParameter || untypedBodyParameter ? "request body" : "request parameters",
+      input:
+        readsBody || rawParameter || untypedBodyParameter || (modelParameter && mutating)
+          ? "request body"
+          : "request parameters",
       evidence: `${file.path}:${lineOf(index)} ${(lines[index] ?? "").trim()}`,
       validated,
-      ...(schemaParameter
+      ...(modelParameter
         ? {
-            schema: annotationBase(schemaParameter.annotation),
+            schema: annotationBase(modelParameter.annotation),
             validation: {
-              schema: annotationBase(schemaParameter.annotation),
+              schema: annotationBase(modelParameter.annotation),
               line: lineOf(index),
-              detail: `FastAPI validates ${schemaParameter.name}: ${schemaParameter.annotation}`,
+              detail: `FastAPI validates ${modelParameter.name}: ${modelParameter.annotation}`,
             },
           }
         : explicitValidation
@@ -288,6 +273,6 @@ export function analyzePython(file: BoundaryFile): BoundaryAnalysis {
   const lines = file.source.split(/\r?\n/)
   const schemas = schemasOf(lines)
   const validations = validationsOf(lines, schemas)
-  const sites = routeSites(file, lines, schemas, validations)
+  const sites = routeSites(file, lines, validations)
   return { sites, schemas, validations, unsupported: [] }
 }

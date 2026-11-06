@@ -32,11 +32,16 @@ one file remain distinct while a moved line does not create a new identity.
 `scanBoundaryFiles(files)` is the test seam; `scanBoundaryProject(root)` walks
 production files through `listAuditSourceFiles` (which already excludes
 `.nocowboy/**`, `node_modules`, fixtures and build output) and reads only files
-that can contain a boundary marker.
+that can contain a boundary marker. The prefilter is **derived from the same
+catalogue as the adapters** (`languages/boundary/catalog.ts`): extension sets,
+HTTP methods, route receivers and the unsupported-framework patterns all come
+from one place. A framework registered in the catalogue is therefore reachable
+from the project scan by construction; there is no second hand-maintained
+marker regex.
 
 | kind | frameworks with an adapter | detection |
 |---|---|---|
-| http | Effect `HttpApiEndpoint`, Express/Fastify/Hono style `app.post`, Node `http.createServer` | endpoint options, route call + raw input read, request stream/`JSON.parse` |
+| http | Effect `HttpApiEndpoint`, Express/Fastify/Hono style `app.post` (receivers `app`, `router`, `server`, `fastify`, `api`), Node `http.createServer` | endpoint options, route call + raw input read, request stream/`JSON.parse` |
 | ipc | Electron `ipcMain.handle/on`, Node worker `parentPort.on` | channel registration + payload use |
 | tool | NoCowboy `Tool.define` / `defineTool` | `parameters` property and its schema expression |
 | mcp | MCP SDK `setRequestHandler(CallToolRequestSchema, …)`, `server.tool`, `server.registerTool` | handler arguments, schema argument/`inputSchema` |
@@ -63,11 +68,17 @@ The Python adapter reads class and route declarations line by line:
 
 - a `BaseModel` subclass (or a subclass of one) is a schema;
 - a FastAPI route parameter annotated with that model is a validation point;
+- a **PascalCase annotation** (`payload: UserCreate`) is accepted as a model
+  schema even when the class is imported from another module, symmetric with
+  the TypeScript PascalCase rule; the class does not have to be declared in the
+  same file;
 - `Model.model_validate(...)`, `Model.model_validate_json(...)`,
   `parse_obj_as(Model, ...)` and `TypeAdapter(Model).validate_python(...)` are
   validation points;
 - a `Request`, `dict`, untyped body parameter or `await request.json()` read
-  without one of the above is an unvalidated boundary.
+  without one of the above is an unvalidated boundary;
+- a lower-case primitive annotation (`limit: int`) is not a model schema and
+  remains a finding, as does a `dict` body.
 
 ### Nested and partial schemas
 
@@ -80,11 +91,14 @@ model).
 
 ### Unsupported frameworks
 
-A framework with no adapter is never a silent pass. The marker catalog in
-`languages/boundary/unsupported.ts` recognises Spring, ASP.NET, Laravel, Rails,
-Axum, Go `net/http`, NestJS and Koa, and records an `unsupported-framework`
-entry in the coverage section (path, line, framework, language, kind). Adding an
-adapter removes the markers from the catalog and adds a real analysis path.
+A framework with no adapter is never a silent pass. The catalogue in
+`languages/boundary/catalog.ts` recognises Spring, ASP.NET, Laravel, Rails,
+Axum, Go `net/http`, NestJS and Koa. Those patterns feed both
+`detectUnsupportedBoundaries` and `hasBoundaryMarker`, so a NestJS `.ts`
+controller survives the project prefilter and produces an
+`unsupported-framework` entry in the coverage section (path, line, framework,
+language, kind). Adding an adapter removes the markers from the catalogue and
+adds a real analysis path.
 
 ## Allowlist
 
@@ -168,5 +182,12 @@ cover:
 - the repository allowlist loads and every entry names an existing file;
 - a fresh scan has no finding above the tracked baseline;
 - a Spring fixture yields `unsupported-framework` coverage and no finding;
+- a NestJS controller scanned through `scanBoundaryProject` yields
+  `unsupported-framework` coverage, and an `api.post` unvalidated route scanned
+  through the same project path yields a critical finding;
+- a declared zod schema without a parse call is still a finding, while a
+  partial schema used as an endpoint payload is clean without a parse call;
+- an imported PascalCase pydantic model is validated and not flagged, while a
+  primitive (`limit: int`) parameter remains a finding;
 - nested zod/pydantic schemas and a valid partial zod schema are understood;
 - the rule is registered for `typescript` and `python` in `CORE_RULES`.

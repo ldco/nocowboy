@@ -19,11 +19,12 @@
  */
 
 import { existsSync, readFileSync } from "node:fs"
-import { extname, join } from "node:path"
+import { join } from "node:path"
 import { createFinding, type AuditFinding, type FindingDetector } from "../finding"
 import { loadBaseline, compareFindings, type BaselineComparison, type AuditBaseline } from "../baseline"
 import { listAuditSourceFiles } from "../capability"
 import { analyzeBoundaryFile, analyzeBoundaryFiles } from "../languages/boundary"
+import { hasBoundaryMarker } from "../languages/boundary/catalog"
 import {
   BOUNDARY_KINDS,
   type BoundaryFile,
@@ -292,11 +293,6 @@ export function scanBoundaryFiles(
   }
 }
 
-const BOUNDARY_HINT =
-  /HttpApiEndpoint|Tool\.define|defineTool|ipcMain|parentPort|setRequestHandler|CallToolRequestSchema|registerTool|server\.tool|createServer|new\s+Koa|(?:app|router|server|fastify)\.(?:get|post|put|patch|delete|all|route)\(/
-
-const TYPESCRIPT_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"])
-
 function isProductionPath(path: string): boolean {
   const segments = normalizePath(path).split("/")
   if (segments.some((segment) => ["test", "tests", "__tests__", "spec"].includes(segment))) return false
@@ -312,18 +308,16 @@ export function scanBoundaryProject(
   const files: BoundaryFile[] = []
   for (const path of candidates) {
     if (!isProductionPath(path)) continue
-    const extension = extname(path).toLowerCase()
-    const isTs = TYPESCRIPT_EXTENSIONS.has(extension)
-    // Unsupported-language files are parsed by the marker catalog, not the
-    // TS/Python adapters; a file that disappears between walk and read is
-    // skipped rather than crashing the audit.
+    // The prefilter comes from the same catalogue the adapters use, so a
+    // registered framework (supported or unsupported) cannot be dropped here.
+    // A file that disappears between walk and read is skipped, not fatal.
     let source: string
     try {
       source = readFileSync(join(root, path), "utf-8")
     } catch {
       continue
     }
-    if (isTs && !BOUNDARY_HINT.test(source)) continue
+    if (!hasBoundaryMarker(path, source)) continue
     files.push({ path, source })
   }
   return scanBoundaryFiles(files, options)

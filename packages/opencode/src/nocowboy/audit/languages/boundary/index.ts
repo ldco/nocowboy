@@ -7,19 +7,11 @@
  * is deterministic and testable without a running framework.
  */
 
+import { PYTHON_EXTENSIONS, TYPESCRIPT_EXTENSIONS, extensionOf } from "./catalog"
 import { analyzePython } from "./python"
 import { analyzeTypescript } from "./typescript"
 import { detectUnsupportedBoundaries } from "./unsupported"
 import { mergeAnalysis, type BoundaryAnalysis, type BoundaryFile } from "./types"
-
-const TYPESCRIPT_EXTENSIONS = new Set(["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"])
-const PYTHON_EXTENSIONS = new Set(["py", "pyi"])
-
-function extensionOf(path: string): string {
-  const base = path.replace(/\\/g, "/").split("/").pop() ?? path
-  const dot = base.lastIndexOf(".")
-  return dot === -1 ? "" : base.slice(dot + 1).toLowerCase()
-}
 
 /** Analyze one file with the adapter that owns its extension. */
 export function analyzeBoundaryFile(file: BoundaryFile): BoundaryAnalysis {

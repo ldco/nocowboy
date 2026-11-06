@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { existsSync, readFileSync } from "node:fs"
-import { join, resolve } from "node:path"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join, resolve } from "node:path"
 import { coreRegistry } from "../../../../src/nocowboy/audit/registry"
 import {
   BOUNDARY_ALLOWLIST_PATH,
@@ -35,9 +36,20 @@ function scan(name: string, options: { allowlist?: readonly BoundaryAllowlistEnt
   return scanBoundaryFiles([{ path: fixturePath(name), source: sourceOf(name) }], options)
 }
 
+function makeProject(files: Record<string, string>): string {
+  const root = mkdtempSync(join(tmpdir(), "boundary-project-"))
+  for (const [path, source] of Object.entries(files)) {
+    const target = join(root, path)
+    mkdirSync(dirname(target), { recursive: true })
+    writeFileSync(target, source, "utf-8")
+  }
+  return root
+}
+
 describe("unvalidated boundaries yield critical file:line findings", () => {
   const cases: Array<{ file: string; kind: "http" | "ipc" | "tool" | "mcp" }> = [
     { file: "http-unvalidated.ts", kind: "http" },
+    { file: "http-api-unvalidated.ts", kind: "http" },
     { file: "ipc-unvalidated.ts", kind: "ipc" },
     { file: "tool-unvalidated.ts", kind: "tool" },
     { file: "mcp-unvalidated.ts", kind: "mcp" },
@@ -75,6 +87,21 @@ describe("TypeScript zod and Python pydantic are symmetric", () => {
     expect(py.sites[0]!.framework).toBe("fastapi")
   })
 
+  test("an imported PascalCase pydantic model is validated", () => {
+    const result = scan("python-imported-model.py")
+    expect(result.findings).toHaveLength(0)
+    expect(result.sites[0]!.validated).toBe(true)
+    expect(result.sites[0]!.schema).toBe("UserCreate")
+  })
+
+  test("an unannotated primitive route parameter remains a finding", () => {
+    const result = scan("python-primitive.py")
+    expect(result.findings).toHaveLength(1)
+    expect(result.findings[0]!.severity).toBe("critical")
+    expect(result.sites[0]!.validated).toBe(false)
+    expect(result.sites[0]!.schema).toBeUndefined()
+  })
+
   test("both validated fixtures are clean and name the schema", () => {
     const ts = scan("http-validated.ts")
     const py = scan("python-validated.py")
@@ -84,6 +111,22 @@ describe("TypeScript zod and Python pydantic are symmetric", () => {
     expect(py.sites[0]!.validated).toBe(true)
     expect(ts.sites[0]!.schema).toContain("CreateUser")
     expect(py.sites[0]!.schema).toBe("User")
+  })
+})
+
+describe("schema presence alone is not validation", () => {
+  test("a declared zod schema without a parse call is still a finding", () => {
+    const result = scan("http-schema-declared-unparsed.ts")
+    expect(result.findings).toHaveLength(1)
+    expect(result.findings[0]!.severity).toBe("critical")
+    expect(result.sites[0]!.validated).toBe(false)
+  })
+
+  test("a partial schema used as an endpoint payload is clean without a parse call", () => {
+    const result = scan("partial-endpoint.ts")
+    expect(result.findings).toHaveLength(0)
+    expect(result.sites[0]!.validated).toBe(true)
+    expect(result.sites[0]!.schema).toBe("PartialUser")
   })
 })
 
@@ -180,6 +223,51 @@ describe("unsupported frameworks are coverage, not silent passes", () => {
   test("the coverage report names both working adapters", () => {
     const result = scan("http-validated.ts")
     expect(result.coverage.adapters).toEqual(["typescript", "python"])
+  })
+})
+
+describe("project scan reaches every catalogue entry", () => {
+  test("a NestJS controller yields unsupported-framework coverage", () => {
+    const root = makeProject({
+      "src/users.controller.ts": `declare const Controller: any
+declare const Post: any
+
+@Controller("users")
+export class UsersController {
+  @Post()
+  create(body: unknown) {
+    return body
+  }
+}
+`,
+    })
+    try {
+      const result = scanBoundaryProject(root)
+      expect(result.findings).toHaveLength(0)
+      const nest = result.coverage.unsupported.filter((entry) => entry.framework === "nestjs")
+      expect(nest.length).toBeGreaterThanOrEqual(1)
+      expect(nest[0]!.reason).toBe("unsupported-framework")
+      expect(nest[0]!.path).toBe("src/users.controller.ts")
+      expect(result.coverage.frameworks.find((entry) => entry.framework === "nestjs")?.supported).toBe(false)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test("an api.post unvalidated route yields a critical finding", () => {
+    const root = makeProject({ "src/api.ts": sourceOf("http-api-unvalidated.ts") })
+    try {
+      const result = scanBoundaryProject(root)
+      expect(result.findings).toHaveLength(1)
+      const finding = result.findings[0]!
+      expect(finding.path).toBe("src/api.ts")
+      expect(finding.severity).toBe("critical")
+      expect(finding.evidence[0]).toContain(`src/api.ts:${finding.line}`)
+      expect(result.sites[0]!.framework).toBe("express-like")
+      expect(result.sites[0]!.symbol).toBe("POST /users")
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })
 
