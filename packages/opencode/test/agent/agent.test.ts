@@ -332,7 +332,11 @@ it.instance(
   () =>
     Effect.gen(function* () {
       const worker = yield* load((svc) => svc.get("worker"))
-      expect(worker?.prompt).toBe("Custom system prompt")
+      // A user prompt override is kept wholesale; the router protocol is
+      // re-attached after the merge on purpose (finalizePrompts) so an override
+      // cannot erase `#route`. Assert the override is present, not exclusive.
+      expect(worker?.prompt?.startsWith("Custom system prompt")).toBe(true)
+      expect(worker?.prompt).toContain("## Agent handoff: `#route`")
     }),
   {
     config: {

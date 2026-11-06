@@ -68,11 +68,12 @@ export function stalledFailureText(input: {
 }) {
   return [
     `Subagent "${input.description}" (${input.subagent}) stopped responding for ${Math.round(input.idleMs)}ms and was cancelled to avoid hanging forever.`,
-    `session_id: ${input.sessionID}`,
+    `task_id: ${input.sessionID}`,
     `reason: no progress (no stream events, no tool completion) for ${Math.round(input.idleMs)}ms (threshold ${input.thresholdMs}ms).`,
     "recovery:",
-    "- Retry the task with a smaller or more specific prompt.",
-    "- Take over the work directly in this thread.",
+    "- Resume the SAME subagent: call task with this task_id (the harness also auto-resumes it for the same worktree/directory).",
+    "- Do NOT start a fresh worker for the same item: that discards its context and re-runs the heavy gates.",
+    "- Take over the work directly in this thread if the subagent cannot make progress.",
     "- If the subagent is legitimately slow (long build/test), raise experimental.subagent_stall_timeout_ms (0 disables the watchdog).",
   ].join("\n")
 }
@@ -86,10 +87,31 @@ export function maxRuntimeFailureText(input: {
 }) {
   return [
     `Subagent "${input.description}" (${input.subagent}) exceeded the maximum runtime of ${input.maxRuntimeMs}ms and was cancelled.`,
-    `session_id: ${input.sessionID}`,
+    `task_id: ${input.sessionID}`,
     "recovery:",
-    "- Retry with a smaller or more specific prompt.",
+    "- Resume the SAME subagent with this task_id; do not start a fresh worker for the same item.",
     "- If this task legitimately needs longer, raise experimental.subagent_max_runtime_ms (0 disables the cap).",
+  ].join("\n")
+}
+
+/**
+ * Terminal result after the per-item attempt budget is spent. This is a normal
+ * tool result, not a thrown error: the conductor must report the blocker, not
+ * read it as "try once more" (the 2026-11-06 seven-dispatch loop).
+ */
+export function attemptBudgetText(input: {
+  description: string
+  taskID: string
+  attempts: number
+  max: number
+}) {
+  return [
+    `ATTEMPT BUDGET EXHAUSTED for "${input.description}" (${input.attempts}/${input.max} interrupted runs).`,
+    `task_id: ${input.taskID}`,
+    "No new worker was started.",
+    "Do NOT dispatch another worker for this item.",
+    "Report the blocker with the evidence from the last run, or take over in the main thread.",
+    "A deliberate override is possible only by resuming this exact task_id.",
   ].join("\n")
 }
 
@@ -97,7 +119,7 @@ export function maxRuntimeFailureText(input: {
 export function stalledStatusText(input: { idleMs: number; thresholdMs: number }) {
   return [
     `The subagent appears frozen: no progress for ${Math.round(input.idleMs)}ms (stall threshold ${input.thresholdMs}ms).`,
-    "Stop waiting. Cancel it and retry or take over the work directly.",
+    "Stop waiting. Resume the same task_id, or take over the work directly. Never start a fresh worker for the same item.",
     "If it is legitimately slow, raise experimental.subagent_stall_timeout_ms.",
   ].join(" ")
 }

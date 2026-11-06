@@ -22,6 +22,7 @@ import * as SpecContract from "../nocowboy/spec/contract" // nocowboy_change - d
 import { NoCowboySession } from "../nocowboy/session"
 import { Activity } from "../nocowboy/session/activity" // nocowboy_change
 import {
+  attemptBudgetText,
   maxRuntimeFailureText,
   stalledFailureText,
   subagentMaxRuntimeMs,
@@ -30,7 +31,16 @@ import {
 import { errorMessage } from "@/util/error"
 import { secondPhasePrompt, reviewNeedsEscalation } from "@/nocowboy/review/cascade"
 import { resumeDiagnostic } from "@/nocowboy/tool/resume" // nocowboy_change - resume diagnostics
-import { readWorkerSession, recordWorkerSession, shouldResumeRecorded, worktreeItemId } from "@/nocowboy/roadmap/worker-session" // nocowboy_change - one worker per roadmap item
+import {
+  MAX_TASK_ATTEMPTS,
+  readTaskRecord,
+  readWorkerSession,
+  recordWorkerSession,
+  resumeDecision,
+  resumeItemId,
+  worktreeItemId,
+  writeTaskRecord,
+} from "@/nocowboy/roadmap/worker-session" // nocowboy_change - one worker per roadmap item
 import { TuiEvent } from "@/cli/cmd/tui/event"
 import { Cause, Duration, Effect, Exit, Option, Schema, Scope } from "effect"
 import path from "path"
@@ -220,24 +230,50 @@ export const TaskTool = Tool.define(
       // brand-new context that re-reads the project (the 2026-11-06 incident
       // re-dispatched DS-17 from scratch nine times). The explicit task_id
       // always wins; the record is only a fallback for a fresh call.
-      const workerItem = isolation ? worktreeItemId(isolation.worktree.directory, isolation.parent.directory) : undefined
-      const recordedID = !taskID && workerItem && isolation ? readWorkerSession(isolation.parent.directory, workerItem, params.subagent_type) : undefined
+      // A resume key exists for every task directory, not only a managed
+      // worktree. The 2026-11-06 incident ran the audit repair in the trunk and
+      // re-dispatched seven fresh workers because the trunk had no key at all.
+      const workerItem = isolation ? resumeItemId(isolation.worktree.directory, isolation.parent.directory) : undefined
+      const worktreeScoped = isolation
+        ? worktreeItemId(isolation.worktree.directory, isolation.parent.directory) !== undefined
+        : false
+      const recordedID =
+        !taskID && workerItem && isolation
+          ? readWorkerSession(isolation.parent.directory, workerItem, params.subagent_type)
+          : undefined
+      const record =
+        !taskID && workerItem && isolation
+          ? readTaskRecord(isolation.parent.directory, workerItem, params.subagent_type)
+          : undefined
       const explicitSession = taskID
         ? yield* sessions.get(SessionID.make(taskID)).pipe(Effect.catchCause(() => Effect.succeed(undefined)))
         : undefined
       const recordedSession = recordedID
         ? yield* sessions.get(SessionID.make(recordedID)).pipe(Effect.catchCause(() => Effect.succeed(undefined)))
         : undefined
-      const reuseRecorded =
-        recordedSession &&
-        shouldResumeRecorded({
-          explicitTaskID: taskID,
-          recordedID,
-          found: true,
-          parentMatches: recordedSession.parentID === ctx.sessionID,
-        })
-          ? recordedSession
-          : undefined
+      const decision = resumeDecision({
+        explicitTaskID: taskID,
+        recordedID,
+        found: !!recordedSession,
+        parentMatches: recordedSession ? recordedSession.parentID === ctx.sessionID : undefined,
+        worktree: worktreeScoped,
+        record,
+      })
+      // A retry loop must become a terminal escalation, never a third fresh
+      // worker. An explicit task_id is the deliberate override.
+      if (decision === "exhausted" && recordedSession) {
+        return {
+          title: params.description,
+          metadata: { parentSessionId: ctx.sessionID, sessionId: recordedSession.id } as Record<string, any>,
+          output: attemptBudgetText({
+            description: params.description,
+            taskID: recordedSession.id,
+            attempts: record?.attempts ?? MAX_TASK_ATTEMPTS,
+            max: MAX_TASK_ATTEMPTS,
+          }),
+        }
+      }
+      const reuseRecorded = decision === "resume" ? recordedSession : undefined
       const session = explicitSession ?? reuseRecorded
       const autoResumed = !taskID && reuseRecorded !== undefined
       // nocowboy_change - resume diagnostics: a task_id that cannot be resumed
@@ -256,7 +292,7 @@ export const TaskTool = Tool.define(
         if (resume.warning) notes.push(resume.warning)
         if (autoResumed && session) {
           notes.push(
-            `resumed worker ${session.id} for ${workerItem} (one worker per roadmap item; pass task_id to continue it)`,
+            `resumed worker ${session.id} for ${workerItem === "__trunk__" ? "the trunk" : workerItem} (one worker per item; pass task_id to continue it)`,
           )
         }
         return notes.length > 0 ? `${notes.join("\n\n")}\n\n${text}` : text
@@ -560,6 +596,14 @@ export const TaskTool = Tool.define(
       }
 
       if (runInBackground) {
+        if (workerItem && isolation) {
+          yield* Effect.sync(() =>
+            writeTaskRecord(isolation.parent.directory, workerItem, params.subagent_type, {
+              state: "running",
+              attempts: record?.attempts ?? 0,
+            }),
+          )
+        }
         const info = yield* asParent(background.start({
           id: nextSession.id,
           type: id,
@@ -578,8 +622,19 @@ export const TaskTool = Tool.define(
                     ).pipe(Effect.andThen(Effect.failCause(cause))),
                   ),
                 ),
-              (costBefore) =>
+              (costBefore, exit) =>
                 Effect.gen(function* () {
+                  if (workerItem && isolation) {
+                    const nextRecord = Exit.isSuccess(exit)
+                      ? { state: "completed" as const, attempts: 0 }
+                      : {
+                          state: "interrupted" as const,
+                          attempts: (record?.state === "interrupted" ? record.attempts : 0) + 1,
+                        }
+                    yield* Effect.sync(() =>
+                      writeTaskRecord(isolation.parent.directory, workerItem, params.subagent_type, nextRecord),
+                    )
+                  }
                   const costAfter = yield* KiloCostPropagation.childCost(sessions, nextSession.id)
                   yield* KiloCostPropagation.propagate(sessions, ctx.sessionID, ctx.messageID, costAfter - costBefore)
                 }),
@@ -619,6 +674,19 @@ export const TaskTool = Tool.define(
           }),
         (costBefore, exit) =>
           Effect.gen(function* () {
+            // Durable outcome. An aborted attempt must be resumable, not lost:
+            // the next task call for this directory decides with this record.
+            if (workerItem && isolation) {
+              const nextRecord = Exit.isSuccess(exit)
+                ? { state: "completed" as const, attempts: 0 }
+                : {
+                    state: "interrupted" as const,
+                    attempts: (record?.state === "interrupted" ? record.attempts : 0) + 1,
+                  }
+              yield* Effect.sync(() =>
+                writeTaskRecord(isolation.parent.directory, workerItem, params.subagent_type, nextRecord),
+              )
+            }
             if (Exit.hasInterrupts(exit)) yield* cancel
           }).pipe(
             Effect.ensuring(

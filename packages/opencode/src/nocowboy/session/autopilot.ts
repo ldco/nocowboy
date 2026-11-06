@@ -678,6 +678,10 @@ export namespace Autopilot {
       for (const step of steps) lines.push(`  ${step}`)
     }
     lines.push(
+      "If the item has no worktree (an audit re-opened a merged item), start one with worktree(action=\"start\", id=\"<item>\") and run every step there. Never edit the trunk for an audit repair.",
+      "Each worker must commit a WIP checkpoint (its own files only) after every green fast gate and before a full gate; an interrupted attempt must leave its work on the item branch, not only in the working tree.",
+      "For a budget/reality failure, the inner loop is the single failing directive (one route/spec); run the full gate once before review.",
+      "If a task returns interrupted or \"Tool execution aborted\", resume it (task_id, or re-call task in the same worktree/directory — the harness records and resumes it). Never dispatch a second worker for an item that already has one.",
       'Dispatch every step with directory="<the item\'s worktree>"; the same worker/reviewer sessions are resumed by task_id. The reviewer PASS is recorded with worktree(action="approve") — which refuses unless the reviewer ran in that worktree — then the harness finishes. Do not start a new batch while any remediation is unresolved.',
     )
     return lines.join("\n")

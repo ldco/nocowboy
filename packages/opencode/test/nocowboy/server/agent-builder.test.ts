@@ -87,10 +87,11 @@ describe("agent builder routes", () => {
     expect(await Bun.file(output.path).text()).toBe(output.markdown)
 
     const agents = (await (await req(tmp.path, "/agent")).json()) as Agent[]
-    expect(agents.find((item) => item.name === "reviewer")).toMatchObject({
-      mode: "subagent",
-      prompt: "Review the current diff and report risks.",
-    })
+    const reviewer = agents.find((item) => item.name === "reviewer")
+    expect(reviewer?.mode).toBe("subagent")
+    // The saved prompt is kept wholesale; the router protocol is re-attached
+    // after the agent merge on purpose, so assert containment, not equality.
+    expect(reviewer?.prompt).toContain("Review the current diff and report risks.")
   })
 
   test("saves without a duplicated body id", async () => {

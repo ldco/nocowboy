@@ -54,10 +54,7 @@ export function shouldResumeRecorded(input: {
   found: boolean
   parentMatches?: boolean
 }): boolean {
-  if (input.explicitTaskID) return false
-  if (!input.recordedID) return false
-  if (!input.found) return false
-  return input.parentMatches === true
+  return resumeDecision({ ...input, worktree: true }) === "resume"
 }
 
 /**
@@ -82,6 +79,113 @@ export function recordWorkerSession(projectRoot: string, item: string, agent: st
   } catch {
     // Best-effort: a missing mapping degrades to the old fresh-worker behaviour,
     // it must never fail the task itself.
+  }
+}
+
+/**
+ * The resume key for ANY task directory.
+ *
+ * A roadmap worktree gets its item id (existing behaviour). Every other task
+ * directory — most importantly the trunk, where audit repairs used to run —
+ * gets a stable key too, so an interrupted subagent can be resumed instead of
+ * re-dispatched from scratch (2026-11-06: seven fresh budget workers, zero
+ * commits). The key is stable across descriptions on purpose: the conductor
+ * renames the same retry every time.
+ */
+export function resumeItemId(directory: string, projectRoot: string): string | undefined {
+  const item = worktreeItemId(directory, projectRoot)
+  if (item) return item
+  const relative = path.relative(path.resolve(projectRoot), path.resolve(directory)).replace(/\\/g, "/")
+  if (relative === "" || relative === ".") return "__trunk__"
+  if (relative === ".." || relative.startsWith("../") || path.isAbsolute(relative)) return undefined
+  return `__dir__/${relative}`
+}
+
+/** Durable state of the last subagent run recorded for an item/agent. */
+export type TaskRecordState = "running" | "completed" | "interrupted"
+
+export interface TaskRecord {
+  state: TaskRecordState
+  /** Interrupted runs in a row. Reset to 0 by a completed run. */
+  attempts: number
+}
+
+/** A worker may be resumed this many times after interruptions, then the harness stops. */
+export const MAX_TASK_ATTEMPTS = 3
+
+export type ResumeDecision = "resume" | "create" | "exhausted"
+
+/**
+ * Deterministic resume policy.
+ *
+ * - worktree: one worker per item until the worktree is cleared — always resume
+ *   (a completed run is followed by review/fix in the same worker).
+ * - any other directory: resume only an INTERRUPTED run. A completed run means
+ *   the previous task finished, so a new call is a new task; a running record
+ *   means a parallel task is in flight and must not be hijacked.
+ * - the attempt budget turns a retry loop into a terminal escalation.
+ */
+export function resumeDecision(input: {
+  explicitTaskID?: string
+  recordedID?: string
+  found: boolean
+  parentMatches?: boolean
+  worktree: boolean
+  record?: TaskRecord
+  maxAttempts?: number
+}): ResumeDecision {
+  if (input.explicitTaskID) return "create"
+  if (!input.recordedID) return "create"
+  if (!input.found) return "create"
+  if (input.parentMatches !== true) return "create"
+  const max = input.maxAttempts ?? MAX_TASK_ATTEMPTS
+  if (input.worktree) {
+    if (input.record?.state === "running") return "create"
+    if (input.record?.state === "interrupted" && input.record.attempts >= max) return "exhausted"
+    return "resume"
+  }
+  if (!input.record) return "create"
+  if (input.record.state === "completed") return "create"
+  if (input.record.state === "running") return "create"
+  if (input.record.attempts >= max) return "exhausted"
+  return "resume"
+}
+
+function recordFile(projectRoot: string, item: string, agent: string): string {
+  return path.join(stateDir(projectRoot), `${safeItem(item)}.${safeAgent(agent)}.record`)
+}
+
+/** Read the durable state of the last run; a corrupt/missing file means "no record". */
+export function readTaskRecord(projectRoot: string, item: string, agent: string): TaskRecord | undefined {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(recordFile(projectRoot, item, agent), "utf8")) as Record<string, unknown>
+    const state = parsed.state
+    if (state !== "running" && state !== "completed" && state !== "interrupted") return undefined
+    const attempts =
+      typeof parsed.attempts === "number" && Number.isFinite(parsed.attempts)
+        ? Math.max(0, Math.trunc(parsed.attempts))
+        : 0
+    return { state, attempts }
+  } catch {
+    return undefined
+  }
+}
+
+/** Persist the outcome of a run. Best-effort: never fails the task itself. */
+export function writeTaskRecord(projectRoot: string, item: string, agent: string, record: TaskRecord): void {
+  try {
+    fs.mkdirSync(stateDir(projectRoot), { recursive: true })
+    fs.writeFileSync(recordFile(projectRoot, item, agent), `${JSON.stringify(record)}\n`, "utf8")
+  } catch {
+    // Best-effort, same reason as recordWorkerSession.
+  }
+}
+
+export function clearTaskRecord(projectRoot: string, item: string, agent: string): void {
+  try {
+    fs.rmSync(recordFile(projectRoot, item, agent), { force: true })
+  } catch {
+    // Best-effort.
   }
 }
 
@@ -122,7 +226,9 @@ export function clearWorkerSession(projectRoot: string, item: string): void {
     const dir = stateDir(projectRoot)
     const prefix = `${safeItem(item)}.`
     for (const name of fs.readdirSync(dir)) {
-      if (name.startsWith(prefix) && name.endsWith(".id")) fs.rmSync(path.join(dir, name), { force: true })
+      if (name.startsWith(prefix) && (name.endsWith(".id") || name.endsWith(".record"))) {
+        fs.rmSync(path.join(dir, name), { force: true })
+      }
     }
   } catch {
     // Best-effort, same reason as recordWorkerSession.

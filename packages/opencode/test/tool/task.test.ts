@@ -18,6 +18,7 @@ import { ModelID, ProviderID } from "../../src/provider/schema"
 import { Provider } from "../../src/provider/provider" // kilocode_change
 import { NoCowboySession } from "../../src/nocowboy/session" // kilocode_change
 import { TaskTool, type TaskPromptOps } from "../../src/tool/task"
+import { writeTaskRecord } from "@/nocowboy/roadmap/worker-session"
 import { Truncate } from "@/tool/truncate"
 import { ToolRegistry } from "@/tool/registry"
 import { RuntimeFlags } from "@/effect/runtime-flags"
@@ -297,6 +298,93 @@ describe("tool.task", () => {
         )
         .pipe(Effect.exit)
       expect(exit._tag).toBe("Failure")
+    }),
+  )
+
+  it.instance("resumes an interrupted trunk worker and does not resume a completed one", () =>
+    Effect.gen(function* () {
+      const parent = yield* InstanceState.context
+      const sessions = yield* Session.Service
+      const { chat, assistant } = yield* seed()
+      const tool = yield* TaskTool
+      const def = yield* tool.init()
+      const seen: string[] = []
+      const promptOps = stubOps({ onPrompt: (input) => seen.push(String(input.sessionID)) })
+      const run = (description: string) =>
+        def.execute(
+          {
+            description,
+            prompt: "work in the trunk",
+            subagent_type: "general",
+            directory: parent.directory,
+          },
+          {
+            sessionID: chat.id,
+            messageID: assistant.id,
+            agent: "build",
+            abort: new AbortController().signal,
+            extra: { promptOps },
+            messages: [],
+            metadata: () => Effect.void,
+            ask: () => Effect.void,
+          },
+        )
+
+      yield* run("first trunk task")
+      const first = yield* sessions.children(chat.id)
+      expect(first).toHaveLength(1)
+
+      // A completed run is a finished task: the next call must start a new one.
+      yield* run("second trunk task")
+      const second = yield* sessions.children(chat.id)
+      expect(second).toHaveLength(2)
+
+      // An interrupted run is the SAME work: resume it, never spawn a third.
+      writeTaskRecord(parent.directory, "__trunk__", "general", { state: "interrupted", attempts: 1 })
+      yield* run("resume the interrupted trunk task")
+      const after = yield* sessions.children(chat.id)
+      expect(after).toHaveLength(2)
+      expect(seen[seen.length - 1]).toBe(String(second[1]?.id))
+    }),
+  )
+
+  it.instance("stops re-dispatching a trunk worker after the attempt budget", () =>
+    Effect.gen(function* () {
+      const parent = yield* InstanceState.context
+      const sessions = yield* Session.Service
+      const { chat, assistant } = yield* seed()
+      const tool = yield* TaskTool
+      const def = yield* tool.init()
+      const promptOps = stubOps()
+      const run = (description: string) =>
+        def.execute(
+          {
+            description,
+            prompt: "work in the trunk",
+            subagent_type: "general",
+            directory: parent.directory,
+          },
+          {
+            sessionID: chat.id,
+            messageID: assistant.id,
+            agent: "build",
+            abort: new AbortController().signal,
+            extra: { promptOps },
+            messages: [],
+            metadata: () => Effect.void,
+            ask: () => Effect.void,
+          },
+        )
+
+      yield* run("first attempt")
+      const children = yield* sessions.children(chat.id)
+      expect(children).toHaveLength(1)
+
+      writeTaskRecord(parent.directory, "__trunk__", "general", { state: "interrupted", attempts: 3 })
+      const result = yield* run("fourth attempt")
+
+      expect(result.output).toContain("ATTEMPT BUDGET EXHAUSTED")
+      expect(yield* sessions.children(chat.id)).toHaveLength(1)
     }),
   )
 
