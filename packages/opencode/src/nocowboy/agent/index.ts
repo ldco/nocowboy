@@ -196,10 +196,9 @@ export const mutatingBash: Record<string, "allow" | "ask" | "deny"> = {
   "git am *": "deny",
   "git init *": "deny",
   "git config *": "deny",
-  // Shell chaining, substitution and write redirection. The spaced forms are
-  // covered above; these catch `cmd>out` and `cmd|tee` without spaces. A bare
-  // `&` is deliberately not denied so `2>&1` inside a verification command
-  // keeps working.
+  // Shell chaining, substitution and all output redirection, including the
+  // no-space forms (`cmd>out`, `cmd|tee`) and `2>&1`. A read-only agent reads
+  // command output directly; it never needs to redirect it to a file or pipe.
   "*\n*": "deny",
   "*<(*": "deny",
   "*|*": "deny",

@@ -80,6 +80,23 @@ export interface AuditVerifySettings {
   repro_timeout_ms?: number
 }
 
+/**
+ * Read `audit.verify` out of a resolved config. Kept pure so the CLI can prove
+ * that the schema field is actually consumed, not just declared.
+ */
+export function verifierSettingsFromConfig(config: {
+  audit?: { verify?: AuditVerifySettings } | undefined
+}): AuditVerifySettings | undefined {
+  const verify = config.audit?.verify
+  if (!verify) return undefined
+  const settings: AuditVerifySettings = {}
+  if (verify.agent?.trim()) settings.agent = verify.agent.trim()
+  if (verify.model?.trim()) settings.model = verify.model.trim()
+  if (verify.allow_repro !== undefined) settings.allow_repro = verify.allow_repro
+  if (verify.repro_timeout_ms !== undefined) settings.repro_timeout_ms = verify.repro_timeout_ms
+  return Object.keys(settings).length > 0 ? settings : undefined
+}
+
 export class VerifierConfigError extends Error {
   readonly problems: string[]
   constructor(problems: readonly string[]) {
@@ -513,8 +530,18 @@ export interface ManualAttestation {
   at: string
 }
 
+/**
+ * The verifier identity recorded by the independent run. The model may be
+ * omitted: it then falls back to `audit.verify.model` or the selected agent's
+ * model.
+ */
+export interface AttestationIdentity {
+  agent: string
+  model?: string
+}
+
 export interface AttestationFile {
-  verifier?: VerifierIdentity
+  verifier?: AttestationIdentity
   detector?: VerifierIdentity
   attestations: ManualAttestation[]
 }
@@ -523,8 +550,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value)
 }
 
-function isIdentity(value: unknown): value is VerifierIdentity {
-  return isRecord(value) && typeof value.agent === "string" && value.agent.trim() !== "" && typeof value.model === "string" && value.model.trim() !== ""
+function isIdentity(value: unknown, requireModel: boolean): value is { agent: string; model?: string } {
+  if (!isRecord(value) || typeof value.agent !== "string" || value.agent.trim() === "") return false
+  if (value.model === undefined) return !requireModel
+  return typeof value.model === "string" && value.model.trim() !== ""
 }
 
 const ATTESTATION_FIELDS = new Set(["findingId", "verdict", "evidence", "reason", "witness", "at"])
@@ -598,12 +627,15 @@ export function parseAttestationFile(json: string): AttestationFile {
   const file: AttestationFile = { attestations }
   if (isRecord(data)) {
     if (data.verifier !== undefined) {
-      if (!isIdentity(data.verifier)) throw new VerificationError("invalid verifier identity in attestation file")
-      file.verifier = { agent: data.verifier.agent.trim(), model: data.verifier.model.trim() }
+      if (!isIdentity(data.verifier, false)) throw new VerificationError("invalid verifier identity in attestation file")
+      file.verifier = {
+        agent: data.verifier.agent.trim(),
+        ...(data.verifier.model !== undefined ? { model: data.verifier.model.trim() } : {}),
+      }
     }
     if (data.detector !== undefined) {
-      if (!isIdentity(data.detector)) throw new VerificationError("invalid detector identity in attestation file")
-      file.detector = { agent: data.detector.agent.trim(), model: data.detector.model.trim() }
+      if (!isIdentity(data.detector, true)) throw new VerificationError("invalid detector identity in attestation file")
+      file.detector = { agent: data.detector.agent.trim(), model: data.detector.model!.trim() }
     }
   }
   return file

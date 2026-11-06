@@ -63,6 +63,7 @@ describe("nocowboy audit verify", () => {
     const code = await runVerify(
       { input, attestations, repro: false, json: true },
       jsonSink.io,
+      { settings: { agent: "reviewer" } },
     )
     expect(code).toBe(0)
     const payload = JSON.parse(jsonSink.out.join("")) as {
@@ -79,7 +80,9 @@ describe("nocowboy audit verify", () => {
     expect(payload.totals).toEqual({ findings: 3, confirmed: 2, rejected: 1, unverified: 0 })
 
     const textSink = sink()
-    expect(await runVerify({ input, attestations, repro: false }, textSink.io)).toBe(0)
+    expect(
+      await runVerify({ input, attestations, repro: false }, textSink.io, { settings: { agent: "reviewer" } }),
+    ).toBe(0)
     const text = textSink.out.join("")
     expect(text).toContain("precision: 0.67 (2 confirmed / 1 rejected)")
     expect(text).toContain("rejected (not in the main report): 1")
@@ -94,7 +97,11 @@ describe("nocowboy audit verify", () => {
       attestations: [],
     })
     const jsonSink = sink()
-    expect(await runVerify({ input, attestations, repro: false, json: true }, jsonSink.io)).toBe(0)
+    expect(
+      await runVerify({ input, attestations, repro: false, json: true }, jsonSink.io, {
+        settings: { agent: "reviewer" },
+      }),
+    ).toBe(0)
     const payload = JSON.parse(jsonSink.out.join("")) as { confirmed: unknown[]; unverified: unknown[]; precision: null }
     expect(payload.confirmed).toEqual([])
     expect(payload.unverified).toHaveLength(1)
@@ -115,6 +122,181 @@ describe("nocowboy audit verify", () => {
     const noIdentities = writeJson({ attestations: [] })
     const unidentified = sink()
     expect(await runVerify({ input, attestations: noIdentities, repro: false }, unidentified.io)).toBe(1)
-    expect(unidentified.err.join("")).toContain("verifier and detector identities")
+    expect(unidentified.err.join("")).toContain("detector identity")
+  })
+
+  test("audit.verify allow_repro=false disables repro execution", async () => {
+    const real = finding()
+    const input = writeJson([real])
+    const attestations = writeJson({
+      verifier: { agent: "reviewer" },
+      detector: { agent: "worker", model: "deepseek/deepseek-v4-flash" },
+      attestations: [
+        {
+          findingId: real.id,
+          verdict: "confirmed",
+          evidence: ["checked by the reviewer agent"],
+          witness: "reviewer",
+          at: "2026-11-06T20:00:00.000Z",
+        },
+      ],
+    })
+    let reproCalls = 0
+    const repro = {
+      run: async () => {
+        reproCalls += 1
+        return {
+          command: real.repro,
+          status: "completed" as const,
+          exitCode: 1,
+          stdout: "",
+          stderr: "",
+          durationMs: 1,
+          timedOut: false,
+        }
+      },
+    }
+    const jsonSink = sink()
+    const code = await runVerify({ input, attestations, repro: true, json: true }, jsonSink.io, {
+      settings: { agent: "reviewer", allow_repro: false },
+      repro,
+    })
+    expect(code).toBe(0)
+    expect(reproCalls).toBe(0)
+    const payload = JSON.parse(jsonSink.out.join("")) as { confirmed: unknown[] }
+    expect(payload.confirmed).toHaveLength(1)
+  })
+
+  test("audit.verify repro_timeout_ms reaches the repro runner", async () => {
+    const real = finding()
+    const input = writeJson([real])
+    const attestations = writeJson({
+      verifier: { agent: "reviewer" },
+      detector: { agent: "worker", model: "deepseek/deepseek-v4-flash" },
+      attestations: [
+        {
+          findingId: real.id,
+          verdict: "confirmed",
+          evidence: ["checked by the reviewer agent"],
+          witness: "reviewer",
+          at: "2026-11-06T20:00:00.000Z",
+        },
+      ],
+    })
+    const timeouts: number[] = []
+    const repro = {
+      run: async (request: { command: string; timeoutMs?: number }) => {
+        timeouts.push(request.timeoutMs ?? -1)
+        return {
+          command: request.command,
+          status: "completed" as const,
+          exitCode: 1,
+          stdout: "",
+          stderr: "",
+          durationMs: 1,
+          timedOut: false,
+        }
+      },
+    }
+    const jsonSink = sink()
+    const code = await runVerify({ input, attestations, json: true }, jsonSink.io, {
+      settings: { agent: "reviewer", repro_timeout_ms: 4_321 },
+      repro,
+    })
+    expect(code).toBe(0)
+    expect(timeouts).toEqual([4_321])
+  })
+
+  test("audit.verify.model is used when the attestation names no model", async () => {
+    const real = finding()
+    const input = writeJson([real])
+    const attestations = writeJson({
+      verifier: { agent: "reviewer" },
+      detector: { agent: "worker", model: "deepseek/deepseek-v4-flash" },
+      attestations: [
+        {
+          findingId: real.id,
+          verdict: "rejected",
+          evidence: ["the cited line is a comment"],
+          reason: "fabricated finding",
+          witness: "reviewer",
+          at: "2026-11-06T20:00:00.000Z",
+        },
+      ],
+    })
+    const jsonSink = sink()
+    const code = await runVerify({ input, attestations, repro: false, json: true }, jsonSink.io, {
+      settings: { agent: "reviewer", model: "acme/fallback-model" },
+    })
+    expect(code).toBe(0)
+    const payload = JSON.parse(jsonSink.out.join("")) as {
+      rejected: Array<{ verdict: { verifier: { model: string } } }>
+    }
+    expect(payload.rejected[0]!.verdict.verifier.model).toBe("acme/fallback-model")
+  })
+
+  test("an attested verifier model takes precedence over the config model", async () => {
+    const real = finding()
+    const input = writeJson([real])
+    const attestations = writeJson({
+      verifier: { agent: "reviewer", model: "acme/attested-model" },
+      detector: { agent: "worker", model: "deepseek/deepseek-v4-flash" },
+      attestations: [
+        {
+          findingId: real.id,
+          verdict: "rejected",
+          evidence: ["the cited line is a comment"],
+          reason: "fabricated finding",
+          witness: "reviewer",
+          at: "2026-11-06T20:00:00.000Z",
+        },
+      ],
+    })
+    const jsonSink = sink()
+    const code = await runVerify({ input, attestations, repro: false, json: true }, jsonSink.io, {
+      settings: { agent: "reviewer", model: "acme/config-model" },
+    })
+    expect(code).toBe(0)
+    const payload = JSON.parse(jsonSink.out.join("")) as {
+      rejected: Array<{ verdict: { verifier: { model: string } } }>
+    }
+    expect(payload.rejected[0]!.verdict.verifier.model).toBe("acme/attested-model")
+  })
+
+  test("settings loaded from the project config drive allow_repro and the model", async () => {
+    const real = finding()
+    const input = writeJson([real])
+    const attestations = writeJson({
+      verifier: { agent: "reviewer" },
+      detector: { agent: "worker", model: "deepseek/deepseek-v4-flash" },
+      attestations: [
+        {
+          findingId: real.id,
+          verdict: "rejected",
+          evidence: ["the cited line is a comment"],
+          reason: "fabricated finding",
+          witness: "reviewer",
+          at: "2026-11-06T20:00:00.000Z",
+        },
+      ],
+    })
+    let reproCalls = 0
+    const repro = {
+      run: async () => {
+        reproCalls += 1
+        throw new Error("repro must be disabled by audit.verify.allow_repro")
+      },
+    }
+    const jsonSink = sink()
+    const code = await runVerify({ input, attestations, json: true }, jsonSink.io, {
+      loadSettings: async () => ({ model: "acme/config-model", allow_repro: false, repro_timeout_ms: 1_234 }),
+      repro,
+    })
+    expect(code).toBe(0)
+    expect(reproCalls).toBe(0)
+    const payload = JSON.parse(jsonSink.out.join("")) as {
+      rejected: Array<{ verdict: { verifier: { model: string } } }>
+    }
+    expect(payload.rejected[0]!.verdict.verifier.model).toBe("acme/config-model")
   })
 })

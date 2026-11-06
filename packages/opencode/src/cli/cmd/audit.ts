@@ -1,6 +1,12 @@
 import type { Argv } from "yargs"
 import { readFileSync } from "node:fs"
+import { Effect } from "effect"
 import { cmd } from "./cmd"
+import { AppRuntime } from "@/effect/app-runtime"
+import { InstanceStore } from "@/project/instance-store"
+import { InstanceRef } from "@/effect/instance-ref"
+import { Instance } from "@/nocowboy/instance"
+import { Config } from "@/config/config"
 import { parseFindings } from "@/nocowboy/audit/finding"
 import {
   applyLanguageCoverage,
@@ -11,13 +17,18 @@ import {
 import { renderText, toSarif, type TextOptions } from "@/nocowboy/audit/report"
 import { createReproRunner, gitTreeFingerprint } from "@/nocowboy/audit/verify/repro"
 import {
+  DEFAULT_REPRO_TIMEOUT_MS,
+  DEFAULT_VERIFIER_AGENT,
+  DEFAULT_VERIFIER_MODEL,
   createAttestationRunner,
   parseAttestationFile,
   renderVerificationText,
   resolveVerifierConfig,
   toVerificationJson,
   verifierPermission,
+  verifierSettingsFromConfig,
   verifyFindings,
+  type AuditVerifySettings,
   type VerifierConfig,
 } from "@/nocowboy/audit/verify/verifier"
 
@@ -122,9 +133,49 @@ export interface VerifyArgs {
   repro?: boolean
 }
 
+/**
+ * Load `audit.verify` from the project config. The verifier's permission is the
+ * shipped read-only policy (`verifierPermission`), not the calling agent's
+ * effective ruleset: the CLI only merges verdicts and runs repros, and the
+ * read-only ceiling must not be lifted by a YOLO/user permission override.
+ */
+export async function loadVerifierSettings(directory: string): Promise<AuditVerifySettings | undefined> {
+  const { store, ctx } = await AppRuntime.runPromise(
+    InstanceStore.Service.use((store) =>
+      store.load({ directory }).pipe(Effect.map((ctx) => ({ store, ctx }))),
+    ),
+  )
+  try {
+    return await Instance.restore(ctx, () =>
+      AppRuntime.runPromise(
+        Config.Service.use((cfg) => cfg.get()).pipe(
+          Effect.map((config) => verifierSettingsFromConfig(config)),
+          Effect.provideService(InstanceRef, ctx),
+        ),
+      ),
+    )
+  } finally {
+    await AppRuntime.runPromise(store.dispose(ctx))
+  }
+}
+
+/** Who verified: the attestation wins, then `audit.verify`, then the default. */
+export function resolveVerifierIdentity(input: {
+  settings?: AuditVerifySettings
+  attested?: { agent?: string; model?: string }
+}): { agent: string; model?: string } {
+  const agent = input.attested?.agent?.trim() || input.settings?.agent?.trim() || DEFAULT_VERIFIER_AGENT
+  const model = input.attested?.model?.trim() || input.settings?.model?.trim() || undefined
+  return { agent, ...(model ? { model } : {}) }
+}
+
 export interface VerifyDeps {
-  /** Pre-resolved verifier config; defaults to the read-only reviewer preset. */
+  /** Pre-resolved verifier config; skips config/agent loading. */
   config?: VerifierConfig
+  /** `audit.verify` settings; when omitted they are loaded from the project config. */
+  settings?: AuditVerifySettings
+  /** Injectable project config loader (tests and embedding). */
+  loadSettings?: (directory: string) => Promise<AuditVerifySettings | undefined>
   /** Injectable repro runner; defaults to the guarded git-snapshot runner. */
   repro?: ReturnType<typeof createReproRunner>
   cwd?: string
@@ -136,6 +187,11 @@ export interface VerifyDeps {
  * The verifier agent runs elsewhere (the `reviewer` or a dedicated verifier)
  * and writes the verdict file; this command merges it, runs guarded repros,
  * and prints the confirmed-only report plus the rejected section and precision.
+ *
+ * `audit.verify` is read from the project config: `agent` selects the
+ * read-only verifier, `model` is the fallback when the attestation does not
+ * name one, `allow_repro` gates repro execution, and `repro_timeout_ms` bounds
+ * every repro.
  */
 export async function runVerify(args: VerifyArgs = {}, io: AuditIO = consoleIO, deps: VerifyDeps = {}): Promise<number> {
   if (!args.attestations) {
@@ -152,29 +208,51 @@ export async function runVerify(args: VerifyArgs = {}, io: AuditIO = consoleIO, 
     return 1
   }
 
-  const verifier = attestationFile.verifier
   const detector = attestationFile.detector
-  if (!verifier || !detector) {
-    io.err("audit: the attestation file must declare both verifier and detector identities")
+  if (!detector) {
+    io.err("audit: the attestation file must declare the detector identity")
     return 1
   }
 
+  const cwd = deps.cwd ?? process.cwd()
+  let settings = deps.settings
+  if (!deps.config && !settings) {
+    try {
+      settings = await (deps.loadSettings ?? loadVerifierSettings)(cwd)
+    } catch (error) {
+      io.err(`audit: cannot load the verifier configuration: ${error instanceof Error ? error.message : String(error)}`)
+      return 1
+    }
+  }
+
   let config: VerifierConfig
+  let allowRepro: boolean
   try {
+    const identity = resolveVerifierIdentity({ settings, attested: attestationFile.verifier })
     config =
       deps.config ??
       resolveVerifierConfig({
-        settings: { agent: verifier.agent, model: verifier.model, allow_repro: true },
-        agent: { name: verifier.agent, model: verifier.model, permission: verifierPermission() },
+        settings: {
+          agent: identity.agent,
+          ...(identity.model ? { model: identity.model } : {}),
+          allow_repro: true,
+          repro_timeout_ms: settings?.repro_timeout_ms ?? DEFAULT_REPRO_TIMEOUT_MS,
+        },
+        agent: {
+          name: identity.agent,
+          model: identity.model ?? DEFAULT_VERIFIER_MODEL,
+          permission: verifierPermission(),
+        },
         detector,
       })
+    allowRepro = deps.config ? deps.config.allowRepro : (settings?.allow_repro ?? true)
   } catch (error) {
     io.err(`audit: ${error instanceof Error ? error.message : String(error)}`)
     return 1
   }
 
   const repro =
-    args.repro === false
+    args.repro === false || !allowRepro
       ? undefined
       : (deps.repro ?? createReproRunner({ snapshot: gitTreeFingerprint, defaultTimeoutMs: config.reproTimeoutMs }))
 
@@ -183,7 +261,7 @@ export async function runVerify(args: VerifyArgs = {}, io: AuditIO = consoleIO, 
     config,
     runner: createAttestationRunner(attestationFile.attestations),
     repro,
-    cwd: deps.cwd,
+    cwd,
   })
   io.out(args.json ? JSON.stringify(toVerificationJson(report), null, 2) : renderVerificationText(report))
   return 0

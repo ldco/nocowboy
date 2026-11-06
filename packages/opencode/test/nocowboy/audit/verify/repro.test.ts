@@ -131,10 +131,12 @@ describe("createReproRunner", () => {
     expect(calls).toHaveLength(0)
   })
 
-  test("enforces a hard timeout", async () => {
+  test("enforces a hard timeout and aborts the spawn signal (the kill trigger)", async () => {
+    let signal: AbortSignal | undefined
     const { spawn } = recordingSpawn(
-      async () =>
+      async (_argv, options) =>
         new Promise((resolve) => {
+          signal = options.signal
           setTimeout(() => resolve({ exitCode: 0, stdout: "", stderr: "" }), 100)
         }),
     )
@@ -143,6 +145,7 @@ describe("createReproRunner", () => {
     const result = await runner.run({ command: "bun test", timeoutMs: 10 })
     expect(result.status).toBe("timed-out")
     expect(result.timedOut).toBe(true)
+    expect(signal?.aborted).toBe(true)
     expect(Date.now() - started).toBeLessThan(90)
   })
 

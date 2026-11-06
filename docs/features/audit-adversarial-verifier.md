@@ -73,6 +73,20 @@ Configuration lives under `audit.verify` in `nocowboy.json`:
 Defaults: agent `reviewer`, model `moonshotai/kimi-k3`, repro allowed, timeout
 120000 ms.
 
+The CLI consumes every field:
+
+- `agent` names the independent verifier in the verdict (`reviewer` by default);
+- `model` is the fallback when the attestation does not name a verifier model;
+- `allow_repro: false` disables repro execution for the run (the verifier then
+  relies on its own evidence);
+- `repro_timeout_ms` is the hard timeout passed to every repro.
+
+The CLI applies the shipped read-only `verifierPermission` policy rather than
+the caller's effective ruleset, so a global YOLO/user permission override
+cannot turn the verification runner into a writer. The project config is read
+through the normal resolved-config path (`Config.Service`), not by parsing
+`nocowboy.json` by hand.
+
 ## Verdict contract
 
 ```ts
@@ -192,12 +206,15 @@ nocowboy audit verify --input findings.json --attestations verdicts.json [--json
 ```
 
 The independent verifier runs elsewhere (the `reviewer` agent or a dedicated
-verifier) and writes the verdict file. The file must declare both `verifier`
-and `detector` identities: independence is never guessed from defaults. The command merges the verdicts, runs
-each finding's repro through the guarded read-only runner unless `--no-repro`
-is given, and prints the confirmed-only report, the rejected section and the
-precision metric. `--json` emits `confirmed`, `rejected`, `unverified`,
-`precision` and `totals`.
+verifier) and writes the verdict file. The file must declare the `detector`
+identity; the `verifier` identity is optional, with `verifier.agent` and
+`verifier.model` taking precedence over `audit.verify.agent`/`model`, then the
+defaults. Independence is never guessed from the finding itself. The command
+merges the verdicts, runs each finding's repro through the guarded read-only
+runner unless `--no-repro` is given or `audit.verify.allow_repro` is false, and
+prints the confirmed-only report, the rejected section and the precision
+metric. `--json` emits `confirmed`, `rejected`, `unverified`, `precision` and
+`totals`.
 
 ## Rule catalog
 

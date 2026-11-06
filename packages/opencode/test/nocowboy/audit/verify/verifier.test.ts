@@ -15,6 +15,7 @@ import {
   toVerificationJson,
   validateVerifierConfig,
   verifierPermission,
+  verifierSettingsFromConfig,
   verifyFindings,
   type VerifierConfig,
   type VerifierDecision,
@@ -80,6 +81,9 @@ describe("verifier configuration (read-only, independent, may run repro)", () =>
     expect(permissionAction(resolved.permission, "bash", "echo hi > out.txt")).toBe("deny")
     expect(permissionAction(resolved.permission, "bash", "echo hi>out.txt")).toBe("deny")
     expect(permissionAction(resolved.permission, "bash", "bun test | tee out")).toBe("deny")
+    // `2>&1` is output redirection too; the policy denies it rather than
+    // pretending the ampersand exception keeps it alive.
+    expect(permissionAction(resolved.permission, "bash", "bun test 2>&1")).toBe("deny")
     expect(permissionAction(resolved.permission, "bash", "bun test test/x.test.ts")).toBe("allow")
     expect(permissionAction(resolved.permission, "read", "src/index.ts")).toBe("allow")
   })
@@ -143,6 +147,16 @@ describe("verifier configuration (read-only, independent, may run repro)", () =>
     expect(() =>
       resolveVerifierConfig({ agent: REVIEWER, detector: DETECTOR, settings: { agent: "worker" } }),
     ).toThrow(/does not match/)
+  })
+
+  test("reads audit.verify settings out of the resolved project config", () => {
+    expect(
+      verifierSettingsFromConfig({
+        audit: { verify: { agent: "reviewer", model: "acme/v", allow_repro: false, repro_timeout_ms: 42 } },
+      }),
+    ).toEqual({ agent: "reviewer", model: "acme/v", allow_repro: false, repro_timeout_ms: 42 })
+    expect(verifierSettingsFromConfig({ audit: { verify: {} } })).toBeUndefined()
+    expect(verifierSettingsFromConfig({})).toBeUndefined()
   })
 
   test("the default config is the read-only reviewer preset", () => {
@@ -343,6 +357,13 @@ describe("manual attestation (spot-check without automated repro)", () => {
     expect(parsed.verifier).toEqual(file.verifier)
     expect(parsed.detector).toEqual(DETECTOR)
     expect(parsed.attestations[0]!.witness).toBe("nikita")
+  })
+
+  test("the attestation may omit the verifier model so audit.verify.model applies", () => {
+    const parsed = parseAttestationFile(
+      JSON.stringify({ verifier: { agent: "reviewer" }, detector: DETECTOR, attestations: [] }),
+    )
+    expect(parsed.verifier).toEqual({ agent: "reviewer" })
   })
 
   test("a manual confirmation carries the attestation into the verdict", async () => {
