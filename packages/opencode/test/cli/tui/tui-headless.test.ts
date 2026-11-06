@@ -13,7 +13,7 @@ import { resolve } from "node:path"
 import { icons } from "@/nocowboy/icons"
 import { captureTui, plain, type PtyRender } from "./pty-harness"
 
-const TEST_TIMEOUT = 45_000
+const TEST_TIMEOUT = 120_000
 
 function findProjectRoot(startDir: string): string {
   let dir = startDir
@@ -43,6 +43,9 @@ beforeAll(async () => {
       const text = plain(output)
       return text.includes("NoCowboy") && text.includes("Database migration complete") && text.includes(icons.paste)
     },
+    // A full TUI boot spawns a child app and migrates its DB; under 4-way
+    // concurrency 30s is not enough on a loaded machine.
+    timeoutMs: 90_000,
   })
   frame = plain(render.output)
 }, TEST_TIMEOUT)
