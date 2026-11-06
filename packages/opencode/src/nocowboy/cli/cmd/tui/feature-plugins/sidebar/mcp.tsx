@@ -1,9 +1,9 @@
 import type { TuiPlugin, TuiPluginApi } from "@nocowboy/plugin/tui"
 import type { InternalTuiPlugin } from "@tui/plugin/runtime"
-import { createMemo, For, Match, Show, Switch, createSignal } from "solid-js"
+import { createMemo, For, Match, Show, Switch } from "solid-js"
 import { t } from "@tui/context/i18n"
 import { icons } from "@/nocowboy/icons"
-import { SectionHeader } from "@/nocowboy/components/section-header"
+import { FoldSection } from "@/nocowboy/components/fold-section"
 
 const id = "internal:sidebar-mcp"
 
@@ -12,7 +12,6 @@ function vendor(name: string, config: Record<string, any>) {
 }
 
 function View(props: { api: TuiPluginApi }) {
-  const [open, setOpen] = createSignal(true)
   const theme = () => props.api.theme.current
   const config = () => (props.api.state as any).config?.mcp ?? {}
   const list = createMemo(() => props.api.state.mcp())
@@ -30,16 +29,8 @@ function View(props: { api: TuiPluginApi }) {
 
   return (
     <Show when={list().length > 0}>
-      <box>
-        <SectionHeader
-          title={t("sidebar.mcp")}
-          count={list().length}
-          collapsed={!open()}
-          onToggle={list().length > 2 ? () => setOpen((value) => !value) : undefined}
-          theme={theme()}
-        />
-        <Show when={list().length <= 2 || open()}>
-          <For each={list()}>
+      <FoldSection title={t("sidebar.mcp")} count={list().length} theme={theme()}>
+        <For each={list()}>
             {(item) => (
               <box flexDirection="row" gap={1}>
                 <text
@@ -69,9 +60,8 @@ function View(props: { api: TuiPluginApi }) {
                 </text>
               </box>
             )}
-          </For>
-        </Show>
-      </box>
+        </For>
+      </FoldSection>
     </Show>
   )
 }

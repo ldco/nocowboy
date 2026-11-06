@@ -1,7 +1,7 @@
 import type { TuiPlugin, TuiPluginApi, TuiPluginModule, TuiSidebarBackgroundProcessItem } from "@nocowboy/plugin/tui"
-import { createMemo, createSignal, For, Show } from "solid-js"
+import { createMemo, For, Show } from "solid-js"
 import { icons } from "@/nocowboy/icons"
-import { SectionHeader } from "@/nocowboy/components/section-header"
+import { FoldSection } from "@/nocowboy/components/fold-section"
 import { t } from "@tui/context/i18n"
 
 const id = "internal:kilo-sidebar-background-processes"
@@ -24,7 +24,6 @@ function label(item: TuiSidebarBackgroundProcessItem) {
 }
 
 function View(props: { api: TuiPluginApi; session_id: string }) {
-  const [open, setOpen] = createSignal(true)
   const theme = () => props.api.theme.current
   // Only live work belongs in the count. Terminal records are history and are
   // removed by the server anyway; this filter keeps an old row from inflating
@@ -34,31 +33,22 @@ function View(props: { api: TuiPluginApi; session_id: string }) {
 
   return (
     <Show when={list().length > 0}>
-      <box>
-        <SectionHeader
-          title={t("sidebar.backgroundProcesses")}
-          count={list().length}
-          collapsed={!open()}
-          onToggle={list().length > 2 ? () => setOpen((value) => !value) : undefined}
-          theme={theme()}
-        />
-        <Show when={list().length <= 2 || open()}>
-          <For each={list()}>
-            {(item) => (
-              <box>
-                <text fg={theme().textMuted} wrapMode="none">
-                  <span style={{ fg: tone(item, props.api) }}>{icons.connected}</span> {short(label(item))}
-                </text>
-                <text fg={theme().textMuted}>{short(item.command)}</text>
-                <Show when={item.pid}>{(pid) => <text fg={theme().textMuted}>PID: {pid()}</text>}</Show>
-                <Show when={item.ports.length > 0}>
-                  <text fg={theme().textMuted}>PORTS: {item.ports.join(", ")}</text>
-                </Show>
-              </box>
-            )}
-          </For>
-        </Show>
-      </box>
+      <FoldSection title={t("sidebar.backgroundProcesses")} count={list().length} theme={theme()}>
+        <For each={list()}>
+          {(item) => (
+            <box>
+              <text fg={theme().textMuted} wrapMode="none">
+                <span style={{ fg: tone(item, props.api) }}>{icons.connected}</span> {short(label(item))}
+              </text>
+              <text fg={theme().textMuted}>{short(item.command)}</text>
+              <Show when={item.pid}>{(pid) => <text fg={theme().textMuted}>PID: {pid()}</text>}</Show>
+              <Show when={item.ports.length > 0}>
+                <text fg={theme().textMuted}>PORTS: {item.ports.join(", ")}</text>
+              </Show>
+            </box>
+          )}
+        </For>
+      </FoldSection>
     </Show>
   )
 }
