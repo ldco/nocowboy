@@ -16,10 +16,12 @@ import {
   abort,
   approve,
   finish,
+  finishQueue,
   normalizeID,
   review,
   start,
   status,
+  worktreePath,
   type TaskWorktreeInfo,
 } from "@/nocowboy/roadmap/task-worktree"
 
@@ -46,6 +48,11 @@ Protocol:
    in_review or approved. The item becomes done only when audit #2 passes —
    never mark it done yourself.
 5. abort  — discard the worktree and branch (blocked/abandoned item).
+6. queue  — merge a batch of approved branches as one rebase stack. Green means
+   every branch merges in queue order; red means the stack is bisected to the
+   minimal failing set, the green branches merge, and each failing one is
+   reported as FAIL <id> with its verifier output. Cost is O(log N) verifier
+   runs per failing branch. A conflict stops the queue and returns the files.
 
 Every command streams its output and has a hard timeout (120s by default, 60s
 for cleanup, configurable via \`worktree\` in the config). Pressing Esc cancels
@@ -56,8 +63,8 @@ A finish never forces a merge: a conflict is reported with the conflicted files
 and leaves the worktree intact so it can be resolved and finished again.`
 
 export const Parameters = Schema.Struct({
-  action: Schema.Literals(["start", "status", "review", "approve", "finish", "abort"]).annotate({
-    description: "start: create/attach the worktree. status: list task worktrees. review: mark the item in_review before the reviewer runs. approve: record the reviewer PASS; the harness finishes. finish: manual recovery/merge. abort: discard.",
+  action: Schema.Literals(["start", "status", "review", "approve", "finish", "abort", "queue"]).annotate({
+    description: "start: create/attach the worktree. status: list task worktrees. review: mark the item in_review before the reviewer runs. approve: record the reviewer PASS; the harness finishes. finish: manual recovery/merge. abort: discard. queue: merge several approved branches as one verified rebase stack.",
   }),
   id: Schema.optional(
     Schema.String.annotate({ description: "Roadmap item id (start/status/review/approve/finish/abort). Used as the branch and directory name." }),
@@ -72,6 +79,12 @@ export const Parameters = Schema.Struct({
     Schema.Array(Schema.String).annotate({
       description:
         "Commands to run in the worktree before merging (e.g. ['bun run typecheck']). A failure aborts the finish and leaves the worktree intact.",
+    }),
+  ),
+  ids: Schema.optional(
+    Schema.Array(Schema.String).annotate({
+      description:
+        "Branch ids for action=\"queue\", in merge order. The stack is verified once; a red stack is bisected to the failing branch.",
     }),
   ),
 })
@@ -181,6 +194,16 @@ function logPathFor(root: string, id: string): string {
 }
 
 const MAX_LIVE_OUTPUT = 60_000
+
+/** Run the whole-roadmap audit when this merge drained the run. */
+async function auditIfDrained(root: string, sessionID: string): Promise<string | undefined> {
+  const goal = GoalService.get(sessionID)
+  if (goal?.roadmap !== true) return undefined
+  const fresh = await Autopilot.readRoadmap(root)
+  if (!auditPending(goal, fresh)) return undefined
+  const outcome = await RoadmapAudit.runIfDue({ root, sessionID, goal })
+  return outcome.text || undefined
+}
 
 export const WorktreeTool = Tool.define(
   "worktree",
@@ -310,6 +333,70 @@ export const WorktreeTool = Tool.define(
                 items: result.items,
                 unrecorded: result.unrecorded,
                 reverted: result.reverted,
+                buildId: BuildIdentity.id(),
+              },
+            }
+          }
+
+          if (params.action === "queue") {
+            const ids = (params.ids ?? []).map((item) => item.trim()).filter(Boolean)
+            if (ids.length === 0) {
+              return {
+                title: "Merge queue failed",
+                output: 'action="queue" needs ids: ["<item>", ...] in merge order.',
+                metadata: { ok: false },
+              }
+            }
+            const { result, logPath, live } = yield* runStreaming(ctx.directory, ids[0], _ctx, (options) =>
+              finishQueue({
+                root: ctx.directory,
+                ids,
+                message: params.message,
+                verify: params.verify ? [...params.verify] : undefined,
+                ...options,
+              }),
+            )
+            for (const id of result.merged) yield* lsp.stopWithin(worktreePath(ctx.directory, id))
+            if (result.merged.length > 0) GoalService.markMerged(_ctx.sessionID)
+            const roadmapAudit =
+              result.merged.length > 0
+                ? yield* Effect.promise(() => auditIfDrained(ctx.directory, _ctx.sessionID))
+                : undefined
+            const title = result.ok
+              ? `Merge queue merged ${result.merged.length}`
+              : result.conflicts.length > 0
+                ? "Конфликт слияния worktree"
+                : result.failed.length > 0
+                  ? `Merge queue isolated ${result.failed.map((failure) => failure.id).join(", ")}`
+                  : "Merge queue stopped"
+            return {
+              title,
+              output: [
+                `merge queue: ${result.merged.length} merged, ${result.failed.length} failed, ${result.runs} verifier run(s).`,
+                ...(result.merged.length > 0 ? [`merged: ${result.merged.join(", ")}`] : []),
+                ...result.failed.flatMap((failure) => ["", failure.report]),
+                ...(result.conflicts.length > 0 ? ["", `conflicted files: ${result.conflicts.join(", ")}`] : []),
+                ...(result.error ? ["", result.error] : []),
+                ...(result.worktreeKept ? ["", "Worktree и ветка сохранены (не удалены)."] : []),
+                ...(roadmapAudit ? ["", "AUDIT #2 ran now, because nothing is left to start:", "", roadmapAudit] : []),
+                ...(result.failed.length > 0
+                  ? ["", "Fix a FAIL branch and run the queue again; the green branches are already in the trunk."]
+                  : []),
+                `log: ${result.logPath ?? logPath}`,
+              ].join("\n"),
+              metadata: {
+                ok: result.ok,
+                merged: result.merged,
+                failed: result.failed,
+                runs: result.runs,
+                bisectionRuns: result.bisectionRuns,
+                conflicts: result.conflicts,
+                single: result.single,
+                cancelled: result.cancelled ?? false,
+                timedOut: result.timedOut ?? false,
+                worktreeKept: result.worktreeKept ?? false,
+                logPath: result.logPath ?? logPath,
+                progress: live,
                 buildId: BuildIdentity.id(),
               },
             }
@@ -478,20 +565,7 @@ export const WorktreeTool = Tool.define(
           // run the whole-roadmap audit here so this tool reports the real
           // verdict. Leaving it to the turn boundary made the conductor stop
           // with "audit pending" while the verdict was still unwritten.
-          const roadmapGoal = GoalService.get(_ctx.sessionID)
-          const roadmapAudit =
-            roadmapGoal?.roadmap === true
-              ? yield* Effect.promise(async () => {
-                  const fresh = await Autopilot.readRoadmap(ctx.directory)
-                  if (!auditPending(roadmapGoal, fresh)) return undefined
-                  const outcome = await RoadmapAudit.runIfDue({
-                    root: ctx.directory,
-                    sessionID: _ctx.sessionID,
-                    goal: roadmapGoal,
-                  })
-                  return outcome.text || undefined
-                })
-              : undefined
+          const roadmapAudit = yield* Effect.promise(() => auditIfDrained(ctx.directory, _ctx.sessionID))
           return {
             title: roadmapAudit
               ? `Worktree merged — ${roadmapAudit.startsWith("Roadmap-wide audit (audit #2) — PASS") ? "audit PASS" : "audit needs attention"}`

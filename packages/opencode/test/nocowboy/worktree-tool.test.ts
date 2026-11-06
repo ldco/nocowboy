@@ -260,6 +260,39 @@ describe("worktree tool", () => {
     }),
   )
 
+  it.live("merges a batch through the queue action", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      const info = yield* WorktreeTool
+      const tool = yield* Tool.init(info)
+
+      const a = yield* tool.execute({ action: "start", id: "item-a" }, {} as never).pipe(
+        Effect.provideService(InstanceRef, ctx(root)),
+      )
+      const b = yield* tool.execute({ action: "start", id: "item-b" }, {} as never).pipe(
+        Effect.provideService(InstanceRef, ctx(root)),
+      )
+      expect(a.metadata.ok).toBe(true)
+      expect(b.metadata.ok).toBe(true)
+      writeFileSync(path.join(String(a.metadata.directory), "a.txt"), "a\n")
+      writeFileSync(path.join(String(b.metadata.directory), "b.txt"), "b\n")
+
+      const queued = yield* tool.execute(
+        { action: "queue", ids: ["item-a", "item-b"], verify: ["test -f a.txt && test -f b.txt"] },
+        {} as never,
+      ).pipe(Effect.provideService(InstanceRef, ctx(root)))
+
+      expect(queued.metadata.ok).toBe(true)
+      expect(queued.metadata.merged).toEqual(["item-a", "item-b"])
+      expect(queued.metadata.runs).toBe(1)
+      expect(queued.title).toContain("Merge queue merged 2")
+      expect(existsSync(path.join(root, "a.txt"))).toBe(true)
+      expect(existsSync(path.join(root, "b.txt"))).toBe(true)
+      expect(existsSync(String(a.metadata.directory))).toBe(false)
+      expect(existsSync(String(b.metadata.directory))).toBe(false)
+    }),
+  )
+
   it.live("reports invalid ids instead of passing them to git", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })

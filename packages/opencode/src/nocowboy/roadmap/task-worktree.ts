@@ -22,6 +22,7 @@
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { parseRenameMap, rewriteRoadmapVerify } from "./verify-drift"
+import { runMergeQueue, type QueueStepOutcome } from "./merge-queue"
 import { clearWorkerSession, clearApproval, readWorkerSession, recordApproval } from "./worker-session"
 import { regenerateRoadmapDocs } from "./docs-regen"
 import path from "node:path"
@@ -549,7 +550,7 @@ async function runVerify(
   ctx: Ctx,
   directory: string,
   commands: string[],
-): Promise<{ ok: true } | { ok: false; error: string; cancelled?: boolean; timedOut?: boolean }> {
+): Promise<{ ok: true } | { ok: false; error: string; output?: string; cancelled?: boolean; timedOut?: boolean }> {
   for (const command of commands) {
     // `--no-verify` is deliberately absent here: this IS the verification gate,
     // and its output is streamed so the user can see what is running.
@@ -589,6 +590,7 @@ async function runVerify(
     const tail = output.split("\n").slice(-30).join("\n")
     return {
       ok: false,
+      output,
       error: [
         `verification failed in the worktree: ${command}`,
         tail ? `\n${tail}` : "",
@@ -930,6 +932,73 @@ export async function approve(input: { root: string; id: string } & WorktreeRunO
   return { ok: true, changed: true, logPath: ctx.log.path }
 }
 
+/** Commit the worktree's pending work; shared by finish and the merge queue. */
+async function commitWorktree(
+  ctx: Ctx,
+  directory: string,
+  id: string,
+  message?: string,
+): Promise<{ ok: true; committed: boolean } | { ok: false; error: string; cancelled?: boolean; timedOut?: boolean }> {
+  const status = await git(ctx, directory, ["status", "--porcelain", "--untracked-files=all"], "Состояние worktree", { quiet: true })
+  if (!status.ok) {
+    return { ok: false, error: failure(status, "failed to read worktree status"), cancelled: status.cancelled, timedOut: status.timedOut }
+  }
+  if (!status.stdout) return { ok: true, committed: false }
+  const add = await git(ctx, directory, ["add", "-A"], "Подготовка изменений")
+  if (!add.ok) {
+    return { ok: false, error: failure(add, "failed to stage task work"), cancelled: add.cancelled, timedOut: add.timedOut }
+  }
+  // `--no-verify`: the repository pre-commit chain (typecheck, ratchet, i18n
+  // tests, roadmap verify) is exactly the silent multi-minute block users
+  // experienced. `verify` below is the explicit, streamed, timed gate, and the
+  // post-merge audit verifies the result.
+  const commitMessage = message?.trim() || `task(${id}): apply roadmap stage`
+  const commit = await git(ctx, directory, ["commit", "--no-verify", "-m", commitMessage], "Коммит работы stage")
+  if (!commit.ok) {
+    return { ok: false, error: failure(commit, "failed to commit task work"), cancelled: commit.cancelled, timedOut: commit.timedOut }
+  }
+  return { ok: true, committed: true }
+}
+
+/**
+ * The finish gate: the ticket must have gone through its own review. in_review
+ * is written by worktree(action="review") before the reviewer runs; merged is
+ * only a retry after a crash that landed the merge. Finishing a planned or
+ * in_progress ticket would merge code nobody reviewed. The reviewer's own
+ * session is the artifact: `review` alone only records the stage.
+ */
+function finishGate(root: string, id: string): { ok: true } | { ok: false; error: string } {
+  const roadmapPath = path.join(root, "docs", "roadmap.json")
+  const currentStatus = existsSync(roadmapPath) ? readFeatureStatus(root, id) : undefined
+  if (
+    currentStatus &&
+    currentStatus !== REVIEW_STATUS &&
+    currentStatus !== MERGED_STATUS &&
+    currentStatus !== "done"
+  ) {
+    return {
+      ok: false,
+      error: [
+        '"' + id + '" is ' + currentStatus + ', not in_review: the ticket has not passed its own review.',
+        'Spawn the reviewer with directory="<worktree>" and, once it passes, call worktree(action="review", id="<item>") before finish.',
+        'The worktree and branch were kept; the trunk was not changed.',
+      ].join("\n"),
+    }
+  }
+  if (currentStatus === REVIEW_STATUS && !readWorkerSession(root, id, "reviewer")) {
+    return {
+      ok: false,
+      error: [
+        `"${id}" has no reviewer session recorded for this worktree.`,
+        "review() only marks the stage in_review; it does not prove anyone checked it.",
+        'Spawn the reviewer with directory="<worktree>", get its verdict, then call approve (the harness finishes) or finish again.',
+        "The worktree and branch were kept; the trunk was not changed.",
+      ].join("\n"),
+    }
+  }
+  return { ok: true }
+}
+
 /**
  * Finish a task worktree: commit its work, commit roadmap metadata in the trunk,
  * rebase onto the trunk's current HEAD, fast-forward merge, then remove the
@@ -988,48 +1057,18 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
   }
 
   const warnings: string[] = []
-  const status = await git(ctx, directory, ["status", "--porcelain", "--untracked-files=all"], "Состояние worktree", { quiet: true })
-  if (!status.ok) {
+  const work = await commitWorktree(ctx, directory, id, input.message)
+  if (!work.ok) {
     return {
       ok: false,
-      error: failure(status, "failed to read worktree status"),
+      error: work.error,
       logPath,
-      cancelled: status.cancelled,
-      timedOut: status.timedOut,
+      cancelled: work.cancelled,
+      timedOut: work.timedOut,
       worktreeKept: true,
     }
   }
-  let committed = false
-  if (status.stdout) {
-    const add = await git(ctx, directory, ["add", "-A"], "Подготовка изменений")
-    if (!add.ok) {
-      return {
-        ok: false,
-        error: failure(add, "failed to stage task work"),
-        logPath,
-        cancelled: add.cancelled,
-        timedOut: add.timedOut,
-        worktreeKept: true,
-      }
-    }
-    const message = input.message?.trim() || `task(${id}): apply roadmap stage`
-    // `--no-verify`: the repository pre-commit chain (typecheck, ratchet, i18n
-    // tests, roadmap verify) is exactly the silent multi-minute block users
-    // experienced. `verify` below is the explicit, streamed, timed gate, and the
-    // post-merge audit verifies the result.
-    const commit = await git(ctx, directory, ["commit", "--no-verify", "-m", message], "Коммит работы stage")
-    if (!commit.ok) {
-      return {
-        ok: false,
-        error: failure(commit, "failed to commit task work"),
-        logPath,
-        cancelled: commit.cancelled,
-        timedOut: commit.timedOut,
-        worktreeKept: true,
-      }
-    }
-    committed = true
-  }
+  let committed = work.committed
 
   if (input.verify && input.verify.length > 0) {
     const verified = await runVerify(ctx, directory, input.verify)
@@ -1060,40 +1099,9 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
   // runs; merged is only a retry after a crash that landed the merge. Finishing
   // a planned/in_progress ticket would merge code nobody reviewed.
   const roadmapPath = path.join(root, "docs", "roadmap.json")
-  const currentStatus = existsSync(roadmapPath) ? readFeatureStatus(root, id) : undefined
-  if (
-    currentStatus &&
-    currentStatus !== REVIEW_STATUS &&
-    currentStatus !== MERGED_STATUS &&
-    currentStatus !== "done"
-  ) {
-    return {
-      ok: false,
-      error: [
-        '"' + id + '" is ' + currentStatus + ', not in_review: the ticket has not passed its own review.',
-        'Spawn the reviewer with directory="<worktree>" and, once it passes, call worktree(action="review", id="<item>") before finish.',
-        'The worktree and branch were kept; the trunk was not changed.',
-      ].join("\n"),
-      logPath,
-      worktreeKept: true,
-    }
-  }
-
-  // `review` runs BEFORE the reviewer, so it cannot prove the verdict. The
-  // controlled merge path therefore demands the reviewer's own session too:
-  // without it, review -> finish would merge code nobody checked.
-  if (currentStatus === REVIEW_STATUS && !readWorkerSession(root, id, "reviewer")) {
-    return {
-      ok: false,
-      error: [
-        `"${id}" has no reviewer session recorded for this worktree.`,
-        "review() only marks the stage in_review; it does not prove anyone checked it.",
-        'Spawn the reviewer with directory="<worktree>", get its verdict, then call approve (the harness finishes) or finish again.',
-        "The worktree and branch were kept; the trunk was not changed.",
-      ].join("\n"),
-      logPath,
-      worktreeKept: true,
-    }
+  const gate = finishGate(root, id)
+  if (!gate.ok) {
+    return { ok: false, error: gate.error, logPath, worktreeKept: true }
   }
 
   // Keep the crash state deterministic: the ticket stays in_review (already
@@ -1485,6 +1493,307 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
     committed,
     warnings,
     audit,
+    logPath,
+  }
+}
+
+export type FinishQueueInput = {
+  root: string
+  /** Branch ids in merge-queue order. */
+  ids: string[]
+  message?: string
+  /** Commands the rebase STACK must pass before any branch merges. */
+  verify?: string[]
+} & WorktreeRunOptions
+
+export interface QueueFailureReport {
+  id: string
+  /** Raw verifier output that isolated this branch. */
+  output: string
+  /** The `FAIL <id>` block remediation parses. */
+  report: string
+}
+
+export interface FinishQueueResult {
+  ok: boolean
+  merged: string[]
+  failed: QueueFailureReport[]
+  conflicts: string[]
+  /** Verifier runs spent on this queue (stack check + bisection + re-check). */
+  runs: number
+  /** Verifier runs spent inside bisection alone (the O(log N) cost). */
+  bisectionRuns: number
+  /** True when one id was given: finish ran exactly as before. */
+  single: boolean
+  error?: string
+  cancelled?: boolean
+  timedOut?: boolean
+  worktreeKept?: boolean
+  logPath?: string
+}
+
+type StackPreparation =
+  | { ok: true; directories: Map<string, string> }
+  | {
+      ok: false
+      error: string
+      conflicts?: string[]
+      cancelled?: boolean
+      timedOut?: boolean
+      directories: Map<string, string>
+    }
+
+/**
+ * Rebuild the rebase stack for `ids` on the trunk's current HEAD.
+ *
+ * Every branch is reset to the tip it had when the queue started, then rebased
+ * onto the previous branch in the stack. The reset is what keeps a later round
+ * honest: a branch was rebased onto a branch that has since been isolated as
+ * failing, and without the reset its history would drag that failing commit
+ * back in through the next rebase.
+ */
+async function prepareStack(
+  ctx: Ctx,
+  root: string,
+  ids: string[],
+  originalTips: Map<string, string>,
+  message?: string,
+): Promise<StackPreparation> {
+  const directories = new Map<string, string>()
+  for (const id of ids) directories.set(id, worktreePath(root, id))
+
+  const head = await git(ctx, root, ["rev-parse", "HEAD"], "HEAD trunk", { quiet: true })
+  if (!head.ok) return { ok: false, error: failure(head, "failed to resolve the trunk HEAD"), directories }
+  let onto = head.stdout.trim()
+
+  for (const id of ids) {
+    const directory = worktreePath(root, id)
+    if (!existsSync(directory)) {
+      return { ok: false, error: `no worktree for "${id}" (${directory}); start it before queuing`, directories }
+    }
+    const original = originalTips.get(id)
+    if (original) {
+      // The queue owns the branch while it runs. A dirty worktree at this point
+      // means someone edited it mid-queue; resetting would destroy that work.
+      const status = await git(ctx, directory, ["status", "--porcelain", "--untracked-files=all"], "Состояние worktree", { quiet: true })
+      if (!status.ok) {
+        return { ok: false, error: failure(status, "failed to read worktree status"), cancelled: status.cancelled, timedOut: status.timedOut, directories }
+      }
+      if (status.stdout) {
+        return {
+          ok: false,
+          error: `"${id}" changed while it was queued; commit or stash it in ${directory}, then run the queue again.`,
+          directories,
+        }
+      }
+      const reset = await git(ctx, directory, ["reset", "--hard", original], `Восстановление ${id} перед стеком`, { quiet: true })
+      if (!reset.ok) {
+        return { ok: false, error: failure(reset, `could not restore ${id} to its queued tip`), cancelled: reset.cancelled, timedOut: reset.timedOut, directories }
+      }
+    } else {
+      const work = await commitWorktree(ctx, directory, id, message)
+      if (!work.ok) {
+        return { ok: false, error: work.error, cancelled: work.cancelled, timedOut: work.timedOut, directories }
+      }
+      const queued = await git(ctx, directory, ["rev-parse", "HEAD"], `HEAD ${id}`, { quiet: true })
+      if (!queued.ok) {
+        return { ok: false, error: failure(queued, `failed to resolve the tip of "${id}"`), cancelled: queued.cancelled, timedOut: queued.timedOut, directories }
+      }
+      originalTips.set(id, queued.stdout.trim())
+    }
+
+    emitStep(ctx, `stack:${id}`, `→ Rebase ${taskBranch(id)} на стек очереди`)
+    const rebased = await git(ctx, directory, ["rebase", onto], `Rebase ${id} на стек`)
+    if (!rebased.ok) {
+      const conflicts = conflictsFromOutput(`${rebased.stdout}\n${rebased.stderr}`)
+      const recovery = await recoverInterrupted(ctx, directory, true)
+      return {
+        ok: false,
+        error: [
+          rebased.cancelled
+            ? `Операция отменена во время rebase ${id}. Worktree и ветка сохранены.`
+            : rebased.timedOut
+              ? failure(rebased, `rebase ${id} timed out`)
+              : `rebase of "${id}" onto the merge stack failed; resolve the conflict inside ${directory}, then run the queue again.`,
+          ...(conflicts.length ? [`conflicted files: ${conflicts.join(", ")}`] : []),
+          ...(recovery.length ? ["", "warnings:", ...recovery.map((item) => `  ${item}`)] : []),
+        ].join("\n"),
+        conflicts,
+        cancelled: rebased.cancelled,
+        timedOut: rebased.timedOut,
+        directories,
+      }
+    }
+
+    const tip = await git(ctx, directory, ["rev-parse", "HEAD"], `HEAD ${id}`, { quiet: true })
+    if (!tip.ok) {
+      return { ok: false, error: failure(tip, `failed to resolve the rebased tip of "${id}"`), cancelled: tip.cancelled, timedOut: tip.timedOut, directories }
+    }
+    onto = tip.stdout.trim()
+  }
+
+  return { ok: true, directories }
+}
+
+/**
+ * Finish a batch as a merge queue.
+ *
+ * One id is delegated to `finish` unchanged — the queue must not alter the
+ * single-branch behaviour every existing caller depends on. Several ids are
+ * verified as one rebase stack; a red stack is bisected to the minimal failing
+ * branch, the green branches merge in queue order, and the failing one is
+ * reported as `FAIL <id>` with the verifier's output.
+ */
+export async function finishQueue(input: FinishQueueInput): Promise<FinishQueueResult> {
+  const { root: inputRoot, ids: rawIds, message, verify: commands, ...options } = input
+  const ids: string[] = []
+  for (const raw of rawIds ?? []) {
+    const id = normalizeID(raw)
+    if (!id) {
+      return { ok: false, merged: [], failed: [], conflicts: [], runs: 0, bisectionRuns: 0, single: false, error: `invalid task id: ${JSON.stringify(raw)}` }
+    }
+    if (ids.includes(id)) {
+      return { ok: false, merged: [], failed: [], conflicts: [], runs: 0, bisectionRuns: 0, single: false, error: `the queue lists "${id}" twice` }
+    }
+    ids.push(id)
+  }
+  if (ids.length === 0) {
+    return { ok: false, merged: [], failed: [], conflicts: [], runs: 0, bisectionRuns: 0, single: false, error: "the merge queue is empty" }
+  }
+
+  if (ids.length === 1) {
+    const result = await finish({ root: inputRoot, id: ids[0], message, verify: commands, ...options })
+    if (result.ok) {
+      return {
+        ok: true,
+        merged: [ids[0]],
+        failed: [],
+        conflicts: [],
+        runs: 0,
+        bisectionRuns: 0,
+        single: true,
+        logPath: result.logPath,
+      }
+    }
+    return {
+      ok: false,
+      merged: [],
+      failed: [],
+      conflicts: result.conflicts ?? [],
+      runs: 0,
+      bisectionRuns: 0,
+      single: true,
+      error: result.error,
+      cancelled: result.cancelled,
+      timedOut: result.timedOut,
+      worktreeKept: result.worktreeKept,
+      logPath: result.logPath,
+    }
+  }
+
+  const provisional = makeContext(inputRoot, options, "merge-queue", NOOP_LOG)
+  const located = await locateRoot(provisional, inputRoot)
+  if (!located.ok) {
+    return { ok: false, merged: [], failed: [], conflicts: [], runs: 0, bisectionRuns: 0, single: false, error: located.error }
+  }
+  const root = located.root
+  const ctx = makeContext(root, options, "merge-queue")
+  const logPath = ctx.log.path
+
+  const branchNow = await currentBranch(ctx, root)
+  for (const id of ids) {
+    const branch = taskBranch(id)
+    const recorded = await baseFor(ctx, root, branch)
+    if (recorded && branchNow !== recorded) {
+      return {
+        ok: false,
+        merged: [],
+        failed: [],
+        conflicts: [],
+        runs: 0,
+        bisectionRuns: 0,
+        single: false,
+        error: `the main workspace is on "${branchNow ?? "detached HEAD"}", but "${id}" was based on "${recorded}". Switch back to "${recorded}" before running the queue.`,
+        logPath,
+      }
+    }
+    if (!existsSync(worktreePath(root, id))) {
+      return {
+        ok: false,
+        merged: [],
+        failed: [],
+        conflicts: [],
+        runs: 0,
+        bisectionRuns: 0,
+        single: false,
+        error: `no worktree for "${id}" (${worktreePath(root, id)}); start it before queuing`,
+        logPath,
+      }
+    }
+    const gate = finishGate(root, id)
+    if (!gate.ok) {
+      return { ok: false, merged: [], failed: [], conflicts: [], runs: 0, bisectionRuns: 0, single: false, error: gate.error, worktreeKept: true, logPath }
+    }
+  }
+
+  const originalTips = new Map<string, string>()
+  let directories = new Map<string, string>()
+
+  const outcome = await runMergeQueue({
+    ids,
+    prepare: async (remaining): Promise<QueueStepOutcome> => {
+      const prepared = await prepareStack(ctx, root, remaining, originalTips, message)
+      directories = prepared.directories
+      if (prepared.ok) return { ok: true }
+      return {
+        ok: false,
+        error: prepared.error,
+        conflicts: prepared.conflicts,
+        cancelled: prepared.cancelled,
+        timedOut: prepared.timedOut,
+      }
+    },
+    verify: async (prefix) => {
+      if (!commands || commands.length === 0) return { ok: true }
+      const id = prefix[prefix.length - 1]
+      const directory = directories.get(id)
+      if (!directory) return { ok: false, output: `no prepared worktree for "${id}"` }
+      const result = await runVerify(ctx, directory, commands)
+      if (result.ok) return { ok: true }
+      return {
+        ok: false,
+        output: result.output ?? result.error,
+        cancelled: result.cancelled,
+        timedOut: result.timedOut,
+      }
+    },
+    merge: async (id): Promise<QueueStepOutcome> => {
+      const result = await finish({ root, id, message, ...options })
+      if (result.ok) return { ok: true }
+      return {
+        ok: false,
+        error: result.error,
+        conflicts: result.conflicts,
+        cancelled: result.cancelled,
+        timedOut: result.timedOut,
+      }
+    },
+  })
+
+  emitStep(ctx, "queue", outcome.ok ? `→ Очередь мержей: влито ${outcome.merged.length}` : `→ Очередь мержей остановлена`)
+
+  return {
+    ok: outcome.ok,
+    merged: outcome.merged,
+    failed: outcome.failed.map((item) => ({ id: item.id, output: item.output, report: item.report })),
+    conflicts: outcome.conflicts,
+    runs: outcome.runs,
+    bisectionRuns: outcome.bisectionRuns,
+    single: false,
+    ...(outcome.error ? { error: outcome.error } : {}),
+    cancelled: outcome.cancelled,
+    timedOut: outcome.timedOut,
+    ...(outcome.ok ? {} : { worktreeKept: true }),
     logPath,
   }
 }
