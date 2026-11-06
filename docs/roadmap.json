@@ -328,13 +328,15 @@
     {
       "id": "severity-escalation-routing",
       "title": "Severity-маршрутизация эскалации блокеров",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.22.0",
       "notes": "## Контекст\n\nСейчас блокер агента выражается статусом `BLOCKED` или\n`DONE_WITH_CONCERNS` (`docs/features/escalation-statuses.md`,\n`task_done_with_concerns`). Этого достаточно, чтобы не врать о готовности, но\nнедостаточно, чтобы понять **кого будить и насколько срочно**: в автономном\nпрогоне несколько задач могут упереться в блокеры разной важности, и все они\nвыглядят одинаково.\n\nGas Town использует severity-маршрут (P0/P1/P2 → Overseer/Mayor/Deacon). Нам\nнужен структурный эквивалент внутри одного процесса: запись эскалации с\nсерьёзностью, источником, причиной и адресатом, которая видна человеку и\nпереживает сессию через handoff.\n\n## Что делает\n\n- Тип `Escalation { id, severity: P0|P1|P2, source: {agent, taskID},\n  reason, target, createdAt, ack }`.\n- Инструмент/API `escalate` создаёт запись; `BLOCKED` без эскалации остаётся\n  валидным, но автономные роли обязаны эскалировать перед остановкой.\n- Маршрут по severity: P0 — немедленно к человеку (блокирующий prompt), P1 —\n  в очередь на ревью/следующий шаг, P2 — в backlog/notes без прерывания.\n- Запись персистентна (NUTAUSIK) и попадает в handoff как «открытые\n  эскалации»; `ack` снимает её.\n- TUI: индикатор открытых эскалаций и их severity; без отдельного экрана —\n  строка/бейдж.\n\n## Точки кода\n\n- `packages/opencode/src/tool/` — инструмент `escalate`.\n- `packages/nutausik/src/service/` — хранение и выборка эскалаций.\n- `packages/opencode/src/nocowboy/session/` — handoff-секция.\n- `packages/opencode/src/nocowboy/cli/cmd/tui/` — бейдж/строка.\n\n## AC\n\n- Создание эскалации с severity/source/reason/target и чтение её обратно —\n  `bun test packages/opencode/test/nocowboy/escalation.test.ts` (critical).\n- Маршрут: P0 будит человека, P1 не блокирует, P2 не прерывает — тест на три\n  ветки.\n- Handoff включает открытые эскалации —\n  `bun test packages/opencode/test/nocowboy/handoff-escalation.test.ts`.\n- `ack` снимает эскалацию; повторный ack идемпотентен.\n- `BLOCKED` без эскалации не ломает существующие тесты статусов.\n\n**Priority:** P2\n**Version при импорте:** v1.22.0\n\nSource: docs/backlog/working/1.22.0/severity-escalation-routing.md",
       "source": "docs/backlog/working/1.22.0/severity-escalation-routing.md",
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-06T14:43:40.221Z"
+        "started_at": "2026-11-06T14:43:40.221Z",
+        "merged_at": "2026-11-06T14:50:54.981Z",
+        "merged_sha": "1b77900582687ee105ecf772036097a32227382f",
+        "attempts": 1
       },
       "verify": [
         {
