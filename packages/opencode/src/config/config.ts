@@ -433,16 +433,19 @@ export const Info = Schema.Struct({
   }),
   progress: Schema.optional(
     Schema.Struct({
-      stall_ms: Schema.optional(PositiveInt).annotate({
+      stall_ms: Schema.optional(
+        Schema.Int.check(Schema.isBetween({ minimum: 1_000, maximum: 86_400_000 })),
+      ).annotate({
         description:
-          "Mark an active agent stalled after this many milliseconds without a progress fact (default: 600000, minimum: 1000).",
+          "Mark an active agent stalled after this many milliseconds without a progress fact (default: 600000, range: 1000..86400000).",
       }),
-      loop_repeats: Schema.optional(PositiveInt).annotate({
-        description:
-          "Repeated identical progress facts that count as a loop in the problems view (default: 5, minimum: 2).",
+      loop_repeats: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 2, maximum: 100 }))).annotate({
+        description: "Repeated identical progress facts that count as a loop in the problems view (default: 5, range: 2..100).",
       }),
-      loop_window_ms: Schema.optional(PositiveInt).annotate({
-        description: "Window in which repeated facts are compared for loop detection (default: 600000).",
+      loop_window_ms: Schema.optional(
+        Schema.Int.check(Schema.isBetween({ minimum: 1_000, maximum: 86_400_000 })),
+      ).annotate({
+        description: "Window in which repeated facts are compared for loop detection (default: 600000, range: 1000..86400000).",
       }),
     }),
   ).annotate({

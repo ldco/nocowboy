@@ -9,7 +9,6 @@
  * existing mailbox and handoff mechanisms.
  */
 import type { ColorInput } from "@opentui/core"
-import { TextAttributes } from "@opentui/core"
 import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js"
 import { useSync } from "@tui/context/sync"
 import { useProject } from "@tui/context/project"
@@ -17,6 +16,7 @@ import { useToast } from "@tui/ui/toast"
 import { useI18n } from "@tui/context/i18n"
 import { useTheme } from "@tui/context/theme"
 import { icons } from "@/nocowboy/icons"
+import { FoldSection } from "@/nocowboy/components/fold-section"
 import { errorMessage } from "@/util/error"
 import {
   AGENT_STATE_ORDER,
@@ -106,34 +106,33 @@ export function ProblemsView(props: {
           {(state) => (
             <Show when={groups()[state].length > 0}>
               <box flexDirection="column" paddingBottom={1}>
-                <text fg={props.theme.text} attributes={TextAttributes.BOLD} wrapMode="none">
-                  {labels()[state]} ({groups()[state].length})
-                </text>
-                <For each={groups()[state]}>
-                  {(agent) => (
-                    <box flexDirection="column" paddingLeft={1} paddingTop={1}>
-                      <text wrapMode="none">
-                        <span style={{ fg: stateColor(agent.state, props.theme) }}>{icons.bullet}</span>
-                        <span style={{ fg: props.theme.text }}> {agent.label}</span>
-                        <span style={{ fg: props.theme.textMuted }}>
-                          {" · "}
-                          {duration(agent.idleMs)}
-                          {agent.waitingReason ? ` · ${agent.waitingReason}` : ""}
-                        </span>
-                      </text>
-                      <Show when={agent.state !== "working" && props.onNudge && props.onHandoff}>
-                        <box flexDirection="row" gap={1}>
-                          <text fg={props.theme.warning} onMouseDown={() => props.onNudge?.(agent.id)}>
-                            [{labels().nudge}]
-                          </text>
-                          <text fg={props.theme.info} onMouseDown={() => props.onHandoff?.(agent.id)}>
-                            [{labels().handoff}]
-                          </text>
-                        </box>
-                      </Show>
-                    </box>
-                  )}
-                </For>
+                <FoldSection title={labels()[state]} count={groups()[state].length} theme={props.theme}>
+                  <For each={groups()[state]}>
+                    {(agent) => (
+                      <box flexDirection="column" paddingLeft={1} paddingTop={1}>
+                        <text wrapMode="none">
+                          <span style={{ fg: stateColor(agent.state, props.theme) }}>{icons.bullet}</span>
+                          <span style={{ fg: props.theme.text }}> {agent.label}</span>
+                          <span style={{ fg: props.theme.textMuted }}>
+                            {" · "}
+                            {duration(agent.idleMs)}
+                            {agent.waitingReason ? ` · ${agent.waitingReason}` : ""}
+                          </span>
+                        </text>
+                        <Show when={agent.state !== "working" && props.onNudge && props.onHandoff}>
+                          <box flexDirection="row" gap={1}>
+                            <text fg={props.theme.warning} onMouseDown={() => props.onNudge?.(agent.id)}>
+                              [{labels().nudge}]
+                            </text>
+                            <text fg={props.theme.info} onMouseDown={() => props.onHandoff?.(agent.id)}>
+                              [{labels().handoff}]
+                            </text>
+                          </box>
+                        </Show>
+                      </box>
+                    )}
+                  </For>
+                </FoldSection>
               </box>
             </Show>
           )}

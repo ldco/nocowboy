@@ -1927,6 +1927,27 @@ test("permission config preserves user key order", async () => {
   // kilocode_change end
 })
 
+test("progress config bounds are enforced by the schema", () => {
+  const valid = ConfigParse.schema(
+    Config.Info,
+    { progress: { stall_ms: 1_000, loop_repeats: 2, loop_window_ms: 1_000 } },
+    "test",
+  )
+  expect(valid.progress).toEqual({ stall_ms: 1_000, loop_repeats: 2, loop_window_ms: 1_000 })
+
+  for (const progress of [
+    { stall_ms: 0 },
+    { stall_ms: -1 },
+    { stall_ms: 999 },
+    { stall_ms: 86_400_001 },
+    { loop_repeats: 1 },
+    { loop_repeats: 101 },
+    { loop_window_ms: 999 },
+  ]) {
+    expect(() => ConfigParse.schema(Config.Info, { progress }, "test")).toThrow()
+  }
+})
+
 test("config parser preserves permission order while rejecting unknown top-level keys", () => {
   const config = ConfigParse.schema(
     Config.Info,
