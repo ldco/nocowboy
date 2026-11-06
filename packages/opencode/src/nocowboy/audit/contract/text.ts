@@ -183,3 +183,122 @@ export function objectTopLevelStrings(source: string, openIndex: number): Array<
   }
   return entries
 }
+
+/**
+ * A per-character map of source positions that are real code.
+ *
+ * `1` marks code, `0` marks a comment or a string/template literal. Call-site
+ * detectors check the match offset against the mask so quoted documentation
+ * (`Tool.define(SOME_ID, …)` in a comment) and template text that mentions an
+ * API cannot be mistaken for a registration. Argument parsing still reads the
+ * raw source: the literal inside a call is a string, but the call itself is
+ * code.
+ */
+export function buildCodeMask(source: string, style: "c" | "hash"): Uint8Array {
+  const mask = new Uint8Array(source.length).fill(1)
+  const blank = (from: number, to: number): void => {
+    for (let i = from; i < to && i < mask.length; i++) if (source.charCodeAt(i) !== 10) mask[i] = 0
+  }
+  let i = 0
+  while (i < source.length) {
+    const ch = source.charAt(i)
+    const next = source.charAt(i + 1)
+    if (style === "c" && ch === "/" && next === "/") {
+      let end = i
+      while (end < source.length && source.charCodeAt(end) !== 10) end++
+      blank(i, end)
+      i = end
+      continue
+    }
+    if (style === "c" && ch === "/" && next === "*") {
+      const close = source.indexOf("*/", i + 2)
+      const end = close === -1 ? source.length : close + 2
+      blank(i, end)
+      i = end
+      continue
+    }
+    if (style === "hash" && ch === "#") {
+      let end = i
+      while (end < source.length && source.charCodeAt(end) !== 10) end++
+      blank(i, end)
+      i = end
+      continue
+    }
+    if (ch === '"' || ch === "'" || (style === "c" && ch === "`")) {
+      const quote = ch
+      const triple = style === "hash" && source.slice(i, i + 3) === quote.repeat(3)
+      const closing = triple ? quote.repeat(3) : quote
+      let end = i + closing.length
+      while (end < source.length) {
+        if (source.charAt(end) === "\\" && !triple) {
+          end += 2
+          continue
+        }
+        if (source.startsWith(closing, end)) {
+          end += closing.length
+          break
+        }
+        end++
+      }
+      blank(i, end)
+      i = end
+      continue
+    }
+    i++
+  }
+  return mask
+}
+
+/** True when the character at `index` is real code (not a comment or string). */
+export function isCode(mask: Uint8Array, index: number): boolean {
+  return mask[index] === 1
+}
+
+/**
+ * The open-parenthesis offset of a call whose name ended at `nameEnd`.
+ *
+ * Type arguments are skipped (`Tool.define<Params, Meta>(`), including generic
+ * lists that span lines; an arrow function type (`=>`) does not close the
+ * angle-bracket nesting.
+ */
+export function callOpenIndex(source: string, nameEnd: number): number | undefined {
+  let i = nameEnd
+  while (i < source.length && /\s/.test(source.charAt(i))) i++
+  if (source.charAt(i) === "<") {
+    const end = skipTypeArguments(source, i)
+    if (end === -1) return undefined
+    i = end
+  }
+  while (i < source.length && /\s/.test(source.charAt(i))) i++
+  return source.charAt(i) === "(" ? i : undefined
+}
+
+function skipTypeArguments(source: string, start: number): number {
+  let depth = 0
+  let quote: string | null = null
+  for (let i = start; i < source.length; i++) {
+    const ch = source.charAt(i)
+    if (quote) {
+      if (ch === "\\") {
+        i++
+        continue
+      }
+      if (ch === quote) quote = null
+      continue
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      quote = ch
+      continue
+    }
+    if (ch === "<") {
+      depth++
+      continue
+    }
+    if (ch !== ">") continue
+    // `=>` is an arrow type, not the end of the type-argument list.
+    if (source.charAt(i - 1) === "=") continue
+    depth--
+    if (depth === 0) return i + 1
+  }
+  return -1
+}

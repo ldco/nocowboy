@@ -7,8 +7,9 @@
  * turns a missing one into an error before the audit runs, so the list cannot
  * silently rot into a blanket suppression.
  *
- * Targets are the adapter's stable symbol: a tool id, an event type, a
- * registry entry name, a handle name or a manifest reference.
+ * The list is calibrated to real output: every entry below suppresses exactly
+ * one finding (the test suite asserts the count). There are no wildcards and
+ * no whole-rule entries.
  */
 
 export interface ContractAllowlistEntry {
@@ -20,31 +21,73 @@ export interface ContractAllowlistEntry {
 const MIN_JUSTIFICATION_LENGTH = 20
 
 /**
- * Real, reviewed exceptions in this repository.
+ * Harness-internal tools that operate on state the session already owns.
  *
- * Server lifecycle events are emitted for HTTP SSE clients; the consumer is
- * outside this process, so no in-repo `Bus.subscribe` can exist.
+ * They do not request a permission key because the caller is the harness
+ * itself: the orchestrator, the roadmap conductor or the agent runtime. They
+ * are not user-facing resource boundaries, so the tool↔permission contract
+ * deliberately leaves them unbound.
  */
 export const CONTRACT_ALLOWLIST: readonly ContractAllowlistEntry[] = [
   {
-    ruleId: "contract/event-subscriber",
-    target: "server.connected",
-    justification: "Delivered to HTTP SSE clients; the subscriber lives outside this process.",
-  },
-  {
-    ruleId: "contract/event-subscriber",
-    target: "global.disposed",
-    justification: "Delivered to HTTP SSE clients; the subscriber lives outside this process.",
-  },
-  {
-    ruleId: "contract/event-subscriber",
-    target: "global.config.updated",
-    justification: "Delivered to HTTP SSE clients so external editors reload; no in-process subscriber exists.",
+    ruleId: "contract/tool-permission",
+    target: "goal_set",
+    justification: "Session-goal control invoked by the orchestrator; it writes only the caller's own goal state.",
   },
   {
     ruleId: "contract/tool-permission",
-    target: "external_directory",
-    justification: "Path-sandbox permission enforced by the permission service, not bound to a single tool.",
+    target: "goal_clear",
+    justification: "Session-goal control invoked by the orchestrator; it clears only the caller's own goal state.",
+  },
+  {
+    ruleId: "contract/tool-permission",
+    target: "plan_exit",
+    justification: "Plan-mode transition; the mode and its tools are already gated by the agent configuration.",
+  },
+  {
+    ruleId: "contract/tool-permission",
+    target: "team_spawn",
+    justification: "Starts subagent sessions that inherit the caller's permission rules; it grants no new resource access.",
+  },
+  {
+    ruleId: "contract/tool-permission",
+    target: "worktree",
+    justification: "Creates and removes directories under the harness-owned .nocowboy/worktrees path; no user path is touched.",
+  },
+  {
+    ruleId: "contract/tool-permission",
+    target: "roadmap_audit",
+    justification: "Verifies the roadmap files the operator already owns; it reads and promotes only roadmap metadata.",
+  },
+  {
+    ruleId: "contract/tool-permission",
+    target: "complete_task",
+    justification: "Dispatcher bookkeeping; it writes the task record the agent already owns and nothing else.",
+  },
+  {
+    ruleId: "contract/tool-permission",
+    target: "check",
+    justification: "Runs the project's configured diagnostics and reports them; it does not mutate user files.",
+  },
+  {
+    ruleId: "contract/tool-permission",
+    target: "escalate",
+    justification: "Routes a blocker note to a human or the backlog; it records text and touches no repository file.",
+  },
+  {
+    ruleId: "contract/tool-permission",
+    target: "invalid",
+    justification: "Placeholder for malformed tool calls; it performs no work and reaches no resource.",
+  },
+  {
+    ruleId: "contract/tool-permission",
+    target: "task_status",
+    justification: "Read-only status query for a background task the caller already spawned in this session.",
+  },
+  {
+    ruleId: "contract/tool-permission",
+    target: "suggest",
+    justification: "Presents a choice to the human; the human decision is itself the gate, so a second key is redundant.",
   },
 ]
 

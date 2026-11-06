@@ -116,6 +116,8 @@ interface ContractCoverage {
   allowed: string[]
   /** Roadmap files the adapter could not parse. */
   parseErrors: string[]
+  /** Global `subscribeAll` sinks that deliver every event. */
+  globalEventSubscribers: string[]
 }
 
 interface ContractAuditResult {
@@ -174,8 +176,11 @@ function build(tree: ContractTree, options: ContractAuditOptions): ContractAudit
 
   // ── tool ↔ handler ↔ permission ────────────────────────────────────────
   const permissionNames = new Set(typescript.permissions.map((permission) => permission.name))
-  const usedPermissions = new Set<string>()
+  // A permission key is live when a tool declares it inline, a tool id is the
+  // key, or another registry (agent ruleset, auto-classifier) uses it.
+  const usedPermissions = new Set<string>(typescript.permissionReferences)
   for (const tool of typescript.tools) {
+    for (const permission of tool.permissions) usedPermissions.add(permission)
     if (!tool.id) {
       unresolved.push(`${tool.path}:${tool.line} tool id expression ${tool.rawId}`)
       continue
@@ -193,21 +198,32 @@ function build(tree: ContractTree, options: ContractAuditOptions): ContractAudit
         evidence: [`Tool.define(${tool.rawId}) has no execute member`, `registry: ${tool.path}:${tool.line}`],
       })
     }
-    const permission = typescript.toolPermissions[tool.id] ?? tool.id
-    usedPermissions.add(permission)
-    if (!permissionNames.has(permission)) {
+    // The real binding is the inline `permission: "…"` the tool asks for.
+    // A tool that asks for nothing is bound by its id only when that id is a
+    // declared permission key; otherwise it genuinely has no binding.
+    const mapped = typescript.toolPermissions[tool.id]
+    const bindings =
+      tool.permissions.length > 0
+        ? tool.permissions
+        : mapped
+          ? [mapped]
+          : permissionNames.has(tool.id)
+            ? [tool.id]
+            : []
+    for (const binding of bindings) usedPermissions.add(binding)
+    if (bindings.length === 0) {
       emit({
         ruleId: CONTRACT_RULE_IDS.toolPermission,
         target: tool.id,
         symbol: `${tool.id}:permission`,
         severity: "critical",
-        message: `tool \`${tool.id}\` has no permission entry \`${permission}\``,
+        message: `tool \`${tool.id}\` declares no permission binding`,
         language: "typescript",
         path: tool.path,
         line: tool.line,
         evidence: [
           `tool \`${tool.id}\` is registered in ${tool.path}:${tool.line}`,
-          `permission contract \`${typescript.permissionSource ?? "missing"}\` has no \`${permission}\``,
+          "no inline `permission:` and the id is not a permission contract key",
         ],
       })
     }
@@ -219,7 +235,7 @@ function build(tree: ContractTree, options: ContractAuditOptions): ContractAudit
       target: permission.name,
       symbol: `${permission.name}:permission`,
       severity: "warning",
-      message: `permission entry \`${permission.name}\` has no registered tool`,
+      message: `permission entry \`${permission.name}\` has no registered tool or ruleset reference`,
       language: "typescript",
       path: permission.path,
       line: permission.line,
@@ -241,7 +257,12 @@ function build(tree: ContractTree, options: ContractAuditOptions): ContractAudit
     list.push(reference)
     subscribersByType.set(reference.type, list)
   }
+  // A global sink (`subscribeAll` in the HTTP event log and the plugin hook)
+  // is a subscriber for every event; only per-type subscriptions remain
+  // meaningful when the tree has no such sink.
+  const hasGlobalEventSink = typescript.events.globalSubscribers.length > 0
   for (const [type, emits] of emitsByType) {
+    if (hasGlobalEventSink) continue
     if ((subscribersByType.get(type) ?? []).length > 0) continue
     const definition = definitionByType.get(type)
     const first = emits[0]
@@ -440,6 +461,7 @@ function build(tree: ContractTree, options: ContractAuditOptions): ContractAudit
       unresolved,
       allowed,
       parseErrors: roadmap.parseErrors,
+      globalEventSubscribers: typescript.events.globalSubscribers,
     },
   }
 }
@@ -458,6 +480,7 @@ export function renderContractAuditText(result: ContractAuditResult): string {
     `roadmap features: ${result.coverage.roadmapFeatures}`,
     `findings: ${result.findings.length}`,
     `allowed: ${result.coverage.allowed.length}`,
+    `global event sinks: ${result.coverage.globalEventSubscribers.length}`,
     `unresolved references: ${result.coverage.unresolved.length}`,
   ]
   for (const finding of result.findings) {

@@ -14,8 +14,11 @@ import type { ContractTree } from "./files"
 import { baseName, dirName, extensionOf, resolveImport, resolveModuleFile } from "./files"
 import {
   balancedRegion,
+  buildCodeMask,
+  callOpenIndex,
   chainTail,
   identifierChain,
+  isCode,
   lineAt,
   objectTopLevelKeys,
   objectTopLevelStrings,
@@ -34,6 +37,8 @@ interface ToolFact {
   line: number
   /** The definition supplies an `execute` handler. */
   hasHandler: boolean
+  /** Inline `permission: "…"` bindings declared inside the tool body. */
+  permissions: string[]
 }
 
 interface PermissionFact {
@@ -59,6 +64,8 @@ interface EventFacts {
   definitions: EventDefinitionFact[]
   emits: EventReferenceFact[]
   subscribers: EventReferenceFact[]
+  /** Global `subscribeAll` sinks; each one receives every event in the tree. */
+  globalSubscribers: string[]
   unresolved: string[]
 }
 
@@ -107,6 +114,8 @@ interface TypeScriptContractFacts {
   permissions: PermissionFact[]
   permissionSource: string | undefined
   toolPermissions: Readonly<Record<string, string>>
+  /** Every permission name referenced as `permission: "…"` in the tree. */
+  permissionReferences: readonly string[]
   events: EventFacts
   commands: CommandFacts
   skills: SkillFacts
@@ -129,24 +138,59 @@ function extractTools(tree: ContractTree): ToolFact[] {
   const tools: ToolFact[] = []
   for (const file of tsFiles(tree)) {
     const constants = stringConstants(file)
-    for (const match of file.source.matchAll(/\bTool\.define\s*\(/g)) {
-      const open = (match.index ?? 0) + match[0].length - 1
+    const mask = buildCodeMask(file.source, "c")
+    const permission = /\bpermission\s*:\s*(["'])([^"']+)\1/g
+    // A single-tool file may ask for its permission inside a helper function
+    // rather than the define body (`recall.ts`). Multi-tool files stay scoped
+    // to the right definition so siblings cannot borrow each other's binding.
+    const definitions = [...file.source.matchAll(/\bTool\.define\b/g)].filter((match) => isCode(mask, match.index ?? 0))
+    const filePermissions = [...file.source.matchAll(permission)]
+      .filter((match) => isCode(mask, match.index ?? 0))
+      .map((match) => match[2] ?? "")
+    for (const match of definitions) {
+      const at = match.index ?? 0
+      // `Tool.define<Params, Meta, Service, "id">(` carries type arguments
+      // between the name and the call parenthesis, possibly multiline.
+      const open = callOpenIndex(file.source, at + match[0].length)
+      if (open === undefined) continue
       const region = balancedRegion(file.source, open, { open: "(", close: ")" })
       if (!region) continue
       const args = splitTopLevel(region.slice(1, -1))
       const rawId = (args[0] ?? "").trim()
       const literal = stringLiteral(rawId)
       const id = literal ?? constants.get(rawId) ?? null
+      const inline = [...region.matchAll(permission)].map((entry) => entry[2] ?? "")
+      const permissions = definitions.length === 1 ? [...inline, ...filePermissions] : inline
       tools.push({
         id,
         rawId,
         path: file.path,
-        line: lineAt(file.source, match.index ?? 0),
+        line: lineAt(file.source, at),
         hasHandler: /\bexecute\s*[:=]/.test(region),
+        permissions: [...new Set(permissions.filter((name) => name.length > 0))],
       })
     }
   }
   return tools
+}
+
+/**
+ * Permission names referenced anywhere as `permission: "…"`.
+ *
+ * A permission key is not dead just because no tool declares it: the
+ * auto-classifier and agent rulesets are legitimate consumers. The contract
+ * only calls a key orphaned when nothing references it.
+ */
+function extractPermissionReferences(tree: ContractTree): string[] {
+  const names = new Set<string>()
+  for (const file of tsFiles(tree)) {
+    const mask = buildCodeMask(file.source, "c")
+    for (const match of file.source.matchAll(/\bpermission\s*:\s*(["'])([^"']+)\1/g)) {
+      if (!isCode(mask, match.index ?? 0)) continue
+      if (match[2]) names.add(match[2])
+    }
+  }
+  return [...names].sort()
 }
 
 function permissionFiles(tree: ContractTree) {
@@ -191,14 +235,18 @@ function extractEvents(tree: ContractTree): EventFacts {
   const definitions: EventDefinitionFact[] = []
   for (const file of tsFiles(tree)) {
     if (file.path.endsWith("bus/bus-event.ts")) continue
-    for (const match of file.source.matchAll(/\bBusEvent\.define\s*\(/g)) {
-      const open = (match.index ?? 0) + match[0].length - 1
+    const mask = buildCodeMask(file.source, "c")
+    for (const match of file.source.matchAll(/\bBusEvent\.define\b/g)) {
+      const at = match.index ?? 0
+      if (!isCode(mask, at)) continue
+      const open = callOpenIndex(file.source, at + match[0].length)
+      if (open === undefined) continue
       const region = balancedRegion(file.source, open, { open: "(", close: ")" })
       if (!region) continue
       const type = stringLiteral(splitTopLevel(region.slice(1, -1))[0] ?? "")
-      const symbol = precedingSymbol(file.source, match.index ?? 0)
+      const symbol = precedingSymbol(file.source, at)
       if (!type || !symbol) continue
-      definitions.push({ type, symbol, path: file.path, line: lineAt(file.source, match.index ?? 0) })
+      definitions.push({ type, symbol, path: file.path, line: lineAt(file.source, at) })
     }
   }
 
@@ -223,13 +271,17 @@ function extractEvents(tree: ContractTree): EventFacts {
     kind: "publish" | "subscribe",
     target: EventReferenceFact[],
   ): void => {
+    // `Bus.publish` is the module helper; `bus.publish` is the service
+    // instance (mcp/index.ts publishes through it).
     const pattern =
       kind === "publish"
-        ? /\bBus\.publish(?:All|Callback|AllCallback)?\s*\(/g
-        : /\bBus\.subscribe(?:All|Callback|AllCallback)?\s*\(/g
+        ? /\b(?:Bus|bus)\.publish(?:All|Callback|AllCallback)?\s*\(/g
+        : /\b(?:Bus|bus)\.subscribe(?:All|Callback|AllCallback)?\s*\(/g
     for (const file of tsFiles(tree)) {
       if (file.path.endsWith("bus/index.ts")) continue
+      const mask = buildCodeMask(file.source, "c")
       for (const match of file.source.matchAll(pattern)) {
+        if (!isCode(mask, match.index ?? 0)) continue
         const open = (match.index ?? 0) + match[0].length - 1
         const region = balancedRegion(file.source, open, { open: "(", close: ")" })
         if (!region) continue
@@ -253,7 +305,24 @@ function extractEvents(tree: ContractTree): EventFacts {
   }
   scanReferences("publish", emits)
   scanReferences("subscribe", subscribers)
-  return { definitions, emits, subscribers, unresolved }
+
+  // `subscribeAll` receives every event: the HTTP event-replay log and the
+  // plugin event hook both fan out from it. When such a sink exists, an emit
+  // is delivered by definition; the per-type subscriber check would otherwise
+  // report every event in the tree.
+  const globalSubscribers: string[] = []
+  for (const file of tsFiles(tree)) {
+    if (file.path.endsWith("bus/index.ts")) continue
+    const mask = buildCodeMask(file.source, "c")
+    for (const match of file.source.matchAll(
+      /(?:\b[A-Za-z_$][\w$]*\.)*(?:Bus|bus)\.subscribeAll(?:Callback)?\s*\(/g,
+    )) {
+      if (!isCode(mask, match.index ?? 0)) continue
+      globalSubscribers.push(`${file.path}:${lineAt(file.source, match.index ?? 0)}`)
+    }
+  }
+
+  return { definitions, emits, subscribers, globalSubscribers, unresolved }
 }
 
 interface NamedImport {
@@ -278,10 +347,14 @@ function namedImports(source: string): Map<string, NamedImport> {
   return imports
 }
 
-function importedSpecifiers(source: string): string[] {
+function importedSpecifiers(source: string, mask: Uint8Array): string[] {
   const specifiers: string[] = []
-  for (const match of source.matchAll(/\bfrom\s*["']([^"']+)["']/g)) specifiers.push(match[1] ?? "")
-  for (const match of source.matchAll(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)) specifiers.push(match[1] ?? "")
+  for (const match of source.matchAll(/\bfrom\s*["']([^"']+)["']/g)) {
+    if (isCode(mask, match.index ?? 0)) specifiers.push(match[1] ?? "")
+  }
+  for (const match of source.matchAll(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)) {
+    if (isCode(mask, match.index ?? 0)) specifiers.push(match[1] ?? "")
+  }
   return specifiers.filter((specifier) => specifier.length > 0)
 }
 
@@ -296,7 +369,7 @@ function reachableModules(tree: ContractTree, roots: readonly string[]): Set<str
     reachable.add(current)
     const file = byPath.get(current)
     if (!file) continue
-    for (const specifier of importedSpecifiers(file.source)) {
+    for (const specifier of importedSpecifiers(file.source, buildCodeMask(file.source, "c"))) {
       const resolved = resolveImport(tree, current, specifier)
       if (resolved && !reachable.has(resolved)) queue.push(resolved)
     }
@@ -328,7 +401,7 @@ function extractCommands(tree: ContractTree): CommandFacts {
       if (!name || item.trim() !== name) continue
       const imported = imports.get(name)
       if (!imported) continue
-      const resolved = resolveModuleFile(tree, file.path, imported.specifier)
+      const resolved = resolveImport(tree, file.path, imported.specifier)
       entries.push({
         name,
         specifier: imported.specifier,
@@ -362,9 +435,9 @@ function extractSkills(tree: ContractTree): SkillFacts {
   const resolvedFiles = new Set<string>()
   for (const file of tsFiles(tree)) {
     if (baseName(file.path) !== "builtin.ts" || !file.source.includes("BUILTIN_SKILLS")) continue
-    registryPath = registryPath ?? file.path
     const array = file.source.match(/\bBUILTIN_SKILLS\s*(?::[^=\n]+)?=\s*\[/)
-    if (!array) continue
+    if (!array || !isCode(buildCodeMask(file.source, "c"), array.index ?? 0)) continue
+    registryPath = registryPath ?? file.path
     const open = (array.index ?? 0) + array[0].length - 1
     const region = balancedRegion(file.source, open, { open: "[", close: "]" })
     if (!region) continue
@@ -406,6 +479,7 @@ export function analyzeTypeScriptContracts(tree: ContractTree): TypeScriptContra
     permissions,
     permissionSource: source,
     toolPermissions: extractToolPermissions(tree),
+    permissionReferences: extractPermissionReferences(tree),
     events: extractEvents(tree),
     commands: extractCommands(tree),
     skills: extractSkills(tree),

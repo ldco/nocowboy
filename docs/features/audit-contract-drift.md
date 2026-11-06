@@ -55,10 +55,15 @@ The TypeScript registry adapter is one adapter, not the model. Every rule
 consumes facts; another language adds an adapter under `audit/contract/` and
 reuses the same detectors.
 
-- **TypeScript** — `Tool.define`, the permission `Schema.Struct`, bus
-  `BusEvent.define`/`Bus.publish`/`Bus.subscribe`, `commands = [...]` with its
-  transitive import graph (static and dynamic, including the `@/` aliases), and
-  `BUILTIN_SKILLS`.
+- **TypeScript** — `Tool.define` (with multiline type arguments), the
+  permission `Schema.Struct`, bus
+  `BusEvent.define`/`Bus.publish`/`bus.publish`/`Bus.subscribe`, `commands =
+  [...]` with its transitive import graph (static and dynamic, including `@/`
+  aliases), and `BUILTIN_SKILLS`. A tool's permission binding is the inline
+  `permission: "…"` its body (or, for a single-tool file, its helpers) asks
+  for; the id is only a fallback when that id is a declared permission key.
+  Custom keys are valid bindings because the config schema accepts them
+  through its rest record.
 - **Python** — every dotted route decorator (`@router.post`, `@app.put`, …).
   A body method counts as schema-validated when a handler parameter is
   annotated with a non-primitive body type; `Query`/`Path`/`Header`/`Depends`
@@ -72,6 +77,24 @@ reuses the same detectors.
   `pom.xml` (`module`, `systemPath`), `build.gradle(.kts)` (`include`),
   `composer.json` (path repositories), `Gemfile` (`path:`), `*.csproj`
   (`ProjectReference`, `HintPath`).
+
+## Event sinks
+
+An `emit without a subscriber` finding means nothing in the tree consumes the
+event. A global `subscribeAll` sink — the HTTP event-replay log
+(`event-replay.ts`) and the plugin event hook both use it — receives **every**
+event, so per-type emit checks are satisfied while such a sink exists. The
+`subscriber without emit` direction stays active. A repository without a global
+sink (the fixtures) still reports an emit with no subscriber.
+
+## Source masking
+
+Call-site detection runs against a code mask: comment text and string/template
+literals are excluded, so documentation like ``Tool.define(SOME_ID, …)`` or a
+message template that mentions `Bus.publish` is not a registration. Argument
+parsing still reads the raw source, because the tool id and the event type are
+string literals inside a real call. A dynamic id (`ShellID.ToolID`) stays
+unresolved rather than guessed.
 
 ## Unresolved is coverage, not a finding
 
@@ -91,9 +114,13 @@ scanned.
 `contract/allowlist.ts` holds reviewed exceptions. Every entry names a rule, a
 target and a written justification; `validateAllowlist` rejects a missing or
 too-short reason and duplicate targets, and `createAllowlist` throws before the
-audit runs. The default list covers only events whose consumer is an HTTP SSE
-client outside the process and the `external_directory` sandbox permission,
-which is not bound to a single tool.
+audit runs. The list is calibrated: it holds twelve harness-internal control
+tools (`goal_set`, `plan_exit`, `worktree`, `team_spawn`, `complete_task`,
+`check`, `escalate`, `invalid`, `task_status`, `roadmap_audit`, `suggest`,
+`goal_clear`) that operate on state the session already owns and therefore ask
+for no permission key. Each entry suppresses exactly one finding, and the real
+repository regression test asserts that equality — there are no wildcards, no
+dead entries and no whole-rule suppression.
 
 ## Running
 
@@ -103,6 +130,14 @@ bun run --cwd packages/opencode test nocowboy/audit/contract
 ```
 
 Fixtures under `packages/opencode/test/nocowboy/audit/contract/fixtures/`
-provide a drift and a clean case for every rule. The test suite asserts that
-the union of drift fixtures exercises every registered rule, so a rule cannot
-ship without a reproducing tree.
+provide a drift and a clean case for every rule, including an alias-imported
+command registry and a global event sink. The test suite asserts that the union
+of drift fixtures exercises every registered rule, so a rule cannot ship
+without a reproducing tree.
+
+A real-repository regression test runs `runContractAudit(<repo root>)` and pins
+the exact finding set (zero). It also asserts the calibrated allowlist size,
+the single resolved-unresolved entry (`ShellID.ToolID`), and the absence of the
+tool/command false positives: `write`, `bash`, `todowrite`, `question`,
+`repo_clone`, `repo_overview`, `agent_manager`, `TuiThreadCommand`,
+`AttachCommand`.

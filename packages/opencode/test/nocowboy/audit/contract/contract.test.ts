@@ -16,6 +16,7 @@ import {
 } from "@/nocowboy/audit/contract/allowlist"
 
 const FIXTURES = join(import.meta.dir, "fixtures")
+const REPO = join(import.meta.dir, "../../../../../..")
 
 function fixture(...parts: string[]) {
   return join(FIXTURES, ...parts)
@@ -41,7 +42,7 @@ describe("contract/tool-permission", () => {
     const messages = findings.map((finding) => finding.message)
 
     expect(findings).toHaveLength(3)
-    expect(messages.some((message) => message.includes("tool `beta` has no permission"))).toBe(true)
+    expect(messages.some((message) => message.includes("tool `beta` declares no permission binding"))).toBe(true)
     expect(messages.some((message) => message.includes("permission entry `gamma` has no registered tool"))).toBe(true)
     expect(messages.some((message) => message.includes("tool `beta` is registered without an execute handler"))).toBe(
       true,
@@ -73,6 +74,12 @@ describe("contract/event-subscriber", () => {
 
   test("a matched emit/subscriber pair is clean", () => {
     expect(runContractAudit(fixture("events", "clean")).findings).toEqual([])
+  })
+
+  test("a global subscribeAll sink is a subscriber for every event", () => {
+    const result = runContractAudit(fixture("events", "global-sink"))
+    expect(result.findings).toEqual([])
+    expect(result.coverage.globalEventSubscribers).toHaveLength(1)
   })
 
   test("a justified allowlist entry suppresses exactly its target", () => {
@@ -119,6 +126,20 @@ describe("contract/command-registry", () => {
 
   test("a command registry whose entries all resolve is clean", () => {
     expect(runContractAudit(fixture("commands", "clean")).findings).toEqual([])
+  })
+
+  test("alias-imported command entries resolve through the tsconfig alias", () => {
+    expect(runContractAudit(fixture("commands", "alias-clean")).findings).toEqual([])
+  })
+
+  test("an alias-imported command entry with no file is a finding", () => {
+    const findings = findingsFor(fixture("commands", "alias-drift"), CONTRACT_RULE_IDS.commandRegistry)
+    const missing = findings.filter((finding) => finding.message.includes("MissingCommand"))
+
+    expect(missing).toHaveLength(1)
+    expect(missing[0]!.message).toContain("points at a missing file")
+    expect(missing[0]!.message).toContain("@/nocowboy/cli/cmd/missing")
+    expect(findings.some((finding) => finding.message.includes("OrphanCommand"))).toBe(true)
   })
 
   test("a skill entry without a file and a skill file without an entry are findings", () => {
@@ -217,12 +238,49 @@ describe("per-language adapters", () => {
   })
 })
 
+describe("real repository regression", () => {
+  test("the real repository has no contract-drift findings and a calibrated allowlist", () => {
+    const result = runContractAudit(REPO)
+
+    // Pin the exact true finding set: nothing. A new finding must be a
+    // deliberate contract decision, not a scanner false positive.
+    expect(result.findings).toEqual([])
+
+    // The false positives the reviewer caught must not come back.
+    const rendered = result.findings.map((finding) => `${finding.ruleId} ${finding.path} ${finding.message}`).join("\n")
+    for (const name of [
+      "write",
+      "bash",
+      "todowrite",
+      "question",
+      "repo_clone",
+      "repo_overview",
+      "agent_manager",
+      "TuiThreadCommand",
+      "AttachCommand",
+    ]) {
+      expect(rendered).not.toContain(name)
+    }
+
+    // Every allowlist entry suppresses exactly one real finding, and every
+    // suppressed finding has an entry: no dead entries, no blanket wildcard.
+    expect(result.coverage.allowed).toHaveLength(CONTRACT_ALLOWLIST.length)
+    expect(new Set(result.coverage.allowed).size).toBe(CONTRACT_ALLOWLIST.length)
+
+    // Only the dynamic tool id remains unresolved; comments and template text
+    // are no longer scanned as registrations.
+    expect(result.coverage.unresolved).toHaveLength(1)
+    expect(result.coverage.unresolved[0]).toContain("ShellID.ToolID")
+  })
+})
+
 describe("fixture coverage", () => {
   test("every registered contract rule is exercised by at least one drift fixture", () => {
     const driftFixtures = [
       fixture("tools", "drift"),
       fixture("events", "drift"),
       fixture("commands", "drift"),
+      fixture("commands", "alias-drift"),
       fixture("skills", "drift"),
       fixture("roadmap", "incident-2026-11-06"),
       fixture("roadmap", "missing-target"),
@@ -238,7 +296,9 @@ describe("fixture coverage", () => {
     const cleanFixtures = [
       fixture("tools", "clean"),
       fixture("events", "clean"),
+      fixture("events", "global-sink"),
       fixture("commands", "clean"),
+      fixture("commands", "alias-clean"),
       fixture("skills", "clean"),
       fixture("roadmap", "clean"),
       fixture("python", "clean"),
