@@ -3,7 +3,7 @@ import { utcnowIso } from '../utils/helpers.js'
 import type {
   EpicRow, StoryRow, TaskRow, SessionRow, DecisionRow, MemoryRow,
   ExplorationRow, EventRow, RoleRow, TaskLogRow,
-  VerificationRunRow,
+  VerificationRunRow, EscalationRow,
 } from '../types/index.js'
 
 // ── Meta ──────────────────────────────────────────────────────────────
@@ -328,4 +328,65 @@ export function reasoningStepList(be: SQLiteBackend, taskSlug: string): Array<{ 
   return be.db
     .prepare('SELECT kind, content FROM reasoning_steps WHERE task_slug = ? ORDER BY seq, id')
     .all(taskSlug) as Array<{ kind: string; content: string }>
+}
+
+
+// ── Escalations ───────────────────────────────────────────────────────
+
+export function escalationAdd(
+  be: SQLiteBackend,
+  row: {
+    id: string
+    severity: string
+    source_agent: string
+    source_task_id: string | null
+    reason: string
+    target: string
+    channel: string
+    blocking: number
+    created_at: string
+  },
+): void {
+  be.db.prepare(
+    `INSERT INTO escalations
+       (id, severity, source_agent, source_task_id, reason, target, channel, blocking, created_at, ack, acked_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL)`,
+  ).run(
+    row.id,
+    row.severity,
+    row.source_agent,
+    row.source_task_id,
+    row.reason,
+    row.target,
+    row.channel,
+    row.blocking,
+    row.created_at,
+  )
+}
+
+export function escalationGet(be: SQLiteBackend, id: string): EscalationRow | undefined {
+  return be.db.prepare('SELECT * FROM escalations WHERE id = ?').get(id) as EscalationRow | undefined
+}
+
+export function escalationList(
+  be: SQLiteBackend,
+  options?: { includeAcked?: boolean; severity?: string },
+): EscalationRow[] {
+  const conditions: string[] = []
+  const vals: unknown[] = []
+  if (!options?.includeAcked) conditions.push('ack = 0')
+  if (options?.severity) {
+    conditions.push('severity = ?')
+    vals.push(options.severity)
+  }
+  const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''
+  return be.db
+    .prepare(`SELECT * FROM escalations ${where} ORDER BY created_at DESC, rowid DESC`)
+    .all(...vals) as EscalationRow[]
+}
+
+/** Mark an escalation acknowledged. Returns the updated row, or undefined when missing. */
+export function escalationAck(be: SQLiteBackend, id: string, ackedAt: string): EscalationRow | undefined {
+  be.db.prepare('UPDATE escalations SET ack = 1, acked_at = ? WHERE id = ? AND ack = 0').run(ackedAt, id)
+  return escalationGet(be, id)
 }

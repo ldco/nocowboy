@@ -154,4 +154,20 @@ add('nutausik_loop_close', 'Compare plan vs actual, generate SUMMARY', {
   slug: { type: 'string', description: 'Task slug to close the loop for' },
 }, ['slug'])
 
+// ── Escalations (3 tools) ──────────────────────────────────────
+add('nutausik_escalate', 'Record a blocker escalation and route it by severity (P0 human / P1 review / P2 backlog)', {
+  severity: { type: 'string', enum: ['P0', 'P1', 'P2'], description: 'P0 wakes the human, P1 queues for review, P2 files to the backlog' },
+  reason: { type: 'string', description: 'What is blocked and what is needed' },
+  agent: { type: 'string', description: 'Role that escalated (the current agent name)' },
+  task_id: { type: 'string', description: 'Task slug or work item the escalation belongs to' },
+  target: { type: 'string', description: 'Optional explicit addressee; defaults by severity' },
+}, ['severity', 'reason', 'agent'])
+add('nutausik_escalation_list', 'List escalations (open by default, most severe first)', {
+  include_acked: { type: 'boolean', description: 'Include acknowledged escalations' },
+  severity: { type: 'string', enum: ['P0', 'P1', 'P2'] },
+})
+add('nutausik_escalation_ack', 'Acknowledge (clear) an escalation; repeated calls are idempotent', {
+  id: { type: 'string', description: 'Escalation id' },
+}, ['id'])
+
 export const TOOLS: Tool[] = T

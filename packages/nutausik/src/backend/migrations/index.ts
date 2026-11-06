@@ -132,6 +132,24 @@ const MIGRATIONS: Record<number, (db: SqlDatabase) => void> = {
       END;
     `)
   },
+  38: (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS escalations (
+        id TEXT PRIMARY KEY,
+        severity TEXT NOT NULL CHECK(severity IN ('P0','P1','P2')),
+        source_agent TEXT NOT NULL,
+        source_task_id TEXT,
+        reason TEXT NOT NULL,
+        target TEXT NOT NULL,
+        channel TEXT NOT NULL CHECK(channel IN ('human','review','backlog')),
+        blocking INTEGER NOT NULL DEFAULT 0 CHECK(blocking IN (0,1)),
+        created_at TEXT NOT NULL,
+        ack INTEGER NOT NULL DEFAULT 0 CHECK(ack IN (0,1)),
+        acked_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_escalations_open ON escalations(ack, severity, created_at);
+    `)
+  },
 }
 
 export function runMigrations(db: SqlDatabase, fromVersion: number, toVersion: number): void {

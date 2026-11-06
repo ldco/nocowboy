@@ -15,6 +15,7 @@ import * as serviceVerify from '../service/verification.js'
 import * as serviceHandoff from '../service/handoff.js'
 import * as serviceCoherence from '../service/coherence.js'
 import * as serviceLoopClose from '../service/loop-close.js'
+import * as serviceEscalation from '../service/escalation.js'
 
 
 function openBackend(projectDir?: string): SQLiteBackend {
@@ -202,6 +203,20 @@ async function dispatch(name: string, args: Record<string, unknown>, be: SQLiteB
     }
 
     case 'nutausik_loop_close': return serviceLoopClose.loopClose(be, str(args.slug))
+
+    // ── Escalations ──
+    case 'nutausik_escalate': return JSON.stringify(serviceEscalation.escalationCreate(be, {
+      severity: str(args.severity),
+      agent: str(args.agent),
+      taskID: opt(args.task_id),
+      reason: str(args.reason),
+      target: opt(args.target),
+    }), null, 2)
+    case 'nutausik_escalation_list': return JSON.stringify(serviceEscalation.escalationList(be, {
+      includeAcked: args.include_acked === true,
+      ...(opt(args.severity) ? { severity: str(args.severity) } : {}),
+    }), null, 2)
+    case 'nutausik_escalation_ack': return JSON.stringify(serviceEscalation.escalationAck(be, str(args.id)), null, 2)
 
     default:
       return `Unknown tool: ${name}`

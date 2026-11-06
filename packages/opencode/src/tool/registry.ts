@@ -11,6 +11,7 @@ import { GrepTool } from "./grep"
 import { ReadTool } from "./read"
 import { TaskTool } from "./task"
 import { TaskStatusTool } from "./task_status"
+import { EscalateTool } from "./escalate"
 import { TodoWriteTool } from "./todo"
 import { WebFetchTool } from "./webfetch"
 import { WriteTool } from "./write"
@@ -125,6 +126,7 @@ export const layer: Layer.Layer<
     const taskStatus = yield* TaskStatusTool
     const read = yield* ReadTool
     const question = yield* QuestionTool
+    const escalate = yield* EscalateTool
     const todo = yield* TodoWriteTool
     const lsptool = yield* LspTool
     const plan = yield* PlanExitTool
@@ -247,6 +249,7 @@ export const layer: Layer.Layer<
           patch: Tool.init(patchtool),
           search_replace: Tool.init(searchtool),
           question: Tool.init(question),
+          escalate: Tool.init(escalate),
           lsp: Tool.init(lsptool),
           plan: Tool.init(plan),
           suggest: Tool.init(suggesttool),
@@ -280,6 +283,7 @@ export const layer: Layer.Layer<
               tool.patch,
               tool.search_replace,
               tool.plan,
+              tool.escalate,
               ...(["cli", "vscode"].includes(flags.client) ? [tool.suggest] : []),
               ...NocowboyToolRegistry.extra(nocowboy, cfg),
               ...(flags.experimentalLspTool ? [tool.lsp] : []),

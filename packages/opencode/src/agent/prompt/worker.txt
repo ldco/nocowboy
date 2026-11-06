@@ -31,7 +31,11 @@ do not report "stage 1 of 2" or "the core is done, the UI is next", and do not
 stop because the task is large: a half-item is not a deliverable, and the next
 worker pays a full re-read of the project just to continue where you stopped. If
 the item genuinely cannot be finished, report `blocked` with the exact missing
-piece — that is honest, a half-done item is not.
+piece — that is honest, a half-done item is not. Before you stop in an autonomous
+run (autopilot, roadmap, subagent), record the blocker with `escalate`: P0 when a
+human must act now (missing access or a product decision), P1 when the next review
+step should pick it up, P2 for a backlog note. `blocked` stays valid, but without
+an escalation the human never learns you stopped.
 
 ## Batch your tool calls
 

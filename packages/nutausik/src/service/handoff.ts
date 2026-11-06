@@ -1,6 +1,7 @@
 import type { SQLiteBackend } from '../backend/database.js'
 import * as crud from '../backend/crud.js'
 import { ServiceError } from '../utils/helpers.js'
+import { escalationOpen } from './escalation.js'
 
 interface HandoffData {
   session_id: string
@@ -38,19 +39,40 @@ export function handoffSave(be: SQLiteBackend, data: HandoffData): string {
 }
 
 /**
- * handoff_load — loads handoff data for a session.
+ * Attach the project's open escalations to the handoff payload. The handoff is
+ * the one artifact the next session reads, so an unresolved blocker must travel
+ * with it; composing at load time keeps the list fresh instead of freezing the
+ * snapshot taken at save time.
+ */
+function withOpenEscalations(be: SQLiteBackend, content: string | undefined, empty: string): string {
+  const escalations = escalationOpen(be)
+  if (!content) {
+    if (escalations.length === 0) return empty
+    return JSON.stringify({ escalations }, null, 2)
+  }
+
+  let parsed: Record<string, unknown>
+  try {
+    parsed = JSON.parse(content) as Record<string, unknown>
+  } catch {
+    // A handoff written by an older version may not be JSON. Keep the text and
+    // still surface the escalations rather than losing either.
+    return JSON.stringify({ handoff: content, escalations }, null, 2)
+  }
+  return JSON.stringify({ ...parsed, escalations, open_escalations: escalations.length }, null, 2)
+}
+
+/**
+ * handoff_load — loads handoff data for a session, including open escalations.
  */
 export function handoffLoad(be: SQLiteBackend, sessionID?: string): string {
   // If sessionID is given, load specific handoff
   if (sessionID) {
     const slug = `handoff:${sessionID}`
-    const data = crud.metaGet(be, slug)
-    if (!data) return `No handoff found for session '${sessionID}'.`
-    return data
+    return withOpenEscalations(be, crud.metaGet(be, slug), `No handoff found for session '${sessionID}'.`)
   }
 
   // Otherwise, find the most recent handoff
   const rows = be.db.prepare("SELECT key, value FROM meta WHERE key LIKE 'handoff:%' ORDER BY rowid DESC LIMIT 1").all() as { key: string; value: string }[]
-  if (rows.length === 0) return 'No handoff data found.'
-  return rows[0]!.value
+  return withOpenEscalations(be, rows[0]?.value, 'No handoff data found.')
 }

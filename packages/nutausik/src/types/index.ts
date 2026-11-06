@@ -3,7 +3,7 @@
 export { NUTAUSIK_VERSION } from '../version.js'
 
 // ── DB Schema ─────────────────────────────────────────────────────────
-export const SCHEMA_VERSION = 37
+export const SCHEMA_VERSION = 38
 
 // ── Status enums ──────────────────────────────────────────────────────
 export const VALID_TASK_STATUSES = [
@@ -333,6 +333,28 @@ export interface SessionActivityRow {
   session_id: number
   tool_name: string
   created_at: string
+}
+
+// ── Escalations ───────────────────────────────────────────────────────
+export const VALID_ESCALATION_SEVERITIES = ['P0', 'P1', 'P2'] as const
+export type EscalationSeverity = (typeof VALID_ESCALATION_SEVERITIES)[number]
+
+/** Where a severity routes an escalation. */
+export const VALID_ESCALATION_CHANNELS = ['human', 'review', 'backlog'] as const
+export type EscalationChannel = (typeof VALID_ESCALATION_CHANNELS)[number]
+
+export interface EscalationRow {
+  id: string
+  severity: EscalationSeverity
+  source_agent: string
+  source_task_id: string | null
+  reason: string
+  target: string
+  channel: EscalationChannel
+  blocking: number
+  created_at: string
+  ack: number
+  acked_at: string | null
 }
 
 // ── Gate config types ─────────────────────────────────────────────────

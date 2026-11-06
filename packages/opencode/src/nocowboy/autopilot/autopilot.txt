@@ -318,7 +318,9 @@ boundary — let it, and never race it with your own status write.
   audit, never hand-edited) with reviewer evidence and the roadmap verifies
   clean.
 - The run is genuinely blocked (missing access, unclear spec): mark the item
-  `blocked`, state exactly what is needed, then `/goal clear`.
+  `blocked`, state exactly what is needed, record it with `escalate` (P0 when a
+  human must act now, P1 for the next review step, P2 for a backlog note), then
+  `/goal clear`. A blocked run without an escalation is invisible to the human.
 - The goal is impossible: say why and `/goal clear`.
 
 A full `docs/backlog/**` never blocks completion and never extends the run: the

@@ -27,10 +27,10 @@ function listColumns(db: Database.Database, table: string): string[] {
 }
 
 describe('initFreshSchema', () => {
-  it('AC-1.16: creates schema version 37', () => {
+  it('AC-1.16: creates schema version 38', () => {
     const db = createDb()
     initFreshSchema(db)
-    expect(getSchemaVersion(db)).toBe(37)
+    expect(getSchemaVersion(db)).toBe(38)
     db.close()
   })
 
@@ -61,6 +61,7 @@ describe('initFreshSchema', () => {
     expect(tables).toContain('adapts')
     expect(tables).toContain('adapt_interpretations')
     expect(tables).toContain('snippets')
+    expect(tables).toContain('escalations')
     db.close()
   })
 
@@ -69,7 +70,7 @@ describe('initFreshSchema', () => {
     initFreshSchema(db)
     initFreshSchema(db)
     initFreshSchema(db)
-    expect(getSchemaVersion(db)).toBe(37)
+    expect(getSchemaVersion(db)).toBe(38)
     const tables = listTables(db)
     expect(tables.length).toBeGreaterThan(20)
     db.close()
@@ -77,10 +78,10 @@ describe('initFreshSchema', () => {
 })
 
 describe('initSchema (with migrations)', () => {
-  it('sets version 37 on fresh DB', () => {
+  it('sets version 38 on fresh DB', () => {
     const db = createDb()
     initSchema(db)
-    expect(getSchemaVersion(db)).toBe(37)
+    expect(getSchemaVersion(db)).toBe(38)
     db.close()
   })
 
@@ -89,17 +90,17 @@ describe('initSchema (with migrations)', () => {
     // Set up base schema and old version
     initFreshSchema(db)
     db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run('34')
-    // Re-init should trigger migration 34→37
+    // Re-init should trigger migration 34→38
     initSchema(db)
-    expect(getSchemaVersion(db)).toBe(37)
+    expect(getSchemaVersion(db)).toBe(38)
     db.close()
   })
 
-  it('migration v34→v37 adds all migration tables and columns', () => {
+  it('migration v34→v38 adds all migration tables and columns', () => {
     const db = createDb()
     initFreshSchema(db)
     db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run('34')
-    runMigrations(db, 34, 37)
+    runMigrations(db, 34, 38)
     // Verify migration 34 columns exist
     const taskCols = listColumns(db, 'tasks')
     expect(taskCols).toContain('started_model_id')
@@ -109,6 +110,7 @@ describe('initSchema (with migrations)', () => {
     expect(tables).toContain('specs')
     expect(tables).toContain('adapts')
     expect(tables).toContain('snippets')
+    expect(tables).toContain('escalations')
     db.close()
   })
 
@@ -137,6 +139,16 @@ describe('initSchema (with migrations)', () => {
     db.close()
   })
 
+  it('migration v38 creates escalations table', () => {
+    const db = createDb()
+    initFreshSchema(db)
+    db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run('37')
+    runMigrations(db, 37, 38)
+    const tables = listTables(db)
+    expect(tables).toContain('escalations')
+    db.close()
+  })
+
   it('migration v37 creates snippets table', () => {
     const db = createDb()
     initFreshSchema(db)
@@ -144,14 +156,15 @@ describe('initSchema (with migrations)', () => {
     runMigrations(db, 36, 37)
     const tables = listTables(db)
     expect(tables).toContain('snippets')
+    expect(tables).toContain('escalations')
     db.close()
   })
 
-  it('full migration pipeline v34→v37 produces correct schema', () => {
+  it('full migration pipeline v34→v38 produces correct schema', () => {
     const db = createDb()
     initFreshSchema(db)
     db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run('34')
-    runMigrations(db, 34, 37)
+    runMigrations(db, 34, 38)
     const tables = listTables(db)
     expect(tables).toContain('specs')
     expect(tables).toContain('adapts')
@@ -171,11 +184,11 @@ describe('DDL consistency — fresh vs migrated', () => {
     const freshTables = new Set(listTables(fresh))
     fresh.close()
 
-    // Migrated schema (start from base, add migrations 34→37)
+    // Migrated schema (start from base, add migrations 34→38)
     const migrated = createDb()
     initFreshSchema(migrated)
     migrated.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run('34')
-    runMigrations(migrated, 34, 37)
+    runMigrations(migrated, 34, 38)
     const migratedTables = new Set(listTables(migrated))
     migrated.close()
 
@@ -195,7 +208,7 @@ describe('DDL consistency — fresh vs migrated', () => {
     const migrated = createDb()
     initFreshSchema(migrated)
     migrated.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run('34')
-    runMigrations(migrated, 34, 37)
+    runMigrations(migrated, 34, 38)
 
     for (const table of tables) {
       const freshCols = listColumns(fresh, table)

@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 37
+export const SCHEMA_VERSION = 38
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -519,11 +519,32 @@ CREATE TRIGGER IF NOT EXISTS snippets_au AFTER UPDATE ON snippets BEGIN
 END;
 `
 
+
+export const ESCALATIONS_SQL = `
+CREATE TABLE IF NOT EXISTS escalations (
+    id TEXT PRIMARY KEY,
+    severity TEXT NOT NULL CHECK(severity IN ('P0', 'P1', 'P2')),
+    source_agent TEXT NOT NULL,
+    source_task_id TEXT,
+    reason TEXT NOT NULL,
+    target TEXT NOT NULL,
+    channel TEXT NOT NULL CHECK(channel IN ('human', 'review', 'backlog')),
+    blocking INTEGER NOT NULL DEFAULT 0 CHECK(blocking IN (0, 1)),
+    created_at TEXT NOT NULL,
+    ack INTEGER NOT NULL DEFAULT 0 CHECK(ack IN (0, 1)),
+    acked_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_escalations_open
+    ON escalations(ack, severity, created_at);
+`
+
 export const ALL_SCHEMA_SQL = [
   SCHEMA_SQL,
   SPECS_SQL,
   ADAPTS_SQL,
   SNIPPETS_SQL,
+  ESCALATIONS_SQL,
 ].join('\n')
 
 export const ALL_FTS_SQL = [
