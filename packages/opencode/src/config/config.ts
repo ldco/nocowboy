@@ -288,6 +288,21 @@ export const Info = Schema.Struct({
     description:
       "Cross-model review cascade: pick the reviewer model from the author model family and optionally run a second review phase.",
   }),
+  audit: Schema.optional(
+    Schema.Struct({
+      verify: Schema.optional(
+        Schema.Struct({
+          agent: Schema.optional(Schema.String),
+          model: Schema.optional(ConfigModelID),
+          allow_repro: Schema.optional(Schema.Boolean),
+          repro_timeout_ms: Schema.optional(Schema.Finite),
+        }),
+      ),
+    }),
+  ).annotate({
+    description:
+      "Adversarial finding verification: the independent verifier agent/model, whether it may run a repro, and the repro hard timeout (default 120000ms).",
+  }),
   budget: Schema.optional(
     Schema.Struct({
       max_cost_usd: Schema.optional(Schema.Finite),

@@ -196,6 +196,20 @@ export const mutatingBash: Record<string, "allow" | "ask" | "deny"> = {
   "git am *": "deny",
   "git init *": "deny",
   "git config *": "deny",
+  // Shell chaining, substitution and write redirection. The spaced forms are
+  // covered above; these catch `cmd>out` and `cmd|tee` without spaces. A bare
+  // `&` is deliberately not denied so `2>&1` inside a verification command
+  // keeps working.
+  "*\n*": "deny",
+  "*<(*": "deny",
+  "*|*": "deny",
+  "*;*": "deny",
+  "*&&*": "deny",
+  "*$(*": "deny",
+  "*`*": "deny",
+  "*>*": "deny",
+  "*>>*": "deny",
+  "*>|*": "deny",
   // Dependency mutations.
   "bun add *": "deny",
   "bun remove *": "deny",

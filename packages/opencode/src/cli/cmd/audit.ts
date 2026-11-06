@@ -9,6 +9,17 @@ import {
   type AuditRuleRegistry,
 } from "@/nocowboy/audit/registry"
 import { renderText, toSarif, type TextOptions } from "@/nocowboy/audit/report"
+import { createReproRunner, gitTreeFingerprint } from "@/nocowboy/audit/verify/repro"
+import {
+  createAttestationRunner,
+  parseAttestationFile,
+  renderVerificationText,
+  resolveVerifierConfig,
+  toVerificationJson,
+  verifierPermission,
+  verifyFindings,
+  type VerifierConfig,
+} from "@/nocowboy/audit/verify/verifier"
 
 /** Output sink, injectable so tests exercise the same code the CLI runs. */
 export interface AuditIO {
@@ -64,10 +75,14 @@ export interface ReportArgs {
   input?: string
 }
 
+async function readText(path: string): Promise<string> {
+  if (path === "-") return Bun.stdin.text()
+  return readFileSync(path, "utf-8")
+}
+
 async function readFindingsInput(input: string | undefined): Promise<string> {
   if (!input) return "[]"
-  if (input === "-") return Bun.stdin.text()
-  return readFileSync(input, "utf-8")
+  return readText(input)
 }
 
 async function loadFindings(input: string | undefined) {
@@ -94,6 +109,83 @@ export async function runReport(
   }
   const options: TextOptions = { coverage: normalized.coverage }
   io.out(renderText(normalized.findings, options))
+  return 0
+}
+
+export interface VerifyArgs {
+  json?: boolean
+  /** Findings JSON file; `-` reads stdin. */
+  input?: string
+  /** Manual/automated verdict file produced by the independent verifier. */
+  attestations?: string
+  /** Run each finding's repro command through the read-only runner. Defaults to true. */
+  repro?: boolean
+}
+
+export interface VerifyDeps {
+  /** Pre-resolved verifier config; defaults to the read-only reviewer preset. */
+  config?: VerifierConfig
+  /** Injectable repro runner; defaults to the guarded git-snapshot runner. */
+  repro?: ReturnType<typeof createReproRunner>
+  cwd?: string
+}
+
+/**
+ * `nocowboy audit verify` — apply independent verdicts to findings.
+ *
+ * The verifier agent runs elsewhere (the `reviewer` or a dedicated verifier)
+ * and writes the verdict file; this command merges it, runs guarded repros,
+ * and prints the confirmed-only report plus the rejected section and precision.
+ */
+export async function runVerify(args: VerifyArgs = {}, io: AuditIO = consoleIO, deps: VerifyDeps = {}): Promise<number> {
+  if (!args.attestations) {
+    io.err("audit: verify requires --attestations <file> (independent verifier verdicts)")
+    return 1
+  }
+  let findings
+  let attestationFile
+  try {
+    findings = await loadFindings(args.input)
+    attestationFile = parseAttestationFile(await readText(args.attestations))
+  } catch (error) {
+    io.err(`audit: ${error instanceof Error ? error.message : String(error)}`)
+    return 1
+  }
+
+  const verifier = attestationFile.verifier
+  const detector = attestationFile.detector
+  if (!verifier || !detector) {
+    io.err("audit: the attestation file must declare both verifier and detector identities")
+    return 1
+  }
+
+  let config: VerifierConfig
+  try {
+    config =
+      deps.config ??
+      resolveVerifierConfig({
+        settings: { agent: verifier.agent, model: verifier.model, allow_repro: true },
+        agent: { name: verifier.agent, model: verifier.model, permission: verifierPermission() },
+        detector,
+      })
+  } catch (error) {
+    io.err(`audit: ${error instanceof Error ? error.message : String(error)}`)
+    return 1
+  }
+
+  const repro =
+    args.repro === false
+      ? undefined
+      : (deps.repro ?? createReproRunner({ snapshot: gitTreeFingerprint, defaultTimeoutMs: config.reproTimeoutMs }))
+
+  const report = await verifyFindings({
+    findings,
+    config,
+    runner: createAttestationRunner(attestationFile.attestations),
+    repro,
+    cwd: deps.cwd,
+  })
+  io.out(args.json ? JSON.stringify(toVerificationJson(report), null, 2) : renderVerificationText(report))
   return 0
 }
 
@@ -132,6 +224,39 @@ export const AuditCommand = cmd({
             }),
         handler: async (args: { json: boolean; input?: string }) => {
           const code = await runReport({ json: args.json, input: args.input })
+          if (code !== 0) process.exitCode = code
+        },
+      })
+      .command({
+        command: "verify",
+        describe: "apply independent verdicts to findings and print precision",
+        builder: (y: Argv) =>
+          y
+            .option("json", {
+              type: "boolean",
+              default: false,
+              describe: "output the verification report as JSON",
+            })
+            .option("input", {
+              type: "string",
+              describe: "findings JSON file to verify; '-' reads stdin",
+            })
+            .option("attestations", {
+              type: "string",
+              describe: "independent verifier verdicts JSON file",
+            })
+            .option("repro", {
+              type: "boolean",
+              default: true,
+              describe: "run each finding's repro through the guarded read-only runner",
+            }),
+        handler: async (args: { json: boolean; input?: string; attestations?: string; repro: boolean }) => {
+          const code = await runVerify({
+            json: args.json,
+            input: args.input,
+            attestations: args.attestations,
+            repro: args.repro,
+          })
           if (code !== 0) process.exitCode = code
         },
       })

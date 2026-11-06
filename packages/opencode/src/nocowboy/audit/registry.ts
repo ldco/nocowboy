@@ -218,6 +218,14 @@ export const CORE_RULES: readonly AuditRule[] = [
     autofixable: false,
   },
   DUPLICATION_RULE,
+  {
+    language: "typescript",
+    id: "audit-verification/unverified-semantic-finding",
+    version: "1.0.0",
+    scope: "{packages/opencode,packages/core,packages/llm}/src/**/*.ts",
+    detector: "semantic",
+    autofixable: false,
+  },
 ]
 
 /** A registry populated with `CORE_RULES`. */
