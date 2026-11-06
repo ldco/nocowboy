@@ -2021,33 +2021,6 @@ export const layer = Layer.effect(
         yield* activity.touch(sessionID) // nocowboy_change — step boundary is progress
         yield* slog.info("loop", { step })
 
-        // nocowboy_change — self-heal the roadmap even during a long turn.
-        // The turn-boundary reconcile never runs while the model keeps making
-        // tool calls, which is exactly when a raw `git merge` or a crashed
-        // finish leaves code in HEAD that the plan still calls in_progress.
-        // Running it at a step boundary turns that into `merged` (never
-        // `done`), so the next audit can accept it instead of the run drifting.
-        {
-          const liveGoal = GoalService.get(sessionID)
-          if (liveGoal?.auto && liveGoal.roadmap) {
-            const last = roadmapReconcileAt.get(sessionID) ?? 0
-            if (Date.now() - last >= 60_000) {
-              roadmapReconcileAt.set(sessionID, Date.now())
-              const root = ctx.worktree !== "/" ? ctx.worktree : ctx.directory
-              if (!TaskWorktree.isTaskWorktreeRoot(root, ctx.directory)) {
-                const rec = yield* Effect.promise(() => TaskWorktree.reconcile({ root, repair: true }))
-                if (rec.repaired.length > 0 || rec.reverted.length > 0 || rec.proven.length > 0) {
-                  yield* slog.info("roadmap reconciled at a step boundary", {
-                    repaired: rec.repaired,
-                    reverted: rec.reverted,
-                    proven: rec.proven,
-                  })
-                }
-              }
-            }
-          }
-        }
-
         let msgs = yield* MessageV2.filterCompactedEffect(sessionID)
         msgs = NoCowboySessionPromptQueue.scope(sessionID, msgs)
         msgs = NoCowboySessionPrompt.trimBeforeLastSummary(msgs)
@@ -2266,6 +2239,34 @@ export const layer = Layer.effect(
             yield* sessions.updateMessage(msg)
             yield* slog.warn("autopilot paused: stale harness build", {})
             break
+          }
+        }
+
+        // nocowboy_change — self-heal the roadmap even during a long turn.
+        // The turn-boundary reconcile never runs while the model keeps making
+        // tool calls, which is exactly when a raw `git merge` or a crashed
+        // finish leaves code in HEAD that the plan still calls in_progress.
+        // Running it at a step boundary turns that into `merged` (never
+        // `done`), so the next audit can accept it instead of the run drifting.
+        // It runs AFTER the stale check: a stale process must not mutate state.
+        {
+          const liveGoal = GoalService.get(sessionID)
+          if (liveGoal?.auto && liveGoal.roadmap) {
+            const last = roadmapReconcileAt.get(sessionID) ?? 0
+            if (Date.now() - last >= 60_000) {
+              roadmapReconcileAt.set(sessionID, Date.now())
+              const root = ctx.worktree !== "/" ? ctx.worktree : ctx.directory
+              if (!TaskWorktree.isTaskWorktreeRoot(root, ctx.directory)) {
+                const rec = yield* Effect.promise(() => TaskWorktree.reconcile({ root, repair: true }))
+                if (rec.repaired.length > 0 || rec.reverted.length > 0 || rec.proven.length > 0) {
+                  yield* slog.info("roadmap reconciled at a step boundary", {
+                    repaired: rec.repaired,
+                    reverted: rec.reverted,
+                    proven: rec.proven,
+                  })
+                }
+              }
+            }
           }
         }
 
