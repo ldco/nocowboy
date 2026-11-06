@@ -356,13 +356,15 @@
     {
       "id": "version-consistency-gate",
       "title": "Гейт согласованности версии релиза",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.22.0",
       "notes": "## Контекст\n\nРелиз 1.20.5 был собран из дерева, где три TUI-фичи уже были закрыты как\nv1.21.0: `packages/opencode/package.json` показывал 1.20.5, а\n`docs/backlog/finished/1.21.0/`, `docs/roadmap.json` и `docs/CHANGELOG.md` —\n1.21.0. Расхождение заметил человек, а не гейт. По правилу `docs/ROADMAP.md`\n(«z только для багфиксов, роадмап планирует x.y.0») такой патч с фичами\nнедопустим.\n\nНужен машинный страж: версия пакета, новейшая finished-папка, последний\nописанный тег roadmap и верхняя секция CHANGELOG обязаны совпадать.\n\n## Что делает\n\n- Скрипт `scripts/version-check.ts`:\n  - читает `packages/opencode/package.json`;\n  - находит новейшую по semver версию в `docs/backlog/finished/`;\n  - находит последний тег с непустым `description` в массиве `versions`\n    `docs/roadmap.json`;\n  - находит верхнюю секцию `## vX.Y.Z` в `docs/CHANGELOG.md`;\n  - при расхождении печатает машинночитаемый `FAIL version <a> != <b>` и\n    выходит с кодом 1.\n- Режим `--check` подключается в `docs:check` (или отдельной `version:check`\n  в pre-commit), не ломая существующий `generate-docs.ts --check`.\n- Патч-релизы (багфиксы) допускаются: гейт проверяет только, что **все**\n  источники называют одну и ту же текущую версию, а не что это минор.\n\n## Точки кода\n\n- `scripts/version-check.ts` — новый скрипт.\n- `scripts/generate-docs.ts` — переиспользовать чтение roadmap/versions.\n- `package.json` — script `version:check`.\n- `.husky/pre-commit` — вызов гейта.\n\n## AC\n\n- На текущем дереве (все источники = 1.21.0) `bun run version:check` → exit 0 —\n  `bun scripts/version-check.ts --check` (critical).\n- Искусственное расхождение (package 1.20.5 при finished 1.21.0) → exit 1 и\n  строка `FAIL version ...` — тест на фикстуре.\n- Гейт не падает, когда finished-папок нет (первый релиз) — тест.\n- `docs:check`/pre-commit вызывают гейт и остаются зелёными на текущем дереве.\n\n**Priority:** P2\n**Version при импорте:** v1.22.0\n\nSource: docs/backlog/working/1.22.0/version-consistency-gate.md",
       "source": "docs/backlog/working/1.22.0/version-consistency-gate.md",
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-06T14:43:40.335Z"
+        "started_at": "2026-11-06T14:43:40.335Z",
+        "merged_at": "2026-11-06T14:51:05.802Z",
+        "merged_sha": "3a3a47786852f5ea8b449300178b83e2272066a5",
+        "attempts": 1
       },
       "verify": [
         {
