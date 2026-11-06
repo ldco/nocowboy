@@ -308,7 +308,45 @@
       "review": {
         "attempts": 1,
         "started_at": "2026-11-06T21:56:22.614Z"
-      }
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/graph/graph.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/graph/capability.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/graph/baseline.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/rules/graph.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/capability.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/baseline.ts"
+        },
+        {
+          "type": "file",
+          "path": "scripts/audit-baseline.json"
+        },
+        {
+          "type": "file",
+          "path": "scripts/graph-audit.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-graph-core-rules.md"
+        }
+      ]
     },
     {
       "id": "audit-incremental-budget",

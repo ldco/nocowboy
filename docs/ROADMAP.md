@@ -191,6 +191,15 @@
   > **Version при импорте:** v1.23.0
   >
   > Source: docs/backlog/working/1.23.0/audit-graph-core-rules.md
+  `verify:test packages/opencode/test/nocowboy/audit/graph/graph.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/graph/capability.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/graph/baseline.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/rules/graph.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/capability.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/baseline.ts`
+  `verify:file scripts/audit-baseline.json`
+  `verify:file scripts/graph-audit.ts`
+  `verify:file docs/features/audit-graph-core-rules.md`
 - ⬜ Инкрементальность, кэш и бюджет токенов
   > ## Контекст
   >
