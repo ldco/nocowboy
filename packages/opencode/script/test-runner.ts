@@ -218,22 +218,40 @@ console.log(`\nRunning ${bold(String(files.length))} test files with concurrency
 
 const start = performance.now()
 const results: Result[] = []
-const queue = [...files]
 const stopped = { value: false }
 
-const workers = Array.from({ length: Math.min(concurrency, files.length) }, async () => {
+async function runWithRetries(file: string): Promise<Result> {
+  let result = await run(file)
+  // Retry failing files up to `retries` extra times. Bugs still fail on every
+  // attempt; contention-based flakes (port races, slow FS, slow spawn) recover.
+  // Preserve the last attempt's stdout/stderr/duration so a truly broken file
+  // still shows a useful diagnostic.
+  while (!result.passed && result.attempts <= retries && !stopped.value) {
+    const retry = await run(file)
+    retry.attempts = result.attempts + 1
+    result = retry
+  }
+  return result
+}
+
+// A full TUI boot spawns the app and a server. Concurrent server/PTY files hold
+// the same global resources long enough that the boot can block for a minute.
+// PTY boots are serial and first; everything else keeps the parallel pool.
+const serial = files.filter((file) => /(^|\/)cli\/tui\/tui-headless\.test\.ts$/.test(file))
+const queue = files.filter((file) => !serial.includes(file))
+if (serial.length > 0) console.log(dim(`Serial pre-phase: ${serial.join(", ")}`))
+for (const file of serial) {
+  if (stopped.value) break
+  const result = await runWithRetries(file)
+  results.push(result)
+  report(result)
+  if (bail && !result.passed) stopped.value = true
+}
+
+const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
   while (queue.length > 0 && !stopped.value) {
     const file = queue.shift()!
-    let result = await run(file)
-    // Retry failing files up to `retries` extra times. Bugs still fail on every
-    // attempt; contention-based flakes (port races, slow FS, slow spawn) recover.
-    // Preserve the last attempt's stdout/stderr/duration so a truly broken file
-    // still shows a useful diagnostic.
-    while (!result.passed && result.attempts <= retries && !stopped.value) {
-      const retry = await run(file)
-      retry.attempts = result.attempts + 1
-      result = retry
-    }
+    const result = await runWithRetries(file)
     results.push(result)
     report(result)
     if (bail && !result.passed) stopped.value = true
