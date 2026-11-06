@@ -280,10 +280,14 @@
     {
       "id": "progress-stall-detection",
       "title": "Детект прогресс-застоя агента и problems-представление",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.22.0",
       "notes": "## Контекст\n\nАвтономные прогоны (roadmap-батчи, autopilot, agent-teams) уже имеют\ntimeout-сторожа: `subagent-hang-watchdog` и `stream-stall-idle-timeout` ловят\nмолчание процесса и провайдера. Они не ловят другой класс зависания — **агент\nжив и отвечает, но не продвигает работу**: нет изменений файлов и нет\ntool-активности дольше порога, при этом сессия продолжает крутиться и жечь\nтокены.\n\nGas Town решает это трёхуровневым watchdog'ом (Witness/Deacon) с problems-view\n(`GUPP violation` / `Stalled` / `Zombie`) и действиями nudge/handoff. Нам нужен\nдетерминированный эквивалент без AI-патруля: прогресс измеряется по фактам\n(tool calls, изменения рабочего дерева, смена статуса задачи), а не по тексту\nмодели.\n\n## Что делает\n\n- Модуль прогресс-детекта: для каждого активного агента хранит последнюю\n  метку прогресса (время) и источник (`tool` / `edit` / `git diff` / статус\n  задачи).\n- Любой успешный tool call, изменение файла или смена статуса обновляет метку.\n  Длинный одиночный tool call (законный) считается прогрессом, пока он в\n  работе — таймаут считается от последней активности, а не от старта прогона.\n- Если метка старше настраиваемого порога (по умолчанию, напр., 10 минут) —\n  агент помечается `stalled` и попадает в problems-список.\n- В TUI — отдельный problems-вид (сайдбар/roadmap), сгруппированный по\n  состоянию: `working` / `stalled` / `loop` / `zombie` (процесс мёртв).\n- Действия по выбранному агенту: `nudge` (послать сообщение/подсказку) и\n  `handoff` (передать контекст новому шагу с handoff-записью).\n- Никаких ложных срабатываний при ожидании внешнего ввода (permission prompt,\n  вопрос пользователю): такие состояния — `waiting`, не `stalled`.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/agent-teams/` — состояние команды и агентов.\n- `packages/opencode/src/nocowboy/roadmap/health.ts` — health-сигналы.\n- `packages/opencode/src/nocowboy/cli/cmd/tui/routes/session/sidebar.tsx` —\n  problems-вид.\n- `packages/opencode/src/session/` — источник событий tool/status.\n\n## AC\n\n- Unit-тест с fake clock: агент без активности дольше порога → `stalled` —\n  `bun test packages/opencode/test/nocowboy/progress-stall.test.ts` (critical).\n- Анти-false-positive: длинный tool call и permission-wait не дают `stalled` —\n  `bun test packages/opencode/test/nocowboy/progress-stall.test.ts`.\n- Порог настраивается конфигом и валидируется — тест на границы.\n- problems-вид рендерит stalled-агента и кнопки nudge/handoff —\n  `bun test packages/opencode/test/nocowboy/cli/cmd/tui/problems-view.test.tsx`.\n- nudge/handoff вызывают существующие механизмы (mailbox/handoff), без нового\n  транспорта — тест интеграции.\n\n**Priority:** P2\n**Version при импорте:** v1.22.0\n\nSource: docs/backlog/working/1.22.0/progress-stall-detection.md",
-      "source": "docs/backlog/working/1.22.0/progress-stall-detection.md"
+      "source": "docs/backlog/working/1.22.0/progress-stall-detection.md",
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-06T14:43:40.041Z"
+      }
     },
     {
       "id": "severity-escalation-routing",

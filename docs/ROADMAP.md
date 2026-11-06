@@ -53,7 +53,7 @@
   > **Version при импорте:** v1.22.0
   >
   > Source: docs/backlog/working/1.22.0/merge-queue-bisect.md
-- ⬜ Детект прогресс-застоя агента и problems-представление
+- 🔵 Детект прогресс-застоя агента и problems-представление
   > ## Контекст
   >
   > Автономные прогоны (roadmap-батчи, autopilot, agent-teams) уже имеют
