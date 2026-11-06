@@ -464,7 +464,7 @@
     {
       "id": "audit-unsafe-leaks",
       "title": "Правила unsafe-паттернов и утечек ресурсов",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.23.0",
       "notes": "## Контекст\n\n`scripts/quality-ratchet.ts` уже охраняет два класса дефектов: необъяснённый\nпустой `catch` и рост `as any`. Это правильная модель (baseline, «только\nвниз»), но два правила не покрывают реальные аварии: orphan MCP proxy жил\n1d10h, потому что spawn не имел idle exit; такие утечки и незавершённые\nпромисы детерминированно ловятся по AST.\n\n## Что делает\n\nРасширяет ratchet до восьми правил:\n\n- non-null assertion (`value!`);\n- floating promise (промис без `await`/`void`/`.catch`);\n- unawaited async call;\n- `process.exit` вне entrypoint;\n- raw `child_process` вместо разрешённого seam;\n- `spawn` без cleanup/kill;\n- listener без `off`/`removeListener`;\n- timer без `clearTimeout`/`clearInterval`.\n\nКаждое правило — отдельный matcher, baseline и запрет роста.\n\n## Точки кода\n\n- `scripts/quality-ratchet.ts` — движок и реестр правил.\n- `scripts/quality-baseline.json` — baseline.\n- `packages/opencode/src/nocowboy/audit/rules/unsafe.ts` — AST-правила.\n- `packages/opencode/src/nocowboy/mcp/lifecycle.ts` — эталон класса\n  orphan-процесса.\n- `packages/opencode/test/nocowboy/audit/unsafe/` — fail/pass фикстуры.\n\n## AC\n\n- Каждое из восьми правил имеет fail- и pass-фикстуру (critical).\n- Класс orphan MCP proxy: фикстура `spawn` без cleanup даёт находку с\n  `file:line`, версия с cleanup — нет.\n- Ratchet: рост baseline блокирует `exit 1`, уменьшение обновляет baseline.\n- Существующие `empty catch` и `as any` сохраняют поведение (регрессионный\n  тест).\n- На текущем дереве нет новых находок сверх baseline.\n- `bun run typecheck` и целевые тесты зелёные.\n\n**Priority:** P1\n**Version при импорте:** v1.23.0\n\nSource: docs/backlog/working/1.23.0/audit-unsafe-leaks.md",
       "source": "docs/backlog/working/1.23.0/audit-unsafe-leaks.md",
@@ -472,8 +472,10 @@
         "audit-finding-model"
       ],
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-06T20:33:33.759Z"
+        "started_at": "2026-11-06T20:33:33.759Z",
+        "merged_at": "2026-11-06T21:13:01.067Z",
+        "merged_sha": "658f048ff92adfea698be9c2b89002ae65b5a4a0",
+        "attempts": 1
       },
       "verify": [
         {
