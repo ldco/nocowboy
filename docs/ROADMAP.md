@@ -110,7 +110,7 @@
   > **Version при импорте:** v1.22.0
   >
   > Source: docs/backlog/working/1.22.0/progress-stall-detection.md
-- ⬜ Severity-маршрутизация эскалации блокеров
+- 🔵 Severity-маршрутизация эскалации блокеров
   > ## Контекст
   >
   > Сейчас блокер агента выражается статусом `BLOCKED` или
