@@ -390,7 +390,9 @@ describe("RoadmapAudit.runIfDue", () => {
       const good = active.features.find((feature: any) => feature.id === "good")
       const broken = active.features.find((feature: any) => feature.id === "broken")
       expect(good.status).toBe("merged")
-      expect(broken?.status).toBe("planned")
+      // Re-opened as work with a plan, not parked in the queue.
+      expect(broken?.status).toBe("in_progress")
+      expect(broken?.remediation?.agents).toEqual(["architect", "planner", "worker", "reviewer"])
       expect(broken?.notes).toContain("Audit #2 FAILED")
 
       const finished = JSON.parse(readFileSync(path.join(root, "docs", "roadmap-finished.json"), "utf-8"))
@@ -918,8 +920,13 @@ describe("audit reason names the failing feature", () => {
       expect(good.review?.audit?.error.startsWith("FAIL bundle-budget-payback")).toBe(true)
       expect(good.review?.audit?.error.trimStart().startsWith("✅")).toBe(false)
 
+      // A failed done feature is reactivated as WORK with a repair plan, not
+      // parked as `planned` to be rediscovered later. No directive evidence
+      // means the full ladder: architect -> planner -> worker -> reviewer.
       const reopened = active.features.find((feature: any) => feature.id === "bundle-budget-payback")
-      expect(reopened?.status).toBe("planned")
+      expect(reopened?.status).toBe("in_progress")
+      expect(reopened?.remediation?.attempts).toBe(1)
+      expect(reopened?.remediation?.agents).toEqual(["architect", "planner", "worker", "reviewer"])
       expect(reopened?.notes).toContain("FAIL bundle-budget-payback")
     }),
   )

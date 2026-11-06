@@ -22,7 +22,7 @@
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { parseRenameMap, rewriteRoadmapVerify } from "./verify-drift"
-import { clearWorkerSession, clearApproval, recordApproval } from "./worker-session"
+import { clearWorkerSession, clearApproval, readWorkerSession, recordApproval } from "./worker-session"
 import path from "node:path"
 import {
   archiveTerminalFeatures,
@@ -878,7 +878,8 @@ export interface ApproveResult {
  * `approve` is the deterministic artifact AFTER the reviewer passed: the
  * harness sees it at the next step boundary and runs `finish` itself. That is
  * the one transition the model does not have to remember, and it cannot merge
- * code that was never approved.
+ * code that was never approved — approve refuses unless the reviewer's own
+ * session is recorded for this worktree.
  */
 export async function approve(input: { root: string; id: string } & WorktreeRunOptions): Promise<ApproveResult> {
   const id = normalizeID(input.id)
@@ -903,6 +904,19 @@ export async function approve(input: { root: string; id: string } & WorktreeRunO
       ok: false,
       changed: false,
       error: `no worktree for "${id}"; start and review it before approving.`,
+      logPath: ctx.log.path,
+    }
+  }
+  // `review` is recorded BEFORE the reviewer runs, so it proves nothing about
+  // the verdict. The reviewer's own session in this worktree is the artifact:
+  // an approve without it would merge code nobody checked.
+  if (!readWorkerSession(root, id, "reviewer")) {
+    return {
+      ok: false,
+      changed: false,
+      error:
+        `no reviewer session recorded for "${id}": spawn the reviewer with directory="<worktree>", ` +
+        "get its verdict, then call approve. `review` alone does not prove anything was checked.",
       logPath: ctx.log.path,
     }
   }

@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import os from "node:os"
 import path from "node:path"
 import { approve, finish, review, start } from "@/nocowboy/roadmap/task-worktree"
-import { hasApproval } from "@/nocowboy/roadmap/worker-session"
+import { hasApproval, recordWorkerSession } from "@/nocowboy/roadmap/worker-session"
 import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
 
 const roots: string[] = []
@@ -77,7 +77,9 @@ describe("roadmap lifecycle — fixture conductor", () => {
     expect(reviewed.ok).toBe(true)
     expect(JSON.parse(read(root, "docs/roadmap.json")).features[0].status).toBe("in_review")
 
-    // The conductor records the reviewer PASS; the harness runs finish.
+    // The conductor records the reviewer PASS; the harness runs finish. The
+    // reviewer session is the artifact approve demands.
+    recordWorkerSession(root, "item-1", "reviewer", "ses_reviewer")
     const approved = await approve({ root, id: "item-1" })
     expect(approved.ok).toBe(true)
     expect(hasApproval(root, "item-1")).toBe(true)

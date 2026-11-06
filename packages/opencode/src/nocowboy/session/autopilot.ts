@@ -659,7 +659,7 @@ export namespace Autopilot {
       for (const step of steps) lines.push(`  ${step}`)
     }
     lines.push(
-      'Dispatch every step with directory="<the item\'s worktree>"; the same worker/reviewer sessions are resumed by task_id. The reviewer PASS is recorded with worktree(action="approve"), then the harness finishes. Do not start a new batch while any remediation is unresolved.',
+      'Dispatch every step with directory="<the item\'s worktree>"; the same worker/reviewer sessions are resumed by task_id. The reviewer PASS is recorded with worktree(action="approve") — which refuses unless the reviewer ran in that worktree — then the harness finishes. Do not start a new batch while any remediation is unresolved.',
     )
     return lines.join("\n")
   }

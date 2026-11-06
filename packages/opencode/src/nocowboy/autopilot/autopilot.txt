@@ -143,7 +143,9 @@ For every item in the continuation's `ISOLATED TASK WORKTREES` block:
 2. **Review, then approve — the harness finishes.** Before spawning the
    reviewer, call `worktree(action="review", id="<item>")`: it records
    `in_review` (the ticket is with the reviewer) and keeps the worktree.
-   Once the reviewer returns PASS, call `worktree(action="approve", id="<item>")`.
+   Once the reviewer returns PASS, call `worktree(action="approve", id="<item>")`
+   — approve refuses unless the reviewer actually ran in that worktree, so a
+   skipped review cannot merge.
    The harness then runs `finish` itself: it commits the branch, commits
    roadmap metadata, audits the merge, rebases onto the trunk's current HEAD,
    fast-forward merges, moves the item to `merged`, and removes the worktree

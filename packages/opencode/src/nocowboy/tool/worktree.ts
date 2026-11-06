@@ -60,7 +60,7 @@ export const Parameters = Schema.Struct({
     description: "start: create/attach the worktree. status: list task worktrees. review: mark the item in_review before the reviewer runs. approve: record the reviewer PASS; the harness finishes. finish: manual recovery/merge. abort: discard.",
   }),
   id: Schema.optional(
-    Schema.String.annotate({ description: "Roadmap item id (start/review/finish/abort). Used as the branch and directory name." }),
+    Schema.String.annotate({ description: "Roadmap item id (start/status/review/approve/finish/abort). Used as the branch and directory name." }),
   ),
   base: Schema.optional(
     Schema.String.annotate({ description: "Branch to base a new worktree on. Defaults to the trunk's current branch." }),

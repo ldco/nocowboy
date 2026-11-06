@@ -31,7 +31,7 @@ import {
   taskWorktrees,
   worktreePath,
 } from "@/nocowboy/roadmap/task-worktree"
-import { hasApproval } from "@/nocowboy/roadmap/worker-session"
+import { hasApproval, recordWorkerSession } from "@/nocowboy/roadmap/worker-session"
 
 const roots: string[] = []
 
@@ -468,6 +468,13 @@ describe("task worktree lifecycle", () => {
 
     const reviewed = await review({ root, id: "item-1" })
     expect(reviewed.ok).toBe(true)
+
+    // review() alone must not be enough: the reviewer session is the artifact.
+    const unreviewed = await approve({ root, id: "item-1" })
+    expect(unreviewed.ok).toBe(false)
+    if (!unreviewed.ok) expect(unreviewed.error).toContain("no reviewer session")
+
+    recordWorkerSession(root, "item-1", "reviewer", "ses_reviewer")
     const approved = await approve({ root, id: "item-1" })
     expect(approved.ok).toBe(true)
     expect(hasApproval(root, "item-1")).toBe(true)
