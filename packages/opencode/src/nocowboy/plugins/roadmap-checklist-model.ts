@@ -28,18 +28,21 @@
 //
 //     total === doneTotal + review.length + merged.length + running.length + queued.length + blocked.length
 //
-// No source entry may leave the accounting either:
+// Archived history is outside the plan but inside the file, so:
 //
 //     source === total + excluded + invalid.length
 //
 // `balanced` reports both. The tab renders a loud warning when it is false,
 // instead of silently printing counts that do not add up.
 //
-// Two kinds of entries are NOT part of the plan and therefore not in `total`:
+// Two kinds of entries are NOT part of the plan and therefore not in `total`,
+// but they are never dropped from the view either:
 //   - `excluded`: terminal non-done statuses (`abandoned`/`removed`/`cancelled`).
-//     They stay in the merged archive for history, but they are not roadmap
-//     work any more. Counting them in `total` was exactly the "ghost item"
-//     bug: the header counted them and the list could never show them.
+//     They stay in the merged archive for history. They are returned as
+//     `archived` and rendered in their own fold section, and they DO count in
+//     the progress bar: a full green bar over abandoned tickets is a false
+//     "everything is done". Counting them in `total` was the other bug (the
+//     header counted them while the list could not show them).
 //   - `invalid`: entries with no usable id, or a duplicate id. They cannot be
 //     opened or marked done, so they are surfaced in their own warning section,
 //     never silently dropped.
@@ -53,8 +56,8 @@ import { normalizeID } from "@/nocowboy/roadmap/task-worktree"
 /** Terminal statuses that are not `done` — archived history, not plan work. */
 const EXCLUDED_STATUSES = new Set(["abandoned", "removed", "cancelled"])
 
-/** The five work states every roadmap feature belongs to. */
-export type RoadmapPhase = "done" | "in_review" | "merged" | "in_progress" | "queued" | "blocked"
+/** The work states every roadmap feature belongs to. */
+export type RoadmapPhase = "done" | "in_review" | "merged" | "in_progress" | "queued" | "blocked" | "archived"
 
 /**
  * The durable review trail written by the roadmap archive. The sidebar only
@@ -131,6 +134,12 @@ export interface RoadmapChecklist {
   total: number
   /** Terminal non-done features left out of the plan (history). */
   excluded: number
+  /**
+   * The archived (abandoned/removed/cancelled) rows, in roadmap order, so the
+   * view can render them as a fold section instead of a bare count line.
+   * `archived.length === excluded`.
+   */
+  archived: RoadmapChecklistItem[]
   /** Source entries that cannot join the plan (bad id or duplicate id). */
   invalid: RoadmapChecklistItem[]
   /**
@@ -139,9 +148,14 @@ export interface RoadmapChecklist {
    *   source === total + excluded + invalid.length
    */
   balanced: boolean
-  /** `doneTotal/total`, or "" when the roadmap has no features. In-review work is not progress. */
+  /**
+   * `doneTotal/(total + excluded)`, or "" when the file has no real tickets.
+   * Archived non-done tickets stay in the denominator: completion of the file
+   * is what the bar claims, and hiding abandoned work behind a 100% bar is a
+   * false positive. In-review work is not progress either.
+   */
   progress: string
-  /** `doneTotal/total` as a rounded percentage, for the progress bar. */
+  /** `doneTotal/(total + excluded)` as a rounded percentage, for the bar. */
   percent: number
   /** The current stage, only when it points at a running item. */
   stage?: string
@@ -190,6 +204,7 @@ export function buildChecklist(
   const queued: RoadmapChecklistItem[] = []
   const active: RoadmapChecklistItem[] = []
   const blockedItems: RoadmapChecklistItem[] = []
+  const archivedItems: RoadmapChecklistItem[] = []
   const done: RoadmapChecklistItem[] = []
   const invalid: RoadmapChecklistItem[] = []
   const seen = new Set<string>()
@@ -252,6 +267,7 @@ export function buildChecklist(
     // they are not part of the plan and must not inflate its total.
     if (EXCLUDED_STATUSES.has(status)) {
       excluded += 1
+      archivedItems.push(item(feature, "archived"))
       return
     }
 
@@ -313,6 +329,7 @@ export function buildChecklist(
     queued,
     active,
     blocked: blockedItems,
+    archived: archivedItems,
     done,
     doneCount: done.length,
     doneTotal,
@@ -324,8 +341,8 @@ export function buildChecklist(
     balanced,
     // Only real completions count. An in-review item is still at risk of
     // failing the audit, so adding it here would lie about progress.
-    progress: total > 0 ? `${doneTotal}/${total}` : "",
-    percent: total > 0 ? Math.round((doneTotal / total) * 100) : 0,
+    progress: total + excluded > 0 ? `${doneTotal}/${total + excluded}` : "",
+    percent: total + excluded > 0 ? Math.round((doneTotal / (total + excluded)) * 100) : 0,
     stage: stage && runningItems.some((row) => row.id === stage) ? stage : undefined,
   }
 }

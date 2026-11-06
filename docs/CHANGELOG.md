@@ -1057,7 +1057,7 @@
   `verify:grep scripts/verify-roadmap.ts --all`
   `verify:grep scripts/lib/roadmap-types.ts selectVerification`
 
-## v1.21.0 — Imported from the backlog
+## v1.21.0
 
 - **DONE** Тултипы: шорткаты форматируются, а не печатаются как [object Object]
   `verify:file packages/opencode/src/nocowboy/util/shortcut-format.ts`

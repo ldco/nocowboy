@@ -88,7 +88,7 @@ export namespace I18n {
     | "roadmap.merged"
     | "roadmap.queued"
     | "roadmap.noActive"
-    | "roadmap.archived"
+    | "roadmap.archivedSection"
     | "roadmap.completed"
     | "roadmap.doneAction"
     | "roadmap.hideAction"
@@ -756,7 +756,7 @@ export namespace I18n {
     "roadmap.merged": "Смержено",
     "roadmap.queued": "В очереди",
     "roadmap.noActive": "Активных задач нет",
-    "roadmap.archived": "В архиве: {count} (заброшено/удалено)",
+    "roadmap.archivedSection": "В архиве — заброшено/удалено",
     "roadmap.completed": "Завершено",
     "roadmap.doneAction": "готово",
     "roadmap.hideAction": "скрыть",
@@ -1433,7 +1433,7 @@ export namespace I18n {
     "roadmap.merged": "Merged",
     "roadmap.queued": "Queued",
     "roadmap.noActive": "No active items",
-    "roadmap.archived": "Archived: {count} (abandoned/removed)",
+    "roadmap.archivedSection": "Archived — abandoned/removed",
     "roadmap.completed": "Completed",
     "roadmap.doneAction": "mark done",
     "roadmap.hideAction": "hide",

@@ -215,6 +215,9 @@ export function RoadmapChecklistView(props: {
   // Blocked is its own counted state: visible, but never presented as work the
   // run will pick up. It starts open so nothing is hidden behind a fold.
   const [blockedOpen, setBlockedOpen] = createSignal(true)
+  // Archived (abandoned/removed) history is a counted, foldable section like
+  // every other state — a bare "В архиве: N" line hid the tickets it counted.
+  const [archivedOpen, setArchivedOpen] = createSignal(false)
   const [busy, setBusy] = createSignal<string | undefined>()
   const [hover, setHover] = createSignal<string | undefined>()
   const [focus, setFocus] = createSignal<string | undefined>()
@@ -236,6 +239,7 @@ export function RoadmapChecklistView(props: {
   const queued = createMemo(() => checklist()?.queued ?? [])
   const items = createMemo(() => checklist()?.active ?? [])
   const blocked = createMemo(() => checklist()?.blocked ?? [])
+  const archived = createMemo(() => checklist()?.archived ?? [])
   const done = createMemo(() => checklist()?.done ?? [])
   const invalid = createMemo(() => checklist()?.invalid ?? [])
   // Visual order = keyboard navigation order for the roadmap list. Collapsed
@@ -246,6 +250,7 @@ export function RoadmapChecklistView(props: {
     ...merged(),
     ...queued(),
     ...blocked(),
+    ...(archivedOpen() ? archived() : []),
     ...(doneOpen() ? done() : []),
   ])
   const focused = createMemo(() => ordered().find((item) => item.id === focus()))
@@ -419,6 +424,39 @@ export function RoadmapChecklistView(props: {
     })
   }
 
+  // One foldable archive section, used both when the plan is empty and when it
+  // still has rows. Reusing it keeps the count and the rows from drifting.
+  function ArchivedSection() {
+    return (
+      <Show when={archived().length > 0}>
+        <SectionHeader
+          title={t("roadmap.archivedSection")}
+          count={archived().length}
+          collapsed={!archivedOpen()}
+          onToggle={() => setArchivedOpen((value) => !value)}
+          paddingTop={1}
+        />
+        <Show when={archivedOpen()}>
+          <For each={archived()}>
+            {(item) => (
+              <RoadmapRow
+                item={item}
+                budget={budget}
+                theme={theme}
+                spin={spin()}
+                hover={hover() === item.id}
+                onHover={setHover}
+                onFocus={setFocus}
+                focus={focus() === item.id}
+                onOpen={() => openTicket(item)}
+              />
+            )}
+          </For>
+        </Show>
+      </Show>
+    )
+  }
+
   return (
     <box flexDirection="column" flexGrow={1} minHeight={0}>
       <box flexDirection="row" justifyContent="space-between" alignItems="center" flexShrink={0}>
@@ -445,11 +483,7 @@ export function RoadmapChecklistView(props: {
               <text fg={theme.textMuted} wrapMode="word">
                 {t("roadmap.empty")}
               </text>
-              <Show when={(checklist()!.excluded ?? 0) > 0}>
-                <text fg={theme.textMuted} wrapMode="word">
-                  {t("roadmap.archived", { count: checklist()!.excluded })}
-                </text>
-              </Show>
+              <ArchivedSection />
             </box>
           }
         >
@@ -625,11 +659,6 @@ export function RoadmapChecklistView(props: {
                   <text fg={theme.textMuted} wrapMode="word">
                     {t("roadmap.noActive")}
                   </text>
-                  <Show when={(checklist()!.excluded ?? 0) > 0}>
-                    <text fg={theme.textMuted} wrapMode="word">
-                      {t("roadmap.archived", { count: checklist()!.excluded })}
-                    </text>
-                  </Show>
                 </box>
               </Show>
 
@@ -688,6 +717,8 @@ export function RoadmapChecklistView(props: {
                   {t("roadmap.unknownHint")}
                 </text>
               </Show>
+
+              <ArchivedSection />
 
               <Show when={checklist()!.doneTotal > 0}>
                 <SectionHeader

@@ -32,7 +32,6 @@ export const BACKLOG_ARCHIVE_DIRS = ["working", "finished"] as const
 
 const VERSION = RELEASE_FOLDER
 const PACKAGE_JSON = path.join("packages", "opencode", "package.json")
-const IMPORTED_VERSION_DESCRIPTION = "Imported from the backlog"
 
 /** Paths that used to be inputs. Reported, never read, never deleted. */
 export const LEGACY_BACKLOG_PATHS = ["docs/BACKLOG.md", "docs/human_backlog", "docs/human-backlog"]
@@ -219,8 +218,11 @@ export interface MergeResult {
  * An idea's release comes from where the human put the file: a release folder
  * (`docs/backlog/1.8.6/`) schedules its ideas for `v1.8.6`; a root file is
  * scheduled for the next release (see `nextReleaseVersion`). A release that is
- * not in `versions` yet is registered with a neutral description — inventing
- * release prose here would put words in the human's mouth.
+ * not in `versions` yet is registered by tag only, with NO description:
+ * release prose is the human's, and a tool-written placeholder such as
+ * "Imported from the backlog" ends up in ROADMAP.md and CHANGELOG.md as if it
+ * were the release name. Generated docs render the bare tag until the human
+ * writes the prose.
  */
 export function mergeBacklogEntries(
   data: RoadmapData,
@@ -249,7 +251,7 @@ export function mergeBacklogEntries(
     while (ids.has(id)) id = `${item.id}-${n++}`
     const notes = item.notes ? `${item.notes}\n\nSource: ${item.source}` : `Source: ${item.source}`
     if (item.version && !knownReleases.has(item.version)) {
-      releases.push({ tag: item.version, description: IMPORTED_VERSION_DESCRIPTION })
+      releases.push({ tag: item.version })
       knownReleases.add(item.version)
     }
     const feature: RoadmapFeature = {

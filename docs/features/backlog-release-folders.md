@@ -36,9 +36,10 @@ release it was written for through the whole lifecycle.
   `nextReleaseVersion` — the earliest release folder newer than
   `packages/opencode/package.json`, otherwise a patch bump of it. The import
   never invents a minor or major release.
-- A release that is not in `versions` yet is registered with
-  `description: "Imported from the backlog"`. Release prose is the human's to
-  write; the import only makes the section exist.
+- A release that is not in `versions` yet is registered by **tag only**, with
+  no description. Release prose is the human's to write; a tool placeholder
+  would leak into ROADMAP.md and CHANGELOG.md as the release name. Generated
+  docs print the bare tag until the human writes the prose.
 - Files move to `working/<release>/<id>.md`, so the grouping survives.
 
 ### Archive (`packages/opencode/src/nocowboy/roadmap/archive.ts`)

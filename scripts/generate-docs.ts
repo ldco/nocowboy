@@ -46,6 +46,16 @@ const ACTIVE_STATUSES: FeatureStatus[] = ["planned", "in_progress", "in_review",
  * The pre-commit hook runs this on every commit, so a manual edit must never be
  * silently destroyed.
  */
+/**
+ * `## v1.21.0 — prose`. A release imported by tag only has no prose yet: print
+ * the bare tag instead of an em dash followed by nothing (or a tool-written
+ * placeholder such as "Imported from the backlog").
+ */
+function versionHeading(ver: { tag: string; description?: string; date?: string }, withDate = false): string {
+  const prose = typeof ver.description === "string" && ver.description.trim().length > 0 ? ` — ${ver.description}` : "";
+  return `## ${ver.tag}${prose}${withDate && ver.date ? ` (${ver.date})` : ""}`;
+}
+
 function writeGenerated(name: string, content: string): void {
   const path = join(OUTPUT_DIR, name);
   if (existsSync(path)) {
@@ -153,7 +163,7 @@ export function generateRoadmap(data: RoadmapData): string {
     const features = data.features.filter(f => f.version === ver.tag && ACTIVE_STATUSES.includes(f.status as FeatureStatus));
     if (features.length === 0) continue;
 
-    lines.push(`## ${ver.tag} — ${ver.description}`);
+    lines.push(versionHeading(ver));
     lines.push("");
 
     for (const feat of features) {
@@ -191,7 +201,7 @@ function generateChangelog(data: RoadmapData): string {
     const features = doneFeatures.filter(f => f.version === ver.tag);
     if (features.length === 0) continue;
 
-    lines.push(`## ${ver.tag} — ${ver.description}${ver.date ? ` (${ver.date})` : ""}`);
+    lines.push(versionHeading(ver, true));
     lines.push("");
 
     // Group by changelog section

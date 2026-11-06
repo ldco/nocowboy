@@ -104,6 +104,10 @@ describe("release folders", () => {
     const roadmap = readRoadmap(root)
     expect(roadmap.versions.map((v: any) => v.tag)).toContain("v1.8.6")
     expect(roadmap.versions.map((v: any) => v.tag)).toContain("v1.9.0")
+    // An imported release is registered by tag only: tool prose in
+    // `description` ends up as the release name in ROADMAP.md/CHANGELOG.md.
+    expect(roadmap.versions.find((v: any) => v.tag === "v1.8.6")?.description).toBeUndefined()
+    expect(JSON.stringify(roadmap.versions)).not.toContain("Imported from the backlog")
     expect(roadmap.features.find((f: any) => f.id === "dev-mode")).toMatchObject({
       status: "planned",
       version: "v1.8.6",

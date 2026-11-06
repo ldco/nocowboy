@@ -257,8 +257,7 @@
       "description": "Roadmap split: active plan + finished archive, scoped verification"
     },
     {
-      "tag": "v1.21.0",
-      "description": "Imported from the backlog"
+      "tag": "v1.21.0"
     }
   ],
   "features": [],

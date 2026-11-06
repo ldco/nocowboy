@@ -101,10 +101,15 @@ describe("buildChecklist", () => {
     expect(view.total).toBe(3)
     expect(view.doneTotal).toBe(1)
     expect(view.done.map((item) => item.id)).toEqual(["E"])
+    // Abandoned history is a real row in its own fold section, not a bare
+    // count, and it stays in the progress denominator: 1 of 4 real tickets.
+    expect(view.archived.map((item) => item.id)).toEqual(["D"])
+    expect(view.archived[0]?.status).toBe("archived")
     expect(view.source).toBe(5)
     expect(view.source).toBe(view.total + view.excluded + view.invalid.length)
     expect(view.balanced).toBe(true)
-    expect(view.progress).toBe("1/3")
+    expect(view.progress).toBe("1/4")
+    expect(view.percent).toBe(25)
     expect(view.doneTotal + view.running.length + view.queued.length + view.blocked.length).toBe(view.total)
   })
 
@@ -171,7 +176,8 @@ describe("buildChecklist", () => {
     expect(view.running.map((item) => item.id)).toEqual(["run-row", "run-worktree", "run-stage"])
     expect(view.queued.map((item) => item.id)).toEqual(["queued-1"])
     expect(view.blocked.map((item) => item.id)).toEqual(["queued-blocked"])
-    expect(view.progress).toBe("2/7")
+    expect(view.archived.map((item) => item.id)).toEqual(["excluded-1", "excluded-2", "excluded-3"])
+    expect(view.progress).toBe("2/10")
   })
 
   it("accounts for every source entry in the 237/187/3/43 regression", () => {
@@ -205,7 +211,8 @@ describe("buildChecklist", () => {
     )
     expect(view.total + view.excluded + view.invalid.length).toBe(view.source)
     expect(view.balanced).toBe(true)
-    expect(view.progress).toBe("187/237")
+    expect(view.archived).toHaveLength(3)
+    expect(view.progress).toBe("187/240")
   })
 
   it("surfaces malformed and duplicate entries instead of miscounting them", () => {

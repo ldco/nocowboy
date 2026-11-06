@@ -108,7 +108,11 @@ export interface Feature {
 export interface Version {
   tag: string;
   date?: string;
-  description: string;
+  /**
+   * Human-written release prose. Optional: an import registers a release by tag
+   * only, and generated docs render the bare tag until the human writes it.
+   */
+  description?: string;
 }
 
 export interface RoadmapData {

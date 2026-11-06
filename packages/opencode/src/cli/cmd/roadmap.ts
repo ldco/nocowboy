@@ -252,7 +252,7 @@ function generateDocs(): boolean {
     const byVersion: Record<string, Feature[]> = {}
     const versionMeta: Record<string, string> = {}
     for (const v of data.versions ?? []) {
-      versionMeta[v.tag] = v.description
+      versionMeta[v.tag] = v.description ?? ""
     }
     for (const f of allPlanned) {
       const v = f.version ?? "unsorted"

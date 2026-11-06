@@ -453,7 +453,7 @@ test("renders no permanent legend or pointer hints", async () => {
   expect(frame).not.toContain(`[${icons.xmark}] hide`)
 })
 
-test("shows the archive count in an empty plan without a legend", async () => {
+test("renders archived work as a foldable section, not a bare count line", async () => {
   writeRoadmap([
     { id: "OLD-1", status: "abandoned" },
     { id: "OLD-2", status: "removed" },
@@ -469,9 +469,40 @@ test("shows the archive count in an empty plan without a legend", async () => {
   )
 
   const frame = await waitForText(current.renderer, "No roadmap items")
-  expect(frame).toContain("Archived: 2")
+  // Every counted state is a fold section. Archived work used to be a bare
+  // "Archived: 2" line while its tickets were rendered nowhere.
+  expect(frame).toContain("Archived — abandoned/removed · 2")
+  expect(frame).not.toContain("Archived: 2")
+  expect(frame).not.toContain("OLD-1")
   expect(frame).not.toContain("Outside the plan")
-  expect(frame).not.toContain("collapse/expand")
+
+  const header = locate(frame, "Archived — abandoned/removed · 2")
+  await current.renderer.mockMouse.click(header.x + 1, header.y)
+  const expanded = await waitForText(current.renderer, "OLD-1")
+  expect(expanded).toContain("OLD-2")
+})
+
+test("the progress bar counts archived tickets instead of a false 100%", async () => {
+  writeRoadmap([
+    { id: "DONE-1", status: "done" },
+    { id: "OLD-1", status: "abandoned" },
+  ])
+
+  current = await mountHeadless(
+    () => (
+      <box width={WIDTH} height={HEIGHT}>
+        <RoadmapChecklistView session_id="ses_harness" />
+      </box>
+    ),
+    { width: WIDTH, height: HEIGHT },
+  )
+
+  const frame = await waitForText(current.renderer, "Completed · 1")
+  // 1 of 2 real tickets is done. A full green bar over the abandoned one was
+  // the false positive this test exists to prevent.
+  expect(frame).toContain("1/2")
+  expect(frame).toContain("50%")
+  expect(frame).not.toContain("100%")
 })
 
 test("long titles are truncated and never push the action out of the row", async () => {
