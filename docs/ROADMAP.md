@@ -120,7 +120,7 @@
   > **Version при импорте:** v1.23.0
   >
   > Source: docs/backlog/working/1.23.0/audit-contract-drift.md
-- ⬜ Детерминированные правила на knowledge-graph: циклы, слои, мёртвый код
+- 🔵 Детерминированные правила на knowledge-graph: циклы, слои, мёртвый код
   > ## Контекст
   >
   > `packages/opencode/src/nocowboy/knowledge-graph/` уже строит AST-граф:
