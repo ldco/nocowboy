@@ -48,8 +48,8 @@ The divisor and the cap are deliberate. The shared server is the only process
 that should approach the ceiling; attached TUIs are small. A conservative
 default is what prevents the 8 GiB laptop from starving while the user opens a
 third project. The measurement test uses `MemoryBudget.defaultMaxRssMb()`, so
-on the development machine below the effective default was 1981 MiB (31.7 GiB
-of usable RAM) — still under the 2048 MiB cap.
+on the development machine below the effective default was 1981 MiB (31.0 GiB
+of physical RAM, 31703 MiB) — still under the 2048 MiB cap.
 
 ### Surrender policy (deterministic, never silent OOM)
 
@@ -106,8 +106,10 @@ nocowboy attach http://127.0.0.1:4096 --dir ~/work/project-b
 
 - `serve` and `web` both call the single `Server.listen`; `web` is the same
   listener plus browser URL/QR output.
-- Every request carries `x-nocowboy-directory` (or `?directory=`), and
-  `InstanceStore` caches one instance **per directory** inside the same process.
+- Every request carries the project directory in `x-nocowboy-directory` (the
+  SDK currently sends `x-kilo-directory`; both are accepted) or `?directory=`,
+  and `InstanceStore` caches one instance **per directory** inside the same
+  process.
 - `nocowboy attach <url>` runs only the TUI client; it never starts a worker,
   a server, or an MCP stack.
 - The plain `nocowboy [project]` path runs its own embedded worker: the
@@ -120,6 +122,9 @@ Proof:
 - `test/server/multi-instance-shared-server.test.ts` starts one listener, creates
   a session in two different project directories, and asserts both live on the
   same listener with per-project session lists.
+- `src/nocowboy/cli/cmd/tui/attach.ts` only probes the URL and mounts the TUI
+  client; it imports no worker, `Server.listen`, or MCP lifecycle, so `attach`
+  cannot start a second stack.
 - The daemon-reuse assertion moved out of scope with the daemon itself
   (1.18.1, ADR-009); the `serve` + `attach` topology above is its replacement.
 
@@ -175,12 +180,12 @@ session against the budget.
 - Skipping is explicit only: `NOCOWBOY_MULTI_INSTANCE_RSS_SKIP=1`. There is no
   silent skip, so a regression cannot hide behind a green run.
 
-Measured on this machine (31.7 GiB usable RAM, default ceiling 1981 MiB):
+Measured on this machine (31.0 GiB physical RAM, default ceiling 1981 MiB):
 
 | N sessions | baseline | samples (MiB) | peak | budget | status |
 |---|---|---|---|---|---|
-| 3 | 317 MiB | 334, 356, 359 | **359 MiB** | 1981 MiB | ok |
-| 10 | 297 MiB | 330, 354, 359, 360, 362, 364, 363, 365, 368, 370 | **370 MiB** | 1981 MiB | ok |
+| 3 | 396 MiB | 387, 389, 390 | **390 MiB** | 1981 MiB | ok |
+| 10 | 315 MiB | 332, 356, 359, 360, 362, 364, 361, 366, 368, 370 | **370 MiB** | 1981 MiB | ok |
 
 The laptop target is 5–10 sessions. Even at 10 sessions the shared process
 stayed at ~0.4 GiB, well below the 2 GiB cap; the remaining per-session cost is
