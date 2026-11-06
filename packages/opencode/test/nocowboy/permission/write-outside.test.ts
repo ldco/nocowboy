@@ -3,7 +3,7 @@
 // permission service (config parsing, rule resolution, hard vetoes) and the
 // real Write tool; nothing mocks the engine.
 import { afterEach, describe, expect } from "bun:test"
-import { Cause, Effect, Exit, Fiber, Layer } from "effect"
+import { Cause, Effect, Exit, Layer } from "effect"
 import os from "os"
 import path from "path"
 import fs from "fs/promises"
@@ -54,23 +54,6 @@ const list = () =>
   Effect.gen(function* () {
     const permission = yield* Permission.Service
     return yield* permission.list()
-  })
-
-const reply = (input: Permission.ReplyInput) =>
-  Effect.gen(function* () {
-    const permission = yield* Permission.Service
-    return yield* permission.reply(input)
-  })
-
-const waitForPending = () =>
-  Effect.gen(function* () {
-    const permission = yield* Permission.Service
-    for (let i = 0; i < 200; i++) {
-      const items = yield* permission.list()
-      if (items.length > 0) return items
-      yield* Effect.sleep("10 millis")
-    }
-    return yield* Effect.fail(new Error("timed out waiting for pending permission request"))
   })
 
 function expectFailure<E>(exit: Exit.Exit<unknown, E>, ErrorClass: new (...args: any[]) => unknown) {
@@ -213,31 +196,43 @@ describe("blockWritesOutsideWorkingDirectories", () => {
     ),
   )
 
-  it.live("keeps config-path protection under YOLO", () =>
+  // YOLO is allowed to lift the "always ask" for config edits: an unattended
+  // run must not dead-end on a prompt nobody can answer. An explicit config
+  // deny is different — it is the user's written decision and must deny.
+  const configAsk = {
+    id: PermissionID.make("permission_write_outside_config_yolo"),
+    sessionID,
+    permission: "edit" as const,
+    patterns: ["nocowboy.json"],
+    metadata: { filepath: "nocowboy.json" },
+    always: [],
+    ruleset: [{ permission: "edit", pattern: "*", action: "allow" as const }],
+  }
+
+  it.live("YOLO allows a config edit unless the config explicitly denies it", () =>
     provideTmpdirInstance(
       () =>
         Effect.gen(function* () {
-          const pending = yield* ask({
-            id: PermissionID.make("permission_write_outside_config_protected"),
-            sessionID,
-            permission: "edit",
-            patterns: ["nocowboy.json"],
-            metadata: { filepath: "nocowboy.json" },
-            always: [],
-            ruleset: [{ permission: "edit", pattern: "*", action: "allow" }],
-          }).pipe(Effect.forkScoped)
-
-          const requests = yield* waitForPending()
-          expect(requests[0]).toMatchObject({
-            id: PermissionID.make("permission_write_outside_config_protected"),
-            metadata: { disableAlways: true },
-          })
-          yield* reply({ requestID: PermissionID.make("permission_write_outside_config_protected"), reply: "reject" })
-
-          const exit = yield* Fiber.await(pending)
-          expectFailure(exit, Permission.RejectedError)
+          const exit = yield* ask(configAsk).pipe(Effect.exit)
+          expect(Exit.isSuccess(exit)).toBe(true)
+          expect(yield* list()).toHaveLength(0)
         }),
       { git: true, config: YOLO_CONFIG },
+    ),
+  )
+
+  it.live("an explicit config deny blocks a config edit even under YOLO", () =>
+    provideTmpdirInstance(
+      () =>
+        Effect.gen(function* () {
+          const exit = yield* ask(configAsk).pipe(Effect.exit)
+          expectFailure(exit, Permission.DeniedError)
+          expect(yield* list()).toHaveLength(0)
+        }),
+      {
+        git: true,
+        config: { permission: { "*": { "*": "allow" }, edit: { "nocowboy.json": "deny" } } },
+      },
     ),
   )
 })

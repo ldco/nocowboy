@@ -300,11 +300,20 @@ export const layer = Layer.effect(
           if (rule.action === "deny") {
             return yield* new DeniedError({ ruleset: subset(request.permission, ruleset) })
           }
+          // An explicit config deny is a decision the user wrote down. It must
+          // deny, never be downgraded to a prompt (which an unattended run
+          // cannot answer and a human might approve against their own rule).
+          if (yield* configForbids(request.permission, pattern)) {
+            log.info("evaluated", {
+              permission: request.permission,
+              pattern,
+              action: { action: "deny", via: "config-deny" },
+            })
+            return yield* new DeniedError({ ruleset: subset(request.permission, configDenies ?? []) })
+          }
           if (yield* yoloAllows()) {
-            if (!(yield* configForbids(request.permission, pattern))) {
-              log.info("evaluated", { permission: request.permission, pattern, action: { action: "allow", via: "yolo" } })
-              continue
-            }
+            log.info("evaluated", { permission: request.permission, pattern, action: { action: "allow", via: "yolo" } })
+            continue
           }
           log.info("evaluated", { permission: request.permission, pattern, action: rule })
           needsAsk = true
