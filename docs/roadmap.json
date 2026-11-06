@@ -272,7 +272,7 @@
     {
       "id": "audit-boundary-validation",
       "title": "Проверка валидации на границах доверия",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.23.0",
       "notes": "## Контекст\n\nВходы HTTP, IPC, tool args и MCP приходят из недоверенной зоны. Схемы\nвалидации зависят от языка: zod/valibot (TS), pydantic (Python), validator\n(Go), serde/validator (Rust), Spring Validation (Java), Laravel, Rails strong\nparams, ASP.NET model validation. Нет правила, которое требует валидацию на\nкаждой границе: новый handler легко добавить без проверки входа, и это не\nзаметит ни typecheck, ни текущий ratchet.\n\nПравило дешёвое и детерминированное, поэтому идёт в детерминированное ядро, а\nне в LLM-слой.\n\n## Что делает\n\n- Инвентаризация границ: HTTP routes, IPC, tool args, MCP input.\n- Per-framework adapters: для каждого языка/фреймворка — свой способ\n  обнаружить схему и точку валидации.\n- Правило: вход без schema validation → находка с `file:line`.\n- Понимание вложенных и частичных схем (не флагать валидный partial).\n- Allowlist для исключений с обязательным обоснованием.\n- Baseline, чтобы не падать на существующих границах.\n\n## Точки кода\n\n- `packages/opencode/src/server/routes/` — HTTP-границы.\n- `packages/opencode/src/nocowboy/tool/registry.ts` — схемы tool args.\n- `packages/opencode/src/nocowboy/mcp/` — MCP-вход.\n- `packages/opencode/src/nocowboy/audit/rules/boundary.ts` — правило.\n- `packages/opencode/src/nocowboy/audit/languages/` — per-framework adapters.\n- `packages/opencode/test/nocowboy/audit/boundary/` — фикстуры.\n\n## AC\n\n- Фикстура HTTP/IPC/tool args без валидации даёт находку (critical).\n- TS-фикстура (zod) и Python-фикстура (pydantic) дают/не дают находку\n  симметрично (critical).\n- Та же граница со схемой — чисто; allowlist исключает только с обоснованием.\n- На существующих границах нет false positive сверх baseline.\n- Фреймворк без адаптера даёт `unsupported-framework` в покрытии, а не тихий\n  pass.\n- Правило понимает вложенные и частичные схемы (тест).\n- `bun run typecheck` и целевые тесты зелёные.\n\n**Priority:** P1\n**Version при импорте:** v1.23.0\n\nSource: docs/backlog/working/1.23.0/audit-boundary-validation.md",
       "source": "docs/backlog/working/1.23.0/audit-boundary-validation.md",
@@ -280,7 +280,11 @@
         "audit-finding-model",
         "audit-graph-core-rules",
         "audit-language-packs"
-      ]
+      ],
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-06T23:24:59.470Z"
+      }
     },
     {
       "id": "audit-contract-drift",
