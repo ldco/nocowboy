@@ -1,0 +1,5 @@
+<Project>
+  <ItemGroup>
+    <ProjectReference Include="../missing-cs/app.csproj" />
+  </ItemGroup>
+</Project>

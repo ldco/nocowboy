@@ -24,6 +24,7 @@ import { GRAPH_RULES } from "./rules/graph"
 import { RENAR_LANGUAGE, RENAR_RULE_IDS, RENAR_RULE_VERSION } from "./rules/renar"
 import { UNSAFE_RULES } from "./rules/unsafe"
 import { LANGUAGE_PACK_RULES } from "./languages/catalog"
+import { CONTRACT_RULES } from "./rules/contract"
 
 export interface AuditRule {
   /** Canonical lowercase language id, e.g. `typescript`, `python`, `c++`. */
@@ -274,6 +275,10 @@ export const CORE_RULES: readonly AuditRule[] = [
   ),
   // Graph rules are language-independent; append-only.
   ...GRAPH_RULES,
+  // Contract-drift rules are language-independent; append-only. They sit
+  // before the language packs because the packs are the catalog tail by
+  // contract (`language-packs.test.ts`).
+  ...CONTRACT_RULES,
   // Language packs (typescript, python, go) appended at the end; append-only.
   ...LANGUAGE_PACK_RULES,
 ]

@@ -1,0 +1,6 @@
+[project]
+name = "fixture"
+dependencies = []
+
+[tool.uv.sources]
+local = { path = "../missing-py" }

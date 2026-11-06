@@ -1,0 +1,17 @@
+{
+  "versions": [{ "tag": "v1.23.0" }],
+  "features": [
+    {
+      "id": "runnable",
+      "title": "Has a runnable proof",
+      "status": "merged",
+      "verify": [{ "type": "file", "path": "src/ok.ts" }, { "type": "cmd", "command": "bun scripts/ok.ts" }]
+    },
+    {
+      "id": "string-command",
+      "title": "Legacy string directive",
+      "status": "done",
+      "verify": ["bun scripts/ok.ts"]
+    }
+  ]
+}

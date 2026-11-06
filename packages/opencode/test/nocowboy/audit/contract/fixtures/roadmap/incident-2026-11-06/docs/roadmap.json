@@ -1,0 +1,12 @@
+{
+  "versions": [{ "tag": "v1.23.0" }],
+  "features": [
+    {
+      "id": "silent-promotion",
+      "title": "Promoted with no proof",
+      "status": "merged",
+      "version": "v1.23.0",
+      "verify": []
+    }
+  ]
+}

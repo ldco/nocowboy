@@ -1,0 +1,23 @@
+{
+  "versions": [{ "tag": "v1.23.0" }],
+  "features": [
+    {
+      "id": "broken-command",
+      "title": "Command points at nothing",
+      "status": "merged",
+      "verify": [{ "type": "cmd", "command": "bun scripts/missing.ts" }]
+    },
+    {
+      "id": "broken-file",
+      "title": "File points at nothing",
+      "status": "done",
+      "verify": [{ "type": "file", "path": "docs/does-not-exist.md" }]
+    },
+    {
+      "id": "planned-empty",
+      "title": "Not completed yet",
+      "status": "planned",
+      "verify": []
+    }
+  ]
+}

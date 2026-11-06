@@ -1,0 +1,5 @@
+<Project>
+  <ItemGroup>
+    <ProjectReference Include="cs-lib/app.csproj" />
+  </ItemGroup>
+</Project>

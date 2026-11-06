@@ -1,0 +1,5 @@
+<project>
+  <modules>
+    <module>java-lib</module>
+  </modules>
+</project>

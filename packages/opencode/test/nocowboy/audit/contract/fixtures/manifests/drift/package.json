@@ -1,0 +1,6 @@
+{
+  "name": "fixture",
+  "dependencies": {
+    "local": "file:../missing-lib"
+  }
+}

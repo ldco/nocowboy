@@ -1,0 +1,257 @@
+import { describe, expect, test } from "bun:test"
+import { join } from "node:path"
+import { isAuditFinding } from "@/nocowboy/audit/finding"
+import { CORE_RULES, coreRegistry } from "@/nocowboy/audit/registry"
+import {
+  CONTRACT_RULES,
+  CONTRACT_RULE_IDS,
+  renderContractAuditText,
+  runContractAudit,
+} from "@/nocowboy/audit/rules/contract"
+import {
+  CONTRACT_ALLOWLIST,
+  createAllowlist,
+  validateAllowlist,
+  type ContractAllowlistEntry,
+} from "@/nocowboy/audit/contract/allowlist"
+
+const FIXTURES = join(import.meta.dir, "fixtures")
+
+function fixture(...parts: string[]) {
+  return join(FIXTURES, ...parts)
+}
+
+function findingsFor(root: string, ruleId: string, options?: Parameters<typeof runContractAudit>[1]) {
+  return runContractAudit(root, options).findings.filter((finding) => finding.ruleId === ruleId)
+}
+
+describe("contract rules are registered append-only", () => {
+  test("every contract rule is in CORE_RULES and the core registry validates", () => {
+    const ids = new Set(CORE_RULES.map((rule) => rule.id))
+    for (const rule of CONTRACT_RULES) expect(ids.has(rule.id)).toBe(true)
+    expect(CORE_RULES.filter((rule) => rule.id.startsWith("contract/"))).toHaveLength(CONTRACT_RULES.length)
+    expect(coreRegistry().size).toBe(CORE_RULES.length)
+  })
+})
+
+describe("contract/tool-permission", () => {
+  test("a tool without permission, a permission without a tool and a tool without a handler are findings", () => {
+    const result = runContractAudit(fixture("tools", "drift"))
+    const findings = findingsFor(fixture("tools", "drift"), CONTRACT_RULE_IDS.toolPermission)
+    const messages = findings.map((finding) => finding.message)
+
+    expect(findings).toHaveLength(3)
+    expect(messages.some((message) => message.includes("tool `beta` has no permission"))).toBe(true)
+    expect(messages.some((message) => message.includes("permission entry `gamma` has no registered tool"))).toBe(true)
+    expect(messages.some((message) => message.includes("tool `beta` is registered without an execute handler"))).toBe(
+      true,
+    )
+    expect(result.findings.every((finding) => isAuditFinding(finding))).toBe(true)
+    // Two defects on the same tool stay distinct: the symbol discriminates them.
+    expect(new Set(findings.map((finding) => finding.id)).size).toBe(3)
+  })
+
+  test("a complete tool/permission/handler registry is clean", () => {
+    const result = runContractAudit(fixture("tools", "clean"))
+    expect(result.findings).toEqual([])
+    expect(result.coverage.tools).toBe(1)
+    expect(result.coverage.permissions).toBe(1)
+  })
+})
+
+describe("contract/event-subscriber", () => {
+  test("emit without a subscriber and a subscriber without an emit are findings", () => {
+    const findings = findingsFor(fixture("events", "drift"), CONTRACT_RULE_IDS.eventSubscriber)
+    const emitted = findings.filter((finding) => finding.message.includes("is published with no subscriber"))
+    const subscribed = findings.filter((finding) => finding.message.includes("nothing publishes it"))
+
+    expect(emitted).toHaveLength(1)
+    expect(emitted[0]!.message).toContain("session.idle")
+    expect(subscribed).toHaveLength(1)
+    expect(subscribed[0]!.message).toContain("session.ghost")
+  })
+
+  test("a matched emit/subscriber pair is clean", () => {
+    expect(runContractAudit(fixture("events", "clean")).findings).toEqual([])
+  })
+
+  test("a justified allowlist entry suppresses exactly its target", () => {
+    const allowlist: ContractAllowlistEntry[] = [
+      {
+        ruleId: CONTRACT_RULE_IDS.eventSubscriber,
+        target: "session.idle",
+        justification: "Consumed by an external SSE listener outside this repository.",
+      },
+    ]
+    const result = runContractAudit(fixture("events", "drift"), { allowlist })
+    expect(result.findings.filter((finding) => finding.message.includes("session.idle"))).toEqual([])
+    // The unrelated subscriber finding stays: the allowlist is targeted, not a mute.
+    expect(result.findings.filter((finding) => finding.message.includes("session.ghost"))).toHaveLength(1)
+    expect(result.coverage.allowed).toHaveLength(1)
+  })
+
+  test("allowlist entries require a written justification", () => {
+    expect(
+      validateAllowlist([{ ruleId: CONTRACT_RULE_IDS.eventSubscriber, target: "x", justification: "" }]),
+    ).not.toEqual([])
+    expect(
+      validateAllowlist([{ ruleId: CONTRACT_RULE_IDS.eventSubscriber, target: "x", justification: "too short" }]),
+    ).not.toEqual([])
+    expect(() => createAllowlist([{ ruleId: "r", target: "t", justification: "" }])).toThrow(
+      "invalid contract allowlist",
+    )
+    expect(validateAllowlist(CONTRACT_ALLOWLIST)).toEqual([])
+  })
+})
+
+describe("contract/command-registry", () => {
+  test("a command entry without a file and a command file without an entry are findings", () => {
+    const findings = findingsFor(fixture("commands", "drift"), CONTRACT_RULE_IDS.commandRegistry)
+    const missing = findings.filter((finding) => finding.message.includes("MissingCommand"))
+    const orphan = findings.filter((finding) => finding.message.includes("OrphanCommand"))
+
+    expect(missing).toHaveLength(1)
+    expect(missing[0]!.message).toContain("points at a missing file")
+    expect(orphan).toHaveLength(1)
+    expect(orphan[0]!.message).toContain("registry never imports it")
+    expect(orphan[0]!.path).toBe("src/cli/cmd/orphan.ts")
+  })
+
+  test("a command registry whose entries all resolve is clean", () => {
+    expect(runContractAudit(fixture("commands", "clean")).findings).toEqual([])
+  })
+
+  test("a skill entry without a file and a skill file without an entry are findings", () => {
+    const findings = findingsFor(fixture("skills", "drift"), CONTRACT_RULE_IDS.commandRegistry)
+    const missing = findings.filter((finding) => finding.message.includes("imports a missing content file"))
+    const orphan = findings.filter((finding) => finding.message.includes("not registered in BUILTIN_SKILLS"))
+
+    expect(missing).toHaveLength(1)
+    expect(missing[0]!.message).toContain("`missing`")
+    expect(orphan).toHaveLength(1)
+    expect(orphan[0]!.path).toBe("src/skills/orphan.md")
+  })
+
+  test("a skill registry whose entries all resolve is clean", () => {
+    expect(runContractAudit(fixture("skills", "clean")).findings).toEqual([])
+  })
+})
+
+describe("contract/roadmap-verify", () => {
+  test("the 2026-11-06 hole — a merged item with verify: [] — is caught", () => {
+    const findings = findingsFor(fixture("roadmap", "incident-2026-11-06"), CONTRACT_RULE_IDS.roadmapVerify)
+
+    expect(findings).toHaveLength(1)
+    expect(findings[0]!.message).toContain("silent-promotion")
+    expect(findings[0]!.message).toContain("no runnable verify directive")
+    expect(findings[0]!.severity).toBe("critical")
+    expect(findings[0]!.path).toBe("docs/roadmap.json")
+  })
+
+  test("verify directives pointing at missing commands and files are findings, planned items are not", () => {
+    const result = runContractAudit(fixture("roadmap", "missing-target"))
+    const missing = findingsFor(fixture("roadmap", "missing-target"), CONTRACT_RULE_IDS.roadmapVerify)
+
+    expect(missing).toHaveLength(2)
+    expect(missing.some((finding) => finding.message.includes("scripts/missing.ts"))).toBe(true)
+    expect(missing.some((finding) => finding.message.includes("docs/does-not-exist.md"))).toBe(true)
+    expect(result.findings.some((finding) => finding.message.includes("planned-empty"))).toBe(false)
+  })
+
+  test("a runnable verify (object and legacy string forms) is clean", () => {
+    const result = runContractAudit(fixture("roadmap", "clean"))
+    expect(result.findings).toEqual([])
+    expect(result.coverage.roadmapFeatures).toBe(2)
+  })
+})
+
+describe("per-language adapters", () => {
+  test("a FastAPI POST route without a body schema is a finding; a GET route needs none", () => {
+    const findings = findingsFor(fixture("python", "drift"), CONTRACT_RULE_IDS.pythonRouteWithoutSchema)
+
+    expect(findings).toHaveLength(1)
+    expect(findings[0]!.message).toContain("create_item")
+    expect(findings[0]!.language).toBe("python")
+  })
+
+  test("a FastAPI route with a model parameter is clean", () => {
+    expect(runContractAudit(fixture("python", "clean")).findings).toEqual([])
+  })
+
+  test("a Go handler no routing call names is a finding", () => {
+    const findings = findingsFor(fixture("go", "drift"), CONTRACT_RULE_IDS.goHandlerNotRegistered)
+
+    expect(findings).toHaveLength(1)
+    expect(findings[0]!.message).toContain("handleOrphan")
+    expect(findings[0]!.language).toBe("go")
+  })
+
+  test("a registered Go handler is clean", () => {
+    expect(runContractAudit(fixture("go", "clean")).findings).toEqual([])
+  })
+
+  test("missing local references in every supported manifest are findings", () => {
+    const findings = findingsFor(fixture("manifests", "drift"), CONTRACT_RULE_IDS.manifestMissingLocalTarget)
+
+    expect(findings).toHaveLength(9)
+    expect(new Set(findings.map((finding) => finding.path))).toEqual(
+      new Set([
+        "package.json",
+        "pyproject.toml",
+        "go.mod",
+        "Cargo.toml",
+        "pom.xml",
+        "build.gradle",
+        "composer.json",
+        "Gemfile",
+        "app.csproj",
+      ]),
+    )
+    expect(new Set(findings.map((finding) => finding.language))).toEqual(
+      new Set(["typescript", "python", "go", "rust", "java", "php", "ruby", "csharp"]),
+    )
+  })
+
+  test("manifest references that resolve are clean", () => {
+    expect(runContractAudit(fixture("manifests", "clean")).findings).toEqual([])
+  })
+})
+
+describe("fixture coverage", () => {
+  test("every registered contract rule is exercised by at least one drift fixture", () => {
+    const driftFixtures = [
+      fixture("tools", "drift"),
+      fixture("events", "drift"),
+      fixture("commands", "drift"),
+      fixture("skills", "drift"),
+      fixture("roadmap", "incident-2026-11-06"),
+      fixture("roadmap", "missing-target"),
+      fixture("python", "drift"),
+      fixture("go", "drift"),
+      fixture("manifests", "drift"),
+    ]
+    const observed = new Set(driftFixtures.flatMap((root) => runContractAudit(root).findings.map((f) => f.ruleId)))
+    for (const rule of CONTRACT_RULES) expect(observed.has(rule.id)).toBe(true)
+  })
+
+  test("every clean fixture stays clean, so each rule has a clean counterpart", () => {
+    const cleanFixtures = [
+      fixture("tools", "clean"),
+      fixture("events", "clean"),
+      fixture("commands", "clean"),
+      fixture("skills", "clean"),
+      fixture("roadmap", "clean"),
+      fixture("python", "clean"),
+      fixture("go", "clean"),
+      fixture("manifests", "clean"),
+    ]
+    const observed = cleanFixtures.flatMap((root) => runContractAudit(root).findings)
+    expect(observed).toEqual([])
+  })
+
+  test("the text renderer reports every finding line", () => {
+    const result = runContractAudit(fixture("tools", "drift"))
+    const text = renderContractAuditText(result)
+    for (const finding of result.findings) expect(text).toContain(finding.ruleId)
+  })
+})
