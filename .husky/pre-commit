@@ -91,3 +91,13 @@ elif command -v nocowboy &>/dev/null; then
   nocowboy roadmap generate 2>/dev/null || true
   nocowboy roadmap verify
 fi
+
+# ── Version consistency gate ──
+# The package, the newest finished-backlog folder, the last described roadmap
+# tag and the newest CHANGELOG section must name the same release. This runs
+# after generate-docs above has refreshed CHANGELOG.md from roadmap.json; a
+# release bump that updates only one of the four sources must not land.
+if [ -f "$ROOT/scripts/version-check.ts" ] && command -v bun &>/dev/null; then
+  cd "$ROOT"
+  bun run "$ROOT/scripts/version-check.ts" --check || exit 1
+fi
