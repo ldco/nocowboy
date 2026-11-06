@@ -787,6 +787,11 @@
       "path": "packages/opencode/src/nocowboy/config/config.ts"
     },
     {
+      "id": "af_169fe2dc3a557eede3bedb5986f8c04f",
+      "ruleId": "graph/unreachable-symbols",
+      "path": "packaging/mcp-servers/constitution/src/modules/markdown/rules/no-false-positives.ts"
+    },
+    {
       "id": "af_16a7955e91ae152b712fc7c271e239a2",
       "ruleId": "graph/dead-exports",
       "path": "packages/opencode/src/server/routes/instance/httpapi/groups/pty.ts"
@@ -1845,6 +1850,11 @@
       "id": "af_386f5e2540b3e7c2dc7f595b0acdc53b",
       "ruleId": "graph/unreachable-symbols",
       "path": "packages/ui/src/components/message-part.tsx"
+    },
+    {
+      "id": "af_3883d48671b983f66c72403964e1d21c",
+      "ruleId": "graph/dead-exports",
+      "path": "packaging/mcp-servers/constitution/src/modules/markdown/rules.ts"
     },
     {
       "id": "af_38a2aefb4754ad67dd732dc10874c1a1",
@@ -3185,6 +3195,11 @@
       "id": "af_63dc7fc43a7c2f5c82b7f60495c62b57",
       "ruleId": "graph/import-cycles",
       "path": "packages/opencode/src/v2/session.ts"
+    },
+    {
+      "id": "af_646eeb9b4f998011221122e36032475a",
+      "ruleId": "graph/dead-exports",
+      "path": "packaging/mcp-servers/constitution/src/modules/markdown/rules.ts"
     },
     {
       "id": "af_6484c6172433bfb1aa3f3bd3efc994e1",
@@ -5297,6 +5312,11 @@
       "path": "packages/opencode/src/tool/shell/prompt.ts"
     },
     {
+      "id": "af_a56b4e12c996f1ab267051cad055129b",
+      "ruleId": "graph/dead-exports",
+      "path": "packaging/mcp-servers/git/src/prompts.ts"
+    },
+    {
       "id": "af_a5767fa6fca4330d01ba12d653022ad2",
       "ruleId": "graph/dead-exports",
       "path": "packages/opencode/src/nocowboy/tool/agent-manager.ts"
@@ -6142,6 +6162,11 @@
       "path": "packages/ui/src/components/text-field.tsx"
     },
     {
+      "id": "af_c16a4372bc25c3c4c308dcfcd0740723",
+      "ruleId": "graph/unreachable-symbols",
+      "path": "packaging/mcp-servers/constitution/src/modules/markdown/rules/no-false-positives.ts"
+    },
+    {
       "id": "af_c1af70ca8ce52b5a481936e250bb13c5",
       "ruleId": "graph/import-cycles",
       "path": "packages/core/src/catalog.ts"
@@ -6697,6 +6722,11 @@
       "path": "packages/opencode/src/worktree/index.ts"
     },
     {
+      "id": "af_d08a13175fc046768c4266a4436c8b43",
+      "ruleId": "graph/unreachable-symbols",
+      "path": "packaging/mcp-servers/constitution/src/modules/markdown/rules/no-false-positives.ts"
+    },
+    {
       "id": "af_d09e368e037025025d29e7db0ff63b85",
       "ruleId": "graph/unreachable-symbols",
       "path": "packages/core/src/github-copilot/responses/openai-responses-language-model.ts"
@@ -7055,6 +7085,11 @@
       "id": "af_dd477f4bbddb0809d4661299de68ea09",
       "ruleId": "graph/dead-exports",
       "path": "packages/opencode/src/server/routes/instance/httpapi/handlers/voice.ts"
+    },
+    {
+      "id": "af_dd50ec575f68c77ece3c141ee025b858",
+      "ruleId": "graph/dead-exports",
+      "path": "packaging/mcp-servers/constitution/src/modules/markdown/rules.ts"
     },
     {
       "id": "af_dd536effe06b2858bd71fbf69a5d6f7e",

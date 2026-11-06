@@ -10,6 +10,11 @@
  * Usage:
  *   bun scripts/graph-audit.ts            # verify (exit 1 on a new finding)
  *   bun scripts/graph-audit.ts --update   # accept the current findings
+ *
+ * Run `--update` in the trunk (or any tree containing the untracked
+ * `packaging/mcp-servers/**` sources). A clean git worktree lacks them, so it
+ * would prune their entries from the baseline and the trunk then reports them
+ * as new findings.
  */
 
 import { join } from "node:path"
