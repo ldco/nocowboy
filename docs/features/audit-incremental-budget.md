@@ -1,0 +1,108 @@
+# Incremental audit, cache and token budget
+
+The audit never re-reads an unchanged tree. Three pieces make that true:
+
+- `packages/opencode/src/nocowboy/audit/cache.ts` — persistent cache keyed by
+  `(file hash, rule version, graph hash)`.
+- `packages/opencode/src/nocowboy/audit/incremental.ts` — diff-mode zones over
+  the knowledge graph (the changed file plus its callers and callees).
+- `packages/opencode/src/nocowboy/audit/incremental-run.ts` — the budgeted
+  runner and the detector seam.
+
+```
+bun run --cwd packages/opencode test nocowboy/audit/incremental
+```
+
+## Cache key and invalidation
+
+```ts
+key = sha256(path, fileHash, ruleVersion, graphHash)
+```
+
+Every component is part of the invalidation contract:
+
+- `fileHash` — SHA-256 of the file content.
+- `ruleVersion` — `ruleVersionDigest(detectors)`: sorted `id@version` of every
+  detector that produced the cached findings. Bumping any detector version
+  invalidates the entry.
+- `graphHash` — `zoneGraphHash(file, index, hashOf)`: the file's one-hop zone
+  (itself plus callers/callees) with each member's content hash and the
+  relation edges induced by the zone. `generatedAt` and edge order are
+  excluded, so two runs over the same tree produce the same key.
+
+The store format is versioned (`AUDIT_CACHE_VERSION`). A cache written by
+another version is discarded (a deliberate invalidation); a malformed entry in
+the current version throws instead of being treated as a checked file. The
+store path is injectable (`AuditCache.load(path)`); `AuditCache.memory()` is
+the no-persistence variant.
+
+The result: a repeat run with no changes makes **zero detector calls**. For a
+semantic detector that is zero LLM calls and zero tokens — the test suite
+counts them explicitly (`test/nocowboy/audit/incremental/incremental.test.ts`).
+
+## Diff-mode zones
+
+`buildGraphIndex(snapshot)` indexes `import` and `call` edges by file.
+`diffZone(changed, index)` returns:
+
+- `changed` — the anchor files;
+- `callers` — files importing or calling an anchor;
+- `callees` — files an anchor imports or calls;
+- `files` — the union, which is the diff-mode target set.
+
+`incrementalTargets(changed, index, available)` narrows that set to the audit
+scope. A one-file change therefore re-checks only that file's zone; the
+untouched remainder is neither targeted nor invalidated.
+
+Because the zone's graph hash includes member content hashes, changing `a.ts`
+invalidates `a.ts`, its importers and its imports — exactly one hop — and
+nothing outside it.
+
+## Detector seam
+
+```ts
+interface AuditDetector {
+  id: string
+  version: string
+  detector: "deterministic" | "semantic" | "hybrid"
+  estimatedTokens?: number
+  run(input: AuditDetectorInput): AuditDetectorResult | Promise<AuditDetectorResult>
+}
+```
+
+`estimatedTokens` is charged before the detector starts, so the budget can
+refuse an expensive check instead of overrunning it. `run` reports actual
+`tokensUsed` and `llmCalls`; a cache hit skips `run` entirely, which is why an
+unchanged re-run reports `llmCalls: 0`. Tests inject a fake semantic detector.
+
+## Budget and exit codes
+
+`runIncrementalAudit({ root, detectors, budget, changed?, cachePath?, graph?,
+files? })` enforces `maxTokens` and `maxDurationMs`. On exhaustion it stops
+before the next check and returns:
+
+- `budget` — limits, used tokens, elapsed time, `exhausted`, `reason`
+  (`"tokens"` / `"time"`);
+- `coverage` — `totalFiles`, `checkedFiles`, `uncheckedFiles`,
+  `totalChecks`, `completedChecks`, and the full `unchecked` list of
+  `(path, detectorId, reason)` entries;
+- `findings` — everything checked before the stop;
+- `complete: false` and `exitCode`.
+
+| exit code | meaning |
+|---|---|
+| `0` | every target checked, no findings (`AUDIT_EXIT_CLEAN`) |
+| `1` | every target checked, findings present (`AUDIT_EXIT_FINDINGS`) |
+| `2` | incomplete for a non-budget reason: detector error or unreadable file (`AUDIT_EXIT_INCOMPLETE`) |
+| `3` | budget exhausted, partially checked (`AUDIT_BUDGET_EXHAUSTED_EXIT_CODE`) |
+
+Exit `3` is emitted even when no finding was produced: a partial run is never
+reported as clean. Files completed before the stop are cached, so the next run
+resumes from the cache instead of repeating paid work.
+
+## Scope
+
+The runner's default scope is `listAuditSourceFiles(root)` filtered to files
+with a structured AST. The existing scope policy already excludes
+`.nocowboy/**` harness worktrees, test fixtures and generated code, so a
+worktree is never scanned as a second copy of the repository.
