@@ -145,6 +145,18 @@ export namespace Autopilot {
     done: number
     /** Total feature count — shown in the live run indicator. */
     total: number
+    /**
+     * Blocked items, in roadmap order. They are critical unresolved work, not
+     * history: the run may not finish while this list is non-empty.
+     */
+    blocked: string[]
+    /** For each blocked id, the `depends_on` entries that are not done yet. */
+    blockedUnmet: Record<string, string[]>
+    /**
+     * Ready items whose completion unblocks a blocked item (transitive). This
+     * is the only work a run may start while a blocked item exists.
+     */
+    unblock: string[]
     /** In-progress features an audit failure assigned to a repair sequence. */
     remediations?: Array<{
       id: string
@@ -166,6 +178,9 @@ export namespace Autopilot {
     ready: [],
     done: 0,
     total: 0,
+    blocked: [],
+    blockedUnmet: {},
+    unblock: [],
     remediations: [],
   }
 
@@ -229,6 +244,28 @@ export namespace Autopilot {
       .filter((f) => f.deps.every((dep) => doneIDs.has(dep)))
       .map((f) => f.id)
     const done = doneIDs.size
+    const blocked = byStatus("blocked")
+    const blockedSet = new Set(blocked)
+    const byId = new Map(rows.map((row) => [row.id, row]))
+    const blockedUnmet: Record<string, string[]> = {}
+    for (const id of blocked) {
+      blockedUnmet[id] = (byId.get(id)?.deps ?? []).filter((dep) => !doneIDs.has(dep))
+    }
+    // The ready frontier that actually unblocks the blocked set: walk each
+    // blocked item's unfinished dependencies until a startable item is found.
+    const readySet = new Set(ready)
+    const unblock = new Set<string>()
+    const visit = (id: string, seen: Set<string>) => {
+      if (seen.has(id)) return
+      seen.add(id)
+      for (const dep of byId.get(id)?.deps ?? []) {
+        if (doneIDs.has(dep)) continue
+        if (readySet.has(dep)) unblock.add(dep)
+        else visit(dep, seen)
+      }
+    }
+    for (const id of blocked) visit(id, new Set())
+    const unblockIDs = rows.map((row) => row.id).filter((id) => unblock.has(id))
     const remediations = features.flatMap((feature) => {
       if (!feature || typeof feature !== "object") return []
       const id = typeof (feature as { id?: unknown }).id === "string" ? (feature as { id: string }).id : ""
@@ -266,6 +303,9 @@ export namespace Autopilot {
       ready,
       done,
       total: rows.length,
+      blocked,
+      blockedUnmet,
+      unblock: unblockIDs,
       remediations,
     }
   }
@@ -283,6 +323,10 @@ export namespace Autopilot {
    */
   export function batch(summary: RoadmapSummary, width: number): string[] {
     const w = batchWidth(width)
+    // Blocked work gates the queue: start only the ready dependencies that
+    // unblock it, never unrelated planned work. A blocked item with no
+    // unfinished dependency needs a decision, not a worker.
+    if (summary.blocked.length > 0) return summary.unblock.slice(0, w)
     if (summary.ready.length > 0) return summary.ready.slice(0, w)
     return summary.actionable.slice(0, 1)
   }
@@ -390,6 +434,7 @@ export namespace Autopilot {
       inProgress: summary.inProgress,
       inReview: summary.inReview,
       merged: summary.merged,
+      blocked: summary.blocked,
     }).complete
   }
 
@@ -574,6 +619,8 @@ export namespace Autopilot {
     transferredFrom?: string
     /** The whole-roadmap audit is pending — no new work may start. */
     auditDue?: boolean
+    /** Pre-rendered blocked-work routing (see blockedInstruction). */
+    blocked?: string
     /** Harness-resolved health + resume state (see `preflightInstruction`). */
     preflight?: string
   }): string {
@@ -589,6 +636,7 @@ export namespace Autopilot {
         : input.batch.length > 0
           ? `Nothing is in progress. The batch to start now: ${input.batch.join(", ")}.`
           : "Nothing is in progress and no item is ready — report the exact blocker instead of inventing work.",
+      ...(input.blocked ? [input.blocked] : []),
       ...(input.batch.length > 0 || input.inProgress.length > 0
         ? [`Batch width ${width}: one worker and one worktree per item, every worker call in ONE assistant message, merges one at a time.`]
         : []),
@@ -605,7 +653,15 @@ export namespace Autopilot {
     ].join("\n")
   }
 
-  export function stageInstruction(inProgress: string[], parallel = 1, auditDue = false): string {
+  export function stageInstruction(
+    inProgress: string[],
+    parallel = 1,
+    auditDue = false,
+    blocked = false,
+  ): string {
+    if (blocked && inProgress.length === 0) {
+      return "Blocked work is open. Do NOT start a new item: resolve the blocker described below first (a dependency, or an architect/planner decision), then reopen the item."
+    }
     if (auditDue) {
       if (inProgress.length > 0) {
         return [
@@ -683,6 +739,33 @@ export namespace Autopilot {
       "For a budget/reality failure, the inner loop is the single failing directive (one route/spec); run the full gate once before review.",
       "If a task returns interrupted or \"Tool execution aborted\", resume it (task_id, or re-call task in the same worktree/directory — the harness records and resumes it). Never dispatch a second worker for an item that already has one.",
       'Dispatch every step with directory="<the item\'s worktree>"; the same worker/reviewer sessions are resumed by task_id. The reviewer PASS is recorded with worktree(action="approve") — which refuses unless the reviewer ran in that worktree — then the harness finishes. Do not start a new batch while any remediation is unresolved.',
+    )
+    return lines.join("\n")
+  }
+
+  /**
+   * Routing for blocked work. Blocked is unresolved critical work, never
+   * archived history: the conductor must resolve the blocker before starting
+   * anything else. The unmet dependencies are the concrete work; with none, the
+   * blocker is a decision/spec gap that needs an architect/planner.
+   */
+  export function blockedInstruction(summary: RoadmapSummary): string {
+    if (summary.blocked.length === 0) return ""
+    const lines = ["BLOCKED WORK — unresolved critical items, NOT history (never archive or ignore them):"]
+    for (const id of summary.blocked) {
+      const unmet = summary.blockedUnmet[id] ?? []
+      lines.push(
+        unmet.length > 0
+          ? `- ${id}: unmet dependencies: ${unmet.join(", ")}`
+          : `- ${id}: no unfinished dependency — needs a decision/spec`,
+      )
+    }
+    if (summary.unblock.length > 0) {
+      lines.push(`Startable dependencies that unblock them: ${summary.unblock.join(", ")}.`)
+    }
+    lines.push(
+      "Do NOT start unrelated planned work. Work the startable dependencies first; when they are done, move the blocked item back to `planned` and build it.",
+      "If a blocked item has no unfinished dependency, dispatch architect/planner to produce the missing decision/spec and a runnable verify directive. Only a human decision may leave it blocked.",
     )
     return lines.join("\n")
   }
@@ -826,6 +909,8 @@ export namespace Autopilot {
     audit?: string
     remediation?: string
     auditDue?: boolean
+    /** Pre-rendered blocked-work routing (see blockedInstruction). */
+    blocked?: string
     /** A roadmap run: carries the scope wall and the resume-before-new-work check. */
     roadmap?: boolean
     /**
@@ -854,7 +939,8 @@ export namespace Autopilot {
             ]
           : [scopeInstruction(), resumeInstruction()]
         : []),
-      stageInstruction(input.inProgress ?? [], input.parallel ?? 1, input.auditDue === true),
+      stageInstruction(input.inProgress ?? [], input.parallel ?? 1, input.auditDue === true, !!input.blocked),
+      ...(input.blocked ? [input.blocked] : []),
       ...(input.isolation ? [input.isolation] : []),
       ...(input.audit ? [input.audit] : []),
       ...(input.remediation ? [input.remediation] : []),
@@ -922,6 +1008,8 @@ export namespace Autopilot {
     audit?: string
     /** Pre-rendered repair routing for audit failures (see remediationInstruction). */
     remediation?: string
+    /** Pre-rendered blocked-work routing (see blockedInstruction). */
+    blocked?: string
     /** Whether the harness is blocking the next stage on the audit. */
     auditDue?: boolean
     /** A roadmap run: scope wall + resume-before-new-work (see scopeInstruction). */
@@ -944,6 +1032,7 @@ export namespace Autopilot {
         isolation: input.isolation,
         audit: input.audit,
         remediation: input.remediation,
+        blocked: input.blocked,
         auditDue: input.auditDue,
         roadmap: input.roadmap,
         full: input.full,

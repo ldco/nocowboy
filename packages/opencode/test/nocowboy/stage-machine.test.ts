@@ -90,6 +90,16 @@ describe("roadmapGate — deterministic run gate", () => {
     })
   })
 
+  test("a blocked item keeps the run open and routes an unblock", () => {
+    expect(roadmapGate({ hasFeatures: true, actionable: [], inProgress: [], blocked: ["b"] })).toEqual({
+      stage: "plan",
+      item: "b",
+      complete: false,
+      continue: true,
+      unblock: ["b"],
+    })
+  })
+
   test("no actionable items → accept (complete)", () => {
     expect(roadmapGate({ hasFeatures: true, actionable: [], inProgress: [] })).toEqual({
       stage: "accept",

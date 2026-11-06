@@ -354,6 +354,9 @@ describe("Autopilot.runShouldEnd", () => {
     ready: [] as string[],
     done: 10,
     total: 10,
+    blocked: [] as string[],
+    blockedUnmet: {} as Record<string, string[]>,
+    unblock: [] as string[],
     ...over,
   })
 
@@ -367,6 +370,10 @@ describe("Autopilot.runShouldEnd", () => {
   it("keeps running while items remain actionable or in progress", () => {
     expect(Autopilot.runShouldEnd({ ...goal, roadmap: true }, summary({ actionable: ["b"] }), false)).toBe(false)
     expect(Autopilot.runShouldEnd({ ...goal, roadmap: true }, summary({ inProgress: ["b"], actionable: ["b"] }), false)).toBe(false)
+  })
+
+  it("keeps a roadmap run alive while a blocked item is unresolved", () => {
+    expect(Autopilot.runShouldEnd({ ...goal, roadmap: true }, summary({ blocked: ["b"] }), false)).toBe(false)
   })
 
   it("never ends a non-roadmap run from the roadmap gate", () => {
@@ -670,6 +677,9 @@ describe("Autopilot stage gate", () => {
       ready: ["b", "c"],
       done: 1,
       total: 4,
+      blocked: ["d"],
+      blockedUnmet: { d: [] },
+      unblock: [],
       remediations: [],
     })
   })
@@ -689,8 +699,9 @@ describe("Autopilot stage gate", () => {
     expect(summary.remaining).toEqual(["a", "typo", "missing", "blocked"])
     expect(summary.actionable).toEqual(["a"])
     expect(summary.ready).toEqual(["a"])
-    expect(Autopilot.batch(summary, 4)).toEqual(["a"])
-    // Ignored like blocked: it must not wedge the run or stop a completed plan.
+    expect(summary.blocked).toEqual(["blocked"])
+    // A blocked item gates the queue: no unrelated work starts while it is open.
+    expect(Autopilot.batch(summary, 4)).toEqual([])
     expect(Autopilot.roadmapComplete(summary)).toBe(false)
     expect(Autopilot.roadmapComplete(Autopilot.roadmapSummaryFrom({
       features: [{ id: "typo", status: "mystery-status" }],
@@ -753,7 +764,8 @@ describe("Autopilot stage gate", () => {
         Autopilot.roadmapSummaryFrom({ features: [{ id: "a", status: "done" }, { id: "b", status: "planned" }] }),
       ),
     ).toBe(false)
-    // done + blocked + abandoned = nothing left for the run to do.
+    // Blocked is unresolved critical work, NOT archived history: a plan with a
+    // blocked item is not complete even when every other item is done/abandoned.
     expect(
       Autopilot.roadmapComplete(
         Autopilot.roadmapSummaryFrom({
@@ -764,7 +776,7 @@ describe("Autopilot stage gate", () => {
           ],
         }),
       ),
-    ).toBe(true)
+    ).toBe(false)
   })
 
   it("reads the summary from docs/roadmap.json", async () => {
@@ -786,6 +798,9 @@ describe("Autopilot stage gate", () => {
       ready: ["x"],
       done: 1,
       total: 2,
+      blocked: [],
+      blockedUnmet: {},
+      unblock: [],
       remediations: [],
     })
     // Not complete while x is actionable.
@@ -804,6 +819,9 @@ describe("Autopilot stage gate", () => {
       ready: [],
       done: 0,
       total: 0,
+      blocked: [],
+      blockedUnmet: {},
+      unblock: [],
       remediations: [],
     })
   })
@@ -887,7 +905,31 @@ describe("Autopilot roadmap batch", () => {
       ],
     })
     expect(summary.ready).toEqual(["other"])
-    expect(Autopilot.batch(summary, 4)).toEqual(["other"])
+    // A blocked prerequisite gates the queue: the dependent is not offered, and
+    // neither is unrelated work until the block is resolved.
+    expect(Autopilot.batch(summary, 4)).toEqual([])
+  })
+
+  it("works the ready dependency that unblocks a blocked item, and nothing else", () => {
+    const summary = Autopilot.roadmapSummaryFrom({
+      features: [
+        { id: "root", status: "planned" },
+        { id: "base", status: "blocked", depends_on: ["root"] },
+        { id: "after", status: "planned", depends_on: ["base"] },
+        { id: "other", status: "planned" },
+      ],
+    })
+    expect(summary.blocked).toEqual(["base"])
+    expect(summary.blockedUnmet).toEqual({ base: ["root"] })
+    expect(summary.unblock).toEqual(["root"])
+    // Only the dependency that actually unblocks base; never the unrelated item.
+    expect(Autopilot.batch(summary, 4)).toEqual(["root"])
+    expect(Autopilot.roadmapComplete(summary)).toBe(false)
+    const text = Autopilot.blockedInstruction(summary)
+    expect(text).toContain("BLOCKED WORK")
+    expect(text).toContain("NOT history")
+    expect(text).toContain("base")
+    expect(text).toContain("root")
   })
 
   it("falls back to ONE item when nothing is ready, so a cycle can never wedge or fan out", () => {
@@ -932,6 +974,9 @@ describe("Autopilot.currentStage", () => {
         remaining: ["b", "c"],
         actionable: ["b", "c"],
         ready: ["b", "c"],
+        blocked: [],
+        blockedUnmet: {},
+        unblock: [],
         done: 1,
         total: 3,
       }),
@@ -945,6 +990,9 @@ describe("Autopilot.currentStage", () => {
         remaining: ["c"],
         actionable: ["c"],
         ready: ["c"],
+        blocked: [],
+        blockedUnmet: {},
+        unblock: [],
         done: 2,
         total: 3,
       }),

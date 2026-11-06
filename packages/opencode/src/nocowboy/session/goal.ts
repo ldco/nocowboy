@@ -22,8 +22,9 @@ export type Goal = {
   auto: boolean
   /**
    * Roadmap runner: the goal's completion is decided deterministically from
-   * docs/roadmap.json (all items done/blocked) instead of the LLM judge, and
-   * the run is normally unbounded (`maxTurns === 0`) so it crosses every
+   * docs/roadmap.json instead of the LLM judge. `blocked` is unresolved
+   * critical work, not history: it keeps the goal open and must be unblocked.
+   * The run is normally unbounded (`maxTurns === 0`) so it crosses every
    * roadmap stage instead of stopping at a fixed turn count.
    */
   roadmap?: boolean

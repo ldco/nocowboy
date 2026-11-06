@@ -2831,6 +2831,7 @@ export const layer = Layer.effect(
                 isolation,
                 audit,
                 remediation,
+                blocked: Autopilot.blockedInstruction(summary),
                 auditDue,
                 roadmap: goal.roadmap === true,
                 full: fullBriefing,

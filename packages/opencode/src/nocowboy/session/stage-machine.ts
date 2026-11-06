@@ -100,6 +100,12 @@ export interface RoadmapGate {
   complete: boolean
   /** Whether the run must keep going. */
   continue: boolean
+  /**
+   * Blocked items are unresolved critical work. They are never "history" and
+   * they keep the run open: this list names them so the conductor resolves the
+   * blocker instead of starting unrelated work.
+   */
+  unblock?: string[]
 }
 
 /**
@@ -118,15 +124,27 @@ export function roadmapGate(input: {
   inReview?: string[]
   /** Merged work awaiting audit #2. Not complete until the audit passes. */
   merged?: string[]
+  /**
+   * Blocked items: pending, critical, and NOT startable until their blocker is
+   * resolved. They are not terminal for the run (the 2026-11-06 bug treated
+   * them exactly like archived history and ended the run with them parked).
+   */
+  blocked?: string[]
 }): RoadmapGate {
   const reviewing = input.inReview?.length ?? 0
   const merged = input.merged?.length ?? 0
+  const blocked = input.blocked?.length ?? 0
   if (!input.hasFeatures) return { stage: "design", complete: false, continue: true }
-  if (input.actionable.length === 0 && reviewing === 0 && merged === 0) {
+  if (input.actionable.length === 0 && reviewing === 0 && merged === 0 && blocked === 0) {
     return { stage: "accept", complete: true, continue: false }
   }
   if (input.inProgress.length > 0) return { stage: "verify", item: input.inProgress[0], complete: false, continue: true }
   if (reviewing > 0) return { stage: "verify", item: input.inReview![0], complete: false, continue: true }
+  // Unblock before starting anything new. A blocked item is critical work whose
+  // blocker (a dependency or a missing decision) must be resolved first.
+  if (blocked > 0) {
+    return { stage: "plan", item: input.blocked![0], complete: false, continue: true, unblock: input.blocked! }
+  }
   // Merged work waits for audit #2 only when nothing else is startable; while a
   // planned item is ready the run keeps working and the audit stays deferred.
   if (input.actionable.length > 0) return { stage: "plan", item: input.actionable[0], complete: false, continue: true }
