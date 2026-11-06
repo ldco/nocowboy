@@ -261,7 +261,11 @@
       "description": "TUI interaction fixes: readable shortcut tooltips, mouse-resizable sidebar, permanent system status row"
     },
     {
-      "tag": "v1.22.0"
+      "tag": "v1.22.0",
+      "description": "Автономный прогон — бисекция пакета worktree-мержей, детект прогресс-застоя агента с problems-видом, severity-маршрутизация эскалаций блокеров и гейт согласованности версии релиза"
+    },
+    {
+      "tag": "v1.23.0"
     },
     {
       "tag": "v1.8.7",
@@ -7714,6 +7718,61 @@
         {
           "type": "file",
           "path": "docs/features/version-consistency-gate.md"
+        }
+      ]
+    },
+    {
+      "id": "audit-finding-model",
+      "title": "Аудит-находка: единая модель и реестр правил",
+      "status": "done",
+      "version": "v1.23.0",
+      "notes": "## Контекст\n\nСейчас у проверок нет общего формата результата: `scripts/quality-ratchet.ts`\nпечатает свои счётчики, `ts-check.ts` отдаёт Map диагностик,\n`packages/opencode/src/nocowboy/roadmap/audit.ts` — verdict, `review/*` —\nсвободный текст. Из-за этого находки нельзя сложить, дедуплицировать между\nпрогонами, приоритизировать и отдать в roadmap.\n\nБез единой модели любой новый детектор (граф, контракты, семантика) становится\nещё одним несовместимым выводом. Это первый тикет релиза: он задаёт контракт,\nна который опираются остальные тикеты.\n\nХарнесс обслуживает любой язык, поэтому модель находки обязана быть\nязыко-независимой: `language` — часть контракта, а не деталь конкретного\nдетектора.\n\n## Что делает\n\n- Тип `AuditFinding`: `id`, `language`, `ruleId`, `ruleVersion`, `severity`,\n  `confidence` (`confirmed` | `hypothesis`), `detector` (`deterministic` |\n  `semantic` | `hybrid`), `path`, `line`, `evidence`, `repro`, `message`.\n- Stable id = хэш `language + ruleId + path + symbol`; переживает перезапуск и\n  сдвиг строк и не сталкивается между языками.\n- Версионируемый реестр правил: `(language, id)`, `version` (semver), `scope`,\n  `detector`, `autofixable`; дубликат `(language, id)` и невалидный semver\n  отвергаются.\n- Неизвестный язык не отбрасывает находку: `language: \"unknown\"` и явная\n  запись в покрытии.\n- Дедуп: две находки одного правила на одном символе коллапсируют в одну с\n  объединённым evidence.\n- Отчёт: JSON, совместимый с SARIF 2.1.0, и текстовый рендер с severity,\n  confidence и evidence.\n- CLI: `nocowboy audit rules` (каталог правил) и `nocowboy audit report --json`.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/finding.ts` — тип, stable id, дедуп.\n- `packages/opencode/src/nocowboy/audit/registry.ts` — реестр и валидация.\n- `packages/opencode/src/nocowboy/audit/report.ts` — SARIF и текстовый рендер.\n- `packages/opencode/src/nocowboy/cli/cmd/audit.ts` — команда.\n- `packages/opencode/src/nocowboy/commands.ts` — регистрация команды в CLI.\n- `packages/opencode/test/nocowboy/audit/` — тесты модели и отчёта.\n\n## AC\n\n- JSON-схема `AuditFinding` валидирует образец; `report --json` проходит\n  SARIF 2.1.0-валидатор в тесте (critical).\n- `language` присутствует в каждой находке; реестр ключуется\n  `(language, ruleId)`; неизвестный язык сохраняется как `unknown`, а не теряется\n  (тест).\n- Stable id воспроизводим: одинаковые `language+ruleId+path+symbol` на разных\n  прогонах дают один id, разные символы — разные (тест).\n- Реестр отвергает дубликат `(language, id)` и невалидный semver (тест).\n- Дедуп одного правила на одном символе даёт одну находку с объединённым\n  evidence (тест).\n- `nocowboy audit rules` печатает каталог, `nocowboy audit report --json` —\n  валидный JSON (CLI-тест).\n- `bun run typecheck` и целевые тесты зелёные.\n\n**Priority:** P0\n**Version при импорте:** v1.23.0\n\nSource: docs/backlog/working/1.23.0/audit-finding-model.md",
+      "source": "docs/backlog/finished/1.23.0/audit-finding-model.md",
+      "review": {
+        "started_at": "2026-11-06T19:57:42.165Z",
+        "merged_at": "2026-11-06T20:00:47.933Z",
+        "merged_sha": "bfd0ea29d9185e1014b1c2e7f9d7b314e84a9a75",
+        "attempts": 1,
+        "audit": {
+          "ok": true,
+          "at": "2026-11-06T20:07:49.883Z",
+          "head": "87546ab450679e91fafd9994433c991bd462cc5c",
+          "command": "bun run scripts/verify-roadmap.ts --all"
+        },
+        "completed_at": "2026-11-06T20:07:49.883Z"
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/finding.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/registry.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/report.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/cli.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/finding.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/registry.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/report.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-finding-model.md"
         }
       ]
     }

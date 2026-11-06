@@ -1093,3 +1093,15 @@
   `verify:cmd bun scripts/version-check.ts --check`
   `verify:test packages/opencode/test/nocowboy/version-consistency-gate.test.ts`
   `verify:file docs/features/version-consistency-gate.md`
+
+## v1.23.0
+
+- **DONE** Аудит-находка: единая модель и реестр правил
+  `verify:test packages/opencode/test/nocowboy/audit/finding.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/registry.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/report.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/cli.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/finding.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/registry.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/report.ts`
+  `verify:file docs/features/audit-finding-model.md`
