@@ -4,19 +4,32 @@
  * RENAR is a requirements-engineering methodology with no tooling. Three of its
  * measurable rules close real gaps in this harness:
  *
- *   Rule 4 — every requirement/spec has at least one positive and at least one
- *            negative test case. A positive-only spec certifies the happy path
- *            and says nothing about failure behaviour.
- *   Rule 5 — a per-sprint mutation spot-check. A mutant that survives the
- *            targeted tests proves the test does not assert behaviour; a killed
- *            mutant is the clean outcome. A manual attestation is the fallback
- *            when no automatic mutation runner is available.
+ *   Rule 4 — every requirement/spec has positive and negative test cases. A
+ *            positive-only verify set certifies the happy path and says nothing
+ *            about failure behaviour.
+ *   Rule 5 — a mutation spot-check. A mutant that survives the mapped test
+ *            proves the test does not assert behaviour; a killed mutant is the
+ *            clean outcome. A manual attestation is the fallback.
  *   Scope — a changed file outside the task's declared scope is scope creep.
+ *
+ * Rule 4's negative-case convention is explicit and deterministic:
+ *
+ *   1. an explicit marker on the directive wins — `case: "negative"` /
+ *      `case: "positive"`, or the legacy `negative: boolean`;
+ *   2. otherwise a test directive is negative when its path, command or
+ *      pattern contains one of `neg`, `failure`, `reject`, `invalid`
+ *      (case-insensitive);
+ *   3. otherwise it is positive.
+ *
+ * A directive is a test case when `type: "test"`, when it carries an explicit
+ * marker, or when a `cmd`/legacy string command runs a test (`test` word).
+ * Other directives (`typecheck`, `file`, `grep`, ...) are not cases.
  *
  * These are process invariants, not language syntax rules, so findings use the
  * language id `any` (registered in `registry.ts`) and keep the real artefact in
- * `path`. The module is pure: callers inject a runner; nothing here spawns a
- * process. `mutation-runner.ts` holds the production runner.
+ * `path`. The module is pure: callers inject a mutation runner; nothing here
+ * spawns a process or writes a file. `mutation-runner.ts` holds the temp-copy
+ * runner.
  */
 
 import { createFinding, dedupeFindings, type AuditFinding } from "../finding"
@@ -28,11 +41,19 @@ export const RENAR_LANGUAGE = "any"
 export const RENAR_RULE_VERSION = "1.0.0"
 
 export const RENAR_RULE_IDS = {
-  testCasePairing: "renar/test-case-pairing",
-  mutationSurvived: "renar/mutation-survived",
+  posWithoutNeg: "renar/pos-without-neg",
+  survivingMutant: "renar/surviving-mutant",
   spotCheckMissing: "renar/spot-check-missing",
   scopeCreep: "renar/scope-creep",
 } as const
+
+/**
+ * Deterministic Rule 4 negative-case markers. A marker is a case-insensitive
+ * substring of the directive path, command or pattern. A file named
+ * `negotiation.test.ts` therefore reads as negative; use `case: "positive"` to
+ * opt out explicitly.
+ */
+export const NEGATIVE_CASE_MARKERS = ["neg", "failure", "reject", "invalid"] as const
 
 export class RenarRuleError extends Error {
   constructor(message: string) {
@@ -58,39 +79,90 @@ function uniquePaths(paths: readonly string[]): string[] {
   return out
 }
 
-// ── Rule 4: positive/negative test-case pairing ───────────────────────────
+// ── Rule 4: a positive verify set without a negative case ─────────────────
 
-export type VerificationCaseKind = "positive" | "negative"
-
-export interface VerificationCase {
-  kind: VerificationCaseKind
-  /** Stable case id or human title, used in evidence. */
-  title?: string
-  /** Test that implements the case. */
+/** The subset of a roadmap verify directive this rule reads. */
+export interface VerifyDirective {
+  /** `test`, `cmd`, `typecheck`, `file`, `grep`, ... */
+  type?: string
+  /** Test file or artefact path. */
   path?: string
-  line?: number
+  /** Grep pattern (also inspected by the negative convention). */
+  pattern?: string
+  /** Command (also inspected by the negative convention). */
+  command?: string
+  /** Explicit AC marker; wins over the name convention. */
+  case?: "positive" | "negative"
+  /** Legacy explicit marker; used when `case` is absent. */
+  negative?: boolean
 }
 
-/** A requirement/spec and the cases that verify it. */
-export interface SpecVerification {
+/** Legacy roadmaps carry plain command strings. */
+export type VerifyCaseInput = VerifyDirective | string
+
+/** A feature/spec and its verify set. */
+export interface VerifySetSpec {
   /** Stable spec id, e.g. a roadmap feature id or `SR-12`. */
   id: string
   /** Repo-relative path of the spec/verify declaration. */
   path: string
   line?: number
-  cases: readonly VerificationCase[]
+  /** Verify directives/commands declared by the spec. */
+  verify: readonly VerifyCaseInput[]
 }
 
-function caseLabel(item: VerificationCase): string {
-  return item.title?.trim() || item.path?.trim() || "unnamed"
+export type VerifyCaseKind = "positive" | "negative"
+
+function directiveText(directive: VerifyDirective): string {
+  return [directive.path, directive.command, directive.pattern]
+    .filter((value): value is string => typeof value === "string" && value.trim() !== "")
+    .join(" ")
+    .toLowerCase()
+}
+
+/** True when the directive participates in Rule 4 at all. */
+export function isVerifyCase(directive: VerifyCaseInput): boolean {
+  if (typeof directive === "string") return directive.toLowerCase().includes("test")
+  if (directive.case !== undefined || typeof directive.negative === "boolean") return true
+  if (directive.type?.trim() === "test") return true
+  if (directive.type === undefined || directive.type.trim() === "cmd") {
+    return directiveText(directive).includes("test")
+  }
+  return false
+}
+
+/** Classify one directive by the documented convention. */
+export function classifyVerifyCase(directive: VerifyCaseInput): VerifyCaseKind | undefined {
+  if (!isVerifyCase(directive)) return undefined
+  if (typeof directive === "string") {
+    return NEGATIVE_CASE_MARKERS.some((marker) => directive.toLowerCase().includes(marker))
+      ? "negative"
+      : "positive"
+  }
+  if (directive.case) return directive.case
+  if (typeof directive.negative === "boolean") return directive.negative ? "negative" : "positive"
+  const text = directiveText(directive)
+  if (NEGATIVE_CASE_MARKERS.some((marker) => text.includes(marker))) return "negative"
+  return "positive"
+}
+
+function directiveLabel(directive: VerifyCaseInput): string {
+  if (typeof directive === "string") return directive.trim()
+  return (
+    directive.path?.trim() ||
+    directive.command?.trim() ||
+    directive.pattern?.trim() ||
+    directive.type?.trim() ||
+    "unnamed directive"
+  )
 }
 
 /**
- * RENAR Rule 4: a spec with positive cases but no negative case is a critical
- * finding. A spec with no positive case is a warning (the pair is incomplete in
- * the other direction). A spec with at least one of each is clean.
+ * RENAR Rule 4: a verify set with at least one positive case and no negative
+ * case is a critical finding. A set with a positive + negative pair is clean.
+ * A set with no positive case is not a `pos-without-neg` finding.
  */
-export function checkTestCasePairing(specs: readonly SpecVerification[]): AuditFinding[] {
+export function checkPosWithoutNeg(specs: readonly VerifySetSpec[]): AuditFinding[] {
   const findings: AuditFinding[] = []
   for (const spec of specs) {
     const id = spec.id.trim()
@@ -98,62 +170,49 @@ export function checkTestCasePairing(specs: readonly SpecVerification[]): AuditF
     if (!id) throw new RenarRuleError("spec requires a non-empty id")
     if (!path) throw new RenarRuleError(`spec ${id} requires a non-empty path`)
 
-    const positive = spec.cases.filter((item) => item.kind === "positive")
-    const negative = spec.cases.filter((item) => item.kind === "negative")
-    const line = spec.line ?? positive[0]?.line ?? negative[0]?.line ?? 1
+    const classified = spec.verify.map((directive) => ({
+      directive,
+      kind: classifyVerifyCase(directive),
+    }))
+    const positive = classified.filter((item) => item.kind === "positive")
+    const negative = classified.filter((item) => item.kind === "negative")
+    if (positive.length === 0 || negative.length > 0) continue
 
-    if (negative.length === 0) {
-      findings.push(
-        createFinding({
-          language: RENAR_LANGUAGE,
-          ruleId: RENAR_RULE_IDS.testCasePairing,
-          ruleVersion: RENAR_RULE_VERSION,
-          severity: "critical",
-          confidence: "confirmed",
-          detector: "deterministic",
-          path,
-          line,
-          symbol: `${id}:negative`,
-          evidence: [
-            `spec ${id} declares ${positive.length} positive case(s) and no negative case`,
-            ...positive.slice(0, 5).map((item) => `positive: ${caseLabel(item)}`),
-          ],
-          repro: `add at least one negative case to spec ${id} (${path})`,
-          message: `RENAR Rule 4: spec ${id} has positive cases but no negative case`,
-        }),
-      )
-    }
-
-    if (positive.length === 0) {
-      findings.push(
-        createFinding({
-          language: RENAR_LANGUAGE,
-          ruleId: RENAR_RULE_IDS.testCasePairing,
-          ruleVersion: RENAR_RULE_VERSION,
-          severity: "warning",
-          confidence: "confirmed",
-          detector: "deterministic",
-          path,
-          line,
-          symbol: `${id}:positive`,
-          evidence: [
-            `spec ${id} declares ${negative.length} negative case(s) and no positive case`,
-            ...negative.slice(0, 5).map((item) => `negative: ${caseLabel(item)}`),
-          ],
-          repro: `add at least one positive case to spec ${id} (${path})`,
-          message: `RENAR Rule 4: spec ${id} has no positive case`,
-        }),
-      )
-    }
+    findings.push(
+      createFinding({
+        language: RENAR_LANGUAGE,
+        ruleId: RENAR_RULE_IDS.posWithoutNeg,
+        ruleVersion: RENAR_RULE_VERSION,
+        severity: "critical",
+        confidence: "confirmed",
+        detector: "deterministic",
+        path,
+        line: spec.line ?? 1,
+        symbol: `${id}:negative`,
+        evidence: [
+          `spec ${id} declares ${positive.length} positive verify case(s) and no negative case`,
+          ...positive.slice(0, 5).map((item) => `positive: ${directiveLabel(item.directive)}`),
+          `negative-case convention: path/command/pattern contains ${NEGATIVE_CASE_MARKERS.join("|")}, or the directive sets case: "negative"`,
+        ],
+        repro: `add a negative verify case to spec ${id} (${path}) using the documented marker convention`,
+        message: `RENAR Rule 4: spec ${id} has positive verify cases but no negative case`,
+      }),
+    )
   }
   return dedupeFindings(findings)
 }
 
 // ── Rule 5: mutation spot-check ───────────────────────────────────────────
 
-/** A single mutation: replace one unique source fragment and re-run its tests. */
+/** The deterministic mutation classes the runner accepts. */
+export const MUTATION_KINDS = ["operator", "boolean", "literal"] as const
+export type MutationKind = (typeof MUTATION_KINDS)[number]
+
+/** A single deterministic mutation: swap one unique fragment and run its test. */
 export interface Mutation {
   id: string
+  /** The swap class, for evidence: operator, boolean or literal. */
+  kind: MutationKind
   /** Repo-relative path of the changed file the mutant lives in. */
   path: string
   line: number
@@ -161,12 +220,12 @@ export interface Mutation {
   find: string
   /** Replacement fragment. */
   replace: string
-  /** Test file or test command target that should detect the mutation. */
-  testPath: string
+  /** Command that runs the mapped test (e.g. `bun test test/foo.test.ts`). */
+  testCommand: string
 }
 
 /**
- * `killed` — the targeted test failed, so it checks the mutated behaviour.
+ * `killed` — the mapped test failed, so it checks the mutated behaviour.
  * `survived` — the test passed against a broken program: it certifies nothing.
  * `no-tests` — nothing was run for this mutant.
  * `invalid` — the mutation could not be applied or the result is unreadable.
@@ -180,7 +239,7 @@ export interface MutationResult {
   detail: string
 }
 
-/** Injectable runner: tests supply a deterministic fake, production a process. */
+/** Injectable runner: tests supply a deterministic fake, production a temp copy. */
 export interface MutationRunner {
   run(mutation: Mutation): MutationResult | Promise<MutationResult>
 }
@@ -224,15 +283,19 @@ function normalizeAttestation(attestation: SpotCheckAttestation): { files: Set<s
 function validateMutation(mutation: Mutation): string | null {
   if (!mutation.id.trim()) return "mutation requires a non-empty id"
   if (!normalizeRepoPath(mutation.path)) return `mutation ${mutation.id} requires a non-empty path`
+  if (!(MUTATION_KINDS as readonly string[]).includes(mutation.kind)) {
+    return `mutation ${mutation.id} has an invalid kind: ${String(mutation.kind)}`
+  }
   if (!mutation.find) return `mutation ${mutation.id} requires a non-empty find fragment`
-  if (!mutation.testPath.trim()) return `mutation ${mutation.id} requires a test path`
+  if (mutation.find === mutation.replace) return `mutation ${mutation.id} find and replace are identical`
+  if (!mutation.testCommand.trim()) return `mutation ${mutation.id} requires a test command`
   return null
 }
 
 function mutationFinding(mutation: Mutation, detail: string): AuditFinding {
   return createFinding({
     language: RENAR_LANGUAGE,
-    ruleId: RENAR_RULE_IDS.mutationSurvived,
+    ruleId: RENAR_RULE_IDS.survivingMutant,
     ruleVersion: RENAR_RULE_VERSION,
     severity: "critical",
     confidence: "confirmed",
@@ -241,12 +304,13 @@ function mutationFinding(mutation: Mutation, detail: string): AuditFinding {
     line: mutation.line,
     symbol: `mutation:${mutation.id}`,
     evidence: [
-      `mutant ${mutation.id} survived targeted test ${mutation.testPath}`,
+      `mutant ${mutation.id} (${mutation.kind}) survived its mapped test`,
+      `command: ${mutation.testCommand}`,
       `mutation: ${JSON.stringify(mutation.find)} -> ${JSON.stringify(mutation.replace)}`,
-      detail.trim() || "targeted test exited 0",
+      detail.trim() || "mapped test exited 0",
     ],
-    repro: `run ${mutation.testPath} against ${mutation.path}:${mutation.line} with the mutation applied`,
-    message: `RENAR Rule 5: mutant ${mutation.id} survived — the test does not check behaviour`,
+    repro: `${mutation.testCommand} against a temp copy of ${mutation.path}:${mutation.line} with the mutation applied`,
+    message: `RENAR Rule 5: mutant ${mutation.id} survived — the mapped test does not check behaviour`,
   })
 }
 
@@ -294,12 +358,11 @@ export async function checkMutationSpotCheck(input: MutationSpotCheckInput): Pro
   if (input.runner) {
     const runner = input.runner
     for (const mutation of relevant) {
-      covered.add(normalizeRepoPath(mutation.path))
+      const path = normalizeRepoPath(mutation.path)
+      covered.add(path)
       const invalid = validateMutation(mutation)
       if (invalid) {
-        findings.push(
-          missingSpotCheckFinding(normalizeRepoPath(mutation.path), invalid, { mutationId: mutation.id }),
-        )
+        findings.push(missingSpotCheckFinding(path, invalid, { mutationId: mutation.id }))
         continue
       }
       let result: MutationResult
@@ -307,21 +370,17 @@ export async function checkMutationSpotCheck(input: MutationSpotCheckInput): Pro
         result = await runner.run(mutation)
       } catch (error) {
         findings.push(
-          missingSpotCheckFinding(
-            normalizeRepoPath(mutation.path),
-            `mutation runner failed for ${mutation.id}`,
-            {
-              mutationId: mutation.id,
-              detail: error instanceof Error ? error.message : String(error),
-            },
-          ),
+          missingSpotCheckFinding(path, `mutation runner failed for ${mutation.id}`, {
+            mutationId: mutation.id,
+            detail: error instanceof Error ? error.message : String(error),
+          }),
         )
         continue
       }
       if (result.mutationId !== mutation.id) {
         findings.push(
           missingSpotCheckFinding(
-            normalizeRepoPath(mutation.path),
+            path,
             `mutation runner returned a result for ${result.mutationId}, expected ${mutation.id}`,
             { mutationId: mutation.id },
           ),
@@ -334,7 +393,7 @@ export async function checkMutationSpotCheck(input: MutationSpotCheckInput): Pro
         continue
       }
       findings.push(
-        missingSpotCheckFinding(normalizeRepoPath(mutation.path), `mutation ${mutation.id}: ${result.verdict}`, {
+        missingSpotCheckFinding(path, `mutation ${mutation.id}: ${result.verdict}`, {
           mutationId: mutation.id,
           detail: result.detail,
         }),

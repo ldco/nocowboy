@@ -1,36 +1,38 @@
 import type { AuditRunRecord } from "../../../../src/nocowboy/audit/metrics/types"
 import type {
   Mutation,
-  SpecVerification,
-  VerificationCase,
+  MutationKind,
+  VerifyDirective,
+  VerifySetSpec,
 } from "../../../../src/nocowboy/audit/rules/renar"
 
-export function positive(title = "happy path"): VerificationCase {
-  return { kind: "positive", title, path: `test/${title.replace(/\s+/g, "-")}.test.ts`, line: 10 }
+export function positiveVerify(overrides: Partial<VerifyDirective> = {}): VerifyDirective {
+  return { type: "test", path: "test/happy-path.test.ts", ...overrides }
 }
 
-export function negative(title = "rejects invalid input"): VerificationCase {
-  return { kind: "negative", title, path: `test/${title.replace(/\s+/g, "-")}.test.ts`, line: 20 }
+export function negativeVerify(overrides: Partial<VerifyDirective> = {}): VerifyDirective {
+  return { type: "test", path: "test/rejects-invalid-input.test.ts", ...overrides }
 }
 
-export function spec(overrides: Partial<SpecVerification> = {}): SpecVerification {
+export function spec(overrides: Partial<VerifySetSpec> = {}): VerifySetSpec {
   return {
     id: "SR-1",
     path: "docs/specs/sr-1.md",
     line: 1,
-    cases: [positive(), negative()],
+    verify: [positiveVerify(), negativeVerify()],
     ...overrides,
   }
 }
 
-export function mutation(overrides: Partial<Mutation> = {}): Mutation {
+export function mutation(kind: MutationKind = "boolean", overrides: Partial<Mutation> = {}): Mutation {
   return {
     id: "m1",
+    kind,
     path: "packages/opencode/src/example.ts",
     line: 5,
     find: "const enabled = true",
     replace: "const enabled = false",
-    testPath: "test/nocowboy/audit/metrics/example.test.ts",
+    testCommand: "bun test test/nocowboy/audit/metrics/example.test.ts",
     ...overrides,
   }
 }

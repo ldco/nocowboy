@@ -1,45 +1,64 @@
 /**
  * Production RENAR Rule 5 mutation runner.
  *
- * The audit core (`renar.ts`) never spawns a process: the runner is an injected
- * seam so tests are deterministic. This module is the default implementation:
- * it applies one source mutation, runs the targeted test command, and restores
- * the file in a `finally` block. Every dependency — filesystem and command
- * execution — is injectable as well, so the runner itself is testable without
- * touching a real repository or running a suite.
+ * The audit core (`renar.ts`) never touches a file: the mutation runner is an
+ * injected seam so tests are deterministic. This module is the safe default:
+ * it copies the changed file into a fresh temporary directory, applies the
+ * deterministic mutation there, runs the mapped test command through an
+ * injected executor, and removes the temporary directory. The real worktree is
+ * only read — never written.
  *
- * Safety: a mutation is applied only when its `find` fragment occurs exactly
- * once. An ambiguous fragment is `invalid` instead of silently mutating the
- * wrong occurrence. A failed restore is surfaced as `invalid`, never swallowed.
+ * The executor receives the temp copy path and the mapped `testCommand`. A real
+ * executor must run the test against that copy (a sandbox, overlay, or test
+ * harness that honors `tempPath`); the helper guarantees the mutation never
+ * leaks into the repository.
+ *
+ * Safety properties:
+ *   - the `find` fragment must occur exactly once; ambiguity is `invalid` and
+ *     nothing is written;
+ *   - the mutation is written only under a `mkdtemp` directory;
+ *   - the temp directory is removed in a `finally` block;
+ *   - a failed cleanup or executor crash is surfaced as `invalid`, never
+ *     swallowed.
  */
 
-import { readFileSync, writeFileSync } from "node:fs"
-import { resolve } from "node:path"
-import type { Mutation, MutationResult, MutationRunner } from "./renar"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { dirname, isAbsolute, join, relative, resolve } from "node:path"
+import { tmpdir } from "node:os"
+import {
+  MUTATION_KINDS,
+  normalizeRepoPath,
+  type Mutation,
+  type MutationResult,
+  type MutationRunner,
+} from "./renar"
 
 export interface MutationCommandResult {
   exitCode: number
   output: string
 }
 
-/** Filesystem seam. Paths are absolute. */
-export interface MutationRunnerFileSystem {
-  read(path: string): string
-  write(path: string, content: string): void
+/** Everything an executor needs to run the mapped test against the temp copy. */
+export interface MutantCopy {
+  mutation: Mutation
+  /** Absolute path of the original repository file (read-only). */
+  originalPath: string
+  /** Absolute path of the mutated temporary copy. */
+  tempPath: string
+  /** The mapped test command. */
+  testCommand: string
 }
 
-export type MutationTestCommand = (input: {
-  mutation: Mutation
-  absolutePath: string
-}) => MutationCommandResult | Promise<MutationCommandResult>
+/** Injectable test executor. Runs the command against `copy.tempPath`. */
+export type MutantTestRunner = (copy: MutantCopy) => MutationCommandResult | Promise<MutationCommandResult>
 
-export interface CommandMutationRunnerOptions {
+export interface TempCopyMutationRunnerOptions {
   /** Repository root used to resolve repo-relative mutation paths. */
   root: string
-  /** Test command. Defaults to `bun test <mutation.testPath>` in `root`. */
-  run?: MutationTestCommand
-  /** Filesystem. Defaults to `node:fs`. */
-  fs?: MutationRunnerFileSystem
+  /** Test executor. Required: only the caller knows how to run its suite. */
+  run: MutantTestRunner
+  /** Parent directory for the temp copy. Defaults to `os.tmpdir()`. */
+  tempDir?: string
   /** Maximum characters of test output kept in `detail`. */
   detailLimit?: number
 }
@@ -52,91 +71,112 @@ function truncate(value: string, limit: number): string {
   return `${text.slice(0, limit)}\n… (truncated ${text.length - limit} chars)`
 }
 
-function defaultRun(root: string, detailLimit: number): MutationTestCommand {
-  return async ({ mutation }) => {
-    const proc = Bun.spawn(["bun", "test", mutation.testPath], {
-      cwd: root,
-      stdout: "pipe",
-      stderr: "pipe",
-    })
-    const [stdout, stderr] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()])
-    const exitCode = await proc.exited
-    return { exitCode, output: truncate(`${stdout}\n${stderr}`, detailLimit) }
-  }
-}
-
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+function invalid(mutationId: string, detail: string, limit: number): MutationResult {
+  return { mutationId, verdict: "invalid", detail: truncate(detail, limit) }
+}
+
+/** True when `child` is strictly inside `parent`, not equal and not outside. */
+function isWithin(parent: string, child: string): boolean {
+  const rel = relative(parent, child)
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel)
+}
+
 /**
- * Build a mutation runner. The command executes only after the mutation is
- * written; the original content is restored even when the command throws.
+ * Build a runner that applies a mutation to a temp copy and delegates the test
+ * command to `run`.
  */
-export function createCommandMutationRunner(options: CommandMutationRunnerOptions): MutationRunner {
+export function createTempCopyMutationRunner(options: TempCopyMutationRunnerOptions): MutationRunner {
   const root = resolve(options.root)
+  const parent = resolve(options.tempDir ?? tmpdir())
   const detailLimit = options.detailLimit ?? DEFAULT_DETAIL_LIMIT
-  const fs: MutationRunnerFileSystem = options.fs ?? {
-    read: (path) => readFileSync(path, "utf-8"),
-    write: (path, content) => writeFileSync(path, content),
-  }
-  const run = options.run ?? defaultRun(root, detailLimit)
 
   return {
     async run(mutation: Mutation): Promise<MutationResult> {
-      const invalid = (detail: string): MutationResult => ({
-        mutationId: mutation.id,
-        verdict: "invalid",
-        detail: truncate(detail, detailLimit),
-      })
+      if (!(MUTATION_KINDS as readonly string[]).includes(mutation.kind)) {
+        return invalid(mutation.id, `invalid mutation kind: ${String(mutation.kind)}`, detailLimit)
+      }
+      if (!mutation.find) return invalid(mutation.id, "mutation has an empty find fragment", detailLimit)
+      if (mutation.find === mutation.replace) {
+        return invalid(mutation.id, "mutation find and replace are identical", detailLimit)
+      }
+      if (!mutation.testCommand.trim()) return invalid(mutation.id, "mutation has an empty test command", detailLimit)
 
-      if (!mutation.find) return invalid("mutation has an empty find fragment")
-      if (mutation.find === mutation.replace) return invalid("mutation find and replace are identical")
-
-      const absolutePath = resolve(root, mutation.path)
+      const repoPath = normalizeRepoPath(mutation.path)
+      if (!repoPath) return invalid(mutation.id, "mutation has an empty path", detailLimit)
+      const originalPath = resolve(root, repoPath)
+      if (!isWithin(root, originalPath)) {
+        return invalid(mutation.id, `mutation path escapes the repository root: ${mutation.path}`, detailLimit)
+      }
       let original: string
       try {
-        original = fs.read(absolutePath)
+        original = readFileSync(originalPath, "utf-8")
       } catch (error) {
-        return invalid(`cannot read ${mutation.path}: ${errorMessage(error)}`)
+        return invalid(mutation.id, `cannot read ${mutation.path}: ${errorMessage(error)}`, detailLimit)
       }
 
       const first = original.indexOf(mutation.find)
-      if (first === -1) return invalid(`fragment not found in ${mutation.path}: ${JSON.stringify(mutation.find)}`)
+      if (first === -1) {
+        return invalid(
+          mutation.id,
+          `fragment not found in ${mutation.path}: ${JSON.stringify(mutation.find)}`,
+          detailLimit,
+        )
+      }
       if (original.indexOf(mutation.find, first + mutation.find.length) !== -1) {
         return invalid(
+          mutation.id,
           `fragment occurs more than once in ${mutation.path}; a mutation must be unambiguous: ${JSON.stringify(mutation.find)}`,
+          detailLimit,
         )
       }
 
       const mutated =
         original.slice(0, first) + mutation.replace + original.slice(first + mutation.find.length)
-      let outcome: MutationResult
-      let restoreError: string | undefined
+
+      let tempRoot: string
       try {
-        fs.write(absolutePath, mutated)
-        const result = await run({ mutation, absolutePath })
+        mkdirSync(parent, { recursive: true })
+        tempRoot = mkdtempSync(join(parent, "nocowboy-mutant-"))
+      } catch (error) {
+        return invalid(mutation.id, `cannot create a temp copy: ${errorMessage(error)}`, detailLimit)
+      }
+
+      const tempPath = resolve(tempRoot, repoPath)
+      if (!isWithin(tempRoot, tempPath)) {
+        return invalid(mutation.id, `mutation path escapes the temp directory: ${mutation.path}`, detailLimit)
+      }
+      let outcome: MutationResult
+      let cleanupError: string | undefined
+      try {
+        mkdirSync(dirname(tempPath), { recursive: true })
+        writeFileSync(tempPath, mutated, "utf-8")
+        const result = await options.run({
+          mutation,
+          originalPath,
+          tempPath,
+          testCommand: mutation.testCommand,
+        })
         outcome = {
           mutationId: mutation.id,
           verdict: result.exitCode === 0 ? "survived" : "killed",
-          detail: truncate(result.output || `targeted test exited ${result.exitCode}`, detailLimit),
+          detail: truncate(result.output || `mapped test exited ${result.exitCode}`, detailLimit),
         }
       } catch (error) {
-        outcome = invalid(`mutation execution failed: ${errorMessage(error)}`)
+        outcome = invalid(mutation.id, `mutation execution failed: ${errorMessage(error)}`, detailLimit)
       } finally {
         try {
-          fs.write(absolutePath, original)
+          rmSync(tempRoot, { recursive: true, force: true })
         } catch (error) {
-          restoreError = errorMessage(error)
+          cleanupError = errorMessage(error)
         }
       }
 
-      if (restoreError) {
-        return {
-          mutationId: mutation.id,
-          verdict: "invalid",
-          detail: `failed to restore ${mutation.path} after the mutation: ${restoreError}`,
-        }
+      if (cleanupError) {
+        return invalid(mutation.id, `failed to remove the temp copy ${tempRoot}: ${cleanupError}`, detailLimit)
       }
       return outcome
     },

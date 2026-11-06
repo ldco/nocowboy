@@ -14,7 +14,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
-import { dirname } from "node:path"
+import { dirname, join } from "node:path"
 import { buildMetricsReport } from "./report"
 import {
   AUDIT_VERDICTS,
@@ -24,6 +24,14 @@ import {
 } from "./types"
 
 const HISTORY_VERSION = 1
+
+/** Default persisted history, relative to the project root. */
+export const DEFAULT_METRICS_HISTORY_PATH = join(".nocowboy", "audit", "metrics.json")
+
+/** Absolute default history path under `.nocowboy/`. */
+export function defaultMetricsHistoryPath(root: string = process.cwd()): string {
+  return join(root, DEFAULT_METRICS_HISTORY_PATH)
+}
 
 export class MetricsHistoryError extends Error {
   constructor(message: string) {
@@ -207,4 +215,9 @@ export class AuditMetricsHistory {
   report(options: MetricsReportOptions = {}): MetricsReport {
     return buildMetricsReport(this.store.load(), options)
   }
+}
+
+/** History persisted under `<root>/.nocowboy/audit/metrics.json` by default. */
+export function createDefaultMetricsHistory(root: string = process.cwd()): AuditMetricsHistory {
+  return new AuditMetricsHistory(createFileHistoryStore(defaultMetricsHistoryPath(root)))
 }

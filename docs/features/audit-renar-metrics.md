@@ -1,7 +1,8 @@
 # RENAR/SENAR invariants and audit-quality metrics
 
 > Part of the audit contract for v1.23.0. Human-readable counterpart of
-> `packages/opencode/src/nocowboy/audit/rules/renar.ts` and
+> `packages/opencode/src/nocowboy/audit/rules/renar.ts`,
+> `packages/opencode/src/nocowboy/audit/rules/mutation-runner.ts`, and
 > `packages/opencode/src/nocowboy/audit/metrics/`.
 
 ## Description
@@ -16,11 +17,10 @@ pipeline:
 
 | Rule | Finding | Severity |
 |---|---|---|
-| RENAR Rule 4 | a spec with positive cases but no negative case | `critical` |
-| RENAR Rule 4 | a spec with no positive case | `warning` |
-| RENAR Rule 5 | a mutant survived its targeted test | `critical` |
-| RENAR Rule 5 | a changed file has no effective spot-check | `warning` |
-| SENAR scope | a changed file outside the declared task scope | `error` |
+| RENAR Rule 4 | a verify set with positive cases but no negative case (`renar/pos-without-neg`) | `critical` |
+| RENAR Rule 5 | a mutant survived its mapped test (`renar/surviving-mutant`) | `critical` |
+| RENAR Rule 5 | a changed file has no effective spot-check (`renar/spot-check-missing`) | `warning` |
+| SENAR scope | a changed file outside the declared task scope (`renar/scope-creep`) | `error` |
 
 All findings are ordinary `AuditFinding` values, so `dedupeFindings`,
 `toSarif`, `renderText` and `applyLanguageCoverage` work without a special case.
@@ -33,34 +33,77 @@ registered language id `any` and keeps the real artefact in `path`. Emitting the
 source file's language would make the versioned registry classify the finding as
 "unknown language" even though a rule covers it.
 
-## Rule 4 — positive/negative test-case pairing
+## Rule 4 — `renar/pos-without-neg`
 
-`checkTestCasePairing(specs)` accepts a spec with explicit cases:
+`checkPosWithoutNeg(specs)` accepts a feature/spec and its verify set:
 
 ```ts
-interface SpecVerification {
-  id: string          // roadmap feature id or SR id
-  path: string        // spec/verify declaration
+interface VerifySetSpec {
+  id: string                 // roadmap feature id or SR id
+  path: string               // spec/verify declaration
   line?: number
-  cases: VerificationCase[]  // { kind: "positive" | "negative", title?, path?, line? }
+  verify: (VerifyDirective | string)[]
+}
+
+interface VerifyDirective {
+  type?: string              // "test" | "cmd" | "typecheck" | "file" | ...
+  path?: string
+  pattern?: string
+  command?: string
+  case?: "positive" | "negative"   // explicit AC marker
+  negative?: boolean               // legacy explicit marker
 }
 ```
 
-- A positive-only spec yields one `critical` finding
-  (`renar/test-case-pairing`) with evidence naming the positive cases and a
-  repro instructing the author to add a negative case.
-- A positive + negative pair is clean.
-- A negative-only spec yields a `warning` for the missing positive case.
-- An empty spec reports both halves.
-- Findings are deduplicated by stable id, so duplicate spec entries cannot
-  produce duplicate findings.
+### Deterministic negative-case convention
 
-## Rule 5 — mutation spot-check
+A directive participates in Rule 4 when:
 
-`checkMutationSpotCheck(input)` takes the changed files, mutants generated for
-them, and an injectable `MutationRunner`:
+- `type: "test"`;
+- it carries an explicit marker (`case` or `negative`);
+- or it is a `cmd`/legacy string command that runs a test (the word `test`).
+
+Classification order:
+
+1. **Explicit marker wins.** `case: "negative"` / `case: "positive"`, or the
+   legacy `negative: true` / `negative: false`. This is the explicit AC marker
+   and always overrides the name convention.
+2. **Marker in the path, command or pattern.** The combined string is
+   lowercased and tested for the substrings `neg`, `failure`, `reject`,
+   `invalid` (`NEGATIVE_CASE_MARKERS`).
+3. Otherwise the case is positive.
+
+The convention is a substring match, not a word match. A test file named
+`negotiation.test.ts` therefore reads as negative; use
+`case: "positive"` to opt out explicitly. A `cmd` such as
+`bun run typecheck` is not a test case at all.
+
+Behaviour:
+
+- at least one positive and no negative → one `critical` finding;
+- positive + negative pair → clean;
+- no positive case → clean for this rule (there is no positive case to pair);
+- findings are deduplicated by stable id.
+
+The evidence names the positive directives and repeats the convention, so a
+reader can fix the verify set without opening this document.
+
+## Rule 5 — `renar/surviving-mutant`
+
+`checkMutationSpotCheck(input)` takes the changed files, deterministic mutants
+generated for them, and an injectable `MutationRunner`:
 
 ```ts
+interface Mutation {
+  id: string
+  kind: "operator" | "boolean" | "literal"
+  path: string
+  line: number
+  find: string          // must occur exactly once in the file
+  replace: string
+  testCommand: string   // mapped test, e.g. "bun test test/foo.test.ts"
+}
+
 interface MutationRunner {
   run(mutation: Mutation): MutationResult | Promise<MutationResult>
 }
@@ -68,10 +111,10 @@ interface MutationRunner {
 type MutationVerdict = "killed" | "survived" | "no-tests" | "invalid"
 ```
 
-- `killed` — the targeted test failed against the mutant; the test checks
+- `killed` — the mapped test failed against the mutant; the test checks
   behaviour. Clean.
 - `survived` — the test passed against a broken program. A `critical`
-  `renar/mutation-survived` finding.
+  `renar/surviving-mutant` finding.
 - `no-tests` / `invalid` / a runner exception — a `renar/spot-check-missing`
   warning, with the reason in evidence. A crashed runner never crashes the audit.
 - Mutants outside the changed files are ignored: Rule 5 audits the task diff.
@@ -81,34 +124,35 @@ type MutationVerdict = "killed" | "survived" | "no-tests" | "invalid"
   `checked`) is the fallback when no runner is supplied. It cannot erase a
   concrete surviving mutant: automated evidence outranks an attestation.
 
-### Production runner
+### Temp-copy runner — the real tree is never mutated
 
-`createCommandMutationRunner` is the default implementation. Both the
-filesystem and the test command are injectable, so the runner itself is tested
-without a repository or a real suite:
+`createTempCopyMutationRunner({ root, run, tempDir? })` is the safe production
+implementation. It:
 
-```ts
-createCommandMutationRunner({
-  root,
-  fs?: { read, write },
-  run?: ({ mutation, absolutePath }) => { exitCode, output },
-})
-```
+1. reads the original file (read-only);
+2. requires the `find` fragment to occur **exactly once** — ambiguity is
+   `invalid` and nothing is written;
+3. creates a `mkdtemp` directory (under `tempDir`, default `os.tmpdir()`);
+4. writes the mutated file at the same relative path inside that directory;
+5. calls the injected `run({ mutation, originalPath, tempPath, testCommand })`
+   executor;
+6. removes the temporary directory in a `finally` block.
 
-Safety properties:
+The executor receives the temp path and must run the mapped test against that
+copy (a sandbox, overlay, or test harness that honors `tempPath`). The helper
+guarantees the mutation never leaks into the repository: the original path is
+only read. Exit code 0 from the executor means the mutant survived; non-zero
+means killed. A failed cleanup or executor crash is surfaced as `invalid`.
 
-- the `find` fragment must occur **exactly once**; an ambiguous fragment is
-  `invalid` and never applied;
-- the original file is restored in a `finally` block;
-- a failed restore is returned as `invalid` instead of being swallowed — a
-  mutation tool must never leave the worktree broken;
-- test output kept in `detail` is bounded (4000 chars by default).
+The runner is injectable at two levels: `checkMutationSpotCheck` takes any
+`MutationRunner`, and `createTempCopyMutationRunner` takes the test executor.
+Tests use a fake runner, so the suite never runs a full test suite.
 
-## Scope creep
+## Scope creep — `renar/scope-creep`
 
 `checkScopeCreep({ changedFiles, scope, taskId })` matches every changed file
 against the task's `include` globs (minus `exclude`). An unmatched file is an
-`error` `renar/scope-creep` finding with the file path, the scope patterns and
+`error` finding with the file path, the scope patterns and
 `git diff --name-only` as repro.
 
 The glob compiler supports `**` (spanning directories, including zero),
@@ -148,9 +192,15 @@ numerator and denominator so a report can show `1/4`, not only `25%`.
 `AuditMetricsHistory` wraps a store:
 
 - `createMemoryHistoryStore(seed?)` for tests and one-shot reports;
-- `createFileHistoryStore(path)` for the CLI. The file format is
-  `{ "version": 1, "runs": [...] }`; a missing file is an empty history, and a
-  bare array is accepted on read.
+- `createFileHistoryStore(path)` for an explicit path;
+- `createDefaultMetricsHistory(root?)` for the default
+  `<root>/.nocowboy/audit/metrics.json` (root defaults to `process.cwd()`);
+- `defaultMetricsHistoryPath(root?)` exposes the same path.
+
+The store path is injectable: `createFileHistoryStore` takes any path and
+`createDefaultMetricsHistory` takes any root. The file format is
+`{ "version": 1, "runs": [...] }`; a missing file is an empty history, and a
+bare array is accepted on read.
 
 Recording validates at the trust boundary (non-negative integers,
 `falsePositives <= findings`, `adversarialConfirmed <= adversarialTotal`, ISO
@@ -186,9 +236,10 @@ bun run typecheck
 bun run --cwd packages/opencode test nocowboy/audit/metrics
 ```
 
-`test/nocowboy/audit/metrics/renar.test.ts` proves Rule 4, Rule 5 (including
-the production runner's apply/kill/restore path) and scope creep.
+`test/nocowboy/audit/metrics/renar.test.ts` proves Rule 4's convention and
+override markers, Rule 5 killed/survived/gap/attestation behaviour, the
+temp-copy runner (original untouched, temp removed, operator/boolean/literal
+swaps, ambiguity, crash), and scope creep.
 `test/nocowboy/audit/metrics/metrics.test.ts` proves the formulas, baseline
-window, trend direction, persistence round-trip, duplicate rejection, and the
-text/SARIF report integration. No test spawns a real test suite: the runner is
-injected in every mutation test.
+window, trend direction, persistence round-trip, the default `.nocowboy/` path,
+duplicate rejection, and the text/SARIF report integration.

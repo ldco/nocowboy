@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { runReport, type AuditIO } from "../../../../src/cli/cmd/audit"
@@ -8,8 +8,10 @@ import { deriveMetrics, compareMetric, mean } from "../../../../src/nocowboy/aud
 import {
   AuditMetricsHistory,
   MetricsHistoryError,
+  createDefaultMetricsHistory,
   createFileHistoryStore,
   createMemoryHistoryStore,
+  defaultMetricsHistoryPath,
   parseMetricsHistory,
   serializeMetricsHistory,
   validateAuditRunRecord,
@@ -218,6 +220,16 @@ describe("persisted metrics history", () => {
 
   test("a missing file is an empty history", () => {
     expect(createFileHistoryStore(join(tempDir(), "absent.json")).load()).toEqual([])
+  })
+
+  test("the default history path lives under .nocowboy and is injectable by root", () => {
+    expect(defaultMetricsHistoryPath("/repo")).toBe(join("/repo", ".nocowboy", "audit", "metrics.json"))
+    const root = tempDir()
+    const history = createDefaultMetricsHistory(root)
+    history.record(historyRuns[0]!)
+    const file = join(root, ".nocowboy", "audit", "metrics.json")
+    expect(existsSync(file)).toBe(true)
+    expect(new AuditMetricsHistory(createFileHistoryStore(file)).runs()).toHaveLength(1)
   })
 
   test("rejects invalid JSON, an unsupported version, and duplicate ids in a file", () => {
