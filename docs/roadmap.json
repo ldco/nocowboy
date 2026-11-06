@@ -327,7 +327,41 @@
       "review": {
         "attempts": 1,
         "started_at": "2026-11-06T19:57:42.165Z"
-      }
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/finding.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/registry.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/report.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/cli.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/finding.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/registry.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/report.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-finding-model.md"
+        }
+      ]
     },
     {
       "id": "audit-graph-core-rules",

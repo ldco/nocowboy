@@ -267,6 +267,14 @@
   > **Version при импорте:** v1.23.0
   >
   > Source: docs/backlog/working/1.23.0/audit-finding-model.md
+  `verify:test packages/opencode/test/nocowboy/audit/finding.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/registry.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/report.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/cli.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/finding.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/registry.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/report.ts`
+  `verify:file docs/features/audit-finding-model.md`
 - ⬜ Детерминированные правила на knowledge-graph: циклы, слои, мёртвый код
   > ## Контекст
   >
