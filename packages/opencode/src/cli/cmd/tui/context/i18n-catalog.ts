@@ -19,7 +19,22 @@ export namespace I18n {
     | "sidebar.templates"
     | "sidebar.roadmap"
     | "sidebar.activity"
+    | "sidebar.problems"
     | "sidebar.tabHint"
+    | "problems.working"
+    | "problems.waiting"
+    | "problems.stalled"
+    | "problems.loop"
+    | "problems.zombie"
+    | "problems.nudge"
+    | "problems.handoff"
+    | "problems.empty"
+    | "problems.nudgeMessage"
+    | "problems.nudgeSent"
+    | "problems.nudgeFailed"
+    | "problems.handoffSummary"
+    | "problems.handoffSaved"
+    | "problems.handoffFailed"
     | "screen.chat"
     | "screen.api"
     | "screen.git"
@@ -699,7 +714,22 @@ export namespace I18n {
     "sidebar.templates": "Шаблоны",
     "sidebar.roadmap": "Роадмап",
     "sidebar.activity": "Активность",
+    "sidebar.problems": "Проблемы",
     "sidebar.tabHint": "{name} · alt+←/→",
+    "problems.working": "Работают",
+    "problems.waiting": "Ожидают",
+    "problems.stalled": "Застой",
+    "problems.loop": "Цикл",
+    "problems.zombie": "Мёртвые",
+    "problems.nudge": "пинок",
+    "problems.handoff": "передача",
+    "problems.empty": "Нет проблем",
+    "problems.nudgeMessage": "Продолжай работу: агент {agent} давно не двигает задачу. Проверь текущий шаг и сделай следующий.",
+    "problems.nudgeSent": "Пинок отправлен агенту {agent}",
+    "problems.nudgeFailed": "Не удалось отправить пинок",
+    "problems.handoffSummary": "Передача контекста агента {agent} из-за прогресс-застоя",
+    "problems.handoffSaved": "Передача сохранена для {agent}",
+    "problems.handoffFailed": "Не удалось сохранить передачу",
     "screen.chat": "Чат",
     "screen.api": "API",
     "screen.git": "Git",
@@ -1379,7 +1409,22 @@ export namespace I18n {
     "sidebar.templates": "Templates",
     "sidebar.roadmap": "Roadmap",
     "sidebar.activity": "Activity",
+    "sidebar.problems": "Problems",
     "sidebar.tabHint": "{name} · alt+←/→",
+    "problems.working": "Working",
+    "problems.waiting": "Waiting",
+    "problems.stalled": "Stalled",
+    "problems.loop": "Loop",
+    "problems.zombie": "Zombie",
+    "problems.nudge": "nudge",
+    "problems.handoff": "handoff",
+    "problems.empty": "No problems",
+    "problems.nudgeMessage": "Keep working: agent {agent} has not moved the task for a while. Recheck the current step and take the next one.",
+    "problems.nudgeSent": "Nudge sent to {agent}",
+    "problems.nudgeFailed": "Failed to send the nudge",
+    "problems.handoffSummary": "Context handoff for agent {agent} after a progress stall",
+    "problems.handoffSaved": "Handoff saved for {agent}",
+    "problems.handoffFailed": "Failed to save the handoff",
     "screen.chat": "Chat",
     "screen.api": "API",
     "screen.git": "Git",

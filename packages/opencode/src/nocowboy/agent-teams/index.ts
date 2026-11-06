@@ -21,3 +21,18 @@ export {
   type TeamConfig,
   type TeamProgress,
 } from "./team-lead"
+export {
+  ProgressDetector,
+  resolveProgressConfig,
+  groupAgents,
+  DEFAULT_PROGRESS_CONFIG,
+  AGENT_STATE_ORDER,
+  type AgentProgressView,
+  type AgentState,
+  type ProgressConfig,
+  type ProgressConfigInput,
+  type ProgressDetectorOptions,
+  type ProgressSource,
+} from "./progress"
+export { SessionProgressSource, type SessionProgressSnapshot, type ProgressToolPart } from "./progress-source"
+export { nudgeAgent, handoffAgent, type NudgeInput, type HandoffInput, type NudgePort, type HandoffPort } from "./actions"

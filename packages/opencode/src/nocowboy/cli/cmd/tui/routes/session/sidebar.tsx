@@ -52,12 +52,13 @@ import {
   sidebarWidth,
   useSidebarResize,
 } from "@/nocowboy/cli/cmd/tui/context/sidebar-state"
+import { ProblemsTab } from "@/nocowboy/cli/cmd/tui/routes/session/problems-view"
 
 let _historyScrollbox: any = undefined
 
 const log = Log.create({ service: "tui.sidebar" })
 
-type SidebarTab = "info" | "roadmap" | "activity" | "history" | "commands" | "settings"
+type SidebarTab = "info" | "roadmap" | "activity" | "problems" | "history" | "commands" | "settings"
 const brand = RGBA.fromInts(0xff, 0x68, 0x00)
 
 /**
@@ -119,6 +120,7 @@ function TabBar(props: {
     { key: "info", labelKey: "sidebar.info", icon: icons.info },
     { key: "roadmap", labelKey: "sidebar.roadmap", icon: icons.roadmap },
     { key: "activity", labelKey: "sidebar.activity", icon: icons.bolt },
+    { key: "problems", labelKey: "sidebar.problems", icon: icons.warning },
     { key: "history", labelKey: "sidebar.history", icon: icons.history },
     { key: "commands", labelKey: "sidebar.templates", icon: icons.commands },
     { key: "settings", labelKey: "settings.title", icon: icons.settings },
@@ -941,6 +943,7 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
     "info",
     "roadmap",
     ...(activityLog() ? ["activity" as const] : []),
+    "problems",
     "history",
     "commands",
     "settings",
@@ -1071,6 +1074,12 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
           duration and last live line. */}
       <Show when={tab() === "activity"}>
         <ActivityTab sessionID={props.sessionID} />
+      </Show>
+
+      {/* Problems Tab — deterministic progress states: working / waiting /
+          stalled / loop / zombie, with nudge and handoff actions. */}
+      <Show when={tab() === "problems"}>
+        <ProblemsTab />
       </Show>
 
       {/* History Tab — session list / nocowboy_change start */}

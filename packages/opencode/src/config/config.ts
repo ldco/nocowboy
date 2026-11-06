@@ -431,6 +431,24 @@ export const Info = Schema.Struct({
     description:
       "Live operation feedback: streaming output, progress warnings and the persistent Activity log. The system must never look frozen.",
   }),
+  progress: Schema.optional(
+    Schema.Struct({
+      stall_ms: Schema.optional(PositiveInt).annotate({
+        description:
+          "Mark an active agent stalled after this many milliseconds without a progress fact (default: 600000, minimum: 1000).",
+      }),
+      loop_repeats: Schema.optional(PositiveInt).annotate({
+        description:
+          "Repeated identical progress facts that count as a loop in the problems view (default: 5, minimum: 2).",
+      }),
+      loop_window_ms: Schema.optional(PositiveInt).annotate({
+        description: "Window in which repeated facts are compared for loop detection (default: 600000).",
+      }),
+    }),
+  ).annotate({
+    description:
+      "Deterministic progress-stall detection for active agents. A tool call in flight and a pending permission/question are never reported as stalled.",
+  }),
   compaction: Schema.optional(
     Schema.Struct({
       auto: Schema.optional(Schema.Boolean).annotate({
