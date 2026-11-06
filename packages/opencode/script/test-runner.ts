@@ -146,7 +146,10 @@ async function run(file: string): Promise<Result> {
     cwd: root,
     // Tell preload this is the isolated runner, not a raw `bun test` directory
     // run (raw runs share workers and use a 5s default timeout).
-    env: { ...process.env, NOCOWBOY_TEST_RUNNER: "1" },
+    // A background runner may inherit TERM=dumb while the PTY child is
+    // xterm-256color; icon selection then differs between the test process and
+    // the rendered frame. Pin the same capable terminal for the test process.
+    env: { ...process.env, NOCOWBOY_TEST_RUNNER: "1", TERM: "xterm-256color" },
     stdout: "pipe",
     stderr: "pipe",
   })

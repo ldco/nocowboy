@@ -49,7 +49,10 @@ beforeAll(async () => {
     // glyph proves the prompt is up. DB migration is NOT part of readiness:
     // when the child attaches to an already-initialized server it is not
     // printed, and JSON migration has its own test.
-    ready: (output) => /nocowboy/i.test(plain(output)) && plain(output).includes(icons.paste),
+    ready: (output) => {
+      const text = plain(output)
+      return /nocowboy/i.test(text) && (text.includes(icons.paste) || text.includes("Ask anything"))
+    },
     // A full TUI boot spawns a child app and migrates its DB; under 4-way
     // concurrency 30s is not enough on a loaded machine.
     timeoutMs: 90_000,

@@ -4,6 +4,10 @@
 // file (this preload is applied globally via bunfig preload).
 setDefaultTimeout(60_000)
 
+// The PTY harness runs the TUI with TERM=xterm-256color; keep icon selection in
+// the test process on the same capability instead of the caller's TERM=dumb.
+process.env["TERM"] = "xterm-256color"
+
 if (process.env.NOCOWBOY_TEST_RUNNER !== "1") {
   console.warn(
     "[tests] raw `bun test` shares workers and uses a short per-test timeout; use `bun run test` (isolated runner).",
