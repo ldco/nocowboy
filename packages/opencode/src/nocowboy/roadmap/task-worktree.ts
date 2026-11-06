@@ -21,6 +21,7 @@
 // must never freeze the TUI with no output.
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { parseRenameMap, rewriteRoadmapVerify } from "./verify-drift"
 import path from "node:path"
 import {
   archiveTerminalFeatures,
@@ -1255,6 +1256,30 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
       audit,
       logPath,
       worktreeKept: true,
+    }
+  }
+
+  // Keep the proof graph attached to moved files. A stage may rename or move
+  // components (DS-17 moved 107); the worktree cannot edit the trunk-owned
+  // roadmap, so without this the old features' verify paths point at deleted
+  // paths and audit #2 re-opens honest done work. Apply the stage's rename map
+  // before the level-A check and the metadata commit.
+  if (!alreadyMerged) {
+    const renameDiff = await git(
+      ctx,
+      root,
+      ["diff", "--find-renames=40%", "--name-status", onto, tip],
+      "Переименования stage",
+      { quiet: true },
+    )
+    if (renameDiff.ok) {
+      const drift = rewriteRoadmapVerify(root, parseRenameMap(renameDiff.stdout))
+      if (!drift.ok) warnings.push(`verify-path drift not applied: ${drift.error}`)
+      else if (drift.updated > 0) {
+        warnings.push(`updated ${drift.updated} verify path(s) for moved files: ${drift.changed.join(", ")}`)
+      }
+    } else {
+      warnings.push(`could not compute the stage rename map: ${failure(renameDiff, "git diff failed")}`)
     }
   }
 
