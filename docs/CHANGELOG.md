@@ -1074,7 +1074,7 @@
   `verify:test packages/opencode/test/nocowboy/cli/cmd/tui/system-information-row.test.tsx`
   `verify:file docs/features/system-information-row.md`
 
-## v1.22.0
+## v1.22.0 — Автономный прогон — бисекция пакета worktree-мержей, детект прогресс-застоя агента с problems-видом, severity-маршрутизация эскалаций блокеров и гейт согласованности версии релиза
 
 - **DONE** Бисекция пакета worktree-мержей (условный)
   `verify:test packages/opencode/test/nocowboy/roadmap-merge-queue.test.ts`

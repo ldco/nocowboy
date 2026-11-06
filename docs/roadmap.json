@@ -261,7 +261,8 @@
       "description": "TUI interaction fixes: readable shortcut tooltips, mouse-resizable sidebar, permanent system status row"
     },
     {
-      "tag": "v1.22.0"
+      "tag": "v1.22.0",
+      "description": "Автономный прогон — бисекция пакета worktree-мержей, детект прогресс-застоя агента с problems-видом, severity-маршрутизация эскалаций блокеров и гейт согласованности версии релиза"
     }
   ],
   "features": [],
