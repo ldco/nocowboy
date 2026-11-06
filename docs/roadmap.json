@@ -275,7 +275,21 @@
       "review": {
         "attempts": 1,
         "started_at": "2026-11-06T14:43:39.909Z"
-      }
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/roadmap-merge-queue.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/roadmap/merge-queue.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/merge-queue-bisect.md"
+        }
+      ]
     },
     {
       "id": "progress-stall-detection",
@@ -287,7 +301,25 @@
       "review": {
         "attempts": 1,
         "started_at": "2026-11-06T14:43:40.041Z"
-      }
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/progress-stall.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/progress-actions.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/cli/cmd/tui/problems-view.test.tsx"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/progress-stall-detection.md"
+        }
+      ]
     },
     {
       "id": "severity-escalation-routing",
@@ -299,7 +331,21 @@
       "review": {
         "attempts": 1,
         "started_at": "2026-11-06T14:43:40.221Z"
-      }
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/escalation.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/handoff-escalation.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/severity-escalation-routing.md"
+        }
+      ]
     },
     {
       "id": "version-consistency-gate",
@@ -311,7 +357,21 @@
       "review": {
         "attempts": 1,
         "started_at": "2026-11-06T14:43:40.335Z"
-      }
+      },
+      "verify": [
+        {
+          "type": "cmd",
+          "command": "bun scripts/version-check.ts --check"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/version-consistency-gate.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/version-consistency-gate.md"
+        }
+      ]
     }
   ],
   "status_model": 2

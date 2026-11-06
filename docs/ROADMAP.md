@@ -53,6 +53,9 @@
   > **Version при импорте:** v1.22.0
   >
   > Source: docs/backlog/working/1.22.0/merge-queue-bisect.md
+  `verify:test packages/opencode/test/nocowboy/roadmap-merge-queue.test.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/merge-queue.ts`
+  `verify:file docs/features/merge-queue-bisect.md`
 - 🔵 Детект прогресс-застоя агента и problems-представление
   > ## Контекст
   >
@@ -110,6 +113,10 @@
   > **Version при импорте:** v1.22.0
   >
   > Source: docs/backlog/working/1.22.0/progress-stall-detection.md
+  `verify:test packages/opencode/test/nocowboy/progress-stall.test.ts`
+  `verify:test packages/opencode/test/nocowboy/progress-actions.test.ts`
+  `verify:test packages/opencode/test/nocowboy/cli/cmd/tui/problems-view.test.tsx`
+  `verify:file docs/features/progress-stall-detection.md`
 - 🔵 Severity-маршрутизация эскалации блокеров
   > ## Контекст
   >
@@ -160,6 +167,9 @@
   > **Version при импорте:** v1.22.0
   >
   > Source: docs/backlog/working/1.22.0/severity-escalation-routing.md
+  `verify:test packages/opencode/test/nocowboy/escalation.test.ts`
+  `verify:test packages/opencode/test/nocowboy/handoff-escalation.test.ts`
+  `verify:file docs/features/severity-escalation-routing.md`
 - 🔵 Гейт согласованности версии релиза
   > ## Контекст
   >
@@ -208,5 +218,8 @@
   > **Version при импорте:** v1.22.0
   >
   > Source: docs/backlog/working/1.22.0/version-consistency-gate.md
+  `verify:cmd bun scripts/version-check.ts --check`
+  `verify:test packages/opencode/test/nocowboy/version-consistency-gate.test.ts`
+  `verify:file docs/features/version-consistency-gate.md`
 
 ---
