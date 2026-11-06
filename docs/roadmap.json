@@ -298,13 +298,17 @@
     {
       "id": "audit-graph-core-rules",
       "title": "Детерминированные правила на knowledge-graph: циклы, слои, мёртвый код",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.23.0",
       "notes": "## Контекст\n\n`packages/opencode/src/nocowboy/knowledge-graph/` уже строит AST-граф:\n`file`/`symbol` узлы, import-рёбра, call-рёбра с честной confidence\n(`exact`/`heuristic`, ambiguous отбрасывается) и layer-правила. Это готовый\nмеханизм видеть кодовую базу целиком без чтения в контекст, но сейчас на нём\nработает только dashboard/impact, а не аудит.\n\nТикет добавляет первый слой бесплатных детерминированных находок: они дают\nполное покрытие репозитория и ноль токенов, LLM остаётся только семантика.\n\nВажно: tree-sitter в `@nocowboy/indexing` поддерживает ~40 расширений, но\nструктурированные definitions/call edges (`tree-sitter/ast.ts`) сейчас только\nTS/JS/TSX. Языко-независимый аудит обязан признавать это явно, а не молча\nпропускать файлы.\n\n## Что делает\n\n- Правило `import-cycles`: циклы импортов по `buildImportGraph`.\n- Правило `layer-violations`: импорт из UI в Data/API по\n  `DEFAULT_LAYER_RULES` (`knowledge-graph/layers.ts`).\n- Правило `dead-exports`: экспорт без входящих рёбер вне entrypoints allowlist.\n- Правило `unreachable-symbols`: символ без достижимого пути от entrypoints;\n  учитываются только call-рёбра `confidence=exact`, heuristic не является\n  доказательством.\n- AST-адаптер по языкам: `language → parse | definitions | calls`; для языка\n  без structured AST аудит выдаёт `unsupported-language` и учитывает его в\n  покрытии.\n- Capability matrix языков (`language`, `parse`, `definitions`, `calls`,\n  `confidence`) — единый источник для правил и отчёта.\n- Baseline-файл для legacy-нарушений и сравнение «новых нет».\n- Полный прогон по текущему репозиторию ≤ 60 секунд.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/knowledge-graph/ast.ts` — AST и call-рёбра.\n- `packages/opencode/src/nocowboy/knowledge-graph/importer.ts` — import-граф.\n- `packages/opencode/src/nocowboy/knowledge-graph/layers.ts` — layer-правила.\n- `packages/opencode/src/nocowboy/knowledge-graph/provider.ts` — контракт графа.\n- `packages/opencode/src/nocowboy/audit/rules/graph.ts` — новые правила.\n- `packages/opencode/src/nocowboy/audit/baseline.ts` — baseline.\n- `packages/nocowboy-indexing/src/tree-sitter/index.ts` — список расширений.\n- `packages/nocowboy-indexing/src/tree-sitter/languageParser.ts` — карта\n  языков/парсеров.\n- `packages/nocowboy-indexing/src/tree-sitter/ast.ts` — definitions/calls\n  (сейчас TS/JS/TSX).\n- `packages/opencode/test/nocowboy/audit/graph/` — фикстуры и тесты.\n\n## AC\n\n- Фикстура `A→B→A` даёт cycle-находку; на текущем дереве новых циклов сверх\n  baseline нет (critical).\n- Layer violation ловится на фикстуре `UI→Data`; реальные нарушения только из\n  baseline (тест).\n- Dead export: экспорт без входящих рёбер вне allowlist даёт находку,\n  использованный экспорт не флагается (тест).\n- Unreachable symbol: heuristic-ребро не создаёт находку, exact — создаёт\n  (тест).\n- Повторный прогон на неизменённом дереве даёт 0 новых находок; ratchet-тест.\n- Capability matrix покрыта тестом: `ts`/`py`/`go`/`rs`/`c` присутствуют,\n  `calls` отмечен только для TS/JS/TSX.\n- Файл неподдержанного языка даёт находку `unsupported-language` или явную\n  запись покрытия, а не молча пропускается (critical).\n- Полный прогон ≤ 60s на текущем репозитории (замер в тесте).\n- `bun run typecheck` и целевые тесты зелёные.\n\n**Priority:** P0\n**Version при импорте:** v1.23.0\n\nSource: docs/backlog/working/1.23.0/audit-graph-core-rules.md",
       "source": "docs/backlog/working/1.23.0/audit-graph-core-rules.md",
       "depends_on": [
         "audit-finding-model"
-      ]
+      ],
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-06T21:56:22.614Z"
+      }
     },
     {
       "id": "audit-incremental-budget",
