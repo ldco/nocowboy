@@ -140,20 +140,20 @@ For every item in the continuation's `ISOLATED TASK WORKTREES` block:
    `task(subagent_type: "reviewer", directory: "<dir>", ...)`.
    A worker without `directory` edits the human's tree — that stage has failed
    isolation, so re-run it correctly.
-2. **Review first, then finish.** Before spawning the reviewer, call
-   `worktree(action="review", id="<item>")`: it records `in_review` (the
-   ticket is with the reviewer) and keeps the worktree. `finish` refuses an item
-   that was never marked `in_review`. Once the reviewer passes, call
-   `worktree(action="finish", id="<item>", verify=["<project verify command>"])`.
-   It runs the verify commands in the worktree, commits the branch, commits
+2. **Review, then approve — the harness finishes.** Before spawning the
+   reviewer, call `worktree(action="review", id="<item>")`: it records
+   `in_review` (the ticket is with the reviewer) and keeps the worktree.
+   Once the reviewer returns PASS, call `worktree(action="approve", id="<item>")`.
+   The harness then runs `finish` itself: it commits the branch, commits
    roadmap metadata, audits the merge, rebases onto the trunk's current HEAD,
    fast-forward merges, moves the item to `merged`, and removes the worktree
    and branch. It never writes `done`. Only a passing audit #2 promotes the
    item to `done`; do not edit the status yourself.
-3. **Conflict = resolve, do not force.** If `finish` reports conflicted files,
-   resolve them inside the worktree (or abort the rebase and merge the trunk
-   into the branch), then call `finish` again. Never bypass the fast-forward
-   merge.
+   Call `finish` yourself ONLY when the harness reports an auto-finish failure.
+3. **Conflict = resolve, do not force.** If an auto-finish or `finish` reports
+   conflicted files, resolve them inside the worktree (or abort the rebase and
+   merge the trunk into the branch), then call `approve` again (the approval is
+   consumed) and `finish` manually. Never bypass the fast-forward merge.
 4. **Blocked/abandoned = abort.** Call `worktree(action="abort", id="<item>")`
    so a discarded stage does not leave a branch or directory behind.
 5. **Batch dispatch is concurrent, merges are serial.** Launch one worker per
@@ -243,8 +243,9 @@ sequential mode. A batch is dispatched concurrently and merged serially.
    review. It verifies those findings plus any regression in the changed files.
    The reviewer does not judge the roadmap status: the trunk is the source of
    truth, and the item is not merged into it yet.
-   Do not mark `done` yet — `worktree finish` moves it to `merged`, and the
-   audit is the only thing that may promote it.
+   Do not mark `done` yet — `worktree(action="approve")` hands the stage to
+   the harness, whose finish moves it to `merged`; the audit is the only thing
+   that may promote it.
 6. **Gate each item.** A stage is NOT finished until its reviewer passes.
    - A **partial delivery is a FAIL**, not a pass with a note. "Stage 1 of 2",
      "the core is done, the UI is not started", or a handoff listing what is
@@ -257,13 +258,15 @@ sequential mode. A batch is dispatched concurrently and merged serially.
    - Two review cycles per item is the budget (pass, or fix + re-review). If a
      third round is still needed, mark the item `blocked` with the exact
      unresolved finding instead of burning another full cycle.
-   - pass -> finish and merge it (step 7). Audit #1 runs inside `finish` and must
-     pass; if it fails the trunk is rolled back and the worktree is kept — fix
-     and finish again.
-7. **Merge one at a time, in roadmap order.** For each passed item call
-   `worktree(action="finish", id="<item>")` (with the project's verify commands
-   when the reviewer did not run them). `finish` moves the item to `merged`
-   and commits that metadata — do NOT set it to `done`. Run
+   - pass -> `worktree(action="approve", id="<item>")` (step 7). The harness
+     runs finish and merges it. Audit #1 runs inside finish and must pass; if
+     it fails the trunk is rolled back and the worktree is kept — fix and
+     finish again.
+7. **Merge one at a time, in roadmap order.** After a reviewer PASS call
+   `worktree(action="approve", id="<item>")`. The harness runs `finish` (with
+   its audit #1), moves the item to `merged` and commits that metadata — do
+   NOT set it to `done`. Call `finish` yourself only when the harness reports
+   an auto-finish failure. Run
    `bun run scripts/generate-docs.ts`, confirm `docs/features/<id>.md` arrived
    with the merge (never create it in the trunk afterwards — that leaves the
    trunk dirty), and finish the NUTAUSIK task. Never merge two items
@@ -286,9 +289,10 @@ Do not merge with raw `git`, do not write `merged`/`done` into
 restart the harness, then resume the run. The harness also stops the turn on
 its own; this rule exists so you never try to work around it first.
 
-`worktree(action="finish")` is the ONLY transition to `merged`. A raw
-`git merge` or a hand-edited status is a protocol violation: the item stays
-`in_progress`, its worktree is never cleaned up, and audit #2 cannot prove it.
+The harness's `finish` (triggered by `worktree(action="approve")`) is the ONLY
+transition to `merged`. A raw `git merge` or a hand-edited status is a protocol
+violation: the item stays `in_progress`, its worktree is never cleaned up, and
+audit #2 cannot prove it.
 The harness reconciles a merged-but-unrecorded branch at the next step
 boundary — let it, and never race it with your own status write.
 

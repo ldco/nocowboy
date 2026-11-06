@@ -6,6 +6,7 @@ import {
   TASK_BRANCH_PREFIX,
   WORKTREE_DIR,
   abort,
+  approve,
   classifyTrunkChanges,
   conflictsFromOutput,
   ensure,
@@ -22,6 +23,7 @@ import {
   planFinish,
   evaluateMergeAudit,
   reconcile,
+  review,
   start,
   status,
   taskBranch,
@@ -29,6 +31,7 @@ import {
   taskWorktrees,
   worktreePath,
 } from "@/nocowboy/roadmap/task-worktree"
+import { hasApproval } from "@/nocowboy/roadmap/worker-session"
 
 const roots: string[] = []
 
@@ -447,6 +450,62 @@ describe("task worktree lifecycle", () => {
     const passed = await finish({ root, id: "item-1", verify: ["test -f feature.ts"] })
     expect(passed.ok).toBe(true)
     expect(existsSync(path.join(root, "feature.ts"))).toBe(true)
+  })
+
+  it("approves only an in_review item, and finish consumes the approval", async () => {
+    const root = tmpRepo()
+    writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"planned"}]}\n')
+    git(root, "add", "-A")
+    git(root, "commit", "-m", "seed item-1")
+    const started = await start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+
+    const denied = await approve({ root, id: "item-1" })
+    expect(denied.ok).toBe(false)
+    if (!denied.ok) expect(denied.error).toContain("not in_review")
+
+    const reviewed = await review({ root, id: "item-1" })
+    expect(reviewed.ok).toBe(true)
+    const approved = await approve({ root, id: "item-1" })
+    expect(approved.ok).toBe(true)
+    expect(hasApproval(root, "item-1")).toBe(true)
+
+    const finished = await finish({ root, id: "item-1" })
+    expect(finished.ok).toBe(true)
+    expect(hasApproval(root, "item-1")).toBe(false)
+  })
+
+  it("carries a moved file's verify paths into the merge", async () => {
+    const root = tmpRepo()
+    mkdirSync(path.join(root, "src", "old"), { recursive: true })
+    writeFileSync(path.join(root, "src", "old", "Old.svelte"), "<div/>\n")
+    writeFileSync(
+      path.join(root, "docs", "roadmap.json"),
+      JSON.stringify(
+        { features: [{ id: "item-1", status: "in_review", verify: [{ type: "file", path: "./src/old/Old.svelte" }] }] },
+        null,
+        2,
+      ) + "\n",
+    )
+    git(root, "add", "-A")
+    git(root, "commit", "-m", "seed item-1")
+
+    const started = await start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    mkdirSync(path.join(started.info.directory, "src", "new"), { recursive: true })
+    git(started.info.directory, "mv", "src/old/Old.svelte", "src/new/New.svelte")
+    git(started.info.directory, "commit", "-m", "refactor(item-1): move Old to New")
+
+    const result = await finish({ root, id: "item-1" })
+    expect(result.ok).toBe(true)
+    const written = JSON.parse(read(root, "docs/roadmap.json"))
+    const item = written.features.find((feature: { id: string }) => feature.id === "item-1")
+    expect(item.status).toBe("merged")
+    expect(item.verify[0].path).toBe("./src/new/New.svelte")
+    expect(existsSync(path.join(root, "src", "new", "New.svelte"))).toBe(true)
   })
 
   it("aborts a directory left behind before git registered the worktree", async () => {

@@ -22,6 +22,7 @@
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { parseRenameMap, rewriteRoadmapVerify } from "./verify-drift"
+import { clearWorkerSession, clearApproval, recordApproval } from "./worker-session"
 import path from "node:path"
 import {
   archiveTerminalFeatures,
@@ -709,6 +710,8 @@ export async function start(input: { root: string; id: string; base?: string } &
     }
   }
 
+  clearWorkerSession(root, id)
+  clearApproval(root, id)
   return { ok: true, info: { id, directory, branch, base }, created: true, logPath: ctx.log.path }
 }
 
@@ -859,6 +862,52 @@ export async function review(input: { root: string; id: string } & WorktreeRunOp
   const docs = await commitTrunkDocs(ctx, marked.changed ? `docs(roadmap): move ${id} to review` : undefined)
   if (!docs.ok) return { ok: false, changed: marked.changed, warnings: [], error: docs.error, logPath: ctx.log.path }
   return { ok: true, changed: marked.changed, warnings: [...marked.warnings, ...docs.warnings], logPath: ctx.log.path }
+}
+
+export interface ApproveResult {
+  ok: boolean
+  changed: boolean
+  error?: string
+  logPath?: string
+}
+
+/**
+ * Record the reviewer's PASS and hand the merge to the harness.
+ *
+ * `review` happens BEFORE the reviewer (so the ticket is visibly in_review).
+ * `approve` is the deterministic artifact AFTER the reviewer passed: the
+ * harness sees it at the next step boundary and runs `finish` itself. That is
+ * the one transition the model does not have to remember, and it cannot merge
+ * code that was never approved.
+ */
+export async function approve(input: { root: string; id: string } & WorktreeRunOptions): Promise<ApproveResult> {
+  const id = normalizeID(input.id)
+  if (!id) return { ok: false, changed: false, error: `invalid task id: ${JSON.stringify(input.id)}` }
+  const provisional = makeContext(input.root, input, id)
+  const located = await locateRoot(provisional, input.root)
+  if (!located.ok) return { ok: false, changed: false, error: located.error, logPath: provisional.log.path }
+  const root = located.root
+  const ctx = makeContext(root, input, id)
+  const status = readFeatureStatus(root, id)
+  if (status && status !== REVIEW_STATUS && status !== MERGED_STATUS && status !== "done") {
+    return {
+      ok: false,
+      changed: false,
+      error: `"${id}" is ${status}, not in_review: spawn the reviewer, then call review before approving.`,
+      logPath: ctx.log.path,
+    }
+  }
+  if (status === MERGED_STATUS || status === "done") return { ok: true, changed: false, logPath: ctx.log.path }
+  if (!existsSync(worktreePath(root, id))) {
+    return {
+      ok: false,
+      changed: false,
+      error: `no worktree for "${id}"; start and review it before approving.`,
+      logPath: ctx.log.path,
+    }
+  }
+  recordApproval(root, id)
+  return { ok: true, changed: true, logPath: ctx.log.path }
 }
 
 /**
@@ -1390,6 +1439,8 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
     warnings.push(`worktree for ${id} is still registered after cleanup`)
   }
 
+  clearWorkerSession(root, id)
+  clearApproval(root, id)
   return {
     ok: true,
     info: { id, directory, branch },
@@ -1435,6 +1486,8 @@ export async function abort(input: { root: string; id: string } & WorktreeRunOpt
     if (step.args[0] === "branch" && /branch .* not found/i.test(`${result.stdout}\n${result.stderr}`)) continue
     warnings.push(`${step.description}: ${failure(result, "git failed")}`)
   }
+  clearWorkerSession(root, input.id)
+  clearApproval(root, input.id)
   return { ok: true, info, warnings, logPath: ctx.log.path }
 }
 

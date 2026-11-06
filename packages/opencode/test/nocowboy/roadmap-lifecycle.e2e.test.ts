@@ -1,0 +1,103 @@
+import { afterEach, describe, expect, it } from "bun:test"
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { approve, finish, review, start } from "@/nocowboy/roadmap/task-worktree"
+import { hasApproval } from "@/nocowboy/roadmap/worker-session"
+import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
+
+const roots: string[] = []
+
+function git(cwd: string, ...args: string[]): string {
+  const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" })
+  if (result.exitCode !== 0) {
+    throw new Error(`git ${args.join(" ")} failed: ${new TextDecoder().decode(result.stderr)}`)
+  }
+  return new TextDecoder().decode(result.stdout).trim()
+}
+
+function tmpRepo(): string {
+  const root = mkdtempSync(path.join(os.tmpdir(), "nocowboy-lifecycle-"))
+  roots.push(root)
+  git(root, "init", "-b", "main")
+  git(root, "config", "user.email", "test@example.com")
+  git(root, "config", "user.name", "Test")
+  mkdirSync(path.join(root, "docs"), { recursive: true })
+  mkdirSync(path.join(root, "scripts"), { recursive: true })
+  mkdirSync(path.join(root, "src", "old"), { recursive: true })
+  writeFileSync(path.join(root, "README.md"), "initial\n")
+  writeFileSync(path.join(root, "docs", "ROADMAP.md"), "# Roadmap\n")
+  writeFileSync(path.join(root, "docs", "CHANGELOG.md"), "# Changelog\n")
+  // The project's verifier: this fixture only proves the state machine, so the
+  // verifier passes. The real PM4 verifier is exercised by the roadmap audit.
+  writeFileSync(path.join(root, "scripts", "verify-roadmap.ts"), "process.exit(0)\n")
+  writeFileSync(path.join(root, "src", "old", "Old.svelte"), "<div>old</div>\n")
+  writeFileSync(
+    path.join(root, "docs", "roadmap.json"),
+    JSON.stringify(
+      {
+        features: [
+          {
+            id: "item-1",
+            title: "Fixture item",
+            status: "planned",
+            verify: [{ type: "file", path: "./src/old/Old.svelte" }],
+          },
+        ],
+      },
+      null,
+      2,
+    ) + "\n",
+  )
+  git(root, "add", "-A")
+  git(root, "commit", "-m", "seed fixture")
+  return root
+}
+
+function read(root: string, file: string): string {
+  return readFileSync(path.join(root, file), "utf8")
+}
+
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
+})
+
+describe("roadmap lifecycle — fixture conductor", () => {
+  it("takes a planned item through worktree, review, rename-aware finish and audit to done", async () => {
+    const root = tmpRepo()
+    const started = await start({ root, id: "item-1" })
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+
+    mkdirSync(path.join(started.info.directory, "src", "new"), { recursive: true })
+    git(started.info.directory, "mv", "src/old/Old.svelte", "src/new/New.svelte")
+    git(started.info.directory, "commit", "-m", "refactor(item-1): move Old to New")
+
+    const reviewed = await review({ root, id: "item-1" })
+    expect(reviewed.ok).toBe(true)
+    expect(JSON.parse(read(root, "docs/roadmap.json")).features[0].status).toBe("in_review")
+
+    // The conductor records the reviewer PASS; the harness runs finish.
+    const approved = await approve({ root, id: "item-1" })
+    expect(approved.ok).toBe(true)
+    expect(hasApproval(root, "item-1")).toBe(true)
+
+    const finished = await finish({ root, id: "item-1" })
+    expect(finished.ok).toBe(true)
+    expect(hasApproval(root, "item-1")).toBe(false)
+    if (!finished.ok) return
+    const mergedItem = JSON.parse(read(root, "docs/roadmap.json")).features.find(
+      (feature: { id: string }) => feature.id === "item-1",
+    )
+    expect(mergedItem.status).toBe("merged")
+    // The move carried its proof: the old path no longer exists.
+    expect(mergedItem.verify[0].path).toBe("./src/new/New.svelte")
+
+    const audit = await RoadmapAudit.run({ root, scope: "all" })
+    expect(audit.ok).toBe(true)
+    expect(audit.promoted).toContain("item-1")
+    const finishedArchive = JSON.parse(read(root, "docs/roadmap-finished.json"))
+    const archived = finishedArchive.features.find((feature: { id: string }) => feature.id === "item-1")
+    expect(archived.status).toBe("done")
+  })
+})

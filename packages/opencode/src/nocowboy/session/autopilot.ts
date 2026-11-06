@@ -535,7 +535,7 @@ export namespace Autopilot {
         : []),
       ...(input.preflight ? [input.preflight] : []),
       ...(input.isolation ? [input.isolation] : []),
-      "Gate: worker → worktree review (in_review) → reviewer with evidence → worktree finish (merged) → audit #2 → completed. Do not mark an item done yourself; the audit promotes it. Do not start the next batch before the audit passes.",
+      "Gate: worker → worktree review (in_review) → reviewer with evidence → worktree approve → harness finish (merged) → audit #2 → completed. Do not mark an item done yourself; the audit promotes it. Do not start the next batch before the audit passes.",
       ...(input.auditDue
         ? [
             "Merged work awaits audit #2. It runs automatically at the turn boundary; start no new work until it passes. Call roadmap_audit(action=\"run\") only if the automatic run could not produce a verdict, and report what it returned.",
@@ -550,7 +550,7 @@ export namespace Autopilot {
       if (inProgress.length > 0) {
         return [
           `A merged stage is awaiting the whole-roadmap audit, but these items are still in_progress: ${inProgress.join(", ")}.`,
-          "Finish and merge any in-flight work; worktree review records in_review, and finish moves only reviewer-verified merged work to merged — never done, and never an unmerged item.",
+          "Approve any in-flight work once its reviewer passes; worktree review records in_review, and the harness finish moves only approved merged work to merged — never done, and never an unmerged item.",
           "Then run the audit. Do NOT start a new item.",
         ].join("\n")
       }
@@ -567,7 +567,7 @@ export namespace Autopilot {
           `Stages in progress in docs/roadmap.json: ${inProgress.join(", ")}.`,
           `This run works in batches of up to ${width} independent items, one worker and one worktree per item.`,
           "Dispatch a worker now for any listed item that has none yet; for workers already finished, review the result instead of launching them again. Issue the whole batch's worker calls in ONE assistant message so they run concurrently.",
-          "Review the batch together, then finish and merge the items one at a time in roadmap order. Do not start a new batch before the audit passes.",
+          "Review the batch together, then approve the items one at a time in roadmap order; the harness finishes and merges them. Do not start a new batch before the audit passes.",
         ].join("\n")
       }
       return [
@@ -650,19 +650,19 @@ export namespace Autopilot {
     lines.push(
       'Pass the item directory to BOTH subagents: task(subagent_type: "worker", directory: "<dir>", ...) and the same for reviewer.',
       "A worker without `directory` edits the human's working tree — that is a failed stage, not isolation.",
-      `Call worktree(action="review", id="<item>") before the reviewer runs. After it passes, call worktree(action="finish", id="<item>"); finish moves the item to merged, never done.`,
-      'If finish reports a rebase conflict, resolve it inside the worktree and call finish again. If the item is blocked/abandoned, call worktree(action="abort", id="<item>").',
+      `Call worktree(action="review", id="<item>") before the reviewer runs. After it passes, call worktree(action="approve", id="<item>"); the harness runs finish and moves the item to merged, never done.`,
+      'If an auto-finish reports a rebase conflict, resolve it inside the worktree and call approve again (then finish manually if needed). If the item is blocked/abandoned, call worktree(action="abort", id="<item>").',
       input.auditDue
         ? [
             "AUDIT #2 IS PENDING: do not start new items or worktrees. These items are already in flight; the harness audits the whole roadmap over all their merges.",
-            "Review the existing worker results now (one reviewer call per item in ONE message). Re-run a worker only for an item that has no completed worker yet — never launch a second worker for work that already ran. Then finish/merge the items one at a time in roadmap order.",
+            "Review the existing worker results now (one reviewer call per item in ONE message). Re-run a worker only for an item that has no completed worker yet — never launch a second worker for work that already ran. Then approve the items one at a time in roadmap order; the harness finishes and merges them.",
           ].join("\n")
         : width > 1
           ? [
               `BATCH DISPATCH (width ${width}): launch one worker per item listed above in ONE assistant message. Task calls in the same message run concurrently — launching one worker, waiting for its report, and only then launching the next makes the batch sequential and wastes the width.`,
-              `Review the batch the same way (one reviewer call per item in one message), then finish/merge the items one at a time in roadmap order.`,
+              `Review the batch the same way (one reviewer call per item in one message), then approve the items one at a time in roadmap order; the harness finishes and merges them.`,
             ].join("\n")
-          : "Sequential run: finish and merge this item before starting the next one.",
+          : "Sequential run: approve this item so the harness finishes and merges it before starting the next one.",
     )
     return lines.join("\n")
   }
@@ -686,7 +686,7 @@ export namespace Autopilot {
     if (input.inProgress && input.inProgress.length > 0) {
       return [
         `POST-MERGE AUDIT PENDING: a merged stage is awaiting the audit, but these items are still in_progress: ${input.inProgress.join(", ")}.`,
-        "Finish and merge any in-flight work; worktree review records in_review, and finish moves only reviewer-verified merged work to merged — never done, and never an unmerged item.",
+        "Approve any in-flight work once its reviewer passes; worktree review records in_review, and the harness finish moves only approved merged work to merged — never done, and never an unmerged item.",
         "Then run roadmap_audit(action=\"run\"). Its verify directives are skipped while an item is in_progress, so an audit now would be a false pass.",
       ].join("\n")
     }

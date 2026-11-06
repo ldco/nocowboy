@@ -30,6 +30,7 @@ import {
 import { errorMessage } from "@/util/error"
 import { secondPhasePrompt, reviewNeedsEscalation } from "@/nocowboy/review/cascade"
 import { resumeDiagnostic } from "@/nocowboy/tool/resume" // nocowboy_change - resume diagnostics
+import { readWorkerSession, recordWorkerSession, shouldResumeRecorded, worktreeItemId } from "@/nocowboy/roadmap/worker-session" // nocowboy_change - one worker per roadmap item
 import { TuiEvent } from "@/cli/cmd/tui/event"
 import { Cause, Duration, Effect, Exit, Option, Schema, Scope } from "effect"
 import path from "path"
@@ -214,9 +215,31 @@ export const TaskTool = Tool.define(
       const canTodo = next.permission.some((rule) => rule.permission === "todowrite")
 
       const taskID = params.task_id
-      const session = taskID
+      // One worker per roadmap item: a fresh worker call for a task worktree
+      // resumes the session that already worked there instead of paying for a
+      // brand-new context that re-reads the project (the 2026-11-06 incident
+      // re-dispatched DS-17 from scratch nine times). The explicit task_id
+      // always wins; the record is only a fallback for a fresh call.
+      const workerItem = isolation ? worktreeItemId(isolation.worktree.directory, isolation.parent.directory) : undefined
+      const recordedID = !taskID && workerItem && isolation ? readWorkerSession(isolation.parent.directory, workerItem) : undefined
+      const explicitSession = taskID
         ? yield* sessions.get(SessionID.make(taskID)).pipe(Effect.catchCause(() => Effect.succeed(undefined)))
         : undefined
+      const recordedSession = recordedID
+        ? yield* sessions.get(SessionID.make(recordedID)).pipe(Effect.catchCause(() => Effect.succeed(undefined)))
+        : undefined
+      const reuseRecorded =
+        recordedSession &&
+        shouldResumeRecorded({
+          explicitTaskID: taskID,
+          recordedID,
+          found: true,
+          parentMatches: recordedSession.parentID === ctx.sessionID,
+        })
+          ? recordedSession
+          : undefined
+      const session = explicitSession ?? reuseRecorded
+      const autoResumed = !taskID && reuseRecorded !== undefined
       // nocowboy_change - resume diagnostics: a task_id that cannot be resumed
       // (unknown/expired, or not a child of this session) fails with a clear
       // reason instead of silently creating a fresh session.
@@ -228,7 +251,16 @@ export const TaskTool = Tool.define(
       if (!resume.ok) return yield* Effect.fail(new Error(resume.error))
       // A stale task_id keeps the resume-or-create fallback, but the notice is
       // surfaced in the output so the caller never believes it resumed a task.
-      const withResumeNotice = (text: string) => (resume.warning ? `${resume.warning}\n\n${text}` : text)
+      const withResumeNotice = (text: string) => {
+        const notes: string[] = []
+        if (resume.warning) notes.push(resume.warning)
+        if (autoResumed && session) {
+          notes.push(
+            `resumed worker ${session.id} for ${workerItem} (one worker per roadmap item; pass task_id to continue it)`,
+          )
+        }
+        return notes.length > 0 ? `${notes.join("\n\n")}\n\n${text}` : text
+      }
       const parent = yield* sessions.get(ctx.sessionID)
       const parentAgent = parent.agent
         ? yield* agent.get(parent.agent).pipe(Effect.catchCause(() => Effect.succeed(undefined)))
@@ -268,6 +300,7 @@ export const TaskTool = Tool.define(
             KiloTask.permissions(rules),
           ),
         }))
+      if (workerItem && isolation) recordWorkerSession(isolation.parent.directory, workerItem, nextSession.id)
       NoCowboySession.register({ id: nextSession.id, parentID: ctx.sessionID, platform })
 
       const msg = yield* MessageV2.get({ sessionID: ctx.sessionID, messageID: ctx.messageID }).pipe(Effect.orDie)

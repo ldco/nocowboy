@@ -97,12 +97,14 @@ describe("autopilotCommand", () => {
     expect(template).toContain("Do not mark `done` yet")
     // Never ask the human to continue.
     expect(template).toContain("end a turn by asking the user to continue")
+    // The conductor records the verdict; the harness owns the merge.
+    expect(template).toContain('worktree(action="approve"')
   })
 
   it("forbids improvising around a stale harness or a refused lifecycle tool", () => {
     const template = autopilotCommand().template as string
     expect(template).toContain("Stale harness — stop, never improvise")
-    expect(template).toContain('`worktree(action="finish")` is the ONLY transition to `merged`')
+    expect(template).toContain("The harness's `finish` (triggered by `worktree(action=\"approve\")`) is the ONLY")
   })
 
   it("dispatches a roadmap batch in ONE message so the workers really run in parallel", () => {
@@ -208,10 +210,11 @@ describe("Autopilot.isolationInstruction", () => {
     expect(text).toContain('directory="/repo/.nocowboy/worktrees/item-1"')
     expect(text).toContain('branch="task/item-1"')
     expect(text).toContain("directory=")
-    expect(text).toContain('worktree(action="finish", id="<item>")')
+    expect(text).toContain('worktree(action="approve", id="<item>")')
+    expect(text).toContain("the harness runs finish")
     expect(text).toContain('worktree(action="review"')
     expect(text).toContain("moves the item to merged, never done")
-    expect(text).toContain("Sequential run: finish and merge this item")
+    expect(text).toContain("Sequential run: approve this item")
   })
 
   it("tells a parallel run to dispatch its batch in one message and merge serially", () => {
@@ -359,7 +362,7 @@ describe("Autopilot.auditInstruction", () => {
   it("tells the conductor to move merged work to review before auditing", () => {
     const text = Autopilot.auditInstruction({ pending: true, inProgress: ["item-1"] })
     expect(text).toContain("still in_progress")
-    expect(text).toContain("moves only reviewer-verified merged work to merged")
+    expect(text).toContain("moves only approved merged work to merged")
     expect(text).toContain("never an unmerged item")
   })
 

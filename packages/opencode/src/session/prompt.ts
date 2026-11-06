@@ -18,6 +18,7 @@ import { KiloCostPropagation } from "@/nocowboy/session/cost-propagation"
 import { GoalService, isRestoredFromPreviousRun, restoredGoalNotice, roadmapParallel } from "@/nocowboy/session/goal"
 import { Autopilot, AUTO_CONTINUE_MAX } from "@/nocowboy/session/autopilot" // nocowboy_change - unattended autopilot continuation
 import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - stale-process hard stop
+import { clearApproval, hasApproval } from "@/nocowboy/roadmap/worker-session" // nocowboy_change - approved stage auto-finish
 import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
 import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
 import { archiveTerminalFeatures } from "@/nocowboy/roadmap/archive" // nocowboy_change - finish roadmap creates the finished archive
@@ -2265,6 +2266,38 @@ export const layer = Layer.effect(
                     proven: rec.proven,
                   })
                 }
+              }
+            }
+          }
+        }
+
+        // nocowboy_change — finish an approved stage in the harness. `approve`
+        // records the reviewer's PASS; the model never has to call finish (and
+        // cannot forget). Merges stay serial: one item at a time, roadmap order.
+        {
+          const liveGoal = GoalService.get(sessionID)
+          if (liveGoal?.auto && liveGoal.roadmap) {
+            const root = ctx.worktree !== "/" ? ctx.worktree : ctx.directory
+            if (!TaskWorktree.isTaskWorktreeRoot(root, ctx.directory)) {
+              const summary = yield* Effect.promise(() => Autopilot.readRoadmap(root))
+              for (const id of summary.inReview) {
+                if (!hasApproval(root, id)) continue
+                clearApproval(root, id)
+                const finished = yield* Effect.promise(() => TaskWorktree.finish({ root, id }))
+                if (!finished.ok) {
+                  yield* slog.warn("auto-finish failed", { id, error: finished.error })
+                  yield* sessions.updatePart({
+                    id: PartID.ascending(),
+                    messageID: msg.id,
+                    sessionID,
+                    type: "text",
+                    text:
+                      `Auto-finish failed for "${id}": ${finished.error ?? "unknown error"}\n` +
+                      `Resolve it in the worktree and call worktree(action="finish", id="${id}").`,
+                  })
+                  break
+                }
+                yield* slog.info("auto-finished approved stage", { id, sha: finished.sha })
               }
             }
           }

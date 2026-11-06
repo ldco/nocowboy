@@ -14,6 +14,7 @@ import { Global } from "@nocowboy/core/global"
 import type { WorktreeProgress, WorktreeRunOptions } from "@/nocowboy/roadmap/worktree-runner"
 import {
   abort,
+  approve,
   finish,
   normalizeID,
   review,
@@ -33,17 +34,18 @@ Protocol:
 1. start  — create the worktree (idempotent; re-attaches after a crash).
 2. Pass the returned directory to the worker AND the reviewer:
    task(subagent_type: "worker", directory: "<dir>", ...)
-   Once the reviewer passes, call review to record the reviewer stage
+   Before the reviewer runs, call review to record the reviewer stage
    (in_review) in the roadmap.
-3. finish — optionally run verification commands in the worktree, commit the
-   work, commit roadmap metadata in the trunk, rebase onto the trunk's current
-   HEAD, fast-forward merge and move the item to merged, then remove the
-   worktree and branch. It refuses an item that is not in_review. The item
-   becomes done only when audit #2 passes — never mark it done yourself.
-   When this merge drains the run (nothing in progress, nothing ready to
-   start), finish ALSO runs audit #2 synchronously and appends its verdict, so
-   report what it returned instead of an "audit pending" that is not a state.
-4. abort  — discard the worktree and branch (blocked/abandoned item).
+3. approve — after the reviewer returns PASS, record the verdict. The harness
+   finishes and merges the item itself on the next step; do not call finish.
+   The reviewer's verdict is the artifact, not prose in a chat message.
+4. finish — manual recovery only. Optionally run verification commands in the
+   worktree, commit the work, commit roadmap metadata in the trunk, rebase onto
+   the trunk's current HEAD, fast-forward merge and move the item to merged,
+   then remove the worktree and branch. It refuses an item that is not
+   in_review or approved. The item becomes done only when audit #2 passes —
+   never mark it done yourself.
+5. abort  — discard the worktree and branch (blocked/abandoned item).
 
 Every command streams its output and has a hard timeout (120s by default, 60s
 for cleanup, configurable via \`worktree\` in the config). Pressing Esc cancels
@@ -54,8 +56,8 @@ A finish never forces a merge: a conflict is reported with the conflicted files
 and leaves the worktree intact so it can be resolved and finished again.`
 
 export const Parameters = Schema.Struct({
-  action: Schema.Literals(["start", "status", "review", "finish", "abort"]).annotate({
-    description: "start: create/attach the worktree. status: list task worktrees. review: mark the item in_review before the reviewer runs. finish: merge and clean up. abort: discard.",
+  action: Schema.Literals(["start", "status", "review", "approve", "finish", "abort"]).annotate({
+    description: "start: create/attach the worktree. status: list task worktrees. review: mark the item in_review before the reviewer runs. approve: record the reviewer PASS; the harness finishes. finish: manual recovery/merge. abort: discard.",
   }),
   id: Schema.optional(
     Schema.String.annotate({ description: "Roadmap item id (start/review/finish/abort). Used as the branch and directory name." }),
@@ -121,7 +123,7 @@ function renderStart(info: TaskWorktreeInfo, created: boolean, logPath: string):
     `log: ${logPath}`,
     "",
     `Run the worker and the reviewer with directory="${info.directory}".`,
-    `Call worktree(action="review", id="${info.id}") before the reviewer, then worktree(action="finish", id="${info.id}") after it passes.`,
+    `Call worktree(action="review", id="${info.id}") before the reviewer, then worktree(action="approve", id="${info.id}") after it passes; the harness finishes and merges it.`,
   ].join("\n")
 }
 
@@ -402,10 +404,30 @@ export const WorktreeTool = Tool.define(
               output: [
                 `"${id}" is now in_review (reviewer stage; not merged).`,
                 `Spawn the reviewer with directory="<worktree>" and review it against its acceptance criteria.`,
-                `After it passes, call worktree(action="finish", id="${id}").`,
+                `After it passes, call worktree(action="approve", id="${id}"); the harness finishes and merges it.`,
                 ...(result.warnings.length ? ["", "warnings:", ...result.warnings.map((item) => `  ${item}`)] : []),
               ].join("\n"),
               metadata: { ok: true, changed: result.changed, logPath: result.logPath ?? logPath, progress: live },
+            }
+          }
+
+          if (params.action === "approve") {
+            const result = yield* Effect.promise(() => approve({ root: ctx.directory, id }))
+            if (!result.ok) {
+              return {
+                title: "Worktree approve failed",
+                output: failureOutput(result.error ?? "unknown error", { logPath: result.logPath }, 0),
+                metadata: { ok: false, logPath: result.logPath },
+              }
+            }
+            return {
+              title: "Worktree approved",
+              output: [
+                `"${id}" is approved (reviewer PASS recorded).`,
+                "The harness will finish and merge it on the next step — do not call finish yourself.",
+                "If the harness reports an auto-finish failure, resolve the conflict and call finish manually.",
+              ].join("\n"),
+              metadata: { ok: true, changed: result.changed, logPath: result.logPath },
             }
           }
 
