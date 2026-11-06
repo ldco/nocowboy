@@ -731,7 +731,8 @@ function ActivityTab(props: { sessionID: string }) {
     setLastSeen(Date.now())
   })
   const silentMs = createMemo(() => (working() ? Math.max(0, now() - lastSeen()) : 0))
-  const unresponsive = createMemo(() => silentMs() >= 30_000)
+  // Same rule as systemStatusLine: a running tool is work, not a hang.
+  const unresponsive = createMemo(() => silentMs() >= 30_000 && runningTools().length === 0)
   const pulse = createMemo(() => (working() ? "|/-\\"[Math.floor(now() / 400) % 4] : "·"))
   const systemLine = createMemo(() => {
     const line = systemStatusLine({

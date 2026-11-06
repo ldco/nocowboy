@@ -83,8 +83,17 @@ describe("collectActivity", () => {
       key: "activity.systemBackground",
       params: { count: 3 },
     })
+    // A running tool is activity: a long build/sleep/audit must not be called
+    // unresponsive just because it streams no tokens.
     expect(
-      systemStatusLine({ busy: true, auditing: true, runningTools: 1, background: 0, silentMs: SYSTEM_SILENT_MS }),
+      systemStatusLine({ busy: true, auditing: false, runningTools: 1, background: 0, silentMs: 120_000 }),
+    ).toEqual({ key: "activity.systemWorking", params: { tools: 1 } })
+    expect(
+      systemStatusLine({ busy: true, auditing: true, runningTools: 1, background: 0, silentMs: 120_000 }),
+    ).toEqual({ key: "activity.systemAuditing", params: { tools: 1 } })
+    // Only a busy turn with no tool in flight is genuinely silent.
+    expect(
+      systemStatusLine({ busy: true, auditing: false, runningTools: 0, background: 0, silentMs: SYSTEM_SILENT_MS }),
     ).toEqual({ key: "activity.systemUnresponsive", params: { seconds: 30 } })
   })
 })
