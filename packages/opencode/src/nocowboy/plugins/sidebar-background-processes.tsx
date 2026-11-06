@@ -26,7 +26,11 @@ function label(item: TuiSidebarBackgroundProcessItem) {
 function View(props: { api: TuiPluginApi; session_id: string }) {
   const [open, setOpen] = createSignal(true)
   const theme = () => props.api.theme.current
-  const list = createMemo(() => props.api.state.session.processes(props.session_id))
+  // Only live work belongs in the count. Terminal records are history and are
+  // removed by the server anyway; this filter keeps an old row from inflating
+  // "17 running" after a burst of short-lived background commands.
+  const live = (status: string) => status === "running" || status === "ready" || status === "starting" || status === "stopping"
+  const list = createMemo(() => props.api.state.session.processes(props.session_id).filter((item) => live(item.status)))
 
   return (
     <Show when={list().length > 0}>

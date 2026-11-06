@@ -18,6 +18,7 @@ import { KiloCostPropagation } from "@/nocowboy/session/cost-propagation"
 import { GoalService, isRestoredFromPreviousRun, restoredGoalNotice, roadmapParallel } from "@/nocowboy/session/goal"
 import { Autopilot, AUTO_CONTINUE_MAX } from "@/nocowboy/session/autopilot" // nocowboy_change - unattended autopilot continuation
 import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - stale-process hard stop
+import { BackgroundProcess } from "@/nocowboy/background-process" // nocowboy_change - abort reaps background work
 import { clearApproval, hasApproval } from "@/nocowboy/roadmap/worker-session" // nocowboy_change - approved stage auto-finish
 import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
 import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
@@ -278,6 +279,13 @@ export const layer = Layer.effect(
       // finalizes a cancelled call as completed (truncated output), so this
       // does not turn an interrupted bash command into an error.
       ToolCancellation.abort(sessionID)
+      // Esc must stop the work the turn started, not only the model call.
+      // Background processes owned by this session were surviving the abort and
+      // showing up as ghosts. Fire-and-forget: the recursive tree kill runs
+      // SIGTERM -> 750ms -> SIGKILL while the abort response returns at once.
+      void BackgroundProcess.stopSession(sessionID).catch((err) =>
+        log.warn("failed to stop session background processes", { sessionID, err }),
+      )
       // The cancellation is bounded: the HTTP abort endpoint must always answer.
       // A runner wedged in an uninterruptible JS promise cannot be interrupted,
       // so after the deadline we sever its registration and settle the parts.

@@ -16,6 +16,7 @@ import net from "net"
 import path from "path"
 import z from "zod"
 import * as Ports from "./ports"
+import { killProcessTree } from "@/nocowboy/process-tree"
 
 export namespace BackgroundProcess {
   const log = Log.create({ service: "background-process" })
@@ -409,30 +410,12 @@ export namespace BackgroundProcess {
   async function kill(active: Active) {
     const pid = active.proc.pid
     if (!pid || stopped(active.proc)) return
-    if (process.platform === "win32") {
-      await new Promise<void>((resolve) => {
-        const child = spawn("taskkill", ["/pid", String(pid), "/f", "/t"], {
-          stdio: "ignore",
-          windowsHide: true,
-        })
-        child.once("exit", () => resolve())
-        child.once("error", () => resolve())
-      })
-      return
-    }
-    try {
-      process.kill(-pid, "SIGTERM")
-    } catch (err) {
-      log.warn("failed to terminate process group", { err, pid })
-      active.proc.kill("SIGTERM")
-    }
-    await waitExit(active.proc, KILL_MS)
-    if (stopped(active.proc) && !group(pid)) return
-    try {
-      process.kill(-pid, "SIGKILL")
-    } catch (err) {
-      log.warn("failed to kill process group", { err, pid })
-      active.proc.kill("SIGKILL")
+    // Group + /proc descendants: a detached shell or PTY can setsid and would
+    // survive a plain group signal. 750ms is enough for a graceful exit; the
+    // final SIGKILL is unconditional.
+    await killProcessTree(pid, { graceMs: 750, exited: () => stopped(active.proc) })
+    if (!stopped(active.proc) && group(pid)) {
+      log.warn("process group still alive after tree kill", { pid })
     }
   }
 
@@ -506,6 +489,14 @@ export namespace BackgroundProcess {
     proc.once("exit", (code, signal) => {
       if (state.processes.get(id) !== active) return
       exited(active, code, signal)
+      // A dead process must not stay in the in-memory registry (or the sidebar
+      // count) forever. Keep the final status visible for a second, then drop it.
+      setTimeout(() => {
+        if (state.processes.get(id) !== active) return
+        void terminate(state, active, { remove: true }).catch((err) =>
+          log.warn("failed to reap exited process", { err, id }),
+        )
+      }, 1_000)
     })
     publish(active)
     poll(active, PORT_START_MS)
@@ -548,8 +539,14 @@ export namespace BackgroundProcess {
 
   export async function list(input?: { sessionID?: SessionID }) {
     const current = await state()
+    // Purge terminal rows left by an older build or a missed exit timer. The
+    // sidebar must never count dead history as running work.
+    for (const [id, active] of current.processes) {
+      if (terminal(active.info.status)) current.processes.delete(id)
+    }
     return Array.from(current.processes.values())
       .map((active) => clone(active.info))
+      .filter((info) => !terminal(info.status))
       .filter((info) => !input?.sessionID || info.sessionID === input.sessionID)
       .toSorted((a, b) => a.time.started - b.time.started || a.id.localeCompare(b.id))
   }
@@ -571,7 +568,9 @@ export namespace BackgroundProcess {
     const current = await state()
     const active = current.processes.get(id)
     if (!active) return
-    await terminate(current, active)
+    // Remove, not just mark: a stopped row is history, and keeping it made the
+    // sidebar count dead processes as running.
+    await terminate(current, active, { remove: true })
     return clone(active.info)
   }
 

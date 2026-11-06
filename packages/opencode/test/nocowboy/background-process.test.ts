@@ -89,6 +89,9 @@ setInterval(() => {}, 1_000)
 
       const stopped = yield* Effect.promise(() => BackgroundProcess.stop(info.id))
       expect(stopped?.status).toBe("stopped")
+      // A stopped process is history, not a running row: it must leave the list.
+      const after = yield* Effect.promise(() => BackgroundProcess.list({ sessionID }))
+      expect(after.find((item) => item.id === info.id)).toBeUndefined()
       if (process.platform !== "win32") {
         expect(stopped?.exitCode).toBeUndefined()
         expect(stopped?.signal).toBe("SIGTERM")

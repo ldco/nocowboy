@@ -5,6 +5,7 @@
 // temp directories, in-memory databases, and environment state.
 
 import os from "os"
+import { signalProcessTree } from "../src/nocowboy/process-tree"
 import path from "path"
 import fs from "fs/promises"
 
@@ -130,6 +131,24 @@ const pad = String(files.length).length
 // Run a single test file
 // ---------------------------------------------------------------------------
 
+const active = new Set<number>()
+const stopActive = (signal: NodeJS.Signals) => {
+  for (const pid of active) signalProcessTree(pid, signal)
+}
+let stopping = false
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+  process.on(sig, () => {
+    if (stopping) return
+    stopping = true
+    stopActive("SIGTERM")
+    setTimeout(() => {
+      stopActive("SIGKILL")
+      process.exit(1)
+    }, 400)
+  })
+}
+process.on("exit", () => stopActive("SIGKILL"))
+
 async function run(file: string): Promise<Result> {
   const target = path.join("test", file)
   const cmd = ["bun", "test", target, "--preload", "./test/preload.ts", "--conditions=browser", "--timeout", String(timeout)]
@@ -150,29 +169,41 @@ async function run(file: string): Promise<Result> {
     // xterm-256color; icon selection then differs between the test process and
     // the rendered frame. Pin the same capable terminal for the test process.
     env: { ...process.env, NOCOWBOY_TEST_RUNNER: "1", TERM: "xterm-256color" },
+    // Own process group: a test that leaks a server/PTY cannot keep the pipe
+    // open forever, and the whole group can be reaped when the file finishes.
+    detached: process.platform !== "win32",
     stdout: "pipe",
     stderr: "pipe",
   })
+  const pid = proc.pid
+  if (pid) active.add(pid)
+
+  // Start reading immediately, but do not await the pipes before the process
+  // exits: a leaked descendant inherits them and the read would never end.
+  const stdout = new Response(proc.stdout).text()
+  const stderr = new Response(proc.stderr).text()
 
   const timer = setTimeout(() => {
     killed.value = true
-    proc.kill()
+    if (pid) signalProcessTree(pid, "SIGTERM")
+    setTimeout(() => {
+      if (pid) signalProcessTree(pid, "SIGKILL")
+    }, 400)
   }, deadline)
 
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ])
-
+  const code = await proc.exited
   clearTimeout(timer)
+  // Reap the group and any descendants that kept stdout/stderr open.
+  if (pid) signalProcessTree(pid, "SIGKILL")
+  const [out, err] = await Promise.all([stdout, stderr])
+  if (pid) active.delete(pid)
 
   return {
     file,
     passed: code === 0,
     code,
-    stdout,
-    stderr,
+    stdout: out,
+    stderr: err,
     duration: performance.now() - start,
     timedout: killed.value,
     attempts: 1,

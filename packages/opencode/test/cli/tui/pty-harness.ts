@@ -9,6 +9,7 @@
  */
 import { createRequire } from "node:module"
 import { StringDecoder } from "node:string_decoder"
+import { signalProcessTree } from "@/nocowboy/process-tree"
 import { Terminal } from "@xterm/headless"
 // @ts-expect-error — @lydell/node-pty ships types but its exports map has no
 // `types` condition, so TypeScript cannot resolve them (same as src/pty/pty.node.ts).
@@ -158,6 +159,17 @@ async function readLoop(fd: number, onData: ReadCallback) {
  * Runs the TUI once, waits for the ready frame, collects a short settle window
  * and shuts the process down. Throws on timeout — never returns a skipped test.
  */
+const live = new Set<number>()
+let liveHooked = false
+function hookLive() {
+  if (liveHooked) return
+  liveHooked = true
+  // A test killed without afterAll must not leave the TUI/server behind.
+  process.on("exit", () => {
+    for (const pid of live) signalProcessTree(pid, "SIGKILL")
+  })
+}
+
 export async function captureTui(options: PtyRenderOptions): Promise<PtyRender> {
   const columns = options.columns ?? 140
   const rows = options.rows ?? 45
@@ -191,6 +203,11 @@ export async function captureTui(options: PtyRenderOptions): Promise<PtyRender> 
   })
 
   const childPid = () => (child as unknown as { pid: number }).pid
+  const initialPid = childPid()
+  if (initialPid) {
+    live.add(initialPid)
+    hookLive()
+  }
   const childFd = () => (child as unknown as { fd: number }).fd
 
   // Kill the whole foreground process group, not just the direct child. The
@@ -232,6 +249,8 @@ export async function captureTui(options: PtyRenderOptions): Promise<PtyRender> 
         // already closed
       }
     }
+    const pid = childPid()
+    if (pid) live.delete(pid)
   }
 
   const deadline = setTimeout(() => {
