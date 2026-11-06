@@ -33,6 +33,7 @@ import { RollCallCommand } from "./cli/cmd/roll-call"
 import { ProfileCommand } from "./cli/cmd/profile"
 import { NocowboyConsoleCommand } from "./cli/cmd/console"
 import { RoadmapCommand } from "../cli/cmd/roadmap"
+import { AuditCommand } from "../cli/cmd/audit"
 import { ScheduleCommand } from "./cli/cmd/schedule"
 import { HelpCommand } from "./help-command"
 import { InstallationBuildKind } from "@nocowboy/core/installation/version"
@@ -84,6 +85,7 @@ export const commands = [
   ...dev,
   PluginCommand,
   RoadmapCommand,
+  AuditCommand,
   ScheduleCommand,
   HelpCommand,
   CompletionCommand,

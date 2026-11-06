@@ -1,0 +1,200 @@
+/**
+ * Audit report rendering.
+ *
+ * `toSarif` emits SARIF 2.1.0 so findings can be consumed by GitHub code
+ * scanning, IDEs, and any other SARIF-aware tool. `renderText` is the human
+ * view: severity, confidence and evidence all visible on every finding.
+ *
+ * Pure: no filesystem, no engine.
+ */
+
+import type { AuditCoverage } from "./registry"
+import type { AuditFinding, FindingSeverity } from "./finding"
+
+export interface SarifTool {
+  driver: {
+    name: string
+    version: string
+    informationUri?: string
+    rules: SarifRule[]
+  }
+}
+
+export interface SarifRule {
+  id: string
+  name: string
+  shortDescription: { text: string }
+  defaultConfiguration: { level: SarifLevel }
+  properties: {
+    language: string
+    ruleId: string
+    version: string
+    detector: string
+  }
+}
+
+export type SarifLevel = "none" | "note" | "warning" | "error"
+
+export interface SarifResult {
+  ruleId: string
+  ruleIndex: number
+  level: SarifLevel
+  message: { text: string }
+  locations: Array<{
+    physicalLocation: {
+      artifactLocation: { uri: string }
+      region: { startLine: number }
+    }
+  }>
+  properties: {
+    language: string
+    severity: FindingSeverity
+    confidence: string
+    detector: string
+    ruleVersion: string
+    evidence: string[]
+    repro: string
+  }
+}
+
+export interface SarifLog {
+  $schema: string
+  version: "2.1.0"
+  runs: Array<{
+    tool: SarifTool
+    results: SarifResult[]
+  }>
+}
+
+export interface SarifOptions {
+  /** Tool version reported in `runs[].tool.driver.version`. */
+  toolVersion?: string
+  /** Tool homepage. */
+  informationUri?: string
+}
+
+const SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
+const DEFAULT_TOOL_NAME = "NoCowboy Audit"
+const DEFAULT_TOOL_VERSION = "1.0.0"
+
+const SARIF_LEVEL: Record<FindingSeverity, SarifLevel> = {
+  info: "note",
+  warning: "warning",
+  error: "error",
+  critical: "error",
+}
+
+/** Repository path -> URI reference: forward slashes, each segment encoded. */
+export function pathToUri(path: string): string {
+  const normalized = path.replace(/\\/g, "/")
+  return normalized
+    .split("/")
+    .map((segment) => (segment === "" ? "" : encodeURIComponent(segment)))
+    .join("/")
+}
+
+function sarifRuleId(finding: AuditFinding): string {
+  return `${finding.language}/${finding.ruleId}`
+}
+
+function buildRules(findings: readonly AuditFinding[]): SarifRule[] {
+  const byId = new Map<string, SarifRule>()
+  for (const finding of findings) {
+    const id = sarifRuleId(finding)
+    if (byId.has(id)) continue
+    byId.set(id, {
+      id,
+      name: finding.ruleId,
+      shortDescription: { text: finding.ruleId },
+      defaultConfiguration: { level: SARIF_LEVEL[finding.severity] },
+      properties: {
+        language: finding.language,
+        ruleId: finding.ruleId,
+        version: finding.ruleVersion,
+        detector: finding.detector,
+      },
+    })
+  }
+  return [...byId.values()].sort((a, b) => a.id.localeCompare(b.id))
+}
+
+/**
+ * Convert findings to a SARIF 2.1.0 log. Rule ids are language-qualified
+ * (`typescript/quality-ratchet/as-any`) because the registry keys rules by
+ * `(language, ruleId)`; the raw rule id stays in `properties.ruleId`.
+ */
+export function toSarif(findings: readonly AuditFinding[], options: SarifOptions = {}): SarifLog {
+  const rules = buildRules(findings)
+  const indexById = new Map(rules.map((rule, index) => [rule.id, index]))
+  return {
+    $schema: SARIF_SCHEMA,
+    version: "2.1.0",
+    runs: [
+      {
+        tool: {
+          driver: {
+            name: DEFAULT_TOOL_NAME,
+            version: options.toolVersion ?? DEFAULT_TOOL_VERSION,
+            ...(options.informationUri ? { informationUri: options.informationUri } : {}),
+            rules,
+          },
+        },
+        results: findings.map((finding) => {
+          const ruleId = sarifRuleId(finding)
+          return {
+            ruleId,
+            ruleIndex: indexById.get(ruleId) ?? 0,
+            level: SARIF_LEVEL[finding.severity],
+            message: { text: finding.message },
+            locations: [
+              {
+                physicalLocation: {
+                  artifactLocation: { uri: pathToUri(finding.path) },
+                  region: { startLine: finding.line },
+                },
+              },
+            ],
+            properties: {
+              language: finding.language,
+              severity: finding.severity,
+              confidence: finding.confidence,
+              detector: finding.detector,
+              ruleVersion: finding.ruleVersion,
+              evidence: [...finding.evidence],
+              repro: finding.repro,
+            },
+          }
+        }),
+      },
+    ],
+  }
+}
+
+export interface TextOptions {
+  coverage?: AuditCoverage
+}
+
+/** Human-readable report: every finding shows severity, confidence and evidence. */
+export function renderText(findings: readonly AuditFinding[], options: TextOptions = {}): string {
+  const lines: string[] = []
+  if (findings.length === 0) {
+    lines.push("audit: no findings")
+  } else {
+    lines.push(`audit: ${findings.length} finding(s)`)
+    for (const finding of findings) {
+      lines.push("")
+      lines.push(`${finding.path}:${finding.line}  ${finding.severity.toUpperCase()}  ${finding.confidence}`)
+      lines.push(`  rule: ${finding.language}/${finding.ruleId}@${finding.ruleVersion} (${finding.detector})`)
+      lines.push(`  message: ${finding.message}`)
+      lines.push("  evidence:")
+      for (const item of finding.evidence) lines.push(`    - ${item}`)
+      if (finding.repro.trim()) lines.push(`  repro: ${finding.repro}`)
+    }
+  }
+  const unknown = options.coverage?.languages.find((entry) => entry.language === "unknown")
+  if (unknown) {
+    lines.push("")
+    lines.push(`coverage: ${unknown.findings} finding(s) in unknown language (${unknown.sources.join(", ")})`)
+  }
+  return lines.join("\n")
+}
