@@ -40,6 +40,12 @@ export const { use: useKV, provider: KVProvider } = createSimpleContext({
         setStore(x)
       })
       .catch((error) => {
+        // A missing state file is the normal first run, not an error: a fresh
+        // install (and every isolated test) starts with no kv.json.
+        if ((error as { code?: string } | undefined)?.code === "ENOENT") {
+          setStore({})
+          return
+        }
         console.error("Failed to read KV state", { filePath, error })
       })
       .finally(() => {

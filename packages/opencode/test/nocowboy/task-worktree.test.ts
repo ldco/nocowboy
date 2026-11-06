@@ -31,7 +31,7 @@ import {
   taskWorktrees,
   worktreePath,
 } from "@/nocowboy/roadmap/task-worktree"
-import { hasApproval, recordWorkerSession } from "@/nocowboy/roadmap/worker-session"
+import { clearWorkerSession, hasApproval, recordWorkerSession } from "@/nocowboy/roadmap/worker-session"
 
 const roots: string[] = []
 
@@ -48,9 +48,17 @@ function tmpRepo(): string {
   writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[]}\n')
   writeFileSync(path.join(root, "docs", "ROADMAP.md"), "# Roadmap\n")
   writeFileSync(path.join(root, "docs", "CHANGELOG.md"), "# Changelog\n")
+  writeFileSync(path.join(root, ".gitignore"), ".nocowboy/\n")
   git(root, "add", "-A")
   git(root, "commit", "-m", "initial")
   return root
+}
+
+/** Start the fixture item and record the reviewer a real run would. */
+async function startReviewed(root: string, id = "item-1") {
+  const started = await start({ root, id })
+  recordWorkerSession(root, id, "reviewer", "ses_fixture_reviewer")
+  return started
 }
 
 function git(cwd: string, ...args: string[]): string {
@@ -248,7 +256,7 @@ describe("trunkChanges", () => {
 describe("task worktree lifecycle", () => {
   it("starts, re-attaches idempotently, and is listed", async () => {
     const root = tmpRepo()
-    const first = await start({ root, id: "item-1" })
+    const first = await startReviewed(root)
     expect(first.ok).toBe(true)
     if (!first.ok) return
     expect(first.created).toBe(true)
@@ -273,7 +281,7 @@ describe("task worktree lifecycle", () => {
     git(root, "add", "docs/roadmap.json")
     git(root, "commit", "-m", "start item-1")
 
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const wip = 1\n")
@@ -296,7 +304,7 @@ describe("task worktree lifecycle", () => {
 
   it("commits the work, rebases, fast-forward merges, and removes the worktree", async () => {
     const root = tmpRepo()
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
 
@@ -328,7 +336,7 @@ describe("task worktree lifecycle", () => {
 
   it("commits tracked generated roadmap docs with their real paths", async () => {
     const root = tmpRepo()
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
@@ -346,7 +354,7 @@ describe("task worktree lifecycle", () => {
 
   it("never auto-commits a human file in the backlog inbox", async () => {
     const root = tmpRepo()
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
@@ -363,7 +371,7 @@ describe("task worktree lifecycle", () => {
 
   it("does not mistake a trunk backlog addition for a stage deletion", async () => {
     const root = tmpRepo()
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
@@ -381,7 +389,7 @@ describe("task worktree lifecycle", () => {
 
   it("refuses to finish a stage that deletes the human backlog", async () => {
     const root = tmpRepo()
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
     rmSync(path.join(started.info.directory, "docs", "backlog"), { recursive: true, force: true })
@@ -409,7 +417,7 @@ describe("task worktree lifecycle", () => {
     writeFileSync(hook, "#!/bin/sh\ntouch post-merge-dirt\n")
     chmodSync(hook, 0o755)
 
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
@@ -436,7 +444,7 @@ describe("task worktree lifecycle", () => {
 
   it("runs the verification gate in the worktree and refuses to merge on failure", async () => {
     const root = tmpRepo()
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
@@ -457,7 +465,7 @@ describe("task worktree lifecycle", () => {
     writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"planned"}]}\n')
     git(root, "add", "-A")
     git(root, "commit", "-m", "seed item-1")
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
@@ -470,9 +478,13 @@ describe("task worktree lifecycle", () => {
     expect(reviewed.ok).toBe(true)
 
     // review() alone must not be enough: the reviewer session is the artifact.
+    clearWorkerSession(root, "item-1")
     const unreviewed = await approve({ root, id: "item-1" })
     expect(unreviewed.ok).toBe(false)
     if (!unreviewed.ok) expect(unreviewed.error).toContain("no reviewer session")
+    const unreviewedFinish = await finish({ root, id: "item-1" })
+    expect(unreviewedFinish.ok).toBe(false)
+    if (!unreviewedFinish.ok) expect(unreviewedFinish.error).toContain("no reviewer session")
 
     recordWorkerSession(root, "item-1", "reviewer", "ses_reviewer")
     const approved = await approve({ root, id: "item-1" })
@@ -499,7 +511,7 @@ describe("task worktree lifecycle", () => {
     git(root, "add", "-A")
     git(root, "commit", "-m", "seed item-1")
 
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
     mkdirSync(path.join(started.info.directory, "src", "new"), { recursive: true })
@@ -528,7 +540,7 @@ describe("task worktree lifecycle", () => {
 
   it("refuses to finish over unrelated trunk changes and leaves the worktree intact", async () => {
     const root = tmpRepo()
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "x\n")
@@ -543,7 +555,7 @@ describe("task worktree lifecycle", () => {
 
   it("returns the conflicted files on rebase conflict and can be aborted cleanly", async () => {
     const root = tmpRepo()
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "README.md"), "task branch\n")
@@ -580,7 +592,7 @@ describe("task worktree lifecycle", () => {
     writeFileSync(hook, `#!/bin/sh\ntouch ${marker}\n`)
     chmodSync(hook, 0o755)
 
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
@@ -593,7 +605,7 @@ describe("task worktree lifecycle", () => {
 
   it("finishes a retry whose branch was already merged without rolling the trunk back", async () => {
     const root = tmpRepo()
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
@@ -613,7 +625,7 @@ describe("task worktree lifecycle", () => {
 
   it("times out a hung verification command, keeps the worktree, and writes a log", async () => {
     const root = tmpRepo()
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
@@ -633,7 +645,7 @@ describe("task worktree lifecycle", () => {
 
   it("cancels a hung verification, keeps the worktree and the branch", async () => {
     const root = tmpRepo()
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
@@ -668,7 +680,7 @@ describe("merged-but-unrecorded reconciliation", () => {
     git(root, "add", "docs/roadmap.json")
     git(root, "commit", "-m", "plan item-1")
 
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
@@ -695,7 +707,7 @@ describe("merged-but-unrecorded reconciliation", () => {
     git(root, "add", "docs/roadmap.json")
     git(root, "commit", "-m", "start item-1")
 
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "x\n")
@@ -717,7 +729,7 @@ describe("merged-but-unrecorded reconciliation", () => {
     git(root, "add", "docs/roadmap.json")
     git(root, "commit", "-m", "start item-1")
 
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
     // The worker edited files but the process was killed before `finish`
@@ -739,7 +751,7 @@ describe("merged-but-unrecorded reconciliation", () => {
     git(root, "add", "docs/roadmap.json")
     git(root, "commit", "-m", "plan item-1")
 
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     // Another stage merges into the trunk while this one is idle. The task
     // branch stays at its base and is therefore still "contained" in HEAD.
@@ -761,7 +773,7 @@ describe("merged-but-unrecorded reconciliation", () => {
     git(root, "add", "docs/roadmap.json")
     git(root, "commit", "-m", "plan item-1")
 
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
@@ -791,7 +803,7 @@ describe("merged-but-unrecorded reconciliation", () => {
     git(root, "add", "docs/roadmap.json")
     git(root, "commit", "-m", "plan item-1")
 
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
@@ -820,7 +832,7 @@ describe("merged-but-unrecorded reconciliation", () => {
     git(root, "add", "docs/roadmap.json")
     git(root, "commit", "-m", "false merge")
 
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
 
     const result = await reconcile({ root })
@@ -837,7 +849,7 @@ describe("merged-but-unrecorded reconciliation", () => {
     git(root, "add", "docs/roadmap.json")
     git(root, "commit", "-m", "start item-1")
 
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     // Simulate a worktree created before `nocowboyBaseSha` existed.
     git(root, "config", "--unset", "branch.task/item-1.nocowboyBaseSha")
@@ -854,7 +866,7 @@ describe("merged-but-unrecorded reconciliation", () => {
     writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"planned"}]}\n')
     git(root, "add", "docs/roadmap.json")
     git(root, "commit", "-m", "plan item-1")
-    const started = await start({ root, id: "item-1" })
+    const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "x\n")

@@ -36,7 +36,13 @@ beforeAll(async () => {
     cwd: PROJECT_ROOT,
     command: "bun",
     args: ["run", "--conditions=browser", resolve(PROJECT_ROOT, "src/index.ts")],
-    ready: (output) => output.includes("NoCowboy") && output.length > 5_000,
+    // Readiness must be a rendered frame, not a byte count: under load the
+    // TUI can cross 5 KB before the prompt toolbar exists, and the capture then
+    // stops on a partial frame. The last toolbar glyph proves the frame is up.
+    ready: (output) => {
+      const text = plain(output)
+      return text.includes("NoCowboy") && text.includes("Database migration complete") && text.includes(icons.paste)
+    },
   })
   frame = plain(render.output)
 }, TEST_TIMEOUT)

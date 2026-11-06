@@ -2226,8 +2226,14 @@ export const layer = Layer.effect(
             auto: GoalService.get(sessionID)?.auto === true,
           })
           if (halt.stop) {
-            const paused = GoalService.setAuto(sessionID, false)
-            yield* bus.publish(NoCowboySession.Event.Goal, { sessionID, goal: paused ?? null })
+            // Latch this process, not the persisted goal: the run stays armed on
+            // disk and resumes in the fresh process after the restart.
+            Autopilot.markStaleHalt(sessionID)
+            const current = GoalService.get(sessionID)
+            yield* bus.publish(NoCowboySession.Event.Goal, {
+              sessionID,
+              goal: current ? { ...current, auto: false } : null,
+            })
             yield* sessions.updatePart({
               id: PartID.ascending(),
               messageID: msg.id,
@@ -2502,6 +2508,13 @@ export const layer = Layer.effect(
           const goal = result !== "stop" && finished ? GoalService.get(sessionID) : undefined
           let roadmapBlocked = false
           if (goal) goalBlock: {
+            // A stale process must not inject the next turn: the lifecycle tools
+            // refuse mutations, and injecting continuations would burn tokens in
+            // a stop/inject loop. The latch is cleared by process restart.
+            if (Autopilot.isStaleHalted(sessionID)) {
+              yield* slog.warn("autopilot continuation suppressed: stale harness build", {})
+              break goalBlock
+            }
             // A goal persisted by an earlier process is restored here: tell the
             // user once, so a session that keeps working is explained.
             if (isRestoredFromPreviousRun(goal, PROCESS_STARTED_AT) && !restoredGoalNotified.has(sessionID)) {
@@ -3205,6 +3218,16 @@ export const layer = Layer.effect(
           })
         }
         if (handled.kind === "continue") {
+          if (Autopilot.isStaleHalted(input.sessionID)) {
+            return yield* emitLocalMessage({
+              sessionID: input.sessionID,
+              messageID: input.messageID,
+              agent: "autopilot",
+              text:
+                "Stale harness build — this process is older than the binary on disk. " +
+                "Restart the harness; the run is still armed and will resume after the restart.",
+            })
+          }
           // The run was resumed or handed over from another session. Deliver the
           // exact state instead of the 16 KB conductor template: the harness
           // already resolved the roadmap, the in-flight items and the prepared

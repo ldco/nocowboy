@@ -614,7 +614,11 @@ describe("#9050: configured agent defaults beat stale persisted picks", () => {
       local.agent.set("plan")
       await Bun.sleep(50)
 
-      const warnings = toastMessages.filter((t) => t.variant === "warning" && t.message.includes("not valid"))
+      // The wording is localized ("not available" / "недоступна"); the stable
+      // part is the rejected model id.
+      const warnings = toastMessages.filter(
+        (t) => t.variant === "warning" && t.message.includes("nonexistent/fake-model"),
+      )
       expect(warnings.length).toBeGreaterThan(0)
       expect(local.model.saved("plan")).toBeUndefined()
       const data = await readModelJsonMaybe()

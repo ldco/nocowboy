@@ -299,6 +299,7 @@ describe("archiveTerminalFeatures", () => {
 describe("audit remediation", () => {
   const plan: import("@/nocowboy/roadmap/remediation").RemediationPlan = {
     reason: "FAIL a",
+    why: "test-failure",
     failed: [{ type: "cmd", target: "pnpm test" }],
     agents: ["worker", "reviewer"],
     epic: false,

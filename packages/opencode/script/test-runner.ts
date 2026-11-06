@@ -144,6 +144,9 @@ async function run(file: string): Promise<Result> {
 
   const proc = Bun.spawn(cmd, {
     cwd: root,
+    // Tell preload this is the isolated runner, not a raw `bun test` directory
+    // run (raw runs share workers and use a 5s default timeout).
+    env: { ...process.env, NOCOWBOY_TEST_RUNNER: "1" },
     stdout: "pipe",
     stderr: "pipe",
   })

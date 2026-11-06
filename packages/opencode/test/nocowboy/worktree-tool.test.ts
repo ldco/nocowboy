@@ -10,6 +10,7 @@ import * as Truncate from "../../src/tool/truncate"
 import { InstanceRef } from "../../src/effect/instance-ref"
 import { WorktreeTool } from "../../src/nocowboy/tool/worktree"
 import { GoalService } from "../../src/nocowboy/session/goal"
+import { recordWorkerSession } from "../../src/nocowboy/roadmap/worker-session"
 import * as Tool from "../../src/tool/tool"
 import { tmpdirScoped } from "../fixture/fixture"
 import { TestConfig } from "../fixture/config"
@@ -147,6 +148,9 @@ describe("worktree tool", () => {
       )
 
       mkdirSync(path.join(root, "docs"), { recursive: true })
+      // Mirror a real project: the worktree/session state lives under
+      // .nocowboy, which is git-excluded.
+      writeFileSync(path.join(root, ".gitignore"), ".nocowboy/\n")
       writeFileSync(
         path.join(root, "docs", "roadmap.json"),
         JSON.stringify({ versions: [], features: [{ id: "item-1", title: "One", status: "planned" }], status_model: 2 }),
@@ -172,6 +176,8 @@ describe("worktree tool", () => {
         Effect.provideService(InstanceRef, ctx(root)),
       )
       expect(reviewed.metadata.ok).toBe(true)
+      // The merge gate demands the reviewer's own session, not just in_review.
+      recordWorkerSession(root, "item-1", "reviewer", "ses_tool_reviewer")
 
       const finished = yield* tool.execute({ action: "finish", id: "item-1" }, toolCtx(session)).pipe(
         Effect.provideService(InstanceRef, ctx(root)),

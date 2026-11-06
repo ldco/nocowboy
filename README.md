@@ -377,7 +377,7 @@ Add MCP servers in the `mcp` config key (or `nocowboy mcp add`). Each server is 
 
 ```bash
 bun turbo typecheck                    # typecheck all packages
-bun run --cwd packages/opencode test   # test suite (do not run `bun test` from the repo root)
+bun run --cwd packages/opencode test   # test suite (always the isolated runner; raw `bun test` shares workers and times out at 5s)
 bun scripts/verify-roadmap.ts          # verify every DONE roadmap feature against code
 bun run docs:check                     # ensure generated docs are in sync
 ```

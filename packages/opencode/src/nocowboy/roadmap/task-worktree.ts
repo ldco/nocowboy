@@ -23,6 +23,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { parseRenameMap, rewriteRoadmapVerify } from "./verify-drift"
 import { clearWorkerSession, clearApproval, readWorkerSession, recordApproval } from "./worker-session"
+import { regenerateRoadmapDocs } from "./docs-regen"
 import path from "node:path"
 import {
   archiveTerminalFeatures,
@@ -71,6 +72,7 @@ export const ROADMAP_DOC_PATHS = [
   "docs/roadmap-finished.json",
   "docs/ROADMAP.md",
   "docs/CHANGELOG.md",
+  "docs/BACKLOG.md",
   "docs/features",
   "docs/attestations",
 ]
@@ -721,6 +723,9 @@ async function commitTrunkDocs(
   message = "docs(roadmap): record stage metadata",
 ): Promise<{ ok: true; committed: boolean; warnings: string[] } | { ok: false; error: string; cancelled?: boolean; timedOut?: boolean }> {
   const root = ctx.root
+  // Refresh the generated views from the roadmap JSON before checking the tree,
+  // so they ride the same metadata commit as the status change.
+  const regen = regenerateRoadmapDocs(root)
   const status = await git(ctx, root, ["status", "--porcelain", "--untracked-files=all"], "Проверка trunk", { quiet: true })
   if (!status.ok) {
     return { ok: false, error: failure(status, "failed to read trunk status"), cancelled: status.cancelled, timedOut: status.timedOut }
@@ -739,6 +744,7 @@ async function commitTrunkDocs(
   if (changes.allowed.length === 0) return { ok: true, committed: false, warnings: [] }
 
   const warnings: string[] = []
+  if (!regen.ok) warnings.push(`docs regeneration failed: ${regen.error ?? "unknown error"}`)
   const paths = Array.from(new Set(changes.allowed.flatMap((entry) => [entry.path, ...(entry.from ? [entry.from] : [])])))
   const added = await git(ctx, root, ["add", "-A", "--", ...paths], "Подготовка метаданных roadmap", { quiet: true })
   if (!added.ok) {
@@ -1067,6 +1073,23 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
         '"' + id + '" is ' + currentStatus + ', not in_review: the ticket has not passed its own review.',
         'Spawn the reviewer with directory="<worktree>" and, once it passes, call worktree(action="review", id="<item>") before finish.',
         'The worktree and branch were kept; the trunk was not changed.',
+      ].join("\n"),
+      logPath,
+      worktreeKept: true,
+    }
+  }
+
+  // `review` runs BEFORE the reviewer, so it cannot prove the verdict. The
+  // controlled merge path therefore demands the reviewer's own session too:
+  // without it, review -> finish would merge code nobody checked.
+  if (currentStatus === REVIEW_STATUS && !readWorkerSession(root, id, "reviewer")) {
+    return {
+      ok: false,
+      error: [
+        `"${id}" has no reviewer session recorded for this worktree.`,
+        "review() only marks the stage in_review; it does not prove anyone checked it.",
+        'Spawn the reviewer with directory="<worktree>", get its verdict, then call approve (the harness finishes) or finish again.',
+        "The worktree and branch were kept; the trunk was not changed.",
       ].join("\n"),
       logPath,
       worktreeKept: true,

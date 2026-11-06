@@ -1124,3 +1124,14 @@ describe("Autopilot.resumeHandoff", () => {
     expect(text).toContain("report the exact blocker")
   })
 })
+
+describe("Autopilot stale halt latch", () => {
+  it("is per session and clears without touching the persisted goal", () => {
+    expect(Autopilot.isStaleHalted("ses_a")).toBe(false)
+    Autopilot.markStaleHalt("ses_a")
+    expect(Autopilot.isStaleHalted("ses_a")).toBe(true)
+    expect(Autopilot.isStaleHalted("ses_b")).toBe(false)
+    Autopilot.clearStaleHalt("ses_a")
+    expect(Autopilot.isStaleHalted("ses_a")).toBe(false)
+  })
+})

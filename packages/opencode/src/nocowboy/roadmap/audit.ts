@@ -14,6 +14,7 @@ import { Global } from "@nocowboy/core/global"
 import { Autopilot } from "@/nocowboy/session/autopilot"
 import { attachRemediation, normalizeUnreviewedDone, readRoadmapMerged, reopenFeatures, settleReviews, type ReviewAudit } from "@/nocowboy/roadmap/archive"
 import { parseFailureBlocks, planRemediation, type FailedDirective } from "@/nocowboy/roadmap/remediation"
+import { regenerateRoadmapDocs } from "@/nocowboy/roadmap/docs-regen"
 import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
 import { MERGED_STATUS, normalizeStatus } from "@/nocowboy/roadmap/status"
 import { GoalService, auditAttemptNeeded, auditPending, type Goal } from "@/nocowboy/session/goal"
@@ -684,16 +685,26 @@ async function verifyInReviewFeatures(input: {
  * the trunk clean instead of relying on the next stage's finish to pick it up.
  * A non-git checkout is not an error: the files were still updated on disk.
  */
-function commitReviewMetadata(root: string, message: string): { ok: boolean; committed: boolean; error?: string } {
+function commitReviewMetadata(
+  root: string,
+  message: string,
+): { ok: boolean; committed: boolean; error?: string; warning?: string } {
   const inside = Bun.spawnSync(["git", "rev-parse", "--is-inside-work-tree"], {
     cwd: root,
     stdout: "pipe",
     stderr: "pipe",
   })
   if (inside.exitCode !== 0) return { ok: true, committed: false }
+  // The views are generated from the JSON we just wrote; regenerate them into
+  // the same commit instead of leaving ROADMAP.md/CHANGELOG.md stale.
+  const regen = regenerateRoadmapDocs(root)
+  const warning = regen.ok ? undefined : `docs regeneration failed: ${regen.error ?? "unknown error"}`
   const paths = [
     "docs/roadmap.json",
     ...(existsSync(path.join(root, "docs", "roadmap-finished.json")) ? ["docs/roadmap-finished.json"] : []),
+    ...(existsSync(path.join(root, "docs", "ROADMAP.md")) ? ["docs/ROADMAP.md"] : []),
+    ...(existsSync(path.join(root, "docs", "CHANGELOG.md")) ? ["docs/CHANGELOG.md"] : []),
+    ...(existsSync(path.join(root, "docs", "BACKLOG.md")) ? ["docs/BACKLOG.md"] : []),
     ...(existsSync(path.join(root, "docs", "backlog")) ? ["docs/backlog"] : []),
   ]
   const add = Bun.spawnSync(["git", "add", "--", ...paths], { cwd: root, stdout: "pipe", stderr: "pipe" })
@@ -701,7 +712,7 @@ function commitReviewMetadata(root: string, message: string): { ok: boolean; com
     return { ok: false, committed: false, error: new TextDecoder().decode(add.stderr).trim() || "git add failed" }
   }
   const staged = Bun.spawnSync(["git", "diff", "--cached", "--quiet"], { cwd: root, stdout: "pipe", stderr: "pipe" })
-  if (staged.exitCode === 0) return { ok: true, committed: false }
+  if (staged.exitCode === 0) return { ok: true, committed: false, ...(warning ? { warning } : {}) }
   const commit = Bun.spawnSync(["git", "commit", "--no-verify", "-m", message], {
     cwd: root,
     stdout: "pipe",
@@ -714,7 +725,7 @@ function commitReviewMetadata(root: string, message: string): { ok: boolean; com
       error: new TextDecoder().decode(commit.stderr).trim() || "git commit failed",
     }
   }
-  return { ok: true, committed: true }
+  return { ok: true, committed: true, ...(warning ? { warning } : {}) }
 }
 
 export interface AuditInput {
@@ -914,16 +925,26 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
   const featureById = new Map<string, any>(
     ((roadmap.json as any)?.features ?? []).filter((feature: any) => typeof feature?.id === "string").map((feature: any) => [feature.id, feature]),
   )
+  const dependents = new Map<string, number>()
+  for (const feature of (roadmap.json as any)?.features ?? []) {
+    const deps = Array.isArray(feature?.depends_on) ? feature.depends_on : Array.isArray(feature?.dependsOn) ? feature.dependsOn : []
+    for (const dep of deps) {
+      if (typeof dep === "string") dependents.set(dep, (dependents.get(dep) ?? 0) + 1)
+    }
+  }
   const remediationPlans = new Map<string, ReturnType<typeof planRemediation>>()
   for (const id of [...failedDone, ...failedInReview]) {
     const failed = failuresByFeature.get(id) ?? []
-    remediationPlans.set(id, planRemediation({ feature: featureById.get(id), failed, reason }))
+    remediationPlans.set(id, planRemediation({ feature: featureById.get(id), failed, reason, dependents: dependents.get(id) ?? 0 }))
   }
   for (const id of unprovenMerged) {
     const failed: FailedDirective[] = [
       { type: "cmd", target: "git merge-base --is-ancestor <merged_sha> HEAD" },
     ]
-    remediationPlans.set(id, planRemediation({ feature: featureById.get(id), failed, reason: `merged_sha is not in the audited HEAD` }))
+    remediationPlans.set(
+      id,
+      planRemediation({ feature: featureById.get(id), failed, reason: `merged_sha is not in the audited HEAD`, dependents: dependents.get(id) ?? 0 }),
+    )
   }
   const reopen =
     failedDone.length > 0
@@ -976,6 +997,7 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
         (reopen.reopened.length > 0 ? `, re-open ${reopen.reopened.length} done feature(s) for a fix` : "")
     const committed = commitReviewMetadata(input.root, message)
     if (!committed.ok) warnings.push(`could not commit the audit result: ${committed.error ?? "unknown error"}`)
+    else if (committed.warning) warnings.push(committed.warning)
   }
 
   // Recompute after promotion/archiving: the reported done count must be the

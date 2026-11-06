@@ -56,6 +56,23 @@ export namespace Autopilot {
    * step is allowed. This is a pure predicate so the rule is testable without a
    * filesystem.
    */
+  // Process-local stale latch. Pausing the persisted goal would force the human
+  // to re-arm the run after every restart; instead a stale process stops its own
+  // turns, and the goal (still auto:true on disk) resumes in the fresh process.
+  const staleHalted = new Set<string>()
+
+  export function markStaleHalt(sessionID: string): void {
+    staleHalted.add(sessionID)
+  }
+
+  export function isStaleHalted(sessionID: string): boolean {
+    return staleHalted.has(sessionID)
+  }
+
+  export function clearStaleHalt(sessionID: string): void {
+    staleHalted.delete(sessionID)
+  }
+
   export function staleBuildStop(input: { stale: string | undefined; auto: boolean }): { stop: boolean; text?: string } {
     if (!input.auto || !input.stale) return { stop: false }
     return {
@@ -133,6 +150,7 @@ export namespace Autopilot {
       id: string
       agents: string[]
       reason: string
+      why?: string
       attempts: number
       failed: FailedDirective[]
     }>
@@ -232,6 +250,7 @@ export namespace Autopilot {
           id,
           agents: record.agents.filter((agent) => ["architect", "planner", "worker", "reviewer"].includes(agent)),
           reason: record.reason,
+          why: record.why,
           attempts: record.attempts,
           failed,
         },
@@ -645,12 +664,12 @@ export namespace Autopilot {
    * forget" behaviour this exists to kill.
    */
   export function remediationInstruction(
-    remediations: Array<{ id: string; agents: string[]; reason: string; attempts: number; failed?: FailedDirective[] }>,
+    remediations: Array<{ id: string; agents: string[]; reason: string; why?: string; attempts: number; failed?: FailedDirective[] }>,
   ): string {
     if (remediations.length === 0) return ""
     const lines = ["REMEDIATION REQUIRED — audit #2 failed; fix these before starting any new item:"]
     for (const item of remediations) {
-      lines.push(`- ${item.id} (attempt ${item.attempts}/3): ${item.reason}`)
+      lines.push(`- ${item.id} (attempt ${item.attempts}/3): ${item.reason}${item.why ? ` — ${item.why}` : ""}`)
       const steps = remediationSteps({
         agents: item.agents as RemediationAgent[],
         failed: item.failed ?? [],

@@ -72,7 +72,7 @@ concrete contract — do not substitute a whole-repo sweep for it.
 ## Quality gates (every run)
 
 1. `bun run typecheck` — clean
-2. `bun test` — clean for the files you touched
+2. `bun run test <pattern>` — clean for the files you touched (the isolated runner; raw `bun test` shares workers and is flaky)
 3. Read before writing. Understand before changing.
 4. Small changes. One thing at a time. Verify each change.
 

@@ -26,11 +26,18 @@ function tmpRepo(): string {
   mkdirSync(path.join(root, "scripts"), { recursive: true })
   mkdirSync(path.join(root, "src", "old"), { recursive: true })
   writeFileSync(path.join(root, "README.md"), "initial\n")
+  writeFileSync(path.join(root, ".gitignore"), ".nocowboy/\n")
   writeFileSync(path.join(root, "docs", "ROADMAP.md"), "# Roadmap\n")
   writeFileSync(path.join(root, "docs", "CHANGELOG.md"), "# Changelog\n")
   // The project's verifier: this fixture only proves the state machine, so the
   // verifier passes. The real PM4 verifier is exercised by the roadmap audit.
   writeFileSync(path.join(root, "scripts", "verify-roadmap.ts"), "process.exit(0)\n")
+  // The project ships a docs generator: the harness must run it before the
+  // metadata commit, or ROADMAP.md/CHANGELOG.md lag the audit.
+  writeFileSync(
+    path.join(root, "scripts", "generate-docs.ts"),
+    'import { writeFileSync } from "node:fs"\nwriteFileSync("docs/ROADMAP.md", "# Roadmap\\n\\n<!-- generated -->\\n")\n',
+  )
   writeFileSync(path.join(root, "src", "old", "Old.svelte"), "<div>old</div>\n")
   writeFileSync(
     path.join(root, "docs", "roadmap.json"),
@@ -101,6 +108,10 @@ describe("roadmap lifecycle — fixture conductor", () => {
     const finishedArchive = JSON.parse(read(root, "docs/roadmap-finished.json"))
     const archived = finishedArchive.features.find((feature: { id: string }) => feature.id === "item-1")
     expect(archived.status).toBe("done")
+
+    // The generated view moved with the JSON and the metadata commits left a clean tree.
+    expect(read(root, "docs/ROADMAP.md")).toContain("generated")
+    expect(git(root, "status", "--porcelain")).toBe("")
   })
 
   it("turns an audit failure into an ordered repair plan, not a forgotten note", async () => {
@@ -139,8 +150,12 @@ describe("roadmap lifecycle — fixture conductor", () => {
     )
     expect(item.status).toBe("in_progress")
     expect(item.remediation.attempts).toBe(1)
-    expect(item.remediation.agents).toEqual(["worker", "reviewer"])
+    // `cmd false` carries no test/type/build evidence, so the router fails OPEN
+    // to the full diagnosis rather than guessing a short route.
+    expect(item.remediation.agents).toEqual(["architect", "planner", "worker", "reviewer"])
     expect(item.remediation.failed[0].target).toBe("false")
     expect(item.notes).toContain("re-opened for a fix")
+    expect(read(root, "docs/ROADMAP.md")).toContain("generated")
+    expect(git(root, "status", "--porcelain")).toBe("")
   })
 })

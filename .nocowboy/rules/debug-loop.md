@@ -40,7 +40,7 @@
 ## 6. REGRESSION-TEST — проверь что ничего не сломалось
 
 - Напиши тест, воспроизводящий баг — должен **падать** ДО фикса и **проходить** ПОСЛЕ
-- Запусти `bun test`, `bun run typecheck`, `bun run lint`
+- Запусти `bun run test`, `bun run typecheck`, `bun run lint`
 - Проверь граничные случаи
 
 ---

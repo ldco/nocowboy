@@ -4,6 +4,12 @@
 // file (this preload is applied globally via bunfig preload).
 setDefaultTimeout(60_000)
 
+if (process.env.NOCOWBOY_TEST_RUNNER !== "1") {
+  console.warn(
+    "[tests] raw `bun test` shares workers and uses a short per-test timeout; use `bun run test` (isolated runner).",
+  )
+}
+
 // IMPORTANT: Set env vars BEFORE any imports from src/ directory
 // xdg-basedir reads env vars at import time, so we must set these first
 import os from "os"

@@ -182,7 +182,7 @@ describe("probe", () => {
           { headers: { "content-type": "application/json" } },
         ),
     )
-    const result = await probe({ url })
+    const result = await probe({ url, timeoutMs: 15_000 })
     expect(result.ok).toBe(true)
   })
 
@@ -201,7 +201,7 @@ describe("probe", () => {
           { headers: { "content-type": "application/json" } },
         ),
     )
-    const result = await probe({ url })
+    const result = await probe({ url, timeoutMs: 15_000 })
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.failure.kind).toBe("build")
   })
@@ -221,7 +221,7 @@ describe("probe", () => {
           { headers: { "content-type": "application/json" } },
         ),
     )
-    const result = await probe({ url })
+    const result = await probe({ url, timeoutMs: 15_000 })
     expect(result.ok).toBe(false)
     if (!result.ok) {
       expect(result.failure.kind).toBe("identity")
@@ -231,7 +231,7 @@ describe("probe", () => {
 
   test("a 404 health check is a classified HTTP failure", async () => {
     const url = serve(() => new Response("not found", { status: 404 }))
-    const result = await probe({ url })
+    const result = await probe({ url, timeoutMs: 15_000 })
     expect(result.ok).toBe(false)
     if (!result.ok && result.failure.kind === "http") expect(result.failure.status).toBe(404)
   })
