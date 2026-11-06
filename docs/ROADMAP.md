@@ -120,7 +120,7 @@
   > **Version при импорте:** v1.23.0
   >
   > Source: docs/backlog/working/1.23.0/audit-contract-drift.md
-- 🔵 Детерминированные правила на knowledge-graph: циклы, слои, мёртвый код
+- ⬜ Детерминированные правила на knowledge-graph: циклы, слои, мёртвый код
   > ## Контекст
   >
   > `packages/opencode/src/nocowboy/knowledge-graph/` уже строит AST-граф:
@@ -191,6 +191,7 @@
   > **Version при импорте:** v1.23.0
   >
   > Source: docs/backlog/working/1.23.0/audit-graph-core-rules.md
+  > Audit #2 FAILED at 2026-11-06T22:20:53.453Z: 📊 263/264 features passed (678/679 directives)
   `verify:test packages/opencode/test/nocowboy/audit/graph/graph.test.ts`
   `verify:test packages/opencode/test/nocowboy/audit/graph/capability.test.ts`
   `verify:test packages/opencode/test/nocowboy/audit/graph/baseline.test.ts`
