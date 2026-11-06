@@ -268,13 +268,15 @@
     {
       "id": "merge-queue-bisect",
       "title": "Бисекция пакета worktree-мержей (условный)",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.22.0",
       "notes": "## Контекст\n\n`roadmap-parallel-batch-dispatch` готовит несколько пунктов одновременно в\nизолированных worktree. Сейчас `worktree finish` делает rebase + fast-forward\nи отказывается от конфликта, а аудит #2 изолирует виновника через `FAIL <id>`.\nЭтого достаточно для текущего масштаба: один падающий пункт не блокирует\nзелёные, потому что финиш обрабатывает их по одному.\n\nGas Town Refinery использует Bors-style bisecting merge queue: гоняет\nверификацию на стеке и бисекцией находит виновника при красном результате.\nТикет реализуется **только если** параллельный мерж вырастет до десятков\nветок за прогон; до этого — преждевременная сложность (YAGNI).\n\n## Что делает\n\n- Очередь мержей: набор готовых worktree-веток, стек проверяется одним\n  прогоном verify на rebase-стеке.\n- При зелёном стеке — все вливаются в порядке очереди.\n- При красном — бисекция стека до минимального падающего набора; зелёные\n  вливаются, падающие помечаются `FAIL <id>` с выводом верификатора.\n- Никакого force-merge: конфликт по-прежнему возвращает конфликтующие файлы и\n  оставляет worktree.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/roadmap/worktree-runner.ts`.\n- `packages/opencode/src/nocowboy/roadmap/audit.ts` — верификатор.\n- `packages/opencode/src/nocowboy/roadmap/remediation.ts`.\n\n## AC\n\n- Из N веток, где одна падает, очередь вливает N-1 и изолирует одну с её\n  verify-выводом — тест на фикстуре.\n- Бисекция минимизирует набор повторов (O(log N) прогонов верификатора) —\n  тест на счётчик запусков.\n- Конфликт не форсируется: finish возвращает конфликтующие файлы.\n- Без параллельного пакета (>1 ветки) поведение не меняется — регрессионный\n  тест.\n\n**Priority:** P3\n**Version при импорте:** v1.22.0\n\nSource: docs/backlog/working/1.22.0/merge-queue-bisect.md",
       "source": "docs/backlog/working/1.22.0/merge-queue-bisect.md",
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-06T14:43:39.909Z"
+        "started_at": "2026-11-06T14:43:39.909Z",
+        "merged_at": "2026-11-06T14:50:23.601Z",
+        "merged_sha": "28619161c0c6d4abe17a6aad3ec38c058d479277",
+        "attempts": 1
       },
       "verify": [
         {
