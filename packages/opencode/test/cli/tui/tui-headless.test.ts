@@ -45,12 +45,11 @@ beforeAll(async () => {
     command: "bun",
     args: ["run", "--conditions=browser", resolve(PROJECT_ROOT, "src/index.ts")],
     // Readiness must be a rendered frame, not a byte count: under load the
-    // TUI can cross 5 KB before the prompt toolbar exists, and the capture then
-    // stops on a partial frame. The last toolbar glyph proves the frame is up.
-    ready: (output) => {
-      const text = plain(output)
-      return text.includes("NoCowboy") && text.includes("Database migration complete") && text.includes(icons.paste)
-    },
+    // TUI can cross 5 KB before the prompt toolbar exists. The last toolbar
+    // glyph proves the prompt is up. DB migration is NOT part of readiness:
+    // when the child attaches to an already-initialized server it is not
+    // printed, and JSON migration has its own test.
+    ready: (output) => /nocowboy/i.test(plain(output)) && plain(output).includes(icons.paste),
     // A full TUI boot spawns a child app and migrates its DB; under 4-way
     // concurrency 30s is not enough on a loaded machine.
     timeoutMs: 90_000,
@@ -63,9 +62,8 @@ afterAll(async () => {
 })
 
 test(
-  "the TUI starts, migrates the database and renders a frame on a real PTY",
+  "the TUI starts and renders a frame on a real PTY",
   () => {
-    expect(render!.output).toContain("Database migration complete")
     // Entered the alternate screen and produced true-color output.
     expect(render!.output).toContain("\x1b[?1049h")
     expect(render!.output).toMatch(/\x1b\[38;2;\d+;\d+;\d+m/)
