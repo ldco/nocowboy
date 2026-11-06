@@ -1045,3 +1045,20 @@
   `verify:test packages/opencode/test/nocowboy/roadmap-split.test.ts`
   `verify:grep scripts/verify-roadmap.ts --all`
   `verify:grep scripts/lib/roadmap-types.ts selectVerification`
+
+## v1.21.0 — Imported from the backlog
+
+- **DONE** Тултипы: шорткаты форматируются, а не печатаются как [object Object]
+  `verify:file packages/opencode/src/nocowboy/util/shortcut-format.ts`
+  `verify:test packages/opencode/test/nocowboy/shortcut-format.test.ts`
+  `verify:test packages/opencode/test/nocowboy/hover-tip.test.tsx`
+  `verify:file docs/features/shortcut-tooltip-format.md`
+- **DONE** Сайдбар: ресайз мышью в одну сторону (только расширение)
+  `verify:file packages/opencode/src/nocowboy/cli/cmd/tui/routes/session/sidebar.tsx`
+  `verify:file packages/opencode/src/nocowboy/cli/cmd/tui/context/sidebar-state.tsx`
+  `verify:test packages/opencode/test/nocowboy/cli/cmd/tui/sidebar-resize.test.tsx`
+  `verify:file docs/features/sidebar-mouse-resize.md`
+- **DONE** Системная информационная строка: постоянный ряд статуса внизу
+  `verify:file packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx`
+  `verify:test packages/opencode/test/nocowboy/cli/cmd/tui/system-information-row.test.tsx`
+  `verify:file docs/features/system-information-row.md`
