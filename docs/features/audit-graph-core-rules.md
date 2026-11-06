@@ -17,16 +17,40 @@ legacy baseline is `scripts/audit-baseline.json`; the language matrix is
 
 | rule | finding | evidence |
 |---|---|---|
-| `graph/import-cycles` | a strongly connected component over exact import edges (A -> B -> A, or a self-import) | the concrete cycle path and its members |
+| `graph/import-cycles` | a strongly connected component over exact import edges (A -> B -> A, or a self-import) | the concrete cycle path and its members; a self-import is labeled `self-import` |
 | `graph/layer-violations` | a UI file importing a Data or API file by `DEFAULT_LAYER_RULES` | both layers and the exact import edge |
 | `graph/dead-exports` | an exported definition with no incoming use outside the entrypoint allowlist | the export name and the absence of a consumer |
 | `graph/unreachable-symbols` | a non-exported callable with no path from an entrypoint or an exported symbol | the symbol and the exact-call reachability rule |
+
+### ESM specifiers
+
+Source imports often name the emitted file, not the source file: a consumer
+writes `./x.js` while the repository stores `x.ts`. `resolveFileCandidates`
+(`knowledge-graph/importer.ts`) resolves the source counterpart first:
+
+- `.js` -> `.ts`, `.tsx`, `.js`;
+- `.jsx` -> `.tsx`, `.jsx`;
+- `.mjs` -> `.mts`, `.ts`, `.mjs`;
+- `.cjs` -> `.cts`, `.ts`, `.cjs`;
+- directory specifiers (`./x/index.js`) get the same replacement on the file
+  segment;
+- extensionless resolution (`./x`) is unchanged.
+
+If both a source and an emitted file exist, both are candidates and the edge is
+`heuristic` — an ambiguity is never silently bound to a stale artifact. Before
+this rule, every `from "../x.js"` edge resolved to zero candidates, so exports
+imported through it looked dead (the nutausik backend was the reference case).
 
 ### Confidence is honest
 
 Only `confidence=exact` call edges participate in reachability. A heuristic
 call is a name match without a proven target, so it can never be evidence that
 a symbol is reachable; a symbol with only heuristic edges remains a finding.
+The fixture roots both calls at the entrypoint (`index.ts`): the exact call
+imports its target and proves a path, while the unresolved heuristic call is
+fired from the same reachable root. An implementation that treated heuristic
+edges as proof would traverse that edge and miss the finding, so the test
+isolates the semantic instead of relying on an unreachable caller.
 Import cycles and layer violations likewise use exact import edges only.
 
 `dead-exports` and `unreachable-symbols` are emitted with
@@ -42,6 +66,8 @@ unreachable rules:
 - `bin/`, `cli/`, `command(s)/`, `script(s)/`;
 - `test/`, `*test*`, `*.test.*`, `*.spec.*`, `*.stories.*`;
 - generated API files (`*.gen.*`);
+- runnable ADR evidence scripts (`docs/adr/spikes/`), which execute at module
+  scope;
 - `*.d.ts` and `*.config.*`.
 
 Exports declared in an entrypoint are public surface, not dead code. Tests are
@@ -64,6 +90,15 @@ A file without a structured AST is an explicit `unsupported-language` coverage
 entry (`path`, `extension`, `language`, `reason`, `parse`). It is never a silent
 skip. The CLI prints the matrix and the coverage next to every run.
 
+### Cycles: self-imports are not multi-file cycles
+
+A file importing itself (`export * as X from "./self"`) is a self-import, not a
+dependency cycle between modules. The rule reports it with a `self-import`
+message and evidence so the baseline can be read honestly. On the current tree
+the baseline has 207 cycle findings: 193 self-imports and 14 meaningful
+multi-file cycles. The multi-file count is the architecture signal; the
+self-imports are a separate, mechanical cleanup class.
+
 ## Baseline ratchet
 
 `scripts/audit-baseline.json` records legacy findings by stable id
@@ -77,6 +112,12 @@ ids that are not in the baseline:
 
 A second run on an unchanged tree produces 0 new findings. The baseline records
 real current findings; it does not disable a rule or exclude a source tree.
+
+Current baseline (after the ESM specifier fix): 1642 entries — 1027
+`dead-exports`, 405 `unreachable-symbols`, 207 `import-cycles` (193 self-imports,
+14 multi-file), 3 `layer-violations`. The fix removed 100 dead-export findings,
+including all 32 previously reported `packages/nutausik/src/backend/crud.ts`
+exports; an export imported through `./x.js` is now counted as used.
 
 ## Scope
 
@@ -104,10 +145,11 @@ seconds (typically ~24s). Two things keep it there and keep it deterministic:
 
 `packages/opencode/test/nocowboy/audit/graph/` contains:
 
-- `graph.test.ts` — cycle fixture, layer fixture, dead/used export, exact vs
-  heuristic reachability, unsupported-language coverage, `.nocowboy` scan
-  regression, ratchet re-run, full-repository time/baseline check, entrypoints
-  and rule registration;
+- `graph.test.ts` — cycle fixture, self-import labeling, layer fixture,
+  dead/used export, ESM `.js` specifier fixture and resolver ordering, exact vs
+  heuristic reachability from a reachable root, unsupported-language coverage,
+  `.nocowboy` scan regression, ratchet re-run, full-repository time/baseline
+  check, entrypoints and rule registration;
 - `capability.test.ts` — matrix presence (`ts`/`py`/`go`/`rs`/`c`), calls only
   for TS/JS/TSX, explicit coverage, `.nocowboy`/fixture/generated scope;
 - `baseline.test.ts` — stable-id baseline round-trip, new/legacy/fixed

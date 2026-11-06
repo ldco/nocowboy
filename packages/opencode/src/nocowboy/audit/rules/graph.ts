@@ -106,6 +106,8 @@ export const DEFAULT_ENTRYPOINT_PATTERNS: readonly RegExp[] = [
   /(^|\/)main\.(?:ts|tsx|js|jsx|mts|cts|mjs|cjs)$/,
   /(^|\/)(?:bin|cli|commands?|scripts?|script)\//,
   /(^|\/)(?:test|tests|__tests__|spec|specs)\//,
+  // Runnable ADR evidence scripts execute at module scope; they are roots.
+  /(^|\/)docs\/adr\/spikes\//,
   /\.(?:test|spec|stories)\.[cm]?[jt]sx?$/,
   /\.gen\.[cm]?[jt]sx?$/,
   /\.d\.ts$/,
@@ -538,6 +540,8 @@ function cyclePath(start: string, members: ReadonlySet<string>, adjacency: Reado
 interface Cycle {
   members: string[]
   path: string[]
+  /** A file importing itself; distinct from a meaningful multi-file cycle. */
+  self: boolean
 }
 
 /** SCCs over exact import edges; a heuristic edge is not proof of a dependency. */
@@ -562,7 +566,7 @@ export function findImportCycles(imports: GraphSnapshot): Cycle[] {
     if (component.length < 2 && !hasSelfLoop) continue
     const first = component[0]
     if (!first) continue
-    cycles.push({ members: component, path: cyclePath(first, members, adjacency) })
+    cycles.push({ members: component, path: cyclePath(first, members, adjacency), self: component.length === 1 })
   }
   return cycles
 }
@@ -583,12 +587,16 @@ function detectImportCycles(imports: GraphSnapshot): AuditFinding[] {
         path,
         line: 1,
         symbol: cycle.members.join("|"),
-        evidence: [
-          `import cycle: ${cycle.path.join(" -> ")}`,
-          `cycle members: ${cycle.members.join(", ")}`,
-        ],
+        evidence: cycle.self
+          ? [`self-import: ${path} imports itself`]
+          : [
+              `import cycle: ${cycle.path.join(" -> ")}`,
+              `cycle members: ${cycle.members.join(", ")}`,
+            ],
         repro: GRAPH_REPRO,
-        message: `import cycle across ${cycle.members.length} file(s): ${cycle.path.join(" -> ")}`,
+        message: cycle.self
+          ? `self-import: ${path} imports itself`
+          : `import cycle across ${cycle.members.length} file(s): ${cycle.path.join(" -> ")}`,
       }),
     )
   }

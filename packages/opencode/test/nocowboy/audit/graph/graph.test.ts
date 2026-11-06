@@ -11,6 +11,7 @@ import {
   type GraphAuditResult,
 } from "@/nocowboy/audit/rules/graph"
 import { coreRegistry } from "@/nocowboy/audit/registry"
+import { resolveFileCandidates } from "@/nocowboy/knowledge-graph/importer"
 
 const FIXTURES = join(import.meta.dir, "fixtures")
 const REPO = join(import.meta.dir, "../../../../../..")
@@ -37,6 +38,19 @@ describe("import-cycles", () => {
     const result = await runGraphAudit(join(FIXTURES, "dead-exports"))
     expect(findingsFor(result, GRAPH_RULE_IDS.importCycles)).toEqual([])
   })
+
+  test("a self-import is labeled separately from a multi-file cycle", async () => {
+    const root = mkdtempSync(join(tmpdir(), "audit-self-import-"))
+    mkdirSync(join(root, "src"), { recursive: true })
+    writeFileSync(join(root, "src/index.ts"), 'import { self } from "./self"\nself()\n')
+    writeFileSync(join(root, "src/self.ts"), 'export * as self from "./self"\n')
+
+    const result = await runGraphAudit(root)
+    const cycles = findingsFor(result, GRAPH_RULE_IDS.importCycles)
+    expect(cycles).toHaveLength(1)
+    expect(cycles[0]!.message).toContain("self-import")
+    expect(cycles[0]!.evidence.join("\n")).toContain("imports itself")
+  })
 })
 
 describe("layer-violations", () => {
@@ -60,6 +74,35 @@ describe("dead-exports", () => {
     expect(dead.some((finding) => finding.message.includes("`used`"))).toBe(false)
     // The entrypoint's own export is public surface, not dead code.
     expect(dead.some((finding) => finding.path === "index.ts")).toBe(false)
+  })
+})
+
+describe("ESM specifiers", () => {
+  test("a .js specifier resolves to the .ts source for dead-export use", async () => {
+    const result = await runGraphAudit(join(FIXTURES, "esm-specifier"))
+    const dead = findingsFor(result, GRAPH_RULE_IDS.deadExports)
+
+    expect(dead.some((finding) => finding.message.includes("`unused`"))).toBe(true)
+    expect(dead.some((finding) => finding.message.includes("`used`"))).toBe(false)
+  })
+
+  test("resolveFileCandidates prefers source counterparts and keeps order", () => {
+    const files = new Set([
+      "lib.ts",
+      "lib.js",
+      "dir/index.ts",
+      "dir/index.js",
+      "x.tsx",
+      "x.jsx",
+      "x.mts",
+      "x.mjs",
+    ])
+
+    expect(resolveFileCandidates("lib.js", files)).toEqual(["lib.ts", "lib.js"])
+    expect(resolveFileCandidates("dir/index.js", files)).toEqual(["dir/index.ts", "dir/index.js"])
+    expect(resolveFileCandidates("x.jsx", files)).toEqual(["x.tsx", "x.jsx"])
+    expect(resolveFileCandidates("x.mjs", files)).toEqual(["x.mts", "x.mjs"])
+    expect(resolveFileCandidates("lib", files)).toEqual(["lib.ts", "lib.js"])
   })
 })
 
@@ -154,6 +197,7 @@ describe("entrypoint allowlist", () => {
       "packages/opencode/test/nocowboy/audit/graph/graph.test.ts",
       "packages/sdk/js/src/gen/types.gen.ts",
       "packages/ui/src/components/list.stories.tsx",
+      "docs/adr/spikes/007-go-runtime-offload/s1-sidecar-ipc.ts",
       "src/main.ts",
     ]) {
       expect(isEntrypoint(path)).toBe(true)

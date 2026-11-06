@@ -79,16 +79,52 @@ export function joinImportPath(base: string, spec: string): string {
 }
 
 /**
+ * ESM-style specifiers name the emitted file, not the source file. A consumer
+ * writes `./x.js` while the repository stores `x.ts`; resolving only the literal
+ * specifier loses every such edge (and every symbol imported through it).
+ * Preference is source first: `.js` -> `.ts`, `.tsx`, `.js`; `.jsx` -> `.tsx`,
+ * `.jsx`; `.mjs` -> `.mts`, `.ts`, `.mjs`; `.cjs` -> `.cts`, `.ts`, `.cjs`.
+ */
+const ESM_SOURCE_REPLACEMENTS: Readonly<Record<string, readonly string[]>> = {
+  ".js": [".ts", ".tsx", ".js"],
+  ".jsx": [".tsx", ".jsx"],
+  ".mjs": [".mts", ".ts", ".mjs"],
+  ".cjs": [".cts", ".ts", ".cjs"],
+}
+
+function pushCandidate(target: string[], file: string, files: ReadonlySet<string>): void {
+  if (!files.has(file) || target.includes(file)) return
+  target.push(file)
+}
+
+/**
  * Resolve a root-relative or repo-relative path base to the files it can mean:
  * the exact path, an extension-appended file, or an `index` file. Returns every
- * candidate; `exact` only when there is exactly one.
+ * candidate in preference order; `exact` only when there is exactly one.
+ *
+ * Both extensionless specifiers (`./x`) and ESM specifiers (`./x.js`,
+ * `./x/index.js`) are supported. The order is deterministic: for an ESM
+ * specifier the TypeScript/source counterpart comes before the literal emitted
+ * file, so an ambiguous tree is reported as heuristic instead of silently
+ * binding to a stale artifact.
  */
 export function resolveFileCandidates(base: string, files: ReadonlySet<string>): string[] {
-  const candidates = new Set<string>()
-  if (files.has(base)) candidates.add(base)
-  for (const ext of SOURCE_EXTENSIONS) if (files.has(base + ext)) candidates.add(base + ext)
-  for (const ext of SOURCE_EXTENSIONS) if (files.has(`${base}/index${ext}`)) candidates.add(`${base}/index${ext}`)
-  return [...candidates].sort()
+  const candidates: string[] = []
+  const esm = Object.keys(ESM_SOURCE_REPLACEMENTS).find((extension) => base.endsWith(extension))
+  if (esm) {
+    const stem = base.slice(0, -esm.length)
+    for (const extension of ESM_SOURCE_REPLACEMENTS[esm] ?? []) {
+      pushCandidate(candidates, `${stem}${extension}`, files)
+    }
+    return candidates
+  }
+
+  pushCandidate(candidates, base, files)
+  for (const extension of SOURCE_EXTENSIONS) pushCandidate(candidates, base + extension, files)
+  for (const extension of SOURCE_EXTENSIONS) {
+    pushCandidate(candidates, `${base}/index${extension}`, files)
+  }
+  return candidates
 }
 
 /**
