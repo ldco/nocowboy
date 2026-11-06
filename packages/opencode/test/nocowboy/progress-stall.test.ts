@@ -233,6 +233,25 @@ describe("session snapshot source", () => {
     expect(detector.get("agent-1")?.state).toBe("working")
   })
 
+  test("a loop already completed before the first snapshot is reconstructed", () => {
+    const fake = clock()
+    const detector = new ProgressDetector({ now: fake.now, config: { loopRepeats: 5 } })
+    const source = new SessionProgressSource(detector)
+    const parts = Array.from({ length: 5 }, (_, index) => ({
+      id: `part-${index}`,
+      type: "tool",
+      tool: "bash",
+      state: {
+        status: "completed",
+        input: { command: "bun run test" },
+        time: { start: START + index * 1_000, end: START + index * 1_000 + 500 },
+      },
+    }))
+
+    source.update([snapshot({ messages: [{ id: "msg-1" }], parts: { "msg-1": parts } })], fake.now())
+    expect(detector.get("agent-1")?.state).toBe("loop")
+  })
+
   test("pending input is waiting even when the snapshot is old", () => {
     const fake = clock()
     const detector = new ProgressDetector({ now: fake.now, config: { stallMs: 60_000 } })

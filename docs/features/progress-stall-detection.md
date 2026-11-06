@@ -45,8 +45,9 @@ The threshold is configurable and validated by `resolveProgressConfig`:
 }
 ```
 
-Out-of-range values throw instead of being silently clamped. Minimums: 1000 ms
-stall, 2 repeats, 1000 ms loop window.
+The config schema enforces the same ranges at parse time, and
+`resolveProgressConfig` throws instead of silently clamping. Ranges: stall
+1000..86400000 ms, loop repeats 2..100, loop window 1000..86400000 ms.
 
 `packages/opencode/src/nocowboy/agent-teams/progress-source.ts` adapts the
 existing TUI session snapshot (messages, tool parts, pending
@@ -54,6 +55,8 @@ permissions/questions, `session.diff`, todos) to the detector. It records only
 changes, so polling the same snapshot every second cannot keep a stuck agent
 alive. It seeds an unseen session from the newest tool end, so opening the tab
 after five minutes of silence shows a five-minute-old agent, not a fresh one.
+It also replays finished tool signatures once, so a loop that already happened
+before the tab opened is recognised on the first snapshot.
 
 The sidebar gets a **Problems** tab that groups active agents as
 `working / waiting / stalled / loop / zombie` and offers two actions:

@@ -176,10 +176,16 @@ export class SessionProgressSource {
           continue
         }
         if (cursor.completed.has(id)) continue
-        cursor.running.delete(id)
+        const wasRunning = cursor.running.delete(id)
         cursor.completed.add(id)
         if (status === "completed" || status === "error" || status === "timed_out") {
-          this.detector.endTool(snapshot.id, isSuccess(part), part.state?.time?.end ?? now)
+          const ok = isSuccess(part)
+          const end = part.state?.time?.end ?? now
+          // A call observed only after it finished was never counted by
+          // beginTool. Replay its signature so an already-spinning loop is
+          // recognised on the first snapshot, not only after the tab opens.
+          if (!wasRunning && ok) this.detector.mark(snapshot.id, "tool", toolSignature(part), end)
+          this.detector.endTool(snapshot.id, ok, end)
         }
       }
     }

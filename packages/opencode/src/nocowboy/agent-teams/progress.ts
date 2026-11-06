@@ -206,7 +206,7 @@ export class ProgressDetector {
    */
   heartbeat(id: string, at = this.now()): AgentProgressView {
     const record = this.ensure(id, at)
-    record.lastProgressAt = at
+    record.lastProgressAt = Math.max(record.lastProgressAt, at)
     record.source = "heartbeat"
     return this.view(record, at)
   }
@@ -216,7 +216,7 @@ export class ProgressDetector {
     const record = this.ensure(id, at)
     record.inFlight = Math.max(0, record.inFlight - 1)
     if (ok) {
-      record.lastProgressAt = at
+      record.lastProgressAt = Math.max(record.lastProgressAt, at)
       record.source = "tool"
     }
     return this.view(record, at)
@@ -248,7 +248,7 @@ export class ProgressDetector {
   clearWaiting(id: string, at = this.now()): AgentProgressView {
     const record = this.ensure(id, at)
     record.waitingReason = undefined
-    record.lastProgressAt = at
+    record.lastProgressAt = Math.max(record.lastProgressAt, at)
     return this.view(record, at)
   }
 
@@ -289,7 +289,8 @@ export class ProgressDetector {
   }
 
   private observe(record: AgentRecord, source: ProgressSource, detail: string | undefined, at: number): void {
-    record.lastProgressAt = at
+    // Replayed history may arrive out of order; progress never moves backwards.
+    record.lastProgressAt = Math.max(record.lastProgressAt, at)
     record.source = source
     record.detail = detail
     if (detail === undefined) {
