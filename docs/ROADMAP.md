@@ -393,7 +393,7 @@
   > **Version при импорте:** v1.23.0
   >
   > Source: docs/backlog/working/1.23.0/audit-language-packs.md
-- ⬜ RENAR/SENAR-инварианты и метрики качества аудита
+- 🔵 RENAR/SENAR-инварианты и метрики качества аудита
   > ## Контекст
   >
   > `docs/archive/competitive-renar-senar.md` разбирает RENAR/SENAR: это
