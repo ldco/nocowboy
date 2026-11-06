@@ -7,11 +7,12 @@
  * for the whole file so the assertions run on the same deterministic frame.
  */
 import { afterAll, beforeAll, expect, test } from "bun:test"
-import { existsSync } from "node:fs"
+import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { rm } from "node:fs/promises"
-import { resolve } from "node:path"
+import os from "node:os"
+import path, { resolve } from "node:path"
 import { icons } from "@/nocowboy/icons"
-import { captureTui, plain, type PtyRender } from "./pty-harness"
+import { captureTui, plain, screenFrame, type PtyRender } from "./pty-harness"
 
 const TEST_TIMEOUT = 120_000
 
@@ -32,6 +33,13 @@ beforeAll(async () => {
   // A previous session wrote debug lines to this file on every sidebar mount;
   // deleting it first turns its reappearance into a failure.
   await rm("/tmp/nocowboy-sidebar.log", { force: true })
+  // Start as an onboarded user: the 152-ФЗ consent dialog fires 500ms after
+  // mount and would race the readiness frame under load. The onboarding flow
+  // has its own coverage; this test is about the rendered UI.
+  const state = process.env.XDG_STATE_HOME ?? path.join(os.homedir(), ".local", "state")
+  const stateDir = path.join(state, "nocowboy")
+  mkdirSync(stateDir, { recursive: true })
+  writeFileSync(path.join(stateDir, "kv.json"), JSON.stringify({ consent_152fz: true }) + "\n")
   render = await captureTui({
     cwd: PROJECT_ROOT,
     command: "bun",
@@ -47,7 +55,7 @@ beforeAll(async () => {
     // concurrency 30s is not enough on a loaded machine.
     timeoutMs: 90_000,
   })
-  frame = plain(render.output)
+  frame = await screenFrame(render.settledOutput, 140, 45)
 }, TEST_TIMEOUT)
 
 afterAll(async () => {
@@ -79,7 +87,12 @@ test(
     expect(frame).toContain(icons.flag)
     expect(frame).toContain(icons.attach)
     expect(frame).toContain(icons.paste)
-    const at = (glyph: string) => frame.lastIndexOf(glyph)
+    // `frame` is the final rendered screen, so the toolbar is one row: compare
+    // the glyph positions inside that row.
+    const glyphs = [icons.lockClosed, icons.commit, icons.fileImport, icons.flag, icons.attach, icons.paste]
+    const toolbar = [...frame.split("\n")].reverse().find((line) => glyphs.every((glyph) => line.includes(glyph)))
+    expect(toolbar, `the prompt toolbar row is rendered. Screen:\n${frame}`).toBeTruthy()
+    const at = (glyph: string) => toolbar!.indexOf(glyph)
     expect(at(icons.lockClosed)).toBeLessThan(at(icons.commit))
     expect(at(icons.commit)).toBeLessThan(at(icons.fileImport))
     expect(at(icons.fileImport)).toBeLessThan(at(icons.flag))

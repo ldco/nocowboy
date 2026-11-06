@@ -8,6 +8,8 @@
  * broken render fails loudly instead of skipping.
  */
 import { createRequire } from "node:module"
+import { StringDecoder } from "node:string_decoder"
+import { Terminal } from "@xterm/headless"
 // @ts-expect-error — @lydell/node-pty ships types but its exports map has no
 // `types` condition, so TypeScript cannot resolve them (same as src/pty/pty.node.ts).
 import type { IPty } from "@lydell/node-pty"
@@ -52,6 +54,31 @@ const spawn = nodePty.spawn
 const QUERY_RE = /\x1b\[[0-9;?]*[a-zA-Z]/g
 const OSC_RE = /\x1b\][^\x07]*\x07/g
 
+/**
+ * Render the captured PTY stream into the final screen. A stream is not a
+ * screen: redraws repeat glyphs and a `lastIndexOf` over the raw bytes measures
+ * the wrong frame. xterm applies the cursor/erase sequences for us.
+ */
+export async function screenFrame(output: string, columns = 140, rows = 45): Promise<string> {
+  const term = new Terminal({ cols: columns, rows, allowProposedApi: true })
+  await new Promise<void>((resolve) => term.write(output, () => resolve()))
+  const lines: string[] = []
+  for (let y = 0; y < rows; y++) {
+    const line = term.buffer.active.getLine(y)
+    if (!line) {
+      lines.push("")
+      continue
+    }
+    // translateToString() replaces some icon glyphs with U+FFFD; the raw cell
+    // chars keep what the TUI actually emitted.
+    let text = ""
+    for (let x = 0; x < line.length; x++) text += line.getCell(x)?.getChars() ?? " "
+    lines.push(text.replace(/\s+$/, ""))
+  }
+  term.dispose()
+  return lines.join("\n")
+}
+
 /** Strip ANSI so assertions read the same text a user sees. */
 export function plain(frame: string): string {
   return frame.replace(QUERY_RE, "").replace(OSC_RE, "").replace(/\x1b[()][A-Z0-9]/g, "")
@@ -91,6 +118,8 @@ export type PtyRenderOptions = {
 
 export type PtyRender = {
   output: string
+  /** Output at the settle deadline, BEFORE the shutdown Ctrl-C. Render this. */
+  settledOutput: string
   stop: () => Promise<void>
 }
 
@@ -99,6 +128,10 @@ type ReadCallback = (data: string) => void
 /** Reads a pty master fd until EIO (the child closed the terminal). */
 async function readLoop(fd: number, onData: ReadCallback) {
   const buffer = Buffer.alloc(65_536)
+  // A read can split a multi-byte UTF-8 glyph (icons are 3-byte codepoints).
+  // Decoding each chunk independently turned a split glyph into U+FFFD, so the
+  // terminal buffer lost the icon and readiness/toolbar assertions flaked.
+  const decoder = new StringDecoder("utf8")
   while (true) {
     const result = await new Promise<{ error?: NodeJS.ErrnoException; read?: number }>((resolve) => {
       fs.read(fd, buffer, 0, buffer.length, null, (error: NodeJS.ErrnoException, read: number) =>
@@ -110,10 +143,14 @@ async function readLoop(fd: number, onData: ReadCallback) {
         await Bun.sleep(5)
         continue
       }
-      if (result.error.code === "EIO" || result.error.code === "EBADF") return
+      if (result.error.code === "EIO" || result.error.code === "EBADF") {
+        const tail = decoder.end()
+        if (tail) onData(tail)
+        return
+      }
       throw result.error
     }
-    if (result.read) onData(buffer.toString("utf8", 0, result.read))
+    if (result.read) onData(decoder.write(buffer.subarray(0, result.read)))
   }
 }
 
@@ -217,12 +254,15 @@ export async function captureTui(options: PtyRenderOptions): Promise<PtyRender> 
       // Let the final frames flush, then resolve with the captured output and
       // tear the process down (graceful Ctrl-C, group kill as fallback).
       setTimeout(() => {
+        // Snapshot BEFORE Ctrl-C: the shutdown can clear the screen, and a
+        // screen rendered from `output` would then be blank.
+        const settledOutput = output
         try {
           child.write("\x03")
         } catch {}
         setTimeout(() => {
           void stop()
-          resolveReady({ output, stop })
+          resolveReady({ output, settledOutput, stop })
         }, 100)
       }, settleMs)
     }
