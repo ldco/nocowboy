@@ -7,9 +7,11 @@ import { useKV } from "@tui/context/kv"
 export const [sidebarOpen, setSidebarOpen] = createSignal(false)
 
 /**
- * Sidebar geometry. The sidebar sits on the left of the session row, so the
- * pointer column is exactly the sidebar width: dragging the divider right
- * widens the sidebar and dragging it left cannot go below the base width.
+ * Sidebar geometry. The sidebar sits on the RIGHT of the session row (where it
+ * has always been), immediately after the transcript, with a one-column
+ * divider on its left edge. The pointer column maps to the width from the
+ * right: dragging the divider left widens the sidebar, dragging it right
+ * shrinks it no further than the base width.
  */
 export const DEFAULT_SIDEBAR_WIDTH = 42
 export const MAX_SIDEBAR_WIDTH = 80
@@ -35,13 +37,23 @@ export function maxSidebarWidth(terminalWidth: number): number {
 
 /**
  * One-way clamp: the sidebar can only grow from DEFAULT_WIDTH up to the
- * terminal-safe maximum. Any pointer column below the base width snaps back.
+ * terminal-safe maximum. Any width below the base snaps back.
  */
-export function clampSidebarWidth(pointerX: number, terminalWidth: number): number {
+export function clampSidebarWidth(width: number, terminalWidth: number): number {
   return Math.max(
     DEFAULT_SIDEBAR_WIDTH,
-    Math.min(maxSidebarWidth(terminalWidth), Math.round(pointerX)),
+    Math.min(maxSidebarWidth(terminalWidth), Math.round(width)),
   )
+}
+
+/**
+ * Width implied by a pointer column on the divider's left edge, when the
+ * sidebar is anchored to the RIGHT of the terminal. The divider occupies one
+ * column immediately left of the sidebar, so it is at
+ * `terminalWidth - width - SIDEBAR_DIVIDER_WIDTH`.
+ */
+export function sidebarWidthFromPointer(pointerX: number, terminalWidth: number): number {
+  return clampSidebarWidth(terminalWidth - pointerX - SIDEBAR_DIVIDER_WIDTH, terminalWidth)
 }
 
 export function toggle(): void {
@@ -78,7 +90,7 @@ export function useSidebarResize(terminalWidth: () => number) {
     },
     dragTo(pointerX: number) {
       if (!sidebarDragging()) return
-      setSidebarWidth(clampSidebarWidth(pointerX, terminalWidth()))
+      setSidebarWidth(sidebarWidthFromPointer(pointerX, terminalWidth()))
     },
     end() {
       if (!sidebarDragging()) return

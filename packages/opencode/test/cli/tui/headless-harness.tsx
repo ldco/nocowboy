@@ -67,7 +67,12 @@ export function harnessFetch() {
   })
 }
 
-export async function mountHeadless(root: () => JSX.Element, options: HeadlessOptions = {}): Promise<HeadlessHarness> {
+/**
+ * `root` replaces the app tree for component-level tests. Omit it to mount the
+ * REAL application shell (home screen, TopBar/BottomBar, shell sidebar) — the
+ * only honest way to assert that a layout holds on the first screen too.
+ */
+export async function mountHeadless(root?: () => JSX.Element, options: HeadlessOptions = {}): Promise<HeadlessHarness> {
   const width = options.width ?? 120
   const height = options.height ?? 40
   const calls = harnessFetch()

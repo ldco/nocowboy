@@ -1253,12 +1253,12 @@ export function Session() {
           tui: tuiConfig,
         }}
       >
-        {/* Row-reverse keeps the sidebar on the left while the sidebar block
-            stays after the transcript in the tree, so the narrow overlay still
-            paints above the chat. */}
+        {/* The transcript takes the growing left cell; the divider and the
+            sidebar follow it, so the sidebar stays on the RIGHT in every
+            screen (it must never jump sides when a chat is opened). */}
         <box
           ref={(node: any) => (resizeRow = node)}
-          flexDirection="row-reverse"
+          flexDirection="row"
           flexGrow={1}
           minHeight={0}
           onMouseDrag={(event: any) => {

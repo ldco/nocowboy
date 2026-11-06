@@ -17,18 +17,21 @@ disappeared.
 
 `packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx`:
 
-- New dedicated system row between the model line and the token row:
-  `height={1}`, `flexShrink={0}`, always rendered. While idle it still occupies
-  its line (the «Система:» label), so the bottom edge is constant.
+- New dedicated system row as the LAST line of the prompt chrome — directly
+  under the prompt area (input, model line, token row): `height={1}`,
+  `flexShrink={0}`. In a session it is always rendered; while idle it still
+  occupies its line (the «Система:» label), so the bottom edge is constant. On
+  the home prompt (no session) there is no run status, so the row appears only
+  while a workspace is being created instead of leaving a stray empty label.
 - Moved into it: «Думаю…»/«Работа…», the provider-stall countdown, retry text,
   workspace creation / warp notices, the ctrl+c exit hint and `esc прервать`.
 - The message cell is measured (`onSizeChange`) and the text is cut with
   `Locale.truncate` to end in `…`; it never wraps. Native `truncate` was avoided
   because it keeps a tail and emits ASCII `...`. The `esc` hint is a
   non-shrinking sibling, so a long message cannot swallow it.
-- The token row is now statistics only: token usage / agent shortcut /
+- The token row is statistics only: token usage / agent shortcut /
   `ctrl+p команды` (plus the short editor-context chip). It is a fixed one-line
-  row and never contains a system message.
+  row and never contains a system message; the system line sits below it.
 
 `packages/opencode/src/cli/cmd/tui/context/i18n-catalog.ts`:
 

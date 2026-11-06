@@ -75,7 +75,7 @@ import { ToastProvider, useToast } from "@tui/ui/toast"
 import { ExitProvider, useExit } from "@tui/context/exit"
 import { DialogSelect } from "@tui/ui/dialog-select"
 import { Link } from "@tui/ui/link"
-import { Sidebar } from "@/nocowboy/cli/cmd/tui/routes/session/sidebar"
+import { Sidebar, SidebarDivider } from "@/nocowboy/cli/cmd/tui/routes/session/sidebar"
 import { TuiEvent } from "@tui/event"
 import { KVProvider, useKV } from "@tui/context/kv"
 import { Provider } from "@/provider/provider"
@@ -83,7 +83,12 @@ import { ArgsProvider, useArgs, type Args } from "@tui/context/args"
 import open from "open"
 import { PromptRefProvider, usePromptRef } from "@tui/context/prompt"
 import * as NoCowboyApp from "./app-customizations"
-import { sidebarOpen, sidebarWidth, toggle as toggleSidebar } from "@/nocowboy/cli/cmd/tui/context/sidebar-state"
+import {
+  sidebarOpen,
+  sidebarWidth,
+  toggle as toggleSidebar,
+  useSidebarResize,
+} from "@/nocowboy/cli/cmd/tui/context/sidebar-state"
 import { configureIcons } from "@/nocowboy/icons"
 import { createAutopilotSessionFromLocal, launchAutopilot } from "@/nocowboy/cli/cmd/tui/component/autopilot-row" // nocowboy_change
 import { TuiConfigProvider, useTuiConfig } from "@tui/context/tui-config"
@@ -393,6 +398,11 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
   const exit = useExit()
   const promptRef = usePromptRef()
   const routes: RouteMap = new Map()
+  // The shell-level sidebar (home, files, editor, git, db, api) is the same
+  // right-anchored panel as the session one, and it must resize the same way:
+  // a one-column divider on its left edge, tracked by the containing row.
+  const resize = useSidebarResize(() => dimensions().width)
+  let resizeRow: any
   const [routeRev, setRouteRev] = createSignal(0)
   const routeView = (name: string) => {
     routeRev()
@@ -1208,7 +1218,31 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
           <ScreenProvider>
             <WorkbenchProvider>
             <TopBar />
-            <box flexGrow={1} minHeight={0} flexDirection="row">
+            <box
+              ref={(node: any) => (resizeRow = node)}
+              flexGrow={1}
+              minHeight={0}
+              flexDirection="row"
+              onMouseDrag={(event: any) => {
+                event?.preventDefault?.()
+                resize.dragTo(event.x)
+              }}
+              onMouseMove={(event: any) => {
+                event?.preventDefault?.()
+                resize.dragTo(event.x)
+              }}
+              onMouseUp={() => resize.end()}
+              onMouseDragEnd={() => resize.end()}
+              onMouseOut={(event: any) => {
+                if (!resizeRow) return
+                const inside =
+                  event.x >= resizeRow.x &&
+                  event.x < resizeRow.x + resizeRow.width &&
+                  event.y >= resizeRow.y &&
+                  event.y < resizeRow.y + resizeRow.height
+                if (!inside) resize.end()
+              }}
+            >
               <box flexGrow={1} minHeight={0} flexDirection="column">
                 <Switch
                   fallback={
@@ -1253,6 +1287,7 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
                 </Switch>
               </box>
               <Show when={sidebarOpen() && (useScreen().screen() !== "chat" || route.data.type !== "session") && dimensions().width > 120}>
+                <SidebarDivider />
                 <Sidebar sessionID={sidebarSessionID()} />
               </Show>
             </box>

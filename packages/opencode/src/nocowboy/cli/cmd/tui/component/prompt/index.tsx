@@ -1952,13 +1952,59 @@ flexShrink={0}
             }
           />
         </box>
-        {/* Permanent system row. It is the only place for «Думаю…», stall and
-            retry messages, workspace/warp notices and the ESC hint, so the
-            token row below stays a clean statistics line. The row reserves
-            exactly one line even while idle: a message appearing or
-            disappearing cannot grow the footer or move the bottom edge.
+        {/* Token row: statistics and control hints only. System messages live
+            in the row below, so this line never wraps and never changes height. */}
+        <box width="100%" height={1} flexShrink={0} flexDirection="row" minWidth={0}>
+          <box flexGrow={1} />
+          <box gap={2} flexDirection="row" flexShrink={0}>
+            <Show when={editorContextLabelState() !== "none" ? editorFileLabelDisplay() : undefined}>
+              {(file) => (
+                <text fg={editorContextLabelState() === "pending" ? theme.secondary : theme.textMuted}>{file()}</text>
+              )}
+            </Show>
+            <Switch>
+              <Match when={store.mode === "normal"}>
+                <Switch>
+                  <Match when={usage()}>
+                    {(item) => (
+                      <text fg={theme.textMuted} wrapMode="none">
+                        {item().context}
+                      </text>
+                    )}
+                  </Match>
+                  <Match when={true}>
+                    <text fg={theme.text}>
+                      {agentShortcut()} <span style={{ fg: theme.textMuted }}>{t("status.agents")}</span>
+                    </text>
+                  </Match>
+                </Switch>
+                <text
+                  selectable={false}
+                  fg={theme.text}
+                  onMouseDown={(e: MouseEvent) => { e.preventDefault?.(); command.show() }}
+                >
+                  {paletteShortcut()} <span style={{ fg: theme.textMuted }}>{t("dialog.commandsHint")}</span>
+                </text>
+              </Match>
+              <Match when={store.mode === "shell"}>
+                <text fg={theme.text}>
+                  esc <span style={{ fg: theme.textMuted }}>{t("session.exitShellMode")}</span>
+                </text>
+              </Match>
+            </Switch>
+          </box>
+        </box>
+        {/* Permanent system row: the LAST line of the prompt chrome, directly
+            under the prompt area (input, model line, token row). It is the only
+            place for «Думаю…», stall and retry messages, workspace/warp notices
+            and the ESC hint. In a session it always exists, idle or busy, so a
+            message appearing or disappearing cannot grow the footer or move the
+            bottom edge. On the home prompt (no session) there is no run status
+            to show; the row appears only while a workspace is being created,
+            instead of leaving a stray empty label under the input.
             The message cell truncates with «…» instead of wrapping, and the
             ESC hint is a non-shrinking sibling so it is never swallowed. */}
+        <Show when={props.sessionID !== undefined || workspaceCreating()}>
         <box
           ref={(r: BoxRenderable) => {
             systemRow = r
@@ -2165,48 +2211,7 @@ flexShrink={0}
             </text>
           </Show>
         </box>
-        {/* Token row: statistics and control hints only. System messages live
-            in the row above, so this line never wraps and never changes height. */}
-        <box width="100%" height={1} flexShrink={0} flexDirection="row" minWidth={0}>
-          <box flexGrow={1} />
-          <box gap={2} flexDirection="row" flexShrink={0}>
-            <Show when={editorContextLabelState() !== "none" ? editorFileLabelDisplay() : undefined}>
-              {(file) => (
-                <text fg={editorContextLabelState() === "pending" ? theme.secondary : theme.textMuted}>{file()}</text>
-              )}
-            </Show>
-            <Switch>
-              <Match when={store.mode === "normal"}>
-                <Switch>
-                  <Match when={usage()}>
-                    {(item) => (
-                      <text fg={theme.textMuted} wrapMode="none">
-                        {item().context}
-                      </text>
-                    )}
-                  </Match>
-                  <Match when={true}>
-                    <text fg={theme.text}>
-                      {agentShortcut()} <span style={{ fg: theme.textMuted }}>{t("status.agents")}</span>
-                    </text>
-                  </Match>
-                </Switch>
-                <text
-                  selectable={false}
-                  fg={theme.text}
-                  onMouseDown={(e: MouseEvent) => { e.preventDefault?.(); command.show() }}
-                >
-                  {paletteShortcut()} <span style={{ fg: theme.textMuted }}>{t("dialog.commandsHint")}</span>
-                </text>
-              </Match>
-              <Match when={store.mode === "shell"}>
-                <text fg={theme.text}>
-                  esc <span style={{ fg: theme.textMuted }}>{t("session.exitShellMode")}</span>
-                </text>
-              </Match>
-            </Switch>
-          </box>
-        </box>
+        </Show>
       </box>
       <Autocomplete
         sessionID={props.sessionID}

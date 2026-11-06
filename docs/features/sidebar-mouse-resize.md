@@ -7,13 +7,15 @@ the mouse and never shrunk below its base width.
 
 ## What it does
 
-- A one-column vertical divider (`│`) sits between the sidebar and the
-  transcript. Pressing it starts a drag, moving the pointer updates the width
-  live, releasing it commits the value.
-- The clamp is strictly one-way:
-  `Math.max(DEFAULT_WIDTH, Math.min(MAX_WIDTH, pointerColumn))`, where
-  `DEFAULT_WIDTH = 42`. Pulling the divider past the sidebar's base width snaps
-  back to 42; the sidebar can only grow from there.
+- A one-column vertical divider (`│`) sits on the sidebar's left edge. The
+  sidebar is anchored to the RIGHT in every screen (home, session, files…), so
+  opening a chat never flips the layout. Pressing the divider starts a drag,
+  moving the pointer updates the width live, releasing it commits the value.
+- Width from the pointer: `width = terminalWidth - pointerColumn - 1`. The
+  clamp is strictly one-way:
+  `Math.max(DEFAULT_WIDTH, Math.min(MAX_WIDTH, width))`, where
+  `DEFAULT_WIDTH = 42`. Dragging the divider LEFT grows the sidebar; dragging
+  it right past the base width snaps back to 42 — the panel never narrows.
 - `MAX_WIDTH` (80) is also bounded by the terminal so the main panel always
   keeps at least 40 columns and can never collapse:
   `max = min(80, terminalWidth - 40 - 1)`.
@@ -28,29 +30,33 @@ the mouse and never shrunk below its base width.
 
 ## Layout
 
-The sidebar is on the left of the session row, the divider follows it, and the
-transcript fills the rest. `contentWidth` subtracts the real sidebar width plus
-the divider column and the transcript's 4 columns of padding, so text wraps to
-exactly the visible panel width.
+The transcript fills the left cell, then the divider, then the right-anchored
+sidebar. The same row is used by the session route and by the application shell
+(home / files / editor / git / db / api), so the panel sits on the right and
+drags identically everywhere. `contentWidth` subtracts the real sidebar width
+plus the divider column and the transcript's 4 columns of padding, so text wraps
+to exactly the visible panel width.
 
 ## Key files
 
 - `packages/opencode/src/nocowboy/cli/cmd/tui/context/sidebar-state.tsx` —
   `DEFAULT_SIDEBAR_WIDTH`, `MAX_SIDEBAR_WIDTH`, `MIN_MAIN_WIDTH`,
-  `sidebarWidth`/`sidebarDragging` signals, `clampSidebarWidth`, and
-  `useSidebarResize` (live drag + kv write on end).
+  `sidebarWidth`/`sidebarDragging` signals, `sidebarWidthFromPointer`,
+  `clampSidebarWidth`, and `useSidebarResize` (live drag + kv write on end).
 - `packages/opencode/src/nocowboy/cli/cmd/tui/routes/session/sidebar.tsx` —
   root `width={sidebarWidth()}` and the exported `SidebarDivider`.
 - `packages/opencode/src/nocowboy/cli/cmd/tui/routes/session/index.tsx` —
   row drag/up handlers, wide-mode divider render, real-width `contentWidth`.
-- `packages/opencode/src/nocowboy/cli/cmd/tui/app.tsx` — the narrow overlay
+- `packages/opencode/src/nocowboy/cli/cmd/tui/app.tsx` — the shell-level
+  sidebar renders the same divider and row drag handlers; the narrow overlay
   backdrop uses the same width as the sidebar it covers.
 
 ## Verification
 
 - `packages/opencode/test/nocowboy/cli/cmd/tui/sidebar-resize.test.tsx` mounts
   the real session route with the headless renderer and asserts:
-  - drag right stops at `MAX_WIDTH`; drag left clamps at `DEFAULT_WIDTH`;
+  - the sidebar stays on the right of the divider;
+  - drag left stops at `MAX_WIDTH`; drag right clamps at `DEFAULT_WIDTH`;
   - the divider changes color while dragging;
   - hide/show via `toggle()` preserves the width;
   - a 100-column terminal keeps the overlay and ignores drags.

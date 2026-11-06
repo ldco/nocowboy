@@ -99,6 +99,9 @@ test("the system row is reserved while idle and keeps the bottom edge fixed", as
   expect(busySystem.line).toContain("Думаю…")
   expect(busyTokens.index).toBe(idleTokens.index)
   expect(busySystem.index).toBe(idleSystem.index)
+  // The system line is the last chrome row, directly under the prompt area
+  // (below the token row), not wedged between the model line and the tokens.
+  expect(idleSystem.index).toBeGreaterThan(idleTokens.index)
 })
 
 test("a long retry message truncates with … and keeps esc прервать visible", async () => {
@@ -154,5 +157,5 @@ test("stall text renders in the system row, not in the token row", async () => {
   expect(system.line).toContain("esc")
   expect(tokens.line).not.toContain("Провайдер")
   expect(tokens.line).not.toContain("прерывание")
-  expect(system.index).toBeLessThan(tokens.index)
+  expect(system.index).toBeGreaterThan(tokens.index)
 })

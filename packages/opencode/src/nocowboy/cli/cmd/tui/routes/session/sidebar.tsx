@@ -61,10 +61,11 @@ type SidebarTab = "info" | "roadmap" | "activity" | "history" | "commands" | "se
 const brand = RGBA.fromInts(0xff, 0x68, 0x00)
 
 /**
- * One-column drag handle between the sidebar and the transcript. The sidebar
- * sits left of this divider, so the pointer column is the sidebar width; the
- * pointer tracking itself lives on the session row (see routes/session), since
- * a one-column target loses the pointer as soon as the drag starts.
+ * One-column drag handle on the sidebar's left edge. The sidebar is anchored to
+ * the RIGHT, so this divider sits immediately left of it (`terminalWidth -
+ * width - 1`) and moving it left widens the sidebar. The pointer tracking
+ * itself lives on the containing row (see routes/session and app), since a
+ * one-column target loses the pointer as soon as the drag starts.
  */
 export function SidebarDivider() {
   const { theme } = useTheme()
