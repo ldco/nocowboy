@@ -34,6 +34,16 @@ import { Log } from "../util/log"
 
 const log = Log.create({ service: "tree-sitter-parser" })
 
+/**
+ * Loaded language WASM and parser/query pairs are reused across calls. The
+ * audit walks thousands of files; reloading a language module and constructing
+ * a query per file exhausted the WASM heap and silently made later parses
+ * return nothing. A parser is only used synchronously, so one instance per
+ * extension is safe in this runtime.
+ */
+const languageCache = new Map<string, Promise<LanguageT>>()
+const parserCache = new Map<string, { parser: ParserT; query: QueryT }>()
+
 export interface LanguageParser {
   [key: string]: {
     parser: ParserT
@@ -275,7 +285,7 @@ export function resolveLanguageWasmPath(langName: string, sourceDirectory?: stri
   }
 }
 
-async function loadLanguage(langName: string, sourceDirectory?: string) {
+async function loadLanguageUncached(langName: string, sourceDirectory?: string) {
   const { Language } = require("web-tree-sitter")
   const resolved = resolveLanguageWasmPath(langName, sourceDirectory)
 
@@ -295,6 +305,16 @@ async function loadLanguage(langName: string, sourceDirectory?: string) {
     })
     throw error
   }
+}
+
+function loadLanguage(langName: string, sourceDirectory?: string): Promise<LanguageT> {
+  const key = `${sourceDirectory ?? ""}\u0000${langName}`
+  const cached = languageCache.get(key)
+  if (cached) return cached
+  const pending = loadLanguageUncached(langName, sourceDirectory)
+  languageCache.set(key, pending)
+  pending.catch(() => languageCache.delete(key))
+  return pending
 }
 
 let isParserInitialized = false
@@ -340,11 +360,19 @@ export async function loadRequiredLanguageParsers(filesToParse: string[], source
     const entry = extToEntry(ext)
     if (!entry) throw new Error(`Unsupported language: ${ext}`)
 
+    const cacheKey = `${sourceDirectory ?? ""}\u0000${entry.parserKey}`
+    const cached = parserCache.get(cacheKey)
+    if (cached) {
+      parsers[entry.parserKey] = cached
+      continue
+    }
     const language = await loadLanguage(entry.languageName, sourceDirectory)
     const query = new Query(language, entry.query)
     const parser = new Parser()
     parser.setLanguage(language)
-    parsers[entry.parserKey] = { parser, query }
+    const loaded = { parser, query }
+    parserCache.set(cacheKey, loaded)
+    parsers[entry.parserKey] = loaded
   }
 
   return parsers

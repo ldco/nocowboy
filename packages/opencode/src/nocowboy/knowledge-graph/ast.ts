@@ -69,13 +69,26 @@ function fileOfSymbol(id: string): string {
   return hash === -1 ? id : id.slice(0, hash)
 }
 
+export interface AstGraphOptions {
+  /**
+   * Repo-relative source files to parse. Omitted discovers via
+   * `listSourceFiles`; callers narrow it to production audit scope.
+   */
+  files?: readonly string[]
+  /**
+   * Receives the definitions parsed for each file. Audit rules need the kind
+   * and line of every symbol; this avoids parsing the same file a second time.
+   */
+  onDefinitions?: (file: string, definitions: readonly AstDefinition[]) => void
+}
+
 /**
  * Build a full AST graph for a project root. Pure with respect to the provider:
  * it reads source files and returns a fresh snapshot. Never throws — a file that
  * cannot be parsed simply contributes no definitions or call edges.
  */
-export async function buildAstGraph(root: string): Promise<GraphSnapshot> {
-  const files = listSourceFiles(root)
+export async function buildAstGraph(root: string, options: AstGraphOptions = {}): Promise<GraphSnapshot> {
+  const files = options.files ? [...options.files].map((file) => file.replaceAll("\\", "/")).sort() : listSourceFiles(root)
   const nodes: GraphNode[] = []
   const edges: GraphEdge[] = []
   const edgeKeys = new Set<string>()
@@ -97,6 +110,7 @@ export async function buildAstGraph(root: string): Promise<GraphSnapshot> {
   for (const file of files) {
     const found = await parseDefinitionsForFile(join(root, file))
     definitions.set(file, found)
+    options.onDefinitions?.(file, found)
     for (const def of found) {
       const id = `${file}#${def.name}`
       if (seenSymbols.has(id)) continue

@@ -20,6 +20,7 @@ import {
   type FindingDetector,
 } from "./finding"
 import { DUPLICATION_RULE } from "./rules/duplication"
+import { GRAPH_RULES } from "./rules/graph"
 import { RENAR_LANGUAGE, RENAR_RULE_IDS, RENAR_RULE_VERSION } from "./rules/renar"
 import { UNSAFE_RULES } from "./rules/unsafe"
 
@@ -270,6 +271,8 @@ export const CORE_RULES: readonly AuditRule[] = [
       autofixable: false,
     }),
   ),
+  // Graph rules are language-independent; append-only.
+  ...GRAPH_RULES,
 ]
 
 /** A registry populated with `CORE_RULES`. */

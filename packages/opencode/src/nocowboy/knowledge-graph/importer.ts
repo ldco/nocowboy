@@ -16,7 +16,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
 import type { GraphEdge, GraphNode, GraphSnapshot } from "./provider"
 
-const SOURCE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]
+export const SOURCE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]
 const IGNORED_DIRS = new Set(["node_modules", ".git", "dist", "build", ".turbo", "coverage"])
 const SPECIFIER = /\b(?:import|export)\b[^"'`;]*?\bfrom\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)/g
 
@@ -67,7 +67,7 @@ function dirname(path: string): string {
   return index === -1 ? "" : path.slice(0, index)
 }
 
-function joinPosix(base: string, spec: string): string {
+export function joinImportPath(base: string, spec: string): string {
   const segments = (base ? base.split("/") : []).concat(spec.split("/"))
   const stack: string[] = []
   for (const segment of segments) {
@@ -79,17 +79,25 @@ function joinPosix(base: string, spec: string): string {
 }
 
 /**
- * Resolve a relative specifier against the file set. Returns every candidate:
- * `exact` only when there is exactly one, otherwise the caller marks `heuristic`.
+ * Resolve a root-relative or repo-relative path base to the files it can mean:
+ * the exact path, an extension-appended file, or an `index` file. Returns every
+ * candidate; `exact` only when there is exactly one.
  */
-function resolveSpecifier(importer: string, spec: string, files: ReadonlySet<string>): string[] {
-  if (!spec.startsWith(".")) return [] // bare/package import — external
-  const base = joinPosix(dirname(importer), spec)
+export function resolveFileCandidates(base: string, files: ReadonlySet<string>): string[] {
   const candidates = new Set<string>()
   if (files.has(base)) candidates.add(base)
   for (const ext of SOURCE_EXTENSIONS) if (files.has(base + ext)) candidates.add(base + ext)
   for (const ext of SOURCE_EXTENSIONS) if (files.has(`${base}/index${ext}`)) candidates.add(`${base}/index${ext}`)
   return [...candidates].sort()
+}
+
+/**
+ * Resolve a relative specifier against the file set. Returns every candidate:
+ * `exact` only when there is exactly one, otherwise the caller marks `heuristic`.
+ */
+function resolveSpecifier(importer: string, spec: string, files: ReadonlySet<string>): string[] {
+  if (!spec.startsWith(".")) return [] // bare/package import — external
+  return resolveFileCandidates(joinImportPath(dirname(importer), spec), files)
 }
 
 /**

@@ -1,0 +1,175 @@
+import { describe, expect, test } from "bun:test"
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { AUDIT_BASELINE_PATH, compareFindings, createBaseline, loadBaseline } from "@/nocowboy/audit/baseline"
+import {
+  GRAPH_LANGUAGE,
+  GRAPH_RULE_IDS,
+  isEntrypoint,
+  runGraphAudit,
+  type GraphAuditResult,
+} from "@/nocowboy/audit/rules/graph"
+import { coreRegistry } from "@/nocowboy/audit/registry"
+
+const FIXTURES = join(import.meta.dir, "fixtures")
+const REPO = join(import.meta.dir, "../../../../../..")
+
+function findingsFor(result: GraphAuditResult, ruleId: string) {
+  return result.findings.filter((finding) => finding.ruleId === ruleId)
+}
+
+describe("import-cycles", () => {
+  test("A -> B -> A yields a cycle finding", async () => {
+    const result = await runGraphAudit(join(FIXTURES, "cycle"))
+    const cycles = findingsFor(result, GRAPH_RULE_IDS.importCycles)
+
+    expect(cycles).toHaveLength(1)
+    expect(cycles[0]!.path).toBe("a/a.ts")
+    expect(cycles[0]!.message).toContain("a/a.ts")
+    expect(cycles[0]!.message).toContain("b/b.ts")
+    expect(cycles[0]!.severity).toBe("error")
+    expect(cycles[0]!.confidence).toBe("confirmed")
+    expect(cycles[0]!.evidence.join("\n")).toContain("import cycle")
+  })
+
+  test("a non-cyclic tree has no cycle finding", async () => {
+    const result = await runGraphAudit(join(FIXTURES, "dead-exports"))
+    expect(findingsFor(result, GRAPH_RULE_IDS.importCycles)).toEqual([])
+  })
+})
+
+describe("layer-violations", () => {
+  test("a UI file importing a Data file is caught", async () => {
+    const result = await runGraphAudit(join(FIXTURES, "layer"))
+    const violations = findingsFor(result, GRAPH_RULE_IDS.layerViolations)
+
+    expect(violations.some((finding) => finding.path === "ui/screen.ts")).toBe(true)
+    const violation = violations.find((finding) => finding.path === "ui/screen.ts")!
+    expect(violation.message).toContain("UI layer imports Data layer")
+    expect(violation.evidence.join("\n")).toContain("data/repo.ts")
+  })
+})
+
+describe("dead-exports", () => {
+  test("an unused export is a finding and a consumed export is not", async () => {
+    const result = await runGraphAudit(join(FIXTURES, "dead-exports"))
+    const dead = findingsFor(result, GRAPH_RULE_IDS.deadExports)
+
+    expect(dead.some((finding) => finding.message.includes("`unused`"))).toBe(true)
+    expect(dead.some((finding) => finding.message.includes("`used`"))).toBe(false)
+    // The entrypoint's own export is public surface, not dead code.
+    expect(dead.some((finding) => finding.path === "index.ts")).toBe(false)
+  })
+})
+
+describe("unreachable-symbols", () => {
+  test("a heuristic edge is not proof of reachability; an exact edge is", async () => {
+    const result = await runGraphAudit(join(FIXTURES, "unreachable"))
+    const unreachable = findingsFor(result, GRAPH_RULE_IDS.unreachableSymbols)
+
+    // A heuristic call is not evidence, so the heuristic-only symbol is reported.
+    expect(unreachable.some((finding) => finding.message.includes("`heuristicTarget`"))).toBe(true)
+    // An exact call proves a path, so the exact-target symbol is not reported.
+    expect(unreachable.some((finding) => finding.message.includes("`exactTarget`"))).toBe(false)
+    const finding = unreachable.find((item) => item.message.includes("`heuristicTarget`"))!
+    expect(finding.confidence).toBe("hypothesis")
+    expect(finding.evidence.join("\n")).toContain("heuristic call edges are not proof")
+  })
+})
+
+describe("unsupported-language coverage", () => {
+  test("a Ruby file yields an explicit unsupported-language entry", async () => {
+    const result = await runGraphAudit(join(FIXTURES, "unsupported"))
+    expect(result.coverage.unsupported).toContainEqual({
+      path: "main.rb",
+      extension: "rb",
+      language: "ruby",
+      reason: "unsupported-language",
+      parse: true,
+    })
+    expect(result.coverage.supported).toContain("src/app.ts")
+  })
+})
+
+describe("ratchet", () => {
+  test("a second run on an unchanged tree produces 0 new findings", async () => {
+    const root = join(FIXTURES, "dead-exports")
+    const first = await runGraphAudit(root)
+    const baseline = createBaseline(first.findings)
+    const second = await runGraphAudit(root)
+    const comparison = compareFindings(second.findings, baseline)
+
+    expect(comparison.newFindings).toEqual([])
+    expect(comparison.fixed).toEqual([])
+    expect(second.findings.map((finding) => finding.id)).toEqual(first.findings.map((finding) => finding.id))
+  })
+})
+
+describe("repository run", () => {
+  test(
+    "full scan is <=60s, scans no .nocowboy worktree, and adds no finding above baseline",
+    async () => {
+      const result = await runGraphAudit(REPO)
+
+      expect(result.stats.durationMs).toBeLessThan(60_000)
+      expect(result.findings.some((finding) => finding.path.startsWith(".nocowboy/"))).toBe(false)
+
+      const baseline = loadBaseline(join(REPO, AUDIT_BASELINE_PATH))
+      expect(baseline.findings.length).toBeGreaterThan(0)
+      const comparison = compareFindings(result.findings, baseline)
+
+      expect(comparison.newFindings).toEqual([])
+      // The critical rule: no new import cycle above the accepted baseline.
+      expect(comparison.newFindings.filter((finding) => finding.ruleId === GRAPH_RULE_IDS.importCycles)).toEqual([])
+      // Real layer violations are accepted only through the baseline.
+      expect(comparison.newFindings.filter((finding) => finding.ruleId === GRAPH_RULE_IDS.layerViolations)).toEqual([])
+    },
+    120_000,
+  )
+})
+
+describe("repository scope", () => {
+  test("a .nocowboy/worktrees copy is not scanned by the graph audit", async () => {
+    const root = mkdtempSync(join(tmpdir(), "audit-scope-"))
+    mkdirSync(join(root, "src"), { recursive: true })
+    mkdirSync(join(root, ".nocowboy/worktrees/copy/src"), { recursive: true })
+    writeFileSync(join(root, "src/index.ts"), "export function root() {\n  return 1\n}\n")
+    writeFileSync(
+      join(root, ".nocowboy/worktrees/copy/src/evil.ts"),
+      'import { evil } from "./evil"\nexport function evil(): number {\n  return evil()\n}\n',
+    )
+
+    const result = await runGraphAudit(root)
+    expect(result.findings.every((finding) => !finding.path.startsWith(".nocowboy/"))).toBe(true)
+    expect(result.findings).toEqual([])
+  })
+})
+
+describe("entrypoint allowlist", () => {
+  test("index, main, cli, tests and generated API files are entrypoints", () => {
+    for (const path of [
+      "packages/opencode/src/index.ts",
+      "packages/opencode/src/cli/cmd/audit.ts",
+      "packages/opencode/test/nocowboy/audit/graph/graph.test.ts",
+      "packages/sdk/js/src/gen/types.gen.ts",
+      "packages/ui/src/components/list.stories.tsx",
+      "src/main.ts",
+    ]) {
+      expect(isEntrypoint(path)).toBe(true)
+    }
+    expect(isEntrypoint("packages/opencode/src/nocowboy/review/cascade.ts")).toBe(false)
+  })
+})
+
+describe("registration", () => {
+  test("all four graph rules are registered append-only in CORE_RULES", () => {
+    const registry = coreRegistry()
+    for (const id of Object.values(GRAPH_RULE_IDS)) {
+      const rule = registry.get(GRAPH_LANGUAGE, id)
+      expect(rule).toBeDefined()
+      expect(rule?.detector).toBe("deterministic")
+      expect(rule?.version).toBe("1.0.0")
+    }
+  })
+})

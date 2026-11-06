@@ -68,6 +68,17 @@ function queryConstructor(): QueryCtor {
   return (require("web-tree-sitter") as { Query: QueryCtor }).Query
 }
 
+/** Call queries are read-only; build one per language instead of one per file. */
+const callQueryCache = new Map<string, QueryT>()
+
+function callQuery(ext: string, language: LanguageT): QueryT {
+  const cached = callQueryCache.get(ext)
+  if (cached) return cached
+  const query = new (queryConstructor())(language, CALL_QUERY)
+  callQueryCache.set(ext, query)
+  return query
+}
+
 /**
  * Load the language parser for a file's extension. Returns `null` for an
  * unsupported extension or an unavailable WASM — callers treat that as no AST.
@@ -163,7 +174,13 @@ export async function parseDefinitionsForFile(filePath: string): Promise<AstDefi
     if (!parsed) return []
     const tree = parsed.parser.parse(source)
     if (!tree) return []
-    return extractDefinitions(tree.rootNode, parsed.query).list.sort(compareDefinitions)
+    try {
+      return extractDefinitions(tree.rootNode, parsed.query).list.sort(compareDefinitions)
+    } finally {
+      // Tree-sitter trees hold WASM memory; leaking one per file exhausts the
+      // heap and silently turns later parses into empty results.
+      tree.delete()
+    }
   } catch {
     return []
   }
@@ -192,20 +209,23 @@ export async function parseCallEdgesForFile(filePath: string): Promise<AstCallEd
     if (!parsed) return []
     const tree = parsed.parser.parse(source)
     if (!tree) return []
-    const { byNodeId } = extractDefinitions(tree.rootNode, parsed.query)
-    const Query = queryConstructor()
-    const callQuery = new Query(parsed.language, CALL_QUERY)
-    const edges: AstCallEdge[] = []
-    for (const capture of callQuery.captures(tree.rootNode)) {
-      const callee = capture.node.text
-      if (!callee) continue
-      edges.push({
-        from: enclosingDefinition(capture.node, byNodeId),
-        to: callee,
-        line: capture.node.startPosition.row + 1,
-      })
+    try {
+      const { byNodeId } = extractDefinitions(tree.rootNode, parsed.query)
+      const query = callQuery(path.extname(filePath).toLowerCase().slice(1), parsed.language)
+      const edges: AstCallEdge[] = []
+      for (const capture of query.captures(tree.rootNode)) {
+        const callee = capture.node.text
+        if (!callee) continue
+        edges.push({
+          from: enclosingDefinition(capture.node, byNodeId),
+          to: callee,
+          line: capture.node.startPosition.row + 1,
+        })
+      }
+      return edges
+    } finally {
+      tree.delete()
     }
-    return edges
   } catch {
     return []
   }
