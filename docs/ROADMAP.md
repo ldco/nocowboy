@@ -51,6 +51,12 @@
   > **Version при импорте:** v1.23.0
   >
   > Source: docs/backlog/working/1.23.0/audit-adversarial-verifier.md
+  `verify:test packages/opencode/test/nocowboy/audit/verify/verifier.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/verify/repro.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/verify/cli.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/verify/verifier.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/verify/repro.ts`
+  `verify:file docs/features/audit-adversarial-verifier.md`
 - ⬜ Проверка валидации на границах доверия
   > ## Контекст
   >
@@ -203,6 +209,10 @@
   > **Version при импорте:** v1.23.0
   >
   > Source: docs/backlog/working/1.23.0/audit-duplication.md
+  `verify:test packages/opencode/test/nocowboy/audit/duplication/duplication.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/rules/duplication.ts`
+  `verify:file packages/nocowboy-indexing/src/tree-sitter/tokens.ts`
+  `verify:file docs/features/audit-duplication.md`
 - ⬜ Детерминированные правила на knowledge-graph: циклы, слои, мёртвый код
   > ## Контекст
   >
@@ -436,6 +446,11 @@
   > **Version при импорте:** v1.23.0
   >
   > Source: docs/backlog/working/1.23.0/audit-renar-metrics.md
+  `verify:test packages/opencode/test/nocowboy/audit/metrics/renar.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/metrics/metrics.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/rules/renar.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/metrics/compute.ts`
+  `verify:file docs/features/audit-renar-metrics.md`
 - ⬜ Семантический LLM-аудит по подсистемам на срезах графа
   > ## Контекст
   >
@@ -537,6 +552,11 @@
   > **Version при импорте:** v1.23.0
   >
   > Source: docs/backlog/working/1.23.0/audit-unsafe-leaks.md
+  `verify:test packages/opencode/test/nocowboy/audit/unsafe/unsafe.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/unsafe/quality-ratchet.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/rules/unsafe.ts`
+  `verify:file scripts/quality-ratchet.ts`
+  `verify:file docs/features/audit-unsafe-leaks.md`
 - ⬜ Findings → roadmap, ratchet и команда /audit
   > ## Контекст
   >

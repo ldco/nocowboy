@@ -282,7 +282,33 @@
       "review": {
         "attempts": 1,
         "started_at": "2026-11-06T20:33:33.337Z"
-      }
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/verify/verifier.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/verify/repro.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/verify/cli.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/verify/repro.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-adversarial-verifier.md"
+        }
+      ]
     },
     {
       "id": "audit-boundary-validation",
@@ -323,7 +349,25 @@
       "review": {
         "attempts": 1,
         "started_at": "2026-11-06T20:33:33.476Z"
-      }
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/duplication/duplication.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/rules/duplication.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/nocowboy-indexing/src/tree-sitter/tokens.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-duplication.md"
+        }
+      ]
     },
     {
       "id": "audit-graph-core-rules",
@@ -373,7 +417,29 @@
       "review": {
         "attempts": 1,
         "started_at": "2026-11-06T20:33:33.591Z"
-      }
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/metrics/renar.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/metrics/metrics.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/rules/renar.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/metrics/compute.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-renar-metrics.md"
+        }
+      ]
     },
     {
       "id": "audit-semantic-subsystems",
@@ -402,7 +468,29 @@
       "review": {
         "attempts": 1,
         "started_at": "2026-11-06T20:33:33.759Z"
-      }
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/unsafe/unsafe.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/unsafe/quality-ratchet.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/rules/unsafe.ts"
+        },
+        {
+          "type": "file",
+          "path": "scripts/quality-ratchet.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-unsafe-leaks.md"
+        }
+      ]
     },
     {
       "id": "audit-workflow",
