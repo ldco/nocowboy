@@ -1,0 +1,48 @@
+# Findings → roadmap, ratchet и команда /audit
+
+## Контекст
+
+Аудит бесполезен, если его находки не становятся работой и не мешают
+регрессу. В проекте уже есть две сильные модели: `roadmap/backlog-import.ts`
+(тикет → roadmap) и `scripts/quality-ratchet.ts` (baseline, «только вниз»).
+Нужно соединить их с аудитом: confirmed-находка создаёт тикет, а новая
+находка того же класса блокирует merge.
+
+Отдельно фиксируем проблему дублирования: roadmap — источник истины для
+продуктовой работы; NUTAUSIK task — исполнение конкретного item, а не
+параллельная доска.
+
+## Что делает
+
+- Confirmed-находки создают roadmap item / backlog-doc с repro и severity.
+- Ratchet: baseline, новые находки блокируют merge, старые не растут.
+- Команда `/audit` и CLI `nocowboy audit` с режимами `full | diff | rules |
+  report`; `--language <lang>` фильтрует прогон, отчёт группируется по языкам.
+- Findings дедуплицируются между прогонами по stable id.
+- E2E: дефект → находка → item → фикс → находка исчезла.
+
+## Точки кода
+
+- `packages/opencode/src/nocowboy/roadmap/backlog-import.ts` — импорт тикетов.
+- `packages/opencode/src/nocowboy/roadmap/audit.ts` — аудит и remediation.
+- `packages/opencode/src/nocowboy/roadmap/remediation.ts` — план исправления.
+- `packages/opencode/src/nocowboy/audit/baseline.ts`, `ratchet.ts` — ratchet.
+- `packages/opencode/src/nocowboy/cli/cmd/audit.ts` — CLI.
+- `packages/opencode/src/nocowboy/commands.ts` — регистрация команды.
+- `.nocowboy/command/audit.md` — слэш-команда.
+- `packages/opencode/test/nocowboy/audit/workflow/` — E2E.
+
+## AC
+
+- Confirmed-находка создаёт roadmap item / backlog-doc с repro и severity
+  (тест на фикстуре) (critical).
+- Ratchet блокирует новые находки и не даёт расти старым (тест).
+- `/audit` и `nocowboy audit full|diff|rules|report` работают (CLI-тест).
+- `nocowboy audit report --language py` фильтрует; отчёт группирует находки по
+  языкам; языки без правил явно перечислены в покрытии.
+- Findings дедуплицируются между прогонами по stable id (тест).
+- E2E: дефект → находка → item → фикс → находка исчезла.
+- `bun run typecheck` и целевые тесты зелёные.
+
+**Priority:** P1
+**Version при импорте:** v1.23.0
