@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "findings": [
+    {
+      "id": "af_8b5c90eef1a43514889469b800ca4196",
+      "ruleId": "boundary/unvalidated-input",
+      "path": "packages/nutausik/src/mcp/index.ts"
+    }
+  ]
+}

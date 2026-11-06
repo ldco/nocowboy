@@ -1,0 +1,172 @@
+# Trust-boundary validation rule
+
+> Part of the audit contract for v1.23.0. This document is the human-readable
+> counterpart of `packages/opencode/src/nocowboy/audit/rules/boundary.ts` and
+> the adapters under `packages/opencode/src/nocowboy/audit/languages/boundary/`.
+
+## Description
+
+HTTP routes, IPC channels, tool arguments and MCP calls receive bytes from
+outside the process. Type checks do not protect those entry points: a handler
+can read `request.body` and pass it on as a typed value without any runtime
+check. The boundary rule makes that omission visible as a deterministic,
+contract-valid `AuditFinding` with a `file:line` location.
+
+The question is the same at every boundary: **is untrusted input checked
+against a non-permissive schema before it is used?** The answer is supplied by a
+per-framework adapter, not by an LLM.
+
+Registry entries (appended to `CORE_RULES`):
+
+| language | rule id | version | detector | autofixable |
+|---|---|---|---|---|
+| `typescript` | `boundary/unvalidated-input` | `1.0.0` | deterministic | false |
+| `python` | `boundary/unvalidated-input` | `1.0.0` | deterministic | false |
+
+Findings are `critical`, `confirmed` and deterministic. The stable id includes
+the boundary symbol (`http:POST /users`, `tool:team_spawn`, …), so two routes in
+one file remain distinct while a moved line does not create a new identity.
+
+## Inventory and adapters
+
+`scanBoundaryFiles(files)` is the test seam; `scanBoundaryProject(root)` walks
+production files through `listAuditSourceFiles` (which already excludes
+`.nocowboy/**`, `node_modules`, fixtures and build output) and reads only files
+that can contain a boundary marker.
+
+| kind | frameworks with an adapter | detection |
+|---|---|---|
+| http | Effect `HttpApiEndpoint`, Express/Fastify/Hono style `app.post`, Node `http.createServer` | endpoint options, route call + raw input read, request stream/`JSON.parse` |
+| ipc | Electron `ipcMain.handle/on`, Node worker `parentPort.on` | channel registration + payload use |
+| tool | NoCowboy `Tool.define` / `defineTool` | `parameters` property and its schema expression |
+| mcp | MCP SDK `setRequestHandler(CallToolRequestSchema, …)`, `server.tool`, `server.registerTool` | handler arguments, schema argument/`inputSchema` |
+
+### TypeScript schema dialects
+
+The TypeScript adapter parses with the TypeScript syntax tree and recognises
+three dialects:
+
+- `zod` — `z.object`, `z.strictObject`, `z.record`, `z.array`, unions, and any
+  other `z.*` constructor;
+- `valibot` — `v.object`, `v.partial`, unions, arrays;
+- `effect-schema` — `Schema.Struct`, `Schema.Record`, `Schema.Union`,
+  `Schema.Array`, and local schema factories such as `parameterSchema(...)`.
+
+A validation point is a call on a schema: `.parse`, `.parseAsync`,
+`.safeParse`, `.safeParseAsync`, `Schema.decodeUnknown*`, or a `validate`
+middleware. `JSON.parse` is deliberately **not** validation: it produces bytes,
+not a checked shape.
+
+### Python pydantic / FastAPI
+
+The Python adapter reads class and route declarations line by line:
+
+- a `BaseModel` subclass (or a subclass of one) is a schema;
+- a FastAPI route parameter annotated with that model is a validation point;
+- `Model.model_validate(...)`, `Model.model_validate_json(...)`,
+  `parse_obj_as(Model, ...)` and `TypeAdapter(Model).validate_python(...)` are
+  validation points;
+- a `Request`, `dict`, untyped body parameter or `await request.json()` read
+  without one of the above is an unvalidated boundary.
+
+### Nested and partial schemas
+
+Schema detection follows chains (`.partial()`, `.annotate()`), records nested
+fields whose value is itself a schema, and marks `.partial()` / `Schema.partial`
+/ `v.partial` as `partial: true`. A partial schema is still a schema: a valid
+partial payload is not flagged. Nested fields are understood both inline
+(`profile: z.object(...)`) and by reference (`address: Address` in a pydantic
+model).
+
+### Unsupported frameworks
+
+A framework with no adapter is never a silent pass. The marker catalog in
+`languages/boundary/unsupported.ts` recognises Spring, ASP.NET, Laravel, Rails,
+Axum, Go `net/http`, NestJS and Koa, and records an `unsupported-framework`
+entry in the coverage section (path, line, framework, language, kind). Adding an
+adapter removes the markers from the catalog and adds a real analysis path.
+
+## Allowlist
+
+`scripts/audit-boundary-allowlist.json` contains explicit exceptions:
+
+```json
+{
+  "allow": [
+    {
+      "path": "packages/opencode/src/nocowboy/mcp/proxy.ts",
+      "kind": "http",
+      "symbol": "createServer",
+      "reason": "Transparent JSON-RPC relay: the spawned MCP server owns the request schema."
+    }
+  ]
+}
+```
+
+`parseBoundaryAllowlist` rejects an entry without a path, an invalid kind, or a
+reason shorter than 12 characters. Matching is exact on path plus the optional
+kind/symbol filters; a near miss does not suppress a finding. The allowlist file
+is loaded by `loadBoundaryAllowlist` and validated by the boundary test suite.
+
+## Baseline
+
+`scripts/audit-boundary-baseline.json` is a tracked `AuditBaseline` (the same
+format and comparison code as `scripts/audit-baseline.json`, but a separate
+file so the graph baseline is never rewritten by this rule). Existing boundaries
+are accepted by stable id; a new unvalidated boundary is a new finding and fails
+the ratchet. The baseline is generated from `writeBaseline` and is append-only in
+purpose: removing an entry is allowed only after the boundary is actually fixed.
+
+The targeted test compares a fresh scan with the checked-in baseline and
+asserts that `newFindings` is empty on the current tree.
+
+## Usage
+
+```ts
+import {
+  scanBoundaryProject,
+  loadBoundaryAllowlist,
+  loadBoundaryBaseline,
+  compareBoundaryBaseline,
+  BOUNDARY_ALLOWLIST_PATH,
+  BOUNDARY_BASELINE_PATH,
+} from "@/nocowboy/audit/rules/boundary"
+import { join } from "node:path"
+
+const root = process.cwd()
+const allowlist = loadBoundaryAllowlist(join(root, BOUNDARY_ALLOWLIST_PATH))
+const result = scanBoundaryProject(root, { allowlist })
+const comparison = compareBoundaryBaseline(result.findings, loadBoundaryBaseline(join(root, BOUNDARY_BASELINE_PATH)))
+
+console.log(result.coverage.frameworks) // supported adapters and per-framework site counts
+console.log(result.coverage.unsupported) // unsupported-framework entries
+console.log(comparison.newFindings) // must be empty for a passing ratchet
+```
+
+The result contains:
+
+| field | meaning |
+|---|---|
+| `findings` | unvalidated boundaries after the allowlist, as `AuditFinding` |
+| `sites` | every detected boundary, validated or not (the inventory) |
+| `allowlisted` | suppressed sites with the matched entry and justification |
+| `coverage.frameworks` | framework/language, `supported`, site and finding counts |
+| `coverage.unsupported` | frameworks recognised but not adapted |
+| `coverage.adapters` | adapter ids used (`typescript`, `python`) |
+
+## Tests
+
+`packages/opencode/test/nocowboy/audit/boundary/boundary.test.ts` and fixtures
+cover:
+
+- HTTP, IPC, tool-args and MCP unvalidated fixtures → one critical `${path}:${line}` finding each;
+- zod and pydantic symmetry: both unvalidated fixtures flag, both validated
+  fixtures are clean;
+- schema-present boundaries (`zod`, Effect `HttpApi`, IPC, tool, MCP) are clean;
+- justified allowlist suppresses exactly one boundary; wrong kind/symbol and
+  missing justification do not;
+- the repository allowlist loads and every entry names an existing file;
+- a fresh scan has no finding above the tracked baseline;
+- a Spring fixture yields `unsupported-framework` coverage and no finding;
+- nested zod/pydantic schemas and a valid partial zod schema are understood;
+- the rule is registered for `typescript` and `python` in `CORE_RULES`.

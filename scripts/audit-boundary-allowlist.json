@@ -1,0 +1,22 @@
+{
+  "allow": [
+    {
+      "path": "packages/opencode/src/nocowboy/mcp/proxy.ts",
+      "kind": "http",
+      "symbol": "createServer",
+      "reason": "Transparent JSON-RPC relay: the spawned MCP server owns the request schema, and the proxy must forward opaque envelopes unchanged."
+    },
+    {
+      "path": "packages/opencode/src/nocowboy/mcp/proxy-standalone.mjs",
+      "kind": "http",
+      "symbol": "createServer",
+      "reason": "Standalone build of the same transparent JSON-RPC relay; the spawned MCP server owns the request schema."
+    },
+    {
+      "path": "packages/opencode/src/server/routes/instance/httpapi/groups/tui.ts",
+      "kind": "http",
+      "symbol": "POST TuiPaths.controlResponse",
+      "reason": "Opaque TUI response relay: the payload shape is owned by the requesting TUI client and is delivered unchanged to the waiting caller."
+    }
+  ]
+}

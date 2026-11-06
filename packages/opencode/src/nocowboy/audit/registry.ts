@@ -25,6 +25,7 @@ import { RENAR_LANGUAGE, RENAR_RULE_IDS, RENAR_RULE_VERSION } from "./rules/rena
 import { UNSAFE_RULES } from "./rules/unsafe"
 import { LANGUAGE_PACK_RULES } from "./languages/catalog"
 import { CONTRACT_RULES } from "./rules/contract"
+import { BOUNDARY_RULES } from "./rules/boundary"
 
 export interface AuditRule {
   /** Canonical lowercase language id, e.g. `typescript`, `python`, `c++`. */
@@ -279,7 +280,9 @@ export const CORE_RULES: readonly AuditRule[] = [
   // before the language packs because the packs are the catalog tail by
   // contract (`language-packs.test.ts`).
   ...CONTRACT_RULES,
-  // Language packs (typescript, python, go) appended at the end; append-only.
+  // Trust-boundary validation adapters (typescript, python); append-only.
+  ...BOUNDARY_RULES,
+  // Language packs (typescript, python, go) remain the trailing group; append-only.
   ...LANGUAGE_PACK_RULES,
 ]
 

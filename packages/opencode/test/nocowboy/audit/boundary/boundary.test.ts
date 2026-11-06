@@ -1,0 +1,242 @@
+import { describe, expect, test } from "bun:test"
+import { existsSync, readFileSync } from "node:fs"
+import { join, resolve } from "node:path"
+import { coreRegistry } from "../../../../src/nocowboy/audit/registry"
+import {
+  BOUNDARY_ALLOWLIST_PATH,
+  BOUNDARY_BASELINE_PATH,
+  BOUNDARY_RULES,
+  BOUNDARY_RULE_ID,
+  BoundaryAllowlistError,
+  compareBoundaryBaseline,
+  loadBoundaryAllowlist,
+  inventoryBoundaries,
+  loadBoundaryBaseline,
+  parseBoundaryAllowlist,
+  scanBoundaryFiles,
+  scanBoundaryProject,
+  type BoundaryAllowlistEntry,
+} from "../../../../src/nocowboy/audit/rules/boundary"
+import { analyzeBoundaryFile } from "../../../../src/nocowboy/audit/languages/boundary"
+
+const FIXTURES = join(import.meta.dir, "fixtures")
+const ROOT = resolve(import.meta.dir, "../../../../../..")
+const FIXTURE_ROOT = "packages/opencode/src/fixture"
+
+function sourceOf(name: string): string {
+  return readFileSync(join(FIXTURES, name), "utf-8")
+}
+
+function fixturePath(name: string): string {
+  return `${FIXTURE_ROOT}/${name}`
+}
+
+function scan(name: string, options: { allowlist?: readonly BoundaryAllowlistEntry[] } = {}) {
+  return scanBoundaryFiles([{ path: fixturePath(name), source: sourceOf(name) }], options)
+}
+
+describe("unvalidated boundaries yield critical file:line findings", () => {
+  const cases: Array<{ file: string; kind: "http" | "ipc" | "tool" | "mcp" }> = [
+    { file: "http-unvalidated.ts", kind: "http" },
+    { file: "ipc-unvalidated.ts", kind: "ipc" },
+    { file: "tool-unvalidated.ts", kind: "tool" },
+    { file: "mcp-unvalidated.ts", kind: "mcp" },
+  ]
+
+  for (const entry of cases) {
+    test(`${entry.kind} fixture: ${entry.file}`, () => {
+      const result = scan(entry.file)
+      expect(result.findings).toHaveLength(1)
+      const finding = result.findings[0]!
+      expect(finding.ruleId).toBe(BOUNDARY_RULE_ID)
+      expect(finding.severity).toBe("critical")
+      expect(finding.confidence).toBe("confirmed")
+      expect(finding.detector).toBe("deterministic")
+      expect(finding.path).toBe(fixturePath(entry.file))
+      expect(finding.line).toBeGreaterThanOrEqual(1)
+      expect(finding.evidence[0]).toContain(`${finding.path}:${finding.line}`)
+      expect(result.sites).toHaveLength(1)
+      expect(result.sites[0]!.kind).toBe(entry.kind)
+      expect(result.sites[0]!.validated).toBe(false)
+    })
+  }
+})
+
+describe("TypeScript zod and Python pydantic are symmetric", () => {
+  test("both unvalidated fixtures produce one finding of the same rule and severity", () => {
+    const ts = scan("http-unvalidated.ts")
+    const py = scan("python-unvalidated.py")
+    expect(ts.findings).toHaveLength(1)
+    expect(py.findings).toHaveLength(1)
+    expect(ts.findings[0]!.ruleId).toBe(py.findings[0]!.ruleId)
+    expect(ts.findings[0]!.severity).toBe(py.findings[0]!.severity)
+    expect(ts.findings[0]!.severity).toBe("critical")
+    expect(ts.sites[0]!.framework).toBe("express-like")
+    expect(py.sites[0]!.framework).toBe("fastapi")
+  })
+
+  test("both validated fixtures are clean and name the schema", () => {
+    const ts = scan("http-validated.ts")
+    const py = scan("python-validated.py")
+    expect(ts.findings).toHaveLength(0)
+    expect(py.findings).toHaveLength(0)
+    expect(ts.sites[0]!.validated).toBe(true)
+    expect(py.sites[0]!.validated).toBe(true)
+    expect(ts.sites[0]!.schema).toContain("CreateUser")
+    expect(py.sites[0]!.schema).toBe("User")
+  })
+})
+
+describe("the same boundary with a schema is clean", () => {
+  test("zod route and Effect HttpApi endpoints validate their input", () => {
+    expect(scan("http-validated.ts").findings).toHaveLength(0)
+    expect(scan("http-effect-validated.ts").findings).toHaveLength(0)
+    expect(scan("ipc-validated.ts").findings).toHaveLength(0)
+    expect(scan("tool-validated.ts").findings).toHaveLength(0)
+    expect(scan("mcp-validated.ts").findings).toHaveLength(0)
+  })
+})
+
+describe("allowlist excludes only with a written justification", () => {
+  const path = fixturePath("http-unvalidated.ts")
+
+  test("a justified entry suppresses exactly the matching boundary", () => {
+    const result = scan("http-unvalidated.ts", {
+      allowlist: [
+        {
+          path,
+          kind: "http",
+          symbol: "POST /users",
+          reason: "The upstream gateway validates this route before proxying it.",
+        },
+      ],
+    })
+    expect(result.findings).toHaveLength(0)
+    expect(result.allowlisted).toHaveLength(1)
+    expect(result.allowlisted[0]!.entry.reason).toContain("gateway validates")
+  })
+
+  test("an entry for another kind or symbol does not suppress the finding", () => {
+    const result = scan("http-unvalidated.ts", {
+      allowlist: [
+        { path, kind: "tool", reason: "Wrong kind must not match an HTTP boundary." },
+        { path, kind: "http", symbol: "GET /other", reason: "Wrong symbol must not match this route." },
+      ],
+    })
+    expect(result.findings).toHaveLength(1)
+    expect(result.allowlisted).toHaveLength(0)
+  })
+
+  test("a missing or trivial justification is rejected at parse time", () => {
+    expect(() => parseBoundaryAllowlist(JSON.stringify([{ path }]))).toThrow(BoundaryAllowlistError)
+    expect(() => parseBoundaryAllowlist(JSON.stringify([{ path, reason: "   " }]))).toThrow(BoundaryAllowlistError)
+    expect(() => parseBoundaryAllowlist(JSON.stringify([{ path, reason: "short" }]))).toThrow(BoundaryAllowlistError)
+    expect(() => parseBoundaryAllowlist(JSON.stringify([{ reason: "no path but a long enough reason" }]))).toThrow(
+      BoundaryAllowlistError,
+    )
+  })
+
+  test("the repository allowlist is loadable and every entry names an existing file", () => {
+    const allowlistPath = join(ROOT, BOUNDARY_ALLOWLIST_PATH)
+    expect(existsSync(allowlistPath)).toBe(true)
+    const entries = loadBoundaryAllowlist(allowlistPath)
+    expect(entries.length).toBeGreaterThan(0)
+    for (const entry of entries) {
+      expect(entry.reason.length).toBeGreaterThanOrEqual(12)
+      expect(existsSync(join(ROOT, entry.path))).toBe(true)
+    }
+  })
+})
+
+describe("baseline", () => {
+  test(
+    "no false positive above the tracked baseline on the current boundaries",
+    () => {
+      const allowlist = loadBoundaryAllowlist(join(ROOT, BOUNDARY_ALLOWLIST_PATH))
+      const result = scanBoundaryProject(ROOT, { allowlist })
+      const baseline = loadBoundaryBaseline(join(ROOT, BOUNDARY_BASELINE_PATH))
+      const comparison = compareBoundaryBaseline(result.findings, baseline)
+      expect(comparison.newFindings).toEqual([])
+      expect(comparison.ok).toBe(true)
+      expect(result.sites.length).toBeGreaterThan(0)
+      expect(result.coverage.frameworks.some((entry) => entry.framework === "effect-httpapi")).toBe(true)
+      expect(result.coverage.frameworks.some((entry) => entry.framework === "nocowboy-tool")).toBe(true)
+    },
+    120_000,
+  )
+})
+
+describe("unsupported frameworks are coverage, not silent passes", () => {
+  test("a Spring fixture yields unsupported-framework coverage and no finding", () => {
+    const result = scan("unsupported.java")
+    expect(result.findings).toHaveLength(0)
+    const spring = result.coverage.unsupported.filter((entry) => entry.framework === "spring")
+    expect(spring.length).toBeGreaterThanOrEqual(1)
+    expect(spring[0]!.reason).toBe("unsupported-framework")
+    expect(spring[0]!.language).toBe("java")
+    expect(result.coverage.frameworks.find((entry) => entry.framework === "spring")?.supported).toBe(false)
+  })
+
+  test("the coverage report names both working adapters", () => {
+    const result = scan("http-validated.ts")
+    expect(result.coverage.adapters).toEqual(["typescript", "python"])
+  })
+})
+
+describe("nested and partial schemas are understood", () => {
+  test("a nested zod schema is detected and the boundary is clean", () => {
+    const analysis = analyzeBoundaryFile({
+      path: fixturePath("http-validated.ts"),
+      source: sourceOf("http-validated.ts"),
+    })
+    const schema = analysis.schemas.find((entry) => entry.name === "CreateUser")
+    expect(schema?.framework).toBe("zod")
+    expect(schema?.nested).toContain("profile")
+    expect(scan("http-validated.ts").findings).toHaveLength(0)
+  })
+
+  test("a valid partial zod schema is detected and not flagged", () => {
+    const analysis = analyzeBoundaryFile({
+      path: fixturePath("partial.ts"),
+      source: sourceOf("partial.ts"),
+    })
+    const schema = analysis.schemas.find((entry) => entry.name === "PartialUser")
+    expect(schema?.partial).toBe(true)
+    expect(scan("partial.ts").findings).toHaveLength(0)
+  })
+
+  test("a nested pydantic model is detected and the boundary is clean", () => {
+    const analysis = analyzeBoundaryFile({
+      path: fixturePath("python-validated.py"),
+      source: sourceOf("python-validated.py"),
+    })
+    const schema = analysis.schemas.find((entry) => entry.name === "User")
+    expect(schema?.framework).toBe("pydantic")
+    expect(schema?.nested).toContain("Address")
+    expect(scan("python-validated.py").findings).toHaveLength(0)
+  })
+})
+
+describe("inventory", () => {
+  test("inventory lists sites, schemas and validation points across files", () => {
+    const inventory = inventoryBoundaries([
+      { path: fixturePath("http-validated.ts"), source: sourceOf("http-validated.ts") },
+      { path: fixturePath("unsupported.java"), source: sourceOf("unsupported.java") },
+    ])
+    expect(inventory.sites).toHaveLength(1)
+    expect(inventory.schemas.some((schema) => schema.name === "CreateUser")).toBe(true)
+    expect(inventory.validations.length).toBeGreaterThan(0)
+    expect(inventory.unsupported.some((entry) => entry.reason === "unsupported-framework")).toBe(true)
+  })
+})
+
+describe("rule registration", () => {
+  test("the rule is registered for typescript and python in CORE_RULES", () => {
+    const registry = coreRegistry()
+    expect(registry.get("typescript", BOUNDARY_RULE_ID)).toBeDefined()
+    expect(registry.get("python", BOUNDARY_RULE_ID)).toBeDefined()
+    expect(registry.get("typescript", BOUNDARY_RULE_ID)?.detector).toBe("deterministic")
+    expect(BOUNDARY_RULES).toHaveLength(2)
+    expect(registry.size).toBeGreaterThan(0)
+  })
+})
