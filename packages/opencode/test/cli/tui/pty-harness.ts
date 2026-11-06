@@ -55,29 +55,43 @@ const spawn = nodePty.spawn
 const QUERY_RE = /\x1b\[[0-9;?]*[a-zA-Z]/g
 const OSC_RE = /\x1b\][^\x07]*\x07/g
 
+/** One rendered cell: the characters it shows and the colour they were drawn in. */
+export type ScreenCell = {
+  char: string
+  /** 0xRRGGBB for a truecolor cell, a 0-255 palette index, or -1 for the default. */
+  fg: number
+}
+
 /**
- * Render the captured PTY stream into the final screen. A stream is not a
- * screen: redraws repeat glyphs and a `lastIndexOf` over the raw bytes measures
- * the wrong frame. xterm applies the cursor/erase sequences for us.
+ * Render the captured PTY stream into a cell grid. A stream is not a screen:
+ * redraws repeat glyphs and a `lastIndexOf` over the raw bytes measures the
+ * wrong frame. xterm applies the cursor/erase sequences for us.
+ *
+ * Colours live on the same cells: a test that asserts "this icon is accent, not
+ * muted" needs the fg of the exact glyph, which the string form throws away.
  */
-export async function screenFrame(output: string, columns = 140, rows = 45): Promise<string> {
+export async function screenGrid(output: string, columns = 140, rows = 45): Promise<ScreenCell[][]> {
   const term = new Terminal({ cols: columns, rows, allowProposedApi: true })
   await new Promise<void>((resolve) => term.write(output, () => resolve()))
-  const lines: string[] = []
+  const grid: ScreenCell[][] = []
   for (let y = 0; y < rows; y++) {
     const line = term.buffer.active.getLine(y)
-    if (!line) {
-      lines.push("")
-      continue
-    }
+    const row: ScreenCell[] = []
     // translateToString() replaces some icon glyphs with U+FFFD; the raw cell
     // chars keep what the TUI actually emitted.
-    let text = ""
-    for (let x = 0; x < line.length; x++) text += line.getCell(x)?.getChars() ?? " "
-    lines.push(text.replace(/\s+$/, ""))
+    for (let x = 0; x < (line?.length ?? 0); x++) {
+      const cell = line!.getCell(x)
+      row.push({ char: cell?.getChars() ?? "", fg: cell?.getFgColor() ?? -1 })
+    }
+    grid.push(row)
   }
   term.dispose()
-  return lines.join("\n")
+  return grid
+}
+
+/** The final screen as text (trailing padding trimmed), for content assertions. */
+export function screenText(grid: ScreenCell[][]): string {
+  return grid.map((row) => row.map((cell) => cell.char).join("").replace(/\s+$/, "")).join("\n")
 }
 
 /** Strip ANSI so assertions read the same text a user sees. */

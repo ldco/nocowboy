@@ -233,6 +233,7 @@ function RunControl(props: {
  * the backlog and roadmap files outside the TUI).
  */
 export function NocowboyToolbar(props: { sessionID?: string }) {
+  const { theme } = useTheme()
   const toast = useToast()
   const route = useRoute()
   const sdk = useSDK()
@@ -304,6 +305,7 @@ export function NocowboyToolbar(props: { sessionID?: string }) {
       <LaunchButton
         icon={icons.fileImport}
         hint={p("Add backlog files to the roadmap")}
+        fg={theme.accent}
         command="workspace.import-backlog"
         prepare={prepareImport}
         sessionID={props.sessionID}

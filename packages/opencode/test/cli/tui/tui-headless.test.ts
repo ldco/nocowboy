@@ -12,7 +12,7 @@ import { rm } from "node:fs/promises"
 import os from "node:os"
 import path, { resolve } from "node:path"
 import { icons } from "@/nocowboy/icons"
-import { captureTui, plain, screenFrame, type PtyRender } from "./pty-harness"
+import { captureTui, plain, screenGrid, screenText, type PtyRender, type ScreenCell } from "./pty-harness"
 
 const TEST_TIMEOUT = 120_000
 
@@ -27,6 +27,7 @@ function findProjectRoot(startDir: string): string {
 const PROJECT_ROOT = findProjectRoot(import.meta.dirname)
 
 let render: PtyRender | undefined
+let grid: ScreenCell[][] = []
 let frame = ""
 
 beforeAll(async () => {
@@ -57,7 +58,8 @@ beforeAll(async () => {
     // concurrency 30s is not enough on a loaded machine.
     timeoutMs: 90_000,
   })
-  frame = await screenFrame(render.settledOutput, 140, 45)
+  grid = await screenGrid(render.settledOutput, 140, 45)
+  frame = screenText(grid)
 }, TEST_TIMEOUT)
 
 afterAll(async () => {
@@ -99,6 +101,29 @@ test(
     expect(at(icons.fileImport)).toBeLessThan(at(icons.flag))
     expect(at(icons.flag)).toBeLessThan(at(icons.attach))
     expect(at(icons.attach)).toBeLessThan(at(icons.paste))
+  },
+  TEST_TIMEOUT,
+)
+
+test(
+  "the backlog-import icon carries its accent colour, while an action without one stays muted",
+  () => {
+    // The roadmap flag sets `fg={theme.accent}` and is the reference for the
+    // rule; the backlog import must do the same. `commit` never passes an fg,
+    // so it is the muted reference in the same row: before the fix the import
+    // icon fell back to the same muted colour and this assertion failed.
+    const rows = frame.split("\n")
+    const glyphs = [icons.lockClosed, icons.commit, icons.fileImport, icons.flag]
+    const y = rows.findIndex((line) => glyphs.every((glyph) => line.includes(glyph)))
+    expect(y, `the prompt toolbar row is rendered. Screen:\n${frame}`).toBeGreaterThanOrEqual(0)
+    const at = (glyph: string) => rows[y]!.indexOf(glyph)
+    const commitX = at(icons.commit)
+    const importX = at(icons.fileImport)
+    expect(grid[y]?.[commitX]?.char).toBe(icons.commit)
+    expect(grid[y]?.[importX]?.char).toBe(icons.fileImport)
+    // This checkout has importable backlog files (docs/backlog/2.0.0), so the
+    // import button is enabled and its glyph must not share commit's muted fg.
+    expect(grid[y]![importX]!.fg).not.toBe(grid[y]![commitX]!.fg)
   },
   TEST_TIMEOUT,
 )
