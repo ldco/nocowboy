@@ -221,7 +221,7 @@ export const TaskTool = Tool.define(
       // re-dispatched DS-17 from scratch nine times). The explicit task_id
       // always wins; the record is only a fallback for a fresh call.
       const workerItem = isolation ? worktreeItemId(isolation.worktree.directory, isolation.parent.directory) : undefined
-      const recordedID = !taskID && workerItem && isolation ? readWorkerSession(isolation.parent.directory, workerItem) : undefined
+      const recordedID = !taskID && workerItem && isolation ? readWorkerSession(isolation.parent.directory, workerItem, params.subagent_type) : undefined
       const explicitSession = taskID
         ? yield* sessions.get(SessionID.make(taskID)).pipe(Effect.catchCause(() => Effect.succeed(undefined)))
         : undefined
@@ -300,7 +300,7 @@ export const TaskTool = Tool.define(
             KiloTask.permissions(rules),
           ),
         }))
-      if (workerItem && isolation) recordWorkerSession(isolation.parent.directory, workerItem, nextSession.id)
+      if (workerItem && isolation) recordWorkerSession(isolation.parent.directory, workerItem, params.subagent_type, nextSession.id)
       NoCowboySession.register({ id: nextSession.id, parentID: ctx.sessionID, platform })
 
       const msg = yield* MessageV2.get({ sessionID: ctx.sessionID, messageID: ctx.messageID }).pipe(Effect.orDie)

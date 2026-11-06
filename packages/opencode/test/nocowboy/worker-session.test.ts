@@ -23,11 +23,14 @@ describe("worker-session", () => {
   it("records, reads and clears one worker per item", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "nc-worker-session-"))
     try {
-      expect(readWorkerSession(root, "item-1")).toBeUndefined()
-      recordWorkerSession(root, "item-1", "ses_abc")
-      expect(readWorkerSession(root, "item-1")).toBe("ses_abc")
+      expect(readWorkerSession(root, "item-1", "worker")).toBeUndefined()
+      recordWorkerSession(root, "item-1", "worker", "ses_abc")
+      recordWorkerSession(root, "item-1", "reviewer", "ses_rev")
+      expect(readWorkerSession(root, "item-1", "worker")).toBe("ses_abc")
+      expect(readWorkerSession(root, "item-1", "reviewer")).toBe("ses_rev")
       clearWorkerSession(root, "item-1")
-      expect(readWorkerSession(root, "item-1")).toBeUndefined()
+      expect(readWorkerSession(root, "item-1", "reviewer")).toBeUndefined()
+      expect(readWorkerSession(root, "item-1", "worker")).toBeUndefined()
       // Clearing an unknown item is a no-op, not a failure.
       clearWorkerSession(root, "missing")
     } finally {

@@ -29,9 +29,16 @@ function stateDir(projectRoot: string): string {
   return path.join(projectRoot, WORKTREE_ROOT, ".sessions")
 }
 
-function stateFile(projectRoot: string, item: string): string {
-  const safe = item.replace(/[^A-Za-z0-9._-]/g, "_")
-  return path.join(stateDir(projectRoot), `${safe}.id`)
+function safeItem(item: string): string {
+  return item.replace(/[^A-Za-z0-9._-]/g, "_")
+}
+
+function safeAgent(agent: string): string {
+  return agent.replace(/[^A-Za-z0-9._-]/g, "_")
+}
+
+function stateFile(projectRoot: string, item: string, agent: string): string {
+  return path.join(stateDir(projectRoot), `${safeItem(item)}.${safeAgent(agent)}.id`)
 }
 
 /**
@@ -53,21 +60,25 @@ export function shouldResumeRecorded(input: {
   return input.parentMatches === true
 }
 
-/** The worker session recorded for this item, if one is still known. */
-export function readWorkerSession(projectRoot: string, item: string): string | undefined {
+/**
+ * The session recorded for this item AND agent. Keyed by agent on purpose: a
+ * worker retry must resume the worker, and a re-review must resume the
+ * reviewer — never graft one agent's context onto the other.
+ */
+export function readWorkerSession(projectRoot: string, item: string, agent: string): string | undefined {
   try {
-    const value = fs.readFileSync(stateFile(projectRoot, item), "utf8").trim()
+    const value = fs.readFileSync(stateFile(projectRoot, item, agent), "utf8").trim()
     return value.length > 0 ? value : undefined
   } catch {
     return undefined
   }
 }
 
-/** Remember the worker session for an item, so a retry resumes it. */
-export function recordWorkerSession(projectRoot: string, item: string, sessionID: string): void {
+/** Remember the session for an item and agent, so a retry resumes it. */
+export function recordWorkerSession(projectRoot: string, item: string, agent: string, sessionID: string): void {
   try {
     fs.mkdirSync(stateDir(projectRoot), { recursive: true })
-    fs.writeFileSync(stateFile(projectRoot, item), `${sessionID}\n`, "utf8")
+    fs.writeFileSync(stateFile(projectRoot, item, agent), `${sessionID}\n`, "utf8")
   } catch {
     // Best-effort: a missing mapping degrades to the old fresh-worker behaviour,
     // it must never fail the task itself.
@@ -75,7 +86,7 @@ export function recordWorkerSession(projectRoot: string, item: string, sessionID
 }
 
 function approvalFile(projectRoot: string, item: string): string {
-  return stateFile(projectRoot, item).replace(/\.id$/, ".approved")
+  return path.join(stateDir(projectRoot), `${safeItem(item)}.approved`)
 }
 
 /** The conductor recorded a reviewer PASS for this item. */
@@ -108,7 +119,11 @@ export function clearApproval(projectRoot: string, item: string): void {
 /** Forget the worker when its worktree is finished or discarded. */
 export function clearWorkerSession(projectRoot: string, item: string): void {
   try {
-    fs.rmSync(stateFile(projectRoot, item), { force: true })
+    const dir = stateDir(projectRoot)
+    const prefix = `${safeItem(item)}.`
+    for (const name of fs.readdirSync(dir)) {
+      if (name.startsWith(prefix) && name.endsWith(".id")) fs.rmSync(path.join(dir, name), { force: true })
+    }
   } catch {
     // Best-effort, same reason as recordWorkerSession.
   }
