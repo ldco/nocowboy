@@ -32,6 +32,16 @@ const proc = spawn(bin, binArgs, { stdio: ["pipe", "pipe", "inherit"] })
 const rl = createInterface({ input: proc.stdout, crlfDelay: Infinity })
 const pending = new Map()
 
+// The proxy is spawned detached (see mcp/lifecycle.ts), so it must not outlive
+// its last client forever. When no TCP client has been connected and no call is
+// in flight for IDLE_MS, it stops the backend and exits. A new TUI starts it on
+// demand (bootstrap), so the fixed port is still shared while sessions overlap.
+const IDLE_MS = Number(process.env.NOCOWBOY_MCP_IDLE_MS ?? 15 * 60_000)
+const sockets = new Set()
+let active = 0
+let lastActivity = Date.now()
+const touch = () => { lastActivity = Date.now() }
+
 let buf = ""
 rl.on("line", (line) => {
   buf += line
@@ -71,6 +81,7 @@ function mcpUrl(url) {
 }
 
 const server = http.createServer((req, res) => {
+  touch()
   if (req.method === "GET" && mcpUrl(req.url)) {
     const parsed = new URL(req.url, "http://localhost")
     const sessionId = parsed.searchParams.get("sessionId") ?? ""
@@ -88,6 +99,16 @@ const server = http.createServer((req, res) => {
   }
 
   if (req.method === "POST" && mcpUrl(req.url)) {
+    active += 1
+    let done = false
+    const finish = () => {
+      if (done) return
+      done = true
+      active -= 1
+      touch()
+    }
+    res.once("finish", finish)
+    res.once("close", finish)
     let body = ""
     req.on("data", (chunk) => { body += chunk })
     req.on("end", () => {
@@ -114,12 +135,53 @@ const server = http.createServer((req, res) => {
   res.end("Not found")
 })
 
+// Track client sockets: while a TUI is connected (including the MCP SSE
+// stream), the proxy stays warm. The moment the last client goes away the idle
+// timer can reclaim it.
+server.on("connection", (socket) => {
+  sockets.add(socket)
+  touch()
+  socket.on("close", () => {
+    sockets.delete(socket)
+    touch()
+  })
+})
+
 proc.on("exit", () => server.close())
 proc.on("error", (err) => console.error("[mcp-proxy] child error:", err))
+
+function shutdown(reason) {
+  console.error(`[mcp-proxy] ${reason}; shutting down`)
+  server.close()
+  try { proc.kill("SIGTERM") } catch {}
+  setTimeout(() => {
+    try { proc.kill("SIGKILL") } catch {}
+    process.exit(0)
+  }, 1500).unref()
+}
+
+for (const sig of ["SIGTERM", "SIGINT"]) {
+  process.on(sig, () => {
+    try { proc.kill(sig) } catch {}
+    server.close()
+    process.exit(0)
+  })
+}
 
 server.listen(port, "127.0.0.1", () => {
   console.error(`[mcp-proxy] listening on port ${port}`)
 })
+
+if (IDLE_MS > 0) {
+  const tick = Math.max(50, Math.min(30_000, Math.floor(IDLE_MS / 2)))
+  const idle = setInterval(() => {
+    if (sockets.size > 0 || active > 0) return
+    if (Date.now() - lastActivity < IDLE_MS) return
+    clearInterval(idle)
+    shutdown(`idle for ${Math.round((Date.now() - lastActivity) / 1000)}s with no clients`)
+  }, tick)
+  idle.unref()
+}
 server.on("error", (err) => {
   console.error("[mcp-proxy] failed to listen:", err)
   process.exit(1)
