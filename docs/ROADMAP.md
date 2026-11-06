@@ -162,7 +162,7 @@
   > **Version при импорте:** v1.23.0
   >
   > Source: docs/backlog/working/1.23.0/audit-incremental-budget.md
-- ⬜ Language packs — правила аудита по языкам
+- 🔵 Language packs — правила аудита по языкам
   > ## Контекст
   >
   > NoCowboy — харнесс: его собственный код на TypeScript, но код пользователей
