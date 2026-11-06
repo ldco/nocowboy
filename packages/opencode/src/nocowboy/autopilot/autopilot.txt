@@ -170,27 +170,27 @@ work in the current workspace for that stage and record why in the task log.
    history, the merged tree must match the branch, and the trunk must be clean.
    A failure rolls the trunk back to the pre-merge commit and keeps the
    worktree/branch. The stage is not done.
-2. **Audit #2 — the whole roadmap really works.** After `worktree finish` moves
-   the item to `merged`, the **harness runs it automatically** in the trunk.
-   It runs the project's full roadmap verifier against **every done and
-   merged feature**, not just this item. On PASS the harness promotes the
-   reviewed items to `done` and archives them; on FAIL it returns them to
-   `in_progress` and records the failure in their review trail. It must PASS
-   before new work may start. The harness blocks `worktree start` until it
-   passes; items already in flight may finish and merge, and the audit then
-   covers all their merges. A failed audit is never a pass; fix the trunk and
-   re-run it.
-   The continuation reports the result (`AUDIT #2 PASSED/FAILED`). Call
-   `roadmap_audit(action="run")` yourself only when the continuation says the
-   audit could not run, or that a failed audit must be re-run manually after a
-   fix at the same HEAD.
+2. **Audit #2 — the whole roadmap really works.** It is part of the merge
+   cycle, not a separate step you schedule. When a `worktree finish` merge
+   drains the run (nothing in progress, nothing ready to start), `finish` runs
+   the whole-roadmap audit synchronously **in the same tool call** and appends
+   its verdict to the tool result. It runs the project's full roadmap verifier
+   against **every done and merged feature**, not just this item. On PASS the
+   audit promotes the reviewed items to `done` and archives them; on FAIL it
+   returns them to `in_progress` and records the failure in their review trail.
+   Report exactly the verdict the tool returned — never "audit pending": if the
+   tool did not run it, the turn boundary backstop will, and calling it
+   "pending" while the roadmap is drained is a false status.
+   Call `roadmap_audit(action="run")` yourself only when the tool says the
+   audit could not run, or when a failed audit must be re-run after a fix that
+   did not change HEAD.
 
 Do not run audit #2 while an item is still `in_progress` — its own verify
 directives would be skipped, so finish and merge every in-flight item first. A
 pending audit blocks **starting** a new batch or worktree, never **merging** one already in flight:
 in-flight items must finish and merge so the roadmap can drain to "nothing in
-progress", which is exactly when the harness runs the audit over all their
-merges. Do not start a new worktree before audit #2 passes.
+progress", which is exactly when `worktree finish` runs the audit over all
+their merges. Do not start a new worktree before audit #2 passes.
 
 ## One batch per turn
 

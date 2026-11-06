@@ -513,7 +513,11 @@ export namespace Autopilot {
       ...(input.preflight ? [input.preflight] : []),
       ...(input.isolation ? [input.isolation] : []),
       "Gate: worker → worktree review (in_review) → reviewer with evidence → worktree finish (merged) → audit #2 → completed. Do not mark an item done yourself; the audit promotes it. Do not start the next batch before the audit passes.",
-      ...(input.auditDue ? ['An audit is pending: run roadmap_audit(action="run") and start no new work until it passes.'] : []),
+      ...(input.auditDue
+        ? [
+            "Merged work awaits audit #2. It runs automatically at the turn boundary; start no new work until it passes. Call roadmap_audit(action=\"run\") only if the automatic run could not produce a verdict, and report what it returned.",
+          ]
+        : []),
       "</roadmap-continue>",
     ].join("\n")
   }
@@ -528,8 +532,9 @@ export namespace Autopilot {
         ].join("\n")
       }
       return [
-        "The merged stage is complete, but the whole-roadmap audit is pending.",
-        'Run roadmap_audit(action="run") in the trunk now. Do NOT start a new worktree; items already in flight may finish and merge.',
+        "The run has drained: merged work is waiting for audit #2.",
+        "It runs automatically at this turn boundary and inside a draining worktree finish, so do NOT schedule it as a separate step and do NOT start a new worktree.",
+        "Only if the audit could not run (or its last verdict is FAILED at an unchanged HEAD) call roadmap_audit(action=\"run\") yourself, then report its real verdict — never the word \"pending\".",
       ].join("\n")
     }
     const width = batchWidth(parallel)

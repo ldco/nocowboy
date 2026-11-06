@@ -67,6 +67,12 @@ export type Goal = {
     ok: boolean
     at: number
     command?: string
+    /**
+     * The attempt never reached a verdict (cancelled, timed out, killed by a
+     * signal). Not a code failure: it must not suppress the automatic retry at
+     * the same HEAD, or the run stays "audit pending" with nothing to fix.
+     */
+    interrupted?: boolean
   }
 }
 
@@ -177,7 +183,19 @@ export function auditAttemptNeeded(input: {
 }): boolean {
   if (!input.pending) return false
   if (input.inProgress.length > 0) return false
-  if (input.last && !input.last.ok && input.last.head === input.head && input.last.done === input.done) return false
+  // Only a real FAIL verdict is a reason to stop retrying at this state. An
+  // interrupted attempt (cancel/timeout/SIGKILL) proved nothing, so the
+  // harness must retry it instead of handing the audit to the conductor as a
+  // permanent "pending" step.
+  if (
+    input.last &&
+    !input.last.ok &&
+    !input.last.interrupted &&
+    input.last.head === input.head &&
+    input.last.done === input.done
+  ) {
+    return false
+  }
   return true
 }
 
@@ -356,7 +374,7 @@ export namespace GoalService {
   /** Store a roadmap-wide audit. A passing audit clears the merge debt. */
   export function setAudit(
     sessionID: string,
-    audit: { done: number; head: string; ok: boolean; command?: string },
+    audit: { done: number; head: string; ok: boolean; command?: string; interrupted?: boolean },
   ): void {
     const goal = read(sessionID)
     if (!goal?.roadmap) return

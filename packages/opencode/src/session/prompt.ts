@@ -3286,6 +3286,7 @@ export const layer = Layer.effect(
               head: result.head,
               ok: result.ok,
               ...(result.command ? { command: result.command } : {}),
+              ...(result.interrupted ? { interrupted: true } : {}),
             })
           }
         }

@@ -1012,6 +1012,10 @@
   `verify:file docs/features/adr-independent-harness.md`
   `verify:cmd bun run scripts/ownership-manifest.ts --check`
   `verify:cmd bun run scripts/engine-manifest.ts --check`
+- **DONE** Мульти-инстанс: максимум проектов на одном лэптопе без фриза
+  `verify:file docs/features/multi-instance-low-rss.md`
+  `verify:file packages/opencode/src/nocowboy/budget.ts`
+  `verify:test packages/opencode/test/nocowboy/multi-instance-rss.test.ts`
 
 ## v1.10.0 — Product-quality TUI pass — model/agent configuration hierarchy with real selectors, readable permissions, complete RU/EN localization, and independent resumable indexing memory budget (2026-11-03)
 
@@ -1028,6 +1032,13 @@
   `verify:file docs/features/indexing-memory-admission.md`
   `verify:test packages/opencode/test/nocowboy/memory-budget.test.ts`
   `verify:cmd cd packages/nocowboy-indexing && bun test test/nocowboy/indexing/processors/scanner.test.ts`
+
+### Settings UX
+
+- **DONE** Settings — model/agent hierarchy, real selectors, responsive permissions
+  `verify:file docs/features/settings-config-editor.md`
+  `verify:test packages/opencode/test/nocowboy/settings-config-model.test.ts`
+  `verify:test packages/opencode/test/cli/tui/tui-structure.test.ts`
 
 ## v1.11.0 — Roadmap tab: dedicated live view, every pending item visible, blocked work separated from active, and a readable row layout (2026-11-03)
 

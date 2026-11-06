@@ -162,6 +162,14 @@ describe("GoalService", () => {
         last: { done: 5, head: "def", ok: false, at: 1 },
       }),
     ).toBe(true)
+    // An interrupted attempt proved nothing (cancel/timeout/SIGKILL): retry it
+    // automatically instead of leaving the run at "audit pending" with no fix.
+    expect(
+      auditAttemptNeeded({
+        ...base,
+        last: { done: 5, head: "abc", ok: false, at: 1, interrupted: true },
+      }),
+    ).toBe(true)
   })
 })
 

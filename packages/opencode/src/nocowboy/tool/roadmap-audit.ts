@@ -17,11 +17,13 @@ roadmap verifier in the merged trunk, so a new item cannot silently break a
 feature that was already done.
 
 A finished stage is moved to merged by worktree finish, never to done. The
-harness runs this audit automatically at the end of the run (and in the
-pre-flight of a new run); this tool exists for status and for projects where
-the harness cannot resolve a verifier command. PASS promotes every merged item
-to done and archives it; FAIL returns them to in_progress with the failure in
-their review trail.
+audit is part of the cycle, not a step the conductor schedules: when a finish
+merge drains the run, that same finish call runs this audit and returns its
+verdict; the harness also runs it at the turn boundary and in the pre-flight of
+a new run. This tool exists for status, for a retry the cycle could not run,
+and for projects where no verifier command can be resolved. PASS promotes every
+merged item to done and archives it; FAIL returns them to in_progress with the
+failure in their review trail.
 A pending audit blocks starting new work; items already in flight may finish
 and merge, and the next audit covers all their merges. Pass only when the
 verifier exits 0.
@@ -159,6 +161,7 @@ export const RoadmapAuditTool = Tool.define(
               head: result.head,
               ok: result.ok,
               ...(result.command ? { command: result.command } : {}),
+              ...(result.interrupted ? { interrupted: true } : {}),
             })
           }
 

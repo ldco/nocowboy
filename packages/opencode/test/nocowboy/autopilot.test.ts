@@ -362,10 +362,14 @@ describe("Autopilot.auditInstruction", () => {
     expect(Autopilot.auditInstruction({ pending: false })).toBe("")
   })
 
-  it("replaces the next-item instruction while the audit is pending", () => {
+  it("replaces the next-item instruction while the audit is due", () => {
     const text = Autopilot.stageInstruction([], 1, true)
-    expect(text).toContain("whole-roadmap audit is pending")
-    expect(text).toContain("Do NOT start a new worktree")
+    expect(text).toContain("merged work is waiting for audit #2")
+    // The audit is part of the cycle: the instruction must say it runs
+    // automatically, not hand it to the conductor as a "pending" step.
+    expect(text).toContain("runs automatically")
+    expect(text).not.toContain("audit is pending")
+    expect(text).toContain("do NOT start a new worktree")
     expect(text).not.toContain("Start the next planned item")
   })
 

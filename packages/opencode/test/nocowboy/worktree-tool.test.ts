@@ -132,6 +132,61 @@ describe("worktree tool", () => {
     }),
   )
 
+  it.live("runs audit #2 inside finish when the merge drains the roadmap", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      const previous = process.env.NOCOWBOY_GOALS_DIR
+      const goals = mkdtempSync(path.join(os.tmpdir(), "ncb-goals-"))
+      process.env.NOCOWBOY_GOALS_DIR = goals
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          if (previous === undefined) delete process.env.NOCOWBOY_GOALS_DIR
+          else process.env.NOCOWBOY_GOALS_DIR = previous
+          rmSync(goals, { recursive: true, force: true })
+        }),
+      )
+
+      mkdirSync(path.join(root, "docs"), { recursive: true })
+      writeFileSync(
+        path.join(root, "docs", "roadmap.json"),
+        JSON.stringify({ versions: [], features: [{ id: "item-1", title: "One", status: "planned" }], status_model: 2 }),
+      )
+      mkdirSync(path.join(root, "scripts"), { recursive: true })
+      writeFileSync(path.join(root, "scripts", "verify-roadmap.ts"), "process.exit(0)\n")
+      Bun.spawnSync(["git", "add", "-A"], { cwd: root })
+      Bun.spawnSync(["git", "commit", "-m", "fixture", "--no-verify"], { cwd: root })
+
+      const session = "wt-audit-cycle"
+      GoalService.set(session, "roadmap", 0, true, true)
+      const info = yield* WorktreeTool
+      const tool = yield* Tool.init(info)
+
+      const started = yield* tool.execute({ action: "start", id: "item-1" }, toolCtx(session)).pipe(
+        Effect.provideService(InstanceRef, ctx(root)),
+      )
+      expect(started.metadata.ok).toBe(true)
+      const directory = String(started.metadata.directory)
+      writeFileSync(path.join(directory, "feature.ts"), "export const value = 1\n")
+
+      const reviewed = yield* tool.execute({ action: "review", id: "item-1" }, toolCtx(session)).pipe(
+        Effect.provideService(InstanceRef, ctx(root)),
+      )
+      expect(reviewed.metadata.ok).toBe(true)
+
+      const finished = yield* tool.execute({ action: "finish", id: "item-1" }, toolCtx(session)).pipe(
+        Effect.provideService(InstanceRef, ctx(root)),
+      )
+      // The merge drained the run: finish must have run audit #2 itself and
+      // reported its verdict, not left an "audit pending" the conductor chases.
+      expect(finished.output).toContain("AUDIT #2 ran now")
+      expect(finished.output).toContain("AUDIT #2 PASSED")
+      expect(GoalService.get(session)?.audit?.ok).toBe(true)
+      const roadmap = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
+      expect(roadmap.features).toEqual([])
+      GoalService.clear(session)
+    }),
+  )
+
   it.live("streams live progress into the tool metadata while finish runs", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })

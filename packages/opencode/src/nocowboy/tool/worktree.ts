@@ -6,6 +6,7 @@ import { existsSync } from "node:fs"
 import { readRoadmapMerged } from "@/nocowboy/roadmap/archive"
 import { InstanceState } from "@/effect/instance-state"
 import { GoalService, auditPending } from "@/nocowboy/session/goal"
+import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
 import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - build identity / stale-state guard
 import { Autopilot } from "@/nocowboy/session/autopilot"
 import { Config } from "@/config/config"
@@ -39,6 +40,9 @@ Protocol:
    HEAD, fast-forward merge and move the item to merged, then remove the
    worktree and branch. It refuses an item that is not in_review. The item
    becomes done only when audit #2 passes — never mark it done yourself.
+   When this merge drains the run (nothing in progress, nothing ready to
+   start), finish ALSO runs audit #2 synchronously and appends its verdict, so
+   report what it returned instead of an "audit pending" that is not a state.
 4. abort  — discard the worktree and branch (blocked/abandoned item).
 
 Every command streams its output and has a hard timeout (120s by default, 60s
@@ -447,8 +451,29 @@ export const WorktreeTool = Tool.define(
           // Same cleanup on the success path: `finish` removes the directory.
           yield* lsp.stopWithin(result.info.directory)
           GoalService.markMerged(_ctx.sessionID)
+          // Audit #2 is part of the merge cycle, not a separate conductor step.
+          // When this merge drains the run (nothing in flight, nothing ready),
+          // run the whole-roadmap audit here so this tool reports the real
+          // verdict. Leaving it to the turn boundary made the conductor stop
+          // with "audit pending" while the verdict was still unwritten.
+          const roadmapGoal = GoalService.get(_ctx.sessionID)
+          const roadmapAudit =
+            roadmapGoal?.roadmap === true
+              ? yield* Effect.promise(async () => {
+                  const fresh = await Autopilot.readRoadmap(ctx.directory)
+                  if (!auditPending(roadmapGoal, fresh)) return undefined
+                  const outcome = await RoadmapAudit.runIfDue({
+                    root: ctx.directory,
+                    sessionID: _ctx.sessionID,
+                    goal: roadmapGoal,
+                  })
+                  return outcome.text || undefined
+                })
+              : undefined
           return {
-            title: "Worktree merged",
+            title: roadmapAudit
+              ? `Worktree merged — ${roadmapAudit.startsWith("Roadmap-wide audit (audit #2) — PASS") ? "audit PASS" : "audit needs attention"}`
+              : "Worktree merged",
             output: [
               `Merged "${id}" into the trunk${result.sha ? ` at ${result.sha.slice(0, 12)}` : ""}.`,
               `branch: ${result.info.branch}`,
@@ -458,7 +483,10 @@ export const WorktreeTool = Tool.define(
               ...(result.warnings.length ? ["", "warnings:", ...result.warnings.map((item) => `  ${item}`)] : []),
               "",
               `The worktree and branch were removed. "${id}" is now merged — NOT completed.`,
-              'Audit #2 runs automatically at the end of the run. Do NOT mark it done: a passing audit promotes it; a failing one returns it to in_progress with the failure recorded.',
+              ...(roadmapAudit
+                ? ["", "AUDIT #2 ran now, because nothing is left to start:", "", roadmapAudit]
+                : ['Audit #2 runs automatically as soon as the run has nothing left to start.']),
+              'Do NOT mark it done: a passing audit promotes it; a failing one returns it to in_progress.',
             ].join("\n"),
             metadata: {
               ok: true,

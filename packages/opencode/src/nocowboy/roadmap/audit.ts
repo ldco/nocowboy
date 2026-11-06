@@ -31,6 +31,8 @@ export interface AuditRun {
   inProgress: string[]
   exitCode?: number
   timedOut?: boolean
+  /** The verifier never reached a verdict (cancel/timeout/SIGKILL). */
+  interrupted?: boolean
   output: string
   durationMs: number
   /** In-review items the passing audit promoted to done. */
@@ -964,6 +966,7 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
     inProgress: finalSummary.inProgress,
     exitCode: result.code,
     timedOut: result.timedOut,
+    ...(interrupted ? { interrupted: true } : {}),
     output: result.output,
     durationMs: result.durationMs,
     promoted: settled.promoted,
@@ -1143,6 +1146,7 @@ export async function runIfDue(input: {
     head: result.head,
     ok: result.ok,
     ...(result.command ? { command: result.command } : {}),
+    ...(result.interrupted ? { interrupted: true } : {}),
   })
   return {
     pending: !result.ok,
