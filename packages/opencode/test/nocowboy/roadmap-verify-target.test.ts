@@ -71,6 +71,19 @@ describe("roadmap status + depends_on validation", () => {
     expect(errors.some((e) => e.includes('references unknown feature "b-43"'))).toBe(true)
   })
 
+  it("rejects a tool-written release placeholder as prose", () => {
+    const errors = validateRoadmap({
+      versions: [
+        { tag: "v1", description: "Imported from the backlog" },
+        { tag: "v2" },
+        { tag: "v3", description: "Real release prose" },
+      ],
+      features: [{ id: "a", title: "a", status: "done" }],
+    } as RoadmapData)
+    expect(errors.some((e) => e.includes("tool placeholder"))).toBe(true)
+    expect(errors.filter((e) => e.includes("tool placeholder"))).toHaveLength(1)
+  })
+
   it("accepts depends_on that references an existing feature", () => {
     const errors = validateRoadmap({
       versions: [{ tag: "v1", description: "x" }],

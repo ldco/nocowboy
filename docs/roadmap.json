@@ -257,7 +257,8 @@
       "description": "Roadmap split: active plan + finished archive, scoped verification"
     },
     {
-      "tag": "v1.21.0"
+      "tag": "v1.21.0",
+      "description": "TUI interaction fixes: readable shortcut tooltips, mouse-resizable sidebar, permanent system status row"
     }
   ],
   "features": [],

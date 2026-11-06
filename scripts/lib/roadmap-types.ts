@@ -255,6 +255,19 @@ export function validateRoadmap(data: RoadmapData): string[] {
     errors.push("versions must be a non-empty array");
   }
 
+  // Release prose is the human's. A tool-written placeholder is not a release
+  // name and must never reach ROADMAP.md/CHANGELOG.md again.
+  const TOOL_PROSE = new Set(["imported from the backlog", "todo", "tbd", "unreleased"]);
+  for (let i = 0; i < (data.versions ?? []).length; i++) {
+    const v = data.versions[i]!;
+    const desc = typeof v.description === "string" ? v.description.trim().toLowerCase() : "";
+    if (TOOL_PROSE.has(desc)) {
+      errors.push(
+        `versions[${i}] (tag="${v.tag}"): description is a tool placeholder ("${v.description}") — write the release prose or leave it empty`,
+      );
+    }
+  }
+
   const versionTags = new Set((data.versions ?? []).map(v => v.tag));
   const seenIds = new Set<string>();
   // Full id set for dependency validation: a `depends_on` that points at a
