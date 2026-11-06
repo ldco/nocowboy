@@ -20,11 +20,22 @@
  * `docs/CHANGELOG.md` is generated oldest→newest, so the newest release is the
  * highest semver section in the file, not the first heading. The gate selects
  * the maximum semver heading for that reason.
+ *
+ * Release authority: the last tag in docs/roadmap.json with a non-empty
+ * description names the release being claimed. While a release is in progress
+ * the roadmap audit has already archived the first finished features, so a
+ * `docs/backlog/finished/<next>/` folder and a `## v<next>` CHANGELOG section
+ * can exist before that release ships. Those artifacts are previews, not
+ * release claims: any finished folder or CHANGELOG section NEWER than the
+ * described release is ignored when comparing against the package. The gate
+ * stays strict at or below the described release (a drift there still fails),
+ * and a changelog with no section at/below the described release is still a
+ * missing required source.
  */
 
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
-import { loadRoadmapPair, sortVersions } from "./lib/roadmap-types"
+import { loadRoadmapPair, parseVersionTag, sortVersions } from "./lib/roadmap-types"
 
 const ROOT = join(import.meta.dir, "..")
 
@@ -35,9 +46,29 @@ const ROOT = join(import.meta.dir, "..")
  */
 const VERSION_NAME_RE = /^v?\d+\.\d+\.\d+(?:[-.]?(?:alpha|beta|rc))?$/i
 
-/** Newest of `tags` using the same ordering as generate-docs/roadmap sorting. */
-export function newestVersionTag(tags: string[]): string | null {
-  const valid = tags.map((tag) => tag.trim()).filter((tag) => VERSION_NAME_RE.test(tag))
+/** Compare two version tags with the same ordering as generate-docs/roadmap sorting. */
+function compareVersionTags(a: string, b: string): number {
+  const va = parseVersionTag(a)
+  const vb = parseVersionTag(b)
+  for (let i = 0; i < Math.max(va.length, vb.length); i++) {
+    const diff = (va[i] ?? 0) - (vb[i] ?? 0)
+    if (diff !== 0) return diff
+  }
+  return 0
+}
+
+/**
+ * Newest of `tags` using the same ordering as generate-docs/roadmap sorting.
+ *
+ * When `atMost` is given, tags newer than it are dropped first: they are
+ * in-progress previews, not claims about `atMost` or any older release.
+ */
+export function newestVersionTag(tags: string[], atMost?: string | null): string | null {
+  let valid = tags.map((tag) => tag.trim()).filter((tag) => VERSION_NAME_RE.test(tag))
+  if (atMost != null) {
+    const ceiling = normalizeVersion(atMost)
+    valid = valid.filter((tag) => compareVersionTags(tag, ceiling) <= 0)
+  }
   if (valid.length === 0) return null
   const sorted = sortVersions(valid.map((tag) => ({ tag })))
   return normalizeVersion(sorted[sorted.length - 1]!.tag)
@@ -89,11 +120,11 @@ function readPackageVersion(root: string): { version: string | null; error?: str
 }
 
 /**
- * Newest semver-named directory under docs/backlog/finished/. An absent or
- * empty directory is valid (the first release has no finished folders yet) and
- * contributes no version.
+ * Newest semver-named directory under docs/backlog/finished/ that is not newer
+ * than the described release (`atMost`). An absent, empty or only-newer
+ * directory contributes no version: the source is optional.
  */
-function readFinishedVersion(root: string): { version: string | null; error?: string } {
+function readFinishedVersion(root: string, atMost?: string | null): { version: string | null; error?: string } {
   const dir = join(root, "docs", "backlog", "finished")
   if (!existsSync(dir)) return { version: null }
   let entries
@@ -103,7 +134,10 @@ function readFinishedVersion(root: string): { version: string | null; error?: st
     return { version: null, error: `cannot read ${dir}: ${(error as Error).message}` }
   }
   return {
-    version: newestVersionTag(entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name)),
+    version: newestVersionTag(
+      entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name),
+      atMost,
+    ),
   }
 }
 
@@ -131,8 +165,12 @@ function readRoadmapVersion(root: string): { version: string | null; error?: str
   return { version: last }
 }
 
-/** Highest semver `## vX.Y.Z` heading in docs/CHANGELOG.md. */
-function readChangelogVersion(root: string): { version: string | null; error?: string } {
+/**
+ * Highest semver `## vX.Y.Z` heading in docs/CHANGELOG.md that is not newer
+ * than the described release (`atMost`). A changelog with sections but none
+ * at/below `atMost` is a missing required source.
+ */
+function readChangelogVersion(root: string, atMost?: string | null): { version: string | null; error?: string } {
   const path = join(root, "docs", "CHANGELOG.md")
   if (!existsSync(path)) return { version: null, error: `missing ${path}` }
   let markdown: string
@@ -146,7 +184,7 @@ function readChangelogVersion(root: string): { version: string | null; error?: s
     const match = line.match(/^##\s+(v\d+\.\d+\.\d+(?:[-.]?(?:alpha|beta|rc))?)\b/i)
     if (match) tags.push(match[1])
   }
-  const newest = newestVersionTag(tags)
+  const newest = newestVersionTag(tags, atMost)
   if (newest === null) return { version: null, error: `${path} has no "## vX.Y.Z" release section` }
   return { version: newest }
 }
@@ -165,15 +203,20 @@ export function checkVersionConsistency(root: string): VersionConsistencyResult 
   sources.push({ name: "package", label: "packages/opencode/package.json", version: pkg.version })
   if (pkg.error) errors.push(pkg.error)
 
-  const finished = readFinishedVersion(root)
+  // The described roadmap tag is the release authority. Read it first so the
+  // archive and changelog can drop newer in-progress previews before the
+  // comparison against the package version.
+  const roadmap = readRoadmapVersion(root)
+  const authority = roadmap.version
+
+  const finished = readFinishedVersion(root, authority)
   sources.push({ name: "finished", label: "docs/backlog/finished/", version: finished.version })
   if (finished.error) errors.push(finished.error)
 
-  const roadmap = readRoadmapVersion(root)
   sources.push({ name: "roadmap", label: "docs/roadmap.json", version: roadmap.version })
   if (roadmap.error) errors.push(roadmap.error)
 
-  const changelog = readChangelogVersion(root)
+  const changelog = readChangelogVersion(root, authority)
   sources.push({ name: "changelog", label: "docs/CHANGELOG.md", version: changelog.version })
   if (changelog.error) errors.push(changelog.error)
 

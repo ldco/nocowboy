@@ -17,6 +17,8 @@ interface FixtureOptions {
   roadmap?: string | null
   /** newest CHANGELOG section; undefined = no CHANGELOG.md */
   changelog?: string
+  /** explicit ordered CHANGELOG sections (oldest→newest), overrides `changelog` */
+  changelogSections?: string[]
 }
 
 function fixture(options: FixtureOptions): string {
@@ -47,14 +49,13 @@ function fixture(options: FixtureOptions): string {
     : [{ tag: `v${options.roadmap}`, description: "fixture release" }]
   writeFileSync(join(root, "docs", "roadmap.json"), JSON.stringify({ versions, features: [] }), "utf-8")
 
-  if (options.changelog !== undefined) {
-    // Deliberately put an older section first: the generated changelog is
-    // oldest→newest, so the gate must select the newest section by semver.
-    writeFileSync(
-      join(root, "docs", "CHANGELOG.md"),
-      `# Changelog\n\n## v0.1.0 — old\n\n## v${options.changelog} — current\n`,
-      "utf-8",
-    )
+  // Deliberately put an older section first: the generated changelog is
+  // oldest→newest, so the gate must select the newest section by semver.
+  const changelogSections = options.changelogSections
+    ?? (options.changelog === undefined ? undefined : ["0.1.0", options.changelog])
+  if (changelogSections !== undefined) {
+    const body = changelogSections.map((version) => `## v${version} — section`).join("\n\n")
+    writeFileSync(join(root, "docs", "CHANGELOG.md"), `# Changelog\n\n${body}\n`, "utf-8")
   }
 
   return root
@@ -133,10 +134,10 @@ describe("checkVersionConsistency", () => {
   })
 
   it("picks the newest finished folder by semver", () => {
-    const root = fixture({ version: "1.21.0", finished: ["1.9.0", "1.21.0"], roadmap: "1.9.0", changelog: "1.9.0" })
+    const root = fixture({ version: "1.21.0", finished: ["1.9.0", "1.21.0"], roadmap: "1.21.0", changelog: "1.21.0" })
     const result = checkVersionConsistency(root)
     expect(result.sources.find((s) => s.name === "finished")?.version).toBe("1.21.0")
-    expect(result.ok).toBe(false)
+    expect(result.ok).toBe(true)
   })
 
   it("picks the newest CHANGELOG section even when it is not the first heading", () => {
@@ -155,6 +156,55 @@ describe("checkVersionConsistency", () => {
       features: [],
     }), "utf-8")
     expect(checkVersionConsistency(root).sources.find((s) => s.name === "roadmap")?.version).toBe("1.21.0")
+  })
+
+  it("passes mid-release: preview artifacts of a newer undescribed release are ignored", () => {
+    // Regression for the release gate blocking every commit while 1.23.0 is
+    // in progress: the roadmap archives the first finished items into
+    // docs/backlog/finished/1.23.0/ and appends a ## v1.23.0 section, but the
+    // package is still the last shipped release, 1.22.0.
+    const root = fixture({
+      version: "1.22.0",
+      finished: ["1.22.0", "1.23.0"],
+      roadmap: "1.22.0",
+      changelogSections: ["1.22.0", "1.23.0"],
+    })
+    const result = checkVersionConsistency(root)
+    expect(result.ok).toBe(true)
+    expect(result.mismatches).toEqual([])
+    expect(result.sources.find((s) => s.name === "finished")?.version).toBe("1.22.0")
+    expect(result.sources.find((s) => s.name === "changelog")?.version).toBe("1.22.0")
+    expect(run(root).exitCode).toBe(0)
+  })
+
+  it("still fails a drift against the described release when newer previews exist", () => {
+    const root = fixture({
+      version: "1.21.0",
+      finished: ["1.23.0"],
+      roadmap: "1.22.0",
+      changelogSections: ["1.21.0", "1.22.0", "1.23.0"],
+    })
+    const result = checkVersionConsistency(root)
+    expect(result.ok).toBe(false)
+    expect(result.mismatches.map((m) => `${m.reference} != ${m.actual}`)).toContain("1.21.0 != 1.22.0")
+    expect(result.sources.find((s) => s.name === "finished")?.version).toBeNull()
+    expect(result.sources.find((s) => s.name === "changelog")?.version).toBe("1.22.0")
+
+    const spawned = run(root)
+    expect(spawned.exitCode).toBe(1)
+    expect(spawned.stdout.toString() + spawned.stderr.toString()).toContain("FAIL version 1.21.0 != 1.22.0")
+  })
+
+  it("fails when the changelog has no section at or below the described release", () => {
+    const root = fixture({
+      version: "1.22.0",
+      finished: ["1.22.0"],
+      roadmap: "1.22.0",
+      changelogSections: ["1.23.0"],
+    })
+    const result = checkVersionConsistency(root)
+    expect(result.ok).toBe(false)
+    expect(result.errors.join("\n")).toContain("CHANGELOG.md")
   })
 
   it("fails when a required source is missing", () => {
