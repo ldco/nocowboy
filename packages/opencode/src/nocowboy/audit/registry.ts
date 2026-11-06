@@ -21,6 +21,7 @@ import {
 } from "./finding"
 import { DUPLICATION_RULE } from "./rules/duplication"
 import { RENAR_LANGUAGE, RENAR_RULE_IDS, RENAR_RULE_VERSION } from "./rules/renar"
+import { UNSAFE_RULES } from "./rules/unsafe"
 
 export interface AuditRule {
   /** Canonical lowercase language id, e.g. `typescript`, `python`, `c++`. */
@@ -259,6 +260,16 @@ export const CORE_RULES: readonly AuditRule[] = [
     detector: "deterministic",
     autofixable: false,
   },
+  ...UNSAFE_RULES.map(
+    (rule): AuditRule => ({
+      language: "typescript",
+      id: rule.ruleId,
+      version: rule.version,
+      scope: rule.scope,
+      detector: rule.detector,
+      autofixable: false,
+    }),
+  ),
 ]
 
 /** A registry populated with `CORE_RULES`. */

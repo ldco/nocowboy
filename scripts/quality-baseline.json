@@ -1,4 +1,12 @@
 {
   "empty-catch-uncommented": 0,
-  "as-any": 60
+  "as-any": 57,
+  "non-null-assertion": 402,
+  "floating-promise": 15,
+  "unawaited-async-call": 27,
+  "process-exit": 1,
+  "raw-child-process": 13,
+  "spawn-without-cleanup": 71,
+  "listener-without-removal": 101,
+  "timer-without-clear": 69
 }
