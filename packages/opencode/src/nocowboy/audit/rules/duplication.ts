@@ -48,14 +48,19 @@ export const LITERAL_PLACEHOLDER = "$literal"
 
 /**
  * Paths excluded by default. `fixtures` and `generated` code is duplicated by
- * design; declarations are machine-produced. Callers that want a different
- * scope pass `exclude` and replace this list entirely.
+ * design; declarations are machine-produced. `.nocowboy` holds harness state —
+ * most notably `.nocowboy/worktrees/<id>`, a full checkout of the repository per
+ * in-flight task — and must never be scanned: on a trunk with several worktrees
+ * the walk multiplies every source file, and the tree-sitter WASM parser aborts
+ * before the scan finishes. Callers that want a different scope pass `exclude`
+ * and replace this list entirely.
  */
 export const DEFAULT_EXCLUDE_PATTERNS: readonly string[] = [
   "**/node_modules/**",
   "**/dist/**",
   "**/build/**",
   "**/coverage/**",
+  "**/.nocowboy/**",
   "**/fixtures/**",
   "**/fixture/**",
   "**/__fixtures__/**",

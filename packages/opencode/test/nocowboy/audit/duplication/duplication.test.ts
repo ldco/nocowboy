@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test"
+import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { parseTokensForFile } from "@nocowboy/indexing"
 import { isAuditFinding } from "../../../../src/nocowboy/audit/finding"
 import { coreRegistry } from "../../../../src/nocowboy/audit/registry"
 import {
+  DEFAULT_EXCLUDE_PATTERNS,
   DEFAULT_TOKEN_THRESHOLD,
   DUPLICATION_RULE,
   DuplicationRuleError,
@@ -120,6 +123,35 @@ describe("path exclusions", () => {
     const everything = await detectDuplication({ root, threshold: 10, exclude: [] })
     expect(everything.pairs).toHaveLength(1)
     expect(everything.scannedFiles).toBe(2)
+  })
+
+  test("harness worktree checkouts are excluded by default (critical)", async () => {
+    // A trunk carries `.nocowboy/worktrees/<id>`: one full repository checkout per
+    // in-flight task. Scanning them multiplies every source file and aborts the
+    // tree-sitter parser, so the default audit must skip them.
+    const root = mkdtempSync(join(tmpdir(), "duplication-worktrees-"))
+    try {
+      const source = readFileSync(join(fixtures, "renamed", "a.ts"), "utf8")
+      await Bun.write(join(root, "src", "x.ts"), source)
+      await Bun.write(join(root, ".nocowboy", "worktrees", "a", "src", "x.ts"), source)
+
+      expect(
+        isExcludedPath(".nocowboy/worktrees/a/src/x.ts", DEFAULT_EXCLUDE_PATTERNS),
+      ).toBe(true)
+
+      const withDefaults = await detectDuplication({ root, threshold: 20 })
+      expect(withDefaults.pairs).toEqual([])
+      expect(withDefaults.scannedFiles).toBe(1)
+      expect(withDefaults.excludedFiles).toBe(1)
+
+      const everything = await detectDuplication({ root, threshold: 20, exclude: [] })
+      expect(everything.scannedFiles).toBe(2)
+      expect(everything.pairs).toHaveLength(1)
+      expect(everything.pairs[0]!.a.path).toBe(".nocowboy/worktrees/a/src/x.ts")
+      expect(everything.pairs[0]!.b.path).toBe("src/x.ts")
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   test("glob matching covers nested generated and fixture directories", () => {
