@@ -162,6 +162,11 @@
   > **Version при импорте:** v1.23.0
   >
   > Source: docs/backlog/working/1.23.0/audit-incremental-budget.md
+  `verify:test packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/cache.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/incremental.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/incremental-run.ts`
+  `verify:file docs/features/audit-incremental-budget.md`
 - 🔵 Language packs — правила аудита по языкам
   > ## Контекст
   >
@@ -239,6 +244,14 @@
   > **Version при импорте:** v1.23.0
   >
   > Source: docs/backlog/working/1.23.0/audit-language-packs.md
+  `verify:test packages/opencode/test/nocowboy/audit/languages/detect.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/languages/language-packs.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/registry.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/detect.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/typescript/pack.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/python/pack.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/go/pack.ts`
+  `verify:file docs/features/audit-language-packs.md`
 - ⬜ Семантический LLM-аудит по подсистемам на срезах графа
   > ## Контекст
   >
