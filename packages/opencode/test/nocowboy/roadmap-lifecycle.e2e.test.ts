@@ -100,4 +100,45 @@ describe("roadmap lifecycle — fixture conductor", () => {
     const archived = finishedArchive.features.find((feature: { id: string }) => feature.id === "item-1")
     expect(archived.status).toBe("done")
   })
+
+  it("turns an audit failure into an ordered repair plan, not a forgotten note", async () => {
+    const root = tmpRepo()
+    writeFileSync(path.join(root, "docs", "roadmap.json"), JSON.stringify({ features: [] }, null, 2) + "\n")
+    writeFileSync(
+      path.join(root, "docs", "roadmap-finished.json"),
+      JSON.stringify(
+        {
+          features: [
+            {
+              id: "old-item",
+              title: "Old surface",
+              status: "done",
+              verify: [{ type: "cmd", command: "false" }],
+            },
+          ],
+        },
+        null,
+        2,
+      ) + "\n",
+    )
+    // The project verifier reports the failed directive and the feature id.
+    writeFileSync(
+      path.join(root, "scripts", "verify-roadmap.ts"),
+      "console.log('  Old surface [v1.0.0]\\n    ❌ cmd false\\nFAIL old-item')\nprocess.exit(1)\n",
+    )
+    git(root, "add", "-A")
+    git(root, "commit", "-m", "seed a failing done feature")
+
+    const audit = await RoadmapAudit.run({ root, scope: "all" })
+    expect(audit.ok).toBe(false)
+    expect(audit.reopened).toContain("old-item")
+    const item = JSON.parse(read(root, "docs/roadmap.json")).features.find(
+      (feature: { id: string }) => feature.id === "old-item",
+    )
+    expect(item.status).toBe("in_progress")
+    expect(item.remediation.attempts).toBe(1)
+    expect(item.remediation.agents).toEqual(["worker", "reviewer"])
+    expect(item.remediation.failed[0].target).toBe("false")
+    expect(item.notes).toContain("re-opened for a fix")
+  })
 })

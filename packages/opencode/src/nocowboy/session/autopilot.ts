@@ -43,6 +43,8 @@ function batchWidth(parallel?: number): number {
   return Math.min(width, ROADMAP_PARALLEL_MAX)
 }
 
+import { remediationOf, remediationSteps, type FailedDirective, type RemediationAgent } from "@/nocowboy/roadmap/remediation"
+
 export namespace Autopilot {
   /**
    * Deterministic stop for an autonomous run whose process is stale.
@@ -126,6 +128,14 @@ export namespace Autopilot {
     done: number
     /** Total feature count — shown in the live run indicator. */
     total: number
+    /** In-progress features an audit failure assigned to a repair sequence. */
+    remediations?: Array<{
+      id: string
+      agents: string[]
+      reason: string
+      attempts: number
+      failed: FailedDirective[]
+    }>
   }
 
   const EMPTY_ROADMAP: RoadmapSummary = {
@@ -138,6 +148,7 @@ export namespace Autopilot {
     ready: [],
     done: 0,
     total: 0,
+    remediations: [],
   }
 
   /**
@@ -200,6 +211,32 @@ export namespace Autopilot {
       .filter((f) => f.deps.every((dep) => doneIDs.has(dep)))
       .map((f) => f.id)
     const done = doneIDs.size
+    const remediations = features.flatMap((feature) => {
+      if (!feature || typeof feature !== "object") return []
+      const id = typeof (feature as { id?: unknown }).id === "string" ? (feature as { id: string }).id : ""
+      const record = remediationOf(feature)
+      if (!id || !record) return []
+      const failed: FailedDirective[] = Array.isArray(record.failed)
+        ? record.failed
+            .filter((item) => item && typeof item === "object" && typeof item.target === "string")
+            .map((item) => ({
+              type: ["file", "grep", "cmd", "unknown"].includes(String(item.type))
+                ? (String(item.type) as FailedDirective["type"])
+                : ("unknown" as const),
+              target: String(item.target),
+              ...(typeof item.output === "string" ? { output: item.output } : {}),
+            }))
+        : []
+      return [
+        {
+          id,
+          agents: record.agents.filter((agent) => ["architect", "planner", "worker", "reviewer"].includes(agent)),
+          reason: record.reason,
+          attempts: record.attempts,
+          failed,
+        },
+      ]
+    })
     return {
       hasFeatures: true,
       inProgress: byStatus("in_progress"),
@@ -210,6 +247,7 @@ export namespace Autopilot {
       ready,
       done,
       total: rows.length,
+      remediations,
     }
   }
 
@@ -511,6 +549,8 @@ export namespace Autopilot {
     parallel?: number
     /** Pre-rendered isolated-worktree protocol (see isolationInstruction). */
     isolation?: string
+    /** Pre-rendered repair routing for audit failures (see remediationInstruction). */
+    remediation?: string
     /** The session this run moved from, when it was adopted by a new task. */
     transferredFrom?: string
     /** The whole-roadmap audit is pending — no new work may start. */
@@ -535,6 +575,7 @@ export namespace Autopilot {
         : []),
       ...(input.preflight ? [input.preflight] : []),
       ...(input.isolation ? [input.isolation] : []),
+      ...(input.remediation ? [input.remediation] : []),
       "Gate: worker → worktree review (in_review) → reviewer with evidence → worktree approve → harness finish (merged) → audit #2 → completed. Do not mark an item done yourself; the audit promotes it. Do not start the next batch before the audit passes.",
       ...(input.auditDue
         ? [
@@ -597,6 +638,32 @@ export namespace Autopilot {
    * failure mode — a worker editing the human's working tree because nobody
    * passed `directory` — is exactly what isolation exists to prevent.
    */
+  /**
+   * Routing for an audit failure. One line per repair step, in order, with the
+   * exact evidence. The auto agent dispatches the agents; it does not decide
+   * the plan from prose. A failure without a plan is exactly the "report and
+   * forget" behaviour this exists to kill.
+   */
+  export function remediationInstruction(
+    remediations: Array<{ id: string; agents: string[]; reason: string; attempts: number; failed?: FailedDirective[] }>,
+  ): string {
+    if (remediations.length === 0) return ""
+    const lines = ["REMEDIATION REQUIRED — audit #2 failed; fix these before starting any new item:"]
+    for (const item of remediations) {
+      lines.push(`- ${item.id} (attempt ${item.attempts}/3): ${item.reason}`)
+      const steps = remediationSteps({
+        agents: item.agents as RemediationAgent[],
+        failed: item.failed ?? [],
+        reason: item.reason,
+      })
+      for (const step of steps) lines.push(`  ${step}`)
+    }
+    lines.push(
+      'Dispatch every step with directory="<the item\'s worktree>"; the same worker/reviewer sessions are resumed by task_id. The reviewer PASS is recorded with worktree(action="approve"), then the harness finishes. Do not start a new batch while any remediation is unresolved.',
+    )
+    return lines.join("\n")
+  }
+
   export function isolationInstruction(input: {
     enabled: boolean
     parallel: number
@@ -734,6 +801,7 @@ export namespace Autopilot {
     parallel?: number
     isolation?: string
     audit?: string
+    remediation?: string
     auditDue?: boolean
     /** A roadmap run: carries the scope wall and the resume-before-new-work check. */
     roadmap?: boolean
@@ -766,6 +834,7 @@ export namespace Autopilot {
       stageInstruction(input.inProgress ?? [], input.parallel ?? 1, input.auditDue === true),
       ...(input.isolation ? [input.isolation] : []),
       ...(input.audit ? [input.audit] : []),
+      ...(input.remediation ? [input.remediation] : []),
       ...(input.escalate ? [escalationText()] : []),
       "- If the goal is genuinely impossible or blocked, say exactly why and stop.",
       "</autopilot-continue>",
@@ -828,6 +897,8 @@ export namespace Autopilot {
     isolation?: string
     /** Pre-rendered whole-roadmap audit instruction (see auditInstruction). */
     audit?: string
+    /** Pre-rendered repair routing for audit failures (see remediationInstruction). */
+    remediation?: string
     /** Whether the harness is blocking the next stage on the audit. */
     auditDue?: boolean
     /** A roadmap run: scope wall + resume-before-new-work (see scopeInstruction). */
@@ -849,6 +920,7 @@ export namespace Autopilot {
         parallel: input.parallel,
         isolation: input.isolation,
         audit: input.audit,
+        remediation: input.remediation,
         auditDue: input.auditDue,
         roadmap: input.roadmap,
         full: input.full,

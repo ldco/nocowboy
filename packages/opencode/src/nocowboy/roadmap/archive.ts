@@ -19,6 +19,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { MERGED_STATUS, REVIEW_STATUS, TERMINAL_STATUSES, normalizeStatus } from "./status"
+import { clearRemediation, clearRemediationAttempts, remediationAttempts, remediationExhausted, remediationOf, remediationRecord, setRemediation, setRemediationAttempts, type RemediationPlan } from "./remediation"
 
 export const ACTIVE_ROADMAP_PATH = "docs/roadmap.json"
 export const FINISHED_ROADMAP_PATH = "docs/roadmap-finished.json"
@@ -331,8 +332,19 @@ export function markFeatureMerged(
 
   // Already merged: only backfill the proof, never rewrite the timestamps.
   if (feature.status === MERGED_STATUS) {
-    if (!mergedSha || previous?.merged_sha === mergedSha) return { ok: true, changed: false, warnings: [] }
+    if (!mergedSha || previous?.merged_sha === mergedSha) {
+      if (remediationOf(feature)) {
+        clearRemediation(feature)
+        try {
+          write(activePath, active)
+        } catch {
+          /* the merge itself is recorded; a stale plan is harmless */
+        }
+      }
+      return { ok: true, changed: false, warnings: [] }
+    }
     feature.review = { ...(previous ?? { started_at: at }), merged_sha: mergedSha }
+    clearRemediation(feature)
     try {
       write(activePath, active)
     } catch (error: any) {
@@ -342,6 +354,11 @@ export function markFeatureMerged(
   }
 
   feature.status = MERGED_STATUS
+  // Keep the count across cycles; a feature that fails the audit again must not
+  // restart at attempt 1 forever. The plan itself is cleared: the fix is in.
+  const repair = remediationOf(feature)
+  if (repair) setRemediationAttempts(feature, repair.attempts)
+  clearRemediation(feature)
   feature.review = {
     ...(previous?.failed_at ? { failed_at: previous.failed_at } : {}),
     ...(previous?.started_at ? { started_at: previous.started_at } : { started_at: at }),
@@ -570,6 +587,8 @@ export function settleReviews(
     }
     if (audit.ok && !options?.reject?.includes(feature.id)) {
       feature.status = "done"
+      clearRemediation(feature)
+      clearRemediationAttempts(feature)
       review.completed_at = audit.at
       promoted.push(feature.id)
     } else if (audit.ok || !options?.returnOnly || options.returnOnly.includes(feature.id)) {
@@ -628,6 +647,7 @@ export function reopenFeatures(
   ids: string[],
   reason: string,
   at = new Date().toISOString(),
+  plans?: Map<string, RemediationPlan>,
 ): ReopenResult {
   const result: ReopenResult = { ok: true, reopened: [], warnings: [] }
   if (ids.length === 0) return result
@@ -656,7 +676,22 @@ export function reopenFeatures(
   const keptFinished: RoadmapFeature[] = []
   const note = `Audit #2 FAILED — re-opened for a fix: ${reason.trim().slice(0, 300)}`
   const revive = (feature: RoadmapFeature) => {
-    feature.status = "planned"
+    const plan = plans?.get(feature.id)
+    if (plan) {
+      const previous = remediationOf(feature)?.attempts ?? remediationAttempts(feature)
+      const record = remediationRecord(plan, previous, at)
+      setRemediation(feature, record)
+      if (remediationExhausted(record)) {
+        feature.status = "blocked"
+        const blocked = `AUDIT #2 failed ${record.attempts} times — blocked for a human: ${plan.reason}`
+        feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${blocked}` : blocked
+      } else {
+        feature.status = "in_progress"
+      }
+    } else {
+      feature.status = "planned"
+      clearRemediation(feature)
+    }
     delete (feature as any).review
     feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${note}` : note
     result.reopened.push(feature.id)
@@ -693,6 +728,53 @@ export function reopenFeatures(
     }
   }
   return result
+}
+
+/**
+ * Attach a repair plan to features already in the active roadmap (the merged
+ * items returned to in_progress by the audit). `reopenFeatures` handles the
+ * archived done features; this is the other half of the same failure.
+ */
+export function attachRemediation(
+  root: string,
+  ids: string[],
+  plans: Map<string, RemediationPlan>,
+  at = new Date().toISOString(),
+): { ok: boolean; updated: string[]; error?: string } {
+  if (ids.length === 0) return { ok: true, updated: [] }
+  const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
+  if (!existsSync(activePath)) return { ok: false, updated: [], error: `${ACTIVE_ROADMAP_PATH} not found` }
+  let active: RoadmapFile
+  try {
+    active = read(activePath)
+  } catch (error: any) {
+    return { ok: false, updated: [], error: `${ACTIVE_ROADMAP_PATH} is not valid JSON: ${error?.message ?? error}` }
+  }
+  const wanted = new Set(ids)
+  const updated: string[] = []
+  for (const feature of active.features ?? []) {
+    if (!feature?.id || !wanted.has(feature.id)) continue
+    const plan = plans.get(feature.id)
+    if (!plan) continue
+    const previous = remediationOf(feature)?.attempts ?? remediationAttempts(feature)
+    const record = remediationRecord(plan, previous, at)
+    setRemediation(feature, record)
+    if (remediationExhausted(record)) {
+      feature.status = "blocked"
+      const blocked = `AUDIT #2 failed ${record.attempts} times — blocked for a human: ${plan.reason}`
+      feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${blocked}` : blocked
+    } else {
+      feature.status = "in_progress"
+    }
+    updated.push(feature.id)
+  }
+  if (updated.length === 0) return { ok: true, updated: [] }
+  try {
+    write(activePath, active)
+  } catch (error: any) {
+    return { ok: false, updated: [], error: `could not update ${ACTIVE_ROADMAP_PATH}: ${error?.message ?? error}` }
+  }
+  return { ok: true, updated }
 }
 
 /**

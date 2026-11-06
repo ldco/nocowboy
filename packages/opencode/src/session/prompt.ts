@@ -2792,6 +2792,7 @@ export const layer = Layer.effect(
                       ...(auditDue ? { auditDue: true } : {}),
                     })
                   : ""
+              const remediation = Autopilot.remediationInstruction(summary.remediations ?? [])
               // Only the very first continuation of a run carries the long
               // scope+resume briefing. Every later turn — the next ticket, the
               // next batch, a restored run, an audit turn — already has the
@@ -2808,6 +2809,7 @@ export const layer = Layer.effect(
                 parallel: width,
                 isolation,
                 audit,
+                remediation,
                 auditDue,
                 roadmap: goal.roadmap === true,
                 full: fullBriefing,
@@ -3026,7 +3028,15 @@ export const layer = Layer.effect(
                 ...(insideWorktree ? { inside: true } : {}),
               })
             : Autopilot.isolationInstruction({ enabled: false, parallel: 1, inProgress: current.inProgress, worktrees: [] })
-          return { roadmap: current, items, batch, width, isolation, insideWorktree }
+          return {
+            roadmap: current,
+            items,
+            batch,
+            width,
+            isolation,
+            remediation: Autopilot.remediationInstruction(current.remediations ?? []),
+            insideWorktree,
+          }
         })
       const publishGoalState = Effect.fnUntraced(function* () {
         const goal = GoalService.get(input.sessionID)
@@ -3225,6 +3235,7 @@ export const layer = Layer.effect(
               batch: prepared.batch,
               parallel: prepared.width,
               isolation: prepared.isolation,
+              remediation: prepared.remediation,
               preflight,
               ...(handled.transferredFrom ? { transferredFrom: handled.transferredFrom } : {}),
             })

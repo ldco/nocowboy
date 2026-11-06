@@ -73,6 +73,30 @@ describe("Autopilot.staleBuildStop", () => {
   })
 })
 
+describe("Autopilot.remediationInstruction", () => {
+  it("repeats the ordered repair sequence with the exact evidence", () => {
+    const text = Autopilot.remediationInstruction([
+      {
+        id: "item-1",
+        agents: ["architect", "worker", "reviewer"],
+        reason: "FAIL item-1",
+        attempts: 1,
+        failed: [{ type: "cmd", target: "pnpm test" }],
+      },
+    ])
+    expect(text).toContain("REMEDIATION REQUIRED")
+    expect(text).toContain("architect")
+    expect(text).toContain("worker")
+    expect(text).toContain("reviewer")
+    expect(text).toContain("pnpm test")
+    expect(text).toContain("Do not start a new batch")
+  })
+
+  it("is silent when nothing failed", () => {
+    expect(Autopilot.remediationInstruction([])).toBe("")
+  })
+})
+
 describe("autopilotCommand", () => {
   it("is a built-in conductor command that runs under the auto agent", () => {
     const cmd = autopilotCommand()
@@ -646,6 +670,7 @@ describe("Autopilot stage gate", () => {
       ready: ["b", "c"],
       done: 1,
       total: 4,
+      remediations: [],
     })
   })
 
@@ -761,6 +786,7 @@ describe("Autopilot stage gate", () => {
       ready: ["x"],
       done: 1,
       total: 2,
+      remediations: [],
     })
     // Not complete while x is actionable.
     expect(Autopilot.roadmapComplete(await Autopilot.readRoadmap(tmp.path))).toBe(false)
@@ -778,6 +804,7 @@ describe("Autopilot stage gate", () => {
       ready: [],
       done: 0,
       total: 0,
+      remediations: [],
     })
   })
 

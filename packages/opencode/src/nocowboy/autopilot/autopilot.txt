@@ -279,6 +279,20 @@ sequential mode. A batch is dispatched concurrently and merged serially.
 8. **Stop the turn.** Do not start the next batch in the same turn — the harness
    resumes you, and the next batch waits for audit #2 to pass.
 
+## Audit failure — execute the repair plan
+
+When audit #2 fails, the harness re-opens the feature with a `remediation` plan
+and every continuation repeats it. A failure is work, not a status: execute the
+plan's sequence in order, in the SAME worktree, before any new item.
+
+- design/structural failure -> architect (ADR) -> planner (spec) -> worker -> reviewer
+- large/epic item          -> planner (spec) -> worker -> reviewer
+- code/test/build failure  -> worker -> reviewer
+
+Resume the same worker/reviewer sessions by `task_id`; the worker must fix the
+failing directive and prove it. `blocked` is only for a human blocker (missing
+access, unclear product decision) — never for a failure you were routed to fix.
+
 ## Stale harness — stop, never improvise
 
 If a lifecycle tool returns `Stale harness build` / `buildMismatch`, or the

@@ -10,6 +10,8 @@ import {
   mergeRoadmaps,
   normalizeUnreviewedDone,
   readRoadmapMerged,
+  reopenFeatures,
+  attachRemediation,
   settleReviews,
 } from "@/nocowboy/roadmap/archive"
 
@@ -291,5 +293,54 @@ describe("archiveTerminalFeatures", () => {
     const result = archiveTerminalFeatures(root)
     expect(result.ok).toBe(false)
     expect(result.error).toContain("docs/roadmap.json")
+  })
+})
+
+describe("audit remediation", () => {
+  const plan: import("@/nocowboy/roadmap/remediation").RemediationPlan = {
+    reason: "FAIL a",
+    failed: [{ type: "cmd", target: "pnpm test" }],
+    agents: ["worker", "reviewer"],
+    epic: false,
+  }
+
+  it("re-opens a failed done feature in_progress with the repair plan attached", () => {
+    const root = tmpProject()
+    writeJSON(path.join(root, "docs", "roadmap.json"), {
+      versions: [{ tag: "v1.0.0" }],
+      features: [{ id: "b", title: "B", status: "planned" }],
+    })
+    writeJSON(path.join(root, "docs", "roadmap-finished.json"), {
+      versions: [{ tag: "v1.0.0" }],
+      features: [{ id: "a", title: "A", status: "done" }],
+    })
+
+    const reopened = reopenFeatures(root, ["a"], "FAIL a", "2026-11-06T00:00:00.000Z", new Map([["a", plan]])) 
+    expect(reopened.reopened).toEqual(["a"])
+    const feature = readJSON(path.join(root, "docs", "roadmap.json")).features.find((item: any) => item.id === "a")
+    expect(feature.status).toBe("in_progress")
+    expect(feature.review).toBeUndefined()
+    expect(feature.remediation.attempts).toBe(1)
+    expect(feature.remediation.agents).toEqual(["worker", "reviewer"])
+    expect(feature.remediation.failed[0].target).toBe("pnpm test")
+  })
+
+  it("increments attempts on the active feature and blocks after three", () => {
+    const root = tmpProject()
+    writeJSON(path.join(root, "docs", "roadmap.json"), {
+      versions: [{ tag: "v1.0.0" }],
+      features: [{ id: "a", title: "A", status: "in_progress", remediation: { attempts: 1 } }],
+    })
+    const map = new Map([["a", plan]])
+    expect(attachRemediation(root, ["a"], map, "2026-11-06T00:00:00.000Z").updated).toEqual(["a"])
+    let feature = readJSON(path.join(root, "docs", "roadmap.json")).features[0]
+    expect(feature.remediation.attempts).toBe(2)
+    expect(feature.status).toBe("in_progress")
+
+    expect(attachRemediation(root, ["a"], map, "2026-11-06T01:00:00.000Z").updated).toEqual(["a"])
+    feature = readJSON(path.join(root, "docs", "roadmap.json")).features[0]
+    expect(feature.remediation.attempts).toBe(3)
+    expect(feature.status).toBe("blocked")
+    expect(feature.notes).toContain("blocked for a human")
   })
 })

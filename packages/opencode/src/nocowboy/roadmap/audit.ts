@@ -12,7 +12,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import path from "node:path"
 import { Global } from "@nocowboy/core/global"
 import { Autopilot } from "@/nocowboy/session/autopilot"
-import { normalizeUnreviewedDone, readRoadmapMerged, reopenFeatures, settleReviews, type ReviewAudit } from "@/nocowboy/roadmap/archive"
+import { attachRemediation, normalizeUnreviewedDone, readRoadmapMerged, reopenFeatures, settleReviews, type ReviewAudit } from "@/nocowboy/roadmap/archive"
+import { parseFailureBlocks, planRemediation, type FailedDirective } from "@/nocowboy/roadmap/remediation"
 import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
 import { MERGED_STATUS, normalizeStatus } from "@/nocowboy/roadmap/status"
 import { GoalService, auditAttemptNeeded, auditPending, type Goal } from "@/nocowboy/session/goal"
@@ -904,13 +905,29 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
     command,
     ...(result.ok ? {} : { error: reason }),
   }
-  // The audit is the state transition: PASS promotes merged -> done,
-  // FAIL returns only the merged items that are actually broken. A broken
-  // DONE feature (its `FAIL <id>` line) re-opens as `planned` so the conductor
-  // schedules a fix instead of re-bouncing every merged item forever.
+  // Every audit failure gets a repair plan, not a note. The verifier names the
+  // failed directive; the classifier routes a design/spec failure to the
+  // architect/planner and a code/test failure to the worker, always ending at
+  // the reviewer. The auto conductor dispatches that sequence from the
+  // continuation, so a re-opened feature cannot be "reported and forgotten".
+  const failuresByFeature = parseFailureBlocks(reasonStdout)
+  const featureById = new Map<string, any>(
+    ((roadmap.json as any)?.features ?? []).filter((feature: any) => typeof feature?.id === "string").map((feature: any) => [feature.id, feature]),
+  )
+  const remediationPlans = new Map<string, ReturnType<typeof planRemediation>>()
+  for (const id of [...failedDone, ...failedInReview]) {
+    const failed = failuresByFeature.get(id) ?? []
+    remediationPlans.set(id, planRemediation({ feature: featureById.get(id), failed, reason }))
+  }
+  for (const id of unprovenMerged) {
+    const failed: FailedDirective[] = [
+      { type: "cmd", target: "git merge-base --is-ancestor <merged_sha> HEAD" },
+    ]
+    remediationPlans.set(id, planRemediation({ feature: featureById.get(id), failed, reason: `merged_sha is not in the audited HEAD` }))
+  }
   const reopen =
     failedDone.length > 0
-      ? reopenFeatures(input.root, failedDone, reason)
+      ? reopenFeatures(input.root, failedDone, reason, undefined, remediationPlans)
       : { ok: true, reopened: [] as string[], warnings: [] as string[] }
   warnings.push(...reopen.warnings)
   if (!reopen.ok) warnings.push(`could not re-open failing feature(s): ${reopen.error ?? "unknown error"}`)
@@ -927,6 +944,14 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
   })
   if (!settled.ok) warnings.push(`could not settle reviews: ${settled.error ?? "unknown error"}`)
   warnings.push(...settled.warnings)
+  // Merged items the audit returned to in_progress (their own directive failed,
+  // or their merge proof is not in the trunk) get the same repair plan.
+  const needsRemediation = [...settled.returned, ...unprovenMerged].filter((id) => remediationPlans.has(id))
+  if (needsRemediation.length > 0) {
+    const attached = attachRemediation(input.root, needsRemediation, remediationPlans)
+    if (!attached.ok) warnings.push(`could not attach the repair plan: ${attached.error ?? "unknown error"}`)
+    else if (attached.updated.length > 0) warnings.push(`repair plan attached to: ${attached.updated.join(", ")}`)
+  }
 
   // A PASS must move every item it claims to have verified. Silence here is
   // how the 2026-11-04 audit returned PASS with `promoted: []` and nothing moved.
