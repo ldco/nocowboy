@@ -265,7 +265,7 @@
     {
       "id": "settings-config-ux",
       "title": "Settings — model/agent hierarchy, real selectors, responsive permissions",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.10.0",
       "changelog": "Settings UX",
       "notes": "Settings теперь объясняет наследование моделей и не заставляет вводить provider/model вручную.\n\n## Что делает\n- Иерархия: Providers → Default models (model, small_model) → Agents (default_agent, agent.<name>.model).\n- Agent row показывает `inherits: <model>`, если явного override нет; смена глобального default не переписывает явные agent-модели.\n- DialogSettingsModel: только модели настроенных провайдеров, поиск, provider/context/price, `inherit/automatic`, запись через config.update.\n- DialogSettingsAgent: primary-агенты с описанием роли и automatic.\n- Permissions: двухколоночный responsive layout, ellipsis вместо mid-word wrap, selector allow/ask/deny/default, keyboard ↑/↓/Enter/Esc.\n- Сохранение permission-правил сохраняет per-pattern rules и scalar shorthand.\nAudit #2 FAILED — re-opened for a fix: FAIL settings-config-ux, multi-instance-low-rss\n    ✅ file packages/opencode/src/nocowboy/cli/cmd/tui/routes/session/sidebar.tsx\n    ✅ file packages/opencode/src/cli/cmd/tui/renderer.ts\n    ✅ test packages/opencode/test/cli/tui/headless-render.test.tsx\n    ✅ file docs/features/tui-assembly.md\n  📌 A\n\nVerify directive updated 2026-11-06: tui-comprehensive.test.ts was deleted in 30c48ca048 (v1.18.1 TUI refactor); the settings editor contract now lives in tui-structure.test.ts (B4).",
@@ -284,8 +284,10 @@
         }
       ],
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-06T00:06:17.849Z"
+        "started_at": "2026-11-06T00:06:17.849Z",
+        "merged_at": "2026-11-06T00:08:34.068Z",
+        "merged_sha": "ade6af67849ed1c360eb10bdb462cbcfa2649b9b",
+        "attempts": 1
       }
     },
     {
