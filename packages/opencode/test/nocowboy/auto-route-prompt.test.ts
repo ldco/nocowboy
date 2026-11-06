@@ -40,13 +40,25 @@ describe("auto prompt: the cascade is a chain of #route directives", () => {
       expect(text).toMatch(/`task`/)
     })
 
-    test(`${lang}: a single linear step is done by auto itself`, () => {
-      expect(text).toMatch(/(edit|правка)\s*→\s*(test|тест)\s*→\s*(commit|коммит)/i)
+    test(`${lang}: auto never edits files itself — even a one-line change routes to worker`, () => {
+      expect(text).toMatch(/#route:\s*worker\b/)
+      expect(text).toMatch(/(typo|опечатк|one.line|одна строка)/i)
+      expect(text).not.toMatch(/do the work yourself|делай сам в этой сессии/i)
+    })
+
+    test(`${lang}: a task without acceptance criteria routes to planner before worker`, () => {
+      expect(text).toMatch(/acceptance criteria[^\n]*#route:\s*planner/)
+      expect(text).toMatch(/never send it straight to worker|никогда не отправляй её сразу в worker/)
     })
   }
 
   test("the feature loop chains architect → planner → worker → reviewer in order", () => {
-    const loop = prompt("auto.txt")
+    const text = prompt("auto.txt")
+    const start = text.indexOf("## Feature loop")
+    const end = text.indexOf("## When `task` IS correct")
+    expect(start).toBeGreaterThan(-1)
+    expect(end).toBeGreaterThan(start)
+    const loop = text.slice(start, end)
     const order = ["architect", "planner", "worker", "reviewer"].map((agent) => loop.indexOf(`#route: ${agent}`))
     expect(order.every((index) => index >= 0)).toBe(true)
     expect(order).toEqual([...order].sort((a, b) => a - b))

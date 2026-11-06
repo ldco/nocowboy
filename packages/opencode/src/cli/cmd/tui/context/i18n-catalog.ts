@@ -239,6 +239,9 @@ export namespace I18n {
     | "error.permissionDenied"
     | "status.ready"
     | "status.thinking"
+    | "status.writing"
+    | "status.agentWorking"
+    | "status.agentsWorking"
     | "status.error"
     | "status.toolCall"
     | "session.empty"
@@ -917,6 +920,9 @@ export namespace I18n {
     "error.permissionDenied": "Доступ запрещён",
     "status.ready": "Готов",
     "status.thinking": "Думаю…",
+    "status.writing": "Пишу…",
+    "status.agentWorking": "Агент работает…",
+    "status.agentsWorking": "Работают агенты…",
     "status.error": "Ошибка",
     "status.toolCall": "Вызов инструмента",
     "session.empty": "Нет активных сессий",
@@ -1594,6 +1600,9 @@ export namespace I18n {
     "error.permissionDenied": "Permission denied",
     "status.ready": "Ready",
     "status.thinking": "Thinking…",
+    "status.writing": "Writing…",
+    "status.agentWorking": "Agent working…",
+    "status.agentsWorking": "Agents working…",
     "status.error": "Error",
     "status.toolCall": "Tool call",
     "session.empty": "No active sessions",

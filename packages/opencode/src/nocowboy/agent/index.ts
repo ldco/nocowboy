@@ -321,6 +321,34 @@ export function hardenSystemAgents<T extends { name: string; permission: Permiss
   }
 }
 
+/**
+ * The router protocol is part of every user-facing agent's contract, not part
+ * of the native prompt that a user prompt override replaces. A custom
+ * `<config>/agent/<name>.md` sets `prompt` wholesale, which used to drop the
+ * `#route` section and silently turned the cascade into `task` subagents.
+ * Attach it after the config merge so an override cannot erase it.
+ */
+const ROUTABLE_AGENTS = ["auto", "architect", "planner", "worker", "reviewer", "nocowboy"] as const
+
+export function finalizePrompts<T extends { prompt?: string }>(agents: Record<string, T>, lang?: string) {
+  const router = lang === "ru" ? PROMPT_ROUTER_RU : PROMPT_ROUTER
+  // A prompt that already documents the directive format is complete: the
+  // native auto prompt has its own #route section, and appending the shared
+  // protocol would only repeat it.
+  const complete = (prompt: string) =>
+    prompt.includes("## Agent handoff: `#route`") ||
+    prompt.includes("## Передача агента: `#route`") ||
+    prompt.includes("#route: <agent") ||
+    prompt.includes("#route: <агент")
+  for (const name of ROUTABLE_AGENTS) {
+    const item = agents[name]
+    if (!item) continue
+    const prompt = item.prompt ?? ""
+    if (complete(prompt)) continue
+    item.prompt = prompt ? `${prompt}\n${router}` : router
+  }
+}
+
 // Returns experimental_telemetry config for generate calls.
 // AI SDK span recording (ai.* / gen_ai.*) is disabled.
 export function telemetryOptions(_cfg: Config.Info) {
@@ -400,6 +428,7 @@ export function patchAgents(
       ...agents.build,
       name: "worker",
       description: "Primary engineering agent — implements, refactors, tests, debugs",
+      color: "#5FD08A",
       prompt: (lang === "ru" ? PROMPT_WORKER_RU : PROMPT_WORKER) + routerPrompt,
       model: resolveModel("worker", { providerID: "deepseek", modelID: "deepseek-v4-flash" }),
       permission: Permission.merge(
@@ -423,6 +452,7 @@ export function patchAgents(
   agents.nocowboy = {
     name: "nocowboy",
     description: "Companion — chat, brainstorming, questions, conversations. The soul of NoCowboy.",
+    color: "#F07AA8",
     prompt: (lang === "ru" ? PROMPT_NOCOWBOY_RU : PROMPT_NOCOWBOY) + routerPrompt,
     model: resolveModel("nocowboy", { providerID: "deepseek", modelID: "deepseek-v4-flash" }),
     options: {},
@@ -435,6 +465,7 @@ export function patchAgents(
   agents.reviewer = {
     name: "reviewer",
     description: "Reviews work against acceptance criteria. Cross-model, read-only.",
+    color: "#39C5CF",
     prompt: (lang === "ru" ? PROMPT_REVIEWER_RU : PROMPT_REVIEWER) + routerPrompt,
     model: resolveModel("reviewer", { providerID: "moonshotai", modelID: "kimi-k3" }),
     options: {},
@@ -463,6 +494,7 @@ export function patchAgents(
   agents.architect = {
     name: "architect",
     description: "Senior architect — system design, ADRs, trade-offs, NFR analysis. Read-only.",
+    color: "#B18CFF",
     prompt: (lang === "ru" ? PROMPT_ARCHITECT_RU : PROMPT_ARCHITECT) + routerPrompt,
     model: resolveModel("architect", { providerID: "deepseek", modelID: "deepseek-v4-pro" }),
     options: {},
@@ -502,6 +534,7 @@ export function patchAgents(
   agents.planner = {
     name: "planner",
     description: "Planning, specification, acceptance criteria — read-only",
+    color: "#FFA94D",
     prompt: (lang === "ru" ? PROMPT_PLANNER_RU : PROMPT_PLANNER) + routerPrompt,
     model: resolveModel("planner", { providerID: "deepseek", modelID: "deepseek-v4-pro" }),
     options: {},
@@ -524,10 +557,24 @@ export function patchAgents(
   agents.auto = {
     name: "auto",
     description: "Dispatcher — decides which agent to run for the current task",
+    color: "#4C9AFF",
     prompt: (lang === "ru" ? PROMPT_AUTO_RU : PROMPT_AUTO),
     model: resolveModel("auto", { providerID: "deepseek", modelID: "deepseek-v4-flash" }),
     options: {},
-    permission: Permission.merge(defaults, Permission.fromConfig({ suggest: "allow" }), user, META_TOOLS),
+    permission: Permission.merge(
+      defaults,
+      Permission.fromConfig({ suggest: "allow" }),
+      user,
+      META_TOOLS,
+      // Диспетчер не пишет файлы: write/edit/patch маппятся в один ключ `edit`
+      // (см. normalize в src/config/agent.ts). Deny ставим ПОСЛЕДНИМ, чтобы он
+      // выиграл у defaults/user (движок берёт последнее совпавшее правило).
+      // Исключений нет — в том числе для /tmp: временные файлы и commit-сообщения
+      // диспетчер пишет через `bash` (heredoc), это отдельный permission `bash`.
+      // `../**`/`*/tmp/**` как allow были бы дырой: они разрешают запись любого
+      // файла вне worktree, а external_directory по умолчанию `ask`, не `deny`.
+      Permission.fromConfig({ edit: { "*": "deny" } }),
+    ),
     mode: "primary",
     native: true,
   }

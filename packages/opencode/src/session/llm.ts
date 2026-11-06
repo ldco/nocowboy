@@ -183,6 +183,10 @@ const live: Layer.Layer<
       // agent instructions, and environment data for ANY model and ANY agent.
       system.push(SystemPrompt.identityAnchor())
       system.push(SystemPrompt.criticalRules())
+      // Role anchor LAST among substantive blocks: recency bias makes the final
+      // system text dominate. Without it a Tab switch only changes the opening
+      // prompt and the model keeps behaving like the previous agent.
+      system.push(SystemPrompt.agentAnchor(input.agent))
       // Chinese families get one extra rule about the tool-call wire format.
       const toolCallHint = ProviderTransform.toolCallSystemHint(input.model)
       if (toolCallHint) system.push(toolCallHint)

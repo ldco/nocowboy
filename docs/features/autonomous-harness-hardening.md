@@ -69,7 +69,9 @@
 - `packages/opencode/src/nocowboy/suggestion/tool.ts` — short-circuit.
 - `packages/opencode/src/tool/question.ts` — short-circuit.
 - `packages/opencode/src/permission/index.ts` — порядок YOLO vs veto/deny.
-- `packages/opencode/src/agent/prompt/auto.{txt,ru.txt}` — «работай сам».
+- `packages/opencode/src/agent/prompt/auto.{txt,ru.txt}` — «управляй, а не реализуй»
+  (ранее — «работай сам»; политика заменена 2026-11-06: auto — диспетчер,
+  файловые правки уходят worker).
 - Тесты: `test/nocowboy/suggestion/tool.test.ts`,
   `test/tool/question.test.ts`,
   `test/nocowboy/server/permission-allow-everything.test.ts`.
@@ -86,4 +88,5 @@
   снимает agent/read-only deny, но не снимает config-path protection и
   external-directory hard veto.
 - `bun run scripts/verify-roadmap.ts` — grep-директивы подтверждают присутствие
-  `noHumanReason`, порядка YOLO и правила «работай сам» в auto-промпте.
+  `noHumanReason`, порядка YOLO и правила роли в auto-промпте («управляй, а не
+  реализуй» после 2026-11-06).

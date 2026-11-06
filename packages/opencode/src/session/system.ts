@@ -95,6 +95,27 @@ export function criticalRules() {
   ].join("\n")
 }
 
+export function agentAnchor(agent: { name: string; description?: string }) {
+  if (isRU()) {
+    return [
+      "<agent_role>",
+      `Сейчас ты действуешь как агент \`${agent.name}\`.`,
+      `Роль: ${agent.description ?? "без описания"}.`,
+      "Это ТВОЯ активная роль в этом ходе. Действуй ТОЛЬКО как этот агент — с его промптом, правами и обязанностями.",
+      "Не продолжай поведение предыдущего агента. Если текущая задача принадлежит другой роли — передай ход через `#route: <агент>`, а не притворяйся этой ролью сам.",
+      "</agent_role>",
+    ].join("\n")
+  }
+  return [
+    "<agent_role>",
+    `You are NOW acting as the \`${agent.name}\` agent.`,
+    `Role: ${agent.description ?? "no description"}.`,
+    "This is your ACTIVE role for this turn. Act ONLY as this agent — with its prompt, permissions and responsibilities.",
+    "Do not continue the previous agent's behavior. If the current task belongs to a different role, hand off with `#route: <agent>` instead of impersonating that role.",
+    "</agent_role>",
+  ].join("\n")
+}
+
 export function provider(model: Provider.Model) {
   function prompt() {
     switch (model.prompt) {

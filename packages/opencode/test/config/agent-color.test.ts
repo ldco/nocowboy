@@ -45,3 +45,22 @@ it.instance(
     },
   },
 )
+
+it.instance(
+  "native agents have distinct explicit role colors",
+  () =>
+    Effect.gen(function* () {
+      const names = ["auto", "architect", "planner", "worker", "reviewer", "nocowboy"] as const
+      const colors: string[] = []
+      for (const name of names) {
+        const agent = yield* AgentSvc.Service.use((svc) => svc.get(name))
+        expect(agent, `agent ${name} missing`).toBeDefined()
+        expect(agent?.color, `agent ${name} has no color`).toBeDefined()
+        expect(agent?.color).not.toBe("error")
+        expect(agent?.color).not.toBe("warning")
+        colors.push(agent!.color!)
+      }
+      expect(new Set(colors).size).toBe(names.length)
+    }),
+  { git: true },
+)

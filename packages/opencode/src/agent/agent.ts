@@ -328,6 +328,12 @@ export const layer = Layer.effect(
           NocowboyAgent.processConfigItem(item)
         }
 
+        // A user prompt override replaces the native prompt wholesale (the
+        // line above), so it also erases the `#route` protocol. Re-attach the
+        // protocol after the merge: every user-facing agent must be able to
+        // hand the next turn to the right role without spawning a subagent.
+        NocowboyAgent.finalizePrompts(agents, cfg.lang)
+
         function referencePrompt(reference: Reference.Resolved) {
           if (reference.kind === "local") {
             return [

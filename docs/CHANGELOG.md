@@ -552,7 +552,7 @@
   `verify:grep packages/opencode/src/nocowboy/suggestion/tool.ts noHumanReason`
   `verify:grep packages/opencode/src/tool/question.ts noHumanReason`
   `verify:grep packages/opencode/src/permission/index.ts yoloAllows`
-  `verify:grep packages/opencode/src/agent/prompt/auto.ru.txt работай сам`
+  `verify:grep packages/opencode/src/agent/prompt/auto.ru.txt управляй, а не реализуй`
   `verify:file packages/opencode/test/nocowboy/suggestion/tool.test.ts`
   `verify:test packages/opencode/test/nocowboy/suggestion/tool.test.ts`
   `verify:test packages/opencode/test/nocowboy/server/permission-allow-everything.test.ts`

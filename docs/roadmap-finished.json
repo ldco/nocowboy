@@ -3836,7 +3836,7 @@
         {
           "type": "grep",
           "path": "packages/opencode/src/agent/prompt/auto.ru.txt",
-          "pattern": "работай сам"
+          "pattern": "управляй, а не реализуй"
         },
         {
           "type": "file",

@@ -108,7 +108,9 @@ test("a busy child keeps the input animated while the parent reports idle", asyn
 
   // Spinner frame characters (blocks style) prove the animation is mounted.
   expect(frame).toMatch(/[⬝■]/)
-  expect(frame).toContain("Работа…")
+  // The parent reports idle, and an idle run carries no activity label: the
+  // spinner and the Esc hint are the proof that the turn is live.
+  expect(frame).not.toContain("Работают агенты…")
   // The Esc hint is the only way a user learns the interrupt gesture.
   expect(frame).toContain("esc")
   expect(frame).toContain("прервать")
@@ -143,7 +145,10 @@ test("a running task tool part keeps the animation while the session is idle", a
   })
 
   expect(frame).toMatch(/[⬝■]/)
-  expect(frame).toContain("Работа…")
+  // The parent reports idle and no child session is synced, so there is no
+  // activity label to show — only the spinner and the Esc hint.
+  expect(frame).not.toContain("Работа…")
+  expect(frame).not.toContain("Думаю…")
   expect(frame).toContain("прервать")
 })
 

@@ -14,9 +14,17 @@ architect → planner → worker → reviewer → auto. Субагент-спа�
 выполняется в одной сессии, ограничена `MAX_ROUTE_HOPS`, self-route и переход на
 subagent/hidden-агента не выполняются.
 
-Правила в промптах:
-- одиночный линейный шаг (edit → test → commit) auto делает сам, без переключений;
+Правила в промптах (обновлено 2026-11-06 — Auto стал чистым диспетчером):
+- auto НЕ правит файлы сам: любое изменение кода/теста/конфига/промпта, даже
+  опечатка, уходит `#route: worker`;
+- auto — хаб каскада: planner → auto → worker → auto → reviewer → auto;
+  auto коммитит и обновляет статус, но не реализует;
 - `task` — только для доказанного параллелизма (2+ независимых потока) или изоляции.
+
+Протокол `#route` теперь доживает до эффективного промпта при пользовательском
+override: `finalizePrompts()` в `nocowboy/agent/index.ts` вызывается после merge
+конфига и заново прикрепляет router-протокол, если `<config>/agent/<name>.md`
+заменил нативный промпт целиком. Регрессия: `agent-finalize-prompts.test.ts`.
 
 ## Key files
 - `packages/opencode/src/agent/prompt/auto.txt`

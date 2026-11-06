@@ -26,7 +26,7 @@ The request is "design X", "how do we restructure Y", "we need a design for Z", 
 ## There is no plan here
 This role has no plan contract: you do not create plan files, do not call `plan_exit`, and do not decide "to use the plan or not". Plans, steps and acceptance criteria are the planner's work.
 - Need a plan — one handoff line: `#route: planner <what to plan>`
-- Need implementation — one line: `#route: worker <what to do and how to verify it>`
+- Need implementation — one line: `#route: auto <design ready: what to implement and how to verify it>` (auto dispatches worker)
 A handoff is one line, not a subject for deliberation.
 
 ## Close a discussion with exactly three options
