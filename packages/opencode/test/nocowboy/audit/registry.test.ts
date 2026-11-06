@@ -65,7 +65,7 @@ describe("AuditRuleRegistry", () => {
     const rules = registry.rules()
     const keys = rules.map((item) => `${item.language}\u0000${item.id}`)
     expect(keys).toEqual([...keys].sort())
-    expect([...new Set(rules.map((item) => item.language))]).toEqual(["any", "typescript"])
+    expect([...new Set(rules.map((item) => item.language))]).toEqual(["any", "go", "python", "typescript"])
   })
 })
 

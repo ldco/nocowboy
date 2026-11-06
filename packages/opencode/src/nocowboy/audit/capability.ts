@@ -107,7 +107,7 @@ const LANGUAGE_BY_EXTENSION: Readonly<Record<string, string>> = {
  * them would drown the coverage report. They stay in the matrix (so the report
  * can name them) but the coverage walk does not treat them as source files.
  */
-const NON_CODE_EXTENSIONS: ReadonlySet<string> = new Set([
+export const NON_CODE_EXTENSIONS: ReadonlySet<string> = new Set([
   "css",
   "htm",
   "html",
@@ -223,7 +223,7 @@ function extensionOf(path: string): string {
   return dot === -1 ? "" : base.slice(dot + 1).toLowerCase()
 }
 
-const IGNORED_DIRS = new Set([
+export const IGNORED_DIRS: ReadonlySet<string> = new Set([
   ".git",
   ".next",
   ".nocowboy",
