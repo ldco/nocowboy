@@ -52,10 +52,15 @@ export function isIdeaNode(node: BacklogNode): boolean {
   return node.type === "file" && /\.md$/i.test(node.name) && !/^readme\.md$/i.test(node.name)
 }
 
-/** Backlog inbox: `.md` files anywhere in the listing, README excluded. */
-export function hasBacklogInbox(nodes: ReadonlyArray<{ name: string; type: string }> | undefined): boolean {
-  if (!nodes) return false
-  return nodes.some((node) => node.type === "file" && node.name.endsWith(".md") && node.name !== "README.md")
+/**
+ * Is there anything to import? A root idea file OR a release folder with ideas.
+ * A folder-only inbox (`docs/backlog/2.0.0/`) used to report "nothing to
+ * import" because this check looked at root files only; the toolbar now feeds
+ * the structured listing, where a folder carries its own file count.
+ */
+export function hasBacklogWork(listing: BacklogListing | undefined): boolean {
+  if (!listing) return false
+  return listing.files.length > 0 || listing.directories.length > 0
 }
 
 /**
@@ -170,12 +175,12 @@ export function hasTerminalFeatures(json: string | undefined): boolean {
 
 export function computeWorkspaceActions(input: {
   roadmap: string | undefined
-  backlog: ReadonlyArray<{ name: string; type: string }> | undefined
+  backlog: BacklogListing | undefined
   dirty: boolean
 }): WorkspaceActions {
   return {
     commit: input.dirty,
-    importBacklog: hasBacklogInbox(input.backlog),
+    importBacklog: hasBacklogWork(input.backlog),
     // A done-only roadmap has nothing to run, but /roadmap archives its
     // finished work into docs/roadmap-finished.json before answering, so the
     // button must stay available for that one transition.

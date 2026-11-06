@@ -6,7 +6,7 @@ import {
   buildBacklogListing,
   choiceScope,
   computeWorkspaceActions,
-  hasBacklogInbox,
+  hasBacklogWork,
   hasTerminalFeatures,
   hasUnfinishedRoadmap,
 } from "@/nocowboy/components/workspace-actions"
@@ -42,34 +42,26 @@ describe("hasTerminalFeatures", () => {
   })
 
   it("keeps the finish-roadmap button available for a legacy done-only roadmap", () => {
-    const actions = computeWorkspaceActions({ roadmap: roadmap(["done"]), backlog: [], dirty: false })
+    const actions = computeWorkspaceActions({ roadmap: roadmap(["done"]), backlog: { files: [], directories: [] }, dirty: false })
     expect(actions.finishRoadmap).toBe(true)
   })
 })
 
-describe("hasBacklogInbox", () => {
-  it("counts idea files but not the README legend", () => {
-    expect(hasBacklogInbox([{ name: "README.md", type: "file" }])).toBe(false)
-    expect(
-      hasBacklogInbox([
-        { name: "README.md", type: "file" },
-        { name: "idea.md", type: "file" },
-      ]),
-    ).toBe(true)
+describe("hasBacklogWork", () => {
+  it("counts root idea files", () => {
+    expect(hasBacklogWork({ files: ["idea.md"], directories: [] })).toBe(true)
+    // README is the legend, so the structured listing has no files for it.
+    expect(hasBacklogWork({ files: [], directories: [] })).toBe(false)
   })
 
-  it("ignores folders and non-markdown files", () => {
-    expect(
-      hasBacklogInbox([
-        { name: "working", type: "directory" },
-        { name: "notes.txt", type: "file" },
-      ]),
-    ).toBe(false)
+  it("counts a release folder that has its own ideas", () => {
+    // Folder-only inbox: this used to report "nothing to import" because the
+    // check looked at root files only.
+    expect(hasBacklogWork({ files: [], directories: [{ name: "2.0.0", files: ["a.md"] }] })).toBe(true)
   })
 
-  it("is false when the folder is missing", () => {
-    expect(hasBacklogInbox(undefined)).toBe(false)
-    expect(hasBacklogInbox([])).toBe(false)
+  it("is false when the inbox is missing or empty", () => {
+    expect(hasBacklogWork(undefined)).toBe(false)
   })
 })
 
@@ -92,24 +84,12 @@ describe("backlogGroupDirectories", () => {
   })
 })
 
-describe("hasBacklogInbox with release folders", () => {
-  it("sees an idea that lives one level down", () => {
-    // The toolbar merges the release-folder listing into the same flat list.
-    expect(
-      hasBacklogInbox([
-        { name: "1.8.6", type: "directory" },
-        { name: "dev-mode.md", type: "file" },
-      ]),
-    ).toBe(true)
-  })
-})
-
 describe("computeWorkspaceActions", () => {
   it("exposes only the actions that can do something", () => {
     expect(
       computeWorkspaceActions({
         roadmap: roadmap(["done"]),
-        backlog: [{ name: "README.md", type: "file" }],
+        backlog: { files: [], directories: [] },
         dirty: false,
       }),
     // A done-only roadmap still offers the button: /roadmap archives the
@@ -119,7 +99,7 @@ describe("computeWorkspaceActions", () => {
     expect(
       computeWorkspaceActions({
         roadmap: roadmap(["blocked"]),
-        backlog: [{ name: "idea.md", type: "file" }],
+        backlog: { files: ["idea.md"], directories: [] },
         dirty: true,
       }),
     ).toEqual({ commit: true, importBacklog: true, finishRoadmap: true })

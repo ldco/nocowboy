@@ -5,6 +5,7 @@ import {
   NO_WORKSPACE_ACTIONS,
   backlogGroupDirectories,
   buildBacklogListing,
+  hasBacklogWork,
   hasUnfinishedRoadmap,
   type BacklogListing,
   type WorkspaceActions,
@@ -75,9 +76,7 @@ export function useWorkspaceActions() {
     if (listing) setBacklog(listing)
     setActions({
       commit: status ? (status.data?.length ?? 0) > 0 : previous.commit,
-      importBacklog: listing
-        ? listing.files.length > 0 || listing.directories.length > 0
-        : previous.importBacklog,
+      importBacklog: listing ? hasBacklogWork(listing) : previous.importBacklog,
       finishRoadmap: roadmap ? hasUnfinishedRoadmap(roadmapText) : previous.finishRoadmap,
     })
   }
