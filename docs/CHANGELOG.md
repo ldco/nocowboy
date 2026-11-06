@@ -1073,3 +1073,23 @@
   `verify:file packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx`
   `verify:test packages/opencode/test/nocowboy/cli/cmd/tui/system-information-row.test.tsx`
   `verify:file docs/features/system-information-row.md`
+
+## v1.22.0
+
+- **DONE** Бисекция пакета worktree-мержей (условный)
+  `verify:test packages/opencode/test/nocowboy/roadmap-merge-queue.test.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/merge-queue.ts`
+  `verify:file docs/features/merge-queue-bisect.md`
+- **DONE** Детект прогресс-застоя агента и problems-представление
+  `verify:test packages/opencode/test/nocowboy/progress-stall.test.ts`
+  `verify:test packages/opencode/test/nocowboy/progress-actions.test.ts`
+  `verify:test packages/opencode/test/nocowboy/cli/cmd/tui/problems-view.test.tsx`
+  `verify:file docs/features/progress-stall-detection.md`
+- **DONE** Severity-маршрутизация эскалации блокеров
+  `verify:test packages/opencode/test/nocowboy/escalation.test.ts`
+  `verify:test packages/opencode/test/nocowboy/handoff-escalation.test.ts`
+  `verify:file docs/features/severity-escalation-routing.md`
+- **DONE** Гейт согласованности версии релиза
+  `verify:cmd bun scripts/version-check.ts --check`
+  `verify:test packages/opencode/test/nocowboy/version-consistency-gate.test.ts`
+  `verify:file docs/features/version-consistency-gate.md`
