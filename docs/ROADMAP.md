@@ -489,7 +489,7 @@
   > **Version при импорте:** v1.23.0
   >
   > Source: docs/backlog/working/1.23.0/audit-semantic-subsystems.md
-- ⬜ Правила unsafe-паттернов и утечек ресурсов
+- 🔵 Правила unsafe-паттернов и утечек ресурсов
   > ## Контекст
   >
   > `scripts/quality-ratchet.ts` уже охраняет два класса дефектов: необъяснённый
