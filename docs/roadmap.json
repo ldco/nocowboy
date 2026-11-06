@@ -313,13 +313,17 @@
     {
       "id": "audit-duplication",
       "title": "Детектор дубликатов по нормализованному AST",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.23.0",
       "notes": "## Контекст\n\nТекстовый поиск дублей ловит форматирование и не ловит копипасту с\nпереименованными переменными. Дублирование — источник рассинхронизации\nконтрактов и повторных багов; RENAR/SENAR требуют проверять поведение, а не\nформу. Нужен детерминированный AST-детектор, который переиспользует уже\nпостроенный граф и не тратит токены.\n\n## Что делает\n\n- Нормализация AST: идентификаторы и литералы → placeholder, структура\n  сохраняется.\n- Хэширование скользящего окна токенов, порог настраивается.\n- Кластеризация совпадений и отчёт парами `file:line` + размер блока.\n- Исключения по путям (generated, fixtures — по конфигу).\n- Полный прогон ≤ 60 секунд.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/rules/duplication.ts` — нормализация,\n  окно, хэш.\n- `packages/opencode/src/nocowboy/knowledge-graph/ast.ts` — источник AST.\n- `packages/opencode/src/nocowboy/repomap.ts` — список файлов (или заменить на\n  `listSourceFiles`).\n- `packages/opencode/test/nocowboy/audit/duplication/` — фикстуры.\n\n## AC\n\n- Копипаста выше порога ловится, переименование идентификаторов не ломает\n  совпадение (critical).\n- Литералы нормализуются: два блока с разными константами считаются дубликатом.\n- Порог по токенам конфигурируем; ниже порога правило не срабатывает.\n- Отчёт содержит пару `file:line` и размер блока.\n- Полный прогон ≤ 60s на текущем репозитории (замер в тесте).\n- `bun run typecheck` и целевые тесты зелёные.\n\n**Priority:** P2\n**Version при импорте:** v1.23.0\n\nSource: docs/backlog/working/1.23.0/audit-duplication.md",
       "source": "docs/backlog/working/1.23.0/audit-duplication.md",
       "depends_on": [
         "audit-finding-model"
-      ]
+      ],
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-06T20:33:33.476Z"
+      }
     },
     {
       "id": "audit-graph-core-rules",
