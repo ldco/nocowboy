@@ -153,7 +153,11 @@ describe("worktree tool", () => {
       writeFileSync(path.join(root, ".gitignore"), ".nocowboy/\n")
       writeFileSync(
         path.join(root, "docs", "roadmap.json"),
-        JSON.stringify({ versions: [], features: [{ id: "item-1", title: "One", status: "planned" }], status_model: 2 }),
+        JSON.stringify({
+          versions: [],
+          features: [{ id: "item-1", title: "One", status: "planned", verify: ["true"] }],
+          status_model: 2,
+        }),
       )
       mkdirSync(path.join(root, "scripts"), { recursive: true })
       writeFileSync(path.join(root, "scripts", "verify-roadmap.ts"), "process.exit(0)\n")

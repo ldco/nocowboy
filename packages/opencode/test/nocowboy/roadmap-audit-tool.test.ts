@@ -46,7 +46,12 @@ function setup(root: string, features: Array<Record<string, unknown> & { id: str
   const goals = path.join(root, ".goals")
   process.env.NOCOWBOY_GOALS_DIR = goals
   mkdirSync(path.join(root, "docs"), { recursive: true })
-  writeFileSync(path.join(root, "docs", "roadmap.json"), JSON.stringify({ versions: [], features }))
+  // A merged item is by definition after its review gate: give the fixture a
+  // proof unless the test is explicitly about a missing one.
+  const proven = features.map((feature) =>
+    feature.status === "merged" && feature.verify === undefined ? { ...feature, verify: ["true"] } : feature,
+  )
+  writeFileSync(path.join(root, "docs", "roadmap.json"), JSON.stringify({ versions: [], features: proven }))
   mkdirSync(path.join(root, "scripts"), { recursive: true })
   writeFileSync(
     path.join(root, "scripts", "verify-roadmap.ts"),
@@ -304,6 +309,39 @@ describe("RoadmapAudit.runIfDue", () => {
       )
       expect(result.pending).toBe(false)
       expect(result.ran).toBe(false)
+    }),
+  )
+
+  it.live("refuses to promote a merged item with no runnable proof", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [])
+      // A merged item with verify: [] — the exact false-positive the audit used
+      // to promote. It must return to in_progress, never to done.
+      writeFileSync(
+        path.join(root, "docs", "roadmap.json"),
+        JSON.stringify({
+          versions: [],
+          features: [
+            {
+              id: "a",
+              status: "merged",
+              review: { started_at: "2026-11-06T14:00:00.000Z", merged_at: "2026-11-06T14:01:00.000Z", merged_sha: "abc123" },
+            },
+          ],
+        }),
+      )
+      const session = "audit-no-proof"
+      GoalService.clear(session)
+      GoalService.set(session, "roadmap", 0, true, true)
+
+      const result = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
+      )
+      expect(result.ran).toBe(true)
+      const written = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
+      expect(written.features[0].status).toBe("in_progress")
+      expect(result.text).toContain("no runnable verify")
     }),
   )
 

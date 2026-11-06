@@ -14,6 +14,7 @@ import { Global } from "@nocowboy/core/global"
 import { Autopilot } from "@/nocowboy/session/autopilot"
 import { attachRemediation, normalizeUnreviewedDone, readRoadmapMerged, reopenFeatures, settleReviews, type ReviewAudit } from "@/nocowboy/roadmap/archive"
 import { parseFailureBlocks, planRemediation, type FailedDirective } from "@/nocowboy/roadmap/remediation"
+import { hasRunnableVerify } from "@/nocowboy/roadmap/verify"
 import { regenerateRoadmapDocs } from "@/nocowboy/roadmap/docs-regen"
 import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
 import { MERGED_STATUS, normalizeStatus } from "@/nocowboy/roadmap/status"
@@ -643,6 +644,25 @@ async function verifyInReviewFeatures(input: {
   if (input.signal?.aborted) return { failures, timedOut, cancelled: true }
   for (const feature of input.features) {
     const id = typeof feature?.id === "string" ? feature.id : ""
+    // A merged item with no runnable proof can never be promoted: "done" would
+    // be a status nobody can verify. This is the false-positive gate the
+    // 2026-11-06 audit was missing (four merged items had verify: []).
+    // Only a real finish merge is gated: `review.merged_sha` is its proof.
+    // Legacy `done` rows normalized to merged have no merged_sha and are
+    // re-verified by the project verifier instead — gating them would reopen
+    // the whole finished archive for missing proofs it never had.
+    const mergedSha = (feature as { review?: { merged_sha?: unknown } })?.review?.merged_sha
+    const realMerge = typeof mergedSha === "string" && mergedSha.length > 0
+    if (realMerge && !hasRunnableVerify(feature)) {
+      failures.push({
+        id,
+        text: [
+          `FAIL ${id}`,
+          `merged feature "${id}" has no runnable verify directive — add at least one proof (file, grep, test, typecheck or cmd) to docs/roadmap.json before it can be promoted to done`,
+        ].join("\n"),
+      })
+      continue
+    }
     const commands: string[] = Array.isArray(feature?.verify)
       ? feature.verify.filter((command: unknown): command is string => typeof command === "string" && command.trim().length > 0)
       : []
