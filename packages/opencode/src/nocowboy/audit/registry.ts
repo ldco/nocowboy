@@ -19,6 +19,7 @@ import {
   type AuditFinding,
   type FindingDetector,
 } from "./finding"
+import { DUPLICATION_RULE } from "./rules/duplication"
 
 export interface AuditRule {
   /** Canonical lowercase language id, e.g. `typescript`, `python`, `c++`. */
@@ -216,6 +217,7 @@ export const CORE_RULES: readonly AuditRule[] = [
     detector: "deterministic",
     autofixable: false,
   },
+  DUPLICATION_RULE,
 ]
 
 /** A registry populated with `CORE_RULES`. */

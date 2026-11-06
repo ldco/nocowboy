@@ -15,3 +15,5 @@ export type { IndexingStatus as IndexingStatusInfo, IndexingStatusState as Index
 // Structured AST extraction (knowledge-graph engine): definitions + call edges.
 export { parseDefinitionsForFile, parseCallEdgesForFile, MODULE_SCOPE } from "./tree-sitter/ast.js"
 export type { AstDefinition, AstCallEdge } from "./tree-sitter/ast.js"
+export { parseTokensForFile } from "./tree-sitter/tokens.js"
+export type { AstToken } from "./tree-sitter/tokens.js"
