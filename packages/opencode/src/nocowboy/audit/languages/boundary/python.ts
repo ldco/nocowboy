@@ -21,6 +21,22 @@ import type {
   BoundaryValidation,
 } from "./types"
 
+/** FastAPI validates these scalar/pseudo-scalar annotations (422 on bad input). */
+const SCALAR_ANNOTATIONS = new Set([
+  "str",
+  "int",
+  "float",
+  "bool",
+  "bytes",
+  "datetime",
+  "date",
+  "time",
+  "Decimal",
+  "UUID",
+  "EmailStr",
+  "HttpUrl",
+])
+
 const ROUTE_DECORATOR =
   /^\s*@(app|router|api)\.(get|post|put|patch|delete)\(\s*["']([^"']+)["']/
 const CLASS_DECLARATION = /^\s*class\s+([A-Za-z_]\w*)\s*\(([^)]*)\)\s*:/
@@ -115,14 +131,18 @@ function schemasOf(lines: readonly string[]): BoundarySchema[] {
 function signatureOf(lines: readonly string[], start: number): { text: string; end: number } {
   const parts: string[] = []
   let depth = 0
-  for (let index = start; index < Math.min(lines.length, start + 12); index += 1) {
+  let seenOpen = false
+  for (let index = start; index < Math.min(lines.length, start + 64); index += 1) {
     const line = lines[index] ?? ""
     parts.push(line)
     for (const char of line) {
-      if (char === "(") depth += 1
+      if (char === "(") {
+        depth += 1
+        seenOpen = true
+      }
       if (char === ")") depth -= 1
     }
-    if (depth <= 0 && line.includes("(")) return { text: parts.join("\n"), end: index }
+    if (seenOpen && depth <= 0) return { text: parts.join("\n"), end: index }
   }
   return { text: parts.join("\n"), end: start }
 }
@@ -166,9 +186,14 @@ function parametersOf(signature: string): Parameter[] {
   if (current.trim()) parts.push(current)
   return parts
     .map((part) => {
-      const match = /^\s*([A-Za-z_]\w*)\s*:\s*(.+?)(?:\s*=.*)?$/s.exec(part)
+      const cleaned = part.trim()
+      // Bare `*` / `/` separators and variadics are not request parameters.
+      if (!cleaned || cleaned === "*" || cleaned === "/" || cleaned.startsWith("*")) return undefined
+      const match = /^([A-Za-z_]\w*)\s*(?::\s*(.+?))?(?:\s*=\s*[\s\S]*)?$/.exec(cleaned)
       if (!match) return undefined
-      return { name: match[1] ?? "", annotation: (match[2] ?? "").trim() }
+      const name = match[1] ?? ""
+      if (name === "self" || name === "cls") return undefined
+      return { name, annotation: (match[2] ?? "").trim() }
     })
     .filter((parameter): parameter is Parameter => Boolean(parameter))
 }
@@ -197,9 +222,14 @@ function routeSites(
       ["Request", "dict", "Any"].includes(annotationBase(parameter.annotation)),
     )
     const untypedBodyParameter = parameters.find((parameter) => parameter.name === "body")
-    // Symmetric with the TypeScript PascalCase rule: an imported model
-    // (`payload: UserCreate`) is a schema even when its class is declared in
-    // another module. Lower-case primitives and `dict` are not models.
+    // FastAPI validates scalar annotations (`limit: int`, `created: datetime`)
+    // and pydantic models. A PascalCase annotation may be an imported model
+    // (`payload: UserCreate`), so it is accepted symmetrically with the
+    // TypeScript rule. `dict`, `Any`, `Request` and unannotated parameters are
+    // not validated.
+    const scalarParameter = parameters.find((parameter) =>
+      SCALAR_ANNOTATIONS.has(annotationBase(parameter.annotation)),
+    )
     const modelParameter = parameters.find((parameter) => {
       const base = annotationBase(parameter.annotation)
       return /^[A-Z]/.test(base) && !["Request", "Any"].includes(base)
@@ -212,10 +242,9 @@ function routeSites(
     const hasInput = parameters.length > 0 || readsBody
     if (!hasInput) continue
     const unvalidatedRawInput = Boolean(rawParameter || untypedBodyParameter || readsBody)
+    const validatedAnnotation = Boolean(modelParameter || scalarParameter)
     const validated =
-      Boolean(explicitValidation) ||
-      Boolean(validationMatch) ||
-      (Boolean(modelParameter) && !unvalidatedRawInput)
+      Boolean(explicitValidation) || Boolean(validationMatch) || (validatedAnnotation && !unvalidatedRawInput)
     const mutating = ["POST", "PUT", "PATCH"].includes(method)
     sites.push({
       path: file.path,

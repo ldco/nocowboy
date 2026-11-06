@@ -101,12 +101,25 @@ describe("TypeScript zod and Python pydantic are symmetric", () => {
     expect(result.sites[0]!.validated).toBe(false)
   })
 
-  test("an unannotated primitive route parameter remains a finding", () => {
+  test("an annotated scalar route parameter is validated", () => {
     const result = scan("python-primitive.py")
+    expect(result.findings).toHaveLength(0)
+    expect(result.sites[0]!.validated).toBe(true)
+    expect(result.sites[0]!.schema).toBeUndefined()
+  })
+
+  test("all FastAPI scalar and pseudo-scalar annotations are validated", () => {
+    const result = scan("python-scalars.py")
+    expect(result.findings).toHaveLength(0)
+    expect(result.sites[0]!.validated).toBe(true)
+  })
+
+  test("an unannotated route parameter remains a finding", () => {
+    const result = scan("python-unannotated.py")
     expect(result.findings).toHaveLength(1)
     expect(result.findings[0]!.severity).toBe("critical")
     expect(result.sites[0]!.validated).toBe(false)
-    expect(result.sites[0]!.schema).toBeUndefined()
+    expect(result.sites[0]!.input).toBe("request parameters")
   })
 
   test("both validated fixtures are clean and name the schema", () => {
@@ -256,6 +269,48 @@ export class UsersController {
       expect(nest[0]!.reason).toBe("unsupported-framework")
       expect(nest[0]!.path).toBe("src/users.controller.ts")
       expect(result.coverage.frameworks.find((entry) => entry.framework === "nestjs")?.supported).toBe(false)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test("FastAPI acceptance probes hold through scanBoundaryProject", () => {
+    const root = makeProject({
+      "src/scalar.py": sourceOf("python-primitive.py"),
+      "src/unannotated.py": sourceOf("python-unannotated.py"),
+      "src/dict.py": sourceOf("python-dict.py"),
+      "src/raw.py": sourceOf("python-unvalidated.py"),
+      "src/model.py": sourceOf("python-imported-model.py"),
+    })
+    try {
+      const result = scanBoundaryProject(root)
+      expect(result.sites).toHaveLength(5)
+      expect(result.findings).toHaveLength(3)
+      expect(result.findings.every((finding) => finding.severity === "critical")).toBe(true)
+      const paths = new Set(result.findings.map((finding) => finding.path))
+      expect(paths.has("src/scalar.py")).toBe(false)
+      expect(paths.has("src/model.py")).toBe(false)
+      expect(paths.has("src/unannotated.py")).toBe(true)
+      expect(paths.has("src/dict.py")).toBe(true)
+      expect(paths.has("src/raw.py")).toBe(true)
+      const scalar = result.sites.find((site) => site.path === "src/scalar.py")
+      expect(scalar?.validated).toBe(true)
+      const unannotated = result.sites.find((site) => site.path === "src/unannotated.py")
+      expect(unannotated?.validated).toBe(false)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test("an mcpServer.tool call is not filtered by the project prefilter", () => {
+    const root = makeProject({ "src/mcp.ts": sourceOf("mcp-server-receiver.ts") })
+    try {
+      const result = scanBoundaryProject(root)
+      expect(result.findings).toHaveLength(0)
+      const site = result.sites.find((entry) => entry.kind === "mcp")
+      expect(site?.symbol).toBe("x")
+      expect(site?.validated).toBe(true)
+      expect(result.coverage.frameworks.some((entry) => entry.framework === "mcp-sdk" && entry.sites === 1)).toBe(true)
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

@@ -47,10 +47,11 @@ const SUPPORTED_TYPESCRIPT_MARKERS: readonly string[] = [
   "parentPort",
   "setRequestHandler",
   "CallToolRequestSchema",
-  "registerTool",
-  "server.tool",
   "createServer",
 ]
+
+/** Same receiver rule as the MCP adapter (`/server$/i` + `.tool`/`.registerTool`). */
+const MCP_TOOL_RECEIVER_MARKER = "(?:[A-Za-z_$][\\w$]*)?[sS][eE][rR][vV][eE][rR]\\.(?:tool|registerTool)\\("
 
 interface UnsupportedBoundaryPattern {
   framework: string
@@ -151,6 +152,7 @@ export function extensionOf(path: string): string {
 const TYPESCRIPT_SUPPORTED_HINT = new RegExp(
   [
     ...SUPPORTED_TYPESCRIPT_MARKERS.map((marker) => marker.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+    MCP_TOOL_RECEIVER_MARKER,
     `(?:${[...EXPRESS_RECEIVERS]
       .map((receiver) => receiver.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
       .join("|")})\\.(?:${[...HTTP_METHODS].join("|")})\\(`,
