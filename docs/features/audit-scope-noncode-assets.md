@@ -96,7 +96,7 @@ Current counts on the release tree:
 | info observations (report-only) | 353 |
 | unchecked assets | 1,230 SVG (no detector), 132 fixtures, 99 backlog docs |
 | asset scan duration | ~1.0 s |
-| full audit duration | ~48 s |
+| full audit duration | ~45–48 s |
 
 ## Integration
 
