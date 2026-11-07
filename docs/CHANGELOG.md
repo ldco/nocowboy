@@ -1314,3 +1314,15 @@
   `verify:test packages/opencode/test/nocowboy/audit/graph/baseline-budget.test.ts`
   `verify:test packages/opencode/test/nocowboy/audit/workflow/merge-gate.test.ts`
   `verify:cmd bun run audit:budget:enforce -- --release-version 1.25.0`
+- **DONE** Audit release verifier wiring
+  `verify:file docs/features/audit-release-verifier-wiring.md`
+  `verify:test packages/opencode/test/nocowboy/audit/release-verify.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/release-report.test.ts`
+- **DONE** Audit scope non-code assets
+  `verify:file docs/features/audit-scope-noncode-assets.md`
+  `verify:test packages/opencode/test/nocowboy/audit/assets/assets-scope.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/assets/assets-detectors.test.ts`
+- **DONE** Harness merge state integrity
+  `verify:file docs/features/harness-merge-state-integrity.md`
+  `verify:test packages/opencode/test/nocowboy/task-worktree.test.ts`
+  `verify:test packages/opencode/test/nocowboy/archive.test.ts`

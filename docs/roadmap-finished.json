@@ -9189,6 +9189,111 @@
           "command": "bun run audit:budget:enforce -- --release-version 1.25.0"
         }
       ]
+    },
+    {
+      "id": "audit-release-verifier-wiring",
+      "title": "Audit release verifier wiring",
+      "status": "done",
+      "version": "v1.25.0",
+      "notes": "## Контекст\n\n`audit verify` и `--attestations` уже существуют (`cli/cmd/audit.ts:571-575`, `verify/verifier.ts`),\n`release-report.ts` уже парсит attestations и печатает confirmed/rejected/unverified.\nСекция «not run» появляется потому, что `packaging/publish.sh` не вызывает verify и не передаёт файл.\nЭто не новая функциональность, а проводка уже готового механизма.\n\n## Что делает\n\n- Release path запускает `audit verify` до генерации отчёта и передаёт attestations в `audit release-report`.\n- Если для confirmed-находок нет вердикта — релиз падает или отчёт явно помечает это, а не тихо печатает «not run».\n- Формат attestation-файла задокументирован и воспроизводим одной командой.\n\n## Точки кода\n\n- `packaging/publish.sh`\n- `scripts/audit-release-report.ts`\n- `packages/opencode/src/cli/cmd/audit.ts` (`verify`, `release-report`)\n- `packages/opencode/src/nocowboy/audit/release-report.ts`\n- `.github/workflows/`\n\n## AC\n\n- Release-отчёт содержит реальные confirmed/rejected/unverified для confirmed-находок.\n- Одна команда релиза наполняет секцию; ручной флаг не обязателен.\n- Тест на пустые и заполненные attestations; формат описан в docs.\n\n**Priority:** P2\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-release-verifier-wiring.md",
+      "source": "docs/backlog/finished/1.25.0/audit-release-verifier-wiring.md",
+      "review": {
+        "started_at": "2026-11-07T15:44:36.706Z",
+        "merged_at": "2026-11-07T16:36:49.859Z",
+        "merged_sha": "6f021bc9f250347c442ad4dbfa33cec7c4fabe89",
+        "attempts": 1,
+        "audit": {
+          "ok": true,
+          "at": "2026-11-07T17:03:55.558Z",
+          "head": "801779576d49933530aac271132d3292a463a068",
+          "command": "bun run scripts/verify-roadmap.ts --all"
+        },
+        "completed_at": "2026-11-07T17:03:55.558Z"
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/audit-release-verifier-wiring.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/release-verify.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/release-report.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "audit-scope-noncode-assets",
+      "title": "Audit scope non-code assets",
+      "status": "done",
+      "version": "v1.25.0",
+      "notes": "## Контекст\n\n`NON_CODE_EXTENSIONS` (`capability.ts:112-125`) исключает из аудита css, html, json, md, yaml.\nЗначит стили, дизайн, конфиги, DevOps и документация невидимы по построению — «полный аудит» физически\nне может их найти. Это открывает scope для 1.26/1.27, не добавляя LLM.\n\n## Что делает\n\n- Добавляет в audit scope ассеты с детерминированными детекторами:\n  CSS (hardcoded colors/spacing, `!important`, z-index, unused selectors, design tokens),\n  HTML (a11y basics: alt/aria/labels, inline handlers),\n  JSON/YAML (config drift, secrets, CI permissions, package scripts),\n  MD (broken links, stale references),\n  Dockerfile/CI, docker-compose, Kubernetes/Helm, nginx/traefik/Caddy/Envoy/HAProxy, Terraform/Ansible, systemd, observability configs (base image pinning, root, TLS, headers, rate limit, permissions, exposed admin, reproducibility),\n  SQL (destructive migrations, missing indexes — базово),\n  framework manifests (next.config, svelte.config, nuxt.config, vite.config, astro.config, remix.config, pyproject, go.mod, Cargo.toml, pom.xml, composer.json, Gemfile, .csproj) — как сигналы для StackPack-детекции в 1.26.\n- Тип без детектора — явно `unchecked`, никогда `clean`.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/capability.ts`\n- `packages/opencode/src/nocowboy/audit/languages/catalog.ts`\n- новые `packages/opencode/src/nocowboy/audit/rules/*`\n- `packages/opencode/src/nocowboy/audit/registry.ts`\n- тесты в `test/nocowboy/audit/`\n\n## AC\n\n- Для каждого типа есть минимум один детектор и fixture bad/good.\n- Тип без детектора попадает в unchecked, не в clean.\n- Ни один ассет не игнорируется молча; scope-тест перечисляет типы, включая infra-конфиги (nginx/traefik/k8s/terraform).\n- Полный прогон остаётся < разумного времени; результаты в общем отчёте.\n\n**Priority:** P1\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-scope-noncode-assets.md",
+      "source": "docs/backlog/finished/1.25.0/audit-scope-noncode-assets.md",
+      "review": {
+        "started_at": "2026-11-07T15:44:36.849Z",
+        "merged_at": "2026-11-07T16:54:39.060Z",
+        "merged_sha": "987f45939ed1d86e81fae3972a4b5364516d7ea5",
+        "attempts": 1,
+        "audit": {
+          "ok": true,
+          "at": "2026-11-07T17:03:55.558Z",
+          "head": "801779576d49933530aac271132d3292a463a068",
+          "command": "bun run scripts/verify-roadmap.ts --all"
+        },
+        "completed_at": "2026-11-07T17:03:55.558Z"
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/audit-scope-noncode-assets.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/assets/assets-scope.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/assets/assets-detectors.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "harness-merge-state-integrity",
+      "title": "Harness merge state integrity",
+      "status": "done",
+      "version": "v1.25.0",
+      "notes": "## Контекст\n\nДважды в 1.24.0 (`audit-baseline-budget-shrink`, `audit-ci-merge-gate`) harness записал статус `merged`,\nхотя содержимое ветки не попало в транк; worktree оставался с работой, а в trunk не было файлов.\nИнварианты **уже есть**: `evaluateMergeAudit` (`roadmap/task-worktree.ts:365-398`) проверяет `head-is-branch-tip`,\n`branch-in-trunk-history`, `tree-matches-branch`, `trunk-clean-after-merge` и откатывает транк. Дыра не в аудите,\nа в переходе состояния: metadata-запись `merged` может произойти без запуска finish/аудита.\n\n## Что делает\n\n- Делает `merged` переходом, который требует записанного артефакта merge-аудита, соответствующего HEAD и дереву.\n- Writer статуса отказывает без артефакта; status-only запись невозможна.\n- Сохраняет откат транка при провале; worktree/branch не теряются.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/roadmap/task-worktree.ts`\n- `packages/opencode/src/nocowboy/roadmap/audit.ts`\n- writer статуса roadmap (тот, что пишет `merged`)\n- `packages/opencode/test/nocowboy/task-worktree.test.ts`\n\n## AC\n\n- Смоделированный «metadata-only merge» не оставляет item в `merged`; коммит откатывается.\n- `merged` без артефакта аудита отклоняется; с артефактом — проходит.\n- Есть тест на status-only запись и на успешный реальный merge.\n- Поведение задокументировано в `docs/features/`.\n\n**Priority:** P1\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/harness-merge-state-integrity.md",
+      "source": "docs/backlog/finished/1.25.0/harness-merge-state-integrity.md",
+      "review": {
+        "started_at": "2026-11-07T15:44:36.980Z",
+        "merged_at": "2026-11-07T16:50:11.840Z",
+        "merged_sha": "f66985273afa6c21080a6876ee8d09df3c664da5",
+        "attempts": 1,
+        "audit": {
+          "ok": true,
+          "at": "2026-11-07T17:03:55.558Z",
+          "head": "801779576d49933530aac271132d3292a463a068",
+          "command": "bun run scripts/verify-roadmap.ts --all"
+        },
+        "completed_at": "2026-11-07T17:03:55.558Z"
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/harness-merge-state-integrity.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/task-worktree.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/archive.test.ts"
+        }
+      ]
     }
   ],
   "status_model": 2
