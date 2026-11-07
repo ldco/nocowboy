@@ -36,6 +36,13 @@ import {
   type AuditVerifySettings,
   type VerifierConfig,
 } from "@/nocowboy/audit/verify/verifier"
+import {
+  assertBlockingCoverage,
+  buildPrecisionReport,
+  renderPrecisionText,
+  scanCleanCorpus,
+  toPrecisionJson,
+} from "@/nocowboy/audit/precision"
 import { createFileHistoryStore } from "@/nocowboy/audit/metrics/history"
 import { buildMetricsReport } from "@/nocowboy/audit/metrics/report"
 import type { MetricsReport } from "@/nocowboy/audit/metrics/types"
@@ -53,13 +60,14 @@ const consoleIO: AuditIO = {
 
 /** Aligned catalog table. Empty registries still print the header. */
 export function formatRuleCatalog(rules: readonly AuditRule[]): string {
-  const header = ["language", "rule", "version", "detector", "autofix", "scope"]
+  const header = ["language", "rule", "version", "detector", "autofix", "blocking", "scope"]
   const rows = rules.map((rule) => [
     rule.language,
     rule.id,
     rule.version,
     rule.detector,
     rule.autofixable ? "yes" : "no",
+    rule.blocking ? "yes" : "no",
     rule.scope,
   ])
   const all = [header, ...rows]
@@ -86,6 +94,38 @@ export function runRules(
   }
   io.out(formatRuleCatalog(rules))
   return 0
+}
+
+export interface PrecisionArgs {
+  json?: boolean
+  /** Run the blocking-coverage gate and exit 1 when it fails (CI mode). */
+  gate?: boolean
+}
+
+/**
+ * `nocowboy audit precision` — build and print the clean-corpus precision
+ * report (hits/confirmed/false per rule) from the shipping adapters.
+ *
+ * The report explains *why* a rule stopped blocking: a rule with a false
+ * positive is already downgraded by `runAuditWorkflow`. With `--gate` the
+ * command also runs the registration gate and exits 1 when a blocking rule has
+ * no passing clean-corpus evidence, which is the CI entrypoint.
+ */
+export async function runPrecision(
+  args: PrecisionArgs = {},
+  io: AuditIO = consoleIO,
+): Promise<number> {
+  const scan = await scanCleanCorpus()
+  const report = buildPrecisionReport(scan)
+  io.out(args.json ? JSON.stringify(toPrecisionJson(report), null, 2) : renderPrecisionText(report))
+  if (args.gate !== true) return 0
+  try {
+    assertBlockingCoverage(coreRegistry(), scan)
+    return 0
+  } catch (error) {
+    io.err(error instanceof Error ? error.message : String(error))
+    return 1
+  }
 }
 
 export interface ReportArgs {
@@ -519,6 +559,26 @@ export const AuditCommand = cmd({
           }),
         handler: async (args: { json: boolean }) => {
           const code = runRules({ json: args.json })
+          if (code !== 0) process.exitCode = code
+        },
+      })
+      .command({
+        command: "precision",
+        describe: "run the clean corpus and print per-rule precision (hits/confirmed/false)",
+        builder: (y: Argv) =>
+          y
+            .option("json", {
+              type: "boolean",
+              default: false,
+              describe: "output the precision report as JSON",
+            })
+            .option("gate", {
+              type: "boolean",
+              default: false,
+              describe: "fail (exit 1) when a blocking rule lacks passing clean-corpus evidence",
+            }),
+        handler: async (args: { json: boolean; gate: boolean }) => {
+          const code = await runPrecision({ json: args.json, gate: args.gate })
           if (code !== 0) process.exitCode = code
         },
       })

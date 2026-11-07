@@ -26,6 +26,7 @@ import { UNSAFE_RULES } from "./rules/unsafe"
 import { LANGUAGE_PACK_RULES } from "./languages/catalog"
 import { CONTRACT_RULES } from "./rules/contract"
 import { BOUNDARY_RULES } from "./rules/boundary"
+import { blockingPolicyFor, type BlockingRuleSpec } from "./precision/policy"
 
 export interface AuditRule {
   /** Canonical lowercase language id, e.g. `typescript`, `python`, `c++`. */
@@ -38,6 +39,15 @@ export interface AuditRule {
   scope: string
   detector: FindingDetector
   autofixable: boolean
+  /**
+   * When true the rule may gate a merge. A blocking rule MUST name at least one
+   * clean-corpus case; registration refuses it otherwise. The precision gate
+   * (`precision/registration.ts`) additionally proves those cases are clean and
+   * that the rule produces no finding on them.
+   */
+  blocking?: boolean
+  /** Clean-corpus case ids that prove the rule has no false positives. */
+  cleanCorpus?: readonly string[]
 }
 
 export class AuditRuleError extends Error {
@@ -88,13 +98,33 @@ export class AuditRuleRegistry {
     if (typeof rule.autofixable !== "boolean") {
       throw new InvalidAuditRuleError(`audit rule ${language}/${id} requires a boolean autofixable flag`)
     }
+    if (rule.blocking === true) {
+      const cases = rule.cleanCorpus ?? []
+      if (cases.length === 0 || cases.some((entry) => typeof entry !== "string" || entry.trim() === "")) {
+        throw new InvalidAuditRuleError(
+          `blocking audit rule ${language}/${id} requires at least one clean-corpus case id`,
+        )
+      }
+    }
+    if (rule.cleanCorpus !== undefined && (!Array.isArray(rule.cleanCorpus) || rule.cleanCorpus.some((entry) => typeof entry !== "string" || entry.trim() === ""))) {
+      throw new InvalidAuditRuleError(`audit rule ${language}/${id} has an invalid cleanCorpus declaration`)
+    }
     const version = semver.valid(rule.version)
     if (!version) {
       throw new InvalidAuditRuleError(`audit rule ${language}/${id} has an invalid semver: ${rule.version}`)
     }
     const key = ruleKey(language, id)
     if (this.rulesByKey.has(key)) throw new DuplicateAuditRuleError(language, id)
-    const stored: AuditRule = { language, id, version, scope: rule.scope.trim(), detector: rule.detector, autofixable: rule.autofixable }
+    const stored: AuditRule = {
+      language,
+      id,
+      version,
+      scope: rule.scope.trim(),
+      detector: rule.detector,
+      autofixable: rule.autofixable,
+      ...(rule.blocking === true ? { blocking: true } : {}),
+      ...(rule.cleanCorpus !== undefined ? { cleanCorpus: [...rule.cleanCorpus] } : {}),
+    }
     this.rulesByKey.set(key, stored)
     return copyRule(stored)
   }
@@ -286,9 +316,22 @@ export const CORE_RULES: readonly AuditRule[] = [
   ...LANGUAGE_PACK_RULES,
 ]
 
-/** A registry populated with `CORE_RULES`. */
+/** Attach the precision policy to a catalog rule without rewriting the catalog. */
+export function withPrecisionPolicy(rule: AuditRule): AuditRule {
+  const policy: BlockingRuleSpec | undefined = blockingPolicyFor(rule.language, rule.id)
+  if (!policy) return rule
+  return { ...rule, blocking: true, cleanCorpus: [...policy.cleanCorpus] }
+}
+
+/**
+ * A registry populated with `CORE_RULES` and the precision policy.
+ *
+ * `CORE_RULES` stays the append-only catalog; the policy is layered on top so
+ * the merge-gate posture has one source of truth (`precision/policy.ts`) and a
+ * blocking rule cannot exist without a declared clean-corpus case.
+ */
 export function coreRegistry(): AuditRuleRegistry {
   const registry = new AuditRuleRegistry()
-  for (const rule of CORE_RULES) registry.register(rule)
+  for (const rule of CORE_RULES) registry.register(withPrecisionPolicy(rule))
   return registry
 }

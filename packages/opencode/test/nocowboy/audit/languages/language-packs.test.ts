@@ -218,7 +218,9 @@ describe("CORE_RULES registration", () => {
 
     const registry = coreRegistry()
     for (const rule of LANGUAGE_PACK_RULES) {
-      expect(registry.get(rule.language, rule.id)).toEqual(rule)
+      // The registry is the catalog plus the precision posture, so the catalog
+      // fields are a subset. `toMatchObject` asserts exactly that.
+      expect(registry.get(rule.language, rule.id)).toMatchObject(rule)
     }
   })
 

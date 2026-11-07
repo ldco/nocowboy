@@ -145,3 +145,34 @@ describe("CLI wiring", () => {
     expect((commands as Array<{ command?: string }>).some((command) => command.command === "audit")).toBe(true)
   })
 })
+
+describe("nocowboy audit precision", () => {
+  test("prints the per-rule precision table", async () => {
+    const { stdout } = await cli(["audit", "precision"])
+    expect(stdout).toContain("hits")
+    expect(stdout).toContain("confirmed")
+    expect(stdout).toContain("false")
+    expect(stdout).toContain("typescript/boundary/unvalidated-input")
+    expect(stdout).toContain("result: OK (no false positives)")
+  })
+
+  test("--json prints the machine-readable precision report", async () => {
+    const { stdout } = await cli(["audit", "precision", "--json"])
+    const payload = JSON.parse(stdout) as { ok: boolean; false: number; rules: Array<{ blocking: boolean }> }
+    expect(payload.ok).toBe(true)
+    expect(payload.false).toBe(0)
+    expect(payload.rules.some((rule) => rule.blocking)).toBe(true)
+  })
+
+  test("--gate proves every blocking rule has clean-corpus evidence", async () => {
+    const { stdout, stderr } = await cli(["audit", "precision", "--gate"])
+    expect(stdout).toContain("result: OK")
+    expect(stderr).toBe("")
+    expect(process.exitCode ?? 0).toBe(0)
+  })
+
+  test("the rule catalog exposes the blocking posture", async () => {
+    const { stdout } = await cli(["audit", "rules"])
+    expect(stdout.split("\n")[0]).toContain("blocking")
+  })
+})

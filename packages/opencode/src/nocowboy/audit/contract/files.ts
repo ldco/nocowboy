@@ -158,13 +158,33 @@ export function loadContractTree(root: string): ContractTree {
   return { root, paths, files }
 }
 
+const SOURCE_EXTENSIONS_FOR_RESOLUTION = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"] as const
+
+function moduleCandidates(normalized: string): string[] {
+  const bases = [normalized]
+  // NodeNext ESM imports spell the emitted extension (`./hello.js`) while the
+  // source file is `./hello.ts`. The tree holds sources, so the stem is also a
+  // candidate base.
+  const stem = normalized.replace(/\.(?:js|jsx|mjs|cjs)$/, "")
+  if (stem !== normalized) bases.push(stem)
+  const candidates: string[] = []
+  for (const base of bases) {
+    candidates.push(base)
+    for (const extension of SOURCE_EXTENSIONS_FOR_RESOLUTION) candidates.push(`${base}${extension}`)
+    for (const extension of SOURCE_EXTENSIONS_FOR_RESOLUTION) candidates.push(`${base}/index${extension}`)
+  }
+  return [...new Set(candidates)]
+}
+
 /**
  * Resolve a relative module import to a file in the tree.
  *
  * Candidates mirror Node/Bun resolution for the module styles the harness
  * uses: the exact path, a TypeScript/JavaScript extension, and a directory
- * index. A bare package specifier is not a local file and returns no
- * candidates.
+ * index. NodeNext ESM imports spell the emitted extension (`./hello.js`) while
+ * the source is `./hello.ts`, so the stem without a JavaScript extension is a
+ * candidate base too. A bare package specifier is not a local file and returns
+ * no candidates.
  */
 export function resolveModuleFile(
   tree: ContractTree,
@@ -174,18 +194,7 @@ export function resolveModuleFile(
   if (!specifier.startsWith(".")) return undefined
   const base = join(dirName(importerPath), specifier).replace(/\\/g, "/")
   const normalized = normalizeSegments(base)
-  const candidates = [
-    normalized,
-    `${normalized}.ts`,
-    `${normalized}.tsx`,
-    `${normalized}.js`,
-    `${normalized}.mjs`,
-    `${normalized}.cjs`,
-    `${normalized}/index.ts`,
-    `${normalized}/index.tsx`,
-    `${normalized}/index.js`,
-  ]
-  return candidates.find((candidate) => tree.paths.includes(candidate))
+  return moduleCandidates(normalized).find((candidate) => tree.paths.includes(candidate))
 }
 
 /** The harness's TypeScript path aliases, mirrored from `tsconfig.json`. */

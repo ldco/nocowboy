@@ -105,6 +105,12 @@ export const CONTRACT_RULES: readonly ContractRuleDescriptor[] = [
 interface ContractAuditOptions {
   /** Overrides the reviewed list; tests use it to prove suppression. */
   allowlist?: readonly ContractAllowlistEntry[]
+  /**
+   * Read NUTAUSIK task-link facts for the roadmap drift rule. Defaults to true
+   * for a real repository; the in-memory precision corpus sets false because it
+   * has no task database and must not read the host project's.
+   */
+  taskLinks?: boolean
 }
 
 interface ContractCoverage {
@@ -180,7 +186,7 @@ function build(tree: ContractTree, options: ContractAuditOptions): ContractAudit
   const go = analyzeGoHandlers(tree)
   const manifests = analyzeManifests(tree)
   const roadmap = analyzeRoadmap(tree)
-  const taskLinks = loadTaskLinkFacts(tree.root)
+  const taskLinks = options.taskLinks === false ? { tasks: [] } : loadTaskLinkFacts(tree.root)
   unresolved.push(...typescript.events.unresolved, ...roadmap.parseErrors)
   // An unreadable task DB is a coverage gap, not an unresolved reference: a
   // pre-adoption schema simply has no link columns to audit.
@@ -494,9 +500,14 @@ function build(tree: ContractTree, options: ContractAuditOptions): ContractAudit
   }
 }
 
+/** Run every contract rule over an already-loaded tree (pure, no filesystem). */
+export function auditContractTree(tree: ContractTree, options: ContractAuditOptions = {}): ContractAuditResult {
+  return build(tree, options)
+}
+
 /** Run every contract rule over a repository root. */
 export function runContractAudit(root: string, options: ContractAuditOptions = {}): ContractAuditResult {
-  return build(loadContractTree(root), options)
+  return auditContractTree(loadContractTree(root), options)
 }
 
 /** Human-readable summary for the CLI script and tests. */

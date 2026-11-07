@@ -35,6 +35,7 @@ import {
   type LanguageCoverage as RegistryLanguageCoverage,
 } from "./registry"
 import { evaluateRatchet, renderRatchetSummary, type RatchetResult } from "./ratchet"
+import { buildPrecisionReport, scanCleanCorpus, containFindings, createRatchetGate, type PrecisionReport } from "./precision"
 import { AUDIT_SEEN_PATH, AuditSeenState } from "./seen"
 import { groupFindingsByLanguage, renderTextGrouped, type LanguageGroup } from "./report"
 import { runGraphAudit, type GraphAuditResult } from "./rules/graph"
@@ -85,6 +86,12 @@ interface AuditWorkflowOptions {
   /** Seen-state file; omitted uses `.nocowboy/audit/seen.json`, `null` disables it. */
   seenPath?: string | null
   semantic?: SemanticOptions
+  /**
+   * Skip the clean-corpus precision measurement. Defaults to enabled: the
+   * measurement is memoized and cheap, and it is what keeps a rule with a known
+   * false positive out of the merge gate.
+   */
+  precision?: boolean
 }
 
 interface ReportLanguageCoverage {
@@ -107,6 +114,8 @@ interface AuditWorkflowResult {
   changed: string[]
   graph?: { findings: number; stats: GraphAuditResult["stats"] }
   semantic?: SemanticAuditReport
+  /** Clean-corpus precision verdict; a contained rule cannot block. */
+  precision: { ok: boolean; cases: number; false: number; downgraded: string[] }
   ratchet: RatchetResult
   baselineUpdated?: {
     path: string
@@ -359,6 +368,10 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     registry,
     detected.unsupported.map((entry) => entry.language),
   )
+  const precisionReport: PrecisionReport | undefined =
+    options.precision === false ? undefined : buildPrecisionReport(await scanCleanCorpus())
+  const contained = precisionReport ? containFindings(report.findings, precisionReport) : report.findings
+  const groups = groupFindingsByLanguage(contained)
   const incomplete = semantic ? semantic.coverage.unchecked.length > 0 : false
   if (options.updateBaseline && (filterLanguage || options.mode === "diff")) {
     throw new AuditWorkflowError("--update-baseline requires an unfiltered full run")
@@ -370,7 +383,7 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     // Union, never rewrite: a filtered tree (a linked worktree without ignored
     // sources) must not drop entries it cannot see. Removal is `audit baseline
     // --prune`, which the trunk authority guard protects.
-    const merged = mergeBaseline(report.findings, baseline)
+    const merged = mergeBaseline(contained, baseline)
     baseline = saveBaseline(baselinePath, merged.baseline)
     baselineUpdated = {
       path: baselinePath,
@@ -379,13 +392,16 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
       preserved: merged.preserved.length,
     }
   }
-  const ratchet = evaluateRatchet(report.findings, baseline, { incomplete })
+  const ratchet = evaluateRatchet(contained, baseline, {
+    incomplete,
+    ...(precisionReport ? { blocks: createRatchetGate(precisionReport) } : {}),
+  })
 
   let seen: AuditWorkflowResult["seen"]
   if (options.seenPath !== null) {
     const seenPath = options.seenPath ?? join(root, AUDIT_SEEN_PATH)
     const state = AuditSeenState.load(seenPath)
-    const delta = state.record(report.findings)
+    const delta = state.record(contained)
     state.save()
     seen = { path: seenPath, known: delta.known, new: delta.new }
   }
@@ -393,8 +409,8 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
   return {
     mode: options.mode,
     root,
-    findings: report.findings,
-    groups: report.groups,
+    findings: contained,
+    groups,
     coverage: report.coverage,
     withRules: report.withRules,
     withoutRules: report.withoutRules,
@@ -402,6 +418,18 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     changed,
     ...(graph ? { graph: { findings: graph.findings.length, stats: graph.stats } } : {}),
     ...(semantic ? { semantic } : {}),
+    ...(precisionReport
+      ? {
+          precision: {
+            ok: precisionReport.ok,
+            cases: precisionReport.cases,
+            false: precisionReport.false,
+            downgraded: precisionReport.downgraded,
+          },
+        }
+      : {
+          precision: { ok: true, cases: 0, false: 0, downgraded: [] },
+        }),
     ratchet,
     ...(baselineUpdated ? { baselineUpdated } : {}),
     ...(seen ? { seen } : {}),
@@ -430,5 +458,15 @@ export function renderWorkflowText(result: AuditWorkflowResult): string {
     )
   }
   if (result.seen) lines.push(`seen: ${result.seen.new} new, ${result.seen.known} already recorded`)
+  if (!result.precision.ok || result.precision.downgraded.length > 0) {
+    const detail = result.precision.ok ? "" : `, ${result.precision.false} false positive(s)`
+    lines.push(
+      `precision: ${result.precision.cases} clean-corpus case(s)${detail}${
+        result.precision.downgraded.length > 0
+          ? `, downgraded to hypothesis: ${result.precision.downgraded.join(", ")}`
+          : ""
+      }`,
+    )
+  }
   return lines.join("\n")
 }

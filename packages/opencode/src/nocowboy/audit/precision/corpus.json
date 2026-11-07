@@ -1,0 +1,461 @@
+{
+  "$comment": "Clean corpus data. Snippets are inert strings, kept out of TypeScript source so the audit's own graph and pack scanners do not read them as real exports or defects.",
+  "cases": [
+    {
+      "id": "py-fastapi-typed-containers",
+      "kind": "boundary",
+      "language": "python",
+      "verdict": "clean",
+      "note": "typed containers (list[int], Dict[str, str], Optional[list[str]], Sequence, tuple, set) are validated",
+      "files": [
+        {
+          "path": "app/typed.py",
+          "source": "from typing import Dict, List, Optional, Sequence\n\nfrom fastapi import FastAPI\n\napp = FastAPI()\n\n\n@app.get(\"/typed\")\nasync def typed(\n    items: list[int],\n    names: List[str],\n    filters: Dict[str, str],\n    mapping: dict[str, str],\n    maybe: Optional[list[str]],\n    seq: Sequence[int],\n    pair: tuple[int, str],\n    ids: set[int],\n):\n    return items\n"
+        }
+      ]
+    },
+    {
+      "id": "py-fastapi-pep604",
+      "kind": "boundary",
+      "language": "python",
+      "verdict": "clean",
+      "note": "PEP 604 unions are classified by every arm; validated arms stay clean",
+      "files": [
+        {
+          "path": "app/unions.py",
+          "source": "from fastapi import FastAPI\n\napp = FastAPI()\n\n\n@app.get(\"/value\")\nasync def value(item: str | None):\n    return item\n\n\n@app.get(\"/items\")\nasync def items(id: list[int] | None):\n    return id\n\n\n@app.post(\"/users\")\nasync def create(payload: UserCreate | None):\n    return payload\n"
+        }
+      ]
+    },
+    {
+      "id": "py-fastapi-annotated",
+      "kind": "boundary",
+      "language": "python",
+      "verdict": "clean",
+      "note": "Annotated validates its first argument; Literal and forward references are validated",
+      "files": [
+        {
+          "path": "app/annotated.py",
+          "source": "from typing import Annotated, Literal\n\nfrom fastapi import FastAPI\n\napp = FastAPI()\n\n\n@app.get(\"/annotated-int\")\nasync def annotated_int(value: Annotated[int, \"metadata\"]):\n    return value\n\n\n@app.post(\"/annotated-model\")\nasync def annotated_model(payload: Annotated[UserCreate, \"metadata\"]):\n    return payload\n\n\n@app.get(\"/literal\")\nasync def literal(kind: Literal[\"a\", \"b\"]):\n    return kind\n\n\n@app.post(\"/forward\")\nasync def forward(payload: \"UserCreate\"):\n    return payload\n"
+        }
+      ]
+    },
+    {
+      "id": "py-fastapi-multiline",
+      "kind": "boundary",
+      "language": "python",
+      "verdict": "clean",
+      "note": "a multiline route decorator yields one validated site",
+      "files": [
+        {
+          "path": "app/orders.py",
+          "source": "from fastapi import FastAPI\n\napp = FastAPI()\n\n\n@app.post(\n    \"/orders\",\n)\nasync def create_order(payload: OrderCreate):\n    return payload\n"
+        }
+      ]
+    },
+    {
+      "id": "ts-api-receiver",
+      "kind": "boundary",
+      "language": "typescript",
+      "verdict": "clean",
+      "note": "the `api` route receiver is an express-like boundary, validated by a zod parse",
+      "files": [
+        {
+          "path": "src/api.ts",
+          "source": "import { z } from \"zod\"\n\ndeclare const api: any\n\nconst CreateUser = z.object({ name: z.string() })\n\napi.post(\"/users\", (req: any, res: any) => {\n  const body = CreateUser.parse(req.body)\n  res.json(body)\n})\n"
+        }
+      ]
+    },
+    {
+      "id": "harness-effect-httpapi",
+      "kind": "boundary",
+      "language": "typescript",
+      "verdict": "clean",
+      "note": "the harness's own Effect HttpApi endpoint declares a schema payload; no false critical",
+      "files": [
+        {
+          "path": "src/httpapi/endpoint.ts",
+          "source": "declare const HttpApiEndpoint: any\ndeclare const Schema: any\n\nconst CreatePayload = Schema.Struct({ name: Schema.String })\n\nHttpApiEndpoint.post(\"create\", \"/users\", {\n  payload: CreatePayload,\n  success: Schema.Boolean,\n})\n"
+        }
+      ]
+    },
+    {
+      "id": "ts-tool-generic-boundary",
+      "kind": "boundary",
+      "language": "typescript",
+      "verdict": "clean",
+      "note": "Tool.define<Params, Meta, Scope, \"id\">(\u2026) with a schema parameters member is validated",
+      "files": [
+        {
+          "path": "src/tool/safe.ts",
+          "source": "declare const Tool: any\ndeclare const Schema: any\n\nconst Parameters = Schema.Struct({ name: Schema.String })\n\nexport const SafeTool = Tool.define<typeof Parameters, { title: string }, {}, \"safe\">(\"safe\", () => ({\n  description: \"safe\",\n  parameters: Parameters,\n  permission: \"read\",\n  execute: async (args: any) => ({ title: \"safe\", metadata: {}, output: args.name }),\n}))\n"
+        }
+      ]
+    },
+    {
+      "id": "ts-nest-controller",
+      "kind": "boundary",
+      "language": "typescript",
+      "verdict": "clean",
+      "note": "NestJS decorators are unsupported-framework coverage, not a false critical finding",
+      "files": [
+        {
+          "path": "src/users.controller.ts",
+          "source": "declare const Controller: any\ndeclare const Post: any\ndeclare const Body: any\n\n@Controller(\"users\")\nexport class UsersController {\n  @Post()\n  create(@Body() body: unknown) {\n    return body\n  }\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "ts-pack-clean",
+      "kind": "pack",
+      "language": "typescript",
+      "verdict": "clean",
+      "note": "no eval, unsafe HTML sink, literal throw, hardcoded secret, or async forEach",
+      "files": [
+        {
+          "path": "src/app.ts",
+          "source": "const OPERATIONS: Record<string, (value: number) => number> = {\n  double: (value) => value * 2,\n}\n\nexport function run(name: string, value: number): number {\n  const operation = OPERATIONS[name]\n  if (!operation) throw new Error(\"unknown operation\")\n  return operation(value)\n}\n\nexport function render(element: HTMLElement, text: string): void {\n  element.textContent = text\n}\n\nfunction requiredEnv(name: string): string {\n  const value = process.env[name]\n  if (!value) throw new Error(`missing ${name}`)\n  return value\n}\n\nexport const config = {\n  apiKey: requiredEnv(\"API_KEY\"),\n  password: requiredEnv(\"DB_PASSWORD\"),\n}\n\nexport async function saveAll(items: string[]): Promise<void> {\n  for (const item of items) await save(item)\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "py-pack-clean",
+      "kind": "pack",
+      "language": "python",
+      "verdict": "clean",
+      "note": "no eval/exec, pickle.load, shell=True, yaml.load, bare except, or mutable default",
+      "files": [
+        {
+          "path": "app/io.py",
+          "source": "import subprocess\nfrom pathlib import Path\n\nimport yaml\n\n\ndef load_config(path: Path, default=None):\n    if default is None:\n        default = {}\n    try:\n        with path.open() as handle:\n            return yaml.safe_load(handle) or default\n    except OSError as error:\n        raise RuntimeError(f\"cannot read {path}\") from error\n\n\ndef list_files(root: Path):\n    result = subprocess.run([\"ls\", str(root)], capture_output=True, text=True, check=True)\n    return result.stdout.splitlines()\n"
+        }
+      ]
+    },
+    {
+      "id": "go-pack-clean",
+      "kind": "pack",
+      "language": "go",
+      "verdict": "clean",
+      "note": "no ignored errors, panic, default HTTP helper, defer-in-loop, context.TODO, or unsupervised goroutine",
+      "files": [
+        {
+          "path": "cmd/server/main.go",
+          "source": "package main\n\nimport (\n\t\"context\"\n\t\"encoding/json\"\n\t\"fmt\"\n\t\"net/http\"\n\t\"time\"\n)\n\ntype Store struct {\n\tItems []string\n}\n\nfunc load(data []byte) (Store, error) {\n\tvar store Store\n\tif err := json.Unmarshal(data, &store); err != nil {\n\t\treturn Store{}, fmt.Errorf(\"decode store: %w\", err)\n\t}\n\treturn store, nil\n}\n\nfunc register(mux *http.ServeMux) {\n\tmux.HandleFunc(\"/health\", func(w http.ResponseWriter, r *http.Request) {\n\t\tctx, cancel := context.WithTimeout(r.Context(), time.Second)\n\t\tdefer cancel()\n\t\tselect {\n\t\tcase <-ctx.Done():\n\t\t\thttp.Error(w, \"timeout\", http.StatusGatewayTimeout)\n\t\t\treturn\n\t\tdefault:\n\t\t\tw.WriteHeader(http.StatusOK)\n\t\t}\n\t})\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "rust-axum-clean",
+      "kind": "boundary",
+      "language": "rust",
+      "verdict": "clean",
+      "note": "axum extractors are unsupported-framework coverage; Rust has no pack, so no false finding",
+      "files": [
+        {
+          "path": "src/handlers.rs",
+          "source": "use axum::{routing::post, Json, Router};\nuse serde::Deserialize;\n\n#[derive(Deserialize)]\nstruct CreateUser {\n    name: String,\n}\n\nasync fn create_user(Json(payload): Json<CreateUser>) -> &'static str {\n    let _ = payload.name;\n    \"ok\"\n}\n\npub fn router() -> Router {\n    Router::new().route(\"/users\", post(create_user))\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "ts-tool-generic-contract",
+      "kind": "contract",
+      "language": "typescript",
+      "verdict": "clean",
+      "note": "a generic Tool.define with an inline permission binding and one declared permission key",
+      "files": [
+        {
+          "path": "src/tool/safe.ts",
+          "source": "declare const Tool: any\ndeclare const Schema: any\n\nconst Parameters = Schema.Struct({ name: Schema.String })\n\nexport const SafeTool = Tool.define<typeof Parameters, { title: string }, {}, \"safe\">(\"safe\", () => ({\n  description: \"safe\",\n  parameters: Parameters,\n  permission: \"read\",\n  execute: async (args: any) => ({ title: \"safe\", metadata: {}, output: args.name }),\n}))\n"
+        },
+        {
+          "path": "src/config/permission.ts",
+          "source": "import { Schema } from \"effect\"\n\nexport const Permission = Schema.Struct({\n  read: Schema.String,\n})\n"
+        }
+      ]
+    },
+    {
+      "id": "ts-js-specifier",
+      "kind": "contract",
+      "language": "typescript",
+      "verdict": "clean",
+      "note": "a .js specifier imported from TypeScript resolves to the .ts source (NodeNext)",
+      "files": [
+        {
+          "path": "src/commands.ts",
+          "source": "import { HelloCommand } from \"./cli/cmd/hello.js\"\n\nexport const commands = [HelloCommand]\n"
+        },
+        {
+          "path": "src/cli/cmd/hello.ts",
+          "source": "export const HelloCommand = { name: \"hello\", run: async () => {} }\n"
+        }
+      ]
+    },
+    {
+      "id": "py-contract-clean",
+      "kind": "contract",
+      "language": "python",
+      "verdict": "clean",
+      "note": "a FastAPI body route with a model parameter has a schema",
+      "files": [
+        {
+          "path": "app/routes.py",
+          "source": "from fastapi import APIRouter\n\nrouter = APIRouter()\n\n\n@router.post(\"/items\")\ndef create_item(item: Item):\n    return item\n"
+        }
+      ]
+    },
+    {
+      "id": "go-contract-clean",
+      "kind": "contract",
+      "language": "go",
+      "verdict": "clean",
+      "note": "an http.ResponseWriter handler named by a routing call is registered",
+      "files": [
+        {
+          "path": "cmd/server/main.go",
+          "source": "package main\n\nimport \"net/http\"\n\nfunc handleHealth(w http.ResponseWriter, r *http.Request) {\n\tw.WriteHeader(http.StatusOK)\n}\n\nfunc main() {\n\tmux := http.NewServeMux()\n\tmux.HandleFunc(\"/health\", handleHealth)\n\thttp.ListenAndServe(\":8080\", mux)\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "defect-boundary-ts",
+      "kind": "boundary",
+      "language": "typescript",
+      "verdict": "defect",
+      "expectedRules": [
+        "boundary/unvalidated-input"
+      ],
+      "note": "an express-like route reads request input with no schema parse",
+      "files": [
+        {
+          "path": "src/api.ts",
+          "source": "declare const app: any\n\napp.post(\"/users\", async (req: any, res: any) => {\n  const body = req.body\n  res.json(body)\n})\n"
+        }
+      ]
+    },
+    {
+      "id": "defect-boundary-py",
+      "kind": "boundary",
+      "language": "python",
+      "verdict": "defect",
+      "expectedRules": [
+        "boundary/unvalidated-input"
+      ],
+      "note": "a FastAPI route reads request.json() with no pydantic schema",
+      "files": [
+        {
+          "path": "app/routes.py",
+          "source": "from fastapi import FastAPI, Request\n\napp = FastAPI()\n\n\n@app.post(\"/users\")\nasync def create_user(request: Request):\n    body = await request.json()\n    return body\n"
+        }
+      ]
+    },
+    {
+      "id": "defect-contract-tool",
+      "kind": "contract",
+      "language": "typescript",
+      "verdict": "defect",
+      "expectedRules": [
+        "contract/tool-permission"
+      ],
+      "note": "a tool without an inline permission and with an id that is not a permission key",
+      "files": [
+        {
+          "path": "src/tool/beta.ts",
+          "source": "declare const Tool: any\n\nexport const BetaTool = Tool.define(\"beta\", () => ({\n  description: \"beta\",\n  parameters: {},\n  execute: async () => ({}),\n}))\n"
+        }
+      ]
+    },
+    {
+      "id": "defect-contract-command",
+      "kind": "contract",
+      "language": "typescript",
+      "verdict": "defect",
+      "expectedRules": [
+        "contract/command-registry"
+      ],
+      "note": "a command registry entry whose import resolves to no file",
+      "files": [
+        {
+          "path": "src/commands.ts",
+          "source": "import { MissingCommand } from \"./cli/cmd/missing\"\n\nexport const commands = [MissingCommand]\n"
+        }
+      ]
+    },
+    {
+      "id": "defect-contract-python",
+      "kind": "contract",
+      "language": "python",
+      "verdict": "defect",
+      "expectedRules": [
+        "contract/python-route-without-schema"
+      ],
+      "note": "a FastAPI body route whose handler takes a permissive dict",
+      "files": [
+        {
+          "path": "app/routes.py",
+          "source": "from fastapi import FastAPI\n\napp = FastAPI()\n\n\n@app.post(\"/items\")\ndef create_item(payload: dict):\n    return payload\n"
+        }
+      ]
+    },
+    {
+      "id": "defect-contract-go",
+      "kind": "contract",
+      "language": "go",
+      "verdict": "defect",
+      "expectedRules": [
+        "contract/go-handler-not-registered"
+      ],
+      "note": "an http.ResponseWriter handler that no routing call names",
+      "files": [
+        {
+          "path": "cmd/server/main.go",
+          "source": "package main\n\nimport \"net/http\"\n\nfunc orphanHandler(w http.ResponseWriter, r *http.Request) {\n\tw.WriteHeader(http.StatusOK)\n}\n\nfunc main() {\n\thttp.ListenAndServe(\":8080\", nil)\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "defect-py-pickle",
+      "kind": "pack",
+      "language": "python",
+      "verdict": "defect",
+      "expectedRules": [
+        "language/python/py-pickle-load"
+      ],
+      "note": "unpickling untrusted bytes executes code",
+      "files": [
+        {
+          "path": "app/session.py",
+          "source": "import pickle\n\n\ndef restore(blob):\n    return pickle.loads(blob)\n"
+        }
+      ]
+    },
+    {
+      "id": "defect-ts-secret",
+      "kind": "pack",
+      "language": "typescript",
+      "verdict": "defect",
+      "expectedRules": [
+        "language/typescript/ts-hardcoded-secret"
+      ],
+      "note": "a credential literal is committed",
+      "files": [
+        {
+          "path": "src/config.ts",
+          "source": "export const config = {\n  password: \"hunter2hunter2\",\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "defect-go-ignored-error",
+      "kind": "pack",
+      "language": "go",
+      "verdict": "defect",
+      "expectedRules": [
+        "language/go/go-ignored-error"
+      ],
+      "note": "an error result is discarded with the blank identifier",
+      "files": [
+        {
+          "path": "cmd/server/main.go",
+          "source": "package main\n\nimport \"encoding/json\"\n\ntype Store struct {\n\tItems []string\n}\n\nfunc load(data []byte) Store {\n\tvar store Store\n\t_ = json.Unmarshal(data, &store)\n\treturn store\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "defect-py-dynamic-eval",
+      "kind": "pack",
+      "language": "python",
+      "verdict": "defect",
+      "expectedRules": [
+        "language/python/py-dynamic-eval"
+      ],
+      "note": "eval() runs a string as code",
+      "files": [
+        {
+          "path": "app/expr.py",
+          "source": "def evaluate(expression):\n    return eval(expression)\n"
+        }
+      ]
+    },
+    {
+      "id": "defect-py-subprocess-shell-true",
+      "kind": "pack",
+      "language": "python",
+      "verdict": "defect",
+      "expectedRules": [
+        "language/python/py-subprocess-shell-true"
+      ],
+      "note": "shell=True interprets user input as shell syntax",
+      "files": [
+        {
+          "path": "app/run.py",
+          "source": "import subprocess\n\n\ndef ping(host):\n    return subprocess.run(\"ping -c 1 \" + host, shell=True)\n"
+        }
+      ]
+    },
+    {
+      "id": "defect-py-unsafe-yaml-load",
+      "kind": "pack",
+      "language": "python",
+      "verdict": "defect",
+      "expectedRules": [
+        "language/python/py-unsafe-yaml-load"
+      ],
+      "note": "yaml.load without SafeLoader constructs arbitrary objects",
+      "files": [
+        {
+          "path": "app/parse.py",
+          "source": "import yaml\n\n\ndef parse(text):\n    return yaml.load(text)\n"
+        }
+      ]
+    },
+    {
+      "id": "defect-ts-dynamic-eval",
+      "kind": "pack",
+      "language": "typescript",
+      "verdict": "defect",
+      "expectedRules": [
+        "language/typescript/ts-dynamic-eval"
+      ],
+      "note": "eval executes a string as code",
+      "files": [
+        {
+          "path": "src/evaluate.ts",
+          "source": "export function evaluate(expression: string) {\n  return eval(expression)\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "defect-ts-unsafe-html-sink",
+      "kind": "pack",
+      "language": "typescript",
+      "verdict": "defect",
+      "expectedRules": [
+        "language/typescript/ts-unsafe-html-sink"
+      ],
+      "note": "untrusted HTML is written into the DOM",
+      "files": [
+        {
+          "path": "src/render.ts",
+          "source": "export function render(element: HTMLElement, html: string) {\n  element.innerHTML = html\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "defect-go-panic",
+      "kind": "pack",
+      "language": "go",
+      "verdict": "defect",
+      "expectedRules": [
+        "language/go/go-panic"
+      ],
+      "note": "panic in library code bypasses caller error handling",
+      "files": [
+        {
+          "path": "cmd/server/main.go",
+          "source": "package main\n\nfunc divide(a, b int) int {\n\tif b == 0 {\n\t\tpanic(\"division by zero\")\n\t}\n\treturn a / b\n}\n"
+        }
+      ]
+    }
+  ]
+}

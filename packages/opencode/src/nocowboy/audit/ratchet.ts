@@ -25,6 +25,13 @@ interface RatchetOptions {
   minSeverity?: FindingSeverity
   /** The run did not check every target (budget, detector error, unknown language). */
   incomplete?: boolean
+  /**
+   * Optional per-finding gate. Returning false demotes the finding from
+   * `blockers` to `belowThreshold` without hiding it. The precision layer uses
+   * this to contain a rule that produced false positives on the clean corpus;
+   * omitting it keeps the severity-only behaviour.
+   */
+  blocks?: (finding: AuditFinding) => boolean
 }
 
 export interface RatchetResult {
@@ -73,7 +80,8 @@ export function evaluateRatchet(
   const blockers: AuditFinding[] = []
   const belowThreshold: AuditFinding[] = []
   for (const finding of comparison.newFindings) {
-    if (severityRank(finding.severity) >= threshold) blockers.push(finding)
+    const allowed = options.blocks ? options.blocks(finding) : true
+    if (allowed && severityRank(finding.severity) >= threshold) blockers.push(finding)
     else belowThreshold.push(finding)
   }
   const incomplete = options.incomplete === true
