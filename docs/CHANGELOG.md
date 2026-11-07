@@ -1263,3 +1263,14 @@
   `verify:file packages/opencode/src/nocowboy/roadmap/audit.ts`
   `verify:file docs/features/audit-ci-merge-gate.md`
   `verify:file docs/guides/audit-merge-gate.md`
+- **DONE** Self-application: аудит на самом NoCowboy как release-артефакт
+  `verify:test packages/opencode/test/nocowboy/audit/release-report.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/graph/graph.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/languages/matcher.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/release-report.ts`
+  `verify:file scripts/audit-release-report.ts`
+  `verify:file docs/releases/1.24.0-audit.md`
+  `verify:file docs/features/audit-self-application-report.md`
+  `verify:file scripts/audit-baseline.json`
+  `verify:file scripts/audit-workflow-baseline.json`
+  `verify:file scripts/audit-baseline-notes.json`

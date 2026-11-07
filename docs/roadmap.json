@@ -271,66 +271,6 @@
       "tag": "v1.24.0"
     }
   ],
-  "features": [
-    {
-      "id": "audit-self-application-report",
-      "title": "Self-application: аудит на самом NoCowboy как release-артефакт",
-      "status": "merged",
-      "version": "v1.24.0",
-      "notes": "## Контекст\nBaseline большой, precision не публикуется. Нет доказательства, что аудит полезен на себе, а не только на фикстурах.\n\n## Что делает\n- `audit full` на релизе; отчёт: находки по языкам/правилам, confirmed/hypothesis, shrink baseline, FP, найденные adversarial.\n- Release artifact `docs/releases/<version>-audit.md`.\n- Цель сокращения baseline и реальные исправленные дефекты (не только «приняли в baseline»).\n- Публичный отчёт как часть релиза.\n\n## Точки кода\n- `audit/workflow.ts`, `scripts/audit-*.ts`, `docs/releases/`\n- CI release job\n\n## AC\n- Отчёт генерируется и входит в релиз.\n- Baseline сокращён на целевой процент.\n- Минимум N реальных дефектов исправлено (не baseline).\n- Отчёт воспроизводим одной командой.\n\n**Priority:** P1\n**Version при импорте:** v1.24.0\n\n## Зависимости\n`audit-ci-merge-gate`.\n\nSource: docs/backlog/working/1.24.0/audit-self-application-report.md",
-      "source": "docs/backlog/working/1.24.0/audit-self-application-report.md",
-      "depends_on": [
-        "audit-ci-merge-gate"
-      ],
-      "verify": [
-        {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/release-report.test.ts"
-        },
-        {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/graph/graph.test.ts"
-        },
-        {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/languages/matcher.test.ts"
-        },
-        {
-          "type": "file",
-          "path": "packages/opencode/src/nocowboy/audit/release-report.ts"
-        },
-        {
-          "type": "file",
-          "path": "scripts/audit-release-report.ts"
-        },
-        {
-          "type": "file",
-          "path": "docs/releases/1.24.0-audit.md"
-        },
-        {
-          "type": "file",
-          "path": "docs/features/audit-self-application-report.md"
-        },
-        {
-          "type": "file",
-          "path": "scripts/audit-baseline.json"
-        },
-        {
-          "type": "file",
-          "path": "scripts/audit-workflow-baseline.json"
-        },
-        {
-          "type": "file",
-          "path": "scripts/audit-baseline-notes.json"
-        }
-      ],
-      "review": {
-        "started_at": "2026-11-07T07:18:15.684Z",
-        "merged_at": "2026-11-07T07:18:15.684Z",
-        "merged_sha": "9e5347144af0130f822c1dbad54612364c33b06f",
-        "attempts": 1
-      }
-    }
-  ],
+  "features": [],
   "status_model": 2
 }
