@@ -10,7 +10,7 @@
 ## Что делает
 
 - Фиксирует release-level чеклист: все домены (ui/ux, design, security, legal/152-ФЗ, api, db, devops/infra, deps, perf, code-quality, docs/config) реализованы и имеют corpus/метрики.
-- Фиксирует модель ProjectProfile + StackPack: **профили** PuppetMaster (web + Capacitor + Node/SQLite/Postgres/Traefik/Docker/Ansible) и NoCowboy (Bun/TS + Solid/OpenTUI + Effect + MCP + SQLite/libSQL + tree-sitter/Qdrant + OTel); **каталог паков** (Web, Python, Go, Rust, Desktop/Tauri, Mobile/Capacitor+Flutter+React Native, JVM, PHP, Ruby, .NET, Elixir/Phoenix); **расширение разработчиком**. Один проект использует много паков; один пак — многими. Неподдержанный пак — явно unchecked, не clean.
+- Фиксирует модель ProjectProfile + StackPack: **профили** PuppetMaster (web + Capacitor + Node/SQLite/Postgres/Traefik/Docker/Ansible) и NoCowboy (Bun/TS + Solid/OpenTUI + Effect + MCP + SQLite/libSQL + tree-sitter/Qdrant + OTel); **каталог паков** (Web, Python, Go, Rust + Rust GUI (egui/iced/slint/Dioxus/Leptos/gpui/relm4), Desktop/Tauri, Mobile/Capacitor+Flutter+React Native, JVM, PHP, Ruby, .NET, Elixir/Phoenix); **расширение разработчиком**. Один проект использует много паков; один пак — многими. Неподдержанный пак — явно unchecked, не clean.
 - Кнопка/`/audit` работает в любой момент и после roadmap finish; отчёт пишется в `docs/audit/`.
 - Evidence-инвариант: confirmed без evidence/repro не существует; unchecked не выдаётся за clean.
 - Прогон на двух эталонных проектах (TS-приложение и Python/Go-сервис) + self-audit NoCowboy.

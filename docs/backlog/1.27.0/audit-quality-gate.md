@@ -13,6 +13,7 @@
 - Per-StackPack corpus: каждый поддержанный фреймворк (Next.js, SvelteKit, Nuxt, FastAPI, Django, Go, Rust, Tauri, Phoenix, Spring, Laravel, Rails, .NET) имеет clean/defect кейсы и метрики.
 - RISE/PM4/NoCowboy: corpus по столпам, PM4-профилю и профилю харнесса (CLI/TUI, MCP, library/SDK, web UI); нативные гейты обоих проектов входят в метрики.
 - Mobile: corpus по Capacitor/Flutter/React Native; нативная сборка/подпись/разрешения входят в метрики, если артефакт доступен.
+- Rust GUI: corpus по egui/iced/slint/Dioxus/Leptos/Tauri; a11y/high-DPI/IME/лицензии/упаковка входят в метрики.
 - Регрессионный suite: новый промпт/модель/правило не ухудшает метрики.
 - Инвариант «нет находки без evidence»; self-audit на NoCowboy как release-артефакт.
 - Release gate: аудит не проходит, если качество ниже целевого.

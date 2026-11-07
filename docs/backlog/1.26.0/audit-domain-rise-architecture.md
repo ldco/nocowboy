@@ -34,7 +34,7 @@ RISE родился в PuppetMaster4 (веб): S-столп там сформу�
   лимиты ресурсов, egress, prompt/tool injection, audit logs.
 - **Library/SDK** (plugin/sdk): API surface, semver, направление зависимостей, отсутствие глобального состояния,
   error contracts, supply chain.
-- **Desktop** (Tauri): capabilities, CSP, IPC, updater, sidecar.
+- **Desktop** (Tauri + Rust native GUI: egui/iced/slint/Dioxus/Leptos/gpui/relm4): capabilities/CSP/IPC/updater для webview; a11y, high-DPI, IME, платформенная интеграция, упаковка/подпись/нотаризация, лицензии — для native.
 - **Mobile:** Capacitor/Flutter/React Native; secure storage (Keychain/Keystore), deep links, cert pinning, WebView/bridge, permissions, push, offline, store privacy/152-ФЗ.
 - **Data/ML:** provenance, PII, supply chain моделей, prompt injection, eval/drift.
 - **Embedded/OS:** memory safety, лимиты ресурсов, подписанные обновления.

@@ -12,6 +12,7 @@
 - **Rust/Tauri:** capabilities/allowlist (не «всё разрешено»), CSP, IPC-команды и валидация входа, updater-подписи,
   sidecar, secrets, webview-навигация, bundle/размер, panic/unwrap, blocking в async.
 - **Rust (общее):** Axum/Actix extractors, state, error handling, SQLx, ownership/async, resource cleanup.
+- **Rust native GUI** (egui/iced/slint/Dioxus/Leptos/gpui/relm4) — отдельный пак `audit-stack-rust-gui`; Tauri здесь только webview-вариант.
 - **Elixir/Phoenix:** OTP supervision, LiveView (assigns, sockets, auth), Ecto N+1, migrations, channels,
   auth, `runtime.exs`/secrets, releases, cluster/limits.
 - **Elixir (общее):** pattern matching, `with`, processes, supervision, timeouts, backpressure.
