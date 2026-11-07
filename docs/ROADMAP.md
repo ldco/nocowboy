@@ -9,7 +9,7 @@
 
 ## v1.24.0
 
-- ⬜ Self-application: аудит на самом NoCowboy как release-артефакт
+- 🔵 Self-application: аудит на самом NoCowboy как release-артефакт
   > ## Контекст
   > Baseline большой, precision не публикуется. Нет доказательства, что аудит полезен на себе, а не только на фикстурах.
   >
@@ -36,5 +36,15 @@
   > `audit-ci-merge-gate`.
   >
   > Source: docs/backlog/working/1.24.0/audit-self-application-report.md
+  `verify:test packages/opencode/test/nocowboy/audit/release-report.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/graph/graph.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/languages/matcher.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/release-report.ts`
+  `verify:file scripts/audit-release-report.ts`
+  `verify:file docs/releases/1.24.0-audit.md`
+  `verify:file docs/features/audit-self-application-report.md`
+  `verify:file scripts/audit-baseline.json`
+  `verify:file scripts/audit-workflow-baseline.json`
+  `verify:file scripts/audit-baseline-notes.json`
 
 ---
