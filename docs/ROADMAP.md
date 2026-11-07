@@ -42,6 +42,9 @@
   > **Version при импорте:** v1.25.0
   >
   > Source: docs/backlog/working/1.25.0/audit-release-verifier-wiring.md
+  `verify:file docs/features/audit-release-verifier-wiring.md`
+  `verify:test packages/opencode/test/nocowboy/audit/release-verify.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/release-report.test.ts`
 - 🔵 Audit scope non-code assets
   > ## Контекст
   >
@@ -81,6 +84,9 @@
   > **Version при импорте:** v1.25.0
   >
   > Source: docs/backlog/working/1.25.0/audit-scope-noncode-assets.md
+  `verify:file docs/features/audit-scope-noncode-assets.md`
+  `verify:test packages/opencode/test/nocowboy/audit/assets/assets-scope.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/assets/assets-detectors.test.ts`
 - 🔵 Harness merge state integrity
   > ## Контекст
   >
@@ -115,5 +121,8 @@
   > **Version при импорте:** v1.25.0
   >
   > Source: docs/backlog/working/1.25.0/harness-merge-state-integrity.md
+  `verify:file docs/features/harness-merge-state-integrity.md`
+  `verify:test packages/opencode/test/nocowboy/task-worktree.test.ts`
+  `verify:test packages/opencode/test/nocowboy/archive.test.ts`
 
 ---

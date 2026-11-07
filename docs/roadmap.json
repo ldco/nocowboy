@@ -287,7 +287,21 @@
         "merged_at": "2026-11-07T16:36:49.859Z",
         "merged_sha": "6f021bc9f250347c442ad4dbfa33cec7c4fabe89",
         "attempts": 1
-      }
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/audit-release-verifier-wiring.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/release-verify.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/release-report.test.ts"
+        }
+      ]
     },
     {
       "id": "audit-scope-noncode-assets",
@@ -301,7 +315,21 @@
         "merged_at": "2026-11-07T16:54:39.060Z",
         "merged_sha": "987f45939ed1d86e81fae3972a4b5364516d7ea5",
         "attempts": 1
-      }
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/audit-scope-noncode-assets.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/assets/assets-scope.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/assets/assets-detectors.test.ts"
+        }
+      ]
     },
     {
       "id": "harness-merge-state-integrity",
@@ -315,7 +343,21 @@
         "merged_at": "2026-11-07T16:50:11.840Z",
         "merged_sha": "f66985273afa6c21080a6876ee8d09df3c664da5",
         "attempts": 1
-      }
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/harness-merge-state-integrity.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/task-worktree.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/archive.test.ts"
+        }
+      ]
     }
   ],
   "status_model": 2
