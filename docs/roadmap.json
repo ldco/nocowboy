@@ -304,7 +304,37 @@
       "review": {
         "attempts": 1,
         "started_at": "2026-11-07T01:07:58.377Z"
-      }
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts"
+        },
+        {
+          "type": "cmd",
+          "command": "bun run --cwd packages/nutausik test --run tests/unit/backend/task-link.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/nutausik/src/service/task-link.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/nutausik/src/backend/migrations/index.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/roadmap/task-link.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/contract/task-drift.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/unify-roadmap-nutausik-task-link.md"
+        }
+      ]
     }
   ],
   "status_model": 2

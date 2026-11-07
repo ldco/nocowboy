@@ -133,5 +133,12 @@
   > **Version при импорте:** v1.23.0
   >
   > Source: docs/backlog/working/1.23.0/unify-roadmap-nutausik-task-link.md
+  `verify:test packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts`
+  `verify:cmd bun run --cwd packages/nutausik test --run tests/unit/backend/task-link.test.ts`
+  `verify:file packages/nutausik/src/service/task-link.ts`
+  `verify:file packages/nutausik/src/backend/migrations/index.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/task-link.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/task-drift.ts`
+  `verify:file docs/features/unify-roadmap-nutausik-task-link.md`
 
 ---
