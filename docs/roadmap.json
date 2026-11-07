@@ -275,10 +275,14 @@
     {
       "id": "audit-adapter-conformance",
       "title": "Adapter conformance: один каталог и обязательный conformance suite",
-      "status": "planned",
+      "status": "in_review",
       "version": "v1.24.0",
       "notes": "## Контекст\nLanguage packs и адаптеры — самые хрупкие места: unanchored matchers ловят комментарии/строки, часть паков не подключена к полному прогону, добавление пака может молча пропустить язык.\n\n## Что делает\n- Единый каталог: язык → detection, parser capabilities, adapters, rules, coverage.\n- Conformance suite на каждый пак/адаптер: detection (manifest+extension), parse/definitions/calls, bad/good fixture каждого правила, unsupported coverage.\n- Rule registry lint: `(language, ruleId)`, semver, scope, fixtures exist, no silent skip.\n- Добавление пака/адаптера без conformance suite не проходит CI.\n\n## Точки кода\n- `audit/languages/*`, `audit/capability.ts`, `audit/registry.ts`\n- `packages/opencode/test/nocowboy/audit/languages/`, `test/nocowboy/audit/contract/`, `test/nocowboy/audit/boundary/`\n\n## AC\n- Каждый пак/адаптер проходит conformance suite.\n- Пак без fixtures/правил не регистрируется.\n- Unsupported coverage явное, не silent.\n- Registry lint ловит дубли/невалидный semver.\n- CI-гейт на новый пак.\n\n**Priority:** P1\n**Version при импорте:** v1.24.0\n\nSource: docs/backlog/working/1.24.0/audit-adapter-conformance.md",
-      "source": "docs/backlog/working/1.24.0/audit-adapter-conformance.md"
+      "source": "docs/backlog/working/1.24.0/audit-adapter-conformance.md",
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-07T04:03:56.530Z"
+      }
     },
     {
       "id": "audit-baseline-budget-shrink",
@@ -286,12 +290,15 @@
       "status": "planned",
       "version": "v1.24.0",
       "notes": "## Контекст\nBaseline уже 1667 + 1799 записей. Ratchet умеет «не расти», но ничто не заставляет сокращать. Через 2–3 релиза это музей легаси: «новых нет» будет означать «мы перестали смотреть».\n\n## Что делает\n- У каждой baseline-записи есть owner, reason и expires (файл `scripts/audit-baseline-notes.json` или поля записи); запись без причины не принимается.\n- `audit full` печатает shrink report: fixed id, топ правил, возраст записей.\n- `audit baseline --update` требует `--reason`; рост без причины — exit 1.\n- Бюджет на детектор и релизный target (например, −10% записей за релиз); release-check падает при превышении.\n- План сокращения: какие правила/пакеты дают больше всего записей и что делаем (фикс, allowlist с причиной, удаление правила).\n\n## Точки кода\n- `packages/opencode/src/nocowboy/audit/baseline.ts`, `ratchet.ts`\n- `scripts/audit-*-baseline.json`, `scripts/graph-audit.ts`, `scripts/quality-ratchet.ts`\n- `docs/features/audit-baseline-budget.md`\n\n## AC\n- Baseline-запись без owner/reason отклоняется.\n- `--update --reason` принимает рост; `--update` без причины — exit 1.\n- Shrink report перечисляет fixed id и топ правил.\n- Релизный бюджет проверяется и падает при превышении.\n- Тест на temp-baseline.\n\n**Priority:** P0\n**Version при импорте:** v1.24.0\n\n## Зависимости\n`audit-baseline-trunk-authority`.\n\nSource: docs/backlog/working/1.24.0/audit-baseline-budget-shrink.md",
-      "source": "docs/backlog/working/1.24.0/audit-baseline-budget-shrink.md"
+      "source": "docs/backlog/working/1.24.0/audit-baseline-budget-shrink.md",
+      "depends_on": [
+        "audit-baseline-trunk-authority"
+      ]
     },
     {
       "id": "audit-baseline-trunk-authority",
       "title": "Baseline: единственный источник — транк, union по умолчанию",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.24.0",
       "notes": "## Контекст\nВ 1.23.0 три аудита упали на одном классе ошибки: baseline генерировался в чистом git-worktree, где нет untracked `packaging/mcp-servers/**`. После merge транк видел «новые» находки, а `--update` в worktree вырезал записи для файлов, которых там нет. Сейчас graph baseline 1667, workflow 1799, boundary 4; 17 записей graph — «fixed» по той же причине; `audit full` в транке выходит 1 на 7 packaging-находках.\n\n## Что делает\n- Один CLI `audit baseline --graph|--boundary|--workflow` с режимами `--check`, `--update`, `--prune`.\n- `--update` по умолчанию union: добавляет новые id и сохраняет записи для файлов, отсутствующих в текущем дереве. Удаление — только `--prune`, с явным отчётом.\n- Отказывает в linked worktree (`git rev-parse --show-toplevel` != root), требует запуск в транке и сообщает, какие untracked source roots не видны.\n- Регенерирует три baseline в транке; закрывает 17 fixed и 7 packaging-находок.\n- Pre-commit/CI проверяет, что baseline не собран в worktree: записи для отсутствующих файлов не удалены.\n\n## Точки кода\n- `packages/opencode/src/nocowboy/audit/baseline.ts`\n- `scripts/graph-audit.ts`, `scripts/audit-boundary-baseline.json`, `scripts/audit-workflow-baseline.json`\n- `packages/opencode/src/nocowboy/audit/workflow.ts`\n- `packages/opencode/test/nocowboy/audit/`\n\n## AC\n- `audit full` в транке — exit 0, 0 new.\n- `--update` в чистом worktree не удаляет packaging-записи; тест на temp-root доказывает union.\n- `--prune` удаляет только перечисленные id и печатает отчёт.\n- Три baseline согласованы; 17 fixed и 7 packaging закрыты.\n- Запуск в linked worktree отказывает с понятной ошибкой.\n\n**Priority:** P0\n**Version при импорте:** v1.24.0\n\nSource: docs/backlog/working/1.24.0/audit-baseline-trunk-authority.md",
       "source": "docs/backlog/working/1.24.0/audit-baseline-trunk-authority.md"
@@ -302,7 +309,11 @@
       "status": "planned",
       "version": "v1.24.0",
       "notes": "## Контекст\nRoadmap gate (audit #2) есть, но сам аудит не обязателен. Пока `audit full` не является шагом merge, система остаётся «красивой, но необязательной».\n\n## Что делает\n- `audit diff` (changed files + graph zone) в pre-commit/CI и в `worktree finish`.\n- `audit full` на merge/release и в audit #2.\n- Baseline compare, exit codes (0 clean, 1 new, 2 incomplete), понятный вывод с file:line и repro.\n- CI config + runbook; failure actionable.\n- Синтетическая новая находка блокирует merge; чистое дерево проходит.\n\n## Точки кода\n- `packages/opencode/src/cli/cmd/audit.ts`, `audit/workflow.ts`, `audit/incremental*`\n- `.husky/pre-commit`, CI-конфиг проекта\n- `packages/opencode/src/nocowboy/roadmap/worktree-runner.ts`/`worktree.ts`\n- `packages/opencode/test/nocowboy/audit/workflow/`\n\n## AC\n- CI запускает `audit diff` на PR.\n- Новая находка блокирует merge; чистое дерево — pass.\n- `worktree finish` запускает audit diff.\n- audit #2 включает full-прогон.\n- Тест с синтетической находкой.\n\n**Priority:** P0\n**Version при импорте:** v1.24.0\n\n## Зависимости\n`audit-baseline-budget-shrink`, `audit-confidence-gating`.\n\nSource: docs/backlog/working/1.24.0/audit-ci-merge-gate.md",
-      "source": "docs/backlog/working/1.24.0/audit-ci-merge-gate.md"
+      "source": "docs/backlog/working/1.24.0/audit-ci-merge-gate.md",
+      "depends_on": [
+        "audit-baseline-budget-shrink",
+        "audit-confidence-gating"
+      ]
     },
     {
       "id": "audit-confidence-gating",
@@ -310,12 +321,15 @@
       "status": "planned",
       "version": "v1.24.0",
       "notes": "## Контекст\nSemantic-находки — hypothesis. Если ratchet или `audit promote` начнут их блокировать/тикетить, получим ложную работу и потеряем доверие. Подтверждение — только adversarial verifier с evidence и repro.\n\n## Что делает\n- Ratchet блокирует только `confidence=confirmed`; hypothesis идёт в отдельный отчёт.\n- Adversarial verifier переводит hypothesis→confirmed только с evidence и repro; без этого — rejected.\n- `audit promote` создаёт тикеты только из confirmed.\n- `audit full`/report показывает три секции: confirmed, hypothesis, unchecked.\n- Тест: hypothesis-находка никогда не даёт exit 1 и не создаёт тикет.\n\n## Точки кода\n- `audit/ratchet.ts`, `audit/workflow.ts`, `audit/tickets.ts`, `audit/semantic/*`, `audit/verify/*`\n- `packages/opencode/test/nocowboy/audit/workflow/`, `test/nocowboy/audit/semantic/`\n\n## AC\n- Hypothesis не блокирует (exit 0).\n- Confirmed блокирует и создаёт тикет.\n- Rejected не попадает в основной отчёт.\n- Promote без confirmed отклоняется.\n- Тест на смешанный набор.\n\n**Priority:** P0\n**Version при импорте:** v1.24.0\n\n## Зависимости\n`audit-false-positive-containment`.\n\nSource: docs/backlog/working/1.24.0/audit-confidence-gating.md",
-      "source": "docs/backlog/working/1.24.0/audit-confidence-gating.md"
+      "source": "docs/backlog/working/1.24.0/audit-confidence-gating.md",
+      "depends_on": [
+        "audit-false-positive-containment"
+      ]
     },
     {
       "id": "audit-false-positive-containment",
       "title": "False-positive containment: правило не блокирует без clean corpus",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.24.0",
       "notes": "## Контекст\nВ 1.23.0 ревью нашло реальные ложные срабатывания: Python-аннотации (`list[int]`, `Dict | None`), `.js`-спек на TS, generic `Tool.define<…>`, inline `permission`, Nest/`api` receiver. Одно ложное critical убивает доверие быстрее десяти пропусков.\n\n## Что делает\n- Clean corpus: собственный код + эталонные чистые проекты (FastAPI, Nest, Go, TS, Rust).\n- Для каждого blocking-правила — clean-corpus test и FP budget: 0 critical на корпусе.\n- Precision report по правилам: срабатывания, подтверждённые, ложные.\n- Правило с FP > 0 понижается до hypothesis/coverage и не блокирует merge.\n- Новые правила проходят adversarial-проверку и clean corpus до регистрации как blocking.\n\n## Точки кода\n- `packages/opencode/src/nocowboy/audit/rules/*`, `audit/capability.ts`, `audit/registry.ts`\n- новый `audit/precision/` и `packages/opencode/test/nocowboy/audit/precision/`\n- `packages/opencode/src/nocowboy/audit/workflow.ts`\n\n## AC\n- Каждое blocking-правило имеет clean-corpus test.\n- Известный FP fixture падает на clean corpus.\n- Precision report строится и печатается.\n- Правило с FP > 0 не блокирует (downgrade).\n- CI не пропускает blocking-правило без clean-corpus теста.\n\n**Priority:** P0\n**Version при импорте:** v1.24.0\n\nSource: docs/backlog/working/1.24.0/audit-false-positive-containment.md",
       "source": "docs/backlog/working/1.24.0/audit-false-positive-containment.md"
@@ -326,7 +340,10 @@
       "status": "planned",
       "version": "v1.24.0",
       "notes": "## Контекст\nBaseline большой, precision не публикуется. Нет доказательства, что аудит полезен на себе, а не только на фикстурах.\n\n## Что делает\n- `audit full` на релизе; отчёт: находки по языкам/правилам, confirmed/hypothesis, shrink baseline, FP, найденные adversarial.\n- Release artifact `docs/releases/<version>-audit.md`.\n- Цель сокращения baseline и реальные исправленные дефекты (не только «приняли в baseline»).\n- Публичный отчёт как часть релиза.\n\n## Точки кода\n- `audit/workflow.ts`, `scripts/audit-*.ts`, `docs/releases/`\n- CI release job\n\n## AC\n- Отчёт генерируется и входит в релиз.\n- Baseline сокращён на целевой процент.\n- Минимум N реальных дефектов исправлено (не baseline).\n- Отчёт воспроизводим одной командой.\n\n**Priority:** P1\n**Version при импорте:** v1.24.0\n\n## Зависимости\n`audit-ci-merge-gate`.\n\nSource: docs/backlog/working/1.24.0/audit-self-application-report.md",
-      "source": "docs/backlog/working/1.24.0/audit-self-application-report.md"
+      "source": "docs/backlog/working/1.24.0/audit-self-application-report.md",
+      "depends_on": [
+        "audit-ci-merge-gate"
+      ]
     }
   ],
   "status_model": 2

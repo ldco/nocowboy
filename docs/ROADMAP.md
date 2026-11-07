@@ -9,7 +9,7 @@
 
 ## v1.24.0
 
-- ⬜ Adapter conformance: один каталог и обязательный conformance suite
+- 🔵 Adapter conformance: один каталог и обязательный conformance suite
   > ## Контекст
   > Language packs и адаптеры — самые хрупкие места: unanchored matchers ловят комментарии/строки, часть паков не подключена к полному прогону, добавление пака может молча пропустить язык.
   >
