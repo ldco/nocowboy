@@ -320,7 +320,7 @@ function renderReleaseReport(data: ReleaseReportData): string {
   lines.push(`- Unchecked zones: **${data.unchecked.length}**`)
   if (data.graph) {
     lines.push(
-      `- Graph: ${data.graph.stats.files} source file(s), ${data.graph.stats.structuredFiles} with structured AST, ${Math.round(data.graph.stats.durationMs)}ms, ${data.graph.findings} finding(s)`,
+      `- Graph: ${data.graph.stats.files} source file(s), ${data.graph.stats.structuredFiles} with structured AST, ${data.graph.findings} finding(s)`,
     )
   }
   lines.push("")
@@ -413,9 +413,32 @@ function renderReleaseReport(data: ReleaseReportData): string {
   lines.push("")
   lines.push("| rule | hits | confirmed | false | FP rate | posture |")
   lines.push("| --- | ---: | ---: | ---: | ---: | --- |")
+  // One row per rule: the precision pass keys by (language, ruleId), so the
+  // same rule can appear twice for two corpus languages. Merge it for the
+  // public table instead of printing duplicate rows.
+  const precisionRows = new Map<string, { ruleId: string; hits: number; confirmed: number; false: number; posture: string; downgraded: boolean }>()
   for (const rule of data.precision.rules) {
+    const row = precisionRows.get(rule.ruleId)
+    if (row) {
+      row.hits += rule.hits
+      row.confirmed += rule.confirmed
+      row.false += rule.false
+      row.downgraded ||= rule.downgraded
+    } else {
+      precisionRows.set(rule.ruleId, {
+        ruleId: rule.ruleId,
+        hits: rule.hits,
+        confirmed: rule.confirmed,
+        false: rule.false,
+        posture: rule.posture,
+        downgraded: rule.downgraded,
+      })
+    }
+  }
+  for (const rule of [...precisionRows.values()].sort((left, right) => left.ruleId.localeCompare(right.ruleId))) {
+    const fpRate = rule.hits === 0 ? 0 : rule.false / rule.hits
     lines.push(
-      `| \`${rule.ruleId}\` | ${rule.hits} | ${rule.confirmed} | ${rule.false} | ${(rule.fpRate * 100).toFixed(1)}% | ${rule.downgraded ? "hypothesis (downgraded)" : rule.posture} |`,
+      `| \`${rule.ruleId}\` | ${rule.hits} | ${rule.confirmed} | ${rule.false} | ${(fpRate * 100).toFixed(1)}% | ${rule.downgraded ? "hypothesis (downgraded)" : rule.posture} |`,
     )
   }
   lines.push("")

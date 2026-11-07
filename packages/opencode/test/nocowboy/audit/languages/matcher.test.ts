@@ -25,6 +25,13 @@ describe("matchRegexInCode", () => {
     expect(matchRegexInCode("const t = `eval(1)`\n", EVAL)).toHaveLength(0)
     expect(matchRegexInCode('const t = `x ${eval("1")} y`\n', EVAL)).toHaveLength(1)
   })
+
+  test("an apostrophe in JSX text does not mask the next line", () => {
+    // The lexer is not JSX-aware: this apostrophe opens a "string". It must end
+    // at the newline, not swallow the executable line below it.
+    const source = "const a = <p>don't</p>\nconst f = eval(x)\n"
+    expect(matchRegexInCode(source, EVAL)).toHaveLength(1)
+  })
 })
 
 describe("isPlaceholderLiteral", () => {

@@ -64,11 +64,11 @@ function fixture(): string {
   return root
 }
 
-function workflow(finding = FINDING): AuditWorkflowResult {
-  return buildWorkflow([finding])
+function workflow(finding = FINDING, durationMs = 2): AuditWorkflowResult {
+  return buildWorkflow([finding], durationMs)
 }
 
-function buildWorkflow(findings: readonly typeof FINDING[]): AuditWorkflowResult {
+function buildWorkflow(findings: readonly typeof FINDING[], durationMs = 2): AuditWorkflowResult {
   return {
     mode: "full",
     root: ".",
@@ -79,7 +79,7 @@ function buildWorkflow(findings: readonly typeof FINDING[]): AuditWorkflowResult
     withoutRules: [],
     targets: findings.length > 0 ? ["src/a.ts"] : [],
     changed: [],
-    graph: { findings: findings.length, stats: { files: 1, structuredFiles: 1, findings: findings.length, durationMs: 2 } },
+    graph: { findings: findings.length, stats: { files: 1, structuredFiles: 1, findings: findings.length, durationMs } },
     precision: { ok: true, cases: 1, false: 0, downgraded: [] },
     sections: { confirmed: [...findings], hypothesis: [], unchecked: [] },
     uncoveredChanged: [],
@@ -173,11 +173,25 @@ describe("release report", () => {
     expect(result.markdown).toContain("not run: no independent verifier attestation")
   })
 
-  test("is idempotent for the same version, date and commit", async () => {
+  test("is idempotent for the same version, date and commit even when the run duration changes", async () => {
     const root = fixture()
-    const first = await buildReleaseReport({ root, version: "9.9.9", date: "2026-11-07", write: false }, deps())
-    const second = await buildReleaseReport({ root, version: "9.9.9", date: "2026-11-07", write: false }, deps())
+    let run = 0
+    const base = deps()
+    const runWorkflow = async () => {
+      run += 1
+      // Wall-clock timing differs between runs; it must never reach the report.
+      return buildWorkflow([FINDING], run === 1 ? 2 : 999_999)
+    }
+    const first = await buildReleaseReport(
+      { root, version: "9.9.9", date: "2026-11-07", write: false },
+      { ...base, runWorkflow },
+    )
+    const second = await buildReleaseReport(
+      { root, version: "9.9.9", date: "2026-11-07", write: false },
+      { ...base, runWorkflow },
+    )
     expect(second.markdown).toBe(first.markdown)
+    expect(first.markdown).not.toContain("999999ms")
   })
 
   test("the baseline reference supplies the before side and fixed ids", async () => {

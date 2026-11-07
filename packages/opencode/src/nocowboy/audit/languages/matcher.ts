@@ -169,6 +169,10 @@ function maskNonCode(source: string): { masked: string; code: Uint8Array } {
         at += 1
         break
       }
+      // A raw newline cannot appear in a single/double-quoted string. Treat it
+      // as the end of an unterminated literal so one apostrophe in JSX text
+      // (`<p>don't</p>`) cannot mask executable code on the next line.
+      if (source[at] === "\n") break
       blank(at, at + 1)
       at += 1
     }
