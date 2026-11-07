@@ -821,6 +821,11 @@
   `verify:file packages/opencode/src/index.ts`
   `verify:file docs/features/nutausik-monorepo.md`
   `verify:file docs/releases/1.6.1.md`
+- **DONE** NUTAUSIK serves only the tools that are used
+  `verify:test packages/opencode/test/nocowboy/nutausik-surface.test.ts`
+  `verify:file packages/nutausik/src/mcp/tools.ts`
+  `verify:file docs/features/nutausik-purge.md`
+  `verify:file docs/releases/1.6.1.md`
 
 ### Fixes
 
@@ -1176,3 +1181,12 @@
   `verify:file packages/opencode/src/nocowboy/roadmap/task-link.ts`
   `verify:file packages/opencode/src/nocowboy/audit/contract/task-drift.ts`
   `verify:file docs/features/unify-roadmap-nutausik-task-link.md`
+- **DONE** Contract drift: tools, events, permissions, roadmap verify
+  `verify:test packages/opencode/test/nocowboy/audit/contract/contract.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/rules/contract.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/typescript.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/roadmap.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/python.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/go.ts`
+  `verify:file scripts/contract-audit.ts`
+  `verify:file docs/features/audit-contract-drift.md`
