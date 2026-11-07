@@ -430,8 +430,10 @@ export interface BaselineArgs {
   owner?: string
   /** ISO expiry for the added ids; defaults to `defaults.expires`. */
   expires?: string
-  /** Compare entry counts with the release budget and exit 1 when over target. */
+  /** Compare entry counts with the release budget; informational unless `enforce` is set. */
   releaseCheck?: boolean
+  /** Make an over-target budget block; requires --release-check and a version at/after budget.release. */
+  enforce?: boolean
   /** Version being released; defaults to packages/opencode/package.json. */
   releaseVersion?: string
   id?: string[]
@@ -469,6 +471,7 @@ export async function runBaseline(
     ...(args.owner ? { owner: args.owner } : {}),
     ...(args.expires ? { expires: args.expires } : {}),
     ...(args.releaseCheck ? { releaseCheck: true } : {}),
+    ...(args.enforce ? { enforce: true } : {}),
     ...(args.releaseVersion ? { releaseVersion: args.releaseVersion } : {}),
     ...(args.id && args.id.length > 0 ? { ids: args.id } : {}),
     ...(args.json ? { json: true } : {}),
@@ -994,11 +997,18 @@ export const AuditCommand = cmd({
             .option("release-check", {
               type: "boolean",
               default: false,
-              describe: "compare entry counts with the release budget and exit 1 when over target",
+              describe: "compare entry counts with the release budget (informational unless --enforce)",
+            })
+            .option("enforce", {
+              type: "boolean",
+              default: false,
+              describe:
+                "make an over-target budget block; requires --release-check and a version at/after budget.release (hotfix lines stay informational)",
             })
             .option("release-version", {
               type: "string",
-              describe: "version being released; defaults to packages/opencode/package.json (budget blocks at budget.release and later)",
+              describe:
+                "version being released; defaults to packages/opencode/package.json (an enforced budget blocks at budget.release and later)",
             })
             .option("id", {
               type: "string",
@@ -1024,6 +1034,7 @@ export const AuditCommand = cmd({
           owner?: string
           expires?: string
           releaseCheck: boolean
+          enforce: boolean
           releaseVersion?: string
           id?: string[]
           json: boolean
@@ -1041,6 +1052,7 @@ export const AuditCommand = cmd({
             owner: args.owner,
             expires: args.expires,
             releaseCheck: args.releaseCheck,
+            enforce: args.enforce,
             releaseVersion: args.releaseVersion,
             id: args.id,
             json: args.json,

@@ -309,6 +309,26 @@ describe("shrink report", () => {
 describe("release budget", () => {
   const budget = { release: "1.24.0", detectors: { graph: { start: 100, shrink: 0.1 } } }
 
+  const noScan = async (): Promise<never> => {
+    throw new Error("release-check must not scan")
+  }
+
+  /** A baseline with 2 graph entries against a target of 1: always over. */
+  function overTargetRoot(): string {
+    const root = tempRoot()
+    const tight = { release: "1.24.0", detectors: { graph: { start: 1, shrink: 0 } } }
+    writeNotes(root, noteFixture({ defaults: LEGACY_DEFAULT, budget: tight }))
+    writeBaselineFile(
+      root,
+      "graph",
+      createBaseline([
+        finding({ ruleId: "graph/dead-exports", path: "packages/app/src/a.ts", symbol: "a" }),
+        finding({ ruleId: "graph/dead-exports", path: "packages/app/src/b.ts", symbol: "b" }),
+      ]),
+    )
+    return root
+  }
+
   test("computes the target and flags a detector over it", () => {
     const within = evaluateReleaseBudget(budget, { graph: 90 }, ["graph"])
     expect(within[0]!.target).toBe(90)
@@ -337,7 +357,7 @@ describe("release budget", () => {
     expect(text).toContain("graph/dead-exports: remove the export or wire a consumer")
   })
 
-  test("--release-check fails when a tracked baseline is over target and never scans", async () => {
+  test("--release-check --enforce fails when a tracked baseline is over target and never scans", async () => {
     const root = tempRoot()
     writeNotes(root, noteFixture({ defaults: LEGACY_DEFAULT, budget }))
     const entries = [
@@ -351,7 +371,7 @@ describe("release budget", () => {
 
     const { sink, out } = io()
     const code = await runBaselineCommand(
-      { root, kinds: ["graph"], releaseCheck: true, releaseVersion: "1.24.0" },
+      { root, kinds: ["graph"], releaseCheck: true, enforce: true, releaseVersion: "1.24.0" },
       sink,
       {
         scan: async () => {
@@ -411,32 +431,84 @@ describe("release budget", () => {
     expect(out.join("\n")).toContain("not enforced")
   })
 
-  test("the target release is blocked while the baseline is over target", async () => {
-    const root = tempRoot()
-    const tight = { release: "1.24.0", detectors: { graph: { start: 1, shrink: 0 } } }
-    writeNotes(root, noteFixture({ defaults: LEGACY_DEFAULT, budget: tight }))
-    writeBaselineFile(
-      root,
-      "graph",
-      createBaseline([
-        finding({ ruleId: "graph/dead-exports", path: "packages/app/src/a.ts", symbol: "a" }),
-        finding({ ruleId: "graph/dead-exports", path: "packages/app/src/b.ts", symbol: "b" }),
-      ]),
-    )
+  test("an over-target budget at the target version only informs without --enforce", async () => {
+    const root = overTargetRoot()
 
     const { sink, out } = io()
     const code = await runBaselineCommand(
       { root, kinds: ["graph"], releaseCheck: true, releaseVersion: "1.24.0" },
       sink,
-      {
-        scan: async () => {
-          throw new Error("release-check must not scan")
-        },
-      },
+      { scan: noScan },
+    )
+
+    expect(code).toBe(0)
+    expect(out.join("\n")).toContain("FAIL over by 1")
+    expect(out.join("\n")).toContain("informational")
+    expect(out.join("\n")).toContain("pass --enforce")
+  })
+
+  test("the target release is blocked while over target only when --enforce is passed", async () => {
+    const root = overTargetRoot()
+
+    const { sink, out } = io()
+    const code = await runBaselineCommand(
+      { root, kinds: ["graph"], releaseCheck: true, enforce: true, releaseVersion: "1.24.0" },
+      sink,
+      { scan: noScan },
     )
 
     expect(code).toBe(1)
     expect(out.join("\n")).toContain("FAIL over by 1")
+  })
+
+  test("an earlier hotfix line stays informational even when --enforce is passed", async () => {
+    const root = overTargetRoot()
+
+    for (const releaseVersion of ["1.22.1", "1.23.0"]) {
+      const { sink, out } = io()
+      const code = await runBaselineCommand(
+        { root, kinds: ["graph"], releaseCheck: true, enforce: true, releaseVersion },
+        sink,
+        { scan: noScan },
+      )
+
+      expect(code).toBe(0)
+      expect(out.join("\n")).toContain("informational")
+      expect(out.join("\n")).toContain("even with --enforce")
+    }
+  })
+
+  test("--enforce without --release-check is refused", async () => {
+    const root = overTargetRoot()
+
+    const { sink, err } = io()
+    const code = await runBaselineCommand({ root, kinds: ["graph"], enforce: true }, sink, { scan: noScan })
+
+    expect(code).toBe(1)
+    expect(err.join("\n")).toContain("--enforce requires --release-check")
+  })
+
+  test("--json separates the version gate from the effective enforcement", async () => {
+    const root = overTargetRoot()
+
+    const { sink, out } = io()
+    const code = await runBaselineCommand(
+      { root, kinds: ["graph"], releaseCheck: true, enforce: true, releaseVersion: "1.24.0", json: true },
+      sink,
+      { scan: noScan },
+    )
+
+    expect(code).toBe(1)
+    const parsed = JSON.parse(out.join("\n")) as {
+      versionApplies: boolean
+      enforce: boolean
+      enforced: boolean
+      exitCode: number
+    }
+    expect(parsed.versionApplies).toBe(true)
+    expect(parsed.enforce).toBe(true)
+    expect(parsed.enforced).toBe(true)
+    expect(parsed.exitCode).toBe(1)
   })
 })
 

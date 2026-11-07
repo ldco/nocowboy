@@ -11,8 +11,17 @@ name: audit-merge-gate
 on:
   pull_request:
   push:
-    branches: [master, main]
+    branches: [master, main, 'release/**']
   workflow_dispatch:
+    inputs:
+      enforce_release_budget:
+        description: "Run the release budget with --enforce"
+        type: boolean
+        default: true
+      release_version:
+        description: "Version to check (e.g. 1.25.0); defaults to packages/opencode/package.json"
+        type: string
+        required: false
 
 concurrency:
   group: audit-merge-gate-${{ github.ref }}
@@ -76,3 +85,62 @@ jobs:
       # that "never starts". Hermetic: the user's home is not scanned.
       - name: mcp hygiene audit
         run: bun run audit:mcp-hygiene
+
+  audit-release-budget:
+    name: audit release budget (enforced)
+    # Enforcement is explicit and scoped. A release branch or a PR into one
+    # runs the budget with --enforce, so an over-target baseline fails the
+    # release PR instead of only failing after the version bump. Hotfix lines
+    # never set this job and keep the informational `audit:budget` behaviour;
+    # the CLI also refuses to block a version before budget.release.
+    if: >-
+      (github.event_name == 'pull_request' &&
+        (startsWith(github.base_ref, 'release/') || startsWith(github.head_ref, 'release/'))) ||
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')) ||
+      (github.event_name == 'workflow_dispatch' && inputs.enforce_release_budget)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - name: install
+        run: bun install --frozen-lockfile
+      - name: resolve release version
+        id: release
+        shell: bash
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+          BRANCH: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.release_version }}
+        run: |
+          VERSION=""
+          # A release branch is named `release/<version>`; take the target from
+          # it so the check runs against the version this branch releases, not a
+          # package.json that is bumped at publish time.
+          for CANDIDATE in "$HEAD_REF" "$BASE_REF" "$BRANCH"; do
+            case "$CANDIDATE" in
+              release/*) VERSION="${CANDIDATE#release/}" ;;
+            esac
+          done
+          if [ -z "$VERSION" ]; then
+            VERSION="$INPUT_VERSION"
+          fi
+          # No branch/input version: an explicitly enforced run means the target
+          # the budget names, so the gate actually applies instead of silently
+          # staying informational below that version.
+          if [ -z "$VERSION" ]; then
+            VERSION="$(bun -e 'const n = await Bun.file("scripts/audit-baseline-notes.json").json(); process.stdout.write(n.budget?.release ?? "")' 2>/dev/null || true)"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: audit release budget (enforced)
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          if [ -n "$RELEASE_VERSION" ]; then
+            bun run audit:budget:enforce -- --release-version "$RELEASE_VERSION"
+          else
+            bun run audit:budget:enforce
+          fi

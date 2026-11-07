@@ -21,7 +21,8 @@
  *   whose file is present in the scanned tree, so entries for ignored sources
  *   that a partial checkout cannot see survive;
  * - `--release-check` compares the per-detector entry counts with the release
- *   budget and exits non-zero when a detector is over its shrink target;
+ *   budget; it informs unless `--enforce` is also passed and the version being
+ *   released is at or after `budget.release`;
  * - a linked worktree is refused, because the scan root must be the trunk.
  *
  * The scan may target the trunk (`--root`) while writing into the current
@@ -96,8 +97,13 @@ export interface BaselineCommandArgs {
   owner?: string
   /** ISO expiry for the added ids; defaults to `defaults.expires`. */
   expires?: string
-  /** Compare entry counts with the release budget and exit 1 when over target. */
+  /** Compare entry counts with the release budget; informational unless `enforce` is set. */
   releaseCheck?: boolean
+  /**
+   * Make `--release-check` blocking. Two conditions must hold to block: this
+   * flag is set and the release version is at or after `budget.release`.
+   */
+  enforce?: boolean
   /** Version being released; defaults to `packages/opencode/package.json` under the scan root. */
   releaseVersion?: string
   /** Explicit ids for `--prune`; omitted prunes only stale entries whose file exists. */
@@ -262,10 +268,17 @@ function readPackageVersion(root: string): string | undefined {
  * The scan is deliberately skipped — a release check must be cheap and must
  * measure the committed baseline, not a partial checkout.
  *
- * The budget is enforced only for a release at or after `budget.release`. A
- * hotfix on an earlier line (1.22.1 while the budget targets 1.24.0) must not
- * be blocked by a shrink target that belongs to a later release; for it the
- * budget is printed for visibility and the check passes.
+ * Two independent conditions must hold before an over-target detector fails
+ * the command:
+ *
+ * 1. enforcement is explicit (`--enforce`) — without it the check only
+ *    informs, so an aspirational shrink target never blocks routine CI;
+ * 2. the release version is at or after `budget.release` — a hotfix on an
+ *    earlier line (1.22.1 while the budget targets 1.25.0) must not be blocked
+ *    by a target that belongs to a later release, even if it passes --enforce.
+ *
+ * Configuration errors (no budget, invalid version, unannotated baseline)
+ * still exit 1: they mean the check could not verify, not that it is over.
  */
 function runReleaseCheck(
   scanRoot: string,
@@ -275,6 +288,7 @@ function runReleaseCheck(
   io: BaselineIO,
   json: boolean,
   declaredVersion: string | undefined,
+  enforce: boolean,
 ): number {
   if (!notes.budget) {
     io.err(
@@ -299,6 +313,7 @@ function runReleaseCheck(
     return 1
   }
   const applies = semver.gte(currentVersion, budgetRelease)
+  const enforced = enforce && applies
   const counts: Partial<Record<AuditBaselineKind, number>> = {}
   try {
     for (const kind of kinds) {
@@ -306,22 +321,36 @@ function runReleaseCheck(
     }
     const budget = evaluateReleaseBudget(notes.budget, counts, kinds)
     const over = budget.filter((item) => !item.ok).length
-    const exitCode = applies && over > 0 ? 1 : 0
+    const exitCode = enforced && over > 0 ? 1 : 0
     if (json) {
       io.out(
         JSON.stringify(
-          { root: scanRoot, outputRoot, release: budgetRelease, currentVersion, enforced: applies, budget, exitCode },
+          {
+            root: scanRoot,
+            outputRoot,
+            release: budgetRelease,
+            currentVersion,
+            versionApplies: applies,
+            enforce,
+            enforced,
+            budget,
+            exitCode,
+          },
           null,
           2,
         ),
       )
     } else {
       const table = renderReleaseBudget(budget)
-      if (applies) {
+      if (enforced) {
         io.out(table)
+      } else if (applies) {
+        io.out(
+          `${table}\nrelease budget: informational — version ${currentVersion} is at or after the ${budgetRelease} release gate, but enforcement was not requested; pass --enforce on a release branch or release PR to make an over-target budget block`,
+        )
       } else {
         io.out(
-          `${table}\nrelease budget: informational — version ${currentVersion} is before the ${budgetRelease} release gate, so the target is not enforced (it blocks at ${budgetRelease} and later)`,
+          `${table}\nrelease budget: informational — version ${currentVersion} is before the ${budgetRelease} release gate, so the target is not enforced${enforce ? " even with --enforce" : ""} (it blocks at ${budgetRelease} and later, only when --enforce is passed)`,
         )
       }
     }
@@ -355,6 +384,10 @@ export async function runBaselineCommand(
     io.err("audit baseline: --id requires --prune")
     return 1
   }
+  if (args.enforce && !args.releaseCheck) {
+    io.err("audit baseline: --enforce requires --release-check")
+    return 1
+  }
   if (args.releaseCheck && (args.update || args.prune || (args.ids && args.ids.length > 0))) {
     io.err("audit baseline: --release-check cannot be combined with --update or --prune")
     return 1
@@ -385,7 +418,16 @@ export async function runBaselineCommand(
   // branch worktree may run it. Building a baseline still requires the trunk:
   // a linked worktree cannot see ignored sources.
   if (args.releaseCheck) {
-    return runReleaseCheck(scanRoot, outputRoot, kinds, notes, io, args.json === true, args.releaseVersion)
+    return runReleaseCheck(
+      scanRoot,
+      outputRoot,
+      kinds,
+      notes,
+      io,
+      args.json === true,
+      args.releaseVersion,
+      args.enforce === true,
+    )
   }
 
   const authority = resolveRepositoryAuthority(scanRoot, deps.git)

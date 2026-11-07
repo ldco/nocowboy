@@ -17,7 +17,7 @@ expiring debt with a release target.
 | Growth gate | `audit baseline --update` requires `--reason`; otherwise exit 1, nothing written |
 | Growth audit trail | every update appends `{at, kind, reason, owner, added}` to `updates` |
 | Shrink visibility | `audit full` prints a shrink report: fixed ids, top rules, top packages, ages, expiry |
-| Release pressure | `audit baseline --release-check` compares entry counts with the release budget and exits 1 when over target |
+| Release pressure | `audit baseline --release-check` compares entry counts with the release budget; `--enforce` (release branch/PR and publish) makes an over-target budget block |
 
 The baseline files themselves stay generated and schema-stable. The annotations
 and the budget live in a reviewed side-car.
@@ -131,14 +131,22 @@ bun run audit:budget
 # equivalent to: nocowboy audit baseline --release-check
 ```
 
-The release path calls it from `packaging/publish.sh` right after the
-typecheck. The gate is **version-scoped**: it reads the version being released
-(`packages/opencode/package.json`, or an explicit `--release-version`) and
-enforces the target only when that version is at or after `budget.release`. A
-hotfix on an earlier line (publishing `1.22.1` while the budget targets
-`1.24.0`) prints the budget for visibility and passes with exit 0, so the
-release path stays usable for unrelated versions; the target release itself
-cannot ship while a detector is over target. The check does **not** scan: it
+The release command `bun run release` runs `audit:budget:enforce` before
+`packaging/publish.sh`, and CI runs the same enforced form on a `release/*`
+branch or a PR into one (`.github/workflows/audit-merge-gate.yml`). The gate is
+**version-scoped and explicitly enforced**: it reads the version being released
+(`packages/opencode/package.json`, or an explicit `--release-version`) and an
+over-target detector blocks only when **both** conditions hold:
+
+- `--enforce` is passed — a plain `--release-check` / `audit:budget` run only
+  informs (it prints the table and exits 0 even at or after the gate);
+- that version is at or after `budget.release`.
+
+A hotfix on an earlier line (publishing `1.22.1` while the budget targets
+`1.25.0`) therefore prints the budget for visibility and passes with exit 0,
+even if `--enforce` is passed, so a later release's shrink target can never
+block a hotfix. The exact rule and CI wiring are in
+`docs/features/audit-release-budget-scope.md`. The check does **not** scan: it
 measures the committed baselines and validates their annotations, so it is
 cheap enough for the release pipeline and cannot be confused by a partial
 checkout. Because it only reads, it may run in a branch worktree; building a
@@ -179,11 +187,11 @@ its expiry with a new reason, or pruning it.
 - `packages/opencode/src/nocowboy/audit/shrink-report.ts` — shrink report and
   reduction plan.
 - `packages/opencode/src/nocowboy/audit/baseline-command.ts` — `--reason`,
-  annotation validation, `--release-check`, update audit trail.
+  annotation validation, `--release-check`, `--enforce`, update audit trail.
 - `packages/opencode/src/nocowboy/audit/workflow.ts` — `--update-baseline
   --reason`, shrink report on full runs.
 - `packages/opencode/src/cli/cmd/audit.ts` — CLI flags (`--reason`, `--owner`,
-  `--expires`, `--release-check`, `--release-version`).
+  `--expires`, `--release-check`, `--enforce`, `--release-version`).
 - `scripts/audit-baseline-notes.json` — reviewed annotations and budget.
 - `packages/opencode/test/nocowboy/audit/graph/baseline-budget.test.ts` —
   temp-baseline tests for every acceptance criterion.
@@ -195,8 +203,9 @@ its expiry with a new reason, or pruning it.
 | An entry without owner/reason is rejected | `baseline-budget.test.ts` → “rejects an entry that resolves to no owner/reason/expiry” and “rejects an existing baseline entry with no annotation before scanning” |
 | `--update --reason` accepts growth; without a reason exit 1 | “accepts growth with --reason for graph, workflow and boundary through one path”; “refuses growth without --reason and writes nothing”; “refuses growth it cannot attribute to an owner”; “refuses growth it cannot annotate with an expiry” |
 | Shrink report lists fixed ids, top rules and ages | “lists fixed ids, top rules and record ages from the notes store”; `workflow.test.ts` → “a full run prints a shrink report with the fixed id and its age” |
-| Release budget fails when exceeded | “computes the target and flags a detector over it”; “--release-check fails when a tracked baseline is over target and never scans”; “the target release is blocked while the baseline is over target” |
-| An earlier version is not blocked by the target budget | “an earlier version is not blocked by an over-target baseline” |
+| Release budget fails when exceeded | “computes the target and flags a detector over it”; “--release-check --enforce fails when a tracked baseline is over target and never scans”; “the target release is blocked while over target only when --enforce is passed” |
+| An unenforced check only informs | “an over-target budget at the target version only informs without --enforce” |
+| An earlier version is not blocked by the target budget | “an earlier version is not blocked by an over-target baseline”; “an earlier hotfix line stays informational even when --enforce is passed” |
 | Everything is tested on a temp baseline | every test creates `mkdtempSync` roots; no test opens the tracked baselines |
 
 ## Residual risks
@@ -204,8 +213,9 @@ its expiry with a new reason, or pruning it.
 - The legacy `introduced` dates are the migration date, not true first-seen
   dates; the report labels unknown ages and records exact dates for new growth.
 - `expires` is reported but does not fail the normal `--check`; expiring an
-  accepted defect is a review signal, not a merge blocker. The release check is
-  the place where the budget (and therefore the overall size) is enforced.
+  accepted defect is a review signal, not a merge blocker. The enforced release
+  check (`--release-check --enforce`) is the place where the budget (and
+  therefore the overall size) blocks; the plain check only informs.
 - The budget starts at the current counts, so `--release-check` fails until the
   first shrink lands. This is intentional and visible in CI; lowering `start`
   without actually shrinking the baseline would be a lie caught by review.

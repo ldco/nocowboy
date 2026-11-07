@@ -6,7 +6,7 @@
   "type": "module",
   "packageManager": "bun@1.3.14",
   "scripts": {
-    "release": "bash packaging/publish.sh",
+    "release": "bun run audit:budget:enforce && bash packaging/publish.sh",
     "dev": "bash dev.sh",
     "setup": "bash packages/opencode/bin/install-deps.sh",
     "perf:check": "bun run scripts/perf-check.ts --check",
@@ -24,6 +24,7 @@
     "check:backlog": "bun run scripts/backlog-provenance.ts --check",
     "check:audit-baseline": "bun run scripts/audit-baseline-guard.ts --staged",
     "audit:budget": "bun run --cwd packages/opencode --conditions=browser src/index.ts audit baseline --release-check",
+    "audit:budget:enforce": "bun run --cwd packages/opencode --conditions=browser src/index.ts audit baseline --release-check --enforce",
     "version:check": "bun run scripts/version-check.ts --check",
     "audit:release-report": "bun --conditions=browser scripts/audit-release-report.ts",
     "audit:full-report": "bun --conditions=browser scripts/audit-full-report.ts",
