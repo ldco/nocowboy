@@ -101,13 +101,18 @@ Same tree, same changed file, `runMergeGate({ root, changed:
 ["packages/opencode/src/nocowboy/audit/cache.ts"] })`, run cold then warm on this
 machine:
 
+Two back-to-back `runMergeGate` calls on this worktree, with the cache file
+removed before the cold run:
+
 | run | wall time |
 | --- | --- |
-| cold (graph audit + pack scans + store) | **47,486 ms** |
-| warm, unchanged tree (cache hit) | **103 ms** |
+| cold (graph audit + pack scans + store) | **61,746 ms** |
+| warm, unchanged tree (cache hit) | **99 ms** |
 
-Both runs returned the same verdict (`outcome: clean`, `audited: 10`,
-`blockers: 0`). The warm path is ~460× faster and well under the 5 s target.
+Both returned the same verdict (`outcome: clean`, `audited: 10`, `blockers: 0`).
+Across repeated measurements of the same code the cold gate ranged
+47.5–61.7 s (machine/load dependent) while the warm replay stayed at 99–103 ms —
+~500× faster and well under the 5 s target.
 
 Fixture-sized check (`repo-defect`, full python run):
 
