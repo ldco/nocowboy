@@ -91,11 +91,12 @@ Current counts on the release tree:
 |---|---|
 | candidate asset files | 2,260 |
 | asset types | 22 |
-| raw findings | 1,005 |
-| warning findings (baseline eligible) | 652 → 536 unique entries |
+| raw findings | 1,016 |
+| warning findings (baseline eligible) | 663 → 547 unique entries |
 | info observations (report-only) | 353 |
 | unchecked assets | 1,230 SVG (no detector), 132 fixtures, 99 backlog docs |
 | asset scan duration | ~1.0 s |
+| full audit duration | ~48 s |
 
 ## Integration
 
@@ -104,7 +105,7 @@ report renders them under `hypothesis` and the unchecked SVG zone under
 `unchecked`. `renderWorkflowText` also prints a compact asset line:
 
 ```
-assets: 2260 file(s) across 22 type(s) — 9 checked, 13 empty, 0 not fully checked, 1005 finding(s), 1044ms
+assets: 2260 file(s) across 22 type(s) — 9 checked, 13 empty, 0 not fully checked, 1016 finding(s), 1032ms
   unchecked assets: backlog×99 (backlog), fixture×132 (fixture), svg×1230 (no-detector)
   stack signals: rust, vite
 ```
@@ -112,8 +113,10 @@ assets: 2260 file(s) across 22 type(s) — 9 checked, 13 empty, 0 not fully chec
 Path existence for Markdown is resolved against `git ls-files`, not
 `existsSync`. Untracked/gitignored runtime artifacts (`.nocowboy/audit/*`,
 generated caches) therefore cannot satisfy a link or turn a baseline entry into
-`fixed`; only the tracked tree decides. Outside a git work tree (unit-test
-fixtures) the detector falls back to the filesystem.
+`fixed`; only the tracked tree decides. References also resolve against every
+workspace package root (`packages/*`), so docs can write package-relative
+`src/…`/`test/…` paths. Outside a git work tree (unit-test fixtures) the
+detector falls back to the filesystem.
 
 The source-file cache is untouched: the asset pass is cheap, deterministic and
 runs on every full/diff invocation, so a cached source scan cannot hide a
