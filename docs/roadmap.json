@@ -287,7 +287,25 @@
         "merged_at": "2026-11-07T11:52:34.917Z",
         "merged_sha": "c8396002a3f8ccb48119fb97d03a3c903a944ec1",
         "attempts": 1
-      }
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/audit-button.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/full-report.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit-command.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/cli/tui/audit-button.test.tsx"
+        }
+      ]
     },
     {
       "id": "audit-dead-code-shrink-continuation",
@@ -299,7 +317,25 @@
       "review": {
         "attempts": 1,
         "started_at": "2026-11-07T11:15:36.651Z"
-      }
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/audit-dead-code-shrink-continuation.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/graph/graph.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/graph/baseline-budget.test.ts"
+        },
+        {
+          "type": "cmd",
+          "command": "bun run audit:budget -- --release-version 1.25.0"
+        }
+      ]
     },
     {
       "id": "audit-full-report",
@@ -311,7 +347,21 @@
       "review": {
         "attempts": 1,
         "started_at": "2026-11-07T11:15:36.273Z"
-      }
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/audit-full-report.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/audit-full-report.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/cli.test.ts"
+        }
+      ]
     },
     {
       "id": "audit-god-files",
@@ -325,7 +375,21 @@
         "merged_at": "2026-11-07T12:02:50.961Z",
         "merged_sha": "ab867ea13e31df02f0cf9e9ca9d9a9b2e218d733",
         "attempts": 1
-      }
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/audit-god-files.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/structure/structure-files.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/structure/structure-functions.test.ts"
+        }
+      ]
     },
     {
       "id": "audit-import-cycles-self-reexport-policy",
