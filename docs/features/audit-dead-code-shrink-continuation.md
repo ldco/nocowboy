@@ -53,17 +53,32 @@ most of that mass; both are fixed in `audit/rules/graph.ts`:
    already used for `import * as N`. A member of an *unused* namespace is still a
    finding; a declaration inside a *non-exported* namespace is not a module
    export at all.
-2. **Declarations inside comments and strings were read as exports.**
+2. **Declarations inside comments, strings and templates were read as exports.**
    A JSDoc `@example export const Foo = …` produced a finding for a symbol that
    never existed (`packages/core/src/schema.ts`). The export/import scans now run
-   over a masked source where comments, string/template literals and regex
-   literals are blanked with offsets preserved. Regex-aware scanning keeps files
-   such as `packages/nutausik/src/config.ts` (a `/…|`/`/` literal) intact.
+   over a masked source where comments, template literals, string literals and
+   regex literals are blanked with offsets preserved. The template scanner is
+   stack-based: `${ … }` is scanned as code with its own brace depth, so a nested
+   template literal closes at its own backtick instead of ending the outer one.
+   Without that, `audit/languages/lint.ts` desynchronised and lost four real
+   exports (`normalizeRuleLanguage`, `ruleFixtureKey`, `isLanguagePackRule`,
+   `lintRuleRegistry`) plus the story fixtures after it — a false clean. Regex
+   awareness keeps files such as `packages/nutausik/src/config.ts` (a `/…|`/`/`
+   literal) intact.
 
-Total: **285 dead-export records** (88 files) no longer occur — 277 from the
-namespace model and 8 phantom declarations from comments/strings. The only
-symbol-level record removed by masking is the documented example above; nothing
-was deleted from the source tree.
+Total: **285 dead-export records** (88 files) no longer occur, measured against
+the 1.24.0 baseline:
+
+| class | count | example |
+| --- | ---: | --- |
+| members of an exported, used namespace | 278 (84 namespaces) | `session-import/types.ts` (18) |
+| declarations that exist only in comments/strings/templates | 6 | `core/src/schema.ts` `Foo`, `ui/src/storybook/fixtures.ts` |
+| restored true import edge | 1 | `plugin/index.ts` → `CloudflareWorkersAuthPlugin` |
+
+The masking fix restored one import edge that the desynchronised scanner had
+lost (`plugin/index.ts` → `CloudflareWorkersAuthPlugin`), so that export is live
+again rather than accepted debt. Nothing was deleted from the source tree; the
+only production file edited is the audit rule itself.
 
 ### Why no live finding was pruned
 
@@ -117,6 +132,11 @@ tests for both precision fixes:
   namespace still is; a member of a non-exported namespace is not a module
   export;
 - `export const` written inside a comment or a string is not an export;
+- **"a nested template literal in an interpolation does not swallow later
+  exports"**: an outer template whose `${ … }` contains a nested template with
+  a `/` and a following string is followed by an unused and a used export; the
+  unused one is still reported and the used one is not. The test fails on the
+  single-backtick scanner and passes on the nested scanner;
 - dead exports are `hypothesis` and no graph rule is in the blocking policy.
 
 `baseline-control.test.ts` asserts a prune records every removed id and its

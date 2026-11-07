@@ -9422,9 +9422,9 @@
   ],
   "prunes": [
     {
-      "at": "2026-11-07T00:00:00.000Z",
+      "at": "2026-11-07T11:36:46.237Z",
       "kind": "graph",
-      "reason": "Precision pass in 1.25.0: dead-export reachability now follows a used namespace and ignores declarations inside comments/strings, so these ids no longer occur. Pruned with `audit baseline --prune`, which refuses an id the scan still reports.",
+      "reason": "precision 1.25.0: a member of a used namespace is reachable through it; declarations in comments, strings and templates are not exports; no production symbol deleted",
       "removed": [
         "af_014775422a6cd8371e081015280608df",
         "af_032f4582e94f0d2c3fd456ff7577f14a",
@@ -9714,9 +9714,9 @@
       ]
     },
     {
-      "at": "2026-11-07T00:00:00.000Z",
+      "at": "2026-11-07T11:37:41.193Z",
       "kind": "workflow",
-      "reason": "Precision pass in 1.25.0: dead-export reachability now follows a used namespace and ignores declarations inside comments/strings, so these ids no longer occur. Pruned with `audit baseline --prune`, which refuses an id the scan still reports.",
+      "reason": "precision 1.25.0: a member of a used namespace is reachable through it; declarations in comments, strings and templates are not exports; no production symbol deleted",
       "removed": [
         "af_014775422a6cd8371e081015280608df",
         "af_032f4582e94f0d2c3fd456ff7577f14a",

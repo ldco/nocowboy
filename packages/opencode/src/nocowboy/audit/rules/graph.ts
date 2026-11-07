@@ -385,16 +385,111 @@ function lineAt(source: string, index: number): number {
   return line
 }
 
+/** Index just past the quoted string that starts at `start` (the quote). */
+function skipQuoted(source: string, start: number): number {
+  const quote = source[start]
+  let index = start + 1
+  while (index < source.length) {
+    const current = source[index]
+    if (current === "\\") {
+      index += 2
+      continue
+    }
+    if (current === quote) return index + 1
+    if (quote !== "`" && current === "\n") return index
+    index += 1
+  }
+  return index
+}
+
 /**
- * Blank out comments — and, when `maskStrings` is set, string/template/regex
- * bodies — while preserving every offset and line break.
+ * End of the template literal that starts at `start` (the opening backtick):
+ * the index just past its closing backtick.
+ *
+ * A `${ … }` expression is scanned as code with its own brace depth, so a
+ * nested template literal inside an interpolation closes at its own backtick
+ * instead of ending the outer literal. Treating `${` as plain text desynchronises
+ * the scanner on `\`${`\`…`\`}` and blanks the rest of the file — which hides
+ * real exports and makes the audit report a false clean.
+ */
+function templateEnd(source: string, start: number): number {
+  type Frame = { kind: "template" } | { kind: "expression"; depth: number }
+  const stack: Frame[] = [{ kind: "template" }]
+  let index = start + 1
+  while (index < source.length && stack.length > 0) {
+    const frame = stack[stack.length - 1]
+    if (!frame) break
+    const char = source[index]
+    if (frame.kind === "template") {
+      if (char === "\\") {
+        index += 2
+        continue
+      }
+      if (char === "`") {
+        stack.pop()
+        index += 1
+        continue
+      }
+      if (char === "$" && source[index + 1] === "{") {
+        stack.push({ kind: "expression", depth: 0 })
+        index += 2
+        continue
+      }
+      index += 1
+      continue
+    }
+    if (char === "`") {
+      stack.push({ kind: "template" })
+      index += 1
+      continue
+    }
+    if (char === '"' || char === "'") {
+      index = skipQuoted(source, index)
+      continue
+    }
+    if (char === "/" && source[index + 1] === "/") {
+      index += 2
+      while (index < source.length && source[index] !== "\n") index++
+      continue
+    }
+    if (char === "/" && source[index + 1] === "*") {
+      index += 2
+      while (index < source.length && !(source[index] === "*" && source[index + 1] === "/")) index++
+      index = Math.min(index + 2, source.length)
+      continue
+    }
+    if (char === "{") {
+      frame.depth += 1
+      index += 1
+      continue
+    }
+    if (char === "}") {
+      if (frame.depth === 0) {
+        stack.pop()
+        index += 1
+        continue
+      }
+      frame.depth -= 1
+      index += 1
+      continue
+    }
+    index += 1
+  }
+  return index
+}
+
+/**
+ * Blank out comments and template literals — and, when `maskStrings` is set,
+ * ordinary string and regex bodies as well — while preserving every offset and
+ * line break.
  *
  * The export and import scans below match raw source text. Without masking, a
  * code sample inside a doc comment (`@example export const Foo = …`) is read as
  * a real declaration, and the dead-export rule reports a symbol that never
- * existed. The scanner tracks strings, template literals and regex literals so
- * that a `/` or a quote inside one of them is not mistaken for a comment or a
- * declaration boundary. Offsets are preserved, so `lineAt` stays correct.
+ * existed. Template literals are always masked: their text cannot be a module
+ * import, and a nested `${` … `}` would otherwise desynchronise the scanner.
+ * Ordinary strings stay visible when `maskStrings` is false because an import
+ * specifier is a string. Offsets are preserved, so `lineAt` stays correct.
  */
 function maskSource(source: string, maskStrings: boolean): string {
   const out = source.split("")
@@ -447,23 +542,16 @@ function maskSource(source: string, maskStrings: boolean): string {
       lastSignificant = "x"
       continue
     }
-    if (char === '"' || char === "'" || char === "`") {
-      const quote = char
+    if (char === "`") {
       const start = index
-      index += 1
-      while (index < source.length) {
-        const current = source[index]
-        if (current === "\\") {
-          index += 2
-          continue
-        }
-        if (current === quote) {
-          index += 1
-          break
-        }
-        if (quote !== "`" && current === "\n") break
-        index += 1
-      }
+      index = templateEnd(source, index)
+      blank(start, index)
+      lastSignificant = "x"
+      continue
+    }
+    if (char === '"' || char === "'") {
+      const start = index
+      index = skipQuoted(source, index)
       if (maskStrings) blank(start, index)
       lastSignificant = "x"
       continue

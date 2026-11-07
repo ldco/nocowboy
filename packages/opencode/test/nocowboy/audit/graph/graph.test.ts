@@ -341,6 +341,39 @@ describe("source masking", () => {
     // The real export in the same file is still audited.
     expect(dead.some((finding) => finding.message.includes("`docs`"))).toBe(true)
   })
+
+  test("a nested template literal in an interpolation does not swallow later exports", async () => {
+    const root = project({
+      // The inner backtick lives inside `${ … }` on the second interpolation.
+      // A scanner that ends the outer template at the inner opening backtick
+      // desynchronises and blanks everything after it — including the exports.
+      "src/template.ts": [
+        "const explain = (issues: readonly string[], message: string): string =>",
+        "  `audit failed with ${issues",
+        '    .map((issue) => `${issue}/${message}`)',
+        '    .join("; ")}`',
+        "",
+        "export function unusedAfterTemplate() {",
+        "  return explain",
+        "}",
+        "",
+        "export function usedAfterTemplate() {",
+        "  return explain",
+        "}",
+        "",
+      ].join("\n"),
+      "src/index.ts": 'import { usedAfterTemplate } from "./template"\n\nexport const root = usedAfterTemplate()\n',
+    })
+
+    const result = await runGraphAudit(root)
+    const dead = findingsFor(result, GRAPH_RULE_IDS.deadExports)
+
+    // The unused export after the template is still reported: masking stopped
+    // at the real end of the literal instead of running to end-of-file.
+    expect(dead.some((finding) => finding.message.includes("`unusedAfterTemplate`"))).toBe(true)
+    // The consumed export after the template is not reported.
+    expect(dead.some((finding) => finding.message.includes("`usedAfterTemplate`"))).toBe(false)
+  })
 })
 
 describe("policy", () => {
