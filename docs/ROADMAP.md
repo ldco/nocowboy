@@ -70,7 +70,7 @@
   > `audit-baseline-budget-shrink`, `audit-confidence-gating`.
   >
   > Source: docs/backlog/working/1.24.0/audit-ci-merge-gate.md
-- ⬜ Confidence gating: hypothesis никогда не блокирует и не создаёт тикет
+- 🔵 Confidence gating: hypothesis никогда не блокирует и не создаёт тикет
   > ## Контекст
   > Semantic-находки — hypothesis. Если ratchet или `audit promote` начнут их блокировать/тикетить, получим ложную работу и потеряем доверие. Подтверждение — только adversarial verifier с evidence и repro.
   >

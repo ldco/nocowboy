@@ -304,13 +304,17 @@
     {
       "id": "audit-confidence-gating",
       "title": "Confidence gating: hypothesis никогда не блокирует и не создаёт тикет",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.24.0",
       "notes": "## Контекст\nSemantic-находки — hypothesis. Если ratchet или `audit promote` начнут их блокировать/тикетить, получим ложную работу и потеряем доверие. Подтверждение — только adversarial verifier с evidence и repro.\n\n## Что делает\n- Ratchet блокирует только `confidence=confirmed`; hypothesis идёт в отдельный отчёт.\n- Adversarial verifier переводит hypothesis→confirmed только с evidence и repro; без этого — rejected.\n- `audit promote` создаёт тикеты только из confirmed.\n- `audit full`/report показывает три секции: confirmed, hypothesis, unchecked.\n- Тест: hypothesis-находка никогда не даёт exit 1 и не создаёт тикет.\n\n## Точки кода\n- `audit/ratchet.ts`, `audit/workflow.ts`, `audit/tickets.ts`, `audit/semantic/*`, `audit/verify/*`\n- `packages/opencode/test/nocowboy/audit/workflow/`, `test/nocowboy/audit/semantic/`\n\n## AC\n- Hypothesis не блокирует (exit 0).\n- Confirmed блокирует и создаёт тикет.\n- Rejected не попадает в основной отчёт.\n- Promote без confirmed отклоняется.\n- Тест на смешанный набор.\n\n**Priority:** P0\n**Version при импорте:** v1.24.0\n\n## Зависимости\n`audit-false-positive-containment`.\n\nSource: docs/backlog/working/1.24.0/audit-confidence-gating.md",
       "source": "docs/backlog/working/1.24.0/audit-confidence-gating.md",
       "depends_on": [
         "audit-false-positive-containment"
-      ]
+      ],
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-07T04:48:49.887Z"
+      }
     },
     {
       "id": "audit-self-application-report",
