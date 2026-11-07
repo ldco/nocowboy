@@ -35,7 +35,11 @@ async function cli(argv: string[]): Promise<{ stdout: string; stderr: string; ex
   const stderr: string[] = []
   const originalOut = process.stdout.write.bind(process.stdout)
   const originalErr = process.stderr.write.bind(process.stderr)
+  const originalLog = console.log
   process.exitCode = 0
+  console.log = (...items: unknown[]) => {
+    stdout.push(items.map((item) => String(item)).join(" ") + "\n")
+  }
   process.stdout.write = ((chunk: string | Uint8Array) => {
     stdout.push(String(chunk))
     return true
@@ -47,6 +51,7 @@ async function cli(argv: string[]): Promise<{ stdout: string; stderr: string; ex
   try {
     const parser = yargs([])
       .scriptName("nocowboy")
+      .version("9.9.9")
       .command(AuditCommand)
       .exitProcess(false)
       .showHelpOnFail(false)
@@ -57,6 +62,7 @@ async function cli(argv: string[]): Promise<{ stdout: string; stderr: string; ex
   } finally {
     process.stdout.write = originalOut
     process.stderr.write = originalErr
+    console.log = originalLog
   }
   const exitCode = process.exitCode ?? 0
   process.exitCode = 0
@@ -171,11 +177,26 @@ describe("CLI", () => {
     expect(output.join("\n")).toContain("[python]")
 
     const promoted = await runPromote(
-      { root, input: file, version: "1.23.0" },
+      { root, input: file, release: "1.23.0" },
       { out: (text) => output.push(text), err: (text) => output.push(text) },
     )
     expect(promoted).toBe(0)
     expect(output.join("\n")).toContain("ticket(s) created")
+  })
+
+  test("promote --release works and does not shadow the global --version", async () => {
+    const root = fixture("repo-defect")
+    const result = await full(root)
+    const file = join(root, "findings.json")
+    writeFileSync(file, JSON.stringify(result.findings))
+
+    const promoted = await cli(["audit", "promote", "--release", "1.23.0", "--input", file, "--root", root])
+    expect(promoted.exitCode).toBe(0)
+    expect(promoted.stdout).toContain("ticket(s) created")
+
+    const version = await cli(["--version"])
+    expect(version.stdout.trim()).toBe("9.9.9")
+    expect(version.exitCode).toBe(0)
   })
 
   test("full --semantic consumes the attested agent output", async () => {

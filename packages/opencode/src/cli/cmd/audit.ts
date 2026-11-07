@@ -1,6 +1,6 @@
 import type { Argv } from "yargs"
-import { readFileSync } from "node:fs"
-import { join } from "node:path"
+import { existsSync, readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
 import { Effect } from "effect"
 import { cmd } from "./cmd"
 import { AppRuntime } from "@/effect/app-runtime"
@@ -176,14 +176,28 @@ export interface FullArgs {
   baseline?: string
   /** Seen-state file; defaults to `.nocowboy/audit/seen.json`. */
   seen?: string
+  /** Accept the current findings as the tracked workflow baseline. */
+  updateBaseline?: boolean
   json?: boolean
   semantic?: boolean
   /** Verdict file produced by the out-of-process semantic agent. */
   semanticOutput?: string
 }
 
+/**
+ * Repository root for a bare `nocowboy audit full` invocation. The CLI is often
+ * run from `packages/opencode` (package scripts), so walk up to the first
+ * directory that owns `docs/roadmap.json`; fall back to the working directory.
+ */
 function resolveRoot(value: string | undefined): string {
-  return value && value.trim() ? value : process.cwd()
+  if (value && value.trim()) return value
+  let current = process.cwd()
+  while (true) {
+    if (existsSync(join(current, "docs", "roadmap.json"))) return current
+    const parent = dirname(current)
+    if (parent === current) return process.cwd()
+    current = parent
+  }
 }
 
 function resolveBaseline(root: string, value: string | undefined): string | undefined {
@@ -219,6 +233,7 @@ export async function runFull(args: FullArgs = {}, io: AuditIO = consoleIO): Pro
       ...(args.language ? { language: args.language } : {}),
       ...(args.baseline ? { baselinePath: resolveBaseline(root, args.baseline) } : {}),
       ...(args.seen ? { seenPath: resolveBaseline(root, args.seen) } : {}),
+      ...(args.updateBaseline ? { updateBaseline: true } : {}),
       ...(agent ? { semantic: { agent } } : {}),
     })
   } catch (error) {
@@ -267,7 +282,8 @@ export async function runDiff(args: DiffArgs = {}, io: AuditIO = consoleIO): Pro
 export interface PromoteArgs {
   root?: string
   input?: string
-  version?: string
+  /** Release tag/folder for the ticket (`1.23.0`). */
+  release?: string
   json?: boolean
 }
 
@@ -290,7 +306,7 @@ export async function runPromote(args: PromoteArgs = {}, io: AuditIO = consoleIO
   const result = promoteConfirmedFindings({
     root: resolveRoot(args.root),
     findings,
-    ...(args.version ? { version: args.version } : {}),
+    ...(args.release ? { version: args.release } : {}),
   })
   io.out(args.json ? JSON.stringify(result, null, 2) : renderPromoteResult(result))
   return result.created.length > 0 || result.warnings.length === 0 ? 0 : 1
@@ -500,6 +516,11 @@ export const AuditCommand = cmd({
             .option("language", { type: "string", describe: "limit the run to one language or extension" })
             .option("baseline", { type: "string", describe: "baseline file; defaults to scripts/audit-baseline.json" })
             .option("seen", { type: "string", describe: "seen-state file; defaults to .nocowboy/audit/seen.json" })
+            .option("update-baseline", {
+              type: "boolean",
+              default: false,
+              describe: "accept the current findings into the workflow baseline",
+            })
             .option("json", { type: "boolean", default: false, describe: "output the run as JSON" })
             .option("semantic", { type: "boolean", default: false, describe: "run the semantic pass" })
             .option("semantic-output", {
@@ -511,6 +532,7 @@ export const AuditCommand = cmd({
           language?: string
           baseline?: string
           seen?: string
+          updateBaseline: boolean
           json: boolean
           semantic: boolean
           semanticOutput?: string
@@ -520,6 +542,7 @@ export const AuditCommand = cmd({
             language: args.language,
             baseline: args.baseline,
             seen: args.seen,
+            updateBaseline: args.updateBaseline,
             json: args.json,
             semantic: args.semantic,
             semanticOutput: args.semanticOutput,
@@ -564,13 +587,13 @@ export const AuditCommand = cmd({
           y
             .option("root", { type: "string", describe: "project root; defaults to the current directory" })
             .option("input", { type: "string", describe: "findings JSON file; '-' reads stdin" })
-            .option("version", { type: "string", describe: "release tag/folder for the ticket (e.g. 1.23.0)" })
+            .option("release", { type: "string", describe: "release tag/folder for the ticket (e.g. 1.23.0)" })
             .option("json", { type: "boolean", default: false, describe: "output the promotion result as JSON" }),
-        handler: async (args: { root?: string; input?: string; version?: string; json: boolean }) => {
+        handler: async (args: { root?: string; input?: string; release?: string; json: boolean }) => {
           const code = await runPromote({
             root: args.root,
             input: args.input,
-            version: args.version,
+            release: args.release,
             json: args.json,
           })
           if (code !== 0) process.exitCode = code

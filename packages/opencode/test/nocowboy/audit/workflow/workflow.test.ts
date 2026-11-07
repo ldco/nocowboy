@@ -276,3 +276,37 @@ describe("seen state", () => {
     expect(third.seen?.known).toBe(1)
   })
 })
+
+describe("workflow baseline update", () => {
+  test("accepts the current findings, then reports a fixed finding", async () => {
+    const root = fixture("repo-clean")
+    const baseline = join(root, "scripts/audit-workflow-baseline.json")
+    const extra = join(root, "packages/app/src/extra.py")
+    writeFileSync(extra, DEFECT_SOURCE)
+
+    const blocked = await runAuditWorkflow({ root, mode: "full", baselinePath: baseline })
+    expect(blocked.ratchet.ok).toBe(false)
+    expect(blocked.exitCode).toBe(1)
+
+    const accepted = await runAuditWorkflow({ root, mode: "full", baselinePath: baseline, updateBaseline: true })
+    expect(accepted.baselineUpdated?.count).toBe(1)
+    expect(accepted.ratchet.ok).toBe(true)
+    expect(accepted.exitCode).toBe(0)
+    expect(existsSync(baseline)).toBe(true)
+
+    const legacy = await runAuditWorkflow({ root, mode: "full", baselinePath: baseline })
+    expect(legacy.ratchet.ok).toBe(true)
+    expect(legacy.ratchet.counts.legacy).toBe(1)
+
+    rmSync(extra)
+    const fixed = await runAuditWorkflow({ root, mode: "full", baselinePath: baseline })
+    expect(fixed.ratchet.ok).toBe(true)
+    expect(fixed.ratchet.counts.fixed).toBe(1)
+    expect(fixed.exitCode).toBe(0)
+  })
+
+  test("refuses to update the baseline from a filtered run", async () => {
+    const root = fixture("repo-defect")
+    await expect(full(root, { updateBaseline: true })).rejects.toThrow(/unfiltered full run/)
+  })
+})

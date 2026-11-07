@@ -16,8 +16,8 @@ import { join } from "node:path"
 import { buildAstGraph } from "../knowledge-graph/ast"
 import type { GraphSnapshot } from "../knowledge-graph/provider"
 import {
-  AUDIT_BASELINE_PATH,
   loadBaseline,
+  writeBaseline,
   type AuditBaseline,
 } from "./baseline"
 import { LANGUAGE_CAPABILITIES, capabilityForExtension, listAuditSourceFiles } from "./capability"
@@ -45,6 +45,9 @@ import type { SemanticAgent } from "./semantic/runner"
 
 type AuditWorkflowMode = "full" | "diff"
 
+/** Tracked baseline for the full workflow (graph rules + language packs). */
+const AUDIT_WORKFLOW_BASELINE_PATH = "scripts/audit-workflow-baseline.json"
+
 export class AuditWorkflowError extends Error {
   constructor(message: string) {
     super(message)
@@ -65,8 +68,14 @@ interface AuditWorkflowOptions {
   language?: string
   /** Diff-mode anchors; omitted reads the working tree from git. */
   changed?: readonly string[]
-  /** Baseline file; defaults to the tracked `scripts/audit-baseline.json`. */
+  /** Baseline file; defaults to the tracked `scripts/audit-workflow-baseline.json`. */
   baselinePath?: string
+  /**
+   * Accept the current findings as the new baseline. Only an unfiltered full
+   * run may do this: a filtered or diff run sees a subset and would prune the
+   * entries it did not look at.
+   */
+  updateBaseline?: boolean
   includeGraph?: boolean
   includeLanguagePacks?: boolean
   /** Explicit audit scope; defaults to every source file under `root`. */
@@ -97,6 +106,7 @@ interface AuditWorkflowResult {
   graph?: { findings: number; stats: GraphAuditResult["stats"] }
   semantic?: SemanticAuditReport
   ratchet: RatchetResult
+  baselineUpdated?: { path: string; count: number }
   seen?: { path: string; known: number; new: number }
   incomplete: boolean
   exitCode: number
@@ -341,8 +351,17 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     detected.unsupported.map((entry) => entry.language),
   )
   const incomplete = semantic ? semantic.coverage.unchecked.length > 0 : false
-  const baselinePath = options.baselinePath ?? join(root, AUDIT_BASELINE_PATH)
-  const baseline: AuditBaseline = loadBaseline(baselinePath)
+  if (options.updateBaseline && (filterLanguage || options.mode === "diff")) {
+    throw new AuditWorkflowError("--update-baseline requires an unfiltered full run")
+  }
+  const baselinePath = options.baselinePath ?? join(root, AUDIT_WORKFLOW_BASELINE_PATH)
+  let baseline: AuditBaseline = loadBaseline(baselinePath)
+  let baselineUpdated: AuditWorkflowResult["baselineUpdated"]
+  if (options.updateBaseline) {
+    const written = writeBaseline(baselinePath, report.findings)
+    baseline = written
+    baselineUpdated = { path: baselinePath, count: written.findings.length }
+  }
   const ratchet = evaluateRatchet(report.findings, baseline, { incomplete })
 
   let seen: AuditWorkflowResult["seen"]
@@ -367,6 +386,7 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     ...(graph ? { graph: { findings: graph.findings.length, stats: graph.stats } } : {}),
     ...(semantic ? { semantic } : {}),
     ratchet,
+    ...(baselineUpdated ? { baselineUpdated } : {}),
     ...(seen ? { seen } : {}),
     incomplete,
     exitCode: ratchet.exitCode,
@@ -387,6 +407,9 @@ export function renderWorkflowText(result: AuditWorkflowResult): string {
   })
   const detail = grouped.includes("\n") ? grouped.slice(grouped.indexOf("\n") + 1).replace(/^\n+/, "") : grouped
   lines.push("", detail, "", renderRatchetSummary(result.ratchet))
+  if (result.baselineUpdated) {
+    lines.push(`baseline updated: ${result.baselineUpdated.path} (${result.baselineUpdated.count} entries)`)
+  }
   if (result.seen) lines.push(`seen: ${result.seen.new} new, ${result.seen.known} already recorded`)
   return lines.join("\n")
 }

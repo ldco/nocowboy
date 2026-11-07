@@ -14,7 +14,11 @@ mode that matches the question, run the real command, then report what it proved
 - **`full`** (default) — audit the whole repository:
   `nocowboy audit full`
   Add `--language <lang|ext>` to limit the run (`python`, `py`, `ts`).
-  Pass `--baseline <file>` to use a non-default baseline.
+  Pass `--baseline <file>` to use a non-default baseline, or
+  `--update-baseline` to accept the current tree as the new
+  `scripts/audit-workflow-baseline.json`. Only an unfiltered full run may
+  update the baseline: a filtered or diff run sees a subset and would prune
+  entries it did not inspect.
 - **`diff`** — audit the changed files plus their one-hop graph zone:
   `nocowboy audit diff`
   `nocowboy audit diff --changed path/a.ts,path/b.ts`
@@ -26,9 +30,10 @@ mode that matches the question, run the real command, then report what it proved
   `nocowboy audit report --input findings.json --language py`
   `--json` emits SARIF 2.1.0.
 - **`promote`** — create one backlog/roadmap ticket per confirmed finding:
-  `nocowboy audit promote --input findings.json --version 1.23.0`
+  `nocowboy audit promote --input findings.json --release 1.23.0`
   Deduplication is by stable finding id; running it twice must not create a
-  second ticket.
+  second ticket. `--release` is the ticket folder; the global `--version` flag
+  belongs to the CLI itself.
 
 ## Semantic pass
 
@@ -60,8 +65,11 @@ unchecked zones instead of calling them clean.
 - `--root <dir>` — project root (defaults to the current directory).
 - `--json` — machine-readable output for `full`, `diff`, `rules`, `report`,
   `promote`, `verify`.
-- `--baseline <file>` — tracked baseline for `full`/`diff`.
+- `--baseline <file>` — tracked workflow baseline for `full`/`diff`.
+- `--update-baseline` — accept the current findings into the workflow baseline
+  (unfiltered `full` only).
 - `--language <lang|ext>` — language/extension filter for `full`, `diff`,
   `report`.
 - `--changed <a,b>` — explicit diff anchors.
-- `--version <tag>` — release folder/tag for promoted tickets.
+- `--release <tag>` — release folder/tag for promoted tickets (not the CLI
+  `--version` flag).
