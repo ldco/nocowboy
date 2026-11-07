@@ -110,7 +110,7 @@
   > **Version при импорте:** v1.25.0
   >
   > Source: docs/backlog/working/1.25.0/audit-full-report.md
-- ⬜ Audit god files
+- 🔵 Audit god files
   > ## Контекст
   >
   > Правила на размер/сложность нет. Пользовательский критерий — файл не больше 200 строк. Это дешёвое
