@@ -1,0 +1,156 @@
+/**
+ * Prompt contract for the semantic audit.
+ *
+ * The deterministic audit already proved what rules can prove. The semantic
+ * agent gets the remaining surface: structure from the knowledge graph and the
+ * findings already known for the zone, and is asked only for defects that need
+ * judgement — broken logic, races, wrong conditions, broken invariants.
+ *
+ * The prompt is language-aware: the language pack supplies the language id,
+ * its idioms and its typical defects. Style, formatting and naming are
+ * explicitly out of scope, because those are rule territory and would drown the
+ * semantic signal.
+ *
+ * Pure: the renderer receives a slice, never source files.
+ */
+
+import type { LanguagePack } from "../languages/types"
+import type { SemanticSlice, SliceEdge, SliceSymbol } from "./slice"
+
+export type SemanticPromptPack = Pick<LanguagePack, "language" | "title" | "idioms">
+
+/** Section headers, exported so tests pin the contract instead of prose. */
+export const SEMANTIC_PROMPT_SECTIONS = {
+  language: "## Language",
+  classes: "## Semantic defect classes",
+  forbidden: "## Forbidden findings",
+  idioms: "## Idioms and typical defects",
+  graph: "## Graph slice",
+  deterministic: "## Deterministic findings in the zone",
+  output: "## Output contract",
+} as const
+
+/** The only defect classes a semantic pass may report. */
+export const SEMANTIC_DEFECT_CLASSES = [
+  {
+    id: "logic",
+    description: "the code computes something other than what the surrounding contract requires",
+  },
+  {
+    id: "race",
+    description: "concurrent or interleaved execution makes the result depend on timing",
+  },
+  {
+    id: "wrong-condition",
+    description: "a guard, comparison or branch selects the wrong case, including off-by-one and inverted checks",
+  },
+  {
+    id: "broken-invariant",
+    description: "a documented or implied invariant is violated at a boundary, across retries or on an error path",
+  },
+] as const
+
+export interface SemanticPromptInput {
+  language: string
+  pack: SemanticPromptPack
+  slice: SemanticSlice
+}
+
+function code(value: string): string {
+  return `\`${value.replace(/`/g, "'")}\``
+}
+
+function renderSymbol(symbol: SliceSymbol): string {
+  return `- ${code(symbol.id)} (${code(symbol.path)})`
+}
+
+function renderEdge(edge: SliceEdge): string {
+  return `- ${code(edge.from)} -> ${code(edge.to)} [${edge.confidence}]`
+}
+
+function renderList(title: string, items: readonly string[], empty = "none"): string[] {
+  return [title, "", ...(items.length > 0 ? items.map((item) => `- ${item}`) : [`- ${empty}`]), ""]
+}
+
+/**
+ * Render the complete agent input. Every byte here is derived from graph
+ * metadata, the language pack and the deterministic findings; no source line is
+ * ever read or embedded.
+ */
+export function renderSemanticPrompt(input: SemanticPromptInput): string {
+  const { slice } = input
+  const lines: string[] = []
+  lines.push(`# Semantic audit — subsystem ${code(slice.subsystem)}`, "")
+  lines.push(
+    "You are the semantic pass of a deterministic audit. The rule engine already ran over this zone and reported the findings below. Look only for defects a rule cannot prove: reasoning errors, concurrency, wrong conditions and violated invariants.",
+    "",
+    "You receive a knowledge-graph slice, not file contents. Do not claim to have read a file; every claim must be derivable from the slice and the listed findings.",
+    "",
+  )
+
+  lines.push(SEMANTIC_PROMPT_SECTIONS.language, "")
+  lines.push(`language: ${code(input.language.trim().toLowerCase() || "unknown")} (${input.pack.title})`, "")
+
+  lines.push(SEMANTIC_PROMPT_SECTIONS.classes, "")
+  for (const defect of SEMANTIC_DEFECT_CLASSES) lines.push(`- ${code(defect.id)}: ${defect.description}`)
+  lines.push("")
+
+  lines.push(SEMANTIC_PROMPT_SECTIONS.forbidden, "")
+  lines.push(
+    "- Style, formatting, naming, spelling, documentation and import ordering are out of scope.",
+    "- Type-checker, linter and quality-ratchet findings are out of scope; they are deterministic.",
+    "- Do not repeat a deterministic finding listed below; it is already reported.",
+    "- Do not report a defect you cannot attach evidence to.",
+    "",
+  )
+
+  lines.push(...renderList(SEMANTIC_PROMPT_SECTIONS.idioms, input.pack.idioms))
+  lines.push(
+    `Idioms and typical defects for ${input.pack.title}; treat them as places to look, not as findings by themselves.`,
+    "",
+  )
+
+  lines.push(SEMANTIC_PROMPT_SECTIONS.graph, "")
+  lines.push(
+    `Slice: ${slice.files.length} file(s), ${slice.stats.symbols} symbol(s), ${slice.stats.callEdges} call(s), ${slice.stats.importEdges} import(s)${slice.stats.truncated ? " (bounded; the rest is omitted)" : ""}.`,
+    "",
+  )
+  lines.push(`### Symbols (${slice.symbols.length})`, "")
+  lines.push(...(slice.symbols.length > 0 ? slice.symbols.map(renderSymbol) : ["- none"]), "")
+  lines.push(`### Calls (${slice.callEdges.length})`, "")
+  lines.push(...(slice.callEdges.length > 0 ? slice.callEdges.map(renderEdge) : ["- none"]), "")
+  lines.push(`### Imports (${slice.importEdges.length})`, "")
+  lines.push(...(slice.importEdges.length > 0 ? slice.importEdges.map(renderEdge) : ["- none"]), "")
+  lines.push("Zone files:", "")
+  lines.push(...(slice.files.length > 0 ? slice.files.map((file) => `- ${code(file)}`) : ["- none"]), "")
+
+  lines.push(SEMANTIC_PROMPT_SECTIONS.deterministic, "")
+  if (slice.findings.length === 0) {
+    lines.push("- none", "")
+  } else {
+    for (const finding of slice.findings) {
+      lines.push(
+        `- ${code(`${finding.path}:${finding.line}`)} ${code(`${finding.language}/${finding.ruleId}`)} ${finding.message}`,
+      )
+    }
+    lines.push("")
+  }
+
+  lines.push(SEMANTIC_PROMPT_SECTIONS.output, "")
+  lines.push(
+    "Return only JSON: either an array of findings or `{ \"findings\": [...] }`. Return an empty array when the zone is clean.",
+    "",
+    "Every finding must contain all of these fields:",
+    "",
+    "- `claim` — one sentence naming the defect and the invariant it breaks.",
+    "- `file` — repository-relative path inside the zone (required).",
+    "- `line` — 1-based integer line inside that file (required).",
+    "- `evidence` — non-empty array of strings; each item quotes graph metadata or a deterministic finding that supports the claim.",
+    "- `repro` — non-empty steps or command that would expose the defect.",
+    "- `confidence` — must be `\"hypothesis\"`; a semantic claim is unverified until the adversarial verifier proves it.",
+    "- `symbol` — optional symbol id from the slice.",
+    "",
+    "A finding missing `evidence`, `file:line` or `repro` is discarded by the validator and never reaches the report.",
+  )
+  return lines.join("\n")
+}
