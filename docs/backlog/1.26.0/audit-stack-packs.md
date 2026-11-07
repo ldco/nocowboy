@@ -43,7 +43,7 @@ SQLite/libSQL (data), Hono (HTTP), tree-sitter/Qdrant (indexing), OTel (telemetr
 
 ### Default StackPack catalogue (наш базовый список)
 
-- **Web:** SvelteKit, Next.js, Nuxt, React, Vue, Solid, Astro, Remix, Express/Fastify/Nest/Hono, tRPC, Prisma/Drizzle.
+- **Web:** SvelteKit, Next.js, Nuxt, React, Vue, Solid, Astro, Remix, Express/Fastify/Nest/Hono/Koa, tRPC, Prisma/Drizzle.
 - **Python:** FastAPI, Django, Flask, SQLAlchemy/Pydantic.
 - **Go:** net/http, Gin, Echo, Fiber, GORM.
 - **Rust:** Axum, Actix, SQLx; GUI: egui/eframe, iced, slint, Dioxus, Leptos, gpui, relm4/gtk-rs, winit/wgpu, Tauri (webview).

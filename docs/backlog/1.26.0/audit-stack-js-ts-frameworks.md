@@ -5,7 +5,7 @@
 ## Контекст
 
 JS/TS — самый вероятный стек в харнессе. Next.js, SvelteKit, Nuxt, React, Vue, Solid, Astro, Remix,
-Express/Fastify/Nest/Hono, tRPC, Prisma/Drizzle, Vite/Bun — у каждого свои правила, которые нельзя
+Express/Fastify/Nest/Hono/Koa, tRPC, Prisma/Drizzle, Vite/Bun — у каждого свои правила, которые нельзя
 выразить общим language pack.
 
 ## Что проверяем (примеры framework-правил)
@@ -21,7 +21,8 @@ Express/Fastify/Nest/Hono, tRPC, Prisma/Drizzle, Vite/Bun — у каждого 
 - **Solid:** reactivity, stores, effects, SSR hydration.
 - **Astro:** islands, client directives, zero-JS, content collections.
 - **Remix:** loaders/actions, server-only, forms, error boundaries.
-- **Servers:** Express/Fastify/Nest/Hono — middleware order, validation, error handler, auth guard, CORS, rate limit, DI.
+- **Servers:** Express/Fastify/Nest/Hono/Koa — middleware order, validation, error handler, auth guard, CORS, rate limit, DI.
+- **Koa:** onion middleware order (next() ровно один раз, без двойного вызова), `ctx`/`ctx.state`, async middleware, error handling (`ctx.throw`/`app.on("error")`), koa-router, body limits, validation, auth, CORS, rate limit, context leakage.
 - **tRPC/Prisma/Drizzle:** input validation, auth per procedure, N+1, transactions, migrations.
 - **Vite/Bun:** env exposure, build config, SSR, bundling.
 
@@ -38,7 +39,7 @@ Express/Fastify/Nest/Hono, tRPC, Prisma/Drizzle, Vite/Bun — у каждого 
 
 ## AC
 
-- Минимум Next.js, SvelteKit, Nuxt, React, Express/Fastify/Nest/Hono детектируются и имеют bad/good кейсы.
+- Минимум Next.js, SvelteKit, Nuxt, React, Express/Fastify/Nest/Hono/Koa детектируются и имеют bad/good кейсы.
 - Framework-правила ловят конкретные ошибки (напр. `NEXT_PUBLIC_` secret, `$lib/server` в клиенте, `runtimeConfig.public` secret).
 - Clean-кейсы без FP; неподдержанный фреймворк — unchecked.
 - Отчёт: framework-секция с правилом и evidence.

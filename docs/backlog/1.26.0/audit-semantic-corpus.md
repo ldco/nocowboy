@@ -10,7 +10,7 @@ Precision-корпус (31 кейс) существует только для д
 ## Что делает
 
 - Корпус по доменам: security (ASVS/CWE), legal (152-ФЗ: consent/retention/локализация/PII в логах), devops (infra-адаптеры), API/DB, code-quality, logic — clean-кейсы и defect-кейсы с известным багом.
-- Корпус по StackPack: JS/TS-фреймворки (Next.js, SvelteKit, Nuxt, React, Express/Fastify/Nest/Hono) и Python/Go/Rust (FastAPI, Django, Flask, net/http, Gin, Axum).
+- Корпус по StackPack: JS/TS-фреймворки (Next.js, SvelteKit, Nuxt, React, Express/Fastify/Nest/Hono/Koa) и Python/Go/Rust (FastAPI, Django, Flask, net/http, Gin, Axum).
 - Корпус по RISE/PM4: Reliable/Intuitive/Secure/Efficient/KISS + zero-BC кейсы; PM4-профиль проходит нативные гейты.
 - Корпус по NoCowboy: CLI/TUI, MCP service, library/SDK, web UI, indexing, telemetry; self-audit харнесса.
 - Прогоняет semantic-агент + verifier; считает FPSR/DER/ADR; сохраняет тренд.
