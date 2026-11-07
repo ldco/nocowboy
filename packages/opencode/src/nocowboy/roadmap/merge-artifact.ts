@@ -74,12 +74,11 @@ function isValidArtifact(value: unknown): value is MergeArtifact {
   if (!value || typeof value !== "object") return false
   const artifact = value as MergeArtifact
   if (artifact.version !== MERGE_ARTIFACT_VERSION) return false
-  if (typeof artifact.feature !== "string" || artifact.feature.length === 0) return false
+  // Every identity field must be a non-empty string; checking them as a list
+  // keeps this validator flat and under the cyclomatic-complexity threshold.
+  const identity = [artifact.feature, artifact.merged_sha, artifact.head, artifact.tree, artifact.at]
+  if (identity.some((field) => typeof field !== "string" || field.length === 0)) return false
   if (typeof artifact.branch !== "string") return false
-  if (typeof artifact.merged_sha !== "string" || artifact.merged_sha.length === 0) return false
-  if (typeof artifact.head !== "string" || artifact.head.length === 0) return false
-  if (typeof artifact.tree !== "string" || artifact.tree.length === 0) return false
-  if (typeof artifact.at !== "string") return false
   if (artifact.source !== "finish" && artifact.source !== "reconcile") return false
   if (!Array.isArray(artifact.checks) || artifact.checks.length === 0) return false
   return artifact.checks.every(isCheck)
