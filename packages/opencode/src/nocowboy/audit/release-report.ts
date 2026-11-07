@@ -467,6 +467,9 @@ function renderReleaseReport(data: ReleaseReportData): string {
   lines.push(
     "The report is deterministic for the same version, commit and `--date`: it reads no clock and no local seen-state.",
   )
+  lines.push(
+    "`Commit:` names the audited tree's HEAD at generation time; the artifact itself is committed in the following commit.",
+  )
   lines.push("")
   return lines.join("\n")
 }
