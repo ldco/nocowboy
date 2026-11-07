@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { spawnSync } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
+import { auditSources } from "@/nocowboy/mcp/audit"
 
 // mcp-minimize: the default surface is one process. Every enabled server in the
 // shipped config costs a proxy, a port and a failure mode at cold start, so the
@@ -90,5 +91,26 @@ describe("retired first-party servers — packaging and launch tables", () => {
         expect(source, `${path.basename(file)} mentions ${name}`).not.toContain(name)
       }
     }
+  })
+})
+
+describe("MCP hygiene audit on the shipped surfaces", () => {
+  test("installer config and source-checkout config produce no findings", async () => {
+    const files = [shippedConfig, path.join(root, "packages/opencode/nocowboy.jsonc")]
+    const sources = await Promise.all(
+      files.map(async (file) => ({ source: file, text: await Bun.file(file).text(), shape: "config" as const })),
+    )
+    const report = await auditSources(sources, {
+      fileExists: (file) => fs.existsSync(file),
+      packageInstalled: async (name) => name === "nutausik",
+    })
+    expect(report.findings).toEqual([])
+    expect(report.ok).toBe(true)
+    expect(report.servers.length).toBeGreaterThan(0)
+  })
+
+  test("packaging/mcp-servers is empty: no retired shell survives its package", () => {
+    const entries = fs.existsSync(shippedServers) ? fs.readdirSync(shippedServers) : []
+    expect(entries).toEqual([])
   })
 })

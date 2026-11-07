@@ -26,7 +26,7 @@ async function findProxyPath(): Promise<string> {
  * Runtime directory for pid/port/log files. `NOCOWBOY_MCP_DIR` exists so tests
  * never write into the developer's home directory; production keeps the default.
  */
-function mcpDir(): string {
+export function mcpDir(): string {
   return process.env.NOCOWBOY_MCP_DIR ?? path.join(os.homedir(), ".nocowboy", "mcp")
 }
 

@@ -60,3 +60,19 @@ jobs:
         run: bun install --frozen-lockfile
       - name: audit full
         run: bun scripts/audit-ci.ts --full
+
+  mcp-hygiene:
+    name: mcp hygiene (dead declarations)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - name: install
+        run: bun install --frozen-lockfile
+      # A retired server, a launch path that no longer exists or a missing
+      # first-party package fails the job instead of surviving as a declaration
+      # that "never starts". Hermetic: the user's home is not scanned.
+      - name: mcp hygiene audit
+        run: bun run audit:mcp-hygiene

@@ -1,5 +1,5 @@
 import { cmd } from "./cmd"
-import { effectCmd } from "../effect-cmd"
+import { effectCmd, fail } from "../effect-cmd"
 import { Cause, Effect } from "effect"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
@@ -18,7 +18,8 @@ import path from "path"
 import { Global } from "@nocowboy/core/global"
 import { modify, applyEdits } from "jsonc-parser"
 import { KilocodeMcpConfig } from "@/nocowboy/cli/cmd/mcp"
-import { McpLifecycle } from "@/nocowboy/mcp/lifecycle"
+import { McpLifecycle, mcpDir } from "@/nocowboy/mcp/lifecycle"
+import { formatReport, runMcpAudit } from "@/nocowboy/mcp/audit"
 import { mcpServerPort } from "@/nocowboy/mcp/ports"
 import { McpProxy } from "@/nocowboy/mcp/proxy"
 import { Launcher } from "@/nocowboy/mcp/launcher"
@@ -104,6 +105,7 @@ export const McpCommand = cmd({
     yargs
       .command(McpAddCommand)
       .command(McpListCommand)
+      .command(McpAuditCommand)
       .command(McpAuthCommand)
       .command(McpLogoutCommand)
       .command(McpInstallCommand)
@@ -176,6 +178,56 @@ export const McpListCommand = effectCmd({
     }
 
     prompts.outro(`${servers.length} server(s)`)
+  }),
+})
+
+export const McpAuditCommand = effectCmd({
+  command: "audit",
+  describe: "validate MCP configs: launch paths, installed packages, retired servers, enabled startup",
+  instance: false,
+  builder: (yargs) =>
+    yargs
+      .option("json", { describe: "print the report as JSON", type: "boolean", default: false })
+      .option("start", { describe: "start enabled servers and verify an MCP handshake", type: "boolean", default: false })
+      .option("fix", {
+        describe: "remove dead declarations (retired servers, missing launch paths)",
+        type: "boolean",
+        default: false,
+      })
+      .option("config", { describe: "extra config file to audit", type: "string", array: true }),
+  handler: Effect.fn("Cli.mcp.audit")(function* (args) {
+    // Every surface a server can be declared on: the project configs, the user's
+    // global config, and the launcher's launch.json. `runMcpAudit` reads them as
+    // text, so a broken config is reported instead of crashing the command.
+    const result = yield* Effect.promise(() =>
+      runMcpAudit({
+        root: process.cwd(),
+        configs: args.config,
+        userConfigDir: Global.Path.config,
+        launchFile: path.join(mcpDir(), "launch.json"),
+        start: args.start,
+        fix: args.fix,
+      }),
+    )
+
+    if (args.json) {
+      yield* Effect.sync(() =>
+        console.log(JSON.stringify({ files: result.files, removed: result.removed, report: result.report }, null, 2)),
+      )
+    } else {
+      if (result.removed.length > 0) {
+        yield* Effect.sync(() => {
+          console.log(`Removed ${result.removed.length} dead declaration(s):`)
+          for (const removal of result.removed) {
+            console.log(`  - ${removal.name} (${removal.source}) — ${removal.reason}`)
+          }
+          if (result.backups.length > 0) console.log(`Backups: ${result.backups.join(", ")}`)
+        })
+      }
+      yield* Effect.sync(() => console.log(formatReport(result.report)))
+    }
+
+    if (!result.report.ok) yield* fail(`MCP audit found ${result.report.findings.length} finding(s)`, 1)
   }),
 })
 

@@ -32,8 +32,14 @@ export function mcpServerPort(name: string, srv: unknown, allNames: string[]): n
   if (srv && typeof srv === "object" && "url" in srv) {
     const url = (srv as { url?: unknown }).url
     if (typeof url === "string" && url.length > 0) {
-      const port = Number(new URL(url).port)
-      if (Number.isFinite(port) && port > 0) return port
+      // A malformed `url` must not crash port assignment: the audit reports it
+      // as a finding, and `mcp start` still needs a deterministic fallback.
+      try {
+        const port = Number(new URL(url).port)
+        if (Number.isFinite(port) && port > 0) return port
+      } catch {
+        // Fall through to the config-position fallback.
+      }
     }
   }
   const index = allNames.indexOf(name)
