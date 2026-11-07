@@ -62,6 +62,7 @@ export const DEFAULT_OWNERSHIP_MANIFEST: OwnershipManifest = {
       ".nocowboy/**",
       ".github/**",
       "docs/**",
+      "logo/**",
     ],
     // The upstream fork surface we adapt. The broad `packages/**` catch-all is
     // the point: shared-core files are ours-to-adapt, not ours-to-own.

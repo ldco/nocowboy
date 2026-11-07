@@ -22,7 +22,8 @@
       "packaging/**",
       ".nocowboy/**",
       ".github/**",
-      "docs/**"
+      "docs/**",
+      "logo/**"
     ],
     "adapted": [
       "packages/opencode/src/session/prompt.ts",
