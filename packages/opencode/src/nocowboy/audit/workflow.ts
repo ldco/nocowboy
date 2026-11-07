@@ -55,6 +55,7 @@ import {
 import { evaluateRatchet, renderRatchetSummary, type RatchetResult } from "./ratchet"
 import { buildPrecisionReport, scanCleanCorpus, containFindings, createRatchetGate, type PrecisionReport } from "./precision"
 import { AUDIT_SEEN_PATH, AuditSeenState } from "./seen"
+import { openWorkflowCache, parseWorkflowCacheMeta } from "./workflow-cache"
 import { groupFindingsByLanguage, type LanguageGroup } from "./report"
 import { runGraphAudit, type GraphAuditResult, type SelfReexportCoverage } from "./rules/graph"
 import {
@@ -125,6 +126,13 @@ interface AuditWorkflowOptions {
    * flag closes; plain `audit diff` keeps the informational behaviour.
    */
   failOnUncoveredChanged?: boolean
+  /**
+   * Persistent run cache. Omitted means no cache; `null` disables it
+   * explicitly. The merge gate names the default path so repeated gate runs on
+   * an unchanged tree skip the detector pass. A semantic pass and a baseline
+   * update never use it.
+   */
+  cachePath?: string | null
 }
 
 interface ReportLanguageCoverage {
@@ -171,6 +179,8 @@ export interface AuditWorkflowResult {
   seen?: { path: string; known: number; new: number }
   incomplete: boolean
   exitCode: number
+  /** Present when the run was cacheable: whether the detector pass was skipped. */
+  cache?: { path: string; hit: boolean }
 }
 
 function normalizePath(value: string): string {
@@ -389,75 +399,148 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
 
   const root = options.root
   const allFiles = normalizeAll(options.files ?? listAuditSourceFiles(root)).filter(Boolean)
-  const detected = detectProjectLanguages(root)
-  const packs =
-    options.includeLanguagePacks === false
-      ? new Map()
-      : new Map(
-          (await createLanguagePackRegistry().loadDetected(detected.languages)).map((pack) => [pack.language, pack]),
-        )
-
-  const graphEnabled =
-    options.includeGraph !== false &&
-    (!filterLanguage || filterLanguage === "typescript" || filterLanguage === "any")
-  const graph = graphEnabled ? await runGraphAudit(root) : undefined
-  let snapshot: GraphSnapshot | undefined = graph?.snapshot
   const changed = changedList(options.changed, root, options.mode)
-  if ((options.mode === "diff" || options.semantic) && !snapshot) {
-    snapshot = await buildAstGraph(root, { files: allFiles })
+  const baselinePath = options.baselinePath ?? join(root, AUDIT_WORKFLOW_BASELINE_PATH)
+
+  // A semantic pass is non-deterministic and spends tokens, and a baseline
+  // update is an explicit write: neither may be served from the cache. The
+  // cache itself is opt-in — a caller that does not name a file pays nothing.
+  const cachePath = options.cachePath
+  const cacheEnabled = cachePath != null && !options.semantic && !options.updateBaseline
+  const cache = cacheEnabled && cachePath
+    ? openWorkflowCache({
+        cachePath,
+        root,
+        baselinePath,
+        config: {
+          mode: options.mode,
+          changed,
+          ...(options.files ? { files: allFiles } : {}),
+          ...(filterLanguage ? { filterLanguage } : {}),
+          includeGraph: options.includeGraph !== false,
+          includeLanguagePacks: options.includeLanguagePacks !== false,
+          failOnUncoveredChanged: options.failOnUncoveredChanged === true,
+        },
+      })
+    : undefined
+  const cachedEntry = cache?.entry()
+  const cachedMeta = cachedEntry ? parseWorkflowCacheMeta(cachedEntry) : undefined
+
+  let computed: {
+    targets: string[]
+    selected: AuditFinding[]
+    detectedWithoutRules: string[]
+    graph?: { findings: number; stats: GraphAuditResult["stats"]; selfReexports: SelfReexportCoverage }
+    semantic?: SemanticAuditReport
   }
 
-  let targets: string[]
-  if (options.mode === "diff") {
-    targets = snapshot ? incrementalTargets(changed, buildGraphIndex(snapshot), new Set(allFiles)) : []
+  if (cachedEntry && cachedMeta) {
+    // Warm run: the tree, the rules and the baseline are byte-identical to the
+    // run that produced this entry, so its findings and target set are the
+    // result a fresh scan would produce. The ratchet below still runs against
+    // the current baseline.
+    computed = {
+      targets: cachedMeta.targets,
+      selected: cachedEntry.findings,
+      detectedWithoutRules: cachedMeta.detectedWithoutRules,
+      ...(cachedMeta.graph ? { graph: cachedMeta.graph } : {}),
+    }
   } else {
-    targets = allFiles
-  }
-  if (filterLanguage) targets = targets.filter((file) => fileLanguage(file)?.language === filterLanguage)
+    const detected = detectProjectLanguages(root)
+    const packs =
+      options.includeLanguagePacks === false
+        ? new Map()
+        : new Map(
+            (await createLanguagePackRegistry().loadDetected(detected.languages)).map((pack) => [pack.language, pack]),
+          )
+    const graphEnabled =
+      options.includeGraph !== false &&
+      (!filterLanguage || filterLanguage === "typescript" || filterLanguage === "any")
+    const graphAudit = graphEnabled ? await runGraphAudit(root) : undefined
+    let snapshot: GraphSnapshot | undefined = graphAudit?.snapshot
+    if ((options.mode === "diff" || options.semantic) && !snapshot) {
+      snapshot = await buildAstGraph(root, { files: allFiles })
+    }
 
-  const findings: AuditFinding[] = []
-  if (graph) {
-    const zone = new Set(targets)
-    findings.push(...(options.mode === "diff" ? graph.findings.filter((finding) => zone.has(finding.path)) : graph.findings))
-  }
+    let targets: string[]
+    if (options.mode === "diff") {
+      targets = snapshot ? incrementalTargets(changed, buildGraphIndex(snapshot), new Set(allFiles)) : []
+    } else {
+      targets = allFiles
+    }
+    if (filterLanguage) targets = targets.filter((file) => fileLanguage(file)?.language === filterLanguage)
 
-  for (const path of targets) {
-    const language = fileLanguage(path)?.language
-    if (!language || (filterLanguage && language !== filterLanguage)) continue
-    const pack = packs.get(language)
-    if (!pack) continue
-    const source = readSource(root, path)
-    if (source === undefined) continue
-    findings.push(...scanSource(pack, path, source))
-  }
-
-  let semantic: SemanticAuditReport | undefined
-  if (options.semantic) {
-    const subsystems = semanticSubsystems(detected, allFiles, new Map(packs), filterLanguage)
-    semantic = await runSemanticAudit({
-      subsystems,
-      agent: options.semantic.agent,
-      ...(snapshot ? { graph: snapshot } : {}),
-      findings: dedupeFindings(findings),
-      ...(options.semantic.maxSymbols !== undefined || options.semantic.maxEdges !== undefined
-        ? { limits: { maxSymbols: options.semantic.maxSymbols, maxEdges: options.semantic.maxEdges } }
-        : {}),
-    })
-    findings.push(...semantic.findings)
-  }
-
-  const deduped = dedupeFindings(findings)
-  const selected = filterLanguage
-    ? deduped.filter(
-        (finding) =>
-          finding.language === filterLanguage || (filterLanguage === "typescript" && finding.language === "any"),
+    const findings: AuditFinding[] = []
+    if (graphAudit) {
+      const zone = new Set(targets)
+      findings.push(
+        ...(options.mode === "diff"
+          ? graphAudit.findings.filter((finding) => zone.has(finding.path))
+          : graphAudit.findings),
       )
-    : deduped
-  const report = buildReportCoverage(
-    selected,
-    registry,
-    detected.unsupported.map((entry) => entry.language),
-  )
+    }
+
+    for (const path of targets) {
+      const language = fileLanguage(path)?.language
+      if (!language || (filterLanguage && language !== filterLanguage)) continue
+      const pack = packs.get(language)
+      if (!pack) continue
+      const source = readSource(root, path)
+      if (source === undefined) continue
+      findings.push(...scanSource(pack, path, source))
+    }
+
+    let semantic: SemanticAuditReport | undefined
+    if (options.semantic) {
+      const subsystems = semanticSubsystems(detected, allFiles, new Map(packs), filterLanguage)
+      semantic = await runSemanticAudit({
+        subsystems,
+        agent: options.semantic.agent,
+        ...(snapshot ? { graph: snapshot } : {}),
+        findings: dedupeFindings(findings),
+        ...(options.semantic.maxSymbols !== undefined || options.semantic.maxEdges !== undefined
+          ? { limits: { maxSymbols: options.semantic.maxSymbols, maxEdges: options.semantic.maxEdges } }
+          : {}),
+      })
+      findings.push(...semantic.findings)
+    }
+
+    const deduped = dedupeFindings(findings)
+    // The language filter is applied before the cache: a filtered run's
+    // selected set is what this invocation can report, and the run key already
+    // carries the filter.
+    const selected = filterLanguage
+      ? deduped.filter(
+          (finding) =>
+            finding.language === filterLanguage || (filterLanguage === "typescript" && finding.language === "any"),
+        )
+      : deduped
+
+    computed = {
+      targets,
+      selected,
+      detectedWithoutRules: detected.unsupported.map((entry) => entry.language),
+      ...(graphAudit
+        ? {
+            graph: {
+              findings: graphAudit.findings.length,
+              stats: graphAudit.stats,
+              selfReexports: graphAudit.selfReexports,
+            },
+          }
+        : {}),
+      ...(semantic ? { semantic } : {}),
+    }
+
+    cache?.store(selected, {
+      targets,
+      detectedWithoutRules: computed.detectedWithoutRules,
+      ...(computed.graph ? { graph: computed.graph } : {}),
+    })
+    cache?.save()
+  }
+
+  const report = buildReportCoverage(computed.selected, registry, computed.detectedWithoutRules)
   const precisionReport: PrecisionReport | undefined =
     options.precision === false ? undefined : buildPrecisionReport(await scanCleanCorpus())
   const contained = precisionReport ? containFindings(report.findings, precisionReport) : report.findings
@@ -468,15 +551,14 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
   const uncoveredChanged =
     options.mode === "diff" && options.failOnUncoveredChanged
       ? changed.filter(
-          (path) => isAuditScopePath(path) && existsSync(join(root, path)) && !examined(path, targets, registry),
+          (path) => isAuditScopePath(path) && existsSync(join(root, path)) && !examined(path, computed.targets, registry),
         )
       : []
-  const semanticIncomplete = semantic ? semantic.coverage.unchecked.length > 0 : false
+  const semanticIncomplete = computed.semantic ? computed.semantic.coverage.unchecked.length > 0 : false
   const incomplete = semanticIncomplete || uncoveredChanged.length > 0
   if (options.updateBaseline && (filterLanguage || options.mode === "diff")) {
     throw new AuditWorkflowError("--update-baseline requires an unfiltered full run")
   }
-  const baselinePath = options.baselinePath ?? join(root, AUDIT_WORKFLOW_BASELINE_PATH)
   let baseline: AuditBaseline = loadBaseline(baselinePath)
   /** The baseline this run was gated against; the shrink report describes it. */
   const acceptedBaseline = baseline
@@ -520,14 +602,14 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
   }
   // Diff mode compares only what it examined: an untouched baseline entry is
   // not "fixed" just because this run never scanned its file.
-  const targetScope = options.mode === "diff" ? new Set(targets) : undefined
+  const targetScope = options.mode === "diff" ? new Set(computed.targets) : undefined
   const ratchet = evaluateRatchet(contained, baseline, {
     incomplete,
     ...(targetScope ? { inScope: (path: string) => targetScope.has(normalizePath(path)) } : {}),
     ...(precisionReport ? { blocks: createRatchetGate(precisionReport) } : {}),
   })
 
-  const sections = confidenceSections(contained, uncheckedZones(report.withoutRules, semantic))
+  const sections = confidenceSections(contained, uncheckedZones(report.withoutRules, computed.semantic))
   let shrink: ShrinkReport | undefined
   if (options.mode === "full") {
     let notes: BaselineNotes | undefined
@@ -565,12 +647,10 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     coverage: report.coverage,
     withRules: report.withRules,
     withoutRules: report.withoutRules,
-    targets,
+    targets: computed.targets,
     changed,
-    ...(graph
-      ? { graph: { findings: graph.findings.length, stats: graph.stats, selfReexports: graph.selfReexports } }
-      : {}),
-    ...(semantic ? { semantic } : {}),
+    ...(computed.graph ? { graph: computed.graph } : {}),
+    ...(computed.semantic ? { semantic: computed.semantic } : {}),
     ...(precisionReport
       ? {
           precision: {
@@ -589,6 +669,7 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     ...(shrink ? { shrink } : {}),
     ...(baselineUpdated ? { baselineUpdated } : {}),
     ...(seen ? { seen } : {}),
+    ...(cache ? { cache: { path: cache.path, hit: cachedEntry !== undefined && cachedMeta !== undefined } } : {}),
     incomplete,
     exitCode: ratchet.exitCode,
   }

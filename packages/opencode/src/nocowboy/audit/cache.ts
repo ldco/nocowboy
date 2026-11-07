@@ -27,7 +27,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { dirname } from "node:path"
 import { isAuditFinding, type AuditFinding } from "./finding"
 
-export const AUDIT_CACHE_VERSION = 1
+export const AUDIT_CACHE_VERSION = 2
 
 export class AuditCacheError extends Error {
   constructor(message: string) {
@@ -49,6 +49,12 @@ export interface AuditCacheKeyInput {
 
 export interface AuditCacheEntry extends AuditCacheKeyInput {
   findings: AuditFinding[]
+  /**
+   * Optional caller payload tied to the key (for example the workflow run's
+   * target list). It is opaque to the cache: validated as a string, never
+   * interpreted, and never part of the key.
+   */
+  meta?: string
 }
 
 function normalizePath(value: string): string {
@@ -87,7 +93,8 @@ function isEntry(value: unknown): value is AuditCacheEntry {
     entry.ruleVersion.trim() === "" ||
     typeof entry.graphHash !== "string" ||
     entry.graphHash.trim() === "" ||
-    !Array.isArray(entry.findings)
+    !Array.isArray(entry.findings) ||
+    (entry.meta !== undefined && typeof entry.meta !== "string")
   ) {
     return false
   }
@@ -127,6 +134,7 @@ export function parseCache(json: string): AuditCacheEntry[] {
       ruleVersion: entry.ruleVersion,
       graphHash: entry.graphHash,
       findings: entry.findings,
+      ...(entry.meta !== undefined ? { meta: entry.meta } : {}),
     }
   })
 }
@@ -175,21 +183,46 @@ export class AuditCache {
   }
 
   get(input: AuditCacheKeyInput): AuditFinding[] | undefined {
+    return this.getEntry(input)?.findings
+  }
+
+  /** The whole entry for a key, including its optional `meta` payload. */
+  getEntry(input: AuditCacheKeyInput): AuditCacheEntry | undefined {
     const entry = this.entriesByKey.get(auditCacheKey(input))
-    return entry ? copyFindings(entry.findings) : undefined
+    if (!entry) return undefined
+    return {
+      path: entry.path,
+      fileHash: entry.fileHash,
+      ruleVersion: entry.ruleVersion,
+      graphHash: entry.graphHash,
+      findings: copyFindings(entry.findings),
+      ...(entry.meta !== undefined ? { meta: entry.meta } : {}),
+    }
   }
 
   has(input: AuditCacheKeyInput): boolean {
     return this.entriesByKey.has(auditCacheKey(input))
   }
 
-  set(input: AuditCacheKeyInput, findings: readonly AuditFinding[]): void {
-    this.put({ ...input, path: normalizePath(input.path), findings: copyFindings(findings) }, true)
+  set(input: AuditCacheKeyInput, findings: readonly AuditFinding[], meta?: string): void {
+    this.put(
+      {
+        ...input,
+        path: normalizePath(input.path),
+        findings: copyFindings(findings),
+        ...(meta !== undefined ? { meta } : {}),
+      },
+      true,
+    )
   }
 
   entries(): AuditCacheEntry[] {
     return [...this.entriesByKey.values()]
-      .map((entry) => ({ ...entry, findings: copyFindings(entry.findings) }))
+      .map((entry) => ({
+        ...entry,
+        findings: copyFindings(entry.findings),
+        ...(entry.meta !== undefined ? { meta: entry.meta } : {}),
+      }))
       .sort((a, b) => a.path.localeCompare(b.path))
   }
 

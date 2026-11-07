@@ -26,6 +26,7 @@ import { isAuditScopePath } from "./capability"
 import type { AuditFinding } from "./finding"
 import { AUDIT_EXIT_CLEAN, AUDIT_EXIT_FINDINGS, AUDIT_EXIT_INCOMPLETE } from "./incremental-run"
 import { gitChangedFiles, runAuditWorkflow } from "./workflow"
+import { AUDIT_WORKFLOW_CACHE_PATH } from "./workflow-cache"
 
 export const MERGE_GATE_EXIT_CLEAN = AUDIT_EXIT_CLEAN
 export const MERGE_GATE_EXIT_FINDINGS = AUDIT_EXIT_FINDINGS
@@ -52,6 +53,13 @@ export interface MergeGateOptions {
   baselinePath?: string
   /** Limit the run to one language or extension. */
   language?: string
+  /**
+   * Persistent run cache. Defaults to the gitignored workflow cache under
+   * `root`; `null` disables it. A warm run on an unchanged tree replays the
+   * cached detector pass, and the ratchet still runs against the current
+   * baseline.
+   */
+  cachePath?: string | null
   /**
    * Test/embedding seam: the workflow runner. The gate short-circuits before it
    * is reached when no changed file is in audit scope, and tests assert exactly
@@ -249,6 +257,8 @@ export async function runMergeGate(options: MergeGateOptions): Promise<MergeGate
     ...(mode === "diff" ? { changed } : {}),
     ...(options.language ? { language: options.language } : {}),
     ...(options.baselinePath ? { baselinePath: options.baselinePath } : {}),
+    cachePath:
+      options.cachePath === undefined ? join(root, AUDIT_WORKFLOW_CACHE_PATH) : options.cachePath,
     // The gate is a read-only judgement: it must not record seen state or
     // accept anything into a baseline.
     seenPath: null,
