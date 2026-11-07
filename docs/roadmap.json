@@ -278,13 +278,15 @@
     {
       "id": "audit-release-verifier-wiring",
       "title": "Audit release verifier wiring",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.25.0",
       "notes": "## Контекст\n\n`audit verify` и `--attestations` уже существуют (`cli/cmd/audit.ts:571-575`, `verify/verifier.ts`),\n`release-report.ts` уже парсит attestations и печатает confirmed/rejected/unverified.\nСекция «not run» появляется потому, что `packaging/publish.sh` не вызывает verify и не передаёт файл.\nЭто не новая функциональность, а проводка уже готового механизма.\n\n## Что делает\n\n- Release path запускает `audit verify` до генерации отчёта и передаёт attestations в `audit release-report`.\n- Если для confirmed-находок нет вердикта — релиз падает или отчёт явно помечает это, а не тихо печатает «not run».\n- Формат attestation-файла задокументирован и воспроизводим одной командой.\n\n## Точки кода\n\n- `packaging/publish.sh`\n- `scripts/audit-release-report.ts`\n- `packages/opencode/src/cli/cmd/audit.ts` (`verify`, `release-report`)\n- `packages/opencode/src/nocowboy/audit/release-report.ts`\n- `.github/workflows/`\n\n## AC\n\n- Release-отчёт содержит реальные confirmed/rejected/unverified для confirmed-находок.\n- Одна команда релиза наполняет секцию; ручной флаг не обязателен.\n- Тест на пустые и заполненные attestations; формат описан в docs.\n\n**Priority:** P2\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-release-verifier-wiring.md",
       "source": "docs/backlog/working/1.25.0/audit-release-verifier-wiring.md",
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-07T15:44:36.706Z"
+        "started_at": "2026-11-07T15:44:36.706Z",
+        "merged_at": "2026-11-07T16:36:49.859Z",
+        "merged_sha": "6f021bc9f250347c442ad4dbfa33cec7c4fabe89",
+        "attempts": 1
       }
     },
     {
