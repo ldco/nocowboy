@@ -37,10 +37,10 @@ function functionOfLines(name: string, count: number): string {
 const DEFAULT_FILE_LIMIT = { fileLines: 1000 }
 
 describe("function-length boundary", () => {
-  test("a function over the limit is flagged, at the limit it is not", async () => {
+  test("a function at the limit is flagged, one line shorter is not", async () => {
     const root = project({
-      "src/long.ts": functionOfLines("long", 41),
-      "src/fits.ts": functionOfLines("fits", 40),
+      "src/long.ts": functionOfLines("long", 40),
+      "src/fits.ts": functionOfLines("fits", 39),
     })
     const result = await scanStructureProject(root, {
       thresholds: { ...DEFAULT_FILE_LIMIT, functionLines: 40 },
@@ -49,7 +49,7 @@ describe("function-length boundary", () => {
     expect(findings).toHaveLength(1)
     expect(findings[0]!.message).toContain("`long`")
     expect(findings[0]!.path).toBe("src/long.ts")
-    expect(findings[0]!.message).toContain("41 line(s)")
+    expect(findings[0]!.message).toContain("40 line(s)")
   })
 })
 
@@ -67,22 +67,22 @@ describe("cyclomatic complexity", () => {
     "",
   ].join("\n")
 
-  test("complexity over the limit is flagged; at the limit it is not", async () => {
+  test("decision points at the limit are flagged, one below are not", async () => {
     const root = project({ "src/branchy.ts": branchy })
     // if + && + for + if + ternary = 5 decisions, complexity 6.
     const atLimit = await scanStructureProject(root, {
       thresholds: { ...DEFAULT_FILE_LIMIT, functionLines: 1000, complexity: 6 },
     })
-    expect(atLimit.findings).toEqual([])
-
-    const over = await scanStructureProject(root, {
-      thresholds: { ...DEFAULT_FILE_LIMIT, functionLines: 1000, complexity: 5 },
-    })
-    const messages = over.findings
+    const messages = atLimit.findings
       .filter((finding) => finding.ruleId === STRUCTURE_RULE_IDS.cyclomaticComplexity)
       .map((finding) => finding.message)
     expect(messages).toHaveLength(1)
     expect(messages[0]).toContain("`branchy`")
+
+    const below = await scanStructureProject(root, {
+      thresholds: { ...DEFAULT_FILE_LIMIT, functionLines: 1000, complexity: 7 },
+    })
+    expect(below.findings).toEqual([])
   })
 
   test("a nested closure does not inflate the outer function", async () => {
@@ -127,7 +127,7 @@ describe("cyclomatic complexity", () => {
       ].join("\n"),
     })
     const result = await scanStructureProject(root, {
-      thresholds: { ...DEFAULT_FILE_LIMIT, functionLines: 1000, complexity: 2 },
+      thresholds: { ...DEFAULT_FILE_LIMIT, functionLines: 1000, complexity: 3 },
     })
     const messages = result.findings
       .filter((finding) => finding.ruleId === STRUCTURE_RULE_IDS.cyclomaticComplexity)

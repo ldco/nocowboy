@@ -78,7 +78,7 @@ function functionFindings(
 ): AuditFinding[] {
   const findings: AuditFinding[] = []
   for (const metric of metrics) {
-    if (metric.lines > thresholds.functionLines) {
+    if (metric.lines >= thresholds.functionLines) {
       findings.push(
         structureFinding({
           ruleId: STRUCTURE_RULE_IDS.functionLength,
@@ -94,7 +94,7 @@ function functionFindings(
         }),
       )
     }
-    if (metric.complexity > thresholds.complexity) {
+    if (metric.complexity >= thresholds.complexity) {
       findings.push(
         structureFinding({
           ruleId: STRUCTURE_RULE_IDS.cyclomaticComplexity,
@@ -132,8 +132,8 @@ export function scanStructureFiles(
   for (const file of files) {
     const lines = countLines(file.source)
     totalLines += lines
-    topFiles.push({ path: file.path, lines, overThreshold: lines > thresholds.fileLines })
-    if (lines > thresholds.fileLines) findings.push(fileFinding(file.path, lines, thresholds.fileLines))
+    topFiles.push({ path: file.path, lines, overThreshold: lines >= thresholds.fileLines })
+    if (lines >= thresholds.fileLines) findings.push(fileFinding(file.path, lines, thresholds.fileLines))
     if (!file.tokens || !file.definitions) continue
     structuredFiles += 1
     findings.push(...functionFindings(file, thresholds, measureFunctions(file.tokens, file.definitions)))

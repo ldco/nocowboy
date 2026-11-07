@@ -2,10 +2,9 @@
  * Structure rules — file size, function size, cyclomatic complexity.
  *
  * Three deterministic rules with no LLM:
- *   - `structure/file-length` — a file with more than the line limit (default 200);
- *   - `structure/function-length` — a named function longer than its limit;
- *   - `structure/cyclomatic-complexity` — a function whose decision points
- *     exceed the limit.
+ *   - `structure/file-length` — a file at or above the line limit (default 200);
+ *   - `structure/function-length` — a named function at or above its limit;
+ *   - `structure/cyclomatic-complexity` — decision points at or above the limit.
  *
  * File length is pure text and covers every audited source file. Function
  * metrics need a structured AST (`structure-metrics.ts` is fed by the tree
@@ -13,10 +12,10 @@
  * number. Scanning lives in `structure-scan.ts`, rendering in
  * `structure-report.ts`; this module is the shared vocabulary.
  *
- * A metric is reported only when it exceeds the limit, so with the default 200
- * a 199-line file is clean and a 201-line file is not. Severity is graded by the
- * overshoot (info → warning → error), so a file just over the limit is not the
- * same signal as a file over it twice. Findings are contract-valid
+ * A metric is reported at the limit, so with the default 200 a 199-line file is
+ * clean and a 200-line file is not. Severity is graded by the overshoot
+ * (info → warning → error), so a file just at the limit is not the same signal
+ * as a file over it twice. Findings are contract-valid
  * `AuditFinding`s; legacy files are accepted by the tracked baseline
  * (`scripts/audit-structure-baseline.json`).
  */
@@ -77,7 +76,7 @@ export const STRUCTURE_RULES: readonly StructureCatalogRule[] = [
   },
 ]
 
-/** A metric is reported when `value > threshold`; the limit itself is allowed. */
+/** A metric is reported when `value >= threshold`; the limit is the boundary. */
 export interface StructureThresholds {
   fileLines: number
   functionLines: number

@@ -11,9 +11,9 @@ measurement over the file text or over the tree-sitter AST.
 | `structure/function-length` | line span of a named function | 80 |
 | `structure/cyclomatic-complexity` | 1 + decision points inside a named function | 15 |
 
-A metric is reported when it is **strictly greater** than the limit, so with the
-default 200 a 199-line file is clean and a 201-line file is a finding; a
-200-line file is at the limit and clean. The limit itself is allowed.
+A metric is reported when it **reaches** the limit, so with the default 200 a
+199-line file is clean and a 200-line file is a finding. The limit is the
+boundary the acceptance criterion names.
 
 Severity is graded by the overshoot: just over the limit is `info`, at 1.5× the
 limit or more is `warning`, at 2× or more is `error`. Confidence is `confirmed`
@@ -72,6 +72,6 @@ Results for this branch:
 
 - `nocowboy/audit`: 40 files, 40 passed, 0 failed.
 - `nocowboy/audit/structure`: 2 files, 2 passed (boundary 199/200/201, configurable thresholds, severity bands, clean tree, top files, baseline, function length/complexity, clean function span matching).
-- `scripts/structure-audit.ts`: 2719 source files, 1259 legacy findings accepted by the baseline, 0 new findings.
-- `audit:budget`: `structure 1259 / 1259 ... OK`; release budget OK.
+- `scripts/structure-audit.ts`: 2719 source files, 1313 legacy findings accepted by the baseline, 0 new findings.
+- `audit:budget`: `structure 1313 / 1313 ... OK`; release budget OK.
 - `typecheck`: clean.

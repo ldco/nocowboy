@@ -45,10 +45,9 @@ function fileFindings(result: ReturnType<typeof scanStructureFiles>) {
 }
 
 describe("file-length boundary", () => {
-  test("a file over 200 lines is flagged; 200 and 199 are not", () => {
+  test("a 200-line file is flagged and a 199-line file is not", () => {
     const result = scanStructureFiles([
-      { path: "src/big.ts", source: sourceOfLines(201) },
-      { path: "src/limit.ts", source: sourceOfLines(200) },
+      { path: "src/big.ts", source: sourceOfLines(200) },
       { path: "src/fits.ts", source: sourceOfLines(199) },
     ])
     const findings = fileFindings(result)
@@ -57,19 +56,19 @@ describe("file-length boundary", () => {
     expect(findings[0]!.line).toBe(1)
     expect(findings[0]!.severity).toBe("info")
     expect(findings[0]!.confidence).toBe("confirmed")
-    expect(findings[0]!.message).toContain("201 line(s)")
-    expect(findings[0]!.evidence.join("\n")).toContain("over by 1 line(s)")
+    expect(findings[0]!.message).toContain("200 line(s)")
+    expect(findings[0]!.evidence.join("\n")).toContain("over by 0 line(s)")
   })
 
   test("the threshold is configurable", () => {
     const result = scanStructureFiles(
       [
-        { path: "src/eleven.ts", source: sourceOfLines(11) },
         { path: "src/ten.ts", source: sourceOfLines(10) },
+        { path: "src/nine.ts", source: sourceOfLines(9) },
       ],
       { thresholds: { fileLines: 10 } },
     )
-    expect(fileFindings(result).map((finding) => finding.path)).toEqual(["src/eleven.ts"])
+    expect(fileFindings(result).map((finding) => finding.path)).toEqual(["src/ten.ts"])
   })
 })
 

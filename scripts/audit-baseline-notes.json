@@ -725,6 +725,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_14db871ee68b27c284941cc314ecbe4d": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_150bb498e317b11bcee152f560dfe315": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -1034,6 +1040,12 @@
     "af_1d7989fab855d00489380010892bbe8f": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_1d819a1e1545672e32cdcb88c4b8b839": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -1355,6 +1367,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_26707961ec911d63eecc05e73df5d761": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_269b46105e5eca75b29531f513725fa5": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -1406,6 +1424,12 @@
     "af_271d3c734c31d135cba3c23f1269b3f8": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_273a45988bda66c734c1d9e97fd8df8e": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -1496,6 +1520,12 @@
     "af_2b1ad8ecfa8203046f10ba183ac42a00": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_2b25fbab02325a6e25ecd7861e0b39f1": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -1598,6 +1628,12 @@
     "af_2fd978e096bd525d1f31b5184cde33a1": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_303a7492cc74695903193671db9f9be4": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -1865,6 +1901,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_3929fa68181bd28d678701b91e5764ef": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_393a0653ffebe98126e8251cb4b47c02": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -1886,6 +1928,12 @@
     "af_39d866196562f584cda836a21fe3126e": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_3a10f9dddbda72884bcc075bb33329c3": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -2036,6 +2084,12 @@
     "af_3d7224207d23ce439bfdcfcad90a22c2": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_3d83a6092f61a99e70de7f362b72792c": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -2279,9 +2333,21 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_45a846d6822f32e122156284bdd1c595": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_45f91518b06f98bead9964f67ec0ab59": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_460ec936b40fa318bb284c1dc2120214": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -2702,6 +2768,12 @@
     "af_54f4762446242c951a3a49935e273a18": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_55088cf9f87bce2352950deaaeb8bb5d": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -3173,6 +3245,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_63dd5163536c27ad6f2b198db02bcc81": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_63f0b7cf6569baab48b8f8c9311937f1": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -3281,6 +3359,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_66d727d4e32b4e53302aa3f719efac0d": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_672649f6249883cc152ab32c5a4de6c7": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -3368,6 +3452,12 @@
     "af_69a0115ad61ec90c54150bf2599de177": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_69d2bb866861a681ee620b12000a719a": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -3953,6 +4043,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_7aeef9ca349686f5d8f11ae8e8dfa862": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_7af5102cd754ac986c5a6ef7bd2e8541": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -4373,6 +4469,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_8ae872c75207b3887094f85c0e25feff": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_8b2507cf185dd6d90506be6a17a5a8c8": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -4487,6 +4589,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_8ee3f476eef7f42d31a9ddb721dc7c99": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_8f2cfde5d3ea07037c8f7cd44d73ae60": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -4502,6 +4610,12 @@
     "af_8f94173e8010b9a2f69280bf9ccfe7a1": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_8fafe1985494cf57b7a4bf07c10c47a7": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -4595,6 +4709,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_92e21aea9ce307599eb1331e8391e36f": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_931f3cd6342d98bb35c064e154f137f9": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -4631,6 +4751,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_94f4bdf00d8e265b72c63a378c816ac9": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_956d2641d856a8789fae1aca84f333db": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -4658,6 +4784,12 @@
     "af_95d7fdc0951a62ca0e977f12eeee4480": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_95e880f9953f34c0b28a1814d9cddc3c": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -4751,9 +4883,21 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_99e2d4ff1ff8125877b5beb852540b13": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_9a2b1e6a2c4a3f0449649847dc01101a": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_9a51d1810ac34d5fc935d691147f2194": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -4937,6 +5081,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_9fb1df93aa093db3e183b725325fe8d7": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_9fba85b2a1590f0c4de42fa9db36d2cf": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -4979,6 +5129,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_a12d2e9c5ca20357bd4b5e251cc851fa": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_a1ae4f9681d9f6f92658689549b2a22b": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -4988,6 +5144,12 @@
     "af_a1caf549969646f9c877864eced4749d": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_a1d13abc969dd7265ecfafa33e1cd9dd": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -5084,6 +5246,12 @@
     "af_a5c79d2bbba9f828700bf4d3c8d78953": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_a6256255cc101bc208b7740af44a757e": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -5216,6 +5384,12 @@
     "af_ab7eb5a5ddc09528cfe5c779e0a315ff": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_abb66637c534772dd97610a532b42c64": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -5405,6 +5579,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_b109b80c17c682db519c40888ed85ffe": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_b1552cc0207f3be285684ec0c0951431": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -5432,6 +5612,12 @@
     "af_b21896a542657214ba0f823c55c81d25": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_b2f19ce2a02999a960f297d0ddc5feac": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -5483,6 +5669,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_b5d2d45dd257d0041ae0e90d34be77cd": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_b6068c7973098e533fa1d8fb66781506": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -5525,6 +5717,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_b70ba5cb6d994944e020206c45faced2": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_b717ac3e37d8601c05a2d76c386546f7": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -5552,6 +5750,12 @@
     "af_b7f02d017bef4245137982c58806ec90": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_b8163eff356d707e47119a2378a73650": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -5810,6 +6014,12 @@
     "af_bf9633ada59ce0077cdc644387723f73": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_bfb572cf4f34eb0e07b04f4dd5aee051": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -6101,15 +6311,33 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_c84274e90da6349df23dff07e39e23cd": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_c85ab0c288ca733d48c834ab77c9d188": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_c8a8ab55f30f3f4bf9089d20c2852bac": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_c8ba0a769362fd6147f65171a15b0882": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_c8f31dab5f926415adbf3416f90f9174": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -6158,6 +6386,12 @@
     "af_ca665b05529cd833b9d607e4bf4968ab": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_ca6e62330780fea47ea6c5fdc75021d6": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -6335,6 +6569,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_d166ef587449273468c21d9b8c7b72b9": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_d169059c682630532569c6aad1de7b01": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -6395,6 +6635,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_d2cfd0caea9410eec8a278e0e1a1c8c6": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_d2d315cb246f85d1a3656ce66755bf9c": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -6416,6 +6662,18 @@
     "af_d4155e1bf9fa920defed5fae98c7fa28": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_d442f9ebc566e0135daea996f7d0e15a": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_d45d9c48f01dea6efd65ec4ac50b8300": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -6449,6 +6707,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_d59cd678388ec06fcca5cdf2ae0d098c": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_d6212e182012cfdfdf690e3f4d5b6ed4": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -6458,6 +6722,12 @@
     "af_d63101b8fc44529622e436e9d6598de7": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_d64d5ab2c110dc15e947b8c119bfaa76": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -6629,6 +6899,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_dca6a52c3f9833ecc51555954f961589": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_dcb2c755ece51d2cae0db6fcb948f1cc": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -6749,6 +7025,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_e11ba27bf1fa16ea6762e1af8f5dd12c": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_e14bb20074e502ea67aa8e5883345137": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -6863,6 +7145,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_e52551de8108a1ba0c6713570265d191": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_e579f70b77b236f59d30661292238b2a": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -6974,6 +7262,12 @@
     "af_e8077aa07a3659e3510ae9848c47a340": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_e81aa939d3e049170c546fcbf3d829dc": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -7181,6 +7475,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_effb3c298845f83d8f7f856873d6959d": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_f0bf661ed1bc020a408bc8915f32776f": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -7385,6 +7685,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_f5e11c408966f36ebe9a788eea4a7af7": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_f5f9f1de6b1a90260edc080fca45aee0": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -7571,6 +7877,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_fcd20229a3f436ca491ed3a076e3c7ed": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_fce0a4ddd2ae66a4499a581d6dd057d5": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -7604,6 +7916,12 @@
     "af_fdc64a8d57c7ea64effabd3371d1e40c": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_fdde3ce840af9cd68b7bacabf7189087": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -7661,6 +7979,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_ffa6a390887ced162b87d0ba5fc9e454": {
+      "owner": "nocowboy-core",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_ffbbc509149f9e615240a77af528ec66": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -7696,7 +8020,7 @@
         "shrink": 0
       },
       "structure": {
-        "start": 1259,
+        "start": 1313,
         "shrink": 0
       }
     }
@@ -9021,6 +9345,68 @@
         "af_ffbbc509149f9e615240a77af528ec66",
         "af_fff6616b29b0b4f87b9659b92572b556",
         "af_fffa58c0ca5b8c8156d7225b1fbaec98"
+      ]
+    },
+    {
+      "at": "2026-11-07T11:12:21.205Z",
+      "kind": "structure",
+      "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
+      "owner": "nocowboy-core",
+      "added": [
+        "af_14db871ee68b27c284941cc314ecbe4d",
+        "af_1d819a1e1545672e32cdcb88c4b8b839",
+        "af_26707961ec911d63eecc05e73df5d761",
+        "af_273a45988bda66c734c1d9e97fd8df8e",
+        "af_2b25fbab02325a6e25ecd7861e0b39f1",
+        "af_303a7492cc74695903193671db9f9be4",
+        "af_3929fa68181bd28d678701b91e5764ef",
+        "af_3a10f9dddbda72884bcc075bb33329c3",
+        "af_3d83a6092f61a99e70de7f362b72792c",
+        "af_45a846d6822f32e122156284bdd1c595",
+        "af_460ec936b40fa318bb284c1dc2120214",
+        "af_55088cf9f87bce2352950deaaeb8bb5d",
+        "af_63dd5163536c27ad6f2b198db02bcc81",
+        "af_66d727d4e32b4e53302aa3f719efac0d",
+        "af_69d2bb866861a681ee620b12000a719a",
+        "af_7aeef9ca349686f5d8f11ae8e8dfa862",
+        "af_8ae872c75207b3887094f85c0e25feff",
+        "af_8ee3f476eef7f42d31a9ddb721dc7c99",
+        "af_8fafe1985494cf57b7a4bf07c10c47a7",
+        "af_92e21aea9ce307599eb1331e8391e36f",
+        "af_94f4bdf00d8e265b72c63a378c816ac9",
+        "af_95e880f9953f34c0b28a1814d9cddc3c",
+        "af_99e2d4ff1ff8125877b5beb852540b13",
+        "af_9a51d1810ac34d5fc935d691147f2194",
+        "af_9fb1df93aa093db3e183b725325fe8d7",
+        "af_a12d2e9c5ca20357bd4b5e251cc851fa",
+        "af_a1d13abc969dd7265ecfafa33e1cd9dd",
+        "af_a6256255cc101bc208b7740af44a757e",
+        "af_abb66637c534772dd97610a532b42c64",
+        "af_b109b80c17c682db519c40888ed85ffe",
+        "af_b2f19ce2a02999a960f297d0ddc5feac",
+        "af_b5d2d45dd257d0041ae0e90d34be77cd",
+        "af_b70ba5cb6d994944e020206c45faced2",
+        "af_b8163eff356d707e47119a2378a73650",
+        "af_bfb572cf4f34eb0e07b04f4dd5aee051",
+        "af_c84274e90da6349df23dff07e39e23cd",
+        "af_c8a8ab55f30f3f4bf9089d20c2852bac",
+        "af_c8f31dab5f926415adbf3416f90f9174",
+        "af_ca6e62330780fea47ea6c5fdc75021d6",
+        "af_d166ef587449273468c21d9b8c7b72b9",
+        "af_d2cfd0caea9410eec8a278e0e1a1c8c6",
+        "af_d442f9ebc566e0135daea996f7d0e15a",
+        "af_d45d9c48f01dea6efd65ec4ac50b8300",
+        "af_d59cd678388ec06fcca5cdf2ae0d098c",
+        "af_d64d5ab2c110dc15e947b8c119bfaa76",
+        "af_dca6a52c3f9833ecc51555954f961589",
+        "af_e11ba27bf1fa16ea6762e1af8f5dd12c",
+        "af_e52551de8108a1ba0c6713570265d191",
+        "af_e81aa939d3e049170c546fcbf3d829dc",
+        "af_effb3c298845f83d8f7f856873d6959d",
+        "af_f5e11c408966f36ebe9a788eea4a7af7",
+        "af_fcd20229a3f436ca491ed3a076e3c7ed",
+        "af_fdde3ce840af9cd68b7bacabf7189087",
+        "af_ffa6a390887ced162b87d0ba5fc9e454"
       ]
     }
   ]
