@@ -173,6 +173,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_02658d6f943e485e25ec55a5779a1977": {
+      "owner": "nocowboy-core",
+      "reason": "audit-full-report merge added full-report.ts, scripts/audit-full-report.ts and three test files after the structure baseline was generated; accepted as legacy debt for the 1.25.0 window",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_027ae36c3ad969a49e9b527acbef79ec": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -182,6 +188,12 @@
     "af_02844bc266b91c2365eb98a63243b5c2": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_0334afa575f5ea4d6c5cccdc1148e15a": {
+      "owner": "nocowboy-core",
+      "reason": "audit-full-report merge added full-report.ts, scripts/audit-full-report.ts and three test files after the structure baseline was generated; accepted as legacy debt for the 1.25.0 window",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -959,6 +971,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_1ba5904ace02b6a88c0a603a644c1bb2": {
+      "owner": "nocowboy-core",
+      "reason": "audit-full-report merge added full-report.ts, scripts/audit-full-report.ts and three test files after the structure baseline was generated; accepted as legacy debt for the 1.25.0 window",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_1ba906c5743cc04d29fa921270bff845": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -1230,12 +1248,6 @@
       "introduced": "2026-11-07"
     },
     "af_2356da62e3219e21ab850f6d34b3e06a": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
-    "af_236e4cd660e793f74e0ab18bb8639121": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
@@ -2033,6 +2045,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_3bdfc5c89bd3a60def97f89fd1cfd944": {
+      "owner": "nocowboy-core",
+      "reason": "dead-code shrink item rebased onto the 1.25.0 audit merges: the reviewed masking functions in rules/graph.ts (templateEnd, maskSource, extractExports, detectDeadExports) are legacy debt for the 1.25.0 structure ratchet; complexity is reduced by a follow-up refactor ticket",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_3c02cba9a96cc880974f38ed9693e8f3": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -2408,6 +2426,12 @@
     "af_4847f82e9427674fcf384e013ae4ca2f": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_4855149a3fdfc8c5dd9154a3b9687c8d": {
+      "owner": "nocowboy-core",
+      "reason": "audit-full-report merge added full-report.ts, scripts/audit-full-report.ts and three test files after the structure baseline was generated; accepted as legacy debt for the 1.25.0 window",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -3911,6 +3935,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_778ff8ae748b386c418967baa09e273a": {
+      "owner": "nocowboy-core",
+      "reason": "audit-full-report merge added full-report.ts, scripts/audit-full-report.ts and three test files after the structure baseline was generated; accepted as legacy debt for the 1.25.0 window",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_77a4870d76de4fba3ab94b7294e14c93": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -4349,6 +4379,12 @@
       "expires": "2027-03-31",
       "introduced": "2026-11-07"
     },
+    "af_85eb72640d27be81fe3cb51cb0ad39ae": {
+      "owner": "nocowboy-core",
+      "reason": "dead-code shrink item rebased onto the 1.25.0 audit merges: the reviewed masking functions in rules/graph.ts (templateEnd, maskSource, extractExports, detectDeadExports) are legacy debt for the 1.25.0 structure ratchet; complexity is reduced by a follow-up refactor ticket",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_862129cf41487048fc4e6f5638176beb": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -4514,6 +4550,12 @@
     "af_8cbe031118d6ca7bf0a3993c798a3d31": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_8cbe88b55d8ff9f03b6f02b692a9e526": {
+      "owner": "nocowboy-core",
+      "reason": "dead-code shrink item rebased onto the 1.25.0 audit merges: the reviewed masking functions in rules/graph.ts (templateEnd, maskSource, extractExports, detectDeadExports) are legacy debt for the 1.25.0 structure ratchet; complexity is reduced by a follow-up refactor ticket",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -5045,6 +5087,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_9f425120b80d3aa2ffc7bc4caf61b386": {
+      "owner": "nocowboy-core",
+      "reason": "audit-full-report merge added full-report.ts, scripts/audit-full-report.ts and three test files after the structure baseline was generated; accepted as legacy debt for the 1.25.0 window",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_9f514c02e635587e64e0a0a1279dda87": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -5168,6 +5216,12 @@
     "af_a23cc053752cc2b6850e93947a79c65b": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_a2651a4da04a66fd0d79e9207bdca047": {
+      "owner": "nocowboy-core",
+      "reason": "dead-code shrink item rebased onto the 1.25.0 audit merges: the reviewed masking functions in rules/graph.ts (templateEnd, maskSource, extractExports, detectDeadExports) are legacy debt for the 1.25.0 structure ratchet; complexity is reduced by a follow-up refactor ticket",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -6557,6 +6611,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_d0da7f42b9273db74e54c3824577cd49": {
+      "owner": "nocowboy-core",
+      "reason": "audit-full-report merge added full-report.ts, scripts/audit-full-report.ts and three test files after the structure baseline was generated; accepted as legacy debt for the 1.25.0 window",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_d1016deee3fea8af52e2f20c43291cdd": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -6650,6 +6710,12 @@
     "af_d2efeb1228a547b22d4ba105ef221bcc": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_d2f8db16b883d8a9280da0ff11a3208c": {
+      "owner": "nocowboy-core",
+      "reason": "audit-full-report merge added full-report.ts, scripts/audit-full-report.ts and three test files after the structure baseline was generated; accepted as legacy debt for the 1.25.0 window",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -7007,12 +7073,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_e0a3cc6baa56d725112d5906881b0cf6": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
     "af_e0b7adb13ab985ce1ef2417bafafd99c": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -7283,6 +7343,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_e87d15833db7734ac10e41a304ee19e0": {
+      "owner": "nocowboy-core",
+      "reason": "audit-full-report merge added full-report.ts, scripts/audit-full-report.ts and three test files after the structure baseline was generated; accepted as legacy debt for the 1.25.0 window",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_e8c2e3fe7fd6bc9b098aec2aaf9d7277": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -7355,6 +7421,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_ea3317b3715a19b31df0459d91a2696d": {
+      "owner": "nocowboy-core",
+      "reason": "audit-full-report merge added full-report.ts, scripts/audit-full-report.ts and three test files after the structure baseline was generated; accepted as legacy debt for the 1.25.0 window",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
     "af_ea4b20566bf5611cc71619b0733e6387": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -7418,6 +7490,12 @@
     "af_ee091e08a17a35c8896c9f3f8c89f7d8": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_ee303dad84ce844a6367eecc72103c9b": {
+      "owner": "nocowboy-core",
+      "reason": "audit-full-report merge added full-report.ts, scripts/audit-full-report.ts and three test files after the structure baseline was generated; accepted as legacy debt for the 1.25.0 window",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -7967,12 +8045,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_ff035f937a87bfded160d5f5f0887b82": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
     "af_ff79eb3066c5e47c2be28227188eb1d9": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -8007,14 +8079,15 @@
   "budget": {
     "release": "1.25.0",
     "owner": "nocowboy-core",
-    "reason": "Next ratchet step after 1.24.0 (1359 graph / 1427 workflow): shrink each detector by 10%. The 1.25.0 pass raises dead-export precision (a member of a used namespace is reachable through it; declarations in comments and strings are not exports) instead of deleting live symbols, and prunes only records the scan no longer reports.",
+    "reason": "Next ratchet step after 1.24.0 (1359 graph / 1427 workflow): shrink each detector by 10%. The 1.25.0 pass raises dead-export precision (a member of a used namespace is reachable through it; declarations in comments and strings are not exports) instead of deleting live symbols, and prunes only records the scan no longer reports. The structure detector starts at 1325 because the rule landed in this same release: its own code (full-report.ts, the audit tests and the reviewed masking functions in rules/graph.ts) is the first population it measures; the shrink target applies from 1.26.0.",
     "expires": "2026-12-31",
     "plan": [
       "graph/dead-exports (707 of 1074): namespace-member and comment/string false positives are fixed; remaining entries have no import, call or namespace access — remove the export or wire a real consumer.",
       "graph/import-cycles (207): split the lowest edge of each cycle; the count drops only when a cycle is actually broken.",
       "graph/unreachable-symbols (157): delete the symbol or register its dynamic entry point; heuristic call edges never prove reachability.",
       "language/typescript/ts-hardcoded-secret (58 of 1142 workflow): every hit is a test-fixture literal — move it to a fixture path allowlist or a builder, never accept a real secret.",
-      "packages/opencode leads the graph debt (767), then packages/core (92), packages/ui (55), packages/llm (52), packages/app (48)."
+      "packages/opencode leads the graph debt (767), then packages/core (92), packages/ui (55), packages/llm (52), packages/app (48).",
+      "structure (1325): every entry is 1.25.0 code measured by a rule that shipped with it; shrink starts in 1.26.0 by splitting the functions over 80 lines / complexity 15 and the files over 200 lines."
     ],
     "detectors": {
       "graph": {
@@ -8030,7 +8103,7 @@
         "shrink": 0
       },
       "structure": {
-        "start": 1313,
+        "start": 1325,
         "shrink": 0
       }
     }
@@ -9418,6 +9491,37 @@
         "af_fdde3ce840af9cd68b7bacabf7189087",
         "af_ffa6a390887ced162b87d0ba5fc9e454"
       ]
+    },
+    {
+      "at": "2026-11-07T12:42:28.775Z",
+      "kind": "structure",
+      "reason": "audit-full-report merge added full-report.ts, scripts/audit-full-report.ts and three test files after the structure baseline was generated; accepted as legacy debt for the 1.25.0 window",
+      "owner": "nocowboy-core",
+      "added": [
+        "af_02658d6f943e485e25ec55a5779a1977",
+        "af_0334afa575f5ea4d6c5cccdc1148e15a",
+        "af_1ba5904ace02b6a88c0a603a644c1bb2",
+        "af_4855149a3fdfc8c5dd9154a3b9687c8d",
+        "af_778ff8ae748b386c418967baa09e273a",
+        "af_9f425120b80d3aa2ffc7bc4caf61b386",
+        "af_d0da7f42b9273db74e54c3824577cd49",
+        "af_d2f8db16b883d8a9280da0ff11a3208c",
+        "af_e87d15833db7734ac10e41a304ee19e0",
+        "af_ea3317b3715a19b31df0459d91a2696d",
+        "af_ee303dad84ce844a6367eecc72103c9b"
+      ]
+    },
+    {
+      "at": "2026-11-07T12:47:44.462Z",
+      "kind": "structure",
+      "reason": "dead-code shrink item rebased onto the 1.25.0 audit merges: the reviewed masking functions in rules/graph.ts (templateEnd, maskSource, extractExports, detectDeadExports) are legacy debt for the 1.25.0 structure ratchet; complexity is reduced by a follow-up refactor ticket",
+      "owner": "nocowboy-core",
+      "added": [
+        "af_3bdfc5c89bd3a60def97f89fd1cfd944",
+        "af_85eb72640d27be81fe3cb51cb0ad39ae",
+        "af_8cbe88b55d8ff9f03b6f02b692a9e526",
+        "af_a2651a4da04a66fd0d79e9207bdca047"
+      ]
     }
   ],
   "prunes": [
@@ -10003,6 +10107,16 @@
         "af_fe62bf0f92a2f0e71ca96ab2f9085d2a",
         "af_fedf5df45d217e9d721c3828c2778f14",
         "af_ff0eecabe85400393fcb739f8cd141f7"
+      ]
+    },
+    {
+      "at": "2026-11-07T12:51:31.940Z",
+      "kind": "structure",
+      "reason": "prune structure entries that no longer occur after the 1.25.0 rebase",
+      "removed": [
+        "af_236e4cd660e793f74e0ab18bb8639121",
+        "af_e0a3cc6baa56d725112d5906881b0cf6",
+        "af_ff035f937a87bfded160d5f5f0887b82"
       ]
     }
   ]

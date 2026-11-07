@@ -295,3 +295,30 @@ describe("audit baseline authority", () => {
     expect(authority.untrackedRoots).toEqual([])
   })
 })
+
+describe("audit baseline notes prune kinds", () => {
+  test("accepts a structure prune", () => {
+    const root = tempRoot()
+    const path = writeNotes(root, {
+      prunes: [
+        {
+          at: "2026-11-07T00:00:00.000Z",
+          kind: "structure",
+          reason: "structure entries no longer occur after the 1.25.0 rebase",
+          removed: ["af_structure_dead"],
+        },
+      ],
+    })
+    const notes = loadBaselineNotes(path)
+    expect(notes.prunes).toHaveLength(1)
+    expect(notes.prunes[0]!.kind).toBe("structure")
+  })
+
+  test("rejects an unknown prune kind", () => {
+    const root = tempRoot()
+    const path = writeNotes(root, {
+      prunes: [{ at: "2026-11-07T00:00:00.000Z", kind: "nonsense", reason: "x", removed: [] }],
+    })
+    expect(() => loadBaselineNotes(path)).toThrow("prunes[0].kind")
+  })
+})

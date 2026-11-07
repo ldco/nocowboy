@@ -92,6 +92,11 @@
       "path": "packages/opencode/src/nocowboy/audit/rules/renar.ts"
     },
     {
+      "id": "af_02658d6f943e485e25ec55a5779a1977",
+      "ruleId": "structure/file-length",
+      "path": "packages/opencode/test/nocowboy/audit/cli.test.ts"
+    },
+    {
       "id": "af_027ae36c3ad969a49e9b527acbef79ec",
       "ruleId": "structure/function-length",
       "path": "packages/opencode/src/nocowboy/session/stream-idle.ts"
@@ -100,6 +105,11 @@
       "id": "af_02844bc266b91c2365eb98a63243b5c2",
       "ruleId": "structure/function-length",
       "path": "packages/app/src/api/client.ts"
+    },
+    {
+      "id": "af_0334afa575f5ea4d6c5cccdc1148e15a",
+      "ruleId": "structure/cyclomatic-complexity",
+      "path": "packages/opencode/src/nocowboy/audit/full-report.ts"
     },
     {
       "id": "af_03357696d85e7d6d565c733943ae6b5c",
@@ -747,6 +757,11 @@
       "path": "packages/opencode/src/nocowboy/roadmap/backlog-import.ts"
     },
     {
+      "id": "af_1ba5904ace02b6a88c0a603a644c1bb2",
+      "ruleId": "structure/cyclomatic-complexity",
+      "path": "scripts/audit-full-report.ts"
+    },
+    {
       "id": "af_1ba906c5743cc04d29fa921270bff845",
       "ruleId": "structure/cyclomatic-complexity",
       "path": "packages/opencode/src/nocowboy/scheduler/cron.ts"
@@ -970,11 +985,6 @@
       "id": "af_2356da62e3219e21ab850f6d34b3e06a",
       "ruleId": "structure/function-length",
       "path": "packages/core/src/github-copilot/responses/openai-responses-language-model.ts"
-    },
-    {
-      "id": "af_236e4cd660e793f74e0ab18bb8639121",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/nocowboy/audit/release-report.ts"
     },
     {
       "id": "af_2387d7f747f343c6e60338b0f1d00a7b",
@@ -1627,6 +1637,11 @@
       "path": "packages/opencode/src/command/index.ts"
     },
     {
+      "id": "af_3bdfc5c89bd3a60def97f89fd1cfd944",
+      "ruleId": "structure/cyclomatic-complexity",
+      "path": "packages/opencode/src/nocowboy/audit/rules/graph.ts"
+    },
+    {
       "id": "af_3c02cba9a96cc880974f38ed9693e8f3",
       "ruleId": "structure/function-length",
       "path": "script/upstream/transforms/transform-package-json.ts"
@@ -1935,6 +1950,11 @@
       "id": "af_4847f82e9427674fcf384e013ae4ca2f",
       "ruleId": "structure/file-length",
       "path": "packages/core/src/util/log.ts"
+    },
+    {
+      "id": "af_4855149a3fdfc8c5dd9154a3b9687c8d",
+      "ruleId": "structure/cyclomatic-complexity",
+      "path": "packages/opencode/src/nocowboy/audit/release-report.ts"
     },
     {
       "id": "af_48952f35cffec4868f50c6ca98c2e61b",
@@ -3187,6 +3207,11 @@
       "path": "packages/nocowboy-indexing/src/indexing/embedders/bedrock.ts"
     },
     {
+      "id": "af_778ff8ae748b386c418967baa09e273a",
+      "ruleId": "structure/file-length",
+      "path": "packages/opencode/src/nocowboy/audit/full-report.ts"
+    },
+    {
       "id": "af_77a4870d76de4fba3ab94b7294e14c93",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/cli/run/session-data.test.ts"
@@ -3537,6 +3562,11 @@
       "path": "packages/opencode/src/nocowboy/task/registry.ts"
     },
     {
+      "id": "af_85eb72640d27be81fe3cb51cb0ad39ae",
+      "ruleId": "structure/cyclomatic-complexity",
+      "path": "packages/opencode/src/nocowboy/audit/rules/graph.ts"
+    },
+    {
       "id": "af_862129cf41487048fc4e6f5638176beb",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/nocowboy/server-auth-hardening.test.ts"
@@ -3675,6 +3705,11 @@
       "id": "af_8cbe031118d6ca7bf0a3993c798a3d31",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/share/share-next.test.ts"
+    },
+    {
+      "id": "af_8cbe88b55d8ff9f03b6f02b692a9e526",
+      "ruleId": "structure/cyclomatic-complexity",
+      "path": "packages/opencode/src/nocowboy/audit/rules/graph.ts"
     },
     {
       "id": "af_8cded004b979c0c953eca0fd239b801c",
@@ -4117,6 +4152,11 @@
       "path": "packages/llm/test/recorded-scenarios.ts"
     },
     {
+      "id": "af_9f425120b80d3aa2ffc7bc4caf61b386",
+      "ruleId": "structure/cyclomatic-complexity",
+      "path": "packages/opencode/src/nocowboy/audit/full-report.ts"
+    },
+    {
       "id": "af_9f514c02e635587e64e0a0a1279dda87",
       "ruleId": "structure/function-length",
       "path": "packages/opencode/src/nocowboy/cli/cmd/tui/routes/session/permission.tsx"
@@ -4220,6 +4260,11 @@
       "id": "af_a23cc053752cc2b6850e93947a79c65b",
       "ruleId": "structure/cyclomatic-complexity",
       "path": "packages/opencode/src/nocowboy/components/embedded-terminal.tsx"
+    },
+    {
+      "id": "af_a2651a4da04a66fd0d79e9207bdca047",
+      "ruleId": "structure/cyclomatic-complexity",
+      "path": "packages/opencode/src/nocowboy/audit/rules/graph.ts"
     },
     {
       "id": "af_a277557538dd1d928cff36ba2934bf9b",
@@ -5372,6 +5417,11 @@
       "path": "packages/opencode/test/session/network.test.ts"
     },
     {
+      "id": "af_d0da7f42b9273db74e54c3824577cd49",
+      "ruleId": "structure/file-length",
+      "path": "packages/opencode/test/nocowboy/audit/audit-full-report.test.ts"
+    },
+    {
       "id": "af_d1016deee3fea8af52e2f20c43291cdd",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/server/worktree-endpoint-repro.test.ts"
@@ -5450,6 +5500,11 @@
       "id": "af_d2efeb1228a547b22d4ba105ef221bcc",
       "ruleId": "structure/function-length",
       "path": "packages/ui/src/pierre/kilo-diff-theme.ts"
+    },
+    {
+      "id": "af_d2f8db16b883d8a9280da0ff11a3208c",
+      "ruleId": "structure/function-length",
+      "path": "packages/opencode/src/nocowboy/audit/release-report.ts"
     },
     {
       "id": "af_d3b968a6ec59ba78c68763ae6b67c06e",
@@ -5747,11 +5802,6 @@
       "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/dialog-model.tsx"
     },
     {
-      "id": "af_e0a3cc6baa56d725112d5906881b0cf6",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/nocowboy/audit/release-report.ts"
-    },
-    {
       "id": "af_e0b7adb13ab985ce1ef2417bafafd99c",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/acp/event-subscription.test.ts"
@@ -5977,6 +6027,11 @@
       "path": "packages/opencode/test/nocowboy/goal-persistence.test.ts"
     },
     {
+      "id": "af_e87d15833db7734ac10e41a304ee19e0",
+      "ruleId": "structure/function-length",
+      "path": "packages/opencode/src/nocowboy/audit/release-report.ts"
+    },
+    {
       "id": "af_e8c2e3fe7fd6bc9b098aec2aaf9d7277",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/nocowboy/tool/worktree.ts"
@@ -6037,6 +6092,11 @@
       "path": "packages/opencode/src/server/routes/instance/httpapi/handlers/voice.ts"
     },
     {
+      "id": "af_ea3317b3715a19b31df0459d91a2696d",
+      "ruleId": "structure/cyclomatic-complexity",
+      "path": "packages/opencode/src/nocowboy/audit/release-report.ts"
+    },
+    {
       "id": "af_ea4b20566bf5611cc71619b0733e6387",
       "ruleId": "structure/function-length",
       "path": "packages/ui/src/components/select.tsx"
@@ -6090,6 +6150,11 @@
       "id": "af_ee091e08a17a35c8896c9f3f8c89f7d8",
       "ruleId": "structure/function-length",
       "path": "packages/opencode/src/cli/cmd/tui/plugin/runtime.ts"
+    },
+    {
+      "id": "af_ee303dad84ce844a6367eecc72103c9b",
+      "ruleId": "structure/file-length",
+      "path": "packages/opencode/test/nocowboy/audit/full-report.test.ts"
     },
     {
       "id": "af_ee464d087e276575277b64685cbe0a77",
@@ -6535,11 +6600,6 @@
       "id": "af_ff0331ffc23c790b33efc1081519bcf9",
       "ruleId": "structure/function-length",
       "path": "packages/opencode/src/acp/agent.ts"
-    },
-    {
-      "id": "af_ff035f937a87bfded160d5f5f0887b82",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/nocowboy/audit/release-report.ts"
     },
     {
       "id": "af_ff79eb3066c5e47c2be28227188eb1d9",

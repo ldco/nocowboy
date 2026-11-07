@@ -250,8 +250,8 @@ function prunes(value: unknown): BaselinePruneRecord[] {
       throw new Error(`prunes[${index}] must be an object`)
     }
     const record = entry as Record<string, unknown>
-    if (record.kind !== "graph" && record.kind !== "workflow" && record.kind !== "boundary") {
-      throw new Error(`prunes[${index}].kind must be graph, workflow or boundary`)
+    if (typeof record.kind !== "string" || !isAuditBaselineKind(record.kind)) {
+      throw new Error(`prunes[${index}].kind must name a tracked detector`)
     }
     const at = nonEmpty(record.at, `prunes[${index}].at`)
     const reason = nonEmpty(record.reason, `prunes[${index}].reason`)
