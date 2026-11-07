@@ -39,6 +39,14 @@
   > `audit-baseline-trunk-authority`.
   >
   > Source: docs/backlog/working/1.24.0/audit-baseline-budget-shrink.md
+  `verify:test packages/opencode/test/nocowboy/audit/graph/baseline-budget.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/baseline-control.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/workflow/workflow.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/baseline-notes.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/shrink-report.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/baseline-command.ts`
+  `verify:file scripts/audit-baseline-notes.json`
+  `verify:file docs/features/audit-baseline-budget-shrink.md`
 - ⬜ Audit merge gate: audit diff обязателен на каждом merge
   > ## Контекст
   > Roadmap gate (audit #2) есть, но сам аудит не обязателен. Пока `audit full` не является шагом merge, система остаётся «красивой, но необязательной».
@@ -99,6 +107,14 @@
   > `audit-false-positive-containment`.
   >
   > Source: docs/backlog/working/1.24.0/audit-confidence-gating.md
+  `verify:test packages/opencode/test/nocowboy/audit/confidence.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/verify/verifier.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/precision/report.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/confidence.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/ratchet.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/tickets.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/verify/verifier.ts`
+  `verify:file docs/features/audit-confidence-gating.md`
 - ⬜ Self-application: аудит на самом NoCowboy как release-артефакт
   > ## Контекст
   > Baseline большой, precision не публикуется. Нет доказательства, что аудит полезен на себе, а не только на фикстурах.

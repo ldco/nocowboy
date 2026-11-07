@@ -275,7 +275,7 @@
     {
       "id": "audit-baseline-budget-shrink",
       "title": "Baseline budget: владелец, причина и обязательное сокращение",
-      "status": "merged",
+      "status": "in_review",
       "version": "v1.24.0",
       "notes": "## Контекст\nBaseline уже 1667 + 1799 записей. Ratchet умеет «не расти», но ничто не заставляет сокращать. Через 2–3 релиза это музей легаси: «новых нет» будет означать «мы перестали смотреть».\n\n## Что делает\n- У каждой baseline-записи есть owner, reason и expires (файл `scripts/audit-baseline-notes.json` или поля записи); запись без причины не принимается.\n- `audit full` печатает shrink report: fixed id, топ правил, возраст записей.\n- `audit baseline --update` требует `--reason`; рост без причины — exit 1.\n- Бюджет на детектор и релизный target (например, −10% записей за релиз); release-check падает при превышении.\n- План сокращения: какие правила/пакеты дают больше всего записей и что делаем (фикс, allowlist с причиной, удаление правила).\n\n## Точки кода\n- `packages/opencode/src/nocowboy/audit/baseline.ts`, `ratchet.ts`\n- `scripts/audit-*-baseline.json`, `scripts/graph-audit.ts`, `scripts/quality-ratchet.ts`\n- `docs/features/audit-baseline-budget.md`\n\n## AC\n- Baseline-запись без owner/reason отклоняется.\n- `--update --reason` принимает рост; `--update` без причины — exit 1.\n- Shrink report перечисляет fixed id и топ правил.\n- Релизный бюджет проверяется и падает при превышении.\n- Тест на temp-baseline.\n\n**Priority:** P0\n**Version при импорте:** v1.24.0\n\n## Зависимости\n`audit-baseline-trunk-authority`.\n\nSource: docs/backlog/working/1.24.0/audit-baseline-budget-shrink.md",
       "source": "docs/backlog/working/1.24.0/audit-baseline-budget-shrink.md",
@@ -287,7 +287,41 @@
         "merged_at": "2026-11-07T04:45:06.052Z",
         "merged_sha": "bd07a97b70acc3fdc82e2f77903ac61713062f55",
         "attempts": 1
-      }
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/graph/baseline-budget.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/baseline-control.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/workflow/workflow.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/baseline-notes.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/shrink-report.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/baseline-command.ts"
+        },
+        {
+          "type": "file",
+          "path": "scripts/audit-baseline-notes.json"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-baseline-budget-shrink.md"
+        }
+      ]
     },
     {
       "id": "audit-ci-merge-gate",
@@ -316,7 +350,41 @@
         "merged_at": "2026-11-07T04:55:43.090Z",
         "merged_sha": "2f2f23f96f01411b0a8967ca70107ab1e40e0d37",
         "attempts": 1
-      }
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/confidence.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/verify/verifier.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/precision/report.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/confidence.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/ratchet.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/tickets.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-confidence-gating.md"
+        }
+      ]
     },
     {
       "id": "audit-self-application-report",
