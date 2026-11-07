@@ -62,6 +62,15 @@
   > **Version при импорте:** v1.23.0
   >
   > Source: docs/backlog/working/1.23.0/audit-semantic-subsystems.md
+  `verify:test packages/opencode/test/nocowboy/audit/semantic/semantic.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/semantic/prompt.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/semantic/ledger.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/semantic/slice.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/semantic/prompt.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/semantic/runner.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/semantic/validator.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/semantic/ledger.ts`
+  `verify:file docs/features/audit-semantic-subsystems.md`
 - ⬜ Findings → roadmap, ratchet и команда /audit
   > ## Контекст
   >
