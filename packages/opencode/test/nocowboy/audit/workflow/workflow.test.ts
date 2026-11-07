@@ -44,6 +44,7 @@ function writeNotes(root: string): string {
         paths: {},
         ids: {},
         updates: [],
+        prunes: [],
       },
       null,
       2,

@@ -425,7 +425,10 @@ function renderAuditReport(data: AuditReportData): string {
   lines.push("")
   lines.push("## Run summary")
   lines.push("")
-  lines.push(`- Findings: **${data.findings}** (confirmed ${data.confirmed.length}, hypothesis ${data.hypothesis.length})`)
+  const confirmedShare = data.findings === 0 ? 0 : (data.confirmed.length / data.findings) * 100
+  lines.push(
+    `- Findings: **${data.findings}** (confirmed ${data.confirmed.length}, hypothesis ${data.hypothesis.length}, confirmed share ${confirmedShare.toFixed(1)}%)`,
+  )
   lines.push(`- Unchecked domains: **${data.unchecked.length}**`)
   if (data.graph) {
     lines.push(

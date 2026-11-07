@@ -66,6 +66,7 @@ function noteFixture(overrides: NoteFixture = {}): unknown {
     ids: overrides.ids ?? {},
     ...(overrides.budget ? { budget: overrides.budget } : {}),
     updates: [],
+    prunes: [],
   }
 }
 
@@ -321,6 +322,21 @@ describe("release budget", () => {
     expect(text).toContain("FAIL over by 1")
   })
 
+  test("prints the owner, reason, expiry and plan of the target", () => {
+    const targeted = {
+      release: "1.25.0",
+      owner: "nocowboy-core",
+      reason: "next 10% ratchet step",
+      expires: "2026-12-31",
+      plan: ["graph/dead-exports: remove the export or wire a consumer"],
+      detectors: { graph: { start: 100, shrink: 0.1 } },
+    }
+    const text = renderReleaseBudget(evaluateReleaseBudget(targeted, { graph: 90 }, ["graph"]))
+    expect(text).toContain("owner nocowboy-core, expires 2026-12-31")
+    expect(text).toContain("reason: next 10% ratchet step")
+    expect(text).toContain("graph/dead-exports: remove the export or wire a consumer")
+  })
+
   test("--release-check fails when a tracked baseline is over target and never scans", async () => {
     const root = tempRoot()
     writeNotes(root, noteFixture({ defaults: LEGACY_DEFAULT, budget }))
@@ -434,6 +450,7 @@ describe("notes persistence", () => {
       paths: {},
       ids: {},
       updates: [],
+      prunes: [],
     }
     const path = join(root, AUDIT_BASELINE_NOTES_PATH)
     saveBaselineNotes(path, notes)

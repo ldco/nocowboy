@@ -67,6 +67,16 @@ interface BaselineUpdateRecord {
   added: string[]
 }
 
+interface BaselinePruneRecord {
+  /** ISO timestamp of the prune. */
+  at: string
+  kind: AuditBaselineKind
+  /** Why the removed records were accepted as fixed. Never empty. */
+  reason: string
+  /** Stable ids removed because the scan no longer reports them. */
+  removed: string[]
+}
+
 interface ReleaseBudgetSpec {
   /** Entry count at the start of the release window. */
   start: number
@@ -75,8 +85,16 @@ interface ReleaseBudgetSpec {
 }
 
 export interface BaselineBudget {
-  /** Release tag the budget applies to (`1.24.0`). */
+  /** Release tag the budget applies to (`1.25.0`). */
   release: string
+  /** Accountable owner of the shrink target. */
+  owner?: string
+  /** Why this target was chosen. Never empty when present. */
+  reason?: string
+  /** ISO date the target must be met or re-reviewed. */
+  expires?: string
+  /** Concrete steps behind the target (which rules/packages, what is done). */
+  plan?: string[]
   detectors: Partial<Record<AuditBaselineKind, ReleaseBudgetSpec>>
 }
 
@@ -89,6 +107,8 @@ export interface BaselineNotes {
   ids: Record<string, BaselineNoteFields>
   budget?: BaselineBudget
   updates: BaselineUpdateRecord[]
+  /** Removed records and why each prune was accepted as fixed. */
+  prunes: BaselinePruneRecord[]
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -172,7 +192,30 @@ function budget(value: unknown): BaselineBudget | undefined {
     }
     detectors[kind] = { start: spec.start, shrink: spec.shrink }
   }
-  return { release, detectors }
+  const owner = nonEmpty(record.owner, "budget.owner")
+  const reason = nonEmpty(record.reason, "budget.reason")
+  const expires = nonEmpty(record.expires, "budget.expires")
+  if (expires !== undefined && !isIsoDate(expires)) {
+    throw new Error("budget.expires must be an ISO date (YYYY-MM-DD)")
+  }
+  let plan: string[] | undefined
+  if (record.plan !== undefined) {
+    if (!Array.isArray(record.plan)) throw new Error("budget.plan must be an array of strings")
+    plan = record.plan.map((step, index) => {
+      const value = nonEmpty(step, `budget.plan[${index}]`)
+      if (!value) throw new Error(`budget.plan[${index}] must not be empty`)
+      return value
+    })
+    if (plan.length === 0) throw new Error("budget.plan must not be empty")
+  }
+  return {
+    release,
+    ...(owner ? { owner } : {}),
+    ...(reason ? { reason } : {}),
+    ...(expires ? { expires } : {}),
+    ...(plan ? { plan } : {}),
+    detectors,
+  }
 }
 
 function updates(value: unknown): BaselineUpdateRecord[] {
@@ -196,6 +239,27 @@ function updates(value: unknown): BaselineUpdateRecord[] {
       throw new Error(`updates[${index}].added must be an array of ids`)
     }
     return { at, kind: record.kind, reason, owner, added: [...record.added] }
+  })
+}
+
+function prunes(value: unknown): BaselinePruneRecord[] {
+  if (value === undefined) return []
+  if (!Array.isArray(value)) throw new Error("prunes must be an array")
+  return value.map((entry, index) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      throw new Error(`prunes[${index}] must be an object`)
+    }
+    const record = entry as Record<string, unknown>
+    if (record.kind !== "graph" && record.kind !== "workflow" && record.kind !== "boundary") {
+      throw new Error(`prunes[${index}].kind must be graph, workflow or boundary`)
+    }
+    const at = nonEmpty(record.at, `prunes[${index}].at`)
+    const reason = nonEmpty(record.reason, `prunes[${index}].reason`)
+    if (!at || !reason) throw new Error(`prunes[${index}] requires at and reason`)
+    if (!Array.isArray(record.removed) || !record.removed.every((id) => typeof id === "string")) {
+      throw new Error(`prunes[${index}].removed must be an array of ids`)
+    }
+    return { at, kind: record.kind, reason, removed: [...record.removed] }
   })
 }
 
@@ -227,6 +291,7 @@ export function parseBaselineNotes(json: string): BaselineNotes {
     ids: layerMap(record.ids, "ids"),
     ...(parsedBudget ? { budget: parsedBudget } : {}),
     updates: updates(record.updates),
+    prunes: prunes(record.prunes),
   }
 }
 
@@ -258,6 +323,7 @@ export function saveBaselineNotes(path: string, notes: BaselineNotes): BaselineN
     ids: sortMap(notes.ids),
     ...(notes.budget ? { budget: notes.budget } : {}),
     updates: notes.updates,
+    prunes: notes.prunes,
   }
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, JSON.stringify(normalized, null, 2) + "\n", "utf-8")
@@ -391,17 +457,40 @@ export function recordBaselineUpdate(notes: BaselineNotes, input: BaselineUpdate
   }
 }
 
-/** Drop per-id notes for entries that left the baseline; the update log remains. */
-export function pruneBaselineNotes(notes: BaselineNotes, removed: readonly string[]): BaselineNotes {
+/**
+ * Drop per-id notes for entries that left the baseline and record why. The
+ * update log keeps every accepted growth; the prune log keeps every removal, so
+ * a shrinking baseline still explains each id it no longer carries.
+ */
+export function pruneBaselineNotes(
+  notes: BaselineNotes,
+  removed: readonly string[],
+  input: { kind: AuditBaselineKind; reason: string; at?: Date },
+): BaselineNotes {
   if (removed.length === 0) return notes
+  const reason = input.reason.trim()
+  if (reason === "") throw new Error("a baseline prune requires a non-empty reason")
   const ids = { ...notes.ids }
   for (const id of removed) delete ids[id]
-  return { ...notes, ids }
+  const at = (input.at ?? new Date()).toISOString()
+  return {
+    ...notes,
+    ids,
+    prunes: [...notes.prunes, { at, kind: input.kind, reason, removed: [...new Set(removed)] }],
+  }
 }
 
 export interface ReleaseBudgetResult {
   release: string
   kind: AuditBaselineKind
+  /** Accountable owner of the target, inherited from the budget. */
+  owner?: string
+  /** Why the target was chosen, inherited from the budget. */
+  reason?: string
+  /** ISO date the target must be met or re-reviewed. */
+  expires?: string
+  /** Concrete steps behind the target. */
+  plan?: readonly string[]
   start: number
   shrink: number
   /** Entry count allowed at release: `ceil(start * (1 - shrink))`. */
@@ -433,6 +522,10 @@ export function evaluateReleaseBudget(
     results.push({
       release: budget.release,
       kind,
+      ...(budget.owner ? { owner: budget.owner } : {}),
+      ...(budget.reason ? { reason: budget.reason } : {}),
+      ...(budget.expires ? { expires: budget.expires } : {}),
+      ...(budget.plan ? { plan: budget.plan } : {}),
       start: spec.start,
       shrink: spec.shrink,
       target,
@@ -453,6 +546,15 @@ export function renderReleaseBudget(results: readonly ReleaseBudgetResult[]): st
   const first = results[0]
   if (!first) return "release budget: no detectors configured"
   const lines = [`release budget ${first.release}`]
+  const details: string[] = []
+  if (first.owner) details.push(`owner ${first.owner}`)
+  if (first.expires) details.push(`expires ${first.expires}`)
+  if (details.length > 0) lines.push(`  ${details.join(", ")}`)
+  if (first.reason) lines.push(`  reason: ${first.reason}`)
+  if (first.plan && first.plan.length > 0) {
+    lines.push("  plan:")
+    for (const step of first.plan) lines.push(`    - ${step}`)
+  }
   for (const result of results) {
     const status = result.ok ? "OK" : `FAIL over by ${result.excess}`
     lines.push(

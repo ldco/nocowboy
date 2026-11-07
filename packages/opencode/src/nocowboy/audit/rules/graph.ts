@@ -333,6 +333,49 @@ interface ExportedDefinition {
   /** 1-based line of the export statement. */
   line: number
   isDefault: boolean
+  /**
+   * Exported namespaces this declaration is a member of, outermost first.
+   * A member is reachable through `Namespace.member` while the namespace is
+   * used, so it is not a dead export even when no `import { member }` exists.
+   */
+  namespaces?: string[]
+}
+
+/** One brace-delimited `namespace`/`module` block in a file. */
+interface NamespaceBlock {
+  name: string
+  /** Offset of the first body character (after `{`). */
+  start: number
+  /** Offset just past the closing `}`. */
+  end: number
+  /** False for a namespace that is not exported from the module. */
+  exported: boolean
+}
+
+const NAMESPACE_HEADER = /\b(export\s+)?(?:declare\s+)?(?:namespace|module)\s+([A-Za-z_$][\w$]*)\s*\{/g
+
+/**
+ * Namespace blocks of a masked source. A declaration inside a namespace is an
+ * export of that namespace, not of the module: it is only reachable through the
+ * namespace binding. Without this, `export namespace N { export const x }`
+ * produces a separate `x` export of the file and every member is reported dead
+ * even though consumers reach it as `N.x`.
+ */
+function namespaceBlocks(code: string): NamespaceBlock[] {
+  const blocks: NamespaceBlock[] = []
+  for (const match of code.matchAll(NAMESPACE_HEADER)) {
+    const open = (match.index ?? 0) + match[0].length
+    let depth = 1
+    let index = open
+    while (index < code.length && depth > 0) {
+      const char = code[index]
+      if (char === "{") depth += 1
+      else if (char === "}") depth -= 1
+      index += 1
+    }
+    blocks.push({ name: match[2] ?? "", start: open, end: index, exported: match[1] !== undefined })
+  }
+  return blocks
 }
 
 /** 1-based line for a character offset. */
@@ -340,6 +383,95 @@ function lineAt(source: string, index: number): number {
   let line = 1
   for (let i = 0; i < index && i < source.length; i++) if (source.charCodeAt(i) === 10) line++
   return line
+}
+
+/**
+ * Blank out comments — and, when `maskStrings` is set, string/template/regex
+ * bodies — while preserving every offset and line break.
+ *
+ * The export and import scans below match raw source text. Without masking, a
+ * code sample inside a doc comment (`@example export const Foo = …`) is read as
+ * a real declaration, and the dead-export rule reports a symbol that never
+ * existed. The scanner tracks strings, template literals and regex literals so
+ * that a `/` or a quote inside one of them is not mistaken for a comment or a
+ * declaration boundary. Offsets are preserved, so `lineAt` stays correct.
+ */
+function maskSource(source: string, maskStrings: boolean): string {
+  const out = source.split("")
+  const blank = (from: number, to: number): void => {
+    for (let index = from; index < to; index++) if (out[index] !== "\n") out[index] = " "
+  }
+  // A `/` starts a regex literal only where a value cannot end; after an
+  // identifier, number, `)` or `]` it is division. This is the standard
+  // approximation and is enough to keep the scanner aligned.
+  const valueEnd = /[A-Za-z0-9_$)\]]/
+  let lastSignificant = ""
+  let index = 0
+  while (index < source.length) {
+    const char = source[index]
+    const next = source[index + 1]
+    if (char === "/" && next === "/") {
+      const start = index
+      index += 2
+      while (index < source.length && source[index] !== "\n") index++
+      blank(start, index)
+      continue
+    }
+    if (char === "/" && next === "*") {
+      const start = index
+      index += 2
+      while (index < source.length && !(source[index] === "*" && source[index + 1] === "/")) index++
+      index = Math.min(index + 2, source.length)
+      blank(start, index)
+      continue
+    }
+    if (char === "/" && !valueEnd.test(lastSignificant)) {
+      const start = index
+      index += 1
+      let inClass = false
+      while (index < source.length) {
+        const current = source[index]
+        if (current === "\\") {
+          index += 2
+          continue
+        }
+        if (current === "[") inClass = true
+        else if (current === "]") inClass = false
+        else if (current === "/" && !inClass) {
+          index += 1
+          break
+        } else if (current === "\n") break
+        index += 1
+      }
+      if (maskStrings) blank(start, index)
+      lastSignificant = "x"
+      continue
+    }
+    if (char === '"' || char === "'" || char === "`") {
+      const quote = char
+      const start = index
+      index += 1
+      while (index < source.length) {
+        const current = source[index]
+        if (current === "\\") {
+          index += 2
+          continue
+        }
+        if (current === quote) {
+          index += 1
+          break
+        }
+        if (quote !== "`" && current === "\n") break
+        index += 1
+      }
+      if (maskStrings) blank(start, index)
+      lastSignificant = "x"
+      continue
+    }
+    if (!/\s/.test(char ?? "")) lastSignificant = char ?? ""
+    index += 1
+  }
+  return out.join("")
 }
 
 const EXPORT_DECLARATION =
@@ -366,26 +498,50 @@ function parseNamedSpecifiers(list: string): string[] {
 function extractExports(source: string, definitions: readonly AstDefinition[]): ExportedDefinition[] {
   const defined = new Set(definitions.map((definition) => definition.name))
   const found = new Map<string, ExportedDefinition>()
+  const code = maskSource(source, true)
 
-  const add = (localName: string, exportName: string, line: number, isDefault: boolean): void => {
-    const key = `${localName}\u0000${exportName}`
-    if (found.has(key)) return
-    found.set(key, { localName, exportName, line, isDefault })
+  const blocks = namespaceBlocks(code)
+
+  /**
+   * Enclosing exported namespaces of an offset, outermost first. A declaration
+   * inside a non-exported namespace is not a module export at all, so it is
+   * skipped by the caller.
+   */
+  const namespaceChain = (offset: number): string[] | undefined => {
+    const enclosing = blocks.filter((block) => offset >= block.start && offset < block.end)
+    if (enclosing.some((block) => !block.exported)) return undefined
+    return enclosing.sort((left, right) => left.start - right.start).map((block) => block.name)
   }
 
-  for (const match of source.matchAll(EXPORT_DECLARATION)) {
+  const add = (
+    localName: string,
+    exportName: string,
+    line: number,
+    isDefault: boolean,
+    namespaces?: string[],
+  ): void => {
+    const key = `${localName}\u0000${exportName}`
+    if (found.has(key)) return
+    found.set(key, { localName, exportName, line, isDefault, ...(namespaces && namespaces.length > 0 ? { namespaces } : {}) })
+  }
+
+  for (const match of code.matchAll(EXPORT_DECLARATION)) {
     const name = match[2]
     if (!name || name === "enum") continue
+    const namespaces = namespaceChain(match.index ?? 0)
+    if (namespaces === undefined) continue
     const isDefault = match[1] === "default"
-    add(name, isDefault ? "default" : name, lineAt(source, match.index ?? 0), isDefault)
+    add(name, isDefault ? "default" : name, lineAt(source, match.index ?? 0), isDefault, namespaces)
   }
 
   const REEXPORT_ONLY = /\bexport\s+(?:type\s+)?\{([^}]*)\}(?!\s*from\b)/g
-  for (const match of source.matchAll(REEXPORT_ONLY)) {
+  for (const match of code.matchAll(REEXPORT_ONLY)) {
+    const namespaces = namespaceChain(match.index ?? 0)
+    if (namespaces === undefined) continue
     const line = lineAt(source, match.index ?? 0)
     for (const localName of parseNamedSpecifiers(match[1] ?? "")) {
       if (!defined.has(localName)) continue
-      add(localName, localName, line, false)
+      add(localName, localName, line, false, namespaces)
     }
   }
 
@@ -469,7 +625,9 @@ function collectUsedSymbols(
   }
 
   for (const [importer, source] of sources) {
-    for (const match of source.matchAll(/\bimport\s+(?:type\s+)?([^;]*?)\s+from\s*["']([^"']+)["']/g)) {
+    // Comments are masked, string literals are not: the specifier is a string.
+    const code = maskSource(source, false)
+    for (const match of code.matchAll(/\bimport\s+(?:type\s+)?([^;]*?)\s+from\s*["']([^"']+)["']/g)) {
       const clause = parseImportClause(match[1] ?? "")
       const specifier = match[2] ?? ""
       forEachTarget(importer, specifier, (target) => {
@@ -478,18 +636,18 @@ function collectUsedSymbols(
         if (clause.namespace) markAll(target)
       })
     }
-    for (const match of source.matchAll(/\bexport\s+(?:type\s+)?\{([^}]*)\}\s*from\s*["']([^"']+)["']/g)) {
+    for (const match of code.matchAll(/\bexport\s+(?:type\s+)?\{([^}]*)\}\s*from\s*["']([^"']+)["']/g)) {
       const names = parseNamedSpecifiers(match[1] ?? "")
       const specifier = match[2] ?? ""
       forEachTarget(importer, specifier, (target) => {
         for (const name of names) markNamed(target, name)
       })
     }
-    for (const match of source.matchAll(/\bexport\s*\*\s*(?:as\s+[A-Za-z_$][\w$]*\s*)?from\s*["']([^"']+)["']/g)) {
+    for (const match of code.matchAll(/\bexport\s*\*\s*(?:as\s+[A-Za-z_$][\w$]*\s*)?from\s*["']([^"']+)["']/g)) {
       const specifier = match[1] ?? ""
       forEachTarget(importer, specifier, markAll)
     }
-    for (const match of source.matchAll(/\b(?:import|require)\s*\(\s*["']([^"']+)["']\s*\)/g)) {
+    for (const match of code.matchAll(/\b(?:import|require)\s*\(\s*["']([^"']+)["']\s*\)/g)) {
       const specifier = match[1] ?? ""
       forEachTarget(importer, specifier, markAll)
     }
@@ -699,12 +857,41 @@ function detectDeadExports(input: {
   entrypoints: readonly RegExp[]
   packageEntryFiles: ReadonlySet<string>
 }): AuditFinding[] {
+  // Reachability closure: a used namespace makes every member reachable
+  // (`Namespace.member`), and a reachable namespace makes its nested
+  // namespaces and their members reachable too. Seeding from exact imports and
+  // call edges is not enough — the member itself is never imported by name.
+  const used = new Set<string>()
+  for (const [file, exports] of input.exportsByFile) {
+    for (const exported of exports) {
+      const symbolId = `${file}#${exported.localName}`
+      if (input.usedSymbols.has(symbolId) || input.incoming.has(symbolId)) used.add(symbolId)
+    }
+  }
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const [file, exports] of input.exportsByFile) {
+      const usedNamespaces = new Set<string>()
+      for (const exported of exports) {
+        if (used.has(`${file}#${exported.localName}`)) usedNamespaces.add(exported.localName)
+      }
+      for (const exported of exports) {
+        const symbolId = `${file}#${exported.localName}`
+        if (used.has(symbolId)) continue
+        if (!(exported.namespaces ?? []).some((namespace) => usedNamespaces.has(namespace))) continue
+        used.add(symbolId)
+        changed = true
+      }
+    }
+  }
+
   const findings: AuditFinding[] = []
   for (const [file, exports] of input.exportsByFile) {
     if (isEntrypoint(file, input.entrypoints) || input.packageEntryFiles.has(file)) continue
     for (const exported of exports) {
       const symbolId = `${file}#${exported.localName}`
-      if (input.usedSymbols.has(symbolId) || input.incoming.has(symbolId)) continue
+      if (used.has(symbolId)) continue
       findings.push(
         createFinding({
           language: GRAPH_LANGUAGE,

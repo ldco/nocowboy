@@ -10,6 +10,7 @@ import {
   type AuditBaseline,
 } from "../../../src/nocowboy/audit/baseline"
 import { runBaselineCommand, type BaselineIO } from "../../../src/nocowboy/audit/baseline-command"
+import { loadBaselineNotes } from "../../../src/nocowboy/audit/baseline-notes"
 import type { AuditFinding } from "../../../src/nocowboy/audit/finding"
 import { resolveRepositoryAuthority } from "../../../src/nocowboy/audit/repository"
 import { finding } from "./fixtures"
@@ -57,6 +58,7 @@ function writeNotes(root: string, overrides: Record<string, unknown> = {}): stri
         paths: {},
         ids: {},
         updates: [],
+        prunes: [],
         ...overrides,
       },
       null,
@@ -150,6 +152,33 @@ describe("audit baseline --prune", () => {
     expect(after.findings.map((entry) => entry.id).sort()).toEqual([keep.id, other.id].sort())
     expect(out.join("\n")).toContain(`removed: ${drop.id}`)
     expect(out.join("\n")).not.toContain(`removed: ${keep.id}`)
+  })
+
+  test("records every pruned id and the reason in the notes store", async () => {
+    const root = tempRoot()
+    const dropped = finding({ ruleId: "graph/dead-exports", path: "src/dropped.ts", symbol: "dropped" })
+    touch(root, "src/dropped.ts")
+    const notesPath = writeNotes(root)
+    writeInitial(baselinePath(root), [dropped])
+
+    const { sink } = io()
+    const code = await runBaselineCommand(
+      {
+        root,
+        kinds: ["graph"],
+        prune: true,
+        reason: "precision: a member of a used namespace is reachable through it",
+      },
+      sink,
+      { scan: async () => [] },
+    )
+
+    expect(code).toBe(0)
+    const notes = loadBaselineNotes(notesPath)
+    expect(notes.prunes).toHaveLength(1)
+    expect(notes.prunes[0]!.kind).toBe("graph")
+    expect(notes.prunes[0]!.reason).toContain("namespace")
+    expect(notes.prunes[0]!.removed).toEqual([dropped.id])
   })
 
   test("refuses to prune an id the scan still reports", async () => {

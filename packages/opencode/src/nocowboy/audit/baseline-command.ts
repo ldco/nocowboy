@@ -223,7 +223,7 @@ function notesPathFor(outputRoot: string): string {
 
 /** An empty store is enough for an empty baseline: there is nothing to annotate. */
 function emptyNotes(): BaselineNotes {
-  return { version: 1, rules: {}, paths: {}, ids: {}, updates: [] }
+  return { version: 1, rules: {}, paths: {}, ids: {}, updates: [], prunes: [] }
 }
 
 /**
@@ -447,6 +447,7 @@ export async function runBaselineCommand(
         notes = pruneBaselineNotes(
           notes,
           pruned.removed.map((entry) => entry.id),
+          { kind, reason: args.reason?.trim() || "the scan no longer reports these records" },
         )
         saveBaselineNotes(notesPath, notes)
         removed = pruned.removed

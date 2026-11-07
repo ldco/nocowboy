@@ -10,6 +10,7 @@ import {
   runGraphAudit,
   type GraphAuditResult,
 } from "@/nocowboy/audit/rules/graph"
+import { blockingPolicyFor } from "@/nocowboy/audit/precision"
 import { coreRegistry } from "@/nocowboy/audit/registry"
 import { resolveFileCandidates } from "@/nocowboy/knowledge-graph/importer"
 
@@ -270,6 +271,90 @@ describe("dead-exports precision", () => {
     const result = await runGraphAudit(root)
     const dead = findingsFor(result, GRAPH_RULE_IDS.deadExports)
     expect(dead.some((finding) => finding.path === "packages/lib/src/internal.ts")).toBe(true)
+  })
+})
+
+describe("namespace exports", () => {
+  test("a member of a used namespace is reachable through it, not dead", async () => {
+    const root = project({
+      "src/models.ts":
+        "export namespace Models {\n  export const used = 1\n  export const project = 2\n}\n",
+      "src/index.ts": 'import { Models } from "./models"\n\nexport const first = Models.used\n',
+    })
+
+    const result = await runGraphAudit(root)
+    const dead = findingsFor(result, GRAPH_RULE_IDS.deadExports)
+    const models = dead.filter((finding) => finding.path === "src/models.ts")
+
+    // `Models.used` is accessed by name; `Models.project` is the same member
+    // space and is reachable the same way. Flagging either is a false positive.
+    expect(models).toEqual([])
+  })
+
+  test("a member of an unused namespace stays a finding", async () => {
+    const root = project({
+      "src/models.ts": "export namespace Models {\n  export const unusedMember = 1\n}\n",
+      "src/index.ts": "export const unrelated = 1\n",
+    })
+
+    const result = await runGraphAudit(root)
+    const dead = findingsFor(result, GRAPH_RULE_IDS.deadExports)
+
+    expect(dead.some((finding) => finding.message.includes("`Models`"))).toBe(true)
+    expect(dead.some((finding) => finding.message.includes("`unusedMember`"))).toBe(true)
+  })
+
+  test("a member of a non-exported namespace is not a module export", async () => {
+    const root = project({
+      "src/internal.ts":
+        "namespace Internal {\n  export const local = 1\n}\n\nexport const surface = Internal.local\n",
+      "src/index.ts": "export const root = 1\n",
+    })
+
+    const result = await runGraphAudit(root)
+    const dead = findingsFor(result, GRAPH_RULE_IDS.deadExports)
+
+    expect(dead.some((finding) => finding.message.includes("`local`"))).toBe(false)
+    expect(dead.some((finding) => finding.message.includes("`surface`"))).toBe(true)
+  })
+})
+
+describe("source masking", () => {
+  test("declarations in comments and strings are not exports", async () => {
+    const root = project({
+      "src/docs.ts": [
+        "/**",
+        " * @example",
+        " *   export const CommentExample = 1",
+        " */",
+        'export const docs = "export const StringExample = 2"',
+        "",
+      ].join("\n"),
+      "src/index.ts": "export const root = 1\n",
+    })
+
+    const result = await runGraphAudit(root)
+    const dead = findingsFor(result, GRAPH_RULE_IDS.deadExports)
+
+    expect(dead.some((finding) => finding.message.includes("CommentExample"))).toBe(false)
+    expect(dead.some((finding) => finding.message.includes("StringExample"))).toBe(false)
+    // The real export in the same file is still audited.
+    expect(dead.some((finding) => finding.message.includes("`docs`"))).toBe(true)
+  })
+})
+
+describe("policy", () => {
+  test("graph dead-code rules stay hypothesis and are never blocking", async () => {
+    const result = await runGraphAudit(join(FIXTURES, "dead-exports"))
+    const dead = findingsFor(result, GRAPH_RULE_IDS.deadExports)
+    expect(dead.length).toBeGreaterThan(0)
+    expect(dead.every((finding) => finding.confidence === "hypothesis")).toBe(true)
+
+    // Promotion to blocking requires a measured false-positive rate on a
+    // clean corpus; until then no graph rule appears in the policy catalog.
+    for (const id of Object.values(GRAPH_RULE_IDS)) {
+      expect(blockingPolicyFor(GRAPH_LANGUAGE, id)).toBeUndefined()
+    }
   })
 })
 

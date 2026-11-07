@@ -59,6 +59,7 @@ function fixture(): string {
         },
       },
       updates: [],
+      prunes: [],
     }),
   )
   return root
@@ -170,6 +171,8 @@ describe("release report", () => {
       expect(result.markdown).toContain(section)
     }
     expect(result.markdown).toContain("| `graph` | 1 | 1 |")
+    // The run summary states what part of the findings is confirmed evidence.
+    expect(result.markdown).toContain("confirmed share 100.0%")
     expect(result.markdown).toContain("not run: no independent verifier attestation")
   })
 
