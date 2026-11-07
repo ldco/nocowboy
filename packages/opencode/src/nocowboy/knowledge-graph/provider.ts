@@ -17,7 +17,7 @@ export type EdgeConfidence = "exact" | "heuristic"
 
 export type NodeKind = "file" | "symbol" | "module"
 
-export type EdgeKind = "import" | "call" | "contains"
+export type EdgeKind = "import" | "call" | "reference" | "contains"
 
 export interface GraphNode {
   /** Stable identity: normally the repo-relative path, or `path#symbol`. */

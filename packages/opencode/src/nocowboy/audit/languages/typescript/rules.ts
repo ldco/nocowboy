@@ -8,7 +8,7 @@
  * hard-coded credentials and async `forEach`.
  */
 
-import { matchRegex } from "../matcher"
+import { isPlaceholderLiteral, matchRegex, matchRegexInCode } from "../matcher"
 import type { LanguageRuleSpec } from "../types"
 
 const SCOPE = "**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"
@@ -62,7 +62,7 @@ export const TYPESCRIPT_RULES: readonly LanguageRuleSpec[] = [
     scope: SCOPE,
     message: "dynamic evaluation executes arbitrary code from string input",
     security: true,
-    match: (source) => matchRegex(source, /\beval\s*\(|new\s+Function\s*\(/g),
+    match: (source) => matchRegexInCode(source, /\beval\s*\(|new\s+Function\s*\(/g),
     examples: {
       bad: [
         "function run(expression: string) {",
@@ -102,7 +102,7 @@ export const TYPESCRIPT_RULES: readonly LanguageRuleSpec[] = [
     scope: SCOPE,
     message: "untrusted HTML is written into the DOM without sanitizing",
     security: true,
-    match: (source) => matchRegex(source, /\.innerHTML\s*=|dangerouslySetInnerHTML\s*=/g),
+    match: (source) => matchRegexInCode(source, /\.innerHTML\s*=|dangerouslySetInnerHTML\s*=/g),
     examples: {
       bad: [
         "function render(element: HTMLElement, html: string) {",
@@ -139,7 +139,7 @@ export const TYPESCRIPT_RULES: readonly LanguageRuleSpec[] = [
     scope: SCOPE,
     message: "throwing a literal loses the stack trace and the error type",
     security: false,
-    match: (source) => matchRegex(source, /\bthrow\s+(?:["'`]|\d)/g),
+    match: (source) => matchRegexInCode(source, /\bthrow\s+(?:["'`]|\d)/g),
     examples: {
       bad: [
         "function load(id: string): Record<string, unknown> {",
@@ -175,7 +175,10 @@ export const TYPESCRIPT_RULES: readonly LanguageRuleSpec[] = [
     message: "credential literal is committed to the repository",
     security: true,
     match: (source) =>
-      matchRegex(source, /\b(?:api[_-]?key|secret|password|access[_-]?token)\b\s*[:=]\s*["'][^"'\n]{6,}["']/gi),
+      matchRegexInCode(
+        source,
+        /\b(?:api[_-]?key|secret|password|access[_-]?token)\b\s*[:=]\s*["'][^"'\n]{6,}["']/gi,
+      ).filter((match) => !isPlaceholderLiteral(match.evidence)),
     examples: {
       bad: [
         "const config = {",
@@ -212,7 +215,7 @@ export const TYPESCRIPT_RULES: readonly LanguageRuleSpec[] = [
     scope: SCOPE,
     message: "async callback in forEach is not awaited; rejections escape the caller",
     security: false,
-    match: (source) => matchRegex(source, /\.forEach\(\s*async\b/g),
+    match: (source) => matchRegexInCode(source, /\.forEach\(\s*async\b/g),
     examples: {
       bad: [
         "async function saveAll(items: Item[]) {",

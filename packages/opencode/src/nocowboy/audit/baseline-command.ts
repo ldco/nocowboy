@@ -162,21 +162,24 @@ async function scanKind(kind: AuditBaselineKind, root: string): Promise<AuditFin
 }
 
 /**
- * Refuse a linked worktree. The error names the trunk and the source roots the
- * scan cannot see, so the operator knows exactly why the baseline would be
- * wrong and where to run the command instead.
+ * Refuse a *partial* checkout. A linked worktree is refused only when it cannot
+ * see source roots the trunk has (ignored/untracked sources): a baseline scanned
+ * there would describe a different tree. When every audit-scope root is present
+ * — a worktree where the ignored sources were materialized — the scan is
+ * complete and the command may run. The error names the trunk and the missing
+ * roots so the operator knows exactly what is invisible.
  */
 function assertTrunkAuthority(authority: RepositoryAuthority): void {
   if (!authority.linkedWorktree) return
+  if (authority.untrackedRoots.length === 0) return
   const lines = [
     "refusing to build an audit baseline in a linked worktree",
     `  worktree: ${authority.gitRoot ?? authority.root}`,
     `  trunk:    ${authority.trunk ?? "(unknown)"}`,
     "  run the command in the trunk, or pass --root <trunk>",
+    `  source roots not visible here: ${authority.untrackedRoots.join(", ")}`,
+    "  materialize those roots in the worktree to scan a complete tree",
   ]
-  if (authority.untrackedRoots.length > 0) {
-    lines.push(`  source roots not visible here: ${authority.untrackedRoots.join(", ")}`)
-  }
   throw new BaselineAuthorityError(lines.join("\n"))
 }
 

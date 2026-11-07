@@ -168,8 +168,10 @@ export const layer: Layer.Layer<Service, never, Requirements> = Layer.effect(
 
     // Bundled at build time; absent in dev — `tryPromise` covers both.
     const loadSnapshot = Effect.tryPromise({
-      // @ts-ignore — generated at build time, may not exist in dev
-      try: () => import("./models-snapshot.js").then((m) => m.snapshot as Record<string, Provider> | undefined),
+      try: () =>
+        import("./models-snapshot.js").then(
+          (m) => (m as { snapshot?: Record<string, Provider> }).snapshot,
+        ),
       catch: () => undefined,
     }).pipe(Effect.catch(() => Effect.succeed(undefined)))
 

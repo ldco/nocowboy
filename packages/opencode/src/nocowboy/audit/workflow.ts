@@ -135,7 +135,7 @@ interface ReportLanguageCoverage {
   withoutRules: string[]
 }
 
-interface AuditWorkflowResult {
+export interface AuditWorkflowResult {
   mode: AuditWorkflowMode
   root: string
   findings: AuditFinding[]

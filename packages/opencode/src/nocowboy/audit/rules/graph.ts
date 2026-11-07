@@ -143,6 +143,10 @@ export interface WorkspacePackage {
   /** Repository-relative package directory, without a trailing slash. */
   dir: string
   exports: Record<string, unknown>
+  /** `package.json#main`, when present. */
+  main?: string
+  /** `package.json#types`, when present. */
+  types?: string
 }
 
 function readWorkspacePackage(root: string, dir: string): WorkspacePackage | undefined {
@@ -150,13 +154,23 @@ function readWorkspacePackage(root: string, dir: string): WorkspacePackage | und
     const pkg = JSON.parse(readFileSync(join(root, dir, "package.json"), "utf-8")) as {
       name?: unknown
       exports?: unknown
+      main?: unknown
+      types?: unknown
     }
     if (typeof pkg.name !== "string" || !pkg.name) return undefined
     const exportsField =
       pkg.exports && typeof pkg.exports === "object" && !Array.isArray(pkg.exports)
         ? (pkg.exports as Record<string, unknown>)
-        : {}
-    return { name: pkg.name, dir, exports: exportsField }
+        : typeof pkg.exports === "string"
+          ? { ".": pkg.exports }
+          : {}
+    return {
+      name: pkg.name,
+      dir,
+      exports: exportsField,
+      ...(typeof pkg.main === "string" ? { main: pkg.main } : {}),
+      ...(typeof pkg.types === "string" ? { types: pkg.types } : {}),
+    }
   } catch {
     return undefined
   }
@@ -192,6 +206,42 @@ export function loadWorkspacePackages(root: string): WorkspacePackage[] {
   }
   walk("packages", 0)
   return packages.sort((a, b) => b.name.length - a.name.length)
+}
+
+/** Every string target inside a package `exports` value (conditions included). */
+function exportTargets(value: unknown): string[] {
+  if (typeof value === "string") return [value]
+  if (Array.isArray(value)) return value.flatMap(exportTargets)
+  if (!value || typeof value !== "object") return []
+  return Object.values(value as Record<string, unknown>).flatMap(exportTargets)
+}
+
+/**
+ * Files a package publishes as its public surface: every explicit `exports`
+ * target plus `main`/`types`. A wildcard target (`"./*": "./src/*.ts"`) is
+ * deliberately ignored — it would make the whole `src` tree public and erase
+ * the dead-export rule's value; an explicit subpath is a deliberate public
+ * contract.
+ *
+ * The audit cannot see an external consumer, so "nobody imports it" is not
+ * proof of dead code for these files. Internal files reachable only through a
+ * barrel are still audited: a barrel re-export marks exactly the re-exported
+ * symbols used, and the rest really are dead.
+ */
+export function loadPackageEntryFiles(root: string, files: ReadonlySet<string>): Set<string> {
+  const entry = new Set<string>()
+  for (const pkg of loadWorkspacePackages(root)) {
+    const targets = Object.entries(pkg.exports)
+      .filter(([subpath]) => !subpath.includes("*"))
+      .flatMap(([, value]) => exportTargets(value))
+    if (pkg.main) targets.push(pkg.main)
+    if (pkg.types) targets.push(pkg.types)
+    for (const target of targets) {
+      if (!target.startsWith("./") || target.includes("*")) continue
+      for (const candidate of packageCandidates(pkg, target, files)) entry.add(candidate)
+    }
+  }
+  return entry
 }
 
 function stringValue(value: unknown): string | undefined {
@@ -647,10 +697,11 @@ function detectDeadExports(input: {
   usedSymbols: ReadonlySet<string>
   incoming: ReadonlySet<string>
   entrypoints: readonly RegExp[]
+  packageEntryFiles: ReadonlySet<string>
 }): AuditFinding[] {
   const findings: AuditFinding[] = []
   for (const [file, exports] of input.exportsByFile) {
-    if (isEntrypoint(file, input.entrypoints)) continue
+    if (isEntrypoint(file, input.entrypoints) || input.packageEntryFiles.has(file)) continue
     for (const exported of exports) {
       const symbolId = `${file}#${exported.localName}`
       if (input.usedSymbols.has(symbolId) || input.incoming.has(symbolId)) continue
@@ -688,7 +739,11 @@ function detectUnreachableSymbols(input: {
 }): AuditFinding[] {
   const adjacency = new Map<string, string[]>()
   for (const edge of input.snapshot.edges) {
-    if (edge.kind !== "call" || edge.confidence !== "exact") continue
+    // A call proves a symbol is executed; a reference proves it is used as a
+    // value (callback, prop, array member). Both are exact uses. Imports and
+    // `contains` do not prove a symbol is reached.
+    if (edge.kind !== "call" && edge.kind !== "reference") continue
+    if (edge.confidence !== "exact") continue
     const list = adjacency.get(edge.from)
     if (list) list.push(edge.to)
     else adjacency.set(edge.from, [edge.to])
@@ -812,6 +867,7 @@ export async function runGraphAudit(root: string, options: GraphAuditOptions = {
     exportsByFile.set(file, extractExports(source, definitionsByFile.get(file) ?? []))
   }
   const usedSymbols = collectUsedSymbols(sources, new Set(files), aliases, workspacePackages, exportsByFile)
+  const packageEntryFiles = loadPackageEntryFiles(root, new Set(files))
   // `contains` edges target symbols too; only a call proves symbol use.
   const incoming = new Set(snapshot.edges.filter((edge) => edge.kind === "call").map((edge) => edge.to))
   const findings: AuditFinding[] = []
@@ -819,7 +875,7 @@ export async function runGraphAudit(root: string, options: GraphAuditOptions = {
   findings.push(...detectImportCycles(imports))
   detectLayerViolations(imports, layerRules, findings)
   findings.push(
-    ...detectDeadExports({ exportsByFile, usedSymbols, incoming, entrypoints }),
+    ...detectDeadExports({ exportsByFile, usedSymbols, incoming, entrypoints, packageEntryFiles }),
   )
   findings.push(
     ...detectUnreachableSymbols({ snapshot, definitionsByFile, exportsByFile, entrypoints }),

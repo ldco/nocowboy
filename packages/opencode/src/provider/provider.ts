@@ -1643,7 +1643,7 @@ export const layer = Layer.effect(
           try {
             const res = await fetchFn(input, {
               ...opts,
-              // @ts-ignore see here: https://github.com/oven-sh/bun/issues/16682
+              // bun#16682: fetch accepts timeout: false at runtime and the DOM types now model it.
               timeout: false,
             })
             timeout.clear()

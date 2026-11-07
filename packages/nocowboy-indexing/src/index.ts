@@ -13,7 +13,7 @@ export type { IndexingConfig as IndexingConfigInfo } from "./config.js"
 export type { IndexingStatus as IndexingStatusInfo, IndexingStatusState as IndexingStatusStateInfo } from "./status.js"
 
 // Structured AST extraction (knowledge-graph engine): definitions + call edges.
-export { parseDefinitionsForFile, parseCallEdgesForFile, MODULE_SCOPE } from "./tree-sitter/ast.js"
+export { parseDefinitionsForFile, parseCallEdgesForFile, parseReferenceEdgesForFile, MODULE_SCOPE } from "./tree-sitter/ast.js"
 // The extension catalog tree-sitter recognises; the audit language matrix is
 // derived from it so a newly supported extension cannot be silently skipped.
 export { extensions } from "./tree-sitter/index.js"

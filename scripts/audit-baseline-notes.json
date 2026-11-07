@@ -7,14 +7,14 @@
     "introduced": "2026-11-07"
   },
   "rules": {
+    "boundary/unvalidated-input": {
+      "owner": "security",
+      "reason": "Input is validated by the MCP protocol layer before this handler. Add the explicit schema check or remove the rule exception before the expiry.",
+      "expires": "2026-12-31"
+    },
     "graph/dead-exports": {
       "owner": "opencode-maintainers",
       "reason": "Export is consumed dynamically (plugin/registry loading) or kept as public API. Each is reviewed when its package changes; remove the export when the consumer disappears.",
-      "expires": "2027-03-31"
-    },
-    "graph/unreachable-symbols": {
-      "owner": "opencode-maintainers",
-      "reason": "Symbol is reached through a dynamic entry point (registry, HTTP route table, plugin loader) that the static graph cannot see. Delete it or register the entry point.",
       "expires": "2027-03-31"
     },
     "graph/import-cycles": {
@@ -27,9 +27,19 @@
       "reason": "Legacy dependency direction. Move the module or invert the dependency before the expiry; a new violation is not accepted.",
       "expires": "2027-03-31"
     },
-    "language/typescript/ts-suppress-type-checking": {
-      "owner": "types",
-      "reason": "Suppression predates the strict typecheck. Remove the suppression or narrow the type before the expiry.",
+    "graph/unreachable-symbols": {
+      "owner": "opencode-maintainers",
+      "reason": "Symbol is reached through a dynamic entry point (registry, HTTP route table, plugin loader) that the static graph cannot see. Delete it or register the entry point.",
+      "expires": "2027-03-31"
+    },
+    "language/typescript/ts-async-foreach": {
+      "owner": "opencode-maintainers",
+      "reason": "Sequential async loop is intentional for ordering. Annotate the intent or replace it with for-of before the expiry.",
+      "expires": "2027-06-30"
+    },
+    "language/typescript/ts-dynamic-eval": {
+      "owner": "runtime",
+      "reason": "Dynamic evaluation behind a guarded input boundary. Replace it with an explicit dispatcher before the expiry.",
       "expires": "2027-03-31"
     },
     "language/typescript/ts-hardcoded-secret": {
@@ -37,14 +47,9 @@
       "reason": "Test fixture with a non-secret sample literal; the precision pass confirms no real credential. Move the literal to an allowlisted fixture path before the expiry.",
       "expires": "2026-12-31"
     },
-    "language/typescript/ts-unsafe-html-sink": {
-      "owner": "frontend",
-      "reason": "Sanitized sink or trusted internal template. Replace it with the sanitizer API before the expiry.",
-      "expires": "2027-03-31"
-    },
-    "language/typescript/ts-dynamic-eval": {
-      "owner": "runtime",
-      "reason": "Dynamic evaluation behind a guarded input boundary. Replace it with an explicit dispatcher before the expiry.",
+    "language/typescript/ts-suppress-type-checking": {
+      "owner": "types",
+      "reason": "Suppression predates the strict typecheck. Remove the suppression or narrow the type before the expiry.",
       "expires": "2027-03-31"
     },
     "language/typescript/ts-throw-literal": {
@@ -52,19 +57,75 @@
       "reason": "Legacy throw of a string. Replace it with an Error subclass before the expiry.",
       "expires": "2027-06-30"
     },
-    "language/typescript/ts-async-foreach": {
-      "owner": "opencode-maintainers",
-      "reason": "Sequential async loop is intentional for ordering. Annotate the intent or replace it with for-of before the expiry.",
-      "expires": "2027-06-30"
-    },
-    "boundary/unvalidated-input": {
-      "owner": "security",
-      "reason": "Input is validated by the MCP protocol layer before this handler. Add the explicit schema check or remove the rule exception before the expiry.",
-      "expires": "2026-12-31"
+    "language/typescript/ts-unsafe-html-sink": {
+      "owner": "frontend",
+      "reason": "Sanitized sink or trusted internal template. Replace it with the sanitizer API before the expiry.",
+      "expires": "2027-03-31"
     }
   },
   "paths": {},
-  "ids": {},
+  "ids": {
+    "af_2209ce871ff06217c8f786752d00b771": {
+      "owner": "frontend",
+      "reason": "svg.innerHTML receives a hardcoded internal icon path (iconPaths module constant), never external input.",
+      "expires": "2027-03-31",
+      "introduced": "2026-11-07"
+    },
+    "af_251209cda2623425c00599d8da8d8c54": {
+      "owner": "opencode-maintainers",
+      "reason": "API specification fixture under packages/opencode/specs; excluded from the package typecheck and intentionally suppressed to keep the spec readable.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_3a9f0fbe2dbdebd00185f3c473556ed6": {
+      "owner": "frontend",
+      "reason": "The highlighted HTML is produced by the syntax highlighter from code blocks that were already sanitized; no untrusted markup reaches the sink.",
+      "expires": "2027-03-31",
+      "introduced": "2026-11-07"
+    },
+    "af_45553bcbe0ae23c2d31b5b2659babf96": {
+      "owner": "frontend",
+      "reason": "`html` is the DOMPurify-sanitized block HTML passed by components/markdown.tsx; the incremental renderer only parses trusted output.",
+      "expires": "2027-03-31",
+      "introduced": "2026-11-07"
+    },
+    "af_792ab641b0d0a4fd5e110b56526c8344": {
+      "owner": "frontend",
+      "reason": "`html` is highlighter output for an already-sanitized code block; the highlighter escapes the code text.",
+      "expires": "2027-03-31",
+      "introduced": "2026-11-07"
+    },
+    "af_827ab7b59f54e95a30e0eea1bc8b537b": {
+      "owner": "core-maintainers",
+      "reason": "Generated file: the @ts-nocheck header is emitted by the build-time generator (see its first line) and must not be hand-edited; regenerate instead.",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-07"
+    },
+    "af_853b097ac2094fe6941a570688926e89": {
+      "owner": "frontend",
+      "reason": "svg.innerHTML receives a hardcoded internal icon path (module constant), never external input.",
+      "expires": "2027-03-31",
+      "introduced": "2026-11-07"
+    },
+    "af_bddb17156ce1584ccbc7b2def481db70": {
+      "owner": "frontend",
+      "reason": "`safe` is the immediate output of DOMPurify.sanitize with the SVG profile configured in this module.",
+      "expires": "2027-03-31",
+      "introduced": "2026-11-07"
+    },
+    "af_f6c96b7b26dde579e6c37f7a64d633a2": {
+      "owner": "frontend",
+      "reason": "`content` is the DOMPurify-sanitized markdown HTML assembled in components/markdown.tsx before the fast path is called.",
+      "expires": "2027-03-31",
+      "introduced": "2026-11-07"
+    },
+    "af_f86fec4a31321d62ab615f31eb11865e": {
+      "owner": "opencode-maintainers",
+      "reason": "`--params` accepts a JS object literal from the local operator on the command line; the input is trusted and the feature is documented. A literal parser is the replacement path.",
+      "expires": "2027-03-31",
+      "introduced": "2026-11-07"
+    }
+  },
   "budget": {
     "release": "1.24.0",
     "detectors": {

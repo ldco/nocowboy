@@ -1,5 +1,5 @@
 import { Cause, Effect, Layer, Context, Schema } from "effect"
-// @ts-ignore
+// @ts-expect-error — @parcel/watcher/wrapper ships JavaScript without declarations
 import { createWrapper } from "@parcel/watcher/wrapper"
 import type ParcelWatcher from "@parcel/watcher"
 import { readdir, realpath } from "fs/promises"

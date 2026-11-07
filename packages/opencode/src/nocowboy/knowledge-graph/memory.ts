@@ -21,7 +21,7 @@ import {
 export const DEFAULT_IMPACT_DEPTH = 2
 
 const NODE_KINDS = new Set(["file", "symbol", "module"])
-const EDGE_KINDS = new Set(["import", "call", "contains"])
+const EDGE_KINDS = new Set(["import", "call", "reference", "contains"])
 const CONFIDENCES = new Set(["exact", "heuristic"])
 
 export interface InMemoryGraphOptions {

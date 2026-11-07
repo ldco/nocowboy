@@ -100,3 +100,55 @@ describe("AC3 — AST provider satisfies GraphProvider, unchanged consumers", ()
     expect(provider.impacted(["x.ts"])).toEqual([])
   })
 })
+
+describe("usage edges — JSX and value references", () => {
+  test("a JSX element is a call edge and a prop identifier is a reference edge", async () => {
+    const snapshot = await buildAstGraph(
+      project({
+        "app.tsx":
+          'import { Widget } from "./widget"\nfunction pick() {\n  return 1\n}\nexport function App() {\n  return <Widget onPick={pick} />\n}\n',
+        "widget.tsx": "export function Widget(props: { onPick: () => number }) {\n  return props.onPick()\n}\n",
+      }),
+    )
+
+    expect(snapshot.edges).toContainEqual({
+      from: "app.tsx#App",
+      to: "widget.tsx#Widget",
+      kind: "call",
+      confidence: "exact",
+    })
+    expect(snapshot.edges).toContainEqual({
+      from: "app.tsx#App",
+      to: "app.tsx#pick",
+      kind: "reference",
+      confidence: "exact",
+    })
+  })
+
+  test("a function passed as an object value is a reference edge", async () => {
+    const snapshot = await buildAstGraph(
+      project({
+        "wire.ts": "function remember() {\n  return 1\n}\nexport const handlers = { onRemember: remember }\n",
+      }),
+    )
+
+    // `export const handlers` is not a captured definition kind, so the
+    // reference originates at module scope.
+    expect(snapshot.edges).toContainEqual({
+      from: "wire.ts",
+      to: "wire.ts#remember",
+      kind: "reference",
+      confidence: "exact",
+    })
+  })
+
+  test("a reference inside a string literal is not an edge", async () => {
+    const snapshot = await buildAstGraph(
+      project({
+        "strings.ts": 'function unused() {\n  return 1\n}\nexport const label = "unused"\n',
+      }),
+    )
+
+    expect(snapshot.edges.some((edge) => edge.kind === "reference" && edge.to === "strings.ts#unused")).toBe(false)
+  })
+})

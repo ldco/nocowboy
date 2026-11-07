@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { createSignal, onMount } from "solid-js"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { createStore } from "solid-js/store"

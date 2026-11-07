@@ -18,7 +18,13 @@
  */
 
 import { join } from "node:path"
-import { parseCallEdgesForFile, parseDefinitionsForFile, MODULE_SCOPE, type AstDefinition } from "@nocowboy/indexing"
+import {
+  parseCallEdgesForFile,
+  parseDefinitionsForFile,
+  parseReferenceEdgesForFile,
+  MODULE_SCOPE,
+  type AstDefinition,
+} from "@nocowboy/indexing"
 import { buildImportGraph, listSourceFiles } from "./importer"
 import { DEFAULT_LAYER_RULES } from "./layers"
 import { InMemoryGraphProvider } from "./memory"
@@ -135,6 +141,12 @@ export async function buildAstGraph(root: string, options: AstGraphOptions = {})
       if (!target) continue
       const from = call.from === MODULE_SCOPE || !declared.has(call.from) ? file : `${file}#${call.from}`
       addEdge({ from, to: target.id, kind: "call", confidence: target.confidence })
+    }
+    for (const reference of await parseReferenceEdgesForFile(join(root, file))) {
+      const target = resolveCall(reference.to, file, importedFiles, symbolIdsByName)
+      if (!target) continue
+      const from = reference.from === MODULE_SCOPE || !declared.has(reference.from) ? file : `${file}#${reference.from}`
+      addEdge({ from, to: target.id, kind: "reference", confidence: target.confidence })
     }
   }
 

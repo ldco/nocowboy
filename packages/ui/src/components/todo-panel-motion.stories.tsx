@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { createMemo, onCleanup } from "solid-js" // kilocode_change
 import { createStore } from "solid-js/store"
 import type { Todo } from "@nocowboy/sdk/v2"

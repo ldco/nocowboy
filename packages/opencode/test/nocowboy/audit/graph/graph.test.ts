@@ -16,6 +16,16 @@ import { resolveFileCandidates } from "@/nocowboy/knowledge-graph/importer"
 const FIXTURES = join(import.meta.dir, "fixtures")
 const REPO = join(import.meta.dir, "../../../../../..")
 
+function project(files: Record<string, string>): string {
+  const root = mkdtempSync(join(tmpdir(), "audit-graph-"))
+  for (const [path, content] of Object.entries(files)) {
+    const full = join(root, path)
+    mkdirSync(join(full, ".."), { recursive: true })
+    writeFileSync(full, content)
+  }
+  return root
+}
+
 function findingsFor(result: GraphAuditResult, ruleId: string) {
   return result.findings.filter((finding) => finding.ruleId === ruleId)
 }
@@ -119,6 +129,23 @@ describe("unreachable-symbols", () => {
     expect(finding.confidence).toBe("hypothesis")
     expect(finding.evidence.join("\n")).toContain("heuristic call edges are not proof")
   })
+
+  test("a value reference makes a symbol reachable; an unreferenced sibling stays unreachable", async () => {
+    const root = project({
+      "src/use.ts":
+        "export function remembered() {\n  return 1\n}\n\nfunction unused() {\n  return 2\n}\n",
+      "src/index.ts":
+        'import { remembered } from "./use"\n\nexport const handlers = { onChange: remembered }\n',
+    })
+
+    const result = await runGraphAudit(root)
+    const unreachable = findingsFor(result, GRAPH_RULE_IDS.unreachableSymbols)
+
+    // `remembered` is passed as a value, not called: still a use.
+    expect(unreachable.some((finding) => finding.message.includes("`remembered`"))).toBe(false)
+    // `unused` has no call and no value reference.
+    expect(unreachable.some((finding) => finding.message.includes("`unused`"))).toBe(true)
+  })
 })
 
 describe("unsupported-language coverage", () => {
@@ -203,6 +230,46 @@ describe("entrypoint allowlist", () => {
       expect(isEntrypoint(path)).toBe(true)
     }
     expect(isEntrypoint("packages/opencode/src/nocowboy/review/cascade.ts")).toBe(false)
+  })
+})
+
+
+describe("dead-exports precision", () => {
+  test("an explicit package export target is public surface, an internal file is still audited", async () => {
+    const root = project({
+      "packages/lib/package.json": JSON.stringify({
+        name: "@fixture/lib",
+        exports: { ".": "./src/index.ts", "./public": "./src/public.ts" },
+      }),
+      "packages/lib/src/index.ts": 'export { published } from "./public"\n',
+      "packages/lib/src/public.ts":
+        "export function published() {\n  return 1\n}\n\nexport function alsoPublic() {\n  return 2\n}\n",
+      "packages/lib/src/internal.ts": "export function unused() {\n  return 3\n}\n",
+    })
+
+    const result = await runGraphAudit(root)
+    const dead = findingsFor(result, GRAPH_RULE_IDS.deadExports)
+
+    // `public.ts` is declared in package.json#exports: an external consumer
+    // may import every export, so neither is dead.
+    expect(dead.some((finding) => finding.path === "packages/lib/src/public.ts")).toBe(false)
+    // The internal sibling has no consumer and no export map entry.
+    expect(dead.some((finding) => finding.path === "packages/lib/src/internal.ts" && finding.message.includes("`unused`"))).toBe(true)
+  })
+
+  test("a wildcard export map does not make the whole src tree public", async () => {
+    const root = project({
+      "packages/lib/package.json": JSON.stringify({
+        name: "@fixture/lib",
+        exports: { "./*": "./src/*.ts" },
+      }),
+      "packages/lib/src/index.ts": "export const entry = 1\n",
+      "packages/lib/src/internal.ts": "export function unused() {\n  return 1\n}\n",
+    })
+
+    const result = await runGraphAudit(root)
+    const dead = findingsFor(result, GRAPH_RULE_IDS.deadExports)
+    expect(dead.some((finding) => finding.path === "packages/lib/src/internal.ts")).toBe(true)
   })
 })
 

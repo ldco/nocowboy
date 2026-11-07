@@ -60,8 +60,9 @@ if (source.includes("__SW_VERSION__") || source.includes("__SW_PRECACHE__")) {
 }
 
 // Fail at build time instead of on a phone: a syntax error here silently
-// disables offline launch.
-new Function(source)
+// disables offline launch. Parse (never execute) the generated bundle through
+// the transpiler so a compromised build input cannot run as code.
+new Bun.Transpiler({ loader: "js" }).transformSync(source)
 
 await Bun.write(path.join(distDir, "sw.js"), source)
 

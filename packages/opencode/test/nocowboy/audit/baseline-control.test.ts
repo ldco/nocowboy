@@ -220,6 +220,31 @@ describe("audit baseline authority", () => {
     expect(err.join("\n")).toContain("packaging/mcp-servers")
   })
 
+  test("allows a linked worktree once its ignored source roots are materialized", async () => {
+    const { linked } = initRepo()
+    // Materialize the ignored root the trunk has; now the worktree describes
+    // the same tree and a complete scan is safe.
+    mkdirSync(join(linked, "packaging/mcp-servers/git/src"), { recursive: true })
+    writeFileSync(join(linked, "packaging/mcp-servers/git/src/index.ts"), "export const x = 1\n", "utf-8")
+    writeNotes(linked)
+    const { sink, err } = io()
+    let scanned = false
+    const code = await runBaselineCommand(
+      { root: linked, kinds: ["graph"], check: true },
+      sink,
+      {
+        scan: async () => {
+          scanned = true
+          return []
+        },
+      },
+    )
+
+    expect(err.join("\n")).toBe("")
+    expect(scanned).toBe(true)
+    expect(code).toBe(0)
+  })
+
   test("an explicit trunk root is a legitimate trunk run", async () => {
     const { repo } = initRepo()
     const output = tempRoot("audit-output-")

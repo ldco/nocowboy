@@ -39,7 +39,7 @@ describe("NoCowboyCli.shutdown", () => {
     spyOn(Telemetry, "shutdown").mockImplementation(async (timeout?: number) => {
       calls.push("telemetry")
       timeouts.push(timeout)
-      throw "Timeout while shutting down PostHog. Some events may not have been sent."
+      throw new Error("Timeout while shutting down PostHog. Some events may not have been sent.")
     })
     spyOn(InstanceRuntime, "disposeAllInstances").mockImplementation(async () => {
       calls.push("dispose")

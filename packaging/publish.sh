@@ -30,6 +30,13 @@ echo "=== Audit baseline budget ==="
 bun run --cwd ../.. audit:budget
 echo "Audit budget OK"
 
+echo "=== Self-application audit report ==="
+# Publishes docs/releases/<version>-audit.md: the audit run on NoCowboy itself.
+# The budget step above fails the release when the tracked baseline is over the
+# release target, so a published report always reflects an accepted baseline.
+bun run --cwd ../.. audit:release-report --version "$VERSION"
+echo "Audit report OK"
+
 echo "=== Build ==="
 bun run build
 echo "Build OK"

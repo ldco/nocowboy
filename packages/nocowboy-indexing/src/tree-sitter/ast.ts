@@ -49,11 +49,56 @@ const DEFINITION_PREFIX = "definition."
 const NAME_CAPTURE = "name"
 
 /**
+ * JSX query captures mark component *usage* (`@definition.jsx_element`), not a
+ * declaration. Treating a usage as a definition fabricated a symbol in the
+ * consuming file and stole call resolution from the imported component.
+ */
+const USAGE_ONLY_DEFINITION_KINDS = new Set([
+  "jsx_element",
+  "jsx_self_closing_element",
+  "jsx_component",
+  "member_component",
+  "conditional_component",
+])
+
+/**
  * Call patterns shared by the TS/JS/TSX grammars: a plain callee (`foo()`) and a
  * member callee (`obj.foo()`). Both capture the callee as `@callee`.
  */
 const CALL_QUERY = `(call_expression function: (identifier) @callee)
 (call_expression function: (member_expression property: (property_identifier) @callee))`
+
+/**
+ * JSX elements are component calls: `<View />` renders `View`. The call query
+ * cannot see them, which made every JSX-only component look unreachable to the
+ * graph audit. These patterns are only built for the TSX/JSX grammars, which own
+ * the `jsx_*` node types.
+ */
+const JSX_CALL_QUERY = `
+(jsx_element open_tag: (jsx_opening_element name: (identifier) @callee))
+(jsx_self_closing_element name: (identifier) @callee)
+(jsx_element open_tag: (jsx_opening_element name: (member_expression property: (property_identifier)) @callee))
+(jsx_self_closing_element name: (member_expression property: (property_identifier)) @callee)`
+
+/**
+ * Reference patterns: an identifier used as a value, not called. A function
+ * passed as a callback (`onDirectoryChange: rememberDirectory`), rendered
+ * through a prop (`<Router root={Shell}>`), returned, or forwarded is still
+ * reachable. Capturing the declaration name itself is deliberately excluded —
+ * these patterns only match value positions.
+ */
+const REFERENCE_QUERY = `(jsx_expression (identifier) @ref)
+(pair value: (identifier) @ref)
+(shorthand_property_identifier) @ref
+(arguments (identifier) @ref)
+(array (identifier) @ref)
+(ternary_expression consequence: (identifier) @ref)
+(ternary_expression alternative: (identifier) @ref)
+(return_statement (identifier) @ref)
+(variable_declarator value: (identifier) @ref)`
+
+/** Grammars that understand the `jsx_*` node types. */
+const JSX_EXTENSIONS = new Set(["tsx", "jsx"])
 
 interface FileParser {
   parser: ParserT
@@ -68,14 +113,39 @@ function queryConstructor(): QueryCtor {
   return (require("web-tree-sitter") as { Query: QueryCtor }).Query
 }
 
-/** Call queries are read-only; build one per language instead of one per file. */
+/** Call/reference queries are read-only; build one per extension, not per file. */
 const callQueryCache = new Map<string, QueryT>()
+const referenceQueryCache = new Map<string, QueryT>()
 
 function callQuery(ext: string, language: LanguageT): QueryT {
   const cached = callQueryCache.get(ext)
   if (cached) return cached
-  const query = new (queryConstructor())(language, CALL_QUERY)
+  const source = JSX_EXTENSIONS.has(ext) ? CALL_QUERY + JSX_CALL_QUERY : CALL_QUERY
+  const query = new (queryConstructor())(language, source)
   callQueryCache.set(ext, query)
+  return query
+}
+
+/**
+ * Reference query for an extension. A grammar that rejects one of the patterns
+ * (a non-JSX grammar asked for JSX attributes) falls back to the patterns it can
+ * parse, so a missing node type never disables reference edges entirely.
+ */
+function referenceQuery(ext: string, language: LanguageT): QueryT {
+  const cached = referenceQueryCache.get(ext)
+  if (cached) return cached
+  const Query = queryConstructor()
+  let query: QueryT
+  try {
+    query = new Query(language, REFERENCE_QUERY)
+  } catch {
+    query = new Query(language, `(pair value: (identifier) @ref)
+(shorthand_property_identifier) @ref
+(arguments (identifier) @ref)
+(array (identifier) @ref)
+(return_statement (identifier) @ref)`)
+  }
+  referenceQueryCache.set(ext, query)
   return query
 }
 
@@ -134,8 +204,10 @@ function extractDefinitions(
         kind = capture.name.slice(NAME_DEFINITION_PREFIX.length)
         line = capture.node.startPosition.row + 1
       } else if (capture.name.startsWith(DEFINITION_PREFIX)) {
+        const containerKind = capture.name.slice(DEFINITION_PREFIX.length)
+        if (USAGE_ONLY_DEFINITION_KINDS.has(containerKind)) continue
         containers.push(capture.node)
-        kind ??= capture.name.slice(DEFINITION_PREFIX.length)
+        kind ??= containerKind
         line ??= capture.node.startPosition.row + 1
       } else if (capture.name === NAME_CAPTURE) {
         name = capture.node.text
@@ -198,11 +270,14 @@ function enclosingDefinition(node: NodeT, byNodeId: Map<number, string>): string
 }
 
 /**
- * Call edges for a TS/JS/TSX file: which enclosing definition calls which callee,
+ * Usage edges for a TS/JS/TSX file: which enclosing definition uses which name,
  * in source order. `[]` for anything unsupported/unreadable/unparseable — never
  * throws.
  */
-export async function parseCallEdgesForFile(filePath: string): Promise<AstCallEdge[]> {
+async function parseUsageEdgesForFile(
+  filePath: string,
+  kind: "call" | "reference",
+): Promise<AstCallEdge[]> {
   try {
     const source = await fs.readFile(filePath, "utf8")
     const parsed = await loadFileParser(filePath)
@@ -211,7 +286,8 @@ export async function parseCallEdgesForFile(filePath: string): Promise<AstCallEd
     if (!tree) return []
     try {
       const { byNodeId } = extractDefinitions(tree.rootNode, parsed.query)
-      const query = callQuery(path.extname(filePath).toLowerCase().slice(1), parsed.language)
+      const ext = path.extname(filePath).toLowerCase().slice(1)
+      const query = kind === "call" ? callQuery(ext, parsed.language) : referenceQuery(ext, parsed.language)
       const edges: AstCallEdge[] = []
       for (const capture of query.captures(tree.rootNode)) {
         const callee = capture.node.text
@@ -229,4 +305,21 @@ export async function parseCallEdgesForFile(filePath: string): Promise<AstCallEd
   } catch {
     return []
   }
+}
+
+/**
+ * Call edges for a TS/JS/TSX file. JSX elements count as calls: rendering a
+ * component is invoking it.
+ */
+export function parseCallEdgesForFile(filePath: string): Promise<AstCallEdge[]> {
+  return parseUsageEdgesForFile(filePath, "call")
+}
+
+/**
+ * Reference edges for a TS/JS/TSX file: identifiers used as values (callbacks,
+ * props, array members, return values). A referenced function is reachable even
+ * when it is never written with `()`.
+ */
+export function parseReferenceEdgesForFile(filePath: string): Promise<AstCallEdge[]> {
+  return parseUsageEdgesForFile(filePath, "reference")
 }

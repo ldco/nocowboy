@@ -46,6 +46,7 @@ import {
 } from "@/nocowboy/audit/precision"
 import { createFileHistoryStore } from "@/nocowboy/audit/metrics/history"
 import { buildMetricsReport } from "@/nocowboy/audit/metrics/report"
+import { buildReleaseReport, readReleaseVersion } from "@/nocowboy/audit/release-report"
 import type { MetricsReport } from "@/nocowboy/audit/metrics/types"
 
 /** Output sink, injectable so tests exercise the same code the CLI runs. */
@@ -127,6 +128,67 @@ export async function runPrecision(
     io.err(error instanceof Error ? error.message : String(error))
     return 1
   }
+}
+
+export interface ReleaseReportArgs {
+  root?: string
+  version?: string
+  date?: string
+  baselineRef?: string
+  /** Independent verifier attestations JSON file. */
+  attestations?: string
+  /** Artifact path; defaults to docs/releases/<version>-audit.md. */
+  output?: string
+  /** Print the JSON data instead of writing the markdown artifact. */
+  json?: boolean
+}
+
+/**
+ * `nocowboy audit release-report` — the self-application artifact.
+ *
+ * Runs the full audit on this repository and writes
+ * `docs/releases/<version>-audit.md`: findings, confidence sections, baseline
+ * shrink/budget, clean-corpus precision and the adversarial verdicts when an
+ * attestation file is supplied. The release path invokes exactly this command.
+ */
+export async function runReleaseReport(
+  args: ReleaseReportArgs = {},
+  io: AuditIO = consoleIO,
+): Promise<number> {
+  const root = resolveRoot(args.root)
+  let attestations: string | undefined
+  if (args.attestations) {
+    const path = args.attestations.startsWith("/") ? args.attestations : join(root, args.attestations)
+    try {
+      attestations = readFileSync(path, "utf-8")
+    } catch (error) {
+      io.err(`audit release-report: cannot read attestations: ${error instanceof Error ? error.message : String(error)}`)
+      return 1
+    }
+  }
+  let result
+  try {
+    const version = args.version ?? readReleaseVersion(root)
+    result = await buildReleaseReport({
+      root,
+      version,
+      ...(args.date ? { date: args.date } : {}),
+      ...(args.baselineRef ? { baselineRef: args.baselineRef } : {}),
+      ...(attestations ? { attestations } : {}),
+      ...(args.output ? { output: args.output.startsWith("/") ? args.output : join(root, args.output) } : {}),
+      write: args.json !== true,
+    })
+  } catch (error) {
+    io.err(`audit release-report: ${error instanceof Error ? error.message : String(error)}`)
+    return 1
+  }
+  if (args.json) {
+    const { markdown: _markdown, ...data } = result
+    io.out(JSON.stringify(data, null, 2))
+  } else {
+    io.out(`audit release-report: wrote ${result.path} (${result.findings} finding(s), ${result.confirmed.length} confirmed)`)
+  }
+  return 0
 }
 
 export interface ReportArgs {
@@ -616,6 +678,55 @@ export const AuditCommand = cmd({
             }),
         handler: async (args: { json: boolean; gate: boolean }) => {
           const code = await runPrecision({ json: args.json, gate: args.gate })
+          if (code !== 0) process.exitCode = code
+        },
+      })
+      .command({
+        command: "release-report",
+        describe: "run the full audit and write docs/releases/<version>-audit.md",
+        builder: (y: Argv) =>
+          y
+            .option("version", {
+              type: "string",
+              describe: "release version; defaults to packages/opencode/package.json",
+            })
+            .option("date", {
+              type: "string",
+              describe: "deterministic generation date (YYYY-MM-DD); defaults to the last commit date",
+            })
+            .option("baseline-ref", {
+              type: "string",
+              describe: "git revision whose baselines are the before side of the shrink report",
+            })
+            .option("attestations", {
+              type: "string",
+              describe: "independent verifier verdicts JSON file (adversarial section)",
+            })
+            .option("output", {
+              type: "string",
+              describe: "artifact path; defaults to docs/releases/<version>-audit.md",
+            })
+            .option("json", {
+              type: "boolean",
+              default: false,
+              describe: "print the report data as JSON instead of writing the markdown artifact",
+            }),
+        handler: async (args: {
+          version?: string
+          date?: string
+          baselineRef?: string
+          attestations?: string
+          output?: string
+          json: boolean
+        }) => {
+          const code = await runReleaseReport({
+            ...(args.version ? { version: args.version } : {}),
+            ...(args.date ? { date: args.date } : {}),
+            ...(args.baselineRef ? { baselineRef: args.baselineRef } : {}),
+            ...(args.attestations ? { attestations: args.attestations } : {}),
+            ...(args.output ? { output: args.output } : {}),
+            json: args.json,
+          })
           if (code !== 0) process.exitCode = code
         },
       })

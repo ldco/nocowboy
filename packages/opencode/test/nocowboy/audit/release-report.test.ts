@@ -1,0 +1,231 @@
+import { describe, expect, test } from "bun:test"
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { createFinding } from "@/nocowboy/audit/finding"
+import {
+  buildReleaseReport,
+  readReleaseVersion,
+  releaseReportPath,
+  resolveReportDate,
+  type ReleaseReportDeps,
+} from "@/nocowboy/audit/release-report"
+import type { AuditWorkflowResult } from "@/nocowboy/audit/workflow"
+import type { PrecisionReport } from "@/nocowboy/audit/precision"
+
+const FINDING = createFinding({
+  language: "typescript",
+  ruleId: "graph/dead-exports",
+  ruleVersion: "1.0.0",
+  severity: "warning",
+  confidence: "confirmed",
+  detector: "deterministic",
+  path: "src/a.ts",
+  line: 1,
+  symbol: "unused",
+  evidence: ["exported as `unused`"],
+  repro: "bun scripts/graph-audit.ts",
+  message: "export `unused` has no consumer",
+})
+
+function write(root: string, path: string, content: string): void {
+  const full = join(root, path)
+  mkdirSync(join(full, ".."), { recursive: true })
+  writeFileSync(full, content, "utf-8")
+}
+
+function fixture(): string {
+  const root = mkdtempSync(join(tmpdir(), "release-report-"))
+  write(root, "packages/opencode/package.json", JSON.stringify({ name: "nocowboy-tui", version: "9.9.9" }))
+  write(root, "src/a.ts", "export function unused() {\n  return 1\n}\n")
+  write(root, "scripts/audit-baseline.json", JSON.stringify({ version: 1, findings: [FINDING] }))
+  write(root, "scripts/audit-workflow-baseline.json", JSON.stringify({ version: 1, findings: [FINDING] }))
+  write(root, "scripts/audit-boundary-baseline.json", JSON.stringify({ version: 1, findings: [] }))
+  write(
+    root,
+    "scripts/audit-baseline-notes.json",
+    JSON.stringify({
+      version: 1,
+      defaults: { owner: "test", reason: "fixture", expires: "2027-01-01" },
+      rules: {},
+      paths: {},
+      ids: {},
+      budget: {
+        release: "9.9.9",
+        detectors: {
+          graph: { start: 2, shrink: 0.5 },
+          workflow: { start: 2, shrink: 0.5 },
+          boundary: { start: 0, shrink: 0 },
+        },
+      },
+      updates: [],
+    }),
+  )
+  return root
+}
+
+function workflow(finding = FINDING): AuditWorkflowResult {
+  return buildWorkflow([finding])
+}
+
+function buildWorkflow(findings: readonly typeof FINDING[]): AuditWorkflowResult {
+  return {
+    mode: "full",
+    root: ".",
+    findings: [...findings],
+    groups: [],
+    coverage: { languages: [], unknownLanguages: [], findings: findings.length },
+    withRules: ["typescript"],
+    withoutRules: [],
+    targets: findings.length > 0 ? ["src/a.ts"] : [],
+    changed: [],
+    graph: { findings: findings.length, stats: { files: 1, structuredFiles: 1, findings: findings.length, durationMs: 2 } },
+    precision: { ok: true, cases: 1, false: 0, downgraded: [] },
+    sections: { confirmed: [...findings], hypothesis: [], unchecked: [] },
+    uncoveredChanged: [],
+    incomplete: false,
+    exitCode: 0,
+    ratchet: {
+      ok: true,
+      exitCode: 0,
+      comparison: { newFindings: [], legacyFindings: [...findings], fixed: [], unseen: [], outOfScope: [], ok: true },
+      blockers: [],
+      belowThreshold: [],
+      hypothesis: [],
+      counts: { baseline: 1, current: findings.length, new: 0, legacy: findings.length, fixed: 0 },
+    },
+  }
+}
+
+function precision(): PrecisionReport {
+  return {
+    cases: 1,
+    cleanCases: 1,
+    defectCases: 0,
+    findings: 1,
+    confirmed: 1,
+    false: 0,
+    ok: true,
+    downgraded: [],
+    rules: [
+      {
+        language: "typescript",
+        ruleId: "language/typescript/ts-throw-literal",
+        label: "typescript/language/typescript/ts-throw-literal",
+        hits: 1,
+        confirmed: 1,
+        false: 0,
+        fpRate: 0,
+        posture: "blocking",
+        fpBudget: 0,
+        blocking: true,
+        downgraded: false,
+      },
+    ],
+  }
+}
+
+function deps(): ReleaseReportDeps {
+  return {
+    runWorkflow: async () => workflow(),
+    precision: async () => precision(),
+    gitText: (args) => (args[0] === "rev-parse" ? "abc123def456" : undefined),
+    now: new Date("2026-11-07T00:00:00Z"),
+  }
+}
+
+describe("release report", () => {
+  test("reads the version from packages/opencode/package.json", () => {
+    expect(readReleaseVersion(fixture())).toBe("9.9.9")
+  })
+
+  test("falls back to the last commit date when --date is absent", () => {
+    const date = resolveReportDate(".", undefined, (args) => (args[0] === "log" ? "2026-11-07" : undefined))
+    expect(date).toBe("2026-11-07")
+  })
+
+  test("refuses a non-deterministic date", () => {
+    expect(() => resolveReportDate(".", undefined, () => undefined)).toThrow(/deterministic date/)
+  })
+
+  test("writes the artifact and includes every required section", async () => {
+    const root = fixture()
+    const result = await buildReleaseReport({ root, version: "9.9.9", date: "2026-11-07" }, deps())
+
+    expect(result.path).toBe(releaseReportPath(root, "9.9.9"))
+    expect(readFileSync(result.path, "utf-8")).toBe(result.markdown)
+    for (const section of [
+      "# NoCowboy 9.9.9 — self-application audit",
+      "## Run summary",
+      "## Findings by language",
+      "## Findings by rule",
+      "## Confirmed findings",
+      "## Hypothesis findings",
+      "## Unchecked zones",
+      "## Baseline and shrink",
+      "## Precision (clean corpus)",
+      "## Adversarial verification",
+      "## Reproduction",
+    ]) {
+      expect(result.markdown).toContain(section)
+    }
+    expect(result.markdown).toContain("| `graph` | 1 | 1 |")
+    expect(result.markdown).toContain("not run: no independent verifier attestation")
+  })
+
+  test("is idempotent for the same version, date and commit", async () => {
+    const root = fixture()
+    const first = await buildReleaseReport({ root, version: "9.9.9", date: "2026-11-07", write: false }, deps())
+    const second = await buildReleaseReport({ root, version: "9.9.9", date: "2026-11-07", write: false }, deps())
+    expect(second.markdown).toBe(first.markdown)
+  })
+
+  test("the baseline reference supplies the before side and fixed ids", async () => {
+    const root = fixture()
+    // The current baseline is empty (as if it was already pruned); the
+    // reference has one entry, which the scan no longer reports.
+    write(root, "scripts/audit-baseline.json", JSON.stringify({ version: 1, findings: [] }))
+    const result = await buildReleaseReport(
+      { root, version: "9.9.9", date: "2026-11-07", baselineRef: "v1", write: false },
+      {
+        ...deps(),
+        runWorkflow: async () => buildWorkflow([]),
+        gitText: (args) => {
+          if (args[0] === "rev-parse") return "abc123def456"
+          if (args[0] === "show") return JSON.stringify({ version: 1, findings: [FINDING] })
+          return undefined
+        },
+      },
+    )
+    expect(result.detectors.find((detector) => detector.kind === "graph")?.fixed).toBe(1)
+    expect(result.markdown).toContain("Reference baseline:** `v1`")
+  })
+
+  test("reports adversarial verdicts from an attestation file", async () => {
+    const root = fixture()
+    const result = await buildReleaseReport(
+      {
+        root,
+        version: "9.9.9",
+        date: "2026-11-07",
+        write: false,
+        attestations: JSON.stringify({
+          detector: { agent: "audit-detector", model: "provider/detector" },
+          attestations: [
+            {
+              findingId: FINDING.id,
+              verdict: "confirmed",
+              evidence: ["the export has no consumer"],
+              witness: "reviewer",
+              at: "2026-11-07T00:00:00Z",
+            },
+          ],
+        }),
+      },
+      deps(),
+    )
+    expect(result.adversarial.supplied).toBe(true)
+    expect(result.adversarial.confirmed).toBe(1)
+    expect(result.markdown).toContain("Attested findings: 1")
+  })
+})
