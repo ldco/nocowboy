@@ -298,10 +298,14 @@
     {
       "id": "audit-baseline-trunk-authority",
       "title": "Baseline: единственный источник — транк, union по умолчанию",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.24.0",
       "notes": "## Контекст\nВ 1.23.0 три аудита упали на одном классе ошибки: baseline генерировался в чистом git-worktree, где нет untracked `packaging/mcp-servers/**`. После merge транк видел «новые» находки, а `--update` в worktree вырезал записи для файлов, которых там нет. Сейчас graph baseline 1667, workflow 1799, boundary 4; 17 записей graph — «fixed» по той же причине; `audit full` в транке выходит 1 на 7 packaging-находках.\n\n## Что делает\n- Один CLI `audit baseline --graph|--boundary|--workflow` с режимами `--check`, `--update`, `--prune`.\n- `--update` по умолчанию union: добавляет новые id и сохраняет записи для файлов, отсутствующих в текущем дереве. Удаление — только `--prune`, с явным отчётом.\n- Отказывает в linked worktree (`git rev-parse --show-toplevel` != root), требует запуск в транке и сообщает, какие untracked source roots не видны.\n- Регенерирует три baseline в транке; закрывает 17 fixed и 7 packaging-находок.\n- Pre-commit/CI проверяет, что baseline не собран в worktree: записи для отсутствующих файлов не удалены.\n\n## Точки кода\n- `packages/opencode/src/nocowboy/audit/baseline.ts`\n- `scripts/graph-audit.ts`, `scripts/audit-boundary-baseline.json`, `scripts/audit-workflow-baseline.json`\n- `packages/opencode/src/nocowboy/audit/workflow.ts`\n- `packages/opencode/test/nocowboy/audit/`\n\n## AC\n- `audit full` в транке — exit 0, 0 new.\n- `--update` в чистом worktree не удаляет packaging-записи; тест на temp-root доказывает union.\n- `--prune` удаляет только перечисленные id и печатает отчёт.\n- Три baseline согласованы; 17 fixed и 7 packaging закрыты.\n- Запуск в linked worktree отказывает с понятной ошибкой.\n\n**Priority:** P0\n**Version при импорте:** v1.24.0\n\nSource: docs/backlog/working/1.24.0/audit-baseline-trunk-authority.md",
-      "source": "docs/backlog/working/1.24.0/audit-baseline-trunk-authority.md"
+      "source": "docs/backlog/working/1.24.0/audit-baseline-trunk-authority.md",
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-07T04:03:56.677Z"
+      }
     },
     {
       "id": "audit-ci-merge-gate",

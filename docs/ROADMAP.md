@@ -64,7 +64,7 @@
   > `audit-baseline-trunk-authority`.
   >
   > Source: docs/backlog/working/1.24.0/audit-baseline-budget-shrink.md
-- ⬜ Baseline: единственный источник — транк, union по умолчанию
+- 🔵 Baseline: единственный источник — транк, union по умолчанию
   > ## Контекст
   > В 1.23.0 три аудита упали на одном классе ошибки: baseline генерировался в чистом git-worktree, где нет untracked `packaging/mcp-servers/**`. После merge транк видел «новые» находки, а `--update` в worktree вырезал записи для файлов, которых там нет. Сейчас graph baseline 1667, workflow 1799, boundary 4; 17 записей graph — «fixed» по той же причине; `audit full` в транке выходит 1 на 7 packaging-находках.
   >
