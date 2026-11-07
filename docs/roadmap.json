@@ -273,54 +273,6 @@
   ],
   "features": [
     {
-      "id": "audit-adapter-conformance",
-      "title": "Adapter conformance: один каталог и обязательный conformance suite",
-      "status": "merged",
-      "version": "v1.24.0",
-      "notes": "## Контекст\nLanguage packs и адаптеры — самые хрупкие места: unanchored matchers ловят комментарии/строки, часть паков не подключена к полному прогону, добавление пака может молча пропустить язык.\n\n## Что делает\n- Единый каталог: язык → detection, parser capabilities, adapters, rules, coverage.\n- Conformance suite на каждый пак/адаптер: detection (manifest+extension), parse/definitions/calls, bad/good fixture каждого правила, unsupported coverage.\n- Rule registry lint: `(language, ruleId)`, semver, scope, fixtures exist, no silent skip.\n- Добавление пака/адаптера без conformance suite не проходит CI.\n\n## Точки кода\n- `audit/languages/*`, `audit/capability.ts`, `audit/registry.ts`\n- `packages/opencode/test/nocowboy/audit/languages/`, `test/nocowboy/audit/contract/`, `test/nocowboy/audit/boundary/`\n\n## AC\n- Каждый пак/адаптер проходит conformance suite.\n- Пак без fixtures/правил не регистрируется.\n- Unsupported coverage явное, не silent.\n- Registry lint ловит дубли/невалидный semver.\n- CI-гейт на новый пак.\n\n**Priority:** P1\n**Version при импорте:** v1.24.0\n\nSource: docs/backlog/working/1.24.0/audit-adapter-conformance.md",
-      "source": "docs/backlog/working/1.24.0/audit-adapter-conformance.md",
-      "review": {
-        "started_at": "2026-11-07T04:03:56.530Z",
-        "merged_at": "2026-11-07T04:15:33.852Z",
-        "merged_sha": "4de663328a14d9b8e9b7fccb63dc8fd82a1fe4e1",
-        "attempts": 1
-      },
-      "verify": [
-        {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/languages/conformance.test.ts"
-        },
-        {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/languages/lint.test.ts"
-        },
-        {
-          "type": "file",
-          "path": "packages/opencode/src/nocowboy/audit/languages/conformance.ts"
-        },
-        {
-          "type": "file",
-          "path": "packages/opencode/src/nocowboy/audit/languages/conformance-report.ts"
-        },
-        {
-          "type": "file",
-          "path": "packages/opencode/src/nocowboy/audit/languages/lint.ts"
-        },
-        {
-          "type": "file",
-          "path": "packages/opencode/src/nocowboy/audit/languages/catalog.ts"
-        },
-        {
-          "type": "file",
-          "path": "scripts/audit-conformance.ts"
-        },
-        {
-          "type": "file",
-          "path": "docs/features/audit-adapter-conformance.md"
-        }
-      ]
-    },
-    {
       "id": "audit-baseline-budget-shrink",
       "title": "Baseline budget: владелец, причина и обязательное сокращение",
       "status": "planned",
@@ -329,58 +281,6 @@
       "source": "docs/backlog/working/1.24.0/audit-baseline-budget-shrink.md",
       "depends_on": [
         "audit-baseline-trunk-authority"
-      ]
-    },
-    {
-      "id": "audit-baseline-trunk-authority",
-      "title": "Baseline: единственный источник — транк, union по умолчанию",
-      "status": "merged",
-      "version": "v1.24.0",
-      "notes": "## Контекст\nВ 1.23.0 три аудита упали на одном классе ошибки: baseline генерировался в чистом git-worktree, где нет untracked `packaging/mcp-servers/**`. После merge транк видел «новые» находки, а `--update` в worktree вырезал записи для файлов, которых там нет. Сейчас graph baseline 1667, workflow 1799, boundary 4; 17 записей graph — «fixed» по той же причине; `audit full` в транке выходит 1 на 7 packaging-находках.\n\n## Что делает\n- Один CLI `audit baseline --graph|--boundary|--workflow` с режимами `--check`, `--update`, `--prune`.\n- `--update` по умолчанию union: добавляет новые id и сохраняет записи для файлов, отсутствующих в текущем дереве. Удаление — только `--prune`, с явным отчётом.\n- Отказывает в linked worktree (`git rev-parse --show-toplevel` != root), требует запуск в транке и сообщает, какие untracked source roots не видны.\n- Регенерирует три baseline в транке; закрывает 17 fixed и 7 packaging-находок.\n- Pre-commit/CI проверяет, что baseline не собран в worktree: записи для отсутствующих файлов не удалены.\n\n## Точки кода\n- `packages/opencode/src/nocowboy/audit/baseline.ts`\n- `scripts/graph-audit.ts`, `scripts/audit-boundary-baseline.json`, `scripts/audit-workflow-baseline.json`\n- `packages/opencode/src/nocowboy/audit/workflow.ts`\n- `packages/opencode/test/nocowboy/audit/`\n\n## AC\n- `audit full` в транке — exit 0, 0 new.\n- `--update` в чистом worktree не удаляет packaging-записи; тест на temp-root доказывает union.\n- `--prune` удаляет только перечисленные id и печатает отчёт.\n- Три baseline согласованы; 17 fixed и 7 packaging закрыты.\n- Запуск в linked worktree отказывает с понятной ошибкой.\n\n**Priority:** P0\n**Version при импорте:** v1.24.0\n\nSource: docs/backlog/working/1.24.0/audit-baseline-trunk-authority.md",
-      "source": "docs/backlog/working/1.24.0/audit-baseline-trunk-authority.md",
-      "review": {
-        "started_at": "2026-11-07T04:03:56.677Z",
-        "merged_at": "2026-11-07T04:13:53.984Z",
-        "merged_sha": "caa28469d63f9e7fc376168250e442fc79c633dc",
-        "attempts": 1
-      },
-      "verify": [
-        {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/baseline-control.test.ts"
-        },
-        {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/baseline-guard.test.ts"
-        },
-        {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/graph/baseline.test.ts"
-        },
-        {
-          "type": "file",
-          "path": "packages/opencode/src/nocowboy/audit/baseline.ts"
-        },
-        {
-          "type": "file",
-          "path": "packages/opencode/src/nocowboy/audit/baseline-command.ts"
-        },
-        {
-          "type": "file",
-          "path": "packages/opencode/src/nocowboy/audit/baseline-guard.ts"
-        },
-        {
-          "type": "file",
-          "path": "packages/opencode/src/nocowboy/audit/repository.ts"
-        },
-        {
-          "type": "file",
-          "path": "scripts/audit-baseline-guard.ts"
-        },
-        {
-          "type": "file",
-          "path": "docs/features/audit-baseline-trunk-authority.md"
-        }
       ]
     },
     {
@@ -404,58 +304,6 @@
       "source": "docs/backlog/working/1.24.0/audit-confidence-gating.md",
       "depends_on": [
         "audit-false-positive-containment"
-      ]
-    },
-    {
-      "id": "audit-false-positive-containment",
-      "title": "False-positive containment: правило не блокирует без clean corpus",
-      "status": "merged",
-      "version": "v1.24.0",
-      "notes": "## Контекст\nВ 1.23.0 ревью нашло реальные ложные срабатывания: Python-аннотации (`list[int]`, `Dict | None`), `.js`-спек на TS, generic `Tool.define<…>`, inline `permission`, Nest/`api` receiver. Одно ложное critical убивает доверие быстрее десяти пропусков.\n\n## Что делает\n- Clean corpus: собственный код + эталонные чистые проекты (FastAPI, Nest, Go, TS, Rust).\n- Для каждого blocking-правила — clean-corpus test и FP budget: 0 critical на корпусе.\n- Precision report по правилам: срабатывания, подтверждённые, ложные.\n- Правило с FP > 0 понижается до hypothesis/coverage и не блокирует merge.\n- Новые правила проходят adversarial-проверку и clean corpus до регистрации как blocking.\n\n## Точки кода\n- `packages/opencode/src/nocowboy/audit/rules/*`, `audit/capability.ts`, `audit/registry.ts`\n- новый `audit/precision/` и `packages/opencode/test/nocowboy/audit/precision/`\n- `packages/opencode/src/nocowboy/audit/workflow.ts`\n\n## AC\n- Каждое blocking-правило имеет clean-corpus test.\n- Известный FP fixture падает на clean corpus.\n- Precision report строится и печатается.\n- Правило с FP > 0 не блокирует (downgrade).\n- CI не пропускает blocking-правило без clean-corpus теста.\n\n**Priority:** P0\n**Version при импорте:** v1.24.0\n\nSource: docs/backlog/working/1.24.0/audit-false-positive-containment.md",
-      "source": "docs/backlog/working/1.24.0/audit-false-positive-containment.md",
-      "review": {
-        "started_at": "2026-11-07T04:03:56.831Z",
-        "merged_at": "2026-11-07T04:18:45.386Z",
-        "merged_sha": "4f13296f5685e2bfb2b2c23d199d79d2801e2d76",
-        "attempts": 1
-      },
-      "verify": [
-        {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/precision/corpus.test.ts"
-        },
-        {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/precision/report.test.ts"
-        },
-        {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/precision/registration.test.ts"
-        },
-        {
-          "type": "file",
-          "path": "packages/opencode/src/nocowboy/audit/precision/corpus.ts"
-        },
-        {
-          "type": "file",
-          "path": "packages/opencode/src/nocowboy/audit/precision/report.ts"
-        },
-        {
-          "type": "file",
-          "path": "packages/opencode/src/nocowboy/audit/precision/policy.ts"
-        },
-        {
-          "type": "file",
-          "path": "packages/opencode/src/nocowboy/audit/precision/containment.ts"
-        },
-        {
-          "type": "file",
-          "path": "packages/opencode/src/nocowboy/audit/precision/registration.ts"
-        },
-        {
-          "type": "file",
-          "path": "docs/features/audit-false-positive-containment.md"
-        }
       ]
     },
     {

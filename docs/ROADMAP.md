@@ -9,39 +9,6 @@
 
 ## v1.24.0
 
-- 🔵 Adapter conformance: один каталог и обязательный conformance suite
-  > ## Контекст
-  > Language packs и адаптеры — самые хрупкие места: unanchored matchers ловят комментарии/строки, часть паков не подключена к полному прогону, добавление пака может молча пропустить язык.
-  >
-  > ## Что делает
-  > - Единый каталог: язык → detection, parser capabilities, adapters, rules, coverage.
-  > - Conformance suite на каждый пак/адаптер: detection (manifest+extension), parse/definitions/calls, bad/good fixture каждого правила, unsupported coverage.
-  > - Rule registry lint: `(language, ruleId)`, semver, scope, fixtures exist, no silent skip.
-  > - Добавление пака/адаптера без conformance suite не проходит CI.
-  >
-  > ## Точки кода
-  > - `audit/languages/*`, `audit/capability.ts`, `audit/registry.ts`
-  > - `packages/opencode/test/nocowboy/audit/languages/`, `test/nocowboy/audit/contract/`, `test/nocowboy/audit/boundary/`
-  >
-  > ## AC
-  > - Каждый пак/адаптер проходит conformance suite.
-  > - Пак без fixtures/правил не регистрируется.
-  > - Unsupported coverage явное, не silent.
-  > - Registry lint ловит дубли/невалидный semver.
-  > - CI-гейт на новый пак.
-  >
-  > **Priority:** P1
-  > **Version при импорте:** v1.24.0
-  >
-  > Source: docs/backlog/working/1.24.0/audit-adapter-conformance.md
-  `verify:test packages/opencode/test/nocowboy/audit/languages/conformance.test.ts`
-  `verify:test packages/opencode/test/nocowboy/audit/languages/lint.test.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/languages/conformance.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/languages/conformance-report.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/languages/lint.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/languages/catalog.ts`
-  `verify:file scripts/audit-conformance.ts`
-  `verify:file docs/features/audit-adapter-conformance.md`
 - ⬜ Baseline budget: владелец, причина и обязательное сокращение
   > ## Контекст
   > Baseline уже 1667 + 1799 записей. Ratchet умеет «не расти», но ничто не заставляет сокращать. Через 2–3 релиза это музей легаси: «новых нет» будет означать «мы перестали смотреть».
@@ -72,43 +39,6 @@
   > `audit-baseline-trunk-authority`.
   >
   > Source: docs/backlog/working/1.24.0/audit-baseline-budget-shrink.md
-- 🔵 Baseline: единственный источник — транк, union по умолчанию
-  > ## Контекст
-  > В 1.23.0 три аудита упали на одном классе ошибки: baseline генерировался в чистом git-worktree, где нет untracked `packaging/mcp-servers/**`. После merge транк видел «новые» находки, а `--update` в worktree вырезал записи для файлов, которых там нет. Сейчас graph baseline 1667, workflow 1799, boundary 4; 17 записей graph — «fixed» по той же причине; `audit full` в транке выходит 1 на 7 packaging-находках.
-  >
-  > ## Что делает
-  > - Один CLI `audit baseline --graph|--boundary|--workflow` с режимами `--check`, `--update`, `--prune`.
-  > - `--update` по умолчанию union: добавляет новые id и сохраняет записи для файлов, отсутствующих в текущем дереве. Удаление — только `--prune`, с явным отчётом.
-  > - Отказывает в linked worktree (`git rev-parse --show-toplevel` != root), требует запуск в транке и сообщает, какие untracked source roots не видны.
-  > - Регенерирует три baseline в транке; закрывает 17 fixed и 7 packaging-находок.
-  > - Pre-commit/CI проверяет, что baseline не собран в worktree: записи для отсутствующих файлов не удалены.
-  >
-  > ## Точки кода
-  > - `packages/opencode/src/nocowboy/audit/baseline.ts`
-  > - `scripts/graph-audit.ts`, `scripts/audit-boundary-baseline.json`, `scripts/audit-workflow-baseline.json`
-  > - `packages/opencode/src/nocowboy/audit/workflow.ts`
-  > - `packages/opencode/test/nocowboy/audit/`
-  >
-  > ## AC
-  > - `audit full` в транке — exit 0, 0 new.
-  > - `--update` в чистом worktree не удаляет packaging-записи; тест на temp-root доказывает union.
-  > - `--prune` удаляет только перечисленные id и печатает отчёт.
-  > - Три baseline согласованы; 17 fixed и 7 packaging закрыты.
-  > - Запуск в linked worktree отказывает с понятной ошибкой.
-  >
-  > **Priority:** P0
-  > **Version при импорте:** v1.24.0
-  >
-  > Source: docs/backlog/working/1.24.0/audit-baseline-trunk-authority.md
-  `verify:test packages/opencode/test/nocowboy/audit/baseline-control.test.ts`
-  `verify:test packages/opencode/test/nocowboy/audit/baseline-guard.test.ts`
-  `verify:test packages/opencode/test/nocowboy/audit/graph/baseline.test.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/baseline.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/baseline-command.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/baseline-guard.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/repository.ts`
-  `verify:file scripts/audit-baseline-guard.ts`
-  `verify:file docs/features/audit-baseline-trunk-authority.md`
 - ⬜ Audit merge gate: audit diff обязателен на каждом merge
   > ## Контекст
   > Roadmap gate (audit #2) есть, но сам аудит не обязателен. Пока `audit full` не является шагом merge, система остаётся «красивой, но необязательной».
@@ -169,42 +99,6 @@
   > `audit-false-positive-containment`.
   >
   > Source: docs/backlog/working/1.24.0/audit-confidence-gating.md
-- 🔵 False-positive containment: правило не блокирует без clean corpus
-  > ## Контекст
-  > В 1.23.0 ревью нашло реальные ложные срабатывания: Python-аннотации (`list[int]`, `Dict | None`), `.js`-спек на TS, generic `Tool.define<…>`, inline `permission`, Nest/`api` receiver. Одно ложное critical убивает доверие быстрее десяти пропусков.
-  >
-  > ## Что делает
-  > - Clean corpus: собственный код + эталонные чистые проекты (FastAPI, Nest, Go, TS, Rust).
-  > - Для каждого blocking-правила — clean-corpus test и FP budget: 0 critical на корпусе.
-  > - Precision report по правилам: срабатывания, подтверждённые, ложные.
-  > - Правило с FP > 0 понижается до hypothesis/coverage и не блокирует merge.
-  > - Новые правила проходят adversarial-проверку и clean corpus до регистрации как blocking.
-  >
-  > ## Точки кода
-  > - `packages/opencode/src/nocowboy/audit/rules/*`, `audit/capability.ts`, `audit/registry.ts`
-  > - новый `audit/precision/` и `packages/opencode/test/nocowboy/audit/precision/`
-  > - `packages/opencode/src/nocowboy/audit/workflow.ts`
-  >
-  > ## AC
-  > - Каждое blocking-правило имеет clean-corpus test.
-  > - Известный FP fixture падает на clean corpus.
-  > - Precision report строится и печатается.
-  > - Правило с FP > 0 не блокирует (downgrade).
-  > - CI не пропускает blocking-правило без clean-corpus теста.
-  >
-  > **Priority:** P0
-  > **Version при импорте:** v1.24.0
-  >
-  > Source: docs/backlog/working/1.24.0/audit-false-positive-containment.md
-  `verify:test packages/opencode/test/nocowboy/audit/precision/corpus.test.ts`
-  `verify:test packages/opencode/test/nocowboy/audit/precision/report.test.ts`
-  `verify:test packages/opencode/test/nocowboy/audit/precision/registration.test.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/precision/corpus.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/precision/report.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/precision/policy.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/precision/containment.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/precision/registration.ts`
-  `verify:file docs/features/audit-false-positive-containment.md`
 - ⬜ Self-application: аудит на самом NoCowboy как release-артефакт
   > ## Контекст
   > Baseline большой, precision не публикуется. Нет доказательства, что аудит полезен на себе, а не только на фикстурах.

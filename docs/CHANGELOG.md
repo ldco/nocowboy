@@ -1202,3 +1202,35 @@
   `verify:file .nocowboy/command/audit.md`
   `verify:file scripts/audit-workflow-baseline.json`
   `verify:file docs/features/audit-workflow.md`
+
+## v1.24.0
+
+- **DONE** Adapter conformance: один каталог и обязательный conformance suite
+  `verify:test packages/opencode/test/nocowboy/audit/languages/conformance.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/languages/lint.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/conformance.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/conformance-report.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/lint.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/catalog.ts`
+  `verify:file scripts/audit-conformance.ts`
+  `verify:file docs/features/audit-adapter-conformance.md`
+- **DONE** Baseline: единственный источник — транк, union по умолчанию
+  `verify:test packages/opencode/test/nocowboy/audit/baseline-control.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/baseline-guard.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/graph/baseline.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/baseline.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/baseline-command.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/baseline-guard.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/repository.ts`
+  `verify:file scripts/audit-baseline-guard.ts`
+  `verify:file docs/features/audit-baseline-trunk-authority.md`
+- **DONE** False-positive containment: правило не блокирует без clean corpus
+  `verify:test packages/opencode/test/nocowboy/audit/precision/corpus.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/precision/report.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/precision/registration.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/precision/corpus.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/precision/report.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/precision/policy.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/precision/containment.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/precision/registration.ts`
+  `verify:file docs/features/audit-false-positive-containment.md`
