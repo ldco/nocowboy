@@ -71,21 +71,26 @@ such as `@app.post(\n "/orders",\n)` and a long `async def` signature both
 produce one site.
 
 - a `BaseModel` subclass (or a subclass of one) is a schema;
-- annotation validation is **recursive over `Outer[Args]`**, not decided by the
-  outer name:
+- annotation validation is **semantic across unions, containers, `Literal`,
+  `Annotated` and forward references**, not decided by the outer spelling:
   - scalar/pseudo-scalar leaves (`str`, `int`, `float`, `bool`, `bytes`,
     `datetime`, `date`, `time`, `Decimal`, `UUID`, `EmailStr`, `HttpUrl`) are
     validated by FastAPI, which answers 422 on bad input;
   - a bare PascalCase identifier (`payload: UserCreate`) is an imported
     pydantic model and is validated even when declared in another module;
+  - PEP 604 `|` and `typing.Union` validate only when every arm validates:
+    `str | None`, `list[int] | None` and `UserCreate | None` are clean, while
+    `Dict | None`, `Any | None`, `Mapping | None` and `dict | None` are
+    findings;
   - a container/combinator (`list`, `List`, `Sequence`, `tuple`, `set`,
-    `Optional`, `Union`, `dict`, `Dict`, `Mapping`, …) is validated only when
-    every type argument is validated: `list[int]`, `Dict[str, str]` and
-    `Optional[list[str]]` are clean;
-  - permissive names (`dict`, `Dict`, `Mapping`, `MutableMapping`, `Any`,
-    `object`) with no validated argument are not validated: bare `Dict`,
-    `Dict[str, Any]`, `Optional[dict]`, `Union[dict, str]` and `list[dict]`
-    are findings;
+    `Optional`, `dict`, `Dict`, `Mapping`, …) validates only when every type
+    argument validates: `list[int]`, `Dict[str, str]` and
+    `Optional[list[str]]` are clean; `Dict[str, Any]`, `Optional[dict]`,
+    `Union[dict, str]` and `list[dict]` are findings;
+  - `Literal[...]` is a validated leaf regardless of its value arguments;
+  - `Annotated[X, ...metadata]` validates only `X`; metadata is not a type;
+  - forward references (`payload: "UserCreate"`, `Optional["UserCreate"]`) are
+    unquoted and parsed recursively;
 - `Model.model_validate(...)`, `Model.model_validate_json(...)`,
   `parse_obj_as(Model, ...)` and `TypeAdapter(Model).validate_python(...)` are
   validation points;

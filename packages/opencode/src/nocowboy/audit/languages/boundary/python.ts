@@ -134,7 +134,7 @@ interface AnnotationNode {
   raw: string
 }
 
-function splitGenericArguments(text: string): string[] {
+function splitTopLevel(text: string, separator: string): string[] {
   const parts: string[] = []
   let depth = 0
   let quote: string | undefined
@@ -152,7 +152,7 @@ function splitGenericArguments(text: string): string[] {
     }
     if (char === "[" || char === "(" || char === "{") depth += 1
     if (char === "]" || char === ")" || char === "}") depth -= 1
-    if (char === "," && depth === 0) {
+    if (char === separator && depth === 0) {
       parts.push(current)
       current = ""
       continue
@@ -163,46 +163,111 @@ function splitGenericArguments(text: string): string[] {
   return parts
 }
 
+function unquoteForwardRef(expression: string): string {
+  if (expression.length < 2) return expression
+  const first = expression[0]
+  const last = expression[expression.length - 1]
+  if ((first === '"' || first === "'") && first === last) return expression.slice(1, -1).trim()
+  return expression
+}
+
+function genericOpen(expression: string): number {
+  let parenDepth = 0
+  let braceDepth = 0
+  let quote: string | undefined
+  for (let index = 0; index < expression.length; index += 1) {
+    const char = expression[index]
+    if (quote) {
+      if (char === quote) quote = undefined
+      continue
+    }
+    if (char === '"' || char === "'") {
+      quote = char
+      continue
+    }
+    if (char === "(") parenDepth += 1
+    if (char === ")") parenDepth -= 1
+    if (char === "{") braceDepth += 1
+    if (char === "}") braceDepth -= 1
+    if (char === "[" && parenDepth === 0 && braceDepth === 0) return index
+  }
+  return -1
+}
+
+function genericClose(expression: string, open: number): number {
+  let depth = 0
+  let quote: string | undefined
+  for (let index = open; index < expression.length; index += 1) {
+    const char = expression[index]
+    if (quote) {
+      if (char === quote) quote = undefined
+      continue
+    }
+    if (char === '"' || char === "'") {
+      quote = char
+      continue
+    }
+    if (char === "[") depth += 1
+    if (char === "]") {
+      depth -= 1
+      if (depth === 0) return index
+    }
+  }
+  return -1
+}
+
 function parseAnnotation(annotation: string): AnnotationNode {
   const raw = annotation.trim()
-  let open = -1
-  let parenDepth = 0
-  for (let index = 0; index < raw.length; index += 1) {
-    const char = raw[index]
-    if (char === "[" && parenDepth === 0) {
-      open = index
-      break
-    }
-    if (char === "(" || char === "{") parenDepth += 1
-    if (char === ")" || char === "}") parenDepth -= 1
-  }
+  const unquoted = unquoteForwardRef(raw)
+  if (unquoted !== raw) return parseAnnotation(unquoted)
+
+  // PEP 604 union: split on top-level `|` before any generic handling.
+  const arms = splitTopLevel(raw, "|")
+  if (arms.length > 1) return { outer: "Union", args: arms.map(parseAnnotation), raw }
+
+  const open = genericOpen(raw)
   if (open === -1) {
     const dot = raw.lastIndexOf(".")
     return { outer: (dot === -1 ? raw : raw.slice(dot + 1)).trim(), args: [], raw }
   }
-  let depth = 0
-  let close = -1
-  for (let index = open; index < raw.length; index += 1) {
-    const char = raw[index]
-    if (char === "[") depth += 1
-    if (char === "]") {
-      depth -= 1
-      if (depth === 0) {
-        close = index
-        break
-      }
-    }
-  }
+  const close = genericClose(raw, open)
+  if (close === -1) return { outer: raw, args: [], raw }
+  const tail = raw.slice(close + 1).trim()
+  // Do not silently drop a tail after the closing bracket.
+  if (tail !== "") return { outer: raw, args: [], raw }
+
   const outerExpression = raw.slice(0, open).trim()
   const dot = outerExpression.lastIndexOf(".")
   const outer = (dot === -1 ? outerExpression : outerExpression.slice(dot + 1)).trim()
-  const inner = close === -1 ? raw.slice(open + 1) : raw.slice(open + 1, close)
-  return { outer, args: splitGenericArguments(inner).map(parseAnnotation), raw }
+  const inner = raw.slice(open + 1, close)
+  return { outer, args: splitTopLevel(inner, ",").map(parseAnnotation), raw }
+}
+
+function isModelNode(node: AnnotationNode): boolean {
+  return (
+    node.args.length === 0 &&
+    /^[A-Z]/.test(node.outer) &&
+    node.outer !== "Request" &&
+    !SCALAR_ANNOTATIONS.has(node.outer) &&
+    !PERMISSIVE_ANNOTATIONS.has(node.outer) &&
+    !COMBINATOR_ANNOTATIONS.has(node.outer) &&
+    !CONTAINER_ANNOTATIONS.has(node.outer) &&
+    node.outer !== "Literal" &&
+    node.outer !== "Annotated" &&
+    node.outer !== "Union"
+  )
 }
 
 function validateAnnotation(node: AnnotationNode): boolean {
   const name = node.outer
   if (name === "Request") return false
+  // Literal arguments are values, not types: the annotation itself validates.
+  if (name === "Literal") return node.args.length > 0
+  // Annotated[X, ...metadata] validates only X; metadata is not a type.
+  if (name === "Annotated") {
+    const first = node.args[0]
+    return first !== undefined && validateAnnotation(first)
+  }
   if (node.args.length > 0) {
     const every = node.args.every(validateAnnotation)
     if (
@@ -212,8 +277,8 @@ function validateAnnotation(node: AnnotationNode): boolean {
     ) {
       return every
     }
-    // A generic model-shaped annotation (`Annotated[X, ...]`, `Model[T]`) is
-    // validated only when every type argument is validated.
+    // A generic model-shaped annotation (`Model[T]`) is validated only when
+    // every type argument is validated.
     return /^[A-Z]/.test(name) && every
   }
   if (PERMISSIVE_ANNOTATIONS.has(name)) return false
@@ -229,18 +294,25 @@ function isAnnotationValidated(annotation: string): boolean {
 }
 
 function isModelAnnotation(annotation: string): boolean {
-  const node = parseAnnotation(annotation)
-  return (
-    node.args.length === 0 &&
-    /^[A-Z]/.test(node.outer) &&
-    node.outer !== "Request" &&
-    !SCALAR_ANNOTATIONS.has(node.outer)
-  )
+  return isModelNode(parseAnnotation(annotation))
 }
 
 function isBodyAnnotation(annotation: string): boolean {
   const node = parseAnnotation(annotation)
-  return node.outer === "Request" || PERMISSIVE_ANNOTATIONS.has(node.outer) || isModelAnnotation(annotation)
+  return node.outer === "Request" || PERMISSIVE_ANNOTATIONS.has(node.outer) || isModelNode(node)
+}
+
+function isBodyShapedNode(node: AnnotationNode): boolean {
+  if (node.outer === "Request" || PERMISSIVE_ANNOTATIONS.has(node.outer) || isModelNode(node)) return true
+  if (node.outer === "Annotated") return node.args.length > 0 && node.args[0] ? isBodyShapedNode(node.args[0]) : false
+  if (node.outer === "Union" || COMBINATOR_ANNOTATIONS.has(node.outer)) return node.args.some(isBodyShapedNode)
+  if (CONTAINER_ANNOTATIONS.has(node.outer)) return true
+  if (node.args.length > 0) return node.args.some(isBodyShapedNode)
+  return false
+}
+
+function isBodyShapedAnnotation(annotation: string): boolean {
+  return isBodyShapedNode(parseAnnotation(annotation))
 }
 
 function schemasOf(lines: readonly string[]): BoundarySchema[] {
@@ -387,7 +459,9 @@ function routeSites(
     const allValidated =
       parameters.length > 0 && parameters.every((parameter) => isAnnotationValidated(parameter.annotation))
     const bodyParameter = parameters.find((parameter) => isBodyAnnotation(parameter.annotation))
+    const bodyShapedParameter = parameters.find((parameter) => isBodyShapedAnnotation(parameter.annotation))
     const modelParameter = parameters.find((parameter) => isModelAnnotation(parameter.annotation))
+    const modelName = modelParameter ? parseAnnotation(modelParameter.annotation).outer : undefined
     const readsBody = RAW_BODY.test(body.text)
     const validationMatch = VALIDATION_CALL.exec(body.text)
     const explicitValidation = validationMatch
@@ -397,6 +471,7 @@ function routeSites(
     if (!hasInput) continue
     const validated = Boolean(explicitValidation) || Boolean(validationMatch) || (allValidated && !readsBody)
     const mutating = ["POST", "PUT", "PATCH"].includes(method)
+    const bodyInput = readsBody || Boolean(bodyParameter) || (mutating && Boolean(bodyShapedParameter))
     sites.push({
       path: file.path,
       line: lineOf(index),
@@ -404,17 +479,14 @@ function routeSites(
       kind: "http",
       framework: "fastapi",
       symbol: `${method} ${route}`,
-      input:
-        readsBody || Boolean(bodyParameter) || (modelParameter && mutating)
-          ? "request body"
-          : "request parameters",
+      input: bodyInput ? "request body" : "request parameters",
       evidence: `${file.path}:${lineOf(index)} ${(lines[index] ?? "").trim()}`,
       validated,
-      ...(modelParameter
+      ...(validated && modelParameter && modelName
         ? {
-            schema: annotationBase(modelParameter.annotation),
+            schema: modelName,
             validation: {
-              schema: annotationBase(modelParameter.annotation),
+              schema: modelName,
               line: lineOf(index),
               detail: `FastAPI validates ${modelParameter.name}: ${modelParameter.annotation}`,
             },
@@ -424,10 +496,9 @@ function routeSites(
           : {}),
       ...(!validated
         ? {
-            reason:
-              readsBody || bodyParameter
-                ? "request body is read without a pydantic model or model_validate call"
-                : "request parameters have no validated FastAPI annotation",
+            reason: bodyInput
+              ? "request body is read without a pydantic model or model_validate call"
+              : "request parameters have no validated FastAPI annotation",
           }
         : {}),
     })

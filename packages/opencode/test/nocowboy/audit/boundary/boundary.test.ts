@@ -269,6 +269,60 @@ describe("recursive FastAPI generic semantics", () => {
       expect(new Set(result.sites.map((site) => site.symbol))).toEqual(
         new Set(["GET /bare-dict", "GET /dict-any", "GET /optional-dict", "GET /union-dict", "GET /list-dict"]),
       )
+      expect(result.sites.filter((site) => !site.validated).every((site) => site.schema === undefined)).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test("PEP 604 unions are classified by every arm", () => {
+    const root = makeProject({ "src/unions.py": sourceOf("python-union-annotations.py") })
+    try {
+      const result = scanBoundaryProject(root)
+      expect(result.sites).toHaveLength(7)
+      expect(result.findings).toHaveLength(4)
+      expect(result.findings.every((finding) => finding.severity === "critical")).toBe(true)
+      expect(new Set(result.findings.map((finding) => result.sites.find((site) => site.line === finding.line)?.symbol))).toEqual(
+        new Set(["GET /dict-union", "GET /any-union", "GET /mapping-union", "GET /builtin-dict-union"]),
+      )
+      const invalidSites = result.sites.filter((site) => !site.validated)
+      expect(invalidSites.every((site) => site.schema === undefined)).toBe(true)
+      expect(
+        result.sites
+          .filter((site) => ["GET /str-union", "GET /list-union", "GET /model-union"].includes(site.symbol))
+          .every((site) => site.validated),
+      ).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test("Literal and forward references are validated", () => {
+    const root = makeProject({ "src/literals.py": sourceOf("python-literal-forwardref.py") })
+    try {
+      const result = scanBoundaryProject(root)
+      expect(result.sites).toHaveLength(3)
+      expect(result.findings).toHaveLength(0)
+      expect(result.sites.every((site) => site.validated)).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test("Annotated validates only its first argument", () => {
+    const root = makeProject({ "src/annotated.py": sourceOf("python-annotated.py") })
+    try {
+      const result = scanBoundaryProject(root)
+      expect(result.sites).toHaveLength(3)
+      expect(result.findings).toHaveLength(1)
+      expect(result.findings[0]!.severity).toBe("critical")
+      const invalid = result.sites.find((site) => site.symbol === "POST /annotated-dict")
+      expect(invalid?.validated).toBe(false)
+      expect(invalid?.schema).toBeUndefined()
+      expect(result.sites.filter((site) => site.validated).map((site) => site.symbol)).toEqual([
+        "GET /annotated-int",
+        "POST /annotated-model",
+      ])
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
