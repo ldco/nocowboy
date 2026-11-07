@@ -17,11 +17,22 @@ import { buildAstGraph } from "../knowledge-graph/ast"
 import type { GraphSnapshot } from "../knowledge-graph/provider"
 import {
   AUDIT_BASELINES,
+  compareFindings,
   loadBaseline,
   mergeBaseline,
   saveBaseline,
   type AuditBaseline,
 } from "./baseline"
+import {
+  AUDIT_BASELINE_NOTES_PATH,
+  assertAnnotatedBaseline,
+  loadBaselineNotes,
+  loadBaselineNotesIfExists,
+  recordBaselineUpdate,
+  saveBaselineNotes,
+  type BaselineNotes,
+} from "./baseline-notes"
+import { buildShrinkReport, renderShrinkReport, type ShrinkReport } from "./shrink-report"
 import { LANGUAGE_CAPABILITIES, capabilityForExtension, listAuditSourceFiles } from "./capability"
 import {
   confidenceSections,
@@ -86,6 +97,14 @@ interface AuditWorkflowOptions {
    * entries it did not look at.
    */
   updateBaseline?: boolean
+  /** Why the growth is accepted; mandatory with `updateBaseline`. */
+  updateReason?: string
+  /** Accountable owner for the accepted ids; defaults to `defaults.owner`. */
+  updateOwner?: string
+  /** ISO expiry for the accepted ids; defaults to `defaults.expires`. */
+  updateExpires?: string
+  /** Notes store; defaults to `scripts/audit-baseline-notes.json` under `root`. */
+  notesPath?: string
   includeGraph?: boolean
   includeLanguagePacks?: boolean
   /** Explicit audit scope; defaults to every source file under `root`. */
@@ -126,6 +145,8 @@ interface AuditWorkflowResult {
   /** Report sections: proven findings, guesses, and zones that were not examined. */
   sections: ConfidenceSections
   ratchet: RatchetResult
+  /** Baseline shrink report (full runs only). */
+  shrink?: ShrinkReport
   baselineUpdated?: {
     path: string
     count: number
@@ -422,15 +443,39 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
   }
   const baselinePath = options.baselinePath ?? join(root, AUDIT_WORKFLOW_BASELINE_PATH)
   let baseline: AuditBaseline = loadBaseline(baselinePath)
+  /** The baseline this run was gated against; the shrink report describes it. */
+  const acceptedBaseline = baseline
+  const notesPath = options.notesPath ?? join(root, AUDIT_BASELINE_NOTES_PATH)
   let baselineUpdated: AuditWorkflowResult["baselineUpdated"]
   if (options.updateBaseline) {
+    const reason = options.updateReason?.trim()
+    if (!reason) {
+      throw new AuditWorkflowError("--update-baseline requires --reason <text>; growth without a reason is refused")
+    }
     // Union, never rewrite: a filtered tree (a linked worktree without ignored
     // sources) must not drop entries it cannot see. Removal is `audit baseline
     // --prune`, which the trunk authority guard protects. Only confirmed
     // findings enter the accepted set: baselining a hypothesis would later let
     // the same defect become "legacy" the moment the verifier confirms it.
     const merged = mergeBaseline(gatingFindings(contained), baseline)
+    let notes: BaselineNotes
+    try {
+      notes = loadBaselineNotes(notesPath)
+      // Annotate and validate before writing: an entry that cannot be
+      // explained must not reach the tracked baseline.
+      notes = recordBaselineUpdate(notes, {
+        kind: "workflow",
+        reason,
+        ...(options.updateOwner ? { owner: options.updateOwner } : {}),
+        ...(options.updateExpires ? { expires: options.updateExpires } : {}),
+        added: merged.added.map((entry) => entry.id),
+      })
+      assertAnnotatedBaseline(merged.baseline, notes)
+    } catch (error) {
+      throw new AuditWorkflowError(error instanceof Error ? error.message : String(error))
+    }
     baseline = saveBaseline(baselinePath, merged.baseline)
+    saveBaselineNotes(notesPath, notes)
     baselineUpdated = {
       path: baselinePath,
       count: baseline.findings.length,
@@ -444,6 +489,25 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
   })
 
   const sections = confidenceSections(contained, uncheckedZones(report.withoutRules, semantic))
+  let shrink: ShrinkReport | undefined
+  if (options.mode === "full") {
+    let notes: BaselineNotes | undefined
+    try {
+      notes = loadBaselineNotesIfExists(notesPath)
+    } catch (error) {
+      throw new AuditWorkflowError(`cannot read the audit baseline notes: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    const shrinkComparison = options.updateBaseline
+      ? compareFindings(contained, acceptedBaseline)
+      : ratchet.comparison
+    shrink = buildShrinkReport({
+      kind: "workflow",
+      baseline: acceptedBaseline,
+      fixedIds: shrinkComparison.fixed,
+      ...(notes ? { notes } : {}),
+      ...(notes?.budget ? { budget: notes.budget } : {}),
+    })
+  }
 
   let seen: AuditWorkflowResult["seen"]
   if (options.seenPath !== null) {
@@ -480,6 +544,7 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
         }),
     sections,
     ratchet,
+    ...(shrink ? { shrink } : {}),
     ...(baselineUpdated ? { baselineUpdated } : {}),
     ...(seen ? { seen } : {}),
     incomplete,
@@ -500,6 +565,7 @@ export function renderWorkflowText(result: AuditWorkflowResult): string {
   if (result.mode === "diff") lines.push(`changed: ${result.changed.length === 0 ? "none" : result.changed.join(", ")}`)
   if (result.semantic) lines.push("", result.semantic.text)
   lines.push("", renderRatchetSummary(result.ratchet))
+  if (result.shrink) lines.push("", renderShrinkReport(result.shrink))
   if (result.baselineUpdated) {
     lines.push(
       `baseline updated: ${result.baselineUpdated.path} (${result.baselineUpdated.count} entries, ${result.baselineUpdated.added} added, ${result.baselineUpdated.preserved} preserved)`,

@@ -26,6 +26,10 @@ echo "=== Typecheck ==="
 bun run typecheck
 echo "Typecheck OK"
 
+echo "=== Audit baseline budget ==="
+bun run --cwd ../.. audit:budget
+echo "Audit budget OK"
+
 echo "=== Build ==="
 bun run build
 echo "Build OK"

@@ -221,6 +221,12 @@ export interface FullArgs {
   seen?: string
   /** Accept the current findings as the tracked workflow baseline. */
   updateBaseline?: boolean
+  /** Why the growth is accepted; mandatory with `updateBaseline`. */
+  reason?: string
+  /** Accountable owner for the accepted ids; defaults to `defaults.owner`. */
+  owner?: string
+  /** ISO expiry for the accepted ids; defaults to `defaults.expires`. */
+  expires?: string
   json?: boolean
   semantic?: boolean
   /** Verdict file produced by the out-of-process semantic agent. */
@@ -277,6 +283,9 @@ export async function runFull(args: FullArgs = {}, io: AuditIO = consoleIO): Pro
       ...(args.baseline ? { baselinePath: resolveBaseline(root, args.baseline) } : {}),
       ...(args.seen ? { seenPath: resolveBaseline(root, args.seen) } : {}),
       ...(args.updateBaseline ? { updateBaseline: true } : {}),
+      ...(args.reason ? { updateReason: args.reason } : {}),
+      ...(args.owner ? { updateOwner: args.owner } : {}),
+      ...(args.expires ? { updateExpires: args.expires } : {}),
       ...(agent ? { semantic: { agent } } : {}),
     })
   } catch (error) {
@@ -299,6 +308,16 @@ export interface BaselineArgs {
   check?: boolean
   update?: boolean
   prune?: boolean
+  /** Why growth is accepted; mandatory with `--update`. */
+  reason?: string
+  /** Accountable owner for the added ids; defaults to `defaults.owner`. */
+  owner?: string
+  /** ISO expiry for the added ids; defaults to `defaults.expires`. */
+  expires?: string
+  /** Compare entry counts with the release budget and exit 1 when over target. */
+  releaseCheck?: boolean
+  /** Version being released; defaults to packages/opencode/package.json. */
+  releaseVersion?: string
   id?: string[]
   json?: boolean
 }
@@ -329,6 +348,11 @@ export async function runBaseline(
     ...(args.check ? { check: true } : {}),
     ...(args.update ? { update: true } : {}),
     ...(args.prune ? { prune: true } : {}),
+    ...(args.reason ? { reason: args.reason } : {}),
+    ...(args.owner ? { owner: args.owner } : {}),
+    ...(args.expires ? { expires: args.expires } : {}),
+    ...(args.releaseCheck ? { releaseCheck: true } : {}),
+    ...(args.releaseVersion ? { releaseVersion: args.releaseVersion } : {}),
     ...(args.id && args.id.length > 0 ? { ids: args.id } : {}),
     ...(args.json ? { json: true } : {}),
   }
@@ -633,7 +657,19 @@ export const AuditCommand = cmd({
             .option("update-baseline", {
               type: "boolean",
               default: false,
-              describe: "accept the current findings into the workflow baseline",
+              describe: "accept the current findings into the workflow baseline (requires --reason)",
+            })
+            .option("reason", {
+              type: "string",
+              describe: "why the baseline growth is accepted; mandatory with --update-baseline",
+            })
+            .option("owner", {
+              type: "string",
+              describe: "accountable owner for the accepted ids; defaults to the notes store owner",
+            })
+            .option("expires", {
+              type: "string",
+              describe: "ISO expiry (YYYY-MM-DD) for the accepted ids; defaults to the notes store expiry",
             })
             .option("json", { type: "boolean", default: false, describe: "output the run as JSON" })
             .option("semantic", { type: "boolean", default: false, describe: "run the semantic pass" })
@@ -647,6 +683,9 @@ export const AuditCommand = cmd({
           baseline?: string
           seen?: string
           updateBaseline: boolean
+          reason?: string
+          owner?: string
+          expires?: string
           json: boolean
           semantic: boolean
           semanticOutput?: string
@@ -657,6 +696,9 @@ export const AuditCommand = cmd({
             baseline: args.baseline,
             seen: args.seen,
             updateBaseline: args.updateBaseline,
+            reason: args.reason,
+            owner: args.owner,
+            expires: args.expires,
             json: args.json,
             semantic: args.semantic,
             semanticOutput: args.semanticOutput,
@@ -721,6 +763,27 @@ export const AuditCommand = cmd({
               default: false,
               describe: "remove stale entries; only ids given with --id, or fixed entries whose file exists",
             })
+            .option("reason", {
+              type: "string",
+              describe: "why the baseline growth is accepted; mandatory with --update",
+            })
+            .option("owner", {
+              type: "string",
+              describe: "accountable owner for added ids; defaults to the notes store owner",
+            })
+            .option("expires", {
+              type: "string",
+              describe: "ISO expiry (YYYY-MM-DD) for added ids; defaults to the notes store expiry",
+            })
+            .option("release-check", {
+              type: "boolean",
+              default: false,
+              describe: "compare entry counts with the release budget and exit 1 when over target",
+            })
+            .option("release-version", {
+              type: "string",
+              describe: "version being released; defaults to packages/opencode/package.json (budget blocks at budget.release and later)",
+            })
             .option("id", {
               type: "string",
               array: true,
@@ -741,6 +804,11 @@ export const AuditCommand = cmd({
           check: boolean
           update: boolean
           prune: boolean
+          reason?: string
+          owner?: string
+          expires?: string
+          releaseCheck: boolean
+          releaseVersion?: string
           id?: string[]
           json: boolean
         }) => {
@@ -753,6 +821,11 @@ export const AuditCommand = cmd({
             check: args.check,
             update: args.update,
             prune: args.prune,
+            reason: args.reason,
+            owner: args.owner,
+            expires: args.expires,
+            releaseCheck: args.releaseCheck,
+            releaseVersion: args.releaseVersion,
             id: args.id,
             json: args.json,
           })

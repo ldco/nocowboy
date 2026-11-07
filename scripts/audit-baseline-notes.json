@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "defaults": {
+    "owner": "nocowboy-core",
+    "reason": "Legacy finding accepted by the reviewed 1.24.0 baseline. It must be fixed or replaced by an explicit allowlist entry with an owner and expiry before the expiry date.",
+    "expires": "2027-06-30",
+    "introduced": "2026-11-07"
+  },
+  "rules": {
+    "graph/dead-exports": {
+      "owner": "opencode-maintainers",
+      "reason": "Export is consumed dynamically (plugin/registry loading) or kept as public API. Each is reviewed when its package changes; remove the export when the consumer disappears.",
+      "expires": "2027-03-31"
+    },
+    "graph/unreachable-symbols": {
+      "owner": "opencode-maintainers",
+      "reason": "Symbol is reached through a dynamic entry point (registry, HTTP route table, plugin loader) that the static graph cannot see. Delete it or register the entry point.",
+      "expires": "2027-03-31"
+    },
+    "graph/import-cycles": {
+      "owner": "architecture",
+      "reason": "Known legacy cycle. The module split is in the shrink plan and must land before the expiry; a new edge into the cycle is not accepted.",
+      "expires": "2027-03-31"
+    },
+    "graph/layer-violations": {
+      "owner": "architecture",
+      "reason": "Legacy dependency direction. Move the module or invert the dependency before the expiry; a new violation is not accepted.",
+      "expires": "2027-03-31"
+    },
+    "language/typescript/ts-suppress-type-checking": {
+      "owner": "types",
+      "reason": "Suppression predates the strict typecheck. Remove the suppression or narrow the type before the expiry.",
+      "expires": "2027-03-31"
+    },
+    "language/typescript/ts-hardcoded-secret": {
+      "owner": "security",
+      "reason": "Test fixture with a non-secret sample literal; the precision pass confirms no real credential. Move the literal to an allowlisted fixture path before the expiry.",
+      "expires": "2026-12-31"
+    },
+    "language/typescript/ts-unsafe-html-sink": {
+      "owner": "frontend",
+      "reason": "Sanitized sink or trusted internal template. Replace it with the sanitizer API before the expiry.",
+      "expires": "2027-03-31"
+    },
+    "language/typescript/ts-dynamic-eval": {
+      "owner": "runtime",
+      "reason": "Dynamic evaluation behind a guarded input boundary. Replace it with an explicit dispatcher before the expiry.",
+      "expires": "2027-03-31"
+    },
+    "language/typescript/ts-throw-literal": {
+      "owner": "opencode-maintainers",
+      "reason": "Legacy throw of a string. Replace it with an Error subclass before the expiry.",
+      "expires": "2027-06-30"
+    },
+    "language/typescript/ts-async-foreach": {
+      "owner": "opencode-maintainers",
+      "reason": "Sequential async loop is intentional for ordering. Annotate the intent or replace it with for-of before the expiry.",
+      "expires": "2027-06-30"
+    },
+    "boundary/unvalidated-input": {
+      "owner": "security",
+      "reason": "Input is validated by the MCP protocol layer before this handler. Add the explicit schema check or remove the rule exception before the expiry.",
+      "expires": "2026-12-31"
+    }
+  },
+  "paths": {},
+  "ids": {},
+  "budget": {
+    "release": "1.24.0",
+    "detectors": {
+      "graph": {
+        "start": 1658,
+        "shrink": 0.1
+      },
+      "workflow": {
+        "start": 1807,
+        "shrink": 0.1
+      },
+      "boundary": {
+        "start": 4,
+        "shrink": 0
+      }
+    }
+  },
+  "updates": []
+}

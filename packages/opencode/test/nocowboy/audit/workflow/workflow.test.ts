@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { loadBaseline, writeBaseline } from "../../../../src/nocowboy/audit/baseline"
 import { createFinding, dedupeFindings } from "../../../../src/nocowboy/audit/finding"
 import { evaluateRatchet } from "../../../../src/nocowboy/audit/ratchet"
 import { promoteConfirmedFindings } from "../../../../src/nocowboy/audit/tickets"
-import { buildReportCoverage, runAuditWorkflow } from "../../../../src/nocowboy/audit/workflow"
+import { buildReportCoverage, renderWorkflowText, runAuditWorkflow } from "../../../../src/nocowboy/audit/workflow"
 import type { SemanticAgent } from "../../../../src/nocowboy/audit/semantic/runner"
 
 const FIXTURES = join(import.meta.dir, "fixtures")
@@ -23,6 +23,34 @@ function fixture(name: "repo-defect" | "repo-clean"): string {
   roots.push(root)
   cpSync(join(FIXTURES, name), root, { recursive: true })
   return root
+}
+
+/** The reviewed annotations are mandatory; a temp root needs its own store. */
+function writeNotes(root: string): string {
+  const path = join(root, "scripts", "audit-baseline-notes.json")
+  mkdirSync(join(root, "scripts"), { recursive: true })
+  writeFileSync(
+    path,
+    JSON.stringify(
+      {
+        version: 1,
+        defaults: {
+          owner: "test-owner",
+          reason: "legacy fixture entry",
+          expires: "2027-01-01",
+          introduced: "2026-01-01",
+        },
+        rules: {},
+        paths: {},
+        ids: {},
+        updates: [],
+      },
+      null,
+      2,
+    ) + "\n",
+    "utf-8",
+  )
+  return path
 }
 
 const DEFECT_FILE = "packages/app/src/load.py"
@@ -86,6 +114,37 @@ describe("ratchet", () => {
     expect(fixed.ratchet.ok).toBe(true)
     expect(fixed.ratchet.counts.fixed).toBe(1)
     expect(fixed.exitCode).toBe(0)
+  })
+
+  test("a full run prints a shrink report with the fixed id and its age", async () => {
+    const root = fixture("repo-clean")
+    const baseline = join(root, "baseline.json")
+    const stale = createFinding({
+      language: "python",
+      ruleId: "language/python/py-dynamic-eval",
+      ruleVersion: "1.0.0",
+      severity: "error",
+      confidence: "confirmed",
+      detector: "deterministic",
+      path: "packages/app/src/removed.py",
+      line: 1,
+      evidence: ["eval(raw)"],
+      repro: "run load",
+      message: "eval runs arbitrary code",
+      symbol: "removed",
+    })
+    writeBaseline(baseline, [stale])
+    writeNotes(root)
+
+    const result = await full(root, { baselinePath: baseline })
+    expect(result.ratchet.counts.fixed).toBe(1)
+    expect(result.shrink?.fixed.map((item) => item.id)).toEqual([stale.id])
+    expect(result.shrink?.fixed[0]?.ageDays).toBeGreaterThan(0)
+
+    const text = renderWorkflowText(result)
+    expect(text).toContain("shrink report [workflow]")
+    expect(text).toContain(stale.id)
+    expect(text).toContain("top rules:")
   })
 
   test("rejects a baseline with duplicate ids instead of hiding a defect", () => {
@@ -283,12 +342,19 @@ describe("workflow baseline update", () => {
     const baseline = join(root, "scripts/audit-workflow-baseline.json")
     const extra = join(root, "packages/app/src/extra.py")
     writeFileSync(extra, DEFECT_SOURCE)
+    writeNotes(root)
 
     const blocked = await runAuditWorkflow({ root, mode: "full", baselinePath: baseline })
     expect(blocked.ratchet.ok).toBe(false)
     expect(blocked.exitCode).toBe(1)
 
-    const accepted = await runAuditWorkflow({ root, mode: "full", baselinePath: baseline, updateBaseline: true })
+    const accepted = await runAuditWorkflow({
+      root,
+      mode: "full",
+      baselinePath: baseline,
+      updateBaseline: true,
+      updateReason: "test growth",
+    })
     expect(accepted.baselineUpdated?.count).toBe(1)
     expect(accepted.ratchet.ok).toBe(true)
     expect(accepted.exitCode).toBe(0)
@@ -324,13 +390,62 @@ describe("workflow baseline update", () => {
     })
     writeBaseline(baseline, [invisible])
     writeFileSync(join(root, "packages/app/src/extra.py"), DEFECT_SOURCE)
+    writeNotes(root)
 
-    const accepted = await runAuditWorkflow({ root, mode: "full", baselinePath: baseline, updateBaseline: true })
+    const accepted = await runAuditWorkflow({
+      root,
+      mode: "full",
+      baselinePath: baseline,
+      updateBaseline: true,
+      updateReason: "test growth",
+    })
     expect(accepted.baselineUpdated?.preserved).toBe(1)
     expect(accepted.baselineUpdated?.added).toBe(1)
     const after = loadBaseline(baseline)
     expect(after.findings.map((entry) => entry.id)).toContain(invisible.id)
     expect(after.findings).toHaveLength(2)
+  })
+
+  test("refuses to update without a reason", async () => {
+    const root = fixture("repo-defect")
+    const baseline = join(root, "baseline.json")
+    writeNotes(root)
+    await expect(
+      runAuditWorkflow({ root, mode: "full", baselinePath: baseline, updateBaseline: true }),
+    ).rejects.toThrow(/requires --reason/)
+  })
+
+  test("the shrink report still lists a fix while growth is accepted", async () => {
+    const root = fixture("repo-clean")
+    const baseline = join(root, "baseline.json")
+    const stale = createFinding({
+      language: "python",
+      ruleId: "language/python/py-dynamic-eval",
+      ruleVersion: "1.0.0",
+      severity: "error",
+      confidence: "confirmed",
+      detector: "deterministic",
+      path: "packages/app/src/removed.py",
+      line: 1,
+      evidence: ["eval(raw)"],
+      repro: "run load",
+      message: "eval runs arbitrary code",
+      symbol: "removed",
+    })
+    writeBaseline(baseline, [stale])
+    writeNotes(root)
+    writeFileSync(join(root, "packages/app/src/extra.py"), DEFECT_SOURCE)
+
+    const result = await runAuditWorkflow({
+      root,
+      mode: "full",
+      baselinePath: baseline,
+      updateBaseline: true,
+      updateReason: "accept the new finding, keep the fix visible",
+    })
+    // The union preserved the stale entry, and the shrink report names the fix
+    // relative to the baseline the run was gated against.
+    expect(result.shrink?.fixed.map((item) => item.id)).toEqual([stale.id])
   })
 
   test("refuses to update the baseline from a filtered run", async () => {

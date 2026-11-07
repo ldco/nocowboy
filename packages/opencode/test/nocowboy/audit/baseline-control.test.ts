@@ -43,6 +43,30 @@ function baselinePath(root: string, kind: keyof typeof AUDIT_BASELINES = "graph"
   return join(root, AUDIT_BASELINES[kind])
 }
 
+/** The reviewed annotations are mandatory; a temp root needs its own store. */
+function writeNotes(root: string, overrides: Record<string, unknown> = {}): string {
+  const path = join(root, "scripts/audit-baseline-notes.json")
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(
+    path,
+    JSON.stringify(
+      {
+        version: 1,
+        defaults: { owner: "test-owner", reason: "legacy fixture entry", expires: "2027-01-01", introduced: "2026-01-01" },
+        rules: {},
+        paths: {},
+        ids: {},
+        updates: [],
+        ...overrides,
+      },
+      null,
+      2,
+    ) + "\n",
+    "utf-8",
+  )
+  return path
+}
+
 function writeInitial(path: string, findings: readonly AuditFinding[]): AuditBaseline {
   const baseline = createBaseline(findings)
   mkdirSync(dirname(path), { recursive: true })
@@ -62,11 +86,12 @@ describe("audit baseline --update is a union", () => {
     const fresh = finding({ ruleId: "graph/dead-exports", path: "src/fresh.ts", symbol: "fresh" })
     touch(root, "src/old.ts")
     touch(root, "src/fresh.ts")
+    writeNotes(root)
     writeInitial(baselinePath(root), [old, packaging])
 
     const { sink, out } = io()
     const code = await runBaselineCommand(
-      { root, kinds: ["graph"], update: true },
+      { root, kinds: ["graph"], update: true, reason: "test growth" },
       sink,
       { scan: async () => [fresh] },
     )
@@ -87,6 +112,7 @@ describe("audit baseline --update is a union", () => {
       symbol: "prompts",
     })
     touch(root, "src/fixed.ts")
+    writeNotes(root)
     writeInitial(baselinePath(root), [fixed, invisible])
 
     const { sink } = io()
@@ -109,6 +135,7 @@ describe("audit baseline --prune", () => {
     const drop = finding({ ruleId: "graph/dead-exports", path: "src/drop.ts", symbol: "drop" })
     const other = finding({ ruleId: "graph/dead-exports", path: "src/other.ts", symbol: "other" })
     for (const path of ["src/keep.ts", "src/drop.ts", "src/other.ts"]) touch(root, path)
+    writeNotes(root)
     writeInitial(baselinePath(root), [keep, drop, other])
 
     const { sink, out } = io()
@@ -129,6 +156,7 @@ describe("audit baseline --prune", () => {
     const root = tempRoot()
     const live = finding({ ruleId: "graph/dead-exports", path: "src/live.ts", symbol: "live" })
     touch(root, "src/live.ts")
+    writeNotes(root)
     writeInitial(baselinePath(root), [live])
 
     const { sink, err } = io()
@@ -195,6 +223,7 @@ describe("audit baseline authority", () => {
   test("an explicit trunk root is a legitimate trunk run", async () => {
     const { repo } = initRepo()
     const output = tempRoot("audit-output-")
+    writeNotes(output)
     const { sink, err } = io()
     const code = await runBaselineCommand(
       { root: repo, outputRoot: output, kinds: ["graph"], check: true },

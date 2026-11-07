@@ -12,9 +12,15 @@
  * - one command selects `--graph`, `--workflow`, `--boundary` (default: all);
  * - `--check` compares and exits non-zero on a new id;
  * - `--update` is a union: it adds new ids and keeps every existing entry;
+ * - every growth needs `--reason`; without it the command exits 1 and writes
+ *   nothing. The accepted ids and the reason are recorded in the notes store;
+ * - every baseline entry must resolve an owner, reason and expiry from
+ *   `scripts/audit-baseline-notes.json`; an unannotated entry is rejected;
  * - `--prune` is the only removal path; implicit prune removes only entries
  *   whose file is present in the scanned tree, so entries for ignored sources
  *   that a partial checkout cannot see survive;
+ * - `--release-check` compares the per-detector entry counts with the release
+ *   budget and exits non-zero when a detector is over its shrink target;
  * - a linked worktree is refused, because the scan root must be the trunk.
  *
  * The scan may target the trunk (`--root`) while writing into the current
@@ -22,8 +28,9 @@
  * files in a worktree without writing to the trunk.
  */
 
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { join, relative, resolve } from "node:path"
+import semver from "semver"
 import {
   AUDIT_BASELINES,
   loadBaseline,
@@ -34,6 +41,17 @@ import {
   type AuditBaseline,
   type AuditBaselineKind,
 } from "./baseline"
+import {
+  AUDIT_BASELINE_NOTES_PATH,
+  assertAnnotatedBaseline,
+  evaluateReleaseBudget,
+  loadBaselineNotes,
+  pruneBaselineNotes,
+  recordBaselineUpdate,
+  renderReleaseBudget,
+  saveBaselineNotes,
+  type BaselineNotes,
+} from "./baseline-notes"
 import type { AuditFinding } from "./finding"
 import { resolveRepositoryAuthority, type GitRunner, type RepositoryAuthority } from "./repository"
 import { BOUNDARY_ALLOWLIST_PATH, loadBoundaryAllowlist, scanBoundaryProject } from "./rules/boundary"
@@ -62,12 +80,22 @@ const DEFAULT_ORDER: readonly AuditBaselineKind[] = ["graph", "workflow", "bound
 export interface BaselineCommandArgs {
   /** Tree to scan; defaults to the current directory. Must resolve to the trunk. */
   root?: string
-  /** Where the baseline files live; defaults to `root`. */
+  /** Where the baseline files and the notes store live; defaults to `root`. */
   outputRoot?: string
   kinds?: readonly AuditBaselineKind[]
   check?: boolean
   update?: boolean
   prune?: boolean
+  /** Why growth is accepted; mandatory with `--update`. */
+  reason?: string
+  /** Accountable owner for the added ids; defaults to `defaults.owner`. */
+  owner?: string
+  /** ISO expiry for the added ids; defaults to `defaults.expires`. */
+  expires?: string
+  /** Compare entry counts with the release budget and exit 1 when over target. */
+  releaseCheck?: boolean
+  /** Version being released; defaults to `packages/opencode/package.json` under the scan root. */
+  releaseVersion?: string
   /** Explicit ids for `--prune`; omitted prunes only stale entries whose file exists. */
   ids?: readonly string[]
   json?: boolean
@@ -88,6 +116,8 @@ interface BaselineKindReport {
   added: BaselineEntry[]
   removed: BaselineEntry[]
   preserved: BaselineEntry[]
+  /** Reason recorded for the accepted growth (update mode only). */
+  reason?: string
   ok: boolean
 }
 
@@ -155,6 +185,7 @@ function summarize(report: BaselineKindReport): string[] {
     `audit baseline ${report.kind}: ${report.scanned} scanned, baseline ${report.before} -> ${report.after} entries`,
     `  new ${report.new}, fixed ${report.fixed}, unseen ${report.unseen}, added ${report.added.length}, removed ${report.removed.length}, preserved ${report.preserved.length}`,
   ]
+  if (report.reason) lines.push(`  reason: ${report.reason}`)
   for (const entry of report.removed) lines.push(`  removed: ${entry.id} ${entry.ruleId} ${entry.path}`)
   for (const entry of report.added.slice(0, 20)) lines.push(`  added: ${entry.id} ${entry.ruleId} ${entry.path}`)
   if (report.added.length > 20) lines.push(`  … ${report.added.length - 20} more added`)
@@ -176,6 +207,121 @@ function renderReport(result: BaselineCommandResult): string {
       : `audit baseline: ${blockers} baseline(s) have new findings`,
   )
   return lines.join("\n")
+}
+
+function notesPathFor(outputRoot: string): string {
+  return join(outputRoot, AUDIT_BASELINE_NOTES_PATH)
+}
+
+/** An empty store is enough for an empty baseline: there is nothing to annotate. */
+function emptyNotes(): BaselineNotes {
+  return { version: 1, rules: {}, paths: {}, ids: {}, updates: [] }
+}
+
+/**
+ * Load every selected baseline and reject an entry that resolves to no owner,
+ * reason or expiry. Loading is a gate: a baseline that cannot be explained is
+ * not an accepted baseline.
+ */
+function loadAnnotated(kind: AuditBaselineKind, outputRoot: string, notes: BaselineNotes): {
+  path: string
+  baseline: AuditBaseline
+} {
+  const path = join(outputRoot, AUDIT_BASELINES[kind])
+  const baseline = loadBaseline(path)
+  assertAnnotatedBaseline(baseline, notes)
+  return { path, baseline }
+}
+
+/** Where the version being released is declared inside the scanned project. */
+const PACKAGE_VERSION_PATH = "packages/opencode/package.json"
+
+/** Read the version being released from the project manifest; `undefined` when absent. */
+function readPackageVersion(root: string): string | undefined {
+  const path = join(root, PACKAGE_VERSION_PATH)
+  if (!existsSync(path)) return undefined
+  try {
+    const parsed = JSON.parse(readFileSync(path, "utf-8")) as { version?: unknown }
+    const version = typeof parsed.version === "string" ? parsed.version.trim() : ""
+    return version === "" ? undefined : version
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Release gate: no scan, only the tracked entry counts against the budget.
+ * The scan is deliberately skipped — a release check must be cheap and must
+ * measure the committed baseline, not a partial checkout.
+ *
+ * The budget is enforced only for a release at or after `budget.release`. A
+ * hotfix on an earlier line (1.22.1 while the budget targets 1.24.0) must not
+ * be blocked by a shrink target that belongs to a later release; for it the
+ * budget is printed for visibility and the check passes.
+ */
+function runReleaseCheck(
+  scanRoot: string,
+  outputRoot: string,
+  kinds: readonly AuditBaselineKind[],
+  notes: BaselineNotes,
+  io: BaselineIO,
+  json: boolean,
+  declaredVersion: string | undefined,
+): number {
+  if (!notes.budget) {
+    io.err(
+      `audit baseline: no release budget configured in ${AUDIT_BASELINE_NOTES_PATH}; add budget.release and budget.detectors`,
+    )
+    return 1
+  }
+  const budgetRelease = notes.budget.release
+  const currentVersion = declaredVersion?.trim() || readPackageVersion(scanRoot)
+  if (!currentVersion) {
+    io.err(
+      `audit baseline: cannot determine the version being released; pass --release-version or run where ${PACKAGE_VERSION_PATH} exists`,
+    )
+    return 1
+  }
+  if (!semver.valid(currentVersion)) {
+    io.err(`audit baseline: release version "${currentVersion}" is not a valid semantic version`)
+    return 1
+  }
+  if (!semver.valid(budgetRelease)) {
+    io.err(`audit baseline: budget.release "${budgetRelease}" is not a valid semantic version`)
+    return 1
+  }
+  const applies = semver.gte(currentVersion, budgetRelease)
+  const counts: Partial<Record<AuditBaselineKind, number>> = {}
+  try {
+    for (const kind of kinds) {
+      counts[kind] = loadAnnotated(kind, outputRoot, notes).baseline.findings.length
+    }
+    const budget = evaluateReleaseBudget(notes.budget, counts, kinds)
+    const over = budget.filter((item) => !item.ok).length
+    const exitCode = applies && over > 0 ? 1 : 0
+    if (json) {
+      io.out(
+        JSON.stringify(
+          { root: scanRoot, outputRoot, release: budgetRelease, currentVersion, enforced: applies, budget, exitCode },
+          null,
+          2,
+        ),
+      )
+    } else {
+      const table = renderReleaseBudget(budget)
+      if (applies) {
+        io.out(table)
+      } else {
+        io.out(
+          `${table}\nrelease budget: informational — version ${currentVersion} is before the ${budgetRelease} release gate, so the target is not enforced (it blocks at ${budgetRelease} and later)`,
+        )
+      }
+    }
+    return exitCode
+  } catch (error) {
+    io.err(`audit baseline: ${error instanceof Error ? error.message : String(error)}`)
+    return 1
+  }
 }
 
 /**
@@ -201,8 +347,38 @@ export async function runBaselineCommand(
     io.err("audit baseline: --id requires --prune")
     return 1
   }
-  const mode = args.check || args.update || args.prune
+  if (args.releaseCheck && (args.update || args.prune || (args.ids && args.ids.length > 0))) {
+    io.err("audit baseline: --release-check cannot be combined with --update or --prune")
+    return 1
+  }
+  const wantsUpdate = args.update === true
+  const updateReason = args.reason?.trim()
+  if (wantsUpdate && (!updateReason || updateReason === "")) {
+    io.err("audit baseline: --update requires --reason <text>; growth without a reason is refused")
+    return 1
+  }
+  const mode = args.check || args.update || args.prune || args.releaseCheck
   if (!mode) args = { ...args, check: true }
+
+  const notesPath = notesPathFor(outputRoot)
+  let notes: BaselineNotes
+  if (existsSync(notesPath)) {
+    try {
+      notes = loadBaselineNotes(notesPath)
+    } catch (error) {
+      io.err(`audit baseline: ${error instanceof Error ? error.message : String(error)}`)
+      return 1
+    }
+  } else {
+    notes = emptyNotes()
+  }
+
+  // The release check only reads committed baselines and never scans, so a
+  // branch worktree may run it. Building a baseline still requires the trunk:
+  // a linked worktree cannot see ignored sources.
+  if (args.releaseCheck) {
+    return runReleaseCheck(scanRoot, outputRoot, kinds, notes, io, args.json === true, args.releaseVersion)
+  }
 
   const authority = resolveRepositoryAuthority(scanRoot, deps.git)
   try {
@@ -218,8 +394,16 @@ export async function runBaselineCommand(
   const present = (path: string): boolean => existsSync(join(scanRoot, path))
   const reports: BaselineKindReport[] = []
   for (const kind of kinds) {
-    const path = join(outputRoot, AUDIT_BASELINES[kind])
-    const before: AuditBaseline = loadBaseline(path)
+    let path: string
+    let before: AuditBaseline
+    try {
+      const loaded = loadAnnotated(kind, outputRoot, notes)
+      path = loaded.path
+      before = loaded.baseline
+    } catch (error) {
+      io.err(`audit baseline ${kind}: ${error instanceof Error ? error.message : String(error)}`)
+      return 1
+    }
     let baseline = before
     let added: BaselineEntry[] = []
     let preserved: BaselineEntry[] = []
@@ -227,9 +411,20 @@ export async function runBaselineCommand(
     let findings: AuditFinding[] = []
     try {
       findings = await (deps.scan ? deps.scan(kind, scanRoot) : scanKind(kind, scanRoot))
-      if (args.update) {
+      if (wantsUpdate && updateReason) {
         const merged = mergeBaseline(findings, baseline)
+        // Build the annotated notes first: an entry that cannot be explained
+        // must fail before the baseline file is rewritten.
+        notes = recordBaselineUpdate(notes, {
+          kind,
+          reason: updateReason,
+          ...(args.owner ? { owner: args.owner } : {}),
+          ...(args.expires ? { expires: args.expires } : {}),
+          added: merged.added.map((entry) => entry.id),
+        })
+        assertAnnotatedBaseline(merged.baseline, notes)
         baseline = saveBaseline(path, merged.baseline)
+        saveBaselineNotes(notesPath, notes)
         added = merged.added
         preserved = merged.preserved
       }
@@ -241,6 +436,11 @@ export async function runBaselineCommand(
           present,
         })
         baseline = saveBaseline(path, pruned.baseline)
+        notes = pruneBaselineNotes(
+          notes,
+          pruned.removed.map((entry) => entry.id),
+        )
+        saveBaselineNotes(notesPath, notes)
         removed = pruned.removed
       }
     } catch (error) {
@@ -261,6 +461,7 @@ export async function runBaselineCommand(
       added,
       removed,
       preserved,
+      ...(wantsUpdate && updateReason ? { reason: updateReason } : {}),
       ok: comparison.ok,
     })
   }
