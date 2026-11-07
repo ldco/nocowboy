@@ -18,6 +18,7 @@ import { scanProxy } from "./infra-proxy"
 import { scanManifest } from "./manifest"
 import { scanMarkdown } from "./markdown"
 import { LineIndex, type ScanContext } from "./shared"
+import type { TrackedTree } from "../tracked"
 import { scanSql } from "./sql"
 
 type Scanner = (context: ScanContext) => AuditFinding[]
@@ -51,10 +52,16 @@ function scannerFor(type: AssetTypeSpec): Scanner | undefined {
   return SCANNERS[type.id]
 }
 
-export function scanAssetFile(type: AssetTypeSpec, path: string, source: string, root: string): AuditFinding[] {
+export function scanAssetFile(
+  type: AssetTypeSpec,
+  path: string,
+  source: string,
+  root: string,
+  tracked?: TrackedTree,
+): AuditFinding[] {
   const scanner = scannerFor(type)
   if (!scanner) return []
-  const context: ScanContext = { root, path, source, lines: new LineIndex(source), language: type.language }
+  const context: ScanContext = { root, path, source, lines: new LineIndex(source), language: type.language, ...(tracked ? { tracked } : {}) }
   return scanner(context)
 }
 

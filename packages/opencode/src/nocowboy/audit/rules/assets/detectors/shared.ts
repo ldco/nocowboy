@@ -7,6 +7,7 @@
  */
 
 import { createFinding, type AuditFinding, type FindingSeverity } from "../../../finding"
+import type { TrackedTree } from "../tracked"
 
 export const ASSET_RULE_VERSION = "1.0.0"
 export const ASSET_REPRO = "nocowboy audit full (asset detector)"
@@ -73,6 +74,8 @@ export interface ScanContext {
   source: string
   lines: LineIndex
   language: string
+  /** Deterministic path universe; absent in non-git test fixtures. */
+  tracked?: TrackedTree
 }
 
 export function emit(

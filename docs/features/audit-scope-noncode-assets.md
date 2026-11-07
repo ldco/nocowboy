@@ -42,7 +42,7 @@ tracked by the `assets` baseline. None of them can block a merge.
 | `json` | `*.json`, `*.jsonc`, `*.json5` | secret; duplicate key; package script piping a download into a shell |
 | `yaml` | `*.yml`, `*.yaml` | secret; duplicate key |
 | `toml` | `*.toml` | secret; duplicate key |
-| `markdown` | `*.md`, `*.markdown`, `*.mdx` | broken relative link; stale backticked repository path |
+| `markdown` | `*.md`, `*.markdown`, `*.mdx` | broken relative link; stale backticked repository path (resolved against the tracked file set, the repo root and every workspace package root) |
 
 Framework manifests are also returned as `stackSignals` (`nextjs`, `svelte`,
 `nuxt`, `vite`, `astro`, `remix`, `python`, `go`, `rust`, `java`, `php`,
@@ -56,13 +56,23 @@ Every candidate asset lands in exactly one place:
 - a **type** with a detector → `checked` (findings may be zero);
 - a type whose files could not be read → `unchecked` with `too-large` or
   `unreadable`;
-- an extension no type claims → `unchecked` with `no-detector`.
+- an extension no type claims → `unchecked` with `no-detector`;
+- a deliberately excluded class → `unchecked` with `generated` (bundled
+  `*.min|gen|generated` assets), `fixture` (test fixture trees) or `backlog`
+  (the human `docs/backlog` staging area, which moves on import).
 
-The current tree contains 1230 SVG files and no SVG detector, so a real run
-reports `asset:svg` as an unchecked zone with a file count. It does not report
-SVG as clean. The same mechanism covers any future asset class: add the
-extension to `ASSET_CANDIDATE_EXTENSIONS`, and until a type/detector exists it
-is visible as `unchecked`.
+The current tree contains 1230 SVG files and no SVG detector, 132 fixture
+assets and 99 backlog documents, so a real run reports all three as unchecked
+zones with file counts. It does not report any of them as clean. The same
+mechanism covers any future asset class: add the extension to
+`ASSET_CANDIDATE_EXTENSIONS`, and until a type/detector exists it is visible as
+`unchecked`.
+
+CSS tokens are resolved against CSS declarations, inline styles,
+`setProperty` calls and quoted string literals in source
+(`KEYBOARD_INSET_VAR = "--nb-keyboard-inset"`). Vendor properties supplied at
+runtime (`--kb-*` from Kobalte) are treated as externally provided, not
+undefined.
 
 ## Baseline and budget
 
@@ -79,13 +89,13 @@ Current counts on the release tree:
 
 | Metric | Value |
 |---|---|
-| candidate asset files | 2,128 |
+| candidate asset files | 2,260 |
 | asset types | 22 |
-| raw findings | 1,549 |
-| warning findings (baseline eligible) | 1,196 → 1,022 unique entries |
+| raw findings | 1,005 |
+| warning findings (baseline eligible) | 652 → 536 unique entries |
 | info observations (report-only) | 353 |
-| unchecked assets | 1,230 SVG (no detector) |
-| asset scan duration | ~0.9 s |
+| unchecked assets | 1,230 SVG (no detector), 132 fixtures, 99 backlog docs |
+| asset scan duration | ~1.0 s |
 
 ## Integration
 
@@ -94,26 +104,41 @@ report renders them under `hypothesis` and the unchecked SVG zone under
 `unchecked`. `renderWorkflowText` also prints a compact asset line:
 
 ```
-assets: 2128 file(s) across 22 type(s) — 9 checked, 13 empty, 0 not fully checked, 1549 finding(s), 850ms
-  unchecked assets: svg×1230 (no-detector)
-  stack signals: nextjs, rust, vite
+assets: 2260 file(s) across 22 type(s) — 9 checked, 13 empty, 0 not fully checked, 1005 finding(s), 1044ms
+  unchecked assets: backlog×99 (backlog), fixture×132 (fixture), svg×1230 (no-detector)
+  stack signals: rust, vite
 ```
+
+Path existence for Markdown is resolved against `git ls-files`, not
+`existsSync`. Untracked/gitignored runtime artifacts (`.nocowboy/audit/*`,
+generated caches) therefore cannot satisfy a link or turn a baseline entry into
+`fixed`; only the tracked tree decides. Outside a git work tree (unit-test
+fixtures) the detector falls back to the filesystem.
 
 The source-file cache is untouched: the asset pass is cheap, deterministic and
 runs on every full/diff invocation, so a cached source scan cannot hide a
 changed stylesheet or Dockerfile.
 
+Structure note: the small `gateOptions()` extraction in `scripts/audit-ci.ts`
+exists only to keep `main()` under the structure thresholds (80 lines,
+complexity 15). It is a required part of this change, not unrelated
+refactoring.
+
 ## Tests
 
 - `packages/opencode/test/nocowboy/audit/assets/assets-scope.test.ts` enumerates every type,
   proves its detector is registered, asserts the bad/good fixtures exist,
-  classifies representative infra paths (nginx/traefik/k8s/terraform/…), and
-  proves an unclaimed extension is `unchecked` rather than clean.
+  classifies representative infra paths (nginx/traefik/k8s/terraform/…),
+  proves an unclaimed extension is `unchecked` rather than clean, and proves
+  generated/fixture/backlog assets are recorded as unchecked.
 - `packages/opencode/test/nocowboy/audit/assets/assets-detectors.test.ts` runs every type against
   its bad fixture (every declared detector must fire) and its good fixture (no
-  findings), plus config-drift scanners, stack signals, workflow integration
-  and the repository-wide timing bound.
+  findings), plus config-drift scanners, package-relative markdown resolution
+  (bad/good pair), runtime-path references, vendor/string-literal CSS tokens,
+  stack signals, workflow integration and the repository-wide timing bound.
 
 Fixtures live under
-`packages/opencode/test/nocowboy/audit/assets/fixtures/<type>/{bad,good}` and
-are excluded from repository-wide scans by the existing `fixtures` ignore.
+`packages/opencode/test/nocowboy/audit/assets/fixtures/<type>/{bad,good}`. They
+are not detector targets — the repository-wide run counts them as `unchecked`
+fixture assets, so they neither disappear nor pollute the deployed-tree
+findings.

@@ -9,6 +9,7 @@ import { ASSET_TYPES } from "./catalog"
 import { readText, type ClassifiedAssets } from "./classify"
 import { LineIndex, scanAssetFile, scanCssProject, type CssSource, type CssUsageCorpus } from "./detectors/index"
 import { assetExtension, listTextFiles } from "./paths"
+import { readTrackedTree } from "./tracked"
 
 const MARKUP_EXTENSIONS = new Set(["html", "htm", "vue", "svelte", "tsx", "jsx", "ts", "js", "mdx"])
 
@@ -57,11 +58,12 @@ interface ScanFilesResult {
 
 export function scanFiles(classified: ClassifiedAssets, root: string): ScanFilesResult {
   const findings: AuditFinding[] = []
+  const tracked = readTrackedTree(root)
   for (const type of ASSET_TYPES) {
     for (const path of classified.groups.get(type.id) ?? []) {
       const source = classified.sources.get(path)
       if (source === undefined) continue
-      findings.push(...scanAssetFile(type, path, source, root))
+      findings.push(...scanAssetFile(type, path, source, root, tracked))
     }
   }
   const css = cssSources(classified)

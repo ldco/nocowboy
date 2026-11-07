@@ -73,7 +73,7 @@ const FIXTURE_SEGMENTS: ReadonlySet<string> = new Set(["fixture", "fixtures", "_
  * generated bundles, test fixtures and the human backlog staging area were
  * deliberately excluded from the detector pass.
  */
-export type AssetExclusionReason = "generated" | "fixture" | "backlog"
+type AssetExclusionReason = "generated" | "fixture" | "backlog"
 
 export function isGeneratedAssetPath(path: string): boolean {
   return GENERATED_ASSET.test(basename(normalizeAssetPath(path)))

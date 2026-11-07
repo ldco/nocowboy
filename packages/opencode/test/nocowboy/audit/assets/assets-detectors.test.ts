@@ -85,6 +85,27 @@ describe("markdown package-relative references", () => {
     const stale = result.findings.filter((finding) => finding.ruleId === "asset/markdown-stale-reference")
     expect(stale.map((finding) => finding.evidence[0])).toEqual(["src/missing.ts"])
   })
+
+  test("an untracked file cannot satisfy a relative link (deterministic baseline)", () => {
+    const root = project({
+      "docs/target.md": "# Target\n",
+      "docs/readme.md": "[tracked](./target.md) [untracked](./untracked.md)\n",
+    })
+    Bun.spawnSync(["git", "-C", root, "init", "-q"])
+    Bun.spawnSync(["git", "-C", root, "add", "docs/target.md", "docs/readme.md"])
+    writeFileSync(join(root, "docs", "untracked.md"), "# Untracked\n")
+    const result = runAssetAudit({ root, types: ["markdown"] })
+    const broken = result.findings.filter((finding) => finding.ruleId === "asset/markdown-broken-link")
+    expect(broken.map((finding) => finding.evidence[0])).toEqual(["[untracked](./untracked.md)"])
+  })
+
+  test("documented runtime/dependency paths are not stale references", () => {
+    const root = project({
+      "docs/readme.md": "State lives in `.nocowboy/audit/seen.json`; the binary is `packages/opencode/node_modules/.bin/rg`.\n",
+    })
+    const result = runAssetAudit({ root, types: ["markdown"] })
+    expect(result.findings).toEqual([])
+  })
 })
 
 describe("CSS token definitions", () => {
