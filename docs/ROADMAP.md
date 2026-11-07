@@ -57,6 +57,14 @@
   > **Version при импорте:** v1.23.0
   >
   > Source: docs/backlog/working/1.23.0/audit-boundary-validation.md
+  `verify:test packages/opencode/test/nocowboy/audit/boundary/boundary.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/rules/boundary.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/boundary/catalog.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/boundary/typescript.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/boundary/python.ts`
+  `verify:file scripts/audit-boundary-allowlist.json`
+  `verify:file scripts/audit-boundary-baseline.json`
+  `verify:file docs/features/audit-boundary-validation.md`
 - 🔵 Contract drift: tools, events, permissions, roadmap verify
   > ## Контекст
   >
