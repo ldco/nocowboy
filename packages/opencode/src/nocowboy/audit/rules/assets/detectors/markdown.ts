@@ -3,6 +3,7 @@
 import { existsSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import type { AuditFinding } from "../../../finding"
+import { workspacePackageRoots } from "../paths"
 import { emit, matches, type ScanContext } from "./shared"
 
 const INLINE_LINK = /!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g
@@ -48,12 +49,16 @@ function brokenLinkFindings(context: ScanContext): AuditFinding[] {
   return findings
 }
 
-function staleReferenceFindings(context: ScanContext): AuditFinding[] {
+function staleReferenceFindings(context: ScanContext, packageRoots: readonly string[]): AuditFinding[] {
   const findings: AuditFinding[] = []
+  const roots = [context.root, ...packageRoots]
   for (const match of matches(context.source, CODE_REFERENCE)) {
     const reference = match[1].trim()
     if (!ROOT_REFERENCE.test(reference) || /[<>*{}$]/.test(reference)) continue
-    if (existsSync(join(context.root, reference))) continue
+    // Docs write package-relative paths (`src/…`, `test/…`) as often as
+    // repo-root paths. Resolve against the repo root AND every workspace
+    // package root; only a reference that resolves nowhere is stale.
+    if (roots.some((root) => existsSync(join(root, reference)))) continue
     findings.push(
       emit(context, "asset/markdown-stale-reference", match.index, `backticked repository path does not exist: ${reference}`, [reference], reference),
     )
@@ -62,5 +67,5 @@ function staleReferenceFindings(context: ScanContext): AuditFinding[] {
 }
 
 export function scanMarkdown(context: ScanContext): AuditFinding[] {
-  return [...brokenLinkFindings(context), ...staleReferenceFindings(context)]
+  return [...brokenLinkFindings(context), ...staleReferenceFindings(context, workspacePackageRoots(context.root))]
 }

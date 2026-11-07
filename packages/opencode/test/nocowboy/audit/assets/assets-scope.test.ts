@@ -134,7 +134,7 @@ describe("unchecked is never clean", () => {
     expect(typed + unchecked).toBe(result.files)
   })
 
-  test("the repository walk includes non-code assets and skips fixtures", () => {
+  test("the repository walk includes non-code assets and records fixture assets", () => {
     const root = project({
       "src/app.ts": "export const x = 1\n",
       "src/theme.css": ".a { color: red }\n",
@@ -148,7 +148,30 @@ describe("unchecked is never clean", () => {
     expect(files).toContain("docs/readme.md")
     expect(files).toContain("k8s/deployment.yaml")
     expect(files).not.toContain("src/app.ts")
-    expect(files).not.toContain("test/fixtures/broken.css")
+    // Fixture assets are entered so the scan can report them as unchecked.
+    expect(files).toContain("test/fixtures/broken.css")
     expect(files).not.toContain("node_modules/pkg/index.css")
+  })
+
+  test("generated, fixture and backlog assets are recorded unchecked, never clean", () => {
+    const root = project({
+      "src/real.css": ".real { color: red }\n",
+      "src/app.min.css": ".min { color: red }\n",
+      "src/generated/bundle.css": ".bundle { color: red }\n",
+      "test/fixtures/bad.css": ".bad { color: red }\n",
+      "docs/backlog/working/ticket.md": "# ticket\n",
+    })
+    const result = runAssetAudit({ root })
+    expect(result.findings.every((finding) => !finding.path.includes(".min."))).toBe(true)
+    expect(result.findings.every((finding) => !finding.path.includes("fixtures"))).toBe(true)
+    expect(result.findings.every((finding) => !finding.path.includes("backlog"))).toBe(true)
+    expect(result.unchecked).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "generated", reason: "generated", files: 2 }),
+        expect.objectContaining({ id: "fixture", reason: "fixture", files: 1 }),
+        expect.objectContaining({ id: "backlog", reason: "backlog", files: 1 }),
+      ]),
+    )
+    expect(result.types.find((entry) => entry.type === "css")?.files).toBe(1)
   })
 })

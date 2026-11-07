@@ -74,6 +74,34 @@ describe("config drift scanners", () => {
   })
 })
 
+describe("markdown package-relative references", () => {
+  test("src/... resolves inside a workspace package, not only at the repo root", () => {
+    const root = project({
+      "packages/app/package.json": "{}\n",
+      "packages/app/src/real.ts": "export const x = 1\n",
+      "docs/readme.md": "See `src/real.ts` and `src/missing.ts`.\n",
+    })
+    const result = runAssetAudit({ root, types: ["markdown"] })
+    const stale = result.findings.filter((finding) => finding.ruleId === "asset/markdown-stale-reference")
+    expect(stale.map((finding) => finding.evidence[0])).toEqual(["src/missing.ts"])
+  })
+})
+
+describe("CSS token definitions", () => {
+  test("vendor prefixes and string-literal declarations are not undefined tokens", () => {
+    const root = project({
+      "src/state/keyboard.ts": 'export const KEYBOARD_INSET_VAR = "--nb-keyboard-inset"\n',
+      "src/styles.css":
+        ":root { --local: 1px; }\n.x { width: var(--kb-accordion-content-height); height: var(--nb-keyboard-inset); top: var(--local); bottom: var(--missing-token); }\n",
+    })
+    const result = runAssetAudit({ root, types: ["css"] })
+    const undefinedTokens = result.findings
+      .filter((finding) => finding.ruleId === "asset/css-undefined-token")
+      .map((finding) => finding.evidence[0])
+    expect(undefinedTokens).toEqual(["var(--missing-token)"])
+  })
+})
+
 describe("stack signals", () => {
   test("framework manifests are recorded as signals for StackPack detection", () => {
     const root = project({

@@ -10,8 +10,14 @@
 import type { AuditFinding } from "../../../finding"
 import { assetFinding, emit, matches, type LineIndex, type ScanContext } from "./shared"
 
-const CUSTOM_PROPERTY_DECLARATION = /(^|\n)\s*(--[A-Za-z0-9_-]+)\s*:/g
+const CUSTOM_PROPERTY_DECLARATION = /(?:^|[\n{;])\s*(--[A-Za-z0-9_-]+)\s*:/g
 const CUSTOM_PROPERTY_USE = /var\(\s*(--[A-Za-z0-9_-]+)/g
+
+/**
+ * Vendor prefixes provided at runtime, not declared by this tree. Kobalte sets
+ * `--kb-accordion-content-height` and friends from component state.
+ */
+const EXTERNAL_TOKEN_PREFIXES: readonly string[] = ["--kb-"]
 
 export interface CssSource {
   path: string
@@ -58,8 +64,8 @@ function collectDeclarations(project: readonly CssSource[]): {
     const declarations = matches(file.source, CUSTOM_PROPERTY_DECLARATION)
     perFile.set(file.path, declarations.length)
     for (const match of declarations) {
-      if (!declared.has(match[2])) {
-        declared.set(match[2], { path: file.path, offset: match.index, lines: file.lines })
+      if (!declared.has(match[1])) {
+        declared.set(match[1], { path: file.path, offset: match.index, lines: file.lines })
       }
     }
   }
@@ -110,6 +116,7 @@ function undefinedTokenFindings(
   for (const file of project) {
     for (const match of matches(file.source, CUSTOM_PROPERTY_USE)) {
       const name = match[1]
+      if (EXTERNAL_TOKEN_PREFIXES.some((prefix) => name.startsWith(prefix))) continue
       if (declared.has(name) || corpus.declaredTokens.has(name)) continue
       findings.push(
         assetFinding({

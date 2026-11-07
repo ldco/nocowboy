@@ -18,6 +18,9 @@ function addCorpusFile(root: string, path: string, tokens: Set<string>, used: Se
   for (const match of read.source.matchAll(/[A-Za-z_][\w-]*/g)) tokens.add(match[0])
   for (const match of read.source.matchAll(/var\(\s*(--[A-Za-z0-9_-]+)/g)) used.add(match[1])
   for (const match of read.source.matchAll(/(--[A-Za-z0-9_-]+)["']?\s*:/g)) declared.add(match[1])
+  // Inline styles and exported constants spell the property as a string:
+  // `export const KEYBOARD_INSET_VAR = "--nb-keyboard-inset"`.
+  for (const match of read.source.matchAll(/["'](--[A-Za-z0-9_-]+)["']/g)) declared.add(match[1])
   for (const match of read.source.matchAll(/setProperty\(\s*["'](--[A-Za-z0-9_-]+)["']/g)) declared.add(match[1])
 }
 

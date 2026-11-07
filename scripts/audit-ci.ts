@@ -154,6 +154,25 @@ function gateMode(args: readonly string[], root: string): Promise<number> {
   )
 }
 
+/** Merge-gate options; extracted to keep `main` under the structure complexity budget. */
+function gateOptions(args: readonly string[], root: string) {
+  const full = args.includes("--full")
+  const explicit = option(args, "changed")?.split(",").map((value) => value.trim()).filter(Boolean)
+  const base = option(args, "base")
+  const staged = args.includes("--staged")
+  const baseline = option(args, "baseline")
+  const language = option(args, "language")
+  return {
+    root,
+    mode: full ? ("full" as const) : ("diff" as const),
+    ...(full ? {} : explicit ? { changed: explicit } : {}),
+    ...(full ? {} : base ? { base } : {}),
+    ...(full ? {} : staged ? { staged } : {}),
+    ...(baseline ? { baselinePath: baseline } : {}),
+    ...(language ? { language } : {}),
+  }
+}
+
 function main(): Promise<number> | number {
   const args = process.argv.slice(2)
   if (args.includes("--help") || args.includes("-h")) {

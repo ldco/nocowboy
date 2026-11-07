@@ -10,10 +10,10 @@ import {
   ASSET_TYPES,
   MAX_ASSET_BYTES,
 } from "./catalog"
-import { assetExtension, assetTypeForPath, isAssetCandidatePath, listAssetFiles, normalizeAssetPath } from "./paths"
+import { assetExclusionReason, assetExtension, assetTypeForPath, isAssetCandidatePath, listAssetFiles, normalizeAssetPath } from "./paths"
 import type { AssetAuditOptions } from "./types"
 
-type UncheckedReason = "no-detector" | "too-large" | "unreadable"
+type UncheckedReason = "no-detector" | "too-large" | "unreadable" | "generated" | "fixture" | "backlog"
 
 export interface UncheckedBucket {
   language: string
@@ -37,7 +37,7 @@ export interface ClassifiedAssets {
   typeUnchecked: Map<string, UncheckedReason>
 }
 
-type ReadResult = { source: string } | { reason: Exclude<UncheckedReason, "no-detector"> }
+type ReadResult = { source: string } | { reason: "too-large" | "unreadable" }
 
 export function readText(root: string, path: string): ReadResult {
   let size: number
@@ -87,6 +87,13 @@ export function classifyAssetFiles(options: AssetAuditOptions): ClassifiedAssets
     if (!isAssetCandidatePath(path)) continue
     files += 1
     candidates.push(path)
+    // Generated bundles, test fixtures and the human backlog staging area are
+    // counted as unchecked instead of being silently skipped.
+    const exclusion = assetExclusionReason(path)
+    if (exclusion) {
+      addUnchecked(unchecked, exclusion, "excluded", exclusion, path)
+      continue
+    }
     const type = assetTypeForPath(path)
     if (!type) {
       const extension = assetExtension(path) || "extensionless"

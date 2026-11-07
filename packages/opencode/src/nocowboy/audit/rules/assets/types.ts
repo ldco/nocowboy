@@ -65,7 +65,7 @@ export interface AssetUnchecked {
   /** Type id, or the extension for a candidate that no type claims. */
   id: string
   language: string
-  reason: "no-detector" | "too-large" | "unreadable"
+  reason: "no-detector" | "too-large" | "unreadable" | "generated" | "fixture" | "backlog"
   files: number
   examples: readonly string[]
 }
