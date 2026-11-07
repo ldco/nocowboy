@@ -103,9 +103,24 @@ export class AuditBaselineError extends Error {
 
 const ID_PREFIX = "af_"
 
+/**
+ * Whether a finding belongs in the accepted-debt baseline.
+ *
+ * A baseline entry is an accepted defect. An `info`/`hypothesis` finding is a
+ * coverage observation, not a defect: the graph audit reports the namespace
+ * self re-export convention this way. Baselining a convention would make the
+ * ratchet treat its own policy as permanent debt and hide the real signal, so
+ * coverage findings are reported in their own section and never compared
+ * against (or merged into) the baseline. A confirmed self-import remains a
+ * defect and stays baselined.
+ */
+function isBaselineFinding(finding: AuditFinding): boolean {
+  return !(finding.confidence === "hypothesis" && finding.severity === "info")
+}
+
 /** Build a baseline from a finding set; sorted by id for stable diffs. */
 export function createBaseline(findings: readonly AuditFinding[]): AuditBaseline {
-  const entries = dedupeFindings(findings).map((finding) => ({
+  const entries = dedupeFindings(findings.filter(isBaselineFinding)).map((finding) => ({
     id: finding.id,
     ruleId: finding.ruleId,
     path: finding.path,
@@ -282,7 +297,9 @@ export function compareFindings(
   baseline: AuditBaseline,
   options: BaselineCompareOptions = {},
 ): BaselineComparison {
-  const current = dedupeFindings(findings)
+  // Coverage findings are report-only; comparing them with the defect baseline
+  // would report the policy itself as new work on every run.
+  const current = dedupeFindings(findings.filter(isBaselineFinding))
   const known = new Set(baseline.findings.map((entry) => entry.id))
   const newFindings = current.filter((finding) => !known.has(finding.id))
   const legacyFindings = current.filter((finding) => known.has(finding.id))

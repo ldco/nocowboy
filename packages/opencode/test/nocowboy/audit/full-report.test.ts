@@ -62,7 +62,7 @@ function workflow(findings: readonly AuditFinding[] = [finding()], exitCode = 0)
     withoutRules: [],
     targets: findings.length > 0 ? ["src/a.ts"] : [],
     changed: [],
-    graph: { findings: findings.length, stats: { files: 1, structuredFiles: 1, findings: findings.length, durationMs: 1 } },
+    graph: { findings: findings.length, stats: { files: 1, structuredFiles: 1, findings: findings.length, selfReexports: 0, durationMs: 1 }, selfReexports: { statements: 0, files: [] } },
     precision: { ok: true, cases: 1, false: 0, downgraded: [] },
     sections: { confirmed: [...confirmed], hypothesis: [...hypothesis], unchecked: [] },
     uncoveredChanged: [],

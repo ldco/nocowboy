@@ -28,6 +28,25 @@ describe("audit baseline", () => {
     expect(baseline.findings.every((entry) => entry.id.startsWith("af_"))).toBe(true)
   })
 
+  test("info/hypothesis coverage findings are reported but never baselined", () => {
+    const coverage = finding({
+      ruleId: "graph/self-reexport",
+      path: "src/bus/index.ts",
+      symbol: "Bus",
+      severity: "info",
+      confidence: "hypothesis",
+    })
+    const defect = finding({ ruleId: "graph/dead-exports", path: "src/a.ts", symbol: "a" })
+
+    const baseline = createBaseline([coverage, defect])
+    expect(baseline.findings.map((entry) => entry.id)).toEqual([defect.id])
+
+    const comparison = compareFindings([coverage, defect], baseline)
+    expect(comparison.newFindings).toEqual([])
+    expect(comparison.legacyFindings.map((entry) => entry.id)).toEqual([defect.id])
+    expect(comparison.fixed).toEqual([])
+  })
+
   test("a re-run with the same findings has 0 new and 0 fixed", () => {
     const findings = [
       finding({ ruleId: "graph/import-cycles", path: "src/a.ts", symbol: "a|b" }),

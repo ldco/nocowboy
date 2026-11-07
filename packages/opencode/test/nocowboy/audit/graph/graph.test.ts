@@ -32,7 +32,7 @@ function findingsFor(result: GraphAuditResult, ruleId: string) {
 }
 
 describe("import-cycles", () => {
-  test("A -> B -> A yields a cycle finding", async () => {
+  test("A -> B -> A yields exactly one cycle finding", async () => {
     const result = await runGraphAudit(join(FIXTURES, "cycle"))
     const cycles = findingsFor(result, GRAPH_RULE_IDS.importCycles)
 
@@ -43,24 +43,71 @@ describe("import-cycles", () => {
     expect(cycles[0]!.severity).toBe("error")
     expect(cycles[0]!.confidence).toBe("confirmed")
     expect(cycles[0]!.evidence.join("\n")).toContain("import cycle")
+    // A real cycle is not a self re-export and must not be reclassified.
+    expect(findingsFor(result, GRAPH_RULE_IDS.selfReexports)).toEqual([])
+    expect(result.selfReexports.statements).toBe(0)
   })
 
   test("a non-cyclic tree has no cycle finding", async () => {
     const result = await runGraphAudit(join(FIXTURES, "dead-exports"))
     expect(findingsFor(result, GRAPH_RULE_IDS.importCycles)).toEqual([])
   })
+})
 
-  test("a self-import is labeled separately from a multi-file cycle", async () => {
-    const root = mkdtempSync(join(tmpdir(), "audit-self-import-"))
-    mkdirSync(join(root, "src"), { recursive: true })
-    writeFileSync(join(root, "src/index.ts"), 'import { self } from "./self"\nself()\n')
-    writeFileSync(join(root, "src/self.ts"), 'export * as self from "./self"\n')
+describe("self re-exports", () => {
+  test('`export * as X from "./stem"` is namespace coverage, not an import cycle', async () => {
+    const root = project({
+      "src/index.ts": 'import { self } from "./self"\nself()\n',
+      "src/self.ts": 'export function self() {\n  return 1\n}\n\nexport * as Self from "./self"\n',
+    })
 
     const result = await runGraphAudit(root)
-    const cycles = findingsFor(result, GRAPH_RULE_IDS.importCycles)
-    expect(cycles).toHaveLength(1)
-    expect(cycles[0]!.message).toContain("self-import")
-    expect(cycles[0]!.evidence.join("\n")).toContain("imports itself")
+
+    // The self loop never reaches the inter-module cycle rule.
+    expect(findingsFor(result, GRAPH_RULE_IDS.importCycles)).toEqual([])
+
+    const convention = findingsFor(result, GRAPH_RULE_IDS.selfReexports)
+    expect(convention).toHaveLength(1)
+    expect(convention[0]!.severity).toBe("info")
+    expect(convention[0]!.confidence).toBe("hypothesis")
+    expect(convention[0]!.path).toBe("src/self.ts")
+    expect(convention[0]!.message).toContain("re-exports itself")
+    expect(convention[0]!.message).toContain("Self")
+    expect(convention[0]!.evidence.join("\n")).toContain("self re-export")
+
+    // The convention is coverage, never accepted debt.
+    expect(result.selfReexports).toEqual({ statements: 1, files: ["src/self.ts"] })
+    expect(result.stats.selfReexports).toBe(1)
+    const comparison = compareFindings(result.findings, createBaseline(result.findings))
+    expect(comparison.newFindings).toEqual([])
+  })
+
+  test('`export * as X from "."` in an index file is coverage too', async () => {
+    const root = project({
+      "src/bus/index.ts": 'export const name = "bus"\n\nexport * as Bus from "."\n',
+      "src/index.ts": 'import { Bus } from "./bus"\nexport const value = Bus.name\n',
+    })
+
+    const result = await runGraphAudit(root)
+    expect(findingsFor(result, GRAPH_RULE_IDS.importCycles)).toEqual([])
+    expect(result.selfReexports.files).toEqual(["src/bus/index.ts"])
+  })
+
+  test("a plain self-import is a confirmed defect, not a namespace re-export", async () => {
+    const root = project({
+      "src/loop.ts": 'import { loop } from "./loop"\nexport function loop() {\n  return loop()\n}\n',
+    })
+
+    const result = await runGraphAudit(root)
+    expect(findingsFor(result, GRAPH_RULE_IDS.importCycles)).toEqual([])
+
+    const defect = findingsFor(result, GRAPH_RULE_IDS.selfReexports)
+    expect(defect).toHaveLength(1)
+    expect(defect[0]!.severity).toBe("error")
+    expect(defect[0]!.confidence).toBe("confirmed")
+    // The report must never claim an import cycle; this is a self reference.
+    expect(defect[0]!.message).not.toContain("imports itself")
+    expect(result.selfReexports.statements).toBe(0)
   })
 })
 
@@ -425,7 +472,7 @@ describe("policy", () => {
 })
 
 describe("registration", () => {
-  test("all four graph rules are registered append-only in CORE_RULES", () => {
+  test("every graph rule is registered append-only in CORE_RULES", () => {
     const registry = coreRegistry()
     for (const id of Object.values(GRAPH_RULE_IDS)) {
       const rule = registry.get(GRAPH_LANGUAGE, id)

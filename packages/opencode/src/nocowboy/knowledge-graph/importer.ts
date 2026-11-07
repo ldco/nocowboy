@@ -7,7 +7,9 @@
  * `import` edge per resolved target (importer -> imported). Bare/package
  * specifiers are external and dropped. The graph is deliberately conservative:
  * a specifier that resolves to more than one candidate is marked `heuristic`
- * rather than guessed as `exact`.
+ * rather than guessed as `exact`. A specifier that resolves to the importer
+ * itself is recorded as a self edge; the graph audit classifies it as
+ * `graph/self-reexport` coverage, not as an inter-module cycle.
  *
  * Pure with respect to the provider: it only reads files.
  */

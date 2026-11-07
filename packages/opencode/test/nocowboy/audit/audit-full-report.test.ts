@@ -74,7 +74,7 @@ function buildWorkflow(findings: readonly typeof FINDING[], durationMs: number):
     withoutRules: [],
     targets: findings.length > 0 ? ["src/a.ts"] : [],
     changed: [],
-    graph: { findings: findings.length, stats: { files: 1, structuredFiles: 1, findings: findings.length, durationMs } },
+    graph: { findings: findings.length, stats: { files: 1, structuredFiles: 1, findings: findings.length, selfReexports: 0, durationMs }, selfReexports: { statements: 0, files: [] } },
     precision: { ok: true, cases: 1, false: 0, downgraded: [] },
     sections: { confirmed: [...findings], hypothesis: [], unchecked: [] },
     uncoveredChanged: [],

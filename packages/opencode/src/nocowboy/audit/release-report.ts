@@ -57,6 +57,7 @@ import { buildPrecisionReport, scanCleanCorpus, type PrecisionReport } from "./p
 import { BOUNDARY_ALLOWLIST_PATH, loadBoundaryAllowlist, scanBoundaryProject } from "./rules/boundary"
 import { groupFindingsByLanguage, toSarif } from "./report"
 import { buildShrinkReport, type ShrinkReport } from "./shrink-report"
+import { GRAPH_RULE_IDS, type SelfReexportCoverage } from "./rules/graph"
 import { runAuditWorkflow, type AuditWorkflowResult } from "./workflow"
 import type { AuditFinding } from "./finding"
 import {
@@ -182,6 +183,8 @@ interface GraphReportSummary {
   findings: number
   files: number
   structuredFiles: number
+  /** Accepted namespace self re-exports; coverage, not a defect. */
+  selfReexports: SelfReexportCoverage
 }
 
 interface AuditReportData {
@@ -434,6 +437,9 @@ function renderAuditReport(data: AuditReportData): string {
     lines.push(
       `- Graph: ${data.graph.files} source file(s), ${data.graph.structuredFiles} with structured AST, ${data.graph.findings} finding(s)`,
     )
+    lines.push(
+      `- Self re-exports: **${data.graph.selfReexports.statements}** statement(s) in ${data.graph.selfReexports.files.length} file(s) — namespace convention, non-blocking coverage`,
+    )
   }
   lines.push("")
   lines.push("## Findings by language")
@@ -458,6 +464,36 @@ function renderAuditReport(data: AuditReportData): string {
   lines.push("| --- | ---: | ---: |")
   for (const row of domainRows(data.confirmed.concat(data.hypothesis))) {
     lines.push(`| \`${row.domain}\` | ${row.count} | ${row.confirmed} |`)
+  }
+  lines.push("")
+  lines.push("## Self re-exports (namespace convention)")
+  lines.push("")
+  const selfReexports = data.graph?.selfReexports ?? { statements: 0, files: [] }
+  const unclassifiedSelf = data.hypothesis.filter(
+    (finding) =>
+      finding.ruleId === GRAPH_RULE_IDS.selfReexports &&
+      finding.message.includes("could not be classified"),
+  ).length
+  if (selfReexports.statements === 0) {
+    lines.push(
+      "None. A file whose specifier resolves to itself is reported by `graph/self-reexport` as non-blocking coverage, never as an import cycle.",
+    )
+  } else {
+    lines.push(
+      `${selfReexports.statements} namespace re-export(s) in ${selfReexports.files.length} file(s). This is the accepted ` +
+        "`export * as X from \".\"` convention: it is not an inter-module cycle and cannot block a merge.",
+    )
+    lines.push("")
+    for (const file of selfReexports.files.slice(0, 40)) lines.push(`- \`${file}\``)
+    if (selfReexports.files.length > 40) {
+      lines.push(`- … ${selfReexports.files.length - 40} more`)
+    }
+  }
+  if (unclassifiedSelf > 0) {
+    lines.push("")
+    lines.push(
+      `${unclassifiedSelf} further self reference(s) could not be classified as a re-export or an import and are coverage only.`,
+    )
   }
   lines.push("")
   lines.push("## Confirmed findings")
@@ -726,6 +762,7 @@ export async function buildAuditReport(
             findings: workflow.graph.findings,
             files: workflow.graph.stats.files,
             structuredFiles: workflow.graph.stats.structuredFiles,
+            selfReexports: workflow.graph.selfReexports,
           },
         }
       : {}),

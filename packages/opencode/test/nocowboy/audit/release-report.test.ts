@@ -80,7 +80,7 @@ function buildWorkflow(findings: readonly typeof FINDING[], durationMs = 2): Aud
     withoutRules: [],
     targets: findings.length > 0 ? ["src/a.ts"] : [],
     changed: [],
-    graph: { findings: findings.length, stats: { files: 1, structuredFiles: 1, findings: findings.length, durationMs } },
+    graph: { findings: findings.length, stats: { files: 1, structuredFiles: 1, findings: findings.length, selfReexports: 0, durationMs }, selfReexports: { statements: 0, files: [] } },
     precision: { ok: true, cases: 1, false: 0, downgraded: [] },
     sections: { confirmed: [...findings], hypothesis: [], unchecked: [] },
     uncoveredChanged: [],
@@ -174,6 +174,46 @@ describe("release report", () => {
     // The run summary states what part of the findings is confirmed evidence.
     expect(result.markdown).toContain("confirmed share 100.0%")
     expect(result.markdown).toContain("not run: no independent verifier attestation")
+  })
+
+  test("renders self re-exports as coverage and never as an import cycle", async () => {
+    const root = fixture()
+    const coverage = createFinding({
+      language: "typescript",
+      ruleId: "graph/self-reexport",
+      ruleVersion: "1.0.0",
+      severity: "info",
+      confidence: "hypothesis",
+      detector: "deterministic",
+      path: "src/bus/index.ts",
+      line: 3,
+      symbol: "Bus",
+      evidence: ['self re-export: `export ... from "."`', "the specifier resolves to the same file (src/bus/index.ts)"],
+      repro: "bun scripts/graph-audit.ts",
+      message: "re-exports itself as the `Bus` namespace (convention, not a cycle)",
+    })
+    const base = buildWorkflow([])
+    const run = async (): Promise<AuditWorkflowResult> => ({
+      ...base,
+      findings: [coverage],
+      graph: {
+        findings: 1,
+        stats: { files: 1, structuredFiles: 1, findings: 1, selfReexports: 1, durationMs: 1 },
+        selfReexports: { statements: 1, files: ["src/bus/index.ts"] },
+      },
+      sections: { confirmed: [], hypothesis: [coverage], unchecked: [] },
+    })
+
+    const result = await buildReleaseReport(
+      { root, version: "9.9.9", date: "2026-11-07", write: false },
+      { ...deps(), runWorkflow: run },
+    )
+
+    expect(result.markdown).toContain("## Self re-exports (namespace convention)")
+    expect(result.markdown).toContain("1 namespace re-export(s) in 1 file(s)")
+    expect(result.markdown).toContain("`src/bus/index.ts`")
+    // The accepted convention is coverage, never a confirmed "imports itself" line.
+    expect(result.markdown).not.toContain("imports itself")
   })
 
   test("is idempotent for the same version, date and commit even when the run duration changes", async () => {

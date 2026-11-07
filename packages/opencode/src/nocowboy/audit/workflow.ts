@@ -56,7 +56,7 @@ import { evaluateRatchet, renderRatchetSummary, type RatchetResult } from "./rat
 import { buildPrecisionReport, scanCleanCorpus, containFindings, createRatchetGate, type PrecisionReport } from "./precision"
 import { AUDIT_SEEN_PATH, AuditSeenState } from "./seen"
 import { groupFindingsByLanguage, type LanguageGroup } from "./report"
-import { runGraphAudit, type GraphAuditResult } from "./rules/graph"
+import { runGraphAudit, type GraphAuditResult, type SelfReexportCoverage } from "./rules/graph"
 import {
   runSemanticAudit,
   type SemanticAuditReport,
@@ -145,7 +145,7 @@ export interface AuditWorkflowResult {
   withoutRules: string[]
   targets: string[]
   changed: string[]
-  graph?: { findings: number; stats: GraphAuditResult["stats"] }
+  graph?: { findings: number; stats: GraphAuditResult["stats"]; selfReexports: SelfReexportCoverage }
   semantic?: SemanticAuditReport
   /** Clean-corpus precision verdict; a contained rule cannot block. */
   precision: { ok: boolean; cases: number; false: number; downgraded: string[] }
@@ -567,7 +567,9 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     withoutRules: report.withoutRules,
     targets,
     changed,
-    ...(graph ? { graph: { findings: graph.findings.length, stats: graph.stats } } : {}),
+    ...(graph
+      ? { graph: { findings: graph.findings.length, stats: graph.stats, selfReexports: graph.selfReexports } }
+      : {}),
     ...(semantic ? { semantic } : {}),
     ...(precisionReport
       ? {

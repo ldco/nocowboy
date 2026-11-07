@@ -1,10 +1,15 @@
 /**
  * Deterministic knowledge-graph audit rules.
  *
- * Four rules read the graph the knowledge-graph engine already builds, so they
+ * Five rules read the graph the knowledge-graph engine already builds, so they
  * cost zero tokens and cover the whole tree:
  *
- *   - `import-cycles` — strongly connected components over exact import edges;
+ *   - `import-cycles` — strongly connected components of two or more files over
+ *     exact import edges; a single file is never a cycle;
+ *   - `self-reexport` — a file whose specifier resolves to itself. The namespace
+ *     convention `export * as X from "."` is reported as `info`/`hypothesis`
+ *     coverage, not as a defect and not as an inter-module cycle; a plain
+ *     self-import that is not a re-export stays a confirmed error;
  *   - `layer-violations` — a UI file importing a Data or API file;
  *   - `dead-exports` — an exported definition with no incoming use outside the
  *     entrypoint allowlist;
@@ -53,6 +58,7 @@ export const GRAPH_REPRO = "bun scripts/graph-audit.ts"
 
 export const GRAPH_RULE_IDS = {
   importCycles: "graph/import-cycles",
+  selfReexports: "graph/self-reexport",
   layerViolations: "graph/layer-violations",
   deadExports: "graph/dead-exports",
   unreachableSymbols: "graph/unreachable-symbols",
@@ -67,6 +73,14 @@ export const GRAPH_RULES: readonly AuditRule[] = [
     id: GRAPH_RULE_IDS.importCycles,
     version: GRAPH_RULE_VERSION,
     scope: "repository import graph built by `buildImportGraph`",
+    detector: "deterministic",
+    autofixable: false,
+  },
+  {
+    language: GRAPH_LANGUAGE,
+    id: GRAPH_RULE_IDS.selfReexports,
+    version: GRAPH_RULE_VERSION,
+    scope: "source files whose import specifier resolves to the file itself (namespace re-export convention)",
     detector: "deterministic",
     autofixable: false,
   },
@@ -313,7 +327,21 @@ export interface GraphAuditStats {
   files: number
   structuredFiles: number
   findings: number
+  /** Accepted namespace self re-exports; coverage, never a defect. */
+  selfReexports: number
   durationMs: number
+}
+
+/**
+ * Self re-exports are a namespace convention, not an inter-module cycle. They
+ * are reported as coverage so the count stays visible without entering the
+ * defect baseline: baselining a convention would preserve noise forever.
+ */
+export interface SelfReexportCoverage {
+  /** Number of self re-export statements (a file may have more than one). */
+  statements: number
+  /** Repository-relative files that namespace-re-export themselves, sorted. */
+  files: string[]
 }
 
 export interface GraphAuditResult {
@@ -322,6 +350,8 @@ export interface GraphAuditResult {
   coverage: LanguageCoverage
   capabilities: readonly LanguageCapability[]
   snapshot: GraphSnapshot
+  /** Accepted namespace self re-exports, reported separately from findings. */
+  selfReexports: SelfReexportCoverage
   stats: GraphAuditStats
 }
 
@@ -834,7 +864,6 @@ function stronglyConnected(nodes: readonly string[], adjacency: ReadonlyMap<stri
 
 /** A concrete cycle inside one SCC, for evidence. */
 function cyclePath(start: string, members: ReadonlySet<string>, adjacency: ReadonlyMap<string, readonly string[]>): string[] {
-  if ((adjacency.get(start) ?? []).includes(start)) return [start, start]
   const parents = new Map<string, string>()
   const seen = new Set([start])
   const queue = [start]
@@ -866,16 +895,22 @@ function cyclePath(start: string, members: ReadonlySet<string>, adjacency: Reado
 interface Cycle {
   members: string[]
   path: string[]
-  /** A file importing itself; distinct from a meaningful multi-file cycle. */
-  self: boolean
 }
 
-/** SCCs over exact import edges; a heuristic edge is not proof of a dependency. */
+/**
+ * SCCs of two or more files over exact import edges; a heuristic edge is not
+ * proof of a dependency. A file that resolves a specifier to itself is a self
+ * reference, not a cycle between modules: `graph/self-reexport` reports it, so
+ * `graph/import-cycles` stays a signal for real `A -> B -> A` cycles.
+ */
 export function findImportCycles(imports: GraphSnapshot): Cycle[] {
   const nodes = imports.nodes.filter((node) => node.kind === "file").map((node) => node.id)
   const adjacency = new Map<string, string[]>()
   for (const edge of imports.edges) {
     if (edge.kind !== "import" || edge.confidence !== "exact") continue
+    // A self edge does not change SCC membership; dropping it here keeps the
+    // adjacency a graph between distinct modules.
+    if (edge.from === edge.to) continue
     const list = adjacency.get(edge.from)
     if (list) {
       if (!list.includes(edge.to)) list.push(edge.to)
@@ -887,12 +922,11 @@ export function findImportCycles(imports: GraphSnapshot): Cycle[] {
 
   const cycles: Cycle[] = []
   for (const component of stronglyConnected([...nodes].sort(), adjacency)) {
+    if (component.length < 2) continue
     const members = new Set(component)
-    const hasSelfLoop = component.some((node) => (adjacency.get(node) ?? []).includes(node))
-    if (component.length < 2 && !hasSelfLoop) continue
     const first = component[0]
     if (!first) continue
-    cycles.push({ members: component, path: cyclePath(first, members, adjacency), self: component.length === 1 })
+    cycles.push({ members: component, path: cyclePath(first, members, adjacency) })
   }
   return cycles
 }
@@ -913,20 +947,241 @@ function detectImportCycles(imports: GraphSnapshot): AuditFinding[] {
         path,
         line: 1,
         symbol: cycle.members.join("|"),
-        evidence: cycle.self
-          ? [`self-import: ${path} imports itself`]
-          : [
-              `import cycle: ${cycle.path.join(" -> ")}`,
-              `cycle members: ${cycle.members.join(", ")}`,
-            ],
+        evidence: [
+          `import cycle: ${cycle.path.join(" -> ")}`,
+          `cycle members: ${cycle.members.join(", ")}`,
+        ],
         repro: GRAPH_REPRO,
-        message: cycle.self
-          ? `self-import: ${path} imports itself`
-          : `import cycle across ${cycle.members.length} file(s): ${cycle.path.join(" -> ")}`,
+        message: `import cycle across ${cycle.members.length} file(s): ${cycle.path.join(" -> ")}`,
       }),
     )
   }
   return findings
+}
+
+interface SelfReference {
+  path: string
+  line: number
+  specifier: string
+  /** Namespace name for `export * as Name from`, otherwise `undefined`. */
+  namespace?: string
+}
+
+interface SelfReexportReport {
+  findings: AuditFinding[]
+  coverage: SelfReexportCoverage
+}
+
+interface SelfReferenceAnalysis {
+  reexports: SelfReference[]
+  imports: SelfReference[]
+  /** True when the source could not be read, so nothing could be classified. */
+  uninspected: boolean
+}
+
+interface SelfReexportInput {
+  root: string
+  imports: GraphSnapshot
+  sources: ReadonlyMap<string, string>
+  files: ReadonlySet<string>
+  aliases: readonly ImportAlias[]
+  packages: readonly WorkspacePackage[]
+}
+
+const SELF_EXPORT_FROM =
+  /\bexport\s+(?:type\s+)?(?:\*\s*(?:as\s+([A-Za-z_$][\w$]*))?|\{([^}]*)\})\s*from\s*["']([^"']+)["']/g
+const SELF_IMPORT_FROM = /\bimport\s+(?:type\s+)?(?:[^;]*?\s+from\s*)?["']([^"']+)["']/g
+const SELF_DYNAMIC_IMPORT = /\b(?:import|require)\s*\(\s*["']([^"']+)["']\s*\)/g
+
+/** Files whose exact import graph contains an edge to themselves. */
+function selfReferenceFiles(imports: GraphSnapshot): string[] {
+  const files = new Set<string>()
+  for (const edge of imports.edges) {
+    if (edge.kind !== "import" || edge.confidence !== "exact") continue
+    if (edge.from === edge.to) files.add(edge.from)
+  }
+  return [...files].sort()
+}
+
+function selfSource(input: SelfReexportInput, file: string): string | undefined {
+  const known = input.sources.get(file)
+  if (known !== undefined) return known
+  try {
+    return readFileSync(join(input.root, file), "utf-8")
+  } catch {
+    return undefined
+  }
+}
+
+function selfSpecifierPredicate(input: SelfReexportInput, file: string): (specifier: string) => boolean {
+  return (specifier) =>
+    resolveImportTargets(file, specifier, input.files, input.aliases, input.packages).includes(file)
+}
+
+/** Self imports, including side-effect and dynamic forms. */
+function collectSelfImports(
+  code: string,
+  source: string,
+  file: string,
+  isSelf: (specifier: string) => boolean,
+): SelfReference[] {
+  const found: SelfReference[] = []
+  const add = (match: RegExpMatchArray): void => {
+    const specifier = match[1] ?? ""
+    if (!isSelf(specifier)) return
+    found.push({ path: file, line: lineAt(source, match.index ?? 0), specifier })
+  }
+  for (const match of code.matchAll(SELF_IMPORT_FROM)) add(match)
+  for (const match of code.matchAll(SELF_DYNAMIC_IMPORT)) add(match)
+  return found
+}
+
+/** Self re-exports (`export … from` whose specifier resolves to the file). */
+function collectSelfReexports(
+  code: string,
+  source: string,
+  file: string,
+  isSelf: (specifier: string) => boolean,
+): SelfReference[] {
+  const found: SelfReference[] = []
+  for (const match of code.matchAll(SELF_EXPORT_FROM)) {
+    const specifier = match[3] ?? ""
+    if (!isSelf(specifier)) continue
+    found.push({
+      path: file,
+      line: lineAt(source, match.index ?? 0),
+      specifier,
+      ...(match[1] ? { namespace: match[1] } : {}),
+    })
+  }
+  return found
+}
+
+function analyzeSelfReference(input: SelfReexportInput, file: string): SelfReferenceAnalysis {
+  const source = selfSource(input, file)
+  if (source === undefined) return { reexports: [], imports: [], uninspected: true }
+  // Comments are masked, string literals are kept: the specifier is a string.
+  const code = maskSource(source, false)
+  const isSelf = selfSpecifierPredicate(input, file)
+  return {
+    reexports: collectSelfReexports(code, source, file, isSelf),
+    imports: collectSelfImports(code, source, file, isSelf),
+    uninspected: false,
+  }
+}
+
+function uninspectedSelfFinding(file: string): AuditFinding {
+  return createFinding({
+    language: GRAPH_LANGUAGE,
+    ruleId: GRAPH_RULE_IDS.selfReexports,
+    ruleVersion: GRAPH_RULE_VERSION,
+    severity: "info",
+    confidence: "hypothesis",
+    detector: "deterministic",
+    path: file,
+    line: 1,
+    symbol: "uninspected",
+    evidence: [
+      "the file's import graph contains a self edge",
+      "the source could not be read to classify the self reference",
+    ],
+    repro: GRAPH_REPRO,
+    message: "self reference in an uninspected source (coverage only)",
+  })
+}
+
+function unclassifiedSelfFinding(file: string): AuditFinding {
+  return createFinding({
+    language: GRAPH_LANGUAGE,
+    ruleId: GRAPH_RULE_IDS.selfReexports,
+    ruleVersion: GRAPH_RULE_VERSION,
+    severity: "info",
+    confidence: "hypothesis",
+    detector: "deterministic",
+    path: file,
+    line: 1,
+    symbol: "unclassified",
+    evidence: [
+      "the file's import graph contains a self edge",
+      "no re-export or import statement in the masked source resolves back to the file",
+    ],
+    repro: GRAPH_REPRO,
+    message: "self reference could not be classified (coverage only)",
+  })
+}
+
+function selfReexportFinding(file: string, reference: SelfReference): AuditFinding {
+  const namespace = reference.namespace ? ` as the \`${reference.namespace}\` namespace` : ""
+  return createFinding({
+    language: GRAPH_LANGUAGE,
+    ruleId: GRAPH_RULE_IDS.selfReexports,
+    ruleVersion: GRAPH_RULE_VERSION,
+    severity: "info",
+    confidence: "hypothesis",
+    detector: "deterministic",
+    path: file,
+    line: reference.line,
+    symbol: reference.namespace ?? reference.specifier,
+    evidence: [
+      `self re-export: \`export ... from "${reference.specifier}"\``,
+      `the specifier resolves to the same file (${file})`,
+      "policy: a namespace self re-export is a convention, not an inter-module cycle",
+    ],
+    repro: GRAPH_REPRO,
+    message: `re-exports itself${namespace} (convention, not a cycle)`,
+  })
+}
+
+function selfImportFinding(file: string, reference: SelfReference): AuditFinding {
+  return createFinding({
+    language: GRAPH_LANGUAGE,
+    ruleId: GRAPH_RULE_IDS.selfReexports,
+    ruleVersion: GRAPH_RULE_VERSION,
+    severity: "error",
+    confidence: "confirmed",
+    detector: "deterministic",
+    path: file,
+    line: reference.line,
+    symbol: reference.specifier,
+    evidence: [
+      `self reference: \`import ... from "${reference.specifier}"\``,
+      `the specifier resolves to the same file (${file})`,
+      "policy: only a namespace re-export is an accepted convention; a plain self import is a defect",
+    ],
+    repro: GRAPH_REPRO,
+    message: "self-import without a namespace re-export (a real defect, not a cycle)",
+  })
+}
+
+/**
+ * A self reference is a specifier inside `file` that resolves back to `file`.
+ * `export * as X from "."` and `export * as X from "./stem"` are the namespace
+ * convention this rule accepts; a plain `import` of the same file is not.
+ */
+function detectSelfReexports(input: SelfReexportInput): SelfReexportReport {
+  const findings: AuditFinding[] = []
+  const statements: SelfReference[] = []
+
+  for (const file of selfReferenceFiles(input.imports)) {
+    const analysis = analyzeSelfReference(input, file)
+    if (analysis.uninspected) {
+      // Without the source the reference cannot be classified. Coverage, not a
+      // defect: an unreadable file must not become a confirmed finding.
+      findings.push(uninspectedSelfFinding(file))
+      continue
+    }
+    for (const reference of analysis.reexports) {
+      statements.push(reference)
+      findings.push(selfReexportFinding(file, reference))
+    }
+    for (const reference of analysis.imports) findings.push(selfImportFinding(file, reference))
+    if (analysis.reexports.length === 0 && analysis.imports.length === 0) {
+      findings.push(unclassifiedSelfFinding(file))
+    }
+  }
+
+  const files = [...new Set(statements.map((entry) => entry.path))].sort()
+  return { findings, coverage: { statements: statements.length, files } }
 }
 
 function layerOf(file: string, rules: readonly LayerRule[]): string | null {
@@ -1178,6 +1433,15 @@ export async function runGraphAudit(root: string, options: GraphAuditOptions = {
   const findings: AuditFinding[] = []
 
   findings.push(...detectImportCycles(imports))
+  const selfReexports = detectSelfReexports({
+    root,
+    imports,
+    sources,
+    files: new Set(files),
+    aliases,
+    packages: workspacePackages,
+  })
+  findings.push(...selfReexports.findings)
   detectLayerViolations(imports, layerRules, findings)
   findings.push(
     ...detectDeadExports({ exportsByFile, usedSymbols, incoming, entrypoints, packageEntryFiles }),
@@ -1196,10 +1460,12 @@ export async function runGraphAudit(root: string, options: GraphAuditOptions = {
     coverage,
     capabilities: LANGUAGE_CAPABILITIES,
     snapshot,
+    selfReexports: selfReexports.coverage,
     stats: {
       files: files.length,
       structuredFiles: coverage.supported.length,
       findings: deduped.length,
+      selfReexports: selfReexports.coverage.statements,
       durationMs,
     },
   }
@@ -1214,6 +1480,9 @@ export function renderGraphAuditText(
     `graph audit: ${result.stats.files} source file(s), ${result.stats.structuredFiles} with structured AST`,
     `duration: ${Math.round(result.stats.durationMs)}ms`,
     `findings: ${result.stats.findings}`,
+    `self re-exports (namespace convention, non-blocking): ${result.stats.selfReexports} statement(s) in ${result.selfReexports.files.length} file(s)`,
+    ...result.selfReexports.files.slice(0, 40).map((file) => `  ${file}`),
+    ...(result.selfReexports.files.length > 40 ? [`  … ${result.selfReexports.files.length - 40} more`] : []),
     "",
     "language capability matrix",
     renderCapabilityMatrix(),
