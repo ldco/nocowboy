@@ -1252,3 +1252,14 @@
   `verify:file packages/opencode/src/nocowboy/audit/tickets.ts`
   `verify:file packages/opencode/src/nocowboy/audit/verify/verifier.ts`
   `verify:file docs/features/audit-confidence-gating.md`
+- **DONE** Audit merge gate: audit diff обязателен на каждом merge
+  `verify:test packages/opencode/test/nocowboy/audit/workflow/merge-gate.test.ts`
+  `verify:test packages/opencode/test/nocowboy/task-worktree.test.ts`
+  `verify:test packages/opencode/test/nocowboy/roadmap-audit-tool.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/merge-gate.ts`
+  `verify:file scripts/audit-ci.ts`
+  `verify:file .github/workflows/audit-merge-gate.yml`
+  `verify:file packages/opencode/src/nocowboy/roadmap/task-worktree.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/audit.ts`
+  `verify:file docs/features/audit-ci-merge-gate.md`
+  `verify:file docs/guides/audit-merge-gate.md`
