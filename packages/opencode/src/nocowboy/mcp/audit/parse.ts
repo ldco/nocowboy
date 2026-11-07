@@ -1,7 +1,7 @@
 import { parse } from "jsonc-parser"
 import type { AuditSource, ParsedSource } from "./types"
 
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
+const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
 export function errorMessage(error: unknown): string {
@@ -30,7 +30,7 @@ export function parseAuditSource(input: AuditSource): ParsedSource {
   return { servers: mcp }
 }
 
-export interface Described {
+interface Described {
   transport: "local" | "remote" | "invalid"
   enabled: boolean
   vendor: string | null
