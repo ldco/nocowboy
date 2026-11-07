@@ -19,8 +19,9 @@ runMergeGate ──▶ runAuditWorkflow(cachePath = .nocowboy/audit/workflow-cac
                     └─ miss → graph audit + pack scans → store → save
 ```
 
-- `audit/workflow-cache.ts` computes the run key, opens the existing
-  `AuditCache`, and (de)serialises the run payload.
+- `audit/workflow-cache-key.ts` derives the run key (tree fingerprint and rule
+  version); `audit/workflow-cache.ts` opens the existing `AuditCache` and
+  (de)serialises the run payload.
 - `runAuditWorkflow` gained an opt-in `cachePath` (`null` disables). Omitted
   means no cache, so every existing caller is unchanged.
 - `runMergeGate` passes the default gitignored path; a caller can override or

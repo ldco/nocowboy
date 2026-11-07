@@ -81,18 +81,18 @@ export function auditCacheKey(input: AuditCacheKeyInput): string {
   return createHash("sha256").update(payload).digest("hex")
 }
 
+function nonEmpty(value: unknown): value is string {
+  return typeof value === "string" && value.trim() !== ""
+}
+
 function isEntry(value: unknown): value is AuditCacheEntry {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false
   const entry = value as Record<string, unknown>
   if (
-    typeof entry.path !== "string" ||
-    entry.path.trim() === "" ||
-    typeof entry.fileHash !== "string" ||
-    entry.fileHash.trim() === "" ||
-    typeof entry.ruleVersion !== "string" ||
-    entry.ruleVersion.trim() === "" ||
-    typeof entry.graphHash !== "string" ||
-    entry.graphHash.trim() === "" ||
+    !nonEmpty(entry.path) ||
+    !nonEmpty(entry.fileHash) ||
+    !nonEmpty(entry.ruleVersion) ||
+    !nonEmpty(entry.graphHash) ||
     !Array.isArray(entry.findings) ||
     (entry.meta !== undefined && typeof entry.meta !== "string")
   ) {

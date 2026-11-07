@@ -19,13 +19,12 @@ import { AuditCache } from "../../../../src/nocowboy/audit/cache"
 import { writeBaseline } from "../../../../src/nocowboy/audit/baseline"
 import { CORE_RULES } from "../../../../src/nocowboy/audit/registry"
 import { runAuditWorkflow } from "../../../../src/nocowboy/audit/workflow"
+import { AUDIT_WORKFLOW_CACHE_PATH, parseWorkflowCacheMeta } from "../../../../src/nocowboy/audit/workflow-cache"
 import {
-  AUDIT_WORKFLOW_CACHE_PATH,
   auditTreeFingerprint,
-  parseWorkflowCacheMeta,
   workflowRuleVersion,
   type WorkflowCacheConfig,
-} from "../../../../src/nocowboy/audit/workflow-cache"
+} from "../../../../src/nocowboy/audit/workflow-cache-key"
 
 const FIXTURES = join(import.meta.dir, "fixtures")
 const DEFECT_FILE = "packages/app/src/load.py"
