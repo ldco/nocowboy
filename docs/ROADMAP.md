@@ -42,7 +42,7 @@
   > **Version при импорте:** v1.25.0
   >
   > Source: docs/backlog/working/1.25.0/audit-import-cycles-self-reexport-policy.md
-- ⬜ Audit mcp hygiene
+- 🔵 Audit mcp hygiene
   > > Релиз v1.25.0. Мёртвый MCP не должен переживать свой пакет.
   >
   > ## Контекст
