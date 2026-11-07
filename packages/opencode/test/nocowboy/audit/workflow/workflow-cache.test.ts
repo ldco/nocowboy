@@ -1,14 +1,7 @@
 /**
- * The workflow cache must never make the gate less strict than a fresh scan.
- *
- * These tests pin the four parts of that contract:
- *   1. an unchanged warm rerun replays the detector pass and returns the same
- *      findings, ratchet and target set;
- *   2. a changed file, a changed rule set or a changed baseline invalidates the
- *      entry — a stale result is never served;
- *   3. a changed tree cannot reuse an earlier clean entry, so a new confirmed
- *      finding still blocks (no false-clean);
- *   4. a malformed payload degrades to a cold rescan, never to a partial pass.
+ * The workflow cache must never make the gate less strict than a fresh scan:
+ * an unchanged rerun replays identically; a changed file, rule set, baseline
+ * or malformed payload always forces a rescan (no false clean).
  */
 
 import { afterEach, describe, expect, test } from "bun:test"
@@ -20,11 +13,7 @@ import { writeBaseline } from "../../../../src/nocowboy/audit/baseline"
 import { CORE_RULES } from "../../../../src/nocowboy/audit/registry"
 import { runAuditWorkflow } from "../../../../src/nocowboy/audit/workflow"
 import { AUDIT_WORKFLOW_CACHE_PATH, parseWorkflowCacheMeta } from "../../../../src/nocowboy/audit/workflow-cache"
-import {
-  auditTreeFingerprint,
-  workflowRuleVersion,
-  type WorkflowCacheConfig,
-} from "../../../../src/nocowboy/audit/workflow-cache-key"
+import { auditTreeFingerprint, workflowRuleVersion, type WorkflowCacheConfig } from "../../../../src/nocowboy/audit/workflow-cache-key"
 
 const FIXTURES = join(import.meta.dir, "fixtures")
 const DEFECT_FILE = "packages/app/src/load.py"
