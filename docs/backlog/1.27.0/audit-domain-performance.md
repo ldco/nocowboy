@@ -1,18 +1,21 @@
 # Audit domain performance
 
-> Релиз v1.27.0. Производительность — домен с измеримыми бюджетами.
+> Релиз v1.27.0. Производительность — домен с измеримыми бюджетами и трендом.
 
 ## Контекст
 
-Аудит не измеряет производительность: размер бандла, время рендера, latency API, N+1, память, старт.
-Без бюджетов «полный аудит» пропускает целый класс регрессий.
+Аудит не измеряет производительность: Core Web Vitals, bundle, render, latency API, N+1, память, старт,
+фоновые задачи. Без бюджетов «полный аудит» пропускает целый класс регрессий.
 
-## Что делает
+## Что проверяем
 
-- Бюджеты: bundle size, render/interaction time, API latency, память, startup, query count.
-- Бенчмарки на фикстурах/эталонных проектах; сравнение с baseline.
-- N+1 и лишние запросы — совместно с API/DB-доменом.
-- Находка при превышении бюджета с числом и baseline.
+- **Frontend:** Core Web Vitals (LCP/INP/CLS), bundle size, code splitting, tree shaking, images, fonts,
+  caching, hydration, SSR/ISR/CSR, streaming, prefetch.
+- **Backend/API:** latency p50/p95/p99, throughput, N+1, query count, connection pool, rate limits, timeouts.
+- **DB:** медленные запросы, отсутствующие индексы, full scans, блокировки, размер таблиц.
+- **Память/старт:** heap, утечки, startup time, cold start, background jobs, queue depth.
+- **Ресурсы:** CPU, I/O, сеть, размер контейнера, кэш-хиты.
+- **Бюджеты/тренд:** baseline, регресс, сравнение с прошлым прогоном.
 
 ## Точки кода
 
@@ -23,7 +26,7 @@
 ## AC
 
 - Превышение бюджета флагается с числом/процентом.
-- Baseline и регресс-тренд работают.
+- Baseline и регресс-тренд работают; CWV/bundle/latency/N+1 покрыты.
 - Clean-кейс без находок; отчёт содержит performance-секцию.
 - Тесты на бюджет и на регресс.
 

@@ -14,7 +14,8 @@
   JSON/YAML (config drift, secrets, CI permissions, package scripts),
   MD (broken links, stale references),
   Dockerfile/CI, docker-compose, Kubernetes/Helm, nginx/traefik/Caddy/Envoy/HAProxy, Terraform/Ansible, systemd, observability configs (base image pinning, root, TLS, headers, rate limit, permissions, exposed admin, reproducibility),
-  SQL (destructive migrations, missing indexes — базово).
+  SQL (destructive migrations, missing indexes — базово),
+  framework manifests (next.config, svelte.config, nuxt.config, vite.config, astro.config, remix.config, pyproject, go.mod, Cargo.toml, pom.xml, composer.json, Gemfile, .csproj) — как сигналы для StackPack-детекции в 1.26.
 - Тип без детектора — явно `unchecked`, никогда `clean`.
 
 ## Точки кода
