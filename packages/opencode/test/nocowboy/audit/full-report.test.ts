@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createFinding, type AuditFinding } from "../../../src/nocowboy/audit/finding"
@@ -170,6 +170,28 @@ describe("cancellation", () => {
 
     expect(result.cancelled).toBe(true)
     expect(readFileSync(path, "utf-8")).toBe("previous report\n")
+  })
+
+  test("the temp file never survives a successful or cancelled run", async () => {
+    const root = fixture()
+    const ok = await runFullAuditReport({ root, date: "2026-01-02" }, { runWorkflow: async () => workflow(), gitText })
+    expect(ok.ok).toBe(true)
+    expect(readdirSync(join(root, FULL_AUDIT_DIR))).toEqual(["2026-01-02-audit.md"])
+
+    const controller = new AbortController()
+    let release!: () => void
+    const pending = new Promise<AuditWorkflowResult>((resolve) => {
+      release = () => resolve(workflow())
+    })
+    const cancelled = runFullAuditReport(
+      { root, date: "2026-01-03", signal: controller.signal },
+      { runWorkflow: () => pending, gitText },
+    )
+    controller.abort()
+    release()
+    expect((await cancelled).cancelled).toBe(true)
+    // No `<date>-audit.md.<pid>.<random>.tmp` left behind.
+    expect(readdirSync(join(root, FULL_AUDIT_DIR)).filter((name) => name.endsWith(".tmp"))).toEqual([])
   })
 
   test("a workflow failure leaves no report behind", async () => {
