@@ -275,13 +275,15 @@
     {
       "id": "audit-adapter-conformance",
       "title": "Adapter conformance: один каталог и обязательный conformance suite",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.24.0",
       "notes": "## Контекст\nLanguage packs и адаптеры — самые хрупкие места: unanchored matchers ловят комментарии/строки, часть паков не подключена к полному прогону, добавление пака может молча пропустить язык.\n\n## Что делает\n- Единый каталог: язык → detection, parser capabilities, adapters, rules, coverage.\n- Conformance suite на каждый пак/адаптер: detection (manifest+extension), parse/definitions/calls, bad/good fixture каждого правила, unsupported coverage.\n- Rule registry lint: `(language, ruleId)`, semver, scope, fixtures exist, no silent skip.\n- Добавление пака/адаптера без conformance suite не проходит CI.\n\n## Точки кода\n- `audit/languages/*`, `audit/capability.ts`, `audit/registry.ts`\n- `packages/opencode/test/nocowboy/audit/languages/`, `test/nocowboy/audit/contract/`, `test/nocowboy/audit/boundary/`\n\n## AC\n- Каждый пак/адаптер проходит conformance suite.\n- Пак без fixtures/правил не регистрируется.\n- Unsupported coverage явное, не silent.\n- Registry lint ловит дубли/невалидный semver.\n- CI-гейт на новый пак.\n\n**Priority:** P1\n**Version при импорте:** v1.24.0\n\nSource: docs/backlog/working/1.24.0/audit-adapter-conformance.md",
       "source": "docs/backlog/working/1.24.0/audit-adapter-conformance.md",
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-07T04:03:56.530Z"
+        "started_at": "2026-11-07T04:03:56.530Z",
+        "merged_at": "2026-11-07T04:15:33.852Z",
+        "merged_sha": "4de663328a14d9b8e9b7fccb63dc8fd82a1fe4e1",
+        "attempts": 1
       }
     },
     {
