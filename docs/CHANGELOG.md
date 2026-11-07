@@ -1168,3 +1168,11 @@
   `verify:file packages/opencode/src/nocowboy/audit/semantic/validator.ts`
   `verify:file packages/opencode/src/nocowboy/audit/semantic/ledger.ts`
   `verify:file docs/features/audit-semantic-subsystems.md`
+- **DONE** Единый источник истины: roadmap item ↔ NUTAUSIK task, без второй доски
+  `verify:test packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts`
+  `verify:cmd bun run --cwd packages/nutausik test --run tests/unit/backend/task-link.test.ts`
+  `verify:file packages/nutausik/src/service/task-link.ts`
+  `verify:file packages/nutausik/src/backend/migrations/index.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/task-link.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/task-drift.ts`
+  `verify:file docs/features/unify-roadmap-nutausik-task-link.md`
