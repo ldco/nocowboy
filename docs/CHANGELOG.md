@@ -1154,3 +1154,21 @@
   `verify:file packages/opencode/src/nocowboy/audit/languages/python/pack.ts`
   `verify:file packages/opencode/src/nocowboy/audit/languages/go/pack.ts`
   `verify:file docs/features/audit-language-packs.md`
+- **DONE** Проверка валидации на границах доверия
+  `verify:test packages/opencode/test/nocowboy/audit/boundary/boundary.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/rules/boundary.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/boundary/catalog.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/boundary/typescript.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/boundary/python.ts`
+  `verify:file scripts/audit-boundary-allowlist.json`
+  `verify:file scripts/audit-boundary-baseline.json`
+  `verify:file docs/features/audit-boundary-validation.md`
+- **DONE** Contract drift: tools, events, permissions, roadmap verify
+  `verify:test packages/opencode/test/nocowboy/audit/contract/contract.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/rules/contract.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/typescript.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/roadmap.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/python.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/go.ts`
+  `verify:file scripts/contract-audit.ts`
+  `verify:file docs/features/audit-contract-drift.md`
