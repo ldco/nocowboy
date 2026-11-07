@@ -20,8 +20,8 @@ prompt, corpus и отчётом. Без этого аудит будет дав
 
 ## Базовая матрица (наша, не «все фреймворки»)
 
-- **Tier 0 — first-party, обязаны проходить:** PuppetMaster (Node 26, SvelteKit 2/Svelte 5, SQLite/libSQL, Postgres planned, Drizzle, Traefik, Docker, Ansible), **NoCowboy (Bun 1.3, TypeScript, Turbo, SolidJS/OpenTUI, Effect, AI SDK, Hono, MCP SDK, SQLite/libSQL, tree-sitter/Qdrant, OTel)**, Rust/Tauri, Elixir/Phoenix, Python/FastAPI.
-- **Tier 1 — широкая матрица:** JS/TS (Next.js, SvelteKit, Nuxt, React, Vue, Solid, Astro, Remix, Express/Fastify/Nest/Hono, tRPC, Prisma/Drizzle), Python (FastAPI, Django, Flask, SQLAlchemy/Pydantic), Go (net/http, Gin, Echo, Fiber, GORM), Rust (Axum, Actix, SQLx), JVM (Spring Boot, Ktor), PHP (Laravel, Symfony), Ruby (Rails), .NET.
+- **Tier 0 — first-party, обязаны проходить:** PuppetMaster (Node 26, SvelteKit 2/Svelte 5, SQLite/libSQL, Postgres planned, Drizzle, Traefik, Docker, Ansible), **NoCowboy (Bun 1.3, TypeScript, Turbo, SolidJS/OpenTUI, Effect, AI SDK, Hono, MCP SDK, SQLite/libSQL, tree-sitter/Qdrant, OTel)**, Rust/Tauri, Elixir/Phoenix, Python/FastAPI, **Capacitor** (mobile shell для PM4/PWA).
+- **Tier 1 — широкая матрица:** JS/TS (Next.js, SvelteKit, Nuxt, React, Vue, Solid, Astro, Remix, Express/Fastify/Nest/Hono, tRPC, Prisma/Drizzle), Python (FastAPI, Django, Flask, SQLAlchemy/Pydantic), Go (net/http, Gin, Echo, Fiber, GORM), Rust (Axum, Actix, SQLx), JVM (Spring Boot, Ktor), PHP (Laravel, Symfony), Ruby (Rails), .NET, **Mobile: Capacitor, Flutter (Dart), React Native (TS/JS)**.
 - **Tier 2 — расширение разработчиком:** локальный пак в `.nocowboy/audit/stacks/<id>/` с detection/rules/prompt/corpus; проходит conformance; ядро не меняется.
 
 Базовая матрица — это наш список, а не претензия на «все фреймворки». Разработчик добавляет свой Tier 2 пак; неподдержанное — `unchecked`.

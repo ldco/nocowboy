@@ -35,7 +35,7 @@ RISE родился в PuppetMaster4 (веб): S-столп там сформу�
 - **Library/SDK** (plugin/sdk): API surface, semver, направление зависимостей, отсутствие глобального состояния,
   error contracts, supply chain.
 - **Desktop** (Tauri): capabilities, CSP, IPC, updater, sidecar.
-- **Mobile:** secure storage, deep links, cert pinning, WebView.
+- **Mobile:** Capacitor/Flutter/React Native; secure storage (Keychain/Keystore), deep links, cert pinning, WebView/bridge, permissions, push, offline, store privacy/152-ФЗ.
 - **Data/ML:** provenance, PII, supply chain моделей, prompt injection, eval/drift.
 - **Embedded/OS:** memory safety, лимиты ресурсов, подписанные обновления.
 

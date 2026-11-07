@@ -10,7 +10,7 @@
 ## Что делает
 
 - Фиксирует release-level чеклист: все домены (ui/ux, design, security, legal/152-ФЗ, api, db, devops/infra, deps, perf, code-quality, docs/config) реализованы и имеют corpus/метрики.
-- Фиксирует StackPack-матрицу: Tier 0 (PuppetMaster: Node 26, SvelteKit 2/Svelte 5, SQLite/libSQL, Postgres planned, Drizzle, Traefik, Docker, Ansible; Rust/Tauri; Elixir/Phoenix; Python/FastAPI), Tier 1 (JS/TS, Python, Go, Rust, JVM, PHP, Ruby, .NET), Tier 2 (расширение разработчиком). Неподдержанный стек — явно unchecked, не clean.
+- Фиксирует StackPack-матрицу: Tier 0 (PuppetMaster: Node 26, SvelteKit 2/Svelte 5, SQLite/libSQL, Postgres planned, Drizzle, Traefik, Docker, Ansible; Rust/Tauri; Elixir/Phoenix; Python/FastAPI), Tier 1 (JS/TS, Python, Go, Rust, JVM, PHP, Ruby, .NET), Tier 2 (расширение разработчиком). Mobile-матрица: Capacitor (PM4/PWA shell), Flutter, React Native. Неподдержанный стек — явно unchecked, не clean.
 - Кнопка/`/audit` работает в любой момент и после roadmap finish; отчёт пишется в `docs/audit/`.
 - Evidence-инвариант: confirmed без evidence/repro не существует; unchecked не выдаётся за clean.
 - Прогон на двух эталонных проектах (TS-приложение и Python/Go-сервис) + self-audit NoCowboy.
@@ -27,6 +27,7 @@
 - Чеклист всех доменов зелёный; ни один домен не «silent unchecked», включая legal/152-ФЗ, code-quality, RISE и infra (nginx/traefik/k8s/terraform).
 - PM4-профиль проходит нативные гейты; RISE-домен применяется ко всем проектам; мёртвых MCP нет.
 - NoCowboy self-audit: профиль харнесса (CLI/TUI, MCP, library/SDK, web UI) прогоняется на самом репозитории и входит в отчёт/приёмку.
+- Mobile-матрица пройдена: Capacitor/Flutter/React Native детектируются, имеют bad/good и corpus; нативная сборка без артефакта — unchecked.
 - StackPack-матрица пройдена; каждый поддержанный фреймворк имеет detection + bad/good + corpus.
 - Кнопка и автозапуск после roadmap работают; отчёт в `docs/audit/`.
 - Два эталонных проекта + self-audit прогнаны; отчёты приложены.
