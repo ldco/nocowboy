@@ -9037,6 +9037,158 @@
           "path": "packages/opencode/test/nocowboy/audit/structure/structure-functions.test.ts"
         }
       ]
+    },
+    {
+      "id": "audit-import-cycles-self-reexport-policy",
+      "title": "Audit import cycles self-reexport policy",
+      "status": "done",
+      "version": "v1.25.0",
+      "notes": "## Контекст\n\nВ baseline 207 записей `graph/import-cycles`; release-отчёт печатает их как confirmed `imports itself`.\nПроверка исходников: это **не** ложные срабатывания импортёра, а осознанный паттерн `export * as X from \".\"` / `from \"./stem\"` — 220 вхождений в src (`auth/index.ts`, `agent/agent.ts:572`, `bus/bus-event.ts:45`, `file/ripgrep.ts:481`). Правило `findImportCycles` (`rules/graph.ts:598-621`) честно видит self-loop и помечает его `confirmed/error`. Итог: 207 из 278 confirmed — шум, который топит реальный сигнал.\n\n## Что делает\n\n- Фиксирует политику: self re-export — это namespace-конвенция, а не межмодульный цикл.\n- Выносит self re-export в отдельное non-blocking правило `graph/self-reexport` (hypothesis/coverage), а `import-cycles` оставляет только циклам между модулями.\n- Честно prunes 207 записей baseline с reason; настоящий цикл `A → B → A` по-прежнему флагается.\n- Если решим убирать сам паттерн — это отдельный тикет; здесь только аудит.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/rules/graph.ts` (`findImportCycles`, `GRAPH_RULE_IDS`)\n- `packages/opencode/src/nocowboy/knowledge-graph/importer.ts`\n- `scripts/audit-baseline.json`, `scripts/audit-workflow-baseline.json`\n- `packages/opencode/test/nocowboy/audit/graph/graph.test.ts`\n\n## AC\n\n- В `graph/import-cycles` больше нет self-записей; реальный `A → B → A` даёт ровно одну.\n- Self re-export виден явно в отдельной секции/покрытии, не как blocking error.\n- Baseline сокращён ровно на исчезнувшие 207 id (prune с reason), числа до/после приложены.\n- В `docs/releases/<version>-audit.md` нет строк `imports itself`.\n- Тесты: self re-export не цикл; настоящий цикл ловится.\n\n**Priority:** P1\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-import-cycles-self-reexport-policy.md",
+      "source": "docs/backlog/finished/1.25.0/audit-import-cycles-self-reexport-policy.md",
+      "review": {
+        "started_at": "2026-11-07T13:48:38.506Z",
+        "merged_at": "2026-11-07T14:14:20.877Z",
+        "merged_sha": "57e445699fbf6c2cf39a644cf2173a365ce7c912",
+        "attempts": 1,
+        "audit": {
+          "ok": true,
+          "at": "2026-11-07T14:56:33.752Z",
+          "head": "8abc67c49031a94452878e606ec69b313d8911af",
+          "command": "bun run scripts/verify-roadmap.ts --all"
+        },
+        "completed_at": "2026-11-07T14:56:33.752Z"
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/audit-import-cycles-self-reexport-policy.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/graph/graph.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/graph/baseline.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/release-report.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "audit-mcp-hygiene",
+      "title": "Audit mcp hygiene",
+      "status": "done",
+      "version": "v1.25.0",
+      "notes": "> Релиз v1.25.0. Мёртвый MCP не должен переживать свой пакет.\n\n## Контекст\n\n`mcp-minimize` убрал retired-серверы из shipped defaults, но **per-project config и локальные shells остались**.\nФакт: `PuppetMaster4/.nocowboy/nocowboy.jsonc` всё ещё объявлял `puppetmaster` enabled и указывал на\n`.../packaging/mcp-servers/puppetmaster/src/index.ts`, которого нет; в `packaging/mcp-servers` лежали\n8 retired-shell'ов (constitution, contract-guard, git, hooks, ncp-validator, plugin-registry, ralph, score-engine).\nТакой сервер «никогда не включается», но выглядит как рабочий — ровно тот класс мёртвых деклараций, который нельзя\nоставлять.\n\n## Что делает\n\n- Проверяет каждый MCP-конфиг (`nocowboy.json`, `.nocowboy/nocowboy.jsonc`): launch path существует, пакет установлен,\n  enabled-сервер реально стартует (handshake/TCP), retired/duplicate/никогда-не-стартующие — finding.\n- Удаляет мёртвые декларации с отчётом; для community — lazy start по требованию; default — только `nutausik`.\n- Проверяет, что `packaging/mcp-servers` не содержит retired-shell'ов.\n- Чистит PM4-конфиг (уже сделано вручную) и фиксирует это тестом, чтобы регресс не вернулся.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/mcp/{launcher,ports,lifecycle}.ts`\n- `packages/opencode/src/nocowboy/config/*`, CLI/TUI `/mcp`\n- `packages/opencode/test/nocowboy/config/shipped-mcp-defaults.test.ts`\n- `packages/opencode/test/nocowboy/mcp-control.test.ts`\n- `.nocowboy/nocowboy.jsonc` (проектные конфиги)\n\n## AC\n\n- Ни один конфиг не содержит MCP с несуществующим launch path; проверка валит коммит/аудит.\n- Enabled-сервер стартует; если нет — finding, не тихий disable.\n- Retired-имена отсутствуют в конфигах и `packaging/mcp-servers`.\n- PM4-конфиг без `puppetmaster`; `packaging/mcp-servers` пуст; тест на регресс.\n- Отчёт: список серверов, статус, причина.\n\n**Priority:** P1\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-mcp-hygiene.md",
+      "source": "docs/backlog/finished/1.25.0/audit-mcp-hygiene.md",
+      "review": {
+        "started_at": "2026-11-07T13:48:38.662Z",
+        "merged_at": "2026-11-07T14:22:42.836Z",
+        "merged_sha": "4af98e741483127da0bd375935096db684bdc421",
+        "attempts": 1,
+        "audit": {
+          "ok": true,
+          "at": "2026-11-07T14:56:33.752Z",
+          "head": "8abc67c49031a94452878e606ec69b313d8911af",
+          "command": "bun run scripts/verify-roadmap.ts --all"
+        },
+        "completed_at": "2026-11-07T14:56:33.752Z"
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/audit-mcp-hygiene.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/mcp-audit.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/mcp-audit-fix.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/config/shipped-mcp-defaults.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "audit-merge-gate-incremental-cache",
+      "title": "Audit merge gate incremental cache",
+      "status": "done",
+      "version": "v1.25.0",
+      "notes": "## Контекст\n\n`audit/incremental-run.ts` уже содержит persistent `AuditCache`: ключ — содержимое файла + ревизия детекторов,\nесть `cacheHits/cacheMisses`, `ruleVersion`, `cachePath`. Потребителей нет: `runIncremental` вне модуля не вызывается,\nа `merge-gate.ts:246` зовёт `runAuditWorkflow` напрямую — отсюда ~25 с на audit-scope коммит. Это не «написать кэш»,\nа «подключить существующий».\n\n## Что делает\n\n- Подключает `AuditCache` к `runAuditWorkflow`/`merge-gate` с корректным ключом (контент + ruleVersion + baseline).\n- Инвалидирует кэш при изменении правила, baseline или зависимостей графа.\n- Гейт не ослабляется: новые confirmed по-прежнему блокируют; false-clean запрещён.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/incremental-run.ts`\n- `packages/opencode/src/nocowboy/audit/merge-gate.ts`\n- `packages/opencode/src/nocowboy/audit/workflow.ts`\n- `scripts/audit-ci.ts`\n\n## AC\n\n- Тёплый повторный прогон без изменений < 5 с (реальный замер).\n- Изменение правила/baseline инвалидирует кэш; новые confirmed блокируют.\n- Кэш не попадает в git и не влияет на baseline.\n- Тесты на инвалидацию и отсутствие false-clean.\n\n**Priority:** P2\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-merge-gate-incremental-cache.md",
+      "source": "docs/backlog/finished/1.25.0/audit-merge-gate-incremental-cache.md",
+      "review": {
+        "started_at": "2026-11-07T13:48:38.814Z",
+        "merged_at": "2026-11-07T14:46:31.062Z",
+        "merged_sha": "ec593b42d413de397f33bc6eb7fcaf544ab2b9c9",
+        "attempts": 1,
+        "audit": {
+          "ok": true,
+          "at": "2026-11-07T14:56:33.752Z",
+          "head": "8abc67c49031a94452878e606ec69b313d8911af",
+          "command": "bun run scripts/verify-roadmap.ts --all"
+        },
+        "completed_at": "2026-11-07T14:56:33.752Z"
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/audit-merge-gate-incremental-cache.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/workflow/workflow-cache.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/workflow/merge-gate.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "audit-release-budget-scope",
+      "title": "Audit release budget scope",
+      "status": "done",
+      "version": "v1.25.0",
+      "notes": "## Контекст\n\nБюджет версионно-скоуплен: до целевой версии он informational. Это фикс ревью 1.24.0 — он защищал\nхотфиксы 1.22.x от падения на бюджете 1.24.0. Побочный эффект: «красный» baseline можно пронести\nчерез всю линию и увидеть провал только на релизе.\n\n## Что делает\n\n- Включает enforce на release-ветке / PR к целевой версии через явный `--enforce` в CI.\n- Сохраняет informational для хотфикс-линий.\n- Документирует точное правило: когда бюджет блокирует, когда информирует.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/baseline-command.ts`\n- `scripts/audit-ci.ts`\n- `.github/workflows/audit-merge-gate.yml`\n- `packages/opencode/test/nocowboy/audit/` (baseline tests)\n\n## AC\n\n- Хотфикс-версия остаётся informational (регресс-тест на 1.22.x/1.23.x).\n- Release-ветка/PR к target падает на перерасходе.\n- Тест на обе ветки поведения; правило задокументировано.\n\n**Priority:** P2\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-release-budget-scope.md",
+      "source": "docs/backlog/finished/1.25.0/audit-release-budget-scope.md",
+      "review": {
+        "started_at": "2026-11-07T13:48:38.934Z",
+        "merged_at": "2026-11-07T14:47:40.741Z",
+        "merged_sha": "da397e04fbe83479f13ba56ac3bbda69ac7cdb1c",
+        "attempts": 1,
+        "audit": {
+          "ok": true,
+          "at": "2026-11-07T14:56:33.752Z",
+          "head": "8abc67c49031a94452878e606ec69b313d8911af",
+          "command": "bun run scripts/verify-roadmap.ts --all"
+        },
+        "completed_at": "2026-11-07T14:56:33.752Z"
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/audit-release-budget-scope.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/graph/baseline-budget.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/workflow/merge-gate.test.ts"
+        },
+        {
+          "type": "cmd",
+          "command": "bun run audit:budget:enforce -- --release-version 1.25.0"
+        }
+      ]
     }
   ],
   "status_model": 2

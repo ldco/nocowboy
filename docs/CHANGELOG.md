@@ -1295,3 +1295,22 @@
   `verify:file docs/features/audit-god-files.md`
   `verify:test packages/opencode/test/nocowboy/audit/structure/structure-files.test.ts`
   `verify:test packages/opencode/test/nocowboy/audit/structure/structure-functions.test.ts`
+- **DONE** Audit import cycles self-reexport policy
+  `verify:file docs/features/audit-import-cycles-self-reexport-policy.md`
+  `verify:test packages/opencode/test/nocowboy/audit/graph/graph.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/graph/baseline.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/release-report.test.ts`
+- **DONE** Audit mcp hygiene
+  `verify:file docs/features/audit-mcp-hygiene.md`
+  `verify:test packages/opencode/test/nocowboy/mcp-audit.test.ts`
+  `verify:test packages/opencode/test/nocowboy/mcp-audit-fix.test.ts`
+  `verify:test packages/opencode/test/nocowboy/config/shipped-mcp-defaults.test.ts`
+- **DONE** Audit merge gate incremental cache
+  `verify:file docs/features/audit-merge-gate-incremental-cache.md`
+  `verify:test packages/opencode/test/nocowboy/audit/workflow/workflow-cache.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/workflow/merge-gate.test.ts`
+- **DONE** Audit release budget scope
+  `verify:file docs/features/audit-release-budget-scope.md`
+  `verify:test packages/opencode/test/nocowboy/audit/graph/baseline-budget.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/workflow/merge-gate.test.ts`
+  `verify:cmd bun run audit:budget:enforce -- --release-version 1.25.0`
