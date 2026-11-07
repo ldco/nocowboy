@@ -45,6 +45,16 @@ if [ -f "$ROOT/scripts/audit-baseline-guard.ts" ] && command -v bun &>/dev/null;
   bun run "$ROOT/scripts/audit-baseline-guard.ts" --staged || exit 1
 fi
 
+# ── Language pack / adapter conformance gate (blocking) ──
+# A pack or adapter that cannot prove detection, parser capabilities, bad/good
+# fixtures, registry identity and explicit unsupported coverage must not land.
+# The same check refuses a loader whose language has no conformance suite at
+# registry construction, so adding a pack without its suite cannot pass.
+if [ -f "$ROOT/scripts/audit-conformance.ts" ] && command -v bun &>/dev/null; then
+  cd "$ROOT"
+  bun run "$ROOT/scripts/audit-conformance.ts" || exit 1
+fi
+
 # ── Localization gate (blocking) ──
 # Fails when a t() key is missing from the catalog, when a palette title has no
 # Russian phrase, or when a status-bar/system message regresses to English.

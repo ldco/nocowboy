@@ -24,6 +24,12 @@ export const TYPESCRIPT_EXTENSIONS: ReadonlySet<string> = new Set([
 /** Extensions read by the Python adapter. */
 export const PYTHON_EXTENSIONS: ReadonlySet<string> = new Set(["py", "pyi"])
 
+/** Language -> extensions owned by a boundary adapter. The language catalog reads this map. */
+export const BOUNDARY_EXTENSIONS: Readonly<Record<string, ReadonlySet<string>>> = {
+  typescript: TYPESCRIPT_EXTENSIONS,
+  python: PYTHON_EXTENSIONS,
+}
+
 /** HTTP methods a route registration may use. */
 export const HTTP_METHODS: ReadonlySet<string> = new Set([
   "get",

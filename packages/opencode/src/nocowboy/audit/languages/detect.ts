@@ -20,7 +20,12 @@ import {
   listAuditSourceFiles,
   NON_CODE_EXTENSIONS,
 } from "../capability"
-import { PACK_CATALOG, PACK_LANGUAGES } from "./catalog"
+import {
+  DETECTED_MANIFEST_LANGUAGE,
+  MANIFEST_SUFFIX_LANGUAGES,
+  PACK_EXTENSION_LANGUAGE,
+  PACK_LANGUAGES,
+} from "./catalog"
 
 export interface LanguageDetectionInput {
   /** Repository-relative file paths. */
@@ -55,39 +60,6 @@ export interface LanguageDetectionResult {
   files: number
 }
 
-/** Extension -> pack language, built from the pack detection specs. */
-const PACK_EXTENSION_LANGUAGE: ReadonlyMap<string, string> = new Map(
-  PACK_CATALOG.flatMap((pack) => pack.detection.extensions.map((extension) => [extension, pack.language] as const)),
-)
-
-/** Manifests that identify a language by exact base name. */
-const MANIFEST_LANGUAGES: Readonly<Record<string, string>> = {
-  "package.json": "typescript",
-  "tsconfig.json": "typescript",
-  "jsconfig.json": "typescript",
-  "pyproject.toml": "python",
-  "requirements.txt": "python",
-  "setup.py": "python",
-  "setup.cfg": "python",
-  Pipfile: "python",
-  "Pipfile.lock": "python",
-  "go.mod": "go",
-  "go.sum": "go",
-  "go.work": "go",
-  "Cargo.toml": "rust",
-  "pom.xml": "java",
-  "build.gradle": "java",
-  "build.gradle.kts": "kotlin",
-  "composer.json": "php",
-  Gemfile: "ruby",
-  "Package.swift": "swift",
-}
-
-/** Manifests matched by suffix, e.g. every `*.csproj` is C#. */
-const MANIFEST_SUFFIXES: Readonly<Record<string, string>> = {
-  ".csproj": "csharp",
-}
-
 function toPosix(value: string): string {
   return value.replace(/\\/g, "/")
 }
@@ -102,11 +74,11 @@ function extensionOf(path: string): string {
 /** Language a manifest path proves, or `undefined`. */
 export function manifestLanguage(path: string): string | undefined {
   const base = basename(toPosix(path))
-  const exact = MANIFEST_LANGUAGES[base]
+  const exact = DETECTED_MANIFEST_LANGUAGE[base]
   if (exact) return exact
   const lower = base.toLowerCase()
-  for (const [suffix, language] of Object.entries(MANIFEST_SUFFIXES)) {
-    if (lower.endsWith(suffix)) return language
+  for (const entry of MANIFEST_SUFFIX_LANGUAGES) {
+    if (lower.endsWith(entry.suffix)) return entry.language
   }
   return undefined
 }

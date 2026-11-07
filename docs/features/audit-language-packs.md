@@ -136,11 +136,21 @@ are text/structure detectors, and graph rules do not claim call edges for them.
 The capability matrix in `audit/capability.ts` remains the single source for
 that boundary.
 
+## Conformance
+
+Pack registration is gated: a loader whose language has no conformance suite is
+refused at construction, and a loaded pack runs `PACK_CONFORMANCE_SUITE` before
+it is returned. The suite proves detection, parser honesty, adapter ownership,
+bad/good fixtures and explicit unsupported coverage. See
+[`audit-adapter-conformance.md`](./audit-adapter-conformance.md) and run
+`bun scripts/audit-conformance.ts`.
+
 ## Verification
 
 ```
 bun run --cwd packages/opencode test nocowboy/audit/languages
 bun run typecheck
+bun scripts/audit-conformance.ts
 bun scripts/quality-ratchet.ts
 bun scripts/graph-audit.ts
 ```

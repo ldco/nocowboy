@@ -13,7 +13,13 @@
  */
 
 import { createFinding, dedupeFindings, type AuditFinding } from "../finding"
-import { PACK_CATALOG, PACK_LANGUAGES, type PackDescriptor } from "./catalog"
+import { PACK_CATALOG, PACK_LANGUAGES } from "./catalog"
+import {
+  defaultConformanceRegistry,
+  MissingConformanceSuiteError,
+  PackConformanceError,
+  type ConformanceRegistry,
+} from "./conformance"
 import {
   detectLanguages,
   type DetectedLanguage,
@@ -36,12 +42,18 @@ export class LanguagePackRegistry {
   private readonly loaders = new Map<string, LanguagePackLoader>()
   private readonly pending = new Map<string, Promise<LanguagePack>>()
   private readonly loadCounts = new Map<string, number>()
+  private readonly conformance: ConformanceRegistry
 
-  constructor(loaders: readonly LanguagePackLoader[] = defaultLanguagePackLoaders()) {
+  constructor(
+    loaders: readonly LanguagePackLoader[] = defaultLanguagePackLoaders(),
+    conformance: ConformanceRegistry = defaultConformanceRegistry(),
+  ) {
+    this.conformance = conformance
     for (const loader of loaders) {
       const language = normalize(loader.language)
       if (!language) throw new Error("pack loader requires a non-empty language")
       if (this.loaders.has(language)) throw new Error(`duplicate language pack loader: ${language}`)
+      if (!conformance.has(language)) throw new MissingConformanceSuiteError(language)
       this.loaders.set(language, { language, load: loader.load })
     }
   }
@@ -77,6 +89,11 @@ export class LanguagePackRegistry {
       if (normalize(pack.language) !== id) {
         throw new Error(`pack loader for ${id} returned language ${pack.language}`)
       }
+      const descriptor = PACK_CATALOG.find((entry) => entry.language === id)
+      const suite = this.conformance.get(id)
+      if (!descriptor || !suite) throw new MissingConformanceSuiteError(id)
+      const issues = suite.run({ pack, descriptor })
+      if (issues.length > 0) throw new PackConformanceError(id, issues)
       return pack
     })
     this.pending.set(id, promise)
@@ -129,8 +146,9 @@ export function defaultLanguagePackLoaders(): LanguagePackLoader[] {
 
 export function createLanguagePackRegistry(
   loaders: readonly LanguagePackLoader[] = defaultLanguagePackLoaders(),
+  conformance: ConformanceRegistry = defaultConformanceRegistry(),
 ): LanguagePackRegistry {
-  return new LanguagePackRegistry(loaders)
+  return new LanguagePackRegistry(loaders, conformance)
 }
 
 /** Canonical language ids that have a pack. */

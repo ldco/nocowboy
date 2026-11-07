@@ -50,6 +50,8 @@ const UNROUTED_EXTENSIONS: Readonly<Record<string, string>> = {
   cts: "typescript",
   mjs: "javascript",
   cjs: "javascript",
+  // `.pyi` stubs are Python in detection, but the parser route is `.py` only.
+  pyi: "python",
 }
 
 /** Canonical language ids for the extensions the harness actually meets. */
