@@ -4,14 +4,12 @@
 
 ## Контекст
 
-Помимо JS/TS, харнесс и проекты используют Python, Go, Rust. У FastAPI/Django/Flask, net/http/Gin/Echo/Fiber,
+Помимо JS/TS, харнесс и проекты используют Python, Go, Rust. У FastAPI, net/http/Gin/Echo/Fiber,
 Axum/Actix — разные best practices и типичные дефекты.
 
 ## Что проверяем
 
 - **Python / FastAPI:** Pydantic response models, dependency injection, async vs sync, auth, status codes, OpenAPI, background tasks.
-- **Python / Django:** ORM N+1 (`select_related`/`prefetch_related`), migrations, settings secrets, CSRF, permissions, admin, async.
-- **Python / Flask:** app factory, blueprints, config, error handlers, headers, CSRF.
 - **Python / SQLAlchemy/Pydantic:** sessions, transactions, N+1, validation, serialization.
 - **Go / net/http:** context, timeouts, body limits, error handling, goroutine leaks, race, graceful shutdown.
 - **Go / Gin/Echo/Fiber:** middleware order, binding/validation, error handling, auth, CORS, rate limit.
@@ -27,8 +25,8 @@ Axum/Actix — разные best practices и типичные дефекты.
 
 ## AC
 
-- FastAPI, Django, Flask, Go net/http/Gin, Rust Axum детектируются и имеют bad/good кейсы.
-- Ловятся: FastAPI без response model, Django N+1, Go без timeout/context, Rust unwrap/blocking.
+- FastAPI, Go net/http/Gin, Rust Axum детектируются и имеют bad/good кейсы.
+- Ловятся: FastAPI без response model, Go без timeout/context, Rust unwrap/blocking.
 - Clean-кейсы без FP; неподдержанный фреймворк — unchecked.
 - Отчёт: stack-секция с evidence.
 
