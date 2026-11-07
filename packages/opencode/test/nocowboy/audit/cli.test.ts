@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import yargs from "yargs"
-import { AuditCommand, formatRuleCatalog, runReport, runRules } from "../../../src/cli/cmd/audit"
+import { AuditCommand, formatRuleCatalog, runFull, runReport, runRules } from "../../../src/cli/cmd/audit"
 import { coreRegistry } from "../../../src/nocowboy/audit/registry"
 import { commands } from "../../../src/nocowboy/commands"
 import { load } from "../../../src/cli/registry"
@@ -138,7 +138,7 @@ describe("nocowboy audit full --report", () => {
     const path = join(root, "docs", "audit", "2026-01-02-audit.md")
     expect(existsSync(path)).toBe(true)
     const report = readFileSync(path, "utf-8")
-    expect(report).toContain("self-application audit")
+    expect(report).toContain("full audit report")
     expect(report).toContain("## Run summary")
     expect(report).toContain("nocowboy audit full --report --date 2026-01-02")
   })
@@ -190,5 +190,49 @@ describe("nocowboy audit precision", () => {
   test("the rule catalog exposes the blocking posture", async () => {
     const { stdout } = await cli(["audit", "rules"])
     expect(stdout.split("\n")[0]).toContain("blocking")
+  })
+})
+
+describe("nocowboy audit full --report artifact", () => {
+  test("one command writes the full report and its sidecars", async () => {
+    const root = mkdtempSync(join(tmpdir(), "nocowboy-audit-full-report-"))
+    roots.push(root)
+    const packageDir = join(root, "packages", "opencode")
+    mkdirSync(packageDir, { recursive: true })
+    writeFileSync(join(packageDir, "package.json"), JSON.stringify({ name: "nocowboy-tui", version: "9.9.9" }))
+    const { stdout, stderr } = await cli([
+      "audit",
+      "full",
+      "--root",
+      root,
+      "--report",
+      "--date",
+      "2026-11-07",
+    ])
+    expect(stderr).toBe("")
+    const report = join(root, "docs", "audit", "2026-11-07-audit.md")
+    expect(stdout).toContain("Full audit: PASS")
+    expect(stdout).toContain(`report: ${report}`)
+    expect(stdout).toContain("sidecars:")
+    const markdown = readFileSync(report, "utf-8")
+    expect(markdown).toContain("# NoCowboy 9.9.9 — full audit report")
+    expect(markdown).toContain("## Findings by domain")
+    expect(markdown).toContain("## Cost and latency")
+    expect(markdown).toContain("## Reproduction")
+    expect(readFileSync(join(root, "docs", "audit", "2026-11-07-audit.json"), "utf-8")).toContain('"variant": "full"')
+    const sarif = JSON.parse(readFileSync(join(root, "docs", "audit", "2026-11-07-audit.sarif.json"), "utf-8"))
+    expect(validateSarif(sarif)).toEqual([])
+  })
+})
+
+describe("nocowboy audit full --report guards", () => {
+  test("refuses a language-filtered report instead of misreading the baselines", async () => {
+    const output: string[] = []
+    const code = await runFull(
+      { root: ".", report: true, language: "typescript" },
+      { out: (text) => output.push(text), err: (text) => output.push(text) },
+    )
+    expect(code).toBe(1)
+    expect(output.join("")).toContain("unfiltered full run")
   })
 })

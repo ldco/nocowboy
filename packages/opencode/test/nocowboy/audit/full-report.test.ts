@@ -97,7 +97,7 @@ describe("the full audit artifact", () => {
     expect(result.ok).toBe(true)
     const markdown = readFileSync(result.path!, "utf-8")
     for (const heading of [
-      "self-application audit",
+      "full audit report",
       "## Run summary",
       "## Findings by language",
       "## Findings by rule",
@@ -176,7 +176,11 @@ describe("cancellation", () => {
     const root = fixture()
     const ok = await runFullAuditReport({ root, date: "2026-01-02" }, { runWorkflow: async () => workflow(), gitText })
     expect(ok.ok).toBe(true)
-    expect(readdirSync(join(root, FULL_AUDIT_DIR))).toEqual(["2026-01-02-audit.md"])
+    const written = readdirSync(join(root, FULL_AUDIT_DIR))
+    expect(written).toContain("2026-01-02-audit.md")
+    // The full report ships its machine-readable sidecars next to the markdown.
+    expect(written).toContain("2026-01-02-audit.json")
+    expect(written).toContain("2026-01-02-audit.sarif.json")
 
     const controller = new AbortController()
     let release!: () => void

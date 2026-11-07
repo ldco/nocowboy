@@ -25,7 +25,8 @@
     "check:audit-baseline": "bun run scripts/audit-baseline-guard.ts --staged",
     "audit:budget": "bun run --cwd packages/opencode --conditions=browser src/index.ts audit baseline --release-check",
     "version:check": "bun run scripts/version-check.ts --check",
-    "audit:release-report": "bun --conditions=browser scripts/audit-release-report.ts"
+    "audit:release-report": "bun --conditions=browser scripts/audit-release-report.ts",
+    "audit:full-report": "bun --conditions=browser scripts/audit-full-report.ts"
   },
   "workspaces": {
     "packages": [

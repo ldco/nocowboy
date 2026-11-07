@@ -19,9 +19,10 @@
 import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import {
-  buildReleaseReport,
+  buildAuditReport,
   readReleaseVersion,
   resolveReportDate,
+  writeAuditSidecars,
   type ReleaseReportDeps,
 } from "./release-report"
 import { runAuditWorkflow, type AuditWorkflowResult } from "./workflow"
@@ -42,6 +43,12 @@ export interface FullAuditReportOptions {
   output?: string
   /** Write the artifact; defaults to true. `false` returns the markdown only. */
   write?: boolean
+  /** Independent verifier attestations for the adversarial section, as JSON text. */
+  attestations?: string
+  /** Git revision whose baselines are the "before" side of the shrink section. */
+  baselineRef?: string
+  /** Write the JSON and SARIF sidecars next to the markdown; defaults to true. */
+  sidecars?: boolean
   /** Cancels the write. A cancelled run leaves any previous report untouched. */
   signal?: AbortSignal
   /** Progress lines for the TUI tool part / CLI sink. */
@@ -66,6 +73,8 @@ export interface FullAuditReportResult {
   confirmed: number
   hypothesis: number
   unchecked: number
+  /** JSON and SARIF sidecars, when they were requested and written. */
+  sidecars?: { json: string; sarif: string }
 }
 
 export function fullAuditReportPath(root: string, date: string): string {
@@ -113,6 +122,12 @@ export interface WriteFullAuditReportOptions {
   date?: string
   version?: string
   output?: string
+  /** Independent verifier attestations for the adversarial section, as JSON text. */
+  attestations?: string
+  /** Git revision whose baselines are the "before" side of the shrink section. */
+  baselineRef?: string
+  /** Write the JSON and SARIF sidecars next to the markdown; defaults to true. */
+  sidecars?: boolean
   /** Write the artifact; defaults to true. `false` returns the markdown only. */
   write?: boolean
   signal?: AbortSignal
@@ -153,9 +168,10 @@ export async function writeFullAuditReport(
   let report
   try {
     options.onProgress?.(`▶ render full audit report\n`)
-    report = await buildReleaseReport(
+    report = await buildAuditReport(
       {
         root: options.root,
+        variant: "full",
         version: resolveVersion(options.root, options.version),
         date,
         output: path,
@@ -163,6 +179,8 @@ export async function writeFullAuditReport(
         // leave a half-written artifact.
         write: false,
         command: `nocowboy audit full --report --date ${date}`,
+        ...(options.attestations ? { attestations: options.attestations } : {}),
+        ...(options.baselineRef ? { baselineRef: options.baselineRef } : {}),
       },
       {
         runWorkflow: async () => options.workflow,
@@ -185,14 +203,18 @@ export async function writeFullAuditReport(
     return { ...empty, ok: true, date, path, markdown: report.markdown, ...counts }
   }
 
+  let sidecars: FullAuditReportResult["sidecars"]
   try {
     options.onProgress?.(`▶ write ${path}\n`)
     if (!writeAtomic(path, report.markdown, options.signal)) return { ...cancelled(), date }
+    // Sidecars follow the markdown: a cancelled run never leaves an orphan
+    // JSON/SARIF pair for a report that was not written.
+    if (options.sidecars !== false) sidecars = writeAuditSidecars(path, report)
   } catch (error) {
     return { ...empty, date, error: error instanceof Error ? error.message : String(error) }
   }
   options.onProgress?.(`report: ${path}\n`)
-  return { ok: true, cancelled: false, date, path, markdown: report.markdown, ...counts }
+  return { ok: true, cancelled: false, date, path, markdown: report.markdown, ...counts, ...(sidecars ? { sidecars } : {}) }
 }
 
 /**
@@ -235,6 +257,9 @@ export async function runFullAuditReport(
     ...(options.date !== undefined ? { date: options.date } : {}),
     ...(options.version !== undefined ? { version: options.version } : {}),
     ...(options.output !== undefined ? { output: options.output } : {}),
+    ...(options.attestations ? { attestations: options.attestations } : {}),
+    ...(options.baselineRef ? { baselineRef: options.baselineRef } : {}),
+    ...(options.sidecars !== undefined ? { sidecars: options.sidecars } : {}),
     ...(options.write !== undefined ? { write: options.write } : {}),
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.onProgress ? { onProgress: options.onProgress } : {}),
@@ -246,9 +271,11 @@ export async function runFullAuditReport(
 export function formatFullAuditReportResult(result: FullAuditReportResult): string {
   if (result.cancelled) return "Full audit cancelled — no report was written."
   if (result.error) return `Full audit failed: ${result.error}`
-  return [
+  const lines = [
     `Full audit: ${result.exitCode === 0 ? "PASS" : result.exitCode === 2 ? "INCOMPLETE" : "FAIL"} (exit ${result.exitCode})`,
     `report: ${result.path}`,
     `findings: ${result.findings} (confirmed ${result.confirmed}, hypothesis ${result.hypothesis}, unchecked ${result.unchecked})`,
-  ].join("\n")
+  ]
+  if (result.sidecars) lines.push(`sidecars: ${result.sidecars.json}, ${result.sidecars.sarif}`)
+  return lines.join("\n")
 }

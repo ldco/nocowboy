@@ -1,22 +1,36 @@
 /**
- * Self-application release report.
+ * Self-application audit reports.
  *
  * The audit is only credible if it is run on NoCowboy itself and the result is
- * published with the release. This module turns one full audit run into a
- * deterministic markdown artifact, `docs/releases/<version>-audit.md`:
+ * published. This module turns one full audit run into a deterministic markdown
+ * artifact with two entry variants:
  *
- *   - run summary (scope, confirmed/hypothesis, unchecked zones);
- *   - findings by language and by rule;
- *   - baseline counts, shrink (fixed ids, top rules, age) and the release
- *     budget verdict for graph, workflow and boundary;
+ *   - `release` — `docs/releases/<version>-audit.md`, the artifact published
+ *     with a release (`packaging/publish.sh` calls it);
+ *   - `full` — `docs/audit/<date>-audit.md`, the same report available at any
+ *     moment, not only at release time.
+ *
+ * Both variants share one renderer (`renderAuditReport`): a section added for
+ * one is present in the other, so the release artifact and the on-demand report
+ * cannot drift. The report contains:
+ *
+ *   - run summary (scope, confirmed/hypothesis, unchecked domains);
+ *   - findings by language, by rule and by rule domain;
+ *   - findings by confidence and unchecked zones;
+ *   - baseline counts, shrink (fixed ids, top rules, age) and the budget verdict
+ *     for graph, workflow and boundary;
  *   - clean-corpus precision (hits/confirmed/false per rule);
  *   - adversarial verification verdicts when an attestation file is supplied;
+ *   - deterministic cost measures and the latency policy;
  *   - the exact command that reproduces the report.
  *
  * Determinism: the date is an explicit input (`--date`), the last commit date,
- * or `SOURCE_DATE_EPOCH`. The report never reads the clock, and a second run on
- * the same inputs produces the same bytes. The version is an explicit input or
- * `packages/opencode/package.json`.
+ * or `SOURCE_DATE_EPOCH`. The report never reads the clock, excludes measured
+ * wall-clock durations, and a second run on the same inputs produces the same
+ * bytes. The version is an explicit input or `packages/opencode/package.json`.
+ *
+ * The full variant also writes JSON and SARIF sidecars next to the markdown, so
+ * a dashboard or code-scanning upload does not need to re-run the audit.
  *
  * The baseline reference (`--baseline-ref`) is what makes the shrink section
  * reproducible after the baseline was already pruned: the "before" counts and
@@ -41,7 +55,7 @@ import {
 } from "./baseline-notes"
 import { buildPrecisionReport, scanCleanCorpus, type PrecisionReport } from "./precision"
 import { BOUNDARY_ALLOWLIST_PATH, loadBoundaryAllowlist, scanBoundaryProject } from "./rules/boundary"
-import { groupFindingsByLanguage } from "./report"
+import { groupFindingsByLanguage, toSarif } from "./report"
 import { buildShrinkReport, type ShrinkReport } from "./shrink-report"
 import { runAuditWorkflow, type AuditWorkflowResult } from "./workflow"
 import type { AuditFinding } from "./finding"
@@ -55,12 +69,18 @@ import {
 
 const PACKAGE_VERSION_PATH = "packages/opencode/package.json"
 const RELEASES_DIR = "docs/releases"
+const AUDIT_DIR = "docs/audit"
 const KINDS: readonly AuditBaselineKind[] = ["graph", "workflow", "boundary"]
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
-interface ReleaseReportOptions {
+/** Which artifact a report is: the release one or the on-demand full one. */
+type AuditReportVariant = "release" | "full"
+
+interface AuditReportOptions {
   /** Repository root to audit. */
   root: string
+  /** Artifact variant; defaults to `release`. */
+  variant?: AuditReportVariant
   /** Release version; defaults to `packages/opencode/package.json`. */
   version?: string
   /** Deterministic generation date (`YYYY-MM-DD`); defaults to the last commit date. */
@@ -73,7 +93,7 @@ interface ReleaseReportOptions {
   baselineRef?: string
   /** Independent verifier attestations (adversarial verdicts), as JSON text. */
   attestations?: string
-  /** Artifact path; defaults to `docs/releases/<version>-audit.md` under the root. */
+  /** Artifact path; defaults per variant (`docs/releases/...` or `docs/audit/...`). */
   output?: string
   /** Write the artifact; defaults to true. `false` returns the markdown only. */
   write?: boolean
@@ -83,7 +103,16 @@ interface ReleaseReportOptions {
    * entry point instead of the release script.
    */
   command?: string
+  /**
+   * Write the JSON and SARIF sidecars next to the markdown artifact. Defaults
+   * to true for the `full` variant: the on-demand report is the publishable
+   * artifact. The release variant keeps its historical single-file behaviour.
+   */
+  sidecars?: boolean
 }
+
+/** Compatibility name for the release-only option set. */
+type ReleaseReportOptions = Omit<AuditReportOptions, "variant">
 
 export interface ReleaseReportDeps {
   runWorkflow?: (options: { root: string }) => Promise<AuditWorkflowResult>
@@ -116,7 +145,47 @@ interface AdversarialSummary {
   note: string
 }
 
-interface ReleaseReportData {
+/**
+ * Deterministic cost measures. Wall-clock durations are deliberately absent:
+ * they differ between two runs on the same input and would break the
+ * byte-for-byte guarantee.
+ */
+interface CostSummary {
+  /** Source files the run examined. */
+  targets: number
+  /** Files the graph pass saw, when it ran. */
+  graphFiles?: number
+  /** Files with a structured AST, when the graph pass ran. */
+  structuredFiles?: number
+  /** Detector families compared against their baselines. */
+  detectorFamilies: number
+  /** Current baseline entries compared by the shrink section. */
+  baselineEntries: number
+  /** Clean-corpus cases evaluated by the precision pass. */
+  precisionCases: number
+  /** Findings in the report. */
+  findings: number
+}
+
+/** Paths of the machine-readable sidecars of a report. */
+interface AuditReportSidecars {
+  json: string
+  sarif: string
+}
+
+/**
+ * Deterministic graph summary. `durationMs` is measured wall-clock and is
+ * deliberately excluded: it would make two identical runs differ in the JSON
+ * sidecar.
+ */
+interface GraphReportSummary {
+  findings: number
+  files: number
+  structuredFiles: number
+}
+
+interface AuditReportData {
+  variant: AuditReportVariant
   version: string
   date: string
   commit: string
@@ -126,17 +195,19 @@ interface ReleaseReportData {
   confirmed: AuditFinding[]
   hypothesis: AuditFinding[]
   unchecked: AuditWorkflowResult["sections"]["unchecked"]
-  graph?: AuditWorkflowResult["graph"]
+  graph?: GraphReportSummary
   detectors: DetectorSummary[]
   precision: PrecisionReport
   adversarial: AdversarialSummary
+  cost: CostSummary
   /** The command that reproduces this exact artifact. */
   command: string
 }
 
-interface ReleaseReportResult extends ReleaseReportData {
+interface AuditReportResult extends AuditReportData {
   path: string
   markdown: string
+  sidecars?: AuditReportSidecars
 }
 
 function readJson<T>(path: string): T {
@@ -300,6 +371,31 @@ function ruleRows(findings: readonly AuditFinding[]): Array<{ ruleId: string; co
   return [...rows.values()].sort((left, right) => right.count - left.count || left.ruleId.localeCompare(right.ruleId))
 }
 
+/**
+ * Domain of a rule: the first path segment of its id. `graph/dead-exports` is
+ * the `graph` domain, `language/typescript/ts-throw-literal` is `language`.
+ * This groups findings by detector family, which is what a reader wants after
+ * the per-language and per-rule views.
+ */
+function ruleDomain(ruleId: string): string {
+  const slash = ruleId.indexOf("/")
+  return slash === -1 ? ruleId : ruleId.slice(0, slash)
+}
+
+function domainRows(findings: readonly AuditFinding[]): Array<{ domain: string; count: number; confirmed: number }> {
+  const rows = new Map<string, { domain: string; count: number; confirmed: number }>()
+  for (const finding of findings) {
+    const domain = ruleDomain(finding.ruleId)
+    const row = rows.get(domain) ?? { domain, count: 0, confirmed: 0 }
+    row.count += 1
+    if (finding.confidence === "confirmed") row.confirmed += 1
+    rows.set(domain, row)
+  }
+  return [...rows.values()].sort(
+    (left, right) => right.count - left.count || left.domain.localeCompare(right.domain),
+  )
+}
+
 function mdEscape(value: string): string {
   return value.replace(/\|/g, "\\|").replace(/\n/g, " ")
 }
@@ -308,25 +404,32 @@ function findingLine(finding: AuditFinding): string {
   return `- \`${finding.path}:${finding.line}\` **${finding.ruleId}** — ${mdEscape(finding.message)}`
 }
 
+function reportTitle(data: AuditReportData): string {
+  return data.variant === "release"
+    ? `# NoCowboy ${data.version} — self-application audit`
+    : `# NoCowboy ${data.version} — full audit report`
+}
+
 /** Pure renderer: the same data always produces the same markdown. */
-function renderReleaseReport(data: ReleaseReportData): string {
+function renderAuditReport(data: AuditReportData): string {
   const lines: string[] = []
-  lines.push(`# NoCowboy ${data.version} — self-application audit`)
+  lines.push(reportTitle(data))
   lines.push("")
   lines.push(`- **Version:** \`${data.version}\``)
   lines.push(`- **Generated:** ${data.date}`)
   lines.push(`- **Commit:** \`${data.commit}\``)
   lines.push(`- **Mode:** \`${data.mode}\``)
+  lines.push(`- **Report:** \`${data.variant}\``)
   lines.push(`- **Reference baseline:** ${data.baselineRef ? `\`${data.baselineRef}\`` : "working tree"}`)
   lines.push(`- **Reproduce:** \`${data.command}\``)
   lines.push("")
   lines.push("## Run summary")
   lines.push("")
   lines.push(`- Findings: **${data.findings}** (confirmed ${data.confirmed.length}, hypothesis ${data.hypothesis.length})`)
-  lines.push(`- Unchecked zones: **${data.unchecked.length}**`)
+  lines.push(`- Unchecked domains: **${data.unchecked.length}**`)
   if (data.graph) {
     lines.push(
-      `- Graph: ${data.graph.stats.files} source file(s), ${data.graph.stats.structuredFiles} with structured AST, ${data.graph.findings} finding(s)`,
+      `- Graph: ${data.graph.files} source file(s), ${data.graph.structuredFiles} with structured AST, ${data.graph.findings} finding(s)`,
     )
   }
   lines.push("")
@@ -344,6 +447,14 @@ function renderReleaseReport(data: ReleaseReportData): string {
   lines.push("| --- | ---: | ---: |")
   for (const row of ruleRows(data.confirmed.concat(data.hypothesis))) {
     lines.push(`| \`${row.ruleId}\` | ${row.count} | ${row.confirmed} |`)
+  }
+  lines.push("")
+  lines.push("## Findings by domain")
+  lines.push("")
+  lines.push("| domain | findings | confirmed |")
+  lines.push("| --- | ---: | ---: |")
+  for (const row of domainRows(data.confirmed.concat(data.hypothesis))) {
+    lines.push(`| \`${row.domain}\` | ${row.count} | ${row.confirmed} |`)
   }
   lines.push("")
   lines.push("## Confirmed findings")
@@ -369,6 +480,7 @@ function renderReleaseReport(data: ReleaseReportData): string {
   lines.push("")
   lines.push("## Unchecked zones")
   lines.push("")
+  lines.push(`Unchecked domains: **${data.unchecked.length}**`)
   if (data.unchecked.length === 0) {
     lines.push("None — every detected language had a rule or a semantic pass.")
   } else {
@@ -464,6 +576,24 @@ function renderReleaseReport(data: ReleaseReportData): string {
     }
   }
   lines.push("")
+  lines.push("## Cost and latency")
+  lines.push("")
+  lines.push("| measure | value |")
+  lines.push("| --- | ---: |")
+  lines.push(`| source files in scope | ${data.cost.targets} |`)
+  if (data.cost.graphFiles !== undefined) lines.push(`| graph files | ${data.cost.graphFiles} |`)
+  if (data.cost.structuredFiles !== undefined) {
+    lines.push(`| files with structured AST | ${data.cost.structuredFiles} |`)
+  }
+  lines.push(`| detector families | ${data.cost.detectorFamilies} |`)
+  lines.push(`| baseline entries compared | ${data.cost.baselineEntries} |`)
+  lines.push(`| clean-corpus cases | ${data.cost.precisionCases} |`)
+  lines.push(`| findings | ${data.cost.findings} |`)
+  lines.push("")
+  lines.push(
+    "Measured wall-clock latency is deliberately not rendered: it differs between identical runs and would break the byte-for-byte guarantee. The runner's own log carries the timings.",
+  )
+  lines.push("")
   lines.push("## Reproduction")
   lines.push("")
   lines.push("```sh")
@@ -480,22 +610,72 @@ function renderReleaseReport(data: ReleaseReportData): string {
   return lines.join("\n")
 }
 
-/** Default artifact path for a version. */
+/** Default artifact path for a release version. */
 export function releaseReportPath(root: string, version: string): string {
   return join(root, RELEASES_DIR, `${version}-audit.md`)
 }
 
+/** Default artifact path for the on-demand full report. */
+export function fullReportPath(root: string, date: string): string {
+  return join(root, AUDIT_DIR, `${date}-audit.md`)
+}
+
+/** Sidecar paths derived from the markdown artifact path. */
+function sidecarPaths(markdownPath: string): AuditReportSidecars {
+  const stem = markdownPath.replace(/\.md$/i, "")
+  return { json: `${stem}.json`, sarif: `${stem}.sarif.json` }
+}
+
+function writeSidecars(data: AuditReportData, markdownPath: string): AuditReportSidecars {
+  const paths = sidecarPaths(markdownPath)
+  mkdirSync(dirname(paths.json), { recursive: true })
+  writeFileSync(paths.json, JSON.stringify(data, null, 2) + "\n", "utf-8")
+  const sarif = toSarif(data.confirmed.concat(data.hypothesis), { toolVersion: data.version })
+  const run = sarif.runs[0]
+  if (run) {
+    run.properties = {
+      audit: { variant: data.variant, version: data.version, date: data.date, commit: data.commit },
+    }
+  }
+  writeFileSync(paths.sarif, JSON.stringify(sarif, null, 2) + "\n", "utf-8")
+  return paths
+}
+
 /**
- * Run the full audit and build (and by default write) the release report.
+ * Write the JSON and SARIF sidecars for an already-built report. The caller
+ * owns the markdown write (the audit-button path writes it atomically), so the
+ * sidecars are emitted only after the markdown is safely in place.
+ */
+export function writeAuditSidecars(markdownPath: string, report: AuditReportResult): AuditReportSidecars {
+  const { path: _path, markdown: _markdown, sidecars: _sidecars, ...data } = report
+  return writeSidecars(data, markdownPath)
+}
+
+function reproductionCommand(variant: AuditReportVariant, version: string, date: string, options: AuditReportOptions): string {
+  const parts =
+    variant === "release"
+      ? ["bun run audit:release-report", `--version ${version}`, `--date ${date}`]
+      : ["bun run audit:full-report", `--date ${date}`]
+  if (options.baselineRef) parts.push(`--baseline-ref ${options.baselineRef}`)
+  if (options.attestations) parts.push("--attestations <file>")
+  return parts.join(" ")
+}
+
+/**
+ * Run the full audit and build (and by default write) a report. Both variants
+ * share this builder and `renderAuditReport`; only the header, the default path
+ * and the sidecar default differ.
+ *
  * Injected dependencies exist for tests; production uses the shipping audit.
  */
-export async function buildReleaseReport(
-  options: ReleaseReportOptions,
+export async function buildAuditReport(
+  options: AuditReportOptions,
   deps: ReleaseReportDeps = {},
-): Promise<ReleaseReportResult> {
+): Promise<AuditReportResult> {
   const root = options.root
+  const variant = options.variant ?? "release"
   const version = (options.version ?? readReleaseVersion(root)).trim()
-  if (version === "") throw new Error("release version must not be empty")
+  if (version === "") throw new Error("audit report version must not be empty")
   const date = resolveReportDate(root, options.date, deps.gitText)
   // Call the default explicitly: a function passed as a default value is a
   // reference the graph sees only as a value, not as an execution path.
@@ -526,10 +706,8 @@ export async function buildReleaseReport(
   })
   const adversarial = await verifyAttested(workflow.findings, options.attestations)
 
-  const commandParts = ["bun run audit:release-report", `--version ${version}`, `--date ${date}`]
-  if (options.baselineRef) commandParts.push(`--baseline-ref ${options.baselineRef}`)
-  if (options.attestations) commandParts.push("--attestations <file>")
-  const data: ReleaseReportData = {
+  const data: AuditReportData = {
+    variant,
     version,
     date,
     commit,
@@ -539,17 +717,46 @@ export async function buildReleaseReport(
     confirmed: workflow.sections.confirmed,
     hypothesis: workflow.sections.hypothesis,
     unchecked: workflow.sections.unchecked,
-    ...(workflow.graph ? { graph: workflow.graph } : {}),
+    ...(workflow.graph
+      ? {
+          graph: {
+            findings: workflow.graph.findings,
+            files: workflow.graph.stats.files,
+            structuredFiles: workflow.graph.stats.structuredFiles,
+          },
+        }
+      : {}),
     detectors,
     precision,
     adversarial,
-    command: options.command?.trim() || commandParts.join(" "),
+    cost: {
+      targets: workflow.targets.length,
+      ...(workflow.graph
+        ? { graphFiles: workflow.graph.stats.files, structuredFiles: workflow.graph.stats.structuredFiles }
+        : {}),
+      detectorFamilies: detectors.length,
+      baselineEntries: detectors.reduce((sum, detector) => sum + detector.after, 0),
+      precisionCases: precision.cases,
+      findings: workflow.findings.length,
+    },
+    command: options.command?.trim() || reproductionCommand(variant, version, date, options),
   }
-  const markdown = renderReleaseReport(data)
-  const path = options.output ?? releaseReportPath(root, version)
+  const markdown = renderAuditReport(data)
+  const path =
+    options.output ?? (variant === "release" ? releaseReportPath(root, version) : fullReportPath(root, date))
+  let sidecars: AuditReportSidecars | undefined
   if (options.write !== false) {
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, markdown, "utf-8")
+    if (options.sidecars ?? variant === "full") sidecars = writeSidecars(data, path)
   }
-  return { ...data, path, markdown }
+  return { ...data, path, markdown, ...(sidecars ? { sidecars } : {}) }
+}
+
+/** Release artifact: `docs/releases/<version>-audit.md`. */
+export async function buildReleaseReport(
+  options: ReleaseReportOptions,
+  deps: ReleaseReportDeps = {},
+): Promise<AuditReportResult> {
+  return buildAuditReport({ ...options, variant: "release" }, deps)
 }

@@ -294,12 +294,17 @@ export interface FullArgs {
   semantic?: boolean
   /** Verdict file produced by the out-of-process semantic agent. */
   semanticOutput?: string
-  /** Write the durable full-audit report (`docs/audit/<date>-audit.md`). */
+  /**
+   * Write the durable full-audit report (`docs/audit/<date>-audit.md`) plus its
+   * JSON/SARIF sidecars from this run instead of only printing the workflow text.
+   */
   report?: boolean
-  /** Report artifact path; defaults to `docs/audit/<date>-audit.md`. */
-  out?: string
   /** Deterministic report date (`YYYY-MM-DD`); defaults to the last commit date. */
   date?: string
+  /** Report artifact path; defaults to `docs/audit/<date>-audit.md`. */
+  out?: string
+  /** Independent verifier verdicts for the report's adversarial section. */
+  attestations?: string
 }
 
 /**
@@ -318,9 +323,13 @@ function resolveRoot(value: string | undefined): string {
   }
 }
 
+function resolvePath(root: string, value: string): string {
+  return value.startsWith("/") ? value : join(root, value)
+}
+
 function resolveBaseline(root: string, value: string | undefined): string | undefined {
   if (!value || !value.trim()) return undefined
-  return value.startsWith("/") ? value : join(root, value)
+  return resolvePath(root, value)
 }
 
 function parseJsonFile(path: string): unknown {
@@ -330,6 +339,12 @@ function parseJsonFile(path: string): unknown {
 /** `nocowboy audit full` — full-scope run, ratcheted against the tracked baseline. */
 export async function runFull(args: FullArgs = {}, io: AuditIO = consoleIO): Promise<number> {
   const root = resolveRoot(args.root)
+  // A filtered run sees a subset of the tree; rendering the whole-tree
+  // baselines against it would misreport every untouched entry as fixed.
+  if ((args.report || args.out) && args.language) {
+    io.err("audit: --report requires an unfiltered full run (drop --language)")
+    return 1
+  }
   let agent
   if (args.semantic) {
     if (!args.semanticOutput) {
@@ -365,12 +380,22 @@ export async function runFull(args: FullArgs = {}, io: AuditIO = consoleIO): Pro
     throw error
   }
   let report: FullAuditReportResult | undefined
-  if (args.report) {
+  if (args.report || args.out) {
+    let attestations: string | undefined
+    if (args.attestations) {
+      try {
+        attestations = readFileSync(args.attestations.startsWith("/") ? args.attestations : join(root, args.attestations), "utf-8")
+      } catch (error) {
+        io.err(`audit: cannot read attestations: ${error instanceof Error ? error.message : String(error)}`)
+        return 1
+      }
+    }
     report = await writeFullAuditReport({
       root,
       workflow: result,
       ...(args.date ? { date: args.date } : {}),
       ...(args.out ? { output: args.out.startsWith("/") ? args.out : join(root, args.out) } : {}),
+      ...(attestations ? { attestations } : {}),
     })
     if (!report.ok) {
       const reason = report.cancelled ? "cancelled" : (report.error ?? "unknown error")
@@ -830,6 +855,23 @@ export const AuditCommand = cmd({
             .option("semantic-output", {
               type: "string",
               describe: "semantic agent verdict file (required with --semantic)",
+            })
+            .option("report", {
+              type: "boolean",
+              default: false,
+              describe: "write the full audit report (docs/audit/<date>-audit.md) from this run",
+            })
+            .option("date", {
+              type: "string",
+              describe: "deterministic report date (YYYY-MM-DD); defaults to the last commit date",
+            })
+            .option("out", {
+              type: "string",
+              describe: "report artifact path; defaults to docs/audit/<date>-audit.md",
+            })
+            .option("attestations", {
+              type: "string",
+              describe: "independent verifier verdicts JSON file (adversarial section)",
             }),
         handler: async (args: {
           root?: string
@@ -846,6 +888,7 @@ export const AuditCommand = cmd({
           report: boolean
           out?: string
           date?: string
+          attestations?: string
         }) => {
           const code = await runFull({
             root: args.root,
@@ -862,6 +905,7 @@ export const AuditCommand = cmd({
             report: args.report,
             out: args.out,
             date: args.date,
+            attestations: args.attestations,
           })
           if (code !== 0) process.exitCode = code
         },
