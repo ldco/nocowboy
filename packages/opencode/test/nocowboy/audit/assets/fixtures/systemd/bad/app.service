@@ -1,0 +1,8 @@
+[Unit]
+Description=app
+
+[Service]
+ExecStart=/usr/bin/app
+
+[Install]
+WantedBy=multi-user.target

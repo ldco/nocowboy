@@ -58,6 +58,7 @@ import { AUDIT_SEEN_PATH, AuditSeenState } from "./seen"
 import { openWorkflowCache, parseWorkflowCacheMeta } from "./workflow-cache"
 import { groupFindingsByLanguage, type LanguageGroup } from "./report"
 import { runGraphAudit, type GraphAuditResult, type SelfReexportCoverage } from "./rules/graph"
+import { isAssetCandidatePath, renderAssetSummary, runAssetAudit, type AssetAuditResult } from "./rules/assets/index"
 import {
   runSemanticAudit,
   type SemanticAuditReport,
@@ -155,6 +156,8 @@ export interface AuditWorkflowResult {
   changed: string[]
   graph?: { findings: number; stats: GraphAuditResult["stats"]; selfReexports: SelfReexportCoverage }
   semantic?: SemanticAuditReport
+  /** Non-code asset scan: findings are already merged into `findings`. */
+  assets?: AssetAuditResult
   /** Clean-corpus precision verdict; a contained rule cannot block. */
   precision: { ok: boolean; cases: number; false: number; downgraded: string[] }
   /** Report sections: proven findings, guesses, and zones that were not examined. */
@@ -347,6 +350,7 @@ function semanticSubsystems(
 function uncheckedZones(
   withoutRules: readonly string[],
   semantic: SemanticAuditReport | undefined,
+  extra: readonly UncheckedZone[] = [],
 ): UncheckedZone[] {
   const zones: UncheckedZone[] = []
   const seen = new Set<string>()
@@ -370,6 +374,7 @@ function uncheckedZones(
     if (checkedLanguages.has(language)) continue
     add({ subsystem: language, language, reason: "no registered rule" })
   }
+  for (const zone of extra) add(zone)
   return zones.sort((left, right) => left.subsystem.localeCompare(right.subsystem))
 }
 
@@ -540,7 +545,34 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     cache?.save()
   }
 
-  const report = buildReportCoverage(computed.selected, registry, computed.detectedWithoutRules)
+  // The asset scan runs outside the source cache: it is cheap, deterministic,
+  // and a cached source pass must not hide a changed stylesheet or Dockerfile.
+  const assetFiles =
+    options.mode === "diff" ? changed.filter((path) => isAssetCandidatePath(path)) : undefined
+  const assets = runAssetAudit({
+    root,
+    ...(assetFiles ? { files: assetFiles } : {}),
+    ...(filterLanguage ? { language: filterLanguage } : {}),
+  })
+  const selected = dedupeFindings([...computed.selected, ...assets.findings])
+  const assetZones: UncheckedZone[] = []
+  for (const entry of assets.unchecked) {
+    assetZones.push({
+      subsystem: `asset:${entry.id}`,
+      language: entry.language,
+      reason: `${entry.reason} (${entry.files} file(s))`,
+    })
+  }
+  for (const entry of assets.types) {
+    if (entry.status !== "unchecked") continue
+    assetZones.push({
+      subsystem: `asset:${entry.type}`,
+      language: entry.language,
+      reason: entry.reason ?? "not fully checked",
+    })
+  }
+
+  const report = buildReportCoverage(selected, registry, computed.detectedWithoutRules)
   const precisionReport: PrecisionReport | undefined =
     options.precision === false ? undefined : buildPrecisionReport(await scanCleanCorpus())
   const contained = precisionReport ? containFindings(report.findings, precisionReport) : report.findings
@@ -609,7 +641,10 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     ...(precisionReport ? { blocks: createRatchetGate(precisionReport) } : {}),
   })
 
-  const sections = confidenceSections(contained, uncheckedZones(report.withoutRules, computed.semantic))
+  const sections = confidenceSections(
+    contained,
+    uncheckedZones(report.withoutRules, computed.semantic, assetZones),
+  )
   let shrink: ShrinkReport | undefined
   if (options.mode === "full") {
     let notes: BaselineNotes | undefined
@@ -651,6 +686,7 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     changed,
     ...(computed.graph ? { graph: computed.graph } : {}),
     ...(computed.semantic ? { semantic: computed.semantic } : {}),
+    assets,
     ...(precisionReport
       ? {
           precision: {
@@ -690,6 +726,7 @@ export function renderWorkflowText(result: AuditWorkflowResult): string {
     lines.push(`uncovered changed files (not audited): ${result.uncoveredChanged.join(", ")}`)
   }
   if (result.semantic) lines.push("", result.semantic.text)
+  if (result.assets) lines.push("", renderAssetSummary(result.assets))
   lines.push("", renderRatchetSummary(result.ratchet))
   if (result.shrink) lines.push("", renderShrinkReport(result.shrink))
   if (result.baselineUpdated) {

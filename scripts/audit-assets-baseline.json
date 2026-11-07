@@ -1,0 +1,5115 @@
+{
+  "version": 1,
+  "findings": [
+    {
+      "id": "af_006c721451971c66031c915e0870b473",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/unify-roadmap-nutausik-task-link.md"
+    },
+    {
+      "id": "af_008b4d39a94c666ec3b296bd7f53a1f1",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/mcp-first-party.md"
+    },
+    {
+      "id": "af_00db0b874e74ae83ddc6605eb79f549a",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_0104d4f894d66bace77b570d76741ef6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/facades.md"
+    },
+    {
+      "id": "af_010dc7b1e50beebac794d7fc11a35f4e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/ru/repo-map.md"
+    },
+    {
+      "id": "af_0131d43690fc5df391c304b14c660914",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.23.0/audit-workflow.md"
+    },
+    {
+      "id": "af_015b8e12b6bde7ed805318b647aa847f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/web-access-tailnet.md"
+    },
+    {
+      "id": "af_015f37e367b0859701b2eccc4d12e3d7",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/dev-mode.md"
+    },
+    {
+      "id": "af_01a1939ba48e7870aed27f26bae41b1c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/repo-map.md"
+    },
+    {
+      "id": "af_0202d310869fe1a01008705d1b4b5c77",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/cost-balance-semantics.md"
+    },
+    {
+      "id": "af_02619190bf813abe975385ded2d8b46f",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_026cc5c56842dfef62b82bf1439b680a",
+      "ruleId": "asset/css-important",
+      "path": "packages/ui/src/components/text-reveal.css"
+    },
+    {
+      "id": "af_02a7f812af6f28f569b856c89c0c6c91",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/BUN_SHELL_MIGRATION_PLAN.md"
+    },
+    {
+      "id": "af_02f033102266e569bf65ca17a6dbd94e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.8.1.md"
+    },
+    {
+      "id": "af_033772d7a303a558ed15858fb10defc4",
+      "ruleId": "asset/json-secret",
+      "path": "packages/opencode/src/nocowboy/audit/precision/corpus.json"
+    },
+    {
+      "id": "af_033fe4c67e88ce3caa361f5cd1b7d209",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/deep-context-2m.md"
+    },
+    {
+      "id": "af_034d9834b03004c9c80b6202200c513e",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/styles/utilities.css"
+    },
+    {
+      "id": "af_03897981e3d9aa78ea96f08c9346f664",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/llm/AGENTS.md"
+    },
+    {
+      "id": "af_038a2fd69246ff9012626075465255e6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/purge-pm3-validator-names.md"
+    },
+    {
+      "id": "af_041e7281da6572fa835ed51e5fdf567b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/hover-tooltips-and-scoped-backlog-import.md"
+    },
+    {
+      "id": "af_04ffb602471ef17b68e73ebb60b93f3f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/web-control-client.md"
+    },
+    {
+      "id": "af_0591e43cd8790085190a3d3863429ac4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/mcp-marketplace-template.md"
+    },
+    {
+      "id": "af_05faa14bbc0d80474e0c54db3c439229",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/src/nocowboy/skills/nocowboy-config.md"
+    },
+    {
+      "id": "af_06494c79db5758f1481bec3ad51f623c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/error-boundaries-plan.md"
+    },
+    {
+      "id": "af_0656055ee2eab22f06dd5c6904290e13",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/styles/utilities.css"
+    },
+    {
+      "id": "af_06945113b9f678433347c9666fc0dc02",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/facades.md"
+    },
+    {
+      "id": "af_06a304e3e92e041a8c1e2e6fcab21595",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/auto-routes-not-task.md"
+    },
+    {
+      "id": "af_06b342db854f7c1ba8ebde051af88862",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.9.0/settings-config-editor.md"
+    },
+    {
+      "id": "af_06f1f162f52af9070717a880ba45f3f0",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/todowrite-completed-block.md"
+    },
+    {
+      "id": "af_0737c9d052a7d275d67f8895a9bda8a3",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/web-control-client.md"
+    },
+    {
+      "id": "af_074b4182eb0025d7ea849b2cf0004f7d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/deep-context-2m.md"
+    },
+    {
+      "id": "af_0777efd1dedd82cd365eb8b5d98050a2",
+      "ruleId": "asset/css-important",
+      "path": "packages/ui/src/components/tooltip.css"
+    },
+    {
+      "id": "af_077b70272a98dff31ccb4976b2570a08",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.7-alpha.md"
+    },
+    {
+      "id": "af_0800d153f592f363a9f00545456e2cb0",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-duplication.md"
+    },
+    {
+      "id": "af_082c90125b1551ca582bf1de34ec4071",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/puppetmaster-mcp-pm4-alignment.md"
+    },
+    {
+      "id": "af_085b003c2a659bd8c640d5ed7f29d980",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/session-turn.css"
+    },
+    {
+      "id": "af_08cd4d2327aa2312973cce0c6e0617f8",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_09d891d46946722964c4a1ce8825037e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/settings-config-editor.md"
+    },
+    {
+      "id": "af_0a1dbb38fde6c71b06f0b83755727719",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/facades.md"
+    },
+    {
+      "id": "af_0a1f32c4de72b5c895dc642637e05c60",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_0a8ace14f16c0a20ca77782eea7b3fd7",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/todo.md"
+    },
+    {
+      "id": "af_0abeef58bcdb4a9ae1d5e74385d1f19b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/facades.md"
+    },
+    {
+      "id": "af_0ad413eb4668209251abb933cd30cce4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-fork.md"
+    },
+    {
+      "id": "af_0ad9fd8c9bc7661e283790e9cedc2104",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_0b246555641999a8ad8ad3806ce0209a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/ru/repo-map.md"
+    },
+    {
+      "id": "af_0cef1c8317a702c3cea183629d1e9df3",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/facades.md"
+    },
+    {
+      "id": "af_0d6e459581ee70495c4ab5f7db8cf4a6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/nocowboy-i18n-package.md"
+    },
+    {
+      "id": "af_0d934a82c15e6a2cf580bbb53b279082",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/mcp-minimize.md"
+    },
+    {
+      "id": "af_0de542ff6a7ebc4c596a6a441d365e52",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.8-alpha.md"
+    },
+    {
+      "id": "af_0e21221299773c26db18b9b4c050c102",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/facades.md"
+    },
+    {
+      "id": "af_0e2bd0abab7a48011e4d62b7dc538106",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/src/nocowboy/skills/nocowboy-config.md"
+    },
+    {
+      "id": "af_0e3078d97064fd1a14b0cf277d1250b9",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/error-boundaries-plan.md"
+    },
+    {
+      "id": "af_0e768fa65e6b584222efb43e17f6a952",
+      "ruleId": "asset/css-important",
+      "path": "packages/ui/src/components/tabs.css"
+    },
+    {
+      "id": "af_0e9b628a2a7baff47431b23137bf1762",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/dialog.css"
+    },
+    {
+      "id": "af_0eb60b5e050cc170c420b7ca4f0dd5b6",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/tool-status-title.css"
+    },
+    {
+      "id": "af_0f55ea10f6c7ee1a713ac3d979016fba",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/pmshops-architecture-audit.md"
+    },
+    {
+      "id": "af_0f8586ce99348c826dee277545b280cf",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/tool-status-title.css"
+    },
+    {
+      "id": "af_0fbb57870d70db5edcee153fcf65163c",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/context-menu.css"
+    },
+    {
+      "id": "af_10be71028d44d95600e4a57060528901",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-fork.md"
+    },
+    {
+      "id": "af_11540e1730b67fad1fde380d723b4f4c",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/styles/utilities.css"
+    },
+    {
+      "id": "af_1156862b616148807cf43e61125ee73a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-constitution-mcp.md"
+    },
+    {
+      "id": "af_116e9848d651f27fdfdc168a4c195330",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/unify-roadmap-nutausik-task-link.md"
+    },
+    {
+      "id": "af_1171338cf41c86ff9002eecaa719690e",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/basic-tool.css"
+    },
+    {
+      "id": "af_11c0d82f4942e5791888646374dd9066",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/baseline-freeze.md"
+    },
+    {
+      "id": "af_11c364202f7b4a7138b765a28b66871a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/skillopt-integration.md"
+    },
+    {
+      "id": "af_11c4176903f0753e3cd2bd629b6cd5cb",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/opentui-stabilization-2026-06-23.md"
+    },
+    {
+      "id": "af_1203b4797b3487394242fa0a88b5d2ad",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/error-boundaries-plan.md"
+    },
+    {
+      "id": "af_12593a52cb0838bcca5774def917a0e3",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/README.md"
+    },
+    {
+      "id": "af_12928651f65e6226ede8cc680872b8cc",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.7.0.md"
+    },
+    {
+      "id": "af_12d74d961c5213cbc32b31196b0f9e05",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/1.27.0/docs-final-rewrite.md"
+    },
+    {
+      "id": "af_13060cb172b4291a7214c6938ee19cd9",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/pwa-installable.md"
+    },
+    {
+      "id": "af_13254c81be71f172e08563bbde48e248",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/1.26.0/audit-puppetmaster-profile.md"
+    },
+    {
+      "id": "af_136a5e58656ae04ceedb55bde88f8530",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/verify-prompt-enforcement.md"
+    },
+    {
+      "id": "af_13f5306f81f7c4bce0fa12df511b7aff",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.4-alpha.md"
+    },
+    {
+      "id": "af_1409686dcab6fa4bc2f8cbe360dc1a01",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/headless-tui-test-harness.md"
+    },
+    {
+      "id": "af_1441a9c5fe779f94108a3b684147642a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/unreachable-cleanup.md"
+    },
+    {
+      "id": "af_146c17a6e3b4b88208da6e19192c6c82",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/test/AGENTS.md"
+    },
+    {
+      "id": "af_14fbbfe2e80f15c8ae12c5e04d8d975f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_14fed149048a34b12b13207be2f7251b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/opentui-stabilization-2026-06-23.md"
+    },
+    {
+      "id": "af_152bdb9cdbccfd1d105606a9193d2b76",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/upstream-port-list.md"
+    },
+    {
+      "id": "af_156b039bbd459928fa9cef9ab951dc27",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/multi-instance-low-rss.md"
+    },
+    {
+      "id": "af_15a284f228cca0eb63784150b6dcb37b",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/card.css"
+    },
+    {
+      "id": "af_15e21e439ccc47b67b90ea03139d6c30",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_1659414551cd01c530ba72fa436ed78d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/analysis/audit-2026-09.md"
+    },
+    {
+      "id": "af_169953d574bbd7954f435ab26b7770f9",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/README.md"
+    },
+    {
+      "id": "af_16a1329346c9827bd8670e68712093e9",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/error-boundaries-plan.md"
+    },
+    {
+      "id": "af_16b722b8557d01ab9e1fc6d90a20b7a4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/error-boundaries-plan.md"
+    },
+    {
+      "id": "af_17cbf3f7d73135ef7726cfef82c289c9",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_17dc1429e266cac0e3a4c2a91735c3de",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/docs-sync-guard.md"
+    },
+    {
+      "id": "af_17f1a41172e99f1a58e8ab5cf302b6fa",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-constitution-mcp.md"
+    },
+    {
+      "id": "af_181e0f97e45354bfbfe88c75ec2e91af",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/tool-count-summary.css"
+    },
+    {
+      "id": "af_184655afbef45de6d793090b835344af",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/guides/autopilot.md"
+    },
+    {
+      "id": "af_184eae1e27b7c12ccdbeabb57a5124ea",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/tooltip.css"
+    },
+    {
+      "id": "af_186add076ba9fa38cb3ccde9ae9d0a63",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/legal/152FZ-COMPLIANCE.md"
+    },
+    {
+      "id": "af_18c799e53480754957a77f626e5dc5b0",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_18e482253b617dab5c6d5e158b12d504",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-fork.md"
+    },
+    {
+      "id": "af_193ee7e4b45ca555e97072e1b75d152a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/skillopt-integration.md"
+    },
+    {
+      "id": "af_197ed115b6a9399f76684feecbac5875",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/server-package.md"
+    },
+    {
+      "id": "af_1a3132aebd2272d30cac15785ede8b4a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/settings-config-editor.md"
+    },
+    {
+      "id": "af_1a32214f640af20b11d30e9ed9ab4c56",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/tui-assembly.md"
+    },
+    {
+      "id": "af_1a328efbc5c7f3f43c8f93d6a6a83800",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-constitution-mcp.md"
+    },
+    {
+      "id": "af_1b5fe16484ebb0fd1ddcbb630e5a0910",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/mcp-minimize.md"
+    },
+    {
+      "id": "af_1b6c72e16e904265758c56b1fc422915",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/lazy-cli-startup.md"
+    },
+    {
+      "id": "af_1ba4ca61c2cf4fc66de09e6742e5c7f5",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_1bba55890eddf702370308a34470b07b",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_1bc67c30b5a6117d1d95c6849dcb5486",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/p3-add-hooks-mcp-server.md"
+    },
+    {
+      "id": "af_1bd979f89db007df2d28fa900a43a32a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/facades.md"
+    },
+    {
+      "id": "af_1beaa43e80e695f0e8ba43d21a21bee6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "REVIEW.md"
+    },
+    {
+      "id": "af_1befd93f5e9f1b972d2f66ad4028f34c",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/context-menu.css"
+    },
+    {
+      "id": "af_1bf6d9b5bb38c09155e6351328e73362",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_1bfdb9bed71d106542fc343899c7e091",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/tabs.css"
+    },
+    {
+      "id": "af_1c2774d8afc3e494e1dbd53296bcc900",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/headless-tui-test-harness.md"
+    },
+    {
+      "id": "af_1c40b045cf72f29155b89d3842c215ff",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/activity-process-controls.md"
+    },
+    {
+      "id": "af_1c653f61a031a7c8fd7b357396554adb",
+      "ruleId": "asset/css-important",
+      "path": "packages/ui/src/components/text-reveal.css"
+    },
+    {
+      "id": "af_1c8e02bcab521aad5d3bad954858c593",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/lang-switcher-settings.md"
+    },
+    {
+      "id": "af_1d19eff8b6324b25b2474f1208399a15",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/tui-active-agent-indicator.md"
+    },
+    {
+      "id": "af_1d603aebd57359232f44f6c5e2f8f773",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_1d6a07cf21a7787a04ed0f2b88ad6b53",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/BUN_SHELL_MIGRATION_PLAN.md"
+    },
+    {
+      "id": "af_1d79bf1f9c18a068db71a1caaae0fde9",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/test/AGENTS.md"
+    },
+    {
+      "id": "af_1d916227c12663009557614179190574",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/switch.css"
+    },
+    {
+      "id": "af_1df4243c50b0dd2fdae9d4d3e650db64",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/tui-icon-hover-hints-and-run-stop.md"
+    },
+    {
+      "id": "af_1dfa8eb2416d4f5694ecff6d4fafaca1",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/kilocode-fork-playbook.md"
+    },
+    {
+      "id": "af_1e23ef8c323390481cb359373c4d8685",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.23.0/unify-roadmap-nutausik-task-link.md"
+    },
+    {
+      "id": "af_1e7c1e6c28b4bee06718840aec3bb6b9",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/provider-balance-dashboard.md"
+    },
+    {
+      "id": "af_1f3d4f1af13bf0828854c357eef9ab07",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/multi-instance-low-rss.md"
+    },
+    {
+      "id": "af_1f52cbe5ac222ac9d8389fe8afe76732",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/BUN_SHELL_MIGRATION_PLAN.md"
+    },
+    {
+      "id": "af_1fdcf66b3013968d987d30e73f994f95",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/multi-instance-low-rss.md"
+    },
+    {
+      "id": "af_1fdeaba4087e69bf74043f202700d3ac",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-merge-gate-incremental-cache.md"
+    },
+    {
+      "id": "af_2015add1cc4bc03012301d83af4496b7",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.17.1.md"
+    },
+    {
+      "id": "af_207a0acbe86f41d69ef78fd5c21e52a5",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_208193ec63be2bb0407a2bc65d8d7deb",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.4.2.md"
+    },
+    {
+      "id": "af_20b6ea6d9538d43dcdfa5e4198bed8e6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/p2-a7-agent-handoff-dialog.md"
+    },
+    {
+      "id": "af_20d758c2cc763281b2814c80c3ee28da",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-workflow.md"
+    },
+    {
+      "id": "af_20edaddd82da223652ffbe27235f4267",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/p2-a7-agent-handoff-dialog.md"
+    },
+    {
+      "id": "af_20f7d162088b7bae08252eaa96b3113a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/mcp-minimize.md"
+    },
+    {
+      "id": "af_215cbd6097b43f8e9e9fda0a47205d3d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/src/nocowboy/skills/nocowboy-config.md"
+    },
+    {
+      "id": "af_21914015f0006ad383952c9acef0e3e0",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/select.css"
+    },
+    {
+      "id": "af_21cd7876477955ee816a31c225042a52",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/resize-handle.css"
+    },
+    {
+      "id": "af_21d3513f46756aa0f2a74963afdbdfbc",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/error-boundaries-plan.md"
+    },
+    {
+      "id": "af_21d4f0be5ac4c3f8bb53d57d23fb95bf",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.25.0/audit-mcp-hygiene.md"
+    },
+    {
+      "id": "af_2241f588495d3817147f007d99a46253",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.4-alpha.md"
+    },
+    {
+      "id": "af_2243f092860cb98689b7a04665bd0585",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/facades.md"
+    },
+    {
+      "id": "af_228ef8af9c119a42589e59d4eec8f354",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.8.0.md"
+    },
+    {
+      "id": "af_22b15f9afbc2641954745089091fb79f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/contextual-toolbar-and-commit-clean.md"
+    },
+    {
+      "id": "af_232267ea9c340eee6f337a91bf88aa63",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/analysis/harness-scan-2026-11.md"
+    },
+    {
+      "id": "af_23867b4c99456bd8e46c77ca606ada23",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/headless-tui-test-harness.md"
+    },
+    {
+      "id": "af_239abc21d99b7614e80fb03ea710a2ea",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_23b1e6f5e63431e9f5fc4d5f67c977c9",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/ru/repo-map.md"
+    },
+    {
+      "id": "af_23bb82a80aa49b9a187f9218ca1b402d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/mcp-minimize.md"
+    },
+    {
+      "id": "af_24483b619f8c745f2cdbf1e518fe6c11",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.3-alpha.md"
+    },
+    {
+      "id": "af_248d8a1323b6d712471f5f58e66ac665",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "docs/archive/adr-fork-advisory.md"
+    },
+    {
+      "id": "af_24db9e877ddb66ccaeda092d40a3dc59",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "packages/opencode/src/nocowboy/docs/migration.md"
+    },
+    {
+      "id": "af_24e6d6b9ba34e5dcc9cb0f37b77eae4c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/backport-subagent-depth-resume.md"
+    },
+    {
+      "id": "af_254ea831105a8de395174340ba29422b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/purge-pm3-validator-names.md"
+    },
+    {
+      "id": "af_25c2c98a0da336d392d76006aac0d422",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/guides/autopilot.md"
+    },
+    {
+      "id": "af_25e19f62c693db8561daf0e4c849f9e2",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/unify-roadmap-nutausik-task-link.md"
+    },
+    {
+      "id": "af_261fcecf4d63ff899b33aa0ecb454a32",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/shortcut-tooltip-format.md"
+    },
+    {
+      "id": "af_26570b13313b4646e6b9a97311967cff",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/web-control-client.md"
+    },
+    {
+      "id": "af_26e74c8be9525cbeca1de82dc982873f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/puppetmaster-mcp-pm4-alignment.md"
+    },
+    {
+      "id": "af_2756751c7f91cb046c4e04f96a9b171d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plan-doc-cleanup.md"
+    },
+    {
+      "id": "af_2800557c80a5e30ad70d74d97acc05c7",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "docs/analysis/fork-management-audit-2026-10-05.md"
+    },
+    {
+      "id": "af_282cda38bf80beb017143c99a3f3d4ec",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/kilocode-fork-playbook.md"
+    },
+    {
+      "id": "af_288277579199e87d840ec1094de6565d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/guide.md"
+    },
+    {
+      "id": "af_28c6d3df13da9630fb81890ec86e7a9d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/ru/hooks-system.md"
+    },
+    {
+      "id": "af_28f75d3b283b32c31a077d02d52f5933",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/ticket-editor-file-modes.md"
+    },
+    {
+      "id": "af_295353879d03f48f396424ace6f99dec",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/basic-tool.css"
+    },
+    {
+      "id": "af_29c14e6f3f6edaf9c1e6e5b1b47d92ca",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_2a063fb7f943cea87a8853edd7275490",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/roadmap-run-indicator.md"
+    },
+    {
+      "id": "af_2a12ee6cce771f65083b7b5d1ea7ee5d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/verify-prompt-enforcement.md"
+    },
+    {
+      "id": "af_2a6116a791102618fa5414d7afc379e5",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_2a6f67a906ae09a701d7c3e13b535b03",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/error-boundaries-plan.md"
+    },
+    {
+      "id": "af_2a897ca6c835f44199f58d1e8abe9fff",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/kilocode-fork-playbook.md"
+    },
+    {
+      "id": "af_2ab6a9e83dfc0b1e9ec4156633e9fd10",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_2bacb2ae30cfbe86d9c40277c01f6cf2",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "REVIEW.md"
+    },
+    {
+      "id": "af_2c11fe01bbf699eda7c3bd6d5d724bb0",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.24.0/audit-baseline-budget-shrink.md"
+    },
+    {
+      "id": "af_2ca5681ec3c0b0539159b2bfb5461b7b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/ru/repo-map.md"
+    },
+    {
+      "id": "af_2ce4ccde16eeb240952bf9688a2d3783",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "packages/opencode/src/nocowboy/docs/migration.md"
+    },
+    {
+      "id": "af_2d0a53ef67064d95f603f2f5bf859519",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.11.2.md"
+    },
+    {
+      "id": "af_2d113c37c3e34ad9881bd3b1ba130fe4",
+      "ruleId": "asset/css-important",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_2d2343e7769718cf79a4548727a14874",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_2d3029bfc7f00e3f009355ef54925c44",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-renar-metrics.md"
+    },
+    {
+      "id": "af_2d466e444e2131ece47b1f7bdeb7c748",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/1.26.0/audit-domain-rise-architecture.md"
+    },
+    {
+      "id": "af_2e47ee62e0847070c92d905eff0a202d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/headless-tui-test-harness.md"
+    },
+    {
+      "id": "af_2ec0a974b478c78c5c0b16f81f472b31",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.4-alpha.md"
+    },
+    {
+      "id": "af_2ef26ecf8c5eb46af0588c69303e1aab",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.9.0/headless-tui-test-harness.md"
+    },
+    {
+      "id": "af_2f0a00787c9ec1a5e9ceee9c3e30c0a4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/server-package.md"
+    },
+    {
+      "id": "af_2f1d68a349ac2a7afc9d2d31eb6b7735",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.7.1.md"
+    },
+    {
+      "id": "af_2f61d9dc56ba009db790b0559431d39d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/shortcut-tooltip-format.md"
+    },
+    {
+      "id": "af_2f7da3535c7c7be5a2b133572a0be4d3",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_2fc3d1fd7a7b2d10ff94f329dab69c89",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/multi-instance-low-rss.md"
+    },
+    {
+      "id": "af_2fcfa428cf778bb1b516cf6781e2c9b9",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/styles/utilities.css"
+    },
+    {
+      "id": "af_3038e1fd9d24e7a08ea1cbf48dba60b2",
+      "ruleId": "asset/sql-destructive-statement",
+      "path": "packages/opencode/migration/20260309230000_move_org_to_state/migration.sql"
+    },
+    {
+      "id": "af_3071883fa4c7520045296bd288997390",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_312915b206f31563fec30560a1fa80ff",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_31955958390bcd11f1f13c500600a42e",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/dialog.css"
+    },
+    {
+      "id": "af_3239e3a25b5d60b3317270b376bfa938",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/analysis/indexing-vs-nutausik.md"
+    },
+    {
+      "id": "af_3253b26a36667f7583ed7530fc85c1f3",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/repo-map.md"
+    },
+    {
+      "id": "af_32547c2a45c6048c86201deede2b1b55",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/src/v2/provider-parity-checklist.md"
+    },
+    {
+      "id": "af_32983c17bbd1733b4bda9d554590d385",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/autonomous-harness-hardening.md"
+    },
+    {
+      "id": "af_32ab58a875b19d8b932c78ad3d7a2ba4",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/dropdown-menu.css"
+    },
+    {
+      "id": "af_32ad241accbb45c96903437ec43246b3",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/file-icon.css"
+    },
+    {
+      "id": "af_32bc9745fea9761a17cedcd9067874e5",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/styles/utilities.css"
+    },
+    {
+      "id": "af_32eb7efef9806cbe90f80cfcb3c62498",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-mcp-hygiene.md"
+    },
+    {
+      "id": "af_336279372f937c407ed8417a849541ef",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.7.3.md"
+    },
+    {
+      "id": "af_33813c115d8b44972bffbd8ae17a5aa9",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/analysis/harness-scan-2026-11.md"
+    },
+    {
+      "id": "af_347ec58b9aca94a648a25911af45dc5f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/provider-balance-dashboard.md"
+    },
+    {
+      "id": "af_3483b5fbd159433e29ad4e3fb5aabb2e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.8.1.md"
+    },
+    {
+      "id": "af_34a089f95abcc73b12f85ea05c3ba929",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_34b7c1069be591b745fe927630bc009a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/guides/autopilot.md"
+    },
+    {
+      "id": "af_34c21e16bdff66641d185430d641f2aa",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/message-nav.css"
+    },
+    {
+      "id": "af_34f69cafeaed2b8411a1a19e9cf0bfae",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/src/nocowboy/skills/nocowboy-config.md"
+    },
+    {
+      "id": "af_35185e59e8d8388f0a29fa4c8a903df7",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/analysis/architecture-state-2026-08.md"
+    },
+    {
+      "id": "af_357aab69b42be9fe2dcc4fb7572d801f",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_358a1f0ac9313da1dd20058d17e26fbc",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/BUN_SHELL_MIGRATION_PLAN.md"
+    },
+    {
+      "id": "af_35c4371c064ec370a90858342d0f65d4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/lazy-cli-startup.md"
+    },
+    {
+      "id": "af_35e6cd373d08ad31f54d33cd58346180",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/baseline-freeze.md"
+    },
+    {
+      "id": "af_35f75e59ebda731d92effa0c9af33730",
+      "ruleId": "asset/sql-destructive-statement",
+      "path": "packages/opencode/migration/20260303231226_add_workspace_fields/migration.sql"
+    },
+    {
+      "id": "af_3644f107472d6d892bda032fc97729bd",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_3670e62d24a42f344e0bba2409c416b4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/provider-balance-dashboard.md"
+    },
+    {
+      "id": "af_3688ec57f36d550ccc55418cba98b269",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/repo-map.md"
+    },
+    {
+      "id": "af_36f8a0df49e9152e9aa371b890d7303e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-adversarial-verifier.md"
+    },
+    {
+      "id": "af_36fed3650ffa4387156b39e7af3b256a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-adversarial-verifier.md"
+    },
+    {
+      "id": "af_37cd212f3b2bf1d45dc174c4420f7bab",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/mcp-first-party.md"
+    },
+    {
+      "id": "af_37e9a7d370966312c8b332468124e7fb",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/styles/utilities.css"
+    },
+    {
+      "id": "af_37f2691b65ad70b01191b181ec96b480",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.5-alpha.md"
+    },
+    {
+      "id": "af_383d7b0ae9391f0a35afb4c43cc0a31f",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/tool-count-label.css"
+    },
+    {
+      "id": "af_386b254be0ad1054aec8d4b07174fda7",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/attestations/v0.8.0/verify-roadmap-ts-pre-commit-hook.md"
+    },
+    {
+      "id": "af_3870e79a3bab2991aabaf2d5af78dd96",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/list.css"
+    },
+    {
+      "id": "af_38a10b72efff8ff3c96f6798024d6594",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/collapsible.css"
+    },
+    {
+      "id": "af_38dbe43c7be653abccee8eb09b29429d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plan-doc-cleanup.md"
+    },
+    {
+      "id": "af_38ef4992eb1688b175e86e2b2500f100",
+      "ruleId": "asset/css-important",
+      "path": "packages/ui/src/components/tabs.css"
+    },
+    {
+      "id": "af_390e3513e2eb5eba6051f01d32e356f4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_39135483ee78bccc1eab2e79c5d76bef",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/mcp-minimize.md"
+    },
+    {
+      "id": "af_3924f2e2aa8efb9766316e27c5a5d39e",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/tool-count-summary.css"
+    },
+    {
+      "id": "af_39357d84b9eef44abbbacaca642f38bb",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.1-alpha.md"
+    },
+    {
+      "id": "af_39473fec163d3ef6a2d12f5c65ffcfc7",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_3950e70ab02126a8009c878bd84cf432",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/message-nav.css"
+    },
+    {
+      "id": "af_39b4a989aa3ca98db53620a8a080c291",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/tool-count-summary.css"
+    },
+    {
+      "id": "af_39d9c7cc09f225dde32e4bc9bd5f2ea4",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_3a120e182afc6e843d3b1c669189371d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/provider-balance-dashboard.md"
+    },
+    {
+      "id": "af_3ad6da74627005bb36bac3ddbda06c20",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/dialog.css"
+    },
+    {
+      "id": "af_3af90b56cbbb99078c81c4a61c9bd920",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/voice-prompt-mobile.md"
+    },
+    {
+      "id": "af_3b1a50a6afe8543fe57226fd8e3ce825",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/embedded-web-ui-bundle.md"
+    },
+    {
+      "id": "af_3b8de840e13ddde908dd1cb1ce67ef97",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/card.css"
+    },
+    {
+      "id": "af_3bb01952fe4bafeabdc67b5fe78a0061",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/ticket-editor-file-modes.md"
+    },
+    {
+      "id": "af_3bf8c7c841e43b279281f0a7d59ae3a0",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_3c6660085f266e0abf22c9a59a6cbfbb",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/guide.md"
+    },
+    {
+      "id": "af_3d1be5bd464cb311f646470a40c068f7",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/analysis/fork-management-audit-2026-10-05.md"
+    },
+    {
+      "id": "af_3d251e6578c3d14d32f89de3dff630ed",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.9.0/architect-offers-options.md"
+    },
+    {
+      "id": "af_3d7c5e8edaa7dca954b26df10445a050",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/p2-mcp-management.md"
+    },
+    {
+      "id": "af_3d8eb2b88920e42e47f6ea89f50aefe4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/llm/AGENTS.md"
+    },
+    {
+      "id": "af_3d97c81836cf89afbb1dd5d5f7a6e874",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/commands-skills-cleanup.md"
+    },
+    {
+      "id": "af_3da2b0df7e34f7819aba1b43c307bde1",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/basic-tool.css"
+    },
+    {
+      "id": "af_3ddd9674313d6299c7f01b71636009c5",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "docs/reference/kilocode-fork-playbook.md"
+    },
+    {
+      "id": "af_3e10d776870cb7127591f48b41fadd97",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/todowrite-completed-block.md"
+    },
+    {
+      "id": "af_3e4eaab1175fd35b179ff5259a60a8d0",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/toast.css"
+    },
+    {
+      "id": "af_3ed56109fe7d1df1f81631c489c79124",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.2-alpha.md"
+    },
+    {
+      "id": "af_3f516592b2365c474b27a7a194ff3ec7",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/1.27.0/docs-final-rewrite.md"
+    },
+    {
+      "id": "af_3f7914b2b6d26842d521045881a07078",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "docs/analysis/fork-management-audit-2026-10-05.md"
+    },
+    {
+      "id": "af_3f7ec3081d7d525d7e8cf4973ca79bbe",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/purge-pm3-validator-names.md"
+    },
+    {
+      "id": "af_3f9a418c3c725c5bc14360be30aaa22e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/changed-files-tab.md"
+    },
+    {
+      "id": "af_3fe632128ff6f9fea8006c3056e0e22b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/contextual-toolbar-and-commit-clean.md"
+    },
+    {
+      "id": "af_4030a4f811a9b4b0a86d5005d3bacdbd",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_4032396e82159d38bcf6839a4dfa641e",
+      "ruleId": "asset/css-important",
+      "path": "packages/ui/src/components/text-strikethrough.css"
+    },
+    {
+      "id": "af_40a27179941954ee1e85618b1d56228e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/web-control-client.md"
+    },
+    {
+      "id": "af_41488325cbe1410f65ab3f8de1ee25ef",
+      "ruleId": "asset/css-important",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_42001603e19d9844e343228f41d753a6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/test/EFFECT_TEST_MIGRATION.md"
+    },
+    {
+      "id": "af_42156fa2d290eb5d31b8087f0b524390",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/portable-icons.md"
+    },
+    {
+      "id": "af_4257517a2ce890270f5d668bf5b824c5",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/indexing-legacy-plugin-compat.md"
+    },
+    {
+      "id": "af_425f306964335effb8711e3ce0f80e24",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/test/AGENTS.md"
+    },
+    {
+      "id": "af_4265d19e787115ea919408039fd0a88e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/server-package.md"
+    },
+    {
+      "id": "af_4290bd0039113f00b7345c5b51f80b9c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/baseline-freeze.md"
+    },
+    {
+      "id": "af_439d4c4e26f8c16efa1643d93e6d4cd0",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/perf-gate.md"
+    },
+    {
+      "id": "af_43c1e058048ca47b51f25326a7f4268e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_440da0350f38170a3bf607f7d96746fe",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/switch.css"
+    },
+    {
+      "id": "af_4440c068d790a802cc4be7d1718113c7",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-constitution-mcp.md"
+    },
+    {
+      "id": "af_454295c4a206f0dc7ac82e0626c3591a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/activity-process-controls.md"
+    },
+    {
+      "id": "af_4621e2e658e3310516afb482cf5f29e9",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_467ad9c21236c7936befd93b615d2b23",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.3-alpha.md"
+    },
+    {
+      "id": "af_46d0afc0b829bedf7f2d5d27156b9d5b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "RELEASING.md"
+    },
+    {
+      "id": "af_473e6ae784ef572a0bfdf7896b73e7b3",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/plugin-hook-facade.md"
+    },
+    {
+      "id": "af_47692b95de88c8d2608b8f8f44cced7a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/1.26.0/audit-domain-devops.md"
+    },
+    {
+      "id": "af_477602498e49afc7abca8935e0046f88",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/BUN_SHELL_MIGRATION_PLAN.md"
+    },
+    {
+      "id": "af_478a3fa58f14c4326411e365baece301",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/error-boundaries-plan.md"
+    },
+    {
+      "id": "af_485e0e4da42134474d9d2bdc51963d8a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/competitive-analysis.md"
+    },
+    {
+      "id": "af_48673783d71af28e9c1d9bd009424b31",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/1.26.0/audit-context-engine.md"
+    },
+    {
+      "id": "af_4882f47c412b31d30afc8e58ca7873fe",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-incremental-budget.md"
+    },
+    {
+      "id": "af_4893068318537c1062f2b09a69071660",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.9.0/changed-files-tab.md"
+    },
+    {
+      "id": "af_48abdfe55c2a23affd3d785eb291cba0",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.4.3.md"
+    },
+    {
+      "id": "af_4909f63e16094e398e6d4cffbc6eca1c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/2.0.0/obsidian-integration.md"
+    },
+    {
+      "id": "af_493e3f7d2c4c4e02d56e2ef7b2a2a246",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "docs/archive/rust-architecture.md"
+    },
+    {
+      "id": "af_496085e091faea052c18673dac57122a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_49674cfb32459ff893f9fb7551dc40d9",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/collapsible.css"
+    },
+    {
+      "id": "af_49c3f6f6981161475585201bda59b604",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_49fe857d74ab046b4ecfde4a877b426b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/analysis/fork-management-audit-2026-10-05.md"
+    },
+    {
+      "id": "af_4a32dec3c1a8f6804aeaf83bcd3525d0",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/progress.css"
+    },
+    {
+      "id": "af_4a5a0d074789d3ffacd310993924c674",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_4a8a73d99742e49284e1188f9543020b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/backport-compaction-tail.md"
+    },
+    {
+      "id": "af_4afe73141139d08c5717fa2478163a84",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/todowrite-completed-block.md"
+    },
+    {
+      "id": "af_4b0770390f030b3390359bbcf2ab5842",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/lang-switcher-ui.md"
+    },
+    {
+      "id": "af_4b0a77c51520b2ddd4c33f25037a0aea",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/BUN_SHELL_MIGRATION_PLAN.md"
+    },
+    {
+      "id": "af_4b2e16a8d3e0d620a01c48dfe7ecfbbc",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.8.0.md"
+    },
+    {
+      "id": "af_4b65f26303f86910201336e0d7b9001c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plan-doc-cleanup.md"
+    },
+    {
+      "id": "af_4b6c2b18f675f40bfccbc9de203efaca",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.5-alpha.md"
+    },
+    {
+      "id": "af_4b84b278c4fdd4c730866fef9c20c7b9",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.2-alpha.md"
+    },
+    {
+      "id": "af_4bd9a3c9357b67deec3f3980f10db756",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/web-control-client.md"
+    },
+    {
+      "id": "af_4c0a936dca89aa17e5fc4e195a8deaff",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/markdown.css"
+    },
+    {
+      "id": "af_4c17a0c89ec539b90dbf32275aba16c5",
+      "ruleId": "asset/infra-base-image-unpinned",
+      "path": "packages/opencode/Dockerfile"
+    },
+    {
+      "id": "af_4c7e239bf5379161b6f1df21c21db5d7",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/changed-files-tab.md"
+    },
+    {
+      "id": "af_4c84fbea9ca9281cecde1c35fade2506",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.24.0/audit-adapter-conformance.md"
+    },
+    {
+      "id": "af_4c9b7f787505eb94b88f5010c21a7c48",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/hover-tooltips-and-scoped-backlog-import.md"
+    },
+    {
+      "id": "af_4d164f6ff36c118ac8f2362e4d4b16ad",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-constitution-mcp.md"
+    },
+    {
+      "id": "af_4d1a94e64167883b9b54961772f65ddf",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-constitution-mcp.md"
+    },
+    {
+      "id": "af_4d238433db6bfdb086a75d17df8d2159",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/web-control-client.md"
+    },
+    {
+      "id": "af_4d6dfc5340bceef5ecfd85044a2351aa",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "docs/archive/adr-fork-advisory.md"
+    },
+    {
+      "id": "af_4d7c89eadc511aadeebd290b9e3d4e0c",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_4d972748b30912f16ebea2d0d3416a9c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/web-control-client.md"
+    },
+    {
+      "id": "af_4dcf8140251ea70919b3c546b3b69762",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/chinese-model-toolcalling.md"
+    },
+    {
+      "id": "af_4e1902a0c5e575ac46fe45094283c932",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-button.md"
+    },
+    {
+      "id": "af_4e736c3d11ef35a2c776db49bb1f994e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_4e9b05529765f9610ed1d26cd71064af",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/test/EFFECT_TEST_MIGRATION.md"
+    },
+    {
+      "id": "af_4ef28ac8d9f487efa84148fdd673eabb",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-constitution-mcp.md"
+    },
+    {
+      "id": "af_4f19e16a18b76ef299c9a5c49b89f33a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.4.3.md"
+    },
+    {
+      "id": "af_4fbe5539ead845aa263b3d942b4ecc7f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.3-alpha.md"
+    },
+    {
+      "id": "af_4fc02ebec1abc87cd89714edba861925",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/todowrite-completed-block.md"
+    },
+    {
+      "id": "af_4fe57733099fb8a3ad22945fe5dd6af5",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/russian-system-prompts.md"
+    },
+    {
+      "id": "af_4ff1513f14aa1899dc7ba865035ebcbc",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/provider-balance-dashboard.md"
+    },
+    {
+      "id": "af_507665ea485f0202b77f657289199063",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/web-access-tailnet.md"
+    },
+    {
+      "id": "af_50a9ea35970edd9bc2c70d563111140f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/analysis/audit-2026-09.md"
+    },
+    {
+      "id": "af_50e877502b7bdb96f1ee8ba2a5909dd2",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/lancedb-migration.md"
+    },
+    {
+      "id": "af_5185180722fc54d2f24a8d2fbf6f7207",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/opentui-stabilization-2026-06-23.md"
+    },
+    {
+      "id": "af_51a7b05ead890d71850f06bbe777a126",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/src/nocowboy/skills/nocowboy-config.md"
+    },
+    {
+      "id": "af_51b3980803bd4d459f85e24d4e4815df",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/headless-tui-test-harness.md"
+    },
+    {
+      "id": "af_51e704b2e5bf3865279e10f2d5ad66d9",
+      "ruleId": "asset/sql-missing-index",
+      "path": "packages/opencode/migration/20260410174513_workspace-name/migration.sql"
+    },
+    {
+      "id": "af_521c95ebab79cea0399e5b8b8ba9424d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/tui-icon-hover-hints-and-run-stop.md"
+    },
+    {
+      "id": "af_522542acee3d4e8689a6436442c30b3f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/kilocode-fork-playbook.md"
+    },
+    {
+      "id": "af_52646305fe7bd492576a32a2bdc8f120",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/kilocode-fork-playbook.md"
+    },
+    {
+      "id": "af_53220c2d02da4a0639e685b2003d3ef3",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_534ec6104c59b91cb30942af73968929",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/russian-system-prompts-all.md"
+    },
+    {
+      "id": "af_53610714f7778c79a5f5cb463b903b08",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/repo-map.md"
+    },
+    {
+      "id": "af_5391e3d96533d45cbd5cf5e1b91b5a52",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_53c8b23d712cbf49139a1f8b11624ce1",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_53f7fa9e5d1269c8a0486f330756fa78",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/external-tools.md"
+    },
+    {
+      "id": "af_5412935f104c8d743290ac1fe19d78b0",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/go-runtime-offload.md"
+    },
+    {
+      "id": "af_541c543a856575882d668a71d59cd872",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/puppetmaster-mcp-no-rule-injection.md"
+    },
+    {
+      "id": "af_542eb27d3bc800b6066e98c75793d7fe",
+      "ruleId": "asset/css-important",
+      "path": "packages/ui/src/components/text-shimmer.css"
+    },
+    {
+      "id": "af_54497fe8f518d27babf450441d59317a",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/card.css"
+    },
+    {
+      "id": "af_545129f3f63a7594e74a9a3bc8306466",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/commands-skills-catalog-modal.md"
+    },
+    {
+      "id": "af_5464e6df6fe78f2937ae35b1f5c91d5f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/openapi-translation-cleanup.md"
+    },
+    {
+      "id": "af_54759b6e140820c1ad6ff56dab1679e1",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.7.0.md"
+    },
+    {
+      "id": "af_5493793c7e718d41d316e721d1df9efb",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.3.0.md"
+    },
+    {
+      "id": "af_54a9183a663d30efab906f089f95f51d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-constitution-mcp.md"
+    },
+    {
+      "id": "af_54c0d2430762175b8b7eae379dc88ef1",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/repo-map.md"
+    },
+    {
+      "id": "af_54d82d84817d4e4b514c101eeda654b2",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/plans/code-cleanup-map.md"
+    },
+    {
+      "id": "af_54dd7da7ca1e9a20f038e95f1bac6799",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.7-alpha.md"
+    },
+    {
+      "id": "af_54f3741a09111296e7b43096a85b0e30",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/sandbox-template.md"
+    },
+    {
+      "id": "af_550011edbbc106580804eb28f7728c78",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/text-field.css"
+    },
+    {
+      "id": "af_553b0dc5a6551f104667b11bf32be55b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/ru/repo-map.md"
+    },
+    {
+      "id": "af_5562345ce1a07dca6ce4d7a5df012229",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/architect-offers-options.md"
+    },
+    {
+      "id": "af_556b07f53e458f2a115c39fbb5afa226",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/pmshops-architecture-audit.md"
+    },
+    {
+      "id": "af_55e8b6334db8aa7fcf1165e49bd91cd6",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_55eefbcf948c46ee9d45b591f5e9917b",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_5618d82c3f0ea3c3293042b57ec7af69",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/backlog-release-folders.md"
+    },
+    {
+      "id": "af_56322ec1b05dcda24f115e91ad00c646",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/context-menu.css"
+    },
+    {
+      "id": "af_568db1dbef142304ffd8c3d31dacde61",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/markdown.css"
+    },
+    {
+      "id": "af_570b15f3b8ce966f48406bda01e53be3",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/ui-localization-coverage.md"
+    },
+    {
+      "id": "af_576ecc562f8e62f55c33ec2415990ac7",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/purge-pm3-validator-names.md"
+    },
+    {
+      "id": "af_5778cd6ded8dd7b827bf1f16bbf417e6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/lazy-cli-startup.md"
+    },
+    {
+      "id": "af_581cea79a16b781aeb4ab3fd4f166c43",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/plugin-hook-facade.md"
+    },
+    {
+      "id": "af_582b6f7f592ea4ca75c7c42a818282b0",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/BUN_SHELL_MIGRATION_PLAN.md"
+    },
+    {
+      "id": "af_583c9448c26dc614b10be3da769d1d34",
+      "ruleId": "asset/json-duplicate-key",
+      "path": ".oxlintrc.json"
+    },
+    {
+      "id": "af_58aa904fcfbd287835e54797d8621549",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/ru/path-rules-loader.md"
+    },
+    {
+      "id": "af_58ba56ea5298b8083124fe538a1149bc",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/dogfooding-strategy.md"
+    },
+    {
+      "id": "af_58c404792ffc9d0cbb5a53791253a1af",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-fork.md"
+    },
+    {
+      "id": "af_58c6b67885cddc4be074aca427498adb",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/ROADMAP.md"
+    },
+    {
+      "id": "af_58f0bd109434a6e84c68182f150b747b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/1.26.0/audit-no-cowboy-profile.md"
+    },
+    {
+      "id": "af_5928513260d6a6570eadab22a617c518",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.9.0/commands-skills-catalog-modal.md"
+    },
+    {
+      "id": "af_594843912be9a547f33b6c6be8069079",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/animated-number.css"
+    },
+    {
+      "id": "af_5985eaf682cf24d610b2fc778d56903e",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_59ece18cf6cf572b72d51f212a855090",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "docs/analysis/fork-management-audit-2026-10-05.md"
+    },
+    {
+      "id": "af_5a25dac823e39e6e0003cc2eb1c3ae2e",
+      "ruleId": "asset/css-important",
+      "path": "packages/ui/src/components/text-reveal.css"
+    },
+    {
+      "id": "af_5a3fda080eeda42a168d45a6e32ff37d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/baseline-freeze.md"
+    },
+    {
+      "id": "af_5a8ff2c7cbf20abdda436ead97ff5af5",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/lancedb-migration.md"
+    },
+    {
+      "id": "af_5af9f1d2a149252c4fbfa562fb972d3e",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/switch.css"
+    },
+    {
+      "id": "af_5b36e2dfebdee7cfd9d979967b218c51",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/repo-map.md"
+    },
+    {
+      "id": "af_5b39ae586ca9b8d648b80947e6c33bfe",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/memory-fts5.md"
+    },
+    {
+      "id": "af_5b82dcb98119c61e4e4c62c5fb4853c4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/tui-assembly.md"
+    },
+    {
+      "id": "af_5cc046c10c6aee3007c541fd6b7cc458",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.4.3.md"
+    },
+    {
+      "id": "af_5cf56c34a6cf08a3ffdc5d3ab29d072c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.21.0/shortcut-tooltip-format.md"
+    },
+    {
+      "id": "af_5d2dc16cf526e4fdcc59421c6881fda6",
+      "ruleId": "asset/css-important",
+      "path": "packages/ui/src/components/list.css"
+    },
+    {
+      "id": "af_5d6db6f94ab9f21eda72a6cb248b5e56",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/stream-stall-ui-indicator.md"
+    },
+    {
+      "id": "af_5d73ae73bd9e1af31e6b023bda24670f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/tools.md"
+    },
+    {
+      "id": "af_5d9bbb9e0baf1def0a583939f83cf842",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/popover.css"
+    },
+    {
+      "id": "af_5dd0b02e1f6031c21d89dd3f9232ea46",
+      "ruleId": "asset/ci-permissions",
+      "path": ".github/workflows/audit-merge-gate.yml"
+    },
+    {
+      "id": "af_5dd239c7b94c4d5835f370d590c088a7",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/session-review.css"
+    },
+    {
+      "id": "af_5de686d5497cc1252bb8e708a6be169c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/voice-prompt-mobile.md"
+    },
+    {
+      "id": "af_5dff18a55671f3509e124d68fc7627f7",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-baseline-trunk-authority.md"
+    },
+    {
+      "id": "af_5e1e2cfc09ec00a33bf763d716868904",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/error-boundaries-plan.md"
+    },
+    {
+      "id": "af_5e25e981c6764b9ec621f13bebe9ce0a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-import-cycles-self-reexport-policy.md"
+    },
+    {
+      "id": "af_5e4ad58447b22a33dd8e065786548d48",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/pwa-installable.md"
+    },
+    {
+      "id": "af_5ef161c76e7c294e7704d917cea1410f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/baseline-freeze.md"
+    },
+    {
+      "id": "af_5f82fc15c3943758f9237fed1192e185",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/baseline-freeze.md"
+    },
+    {
+      "id": "af_5f902676545a890cdbac4d490c26fc5e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/baseline-freeze.md"
+    },
+    {
+      "id": "af_5fbe8f5dbbd00ffdaabd48aa995b0298",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/upstream-port-list.md"
+    },
+    {
+      "id": "af_5fcc7b32bb2aeaaddf9c00991073df49",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/analysis/harness-scan-2026-11.md"
+    },
+    {
+      "id": "af_5fe1aa775892fab4e7ca1bf68bc20cf5",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/relay-default-gateway.md"
+    },
+    {
+      "id": "af_5ff8bec1cc65196ea76552e00941289d",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_6025ad8feea4d14e57ce67c99fcedae6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/kilocode-fork-playbook.md"
+    },
+    {
+      "id": "af_6080e98aaa9b9ed2d19bed7a85e4d51d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/headless-tui-test-harness.md"
+    },
+    {
+      "id": "af_6161f8e6abce33b712fe5e8dc8b63a22",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/mcp-minimize.md"
+    },
+    {
+      "id": "af_6221390b4f57a5356483d2ccfc350aff",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_622b0042091f5238cb5c7b91d9c19e02",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/error-boundaries-plan.md"
+    },
+    {
+      "id": "af_6240e901982191edf26f3997a46820e1",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/1.26.0/audit-puppetmaster-profile.md"
+    },
+    {
+      "id": "af_62a4eb919ac9bd10455e41f254376684",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/file.css"
+    },
+    {
+      "id": "af_62c72231d6441d867ba015fee71d165f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.6-alpha.md"
+    },
+    {
+      "id": "af_63438ff1b02d8071d3a8936967d5dc58",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/tui-file-attach.md"
+    },
+    {
+      "id": "af_636a1de9f6c764f61fd5d08a1cef0673",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/BUN_SHELL_MIGRATION_PLAN.md"
+    },
+    {
+      "id": "af_637b5ef67b1c4d355063ec863cf41cd7",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "docs/analysis/fork-management-audit-2026-10-05.md"
+    },
+    {
+      "id": "af_63c990b8d7cfa9331e0bb958f5f48030",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/session-turn.css"
+    },
+    {
+      "id": "af_6425f3230e3f69da795b3bb482c16e32",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/commands-skills-cleanup.md"
+    },
+    {
+      "id": "af_6438867e093f9bb78e62d5e87ab84181",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/backlog-release-folders.md"
+    },
+    {
+      "id": "af_644d401cf4292bff2722d6198c5377af",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/p3-add-hooks-mcp-server.md"
+    },
+    {
+      "id": "af_64f1c7beb955611f4627adb8482d5a48",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/pmshops-architecture-audit.md"
+    },
+    {
+      "id": "af_653ddf5fd540a50ebb6a275e73bc175d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-import-cycles-self-reexport-policy.md"
+    },
+    {
+      "id": "af_6594130a87f030ad5eb96b271eb79b58",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/puppetmaster-mcp-no-rule-injection.md"
+    },
+    {
+      "id": "af_65aa4fe12a6152388d1c8dde1feb7577",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/toast.css"
+    },
+    {
+      "id": "af_65f6c615fa81413ecf6812b1286e5e3e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/commands-skills-cleanup.md"
+    },
+    {
+      "id": "af_668d0578efa402b9a5efe36974a467f9",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/mcp-minimize.md"
+    },
+    {
+      "id": "af_66af1145f81bf46f94a5d9a8cc1d76a4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/web-control-client.md"
+    },
+    {
+      "id": "af_675a12773faa8e9121a81fd883018aa4",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/tool-count-summary.css"
+    },
+    {
+      "id": "af_67a67c555052e31cbb5b2843f52a61e3",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/src/nocowboy/skills/nocowboy-config.md"
+    },
+    {
+      "id": "af_67f41d3048099d38844b93ff32d645bc",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.8.6.md"
+    },
+    {
+      "id": "af_6841c882f57208adddf522a9964be289",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/1.26.0/audit-puppetmaster-profile.md"
+    },
+    {
+      "id": "af_6855424691eb791d758c98845ece9b64",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/contextual-toolbar-and-commit-clean.md"
+    },
+    {
+      "id": "af_68750df61b8a2e762958ba75b9a3ff84",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/llm/AGENTS.md"
+    },
+    {
+      "id": "af_689b4d050ee14eca36e5d556cfdde9e1",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_68eef5de2b8ce1e6dae1e9f001edfed9",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "docs/analysis/fork-management-audit-2026-10-05.md"
+    },
+    {
+      "id": "af_6932d52feedd6c04d676c4de9e9d099c",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/card.css"
+    },
+    {
+      "id": "af_69780ed3d40aac5932bfee19ef217a1b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_698d03b8d299754e622dd0d676c8bdcb",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.9.0/adr-independent-harness.md"
+    },
+    {
+      "id": "af_69de5beb168d277a36dbd92670e0cdfd",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/p2-a7-agent-handoff-dialog.md"
+    },
+    {
+      "id": "af_6a409d7586cc78b654d267ed38fb57e4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/src/nocowboy/skills/nocowboy-config.md"
+    },
+    {
+      "id": "af_6aa680c91b03cc20b4e8516f1d541793",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/inline-input.css"
+    },
+    {
+      "id": "af_6ac3aa2029b083c847ac55abd9baa753",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/README.md"
+    },
+    {
+      "id": "af_6bba802906360be77b506ee9c746dbe4",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/animated-number.css"
+    },
+    {
+      "id": "af_6bcef7fe593e01be274938238a72295d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-import-cycles-self-reexport-policy.md"
+    },
+    {
+      "id": "af_6c219507cef131b337068139037a8858",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/contextual-toolbar-and-commit-clean.md"
+    },
+    {
+      "id": "af_6c2c11c8fb8b79a4d5e507a61f29a394",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.9-alpha.md"
+    },
+    {
+      "id": "af_6c2c2b7bb9ac01d92924f44bb47ef5c4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/tui-paste-button.md"
+    },
+    {
+      "id": "af_6c39c57e05629250a2ea3e8489b00b66",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/mcp-first-party.md"
+    },
+    {
+      "id": "af_6c5b88d9a217f39830d21497722b2ff5",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-constitution-mcp.md"
+    },
+    {
+      "id": "af_6c725f48b01c7724a1fcc7d993dfb412",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/daemon-lifecycle.md"
+    },
+    {
+      "id": "af_6c9b30d74396f935415353bd322c937f",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/styles/utilities.css"
+    },
+    {
+      "id": "af_6cbb69615b372b8ed80be7c7e8c8cbea",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.4.4.md"
+    },
+    {
+      "id": "af_6d1cdae7f25b2d3d1156e628672cb728",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "REVIEW.md"
+    },
+    {
+      "id": "af_6d2b487933f5358cbed7722ab0d39d18",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/tui-assembly.md"
+    },
+    {
+      "id": "af_6d4a9535344a06936cbd1f8501fa18e3",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/deep-context-selection.md"
+    },
+    {
+      "id": "af_6d514e69f63f5dbc2e43ae0196a92704",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/web-control-client.md"
+    },
+    {
+      "id": "af_6d9d37a558f739527d4542d2d4897889",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/dialog.css"
+    },
+    {
+      "id": "af_6e01aaa931fac189c0aa825382a608e1",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/llm/AGENTS.md"
+    },
+    {
+      "id": "af_6e2690ad1adab64d4d9cb07c8276c316",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/ui-localization.md"
+    },
+    {
+      "id": "af_6e407a6d72ea8d4f08a6f3e5f9ffdf22",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/file.css"
+    },
+    {
+      "id": "af_6ec15f9c04b6d8c6dcd9b4c12710dcf5",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/context-menu.css"
+    },
+    {
+      "id": "af_6f0456347bae2ec1e422bdf0db7e3323",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/baseline-freeze.md"
+    },
+    {
+      "id": "af_6f32b3846d9418ed83ebb3dfa808895b",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "packages/opencode/src/nocowboy/docs/migration.md"
+    },
+    {
+      "id": "af_6f7c54c41a4c106a331fc432e44606ee",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/BUN_SHELL_MIGRATION_PLAN.md"
+    },
+    {
+      "id": "af_6fc660bd1a497a737649e331003fb995",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_701827357a5467460cc356b1df8a6058",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/select.css"
+    },
+    {
+      "id": "af_70295150e9031c2ea6841fe983eda100",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_704269a27d86cae3d4457c1f4fc42740",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-mcp-hygiene.md"
+    },
+    {
+      "id": "af_706c0ad4cf93ad8f118c372e43580773",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/src/control-plane/dev/README.md"
+    },
+    {
+      "id": "af_70840017b2d28bff2f8a21f8b7e80678",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_711af71f2003a653c582861f545ae2f7",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/tui-inline-diff-permission.md"
+    },
+    {
+      "id": "af_7133c64b4650a4426fd79fa7341105b6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/2.0.0/multi-machine-sync.md"
+    },
+    {
+      "id": "af_71a4d62831fcc345552a7c2a9336e8df",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/shortcut-tooltip-format.md"
+    },
+    {
+      "id": "af_72785f3dc5b4e7302505aaa1fc809d28",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "docs/archive/rust-architecture.md"
+    },
+    {
+      "id": "af_7289e813fd4b47e89921169602d8651d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/purge-pm3-validator-names.md"
+    },
+    {
+      "id": "af_728e5fb63e8a51a59153c887e5b19a29",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/1.27.0/audit-release-acceptance.md"
+    },
+    {
+      "id": "af_72a5bdd4cb44c173d48bc6e74f7252d6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/commands-skills-cleanup.md"
+    },
+    {
+      "id": "af_72d434f840958a50094eaa08dff55793",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/popover.css"
+    },
+    {
+      "id": "af_73f092875b12d28bffa620ac82d4591a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/daemon-lifecycle.md"
+    },
+    {
+      "id": "af_740d8465e125ca13dc6caa8f4092a78f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/embedded-web-ui-bundle.md"
+    },
+    {
+      "id": "af_74732ab565b1fd7a3f52bd126b8ed7f3",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/analysis/audit-2026-09.md"
+    },
+    {
+      "id": "af_748c00e22f11fe2a6009fd44cb95028b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.11.2.md"
+    },
+    {
+      "id": "af_749eff08cf643fed7a348181c2e50201",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/hover-tooltips-and-scoped-backlog-import.md"
+    },
+    {
+      "id": "af_74c362cad5f675c12f88d96eec1eb8cd",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/nocowboy-ui-package.md"
+    },
+    {
+      "id": "af_74e05437686536c08c88c845eb196be1",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/ru/repo-map.md"
+    },
+    {
+      "id": "af_74e71752272c15d46e790e25c75bd981",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/lazy-cli-startup.md"
+    },
+    {
+      "id": "af_750d985966920613a962a278895967fa",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "docs/archive/rust-architecture.md"
+    },
+    {
+      "id": "af_75576e0701209019ee8d1d8c9ca12ca9",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/server-package.md"
+    },
+    {
+      "id": "af_75bdb47d05dc3e1605e4e8fda2aa54db",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_76339b7c7150d5cc9b568cfde67dd4c0",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/facades.md"
+    },
+    {
+      "id": "af_764dd4540ece63a90f77435bc521ccf9",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/tui-assembly.md"
+    },
+    {
+      "id": "af_7679416d32232d6369e46b8e78db4cb1",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.6.1.md"
+    },
+    {
+      "id": "af_769f1bc466b34fe903f58f922c861499",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/toast.css"
+    },
+    {
+      "id": "af_76a727eb308e17068829dcc9f7d20341",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "packages/opencode/src/nocowboy/docs/migration.md"
+    },
+    {
+      "id": "af_77f0383e32d216250e1abb72f9135f19",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/p2-a7-agent-handoff-dialog.md"
+    },
+    {
+      "id": "af_781d44189552227a77a207cf68b1894a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/kilocode-fork-playbook.md"
+    },
+    {
+      "id": "af_782951843141e45ae76634ba449f10d6",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/tool-count-label.css"
+    },
+    {
+      "id": "af_7833e29510c05f4284bed20517afba58",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/llm/AGENTS.md"
+    },
+    {
+      "id": "af_7874632f5135795d53ccc033555e9405",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/multi-instance-low-rss.md"
+    },
+    {
+      "id": "af_787aec6ee3cf80c630d2218376730438",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/arch-layer-detection.md"
+    },
+    {
+      "id": "af_7898105a1d2d2ab20c86c136e7ffcd23",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/lancedb-migration.md"
+    },
+    {
+      "id": "af_791139bfa3a13c9e2616caf111dcbd5b",
+      "ruleId": "asset/css-important",
+      "path": "packages/ui/src/styles/base.css"
+    },
+    {
+      "id": "af_79409b25bd2e6e231f4f24222684cccf",
+      "ruleId": "asset/css-important",
+      "path": "packages/ui/src/styles/base.css"
+    },
+    {
+      "id": "af_79448ae564e5fdad94f63c1a35d40468",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/websearch-all-providers.md"
+    },
+    {
+      "id": "af_79559086ce40ec5bc22d34451080e575",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_7981b01a13189af2e11df96268a98ae6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.3-alpha.md"
+    },
+    {
+      "id": "af_79c5e19ad89a342dc6de4e7e9baa1933",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/tooltip.css"
+    },
+    {
+      "id": "af_7a117a11c898cc977cc727c90d8b4b16",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/autonomous-harness-hardening.md"
+    },
+    {
+      "id": "af_7a181646305d844c78a16ca7a9715dbe",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/settings-config-editor.md"
+    },
+    {
+      "id": "af_7a30ea79c002fcd6f0436ae78f8c4b6f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/purge-pm3-validator-names.md"
+    },
+    {
+      "id": "af_7a3c11504c2aed20ff4e0fe4fde750ef",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/mcp-packages-ready.md"
+    },
+    {
+      "id": "af_7ac04a459495af936f5eda4a66c3b5ef",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/file.css"
+    },
+    {
+      "id": "af_7b9e40bef073cab7bdd11450085a0c3f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-constitution-mcp.md"
+    },
+    {
+      "id": "af_7bc3ab1af75e9791986d8bdad65c6deb",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/skillopt-integration.md"
+    },
+    {
+      "id": "af_7bd99c49dc91f6be7c6ecc986acbf298",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "REVIEW.md"
+    },
+    {
+      "id": "af_7c2eaf19f710413624274c3d151615b2",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/plans/code-cleanup-map.md"
+    },
+    {
+      "id": "af_7c90373f84366b90d4eb42e379a4f4b3",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/sticky-accordion-header.css"
+    },
+    {
+      "id": "af_7c9f6c0aa8aaffcaeed2d3e3dd863574",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/web-control-client.md"
+    },
+    {
+      "id": "af_7cc0fa719f65600fc500f6e660634f5a",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/nocowboy/markdown-mermaid.css"
+    },
+    {
+      "id": "af_7d11680ec1ece701b9bb831b7809d041",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_7d16ba18f4a9fd3f17ed699719436034",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/error-boundaries-plan.md"
+    },
+    {
+      "id": "af_7d7838ddac1f687edfdc31aa9e61abe1",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/guide.md"
+    },
+    {
+      "id": "af_7d7be33295c9cccee571d7f6514cbddb",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_7da861e55ec7b11f696b837bc93321d3",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/roadmap-resume-and-backlog-scope.md"
+    },
+    {
+      "id": "af_7dc96ce054e1263c09c5b47edc5c3985",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-constitution-mcp.md"
+    },
+    {
+      "id": "af_7e744dc9793c529f5fd4307b3aea9ab1",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/1.26.0/audit-domain-rise-architecture.md"
+    },
+    {
+      "id": "af_7e9d3fe527176ffa0d58ae5db729349b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/analysis/fork-management-audit-2026-10-05.md"
+    },
+    {
+      "id": "af_7f103679a7839f0f6fd43bfc1b412bf7",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.9.0/changed-files-tab.md"
+    },
+    {
+      "id": "af_7fb36e47c267e18eaca3b829178f8cff",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/baseline-freeze.md"
+    },
+    {
+      "id": "af_8020cdd9b5f2450b899e5ac38e536dc3",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/unify-roadmap-nutausik-task-link.md"
+    },
+    {
+      "id": "af_803f54ed5b1f5f860715339686238385",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/list.css"
+    },
+    {
+      "id": "af_80406c8150e9ec67be1fb2d27e44825f",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/button.css"
+    },
+    {
+      "id": "af_80bb1189612f2fe170757e610ea4cb58",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "docs/archive/rust-architecture.md"
+    },
+    {
+      "id": "af_80e34d218c61c36716d8a6d5c0d71cec",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/ru/repo-map.md"
+    },
+    {
+      "id": "af_81afda2d96aa2778d5e68bc66a12b3b2",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/file.css"
+    },
+    {
+      "id": "af_81c223348586234758542feec6361141",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/agent/architect.md"
+    },
+    {
+      "id": "af_821a00df5d8c57f5a307f5a03db7001b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/llm/AGENTS.md"
+    },
+    {
+      "id": "af_824291273812c05efc795d8d143727c1",
+      "ruleId": "asset/sql-missing-index",
+      "path": "packages/opencode/migration/20260225215848_workspace/migration.sql"
+    },
+    {
+      "id": "af_824641b58fe4c1404023f4bf90e000ea",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.9.0/idle-compaction.md"
+    },
+    {
+      "id": "af_82728e174ef811133e531f98c18009bd",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/pwa-installable.md"
+    },
+    {
+      "id": "af_82a817b7f2f53dc5c6ff9e577410731d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-ci-merge-gate.md"
+    },
+    {
+      "id": "af_82eb95ab7a488b1b417e34296c4db154",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.7.0.md"
+    },
+    {
+      "id": "af_835f52651873eb2933916c39c1a55116",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/daemon-lifecycle.md"
+    },
+    {
+      "id": "af_83aba620780301dbacbeffbc0e44c291",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/repo-map.md"
+    },
+    {
+      "id": "af_83ec4c028c0cd89a02b0809c882da66c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/src/nocowboy/skills/nocowboy-config.md"
+    },
+    {
+      "id": "af_84424f8858636f7f3aab3bf949b5093c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plan-doc-cleanup.md"
+    },
+    {
+      "id": "af_849a7416fbd8ec8b4a40d29bf10f6a16",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-constitution-mcp.md"
+    },
+    {
+      "id": "af_849d47aa752ba4f3b6a45ef833abcd40",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/web-access-tailnet.md"
+    },
+    {
+      "id": "af_84a04f61d610b3fce8ec8a56fe1083ce",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/p3-add-hooks-mcp-server.md"
+    },
+    {
+      "id": "af_84c01ccfad9150b12ec065987ff3ea4c",
+      "ruleId": "asset/sql-missing-index",
+      "path": "packages/opencode/migration/20260127222353_familiar_lady_ursula/migration.sql"
+    },
+    {
+      "id": "af_84c945a198edea64e0c13b1645faa2e9",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_8547fdf1bc995ca553bed1bf7303f3f1",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/web-control-client.md"
+    },
+    {
+      "id": "af_868b3836bc97dea14fe0960bfa52c152",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/file.css"
+    },
+    {
+      "id": "af_86bcda3c7631afc52973902679f84c34",
+      "ruleId": "asset/sql-missing-index",
+      "path": "packages/opencode/migration/20260127222353_familiar_lady_ursula/migration.sql"
+    },
+    {
+      "id": "af_873ecf84560b6415fc2f09354e735b46",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.8-alpha.md"
+    },
+    {
+      "id": "af_87998b82f82d5f11fd2d08793e5b0d9e",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_87bd647e63de12b709725ea08cb19bd2",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/attestations/v0.10.0/ui-localization.md"
+    },
+    {
+      "id": "af_88258077bf4114d1fc928455821c43bd",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/facades.md"
+    },
+    {
+      "id": "af_897feb4f7d4e1d6745e49c9ce6ad4218",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.9-alpha.md"
+    },
+    {
+      "id": "af_89faf21c29881fd270ef2c20811d1f19",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/toast.css"
+    },
+    {
+      "id": "af_8a4fdf574ea9390cb1cc93159905b94c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/tui-layout-architecture.md"
+    },
+    {
+      "id": "af_8a85d20f3e5d417319a7dd7eed6710a5",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.6.1.md"
+    },
+    {
+      "id": "af_8ad036940c195ecd04e43afb28311222",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.9.0/dev-mode.md"
+    },
+    {
+      "id": "af_8ae3cfcf86af92993b4cb590724d7100",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/cost-balance-semantics.md"
+    },
+    {
+      "id": "af_8b03a6c469d28180ff1afe74672162eb",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/llm/AGENTS.md"
+    },
+    {
+      "id": "af_8b36426cb2d9b641d95fd560407f3e98",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/multi-instance-low-rss.md"
+    },
+    {
+      "id": "af_8b4ee4e76c7e33145f203e6c7954670f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/backport-subagent-depth-resume.md"
+    },
+    {
+      "id": "af_8b7a6b4092a5ca745d3ec63614453f49",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/puppetmaster-mcp-pm4-alignment.md"
+    },
+    {
+      "id": "af_8b8031cc6780638728c2b67e03bf20d5",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/ru/repo-map.md"
+    },
+    {
+      "id": "af_8b8311c2bf7d313f51f1a16f1f31a569",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/sandbox-merge-back-orchestration.md"
+    },
+    {
+      "id": "af_8c78980cdf1325a9062528686b6e347c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/baseline-freeze.md"
+    },
+    {
+      "id": "af_8cb305579369c443a08ce9ccc10bad03",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/facades.md"
+    },
+    {
+      "id": "af_8cbb8e012b3ddc87d85b44a867a61f88",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/server-package.md"
+    },
+    {
+      "id": "af_8d9c2d9f4859555522868a3922cb675e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-constitution-mcp.md"
+    },
+    {
+      "id": "af_8e211af433231703c0826943b7d805ad",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/cost-balance-semantics.md"
+    },
+    {
+      "id": "af_8e2f5bfb8c8b1d11c6210d96edb6bb03",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/provider-balance-dashboard.md"
+    },
+    {
+      "id": "af_8e385713f5e4bd9d34ca6b6899501284",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/tool-status-title.css"
+    },
+    {
+      "id": "af_8e3f0a67bda0ef6333999b21f5f6abdb",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/BUN_SHELL_MIGRATION_PLAN.md"
+    },
+    {
+      "id": "af_8e62382652609fb31cc023ea990ffb5f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-mcp-hygiene.md"
+    },
+    {
+      "id": "af_8f0b7e7a92226197e56fbadf5f1d9bcb",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/file-ownership-manifest.md"
+    },
+    {
+      "id": "af_8f1beb2b816ca07c25d69bddd37e1122",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/unreachable-cleanup.md"
+    },
+    {
+      "id": "af_8f688cda7b120d012b812b4a27079c14",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/unreachable-cleanup.md"
+    },
+    {
+      "id": "af_90216ba9cb0325511391c9298dad91c9",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/dropdown-menu.css"
+    },
+    {
+      "id": "af_9031a7de4c51eeebe05aad3e0f1441db",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/app/src/index.css"
+    },
+    {
+      "id": "af_909d66cc1bee22dc0894898d0855b066",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/tui-icon-hover-hints-and-run-stop.md"
+    },
+    {
+      "id": "af_90c97257cc6b9584e41af6a5d9029c97",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.1-alpha.md"
+    },
+    {
+      "id": "af_9123c3799ae4eaf5770b923d456152ad",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/multi-instance-low-rss.md"
+    },
+    {
+      "id": "af_91a6c64071abc7a3b672a68c2f52ec6c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/arch-layer-detection.md"
+    },
+    {
+      "id": "af_91b02e1b7586eee9fe92e5db99bd1572",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/checkbox.css"
+    },
+    {
+      "id": "af_91b5c223dcdf4a84def2a93063cec748",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-adversarial-verifier.md"
+    },
+    {
+      "id": "af_921940e456c1dfce7de7e6345f29207e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.6.2.md"
+    },
+    {
+      "id": "af_922cfe5ee3f944ba9cfbd5d2b6d75711",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/BUN_SHELL_MIGRATION_PLAN.md"
+    },
+    {
+      "id": "af_923c5be7046110a958b387b23ba6f81d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.4.2.md"
+    },
+    {
+      "id": "af_92664398e6eedaa67bfd39a699623afe",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/nocowboy/markdown-mermaid.css"
+    },
+    {
+      "id": "af_92e10688f747c541ec15db5c050fc6de",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/toast.css"
+    },
+    {
+      "id": "af_92e8ae844d6929e04070a07a66c9a99c",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/app/src/index.css"
+    },
+    {
+      "id": "af_92f5c6c0f2b2b8f99af38d3bcc32d7d8",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/roadmap-run-indicator.md"
+    },
+    {
+      "id": "af_9346aaa5cf31cfa26708186189993e1a",
+      "ruleId": "asset/sql-missing-index",
+      "path": "packages/opencode/migration/20260323234822_events/migration.sql"
+    },
+    {
+      "id": "af_93b3e42220638ccf266e69f398740646",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/mcp-minimize.md"
+    },
+    {
+      "id": "af_93d9563cddbe151951a55f2a79efe0ed",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/basic-tool.css"
+    },
+    {
+      "id": "af_941e2e5e1d28feb42f87876c0b0cc9dd",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/p2-a7-agent-handoff-dialog.md"
+    },
+    {
+      "id": "af_944b99d02b9ec1d7626bd79830bf7248",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/p3-add-hooks-mcp-server.md"
+    },
+    {
+      "id": "af_949a53896d904094ff3c9875287ca5fb",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.7.2.md"
+    },
+    {
+      "id": "af_949ad30437919471ed2dac35d5485436",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/kilocode-fork-playbook.md"
+    },
+    {
+      "id": "af_94a42608e8967d202be80295d2df9c3a",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/dialog.css"
+    },
+    {
+      "id": "af_94ae27526df4d73097cb2fc4adf9d26e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/plans/code-cleanup-map.md"
+    },
+    {
+      "id": "af_94c5b91e56242906540f9960ec50049f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/1.27.0/docs-harness-benchmark.md"
+    },
+    {
+      "id": "af_957f8354ed88bd66b8f2e39f0be44ef4",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/dock-surface.css"
+    },
+    {
+      "id": "af_9596538e908aac45dbef4578a3ed8252",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/knowledge-graph-ast-engine.md"
+    },
+    {
+      "id": "af_95eb5744d66e22e8f2d42e235f6d0d8c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/llm/AGENTS.md"
+    },
+    {
+      "id": "af_95f7915ff2405c9e486c7ecbbe57729e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.6.2.md"
+    },
+    {
+      "id": "af_96026fff6169dfe57c6bfee7009f9653",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/src/nocowboy/skills/nocowboy-config.md"
+    },
+    {
+      "id": "af_962e40f7e7f3f2fcf08d7b8b8f7f0e26",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/provider-balance-dashboard.md"
+    },
+    {
+      "id": "af_963e751eb558f5c21720e56c9a2eff24",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/russian-system-prompts.md"
+    },
+    {
+      "id": "af_9672432d6ebb8cb69ea87663f2470f5d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.7.1.md"
+    },
+    {
+      "id": "af_96e6fd4479ef6ed25e7b29e2d987378c",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_96f3dc6582e7c3997300213c7ff5c57c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/hover-tooltips-and-scoped-backlog-import.md"
+    },
+    {
+      "id": "af_970a27a5fe5c3b8dd44dbfe56c08f0e5",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/puppetmaster-mcp-pm4-alignment.md"
+    },
+    {
+      "id": "af_97508cc15f8188b1910b7fbc674b69b0",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/changed-files-tab.md"
+    },
+    {
+      "id": "af_976b2e151643b79e3de6a7f8a65159f3",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/nocowboy-i18n-package.md"
+    },
+    {
+      "id": "af_978c5e26db976cf0f27c62a846c09d10",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_97e7db2a1c98aaf0eebf34f2ef13776a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.7.1.md"
+    },
+    {
+      "id": "af_981b1065eb4d5222661fe3c2bd2959f5",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/switch.css"
+    },
+    {
+      "id": "af_9849b161ccba83ae1aef8839dff30d36",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/hover-card.css"
+    },
+    {
+      "id": "af_989d1420a022e76cbeea3402686c0208",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-constitution-mcp.md"
+    },
+    {
+      "id": "af_98e1920b076b906c01642cedc7052a05",
+      "ruleId": "asset/json-secret",
+      "path": "packages/opencode/src/nocowboy/audit/precision/corpus.json"
+    },
+    {
+      "id": "af_996981e7ed3a6ea7b1c0dbda8b316640",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.16.0.md"
+    },
+    {
+      "id": "af_99cc39563078fec6a5d43f518782e786",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/tui-assembly.md"
+    },
+    {
+      "id": "af_9a878212623b2bd39d3b76ac7178c35f",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_9adab6c77567a4b6cc6adb2a198b0d9e",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/animated-number.css"
+    },
+    {
+      "id": "af_9ba1be78a4d5505e03a4c4e4cc235783",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/tui-plugins.md"
+    },
+    {
+      "id": "af_9bc072f104cd7ad35ea2f43891ebfced",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.7.0.md"
+    },
+    {
+      "id": "af_9bd0a8f82694c604ff3cd89a28cb0fb1",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/text-field.css"
+    },
+    {
+      "id": "af_9c110df447c051c86503f3a3bb4e60dc",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/image-preview.css"
+    },
+    {
+      "id": "af_9c187e8aa26f102d66f16cfb73c107d8",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.21.0/shortcut-tooltip-format.md"
+    },
+    {
+      "id": "af_9c69d316f399c430d7e1d999c351954a",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_9d9b96beb1dc0c513341a7c0bee5490b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/perf-gate.md"
+    },
+    {
+      "id": "af_9e8edfedf112b2ceff89a6f4649afc51",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/kilocode-fork-playbook.md"
+    },
+    {
+      "id": "af_9edb9082344794355e95baa413f6a388",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/TAB_ARCHITECTURE.md"
+    },
+    {
+      "id": "af_9f270ed1acffa7bfb44eaba6e1548e6a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/BUN_SHELL_MIGRATION_PLAN.md"
+    },
+    {
+      "id": "af_9f2abd8bf68509ac9407dfb5203b622c",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/session-turn.css"
+    },
+    {
+      "id": "af_9f9cd89b903eb7241fa9993c506bd4c3",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/hover-tooltips-and-scoped-backlog-import.md"
+    },
+    {
+      "id": "af_9fa4e23ef4ab1440e97d70b7366bb645",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.2-alpha.md"
+    },
+    {
+      "id": "af_9fc77215c77930aa03baef691b37490c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/known-test-failures.md"
+    },
+    {
+      "id": "af_9fe8b8b0d1bad26bf4270b05cf7b101b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.25.0/audit-mcp-hygiene.md"
+    },
+    {
+      "id": "af_9fede57bae2912103f39161f119350e6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/hover-tooltips-and-scoped-backlog-import.md"
+    },
+    {
+      "id": "af_9ff0d51d7503701b7f1d9d93ec893077",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/error-boundaries-plan.md"
+    },
+    {
+      "id": "af_9fffc778a6121b2aeb0112dd72043304",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/agent/architect.md"
+    },
+    {
+      "id": "af_a03834a81bb41caf570a439a04e4c291",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-ci-merge-gate.md"
+    },
+    {
+      "id": "af_a0ffa77b57c8fc23acf56d43ca7d87bc",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/app/src/index.css"
+    },
+    {
+      "id": "af_a1337c9f7c8dd4ad00612ae4ee887fcd",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/src/nocowboy/docs/migration.md"
+    },
+    {
+      "id": "af_a1b87f4d011276f5b89624ead686eb8c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-mcp-hygiene.md"
+    },
+    {
+      "id": "af_a1c6d0fa844b40943c65704b9a285de6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/changed-files-tab.md"
+    },
+    {
+      "id": "af_a1cb4e1e2ce403d6849a39ffa41e1385",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_a21e60d03da5b318fe62ec3c197f5a2b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_a261459e9021e75707ce19eb64925ae6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/unreachable-cleanup.md"
+    },
+    {
+      "id": "af_a26661432ef61375a3baaf54132d527c",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/tabs.css"
+    },
+    {
+      "id": "af_a2ba81cf7f0ce587098d21da43a52cdf",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/facades.md"
+    },
+    {
+      "id": "af_a2c1220470b9b00860540ca4a8084cc6",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/session-turn.css"
+    },
+    {
+      "id": "af_a314ec1fe129ca489fed7679d5859c2a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/tui-active-agent-indicator.md"
+    },
+    {
+      "id": "af_a421841df76acaa9b3277bfc78becef4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/provider-balance-dashboard.md"
+    },
+    {
+      "id": "af_a46e19fba948b0b0a94953d5a9b04e7c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/src/nocowboy/skills/nocowboy-config.md"
+    },
+    {
+      "id": "af_a543bf76b23c2ce63272a1f75402c76e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.24.0/audit-adapter-conformance.md"
+    },
+    {
+      "id": "af_a5c3125d9f369c65849621601ac4c21b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.2-alpha.md"
+    },
+    {
+      "id": "af_a654719cb892582fed596509641dfa41",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_a66bc49297be2392f94a9db75c7dff13",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/BUN_SHELL_MIGRATION_PLAN.md"
+    },
+    {
+      "id": "af_a6875c231b504fa6ddc55412848d11a0",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/text-strikethrough.css"
+    },
+    {
+      "id": "af_a6c85d98010ec6154e18d0078b42b709",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/server-package.md"
+    },
+    {
+      "id": "af_a6e2ad4ae86b7721125473591fdf3fc7",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/commands-skills-catalog-modal.md"
+    },
+    {
+      "id": "af_a732aaa116f6fc85d929959b3e6fc9ea",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.7.6.md"
+    },
+    {
+      "id": "af_a7433f39900ad5c386f554b09ff1497c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/repo-map.md"
+    },
+    {
+      "id": "af_a7767e2aaaae722425455a560003fe2d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_a78f5c5b48a39166b16610961715962c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/1.26.0/audit-domain-rise-architecture.md"
+    },
+    {
+      "id": "af_a846bf154de82c9c5725b8a2269b7847",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_a85d60e9557a9906eedc6c81f48f52ab",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/puppetmaster-mcp-pm4-alignment.md"
+    },
+    {
+      "id": "af_a89506d746e188ae0858ce0b9d008dc2",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plan-doc-cleanup.md"
+    },
+    {
+      "id": "af_a8a7284aac11a44c8ff1afcea77b1533",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/error-boundaries-plan.md"
+    },
+    {
+      "id": "af_a8bed39b91cc7e79a3ab4ad184ee426a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/src/nocowboy/docs/rules-migration.md"
+    },
+    {
+      "id": "af_a8dad3df99c3fa0f7eb32d85ddedf6d6",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_a90c4df7ad39df582d1d17eb2c47a1b4",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/styles/animations.css"
+    },
+    {
+      "id": "af_a99328d752605037431fec67c268a9ff",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/styles/utilities.css"
+    },
+    {
+      "id": "af_a9a8df5e62b40cbf8952b267f69ad55f",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "docs/analysis/fork-management-audit-2026-10-05.md"
+    },
+    {
+      "id": "af_a9b39aa002493d848b5f23eba368b245",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/p2-a7-agent-handoff-dialog.md"
+    },
+    {
+      "id": "af_a9ec744c2576f00a3129608ced039c60",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_ab4cc5491556868c0dddd797944caa70",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/styles/base.css"
+    },
+    {
+      "id": "af_ab4d6791d77c6306a8ceff424f9e77b6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.1-alpha.md"
+    },
+    {
+      "id": "af_ab8d972145090e5774209288deefc7b2",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/provider-balance-dashboard.md"
+    },
+    {
+      "id": "af_abc008a74932471fee011d136c1fd727",
+      "ruleId": "asset/sql-missing-index",
+      "path": "packages/opencode/migration/20260228203230_blue_harpoon/migration.sql"
+    },
+    {
+      "id": "af_abc16d4cc6b31c4340717bd742ace38e",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/dropdown-menu.css"
+    },
+    {
+      "id": "af_abc82b1eb6f703e8db94a910183231ea",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_abe7f28a88f73e3a789bcc8421be68ee",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.3-alpha.md"
+    },
+    {
+      "id": "af_ac63514bf30fc90eb073ef93fd6ec87e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.8.0.md"
+    },
+    {
+      "id": "af_ac9c645f5022d317d917925e5f24b019",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.4.3.md"
+    },
+    {
+      "id": "af_acc74d20dfba178321ee466e53905ed4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/facades.md"
+    },
+    {
+      "id": "af_ad2ff54de97244c5d24bd30b3ea97ae5",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/kilocode-fork-playbook.md"
+    },
+    {
+      "id": "af_ad9eb82d5737f976c5b191655fd1be7e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/known-test-failures.md"
+    },
+    {
+      "id": "af_adcfc50815e128e04a0438ad0b4905e0",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/context-menu.css"
+    },
+    {
+      "id": "af_adde95c6952d0727fd3e4230664052c5",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.5-alpha.md"
+    },
+    {
+      "id": "af_ae131d6297ed191a568d81b26066f5e9",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/upstream-sync-audit.md"
+    },
+    {
+      "id": "af_ae1f7db0ee2dcd8f283d80e2ed0599f7",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/adr/007-go-runtime-offload.md"
+    },
+    {
+      "id": "af_aec05ee10bdcaaf0a4f70162fd9cd447",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/embedded-web-ui-bundle.md"
+    },
+    {
+      "id": "af_af569e29abd986f14e715990ec83a6af",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_afa3453bf20a8a8c722997110c65dc9e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/analysis/architecture-state-2026-08.md"
+    },
+    {
+      "id": "af_b06db516500733560cd46ff199c3ad21",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/2.0.0/vector-store-switcher.md"
+    },
+    {
+      "id": "af_b0fd496b414d4f9bc4aa0f6347244523",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/p3-add-hooks-mcp-server.md"
+    },
+    {
+      "id": "af_b11cba7f2f2d5f3c5b3a3f0b27e577bd",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/adr/008-independent-harness.md"
+    },
+    {
+      "id": "af_b12e7081bb45bca0ecdd4eb3afd85281",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/list.css"
+    },
+    {
+      "id": "af_b14a60d82f2abb47cd2f7c44223dd9a4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/opentui-stabilization-2026-06-23.md"
+    },
+    {
+      "id": "af_b18a0f4c7591271ca404986c9fb5478a",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/styles/utilities.css"
+    },
+    {
+      "id": "af_b1ae5863359492d64b4442d8d4acab79",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "docs/features/roadmap-checklist.md"
+    },
+    {
+      "id": "af_b205a6f017d8028ef0e91184909e12c3",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/purge-pm3-validator-names.md"
+    },
+    {
+      "id": "af_b22886f4b5840ef2cdff54dd8ed44f6a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-fork.md"
+    },
+    {
+      "id": "af_b22a439562fd6edd66579c0b48003476",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/tui-assembly.md"
+    },
+    {
+      "id": "af_b28e32d342a2425527ee37fe10072d52",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/provider-balance-dashboard.md"
+    },
+    {
+      "id": "af_b2cc8ee17f7869ea3791c4f5a03d50cc",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.4.2.md"
+    },
+    {
+      "id": "af_b3038db9cd38e14d32abbfc71ec56f1b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_b306ed03f17ff1c0cf498f1f91f55dc1",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/plugin-hook-facade.md"
+    },
+    {
+      "id": "af_b32d4d8fdae35caf8829c155f17c2865",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/ru/repo-map.md"
+    },
+    {
+      "id": "af_b348b2043822d8d3196b8b798e311ea8",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/tui-paste-button.md"
+    },
+    {
+      "id": "af_b363ee75347d3aadbc1017dae0d6348e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/1.26.0/audit-domain-api-db.md"
+    },
+    {
+      "id": "af_b38fa670c6a142c6c165bb20559e1df8",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/message-nav.css"
+    },
+    {
+      "id": "af_b3a8c267f46f84ed817e3622c6912e42",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/list.css"
+    },
+    {
+      "id": "af_b3f017019da1057e0a9f6cbfc6ced1b7",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/chinese-model-toolcalling.md"
+    },
+    {
+      "id": "af_b3f49ae630153ee94500632b12d09bee",
+      "ruleId": "asset/css-important",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_b48492f211ae0bdfa4c7436a22d7f95f",
+      "ruleId": "asset/css-important",
+      "path": "packages/ui/src/components/text-shimmer.css"
+    },
+    {
+      "id": "af_b4b0bebd5e4931ba988d247eaa20e561",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_b4efe8e7c21bd9fe9e1f592e0814a715",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.9.0/architect-offers-options.md"
+    },
+    {
+      "id": "af_b5600dd95ad8fa8123109d38a0cdeb00",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/image-preview.css"
+    },
+    {
+      "id": "af_b57ec64e623fe3d009f81a13c2cc3e4c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/src/nocowboy/skills/nocowboy-config.md"
+    },
+    {
+      "id": "af_b63a9295429666d92228066b4a792340",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/plugin-hook-facade.md"
+    },
+    {
+      "id": "af_b651bce8c238f887f01fa3fbf52eb1f4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/embedded-web-ui-bundle.md"
+    },
+    {
+      "id": "af_b666d0a32399e1389c55ecf134800fbb",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/card.css"
+    },
+    {
+      "id": "af_b6e4c287fee21d7032005f52adcbdf01",
+      "ruleId": "asset/css-important",
+      "path": "packages/ui/src/components/card.css"
+    },
+    {
+      "id": "af_b6f7ffc842407baaebf33f751dd95dad",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/src/nocowboy/docs/migration.md"
+    },
+    {
+      "id": "af_b6fb50e8e92cc3de1411286757f62c3c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/facades.md"
+    },
+    {
+      "id": "af_b71e837f7cb818af2069b6e20fe37a1b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/puppetmaster-mcp-pm4-alignment.md"
+    },
+    {
+      "id": "af_b73ab027aaa3d2aec11b451b4d062e45",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/toast.css"
+    },
+    {
+      "id": "af_b7743f8592a20e2a548b2f6868b82751",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/facades.md"
+    },
+    {
+      "id": "af_b7ccb98198a5b50beddd28ae0236bb95",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/toast.css"
+    },
+    {
+      "id": "af_b86648e48cab806fa407a3049bd86b39",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_b872f394225c174a1668111cd3bdd997",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "docs/analysis/fork-management-audit-2026-10-05.md"
+    },
+    {
+      "id": "af_b884284137cc302d1ec5d4053fc04fb5",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/facades.md"
+    },
+    {
+      "id": "af_b8964bbbe3355fdad019a6e80b9cba3e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.3.0.md"
+    },
+    {
+      "id": "af_b916518ffb12acc86bbdb228d4aa4d3c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/upstream-port-list.md"
+    },
+    {
+      "id": "af_b95dd5e1408d96c7ba8f208876250eac",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/tui-icon-hover-hints-and-run-stop.md"
+    },
+    {
+      "id": "af_b97b5b27db0032d9c2d0b8ca0e916172",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/chinese-model-toolcalling.md"
+    },
+    {
+      "id": "af_b98dcf78dec80eb02f01a1409f0b71c6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-adversarial-verifier.md"
+    },
+    {
+      "id": "af_b9a28b07f70e80bed6f83375b881fedf",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/list.css"
+    },
+    {
+      "id": "af_baa47bb1c0acf6448a32eb8b56a3f1ae",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/upstream-port-list.md"
+    },
+    {
+      "id": "af_bb47b67d064f5c918dded91aaf9f2cf9",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.7.2.md"
+    },
+    {
+      "id": "af_bb4b2f92c5bf86d3f8c406dd47d25362",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.7.0.md"
+    },
+    {
+      "id": "af_bb663851edc52eb9aa0a2bcafb0f9a4c",
+      "ruleId": "asset/css-important",
+      "path": "packages/ui/src/components/message-nav.css"
+    },
+    {
+      "id": "af_bb7eae26707d9d67321779f466a39d55",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/1.26.0/audit-domain-rise-architecture.md"
+    },
+    {
+      "id": "af_bc2a85e99d8320c26ac77696b9e9bf24",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/known-test-failures.md"
+    },
+    {
+      "id": "af_bc2fee18bf6f79aa9140712deb08d006",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/tabs.css"
+    },
+    {
+      "id": "af_bc357031531b566e36542d8f4efd15b5",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.24.0/audit-confidence-gating.md"
+    },
+    {
+      "id": "af_bd35b29fa7f78ed37608e1dd67c60029",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.8.1.md"
+    },
+    {
+      "id": "af_bdb4bbb7ab25e119a0f959deb4a530d0",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "REVIEW.md"
+    },
+    {
+      "id": "af_bdcd62236931286afec09c84968679e7",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.23.0/audit-finding-model.md"
+    },
+    {
+      "id": "af_bdddbb99f4bff343d5d9334163ed6395",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/facades.md"
+    },
+    {
+      "id": "af_be0fc83bad43f8a56785014a29ff551b",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/app/src/index.css"
+    },
+    {
+      "id": "af_be1d619abed43f9119d1a8a0f3f835d4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/src/nocowboy/skills/nocowboy-config.md"
+    },
+    {
+      "id": "af_be23268f486919285c54865d08a7af1a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/web-control-client.md"
+    },
+    {
+      "id": "af_be53a57e038e2705a653552b18cebbd7",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/diff-sandbox.md"
+    },
+    {
+      "id": "af_be5dd4873f35e3790f396f17e2e6a986",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/plugin-hook-facade.md"
+    },
+    {
+      "id": "af_beae8e91c50cbfc7abcb5683ec2dd8d1",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/styles/utilities.css"
+    },
+    {
+      "id": "af_bf40744baab23415a60b00e41b04e913",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/deep-context-2m.md"
+    },
+    {
+      "id": "af_bf8036253f48eeb3774c956846188fe9",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.3-alpha.md"
+    },
+    {
+      "id": "af_bfd615e3021868ca0edd2eff9a706416",
+      "ruleId": "asset/css-important",
+      "path": "packages/ui/src/components/text-reveal.css"
+    },
+    {
+      "id": "af_c05f6ac148aa155b41daaffe0abb0e9f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/analysis/audit-2026-09.md"
+    },
+    {
+      "id": "af_c071d1247e2192ff13f67db769d7fe98",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.23.0/unify-roadmap-nutausik-task-link.md"
+    },
+    {
+      "id": "af_c09b6cf94435e68083ba323126d4d0c0",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/facades.md"
+    },
+    {
+      "id": "af_c11092986ed6d7a04bc8dfedd86a1cc2",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_c19f770e5258a56b1d3000352ed4f473",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/changed-files-tab.md"
+    },
+    {
+      "id": "af_c1b1965dfc56bd49231ce25fee30a2c8",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "docs/analysis/fork-management-audit-2026-10-05.md"
+    },
+    {
+      "id": "af_c1b24281217597f4e32ab107ec28dbb4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.4-alpha.md"
+    },
+    {
+      "id": "af_c1bfbd8dfc62ddfab67304817813ad25",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/BUN_SHELL_MIGRATION_PLAN.md"
+    },
+    {
+      "id": "af_c1e144de91db80884114122735845db6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.4.3.md"
+    },
+    {
+      "id": "af_c223a5e0fb06adc1185c81884313fd6d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/tui-icon-hover-hints-and-run-stop.md"
+    },
+    {
+      "id": "af_c23419d3c134364bc18b644c40a62245",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/AGENTS.md"
+    },
+    {
+      "id": "af_c29d27d1820657ea98e77172d0cbb006",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/baseline-freeze.md"
+    },
+    {
+      "id": "af_c31c5bafa462789c2ed039ff08f7979d",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/card.css"
+    },
+    {
+      "id": "af_c334545573379692fd3b6bc654aaa51b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/kilocode-fork-playbook.md"
+    },
+    {
+      "id": "af_c3a4baa073bb154cb7af9a144371d2e3",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/dogfooding-strategy.md"
+    },
+    {
+      "id": "af_c3e23aa40b27494b8c6146eed3f903df",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/headless-tui-test-harness.md"
+    },
+    {
+      "id": "af_c428f9e481efd077ad34f94d4c1ed814",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-constitution-mcp.md"
+    },
+    {
+      "id": "af_c43d4aa3c69495415b8e8ed2f461e600",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_c45d5420381ebd08e7cfe08a6464fd78",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/ticket-editor-file-modes.md"
+    },
+    {
+      "id": "af_c4691d775d55cf886a19e8e97fdd7e53",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/web-control-client.md"
+    },
+    {
+      "id": "af_c4917a0d5c6cf3f3210620fb653b34d0",
+      "ruleId": "asset/infra-container-root",
+      "path": "packages/opencode/Dockerfile"
+    },
+    {
+      "id": "af_c534e7d89a7774413d63ff3b1cd75419",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.4.3.md"
+    },
+    {
+      "id": "af_c57d0552fcd74d2d60f09b8b6fb4e5d9",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/roadmap-isolated-worktrees.md"
+    },
+    {
+      "id": "af_c6417d334f95f42c885e27d1bbdad5cf",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/checkbox.css"
+    },
+    {
+      "id": "af_c71187791c5ff00a7c93fee8b7724a70",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_c712d0fecabd54b5052d4c0c826049e6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-constitution-mcp.md"
+    },
+    {
+      "id": "af_c73e536497657c1966eaad3129135b59",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/AGENTS.md"
+    },
+    {
+      "id": "af_c7eccaa008a7766376b5b0ce63a15bb3",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.9.0/multi-instance-low-rss.md"
+    },
+    {
+      "id": "af_c7f0d110e294702a4269204f134f6829",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/repo-map.md"
+    },
+    {
+      "id": "af_c85317bafa1259fe12d67c2bf38463a0",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/toast.css"
+    },
+    {
+      "id": "af_c89c2fdfce1c200a579c9d2cb561fcf3",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/headless-tui-test-harness.md"
+    },
+    {
+      "id": "af_c929b23bc46c67089c3de9edf98b17d0",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/activity-process-controls.md"
+    },
+    {
+      "id": "af_c9513593dacb42a0b24a7f18c2b24eae",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_c9692bab657ff74a2a5ba047cbeba31b",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/switch.css"
+    },
+    {
+      "id": "af_c99bf32f1b129d1ab5df293018625200",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-fork.md"
+    },
+    {
+      "id": "af_c9bbd1737e8276cb5990e6df6010ed87",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.3.0.md"
+    },
+    {
+      "id": "af_c9df8978eb04e0ba1f31c6f76ff08cbd",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "docs/analysis/fork-management-audit-2026-10-05.md"
+    },
+    {
+      "id": "af_c9ef7c863dac2bc260d56e32aad8e51f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/repo-map.md"
+    },
+    {
+      "id": "af_ca1a3e0a48d00294161c46acd151eaee",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/checkbox.css"
+    },
+    {
+      "id": "af_ca206ef898f97c9ff2799157e8270d40",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/accordion.css"
+    },
+    {
+      "id": "af_ca21f39bfa4d47b8fc2c128b9a3dc583",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/facades.md"
+    },
+    {
+      "id": "af_ca2df0c4069f07760ad337131f1beab4",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/toast.css"
+    },
+    {
+      "id": "af_ca3b0a6117df385c0e35b3544c0e0179",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_ca9d83d917387a3ec62a4ba289c9c313",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/image-preview.css"
+    },
+    {
+      "id": "af_caec3f3f76f7c15f621125391fdcb250",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-constitution-mcp.md"
+    },
+    {
+      "id": "af_cc1f28147fa26eb9e8ff724a31384c8a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/autopilot-mode-vs-roadmap-target.md"
+    },
+    {
+      "id": "af_cc3da57bbb827feb6fcd2d128327d93f",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/text-field.css"
+    },
+    {
+      "id": "af_cc95f781707643e00ee98dec62ec5dcc",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_cccc99f4290542c55530c242793862dd",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_cce1efba837da84522f9616ed548d595",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.4.3.md"
+    },
+    {
+      "id": "af_cd185a417b2013f369c2d082d4247579",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/test/EFFECT_TEST_MIGRATION.md"
+    },
+    {
+      "id": "af_cd32c45a14193abd1ddcd59257bf9c92",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/test/EFFECT_TEST_MIGRATION.md"
+    },
+    {
+      "id": "af_cd5e5bcdcdeda9c847898844d7684512",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/file.css"
+    },
+    {
+      "id": "af_ce8d3b0220ac6436ee2030f7b7358610",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "packages/opencode/src/nocowboy/docs/rules-migration.md"
+    },
+    {
+      "id": "af_cf4e40c0e93e77d728c0decec08cc21b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/adr/001-external-patterns-integration.md"
+    },
+    {
+      "id": "af_cf6abfab25e1eb216bf5c4f95db924d5",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/ticket-editor-file-modes.md"
+    },
+    {
+      "id": "af_cf700860a17cbebe001b4952e83e9bcd",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/autonomous-harness-hardening.md"
+    },
+    {
+      "id": "af_cf8cde364c68b7683907d15c6c05f0bc",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/nocowboy-i18n-package.md"
+    },
+    {
+      "id": "af_cfbe339d302ff9513a728ec6569bfc72",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/unreachable-cleanup.md"
+    },
+    {
+      "id": "af_cfc8a6be2f626b85c17539491e6386f4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.3-alpha.md"
+    },
+    {
+      "id": "af_cfd33051a99e0d9c8a731e133da048d4",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "docs/archive/rust-tui-plan.md"
+    },
+    {
+      "id": "af_cff430e358f475280fd24d2e5527697f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/embedded-web-ui-bundle.md"
+    },
+    {
+      "id": "af_d0159728c94972012c260ee57a10fbaa",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_d02dc05f27d0be48a35a4a30621693e8",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-constitution-mcp.md"
+    },
+    {
+      "id": "af_d05c7b456c9b1e6fd27a1820aefff412",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.6-alpha.md"
+    },
+    {
+      "id": "af_d06ce95f9c3673d6cc1ac8059cc511c3",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-constitution-mcp.md"
+    },
+    {
+      "id": "af_d09d8df9e0c3d2259ff36147f724d835",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/p1-memory-system.md"
+    },
+    {
+      "id": "af_d0a74ad485e3fea03830a96eef91ef9f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/backport-subagent-depth-resume.md"
+    },
+    {
+      "id": "af_d0dbcc4747a82741d654fbefeaaa3273",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/toast.css"
+    },
+    {
+      "id": "af_d1cb6584e667b5c73a836e90680dc734",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/app/src/index.css"
+    },
+    {
+      "id": "af_d1db81e3ca7532ba9688676e52d0aac7",
+      "ruleId": "asset/sql-destructive-statement",
+      "path": "packages/opencode/migration/20260427172553_slow_nightmare/migration.sql"
+    },
+    {
+      "id": "af_d23fdefd2b4cbd86116707f190e03164",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/puppetmaster-mcp-no-rule-injection.md"
+    },
+    {
+      "id": "af_d27c2aa0bc2a3285758f77fa5c71457d",
+      "ruleId": "asset/css-important",
+      "path": "packages/ui/src/components/text-reveal.css"
+    },
+    {
+      "id": "af_d29b1eaca8f0739c427b6c207e482f6a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/TAB_ARCHITECTURE.md"
+    },
+    {
+      "id": "af_d2d995fa9543333f449350039b53c6fa",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plan-doc-cleanup.md"
+    },
+    {
+      "id": "af_d3604f5b4a70ea9c94ad431d2e99c178",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/backlog-release-folders.md"
+    },
+    {
+      "id": "af_d408cee62d04ec2877ba43145e1d2d62",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/markdown.css"
+    },
+    {
+      "id": "af_d4b6dbc4a7e807dc7245624d33917c53",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.8.0.md"
+    },
+    {
+      "id": "af_d4bdda907e76195c3673e4555104d271",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/p2-mcp-management.md"
+    },
+    {
+      "id": "af_d4fc9c3a8729295674f111e83bb548b4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/kilocode-fork-playbook.md"
+    },
+    {
+      "id": "af_d4fd8241a0019e75faed45008b35aef5",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/skillopt-integration.md"
+    },
+    {
+      "id": "af_d5423f227be2c1ae317b50b45f5d1fe1",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/soul-engine-agent-scoping.md"
+    },
+    {
+      "id": "af_d5e36278ddff709b871838c2fe14f2dd",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.9.0/unreachable-cleanup.md"
+    },
+    {
+      "id": "af_d5f842dc9fba9100cbf9fa2bb17c8407",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.3.0.md"
+    },
+    {
+      "id": "af_d6539f22608690bf03bfa4086ee11929",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/src/nocowboy/skills/nocowboy-config.md"
+    },
+    {
+      "id": "af_d6b7fa8b8d521665a878495c17e1fff3",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/facades.md"
+    },
+    {
+      "id": "af_d6d361709333df53f85e0d725ab8f5e1",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/lazy-cli-startup.md"
+    },
+    {
+      "id": "af_d71b3f9bcbe0b9b08e9819d58479319e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/lazy-cli-startup.md"
+    },
+    {
+      "id": "af_d762206d38b26ed67022826843f69f3c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/error-boundaries-plan.md"
+    },
+    {
+      "id": "af_d7b93eeb6dc6124273568330ea739ef9",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plan-doc-cleanup.md"
+    },
+    {
+      "id": "af_d8386a99da6c2d3bcdfe5767008892d7",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/llm/AGENTS.md"
+    },
+    {
+      "id": "af_d8439c71a27e2127bc130dd3424755f0",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plan-doc-cleanup.md"
+    },
+    {
+      "id": "af_d89bc799937a2e053a40a38006bafa87",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/1.27.0/audit-orchestrator.md"
+    },
+    {
+      "id": "af_d89efb78a31879a2ee62b0aedfebec51",
+      "ruleId": "asset/css-important",
+      "path": "packages/ui/src/components/text-reveal.css"
+    },
+    {
+      "id": "af_d8e7c3ea6f1084d273387a6b35cbc02a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/TAB_ARCHITECTURE.md"
+    },
+    {
+      "id": "af_d90b8297d8de2030ab49c57fd1324a21",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.4-alpha.md"
+    },
+    {
+      "id": "af_d9c2b3ffd9f0385f87a528f74889a9b9",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/changed-files-tab.md"
+    },
+    {
+      "id": "af_d9ef52cd9ee2a3bc8a70ff43cc7f8b3b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/known-test-failures.md"
+    },
+    {
+      "id": "af_da04dede1212745b775b072e78cf310c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/facades.md"
+    },
+    {
+      "id": "af_da0a200a6bd9d875e756b93aa99d3d8c",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/radio-group.css"
+    },
+    {
+      "id": "af_dade3549c0bb80fa66da4ac3246fb4d3",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/pmshops-architecture-audit.md"
+    },
+    {
+      "id": "af_db19a84c6b2ec710968beac76c457b54",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/tooltip.css"
+    },
+    {
+      "id": "af_db2adba001c95236560459020dd4ed06",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/server-package.md"
+    },
+    {
+      "id": "af_db2d981084c79ce2b8f58dae7994e8c6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/README.md"
+    },
+    {
+      "id": "af_db347b575de536f8d8643ee06e3bc13c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.2-alpha.md"
+    },
+    {
+      "id": "af_dc191dc5812ef09375b0d97cbd1e3257",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/analysis/harness-scan-2026-11.md"
+    },
+    {
+      "id": "af_dc2210919a9f19a20cb3a8d1ea8e1db6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/web-control-client.md"
+    },
+    {
+      "id": "af_dc71079e76a8d118d442616cb6131f1f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.0-alpha.md"
+    },
+    {
+      "id": "af_dc79de4b7acfced2755097c75596a948",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-constitution-mcp.md"
+    },
+    {
+      "id": "af_dcb6b95c43f47827ad5414fb2465f804",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-adversarial-verifier.md"
+    },
+    {
+      "id": "af_dcf48c3abed8fed53e8bea146b3b126f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_dd59306d12b781abc1e0f6e2750a4668",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/p2-mcp-management.md"
+    },
+    {
+      "id": "af_ddc0106e233ae2fa93be834e25b1dd39",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "docs/analysis/fork-management-audit-2026-10-05.md"
+    },
+    {
+      "id": "af_dddecd8bb0521ca94abb411ba5bf9f29",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_ddee517413efcde7a58da44123dd802e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-fork.md"
+    },
+    {
+      "id": "af_dea89daf2c17387c9c190f878a1a37e1",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/baseline-freeze.md"
+    },
+    {
+      "id": "af_ded66697a550de1fc026a126f4a194b5",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_def12f2113ac2da905f8254cc72c4de2",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/checkbox.css"
+    },
+    {
+      "id": "af_df351f7526e4adcc1789121a0fe5a30d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.2-alpha.md"
+    },
+    {
+      "id": "af_df67b1d1d384caf09e20486754753e73",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/styles/base.css"
+    },
+    {
+      "id": "af_df8a14a7f09b4cc7871954c5efd6b691",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/daemon-lifecycle.md"
+    },
+    {
+      "id": "af_dfda310459cbedcecb5a41ef32dc27c2",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/purge-pm3-validator-names.md"
+    },
+    {
+      "id": "af_dfec4f7d3b78e4dd8e398051df7b6a11",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.4.3.md"
+    },
+    {
+      "id": "af_dfee43d8eb99a5d67dec3dcbc00b99d0",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/baseline-freeze.md"
+    },
+    {
+      "id": "af_e06f465c951bd7079a3fe15ecd6bac85",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/commands-skills-cleanup.md"
+    },
+    {
+      "id": "af_e07b61b10a2fc6393bab4cc61624a365",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.9.0/settings-config-editor.md"
+    },
+    {
+      "id": "af_e0a65315ba9b75be70d153bbb3779759",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.4.0.md"
+    },
+    {
+      "id": "af_e0b506f55e207f2990b816c5005721ee",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.9.0/tui-assembly.md"
+    },
+    {
+      "id": "af_e14ae5035820dbfd99c35134de2d584b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/BUN_SHELL_MIGRATION_PLAN.md"
+    },
+    {
+      "id": "af_e171ba394e103520515138f9dd078b22",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/image-preview.css"
+    },
+    {
+      "id": "af_e188c1400a610a9261135f832123a60d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/mobile-auth-hardening.md"
+    },
+    {
+      "id": "af_e194751b444a0b4a592b0ea5211db48f",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/message-nav.css"
+    },
+    {
+      "id": "af_e1bf8a778b5ed57c6c891a14ff9fe11f",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/checkbox.css"
+    },
+    {
+      "id": "af_e273a9d7e4eb36ffa56f39731e092803",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_e2fe1e5e5c642a35d6fe4235c8951a19",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/ru/repo-map.md"
+    },
+    {
+      "id": "af_e3b1ab7f326ea1469a27c51da2815d6e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-finding-model.md"
+    },
+    {
+      "id": "af_e41a8b749466d2bc9bb25927911a9b72",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_e442304c5523562ac8792fa409cc28f8",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/BUN_SHELL_MIGRATION_PLAN.md"
+    },
+    {
+      "id": "af_e44b310a13934d9521cb77430a6fb22c",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_e4da72348394e1ec4f3da5059b17848b",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/switch.css"
+    },
+    {
+      "id": "af_e4e9d3b4e3191a218dc35f9f3735ca39",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_e51317a797fcf094bf7e18b3fe341d5f",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/message-nav.css"
+    },
+    {
+      "id": "af_e533bf7f4e6387322a477061d0cb8664",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_e56d01f34d25338ce735886f01e25d94",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-confidence-gating.md"
+    },
+    {
+      "id": "af_e5ef2756571c97ddf9e0e1f5c3cf93bf",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/styles/theme.css"
+    },
+    {
+      "id": "af_e672a106d699bcaa65592cbaae4c8d14",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_e693cb03bbd70bb1ca363f9506b2100e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/analysis/token-cost-fix-plan.md"
+    },
+    {
+      "id": "af_e6c3216235ccf1dabdc55543118c41f9",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.9.0/changed-files-tab.md"
+    },
+    {
+      "id": "af_e6d83847ef4f3a7a3768082ad30da1c2",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/hover-card.css"
+    },
+    {
+      "id": "af_e71844c1aeddfc30807575a3ccb0acfb",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_e7386f3ebc1aaccbb8aa01d2305c643a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/src/nocowboy/skills/nocowboy-config.md"
+    },
+    {
+      "id": "af_e74e79e0a03938a1986c12709639d38f",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_e78050a212e97fd5b4986d9d065e66d8",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-ci-merge-gate.md"
+    },
+    {
+      "id": "af_e788bbc2530f542734125a844dd00736",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/opentui-stabilization-2026-06-23.md"
+    },
+    {
+      "id": "af_e873b7c121f6bc00bc21cc5e3b09d753",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/mcp-packages-ready.md"
+    },
+    {
+      "id": "af_e882884f328a94f293c492f6a50b6295",
+      "ruleId": "asset/sql-destructive-statement",
+      "path": "packages/opencode/migration/20260410174513_workspace-name/migration.sql"
+    },
+    {
+      "id": "af_e899843d507f9479665293da28fe2cbb",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.4.2.md"
+    },
+    {
+      "id": "af_e8ac9bea3fcb43fb836d96a887bb6eab",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/1.26.0/audit-puppetmaster-profile.md"
+    },
+    {
+      "id": "af_e929e9b678c38c5b1c5933afa00f2473",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_e9a4cef45c805f012ab3625342df37f4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_e9bbe229622246b4666466b9e68f60da",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_e9cc0bc3802ad6d48ae340514000aee2",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_ea3c1a2975c9c1b581668c1e3ccc13de",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_ea6e6f44e1e474f4156b62d1deae0255",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/session-review.css"
+    },
+    {
+      "id": "af_ea7d981357a0e0350995178e2f2057ca",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/animated-number.css"
+    },
+    {
+      "id": "af_eaef5ee13f2a4c925906a78d68e45dad",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/test/EFFECT_TEST_MIGRATION.md"
+    },
+    {
+      "id": "af_eb30bfed34bf1cebb2d92340e14808cf",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-contract-drift.md"
+    },
+    {
+      "id": "af_eb75f2416094a1a2dfb7c0812f7a1cb7",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/src/nocowboy/skills/nocowboy-config.md"
+    },
+    {
+      "id": "af_eb79105831fd6b063a9b121b4ec70ac4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/migration.md"
+    },
+    {
+      "id": "af_eb996f4857fd296afeba8eb2b0ce1678",
+      "ruleId": "asset/css-z-index",
+      "path": "packages/ui/src/components/image-preview.css"
+    },
+    {
+      "id": "af_ebf5468b4d82da020b4930dfdf2063fa",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/AGENTS.md"
+    },
+    {
+      "id": "af_ec9abe825849bce96ae8029287e8287c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/changed-files-tab.md"
+    },
+    {
+      "id": "af_eca44d488d028ae8e8e2f75f1ef1c81a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/sandbox-docker.md"
+    },
+    {
+      "id": "af_eca6d1e849776c8d273b3a45217d69db",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/skillopt-integration.md"
+    },
+    {
+      "id": "af_ecdf869315794547a005ebe3a8104773",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/ru/repo-map.md"
+    },
+    {
+      "id": "af_ed55784231f48d51fe244068f3212eb6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/AGENTS.md"
+    },
+    {
+      "id": "af_ed7b2e791721a9f1c0cb209bdbd3a73d",
+      "ruleId": "asset/markdown-broken-link",
+      "path": "packages/opencode/src/nocowboy/docs/migration.md"
+    },
+    {
+      "id": "af_edc2560d81337074dcc9e8914264ad2b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-renar-metrics.md"
+    },
+    {
+      "id": "af_eddbe713f075fc48c6d255f16ea93fa6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/reference/kilocode-fork-playbook.md"
+    },
+    {
+      "id": "af_edeb790f4ca8de298edda14c1932d6d4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/p2-a7-agent-handoff-dialog.md"
+    },
+    {
+      "id": "af_edf0511e2179198c54df9dd51f0e5bd2",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_ee093bf0907baec877a3869f6be2af9d",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_ee17a69002dce964ead3e811b74c259c",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/repo-map.md"
+    },
+    {
+      "id": "af_eeb7c46251fa1c42bf0f6346dd3422d2",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/p2-a7-agent-handoff-dialog.md"
+    },
+    {
+      "id": "af_eef71c0f793a1981794d7b84f9029d23",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/BUN_SHELL_MIGRATION_PLAN.md"
+    },
+    {
+      "id": "af_ef6489c23d273cc5ae73816025e8d63e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/puppetmaster-mcp-no-rule-injection.md"
+    },
+    {
+      "id": "af_ef97e42d96a9ad9305a05d9ad0c1ce3f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-full-report.md"
+    },
+    {
+      "id": "af_f091b5d6a65e6007ad0932889b4dfda6",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/tabs.css"
+    },
+    {
+      "id": "af_f096f2ad192b5eb56c71928b40b00b37",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/multi-instance-low-rss.md"
+    },
+    {
+      "id": "af_f0adb8ccb5a40a6167e30e435a173e54",
+      "ruleId": "asset/css-hardcoded-color",
+      "path": "packages/ui/src/components/switch.css"
+    },
+    {
+      "id": "af_f0d3738ced2174fb7ed4947354a5e953",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_f0ee3ec8003944380498b10e0d94cfa2",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/daemon-lifecycle.md"
+    },
+    {
+      "id": "af_f0f2e3ea2fdffd0ca1af732ba9338020",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.3.1.md"
+    },
+    {
+      "id": "af_f1085783e789665a1d195eeff1d277fc",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/file-icon.css"
+    },
+    {
+      "id": "af_f142fa064d22c7f21f886ea32a5730ce",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_f192d066bb2a6aa4cff64ac2840453bf",
+      "ruleId": "asset/css-undefined-token",
+      "path": "packages/ui/src/components/tool-status-title.css"
+    },
+    {
+      "id": "af_f193a80c7ff6ddeb4add56fa6dafd9a6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/baseline-freeze.md"
+    },
+    {
+      "id": "af_f19b768315aeb6920238421d62dc195a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/headless-tui-test-harness.md"
+    },
+    {
+      "id": "af_f1a3a626bf5ae15cd41de57de99e1493",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packaging/config/instructions/path-rules-loader.md"
+    },
+    {
+      "id": "af_f1b3e396463229e18ecadb0f60d0d348",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_f21835c833e52b999e3e85b032ba84bc",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/purge-pm3-validator-names.md"
+    },
+    {
+      "id": "af_f2a07b39288a0fb5cc6037992fe44921",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/error-boundaries-plan.md"
+    },
+    {
+      "id": "af_f2a130987382aba616a1efb2d50390a8",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/lazy-cli-startup.md"
+    },
+    {
+      "id": "af_f2a93e29d5ba1e88488fad24f172952d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/lazy-cli-startup.md"
+    },
+    {
+      "id": "af_f3038f00e7794504fc12834832d14c4a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/nocowboy-genesis.md"
+    },
+    {
+      "id": "af_f33a9f27279b8b7fac2d6d065ce22a26",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/hover-tooltips-and-scoped-backlog-import.md"
+    },
+    {
+      "id": "af_f39c032ee45ec07f65a02c7a908f4ada",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/mcp-minimize.md"
+    },
+    {
+      "id": "af_f3e0f9c82bb6ba5218ead3aa6ac4ba6d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/facades.md"
+    },
+    {
+      "id": "af_f403725ea9cd7ceae0acb4efea13fc34",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.9.0/mcp-minimize.md"
+    },
+    {
+      "id": "af_f4128c047a16be0ded5f01b7221231be",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.21.0/sidebar-mouse-resize.md"
+    },
+    {
+      "id": "af_f423a1ffadca3786e1c7b62a92efbac9",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/working/1.25.0/audit-scope-noncode-assets.md"
+    },
+    {
+      "id": "af_f4363308e97df51153d6dd64c9a3cbc6",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/chinese-model-toolcalling.md"
+    },
+    {
+      "id": "af_f4514c637074de2c181d8cc4e3fa9351",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/1.26.0/audit-domain-legal-fz152.md"
+    },
+    {
+      "id": "af_f53fc1b6775af56d41e92e00102ac6bf",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/llm/AGENTS.md"
+    },
+    {
+      "id": "af_f58107ad3298298c613f8d9c6ec40533",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/file.css"
+    },
+    {
+      "id": "af_f5cafbb7e8678eb74e2ec0bf09224227",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "README.md"
+    },
+    {
+      "id": "af_f5e3b77e643c2092be29fa22b343b55a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/todo.md"
+    },
+    {
+      "id": "af_f642c1d4678f3e8c1d477bb19a87ad89",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/finished/1.9.0/commands-skills-catalog-modal.md"
+    },
+    {
+      "id": "af_f6f379ad18213f0d6d77081277da9cbe",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/p3-add-hooks-mcp-server.md"
+    },
+    {
+      "id": "af_f7632df61b5d1628da8f4b25793009e2",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/1.26.0/audit-semantic-corpus.md"
+    },
+    {
+      "id": "af_f804aec96ab5b3381bac61727dcfe8ac",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_f821dae75ac3e1cda160b7fce583fb01",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plan-doc-cleanup.md"
+    },
+    {
+      "id": "af_f90c5e674a7eb2ab43f5dfee7bece07b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/mcp-minimize.md"
+    },
+    {
+      "id": "af_f99d043ad45c73d8b41c2790b82b83b7",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/attestations/v0.10.0/lang-switcher-settings.md"
+    },
+    {
+      "id": "af_f9af57d23f4eeed9c89320cda3e543d4",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/dogfooding-strategy.md"
+    },
+    {
+      "id": "af_fa48751eb0893c5412ca0b4e55816796",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/backlog/1.26.0/audit-puppetmaster-profile.md"
+    },
+    {
+      "id": "af_fa5f5eea91d80ab95e40c4f0883d1955",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_fa92a471e0bab001e92e178a98f196e3",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-finding-model.md"
+    },
+    {
+      "id": "af_fac61bb09206a72ad2e18dcbcd3de52d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/opentui-stabilization-2026-06-23.md"
+    },
+    {
+      "id": "af_fb096d8c14e427cad4393242b7c6dcfc",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.3-alpha.md"
+    },
+    {
+      "id": "af_fb113b73c428ef2c3c71e2fa8fe0e3bf",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/PRINCIPLES.md"
+    },
+    {
+      "id": "af_fb5d6474c1d6d37cf158fdac0780fa29",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/baseline-freeze.md"
+    },
+    {
+      "id": "af_fbad8d8705afd65fd2ac78998289a51b",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "REVIEW.md"
+    },
+    {
+      "id": "af_fbd57a7945f8f2ebf35a940e496bcf58",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.3.1.md"
+    },
+    {
+      "id": "af_fbe7bfbe6beb2e4744447bda50251ac1",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/codex_audit/autopilot-diff-triage-2026-10-06.md"
+    },
+    {
+      "id": "af_fc2c1b7cc4ac1dcd2b9be30c98d8c4c2",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/mcp-minimize.md"
+    },
+    {
+      "id": "af_fc6756c5ea3ccb4274f23f15ddbcc78b",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/message-part.css"
+    },
+    {
+      "id": "af_fd14429818dbf90bc3195c01f8560a9d",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/russian-system-prompts-all.md"
+    },
+    {
+      "id": "af_fd3232603d8b63c0b4650c412138ea81",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/tui-icon-hover-hints-and-run-stop.md"
+    },
+    {
+      "id": "af_fd3dfbb0c19064961d937c03938503a2",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/audit-mcp-hygiene.md"
+    },
+    {
+      "id": "af_fd8d2c8efe3cebbe2d1c5aab03bab41f",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/BUN_SHELL_MIGRATION_PLAN.md"
+    },
+    {
+      "id": "af_fe3323b78f9efe802be7c11937ceabdf",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plan-doc-cleanup.md"
+    },
+    {
+      "id": "af_fe371f6771734ab33d14fad68f19bd6a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "packages/opencode/specs/effect/facades.md"
+    },
+    {
+      "id": "af_fe456afde0d386501fcf25c4a8cbebd2",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/daemon-lifecycle.md"
+    },
+    {
+      "id": "af_fe6d2b7944f06336255c531f0be50390",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.7.0.md"
+    },
+    {
+      "id": "af_feac08c9c0de52673f7a1361fe8e14aa",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.0.6-alpha.md"
+    },
+    {
+      "id": "af_ff212f9b2dc8dc68ca2b2d085847ba8a",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/baseline-freeze.md"
+    },
+    {
+      "id": "af_ff3d9a9445902c818b1cfe3fc8f108d1",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/releases/1.3.0.md"
+    },
+    {
+      "id": "af_ff7b63da4bb584735f639d177b287bbd",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/features/activity-process-controls.md"
+    },
+    {
+      "id": "af_ffa8643f79a76fcb476a17ec5fae190e",
+      "ruleId": "asset/markdown-stale-reference",
+      "path": "docs/archive/plans/plan-fork.md"
+    },
+    {
+      "id": "af_ffd45a78dabee6d8aab36d633ce54744",
+      "ruleId": "asset/css-unused-selector",
+      "path": "packages/ui/src/components/file-icon.css"
+    }
+  ]
+}

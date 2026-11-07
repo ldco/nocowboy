@@ -105,9 +105,11 @@ const LANGUAGE_BY_EXTENSION: Readonly<Record<string, string>> = {
 }
 
 /**
- * Documentation, data and style files are not programming languages; auditing
- * them would drown the coverage report. They stay in the matrix (so the report
- * can name them) but the coverage walk does not treat them as source files.
+ * Documentation, data and style files are not programming languages; the graph
+ * and language-pack rules would drown in them. They stay in the matrix (so the
+ * report can name them) but the coverage walk does not treat them as source
+ * files. They are audited by the separate deterministic asset scope instead
+ * (`audit/rules/assets/`): exclusion from the graph is not a blind spot.
  */
 export const NON_CODE_EXTENSIONS: ReadonlySet<string> = new Set([
   "css",

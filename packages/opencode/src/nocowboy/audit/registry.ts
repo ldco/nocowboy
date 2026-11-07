@@ -27,6 +27,7 @@ import { UNSAFE_RULES } from "./rules/unsafe"
 import { LANGUAGE_PACK_RULES } from "./languages/catalog"
 import { CONTRACT_RULES } from "./rules/contract"
 import { BOUNDARY_RULES } from "./rules/boundary"
+import { ASSET_RULES } from "./rules/assets/index"
 import { blockingPolicyFor, type BlockingRuleSpec } from "./precision/policy"
 
 export interface AuditRule {
@@ -315,6 +316,9 @@ export const CORE_RULES: readonly AuditRule[] = [
   ...CONTRACT_RULES,
   // Trust-boundary validation adapters (typescript, python); append-only.
   ...BOUNDARY_RULES,
+  // Non-code asset scope (css, html, config, infra, sql, manifests); append-only.
+  // These rules emit hypothesis/info findings: scope, not hard gates.
+  ...ASSET_RULES,
   // Language packs (typescript, python, go) remain the trailing group; append-only.
   ...LANGUAGE_PACK_RULES,
 ]

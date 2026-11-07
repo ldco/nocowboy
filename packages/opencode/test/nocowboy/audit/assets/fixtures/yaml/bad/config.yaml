@@ -1,0 +1,4 @@
+password: supersecret123
+db:
+  host: localhost
+  host: replica

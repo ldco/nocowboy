@@ -112,41 +112,34 @@ async function releaseBudget(
   }
 }
 
-function main(): Promise<number> | number {
-  const args = process.argv.slice(2)
-  if (args.includes("--help") || args.includes("-h")) {
-    console.log(
-      [
-        "usage: bun scripts/audit-ci.ts [--root <dir>] [--base <ref> | --staged | --changed <list> | --full]",
-        "                                [--baseline <file>] [--language <lang>] [--json]",
-        "       bun scripts/audit-ci.ts --release-budget [--enforce] [--release-version <v>] [--root <dir>] [--json]",
-        "",
-        "release budget: without --enforce it only informs (hotfix lines stay informational)",
-        "exit: 0 clean/within budget, 1 new finding/over target (enforced), 2 incomplete/configuration error",
-      ].join("\n"),
-    )
-    return 0
-  }
+const USAGE = [
+  "usage: bun scripts/audit-ci.ts [--root <dir>] [--base <ref> | --staged | --changed <list> | --full]",
+  "                                [--baseline <file>] [--language <lang>] [--json]",
+  "       bun scripts/audit-ci.ts --release-budget [--enforce] [--release-version <v>] [--root <dir>] [--json]",
+  "",
+  "release budget: without --enforce it only informs (hotfix lines stay informational)",
+  "exit: 0 clean/within budget, 1 new finding/over target (enforced), 2 incomplete/configuration error",
+].join("\n")
 
-  const root = option(args, "root") ?? join(import.meta.dir, "..")
+function isMergeGateMode(args: readonly string[]): boolean {
+  return args.includes("--full") || args.includes("--staged") || Boolean(option(args, "base")) || Boolean(option(args, "changed"))
+}
+
+function releaseBudgetMode(args: readonly string[], root: string): number | Promise<number> {
+  if (isMergeGateMode(args)) {
+    console.error("audit-ci: --release-budget cannot be combined with a merge-gate mode")
+    return MERGE_GATE_EXIT_INCOMPLETE
+  }
+  return releaseBudget(root, args.includes("--enforce"), option(args, "release-version"), args.includes("--json"))
+}
+
+function gateMode(args: readonly string[], root: string): Promise<number> {
   const full = args.includes("--full")
   const explicit = option(args, "changed")?.split(",").map((value) => value.trim()).filter(Boolean)
   const base = option(args, "base")
   const staged = args.includes("--staged")
-  const enforce = args.includes("--enforce")
-
-  if (args.includes("--release-budget")) {
-    if (full || explicit || base || staged) {
-      console.error("audit-ci: --release-budget cannot be combined with a merge-gate mode")
-      return MERGE_GATE_EXIT_INCOMPLETE
-    }
-    return releaseBudget(root, enforce, option(args, "release-version"), args.includes("--json"))
-  }
-  if (enforce) {
-    console.error("audit-ci: --enforce requires --release-budget")
-    return MERGE_GATE_EXIT_INCOMPLETE
-  }
-
+  const baseline = option(args, "baseline")
+  const language = option(args, "language")
   return gate(
     {
       root,
@@ -154,11 +147,26 @@ function main(): Promise<number> | number {
       ...(full ? {} : explicit ? { changed: explicit } : {}),
       ...(full ? {} : base ? { base } : {}),
       ...(full ? {} : staged ? { staged } : {}),
-      ...(option(args, "baseline") ? { baselinePath: option(args, "baseline") } : {}),
-      ...(option(args, "language") ? { language: option(args, "language") } : {}),
+      ...(baseline ? { baselinePath: baseline } : {}),
+      ...(language ? { language } : {}),
     },
     args.includes("--json"),
   )
+}
+
+function main(): Promise<number> | number {
+  const args = process.argv.slice(2)
+  if (args.includes("--help") || args.includes("-h")) {
+    console.log(USAGE)
+    return 0
+  }
+  const root = option(args, "root") ?? join(import.meta.dir, "..")
+  if (args.includes("--release-budget")) return releaseBudgetMode(args, root)
+  if (args.includes("--enforce")) {
+    console.error("audit-ci: --enforce requires --release-budget")
+    return MERGE_GATE_EXIT_INCOMPLETE
+  }
+  return gateMode(args, root)
 }
 
 process.exitCode = await main()

@@ -1,0 +1,13 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo
+spec:
+  template:
+    spec:
+      hostPID: true
+      containers:
+        - name: demo
+          image: demo:latest
+          securityContext:
+            privileged: true

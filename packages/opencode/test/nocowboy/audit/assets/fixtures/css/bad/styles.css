@@ -1,0 +1,17 @@
+.card {
+  color: #ff0000;
+  margin: 13px;
+  z-index: 9999;
+}
+.title {
+  color: rgb(10, 20, 30) !important;
+}
+.unused-selector {
+  padding: 24px;
+}
+:root {
+  --unused-token: #fff;
+}
+.scope {
+  color: var(--missing-token);
+}

@@ -1,0 +1,4 @@
+[db]
+password = "supersecret123"
+host = "localhost"
+host = "replica"

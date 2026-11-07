@@ -1,0 +1,13 @@
+static_resources:
+  listeners:
+    - filter_chains:
+        - transport_socket:
+            name: envoy.transport_sockets.tls
+          filters:
+            - typed_config:
+                response_headers_to_add:
+                  - header: { key: X-Frame-Options, value: DENY }
+                rate_limits: {}
+admin:
+  address:
+    socket_address: { address: 127.0.0.1, port_value: 9901 }

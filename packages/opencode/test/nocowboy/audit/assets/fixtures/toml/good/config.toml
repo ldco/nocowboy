@@ -1,0 +1,3 @@
+[db]
+password = "${DB_PASSWORD}"
+host = "localhost"

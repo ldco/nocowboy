@@ -1,0 +1,13 @@
+api:
+  insecure: false
+entryPoints:
+  websecure:
+    address: ":443"
+http:
+  middlewares:
+    secure:
+      headers:
+        stsSeconds: 31536000
+    limit:
+      rateLimit:
+        average: 10

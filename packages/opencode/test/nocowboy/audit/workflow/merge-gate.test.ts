@@ -256,6 +256,7 @@ describe("scripts/audit-ci.ts", () => {
       workflow: { start: 0, shrink: 0 },
       boundary: { start: 0, shrink: 0 },
       structure: { start: 0, shrink: 0 },
+      assets: { start: 0, shrink: 0 },
     }
     writeFileSync(
       join(root, "scripts", "audit-baseline-notes.json"),
@@ -274,7 +275,7 @@ describe("scripts/audit-ci.ts", () => {
       finding({ path: "packages/app/src/a.ts", symbol: "a" }),
       finding({ path: "packages/app/src/b.ts", symbol: "b" }),
     ])
-    for (const kind of ["workflow", "boundary", "structure"] as const) {
+    for (const kind of ["workflow", "boundary", "structure", "assets"] as const) {
       writeBaseline(join(root, AUDIT_BASELINES[kind]), [])
     }
     return root

@@ -34,12 +34,13 @@ export const AUDIT_BASELINES = {
   workflow: "scripts/audit-workflow-baseline.json",
   boundary: "scripts/audit-boundary-baseline.json",
   structure: "scripts/audit-structure-baseline.json",
+  assets: "scripts/audit-assets-baseline.json",
 } as const
 
 export type AuditBaselineKind = keyof typeof AUDIT_BASELINES
 
 /** Every detector family, in the order the baseline command processes them. */
-export const AUDIT_BASELINE_KINDS = ["graph", "workflow", "boundary", "structure"] as const satisfies readonly AuditBaselineKind[]
+export const AUDIT_BASELINE_KINDS = ["graph", "workflow", "boundary", "structure", "assets"] as const satisfies readonly AuditBaselineKind[]
 
 /** Trust-boundary guard for a kind read from CLI flags, notes or JSON. */
 export function isAuditBaselineKind(value: string): value is AuditBaselineKind {

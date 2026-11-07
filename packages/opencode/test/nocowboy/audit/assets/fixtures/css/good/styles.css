@@ -1,0 +1,15 @@
+:root {
+  --color-text: #111111;
+  --color-accent: #0055ff;
+  --space-md: 16px;
+  --layer-modal: 1000;
+}
+[data-component="card"] {
+  color: var(--color-text);
+  margin: var(--space-md);
+  z-index: var(--layer-modal);
+}
+[data-component="title"] {
+  color: var(--color-accent);
+  padding: 0;
+}

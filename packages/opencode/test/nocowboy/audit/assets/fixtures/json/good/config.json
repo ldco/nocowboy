@@ -1,0 +1,6 @@
+{
+  "password": "${DB_PASSWORD}",
+  "db": {
+    "host": "localhost"
+  }
+}

@@ -1,0 +1,5 @@
+[Service]
+User=nocowboy
+NoNewPrivileges=true
+ProtectSystem=strict
+ExecStart=/usr/bin/app

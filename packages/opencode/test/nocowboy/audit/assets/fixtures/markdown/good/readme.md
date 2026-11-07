@@ -1,0 +1,3 @@
+# Good
+
+[target](./target.md)
