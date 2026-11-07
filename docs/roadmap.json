@@ -278,13 +278,15 @@
     {
       "id": "audit-button",
       "title": "Audit button",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.25.0",
       "notes": "## Контекст\n\nВ TUI есть UI для roadmap audit #2, но нет действия «полный аудит» в любой момент. Кнопка — последний 5%\nработы; без неё аудит остаётся CLI-командой.\n\n## Что делает\n\n- TUI-действие и `/audit` запускают полный аудит (детерминированная часть в 1.25.0, домены — позже).\n- Показывает прогресс, позволяет отменить, открыть готовый отчёт.\n- Запускается автоматически после завершения roadmap-прогона (как audit #2), но не заменяет его.\n- Не импортирует бэклог и не трогает roadmap.json.\n\n## Точки кода\n\n- `packages/opencode/src/cli/cmd/tui/*`\n- реестр команд / i18n\n- `packages/opencode/src/cli/cmd/audit.ts`\n\n## AC\n\n- Кнопка/`/audit` запускает аудит и пишет `docs/audit/<date>-audit.md`.\n- Прогресс и отмена работают; отмена не оставляет битый отчёт.\n- После roadmap-прогона аудит запускается автоматически (проверяемо тестом/логом).\n- Тест на команду и на отсутствие импорта бэклога.\n\n**Priority:** P1\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-button.md",
       "source": "docs/backlog/working/1.25.0/audit-button.md",
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-07T11:15:36.143Z"
+        "started_at": "2026-11-07T11:15:36.143Z",
+        "merged_at": "2026-11-07T11:52:34.917Z",
+        "merged_sha": "c8396002a3f8ccb48119fb97d03a3c903a944ec1",
+        "attempts": 1
       }
     },
     {
