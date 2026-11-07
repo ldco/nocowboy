@@ -83,7 +83,7 @@
   > **Version при импорте:** v1.25.0
   >
   > Source: docs/backlog/working/1.25.0/audit-mcp-hygiene.md
-- ⬜ Audit merge gate incremental cache
+- 🔵 Audit merge gate incremental cache
   > ## Контекст
   >
   > `audit/incremental-run.ts` уже содержит persistent `AuditCache`: ключ — содержимое файла + ревизия детекторов,

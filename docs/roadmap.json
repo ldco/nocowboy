@@ -302,10 +302,14 @@
     {
       "id": "audit-merge-gate-incremental-cache",
       "title": "Audit merge gate incremental cache",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.25.0",
       "notes": "## Контекст\n\n`audit/incremental-run.ts` уже содержит persistent `AuditCache`: ключ — содержимое файла + ревизия детекторов,\nесть `cacheHits/cacheMisses`, `ruleVersion`, `cachePath`. Потребителей нет: `runIncremental` вне модуля не вызывается,\nа `merge-gate.ts:246` зовёт `runAuditWorkflow` напрямую — отсюда ~25 с на audit-scope коммит. Это не «написать кэш»,\nа «подключить существующий».\n\n## Что делает\n\n- Подключает `AuditCache` к `runAuditWorkflow`/`merge-gate` с корректным ключом (контент + ruleVersion + baseline).\n- Инвалидирует кэш при изменении правила, baseline или зависимостей графа.\n- Гейт не ослабляется: новые confirmed по-прежнему блокируют; false-clean запрещён.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/incremental-run.ts`\n- `packages/opencode/src/nocowboy/audit/merge-gate.ts`\n- `packages/opencode/src/nocowboy/audit/workflow.ts`\n- `scripts/audit-ci.ts`\n\n## AC\n\n- Тёплый повторный прогон без изменений < 5 с (реальный замер).\n- Изменение правила/baseline инвалидирует кэш; новые confirmed блокируют.\n- Кэш не попадает в git и не влияет на baseline.\n- Тесты на инвалидацию и отсутствие false-clean.\n\n**Priority:** P2\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-merge-gate-incremental-cache.md",
-      "source": "docs/backlog/working/1.25.0/audit-merge-gate-incremental-cache.md"
+      "source": "docs/backlog/working/1.25.0/audit-merge-gate-incremental-cache.md",
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-07T13:48:38.814Z"
+      }
     },
     {
       "id": "audit-release-budget-scope",
