@@ -14,6 +14,7 @@ import {
   attachRemediation,
   settleReviews,
 } from "@/nocowboy/roadmap/archive"
+import { MERGE_ARTIFACT_VERSION, writeMergeArtifact } from "@/nocowboy/roadmap/merge-artifact"
 
 const roots: string[] = []
 
@@ -27,6 +28,51 @@ function tmpProject(): string {
 function writeJSON(file: string, data: unknown): void {
   mkdirSync(path.dirname(file), { recursive: true })
   writeFileSync(file, JSON.stringify(data, null, 2) + "\n")
+}
+
+function git(cwd: string, ...args: string[]): string {
+  const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" })
+  if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${new TextDecoder().decode(result.stderr)}`)
+  return new TextDecoder().decode(result.stdout).trim()
+}
+
+/** A project with a real git HEAD — the status writer needs one to verify proofs. */
+function tmpGitProject(features: unknown[]): string {
+  const root = mkdtempSync(path.join(os.tmpdir(), "nocowboy-archive-"))
+  roots.push(root)
+  mkdirSync(path.join(root, "docs", "backlog", "working"), { recursive: true })
+  writeFileSync(
+    path.join(root, "docs", "roadmap.json"),
+    JSON.stringify({ versions: [{ tag: "v1.0.0" }], features }, null, 2) + "\n",
+  )
+  git(root, "init", "-b", "main")
+  git(root, "config", "user.email", "test@example.com")
+  git(root, "config", "user.name", "Test")
+  git(root, "add", "-A")
+  git(root, "commit", "-m", "initial")
+  return root
+}
+
+/** Record the passing merge audit the writer requires for a `merged` transition. */
+function recordProof(root: string, id: string): void {
+  const head = git(root, "rev-parse", "HEAD")
+  const written = writeMergeArtifact(root, {
+    version: MERGE_ARTIFACT_VERSION,
+    feature: id,
+    branch: `task/${id}`,
+    merged_sha: head,
+    head,
+    tree: git(root, "rev-parse", "HEAD^{tree}"),
+    at: "2026-11-04T00:00:00.000Z",
+    source: "finish",
+    checks: [
+      { name: "head-is-branch-tip", ok: true },
+      { name: "branch-in-trunk-history", ok: true },
+      { name: "tree-matches-branch", ok: true },
+      { name: "trunk-clean-after-merge", ok: true },
+    ],
+  })
+  if (!written.ok) throw new Error(written.error)
 }
 
 function readJSON(file: string): any {
@@ -50,14 +96,10 @@ describe("mergeRoadmaps", () => {
 
 describe("review lifecycle", () => {
   it("moves an item to in_review idempotently and only the audit completes it", () => {
-    const root = tmpProject()
-    writeJSON(path.join(root, "docs", "roadmap.json"), {
-      versions: [{ tag: "v1.0.0" }],
-      features: [
-        { id: "a", title: "A", status: "planned" },
-        { id: "b", title: "B", status: "planned" },
-      ],
-    })
+    const root = tmpGitProject([
+      { id: "a", title: "A", status: "planned" },
+      { id: "b", title: "B", status: "planned" },
+    ])
 
     const first = markFeatureInReview(root, "a", "2026-11-04T00:00:00.000Z")
     expect(first.ok).toBe(true)
@@ -70,6 +112,7 @@ describe("review lifecycle", () => {
     expect(feature.review.started_at).toBe("2026-11-04T00:00:00.000Z")
     expect(feature.review.attempts).toBe(1)
 
+    recordProof(root, "a")
     const merged = markFeatureMerged(root, "a", "2026-11-04T00:30:00.000Z")
     expect(merged.ok).toBe(true)
     expect(merged.changed).toBe(true)
@@ -86,7 +129,7 @@ describe("review lifecycle", () => {
     expect(feature.review.completed_at).toBe("2026-11-04T01:00:00.000Z")
   })
 
-  it("does not let a direct done write bypass the review gate", () => {
+  it("refuses a direct done write without a merge-audit artifact", () => {
     const root = tmpProject()
     writeJSON(path.join(root, "docs", "roadmap.json"), {
       versions: [{ tag: "v1.0.0" }],
@@ -94,9 +137,20 @@ describe("review lifecycle", () => {
     })
 
     const marked = markFeatureDone(root, "a")
+    expect(marked.ok).toBe(false)
+    expect(marked.error).toContain("merge-audit artifact")
+    // The status writer refused before touching the roadmap: a status-only
+    // write cannot claim a merge that never landed.
+    expect(readJSON(path.join(root, "docs", "roadmap.json")).features[0].status).toBe("planned")
+  })
+
+  it("sends a done write to merged when a merge-audit artifact proves the merge", () => {
+    const root = tmpGitProject([{ id: "a", title: "A", status: "planned" }])
+    recordProof(root, "a")
+
+    const marked = markFeatureDone(root, "a")
     expect(marked.ok).toBe(true)
     expect(marked.deferred).toBe(true)
-    expect(marked.archived?.moved).toBe(0)
     expect(readJSON(path.join(root, "docs", "roadmap.json")).features[0].status).toBe("merged")
   })
 
@@ -122,11 +176,8 @@ describe("review lifecycle", () => {
   })
 
   it("records the merge commit and backfills it without rewriting timestamps", () => {
-    const root = tmpProject()
-    writeJSON(path.join(root, "docs", "roadmap.json"), {
-      versions: [{ tag: "v1.0.0" }],
-      features: [{ id: "a", title: "A", status: "planned" }],
-    })
+    const root = tmpGitProject([{ id: "a", title: "A", status: "planned" }])
+    recordProof(root, "a")
 
     const merged = markFeatureMerged(root, "a", "2026-11-04T00:30:00.000Z")
     expect(merged.changed).toBe(true)

@@ -798,7 +798,7 @@ export namespace I18n {
     "roadmap.showHidden": "Показать скрытые ({count})",
     "roadmap.markDoneTitle": "Отметить готовым",
     "roadmap.markDoneMessage":
-      "Отметить «{id}» готовым? Статус станет merged (смержено, ожидает аудита #2); готовым он станет только после прохождения общего аудита.",
+      "Отметить «{id}» готовым? Статус станет merged только при записанном артефакте merge-аудита (код уже в транке, ждёт аудит #2); без него запись отклоняется.",
     "roadmap.markedDone": "«{id}» отмечен готовым",
     "roadmap.markFailed": "Не удалось отметить «{id}» готовым",
     "roadmap.sentMerged": "«{id}» смержен; завершится после аудита #2",
@@ -1494,7 +1494,7 @@ export namespace I18n {
     "roadmap.showHidden": "Show hidden ({count})",
     "roadmap.markDoneTitle": "Mark done",
     "roadmap.markDoneMessage":
-      "Mark \"{id}\" done? Its status becomes merged (in the trunk, awaiting audit #2); it is completed only after the roadmap-wide audit passes.",
+      "Mark \"{id}\" done? Its status becomes merged only when a recorded merge-audit artifact proves the code is in the trunk; without one the write is rejected.",
     "roadmap.markedDone": "\"{id}\" marked done",
     "roadmap.markFailed": "Could not mark \"{id}\" done",
     "roadmap.sentMerged": "\"{id}\" is merged; audit #2 will complete it",

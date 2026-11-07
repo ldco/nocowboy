@@ -38,6 +38,12 @@ import {
 } from "./archive"
 import { MERGED_STATUS, REVIEW_STATUS, TERMINAL_STATUSES, normalizeStatus } from "./status"
 import {
+  MERGE_ARTIFACT_VERSION,
+  mergeArtifactRelativePath,
+  verifyMergeArtifact,
+  writeMergeArtifact,
+} from "./merge-artifact"
+import {
   createWorktreeLog,
   resolveTimeouts,
   runCommand,
@@ -1561,6 +1567,50 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
     }
   }
 
+  // Record the passing merge audit. This artifact is the ONLY proof the status
+  // writer accepts for `merged`: it names the trunk HEAD and tree the audit
+  // just verified, so a metadata-only status write cannot claim this merge.
+  const treeResult = await git(ctx, root, ["rev-parse", "HEAD^{tree}"], "Дерево trunk", { quiet: true })
+  if (!treeResult.ok) {
+    return {
+      ok: false,
+      merged: true,
+      error: [
+        "post-merge audit passed, but the trunk tree could not be resolved, so the merge audit cannot be recorded.",
+        `The merge landed at ${headAfter.slice(0, 12)}; the worktree and branch were kept.`,
+        failure(treeResult, "git rev-parse failed"),
+      ].join("\n"),
+      audit,
+      logPath,
+      worktreeKept: true,
+    }
+  }
+  const proof = writeMergeArtifact(root, {
+    version: MERGE_ARTIFACT_VERSION,
+    feature: id,
+    branch,
+    merged_sha: tip,
+    head: headAfter,
+    tree: treeResult.stdout.trim(),
+    at: new Date().toISOString(),
+    source: "finish",
+    checks: audit.checks,
+  })
+  if (!proof.ok) {
+    return {
+      ok: false,
+      merged: true,
+      error: [
+        `the merge landed, but its audit artifact could not be recorded: ${proof.error}`,
+        `The trunk is at ${headAfter.slice(0, 12)}; the worktree and branch were kept.`,
+        'Run worktree(action="status") to reconcile once the artifact can be written.',
+      ].join("\n"),
+      audit,
+      logPath,
+      worktreeKept: true,
+    }
+  }
+
   // Keep the proof graph attached to moved files. A stage may rename or move
   // components (DS-17 moved 107); the worktree cannot edit the trunk-owned
   // roadmap, so without this the old features' verify paths point at deleted
@@ -1647,22 +1697,35 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
     warnings.push(...archived.warnings)
   }
 
-  if ((reviewed?.changed ?? false) || (archived?.moved ?? 0) > 0) {
+  const artifactPath = mergeArtifactRelativePath(id)
+  if ((reviewed?.changed ?? false) || (archived?.moved ?? 0) > 0 || existsSync(proof.path)) {
+    // The proof is roadmap metadata like the status it authorizes: the same
+    // commit must carry both, so a later audit can always find the artifact
+    // that justified the `merged` row.
     const paths = [
       "docs/roadmap.json",
+      artifactPath,
       ...(existsSync(path.join(root, "docs", "roadmap-finished.json")) ? ["docs/roadmap-finished.json"] : []),
       ...(existsSync(path.join(root, "docs", "backlog")) ? ["docs/backlog"] : []),
     ]
     const add = await git(ctx, root, ["add", "--", ...paths], "Статус roadmap", { quiet: true })
-    const commit = add.ok
+    const staged = add.ok
+      ? await git(ctx, root, ["diff", "--cached", "--quiet"], "Проверка статуса roadmap", { quiet: true })
+      : add
+    // `diff --cached --quiet` exits 0 when the index matches HEAD; then there
+    // is nothing to commit and a commit would fail with a misleading warning.
+    const commit = add.ok && !staged.ok
       ? await git(ctx, root, [
           "commit",
           "--no-verify",
           "-m",
-          `docs(roadmap): ${archived && archived.moved > 0 ? `archive ${archived.moved} finished feature(s); ` : ""}move ${id} to merged`,
+          reviewed?.changed
+            ? `docs(roadmap): ${archived && archived.moved > 0 ? `archive ${archived.moved} finished feature(s); ` : ""}move ${id} to merged`
+            : `docs(roadmap): record the merge audit for ${id}`,
         ], "Коммит статуса roadmap", { quiet: true })
-      : add
-    if (!commit.ok) warnings.push(`could not commit the roadmap review status: ${failure(commit, "git commit failed")}`)
+      : staged
+    if (!add.ok) warnings.push(`could not commit the roadmap review status: ${failure(add, "git add failed")}`)
+    else if (!staged.ok && !commit.ok) warnings.push(`could not commit the roadmap review status: ${failure(commit, "git commit failed")}`)
   }
 
   // Cleanup: the merge is correct, so a cleanup failure is a warning — never a
@@ -2099,6 +2162,37 @@ export async function reconcile(
   const repaired: string[] = []
   const reverted: string[] = []
   const proven: string[] = []
+  /**
+   * Record the git-history proof as a merge-audit artifact before a reconcile
+   * transition. The writer only accepts `merged` with this file, and reconcile
+   * proves the merge by ancestry + own commits rather than by a fresh audit.
+   */
+  const writeReconciledProof = async (
+    id: string,
+    branch: string,
+    mergedSha: string,
+  ): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const headResult = await git(ctx, root, ["rev-parse", "HEAD"], "HEAD trunk", { quiet: true })
+    const treeResult = await git(ctx, root, ["rev-parse", "HEAD^{tree}"], "Дерево trunk", { quiet: true })
+    if (!headResult.ok || !treeResult.ok) {
+      return { ok: false, error: failure(headResult.ok ? treeResult : headResult, "git rev-parse failed") }
+    }
+    const written = writeMergeArtifact(root, {
+      version: MERGE_ARTIFACT_VERSION,
+      feature: id,
+      branch,
+      merged_sha: mergedSha,
+      head: headResult.stdout.trim(),
+      tree: treeResult.stdout.trim(),
+      at: new Date().toISOString(),
+      source: "reconcile",
+      checks: [
+        { name: "branch-in-trunk-history", ok: true },
+        { name: "branch-carries-own-commits", ok: true },
+      ],
+    })
+    return written.ok ? { ok: true } : { ok: false, error: written.error }
+  }
   const revertMerge = async (id: string, reason: string): Promise<void> => {
     if (input.repair === false) {
       unrecorded.push(id)
@@ -2150,7 +2244,19 @@ export async function reconcile(
           "Проверка коммита слияния",
           { quiet: true },
         )
-        if (!proof.ok) await revertMerge(id, `recorded merge commit ${recordedSha.slice(0, 12)} is not in HEAD`)
+        if (!proof.ok) {
+          await revertMerge(id, `recorded merge commit ${recordedSha.slice(0, 12)} is not in HEAD`)
+          continue
+        }
+        // A row merged before artifacts existed (or by an interrupted finish)
+        // still needs the proof audit #2 will look for. Backfill it from the
+        // recorded commit that is now proven to be in the trunk.
+        const existing = verifyMergeArtifact(root, id, { mode: "history", mergedSha: recordedSha })
+        if (!existing.ok) {
+          const wrote = await writeReconciledProof(id, branch, recordedSha)
+          if (wrote.ok) proven.push(id)
+          else warnings.push(`could not record the merge-audit artifact for "${id}": ${wrote.error}`)
+        }
         continue
       }
       if (ownCount === undefined) continue
@@ -2165,6 +2271,11 @@ export async function reconcile(
       }
       // The branch is here, carries commits and is in HEAD: its tip is the
       // merged commit. Backfill it for items merged before the SHA existed.
+      const wrote = await writeReconciledProof(id, branch, branchSha)
+      if (!wrote.ok) {
+        warnings.push(`could not record the merge-audit artifact for "${id}": ${wrote.error}`)
+        continue
+      }
       const recorded = await markFeatureMerged(root, id, undefined, branchSha)
       if (recorded.changed) proven.push(id)
       if (!recorded.ok) warnings.push(`could not record the merge commit for "${id}": ${recorded.error ?? "unknown error"}`)
@@ -2182,6 +2293,11 @@ export async function reconcile(
     if (input.repair === false) continue
     if (!feature) {
       warnings.push(`branch ${branch} is merged but "${id}" is not in docs/roadmap.json; cannot record it`)
+      continue
+    }
+    const wrote = await writeReconciledProof(id, branch, branchSha)
+    if (!wrote.ok) {
+      warnings.push(`could not record the merge-audit artifact for "${id}": ${wrote.error}`)
       continue
     }
     const marked = markFeatureMerged(root, id, undefined, branchSha)

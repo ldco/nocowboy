@@ -12,6 +12,7 @@ import {
   readRoadmapChecklist,
 } from "@/nocowboy/plugins/roadmap-checklist-source"
 import { settleReviews } from "@/nocowboy/roadmap/archive"
+import { MERGE_ARTIFACT_VERSION, writeMergeArtifact } from "@/nocowboy/roadmap/merge-artifact"
 
 const roots: string[] = []
 
@@ -28,6 +29,46 @@ function tmpProject(features: unknown[]): string {
 
 function readJSON(file: string): any {
   return JSON.parse(readFileSync(file, "utf-8"))
+}
+
+function git(cwd: string, ...args: string[]): string {
+  const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" })
+  if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${new TextDecoder().decode(result.stderr)}`)
+  return new TextDecoder().decode(result.stdout).trim()
+}
+
+/** A git-backed project: "mark done" now needs a recorded merge audit. */
+function tmpGitProject(features: unknown[]): string {
+  const root = mkdtempSync(path.join(os.tmpdir(), "nocowboy-checklist-"))
+  roots.push(root)
+  mkdirSync(path.join(root, "docs", "backlog", "working"), { recursive: true })
+  writeFileSync(
+    path.join(root, "docs", "roadmap.json"),
+    JSON.stringify({ versions: [{ tag: "v1.0.0" }], features }, null, 2) + "\n",
+  )
+  git(root, "init", "-b", "main")
+  git(root, "config", "user.email", "test@example.com")
+  git(root, "config", "user.name", "Test")
+  git(root, "add", "-A")
+  git(root, "commit", "-m", "initial")
+  return root
+}
+
+/** Record the passing merge audit the status writer requires. */
+function recordProof(root: string, id: string): void {
+  const head = git(root, "rev-parse", "HEAD")
+  const written = writeMergeArtifact(root, {
+    version: MERGE_ARTIFACT_VERSION,
+    feature: id,
+    branch: `task/${id}`,
+    merged_sha: head,
+    head,
+    tree: git(root, "rev-parse", "HEAD^{tree}"),
+    at: "2026-11-04T00:00:00.000Z",
+    source: "finish",
+    checks: [{ name: "head-is-branch-tip", ok: true }],
+  })
+  if (!written.ok) throw new Error(written.error)
 }
 
 afterEach(() => {
@@ -358,10 +399,11 @@ describe("buildChecklist", () => {
 
 describe("roadmap checklist source", () => {
   it("sends an item to review, and only a passing audit archives it as done", () => {
-    const root = tmpProject([
+    const root = tmpGitProject([
       { id: "A", title: "A", status: "planned" },
       { id: "B", title: "B", status: "planned" },
     ])
+    recordProof(root, "A")
 
     const marked = markRoadmapItemDone(root, "A")
     expect(marked.ok).toBe(true)
@@ -390,10 +432,11 @@ describe("roadmap checklist source", () => {
   })
 
   it("refreshes after completion instead of sticking to the stale goal payload", () => {
-    const root = tmpProject([
+    const root = tmpGitProject([
       { id: "A", title: "A", status: "planned" },
       { id: "B", title: "B", status: "planned" },
     ])
+    recordProof(root, "A")
     // The goal payload still says A is the running item. It must not win over
     // the roadmap once A is terminal.
     const stale: RoadmapGoalOverlay = {
@@ -436,7 +479,8 @@ describe("roadmap checklist source", () => {
   })
 
   it("returns a reviewed item to in_progress when the audit fails, with the trail", () => {
-    const root = tmpProject([{ id: "A", title: "A", status: "planned" }])
+    const root = tmpGitProject([{ id: "A", title: "A", status: "planned" }])
+    recordProof(root, "A")
     expect(markRoadmapItemDone(root, "A").deferred).toBe(true)
 
     const settled = settleReviews(root, {

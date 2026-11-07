@@ -19,6 +19,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { MERGED_STATUS, REVIEW_STATUS, TERMINAL_STATUSES, normalizeStatus } from "./status"
+import { verifyMergeArtifact } from "./merge-artifact"
 import { clearRemediation, clearRemediationAttempts, remediationAttempts, remediationExhausted, remediationOf, remediationRecord, setRemediation, setRemediationAttempts, type RemediationPlan } from "./remediation"
 
 export const ACTIVE_ROADMAP_PATH = "docs/roadmap.json"
@@ -351,6 +352,20 @@ export function markFeatureMerged(
       return { ...empty, error: "could not update " + ACTIVE_ROADMAP_PATH + ": " + (error?.message ?? error) }
     }
     return { ok: true, changed: true, warnings: [] }
+  }
+
+  // `merged` is a claim that the code is in the trunk. Without a recorded
+  // merge-audit artifact naming the current HEAD and tree, this is only a
+  // metadata edit — the exact divergence of 1.24.0. Refuse it before touching
+  // the feature so a failed transition leaves the roadmap byte-identical.
+  const proof = verifyMergeArtifact(root, id, mergedSha ? { mergedSha } : {})
+  if (!proof.ok) {
+    return {
+      ...empty,
+      error:
+        `refusing to mark "${id}" merged: the merge has no recorded audit artifact. ` +
+        `Only a real worktree finish (fast-forward merge + evaluateMergeAudit) may write that status. ${proof.error}`,
+    }
   }
 
   feature.status = MERGED_STATUS
@@ -808,26 +823,20 @@ export function markFeatureDone(root: string, id: string): MarkDoneResult {
   let deferred = false
   if (!TERMINAL_STATUSES.has(String(feature.status))) {
     // The audit is the gate, not a formality after the fact. Without a passing
-    // audit covering this item, "done" would be a false positive, so the write
-    // is downgraded to `merged` and the item stays in the plan.
+    // audit covering this item, "done" would be a false positive, so the item is
+    // sent to `merged` — but only when a recorded merge-audit artifact proves
+    // the code is actually in the trunk. A direct status write is not a merge.
     if (!reviewPassed(feature)) {
-      const previous = reviewOf(feature)
-      const at = new Date().toISOString()
-      feature.status = MERGED_STATUS
-      feature.review = {
-        ...(previous?.failed_at ? { failed_at: previous.failed_at } : {}),
-        attempts: previous?.attempts ?? 1,
-        started_at: previous?.started_at ?? at,
-        merged_at: at,
-      }
+      const merged = markFeatureMerged(root, id)
+      if (!merged.ok) return { ok: false, warnings: merged.warnings, error: merged.error }
       deferred = true
     } else {
       feature.status = "done"
-    }
-    try {
-      write(activePath, active)
-    } catch (error: any) {
-      return { ok: false, warnings: [], error: `could not update ${ACTIVE_ROADMAP_PATH}: ${error?.message ?? error}` }
+      try {
+        write(activePath, active)
+      } catch (error: any) {
+        return { ok: false, warnings: [], error: `could not update ${ACTIVE_ROADMAP_PATH}: ${error?.message ?? error}` }
+      }
     }
   }
 

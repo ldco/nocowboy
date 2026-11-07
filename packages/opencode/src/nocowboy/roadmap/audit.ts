@@ -18,6 +18,7 @@ import { hasRunnableVerify } from "@/nocowboy/roadmap/verify"
 import { regenerateRoadmapDocs } from "@/nocowboy/roadmap/docs-regen"
 import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
 import { MERGED_STATUS, normalizeStatus } from "@/nocowboy/roadmap/status"
+import { verifyMergeArtifact } from "@/nocowboy/roadmap/merge-artifact"
 import { GoalService, auditAttemptNeeded, auditPending, type Goal } from "@/nocowboy/session/goal"
 import { emptyTokens } from "@/nocowboy/phase-cost"
 import { recordPhase } from "@/nocowboy/phase-cost-store"
@@ -980,15 +981,28 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
   // the merge). A merged row whose proof is not an ancestor of HEAD is a false
   // merge: a passing verifier must not promote it to done.
   const unprovenMerged: string[] = []
+  const missingMergeProof: string[] = []
   for (const feature of reviewed as any[]) {
     const id = feature?.id
     const sha = feature?.review?.merged_sha
     if (typeof id !== "string" || typeof sha !== "string" || sha.length === 0) continue
-    if (!commitInTrunk(input.root, sha)) unprovenMerged.push(id)
+    if (!commitInTrunk(input.root, sha)) {
+      unprovenMerged.push(id)
+      continue
+    }
+    // The commit is in HEAD, but the writer's contract is an artifact: a row
+    // without one was not produced by a real finish. Audit #2 must not promote
+    // it, even if a hand edit managed to write a plausible merged_sha.
+    if (!verifyMergeArtifact(input.root, id, { mode: "history", mergedSha: sha }).ok) missingMergeProof.push(id)
   }
   if (unprovenMerged.length > 0) {
     warnings.push(
       `merged item(s) have no commit in the audited trunk: ${unprovenMerged.join(", ")}; they cannot be promoted to done`,
+    )
+  }
+  if (missingMergeProof.length > 0) {
+    warnings.push(
+      `merged item(s) have no merge-audit artifact for their recorded commit: ${missingMergeProof.join(", ")}; they cannot be promoted to done`,
     )
   }
   // The reason must NAME the failing feature: the tail of the output is the
@@ -1047,6 +1061,20 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
       planRemediation({ feature: featureById.get(id), failed, reason: `merged_sha is not in the audited HEAD`, dependents: dependents.get(id) ?? 0 }),
     )
   }
+  for (const id of missingMergeProof) {
+    const failed: FailedDirective[] = [
+      { type: "file", target: `docs/attestations/merge-audits/${id}.json` },
+    ]
+    remediationPlans.set(
+      id,
+      planRemediation({
+        feature: featureById.get(id),
+        failed,
+        reason: `no merge-audit artifact proves the recorded merge`,
+        dependents: dependents.get(id) ?? 0,
+      }),
+    )
+  }
   const reopen =
     failedDone.length > 0
       ? reopenFeatures(input.root, failedDone, reason, undefined, remediationPlans)
@@ -1060,15 +1088,16 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
     if (failedIds.length > 0) return failedInReview
     return [] as string[]
   })()
+  const unproven = [...unprovenMerged, ...missingMergeProof]
   const settled = settleReviews(input.root, verdict, {
     returnOnly,
-    ...(unprovenMerged.length > 0 ? { reject: unprovenMerged } : {}),
+    ...(unproven.length > 0 ? { reject: unproven } : {}),
   })
   if (!settled.ok) warnings.push(`could not settle reviews: ${settled.error ?? "unknown error"}`)
   warnings.push(...settled.warnings)
   // Merged items the audit returned to in_progress (their own directive failed,
   // or their merge proof is not in the trunk) get the same repair plan.
-  const needsRemediation = [...settled.returned, ...unprovenMerged].filter((id) => remediationPlans.has(id))
+  const needsRemediation = [...settled.returned, ...unproven].filter((id) => remediationPlans.has(id))
   if (needsRemediation.length > 0) {
     const attached = attachRemediation(input.root, needsRemediation, remediationPlans)
     if (!attached.ok) warnings.push(`could not attach the repair plan: ${attached.error ?? "unknown error"}`)

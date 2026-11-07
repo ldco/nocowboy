@@ -32,6 +32,12 @@ import {
   worktreePath,
 } from "@/nocowboy/roadmap/task-worktree"
 import { clearWorkerSession, hasApproval, recordWorkerSession } from "@/nocowboy/roadmap/worker-session"
+import { markFeatureDone, markFeatureMerged } from "@/nocowboy/roadmap/archive"
+import {
+  MERGE_ARTIFACT_VERSION,
+  mergeArtifactPath,
+  writeMergeArtifact,
+} from "@/nocowboy/roadmap/merge-artifact"
 
 const roots: string[] = []
 
@@ -979,5 +985,157 @@ describe("merged-but-unrecorded reconciliation", () => {
     expect(result.ok).toBe(true)
     expect(result.unrecorded).toEqual([])
     expect(read(root, "docs/roadmap.json")).toContain('"planned"')
+  })
+})
+
+describe("merge state integrity", () => {
+  it("records a merge-audit artifact and commits it with the merged status", async () => {
+    const root = tmpRepo()
+    const started = await startReviewed(root)
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+
+    const result = await finish({ root, id: "item-1", message: "feat(item-1): value" })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+
+    const artifact = JSON.parse(read(root, "docs/attestations/merge-audits/item-1.json"))
+    expect(artifact.version).toBe(MERGE_ARTIFACT_VERSION)
+    expect(artifact.feature).toBe("item-1")
+    expect(artifact.branch).toBe("task/item-1")
+    expect(artifact.source).toBe("finish")
+    expect(artifact.merged_sha).toBe(result.sha)
+    // A fast-forward merge leaves HEAD exactly on the branch tip, so the
+    // audited head IS the merged commit; the tree is that commit's tree.
+    expect(artifact.head).toBe(result.sha)
+    expect(artifact.tree).toBe(git(root, "rev-parse", `${result.sha}^{tree}`))
+    expect(artifact.checks.map((check: { name: string }) => check.name)).toEqual(
+      expect.arrayContaining(["head-is-branch-tip", "branch-in-trunk-history", "tree-matches-branch", "trunk-clean-after-merge"]),
+    )
+    // The proof rides the same metadata commit as the status it authorizes.
+    expect(Bun.spawnSync(["git", "ls-files", "--error-unmatch", "docs/attestations/merge-audits/item-1.json"], { cwd: root }).exitCode).toBe(0)
+  })
+
+  it("refuses a status-only merged write: no artifact, no transition, no commit", async () => {
+    const root = tmpRepo()
+    writeFileSync(
+      path.join(root, "docs", "roadmap.json"),
+      '{"features":[{"id":"item-1","status":"in_review","review":{"started_at":"2026-01-01T00:00:00.000Z"}}]}\n',
+    )
+    git(root, "add", "docs/roadmap.json")
+    git(root, "commit", "-m", "start item-1")
+
+    const started = await startReviewed(root)
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    // The branch carries real work, but it was never merged into the trunk.
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+    git(started.info.directory, "add", "-A")
+    git(started.info.directory, "commit", "-m", "feat(item-1): work")
+
+    const before = git(root, "rev-parse", "HEAD")
+    const refused = markFeatureMerged(root, "item-1")
+    expect(refused.ok).toBe(false)
+    expect(refused.error).toContain("merge-audit artifact")
+    expect(git(root, "rev-parse", "HEAD")).toBe(before)
+    expect(JSON.parse(read(root, "docs/roadmap.json")).features[0].status).toBe("in_review")
+    expect(existsSync(mergeArtifactPath(root, "item-1"))).toBe(false)
+
+    // The sidebar's direct "mark done" takes the same gate.
+    const done = markFeatureDone(root, "item-1")
+    expect(done.ok).toBe(false)
+    expect(git(root, "rev-parse", "HEAD")).toBe(before)
+  })
+
+  it("accepts merged only with an artifact matching HEAD and the tree", () => {
+    const root = tmpRepo()
+    writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"in_review"}]}\n')
+    git(root, "add", "docs/roadmap.json")
+    git(root, "commit", "-m", "work that is in the trunk")
+
+    const head = git(root, "rev-parse", "HEAD")
+    const tree = git(root, "rev-parse", "HEAD^{tree}")
+
+    // No artifact: refused.
+    expect(markFeatureMerged(root, "item-1").ok).toBe(false)
+
+    // An artifact for a different HEAD cannot authorize this transition.
+    const stale = writeMergeArtifact(root, {
+      version: MERGE_ARTIFACT_VERSION,
+      feature: "item-1",
+      branch: "task/item-1",
+      merged_sha: head,
+      head: "0000000000000000000000000000000000000000",
+      tree,
+      at: "2026-01-01T00:00:00.000Z",
+      source: "finish",
+      checks: [{ name: "head-is-branch-tip", ok: true }],
+    })
+    expect(stale.ok).toBe(true)
+    const mismatch = markFeatureMerged(root, "item-1")
+    expect(mismatch.ok).toBe(false)
+    expect(mismatch.error).toContain("audited HEAD")
+
+    // The matching artifact passes the transition.
+    const matching = writeMergeArtifact(root, {
+      version: MERGE_ARTIFACT_VERSION,
+      feature: "item-1",
+      branch: "task/item-1",
+      merged_sha: head,
+      head,
+      tree,
+      at: "2026-01-01T00:00:00.000Z",
+      source: "finish",
+      checks: [
+        { name: "head-is-branch-tip", ok: true },
+        { name: "branch-in-trunk-history", ok: true },
+        { name: "tree-matches-branch", ok: true },
+      ],
+    })
+    expect(matching.ok).toBe(true)
+    const merged = markFeatureMerged(root, "item-1", undefined, head)
+    expect(merged.ok).toBe(true)
+    expect(merged.changed).toBe(true)
+    const feature = JSON.parse(read(root, "docs/roadmap.json")).features[0]
+    expect(feature.status).toBe("merged")
+    expect(feature.review.merged_sha).toBe(head)
+  })
+
+  it("simulated metadata-only merge leaves the item in review and rolls the merge commit back", async () => {
+    const root = tmpRepo()
+    // A post-merge hook undoes the fast-forward, simulating the 1.24.0 failure:
+    // the status was about to be written, but the branch content never reached
+    // the trunk.
+    git(root, "config", "core.hooksPath", ".git/hooks")
+    mkdirSync(path.join(root, ".git", "hooks"), { recursive: true })
+    const hook = path.join(root, ".git", "hooks", "post-merge")
+    writeFileSync(hook, "#!/bin/sh\ngit reset --hard HEAD@{1}\n")
+    chmodSync(hook, 0o755)
+
+    const started = await startReviewed(root)
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+    writeFileSync(
+      path.join(root, "docs", "roadmap.json"),
+      '{"features":[{"id":"item-1","status":"in_review","review":{"started_at":"2026-01-01T00:00:00.000Z"}}]}\n',
+    )
+
+    const result = await finish({ root, id: "item-1", message: "feat(item-1): value" })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.audit?.ok).toBe(false)
+    expect(result.rolledBack).toBe(true)
+    expect(result.error).toContain("trunk was rolled back")
+
+    // The metadata-only claim never happened and the merge commit is gone.
+    expect(JSON.parse(read(root, "docs/roadmap.json")).features[0].status).toBe("in_review")
+    expect(existsSync(path.join(root, "feature.ts"))).toBe(false)
+    expect(git(root, "log", "--oneline", "--max-count=10")).not.toContain("feat(item-1): value")
+    expect(existsSync(mergeArtifactPath(root, "item-1"))).toBe(false)
+    // The work itself survives for a retry.
+    expect(existsSync(started.info.directory)).toBe(true)
+    expect(Bun.spawnSync(["git", "show-ref", "--verify", "--quiet", "refs/heads/task/item-1"], { cwd: root }).exitCode).toBe(0)
   })
 })
