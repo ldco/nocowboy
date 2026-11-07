@@ -26,6 +26,7 @@
 
 - Чеклист всех доменов зелёный; ни один домен не «silent unchecked», включая legal/152-ФЗ, code-quality, RISE и infra (nginx/traefik/k8s/terraform).
 - PM4-профиль проходит нативные гейты; RISE-домен применяется ко всем проектам; мёртвых MCP нет.
+- NoCowboy self-audit: профиль харнесса (CLI/TUI, MCP, library/SDK, web UI) прогоняется на самом репозитории и входит в отчёт/приёмку.
 - StackPack-матрица пройдена; каждый поддержанный фреймворк имеет detection + bad/good + corpus.
 - Кнопка и автозапуск после roadmap работают; отчёт в `docs/audit/`.
 - Два эталонных проекта + self-audit прогнаны; отчёты приложены.

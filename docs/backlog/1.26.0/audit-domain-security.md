@@ -1,6 +1,7 @@
 # Audit domain security
 
 > Релиз v1.26.0. Security — не шесть пунктов, а полная дисциплина. Список ниже — база, а не «всё».
+> Это **web-профиль** универсального столпа Secure; CLI/TUI/MCP/desktop-проверки живут в `audit-domain-rise-architecture` и профилях.
 
 ## Контекст
 
