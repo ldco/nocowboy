@@ -290,10 +290,14 @@
     {
       "id": "audit-scope-noncode-assets",
       "title": "Audit scope non-code assets",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.25.0",
       "notes": "## Контекст\n\n`NON_CODE_EXTENSIONS` (`capability.ts:112-125`) исключает из аудита css, html, json, md, yaml.\nЗначит стили, дизайн, конфиги, DevOps и документация невидимы по построению — «полный аудит» физически\nне может их найти. Это открывает scope для 1.26/1.27, не добавляя LLM.\n\n## Что делает\n\n- Добавляет в audit scope ассеты с детерминированными детекторами:\n  CSS (hardcoded colors/spacing, `!important`, z-index, unused selectors, design tokens),\n  HTML (a11y basics: alt/aria/labels, inline handlers),\n  JSON/YAML (config drift, secrets, CI permissions, package scripts),\n  MD (broken links, stale references),\n  Dockerfile/CI, docker-compose, Kubernetes/Helm, nginx/traefik/Caddy/Envoy/HAProxy, Terraform/Ansible, systemd, observability configs (base image pinning, root, TLS, headers, rate limit, permissions, exposed admin, reproducibility),\n  SQL (destructive migrations, missing indexes — базово),\n  framework manifests (next.config, svelte.config, nuxt.config, vite.config, astro.config, remix.config, pyproject, go.mod, Cargo.toml, pom.xml, composer.json, Gemfile, .csproj) — как сигналы для StackPack-детекции в 1.26.\n- Тип без детектора — явно `unchecked`, никогда `clean`.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/capability.ts`\n- `packages/opencode/src/nocowboy/audit/languages/catalog.ts`\n- новые `packages/opencode/src/nocowboy/audit/rules/*`\n- `packages/opencode/src/nocowboy/audit/registry.ts`\n- тесты в `test/nocowboy/audit/`\n\n## AC\n\n- Для каждого типа есть минимум один детектор и fixture bad/good.\n- Тип без детектора попадает в unchecked, не в clean.\n- Ни один ассет не игнорируется молча; scope-тест перечисляет типы, включая infra-конфиги (nginx/traefik/k8s/terraform).\n- Полный прогон остаётся < разумного времени; результаты в общем отчёте.\n\n**Priority:** P1\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-scope-noncode-assets.md",
-      "source": "docs/backlog/working/1.25.0/audit-scope-noncode-assets.md"
+      "source": "docs/backlog/working/1.25.0/audit-scope-noncode-assets.md",
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-07T15:44:36.849Z"
+      }
     },
     {
       "id": "harness-merge-state-integrity",

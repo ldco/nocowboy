@@ -42,7 +42,7 @@
   > **Version при импорте:** v1.25.0
   >
   > Source: docs/backlog/working/1.25.0/audit-release-verifier-wiring.md
-- ⬜ Audit scope non-code assets
+- 🔵 Audit scope non-code assets
   > ## Контекст
   >
   > `NON_CODE_EXTENSIONS` (`capability.ts:112-125`) исключает из аудита css, html, json, md, yaml.
