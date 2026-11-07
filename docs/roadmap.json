@@ -284,7 +284,7 @@
       "review": {
         "started_at": "2026-11-06T23:24:59.470Z",
         "merged_at": "2026-11-07T00:13:14.129Z",
-        "merged_sha": "c4b5f5c64c9aabacaa27404e9823cf268e2f5f5c",
+        "merged_sha": "a747db60b1326925ca11b90526b5d20d3d0d6191",
         "attempts": 1
       },
       "verify": [
