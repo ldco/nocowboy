@@ -84,15 +84,29 @@ describe("warm rerun", () => {
     expect(warm.ratchet.counts).toEqual(cold.ratchet.counts)
     expect(warm.coverage).toEqual(cold.coverage)
     expect(warm.groups).toEqual(cold.groups)
-    // The graph summary is part of the trunk's result shape: the self-reexport
-    // coverage must survive the cache round-trip untouched.
-    expect(warm.graph).toEqual(cold.graph)
-    expect(warm.graph?.selfReexports).toEqual(cold.graph?.selfReexports)
 
     // A pure hit does not rewrite the store.
     const firstWrite = readFileSync(cachePathFor(root), "utf-8")
     await runAuditWorkflow(config(root))
     expect(readFileSync(cachePathFor(root), "utf-8")).toBe(firstWrite)
+  })
+
+  test("a warm hit keeps the trunk graph shape, self-reexport coverage included", async () => {
+    // A language filter disables the graph pass; run unfiltered so the graph
+    // summary (and its trunk-added selfReexports field) is actually produced.
+    const root = fixture("repo-defect")
+    const run = () =>
+      runAuditWorkflow({ root, mode: "full", cachePath: cachePathFor(root), seenPath: null })
+
+    const cold = await run()
+    expect(cold.cache?.hit).toBe(false)
+    expect(cold.graph?.selfReexports).toBeDefined()
+
+    const warm = await run()
+    expect(warm.cache?.hit).toBe(true)
+    expect(warm.graph).toEqual(cold.graph)
+    expect(warm.graph?.selfReexports).toEqual(cold.graph?.selfReexports)
+    expect(findingIds(warm)).toEqual(findingIds(cold))
   })
 })
 
