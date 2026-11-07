@@ -271,6 +271,9 @@
       "tag": "v1.24.0"
     },
     {
+      "tag": "v1.25.0"
+    },
+    {
       "tag": "v1.8.7",
       "date": "2026-11-02",
       "description": "Autonomous-run reliability — silent reasoning (think in tool calls, not in the response) and roadmap run scope/resume of interrupted work"
@@ -8886,6 +8889,154 @@
         },
         "completed_at": "2026-11-07T07:26:07.957Z"
       }
+    },
+    {
+      "id": "audit-button",
+      "title": "Audit button",
+      "status": "done",
+      "version": "v1.25.0",
+      "notes": "## Контекст\n\nВ TUI есть UI для roadmap audit #2, но нет действия «полный аудит» в любой момент. Кнопка — последний 5%\nработы; без неё аудит остаётся CLI-командой.\n\n## Что делает\n\n- TUI-действие и `/audit` запускают полный аудит (детерминированная часть в 1.25.0, домены — позже).\n- Показывает прогресс, позволяет отменить, открыть готовый отчёт.\n- Запускается автоматически после завершения roadmap-прогона (как audit #2), но не заменяет его.\n- Не импортирует бэклог и не трогает roadmap.json.\n\n## Точки кода\n\n- `packages/opencode/src/cli/cmd/tui/*`\n- реестр команд / i18n\n- `packages/opencode/src/cli/cmd/audit.ts`\n\n## AC\n\n- Кнопка/`/audit` запускает аудит и пишет `docs/audit/<date>-audit.md`.\n- Прогресс и отмена работают; отмена не оставляет битый отчёт.\n- После roadmap-прогона аудит запускается автоматически (проверяемо тестом/логом).\n- Тест на команду и на отсутствие импорта бэклога.\n\n**Priority:** P1\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-button.md",
+      "source": "docs/backlog/finished/1.25.0/audit-button.md",
+      "review": {
+        "started_at": "2026-11-07T11:15:36.143Z",
+        "merged_at": "2026-11-07T11:52:34.917Z",
+        "merged_sha": "c8396002a3f8ccb48119fb97d03a3c903a944ec1",
+        "attempts": 1,
+        "audit": {
+          "ok": true,
+          "at": "2026-11-07T13:08:16.446Z",
+          "head": "f2483bdcddcd3fd32a6db8e1237660e5ce49b0fe",
+          "command": "bun run scripts/verify-roadmap.ts --all"
+        },
+        "completed_at": "2026-11-07T13:08:16.446Z"
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/audit-button.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/full-report.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit-command.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/cli/tui/audit-button.test.tsx"
+        }
+      ]
+    },
+    {
+      "id": "audit-dead-code-shrink-continuation",
+      "title": "Audit dead code shrink continuation",
+      "status": "done",
+      "version": "v1.25.0",
+      "notes": "## Контекст\n\nПосле 1.24.0 baseline: graph 1359, workflow 1427 (бюджет 1493/1627 — уже зелёный с запасом).\nВнутри 992 `graph/dead-exports` и 157 `graph/unreachable-symbols`, и оба правила — **hypothesis**, не blocking.\nОтдельный «confidence calibration» не нужен: единственные hypothesis-находки — это и есть эти два правила.\nНужен следующий target и политика, а не research-проект.\n\n## Что делает\n\n- Ставит новый target: start 1359/1427, shrink 10% → 1223/1284, с owner/reason/expires и планом\n  «какие правила/пакеты дают больше всего записей и что делаем».\n- Сокращает реальными исправлениями/повышением точности; публичный API не выпиливается.\n- Фиксирует политику: graph dead-code остаётся hypothesis, пока у правила не измерен FP на corpus;\n  в 1.25.0 ни одно graph-правило не поднимается до blocking.\n- Release-отчёт печатает долю confirmed.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/rules/graph.ts`\n- `packages/opencode/src/nocowboy/audit/baseline-command.ts`\n- `scripts/audit-baseline.json`, `scripts/audit-workflow-baseline.json`, `scripts/audit-baseline-notes.json`\n- `packages/opencode/src/nocowboy/audit/shrink-report.ts`\n- `packages/opencode/src/nocowboy/audit/release-report.ts`\n\n## AC\n\n- Baseline уменьшен до нового target; числа до/после приложены.\n- Каждая удалённая запись реально больше не возникает (нет prune живых находок).\n- Публичный API не выпилен; каждое удаление обосновано.\n- `audit:budget --release-version 1.25.0` проходит; тесты reachability не ослаблены.\n- В отчёте есть доля confirmed; graph-правила не подняты до blocking.\n\n**Priority:** P2\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-dead-code-shrink-continuation.md",
+      "source": "docs/backlog/finished/1.25.0/audit-dead-code-shrink-continuation.md",
+      "review": {
+        "started_at": "2026-11-07T11:15:36.651Z",
+        "merged_at": "2026-11-07T12:58:34.116Z",
+        "merged_sha": "ef8f37d1cae8a36f04d7dde20f741088f0d9ec16",
+        "attempts": 1,
+        "audit": {
+          "ok": true,
+          "at": "2026-11-07T13:08:16.446Z",
+          "head": "f2483bdcddcd3fd32a6db8e1237660e5ce49b0fe",
+          "command": "bun run scripts/verify-roadmap.ts --all"
+        },
+        "completed_at": "2026-11-07T13:08:16.446Z"
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/audit-dead-code-shrink-continuation.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/graph/graph.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/graph/baseline-budget.test.ts"
+        },
+        {
+          "type": "cmd",
+          "command": "bun run audit:budget -- --release-version 1.25.0"
+        }
+      ]
+    },
+    {
+      "id": "audit-full-report",
+      "title": "Audit full report",
+      "status": "done",
+      "version": "v1.25.0",
+      "notes": "## Контекст\n\nСейчас есть только release-отчёт `docs/releases/<version>-audit.md`. Для кнопки нужен общий отчёт\n`docs/audit/<date>-audit.md` в любое время, а не только на релизе.\n\n## Что делает\n\n- `audit full --report [--out docs/audit/<date>-audit.md]` пишет полный отчёт:\n  summary, findings по языкам/правилам/доменам, confirmed/hypothesis/unchecked, baseline/shrink,\n  precision, adversarial, unchecked domains, cost/latency, repro.\n- Детерминированный (дата из `--date`/версии, без часов); JSON/SARIF-сайдкар.\n- Один и тот же рендерер с release-отчётом, без дублирования.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/release-report.ts` / `report.ts`\n- `packages/opencode/src/cli/cmd/audit.ts`\n- `docs/features/`\n\n## AC\n\n- Одна команда создаёт `docs/audit/<date>-audit.md`; секции на месте.\n- Повторный прогон с тем же входом даёт те же байты.\n- JSON/SARIF сайдкар генерируется.\n- Тест на секции и на отсутствие clock-зависимости.\n\n**Priority:** P1\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-full-report.md",
+      "source": "docs/backlog/finished/1.25.0/audit-full-report.md",
+      "review": {
+        "started_at": "2026-11-07T11:15:36.273Z",
+        "merged_at": "2026-11-07T12:20:57.420Z",
+        "merged_sha": "db14dbd510c944cd727b2f5485a578dd0b5a0205",
+        "attempts": 1,
+        "audit": {
+          "ok": true,
+          "at": "2026-11-07T13:08:16.446Z",
+          "head": "f2483bdcddcd3fd32a6db8e1237660e5ce49b0fe",
+          "command": "bun run scripts/verify-roadmap.ts --all"
+        },
+        "completed_at": "2026-11-07T13:08:16.446Z"
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/audit-full-report.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/audit-full-report.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/cli.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "audit-god-files",
+      "title": "Audit god files",
+      "status": "done",
+      "version": "v1.25.0",
+      "notes": "## Контекст\n\nПравила на размер/сложность нет. Пользовательский критерий — файл не больше 200 строк. Это дешёвое\nдетерминированное правило с немедленной пользой и без LLM.\n\n## Что делает\n\n- Файл > 200 строк (настраиваемый порог) — finding; 199 — нет.\n- Дополнительно: функция > N строк, цикломатическая сложность > M (если доступно в AST).\n- Severity по превышению; baseline для legacy; отчёт по топ-файлам.\n\n## Точки кода\n\n- новый `packages/opencode/src/nocowboy/audit/rules/structure.ts` (или `graph.ts`)\n- `packages/opencode/src/nocowboy/audit/registry.ts`\n- `packages/opencode/test/nocowboy/audit/`\n\n## AC\n\n- 200-строчный файл флагается, 199 — нет (граница).\n- Функция/сложность проверяются согласно выбранным порогам.\n- Baseline поддерживает legacy; отчёт показывает топ-файлы.\n- Тесты на границу и на чистое дерево.\n\n**Priority:** P1\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-god-files.md",
+      "source": "docs/backlog/finished/1.25.0/audit-god-files.md",
+      "review": {
+        "started_at": "2026-11-07T11:15:36.460Z",
+        "merged_at": "2026-11-07T12:02:50.961Z",
+        "merged_sha": "ab867ea13e31df02f0cf9e9ca9d9a9b2e218d733",
+        "attempts": 1,
+        "audit": {
+          "ok": true,
+          "at": "2026-11-07T13:08:16.446Z",
+          "head": "f2483bdcddcd3fd32a6db8e1237660e5ce49b0fe",
+          "command": "bun run scripts/verify-roadmap.ts --all"
+        },
+        "completed_at": "2026-11-07T13:08:16.446Z"
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/audit-god-files.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/structure/structure-files.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/structure/structure-functions.test.ts"
+        }
+      ]
     }
   ],
   "status_model": 2

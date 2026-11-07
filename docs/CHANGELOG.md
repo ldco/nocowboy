@@ -1274,3 +1274,24 @@
   `verify:file scripts/audit-baseline.json`
   `verify:file scripts/audit-workflow-baseline.json`
   `verify:file scripts/audit-baseline-notes.json`
+
+## v1.25.0
+
+- **DONE** Audit button
+  `verify:file docs/features/audit-button.md`
+  `verify:test packages/opencode/test/nocowboy/audit/full-report.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit-command.test.ts`
+  `verify:test packages/opencode/test/cli/tui/audit-button.test.tsx`
+- **DONE** Audit dead code shrink continuation
+  `verify:file docs/features/audit-dead-code-shrink-continuation.md`
+  `verify:test packages/opencode/test/nocowboy/audit/graph/graph.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/graph/baseline-budget.test.ts`
+  `verify:cmd bun run audit:budget -- --release-version 1.25.0`
+- **DONE** Audit full report
+  `verify:file docs/features/audit-full-report.md`
+  `verify:test packages/opencode/test/nocowboy/audit/audit-full-report.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/cli.test.ts`
+- **DONE** Audit god files
+  `verify:file docs/features/audit-god-files.md`
+  `verify:test packages/opencode/test/nocowboy/audit/structure/structure-files.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/structure/structure-functions.test.ts`
