@@ -5,6 +5,14 @@ cd "$(dirname "$0")/../packages/opencode"
 VERSION=$(node -p "require('./package.json').version")
 NAME=$(node -p "require('./package.json').name")
 
+# Enforce the audit release budget against the version being published, passed
+# explicitly. `audit:budget` alone is informational, and a check that falls back
+# to a stale package.json version would silently pass. `set -euo pipefail`
+# aborts publication here, before any build, when a detector is over target.
+echo "=== Audit baseline budget (enforced) ==="
+bun run --cwd ../.. audit:budget:enforce -- --release-version "$VERSION"
+echo "Audit budget OK"
+
 # The build stamps its own version from packages/opencode/package.json. That file
 # is the single source of truth: script/build.ts resolves the version itself and
 # never reads NOCOWBOY_VERSION from the environment, so a stale value inherited
@@ -26,14 +34,11 @@ echo "=== Typecheck ==="
 bun run typecheck
 echo "Typecheck OK"
 
-echo "=== Audit baseline budget ==="
-bun run --cwd ../.. audit:budget
-echo "Audit budget OK"
-
 echo "=== Self-application audit report ==="
 # Publishes docs/releases/<version>-audit.md: the audit run on NoCowboy itself.
-# The budget step above fails the release when the tracked baseline is over the
-# release target, so a published report always reflects an accepted baseline.
+# The enforced budget step above already aborted the release if the tracked
+# baseline was over the target for this exact version, so a published report
+# always reflects an accepted baseline.
 bun run --cwd ../.. audit:release-report --version "$VERSION"
 echo "Audit report OK"
 

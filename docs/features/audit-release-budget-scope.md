@@ -52,10 +52,12 @@ cheap enough for every PR and cannot be confused by a partial checkout.
   from the branch name (`release/1.25.0` → `1.25.0`) so the check runs against
   the version the branch releases, not a `package.json` bumped later; with no
   branch/input version it falls back to `budget.release`.
-- **Release command** — `bun run release` runs `audit:budget:enforce` before
-  `packaging/publish.sh`, so a local release cannot ship over target. The
-  budget step inside `packaging/publish.sh` itself remains the informational
-  `audit:budget` report.
+- **Local release** — `packaging/publish.sh` reads the version, then immediately
+  runs `audit:budget:enforce -- --release-version "$VERSION"` under
+  `set -euo pipefail`, so `bun run release` aborts before any build when a
+  detector is over target for the version being published. The version is
+  passed explicitly: the script no longer relies on the informational
+  `audit:budget` or on a `package.json` fallback that cannot prove enforcement.
 - **Hotfix lines and everyday CI** — no `--enforce`. `bun run audit:budget`
   stays informational: a `1.22.x`/`1.23.x` hotfix sees the table and passes.
 - **Manual release check** — `bun run audit:budget -- --release-version 1.25.0`
@@ -88,7 +90,8 @@ tell a version-scoped pass from an enforced pass.
   `--release-version` flags and their validation.
 - `package.json` — `audit:budget` (informational) and `audit:budget:enforce`
   (blocking).
-- `package.json` `release` — runs the enforced check before `packaging/publish.sh`.
+- `packaging/publish.sh` — reads the release version and runs the enforced
+  check before the typecheck and build (`set -euo pipefail` aborts publication).
 - `scripts/audit-ci.ts` — `--release-budget [--enforce] [--release-version <v>]`
   mode: the portable CI entry point, with exit 0 (within/informational),
   1 (over target when enforced), 2 (configuration error / cannot run).
@@ -122,3 +125,14 @@ tell a version-scoped pass from an enforced pass.
 - The budget is measured on the committed baselines, not on a fresh scan, by
   design; a stale baseline that under-reports the tree is a baseline problem,
   not a budget problem.
+- The earlier accepted shrink item's verify directive,
+  `bun run audit:budget -- --release-version 1.25.0`, is informational now (no
+  `--enforce`), so it can no longer prove the budget. The enforced proof going
+  forward is `bun run audit:budget:enforce -- --release-version 1.25.0` (or the
+  CI entry point). `docs/roadmap-finished.json` is human-owned and was not
+  edited; this note is the record for the next release review.
+- The audit merge gate has no shell rule pack, so a `packaging/publish.sh`
+  change is reported as “no audit rule covers this file's language” (exit 2)
+  and cannot pass the diff gate; the enforcement fix there is reviewed by
+  tests and by the documented local-release proof, and needs a shell pack in a
+  separate item before the gate can examine it.

@@ -313,4 +313,12 @@ describe("scripts/audit-ci.ts", () => {
     expect(result.exitCode).toBe(2)
     expect(result.stderr.toString()).toContain("--enforce requires --release-budget")
   })
+
+  test("release budget exits 2 when the budget cannot be verified", () => {
+    const root = mkdtempSync(join(tmpdir(), "nocowboy-audit-budget-unverified-"))
+    roots.push(root)
+    const result = runBudget(root, "--release-version", "1.25.0", "--enforce")
+    expect(result.code).toBe(2)
+    expect(result.out).toContain("no release budget configured")
+  })
 })

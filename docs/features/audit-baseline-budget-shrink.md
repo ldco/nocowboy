@@ -131,9 +131,11 @@ bun run audit:budget
 # equivalent to: nocowboy audit baseline --release-check
 ```
 
-The release command `bun run release` runs `audit:budget:enforce` before
-`packaging/publish.sh`, and CI runs the same enforced form on a `release/*`
-branch or a PR into one (`.github/workflows/audit-merge-gate.yml`). The gate is
+`packaging/publish.sh` reads the version first and immediately runs
+`audit:budget:enforce -- --release-version "$VERSION"` under
+`set -euo pipefail`, so a local release aborts before the build when a detector
+is over target; CI runs the same enforced form on a `release/*` branch or a PR
+into one (`.github/workflows/audit-merge-gate.yml`). The gate is
 **version-scoped and explicitly enforced**: it reads the version being released
 (`packages/opencode/package.json`, or an explicit `--release-version`) and an
 over-target detector blocks only when **both** conditions hold:
