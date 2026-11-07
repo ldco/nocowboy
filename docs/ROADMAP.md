@@ -9,7 +9,7 @@
 
 ## v1.23.0
 
-- ⬜ Findings → roadmap, ratchet и команда /audit
+- 🔵 Findings → roadmap, ratchet и команда /audit
   > ## Контекст
   >
   > Аудит бесполезен, если его находки не становятся работой и не мешают
