@@ -78,7 +78,7 @@
   > **Version при импорте:** v1.25.0
   >
   > Source: docs/backlog/working/1.25.0/audit-dead-code-shrink-continuation.md
-- ⬜ Audit full report
+- 🔵 Audit full report
   > ## Контекст
   >
   > Сейчас есть только release-отчёт `docs/releases/<version>-audit.md`. Для кнопки нужен общий отчёт

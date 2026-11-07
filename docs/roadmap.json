@@ -298,10 +298,14 @@
     {
       "id": "audit-full-report",
       "title": "Audit full report",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.25.0",
       "notes": "## Контекст\n\nСейчас есть только release-отчёт `docs/releases/<version>-audit.md`. Для кнопки нужен общий отчёт\n`docs/audit/<date>-audit.md` в любое время, а не только на релизе.\n\n## Что делает\n\n- `audit full --report [--out docs/audit/<date>-audit.md]` пишет полный отчёт:\n  summary, findings по языкам/правилам/доменам, confirmed/hypothesis/unchecked, baseline/shrink,\n  precision, adversarial, unchecked domains, cost/latency, repro.\n- Детерминированный (дата из `--date`/версии, без часов); JSON/SARIF-сайдкар.\n- Один и тот же рендерер с release-отчётом, без дублирования.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/release-report.ts` / `report.ts`\n- `packages/opencode/src/cli/cmd/audit.ts`\n- `docs/features/`\n\n## AC\n\n- Одна команда создаёт `docs/audit/<date>-audit.md`; секции на месте.\n- Повторный прогон с тем же входом даёт те же байты.\n- JSON/SARIF сайдкар генерируется.\n- Тест на секции и на отсутствие clock-зависимости.\n\n**Priority:** P1\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-full-report.md",
-      "source": "docs/backlog/working/1.25.0/audit-full-report.md"
+      "source": "docs/backlog/working/1.25.0/audit-full-report.md",
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-07T11:15:36.273Z"
+      }
     },
     {
       "id": "audit-god-files",
