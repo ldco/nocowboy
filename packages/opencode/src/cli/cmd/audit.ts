@@ -395,6 +395,7 @@ export interface BaselineArgs {
   graph?: boolean
   workflow?: boolean
   boundary?: boolean
+  structure?: boolean
   check?: boolean
   update?: boolean
   prune?: boolean
@@ -417,13 +418,14 @@ function baselineKinds(args: BaselineArgs): AuditBaselineKind[] {
   if (args.graph) kinds.push("graph")
   if (args.workflow) kinds.push("workflow")
   if (args.boundary) kinds.push("boundary")
+  if (args.structure) kinds.push("structure")
   return kinds
 }
 
 /**
- * `nocowboy audit baseline` — the single owner of graph/workflow/boundary
- * baselines. `--update` is a union; `--prune` is the only removal path; a
- * linked worktree is refused because its scan cannot see ignored sources.
+ * `nocowboy audit baseline` — the single owner of the graph/workflow/boundary/
+ * structure baselines. `--update` is a union; `--prune` is the only removal
+ * path; a linked worktree is refused when its scan cannot see ignored sources.
  */
 export async function runBaseline(
   args: BaselineArgs = {},
@@ -916,6 +918,11 @@ export const AuditCommand = cmd({
               type: "boolean",
               default: false,
               describe: "manage scripts/audit-boundary-baseline.json",
+            })
+            .option("structure", {
+              type: "boolean",
+              default: false,
+              describe: "manage scripts/audit-structure-baseline.json",
             })
             .option("check", { type: "boolean", default: false, describe: "compare and exit 1 on a new finding (default)" })
             .option("update", {

@@ -27,7 +27,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
-import type { AuditBaseline, AuditBaselineEntry, AuditBaselineKind } from "./baseline"
+import { isAuditBaselineKind, type AuditBaseline, type AuditBaselineEntry, type AuditBaselineKind } from "./baseline"
 
 /** Repository-relative path of the reviewed notes store. */
 export const AUDIT_BASELINE_NOTES_PATH = "scripts/audit-baseline-notes.json"
@@ -157,7 +157,7 @@ function budget(value: unknown): BaselineBudget | undefined {
   }
   const detectors: Partial<Record<AuditBaselineKind, ReleaseBudgetSpec>> = {}
   for (const [kind, raw] of Object.entries(record.detectors as Record<string, unknown>)) {
-    if (kind !== "graph" && kind !== "workflow" && kind !== "boundary") {
+    if (!isAuditBaselineKind(kind)) {
       throw new Error(`budget.detectors.${kind}: unknown detector`)
     }
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -183,8 +183,8 @@ function updates(value: unknown): BaselineUpdateRecord[] {
       throw new Error(`updates[${index}] must be an object`)
     }
     const record = entry as Record<string, unknown>
-    if (record.kind !== "graph" && record.kind !== "workflow" && record.kind !== "boundary") {
-      throw new Error(`updates[${index}].kind must be graph, workflow or boundary`)
+    if (typeof record.kind !== "string" || !isAuditBaselineKind(record.kind)) {
+      throw new Error(`updates[${index}].kind must name a tracked detector`)
     }
     const at = nonEmpty(record.at, `updates[${index}].at`)
     const reason = nonEmpty(record.reason, `updates[${index}].reason`)

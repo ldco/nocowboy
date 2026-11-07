@@ -1,8 +1,9 @@
 /**
  * Tracked baseline for graph-backed audit findings.
  *
- * The graph rules (cycles, layer violations, dead exports, unreachable symbols)
- * find real legacy defects in an existing tree. Requiring the whole tree to be
+ * The graph and structure rules (cycles, layer violations, dead exports,
+ * unreachable symbols; file size, function size, complexity) find real legacy
+ * defects in an existing tree. Requiring the whole tree to be
  * clean on the first run would either block every commit or tempt the rules to
  * exclude whole source trees. Instead the reviewed baseline records the
  * legacy findings by stable id (`scripts/audit-baseline.json`); a run reports
@@ -24,17 +25,26 @@ import { dedupeFindings, type AuditFinding } from "./finding"
 export const AUDIT_BASELINE_PATH = "scripts/audit-baseline.json"
 
 /**
- * Every tracked audit baseline, by detector family. One command manages all
- * three so a release cannot regenerate one family in the trunk and another in
- * a linked worktree.
+ * Every tracked audit baseline, by detector family. One command manages all of
+ * them so a release cannot regenerate one family in the trunk and another in a
+ * linked worktree.
  */
 export const AUDIT_BASELINES = {
   graph: AUDIT_BASELINE_PATH,
   workflow: "scripts/audit-workflow-baseline.json",
   boundary: "scripts/audit-boundary-baseline.json",
+  structure: "scripts/audit-structure-baseline.json",
 } as const
 
 export type AuditBaselineKind = keyof typeof AUDIT_BASELINES
+
+/** Every detector family, in the order the baseline command processes them. */
+export const AUDIT_BASELINE_KINDS = ["graph", "workflow", "boundary", "structure"] as const satisfies readonly AuditBaselineKind[]
+
+/** Trust-boundary guard for a kind read from CLI flags, notes or JSON. */
+export function isAuditBaselineKind(value: string): value is AuditBaselineKind {
+  return (AUDIT_BASELINE_KINDS as readonly string[]).includes(value)
+}
 
 export const AUDIT_BASELINE_VERSION = 1
 

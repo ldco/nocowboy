@@ -9,7 +9,8 @@
  *
  * The command fixes the shape of the operation, not one call site:
  *
- * - one command selects `--graph`, `--workflow`, `--boundary` (default: all);
+ * - one command selects `--graph`, `--workflow`, `--boundary`, `--structure`
+ *   (default: all);
  * - `--check` compares and exits non-zero on a new id;
  * - `--update` is a union: it adds new ids and keeps every existing entry;
  * - every growth needs `--reason`; without it the command exits 1 and writes
@@ -32,6 +33,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { join, relative, resolve } from "node:path"
 import semver from "semver"
 import {
+  AUDIT_BASELINE_KINDS,
   AUDIT_BASELINES,
   loadBaseline,
   mergeBaseline,
@@ -39,6 +41,7 @@ import {
   saveBaseline,
   compareFindings,
   type AuditBaseline,
+  isAuditBaselineKind,
   type AuditBaselineKind,
 } from "./baseline"
 import {
@@ -56,6 +59,7 @@ import type { AuditFinding } from "./finding"
 import { resolveRepositoryAuthority, type GitRunner, type RepositoryAuthority } from "./repository"
 import { BOUNDARY_ALLOWLIST_PATH, loadBoundaryAllowlist, scanBoundaryProject } from "./rules/boundary"
 import { runGraphAudit } from "./rules/graph"
+import { scanStructureProject } from "./rules/structure-scan"
 import { runAuditWorkflow } from "./workflow"
 
 /** Output sink, injectable so tests exercise the same code the CLI runs. */
@@ -75,7 +79,7 @@ interface BaselineCommandDeps {
   git?: GitRunner
 }
 
-const DEFAULT_ORDER: readonly AuditBaselineKind[] = ["graph", "workflow", "boundary"]
+const DEFAULT_ORDER: readonly AuditBaselineKind[] = AUDIT_BASELINE_KINDS
 
 export interface BaselineCommandArgs {
   /** Tree to scan; defaults to the current directory. Must resolve to the trunk. */
@@ -137,7 +141,7 @@ class BaselineAuthorityError extends Error {
 }
 
 function normalizeKind(value: string): AuditBaselineKind | undefined {
-  return value === "graph" || value === "workflow" || value === "boundary" ? value : undefined
+  return isAuditBaselineKind(value) ? value : undefined
 }
 
 function selectKinds(values: readonly string[] | undefined): AuditBaselineKind[] {
@@ -153,6 +157,7 @@ function selectKinds(values: readonly string[] | undefined): AuditBaselineKind[]
 
 async function scanKind(kind: AuditBaselineKind, root: string): Promise<AuditFinding[]> {
   if (kind === "graph") return (await runGraphAudit(root)).findings
+  if (kind === "structure") return (await scanStructureProject(root)).findings
   if (kind === "workflow") {
     const result = await runAuditWorkflow({ root, mode: "full", seenPath: null })
     return result.findings

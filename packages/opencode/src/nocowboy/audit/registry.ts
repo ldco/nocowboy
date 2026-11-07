@@ -21,6 +21,7 @@ import {
 } from "./finding"
 import { DUPLICATION_RULE } from "./rules/duplication"
 import { GRAPH_RULES } from "./rules/graph"
+import { STRUCTURE_RULES } from "./rules/structure"
 import { RENAR_LANGUAGE, RENAR_RULE_IDS, RENAR_RULE_VERSION } from "./rules/renar"
 import { UNSAFE_RULES } from "./rules/unsafe"
 import { LANGUAGE_PACK_RULES } from "./languages/catalog"
@@ -306,6 +307,8 @@ export const CORE_RULES: readonly AuditRule[] = [
   ),
   // Graph rules are language-independent; append-only.
   ...GRAPH_RULES,
+  // File/function size and complexity rules are language-independent; append-only.
+  ...STRUCTURE_RULES,
   // Contract-drift rules are language-independent; append-only. They sit
   // before the language packs because the packs are the catalog tail by
   // contract (`language-packs.test.ts`).
