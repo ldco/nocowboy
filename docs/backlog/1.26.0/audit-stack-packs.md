@@ -18,6 +18,14 @@ prompt, corpus и отчётом. Без этого аудит будет дав
 - Conformance: пак без detection/bad-good fixtures/corpus/prompt не регистрируется.
 - Неподдержанный фреймворк → `unchecked` с именем фреймворка; никогда не silent clean.
 
+## Базовая матрица (наша, не «все фреймворки»)
+
+- **Tier 0 — first-party, обязаны проходить:** PuppetMaster (Node 26, SvelteKit 2/Svelte 5, SQLite/libSQL, Postgres planned, Drizzle, Traefik, Docker, Ansible), Rust/Tauri, Elixir/Phoenix, Python/FastAPI.
+- **Tier 1 — широкая матрица:** JS/TS (Next.js, SvelteKit, Nuxt, React, Vue, Solid, Astro, Remix, Express/Fastify/Nest/Hono, tRPC, Prisma/Drizzle), Python (FastAPI, Django, Flask, SQLAlchemy/Pydantic), Go (net/http, Gin, Echo, Fiber, GORM), Rust (Axum, Actix, SQLx), JVM (Spring Boot, Ktor), PHP (Laravel, Symfony), Ruby (Rails), .NET.
+- **Tier 2 — расширение разработчиком:** локальный пак в `.nocowboy/audit/stacks/<id>/` с detection/rules/prompt/corpus; проходит conformance; ядро не меняется.
+
+Базовая матрица — это наш список, а не претензия на «все фреймворки». Разработчик добавляет свой Tier 2 пак; неподдержанное — `unchecked`.
+
 ## Точки кода
 
 - новый `packages/opencode/src/nocowboy/audit/stacks/*` (registry, detect, conformance, types)
@@ -30,7 +38,8 @@ prompt, corpus и отчётом. Без этого аудит будет дав
 - Пак без conformance не регистрируется; неподдержанный стек — unchecked.
 - Framework-специфичные правила и prompt реально применяются.
 - Монорепо с двумя стеками обрабатывается корректно.
-- Тест на детекцию и на unchecked.
+- Базовая матрица зафиксирована; Tier 0 паки есть; Tier 2 расширение работает без правок ядра.
+- Тест на детекцию, на unchecked и на загрузку Tier 2 пака.
 
 **Priority:** P1
 

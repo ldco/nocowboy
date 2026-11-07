@@ -10,7 +10,7 @@
 ## Что делает
 
 - Фиксирует release-level чеклист: все домены (ui/ux, design, security, legal/152-ФЗ, api, db, devops/infra, deps, perf, code-quality, docs/config) реализованы и имеют corpus/метрики.
-- Фиксирует StackPack-матрицу: JS/TS (Next.js, SvelteKit, Nuxt, React, Vue, Solid, Astro, Remix, Express/Fastify/Nest/Hono, tRPC, Prisma/Drizzle), Python (FastAPI, Django, Flask, SQLAlchemy/Pydantic), Go (net/http, Gin, Echo, Fiber, GORM), Rust (Axum, Actix, SQLx), JVM (Spring Boot, Ktor), PHP (Laravel, Symfony), Ruby (Rails), .NET. Неподдержанный стек — явно unchecked, не clean.
+- Фиксирует StackPack-матрицу: Tier 0 (PuppetMaster: Node 26, SvelteKit 2/Svelte 5, SQLite/libSQL, Postgres planned, Drizzle, Traefik, Docker, Ansible; Rust/Tauri; Elixir/Phoenix; Python/FastAPI), Tier 1 (JS/TS, Python, Go, Rust, JVM, PHP, Ruby, .NET), Tier 2 (расширение разработчиком). Неподдержанный стек — явно unchecked, не clean.
 - Кнопка/`/audit` работает в любой момент и после roadmap finish; отчёт пишется в `docs/audit/`.
 - Evidence-инвариант: confirmed без evidence/repro не существует; unchecked не выдаётся за clean.
 - Прогон на двух эталонных проектах (TS-приложение и Python/Go-сервис) + self-audit NoCowboy.
@@ -24,7 +24,8 @@
 
 ## AC
 
-- Чеклист всех доменов зелёный; ни один домен не «silent unchecked», включая legal/152-ФЗ, code-quality и infra (nginx/traefik/k8s/terraform).
+- Чеклист всех доменов зелёный; ни один домен не «silent unchecked», включая legal/152-ФЗ, code-quality, RISE и infra (nginx/traefik/k8s/terraform).
+- PM4-профиль проходит нативные гейты; RISE-домен применяется ко всем проектам; мёртвых MCP нет.
 - StackPack-матрица пройдена; каждый поддержанный фреймворк имеет detection + bad/good + corpus.
 - Кнопка и автозапуск после roadmap работают; отчёт в `docs/audit/`.
 - Два эталонных проекта + self-audit прогнаны; отчёты приложены.

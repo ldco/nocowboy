@@ -9,7 +9,7 @@ executive summary, риск, домены, evidence, стоимость, uncheck
 
 ## Что делает
 
-- `docs/audit/<date>-audit.md`: executive summary, risk score, per-domain (ui/ux, design, security, legal/152-ФЗ, api, db, devops/infra, deps, perf, code-quality), per-StackPack (язык/фреймворк), confirmed/hypothesis/unchecked, evidence, repro, cost/latency, trend.
+- `docs/audit/<date>-audit.md`: executive summary, risk score, per-domain (ui/ux, design, security, legal/152-ФЗ, api, db, devops/infra, deps, perf, code-quality, **RISE**), per-StackPack (язык/фреймворк, включая PM4/Tauri/Phoenix), **MCP hygiene**, confirmed/hypothesis/unchecked, evidence, repro, cost/latency, trend.
 - JSON/SARIF-сайдкар; publishable artifact.
 - Честные «unchecked» секции; никаких «clean», если домен не запускался.
 - Сравнение с прошлым прогоном.
