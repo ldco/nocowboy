@@ -52,7 +52,8 @@ work, and a regression becomes a failing run.
 | `packages/opencode/src/nocowboy/audit/tickets.ts` | confirmed finding → backlog → roadmap, idempotent by stable id |
 | `packages/opencode/src/nocowboy/audit/seen.ts` | persistent cross-run seen state |
 | `packages/opencode/src/nocowboy/audit/semantic/pipeline.ts` | production semantic pass with an injected agent |
-| `packages/opencode/src/nocowboy/audit/report.ts` | `renderTextGrouped` language groups |
+| `packages/opencode/src/nocowboy/audit/report.ts` | finding detail + coverage footer |
+| `packages/opencode/src/nocowboy/audit/confidence.ts` | confirmed/hypothesis/unchecked sections; gating policy |
 | `packages/opencode/src/cli/cmd/audit.ts` | `full`, `diff`, `rules`, `report`, `promote`, `verify` |
 | `.nocowboy/command/audit.md` | `/audit` slash command |
 

@@ -240,41 +240,30 @@ export function groupFindingsByLanguage(findings: readonly AuditFinding[]): Lang
     .map(([language, group]) => ({ language, findings: group }))
 }
 
-interface GroupedTextOptions extends TextOptions {
+export interface GroupedTextOptions extends TextOptions {
   /** Languages the registry has at least one rule for. */
   withRules?: readonly string[]
   /** Detected languages with no registered rule: an explicit coverage hole. */
   withoutRules?: readonly string[]
 }
 
+/** Detail lines for one finding, without a surrounding report header. */
+export function renderFindingDetail(finding: AuditFinding): string[] {
+  return findingLines(finding)
+}
+
 /**
- * Language-grouped report. The flat report is still available for callers that
- * want one chronological listing; this view makes a per-language filter legible
- * and names languages that have no rule at all instead of folding them into
- * silence.
+ * Coverage footer shared by every report shape: unknown-language warning, audit
+ * metrics and the two language-coverage sides. Every report shape must name the
+ * same gaps.
  */
-export function renderTextGrouped(findings: readonly AuditFinding[], options: GroupedTextOptions = {}): string {
-  const groups = groupFindingsByLanguage(findings)
-  const lines: string[] = []
-  if (findings.length === 0) {
-    lines.push("audit: no findings")
-  } else {
-    lines.push(`audit: ${findings.length} finding(s) in ${groups.length} language(s)`)
-    for (const group of groups) {
-      lines.push("")
-      lines.push(`[${group.language}] ${group.findings.length} finding(s)`)
-      for (const finding of group.findings) {
-        lines.push("")
-        lines.push(...findingLines(finding))
-      }
-    }
-  }
-  lines.push(...coverageLines(options))
+export function renderCoverageFooter(options: GroupedTextOptions = {}): string[] {
+  const lines = coverageLines(options)
   if (options.withRules && options.withRules.length > 0) {
     lines.push(`coverage: languages with rules: ${options.withRules.join(", ")}`)
   }
   if (options.withoutRules && options.withoutRules.length > 0) {
     lines.push(`coverage: languages without rules: ${options.withoutRules.join(", ")}`)
   }
-  return lines.join("\n")
+  return lines
 }

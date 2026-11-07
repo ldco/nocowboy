@@ -114,7 +114,10 @@ describe("false-positive containment at the merge gate", () => {
 
     const ratchet = evaluateRatchet([finding], EMPTY_BASELINE, { blocks: createRatchetGate(report) })
     expect(ratchet.blockers).toEqual([])
+    // The gate demotes a confirmed finding of a contained rule without hiding
+    // it: it stays visible under the non-blocking section.
     expect(ratchet.belowThreshold).toHaveLength(1)
+    expect(ratchet.hypothesis).toEqual([])
     expect(ratchet.exitCode).toBe(0)
     expect(ratchet.ok).toBe(true)
   })

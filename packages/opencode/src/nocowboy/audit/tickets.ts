@@ -23,6 +23,7 @@ import {
   versionTag,
   type ImportResult,
 } from "../roadmap/backlog-import"
+import { isGatingFinding } from "./confidence"
 import { dedupeFindings, type AuditFinding } from "./finding"
 
 /** Marker that binds a ticket to one stable finding id. */
@@ -43,7 +44,10 @@ interface PromotedTicket {
 }
 
 interface PromoteResult {
+  /** Confirmed findings in the input; only these may become tickets. */
   confirmed: number
+  /** Hypothesis findings skipped by the confidence gate; they never become tickets. */
+  hypothesis: number
   created: PromotedTicket[]
   skipped: string[]
   import?: ImportResult
@@ -145,7 +149,9 @@ function ticketMarkdown(finding: AuditFinding, title: string): string {
  * the adversarial verifier instead of consuming a roadmap slot.
  */
 export function promoteConfirmedFindings(options: PromoteOptions): PromoteResult {
-  const confirmed = dedupeFindings(options.findings).filter((finding) => finding.confidence === "confirmed")
+  const deduped = dedupeFindings(options.findings)
+  const confirmed = deduped.filter(isGatingFinding)
+  const hypothesis = deduped.length - confirmed.length
   const existing = collectedTicketIds(options.root)
   const created: PromotedTicket[] = []
   const skipped: string[] = []
@@ -176,19 +182,21 @@ export function promoteConfirmedFindings(options: PromoteOptions): PromoteResult
   }
 
   if (created.length === 0) {
-    return { confirmed: confirmed.length, created, skipped, warnings }
+    return { confirmed: confirmed.length, hypothesis, created, skipped, warnings }
   }
 
   const scope = releaseDir ? { kind: "dir" as const, name: releaseDir } : { kind: "files" as const }
   const imported = importBacklog(options.root, scope)
   if (!imported.ok) warnings.push(`backlog import did not add the ticket(s): ${imported.message}`)
-  return { confirmed: confirmed.length, created, skipped, import: imported, warnings }
+  return { confirmed: confirmed.length, hypothesis, created, skipped, import: imported, warnings }
 }
 
 /** Text summary for the CLI. */
 export function renderPromoteResult(result: PromoteResult): string {
   const lines = [
-    `audit promote: ${result.confirmed} confirmed finding(s), ${result.created.length} ticket(s) created, ${result.skipped.length} already ticketed`,
+    `audit promote: ${result.confirmed} confirmed finding(s), ${result.created.length} ticket(s) created, ${result.skipped.length} already ticketed${
+      result.hypothesis > 0 ? `, ${result.hypothesis} hypothesis skipped` : ""
+    }`,
   ]
   for (const ticket of result.created) lines.push(`  + ${ticket.title} (${ticket.path})`)
   for (const warning of result.warnings) lines.push(`  ⚠️  ${warning}`)

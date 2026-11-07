@@ -16,7 +16,8 @@ import {
   type AuditRule,
   type AuditRuleRegistry,
 } from "@/nocowboy/audit/registry"
-import { renderTextGrouped, toSarif } from "@/nocowboy/audit/report"
+import { toSarif } from "@/nocowboy/audit/report"
+import { confidenceSections, renderConfidenceSections } from "@/nocowboy/audit/confidence"
 import { AuditWorkflowError, buildReportCoverage, canonicalizeLanguage, renderWorkflowText, runAuditWorkflow } from "@/nocowboy/audit/workflow"
 import { promoteConfirmedFindings, renderPromoteResult } from "@/nocowboy/audit/tickets"
 import { createAttestedSemanticAgent } from "@/nocowboy/audit/semantic/pipeline"
@@ -202,7 +203,7 @@ export async function runReport(
     return 0
   }
   io.out(
-    renderTextGrouped(coverage.findings, {
+    renderConfidenceSections(confidenceSections(coverage.findings), {
       coverage: coverage.coverage,
       withRules: coverage.withRules,
       withoutRules: coverage.withoutRules,
@@ -396,7 +397,13 @@ export async function runPromote(args: PromoteArgs = {}, io: AuditIO = consoleIO
     ...(args.release ? { version: args.release } : {}),
   })
   io.out(args.json ? JSON.stringify(result, null, 2) : renderPromoteResult(result))
-  return result.created.length > 0 || result.warnings.length === 0 ? 0 : 1
+  // The confidence gate: a finding set with no confirmed finding is not work.
+  // Refuse with a non-zero exit instead of pretending an empty promotion ran.
+  if (result.confirmed === 0) {
+    io.err("audit: promote requires confirmed findings; hypothesis findings never become tickets")
+    return 1
+  }
+  return result.warnings.length === 0 ? 0 : 1
 }
 
 export interface VerifyArgs {

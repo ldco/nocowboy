@@ -14,6 +14,7 @@
  */
 
 import { compareFindings, type AuditBaseline, type BaselineComparison } from "./baseline"
+import { isGatingFinding } from "./confidence"
 import { dedupeFindings, severityRank, type AuditFinding, type FindingSeverity } from "./finding"
 import { AUDIT_EXIT_CLEAN, AUDIT_EXIT_FINDINGS, AUDIT_EXIT_INCOMPLETE } from "./incremental-run"
 
@@ -26,10 +27,11 @@ interface RatchetOptions {
   /** The run did not check every target (budget, detector error, unknown language). */
   incomplete?: boolean
   /**
-   * Optional per-finding gate. Returning false demotes the finding from
-   * `blockers` to `belowThreshold` without hiding it. The precision layer uses
-   * this to contain a rule that produced false positives on the clean corpus;
-   * omitting it keeps the severity-only behaviour.
+   * Optional per-finding gate, consulted only for `confirmed` findings. Returning
+   * false demotes the finding from `blockers` to `belowThreshold` without hiding
+   * it. The precision layer uses this to contain a rule that produced false
+   * positives on the clean corpus; omitting it keeps the severity-only
+   * behaviour. A hypothesis never reaches this gate: it can never block.
    */
   blocks?: (finding: AuditFinding) => boolean
 }
@@ -40,10 +42,12 @@ export interface RatchetResult {
   /** 0 clean, 1 new finding, 2 incomplete run. */
   exitCode: number
   comparison: BaselineComparison
-  /** New findings at or above `minSeverity`; these fail the run. */
+  /** New confirmed findings at or above `minSeverity` that passed `blocks`; these fail the run. */
   blockers: AuditFinding[]
-  /** New findings below the threshold; visible but non-blocking. */
+  /** New confirmed findings below the threshold or gated off by `blocks`; visible but non-blocking. */
   belowThreshold: AuditFinding[]
+  /** New findings that are not confirmed; they never block at any severity. */
+  hypothesis: AuditFinding[]
   counts: {
     baseline: number
     current: number
@@ -79,7 +83,13 @@ export function evaluateRatchet(
   const threshold = severityRank(options.minSeverity ?? "info")
   const blockers: AuditFinding[] = []
   const belowThreshold: AuditFinding[] = []
+  const hypothesis: AuditFinding[] = []
   for (const finding of comparison.newFindings) {
+    // Confidence is the first gate: a hypothesis is reported, never ratcheted.
+    if (!isGatingFinding(finding)) {
+      hypothesis.push(finding)
+      continue
+    }
     const allowed = options.blocks ? options.blocks(finding) : true
     if (allowed && severityRank(finding.severity) >= threshold) blockers.push(finding)
     else belowThreshold.push(finding)
@@ -92,6 +102,7 @@ export function evaluateRatchet(
     comparison,
     blockers,
     belowThreshold,
+    hypothesis,
     counts: {
       baseline: baseline.findings.length,
       current: current.length,
@@ -112,6 +123,9 @@ export function renderRatchetSummary(result: RatchetResult): string {
   }
   for (const finding of result.belowThreshold) {
     lines.push(`  non-blocking: ${finding.ruleId} ${finding.path}:${finding.line} ${finding.message}`)
+  }
+  for (const finding of result.hypothesis) {
+    lines.push(`  hypothesis: ${finding.ruleId} ${finding.path}:${finding.line} ${finding.message}`)
   }
   if (result.comparison.fixed.length > 0) {
     lines.push(`  lower the baseline: ${result.comparison.fixed.join(", ")}`)

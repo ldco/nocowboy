@@ -8,8 +8,9 @@
  *     detector, and its permission ruleset is read-only (edit denied, mutating
  *     shell denied) while still allowing a repro command;
  *   - the verifier decides `confirmed` or `rejected` and must attach evidence;
- *   - a confirmed verdict without verifier evidence is downgraded to rejected —
- *     the finding's own evidence never counts as proof;
+ *   - a confirmed verdict needs verifier evidence AND a completed repro (or a
+ *     manual attestation with witness + timestamp) — the finding's own evidence
+ *     never counts as proof, and a repro that timed out is not proof either;
  *   - a repro that changes the working tree invalidates the verification;
  *   - rejected findings never reach the main report; they are carried in a
  *     separate section with a reason;
@@ -378,6 +379,27 @@ export async function verifyFinding(options: VerifyFindingOptions): Promise<Veri
       verifier: { ...config.verifier },
       ...(reproResult ? { repro: reproResult } : {}),
       ...(attestation ? { attestation } : {}),
+    }
+  }
+
+  // A confirmation is a proof chain: verifier evidence plus a repro that ran to
+  // completion, or a recorded manual spot-check. Evidence alone is a claim; a
+  // timed-out/blocked/spawn-error repro proves nothing. Without a chain the
+  // finding stays out of the main report as a rejection.
+  if (decision.verdict === "confirmed" && !attestation && reproResult?.status !== "completed") {
+    const reason = reproResult
+      ? reproResult.status === "timed-out"
+        ? "the repro timed out; a confirmation needs a completed repro or a manual attestation"
+        : `the repro did not complete (status: ${reproResult.status}); a confirmation needs a completed repro or a manual attestation`
+      : "no repro was run; a confirmation needs a completed repro or a manual attestation"
+    return {
+      findingId: finding.id,
+      verdict: "rejected",
+      evidence,
+      reason,
+      method: "automated",
+      verifier: { ...config.verifier },
+      ...(reproResult ? { repro: reproResult } : {}),
     }
   }
 

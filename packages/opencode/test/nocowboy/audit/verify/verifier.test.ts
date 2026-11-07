@@ -213,7 +213,12 @@ describe("verifyFindings", () => {
       evidence: ["src/foo.ts:10 contains `as any`", "ratchet count grew from 3 to 4"],
       reason: "reproduced at the cited line",
     })
-    const report = await verifyFindings({ findings: [real], config: config(), runner: withEvidence.runner })
+    const report = await verifyFindings({
+      findings: [real],
+      config: config(),
+      runner: withEvidence.runner,
+      repro: fakeRepro(reproResult()),
+    })
     expect(report.confirmed).toHaveLength(1)
     expect(report.confirmed[0]!.confidence).toBe("confirmed")
     expect(report.confirmed[0]!.evidence).toContain("src/foo.ts:10 contains `as any`")
@@ -233,6 +238,41 @@ describe("verifyFindings", () => {
     expect(report.rejected).toHaveLength(1)
   })
 
+  test("a confirmation without a completed repro or attestation is rejected", async () => {
+    const real = finding()
+    const confirmed = recordingRunner({
+      verdict: "confirmed",
+      evidence: ["the verifier read the cited line"],
+      reason: "looks real",
+    })
+    const noRepro = await verifyFindings({ findings: [real], config: config(), runner: confirmed.runner })
+    expect(noRepro.confirmed).toEqual([])
+    expect(noRepro.rejected[0]!.verdict.reason).toContain("no repro was run")
+
+    const timedOut = await verifyFindings({
+      findings: [real],
+      config: config(),
+      runner: confirmed.runner,
+      repro: fakeRepro(reproResult("timed-out")),
+    })
+    expect(timedOut.confirmed).toEqual([])
+    expect(timedOut.rejected[0]!.verdict.reason).toContain("timed out")
+
+    // A manual attestation is the documented proof path when repro cannot run.
+    const manual = createAttestationRunner([
+      {
+        findingId: real.id,
+        verdict: "confirmed",
+        evidence: ["spot-checked at src/foo.ts:10"],
+        reason: "checked by hand",
+        witness: "nikita",
+        at: "2026-11-06T20:00:00.000Z",
+      },
+    ])
+    const attested = await verifyFindings({ findings: [real], config: config(), runner: manual })
+    expect(attested.confirmed).toHaveLength(1)
+  })
+
   test("a rejection without a stated reason still carries one", async () => {
     const { runner } = recordingRunner({ verdict: "rejected", evidence: ["could not reproduce"] })
     const report = await verifyFindings({ findings: [finding()], config: config(), runner })
@@ -247,7 +287,12 @@ describe("verifyFindings", () => {
         ? { verdict: "confirmed", evidence: ["proved at line 10"] }
         : { verdict: "rejected", evidence: ["no defect at the cited line"], reason: "hypothesis was wrong" },
     )
-    const report = await verifyFindings({ findings: [real, fake], config: config(), runner })
+    const report = await verifyFindings({
+      findings: [real, fake],
+      config: config(),
+      runner,
+      repro: fakeRepro(reproResult()),
+    })
     const text = renderVerificationText(report)
     expect(report.confirmed.map((item) => item.message)).toEqual(["first finding"])
     expect(text).toContain("second finding")
@@ -266,7 +311,12 @@ describe("verifyFindings", () => {
         ? { verdict: "rejected", evidence: ["not a defect"], reason: "style preference" }
         : { verdict: "confirmed", evidence: ["proved"], reason: "reproduced" },
     )
-    const report = await verifyFindings({ findings, config: config(), runner })
+    const report = await verifyFindings({
+      findings,
+      config: config(),
+      runner,
+      repro: fakeRepro(reproResult()),
+    })
     expect(report.precision).toBeCloseTo(2 / 3, 10)
     expect(formatPrecision(report)).toBe("0.67 (2 confirmed / 1 rejected)")
     expect(renderVerificationText(report)).toContain("precision: 0.67 (2 confirmed / 1 rejected)")
@@ -415,7 +465,12 @@ describe("toVerificationJson", () => {
         ? { verdict: "confirmed", evidence: ["proved"] }
         : { verdict: "rejected", evidence: ["absent"], reason: "fabricated" },
     )
-    const report = await verifyFindings({ findings: [real, fake], config: config(), runner })
+    const report = await verifyFindings({
+      findings: [real, fake],
+      config: config(),
+      runner,
+      repro: fakeRepro(reproResult()),
+    })
     const json = toVerificationJson(report) as {
       confirmed: Array<{ id: string }>
       rejected: Array<{ finding: { id: string }; verdict: { reason: string } }>

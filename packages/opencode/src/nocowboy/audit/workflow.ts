@@ -23,6 +23,13 @@ import {
   type AuditBaseline,
 } from "./baseline"
 import { LANGUAGE_CAPABILITIES, capabilityForExtension, listAuditSourceFiles } from "./capability"
+import {
+  confidenceSections,
+  gatingFindings,
+  renderConfidenceSections,
+  type ConfidenceSections,
+  type UncheckedZone,
+} from "./confidence"
 import { dedupeFindings, type AuditFinding } from "./finding"
 import { buildGraphIndex, incrementalTargets } from "./incremental"
 import { detectProjectLanguages, fileLanguage } from "./languages/detect"
@@ -37,7 +44,7 @@ import {
 import { evaluateRatchet, renderRatchetSummary, type RatchetResult } from "./ratchet"
 import { buildPrecisionReport, scanCleanCorpus, containFindings, createRatchetGate, type PrecisionReport } from "./precision"
 import { AUDIT_SEEN_PATH, AuditSeenState } from "./seen"
-import { groupFindingsByLanguage, renderTextGrouped, type LanguageGroup } from "./report"
+import { groupFindingsByLanguage, type LanguageGroup } from "./report"
 import { runGraphAudit, type GraphAuditResult } from "./rules/graph"
 import {
   runSemanticAudit,
@@ -116,6 +123,8 @@ interface AuditWorkflowResult {
   semantic?: SemanticAuditReport
   /** Clean-corpus precision verdict; a contained rule cannot block. */
   precision: { ok: boolean; cases: number; false: number; downgraded: string[] }
+  /** Report sections: proven findings, guesses, and zones that were not examined. */
+  sections: ConfidenceSections
   ratchet: RatchetResult
   baselineUpdated?: {
     path: string
@@ -286,6 +295,41 @@ function semanticSubsystems(
 }
 
 /**
+ * Zones the run did not examine. A semantic subsystem left unchecked names its
+ * own reason; a detected language with no registered rule is a coverage hole
+ * unless a semantic pass checked that language. The list is deduplicated by
+ * `(subsystem, language)` so the two sources cannot render the same gap twice.
+ */
+function uncheckedZones(
+  withoutRules: readonly string[],
+  semantic: SemanticAuditReport | undefined,
+): UncheckedZone[] {
+  const zones: UncheckedZone[] = []
+  const seen = new Set<string>()
+  const add = (zone: UncheckedZone): void => {
+    const key = `${zone.subsystem}\u0000${zone.language}`
+    if (seen.has(key)) return
+    seen.add(key)
+    zones.push(zone)
+  }
+  const checkedLanguages = new Set<string>()
+  if (semantic) {
+    for (const entry of semantic.coverage.entries) {
+      if (entry.status === "unchecked") {
+        add({ subsystem: entry.subsystem, language: entry.language, reason: entry.reason || "not run" })
+      } else {
+        checkedLanguages.add(entry.language)
+      }
+    }
+  }
+  for (const language of withoutRules) {
+    if (checkedLanguages.has(language)) continue
+    add({ subsystem: language, language, reason: "no registered rule" })
+  }
+  return zones.sort((left, right) => left.subsystem.localeCompare(right.subsystem))
+}
+
+/**
  * Execute one audit run. Findings are deduped by stable id before the ratchet;
  * a diff run narrows both the graph findings and the pack scans to the changed
  * files and their one-hop zone.
@@ -382,8 +426,10 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
   if (options.updateBaseline) {
     // Union, never rewrite: a filtered tree (a linked worktree without ignored
     // sources) must not drop entries it cannot see. Removal is `audit baseline
-    // --prune`, which the trunk authority guard protects.
-    const merged = mergeBaseline(contained, baseline)
+    // --prune`, which the trunk authority guard protects. Only confirmed
+    // findings enter the accepted set: baselining a hypothesis would later let
+    // the same defect become "legacy" the moment the verifier confirms it.
+    const merged = mergeBaseline(gatingFindings(contained), baseline)
     baseline = saveBaseline(baselinePath, merged.baseline)
     baselineUpdated = {
       path: baselinePath,
@@ -396,6 +442,8 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     incomplete,
     ...(precisionReport ? { blocks: createRatchetGate(precisionReport) } : {}),
   })
+
+  const sections = confidenceSections(contained, uncheckedZones(report.withoutRules, semantic))
 
   let seen: AuditWorkflowResult["seen"]
   if (options.seenPath !== null) {
@@ -430,6 +478,7 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
       : {
           precision: { ok: true, cases: 0, false: 0, downgraded: [] },
         }),
+    sections,
     ratchet,
     ...(baselineUpdated ? { baselineUpdated } : {}),
     ...(seen ? { seen } : {}),
@@ -438,20 +487,19 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
   }
 }
 
-/** Human-readable workflow output: mode, coverage, grouped findings, ratchet. */
+/** Human-readable workflow output: mode, confidence sections, coverage, ratchet. */
 export function renderWorkflowText(result: AuditWorkflowResult): string {
   const lines = [
-    `audit ${result.mode}: ${result.findings.length} finding(s) in ${result.groups.length} language(s), ${result.targets.length} target file(s)`,
+    renderConfidenceSections(result.sections, {
+      heading: `audit ${result.mode}: ${result.findings.length} finding(s) — ${result.sections.confirmed.length} confirmed, ${result.sections.hypothesis.length} hypothesis, ${result.sections.unchecked.length} unchecked zone(s), ${result.targets.length} target file(s)`,
+      coverage: result.coverage,
+      withRules: result.withRules,
+      withoutRules: result.withoutRules,
+    }),
   ]
   if (result.mode === "diff") lines.push(`changed: ${result.changed.length === 0 ? "none" : result.changed.join(", ")}`)
   if (result.semantic) lines.push("", result.semantic.text)
-  const grouped = renderTextGrouped(result.findings, {
-    coverage: result.coverage,
-    withRules: result.withRules,
-    withoutRules: result.withoutRules,
-  })
-  const detail = grouped.includes("\n") ? grouped.slice(grouped.indexOf("\n") + 1).replace(/^\n+/, "") : grouped
-  lines.push("", detail, "", renderRatchetSummary(result.ratchet))
+  lines.push("", renderRatchetSummary(result.ratchet))
   if (result.baselineUpdated) {
     lines.push(
       `baseline updated: ${result.baselineUpdated.path} (${result.baselineUpdated.count} entries, ${result.baselineUpdated.added} added, ${result.baselineUpdated.preserved} preserved)`,

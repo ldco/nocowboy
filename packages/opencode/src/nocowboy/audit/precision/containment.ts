@@ -7,7 +7,9 @@
  *   - `containFindings` rewrites those findings to `confidence: "hypothesis"`,
  *     so the report never claims proof the corpus refuted;
  *   - `createRatchetGate` returns false for the same rule, so `evaluateRatchet`
- *     moves the finding from `blockers` to `belowThreshold` and the run exits 0.
+ *     demotes it to the non-blocking report and the run exits 0. `containFindings`
+ *     has already lowered the confidence, so the finding is rendered in the
+ *     hypothesis section; the gate is the second, independent lock.
  *
  * Containment can only ever *downgrade*. A rule absent from the precision
  * report keeps its existing severity-based gate, so this layer cannot silently
