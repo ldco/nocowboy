@@ -9,10 +9,10 @@
 
 ## Что делает
 
-- Один `audit full --all` / кнопка: детерминированные правила + semantic + verifier по всем доменам и StackPack'ам (язык + фреймворк).
+- **`project-audit`** (кнопка/`audit full --all`, LLM): детерминированные правила + semantic + verifier по всем доменам и StackPack'ам; on demand/release; отчёт `docs/audit/<date>-project-audit.md`; roadmap не меняет.
+- **`completion-audit`** (0 LLM): автозапуск после roadmap finish; `verify-roadmap --all` + full scan + агрегация `batch-review` verdicts; отчёт `docs/audit/<date>-completion-audit.md`; промоутит `merged → done`.
 - Параллельные домены с ограничением конкурентности; общий бюджет времени/токенов/денег.
 - Прогресс по доменам, отмена, resume после падения, инкрементальность.
-- Автозапуск после roadmap finish; единый `docs/audit/<date>-audit.md`.
 
 ## Точки кода
 
@@ -22,10 +22,12 @@
 
 ## AC
 
-- Одна команда/кнопка запускает все домены и пишет единый отчёт.
+- `project-audit` запускает все домены и пишет `-project-audit.md`; roadmap не меняет.
+- `completion-audit` — строго 0 LLM, запускается после roadmap-прогона, агрегирует `batch-review` и пишет `-completion-audit.md`; промоутит только он.
+- В `completion-audit` нет нового LLM-прохода; семантику дают `batch-review` (батч) и `project-audit` (release/on-demand).
 - Бюджет соблюдается; превышение — управляемая остановка, не зависание.
 - Отмена не оставляет битый отчёт; resume продолжает.
-- Автозапуск после roadmap-прогона проверяем.
+- Автозапуск `completion-audit` после roadmap-прогона проверяем.
 
 **Priority:** P1
 

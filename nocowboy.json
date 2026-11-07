@@ -45,6 +45,9 @@
     },
     "auto": {
       "model": "deepseek/deepseek-flash"
+    },
+    "architect": {
+      "model": "deepseek/deepseek-v4-pro"
     }
   },
   "lang": "ru",
