@@ -58,5 +58,16 @@
   > **Version при импорте:** v1.23.0
   >
   > Source: docs/backlog/working/1.23.0/audit-workflow.md
+  `verify:test packages/opencode/test/nocowboy/audit/workflow/workflow.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/workflow/cli.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/workflow.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/ratchet.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/tickets.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/seen.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/semantic/pipeline.ts`
+  `verify:file packages/opencode/src/cli/cmd/audit.ts`
+  `verify:file .nocowboy/command/audit.md`
+  `verify:file scripts/audit-workflow-baseline.json`
+  `verify:file docs/features/audit-workflow.md`
 
 ---
