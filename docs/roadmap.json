@@ -370,13 +370,15 @@
     {
       "id": "audit-release-budget-scope",
       "title": "Audit release budget scope",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.25.0",
       "notes": "## Контекст\n\nБюджет версионно-скоуплен: до целевой версии он informational. Это фикс ревью 1.24.0 — он защищал\nхотфиксы 1.22.x от падения на бюджете 1.24.0. Побочный эффект: «красный» baseline можно пронести\nчерез всю линию и увидеть провал только на релизе.\n\n## Что делает\n\n- Включает enforce на release-ветке / PR к целевой версии через явный `--enforce` в CI.\n- Сохраняет informational для хотфикс-линий.\n- Документирует точное правило: когда бюджет блокирует, когда информирует.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/baseline-command.ts`\n- `scripts/audit-ci.ts`\n- `.github/workflows/audit-merge-gate.yml`\n- `packages/opencode/test/nocowboy/audit/` (baseline tests)\n\n## AC\n\n- Хотфикс-версия остаётся informational (регресс-тест на 1.22.x/1.23.x).\n- Release-ветка/PR к target падает на перерасходе.\n- Тест на обе ветки поведения; правило задокументировано.\n\n**Priority:** P2\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-release-budget-scope.md",
       "source": "docs/backlog/working/1.25.0/audit-release-budget-scope.md",
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-07T13:48:38.934Z"
+        "started_at": "2026-11-07T13:48:38.934Z",
+        "merged_at": "2026-11-07T14:47:40.741Z",
+        "merged_sha": "da397e04fbe83479f13ba56ac3bbda69ac7cdb1c",
+        "attempts": 1
       },
       "verify": [
         {
