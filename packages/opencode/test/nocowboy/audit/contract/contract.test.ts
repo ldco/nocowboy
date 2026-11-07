@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { Database } from "bun:sqlite"
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { isAuditFinding } from "@/nocowboy/audit/finding"
 import { CORE_RULES, coreRegistry } from "@/nocowboy/audit/registry"
 import {
@@ -31,10 +31,35 @@ function findingsFor(root: string, ruleId: string, options?: Parameters<typeof r
 }
 
 const taskDbRoots: string[] = []
+const scratchRoots: string[] = []
 
 afterEach(() => {
-  for (const root of taskDbRoots.splice(0)) rmSync(root, { recursive: true, force: true })
+  for (const root of [...taskDbRoots.splice(0), ...scratchRoots.splice(0)]) {
+    rmSync(root, { recursive: true, force: true })
+  }
 })
+
+/** A throwaway project root whose only contract source is docs/roadmap.json. */
+function withRoadmapVerify(verify: unknown[]): string {
+  const root = mkdtempSync(join(tmpdir(), "contract-roadmap-"))
+  scratchRoots.push(root)
+  mkdirSync(join(root, "docs"), { recursive: true })
+  writeFileSync(
+    join(root, "docs", "roadmap.json"),
+    JSON.stringify({
+      versions: [{ tag: "v1.0.0" }],
+      features: [{ id: "cwd-command", title: "cwd command", status: "merged", verify }],
+    }),
+  )
+  return root
+}
+
+/** Materialize an empty file (and its parent directories) inside a scratch root. */
+function writeScratchFile(root: string, path: string): void {
+  const target = join(root, path)
+  mkdirSync(dirname(target), { recursive: true })
+  writeFileSync(target, "")
+}
 
 interface FixtureTask {
   slug: string
@@ -235,6 +260,65 @@ describe("contract/roadmap-verify", () => {
     const result = runContractAudit(fixture("roadmap", "clean"))
     expect(result.findings).toEqual([])
     expect(result.coverage.roadmapFeatures).toBe(2)
+  })
+
+  test("--cwd <dir> resolves a later relative path against that directory", () => {
+    const root = withRoadmapVerify([
+      { type: "cmd", command: "bun run --cwd packages/nutausik test --run tests/unit/backend/task-link.test.ts" },
+    ])
+    writeScratchFile(root, "packages/nutausik/tests/unit/backend/task-link.test.ts")
+
+    expect(runContractAudit(root).findings).toEqual([])
+  })
+
+  test("--cwd <dir> with a missing test file is a finding", () => {
+    const root = withRoadmapVerify([
+      { type: "cmd", command: "bun run --cwd packages/nutausik test --run tests/unit/backend/task-link.test.ts" },
+    ])
+    mkdirSync(join(root, "packages/nutausik"), { recursive: true })
+
+    const findings = findingsFor(root, CONTRACT_RULE_IDS.roadmapVerify)
+    expect(findings).toHaveLength(1)
+    expect(findings[0]!.message).toContain("script not found: tests/unit/backend/task-link.test.ts")
+  })
+
+  test("--cwd <dir> validates the directory itself", () => {
+    const root = withRoadmapVerify([
+      { type: "cmd", command: "bun run --cwd packages/absent test missing.test.ts" },
+    ])
+
+    const findings = findingsFor(root, CONTRACT_RULE_IDS.roadmapVerify)
+    expect(findings).toHaveLength(1)
+    expect(findings[0]!.message).toContain("directory not found: packages/absent")
+  })
+
+  test("--cwd=<dir> resolves a later relative path against that directory", () => {
+    const root = withRoadmapVerify([
+      { type: "cmd", command: "bun run --cwd=packages/nutausik test --run tests/unit/backend/task-link.test.ts" },
+    ])
+    writeScratchFile(root, "packages/nutausik/tests/unit/backend/task-link.test.ts")
+
+    expect(runContractAudit(root).findings).toEqual([])
+  })
+
+  test("cd <dir> still resolves later relative paths", () => {
+    const root = withRoadmapVerify([
+      { type: "cmd", command: "cd packages/nutausik && bun test tests/unit/backend/task-link.test.ts" },
+    ])
+    writeScratchFile(root, "packages/nutausik/tests/unit/backend/task-link.test.ts")
+
+    expect(runContractAudit(root).findings).toEqual([])
+  })
+
+  test("cd <dir> with a missing file is still a finding", () => {
+    const root = withRoadmapVerify([
+      { type: "cmd", command: "cd packages/nutausik && bun test tests/unit/backend/task-link.test.ts" },
+    ])
+    mkdirSync(join(root, "packages/nutausik"), { recursive: true })
+
+    const findings = findingsFor(root, CONTRACT_RULE_IDS.roadmapVerify)
+    expect(findings).toHaveLength(1)
+    expect(findings[0]!.message).toContain("script not found: tests/unit/backend/task-link.test.ts")
   })
 })
 

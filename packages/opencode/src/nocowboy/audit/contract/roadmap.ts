@@ -131,8 +131,18 @@ function commandProblem(tree: ContractTree, command: string): string | undefined
       }
       continue
     }
-    if (token === "cd") {
+    // `cd <dir>` and bun's `--cwd <dir>` both change the base for later
+    // relative paths; `--cwd=<dir>` carries the directory in the same token.
+    if (token === "cd" || token === "--cwd") {
       expectDirectory = true
+      continue
+    }
+    if (token.startsWith("--cwd=")) {
+      const directory = token.slice("--cwd=".length)
+      cwd = normalizeSegments(`${cwd}/${directory}`)
+      if (!tree.paths.includes(cwd) && !existsSync(join(tree.root, cwd))) {
+        return `directory not found: ${directory}`
+      }
       continue
     }
     if (!token || token === "&&" || token === ";" || token === "|") continue
