@@ -316,13 +316,15 @@
     {
       "id": "audit-god-files",
       "title": "Audit god files",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.25.0",
       "notes": "## Контекст\n\nПравила на размер/сложность нет. Пользовательский критерий — файл не больше 200 строк. Это дешёвое\nдетерминированное правило с немедленной пользой и без LLM.\n\n## Что делает\n\n- Файл > 200 строк (настраиваемый порог) — finding; 199 — нет.\n- Дополнительно: функция > N строк, цикломатическая сложность > M (если доступно в AST).\n- Severity по превышению; baseline для legacy; отчёт по топ-файлам.\n\n## Точки кода\n\n- новый `packages/opencode/src/nocowboy/audit/rules/structure.ts` (или `graph.ts`)\n- `packages/opencode/src/nocowboy/audit/registry.ts`\n- `packages/opencode/test/nocowboy/audit/`\n\n## AC\n\n- 200-строчный файл флагается, 199 — нет (граница).\n- Функция/сложность проверяются согласно выбранным порогам.\n- Baseline поддерживает legacy; отчёт показывает топ-файлы.\n- Тесты на границу и на чистое дерево.\n\n**Priority:** P1\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-god-files.md",
       "source": "docs/backlog/working/1.25.0/audit-god-files.md",
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-07T11:15:36.460Z"
+        "started_at": "2026-11-07T11:15:36.460Z",
+        "merged_at": "2026-11-07T12:02:50.961Z",
+        "merged_sha": "ab867ea13e31df02f0cf9e9ca9d9a9b2e218d733",
+        "attempts": 1
       }
     },
     {
