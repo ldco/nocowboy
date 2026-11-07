@@ -116,7 +116,7 @@
   > **Version при импорте:** v1.25.0
   >
   > Source: docs/backlog/working/1.25.0/audit-merge-gate-incremental-cache.md
-- ⬜ Audit release budget scope
+- 🔵 Audit release budget scope
   > ## Контекст
   >
   > Бюджет версионно-скоуплен: до целевой версии он informational. Это фикс ревью 1.24.0 — он защищал
