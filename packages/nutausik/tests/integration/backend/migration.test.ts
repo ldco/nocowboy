@@ -27,10 +27,10 @@ function listColumns(db: Database.Database, table: string): string[] {
 }
 
 describe('initFreshSchema', () => {
-  it('AC-1.16: creates schema version 38', () => {
+  it('AC-1.16: creates the current schema version', () => {
     const db = createDb()
     initFreshSchema(db)
-    expect(getSchemaVersion(db)).toBe(38)
+    expect(getSchemaVersion(db)).toBe(SCHEMA_VERSION)
     db.close()
   })
 
@@ -70,7 +70,7 @@ describe('initFreshSchema', () => {
     initFreshSchema(db)
     initFreshSchema(db)
     initFreshSchema(db)
-    expect(getSchemaVersion(db)).toBe(38)
+    expect(getSchemaVersion(db)).toBe(SCHEMA_VERSION)
     const tables = listTables(db)
     expect(tables.length).toBeGreaterThan(20)
     db.close()
@@ -78,10 +78,10 @@ describe('initFreshSchema', () => {
 })
 
 describe('initSchema (with migrations)', () => {
-  it('sets version 38 on fresh DB', () => {
+  it('sets the current version on fresh DB', () => {
     const db = createDb()
     initSchema(db)
-    expect(getSchemaVersion(db)).toBe(38)
+    expect(getSchemaVersion(db)).toBe(SCHEMA_VERSION)
     db.close()
   })
 
@@ -90,13 +90,13 @@ describe('initSchema (with migrations)', () => {
     // Set up base schema and old version
     initFreshSchema(db)
     db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run('34')
-    // Re-init should trigger migration 34→38
+    // Re-init should trigger migration 34→current
     initSchema(db)
-    expect(getSchemaVersion(db)).toBe(38)
+    expect(getSchemaVersion(db)).toBe(SCHEMA_VERSION)
     db.close()
   })
 
-  it('migration v34→v38 adds all migration tables and columns', () => {
+  it('migration v34→current adds all migration tables and columns', () => {
     const db = createDb()
     initFreshSchema(db)
     db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run('34')

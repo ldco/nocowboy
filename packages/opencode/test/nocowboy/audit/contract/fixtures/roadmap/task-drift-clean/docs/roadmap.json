@@ -1,0 +1,13 @@
+{
+  "versions": [{ "tag": "v1.23.0" }],
+  "features": [
+    { "id": "clean-item", "title": "Correctly linked item", "status": "in_progress" },
+    {
+      "id": "merged-item",
+      "title": "Merged work whose task is done",
+      "status": "merged",
+      "verify": [{ "type": "file", "path": "./docs/roadmap.json" }]
+    },
+    { "id": "planned-item", "title": "Planned work needs no task yet", "status": "planned" }
+  ]
+}

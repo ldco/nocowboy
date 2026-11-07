@@ -1,0 +1,5 @@
+[
+  { "slug": "roadmap-clean-item", "feature_id": "clean-item", "kind": "product", "status": "active" },
+  { "slug": "roadmap-merged-item", "feature_id": "merged-item", "kind": "product", "status": "done" },
+  { "slug": "internal-chore", "feature_id": null, "kind": "internal", "status": "done" }
+]

@@ -33,6 +33,7 @@ import { CONTRACT_ALLOWLIST, createAllowlist, type ContractAllowlistEntry } from
 import { loadContractTree, type ContractTree } from "../contract/files"
 import { analyzeTypeScriptContracts } from "../contract/typescript"
 import { analyzeRoadmap } from "../contract/roadmap"
+import { detectTaskDrift, loadTaskLinkFacts } from "../contract/task-drift"
 import { analyzePythonRoutes, routeRequiresSchema } from "../contract/python"
 import { analyzeGoHandlers } from "../contract/go"
 import { analyzeManifests } from "../contract/manifests"
@@ -47,6 +48,7 @@ export const CONTRACT_RULE_IDS = {
   eventSubscriber: "contract/event-subscriber",
   commandRegistry: "contract/command-registry",
   roadmapVerify: "contract/roadmap-verify",
+  roadmapTaskDrift: "contract/roadmap-task-drift",
   pythonRouteWithoutSchema: "contract/python-route-without-schema",
   goHandlerNotRegistered: "contract/go-handler-not-registered",
   manifestMissingLocalTarget: "contract/manifest-missing-local-target",
@@ -91,6 +93,10 @@ export const CONTRACT_RULES: readonly ContractRuleDescriptor[] = [
     CONTRACT_RULE_IDS.roadmapVerify,
     "completed roadmap items: non-empty, runnable verify directives",
   ),
+  rule(
+    CONTRACT_RULE_IDS.roadmapTaskDrift,
+    "roadmap items ↔ NUTAUSIK tasks: one live task, no done-before-merge, no duplicates",
+  ),
   rule(CONTRACT_RULE_IDS.pythonRouteWithoutSchema, "FastAPI routes accepting a body with no schema parameter"),
   rule(CONTRACT_RULE_IDS.goHandlerNotRegistered, "http.ResponseWriter handlers absent from every routing call"),
   rule(CONTRACT_RULE_IDS.manifestMissingLocalTarget, "manifest local path references that do not exist"),
@@ -110,6 +116,8 @@ interface ContractCoverage {
   skills: number
   manifests: number
   roadmapFeatures: number
+  /** NUTAUSIK tasks inspected by the roadmap-task drift rule. */
+  tasks: number
   /** References the adapters could not resolve; never turned into findings. */
   unresolved: string[]
   /** Findings suppressed by a justified allowlist entry. */
@@ -172,7 +180,11 @@ function build(tree: ContractTree, options: ContractAuditOptions): ContractAudit
   const go = analyzeGoHandlers(tree)
   const manifests = analyzeManifests(tree)
   const roadmap = analyzeRoadmap(tree)
+  const taskLinks = loadTaskLinkFacts(tree.root)
   unresolved.push(...typescript.events.unresolved, ...roadmap.parseErrors)
+  // An unreadable task DB is a coverage gap, not an unresolved reference: a
+  // pre-adoption schema simply has no link columns to audit.
+  if (taskLinks.error) roadmap.parseErrors.push(taskLinks.error)
 
   // ── tool ↔ handler ↔ permission ────────────────────────────────────────
   const permissionNames = new Set(typescript.permissions.map((permission) => permission.name))
@@ -393,6 +405,21 @@ function build(tree: ContractTree, options: ContractAuditOptions): ContractAudit
     }
   }
 
+  // ── roadmap ↔ NUTAUSIK task drift ─────────────────────────────────────
+  for (const drift of detectTaskDrift(roadmap.tracked, taskLinks.tasks)) {
+    emit({
+      ruleId: CONTRACT_RULE_IDS.roadmapTaskDrift,
+      target: drift.target,
+      symbol: `${drift.target}:${drift.kind}`,
+      severity: drift.kind === "roadmap-without-task" ? "warning" : "error",
+      message: drift.message,
+      language: "roadmap",
+      path: drift.path,
+      line: drift.line,
+      evidence: drift.evidence,
+    })
+  }
+
   // ── Python routes ──────────────────────────────────────────────────────
   for (const route of python) {
     if (!routeRequiresSchema(route.method) || route.hasSchema) continue
@@ -458,6 +485,7 @@ function build(tree: ContractTree, options: ContractAuditOptions): ContractAudit
       skills: typescript.skills.entries.length,
       manifests: manifests.manifests,
       roadmapFeatures: roadmap.features.length,
+      tasks: taskLinks.tasks.length,
       unresolved,
       allowed,
       parseErrors: roadmap.parseErrors,
@@ -477,7 +505,7 @@ export function renderContractAuditText(result: ContractAuditResult): string {
     `contract audit: ${result.coverage.files} file(s)`,
     `tools: ${result.coverage.tools}, permissions: ${result.coverage.permissions}, events: ${result.coverage.events}`,
     `commands: ${result.coverage.commands}, skills: ${result.coverage.skills}, manifests: ${result.coverage.manifests}`,
-    `roadmap features: ${result.coverage.roadmapFeatures}`,
+    `roadmap features: ${result.coverage.roadmapFeatures}, tasks: ${result.coverage.tasks}`,
     `findings: ${result.findings.length}`,
     `allowed: ${result.coverage.allowed.length}`,
     `global event sinks: ${result.coverage.globalEventSubscribers.length}`,

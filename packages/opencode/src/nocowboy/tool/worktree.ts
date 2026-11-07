@@ -127,12 +127,20 @@ function auditBlock(directory: string, worktree: string, sessionID: string): str
     .join("\n")
 }
 
-function renderStart(info: TaskWorktreeInfo, created: boolean, logPath: string): string {
+function renderStart(
+  info: TaskWorktreeInfo,
+  created: boolean,
+  logPath: string,
+  task?: { slug: string; created: boolean; status: string },
+  warnings?: string[],
+): string {
   return [
     `${created ? "Created" : "Re-attached"} isolated worktree for "${info.id}".`,
     `directory: ${info.directory}`,
     `branch: ${info.branch}`,
     ...(info.base ? [`base: ${info.base}`] : []),
+    ...(task ? [`NUTAUSIK task: ${task.slug} (${task.created ? "created" : "reused"}, ${task.status})`] : []),
+    ...(warnings?.length ? warnings.map((warning) => `warning: ${warning}`) : []),
     `log: ${logPath}`,
     "",
     `Run the worker and the reviewer with directory="${info.directory}".`,
@@ -434,8 +442,17 @@ export const WorktreeTool = Tool.define(
             recordAttempt(`${_ctx.sessionID}:${id}:start`, true)
             return {
               title: result.created ? "Worktree created" : "Worktree re-attached",
-              output: renderStart(result.info, result.created, result.logPath),
-              metadata: { ok: true, created: result.created, logPath: result.logPath, progress: live, buildId: BuildIdentity.id(), ...result.info },
+              output: renderStart(result.info, result.created, result.logPath, result.task, result.warnings),
+              metadata: {
+                ok: true,
+                created: result.created,
+                logPath: result.logPath,
+                ...(result.task ? { task: result.task } : {}),
+                ...(result.warnings?.length ? { warnings: result.warnings } : {}),
+                progress: live,
+                buildId: BuildIdentity.id(),
+                ...result.info,
+              },
             }
           }
 

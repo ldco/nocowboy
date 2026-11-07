@@ -7,6 +7,7 @@ import { execSync, spawnSync } from "child_process"
 import { runShellCommand } from "@/nocowboy/roadmap/shell"
 import { commitBacklogImport, formatImportResult, importBacklog } from "@/nocowboy/roadmap/backlog-import"
 import { archiveTerminalFeatures, readRoadmapMerged, readRoadmapPair } from "@/nocowboy/roadmap/archive"
+import { roadmapWork } from "@/nocowboy/roadmap/work"
 import { cmd } from "./cmd"
 import { UI } from "../ui"
 
@@ -504,6 +505,33 @@ export const RoadmapCommand = cmd({
             const commit = commitBacklogImport(PROJECT_ROOT, result.movedSources)
             if (commit.error) process.stderr.write(`⚠️  ${commit.error}${EOL}`)
           }
+          process.exit(0)
+        },
+      })
+      .command({
+        command: "work <id>",
+        describe: "start an isolated worktree for a roadmap item and link its single NUTAUSIK task",
+        builder: (y: any) =>
+          y.option("base", {
+            type: "string",
+            describe: "branch to base the worktree on (defaults to the current trunk branch)",
+          }),
+        handler: async (args: any) => {
+          const result = await roadmapWork({ root: PROJECT_ROOT, id: args.id, base: args.base })
+          if (!result.ok) {
+            process.stderr.write(`❌ ${result.error}${EOL}`)
+            if (result.logPath) process.stderr.write(`log: ${result.logPath}${EOL}`)
+            process.exit(1)
+          }
+          process.stdout.write(`${result.created ? "Created" : "Re-attached"} worktree for "${result.info.id}"${EOL}`)
+          process.stdout.write(`directory: ${result.info.directory}${EOL}`)
+          process.stdout.write(`branch: ${result.info.branch}${EOL}`)
+          if (result.task) {
+            process.stdout.write(
+              `NUTAUSIK task: ${result.task.slug} (${result.task.created ? "created" : "reused"}, ${result.task.status})${EOL}`,
+            )
+          }
+          for (const warning of result.warnings ?? []) process.stderr.write(`⚠️  ${warning}${EOL}`)
           process.exit(0)
         },
       })

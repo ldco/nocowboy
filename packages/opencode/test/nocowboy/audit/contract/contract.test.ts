@@ -1,4 +1,7 @@
-import { describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
+import { Database } from "bun:sqlite"
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { isAuditFinding } from "@/nocowboy/audit/finding"
 import { CORE_RULES, coreRegistry } from "@/nocowboy/audit/registry"
@@ -14,6 +17,7 @@ import {
   validateAllowlist,
   type ContractAllowlistEntry,
 } from "@/nocowboy/audit/contract/allowlist"
+import { detectTaskDrift } from "@/nocowboy/audit/contract/task-drift"
 
 const FIXTURES = join(import.meta.dir, "fixtures")
 const REPO = join(import.meta.dir, "../../../../../..")
@@ -24,6 +28,54 @@ function fixture(...parts: string[]) {
 
 function findingsFor(root: string, ruleId: string, options?: Parameters<typeof runContractAudit>[1]) {
   return runContractAudit(root, options).findings.filter((finding) => finding.ruleId === ruleId)
+}
+
+const taskDbRoots: string[] = []
+
+afterEach(() => {
+  for (const root of taskDbRoots.splice(0)) rmSync(root, { recursive: true, force: true })
+})
+
+interface FixtureTask {
+  slug: string
+  feature_id: string | null
+  kind: string
+  status: string
+}
+
+/**
+ * Copy a roadmap fixture and materialize its `tasks.json` into the SQLite
+ * database the drift rule reads. The fixture stays reviewable JSON; the binary
+ * DB is created only for the duration of the test.
+ */
+function withTaskDatabase(name: string): string {
+  const source = fixture("roadmap", name)
+  const root = mkdtempSync(join(tmpdir(), "contract-task-drift-"))
+  taskDbRoots.push(root)
+  cpSync(join(source, "docs"), join(root, "docs"), { recursive: true })
+  mkdirSync(join(root, ".nutausik"), { recursive: true })
+  const db = new Database(join(root, ".nutausik", "nutausik.db"))
+  try {
+    db.exec(`CREATE TABLE tasks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      slug TEXT NOT NULL,
+      feature_id TEXT,
+      kind TEXT NOT NULL DEFAULT 'internal',
+      status TEXT NOT NULL,
+      archived_at TEXT,
+      created_at TEXT NOT NULL
+    )`)
+    const tasks = JSON.parse(readFileSync(join(source, "tasks.json"), "utf-8")) as FixtureTask[]
+    const insert = db.prepare(
+      "INSERT INTO tasks (slug, feature_id, kind, status, created_at) VALUES (?, ?, ?, ?, ?)",
+    )
+    tasks.forEach((task, index) => {
+      insert.run(task.slug, task.feature_id, task.kind, task.status, `2026-01-01T00:00:${String(index).padStart(2, "0")}Z`)
+    })
+  } finally {
+    db.close()
+  }
+  return root
 }
 
 describe("contract rules are registered append-only", () => {
@@ -186,6 +238,39 @@ describe("contract/roadmap-verify", () => {
   })
 })
 
+describe("contract/roadmap-task-drift", () => {
+  test("in_progress without a live task, task done without merge and two tasks for one feature are findings", () => {
+    const root = withTaskDatabase("task-drift")
+    const findings = findingsFor(root, CONTRACT_RULE_IDS.roadmapTaskDrift)
+    const messages = findings.map((finding) => finding.message)
+
+    // done-unmerged is both "no live task" and "task done before merge": the
+    // two facts are independently actionable, so both are reported.
+    expect(findings).toHaveLength(4)
+    expect(messages.some((message) => message.includes("no live NUTAUSIK task") && message.includes("no-task"))).toBe(true)
+    expect(
+      messages.some(
+        (message) =>
+          message.includes("roadmap-done-unmerged") && message.includes("is done, but roadmap item `done-unmerged` is not merged"),
+      ),
+    ).toBe(true)
+    expect(messages.some((message) => message.includes("2 NUTAUSIK tasks share roadmap item `two-tasks`"))).toBe(true)
+    expect(findings.some((finding) => finding.severity === "warning")).toBe(true)
+    expect(findings.some((finding) => finding.severity === "error")).toBe(true)
+  })
+
+  test("a project that has not adopted task linking reports no drift", () => {
+    const feature = { id: "legacy-in-progress", status: "in_progress", path: "docs/roadmap.json", line: 1 }
+    expect(detectTaskDrift([feature], [{ slug: "chore", featureId: null, kind: "internal", status: "done" }])).toEqual([])
+  })
+
+  test("a roadmap whose items have exactly one live task and no done-before-merge is clean", () => {
+    const root = withTaskDatabase("task-drift-clean")
+    expect(runContractAudit(root).findings).toEqual([])
+    expect(runContractAudit(root).coverage.tasks).toBe(3)
+  })
+})
+
 describe("per-language adapters", () => {
   test("a FastAPI POST route without a body schema is a finding; a GET route needs none", () => {
     const findings = findingsFor(fixture("python", "drift"), CONTRACT_RULE_IDS.pythonRouteWithoutSchema)
@@ -284,6 +369,7 @@ describe("fixture coverage", () => {
       fixture("skills", "drift"),
       fixture("roadmap", "incident-2026-11-06"),
       fixture("roadmap", "missing-target"),
+      withTaskDatabase("task-drift"),
       fixture("python", "drift"),
       fixture("go", "drift"),
       fixture("manifests", "drift"),
@@ -301,6 +387,7 @@ describe("fixture coverage", () => {
       fixture("commands", "alias-clean"),
       fixture("skills", "clean"),
       fixture("roadmap", "clean"),
+      withTaskDatabase("task-drift-clean"),
       fixture("python", "clean"),
       fixture("go", "clean"),
       fixture("manifests", "clean"),

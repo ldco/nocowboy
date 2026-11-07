@@ -24,6 +24,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { parseRenameMap, rewriteRoadmapVerify } from "./verify-drift"
 import { runMergeQueue, type QueueStepOutcome } from "./merge-queue"
 import { clearWorkerSession, clearApproval, readWorkerSession, recordApproval } from "./worker-session"
+import { ensureLinkedTask, type LinkedTaskSummary, type TaskLinkSender } from "./task-link"
 import { regenerateRoadmapDocs } from "./docs-regen"
 import path from "node:path"
 import {
@@ -542,8 +543,24 @@ async function ensureExcluded(ctx: Ctx, root: string): Promise<void> {
   writeFileSync(file, `${current}${current.endsWith("\n") || current === "" ? "" : "\n"}${entry}\n`)
 }
 
+export interface StartInput {
+  root: string
+  id: string
+  base?: string
+  /** Test seam; production uses the NUTAUSIK MCP client. */
+  taskLink?: TaskLinkSender
+}
+
 export type StartResult =
-  | { ok: true; info: TaskWorktreeInfo; created: boolean; logPath: string }
+  | {
+      ok: true
+      info: TaskWorktreeInfo
+      created: boolean
+      logPath: string
+      /** The one NUTAUSIK task linked to this roadmap item, when linked. */
+      task?: LinkedTaskSummary
+      warnings?: string[]
+    }
   | { ok: false; error: string; logPath?: string; cancelled?: boolean; timedOut?: boolean }
 
 async function runVerify(
@@ -633,7 +650,7 @@ export type AbortResult =
  * Create (or re-attach) the worktree for an item. Idempotent: a second call
  * after a crash returns the existing branch instead of failing the stage.
  */
-export async function start(input: { root: string; id: string; base?: string } & WorktreeRunOptions): Promise<StartResult> {
+export async function start(input: StartInput & WorktreeRunOptions): Promise<StartResult> {
   const id = normalizeID(input.id)
   if (!id) return { ok: false, error: `invalid task id: ${JSON.stringify(input.id)}` }
   const provisional = makeContext(input.root, input, id)
@@ -649,7 +666,14 @@ export async function start(input: { root: string; id: string; base?: string } &
   if (!listed.ok) return { ok: false, error: failure(listed, "failed to list worktrees"), logPath: ctx.log.path }
   const existing = taskWorktrees(root, parseWorktreeList(listed.stdout)).find((item) => item.id === id)
   if (existing) {
-    return { ok: true, info: { ...existing, base: await baseFor(ctx, root, branch) }, created: false, logPath: ctx.log.path }
+    const linked = await linkTask(root, id, input.taskLink)
+    return {
+      ok: true,
+      info: { ...existing, base: await baseFor(ctx, root, branch) },
+      created: false,
+      logPath: ctx.log.path,
+      ...linked,
+    }
   }
 
   const base = (input.base ?? "").trim() || (await currentBranch(ctx, root))
@@ -716,7 +740,28 @@ export async function start(input: { root: string; id: string; base?: string } &
 
   clearWorkerSession(root, id)
   clearApproval(root, id)
-  return { ok: true, info: { id, directory, branch, base }, created: true, logPath: ctx.log.path }
+  const linked = await linkTask(root, id, input.taskLink)
+  return { ok: true, info: { id, directory, branch, base }, created: true, logPath: ctx.log.path, ...linked }
+}
+
+/**
+ * Open (or reuse) the single NUTAUSIK task for this roadmap item. Failure is a
+ * warning: a memory outage must not strand valid code work, and the drift
+ * detector reports the missing link afterwards.
+ */
+async function linkTask(
+  root: string,
+  id: string,
+  send: TaskLinkSender | undefined,
+): Promise<{ task?: LinkedTaskSummary; warnings?: string[] }> {
+  try {
+    const linked = await ensureLinkedTask({ root, featureId: id, ...(send ? { send } : {}) })
+    if (linked.ok && !linked.skipped) return { task: linked.task }
+    if (!linked.ok) return { warnings: [linked.warning] }
+    return {}
+  } catch (error) {
+    return { warnings: [`NUTAUSIK task link failed for roadmap item '${id}': ${String(error)}`] }
+  }
 }
 
 /** Commit the trunk's roadmap-doc changes so the rebase has a clean history. */

@@ -1,0 +1,9 @@
+{
+  "versions": [{ "tag": "v1.23.0" }],
+  "features": [
+    { "id": "no-task", "title": "In progress with no task", "status": "in_progress" },
+    { "id": "done-unmerged", "title": "Task done before merge", "status": "in_progress" },
+    { "id": "two-tasks", "title": "Two boards for one item", "status": "in_progress" },
+    { "id": "clean-item", "title": "Correctly linked item", "status": "in_progress" }
+  ]
+}

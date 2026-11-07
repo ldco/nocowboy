@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync } from 'fs'
+import { dirname } from 'path'
 import { isNutausikProject, findProjectRoot, nutausikDir, loadConfig } from '../config.js'
 import { initFreshSchema } from '../backend/init.js'
 import { openSqlite } from '../backend/sqlite.js'
@@ -7,6 +8,7 @@ import type { SQLiteBackend } from '../backend/database.js'
 import * as crud from '../backend/crud.js'
 import * as queries from '../backend/queries.js'
 import * as serviceTask from '../service/task.js'
+import * as serviceTaskLink from '../service/task-link.js'
 import { taskProgress } from '../service/progress.js'
 import * as serviceSession from '../service/session.js'
 import * as serviceHierarchy from '../service/hierarchy.js'
@@ -17,6 +19,11 @@ import * as serviceCoherence from '../service/coherence.js'
 import * as serviceLoopClose from '../service/loop-close.js'
 import * as serviceEscalation from '../service/escalation.js'
 
+
+/** `<root>/.nutausik/nutausik.db` -> `<root>`. */
+function projectRootOf(be: SQLiteBackend): string {
+  return dirname(dirname(be.dbPath))
+}
 
 function openBackend(projectDir?: string): SQLiteBackend {
   const dir = projectDir ?? process.cwd()
@@ -66,6 +73,10 @@ function taskFields(args: Record<string, unknown>): Record<string, unknown> {
     f.scopeExclude = f.scope_exclude
     delete f.scope_exclude
   }
+  if (f.feature_id !== undefined) {
+    f.featureId = f.feature_id
+    delete f.feature_id
+  }
   return f
 }
 
@@ -102,11 +113,34 @@ async function dispatch(name: string, args: Record<string, unknown>, be: SQLiteB
     // ── Tasks ──
     case 'nutausik_task_add': return serviceTask.taskAdd(be, str(args.slug), str(args.title), taskFields(args))
     case 'nutausik_task_quick': return serviceTask.taskAddQuick(be, str(args.title), str(args.goal), str(args.role), str(args.stack), str(args.acceptance_criteria))
-    case 'nutausik_task_start': return serviceTask.taskStart(be, str(args.slug))
-    case 'nutausik_task_done': return JSON.stringify(await serviceTask.taskDone(be, str(args.slug), !!args.ac_verified))
+    case 'nutausik_task_start': {
+      const feature = opt(args.feature)
+      if (feature) {
+        return JSON.stringify(serviceTaskLink.linkFeatureTask(be, {
+          projectRoot: projectRootOf(be),
+          featureId: feature,
+          start: true,
+          ...(opt(args.title) ? { title: str(args.title) } : {}),
+          ...(opt(args.goal) ? { goal: str(args.goal) } : {}),
+          ...(opt(args.acceptance_criteria) ? { acceptanceCriteria: str(args.acceptance_criteria) } : {}),
+        }))
+      }
+      const slug = str(args.slug)
+      if (!slug) throw new Error("task_start needs either 'slug' (an existing task) or 'feature' (a roadmap item).")
+      return serviceTask.taskStart(be, slug, { projectRoot: projectRootOf(be) })
+    }
+    case 'nutausik_task_link': return JSON.stringify(serviceTaskLink.linkFeatureTask(be, {
+      projectRoot: projectRootOf(be),
+      featureId: str(args.feature),
+      start: args.start === true,
+      ...(opt(args.title) ? { title: str(args.title) } : {}),
+      ...(opt(args.goal) ? { goal: str(args.goal) } : {}),
+      ...(opt(args.acceptance_criteria) ? { acceptanceCriteria: str(args.acceptance_criteria) } : {}),
+    }))
+    case 'nutausik_task_done': return JSON.stringify(await serviceTask.taskDone(be, str(args.slug), !!args.ac_verified, { projectRoot: projectRootOf(be) }))
     case 'nutausik_task_done_with_concerns': return serviceTask.taskDoneWithConcerns(be, str(args.slug), opt(args.concerns) ?? undefined)
     case 'nutausik_task_show': { const t = crud.taskGet(be, str(args.slug)); return t ? JSON.stringify(t, null, 2) : 'Not found' }
-    case 'nutausik_task_list': { const tasks = crud.taskList(be, args as { status?: string; story?: string; epic?: string; role?: string; stack?: string }); return tasks.map(t => `${t.slug} ${t.status} ${t.title}`).join('\n') || 'No tasks' }
+    case 'nutausik_task_list': { const tasks = crud.taskList(be, args as { status?: string; story?: string; epic?: string; role?: string; stack?: string; feature?: string; kind?: string }); return tasks.map(t => `${t.slug} ${t.status} ${t.title}`).join('\n') || 'No tasks' }
     case 'nutausik_task_update': return serviceTask.taskUpdate(be, str(args.slug), taskFields(args))
     case 'nutausik_task_log': return serviceTask.taskLog(be, str(args.slug), str(args.message), opt(args.phase))
     case 'nutausik_task_logs': { const logs = crud.taskLogList(be, str(args.slug), str(args.phase)); return logs.map(l => `[${l.created_at}] ${l.message}`).join('\n') || 'No logs' }

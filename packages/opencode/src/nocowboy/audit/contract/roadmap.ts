@@ -74,9 +74,19 @@ interface RoadmapFeatureFact {
   directives: RoadmapDirectiveFact[]
 }
 
+/** A feature of the active plan, whatever its status (for task-link drift). */
+export interface TrackedRoadmapFeature {
+  id: string
+  status: string
+  path: string
+  line: number
+}
+
 interface RoadmapFacts {
   /** Every completed feature with a verify field, across both roadmap files. */
   features: RoadmapFeatureFact[]
+  /** Every feature of the active plan, used by the task-link drift rule. */
+  tracked: TrackedRoadmapFeature[]
   parseErrors: string[]
 }
 
@@ -178,6 +188,7 @@ function directiveLabel(directive: unknown): string {
 /** Completed roadmap features and the runnability of every verify directive. */
 export function analyzeRoadmap(tree: ContractTree): RoadmapFacts {
   const features: RoadmapFeatureFact[] = []
+  const tracked: TrackedRoadmapFeature[] = []
   const parseErrors: string[] = []
   for (const file of roadmapFiles(tree)) {
     let data: unknown
@@ -193,15 +204,19 @@ export function analyzeRoadmap(tree: ContractTree): RoadmapFacts {
       if (!entry || typeof entry !== "object") continue
       const feature = entry as { id?: unknown; status?: unknown; verify?: unknown }
       if (typeof feature.id !== "string" || typeof feature.status !== "string") continue
-      if (!AUDITED_STATUSES.has(feature.status)) continue
-      const verify = Array.isArray(feature.verify) ? feature.verify : []
       const escaped = feature.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
       const at = file.source.search(new RegExp(`["']id["']\\s*:\\s*["']${escaped}["']`))
+      const line = lineAt(file.source, at === -1 ? 0 : at)
+      // The active plan is the source of truth for the task-link drift rule;
+      // finished history is audited by the roadmap verify rule above.
+      if (file.path === "docs/roadmap.json") tracked.push({ id: feature.id, status: feature.status, path: file.path, line })
+      if (!AUDITED_STATUSES.has(feature.status)) continue
+      const verify = Array.isArray(feature.verify) ? feature.verify : []
       features.push({
         id: feature.id,
         status: feature.status,
         path: file.path,
-        line: lineAt(file.source, at === -1 ? 0 : at),
+        line,
         runnable: runnableVerifyCount(feature),
         directives: verify.map((directive) => ({
           label: directiveLabel(directive),
@@ -210,5 +225,5 @@ export function analyzeRoadmap(tree: ContractTree): RoadmapFacts {
       })
     }
   }
-  return { features, parseErrors }
+  return { features, tracked, parseErrors }
 }

@@ -1,9 +1,25 @@
+import { dirname } from 'node:path'
 import type { SQLiteBackend } from '../backend/database.js'
 import * as crud from '../backend/crud.js'
 import { ServiceError, utcnowIso, safeSingleLine } from '../utils/helpers.js'
 import { validateSlug, validateTaskAddInputs, validateContent } from './validation.js'
 import { runVerifyForTask } from './verification.js'
-import type { VerificationResult } from '../types/index.js'
+import { readRoadmapFeatures } from './roadmap-features.js'
+import { VALID_TASK_KINDS, type VerificationResult } from '../types/index.js'
+
+/** The project root that owns `.nutausik/nutausik.db`, for roadmap lookups. */
+function projectRootFor(be: SQLiteBackend, explicit?: string): string {
+  if (explicit) return explicit
+  if (be.dbPath && be.dbPath !== ':memory:') return dirname(dirname(be.dbPath))
+  return process.cwd()
+}
+
+export interface TaskStartOptions {
+  /** Project root holding `docs/roadmap.json`; inferred from the DB otherwise. */
+  projectRoot?: string
+}
+
+export type TaskDoneOptions = TaskStartOptions
 
 const LIFECYCLE_TRANSITIONS: Record<string, string[]> = {
   planning: ['active'],
@@ -37,10 +53,16 @@ export function taskAdd(
     defectOf?: string | null
     scope?: string | null
     scopeExclude?: string | null
+    featureId?: string | null
+    kind?: string | null
   },
 ): string {
   validateSlug(slug)
   validateTaskAddInputs(fields?.stack, fields?.complexity, fields?.callBudget, fields?.tier)
+  const kind = fields?.kind ?? 'internal'
+  if (!(VALID_TASK_KINDS as readonly string[]).includes(kind)) {
+    throw new ServiceError(`Invalid task kind '${kind}'. Valid: ${VALID_TASK_KINDS.join(', ')}`)
+  }
 
   const existing = crud.taskGet(be, slug)
   if (existing) throw new ServiceError(`Task '${slug}' already exists.`)
@@ -69,6 +91,8 @@ export function taskAdd(
     defect_of: fields?.defectOf ?? null,
     scope: fields?.scope ?? null,
     scope_exclude: fields?.scopeExclude ?? null,
+    feature_id: fields?.featureId ?? null,
+    kind: (kind as 'product' | 'internal' | 'research'),
   })
 
   return `Task '${slug}' created (status: planning).`
@@ -87,13 +111,39 @@ export function taskAddQuick(
   return taskAdd(be, uniq, title, { goal, role, stack, acceptanceCriteria: acceptance })
 }
 
-export function taskStart(be: SQLiteBackend, slug: string): string {
+export function taskStart(be: SQLiteBackend, slug: string, options: TaskStartOptions = {}): string {
   const task = crud.taskGet(be, slug)
   if (!task) throw new ServiceError(`Task '${slug}' not found.`)
 
   if (task.status === 'active') return `Task '${slug}' is already active.`
 
   requireStatusTransition(task.status, 'active')
+
+  // QG-0 for a product task is roadmap context, not prose: the feature must
+  // exist in docs/roadmap.json, otherwise the task would execute a plan item
+  // nobody approved. `internal`/`research` are explicitly allowed to stand
+  // alone and never participate in roadmap promotion.
+  if (task.kind === 'product') {
+    const root = projectRootFor(be, options.projectRoot)
+    if (!task.feature_id) {
+      throw new ServiceError(
+        `QG-0 BLOCKED: product task '${slug}' has no feature_id.\n` +
+        `  Link it to a roadmap item: task_start(feature='<slug>'), or create the task with kind='internal'/'research' if it is not roadmap product work.`,
+      )
+    }
+    const roadmap = readRoadmapFeatures(root)
+    if (roadmap.error) {
+      throw new ServiceError(
+        `QG-0 BLOCKED: product task '${slug}' links to '${task.feature_id}', but the roadmap is unreadable: ${roadmap.error}`,
+      )
+    }
+    if (!roadmap.features.some((feature) => feature.id === task.feature_id)) {
+      throw new ServiceError(
+        `QG-0 BLOCKED: product task '${slug}' links to roadmap feature '${task.feature_id}', which is not in ${roadmap.path}.\n` +
+        `  Add the item to the roadmap or link a real feature; use kind='internal'/'research' for work outside the roadmap.`,
+      )
+    }
+  }
 
   if (!task.goal || !task.acceptance_criteria) {
     throw new ServiceError(
@@ -113,7 +163,7 @@ export function taskStart(be: SQLiteBackend, slug: string): string {
   return `Task '${slug}' started. QG-0 passed (goal + AC present).`
 }
 
-export async function taskDone(be: SQLiteBackend, slug: string, acVerified = false): Promise<Record<string, unknown>> {
+export async function taskDone(be: SQLiteBackend, slug: string, acVerified = false, options: TaskDoneOptions = {}): Promise<Record<string, unknown>> {
   const task = crud.taskGet(be, slug)
   if (!task) throw new ServiceError(`Task '${slug}' not found.`)
 
@@ -191,6 +241,21 @@ export async function taskDone(be: SQLiteBackend, slug: string, acVerified = fal
   if (!task.goal) warnings.push('Task has no goal defined.')
   if (!task.plan) warnings.push('Task has no plan defined.')
 
+  // Status projection is one-way: the task records execution, and only a merge
+  // plus audit #2 promote the roadmap. This warning keeps "task done" from
+  // reading like "feature done".
+  let roadmapStatus: string | undefined
+  if (task.kind === 'product' && task.feature_id) {
+    const roadmap = readRoadmapFeatures(projectRootFor(be, options.projectRoot))
+    const feature = roadmap.features.find((entry) => entry.id === task.feature_id)
+    roadmapStatus = feature?.status ?? 'missing'
+    if (roadmapStatus !== 'merged' && roadmapStatus !== 'done') {
+      warnings.push(
+        `roadmap item '${task.feature_id}' is '${roadmapStatus}': task_done is execution-only and does not promote it; only merge + audit #2 do.`,
+      )
+    }
+  }
+
   crud.taskUpdate(be, slug, {
     status: 'done',
     completed_at: utcnowIso(),
@@ -210,6 +275,8 @@ export async function taskDone(be: SQLiteBackend, slug: string, acVerified = fal
     warnings,
     cache_status: verificationResult?.cache_status ?? 'manual',
     evidence_logged: true,
+    roadmap_promoted: false,
+    ...(roadmapStatus ? { roadmap_status: roadmapStatus } : {}),
   }
 }
 

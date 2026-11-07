@@ -103,12 +103,12 @@ export function storyDelete(be: SQLiteBackend, slug: string): string {
 
 // ── Tasks ─────────────────────────────────────────────────────────────
 
-const TASK_INSERT_COLS = ['slug', 'story_id', 'title', 'status', 'stack', 'complexity', 'role', 'goal', 'acceptance_criteria', 'scope', 'scope_exclude', 'scope_paths', 'scope_tools', 'tier', 'call_budget', 'cost_budget_usd', 'token_budget', 'defect_of', 'relevant_files', 'created_at', 'updated_at']
+const TASK_INSERT_COLS = ['slug', 'story_id', 'title', 'status', 'stack', 'complexity', 'role', 'goal', 'acceptance_criteria', 'scope', 'scope_exclude', 'scope_paths', 'scope_tools', 'tier', 'call_budget', 'cost_budget_usd', 'token_budget', 'defect_of', 'relevant_files', 'feature_id', 'kind', 'created_at', 'updated_at']
 
-export function taskAdd(be: SQLiteBackend, slug: string, title: string, fields?: Partial<Pick<TaskRow, 'story_id' | 'stack' | 'complexity' | 'role' | 'goal' | 'acceptance_criteria' | 'tier' | 'call_budget' | 'defect_of' | 'scope' | 'scope_exclude'>>): void {
+export function taskAdd(be: SQLiteBackend, slug: string, title: string, fields?: Partial<Pick<TaskRow, 'story_id' | 'stack' | 'complexity' | 'role' | 'goal' | 'acceptance_criteria' | 'tier' | 'call_budget' | 'defect_of' | 'scope' | 'scope_exclude' | 'feature_id' | 'kind'>>): void {
   const now = utcnowIso()
   const f = fields ?? {}
-  const vals: unknown[] = [slug, f.story_id ?? null, title, 'planning', f.stack ?? null, f.complexity ?? null, f.role ?? null, f.goal ?? null, f.acceptance_criteria ?? null, f.scope ?? null, f.scope_exclude ?? null, null, null, f.tier ?? null, f.call_budget ?? null, null, null, f.defect_of ?? null, null, now, now]
+  const vals: unknown[] = [slug, f.story_id ?? null, title, 'planning', f.stack ?? null, f.complexity ?? null, f.role ?? null, f.goal ?? null, f.acceptance_criteria ?? null, f.scope ?? null, f.scope_exclude ?? null, null, null, f.tier ?? null, f.call_budget ?? null, null, null, f.defect_of ?? null, null, f.feature_id ?? null, f.kind ?? 'internal', now, now]
   be.db.prepare(`INSERT INTO tasks (${TASK_INSERT_COLS.join(',')}) VALUES (${TASK_INSERT_COLS.map(() => '?').join(',')})`).run(...vals)
 }
 
@@ -116,7 +116,7 @@ export function taskGet(be: SQLiteBackend, slug: string): TaskRow | undefined {
   return be.db.prepare('SELECT * FROM tasks WHERE slug = ?').get(slug) as TaskRow | undefined
 }
 
-const TASK_UPDATE_FIELDS = new Set(['title', 'status', 'stack', 'complexity', 'role', 'score', 'goal', 'plan', 'notes', 'acceptance_criteria', 'scope', 'scope_exclude', 'rollback_plan', 'scope_paths', 'scope_tools', 'risk_score', 'risk_json', 'relevant_files', 'started_at', 'completed_at', 'blocked_at', 'attempts', 'claimed_by', 'defect_of', 'call_budget', 'call_actual', 'cost_budget_usd', 'cost_actual_usd', 'token_budget', 'tokens_actual', 'tier', 'story_id', 'started_model_id', 'started_model_version', 'done_model_id', 'done_model_version', 'model_mismatch'])
+const TASK_UPDATE_FIELDS = new Set(['title', 'status', 'stack', 'complexity', 'role', 'score', 'goal', 'plan', 'notes', 'acceptance_criteria', 'scope', 'scope_exclude', 'rollback_plan', 'scope_paths', 'scope_tools', 'risk_score', 'risk_json', 'relevant_files', 'started_at', 'completed_at', 'blocked_at', 'attempts', 'claimed_by', 'defect_of', 'call_budget', 'call_actual', 'cost_budget_usd', 'cost_actual_usd', 'token_budget', 'tokens_actual', 'tier', 'story_id', 'started_model_id', 'started_model_version', 'done_model_id', 'done_model_version', 'model_mismatch', 'feature_id', 'kind', 'archived_at'])
 
 export function taskUpdate(be: SQLiteBackend, slug: string, fields: Partial<TaskRow>): void {
   const sets: string[] = []
@@ -131,7 +131,16 @@ export function taskUpdate(be: SQLiteBackend, slug: string, fields: Partial<Task
   be.db.prepare(`UPDATE tasks SET ${sets.join(', ')} WHERE slug = ?`).run(...vals)
 }
 
-export function taskList(be: SQLiteBackend, options?: { status?: string; story?: string; epic?: string; role?: string; stack?: string }): TaskRow[] {
+/**
+ * Every non-archived task linked to a roadmap feature, oldest first. More than
+ * one row means two boards described the same work — the drift detector turns
+ * that into a finding instead of silently picking a winner.
+ */
+export function taskListByFeature(be: SQLiteBackend, featureId: string): TaskRow[] {
+  return be.db.prepare('SELECT * FROM tasks WHERE feature_id = ? AND archived_at IS NULL ORDER BY created_at ASC, id ASC').all(featureId) as TaskRow[]
+}
+
+export function taskList(be: SQLiteBackend, options?: { status?: string; story?: string; epic?: string; role?: string; stack?: string; feature?: string; kind?: string }): TaskRow[] {
   const conditions: string[] = ['archived_at IS NULL']
   const vals: unknown[] = []
   if (options?.status) {
@@ -143,6 +152,8 @@ export function taskList(be: SQLiteBackend, options?: { status?: string; story?:
   if (options?.epic) { conditions.push('story_id IN (SELECT id FROM stories WHERE epic_id = (SELECT id FROM epics WHERE slug = ?))'); vals.push(options.epic) }
   if (options?.role) { conditions.push('role = ?'); vals.push(options.role) }
   if (options?.stack) { conditions.push('stack = ?'); vals.push(options.stack) }
+  if (options?.feature) { conditions.push('feature_id = ?'); vals.push(options.feature) }
+  if (options?.kind) { conditions.push('kind = ?'); vals.push(options.kind) }
   return be.db.prepare(`SELECT * FROM tasks WHERE ${conditions.join(' AND ')} ORDER BY created_at DESC`).all(...vals) as TaskRow[]
 }
 

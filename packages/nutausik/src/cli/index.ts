@@ -8,6 +8,7 @@ import { openSqlite } from '../backend/sqlite.js'
 import { ftsSearch } from '../backend/fts.js'
 import type { SQLiteBackend } from '../backend/database.js'
 import * as serviceTask from '../service/task.js'
+import * as serviceTaskLink from '../service/task-link.js'
 import * as serviceSession from '../service/session.js'
 import * as serviceHierarchy from '../service/hierarchy.js'
 import * as serviceKnowledge from '../service/knowledge.js'
@@ -89,12 +90,18 @@ export function main(): void {
     .option('--complexity <level>', 'Complexity')
     .option('--role <name>', 'Role')
     .option('--tier <level>', 'Tier')
+    .option('--feature <slug>', 'Roadmap feature this task executes')
+    .option('--kind <kind>', 'product | internal | research (default internal)')
     .action((slug, title, opts) => {
       const be = openBackend()
       const fields: Record<string, unknown> = { ...opts }
       if (fields.acceptance !== undefined) {
         fields.acceptanceCriteria = fields.acceptance
         delete fields.acceptance
+      }
+      if (fields.feature !== undefined) {
+        fields.featureId = fields.feature
+        delete fields.feature
       }
       const result = serviceTask.taskAdd(be, slug, title, fields)
       be.close()
@@ -138,6 +145,22 @@ export function main(): void {
       const be = openBackend()
       try { console.log(serviceTask.taskStart(be, slug)) }
       catch (e: unknown) { console.error((e as Error).message); process.exit(1) }
+      finally { be.close() }
+    })
+
+  taskCmd.command('link <feature>')
+    .description('Create or reuse the single task linked to a roadmap feature (idempotent)')
+    .option('--start', 'Start the linked task after linking')
+    .action((feature, opts) => {
+      const be = openBackend()
+      try {
+        const result = serviceTaskLink.linkFeatureTask(be, {
+          projectRoot: findProjectRoot(process.cwd()),
+          featureId: feature,
+          start: !!opts.start,
+        })
+        console.log(JSON.stringify(result, null, 2))
+      } catch (e: unknown) { console.error((e as Error).message); process.exit(1) }
       finally { be.close() }
     })
 

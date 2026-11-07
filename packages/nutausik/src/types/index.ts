@@ -3,7 +3,7 @@
 export { NUTAUSIK_VERSION } from '../version.js'
 
 // ── DB Schema ─────────────────────────────────────────────────────────
-export const SCHEMA_VERSION = 38
+export const SCHEMA_VERSION = 39
 
 // ── Status enums ──────────────────────────────────────────────────────
 export const VALID_TASK_STATUSES = [
@@ -15,6 +15,10 @@ export const VALID_TASK_STATUSES = [
   'done_with_concerns',
 ] as const
 export type TaskStatus = (typeof VALID_TASK_STATUSES)[number]
+
+/** What a task belongs to. Only `product` tasks may carry a roadmap link. */
+export const VALID_TASK_KINDS = ['product', 'internal', 'research'] as const
+export type TaskKind = (typeof VALID_TASK_KINDS)[number]
 
 export const VALID_STORY_STATUSES = ['open', 'active', 'done'] as const
 export type StoryStatus = (typeof VALID_STORY_STATUSES)[number]
@@ -225,6 +229,10 @@ export interface TaskRow {
   token_budget: number | null
   tokens_actual: number | null
   tier: Tier | null
+  /** Roadmap feature slug this task executes; null for unlinked tasks. */
+  feature_id: string | null
+  /** `product` tasks participate in roadmap promotion; `internal`/`research` do not. */
+  kind: TaskKind
   created_at: string
   updated_at: string
 }
@@ -394,6 +402,8 @@ export interface StackDeclaration {
 
 export interface TaskCreateInput {
   story_slug?: string | null
+  feature_id?: string | null
+  kind?: TaskKind
   slug: string
   title: string
   stack?: string | null

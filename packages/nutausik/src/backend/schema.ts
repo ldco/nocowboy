@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 38
+export const SCHEMA_VERSION = 39
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -58,6 +58,9 @@ CREATE TABLE IF NOT EXISTS tasks (
     tokens_actual INTEGER,
     tier TEXT CHECK(tier IS NULL OR tier IN
         ('trivial','light','moderate','substantial','deep')),
+    feature_id TEXT,
+    kind TEXT NOT NULL DEFAULT 'internal'
+        CHECK(kind IN ('product','internal','research')),
     created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
 
@@ -222,6 +225,16 @@ CREATE TABLE IF NOT EXISTS usage_events (
     recorded_at TEXT NOT NULL,
     tool_name TEXT
 );
+`
+
+/**
+ * Indexes that depend on a migrated column. `ALL_DDL_SQL` runs before the
+ * migrations in `initSchema`, so an index on `feature_id` cannot live there: on
+ * a v38 database `CREATE TABLE IF NOT EXISTS` is a no-op and the index would
+ * reference a column that does not exist yet. It runs after the version block.
+ */
+export const POST_MIGRATION_SQL = `
+CREATE INDEX IF NOT EXISTS idx_tasks_feature_id ON tasks(feature_id);
 `
 
 export const FTS_SQL = `

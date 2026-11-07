@@ -26,6 +26,8 @@ add('nutausik_task_add', 'Create a new task', {
   role: { type: 'string' },
   tier: { type: 'string', enum: ['trivial', 'light', 'moderate', 'substantial', 'deep'] },
   stack: { type: 'string' },
+  feature_id: { type: 'string', description: 'Roadmap feature slug this task executes' },
+  kind: { type: 'string', enum: ['product', 'internal', 'research'], description: 'product participates in roadmap promotion; internal/research do not' },
 }, ['slug', 'title'])
 
 add('nutausik_task_quick', 'Quick-create a task', {
@@ -36,7 +38,17 @@ add('nutausik_task_quick', 'Quick-create a task', {
   acceptance_criteria: { type: 'string' },
 }, ['title'])
 
-add('nutausik_task_start', 'Start a task (QG-0 enforced)', { slug: { type: 'string' } }, ['slug'])
+add('nutausik_task_start', 'Start a task (QG-0 enforced). Pass slug, or feature to create/reuse the one task linked to a roadmap item.', {
+  slug: { type: 'string', description: 'Task slug' },
+  feature: { type: 'string', description: 'Roadmap feature slug: create or reuse its single linked task and start it' },
+})
+add('nutausik_task_link', 'Create or reuse the one task linked to a roadmap feature (idempotent)', {
+  feature: { type: 'string', description: 'Roadmap feature slug' },
+  start: { type: 'boolean', description: 'Start the linked task after linking (QG-0 applies)' },
+  title: { type: 'string', description: 'Optional task title override' },
+  goal: { type: 'string', description: 'Optional goal override' },
+  acceptance_criteria: { type: 'string', description: 'Optional acceptance criteria override' },
+}, ['feature'])
 add('nutausik_task_done', 'Complete a task (QG-2 enforced)', {
   slug: { type: 'string' },
   ac_verified: { type: 'boolean', description: 'Acceptance criteria verified' },
@@ -52,6 +64,8 @@ add('nutausik_task_list', 'List tasks', {
   epic: { type: 'string' },
   role: { type: 'string' },
   stack: { type: 'string' },
+  feature: { type: 'string', description: 'Only tasks linked to this roadmap feature' },
+  kind: { type: 'string', enum: ['product', 'internal', 'research'] },
 })
 add('nutausik_task_update', 'Update task fields', {
   slug: { type: 'string' }, title: { type: 'string' }, goal: { type: 'string' },

@@ -1,0 +1,7 @@
+[
+  { "slug": "roadmap-done-unmerged", "feature_id": "done-unmerged", "kind": "product", "status": "done" },
+  { "slug": "roadmap-two-tasks", "feature_id": "two-tasks", "kind": "product", "status": "active" },
+  { "slug": "manual-two-tasks", "feature_id": "two-tasks", "kind": "product", "status": "planning" },
+  { "slug": "roadmap-clean-item", "feature_id": "clean-item", "kind": "product", "status": "active" },
+  { "slug": "internal-chore", "feature_id": null, "kind": "internal", "status": "done" }
+]

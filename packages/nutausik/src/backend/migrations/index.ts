@@ -1,5 +1,15 @@
 import type { SqlDatabase } from '../sqlite.js'
 
+/**
+ * `ALTER TABLE ... ADD COLUMN` is not idempotent: a second run fails with
+ * "duplicate column name". Migrations still check first so re-running one is
+ * safe, which is what "the migration is idempotent" must mean in practice.
+ */
+function hasColumn(db: SqlDatabase, table: string, column: string): boolean {
+  const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>
+  return rows.some((row) => row.name === column)
+}
+
 const MIGRATIONS: Record<number, (db: SqlDatabase) => void> = {
   34: (db) => {
     db.exec(`
@@ -131,6 +141,19 @@ const MIGRATIONS: Record<number, (db: SqlDatabase) => void> = {
         INSERT INTO fts_snippets(rowid, code, source_file, taxonomy_kind) VALUES (new.id, new.code, new.source_file, new.taxonomy_kind);
       END;
     `)
+  },
+  39: (db) => {
+    // Roadmap ↔ NUTAUSIK link. Existing rows keep every column they had; the
+    // default makes them `internal` and leaves `feature_id` NULL, so the
+    // migration is data-preserving and never retro-links a task to a feature.
+    if (!hasColumn(db, 'tasks', 'feature_id')) {
+      db.exec('ALTER TABLE tasks ADD COLUMN feature_id TEXT;')
+    }
+    if (!hasColumn(db, 'tasks', 'kind')) {
+      db.exec(`ALTER TABLE tasks ADD COLUMN kind TEXT NOT NULL DEFAULT 'internal'
+        CHECK(kind IN ('product','internal','research'));`)
+    }
+    db.exec('CREATE INDEX IF NOT EXISTS idx_tasks_feature_id ON tasks(feature_id);')
   },
   38: (db) => {
     db.exec(`
