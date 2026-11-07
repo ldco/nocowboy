@@ -40,6 +40,16 @@
   > `audit-baseline-budget-shrink`, `audit-confidence-gating`.
   >
   > Source: docs/backlog/working/1.24.0/audit-ci-merge-gate.md
+  `verify:test packages/opencode/test/nocowboy/audit/workflow/merge-gate.test.ts`
+  `verify:test packages/opencode/test/nocowboy/task-worktree.test.ts`
+  `verify:test packages/opencode/test/nocowboy/roadmap-audit-tool.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/merge-gate.ts`
+  `verify:file scripts/audit-ci.ts`
+  `verify:file .github/workflows/audit-merge-gate.yml`
+  `verify:file packages/opencode/src/nocowboy/roadmap/task-worktree.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/audit.ts`
+  `verify:file docs/features/audit-ci-merge-gate.md`
+  `verify:file docs/guides/audit-merge-gate.md`
 - ⬜ Self-application: аудит на самом NoCowboy как release-артефакт
   > ## Контекст
   > Baseline большой, precision не публикуется. Нет доказательства, что аудит полезен на себе, а не только на фикстурах.

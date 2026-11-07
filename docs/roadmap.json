@@ -288,7 +288,49 @@
         "merged_at": "2026-11-07T05:37:53.642Z",
         "merged_sha": "0a7edcf283931353b6c06fc78121e76cc2db1b6f",
         "attempts": 1
-      }
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/workflow/merge-gate.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/task-worktree.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/roadmap-audit-tool.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/merge-gate.ts"
+        },
+        {
+          "type": "file",
+          "path": "scripts/audit-ci.ts"
+        },
+        {
+          "type": "file",
+          "path": ".github/workflows/audit-merge-gate.yml"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/roadmap/task-worktree.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/roadmap/audit.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-ci-merge-gate.md"
+        },
+        {
+          "type": "file",
+          "path": "docs/guides/audit-merge-gate.md"
+        }
+      ]
     },
     {
       "id": "audit-self-application-report",
