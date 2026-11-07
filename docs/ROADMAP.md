@@ -9,7 +9,7 @@
 
 ## v1.6.1 — NUTAUSIK lives in the monorepo and ships inside the release binary; web search works for every model provider
 
-- ⬜ NUTAUSIK serves only the tools that are used
+- 🔵 NUTAUSIK serves only the tools that are used
   > Implemented 2026-10-27. Measured from ~/.local/share/nocowboy/nocowboy-dev.db: 6,859 nutausik calls across 71 distinct tools; top calls memory_add 1,701, handoff_save 912, handoff_load 572, task_done 470, task_start 412. The 12 stubs were spec/adapt (6), snippets (2), brain classify/publish (2), run (1) and the duplicate session_handoff (1). Deleted the modules that lost their only consumers (skills, stacks, brain, model routing, crypto, receipts, Turso sync, hooks, audit, sql.js adapter, graph, metrics, renar, risk, dead gate helpers) and five dependencies (pino, sql.js, execa, @libsql/client, @noble/*). The package is 37 source files / 4,735 lines (was 89 / 7,635); 22 test files / 290 tests (was 46 / 508). Typecheck and lint are clean. The embedded server reports 55 tools.
   > Audit #2 FAILED — re-opened for a fix: FAIL nutausik-purge, audit-contract-drift
   >   📌 Contract drift: tools, events, permissions, roadmap verify [v1.23.0]

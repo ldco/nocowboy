@@ -293,7 +293,7 @@
     {
       "id": "nutausik-purge",
       "title": "NUTAUSIK serves only the tools that are used",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.6.1",
       "changelog": "Features",
       "phase": "platform",
@@ -338,6 +338,10 @@
         "epic": false,
         "at": "2026-11-07T01:26:18.383Z",
         "attempts": 1
+      },
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-07T01:45:35.411Z"
       }
     },
     {
