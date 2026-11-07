@@ -34,6 +34,14 @@
   > **Version при импорте:** v1.24.0
   >
   > Source: docs/backlog/working/1.24.0/audit-adapter-conformance.md
+  `verify:test packages/opencode/test/nocowboy/audit/languages/conformance.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/languages/lint.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/conformance.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/conformance-report.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/lint.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/catalog.ts`
+  `verify:file scripts/audit-conformance.ts`
+  `verify:file docs/features/audit-adapter-conformance.md`
 - ⬜ Baseline budget: владелец, причина и обязательное сокращение
   > ## Контекст
   > Baseline уже 1667 + 1799 записей. Ratchet умеет «не расти», но ничто не заставляет сокращать. Через 2–3 релиза это музей легаси: «новых нет» будет означать «мы перестали смотреть».
@@ -92,6 +100,15 @@
   > **Version при импорте:** v1.24.0
   >
   > Source: docs/backlog/working/1.24.0/audit-baseline-trunk-authority.md
+  `verify:test packages/opencode/test/nocowboy/audit/baseline-control.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/baseline-guard.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/graph/baseline.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/baseline.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/baseline-command.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/baseline-guard.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/repository.ts`
+  `verify:file scripts/audit-baseline-guard.ts`
+  `verify:file docs/features/audit-baseline-trunk-authority.md`
 - ⬜ Audit merge gate: audit diff обязателен на каждом merge
   > ## Контекст
   > Roadmap gate (audit #2) есть, но сам аудит не обязателен. Пока `audit full` не является шагом merge, система остаётся «красивой, но необязательной».
@@ -179,6 +196,15 @@
   > **Version при импорте:** v1.24.0
   >
   > Source: docs/backlog/working/1.24.0/audit-false-positive-containment.md
+  `verify:test packages/opencode/test/nocowboy/audit/precision/corpus.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/precision/report.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/precision/registration.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/precision/corpus.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/precision/report.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/precision/policy.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/precision/containment.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/precision/registration.ts`
+  `verify:file docs/features/audit-false-positive-containment.md`
 - ⬜ Self-application: аудит на самом NoCowboy как release-артефакт
   > ## Контекст
   > Baseline большой, precision не публикуется. Нет доказательства, что аудит полезен на себе, а не только на фикстурах.

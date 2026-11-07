@@ -284,7 +284,41 @@
         "merged_at": "2026-11-07T04:15:33.852Z",
         "merged_sha": "4de663328a14d9b8e9b7fccb63dc8fd82a1fe4e1",
         "attempts": 1
-      }
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/languages/conformance.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/languages/lint.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/languages/conformance.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/languages/conformance-report.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/languages/lint.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/languages/catalog.ts"
+        },
+        {
+          "type": "file",
+          "path": "scripts/audit-conformance.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-adapter-conformance.md"
+        }
+      ]
     },
     {
       "id": "audit-baseline-budget-shrink",
@@ -309,7 +343,45 @@
         "merged_at": "2026-11-07T04:13:53.984Z",
         "merged_sha": "caa28469d63f9e7fc376168250e442fc79c633dc",
         "attempts": 1
-      }
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/baseline-control.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/baseline-guard.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/graph/baseline.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/baseline.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/baseline-command.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/baseline-guard.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/repository.ts"
+        },
+        {
+          "type": "file",
+          "path": "scripts/audit-baseline-guard.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-baseline-trunk-authority.md"
+        }
+      ]
     },
     {
       "id": "audit-ci-merge-gate",
@@ -344,7 +416,45 @@
       "review": {
         "attempts": 1,
         "started_at": "2026-11-07T04:03:56.831Z"
-      }
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/precision/corpus.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/precision/report.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/precision/registration.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/precision/corpus.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/precision/report.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/precision/policy.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/precision/containment.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/precision/registration.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-false-positive-containment.md"
+        }
+      ]
     },
     {
       "id": "audit-self-application-report",
