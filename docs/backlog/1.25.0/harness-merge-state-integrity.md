@@ -2,27 +2,30 @@
 
 ## Контекст
 
-Дважды в 1.24.0 (`audit-baseline-budget-shrink`, `audit-ci-merge-gate`) `worktree finish` записал статус `merged`,
-хотя содержимое ветки не попало в транк: worktree оставался с uncommitted-работой, а в trunk не было файлов.
-Ошибку нашли вручную. Одна такая запись — ложный `done` после audit #2.
+Дважды в 1.24.0 (`audit-baseline-budget-shrink`, `audit-ci-merge-gate`) harness записал статус `merged`,
+хотя содержимое ветки не попало в транк; worktree оставался с работой, а в trunk не было файлов.
+Инварианты **уже есть**: `evaluateMergeAudit` (`roadmap/task-worktree.ts:365-398`) проверяет `head-is-branch-tip`,
+`branch-in-trunk-history`, `tree-matches-branch`, `trunk-clean-after-merge` и откатывает транк. Дыра не в аудите,
+а в переходе состояния: metadata-запись `merged` может произойти без запуска finish/аудита.
 
 ## Что делает
 
-- После `finish` проверять инвариант: tip ветки является предком транка, дерево мержа совпадает с деревом ветки, коммит метаданных не единственный.
-- При провале откатывать metadata-commit, сохранять worktree и branch, не писать `merged`.
-- Синхронный audit #1 (`worktree finish`) обязан ловить этот класс; добавить негативный тест.
+- Делает `merged` переходом, который требует записанного артефакта merge-аудита, соответствующего HEAD и дереву.
+- Writer статуса отказывает без артефакта; status-only запись невозможна.
+- Сохраняет откат транка при провале; worktree/branch не теряются.
 
 ## Точки кода
 
 - `packages/opencode/src/nocowboy/roadmap/task-worktree.ts`
 - `packages/opencode/src/nocowboy/roadmap/audit.ts`
+- writer статуса roadmap (тот, что пишет `merged`)
 - `packages/opencode/test/nocowboy/task-worktree.test.ts`
 
 ## AC
 
-- Смоделированный «metadata-only merge» не оставляет item в `merged`.
-- Ветка без контента не проходит finish; транк откатывается.
-- Есть тест на откат и на успешный реальный merge.
+- Смоделированный «metadata-only merge» не оставляет item в `merged`; коммит откатывается.
+- `merged` без артефакта аудита отклоняется; с артефактом — проходит.
+- Есть тест на status-only запись и на успешный реальный merge.
 - Поведение задокументировано в `docs/features/`.
 
 **Priority:** P1

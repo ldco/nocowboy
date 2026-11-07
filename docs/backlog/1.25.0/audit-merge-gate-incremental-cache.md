@@ -2,27 +2,31 @@
 
 ## Контекст
 
-Docs-only коммит выходит за 0.3 с, но коммит с audit-scope кодом — ~25 с на каждый коммит.
-Это цена обязательного гейта; без кэша она делает pre-commit болезненным и провоцирует обходы.
+`audit/incremental-run.ts` уже содержит persistent `AuditCache`: ключ — содержимое файла + ревизия детекторов,
+есть `cacheHits/cacheMisses`, `ruleVersion`, `cachePath`. Потребителей нет: `runIncremental` вне модуля не вызывается,
+а `merge-gate.ts:246` зовёт `runAuditWorkflow` напрямую — отсюда ~25 с на audit-scope коммит. Это не «написать кэш»,
+а «подключить существующий».
 
 ## Что делает
 
-- Инкрементальный кэш находок: ключ — содержимое файла + версия правила/базелайн; корректная инвалидация при изменении кода правила, baseline или зависимостей графа.
-- Гейт не ослабляется: новые confirmed по-прежнему блокируют.
+- Подключает `AuditCache` к `runAuditWorkflow`/`merge-gate` с корректным ключом (контент + ruleVersion + baseline).
+- Инвалидирует кэш при изменении правила, baseline или зависимостей графа.
+- Гейт не ослабляется: новые confirmed по-прежнему блокируют; false-clean запрещён.
 
 ## Точки кода
 
+- `packages/opencode/src/nocowboy/audit/incremental-run.ts`
 - `packages/opencode/src/nocowboy/audit/merge-gate.ts`
-- `packages/opencode/src/nocowboy/audit/incremental*.ts`
+- `packages/opencode/src/nocowboy/audit/workflow.ts`
 - `scripts/audit-ci.ts`
 
 ## AC
 
 - Тёплый повторный прогон без изменений < 5 с (реальный замер).
-- Изменение правила/базы инвалидирует кэш; новые confirmed блокируют.
+- Изменение правила/baseline инвалидирует кэш; новые confirmed блокируют.
 - Кэш не попадает в git и не влияет на baseline.
-- Тесты на инвалидацию и на отсутствие false-clean.
+- Тесты на инвалидацию и отсутствие false-clean.
 
-**Priority:** P1
+**Priority:** P2
 
 **Version при импорте:** v1.25.0
