@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { writeBaseline } from "../../../../src/nocowboy/audit/baseline"
+import { loadBaseline, writeBaseline } from "../../../../src/nocowboy/audit/baseline"
 import { createFinding, dedupeFindings } from "../../../../src/nocowboy/audit/finding"
 import { evaluateRatchet } from "../../../../src/nocowboy/audit/ratchet"
 import { promoteConfirmedFindings } from "../../../../src/nocowboy/audit/tickets"
@@ -303,6 +303,34 @@ describe("workflow baseline update", () => {
     expect(fixed.ratchet.ok).toBe(true)
     expect(fixed.ratchet.counts.fixed).toBe(1)
     expect(fixed.exitCode).toBe(0)
+  })
+
+  test("update is a union: entries for files this tree cannot see survive", async () => {
+    const root = fixture("repo-clean")
+    const baseline = join(root, "baseline.json")
+    const invisible = createFinding({
+      language: "typescript",
+      ruleId: "graph/dead-exports",
+      ruleVersion: "1.0.0",
+      severity: "warning",
+      confidence: "hypothesis",
+      detector: "deterministic",
+      path: "packaging/mcp-servers/git/src/prompts.ts",
+      line: 1,
+      evidence: ["no consumer"],
+      repro: "bun scripts/graph-audit.ts",
+      message: "export is unused",
+      symbol: "prompts",
+    })
+    writeBaseline(baseline, [invisible])
+    writeFileSync(join(root, "packages/app/src/extra.py"), DEFECT_SOURCE)
+
+    const accepted = await runAuditWorkflow({ root, mode: "full", baselinePath: baseline, updateBaseline: true })
+    expect(accepted.baselineUpdated?.preserved).toBe(1)
+    expect(accepted.baselineUpdated?.added).toBe(1)
+    const after = loadBaseline(baseline)
+    expect(after.findings.map((entry) => entry.id)).toContain(invisible.id)
+    expect(after.findings).toHaveLength(2)
   })
 
   test("refuses to update the baseline from a filtered run", async () => {

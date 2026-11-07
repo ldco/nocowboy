@@ -22,6 +22,7 @@
     "verify": "bun run scripts/verify-roadmap.ts",
     "verify:all": "bun run scripts/verify-roadmap.ts --all",
     "check:backlog": "bun run scripts/backlog-provenance.ts --check",
+    "check:audit-baseline": "bun run scripts/audit-baseline-guard.ts --staged",
     "version:check": "bun run scripts/version-check.ts --check"
   },
   "workspaces": {

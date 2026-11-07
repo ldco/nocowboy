@@ -16,8 +16,10 @@ import { join } from "node:path"
 import { buildAstGraph } from "../knowledge-graph/ast"
 import type { GraphSnapshot } from "../knowledge-graph/provider"
 import {
+  AUDIT_BASELINES,
   loadBaseline,
-  writeBaseline,
+  mergeBaseline,
+  saveBaseline,
   type AuditBaseline,
 } from "./baseline"
 import { LANGUAGE_CAPABILITIES, capabilityForExtension, listAuditSourceFiles } from "./capability"
@@ -46,7 +48,7 @@ import type { SemanticAgent } from "./semantic/runner"
 type AuditWorkflowMode = "full" | "diff"
 
 /** Tracked baseline for the full workflow (graph rules + language packs). */
-const AUDIT_WORKFLOW_BASELINE_PATH = "scripts/audit-workflow-baseline.json"
+const AUDIT_WORKFLOW_BASELINE_PATH = AUDIT_BASELINES.workflow
 
 export class AuditWorkflowError extends Error {
   constructor(message: string) {
@@ -106,7 +108,14 @@ interface AuditWorkflowResult {
   graph?: { findings: number; stats: GraphAuditResult["stats"] }
   semantic?: SemanticAuditReport
   ratchet: RatchetResult
-  baselineUpdated?: { path: string; count: number }
+  baselineUpdated?: {
+    path: string
+    count: number
+    /** Entries added by the union update. */
+    added: number
+    /** Entries kept although this scan did not report them. */
+    preserved: number
+  }
   seen?: { path: string; known: number; new: number }
   incomplete: boolean
   exitCode: number
@@ -358,9 +367,17 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
   let baseline: AuditBaseline = loadBaseline(baselinePath)
   let baselineUpdated: AuditWorkflowResult["baselineUpdated"]
   if (options.updateBaseline) {
-    const written = writeBaseline(baselinePath, report.findings)
-    baseline = written
-    baselineUpdated = { path: baselinePath, count: written.findings.length }
+    // Union, never rewrite: a filtered tree (a linked worktree without ignored
+    // sources) must not drop entries it cannot see. Removal is `audit baseline
+    // --prune`, which the trunk authority guard protects.
+    const merged = mergeBaseline(report.findings, baseline)
+    baseline = saveBaseline(baselinePath, merged.baseline)
+    baselineUpdated = {
+      path: baselinePath,
+      count: baseline.findings.length,
+      added: merged.added.length,
+      preserved: merged.preserved.length,
+    }
   }
   const ratchet = evaluateRatchet(report.findings, baseline, { incomplete })
 
@@ -408,7 +425,9 @@ export function renderWorkflowText(result: AuditWorkflowResult): string {
   const detail = grouped.includes("\n") ? grouped.slice(grouped.indexOf("\n") + 1).replace(/^\n+/, "") : grouped
   lines.push("", detail, "", renderRatchetSummary(result.ratchet))
   if (result.baselineUpdated) {
-    lines.push(`baseline updated: ${result.baselineUpdated.path} (${result.baselineUpdated.count} entries)`)
+    lines.push(
+      `baseline updated: ${result.baselineUpdated.path} (${result.baselineUpdated.count} entries, ${result.baselineUpdated.added} added, ${result.baselineUpdated.preserved} preserved)`,
+    )
   }
   if (result.seen) lines.push(`seen: ${result.seen.new} new, ${result.seen.known} already recorded`)
   return lines.join("\n")

@@ -20,8 +20,22 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs"
 import { dirname } from "node:path"
 import { dedupeFindings, type AuditFinding } from "./finding"
 
-/** Repository-relative path of the tracked baseline. */
+/** Repository-relative path of the tracked graph baseline. */
 export const AUDIT_BASELINE_PATH = "scripts/audit-baseline.json"
+
+/**
+ * Every tracked audit baseline, by detector family. One command manages all
+ * three so a release cannot regenerate one family in the trunk and another in
+ * a linked worktree.
+ */
+export const AUDIT_BASELINES = {
+  graph: AUDIT_BASELINE_PATH,
+  workflow: "scripts/audit-workflow-baseline.json",
+  boundary: "scripts/audit-boundary-baseline.json",
+} as const
+
+export type AuditBaselineKind = keyof typeof AUDIT_BASELINES
+
 export const AUDIT_BASELINE_VERSION = 1
 
 export interface AuditBaselineEntry {
@@ -38,13 +52,25 @@ export interface AuditBaseline {
   findings: AuditBaselineEntry[]
 }
 
+interface BaselineCompareOptions {
+  /**
+   * Whether a baseline path is present in the scanned tree. When supplied, a
+   * missing id whose file is absent is reported as `unseen` instead of
+   * `fixed`: a linked worktree lacking ignored sources must not look like it
+   * fixed them.
+   */
+  present?: (path: string) => boolean
+}
+
 export interface BaselineComparison {
   /** Findings whose id is absent from the baseline. */
   newFindings: AuditFinding[]
   /** Findings already accepted by the baseline. */
   legacyFindings: AuditFinding[]
-  /** Baseline ids that no longer occur (the ratchet can be lowered). */
+  /** Baseline ids that no longer occur and whose file is present (or unknown). */
   fixed: string[]
+  /** Baseline ids absent only because their file is absent from the scanned tree. */
+  unseen: string[]
   /** True when the run introduced no new finding. */
   ok: boolean
 }
@@ -119,29 +145,143 @@ export function loadBaseline(path: string): AuditBaseline {
   return parseBaseline(readFileSync(path, "utf-8"))
 }
 
+/** Write an already-built baseline, normalizing order and version. */
+export function saveBaseline(path: string, baseline: AuditBaseline): AuditBaseline {
+  const entries = [...baseline.findings].sort((a, b) => a.id.localeCompare(b.id))
+  const normalized: AuditBaseline = { version: AUDIT_BASELINE_VERSION, findings: entries }
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, JSON.stringify(normalized, null, 2) + "\n", "utf-8")
+  return normalized
+}
+
 /** Write the current findings as the accepted baseline. */
 export function writeBaseline(path: string, findings: readonly AuditFinding[]): AuditBaseline {
-  const baseline = createBaseline(findings)
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, JSON.stringify(baseline, null, 2) + "\n", "utf-8")
-  return baseline
+  return saveBaseline(path, createBaseline(findings))
+}
+
+interface BaselineMergeResult {
+  baseline: AuditBaseline
+  /** Entries added because the scan reports them and the baseline did not. */
+  added: AuditBaselineEntry[]
+  /** Entries kept although the scan does not report them (union semantics). */
+  preserved: AuditBaselineEntry[]
+}
+
+/**
+ * Union merge: add every scanned finding and keep every existing entry.
+ *
+ * This is the default `--update` semantics. A scan of a tree that lacks ignored
+ * sources (a linked worktree, a partial checkout) must never shrink the
+ * baseline: removal is a separate, explicit `--prune` operation.
+ */
+export function mergeBaseline(
+  findings: readonly AuditFinding[],
+  baseline: AuditBaseline,
+): BaselineMergeResult {
+  const current = createBaseline(findings).findings
+  const currentIds = new Set(current.map((entry) => entry.id))
+  const baselineIds = new Set<string>()
+  for (const entry of baseline.findings) {
+    if (baselineIds.has(entry.id)) {
+      throw new AuditBaselineError(`audit baseline contains a duplicate finding id: ${entry.id}`)
+    }
+    baselineIds.add(entry.id)
+  }
+  const added = current.filter((entry) => !baselineIds.has(entry.id))
+  const preserved = baseline.findings.filter((entry) => !currentIds.has(entry.id))
+  const entries = [...current, ...preserved].sort((a, b) => a.id.localeCompare(b.id))
+  return {
+    baseline: { version: AUDIT_BASELINE_VERSION, findings: entries },
+    added,
+    preserved,
+  }
+}
+
+interface BaselinePruneOptions {
+  /**
+   * Explicit ids to remove. Omitted means "remove every stale entry whose file
+   * is still present"; an entry whose file is absent from the scanned tree
+   * (`unseen`) is never removed implicitly.
+   */
+  ids?: readonly string[]
+  /** Ids still reported by the current scan; required when `ids` is omitted. */
+  currentIds?: ReadonlySet<string>
+  /** Whether a path is present in the scanned tree. */
+  present?: (path: string) => boolean
+}
+
+interface BaselinePruneResult {
+  baseline: AuditBaseline
+  removed: AuditBaselineEntry[]
+}
+
+/**
+ * Remove baseline entries deliberately. With `ids` only the named entries are
+ * removed and a live id is rejected; without `ids` every `fixed` entry (absent
+ * id, present file) is removed while `unseen` entries (absent file) survive
+ * the prune — that is what makes pruning in a partial tree non-destructive.
+ */
+export function pruneBaseline(baseline: AuditBaseline, options: BaselinePruneOptions = {}): BaselinePruneResult {
+  const byId = new Map<string, AuditBaselineEntry>()
+  for (const entry of baseline.findings) {
+    if (byId.has(entry.id)) {
+      throw new AuditBaselineError(`audit baseline contains a duplicate finding id: ${entry.id}`)
+    }
+    byId.set(entry.id, entry)
+  }
+  const removed: AuditBaselineEntry[] = []
+  const explicit = options.ids && options.ids.length > 0 ? [...new Set(options.ids)] : undefined
+  if (explicit) {
+    for (const id of explicit) {
+      const entry = byId.get(id)
+      if (!entry) throw new AuditBaselineError(`cannot prune ${id}: not in the baseline`)
+      if (options.currentIds?.has(id)) {
+        throw new AuditBaselineError(`refusing to prune ${id}: the scan still reports it`)
+      }
+      byId.delete(id)
+      removed.push(entry)
+    }
+  } else {
+    if (!options.currentIds) {
+      throw new AuditBaselineError("prune requires current findings; refusing to remove every entry")
+    }
+    for (const entry of baseline.findings) {
+      if (options.currentIds.has(entry.id)) continue
+      if (options.present && !options.present(entry.path)) continue
+      byId.delete(entry.id)
+      removed.push(entry)
+    }
+  }
+  const entries = [...byId.values()].sort((a, b) => a.id.localeCompare(b.id))
+  removed.sort((a, b) => a.id.localeCompare(b.id))
+  return { baseline: { version: AUDIT_BASELINE_VERSION, findings: entries }, removed }
 }
 
 /** Report only findings a baseline does not already accept. */
-export function compareFindings(findings: readonly AuditFinding[], baseline: AuditBaseline): BaselineComparison {
+export function compareFindings(
+  findings: readonly AuditFinding[],
+  baseline: AuditBaseline,
+  options: BaselineCompareOptions = {},
+): BaselineComparison {
   const current = dedupeFindings(findings)
   const known = new Set(baseline.findings.map((entry) => entry.id))
   const newFindings = current.filter((finding) => !known.has(finding.id))
   const legacyFindings = current.filter((finding) => known.has(finding.id))
   const currentIds = new Set(current.map((finding) => finding.id))
-  const fixed = baseline.findings
-    .filter((entry) => !currentIds.has(entry.id))
-    .map((entry) => entry.id)
-    .sort()
+  const fixed: string[] = []
+  const unseen: string[] = []
+  for (const entry of baseline.findings) {
+    if (currentIds.has(entry.id)) continue
+    if (options.present && !options.present(entry.path)) unseen.push(entry.id)
+    else fixed.push(entry.id)
+  }
+  fixed.sort()
+  unseen.sort()
   return {
     newFindings,
     legacyFindings,
     fixed,
+    unseen,
     ok: newFindings.length === 0,
   }
 }

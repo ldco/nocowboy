@@ -21,7 +21,13 @@
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { createFinding, type AuditFinding, type FindingDetector } from "../finding"
-import { loadBaseline, compareFindings, type BaselineComparison, type AuditBaseline } from "../baseline"
+import {
+  AUDIT_BASELINES,
+  loadBaseline,
+  compareFindings,
+  type BaselineComparison,
+  type AuditBaseline,
+} from "../baseline"
 import { listAuditSourceFiles } from "../capability"
 import { analyzeBoundaryFile, analyzeBoundaryFiles } from "../languages/boundary"
 import { hasBoundaryMarker } from "../languages/boundary/catalog"
@@ -71,7 +77,7 @@ export const BOUNDARY_RULES: readonly BoundaryCatalogRule[] = [
 ]
 
 /** Tracked baseline for boundaries that predate the rule. */
-export const BOUNDARY_BASELINE_PATH = "scripts/audit-boundary-baseline.json"
+export const BOUNDARY_BASELINE_PATH = AUDIT_BASELINES.boundary
 
 /** Allowlist with a mandatory justification per entry. */
 export const BOUNDARY_ALLOWLIST_PATH = "scripts/audit-boundary-allowlist.json"

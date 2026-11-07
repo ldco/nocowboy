@@ -9,21 +9,22 @@
  *
  * Usage:
  *   bun scripts/graph-audit.ts            # verify (exit 1 on a new finding)
- *   bun scripts/graph-audit.ts --update   # accept the current findings
+ *   bun scripts/graph-audit.ts --update   # union-update the baseline
  *
- * Run `--update` in the trunk (or any tree containing the untracked
- * `packaging/mcp-servers/**` sources). A clean git worktree lacks them, so it
- * would prune their entries from the baseline and the trunk then reports them
- * as new findings.
+ * The authoritative command is `nocowboy audit baseline --graph ...`; it also
+ * refuses a linked worktree. This script stays as a thin, dependency-free
+ * local entry point and follows the same rules: `--update` only adds, and an
+ * entry whose file is absent from this tree is "unseen", never "fixed".
  */
 
+import { existsSync } from "node:fs"
 import { join } from "node:path"
 import {
   AUDIT_BASELINE_PATH,
   compareFindings,
-  createBaseline,
   loadBaseline,
-  writeBaseline,
+  mergeBaseline,
+  saveBaseline,
 } from "../packages/opencode/src/nocowboy/audit/baseline"
 import { renderGraphAuditText, runGraphAudit } from "../packages/opencode/src/nocowboy/audit/rules/graph"
 
@@ -32,18 +33,27 @@ const baselinePath = join(root, AUDIT_BASELINE_PATH)
 const update = process.argv.includes("--update")
 
 const result = await runGraphAudit(root)
+const baseline = loadBaseline(baselinePath)
 
 if (update) {
-  const baseline = writeBaseline(baselinePath, result.findings)
+  const merged = mergeBaseline(result.findings, baseline)
+  const saved = saveBaseline(baselinePath, merged.baseline)
   console.log(renderGraphAuditText(result))
-  console.log(`\n✅ baseline written: ${baselinePath} (${baseline.findings.length} entries)`)
+  console.log(
+    `\n✅ baseline written: ${baselinePath} (${saved.findings.length} entries, ${merged.added.length} added, ${merged.preserved.length} preserved)`,
+  )
   process.exit(0)
 }
 
-const comparison = compareFindings(result.findings, loadBaseline(baselinePath))
+const comparison = compareFindings(result.findings, baseline, { present: (path) => existsSync(join(root, path)) })
 console.log(renderGraphAuditText(result, comparison))
+if (comparison.unseen.length > 0) {
+  console.log(
+    `\nbaseline entries whose files are absent from this tree (kept, not fixed): ${comparison.unseen.length}`,
+  )
+}
 if (comparison.fixed.length > 0) {
-  console.log(`\nbaseline entries that no longer occur: ${comparison.fixed.length} (lower the baseline with --update)`)
+  console.log(`\nbaseline entries that no longer occur: ${comparison.fixed.length} (remove with audit baseline --graph --prune)`)
 }
 if (!comparison.ok) {
   console.error(`\n❌ graph audit found ${comparison.newFindings.length} new finding(s)`)

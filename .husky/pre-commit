@@ -35,6 +35,16 @@ if [ -f "$ROOT/scripts/quality-ratchet.ts" ] && command -v bun &>/dev/null; then
   bun run "$ROOT/scripts/quality-ratchet.ts" || exit 1
 fi
 
+# ── Audit baseline trunk authority (blocking) ──
+# A baseline assembled in a clean linked worktree drops entries for ignored
+# sources (packaging/mcp-servers/**) and the trunk then sees them as new after
+# the merge. Compare the incoming baseline with HEAD and fail when an entry was
+# removed although its file exists in the trunk but not in this tree.
+if [ -f "$ROOT/scripts/audit-baseline-guard.ts" ] && command -v bun &>/dev/null; then
+  cd "$ROOT"
+  bun run "$ROOT/scripts/audit-baseline-guard.ts" --staged || exit 1
+fi
+
 # ── Localization gate (blocking) ──
 # Fails when a t() key is missing from the catalog, when a palette title has no
 # Russian phrase, or when a status-bar/system message regresses to English.

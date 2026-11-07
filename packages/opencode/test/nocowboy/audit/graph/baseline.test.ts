@@ -9,7 +9,9 @@ import {
   compareFindings,
   createBaseline,
   loadBaseline,
+  mergeBaseline,
   parseBaseline,
+  pruneBaseline,
   writeBaseline,
 } from "@/nocowboy/audit/baseline"
 import { finding } from "../fixtures"
@@ -57,6 +59,51 @@ describe("audit baseline", () => {
     const written = writeBaseline(path, [recorded])
     expect(loadBaseline(path)).toEqual(written)
     expect(written.findings).toHaveLength(1)
+  })
+
+  test("separates a genuine fix from an entry whose file is absent from the tree", () => {
+    const present = finding({ ruleId: "graph/dead-exports", path: "src/present.ts", symbol: "present" })
+    const absent = finding({ ruleId: "graph/dead-exports", path: "packaging/mcp-servers/git/src/prompts.ts", symbol: "p" })
+    const comparison = compareFindings([], createBaseline([present, absent]), {
+      present: (path) => path === present.path,
+    })
+
+    expect(comparison.fixed).toEqual([present.id])
+    expect(comparison.unseen).toEqual([absent.id])
+    expect(comparison.newFindings).toEqual([])
+    expect(comparison.ok).toBe(true)
+  })
+
+  test("union merge adds findings and keeps every existing entry", () => {
+    const kept = finding({ ruleId: "graph/dead-exports", path: "packaging/mcp-servers/git/src/prompts.ts", symbol: "p" })
+    const replaced = finding({ ruleId: "graph/dead-exports", path: "src/a.ts", symbol: "a" })
+    const fresh = finding({ ruleId: "graph/dead-exports", path: "src/b.ts", symbol: "b" })
+    const merged = mergeBaseline([replaced, fresh], createBaseline([kept, replaced]))
+
+    expect(merged.added.map((entry) => entry.id)).toEqual([fresh.id])
+    expect(merged.preserved.map((entry) => entry.id)).toEqual([kept.id])
+    expect(merged.baseline.findings.map((entry) => entry.id).sort()).toEqual([kept.id, replaced.id, fresh.id].sort())
+  })
+
+  test("prune removes explicitly named ids only", () => {
+    const keep = finding({ ruleId: "graph/dead-exports", path: "src/keep.ts", symbol: "keep" })
+    const drop = finding({ ruleId: "graph/dead-exports", path: "src/drop.ts", symbol: "drop" })
+    const result = pruneBaseline(createBaseline([keep, drop]), { ids: [drop.id], currentIds: new Set([keep.id]) })
+
+    expect(result.removed.map((entry) => entry.id)).toEqual([drop.id])
+    expect(result.baseline.findings.map((entry) => entry.id)).toEqual([keep.id])
+  })
+
+  test("prune refuses a live id and a missing id", () => {
+    const live = finding({ ruleId: "graph/dead-exports", path: "src/live.ts", symbol: "live" })
+    const baseline = createBaseline([live])
+    expect(() => pruneBaseline(baseline, { ids: [live.id], currentIds: new Set([live.id]) })).toThrow(/still reports/)
+    expect(() => pruneBaseline(baseline, { ids: ["af_00000000000000000000000000000000"] })).toThrow(/not in the baseline/)
+  })
+
+  test("prune without ids needs current findings", () => {
+    const one = finding({ ruleId: "graph/dead-exports", path: "src/a.ts", symbol: "a" })
+    expect(() => pruneBaseline(createBaseline([one]))).toThrow(/requires current findings/)
   })
 
   test("rejects a malformed baseline instead of silently accepting everything", () => {

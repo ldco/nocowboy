@@ -128,6 +128,17 @@ describe("nocowboy audit report", () => {
   })
 })
 
+describe("nocowboy audit baseline", () => {
+  test("checks a non-repository root and exits 0 on an empty tree", async () => {
+    const root = mkdtempSync(join(tmpdir(), "nocowboy-audit-baseline-"))
+    roots.push(root)
+    const { stdout, stderr } = await cli(["audit", "baseline", "--graph", "--check", "--root", root])
+    expect(stderr).toBe("")
+    expect(stdout).toContain("audit baseline graph")
+    expect(stdout).toContain("OK (no new findings)")
+  })
+})
+
 describe("CLI wiring", () => {
   test("audit is registered in both the lazy registry and the command barrel", async () => {
     expect((await load("audit"))?.command).toBe("audit")

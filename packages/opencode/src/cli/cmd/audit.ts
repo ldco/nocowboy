@@ -9,6 +9,8 @@ import { InstanceRef } from "@/effect/instance-ref"
 import { Instance } from "@/nocowboy/instance"
 import { Config } from "@/config/config"
 import { parseFindings } from "@/nocowboy/audit/finding"
+import { runBaselineCommand, type BaselineCommandArgs } from "@/nocowboy/audit/baseline-command"
+import type { AuditBaselineKind } from "@/nocowboy/audit/baseline"
 import {
   coreRegistry,
   type AuditRule,
@@ -245,6 +247,51 @@ export async function runFull(args: FullArgs = {}, io: AuditIO = consoleIO): Pro
   }
   io.out(args.json ? JSON.stringify(result, null, 2) : renderWorkflowText(result))
   return result.exitCode
+}
+
+export interface BaselineArgs {
+  root?: string
+  outputRoot?: string
+  graph?: boolean
+  workflow?: boolean
+  boundary?: boolean
+  check?: boolean
+  update?: boolean
+  prune?: boolean
+  id?: string[]
+  json?: boolean
+}
+
+function baselineKinds(args: BaselineArgs): AuditBaselineKind[] {
+  const kinds: AuditBaselineKind[] = []
+  if (args.graph) kinds.push("graph")
+  if (args.workflow) kinds.push("workflow")
+  if (args.boundary) kinds.push("boundary")
+  return kinds
+}
+
+/**
+ * `nocowboy audit baseline` — the single owner of graph/workflow/boundary
+ * baselines. `--update` is a union; `--prune` is the only removal path; a
+ * linked worktree is refused because its scan cannot see ignored sources.
+ */
+export async function runBaseline(
+  args: BaselineArgs = {},
+  io: AuditIO = consoleIO,
+): Promise<number> {
+  const command: BaselineCommandArgs = {
+    // Same project-root discovery as `audit full`: a bare invocation from
+    // `packages/opencode` (the package script) must scan the whole project.
+    root: resolveRoot(args.root),
+    ...(args.outputRoot ? { outputRoot: args.outputRoot } : {}),
+    kinds: baselineKinds(args),
+    ...(args.check ? { check: true } : {}),
+    ...(args.update ? { update: true } : {}),
+    ...(args.prune ? { prune: true } : {}),
+    ...(args.id && args.id.length > 0 ? { ids: args.id } : {}),
+    ...(args.json ? { json: true } : {}),
+  }
+  return runBaselineCommand(command, io)
 }
 
 export interface DiffArgs extends FullArgs {
@@ -575,6 +622,71 @@ export const AuditCommand = cmd({
             language: args.language,
             baseline: args.baseline,
             seen: args.seen,
+            json: args.json,
+          })
+          if (code !== 0) process.exitCode = code
+        },
+      })
+      .command({
+        command: "baseline",
+        describe: "check, union-update or prune the tracked audit baselines (trunk only)",
+        builder: (y: Argv) =>
+          y
+            .option("graph", { type: "boolean", default: false, describe: "manage scripts/audit-baseline.json" })
+            .option("workflow", {
+              type: "boolean",
+              default: false,
+              describe: "manage scripts/audit-workflow-baseline.json",
+            })
+            .option("boundary", {
+              type: "boolean",
+              default: false,
+              describe: "manage scripts/audit-boundary-baseline.json",
+            })
+            .option("check", { type: "boolean", default: false, describe: "compare and exit 1 on a new finding (default)" })
+            .option("update", {
+              type: "boolean",
+              default: false,
+              describe: "union-update: add new ids, keep entries for files absent from this tree",
+            })
+            .option("prune", {
+              type: "boolean",
+              default: false,
+              describe: "remove stale entries; only ids given with --id, or fixed entries whose file exists",
+            })
+            .option("id", {
+              type: "string",
+              array: true,
+              describe: "explicit baseline id to prune (repeatable)",
+            })
+            .option("root", { type: "string", describe: "tree to scan; defaults to the project root" })
+            .option("output-root", {
+              type: "string",
+              describe: "where baseline files are written; defaults to --root",
+            })
+            .option("json", { type: "boolean", default: false, describe: "output the result as JSON" }),
+        handler: async (args: {
+          root?: string
+          outputRoot?: string
+          graph: boolean
+          workflow: boolean
+          boundary: boolean
+          check: boolean
+          update: boolean
+          prune: boolean
+          id?: string[]
+          json: boolean
+        }) => {
+          const code = await runBaseline({
+            root: args.root,
+            outputRoot: args.outputRoot,
+            graph: args.graph,
+            workflow: args.workflow,
+            boundary: args.boundary,
+            check: args.check,
+            update: args.update,
+            prune: args.prune,
+            id: args.id,
             json: args.json,
           })
           if (code !== 0) process.exitCode = code
