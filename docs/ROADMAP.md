@@ -81,7 +81,7 @@
   > **Version при импорте:** v1.25.0
   >
   > Source: docs/backlog/working/1.25.0/audit-scope-noncode-assets.md
-- ⬜ Harness merge state integrity
+- 🔵 Harness merge state integrity
   > ## Контекст
   >
   > Дважды в 1.24.0 (`audit-baseline-budget-shrink`, `audit-ci-merge-gate`) harness записал статус `merged`,

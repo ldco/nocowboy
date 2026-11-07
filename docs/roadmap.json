@@ -302,10 +302,14 @@
     {
       "id": "harness-merge-state-integrity",
       "title": "Harness merge state integrity",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.25.0",
       "notes": "## Контекст\n\nДважды в 1.24.0 (`audit-baseline-budget-shrink`, `audit-ci-merge-gate`) harness записал статус `merged`,\nхотя содержимое ветки не попало в транк; worktree оставался с работой, а в trunk не было файлов.\nИнварианты **уже есть**: `evaluateMergeAudit` (`roadmap/task-worktree.ts:365-398`) проверяет `head-is-branch-tip`,\n`branch-in-trunk-history`, `tree-matches-branch`, `trunk-clean-after-merge` и откатывает транк. Дыра не в аудите,\nа в переходе состояния: metadata-запись `merged` может произойти без запуска finish/аудита.\n\n## Что делает\n\n- Делает `merged` переходом, который требует записанного артефакта merge-аудита, соответствующего HEAD и дереву.\n- Writer статуса отказывает без артефакта; status-only запись невозможна.\n- Сохраняет откат транка при провале; worktree/branch не теряются.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/roadmap/task-worktree.ts`\n- `packages/opencode/src/nocowboy/roadmap/audit.ts`\n- writer статуса roadmap (тот, что пишет `merged`)\n- `packages/opencode/test/nocowboy/task-worktree.test.ts`\n\n## AC\n\n- Смоделированный «metadata-only merge» не оставляет item в `merged`; коммит откатывается.\n- `merged` без артефакта аудита отклоняется; с артефактом — проходит.\n- Есть тест на status-only запись и на успешный реальный merge.\n- Поведение задокументировано в `docs/features/`.\n\n**Priority:** P1\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/harness-merge-state-integrity.md",
-      "source": "docs/backlog/working/1.25.0/harness-merge-state-integrity.md"
+      "source": "docs/backlog/working/1.25.0/harness-merge-state-integrity.md",
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-07T15:44:36.980Z"
+      }
     }
   ],
   "status_model": 2
