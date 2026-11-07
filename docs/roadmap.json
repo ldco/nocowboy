@@ -275,14 +275,20 @@
     {
       "id": "audit-ci-merge-gate",
       "title": "Audit merge gate: audit diff обязателен на каждом merge",
-      "status": "planned",
+      "status": "merged",
       "version": "v1.24.0",
       "notes": "## Контекст\nRoadmap gate (audit #2) есть, но сам аудит не обязателен. Пока `audit full` не является шагом merge, система остаётся «красивой, но необязательной».\n\n## Что делает\n- `audit diff` (changed files + graph zone) в pre-commit/CI и в `worktree finish`.\n- `audit full` на merge/release и в audit #2.\n- Baseline compare, exit codes (0 clean, 1 new, 2 incomplete), понятный вывод с file:line и repro.\n- CI config + runbook; failure actionable.\n- Синтетическая новая находка блокирует merge; чистое дерево проходит.\n\n## Точки кода\n- `packages/opencode/src/cli/cmd/audit.ts`, `audit/workflow.ts`, `audit/incremental*`\n- `.husky/pre-commit`, CI-конфиг проекта\n- `packages/opencode/src/nocowboy/roadmap/worktree-runner.ts`/`worktree.ts`\n- `packages/opencode/test/nocowboy/audit/workflow/`\n\n## AC\n- CI запускает `audit diff` на PR.\n- Новая находка блокирует merge; чистое дерево — pass.\n- `worktree finish` запускает audit diff.\n- audit #2 включает full-прогон.\n- Тест с синтетической находкой.\n\n**Priority:** P0\n**Version при импорте:** v1.24.0\n\n## Зависимости\n`audit-baseline-budget-shrink`, `audit-confidence-gating`.\n\nSource: docs/backlog/working/1.24.0/audit-ci-merge-gate.md",
       "source": "docs/backlog/working/1.24.0/audit-ci-merge-gate.md",
       "depends_on": [
         "audit-baseline-budget-shrink",
         "audit-confidence-gating"
-      ]
+      ],
+      "review": {
+        "started_at": "2026-11-07T05:37:53.642Z",
+        "merged_at": "2026-11-07T05:37:53.642Z",
+        "merged_sha": "0a7edcf283931353b6c06fc78121e76cc2db1b6f",
+        "attempts": 1
+      }
     },
     {
       "id": "audit-self-application-report",

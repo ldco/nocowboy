@@ -9,7 +9,7 @@
 
 ## v1.24.0
 
-- ⬜ Audit merge gate: audit diff обязателен на каждом merge
+- 🔵 Audit merge gate: audit diff обязателен на каждом merge
   > ## Контекст
   > Roadmap gate (audit #2) есть, но сам аудит не обязателен. Пока `audit full` не является шагом merge, система остаётся «красивой, но необязательной».
   >
