@@ -95,8 +95,8 @@ Current counts on the release tree:
 | warning findings (baseline eligible) | 663 → 547 unique entries |
 | info observations (report-only) | 353 |
 | unchecked assets | 1,230 SVG (no detector), 132 fixtures, 99 backlog docs |
-| asset scan duration | ~1.0 s |
-| full audit duration | ~45–48 s |
+| asset scan duration | ~1.0–1.4 s |
+| full audit duration | ~45–61 s depending on disk load |
 
 ## Integration
 
@@ -121,11 +121,6 @@ detector falls back to the filesystem.
 The source-file cache is untouched: the asset pass is cheap, deterministic and
 runs on every full/diff invocation, so a cached source scan cannot hide a
 changed stylesheet or Dockerfile.
-
-Structure note: the small `gateOptions()` extraction in `scripts/audit-ci.ts`
-exists only to keep `main()` under the structure thresholds (80 lines,
-complexity 15). It is a required part of this change, not unrelated
-refactoring.
 
 ## Tests
 
