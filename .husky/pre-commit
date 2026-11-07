@@ -72,6 +72,14 @@ if [ -f "$ROOT/scripts/verify-roadmap.ts" ] && command -v bun &>/dev/null; then
   # tree alone would leave the staged — and committed — snapshot stale.
   bun run "$ROOT/scripts/generate-docs.ts" || exit 1
   git add -- docs/ROADMAP.md docs/CHANGELOG.md
+  # ── Backlog provenance gate ──
+  # From v1.24.0 on, every roadmap feature must point at the backlog file it was
+  # imported from (working/ while active, finished/ when terminal). A direct
+  # edit of docs/roadmap.json has no source and is rejected here, so the import
+  # button (`nocowboy roadmap import`) is the only path into the plan.
+  if [ -f "$ROOT/scripts/backlog-provenance.ts" ]; then
+    bun run "$ROOT/scripts/backlog-provenance.ts" --check || exit 1
+  fi
   # Only paths that can appear in a verify directive matter; filtering keeps the
   # argument small for a bulk commit.
   CHANGED="$(git diff --cached --name-only --diff-filter=ACMR | grep -E '^(docs/features/|docs/roadmap\.json|packages/|scripts/|src/|\.nocowboy/)' | paste -sd, - || true)"

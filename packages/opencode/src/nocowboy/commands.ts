@@ -33,6 +33,7 @@ import { RollCallCommand } from "./cli/cmd/roll-call"
 import { ProfileCommand } from "./cli/cmd/profile"
 import { NocowboyConsoleCommand } from "./cli/cmd/console"
 import { RoadmapCommand } from "../cli/cmd/roadmap"
+import { BacklogCommand } from "../cli/cmd/backlog"
 import { AuditCommand } from "../cli/cmd/audit"
 import { ScheduleCommand } from "./cli/cmd/schedule"
 import { HelpCommand } from "./help-command"
@@ -85,6 +86,7 @@ export const commands = [
   ...dev,
   PluginCommand,
   RoadmapCommand,
+  BacklogCommand,
   AuditCommand,
   ScheduleCommand,
   HelpCommand,

@@ -47,3 +47,17 @@ docs/backlog/finished/[...]       фича done/abandoned
   идемпотентен: дедупликация по заголовку идеи.
 - Старые `docs/BACKLOG.md`, `docs/human_backlog/` и `docs/human-backlog/`
   больше не читаются; импорт предупреждает, если они есть, и не удаляет их.
+
+## Машинный гейт
+
+Создать тикет из шаблона:
+
+```bash
+nocowboy backlog new 1.24.0 "Название идеи"
+```
+
+Команда создаёт `docs/backlog/1.24.0/<slug>.md` и не трогает
+`docs/roadmap.json`. Дальше — импорт кнопкой (`nocowboy roadmap import`).
+
+Фича в `docs/roadmap.json` без backlog-источника не может быть закоммичена:
+импорт — единственный путь попадания в план.

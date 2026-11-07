@@ -21,6 +21,7 @@
     "postinstall": "bash scripts/fix-symlinks.sh",
     "verify": "bun run scripts/verify-roadmap.ts",
     "verify:all": "bun run scripts/verify-roadmap.ts --all",
+    "check:backlog": "bun run scripts/backlog-provenance.ts --check",
     "version:check": "bun run scripts/version-check.ts --check"
   },
   "workspaces": {

@@ -40,6 +40,7 @@ const always: LazyCommand[] = [
   ]),
   lazy("attach <url>", "attach to a running nocowboy server", async () => (await import("@/nocowboy/cli/cmd/tui/attach")).AttachCommand),
   lazy("audit", "audit the codebase: rule catalog and findings report", async () => (await import("./cmd/audit")).AuditCommand),
+  lazy("backlog", "manage the human backlog (docs/backlog/)", async () => (await import("./cmd/backlog")).BacklogCommand),
   lazy("config", "configuration tools", async () => (await import("./cmd/config")).ConfigCommand),
   lazy("console", "open the local NoCowboy Console", async () => (await import("@/nocowboy/cli/cmd/console")).NocowboyConsoleCommand),
   lazy("db", "database tools", async () => (await import("./cmd/db")).DbCommand),
