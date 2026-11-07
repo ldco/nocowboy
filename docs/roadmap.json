@@ -270,64 +270,6 @@
   ],
   "features": [
     {
-      "id": "audit-semantic-subsystems",
-      "title": "Семантический LLM-аудит по подсистемам на срезах графа",
-      "status": "merged",
-      "version": "v1.23.0",
-      "notes": "## Контекст\n\nTraycer и подобные инструменты запускают LLM-агентов, которые заново читают\nрепозиторий: отсюда «иногда хорошо, иногда нет» и большой расход токенов. Наш\nподход другой: детерминированное ядро уже знает структуру, LLM получает только\nсрез графа и ищет только то, что правилами не ловится — логику, гонки,\nневерные условия, нарушенные инварианты.\n\n## Что делает\n\n- Сборка входа агента: срез `knowledge-graph` (symbols/calls/imports) плюс\n  детерминированные находки его зоны; файлы целиком не отправляются.\n- Срез и промпт language-aware: язык, идиомы и типовые дефекты берутся из\n  language pack; для `unknown` semantic-прогон не стартует и фиксируется в\n  покрытии.\n- Промпт-контракт: только semantic-классы дефектов, стиль и форматирование\n  запрещены.\n- Выход строго по схеме находки: `claim`, `evidence`, `repro`, `confidence`.\n- Валидатор отбрасывает находки без evidence и `file:line`.\n- Coverage ledger: какие подсистемы проверены, какие нет.\n- Прогон по одной подсистеме даёт находки либо явный результат «чисто».\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/knowledge-graph/provider.ts` — срезы графа.\n- `packages/opencode/src/nocowboy/knowledge-graph/ast.ts` — символы и вызовы.\n- `packages/opencode/src/nocowboy/review/local-review.txt` — образец\n  review-промпта.\n- `packages/opencode/src/nocowboy/audit/semantic/prompt.ts` — промпт-контракт.\n- `packages/opencode/src/nocowboy/audit/semantic/runner.ts` — сборка среза и\n  запуск.\n- `packages/opencode/src/nocowboy/audit/semantic/ledger.ts` — coverage ledger.\n- `packages/opencode/src/nocowboy/audit/languages/` — language packs с\n  идиомами и типовыми дефектами.\n- `packages/opencode/test/nocowboy/audit/semantic/` — тесты.\n\n## AC\n\n- Вход агента — срез графа плюс детерминированные находки зоны; тест сборки\n  промпта не включает файлы целиком (critical).\n- Валидатор отбрасывает находку без evidence, `file:line` или repro (тест).\n- Coverage ledger перечисляет проверенные и непроверенные подсистемы.\n- Промпт содержит `language` и идиомы из пака; тест фиксирует ключевые секции.\n- Прогон на одной подсистеме даёт находки в схеме либо явный результат «чисто».\n- Для `unknown` языка semantic-прогон помечается непроверенным, а не выдаёт\n  «чисто» (тест).\n- `bun run typecheck` и целевые тесты зелёные.\n\n**Priority:** P1\n**Version при импорте:** v1.23.0\n\nSource: docs/backlog/working/1.23.0/audit-semantic-subsystems.md",
-      "source": "docs/backlog/working/1.23.0/audit-semantic-subsystems.md",
-      "depends_on": [
-        "audit-finding-model",
-        "audit-graph-core-rules",
-        "audit-language-packs",
-        "audit-adversarial-verifier"
-      ],
-      "review": {
-        "started_at": "2026-11-07T00:30:46.826Z",
-        "merged_at": "2026-11-07T00:45:10.832Z",
-        "merged_sha": "bd17f727e54b6bb618578a58007da9b6dc203b89",
-        "attempts": 1
-      },
-      "verify": [
-        {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/semantic/semantic.test.ts"
-        },
-        {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/semantic/prompt.test.ts"
-        },
-        {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/semantic/ledger.test.ts"
-        },
-        {
-          "type": "file",
-          "path": "packages/opencode/src/nocowboy/audit/semantic/slice.ts"
-        },
-        {
-          "type": "file",
-          "path": "packages/opencode/src/nocowboy/audit/semantic/prompt.ts"
-        },
-        {
-          "type": "file",
-          "path": "packages/opencode/src/nocowboy/audit/semantic/runner.ts"
-        },
-        {
-          "type": "file",
-          "path": "packages/opencode/src/nocowboy/audit/semantic/validator.ts"
-        },
-        {
-          "type": "file",
-          "path": "packages/opencode/src/nocowboy/audit/semantic/ledger.ts"
-        },
-        {
-          "type": "file",
-          "path": "docs/features/audit-semantic-subsystems.md"
-        }
-      ]
-    },
-    {
       "id": "audit-workflow",
       "title": "Findings → roadmap, ratchet и команда /audit",
       "status": "planned",
