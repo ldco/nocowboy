@@ -18,13 +18,50 @@ prompt, corpus и отчётом. Без этого аудит будет дав
 - Conformance: пак без detection/bad-good fixtures/corpus/prompt не регистрируется.
 - Неподдержанный фреймворк → `unchecked` с именем фреймворка; никогда не silent clean.
 
-## Базовая матрица (наша, не «все фреймворки»)
+## Модель: ProjectProfile и StackPack (вместо «Tier 0/Tier 1»)
 
-- **Tier 0 — first-party, обязаны проходить:** PuppetMaster (Node 26, SvelteKit 2/Svelte 5, SQLite/libSQL, Postgres planned, Drizzle, Traefik, Docker, Ansible), **NoCowboy (Bun 1.3, TypeScript, Turbo, SolidJS/OpenTUI, Effect, AI SDK, Hono, MCP SDK, SQLite/libSQL, tree-sitter/Qdrant, OTel)**, Rust/Tauri, Elixir/Phoenix, Python/FastAPI, **Capacitor** (mobile shell для PM4/PWA).
-- **Tier 1 — широкая матрица:** JS/TS (Next.js, SvelteKit, Nuxt, React, Vue, Solid, Astro, Remix, Express/Fastify/Nest/Hono, tRPC, Prisma/Drizzle), Python (FastAPI, Django, Flask, SQLAlchemy/Pydantic), Go (net/http, Gin, Echo, Fiber, GORM), Rust (Axum, Actix, SQLx), JVM (Spring Boot, Ktor), PHP (Laravel, Symfony), Ruby (Rails), .NET, **Mobile: Capacitor, Flutter (Dart), React Native (TS/JS)**.
-- **Tier 2 — расширение разработчиком:** локальный пак в `.nocowboy/audit/stacks/<id>/` с detection/rules/prompt/corpus; проходит conformance; ядро не меняется.
+Это **не уровни языков**. Здесь два разных объекта, и их нельзя смешивать:
 
-Базовая матрица — это наш список, а не претензия на «все фреймворки». Разработчик добавляет свой Tier 2 пак; неподдержанное — `unchecked`.
+- **ProjectProfile** — конкретный наш проект: detection + какие StackPack'и он использует + конвенции + нативные гейты
+  + quality bar. Профили: **PuppetMaster**, **NoCowboy**.
+- **StackPack** — переиспользуемый пакет «язык + фреймворк + runtime/артефакт»: detection + rules + prompt + corpus
+  + evidence. Примеры: SvelteKit, Next.js, FastAPI, Axum, Tauri, Capacitor, Flutter, React Native, Spring Boot.
+- Один проект использует **много** StackPack'ов; один StackPack используется **многими** проектами. Пересечение по языку —
+  норма: TypeScript есть и у PM4, и у NoCowboy, но паки и конвенции разные.
+
+### ProjectProfile: PuppetMaster
+
+StackPacks: SvelteKit 2/Svelte 5 (web), Node 26 (runtime), Drizzle + SQLite/libSQL (data), Postgres (planned),
+Capacitor (mobile shell), Traefik (edge), Docker (containers), Ansible (provisioning). Конвенции: PM4 rulebook A–G,
+RISE, нативные гейты.
+
+### ProjectProfile: NoCowboy
+
+StackPacks: Bun/TypeScript (runtime), SolidJS/OpenTUI (CLI/TUI), Effect (services), MCP SDK (service),
+SQLite/libSQL (data), Hono (HTTP), tree-sitter/Qdrant (indexing), OTel (telemetry). Конвенции: RISE-профили,
+нативные гейты.
+
+### Default StackPack catalogue (наш базовый список)
+
+- **Web:** SvelteKit, Next.js, Nuxt, React, Vue, Solid, Astro, Remix, Express/Fastify/Nest/Hono, tRPC, Prisma/Drizzle.
+- **Python:** FastAPI, Django, Flask, SQLAlchemy/Pydantic.
+- **Go:** net/http, Gin, Echo, Fiber, GORM.
+- **Rust:** Axum, Actix, SQLx.
+- **Desktop:** Tauri.
+- **Mobile:** Capacitor, Flutter (Dart), React Native (TS/JS).
+- **JVM:** Spring Boot, Ktor.
+- **PHP:** Laravel, Symfony.
+- **Ruby:** Rails.
+- **.NET.**
+- **Elixir/Phoenix.**
+
+### Приоритет (не «tier»)
+
+- **P0 — must pass:** профили PuppetMaster и NoCowboy + паки, которые они используют.
+- **P1 — default catalogue:** остальные паки из списка выше.
+- **P2 — developer extension:** локальный пак в `.nocowboy/audit/stacks/<id>/` (detection/rules/prompt/corpus), conformance, ядро не меняется.
+
+Пак — переиспользуемый строительный блок; профиль — композиция. Неподдержанный пак — `unchecked`, не clean.
 
 ## Точки кода
 

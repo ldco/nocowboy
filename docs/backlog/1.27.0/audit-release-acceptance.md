@@ -10,7 +10,7 @@
 ## Что делает
 
 - Фиксирует release-level чеклист: все домены (ui/ux, design, security, legal/152-ФЗ, api, db, devops/infra, deps, perf, code-quality, docs/config) реализованы и имеют corpus/метрики.
-- Фиксирует StackPack-матрицу: Tier 0 (PuppetMaster: Node 26, SvelteKit 2/Svelte 5, SQLite/libSQL, Postgres planned, Drizzle, Traefik, Docker, Ansible; Rust/Tauri; Elixir/Phoenix; Python/FastAPI), Tier 1 (JS/TS, Python, Go, Rust, JVM, PHP, Ruby, .NET), Tier 2 (расширение разработчиком). Mobile-матрица: Capacitor (PM4/PWA shell), Flutter, React Native. Неподдержанный стек — явно unchecked, не clean.
+- Фиксирует модель ProjectProfile + StackPack: **профили** PuppetMaster (web + Capacitor + Node/SQLite/Postgres/Traefik/Docker/Ansible) и NoCowboy (Bun/TS + Solid/OpenTUI + Effect + MCP + SQLite/libSQL + tree-sitter/Qdrant + OTel); **каталог паков** (Web, Python, Go, Rust, Desktop/Tauri, Mobile/Capacitor+Flutter+React Native, JVM, PHP, Ruby, .NET, Elixir/Phoenix); **расширение разработчиком**. Один проект использует много паков; один пак — многими. Неподдержанный пак — явно unchecked, не clean.
 - Кнопка/`/audit` работает в любой момент и после roadmap finish; отчёт пишется в `docs/audit/`.
 - Evidence-инвариант: confirmed без evidence/repro не существует; unchecked не выдаётся за clean.
 - Прогон на двух эталонных проектах (TS-приложение и Python/Go-сервис) + self-audit NoCowboy.
