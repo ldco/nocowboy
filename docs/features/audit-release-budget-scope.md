@@ -43,11 +43,15 @@ cheap enough for every PR and cannot be confused by a partial checkout.
 ## Where enforcement runs
 
 - **Release branch / PR to the target** — `.github/workflows/audit-merge-gate.yml`
-  job `audit-release-budget` runs `bun run audit:budget:enforce` for pushes to
+  job `audit-release-budget` runs the portable CI entry point
+  `bun scripts/audit-ci.ts --release-budget --enforce` for pushes to
   `release/**`, for PRs whose base **or** head is a `release/**` branch, and
-  for a manual dispatch. The job derives the target version from the branch
-  name (`release/1.25.0` → `1.25.0`) so the check runs against the version the
-  branch releases, not a `package.json` bumped later.
+  for a manual dispatch. The script calls the same `runBaselineCommand` check as
+  the CLI (one owner, no drift) and maps a configuration error to exit 2, so an
+  unverifiable budget never reads as a pass. The job derives the target version
+  from the branch name (`release/1.25.0` → `1.25.0`) so the check runs against
+  the version the branch releases, not a `package.json` bumped later; with no
+  branch/input version it falls back to `budget.release`.
 - **Release command** — `bun run release` runs `audit:budget:enforce` before
   `packaging/publish.sh`, so a local release cannot ship over target. The
   budget step inside `packaging/publish.sh` itself remains the informational
@@ -65,6 +69,9 @@ bun run audit:budget -- --release-version 1.22.1
 bun run audit:budget:enforce -- --release-version 1.25.0
 # equivalent to:
 nocowboy audit baseline --release-check --enforce --release-version 1.25.0
+
+# the CI entry point used by the release-budget job (exit 0/1/2)
+bun scripts/audit-ci.ts --release-budget --enforce --release-version 1.25.0
 ```
 
 `--release-check` and `--enforce` also appear in `nocowboy audit baseline
@@ -82,10 +89,15 @@ tell a version-scoped pass from an enforced pass.
 - `package.json` — `audit:budget` (informational) and `audit:budget:enforce`
   (blocking).
 - `package.json` `release` — runs the enforced check before `packaging/publish.sh`.
+- `scripts/audit-ci.ts` — `--release-budget [--enforce] [--release-version <v>]`
+  mode: the portable CI entry point, with exit 0 (within/informational),
+  1 (over target when enforced), 2 (configuration error / cannot run).
 - `.github/workflows/audit-merge-gate.yml` — `audit-release-budget` job for
   `release/**` branches and PRs, plus manual dispatch.
 - `packages/opencode/test/nocowboy/audit/graph/baseline-budget.test.ts` —
   temp-baseline tests for both behaviours.
+- `packages/opencode/test/nocowboy/audit/workflow/merge-gate.test.ts` — spawns
+  `scripts/audit-ci.ts --release-budget` and asserts the three outcomes.
 
 ## Acceptance criteria → evidence
 
@@ -95,7 +107,8 @@ tell a version-scoped pass from an enforced pass.
 | A release over target fails when enforced | “--release-check --enforce fails when a tracked baseline is over target and never scans”; “the target release is blocked while over target only when --enforce is passed” |
 | Unenforced target-version check only informs | “an over-target budget at the target version only informs without --enforce” |
 | Both behaviours tested; rule documented | this document + the release-budget section of `docs/features/audit-baseline-budget-shrink.md` |
-| `--enforce` is not usable as an accidental gate | “--enforce without --release-check is refused”; “--json separates the version gate from the effective enforcement” |
+| `--enforce` is not usable as an accidental gate | “--enforce without --release-check is refused”; “--json separates the version gate from the effective enforcement”; “--enforce outside release-budget mode is refused” |
+| The CI entry point enforces the same rule | “release budget informs at the target version without --enforce”; “release budget blocks an over-target detector when enforced”; “release budget stays informational on a hotfix line even when enforced” |
 
 ## Residual risks
 

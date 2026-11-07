@@ -140,7 +140,7 @@ jobs:
           RELEASE_VERSION: ${{ steps.release.outputs.version }}
         run: |
           if [ -n "$RELEASE_VERSION" ]; then
-            bun run audit:budget:enforce -- --release-version "$RELEASE_VERSION"
+            bun scripts/audit-ci.ts --release-budget --enforce --release-version "$RELEASE_VERSION"
           else
-            bun run audit:budget:enforce
+            bun scripts/audit-ci.ts --release-budget --enforce
           fi

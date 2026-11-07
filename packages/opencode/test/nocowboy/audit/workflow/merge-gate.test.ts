@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { writeBaseline } from "../../../../src/nocowboy/audit/baseline"
+import { AUDIT_BASELINES, writeBaseline } from "../../../../src/nocowboy/audit/baseline"
 import { createFinding } from "../../../../src/nocowboy/audit/finding"
 import {
   MERGE_GATE_EXIT_CLEAN,
@@ -14,6 +14,7 @@ import {
   selectChangedFiles,
 } from "../../../../src/nocowboy/audit/merge-gate"
 import { runAuditWorkflow } from "../../../../src/nocowboy/audit/workflow"
+import { finding } from "../fixtures"
 
 const FIXTURES = join(import.meta.dir, "fixtures")
 const REPO = join(import.meta.dir, "../../../../../..")
@@ -243,5 +244,73 @@ describe("scripts/audit-ci.ts", () => {
     const result = runScript(root, "packages/app/src/tool.rs")
     expect(result.code).toBe(2)
     expect(result.out).toContain("INCOMPLETE")
+  })
+
+  /** Over-target graph budget (2 entries, target 1) and clean other detectors. */
+  function budgetFixture(): string {
+    const root = mkdtempSync(join(tmpdir(), "nocowboy-audit-budget-"))
+    roots.push(root)
+    mkdirSync(join(root, "scripts"), { recursive: true })
+    const detectors = {
+      graph: { start: 1, shrink: 0 },
+      workflow: { start: 0, shrink: 0 },
+      boundary: { start: 0, shrink: 0 },
+      structure: { start: 0, shrink: 0 },
+    }
+    writeFileSync(
+      join(root, "scripts", "audit-baseline-notes.json"),
+      JSON.stringify({
+        version: 1,
+        defaults: { owner: "test-owner", reason: "fixture entry", expires: "2027-01-01" },
+        rules: {},
+        paths: {},
+        ids: {},
+        budget: { release: "1.24.0", detectors },
+        updates: [],
+        prunes: [],
+      }),
+    )
+    writeBaseline(join(root, AUDIT_BASELINES.graph), [
+      finding({ path: "packages/app/src/a.ts", symbol: "a" }),
+      finding({ path: "packages/app/src/b.ts", symbol: "b" }),
+    ])
+    for (const kind of ["workflow", "boundary", "structure"] as const) {
+      writeBaseline(join(root, AUDIT_BASELINES[kind]), [])
+    }
+    return root
+  }
+
+  function runBudget(root: string, ...args: string[]) {
+    const result = Bun.spawnSync(["bun", CI_SCRIPT, "--root", root, "--release-budget", ...args], {
+      cwd: REPO,
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+    return { code: result.exitCode, out: result.stdout.toString() + result.stderr.toString() }
+  }
+
+  test("release budget informs at the target version without --enforce", () => {
+    const result = runBudget(budgetFixture(), "--release-version", "1.24.0")
+    expect(result.code).toBe(0)
+    expect(result.out).toContain("FAIL over by 1")
+    expect(result.out).toContain("informational")
+  })
+
+  test("release budget blocks an over-target detector when enforced", () => {
+    const result = runBudget(budgetFixture(), "--release-version", "1.24.0", "--enforce")
+    expect(result.code).toBe(1)
+    expect(result.out).toContain("FAIL over by 1")
+  })
+
+  test("release budget stays informational on a hotfix line even when enforced", () => {
+    const result = runBudget(budgetFixture(), "--release-version", "1.22.1", "--enforce")
+    expect(result.code).toBe(0)
+    expect(result.out).toContain("not enforced even with --enforce")
+  })
+
+  test("--enforce outside release-budget mode is refused", () => {
+    const result = Bun.spawnSync(["bun", CI_SCRIPT, "--enforce"], { cwd: REPO, stdout: "pipe", stderr: "pipe" })
+    expect(result.exitCode).toBe(2)
+    expect(result.stderr.toString()).toContain("--enforce requires --release-budget")
   })
 })

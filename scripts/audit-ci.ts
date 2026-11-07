@@ -17,15 +17,21 @@
  *   bun scripts/audit-ci.ts --staged             # the index (pre-commit)
  *   bun scripts/audit-ci.ts --changed=a.ts,b.py  # an explicit file list
  *   bun scripts/audit-ci.ts --full               # full audit (release / audit #2)
+ *   bun scripts/audit-ci.ts --release-budget --enforce --release-version 1.25.0
  *
  * Options:
  *   --root <dir>        tree to audit (default: this repository)
  *   --baseline <file>   baseline to gate against (default: the tree's tracked one)
  *   --language <lang>   limit the run to one language or extension
  *   --json              print the result as JSON (the text report goes to stderr)
+ *   --release-budget    run the annotated release budget instead of the merge gate
+ *   --enforce           release-budget only: block an over-target detector at or
+ *                       after budget.release; without it the check only informs
+ *   --release-version   release version for the budget; defaults to package.json
  */
 
 import { join } from "node:path"
+import { runBaselineCommand } from "../packages/opencode/src/nocowboy/audit/baseline-command"
 import {
   MERGE_GATE_EXIT_INCOMPLETE,
   runMergeGate,
@@ -69,6 +75,43 @@ async function gate(options: MergeGateOptions, json: boolean): Promise<number> {
   }
 }
 
+/**
+ * Release-budget mode: the same annotated check as
+ * `nocowboy audit baseline --release-check`. Configuration errors go to stderr
+ * and report 2 (incomplete), so an unverifiable budget never reads as a pass.
+ * An over-target detector exits 1 only when `--enforce` was passed and the
+ * version is at or after budget.release; otherwise the table informs and the
+ * run exits 0, which is what a hotfix line needs.
+ */
+async function releaseBudget(
+  root: string,
+  enforce: boolean,
+  version: string | undefined,
+  json: boolean,
+): Promise<number> {
+  const out: string[] = []
+  const err: string[] = []
+  try {
+    const code = await runBaselineCommand(
+      {
+        root,
+        releaseCheck: true,
+        ...(enforce ? { enforce: true } : {}),
+        ...(version ? { releaseVersion: version } : {}),
+        ...(json ? { json: true } : {}),
+      },
+      { out: (text) => out.push(text), err: (text) => err.push(text) },
+    )
+    for (const line of out) console.log(line)
+    for (const line of err) console.error(line)
+    return err.length > 0 ? MERGE_GATE_EXIT_INCOMPLETE : code
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    console.error(`audit release budget: cannot run: ${message}`)
+    return MERGE_GATE_EXIT_INCOMPLETE
+  }
+}
+
 function main(): Promise<number> | number {
   const args = process.argv.slice(2)
   if (args.includes("--help") || args.includes("-h")) {
@@ -76,8 +119,10 @@ function main(): Promise<number> | number {
       [
         "usage: bun scripts/audit-ci.ts [--root <dir>] [--base <ref> | --staged | --changed <list> | --full]",
         "                                [--baseline <file>] [--language <lang>] [--json]",
+        "       bun scripts/audit-ci.ts --release-budget [--enforce] [--release-version <v>] [--root <dir>] [--json]",
         "",
-        "exit: 0 clean, 1 new confirmed finding, 2 incomplete audit",
+        "release budget: without --enforce it only informs (hotfix lines stay informational)",
+        "exit: 0 clean/within budget, 1 new finding/over target (enforced), 2 incomplete/configuration error",
       ].join("\n"),
     )
     return 0
@@ -88,6 +133,19 @@ function main(): Promise<number> | number {
   const explicit = option(args, "changed")?.split(",").map((value) => value.trim()).filter(Boolean)
   const base = option(args, "base")
   const staged = args.includes("--staged")
+  const enforce = args.includes("--enforce")
+
+  if (args.includes("--release-budget")) {
+    if (full || explicit || base || staged) {
+      console.error("audit-ci: --release-budget cannot be combined with a merge-gate mode")
+      return MERGE_GATE_EXIT_INCOMPLETE
+    }
+    return releaseBudget(root, enforce, option(args, "release-version"), args.includes("--json"))
+  }
+  if (enforce) {
+    console.error("audit-ci: --enforce requires --release-budget")
+    return MERGE_GATE_EXIT_INCOMPLETE
+  }
 
   return gate(
     {

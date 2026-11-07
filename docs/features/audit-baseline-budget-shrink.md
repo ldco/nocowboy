@@ -192,6 +192,8 @@ its expiry with a new reason, or pruning it.
   --reason`, shrink report on full runs.
 - `packages/opencode/src/cli/cmd/audit.ts` — CLI flags (`--reason`, `--owner`,
   `--expires`, `--release-check`, `--enforce`, `--release-version`).
+- `scripts/audit-ci.ts` — `--release-budget [--enforce]` CI entry point for the
+  release-branch/PR gate.
 - `scripts/audit-baseline-notes.json` — reviewed annotations and budget.
 - `packages/opencode/test/nocowboy/audit/graph/baseline-budget.test.ts` —
   temp-baseline tests for every acceptance criterion.
