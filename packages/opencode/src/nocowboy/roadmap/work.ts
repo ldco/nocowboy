@@ -6,7 +6,7 @@
 import { start, type StartInput, type StartResult } from "./task-worktree"
 import type { WorktreeRunOptions } from "./worktree-runner"
 
-export type RoadmapWorkInput = StartInput & WorktreeRunOptions
+type RoadmapWorkInput = StartInput & WorktreeRunOptions
 
 export function roadmapWork(input: RoadmapWorkInput): Promise<StartResult> {
   return start(input)

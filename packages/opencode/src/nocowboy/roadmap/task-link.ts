@@ -30,7 +30,7 @@ export type TaskLinkSender = (
   ctx: MemoryContext,
 ) => Promise<MemoryResult>
 
-export interface EnsureLinkedTaskInput {
+interface EnsureLinkedTaskInput {
   root: string
   featureId: string
   /** Start the linked task after linking (QG-0 applies). */
@@ -42,7 +42,7 @@ export interface EnsureLinkedTaskInput {
   send?: TaskLinkSender
 }
 
-export type EnsureLinkedTaskResult =
+type EnsureLinkedTaskResult =
   | { ok: true; skipped: true }
   | { ok: true; skipped: false; task: LinkedTaskSummary }
   | { ok: false; error: string; warning: string }

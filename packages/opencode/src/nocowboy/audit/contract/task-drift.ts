@@ -26,15 +26,15 @@ export interface TaskLinkFact {
   status: string
 }
 
-export interface TaskLinkFacts {
+interface TaskLinkFacts {
   tasks: TaskLinkFact[]
   /** The DB exists but could not be read (old schema, corrupt file). */
   error?: string
 }
 
-export type TaskDriftKind = "roadmap-without-task" | "task-done-without-merge" | "duplicate-tasks"
+type TaskDriftKind = "roadmap-without-task" | "task-done-without-merge" | "duplicate-tasks"
 
-export interface TaskDriftFact {
+interface TaskDriftFact {
   kind: TaskDriftKind
   target: string
   message: string

@@ -9,7 +9,7 @@ import { join } from 'node:path'
  * `task_start`, the auto-linker and `task_done` cannot disagree about it.
  */
 
-export interface RoadmapFeatureRef {
+interface RoadmapFeatureRef {
   id: string
   title?: string
   status?: string
@@ -18,7 +18,7 @@ export interface RoadmapFeatureRef {
   acceptanceCriteria?: string
 }
 
-export interface RoadmapReadResult {
+interface RoadmapReadResult {
   features: RoadmapFeatureRef[]
   /** Absolute path of the file that was read. */
   path: string
@@ -92,10 +92,4 @@ export function roadmapTaskSlug(featureId: string): string {
   const hash = createHash('sha1').update(featureId).digest('hex').slice(0, 8)
   const head = (cleaned || 'feature').slice(0, 64 - prefix.length - hash.length - 1)
   return `${prefix}${head}-${hash}`
-}
-
-/** Whether the feature exists in the active roadmap (the QG-0 answer). */
-export function featureExists(projectRoot: string, featureId: string): boolean {
-  const read = readRoadmapFeatures(projectRoot)
-  return read.features.some((feature) => feature.id === featureId)
 }
