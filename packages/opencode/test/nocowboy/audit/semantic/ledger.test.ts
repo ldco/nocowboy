@@ -54,13 +54,14 @@ describe("semantic coverage ledger", () => {
     expect(coverage.rejected).toBe(1)
   })
 
-  test("the incremental ledger replaces a subsystem on retry", () => {
+  test("the incremental ledger replaces a subsystem on retry without dropping others", () => {
     const ledger = new SemanticCoverageLedger()
     ledger.record(result({ status: "unchecked", checked: false, reason: "agent-error: timeout" }))
+    ledger.record(result({ subsystem: "src/api", language: "python" }))
     ledger.record(result({ status: "clean", checked: true }))
     const coverage = ledger.coverage()
-    expect(coverage.entries).toHaveLength(1)
-    expect(coverage.checked).toEqual(["src/core"])
+    expect(coverage.entries.map((entry) => entry.subsystem)).toEqual(["src/api", "src/core"])
+    expect(coverage.checked).toEqual(["src/api", "src/core"])
     expect(coverage.unchecked).toEqual([])
   })
 

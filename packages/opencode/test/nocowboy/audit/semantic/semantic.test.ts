@@ -216,6 +216,28 @@ describe("validator", () => {
     if (!result.ok) expect(result.problems.join(" | ")).toContain("evidence")
   })
 
+  test("rejects empty and whitespace-only evidence", () => {
+    for (const evidence of [[], [""], ["   "]]) {
+      const result = validateSemanticClaim(claim({ evidence }))
+      expect(result.ok).toBe(false)
+      if (!result.ok) expect(result.problems.join(" | ")).toContain("evidence")
+    }
+  })
+
+  test("rejects a non-processable or non-positive line", () => {
+    for (const line of [0, -1, 1.5, "7"]) {
+      const result = validateSemanticClaim(claim({ line }))
+      expect(result.ok).toBe(false)
+      if (!result.ok) expect(result.problems.join(" | ")).toContain("line")
+    }
+  })
+
+  test("rejects a confidence other than hypothesis", () => {
+    const result = validateSemanticClaim(claim({ confidence: "confirmed" }))
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.problems.join(" | ")).toContain('confidence must be "hypothesis"')
+  })
+
   test("rejects a claim without file:line", () => {
     const missingLine = validateSemanticClaim(claim({ line: undefined }))
     expect(missingLine.ok).toBe(false)
@@ -289,6 +311,27 @@ describe("runner", () => {
     expect(result.reason).toBe("unknown-language")
     expect(result.findings).toEqual([])
     expect(forbidden.state.called).toBe(false)
+  })
+
+  test("a language-pack mismatch is unchecked and never calls the agent", async () => {
+    const forbidden = forbiddenAgent()
+    const result = await run({ language: "typescript", pack: pack({ language: "python" }), agent: forbidden.agent })
+    expect(result.status).toBe("unchecked")
+    expect(result.reason).toBe("language-pack-mismatch")
+    expect(forbidden.state.called).toBe(false)
+  })
+
+  test("malformed agent output is unchecked, not clean", async () => {
+    const result = await run({ agent: recordingAgent("not a findings payload").agent })
+    expect(result.status).toBe("unchecked")
+    expect(result.checked).toBe(false)
+    expect(result.reason).toContain("invalid-agent-output")
+  })
+
+  test("a capped slice is announced in the prompt", async () => {
+    const recorded = recordingAgent([])
+    await run({ agent: recorded.agent, maxSymbols: 1 })
+    expect(at(recorded.requests, 0).prompt).toContain("(bounded; the rest is omitted)")
   })
 
   test("a language without a pack is unchecked", async () => {

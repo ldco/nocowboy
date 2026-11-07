@@ -117,6 +117,9 @@ export function validateSemanticClaim(
 
   const confidence = parseConfidence(value.confidence)
   if (!confidence) problems.push(`confidence must be one of ${FINDING_CONFIDENCES.join(", ")}`)
+  else if (confidence !== "hypothesis") {
+    problems.push('confidence must be "hypothesis"; a semantic claim is unverified until the adversarial verifier confirms it')
+  }
 
   const severity = parseSeverity(value.severity)
   if (value.severity !== undefined && !severity) {
