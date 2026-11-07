@@ -84,6 +84,10 @@ describe("warm rerun", () => {
     expect(warm.ratchet.counts).toEqual(cold.ratchet.counts)
     expect(warm.coverage).toEqual(cold.coverage)
     expect(warm.groups).toEqual(cold.groups)
+    // The graph summary is part of the trunk's result shape: the self-reexport
+    // coverage must survive the cache round-trip untouched.
+    expect(warm.graph).toEqual(cold.graph)
+    expect(warm.graph?.selfReexports).toEqual(cold.graph?.selfReexports)
 
     // A pure hit does not rewrite the store.
     const firstWrite = readFileSync(cachePathFor(root), "utf-8")
