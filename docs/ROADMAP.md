@@ -9,7 +9,7 @@
 
 ## v1.25.0
 
-- ⬜ Audit release verifier wiring
+- 🔵 Audit release verifier wiring
   > ## Контекст
   >
   > `audit verify` и `--attestations` уже существуют (`cli/cmd/audit.ts:571-575`, `verify/verifier.ts`),
