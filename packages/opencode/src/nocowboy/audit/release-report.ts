@@ -94,6 +94,12 @@ interface AuditReportOptions {
   baselineRef?: string
   /** Independent verifier attestations (adversarial verdicts), as JSON text. */
   attestations?: string
+  /**
+   * Fail the build instead of only marking a confirmed finding that has no
+   * independent verdict. The release path leaves this off and relies on the
+   * explicit report section; a release that demands full coverage turns it on.
+   */
+  requireVerdicts?: boolean
   /** Artifact path; defaults per variant (`docs/releases/...` or `docs/audit/...`). */
   output?: string
   /** Write the artifact; defaults to true. `false` returns the markdown only. */
@@ -135,8 +141,16 @@ interface DetectorSummary {
 }
 
 interface AdversarialSummary {
-  /** `null` when no attestation file was supplied. */
+  /** `false` when no attestation file was supplied. */
   supplied: boolean
+  /** Confirmed findings in this audit run. */
+  confirmedFindings: number
+  /** Confirmed findings that received a recorded verdict. */
+  attested: number
+  /** Confirmed findings with no recorded verdict: the release risk. */
+  unattested: number
+  /** The confirmed findings behind `unattested`, so the report names them. */
+  missing: Array<{ id: string; path: string; line: number; ruleId: string }>
   findings: number
   confirmed: number
   rejected: number
@@ -314,23 +328,43 @@ function summarizeDetectors(input: {
 /**
  * Adversarial verification: only the findings named in the attestation file are
  * verified, so a release does not need a verdict for every baseline entry.
- * Without an attestation file the section says so explicitly; it never reports
- * an unverified result as "confirmed".
+ *
+ * Coverage is reported separately from the verdicts. A confirmed finding with no
+ * recorded verdict is a release risk and is named explicitly (`missing`); the
+ * section never renders "not run" without also stating how many confirmed
+ * findings are unaccounted for.
  */
 async function verifyAttested(
   findings: readonly AuditFinding[],
+  confirmedFindings: readonly AuditFinding[],
   attestations: string | undefined,
 ): Promise<AdversarialSummary> {
+  const missingList = (attested: ReadonlySet<string>): AdversarialSummary["missing"] =>
+    confirmedFindings
+      .filter((finding) => !attested.has(finding.id))
+      .map((finding) => ({
+        id: finding.id,
+        path: finding.path,
+        line: finding.line,
+        ruleId: finding.ruleId,
+      }))
   if (!attestations) {
     return {
       supplied: false,
+      confirmedFindings: confirmedFindings.length,
+      attested: 0,
+      unattested: confirmedFindings.length,
+      missing: missingList(new Set()),
       findings: 0,
       confirmed: 0,
       rejected: 0,
       unverified: 0,
       precision: null,
       rejectedFindings: [],
-      note: "not run: no independent verifier attestation was supplied (pass --attestations <file>)",
+      note:
+        confirmedFindings.length === 0
+          ? "not run: no independent verifier attestation was supplied; there are no confirmed findings to verify"
+          : `not run: no independent verifier attestation was supplied (pass --attestations <file>); ${confirmedFindings.length} confirmed finding(s) have no independent verdict`,
     }
   }
   const file = parseAttestationFile(attestations)
@@ -343,8 +377,14 @@ async function verifyAttested(
     config,
     runner: createAttestationRunner(file.attestations),
   })
+  const missing = missingList(attested)
+  const attestedConfirmed = confirmedFindings.length - missing.length
   return {
     supplied: true,
+    confirmedFindings: confirmedFindings.length,
+    attested: attestedConfirmed,
+    unattested: missing.length,
+    missing,
     findings: report.totals.findings,
     confirmed: report.totals.confirmed,
     rejected: report.totals.rejected,
@@ -357,9 +397,11 @@ async function verifyAttested(
       reason: entry.verdict.reason,
     })),
     note:
-      report.totals.unverified > 0
-        ? `${report.totals.unverified} attested finding(s) could not be decided by the recorded verdicts`
-        : "every attested finding received a recorded verdict",
+      missing.length > 0
+        ? `${missing.length} confirmed finding(s) have no independent verdict`
+        : report.totals.unverified > 0
+          ? `${report.totals.unverified} attested finding(s) could not be decided by the recorded verdicts`
+          : "every confirmed finding received a recorded verdict",
   }
 }
 
@@ -602,9 +644,12 @@ function renderAuditReport(data: AuditReportData): string {
   lines.push("## Adversarial verification")
   lines.push("")
   const adversarial = data.adversarial
-  if (!adversarial.supplied) {
-    lines.push(adversarial.note)
-  } else {
+  // Coverage is always stated: a confirmed finding with no independent verdict
+  // is a release risk, and "not run" alone would hide how large the gap is.
+  lines.push(`- Confirmed findings: ${adversarial.confirmedFindings}`)
+  lines.push(`- Confirmed findings with a verdict: ${adversarial.attested}`)
+  lines.push(`- Confirmed findings without a verdict: ${adversarial.unattested}`)
+  if (adversarial.supplied) {
     lines.push(
       `- Attested findings: ${adversarial.findings} (confirmed ${adversarial.confirmed}, rejected ${adversarial.rejected}, unverified ${adversarial.unverified})`,
     )
@@ -612,6 +657,18 @@ function renderAuditReport(data: AuditReportData): string {
     lines.push(`- ${adversarial.note}`)
     for (const rejected of adversarial.rejectedFindings) {
       lines.push(`- Rejected \`${rejected.id}\` ${rejected.path}:${rejected.line} — ${mdEscape(rejected.reason)}`)
+    }
+  } else {
+    lines.push(`- ${adversarial.note}`)
+  }
+  if (adversarial.missing.length > 0) {
+    lines.push("")
+    lines.push(`Confirmed findings with no verdict (${adversarial.missing.length}):`)
+    for (const entry of adversarial.missing.slice(0, 60)) {
+      lines.push(`- \`${entry.path}:${entry.line}\` **${entry.ruleId}** — \`${entry.id}\``)
+    }
+    if (adversarial.missing.length > 60) {
+      lines.push(`- … ${adversarial.missing.length - 60} more confirmed finding(s) without a verdict`)
     }
   }
   lines.push("")
@@ -654,6 +711,15 @@ export function releaseReportPath(root: string, version: string): string {
   return join(root, RELEASES_DIR, `${version}-audit.md`)
 }
 
+/**
+ * Conventional attestation file for a release: `docs/attestations/<version>/audit-confirmed.json`.
+ * The release report picks this up when no `--attestations` file is passed, so
+ * one release command fills the adversarial section without a manual flag.
+ */
+export function releaseAttestationPath(root: string, version: string): string {
+  return join(root, "docs", "attestations", version, "audit-confirmed.json")
+}
+
 /** Default artifact path for the on-demand full report. */
 export function fullReportPath(root: string, date: string): string {
   return join(root, AUDIT_DIR, `${date}-audit.md`)
@@ -690,13 +756,19 @@ export function writeAuditSidecars(markdownPath: string, report: AuditReportResu
   return writeSidecars(data, markdownPath)
 }
 
-function reproductionCommand(variant: AuditReportVariant, version: string, date: string, options: AuditReportOptions): string {
+function reproductionCommand(
+  variant: AuditReportVariant,
+  version: string,
+  date: string,
+  options: AuditReportOptions,
+  attestations: boolean,
+): string {
   const parts =
     variant === "release"
       ? ["bun run audit:release-report", `--version ${version}`, `--date ${date}`]
       : ["bun run audit:full-report", `--date ${date}`]
   if (options.baselineRef) parts.push(`--baseline-ref ${options.baselineRef}`)
-  if (options.attestations) parts.push("--attestations <file>")
+  if (attestations) parts.push("--attestations <file>")
   return parts.join(" ")
 }
 
@@ -715,6 +787,14 @@ export async function buildAuditReport(
   const variant = options.variant ?? "release"
   const version = (options.version ?? readReleaseVersion(root)).trim()
   if (version === "") throw new Error("audit report version must not be empty")
+  // The release path supplies the version-keyed file automatically. An explicit
+  // `attestations` text still wins (tests, embedding, a non-default file).
+  const defaultAttestationPath = variant === "release" ? releaseAttestationPath(root, version) : undefined
+  const attestations =
+    options.attestations ??
+    (defaultAttestationPath && existsSync(defaultAttestationPath)
+      ? readFileSync(defaultAttestationPath, "utf-8")
+      : undefined)
   const date = resolveReportDate(root, options.date, deps.gitText)
   // Call the default explicitly: a function passed as a default value is a
   // reference the graph sees only as a value, not as an execution path.
@@ -743,7 +823,13 @@ export async function buildAuditReport(
     now,
     ...(deps.gitText ? { git: deps.gitText } : {}),
   })
-  const adversarial = await verifyAttested(workflow.findings, options.attestations)
+  const adversarial = await verifyAttested(workflow.findings, workflow.sections.confirmed, attestations)
+  if (options.requireVerdicts && adversarial.missing.length > 0) {
+    const where = defaultAttestationPath ? `record them in ${defaultAttestationPath}` : "pass --attestations <file>"
+    throw new Error(
+      `audit release-report: ${adversarial.missing.length} confirmed finding(s) have no independent verdict; ${where}`,
+    )
+  }
 
   const data: AuditReportData = {
     variant,
@@ -779,7 +865,7 @@ export async function buildAuditReport(
       precisionCases: precision.cases,
       findings: workflow.findings.length,
     },
-    command: options.command?.trim() || reproductionCommand(variant, version, date, options),
+    command: options.command?.trim() || reproductionCommand(variant, version, date, options, attestations !== undefined),
   }
   const markdown = renderAuditReport(data)
   const path =

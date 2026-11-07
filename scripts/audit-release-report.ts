@@ -22,6 +22,7 @@
  *   --date <YYYY-MM-DD>     deterministic generation date
  *   --baseline-ref <ref>    git revision for the "before" baselines
  *   --attestations <file>   independent verifier verdicts (adversarial section)
+ *   --require-verdicts      fail when a confirmed finding has no recorded verdict
  *   --output <file>         artifact path (default: docs/releases/<version>-audit.md)
  *   --json                  print the report data; do not write the markdown
  */
@@ -47,7 +48,7 @@ async function main(): Promise<number> {
     console.log(
       [
         "usage: bun run audit:release-report [--root <dir>] [--version <semver>] [--date <YYYY-MM-DD>]",
-        "                                     [--baseline-ref <ref>] [--attestations <file>]",
+        "                                     [--baseline-ref <ref>] [--attestations <file>] [--require-verdicts]",
         "                                     [--output <file>] [--json]",
         "",
         "writes docs/releases/<version>-audit.md (deterministic for the same inputs)",
@@ -76,6 +77,7 @@ async function main(): Promise<number> {
       ...(option(args, "date") ? { date: option(args, "date")! } : {}),
       ...(option(args, "baseline-ref") ? { baselineRef: option(args, "baseline-ref")! } : {}),
       ...(attestations ? { attestations } : {}),
+      ...(args.includes("--require-verdicts") ? { requireVerdicts: true } : {}),
       ...(option(args, "output") ? { output: option(args, "output")! } : {}),
       write: !json,
     })

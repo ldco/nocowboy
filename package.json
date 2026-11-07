@@ -26,6 +26,7 @@
     "audit:budget": "bun run --cwd packages/opencode --conditions=browser src/index.ts audit baseline --release-check",
     "audit:budget:enforce": "bun run --cwd packages/opencode --conditions=browser src/index.ts audit baseline --release-check --enforce",
     "version:check": "bun run scripts/version-check.ts --check",
+    "audit:release-verify": "bun --conditions=browser scripts/audit-release-verify.ts",
     "audit:release-report": "bun --conditions=browser scripts/audit-release-report.ts",
     "audit:full-report": "bun --conditions=browser scripts/audit-full-report.ts",
     "audit:mcp-hygiene": "bun run scripts/audit-mcp-hygiene.ts"

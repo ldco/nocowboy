@@ -144,3 +144,58 @@ jobs:
           else
             bun scripts/audit-ci.ts --release-budget --enforce
           fi
+
+  audit-release-verification:
+    name: audit release verification (attestation wiring)
+    # The release branch must carry the version-keyed attestation file the release
+    # path consumes: docs/attestations/<version>/audit-confirmed.json. This job
+    # validates the file exists, parses and names only current findings; it does
+    # not demand a verdict for every confirmed finding (that is the release
+    # owner's `--require-verdicts` policy).
+    if: >-
+      (github.event_name == 'pull_request' &&
+        (startsWith(github.base_ref, 'release/') || startsWith(github.head_ref, 'release/'))) ||
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')) ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - name: install
+        run: bun install --frozen-lockfile
+      - name: build NUTAUSIK (typecheck dependency)
+        run: bun run --cwd packages/nutausik build
+      - name: resolve release version
+        id: release
+        shell: bash
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+          BRANCH: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.release_version }}
+        run: |
+          VERSION=""
+          for CANDIDATE in "$HEAD_REF" "$BASE_REF" "$BRANCH"; do
+            case "$CANDIDATE" in
+              release/*) VERSION="${CANDIDATE#release/}" ;;
+            esac
+          done
+          if [ -z "$VERSION" ]; then
+            VERSION="$INPUT_VERSION"
+          fi
+          if [ -z "$VERSION" ]; then
+            VERSION="$(bun -e 'const n = await Bun.file("scripts/audit-baseline-notes.json").json(); process.stdout.write(n.budget?.release ?? "")' 2>/dev/null || true)"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: audit release verification
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          if [ -n "$RELEASE_VERSION" ]; then
+            bun run audit:release-verify --version "$RELEASE_VERSION" --check
+          else
+            bun run audit:release-verify --check
+          fi

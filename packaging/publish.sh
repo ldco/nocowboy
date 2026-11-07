@@ -34,12 +34,39 @@ echo "=== Typecheck ==="
 bun run typecheck
 echo "Typecheck OK"
 
+echo "=== Audit release verification ==="
+# Runs `audit verify` over the audit's confirmed findings *before* the report is
+# generated, so the adversarial section is filled from real verdicts instead of
+# silently saying "not run".
+#
+# The attestation file is version-keyed and discovered automatically:
+#   docs/attestations/<version>/audit-confirmed.json
+# The format is documented in docs/features/audit-release-verifier-wiring.md and
+# scaffolded with `bun run audit:release-verify --print-template`.
+#
+# A missing file does not abort the release: the report marks every confirmed
+# finding without a verdict explicitly (see the Adversarial verification
+# section). Turn the gap into a hard stop with `--require-verdicts` on the
+# verify command when a release line requires full coverage.
+ROOT="$(cd ../.. && pwd)"
+ATTESTATIONS="$ROOT/docs/attestations/${VERSION}/audit-confirmed.json"
+if [[ -f "$ATTESTATIONS" ]]; then
+  bun run --cwd ../.. audit:release-verify --version "$VERSION" --attestations "$ATTESTATIONS"
+  REPORT_ATTESTATIONS=(--attestations "$ATTESTATIONS")
+  echo "Audit verification OK"
+else
+  bun run --cwd ../.. audit:release-verify --version "$VERSION"
+  REPORT_ATTESTATIONS=()
+  echo "Audit verification: no attestation file; the report marks confirmed findings without a verdict"
+fi
+
 echo "=== Self-application audit report ==="
 # Publishes docs/releases/<version>-audit.md: the audit run on NoCowboy itself.
 # The enforced budget step above already aborted the release if the tracked
 # baseline was over the target for this exact version, so a published report
-# always reflects an accepted baseline.
-bun run --cwd ../.. audit:release-report --version "$VERSION"
+# always reflects an accepted baseline. The report consumes the same attestation
+# file the verification step just used; one release command fills the section.
+bun run --cwd ../.. audit:release-report --version "$VERSION" "${REPORT_ATTESTATIONS[@]}"
 echo "Audit report OK"
 
 echo "=== Build ==="

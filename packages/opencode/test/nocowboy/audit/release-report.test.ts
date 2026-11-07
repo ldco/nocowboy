@@ -258,6 +258,112 @@ describe("release report", () => {
     expect(result.markdown).toContain("Reference baseline:** `v1`")
   })
 
+  test("marks every confirmed finding when no attestation file is supplied", async () => {
+    const root = fixture()
+    const result = await buildReleaseReport({ root, version: "9.9.9", date: "2026-11-07", write: false }, deps())
+
+    expect(result.adversarial.supplied).toBe(false)
+    expect(result.adversarial.confirmedFindings).toBe(1)
+    expect(result.adversarial.attested).toBe(0)
+    expect(result.adversarial.unattested).toBe(1)
+    expect(result.adversarial.missing.map((entry) => entry.id)).toEqual([FINDING.id])
+    // "not run" is never silent: the section states the confirmed count and
+    // names the finding that has no verdict.
+    expect(result.markdown).toContain("Confirmed findings without a verdict: 1")
+    expect(result.markdown).toContain("Confirmed findings with no verdict (1):")
+    expect(result.markdown).toContain(FINDING.id)
+    expect(result.markdown).toContain("1 confirmed finding(s) have no independent verdict")
+  })
+
+  test("discovers the version-keyed attestation file without a manual flag", async () => {
+    const root = fixture()
+    write(
+      root,
+      "docs/attestations/9.9.9/audit-confirmed.json",
+      JSON.stringify({
+        detector: { agent: "audit-detector", model: "provider/detector" },
+        attestations: [
+          {
+            findingId: FINDING.id,
+            verdict: "confirmed",
+            evidence: ["the export has no consumer"],
+            witness: "reviewer",
+            at: "2026-11-07T00:00:00Z",
+          },
+        ],
+      }),
+    )
+
+    const result = await buildReleaseReport({ root, version: "9.9.9", date: "2026-11-07", write: false }, deps())
+
+    expect(result.adversarial.supplied).toBe(true)
+    expect(result.adversarial.confirmedFindings).toBe(1)
+    expect(result.adversarial.attested).toBe(1)
+    expect(result.adversarial.unattested).toBe(0)
+    expect(result.markdown).toContain("Confirmed findings with a verdict: 1")
+    expect(result.markdown).toContain("every confirmed finding received a recorded verdict")
+    expect(result.markdown).toContain("--attestations <file>")
+  })
+
+  test("names the confirmed findings that a partial attestation file leaves without a verdict", async () => {
+    const root = fixture()
+    const second = createFinding({
+      language: "typescript",
+      ruleId: "graph/unreachable-symbols",
+      ruleVersion: "1.0.0",
+      severity: "warning",
+      confidence: "confirmed",
+      detector: "deterministic",
+      path: "src/b.ts",
+      line: 2,
+      symbol: "orphan",
+      evidence: ["no reference from any entry point"],
+      repro: "bun scripts/graph-audit.ts",
+      message: "symbol `orphan` is unreachable",
+    })
+    const run = async (): Promise<AuditWorkflowResult> => buildWorkflow([FINDING, second])
+
+    const result = await buildReleaseReport(
+      {
+        root,
+        version: "9.9.9",
+        date: "2026-11-07",
+        write: false,
+        attestations: JSON.stringify({
+          detector: { agent: "audit-detector", model: "provider/detector" },
+          attestations: [
+            {
+              findingId: FINDING.id,
+              verdict: "rejected",
+              evidence: ["the export is consumed through the plugin registry"],
+              reason: "dynamic consumer",
+              witness: "reviewer",
+              at: "2026-11-07T00:00:00Z",
+            },
+          ],
+        }),
+      },
+      { ...deps(), runWorkflow: run },
+    )
+
+    expect(result.adversarial.confirmedFindings).toBe(2)
+    expect(result.adversarial.attested).toBe(1)
+    expect(result.adversarial.unattested).toBe(1)
+    expect(result.adversarial.missing.map((entry) => entry.id)).toEqual([second.id])
+    expect(result.markdown).toContain("Confirmed findings with no verdict (1):")
+    expect(result.markdown).toContain(second.id)
+  })
+
+  test("--require-verdicts refuses a report with unverified confirmed findings", async () => {
+    const root = fixture()
+    await expect(
+      buildReleaseReport(
+        { root, version: "9.9.9", date: "2026-11-07", write: false, requireVerdicts: true },
+        deps(),
+      ),
+    ).rejects.toThrow(/confirmed finding\(s\) have no independent verdict/)
+  })
+
   test("reports adversarial verdicts from an attestation file", async () => {
     const root = fixture()
     const result = await buildReleaseReport(

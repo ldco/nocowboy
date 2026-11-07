@@ -138,6 +138,8 @@ export interface ReleaseReportArgs {
   baselineRef?: string
   /** Independent verifier attestations JSON file. */
   attestations?: string
+  /** Fail when a confirmed finding has no recorded verdict. */
+  requireVerdicts?: boolean
   /** Artifact path; defaults to docs/releases/<version>-audit.md. */
   output?: string
   /** Print the JSON data instead of writing the markdown artifact. */
@@ -176,6 +178,7 @@ export async function runReleaseReport(
       ...(args.date ? { date: args.date } : {}),
       ...(args.baselineRef ? { baselineRef: args.baselineRef } : {}),
       ...(attestations ? { attestations } : {}),
+      ...(args.requireVerdicts ? { requireVerdicts: true } : {}),
       ...(args.output ? { output: args.output.startsWith("/") ? args.output : join(root, args.output) } : {}),
       write: args.json !== true,
     })
@@ -760,6 +763,11 @@ export const AuditCommand = cmd({
               type: "string",
               describe: "independent verifier verdicts JSON file (adversarial section)",
             })
+            .option("require-verdicts", {
+              type: "boolean",
+              default: false,
+              describe: "fail when a confirmed finding has no recorded verdict",
+            })
             .option("output", {
               type: "string",
               describe: "artifact path; defaults to docs/releases/<version>-audit.md",
@@ -774,6 +782,7 @@ export const AuditCommand = cmd({
           date?: string
           baselineRef?: string
           attestations?: string
+          requireVerdicts: boolean
           output?: string
           json: boolean
         }) => {
@@ -782,6 +791,7 @@ export const AuditCommand = cmd({
             ...(args.date ? { date: args.date } : {}),
             ...(args.baselineRef ? { baselineRef: args.baselineRef } : {}),
             ...(args.attestations ? { attestations: args.attestations } : {}),
+            ...(args.requireVerdicts ? { requireVerdicts: true } : {}),
             ...(args.output ? { output: args.output } : {}),
             json: args.json,
           })

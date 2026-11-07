@@ -2,6 +2,13 @@
 
 Сюда складываются человеческие подписи и выводы `verify:agent` для DONE-пунктов ROADMAP.
 
+> **Audit release verification.** The audit uses a separate, JSON attestation
+> format for release findings: `docs/attestations/<version>/audit-confirmed.json`.
+> It is consumed by `bun run audit:release-verify`, auto-discovered by
+> `audit release-report`, and documented in
+> [`docs/features/audit-release-verifier-wiring.md`](../features/audit-release-verifier-wiring.md).
+> The markdown format below is unrelated to it.
+
 ## Структура
 
 ```
