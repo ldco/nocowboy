@@ -9,7 +9,7 @@
 
 ## v1.25.0
 
-- ⬜ Audit import cycles self-reexport policy
+- 🔵 Audit import cycles self-reexport policy
   > ## Контекст
   >
   > В baseline 207 записей `graph/import-cycles`; release-отчёт печатает их как confirmed `imports itself`.
