@@ -50,7 +50,7 @@ SQLite/libSQL (data), Hono (HTTP), tree-sitter/Qdrant (indexing), OTel (telemetr
 - **Desktop:** Tauri.
 - **Mobile:** Capacitor, Flutter (Dart), React Native (TS/JS).
 - **JVM:** Spring Boot, Ktor.
-- **PHP:** Laravel, Symfony.
+- **PHP:** Laravel, Symfony, Laravel Octane, RoadRunner, FrankenPHP, Swoole.
 - **Ruby:** Rails.
 - **.NET.**
 - **Elixir/Phoenix.**
