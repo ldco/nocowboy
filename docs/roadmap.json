@@ -287,7 +287,25 @@
         "merged_at": "2026-11-07T14:14:20.877Z",
         "merged_sha": "57e445699fbf6c2cf39a644cf2173a365ce7c912",
         "attempts": 1
-      }
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/audit-import-cycles-self-reexport-policy.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/graph/graph.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/graph/baseline.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/release-report.test.ts"
+        }
+      ]
     },
     {
       "id": "audit-mcp-hygiene",
@@ -301,7 +319,25 @@
         "merged_at": "2026-11-07T14:22:42.836Z",
         "merged_sha": "4af98e741483127da0bd375935096db684bdc421",
         "attempts": 1
-      }
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/audit-mcp-hygiene.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/mcp-audit.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/mcp-audit-fix.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/config/shipped-mcp-defaults.test.ts"
+        }
+      ]
     },
     {
       "id": "audit-merge-gate-incremental-cache",
@@ -313,7 +349,21 @@
       "review": {
         "attempts": 1,
         "started_at": "2026-11-07T13:48:38.814Z"
-      }
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/audit-merge-gate-incremental-cache.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/workflow/workflow-cache.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/workflow/merge-gate.test.ts"
+        }
+      ]
     },
     {
       "id": "audit-release-budget-scope",
@@ -325,7 +375,25 @@
       "review": {
         "attempts": 1,
         "started_at": "2026-11-07T13:48:38.934Z"
-      }
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/audit-release-budget-scope.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/graph/baseline-budget.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/workflow/merge-gate.test.ts"
+        },
+        {
+          "type": "cmd",
+          "command": "bun run audit:budget:enforce -- --release-version 1.25.0"
+        }
+      ]
     },
     {
       "id": "audit-release-verifier-wiring",
