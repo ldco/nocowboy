@@ -152,7 +152,7 @@
   > `audit-false-positive-containment`.
   >
   > Source: docs/backlog/working/1.24.0/audit-confidence-gating.md
-- ⬜ False-positive containment: правило не блокирует без clean corpus
+- 🔵 False-positive containment: правило не блокирует без clean corpus
   > ## Контекст
   > В 1.23.0 ревью нашло реальные ложные срабатывания: Python-аннотации (`list[int]`, `Dict | None`), `.js`-спек на TS, generic `Tool.define<…>`, inline `permission`, Nest/`api` receiver. Одно ложное critical убивает доверие быстрее десяти пропусков.
   >

@@ -333,10 +333,14 @@
     {
       "id": "audit-false-positive-containment",
       "title": "False-positive containment: правило не блокирует без clean corpus",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.24.0",
       "notes": "## Контекст\nВ 1.23.0 ревью нашло реальные ложные срабатывания: Python-аннотации (`list[int]`, `Dict | None`), `.js`-спек на TS, generic `Tool.define<…>`, inline `permission`, Nest/`api` receiver. Одно ложное critical убивает доверие быстрее десяти пропусков.\n\n## Что делает\n- Clean corpus: собственный код + эталонные чистые проекты (FastAPI, Nest, Go, TS, Rust).\n- Для каждого blocking-правила — clean-corpus test и FP budget: 0 critical на корпусе.\n- Precision report по правилам: срабатывания, подтверждённые, ложные.\n- Правило с FP > 0 понижается до hypothesis/coverage и не блокирует merge.\n- Новые правила проходят adversarial-проверку и clean corpus до регистрации как blocking.\n\n## Точки кода\n- `packages/opencode/src/nocowboy/audit/rules/*`, `audit/capability.ts`, `audit/registry.ts`\n- новый `audit/precision/` и `packages/opencode/test/nocowboy/audit/precision/`\n- `packages/opencode/src/nocowboy/audit/workflow.ts`\n\n## AC\n- Каждое blocking-правило имеет clean-corpus test.\n- Известный FP fixture падает на clean corpus.\n- Precision report строится и печатается.\n- Правило с FP > 0 не блокирует (downgrade).\n- CI не пропускает blocking-правило без clean-corpus теста.\n\n**Priority:** P0\n**Version при импорте:** v1.24.0\n\nSource: docs/backlog/working/1.24.0/audit-false-positive-containment.md",
-      "source": "docs/backlog/working/1.24.0/audit-false-positive-containment.md"
+      "source": "docs/backlog/working/1.24.0/audit-false-positive-containment.md",
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-07T04:03:56.831Z"
+      }
     },
     {
       "id": "audit-self-application-report",
