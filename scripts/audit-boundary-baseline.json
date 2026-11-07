@@ -2,9 +2,24 @@
   "version": 1,
   "findings": [
     {
+      "id": "af_29dc1407b6fa62c8a8f05a88d1bf9e86",
+      "ruleId": "boundary/unvalidated-input",
+      "path": "packaging/mcp-servers/git/src/index.ts"
+    },
+    {
+      "id": "af_6ae5efb7dc7ca3aa7896ee1b06a4b69e",
+      "ruleId": "boundary/unvalidated-input",
+      "path": "packaging/mcp-servers/hooks/src/index.ts"
+    },
+    {
       "id": "af_8b5c90eef1a43514889469b800ca4196",
       "ruleId": "boundary/unvalidated-input",
       "path": "packages/nutausik/src/mcp/index.ts"
+    },
+    {
+      "id": "af_8d36950a1833e632fba2d900e5ec16c4",
+      "ruleId": "boundary/unvalidated-input",
+      "path": "packaging/mcp-servers/hooks/src/index.ts"
     }
   ]
 }

@@ -152,6 +152,11 @@ purpose: removing an entry is allowed only after the boundary is actually fixed.
 The targeted test compares a fresh scan with the checked-in baseline and
 asserts that `newFindings` is empty on the current tree.
 
+Regenerate the baseline in the trunk, never in a clean git worktree: the scan
+walks the filesystem, so an untracked source tree (`packaging/mcp-servers/**` is
+gitignored) is only visible from the trunk and would otherwise appear as new
+findings.
+
 ## Usage
 
 ```ts
