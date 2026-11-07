@@ -269,8 +269,100 @@
     },
     {
       "tag": "v1.24.0"
+    },
+    {
+      "tag": "v1.25.0"
     }
   ],
-  "features": [],
+  "features": [
+    {
+      "id": "audit-button",
+      "title": "Audit button",
+      "status": "planned",
+      "version": "v1.25.0",
+      "notes": "## Контекст\n\nВ TUI есть UI для roadmap audit #2, но нет действия «полный аудит» в любой момент. Кнопка — последний 5%\nработы; без неё аудит остаётся CLI-командой.\n\n## Что делает\n\n- TUI-действие и `/audit` запускают полный аудит (детерминированная часть в 1.25.0, домены — позже).\n- Показывает прогресс, позволяет отменить, открыть готовый отчёт.\n- Запускается автоматически после завершения roadmap-прогона (как audit #2), но не заменяет его.\n- Не импортирует бэклог и не трогает roadmap.json.\n\n## Точки кода\n\n- `packages/opencode/src/cli/cmd/tui/*`\n- реестр команд / i18n\n- `packages/opencode/src/cli/cmd/audit.ts`\n\n## AC\n\n- Кнопка/`/audit` запускает аудит и пишет `docs/audit/<date>-audit.md`.\n- Прогресс и отмена работают; отмена не оставляет битый отчёт.\n- После roadmap-прогона аудит запускается автоматически (проверяемо тестом/логом).\n- Тест на команду и на отсутствие импорта бэклога.\n\n**Priority:** P1\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-button.md",
+      "source": "docs/backlog/working/1.25.0/audit-button.md"
+    },
+    {
+      "id": "audit-dead-code-shrink-continuation",
+      "title": "Audit dead code shrink continuation",
+      "status": "planned",
+      "version": "v1.25.0",
+      "notes": "## Контекст\n\nПосле 1.24.0 baseline: graph 1359, workflow 1427 (бюджет 1493/1627 — уже зелёный с запасом).\nВнутри 992 `graph/dead-exports` и 157 `graph/unreachable-symbols`, и оба правила — **hypothesis**, не blocking.\nОтдельный «confidence calibration» не нужен: единственные hypothesis-находки — это и есть эти два правила.\nНужен следующий target и политика, а не research-проект.\n\n## Что делает\n\n- Ставит новый target: start 1359/1427, shrink 10% → 1223/1284, с owner/reason/expires и планом\n  «какие правила/пакеты дают больше всего записей и что делаем».\n- Сокращает реальными исправлениями/повышением точности; публичный API не выпиливается.\n- Фиксирует политику: graph dead-code остаётся hypothesis, пока у правила не измерен FP на corpus;\n  в 1.25.0 ни одно graph-правило не поднимается до blocking.\n- Release-отчёт печатает долю confirmed.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/rules/graph.ts`\n- `packages/opencode/src/nocowboy/audit/baseline-command.ts`\n- `scripts/audit-baseline.json`, `scripts/audit-workflow-baseline.json`, `scripts/audit-baseline-notes.json`\n- `packages/opencode/src/nocowboy/audit/shrink-report.ts`\n- `packages/opencode/src/nocowboy/audit/release-report.ts`\n\n## AC\n\n- Baseline уменьшен до нового target; числа до/после приложены.\n- Каждая удалённая запись реально больше не возникает (нет prune живых находок).\n- Публичный API не выпилен; каждое удаление обосновано.\n- `audit:budget --release-version 1.25.0` проходит; тесты reachability не ослаблены.\n- В отчёте есть доля confirmed; graph-правила не подняты до blocking.\n\n**Priority:** P2\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-dead-code-shrink-continuation.md",
+      "source": "docs/backlog/working/1.25.0/audit-dead-code-shrink-continuation.md"
+    },
+    {
+      "id": "audit-full-report",
+      "title": "Audit full report",
+      "status": "planned",
+      "version": "v1.25.0",
+      "notes": "## Контекст\n\nСейчас есть только release-отчёт `docs/releases/<version>-audit.md`. Для кнопки нужен общий отчёт\n`docs/audit/<date>-audit.md` в любое время, а не только на релизе.\n\n## Что делает\n\n- `audit full --report [--out docs/audit/<date>-audit.md]` пишет полный отчёт:\n  summary, findings по языкам/правилам/доменам, confirmed/hypothesis/unchecked, baseline/shrink,\n  precision, adversarial, unchecked domains, cost/latency, repro.\n- Детерминированный (дата из `--date`/версии, без часов); JSON/SARIF-сайдкар.\n- Один и тот же рендерер с release-отчётом, без дублирования.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/release-report.ts` / `report.ts`\n- `packages/opencode/src/cli/cmd/audit.ts`\n- `docs/features/`\n\n## AC\n\n- Одна команда создаёт `docs/audit/<date>-audit.md`; секции на месте.\n- Повторный прогон с тем же входом даёт те же байты.\n- JSON/SARIF сайдкар генерируется.\n- Тест на секции и на отсутствие clock-зависимости.\n\n**Priority:** P1\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-full-report.md",
+      "source": "docs/backlog/working/1.25.0/audit-full-report.md"
+    },
+    {
+      "id": "audit-god-files",
+      "title": "Audit god files",
+      "status": "planned",
+      "version": "v1.25.0",
+      "notes": "## Контекст\n\nПравила на размер/сложность нет. Пользовательский критерий — файл не больше 200 строк. Это дешёвое\nдетерминированное правило с немедленной пользой и без LLM.\n\n## Что делает\n\n- Файл > 200 строк (настраиваемый порог) — finding; 199 — нет.\n- Дополнительно: функция > N строк, цикломатическая сложность > M (если доступно в AST).\n- Severity по превышению; baseline для legacy; отчёт по топ-файлам.\n\n## Точки кода\n\n- новый `packages/opencode/src/nocowboy/audit/rules/structure.ts` (или `graph.ts`)\n- `packages/opencode/src/nocowboy/audit/registry.ts`\n- `packages/opencode/test/nocowboy/audit/`\n\n## AC\n\n- 200-строчный файл флагается, 199 — нет (граница).\n- Функция/сложность проверяются согласно выбранным порогам.\n- Baseline поддерживает legacy; отчёт показывает топ-файлы.\n- Тесты на границу и на чистое дерево.\n\n**Priority:** P1\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-god-files.md",
+      "source": "docs/backlog/working/1.25.0/audit-god-files.md"
+    },
+    {
+      "id": "audit-import-cycles-self-reexport-policy",
+      "title": "Audit import cycles self-reexport policy",
+      "status": "planned",
+      "version": "v1.25.0",
+      "notes": "## Контекст\n\nВ baseline 207 записей `graph/import-cycles`; release-отчёт печатает их как confirmed `imports itself`.\nПроверка исходников: это **не** ложные срабатывания импортёра, а осознанный паттерн `export * as X from \".\"` / `from \"./stem\"` — 220 вхождений в src (`auth/index.ts`, `agent/agent.ts:572`, `bus/bus-event.ts:45`, `file/ripgrep.ts:481`). Правило `findImportCycles` (`rules/graph.ts:598-621`) честно видит self-loop и помечает его `confirmed/error`. Итог: 207 из 278 confirmed — шум, который топит реальный сигнал.\n\n## Что делает\n\n- Фиксирует политику: self re-export — это namespace-конвенция, а не межмодульный цикл.\n- Выносит self re-export в отдельное non-blocking правило `graph/self-reexport` (hypothesis/coverage), а `import-cycles` оставляет только циклам между модулями.\n- Честно prunes 207 записей baseline с reason; настоящий цикл `A → B → A` по-прежнему флагается.\n- Если решим убирать сам паттерн — это отдельный тикет; здесь только аудит.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/rules/graph.ts` (`findImportCycles`, `GRAPH_RULE_IDS`)\n- `packages/opencode/src/nocowboy/knowledge-graph/importer.ts`\n- `scripts/audit-baseline.json`, `scripts/audit-workflow-baseline.json`\n- `packages/opencode/test/nocowboy/audit/graph/graph.test.ts`\n\n## AC\n\n- В `graph/import-cycles` больше нет self-записей; реальный `A → B → A` даёт ровно одну.\n- Self re-export виден явно в отдельной секции/покрытии, не как blocking error.\n- Baseline сокращён ровно на исчезнувшие 207 id (prune с reason), числа до/после приложены.\n- В `docs/releases/<version>-audit.md` нет строк `imports itself`.\n- Тесты: self re-export не цикл; настоящий цикл ловится.\n\n**Priority:** P1\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-import-cycles-self-reexport-policy.md",
+      "source": "docs/backlog/working/1.25.0/audit-import-cycles-self-reexport-policy.md"
+    },
+    {
+      "id": "audit-mcp-hygiene",
+      "title": "Audit mcp hygiene",
+      "status": "planned",
+      "version": "v1.25.0",
+      "notes": "> Релиз v1.25.0. Мёртвый MCP не должен переживать свой пакет.\n\n## Контекст\n\n`mcp-minimize` убрал retired-серверы из shipped defaults, но **per-project config и локальные shells остались**.\nФакт: `PuppetMaster4/.nocowboy/nocowboy.jsonc` всё ещё объявлял `puppetmaster` enabled и указывал на\n`.../packaging/mcp-servers/puppetmaster/src/index.ts`, которого нет; в `packaging/mcp-servers` лежали\n8 retired-shell'ов (constitution, contract-guard, git, hooks, ncp-validator, plugin-registry, ralph, score-engine).\nТакой сервер «никогда не включается», но выглядит как рабочий — ровно тот класс мёртвых деклараций, который нельзя\nоставлять.\n\n## Что делает\n\n- Проверяет каждый MCP-конфиг (`nocowboy.json`, `.nocowboy/nocowboy.jsonc`): launch path существует, пакет установлен,\n  enabled-сервер реально стартует (handshake/TCP), retired/duplicate/никогда-не-стартующие — finding.\n- Удаляет мёртвые декларации с отчётом; для community — lazy start по требованию; default — только `nutausik`.\n- Проверяет, что `packaging/mcp-servers` не содержит retired-shell'ов.\n- Чистит PM4-конфиг (уже сделано вручную) и фиксирует это тестом, чтобы регресс не вернулся.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/mcp/{launcher,ports,lifecycle}.ts`\n- `packages/opencode/src/nocowboy/config/*`, CLI/TUI `/mcp`\n- `packages/opencode/test/nocowboy/config/shipped-mcp-defaults.test.ts`\n- `packages/opencode/test/nocowboy/mcp-control.test.ts`\n- `.nocowboy/nocowboy.jsonc` (проектные конфиги)\n\n## AC\n\n- Ни один конфиг не содержит MCP с несуществующим launch path; проверка валит коммит/аудит.\n- Enabled-сервер стартует; если нет — finding, не тихий disable.\n- Retired-имена отсутствуют в конфигах и `packaging/mcp-servers`.\n- PM4-конфиг без `puppetmaster`; `packaging/mcp-servers` пуст; тест на регресс.\n- Отчёт: список серверов, статус, причина.\n\n**Priority:** P1\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-mcp-hygiene.md",
+      "source": "docs/backlog/working/1.25.0/audit-mcp-hygiene.md"
+    },
+    {
+      "id": "audit-merge-gate-incremental-cache",
+      "title": "Audit merge gate incremental cache",
+      "status": "planned",
+      "version": "v1.25.0",
+      "notes": "## Контекст\n\n`audit/incremental-run.ts` уже содержит persistent `AuditCache`: ключ — содержимое файла + ревизия детекторов,\nесть `cacheHits/cacheMisses`, `ruleVersion`, `cachePath`. Потребителей нет: `runIncremental` вне модуля не вызывается,\nа `merge-gate.ts:246` зовёт `runAuditWorkflow` напрямую — отсюда ~25 с на audit-scope коммит. Это не «написать кэш»,\nа «подключить существующий».\n\n## Что делает\n\n- Подключает `AuditCache` к `runAuditWorkflow`/`merge-gate` с корректным ключом (контент + ruleVersion + baseline).\n- Инвалидирует кэш при изменении правила, baseline или зависимостей графа.\n- Гейт не ослабляется: новые confirmed по-прежнему блокируют; false-clean запрещён.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/incremental-run.ts`\n- `packages/opencode/src/nocowboy/audit/merge-gate.ts`\n- `packages/opencode/src/nocowboy/audit/workflow.ts`\n- `scripts/audit-ci.ts`\n\n## AC\n\n- Тёплый повторный прогон без изменений < 5 с (реальный замер).\n- Изменение правила/baseline инвалидирует кэш; новые confirmed блокируют.\n- Кэш не попадает в git и не влияет на baseline.\n- Тесты на инвалидацию и отсутствие false-clean.\n\n**Priority:** P2\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-merge-gate-incremental-cache.md",
+      "source": "docs/backlog/working/1.25.0/audit-merge-gate-incremental-cache.md"
+    },
+    {
+      "id": "audit-release-budget-scope",
+      "title": "Audit release budget scope",
+      "status": "planned",
+      "version": "v1.25.0",
+      "notes": "## Контекст\n\nБюджет версионно-скоуплен: до целевой версии он informational. Это фикс ревью 1.24.0 — он защищал\nхотфиксы 1.22.x от падения на бюджете 1.24.0. Побочный эффект: «красный» baseline можно пронести\nчерез всю линию и увидеть провал только на релизе.\n\n## Что делает\n\n- Включает enforce на release-ветке / PR к целевой версии через явный `--enforce` в CI.\n- Сохраняет informational для хотфикс-линий.\n- Документирует точное правило: когда бюджет блокирует, когда информирует.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/baseline-command.ts`\n- `scripts/audit-ci.ts`\n- `.github/workflows/audit-merge-gate.yml`\n- `packages/opencode/test/nocowboy/audit/` (baseline tests)\n\n## AC\n\n- Хотфикс-версия остаётся informational (регресс-тест на 1.22.x/1.23.x).\n- Release-ветка/PR к target падает на перерасходе.\n- Тест на обе ветки поведения; правило задокументировано.\n\n**Priority:** P2\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-release-budget-scope.md",
+      "source": "docs/backlog/working/1.25.0/audit-release-budget-scope.md"
+    },
+    {
+      "id": "audit-release-verifier-wiring",
+      "title": "Audit release verifier wiring",
+      "status": "planned",
+      "version": "v1.25.0",
+      "notes": "## Контекст\n\n`audit verify` и `--attestations` уже существуют (`cli/cmd/audit.ts:571-575`, `verify/verifier.ts`),\n`release-report.ts` уже парсит attestations и печатает confirmed/rejected/unverified.\nСекция «not run» появляется потому, что `packaging/publish.sh` не вызывает verify и не передаёт файл.\nЭто не новая функциональность, а проводка уже готового механизма.\n\n## Что делает\n\n- Release path запускает `audit verify` до генерации отчёта и передаёт attestations в `audit release-report`.\n- Если для confirmed-находок нет вердикта — релиз падает или отчёт явно помечает это, а не тихо печатает «not run».\n- Формат attestation-файла задокументирован и воспроизводим одной командой.\n\n## Точки кода\n\n- `packaging/publish.sh`\n- `scripts/audit-release-report.ts`\n- `packages/opencode/src/cli/cmd/audit.ts` (`verify`, `release-report`)\n- `packages/opencode/src/nocowboy/audit/release-report.ts`\n- `.github/workflows/`\n\n## AC\n\n- Release-отчёт содержит реальные confirmed/rejected/unverified для confirmed-находок.\n- Одна команда релиза наполняет секцию; ручной флаг не обязателен.\n- Тест на пустые и заполненные attestations; формат описан в docs.\n\n**Priority:** P2\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-release-verifier-wiring.md",
+      "source": "docs/backlog/working/1.25.0/audit-release-verifier-wiring.md"
+    },
+    {
+      "id": "audit-scope-noncode-assets",
+      "title": "Audit scope non-code assets",
+      "status": "planned",
+      "version": "v1.25.0",
+      "notes": "## Контекст\n\n`NON_CODE_EXTENSIONS` (`capability.ts:112-125`) исключает из аудита css, html, json, md, yaml.\nЗначит стили, дизайн, конфиги, DevOps и документация невидимы по построению — «полный аудит» физически\nне может их найти. Это открывает scope для 1.26/1.27, не добавляя LLM.\n\n## Что делает\n\n- Добавляет в audit scope ассеты с детерминированными детекторами:\n  CSS (hardcoded colors/spacing, `!important`, z-index, unused selectors, design tokens),\n  HTML (a11y basics: alt/aria/labels, inline handlers),\n  JSON/YAML (config drift, secrets, CI permissions, package scripts),\n  MD (broken links, stale references),\n  Dockerfile/CI, docker-compose, Kubernetes/Helm, nginx/traefik/Caddy/Envoy/HAProxy, Terraform/Ansible, systemd, observability configs (base image pinning, root, TLS, headers, rate limit, permissions, exposed admin, reproducibility),\n  SQL (destructive migrations, missing indexes — базово),\n  framework manifests (next.config, svelte.config, nuxt.config, vite.config, astro.config, remix.config, pyproject, go.mod, Cargo.toml, pom.xml, composer.json, Gemfile, .csproj) — как сигналы для StackPack-детекции в 1.26.\n- Тип без детектора — явно `unchecked`, никогда `clean`.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/capability.ts`\n- `packages/opencode/src/nocowboy/audit/languages/catalog.ts`\n- новые `packages/opencode/src/nocowboy/audit/rules/*`\n- `packages/opencode/src/nocowboy/audit/registry.ts`\n- тесты в `test/nocowboy/audit/`\n\n## AC\n\n- Для каждого типа есть минимум один детектор и fixture bad/good.\n- Тип без детектора попадает в unchecked, не в clean.\n- Ни один ассет не игнорируется молча; scope-тест перечисляет типы, включая infra-конфиги (nginx/traefik/k8s/terraform).\n- Полный прогон остаётся < разумного времени; результаты в общем отчёте.\n\n**Priority:** P1\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-scope-noncode-assets.md",
+      "source": "docs/backlog/working/1.25.0/audit-scope-noncode-assets.md"
+    },
+    {
+      "id": "harness-merge-state-integrity",
+      "title": "Harness merge state integrity",
+      "status": "planned",
+      "version": "v1.25.0",
+      "notes": "## Контекст\n\nДважды в 1.24.0 (`audit-baseline-budget-shrink`, `audit-ci-merge-gate`) harness записал статус `merged`,\nхотя содержимое ветки не попало в транк; worktree оставался с работой, а в trunk не было файлов.\nИнварианты **уже есть**: `evaluateMergeAudit` (`roadmap/task-worktree.ts:365-398`) проверяет `head-is-branch-tip`,\n`branch-in-trunk-history`, `tree-matches-branch`, `trunk-clean-after-merge` и откатывает транк. Дыра не в аудите,\nа в переходе состояния: metadata-запись `merged` может произойти без запуска finish/аудита.\n\n## Что делает\n\n- Делает `merged` переходом, который требует записанного артефакта merge-аудита, соответствующего HEAD и дереву.\n- Writer статуса отказывает без артефакта; status-only запись невозможна.\n- Сохраняет откат транка при провале; worktree/branch не теряются.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/roadmap/task-worktree.ts`\n- `packages/opencode/src/nocowboy/roadmap/audit.ts`\n- writer статуса roadmap (тот, что пишет `merged`)\n- `packages/opencode/test/nocowboy/task-worktree.test.ts`\n\n## AC\n\n- Смоделированный «metadata-only merge» не оставляет item в `merged`; коммит откатывается.\n- `merged` без артефакта аудита отклоняется; с артефактом — проходит.\n- Есть тест на status-only запись и на успешный реальный merge.\n- Поведение задокументировано в `docs/features/`.\n\n**Priority:** P1\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/harness-merge-state-integrity.md",
+      "source": "docs/backlog/working/1.25.0/harness-merge-state-integrity.md"
+    }
+  ],
   "status_model": 2
 }
