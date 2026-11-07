@@ -293,7 +293,7 @@
     {
       "id": "nutausik-purge",
       "title": "NUTAUSIK serves only the tools that are used",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.6.1",
       "changelog": "Features",
       "phase": "platform",
@@ -325,24 +325,13 @@
           "path": "docs/releases/1.6.1.md"
         }
       ],
-      "remediation": {
-        "reason": "FAIL nutausik-purge, audit-contract-drift\n  📌 Contract drift: tools, events, permissions, roadmap verify [v1.23.0]\n    ✅ file packages/opencode/src/nocowboy/audit/rules/contract.ts\n    ✅ file packages/opencode/src/nocowboy/audit/contract/typescript.ts\n    ✅ file packages/opencode/src/nocowboy/audit/contract/roadmap.ts\n    ✅ file packages/opencode/src/nocowboy/audit/contract/python.ts\n    ✅ file packages/opencode/src/nocowboy/audit/contract/go.ts\n    ✅ file scripts/contract-audit.ts\n    ✅ file d",
-        "why": "the verifier named no failed directive; diagnose before choosing a fix",
-        "failed": [],
-        "agents": [
-          "architect",
-          "planner",
-          "worker",
-          "reviewer"
-        ],
-        "epic": false,
-        "at": "2026-11-07T01:26:18.383Z",
+      "review": {
+        "started_at": "2026-11-07T01:45:35.411Z",
+        "merged_at": "2026-11-07T01:53:52.147Z",
+        "merged_sha": "802497cd20ebd0fa9778cf353f553ad8343f37e0",
         "attempts": 1
       },
-      "review": {
-        "attempts": 1,
-        "started_at": "2026-11-07T01:45:35.411Z"
-      }
+      "remediation_attempts": 1
     },
     {
       "id": "audit-contract-drift",
