@@ -366,7 +366,7 @@ export async function runFull(args: FullArgs = {}, io: AuditIO = consoleIO): Pro
   }
   let report: FullAuditReportResult | undefined
   if (args.report) {
-    report = writeFullAuditReport({
+    report = await writeFullAuditReport({
       root,
       workflow: result,
       ...(args.date ? { date: args.date } : {}),

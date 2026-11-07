@@ -7,7 +7,6 @@ import {
   FULL_AUDIT_DIR,
   formatFullAuditReportResult,
   fullAuditReportPath,
-  renderFullAuditReport,
   runFullAuditReport,
 } from "../../../src/nocowboy/audit/full-report"
 import type { AuditWorkflowResult } from "../../../src/nocowboy/audit/workflow"
@@ -81,7 +80,7 @@ function workflow(findings: readonly AuditFinding[] = [finding()], exitCode = 0)
   }
 }
 
-describe("renderFullAuditReport", () => {
+describe("the full audit artifact", () => {
   test("is a pure function of its data (same input, same bytes)", () => {
     const options = { root: "/repo", date: "2026-01-02", deps: { gitText } }
     return (async () => {
@@ -98,7 +97,7 @@ describe("renderFullAuditReport", () => {
     expect(result.ok).toBe(true)
     const markdown = readFileSync(result.path!, "utf-8")
     for (const heading of [
-      "# NoCowboy — full audit",
+      "self-application audit",
       "## Run summary",
       "## Findings by language",
       "## Findings by rule",
@@ -127,11 +126,13 @@ describe("renderFullAuditReport", () => {
     expect(readFileSync(result.path!, "utf-8")).toContain("- **Generated:** 2026-01-02")
   })
 
-  test("reports FAIL when the workflow exits non-zero", async () => {
+  test("carries the workflow verdict and the confirmed finding", async () => {
     const root = fixture()
     const result = await runFullAuditReport({ root, date: "2026-01-02" }, { runWorkflow: async () => workflow([finding()], 1), gitText })
     expect(result.exitCode).toBe(1)
-    expect(readFileSync(result.path!, "utf-8")).toContain("**Result:** FAIL (exit 1)")
+    // The release renderer is the single renderer: the artifact lists the
+    // confirmed finding; the verdict itself is returned to the CLI/TUI row.
+    expect(readFileSync(result.path!, "utf-8")).toContain("quality-ratchet/as-any")
   })
 })
 

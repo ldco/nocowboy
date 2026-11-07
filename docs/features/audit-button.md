@@ -29,11 +29,12 @@
 
 | File | Change |
 | --- | --- |
-| `packages/opencode/src/nocowboy/audit/full-report.ts` | New deterministic report module (`runFullAuditReport`, `writeFullAuditReport`, `renderFullAuditReport`), atomic write, cancellation checks. |
+| `packages/opencode/src/nocowboy/audit/full-report.ts` | New thin module (`runFullAuditReport`, `writeFullAuditReport`): resolves the deterministic date, renders through the release-report renderer, and owns the atomic `docs/audit` write + cancellation checks. |
 | `packages/opencode/src/nocowboy/autopilot/command.ts` + `audit.txt` | `auditCommand()` registration and the fallback template. |
 | `packages/opencode/src/command/index.ts` | Registers `/audit`. |
 | `packages/opencode/src/session/prompt.ts` | Deterministic `/audit` handler as a tool part (progress + cancellation). |
 | `packages/opencode/src/nocowboy/roadmap/audit.ts` | Completion audit writes the report automatically (`AuditRun.fullReport`). |
+| `packages/opencode/src/nocowboy/audit/release-report.ts` | `buildReleaseReport` accepts a reproduce-command override so the same renderer serves `docs/audit`; the release path is unchanged. |
 | `packages/opencode/src/cli/cmd/audit.ts` | `audit full --report [--out <path>] [--date <date>]` reuses the same writer. |
 | `packages/opencode/src/nocowboy/cli/cmd/tui/app.tsx`, `component/autopilot-row.tsx`, i18n catalog | Palette action and toast copy. |
 | `packages/opencode/test/nocowboy/audit/full-report.test.ts` | Sections, determinism, path, cancellation, no-backlog assertions. |
@@ -61,7 +62,9 @@ All commands exit 0 (see the commit message / worktree report for the raw output
 
 ## Notes for the sibling `audit-full-report` item
 
-`renderFullAuditReport` / `writeFullAuditReport` are the extension point. The
-renderer is intentionally minimal here (summary, language/rule tables,
-confirmed/hypothesis, unchecked zones). The sibling item can extend the data
-sections and keep the CLI/command plumbing unchanged.
+The audit button reuses the release-report renderer through
+`buildReleaseReport`, so `docs/audit/<date>-audit.md` and
+`docs/releases/<version>-audit.md` cannot drift. The sibling `audit-full-report`
+item extends the renderer/data in `release-report.ts`; `writeFullAuditReport`
+already owns the `docs/audit` path, deterministic date, atomic write and
+cancellation, so the command/CLI plumbing does not need to change.

@@ -138,7 +138,7 @@ describe("nocowboy audit full --report", () => {
     const path = join(root, "docs", "audit", "2026-01-02-audit.md")
     expect(existsSync(path)).toBe(true)
     const report = readFileSync(path, "utf-8")
-    expect(report).toContain("# NoCowboy — full audit")
+    expect(report).toContain("self-application audit")
     expect(report).toContain("## Run summary")
     expect(report).toContain("nocowboy audit full --report --date 2026-01-02")
   })

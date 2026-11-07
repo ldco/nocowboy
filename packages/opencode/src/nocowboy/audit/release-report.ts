@@ -77,6 +77,12 @@ interface ReleaseReportOptions {
   output?: string
   /** Write the artifact; defaults to true. `false` returns the markdown only. */
   write?: boolean
+  /**
+   * Override the reproduce command in the artifact. The audit-button path
+   * writes this report to docs/audit/<date>-audit.md and must name its own
+   * entry point instead of the release script.
+   */
+  command?: string
 }
 
 export interface ReleaseReportDeps {
@@ -537,7 +543,7 @@ export async function buildReleaseReport(
     detectors,
     precision,
     adversarial,
-    command: commandParts.join(" "),
+    command: options.command?.trim() || commandParts.join(" "),
   }
   const markdown = renderReleaseReport(data)
   const path = options.output ?? releaseReportPath(root, version)
