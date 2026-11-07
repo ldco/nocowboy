@@ -1190,3 +1190,15 @@
   `verify:file packages/opencode/src/nocowboy/audit/contract/go.ts`
   `verify:file scripts/contract-audit.ts`
   `verify:file docs/features/audit-contract-drift.md`
+- **DONE** Findings → roadmap, ratchet и команда /audit
+  `verify:test packages/opencode/test/nocowboy/audit/workflow/workflow.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/workflow/cli.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/workflow.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/ratchet.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/tickets.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/seen.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/semantic/pipeline.ts`
+  `verify:file packages/opencode/src/cli/cmd/audit.ts`
+  `verify:file .nocowboy/command/audit.md`
+  `verify:file scripts/audit-workflow-baseline.json`
+  `verify:file docs/features/audit-workflow.md`
