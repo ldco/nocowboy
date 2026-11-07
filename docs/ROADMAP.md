@@ -58,7 +58,7 @@
   > **Version при импорте:** v1.23.0
   >
   > Source: docs/backlog/working/1.23.0/audit-workflow.md
-- ⬜ Единый источник истины: roadmap item ↔ NUTAUSIK task, без второй доски
+- 🔵 Единый источник истины: roadmap item ↔ NUTAUSIK task, без второй доски
   > ## Контекст
   >
   > В проекте две системы описывают одну и ту же работу и не связаны машинно:
