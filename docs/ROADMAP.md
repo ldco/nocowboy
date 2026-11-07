@@ -40,7 +40,7 @@
   > **Version при импорте:** v1.25.0
   >
   > Source: docs/backlog/working/1.25.0/audit-button.md
-- ⬜ Audit dead code shrink continuation
+- 🔵 Audit dead code shrink continuation
   > ## Контекст
   >
   > После 1.24.0 baseline: graph 1359, workflow 1427 (бюджет 1493/1627 — уже зелёный с запасом).
