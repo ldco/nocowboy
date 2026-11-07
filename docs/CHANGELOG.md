@@ -1234,3 +1234,21 @@
   `verify:file packages/opencode/src/nocowboy/audit/precision/containment.ts`
   `verify:file packages/opencode/src/nocowboy/audit/precision/registration.ts`
   `verify:file docs/features/audit-false-positive-containment.md`
+- **DONE** Baseline budget: владелец, причина и обязательное сокращение
+  `verify:test packages/opencode/test/nocowboy/audit/graph/baseline-budget.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/baseline-control.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/workflow/workflow.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/baseline-notes.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/shrink-report.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/baseline-command.ts`
+  `verify:file scripts/audit-baseline-notes.json`
+  `verify:file docs/features/audit-baseline-budget-shrink.md`
+- **DONE** Confidence gating: hypothesis никогда не блокирует и не создаёт тикет
+  `verify:test packages/opencode/test/nocowboy/audit/confidence.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/verify/verifier.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/precision/report.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/confidence.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/ratchet.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/tickets.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/verify/verifier.ts`
+  `verify:file docs/features/audit-confidence-gating.md`
