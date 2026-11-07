@@ -74,7 +74,7 @@
   > **Version при импорте:** v1.23.0
   >
   > Source: docs/backlog/working/1.23.0/audit-workflow.md
-- ⬜ Contract drift: tools, events, permissions, roadmap verify
+- 🔵 Contract drift: tools, events, permissions, roadmap verify
   > ## Контекст
   >
   > RENAR Rule 2: код не является источником истины — при расхождении выигрывает
