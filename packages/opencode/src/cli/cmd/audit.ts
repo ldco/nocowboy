@@ -362,6 +362,11 @@ export async function runBaseline(
 export interface DiffArgs extends FullArgs {
   /** Comma-separated changed files; omitted reads the git working tree. */
   changed?: string
+  /**
+   * Merge-gate mode: exit 2 when a changed file could not be examined. Without
+   * it the command is informational and a hole is only reported.
+   */
+  gate?: boolean
 }
 
 /** `nocowboy audit diff` — changed files plus their one-hop graph zone. */
@@ -379,6 +384,7 @@ export async function runDiff(args: DiffArgs = {}, io: AuditIO = consoleIO): Pro
       ...(args.language ? { language: args.language } : {}),
       ...(args.baseline ? { baselinePath: resolveBaseline(root, args.baseline) } : {}),
       ...(args.seen ? { seenPath: resolveBaseline(root, args.seen) } : {}),
+      ...(args.gate ? { failOnUncoveredChanged: true } : {}),
     })
   } catch (error) {
     if (error instanceof AuditWorkflowError) {
@@ -716,6 +722,11 @@ export const AuditCommand = cmd({
             .option("language", { type: "string", describe: "limit the run to one language or extension" })
             .option("baseline", { type: "string", describe: "baseline file; defaults to scripts/audit-baseline.json" })
             .option("seen", { type: "string", describe: "seen-state file; defaults to .nocowboy/audit/seen.json" })
+            .option("gate", {
+              type: "boolean",
+              default: false,
+              describe: "merge gate: exit 2 when a changed file could not be examined",
+            })
             .option("json", { type: "boolean", default: false, describe: "output the run as JSON" }),
         handler: async (args: {
           root?: string
@@ -723,6 +734,7 @@ export const AuditCommand = cmd({
           language?: string
           baseline?: string
           seen?: string
+          gate: boolean
           json: boolean
         }) => {
           const code = await runDiff({
@@ -731,6 +743,7 @@ export const AuditCommand = cmd({
             language: args.language,
             baseline: args.baseline,
             seen: args.seen,
+            gate: args.gate,
             json: args.json,
           })
           if (code !== 0) process.exitCode = code

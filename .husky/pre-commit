@@ -55,6 +55,19 @@ if [ -f "$ROOT/scripts/audit-conformance.ts" ] && command -v bun &>/dev/null; th
   bun run "$ROOT/scripts/audit-conformance.ts" || exit 1
 fi
 
+# ── Audit merge gate: audit diff on the staged files (blocking) ──
+# A new confirmed finding must not enter the history: the same gate CI and
+# `worktree finish` run, scoped to what this commit changes + its one-hop graph
+# zone. Exit 2 (a changed file the audit cannot examine) also blocks: a partial
+# "clean" is exactly the false confidence this gate exists to remove.
+# A commit whose staged files are all outside audit scope (docs, data, config)
+# returns in ~0.3s: the gate short-circuits BEFORE the scan. Commits that touch
+# source pay for one diff run (~25s) — that is the price of the gate.
+if [ -f "$ROOT/scripts/audit-ci.ts" ] && command -v bun &>/dev/null; then
+  cd "$ROOT"
+  bun run "$ROOT/scripts/audit-ci.ts" --staged || exit 1
+fi
+
 # ── Localization gate (blocking) ──
 # Fails when a t() key is missing from the catalog, when a palette title has no
 # Russian phrase, or when a status-bar/system message regresses to English.

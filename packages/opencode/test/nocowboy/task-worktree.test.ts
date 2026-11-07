@@ -460,6 +460,108 @@ describe("task worktree lifecycle", () => {
     expect(existsSync(path.join(root, "feature.ts"))).toBe(true)
   })
 
+  it("runs the audit diff gate and blocks a merge that adds a confirmed finding", async () => {
+    const root = tmpRepo()
+    // Tracking the workflow baseline is how a repository adopts the audit.
+    mkdirSync(path.join(root, "scripts"), { recursive: true })
+    writeFileSync(
+      path.join(root, "scripts", "audit-workflow-baseline.json"),
+      JSON.stringify({ version: 1, findings: [] }) + "\n",
+    )
+    git(root, "add", "-A")
+    git(root, "commit", "-m", "adopt the audit baseline")
+
+    const started = await startReviewed(root)
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    const conflict = path.join(started.info.directory, "packages", "app", "src")
+    mkdirSync(conflict, { recursive: true })
+    // The defect source is assembled at runtime: a literal dynamic-evaluation
+    // call in a test source is itself a finding for the TypeScript rule, and
+    // the gate would (correctly) reject this very change.
+    writeFileSync(path.join(conflict, "load.py"), ["def load(raw):", "    return ev" + "al(raw)"].join("\n") + "\n")
+
+    const blocked = await finish({ root, id: "item-1" })
+    expect(blocked.ok).toBe(false)
+    if (blocked.ok) return
+    expect(blocked.error).toContain("audit diff gate failed")
+    expect(blocked.error).toContain("load.py:2")
+    expect(blocked.error).toContain("language/python/py-dynamic-eval")
+    expect(blocked.auditGate).toEqual({ ran: true, ok: false, exitCode: 1 })
+    // Nothing merged; the worktree and branch survive for a retry.
+    expect(existsSync(path.join(root, "packages", "app", "src", "load.py"))).toBe(false)
+    expect(existsSync(started.info.directory)).toBe(true)
+
+    writeFileSync(path.join(conflict, "load.py"), "import json\n\n\ndef load(raw):\n    return json.loads(raw)\n")
+    const passed = await finish({ root, id: "item-1" })
+    expect(passed.ok).toBe(true)
+    if (!passed.ok) return
+    expect(passed.auditGate).toEqual({ ran: true, ok: true, exitCode: 0 })
+    expect(read(root, "packages/app/src/load.py")).toContain("json.loads")
+  })
+
+  it("uses the repository's audit-ci script as the merge gate when present", async () => {
+    const root = tmpRepo()
+    mkdirSync(path.join(root, "scripts"), { recursive: true })
+    writeFileSync(
+      path.join(root, "scripts", "audit-ci.ts"),
+      [
+        'import { writeFileSync } from "node:fs"',
+        "const marker = process.env.AUDIT_GATE_MARKER",
+        "if (marker) writeFileSync(marker, JSON.stringify(process.argv.slice(2)))",
+        'process.exit(Number(process.env.AUDIT_GATE_EXIT ?? "0"))',
+        "",
+      ].join("\n"),
+    )
+    // The trunk baseline is authoritative: the gate must name it, not the
+    // branch's copy (a branch could otherwise accept its own defect).
+    writeFileSync(
+      path.join(root, "scripts", "audit-workflow-baseline.json"),
+      JSON.stringify({ version: 1, findings: [] }) + "\n",
+    )
+    git(root, "add", "-A")
+    git(root, "commit", "-m", "add the audit CI entry point")
+
+    const marker = path.join(mkdtempSync(path.join(os.tmpdir(), "nocowboy-gate-marker-")), "args.json")
+    roots.push(marker)
+    const originalMarker = process.env.AUDIT_GATE_MARKER
+    const originalExit = process.env.AUDIT_GATE_EXIT
+    process.env.AUDIT_GATE_MARKER = marker
+    process.env.AUDIT_GATE_EXIT = "1"
+    try {
+      const started = await startReviewed(root)
+      expect(started.ok).toBe(true)
+      if (!started.ok) return
+      writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+
+      const blocked = await finish({ root, id: "item-1" })
+      expect(blocked.ok).toBe(false)
+      if (blocked.ok) return
+      expect(blocked.error).toContain("audit diff gate failed (exit 1)")
+      expect(blocked.auditGate).toEqual({ ran: true, ok: false, exitCode: 1 })
+      expect(existsSync(marker)).toBe(true)
+      const args = JSON.parse(readFileSync(marker, "utf-8")) as string[]
+      // The gate audits the WORKTREE (the code being merged), not the trunk.
+      expect(args[args.indexOf("--root") + 1]).toBe(started.info.directory)
+      expect(args[args.indexOf("--changed") + 1]).toContain("feature.ts")
+      expect(args[args.indexOf("--baseline") + 1]).toBe(
+        path.join(root, "scripts", "audit-workflow-baseline.json"),
+      )
+
+      process.env.AUDIT_GATE_EXIT = "0"
+      const passed = await finish({ root, id: "item-1" })
+      expect(passed.ok).toBe(true)
+      if (!passed.ok) return
+      expect(passed.auditGate).toEqual({ ran: true, ok: true, exitCode: 0 })
+      expect(read(root, "feature.ts")).toBe("export const value = 1\n")
+    } finally {
+      if (originalMarker === undefined) delete process.env.AUDIT_GATE_MARKER
+      else process.env.AUDIT_GATE_MARKER = originalMarker
+      if (originalExit === undefined) delete process.env.AUDIT_GATE_EXIT
+      else process.env.AUDIT_GATE_EXIT = originalExit
+    }
+  })
+
   it("approves only an in_review item, and finish consumes the approval", async () => {
     const root = tmpRepo()
     writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"planned"}]}\n')

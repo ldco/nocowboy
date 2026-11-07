@@ -34,6 +34,12 @@ interface RatchetOptions {
    * behaviour. A hypothesis never reaches this gate: it can never block.
    */
   blocks?: (finding: AuditFinding) => boolean
+  /**
+   * The files this run examined. A diff run passes its targets so a baseline
+   * entry outside them is reported as out-of-scope instead of "fixed" — a
+   * partial scan cannot prove the untouched remainder was repaired.
+   */
+  inScope?: (path: string) => boolean
 }
 
 export interface RatchetResult {
@@ -79,7 +85,7 @@ export function evaluateRatchet(
 ): RatchetResult {
   assertBaselineIntegrity(baseline)
   const current = dedupeFindings(findings)
-  const comparison = compareFindings(current, baseline)
+  const comparison = compareFindings(current, baseline, options.inScope ? { inScope: options.inScope } : {})
   const threshold = severityRank(options.minSeverity ?? "info")
   const blockers: AuditFinding[] = []
   const belowThreshold: AuditFinding[] = []

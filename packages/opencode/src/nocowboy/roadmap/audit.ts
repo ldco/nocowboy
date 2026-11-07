@@ -48,6 +48,8 @@ export interface AuditRun {
   warnings: string[]
   /** Another audit for this project root holds the single-flight lock. */
   busy?: boolean
+  /** The full code audit (`audit full`) run as part of audit #2, when adopted. */
+  codeAudit?: { command: string; ok: boolean; exitCode: number }
 }
 
 /**
@@ -100,6 +102,19 @@ export function resolveAuditCommand(
       return `bun run --cwd packages/${name} src/index.ts roadmap verify`
     }
   }
+  return undefined
+}
+
+/**
+ * The full code audit, when this checkout ships the portable CI entry point.
+ *
+ * Audit #2 has two halves and needs both: the roadmap verifier proves the
+ * planned features still work, and `audit full` proves the *codebase* has not
+ * grown a new confirmed finding. Without the second half a merge could regress
+ * the audit while every feature's own verify directive still passes.
+ */
+export function resolveFullAuditCommand(root: string): string | undefined {
+  if (existsSync(path.join(root, "scripts", "audit-ci.ts"))) return "bun run scripts/audit-ci.ts --full"
   return undefined
 }
 
@@ -823,6 +838,29 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
   }
 
   const timeoutMs = input.timeoutMs ?? timeoutFromEnv()
+  // The code audit runs first: it is the cheap half of audit #2 and a failing
+  // codebase must not be promoted no matter what the roadmap verifier says.
+  let codeAudit: { command: string; ok: boolean; exitCode: number; output: string; timedOut?: boolean } | undefined
+  const fullCommand = resolveFullAuditCommand(input.root)
+  if (fullCommand) {
+    input.onProgress?.(`▶ ${fullCommand}\n`)
+    const code = await runVerifier({
+      root: input.root,
+      command: fullCommand,
+      timeoutMs,
+      signal: input.signal,
+      onOutput: input.onProgress,
+    })
+    recordPhase({ phase: "audit", tokens: emptyTokens(), calls: 1, wallMs: code.durationMs })
+    codeAudit = {
+      command: fullCommand,
+      ok: code.ok,
+      exitCode: code.code,
+      output: code.output,
+      ...(code.timedOut ? { timedOut: true } : {}),
+    }
+  }
+
   input.onProgress?.(`▶ ${command}\n`)
   let result = await runVerifier({
     root: input.root,
@@ -887,11 +925,33 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
       }
     }
   }
+  // Fold the full code audit into the verdict. Exit 1 means a new confirmed
+  // finding, exit 2 an incomplete audit; neither may promote a merged item.
+  if (codeAudit && !codeAudit.ok) {
+    result = {
+      ...result,
+      ok: false,
+      code: codeAudit.exitCode,
+      timedOut: result.timedOut || codeAudit.timedOut === true,
+      output: [
+        result.output,
+        "",
+        "--- audit full (code) ---",
+        `command: ${codeAudit.command}`,
+        `exit: ${codeAudit.exitCode} (0 clean, 1 new confirmed finding, 2 incomplete)`,
+        tail(codeAudit.output, 40),
+      ].join("\n"),
+    }
+  }
   const interrupted = verifierInterrupted || directivesCancelled
   if (interrupted) {
     warnings.push(
       `the roadmap audit was interrupted before it finished (${result.cancelled || directivesCancelled ? "cancelled" : result.timedOut ? "timeout" : `exit ${result.code}`}); ` +
         `its verdict is incomplete, so no merged item was returned — ${expected.length} item(s) stay merged`,
+    )
+  } else if (codeAudit && !codeAudit.ok) {
+    warnings.push(
+      `the full code audit failed (exit ${codeAudit.exitCode}); no merged item was promoted — fix the audit findings, then audit again`,
     )
   } else if (!result.ok && failedIds.length === 0 && directiveFailures.length === 0 && expected.length > 0) {
     warnings.push(
@@ -923,12 +983,19 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
   // directive failure is next. stderr is never the reason — `bash -lc` prints
   // shell-init noise there.
   const reasonStdout = result.stdout.trim().length > 0 ? result.stdout : result.output
+  const codeAuditFailure =
+    codeAudit && !codeAudit.ok
+      ? [
+          `the full code audit failed: ${codeAudit.command} (exit ${codeAudit.exitCode})`,
+          tail(codeAudit.output, 40),
+        ].join("\n")
+      : undefined
   const reason =
     failedIds.length > 0
-      ? `FAIL ${failedIds.join(", ")}\n${tail(reasonStdout, 20)}`
+      ? [`FAIL ${failedIds.join(", ")}\n${tail(reasonStdout, 20)}`, ...(codeAuditFailure ? ["", codeAuditFailure] : [])].join("\n")
       : directiveFailures.length > 0
-        ? directiveFailures.map((item) => item.text).join("\n")
-        : tail(reasonStdout, 40)
+        ? [...directiveFailures.map((item) => item.text), ...(codeAuditFailure ? ["", codeAuditFailure] : [])].join("\n")
+        : [tail(reasonStdout, 40), ...(codeAuditFailure ? ["", codeAuditFailure] : [])].join("\n")
   const verdict: ReviewAudit = {
     ok: result.ok,
     at: new Date().toISOString(),
@@ -1036,6 +1103,7 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
     ...(interrupted ? { interrupted: true } : {}),
     output: result.output,
     durationMs: result.durationMs,
+    ...(codeAudit ? { codeAudit: { command: codeAudit.command, ok: codeAudit.ok, exitCode: codeAudit.exitCode } } : {}),
     promoted: settled.promoted,
     returned: settled.returned,
     reopened: reopen.reopened,
@@ -1055,6 +1123,9 @@ export function formatResult(
   const lines = [
     `Roadmap-wide audit (audit #2) — ${result.ok ? "PASS" : "FAIL"}${result.timedOut ? " (timeout)" : ""}`,
     ...(result.command ? [`command: ${result.command}`] : []),
+    ...(result.codeAudit
+      ? [`code audit: ${result.codeAudit.command} (${result.codeAudit.ok ? "PASS" : `FAIL exit ${result.codeAudit.exitCode}`})`]
+      : []),
     ...(input.root ? [`root: ${input.root}`] : []),
     ...(result.head ? [`head: ${result.head.slice(0, 12)}`] : []),
     ...(result.exitCode !== undefined ? [`exit: ${result.exitCode}`] : []),

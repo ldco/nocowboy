@@ -21,6 +21,7 @@
 // must never freeze the TUI with no output.
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { AUDIT_BASELINES } from "@/nocowboy/audit/baseline"
 import { parseRenameMap, rewriteRoadmapVerify } from "./verify-drift"
 import { runMergeQueue, type QueueStepOutcome } from "./merge-queue"
 import { clearWorkerSession, clearApproval, readWorkerSession, recordApproval } from "./worker-session"
@@ -626,6 +627,8 @@ export type FinishResult =
       committed: boolean
       warnings: string[]
       audit: MergeAudit
+      /** The required audit-diff gate; `ran: false` when the repo has not adopted it. */
+      auditGate?: { ran: boolean; ok: boolean; exitCode?: number }
       logPath: string
     }
   | {
@@ -640,6 +643,8 @@ export type FinishResult =
       timedOut?: boolean
       /** The worktree directory still exists (preserved for a retry). */
       worktreeKept?: boolean
+      /** The audit-diff gate rejected the merge. */
+      auditGate?: { ran: boolean; ok: boolean; exitCode?: number }
     }
 
 export type AbortResult =
@@ -849,6 +854,98 @@ async function runLevelAAudit(
     output,
     ...(result.cancelled ? { cancelled: true } : {}),
     ...(result.timedOut ? { timedOut: true } : {}),
+  }
+}
+
+/**
+ * The required audit diff for one merge.
+ *
+ * The gate inspects exactly the files this merge brings in (trunk HEAD vs the
+ * branch tip) and judges them against the TRUNK's baseline: a branch must not
+ * be able to accept its own defect and pass. Two implementations, one contract:
+ *
+ * - `scripts/audit-ci.ts` when the repository ships it — the same entry point CI
+ *   runs, streamed through the worktree runner with the verify timeout;
+ * - an in-process `runMergeGate` otherwise, so a repository that tracks an audit
+ *   baseline is gated even before it adds the CI script.
+ *
+ * A repository with neither an audit script nor a tracked baseline has not
+ * adopted the audit; the gate reports `ran: false` instead of inventing a rule.
+ */
+async function runMergeGateAudit(
+  ctx: Ctx,
+  input: { trunkRoot: string; tree: string; files: string[] },
+): Promise<{
+  ran: boolean
+  ok: boolean
+  exitCode?: number
+  output: string
+  /** The exact command that re-runs this gate for the same files. */
+  command: string
+  cancelled?: boolean
+  timedOut?: boolean
+}> {
+  if (input.files.length === 0) return { ran: false, ok: true, output: "no changed file", command: "" }
+  // Loaded on demand: the audit stack (tree-sitter, language packs) must not be
+  // part of every roadmap operation, only of a merge.
+  const { mergeGateScriptArgs, mergeGateScriptPath, runMergeGate } = await import("@/nocowboy/audit/merge-gate")
+  const trunkBaseline = path.join(input.trunkRoot, AUDIT_BASELINES.workflow)
+  const treeBaseline = path.join(input.tree, AUDIT_BASELINES.workflow)
+  const script = mergeGateScriptPath(input.tree) ?? mergeGateScriptPath(input.trunkRoot)
+  const adopted = script !== undefined || existsSync(trunkBaseline) || existsSync(treeBaseline)
+  if (!adopted) {
+    return { ran: false, ok: true, output: "repository has no audit baseline or audit-ci script", command: "" }
+  }
+  // The trunk baseline is authoritative: a branch must not be able to accept
+  // its own defect. The one exception is the merge that introduces the baseline
+  // — the trunk does not have one yet, so the branch's file is the only
+  // reference; audit #2 re-checks the merged trunk against it afterwards.
+  const analysisBaseline = existsSync(trunkBaseline) ? trunkBaseline : treeBaseline
+
+  if (script) {
+    const argv = [
+      "bun",
+      script,
+      ...mergeGateScriptArgs({
+        root: input.tree,
+        changed: input.files,
+        baselinePath: analysisBaseline,
+      }),
+    ]
+    const result = await runCommand({
+      cwd: input.trunkRoot,
+      argv,
+      stepKey: "audit-gate",
+      step: "Аудит изменений (audit diff)",
+      timeoutMs: ctx.timeouts.verifyTimeoutMs,
+      stallMs: ctx.timeouts.stallMs,
+      signal: ctx.signal,
+      onProgress: ctx.onProgress,
+      log: ctx.log,
+    })
+    return {
+      ran: true,
+      ok: result.ok,
+      ...(result.code !== null ? { exitCode: result.code } : {}),
+      output: `${result.stdout}${result.stderr}`.trim(),
+      command: [argv[0], argv[1], ...argv.slice(2).map((part) => (/\s/.test(part) ? JSON.stringify(part) : part))].join(" "),
+      ...(result.cancelled ? { cancelled: true } : {}),
+      ...(result.timedOut ? { timedOut: true } : {}),
+    }
+  }
+
+  const result = await runMergeGate({
+    root: input.tree,
+    mode: "diff",
+    changed: input.files,
+    baselinePath: analysisBaseline,
+  })
+  return {
+    ran: true,
+    ok: result.ok,
+    exitCode: result.exitCode,
+    output: result.text,
+    command: `nocowboy audit diff --root ${input.tree} --changed=${input.files.join(",")}`,
   }
 }
 
@@ -1219,6 +1316,72 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
   }
   const onto = head.stdout.trim()
 
+  // The required audit diff: the exact files this merge brings in, judged
+  // against the trunk's baseline. It runs BEFORE the rebase/merge, so a
+  // rejected change never lands. A failure rolls back the stage-metadata commit
+  // (the same recovery the rebase/merge failures use) and keeps the worktree.
+  const gateTip = await git(ctx, directory, ["rev-parse", "HEAD"], "HEAD ветки", { quiet: true })
+  let auditGate: { ran: boolean; ok: boolean; exitCode?: number; output: string; command: string } | undefined
+  if (!gateTip.ok) {
+    warnings.push(`audit diff gate skipped: the branch tip is unreadable (${failure(gateTip, "git rev-parse failed")})`)
+  } else {
+    const gateDiff = await git(
+      ctx,
+      directory,
+      ["diff", "--name-only", "--diff-filter=ACMRT", `${onto}...${gateTip.stdout.trim()}`],
+      "Файлы слияния",
+      { quiet: true },
+    )
+    if (!gateDiff.ok) {
+      warnings.push(`audit diff gate skipped: the merge file list is unreadable (${failure(gateDiff, "git diff failed")})`)
+    } else {
+      const gateFiles = gateDiff.stdout.split("\n").map((line) => line.trim()).filter(Boolean)
+      emitStep(ctx, "audit-gate", "→ Аудит изменений (audit diff)")
+      const gate = await runMergeGateAudit(ctx, { trunkRoot: root, tree: directory, files: gateFiles })
+      if (gate.ran) {
+        auditGate = {
+          ran: true,
+          ok: gate.ok,
+          ...(gate.exitCode !== undefined ? { exitCode: gate.exitCode } : {}),
+          output: gate.output,
+          command: gate.command,
+        }
+      }
+      if (gate.ran && !gate.ok) {
+        if (docs.committed) {
+          const reset = await git(ctx, root, ["reset", "--mixed", preDocsHead ?? "HEAD~1"], "Откат метаданных", {
+            quiet: true,
+          })
+          if (!reset.ok) warnings.push(`metadata commit rollback failed: ${failure(reset, "unknown error")}`)
+        }
+        restorePreReview()
+        const tail = gate.output.split("\n").slice(-30).join("\n")
+        return {
+          ok: false,
+          error: [
+            gate.cancelled
+              ? "Audit diff gate cancelled; nothing was merged."
+              : gate.timedOut
+                ? "Audit diff gate timed out; nothing was merged."
+                : `audit diff gate failed (exit ${gate.exitCode ?? "?"}): the merge would land a new confirmed finding or an unaudited change.`,
+            "",
+            tail,
+            "",
+            "The merge was not performed; the worktree and branch were kept.",
+            "Fix the finding (or add the missing rule), then run finish again.",
+            `Repro: ${gate.command}`,
+            ...(warnings.length ? ["", "warnings:", ...warnings.map((item) => `  ${item}`)] : []),
+          ].join("\n"),
+          logPath,
+          cancelled: gate.cancelled,
+          timedOut: gate.timedOut,
+          worktreeKept: true,
+          auditGate: { ran: gate.ran, ok: gate.ok, ...(gate.exitCode !== undefined ? { exitCode: gate.exitCode } : {}) },
+        }
+      }
+    }
+  }
+
   emitStep(ctx, "rebase", `→ Rebase ${branch} на trunk ${onto.slice(0, 12)}`)
   const rebased = await git(ctx, directory, ["rebase", onto], "Rebase на trunk")
   if (!rebased.ok) {
@@ -1538,6 +1701,7 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
     committed,
     warnings,
     audit,
+    ...(auditGate ? { auditGate: { ran: auditGate.ran, ok: auditGate.ok, ...(auditGate.exitCode !== undefined ? { exitCode: auditGate.exitCode } : {}) } } : {}),
     logPath,
   }
 }

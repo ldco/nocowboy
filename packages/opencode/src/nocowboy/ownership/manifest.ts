@@ -60,6 +60,7 @@ export const DEFAULT_OWNERSHIP_MANIFEST: OwnershipManifest = {
       "dev.sh",
       "packaging/**",
       ".nocowboy/**",
+      ".github/**",
       "docs/**",
     ],
     // The upstream fork surface we adapt. The broad `packages/**` catch-all is

@@ -60,6 +60,13 @@ interface BaselineCompareOptions {
    * fixed them.
    */
   present?: (path: string) => boolean
+  /**
+   * The files this run actually examined. When supplied, a baseline entry whose
+   * path is outside the run's scope is `outOfScope`, never `fixed`: a diff run
+   * sees only the changed files and their graph zone, so comparing it against
+   * the whole baseline would claim every untouched defect was repaired.
+   */
+  inScope?: (path: string) => boolean
 }
 
 export interface BaselineComparison {
@@ -71,6 +78,8 @@ export interface BaselineComparison {
   fixed: string[]
   /** Baseline ids absent only because their file is absent from the scanned tree. */
   unseen: string[]
+  /** Baseline ids the run did not examine (diff scope); neither fixed nor new. */
+  outOfScope: string[]
   /** True when the run introduced no new finding. */
   ok: boolean
 }
@@ -270,18 +279,22 @@ export function compareFindings(
   const currentIds = new Set(current.map((finding) => finding.id))
   const fixed: string[] = []
   const unseen: string[] = []
+  const outOfScope: string[] = []
   for (const entry of baseline.findings) {
     if (currentIds.has(entry.id)) continue
-    if (options.present && !options.present(entry.path)) unseen.push(entry.id)
+    if (options.inScope && !options.inScope(entry.path)) outOfScope.push(entry.id)
+    else if (options.present && !options.present(entry.path)) unseen.push(entry.id)
     else fixed.push(entry.id)
   }
   fixed.sort()
   unseen.sort()
+  outOfScope.sort()
   return {
     newFindings,
     legacyFindings,
     fixed,
     unseen,
+    outOfScope,
     ok: newFindings.length === 0,
   }
 }

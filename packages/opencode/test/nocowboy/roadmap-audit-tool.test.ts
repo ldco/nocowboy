@@ -16,6 +16,7 @@ import {
   formatResult,
   readProcStartTime,
   reapStaleVerifiers,
+  resolveFullAuditCommand,
   run,
   runIfDue,
 } from "../../src/nocowboy/roadmap/audit"
@@ -120,6 +121,20 @@ describe("resolveAuditCommand", () => {
   })
 })
 
+describe("resolveFullAuditCommand", () => {
+  test("adopts the full code audit only when the checkout ships the CI entry point", () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "ncb-full-audit-"))
+    try {
+      expect(resolveFullAuditCommand(root)).toBeUndefined()
+      mkdirSync(path.join(root, "scripts"), { recursive: true })
+      writeFileSync(path.join(root, "scripts", "audit-ci.ts"), "")
+      expect(resolveFullAuditCommand(root)).toBe("bun run scripts/audit-ci.ts --full")
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
 describe("audit progress and result formatting", () => {
   test("formatResult reports the verdict, promotions and the failure tail", () => {
     const passed = formatResult(
@@ -159,6 +174,34 @@ describe("audit progress and result formatting", () => {
     expect(failed).toContain("returned to in_progress: a")
     expect(failed).toContain("The audit FAILED")
   })
+
+  it.live("runs the full code audit as part of audit #2 and blocks promotion on its failure", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "merged", verify: ["true"] }])
+      writeFileSync(
+        path.join(root, "scripts", "audit-ci.ts"),
+        'import { readFileSync } from "node:fs"\nprocess.exit(Number(readFileSync(".code-exit", "utf8").trim()))\n',
+      )
+      writeFileSync(path.join(root, ".code-exit"), "1")
+      // The roadmap verifier and the feature's own directive both pass: only
+      // the full code audit stands between the merge and `done`.
+      const failed = yield* Effect.promise(() => run({ root }))
+      expect(failed.ok).toBe(false)
+      expect(failed.codeAudit).toMatchObject({ ok: false, exitCode: 1 })
+      expect(failed.promoted).toEqual([])
+      expect(failed.output).toContain("audit full (code)")
+      expect(failed.warnings.join("\n")).toContain("full code audit failed")
+      const stillMerged = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
+      expect(stillMerged.features[0].status).toBe("merged")
+
+      writeFileSync(path.join(root, ".code-exit"), "0")
+      const passed = yield* Effect.promise(() => run({ root }))
+      expect(passed.ok).toBe(true)
+      expect(passed.codeAudit).toMatchObject({ ok: true, exitCode: 0 })
+      expect(passed.promoted).toEqual(["a"])
+    }),
+  )
 
   it.live("streams verifier output through onProgress while the audit runs", () =>
     Effect.gen(function* () {

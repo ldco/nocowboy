@@ -11,7 +11,7 @@
  * registered rule. A run is never "clean" for a language it did not inspect.
  */
 
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { buildAstGraph } from "../knowledge-graph/ast"
 import type { GraphSnapshot } from "../knowledge-graph/provider"
@@ -33,7 +33,7 @@ import {
   type BaselineNotes,
 } from "./baseline-notes"
 import { buildShrinkReport, renderShrinkReport, type ShrinkReport } from "./shrink-report"
-import { LANGUAGE_CAPABILITIES, capabilityForExtension, listAuditSourceFiles } from "./capability"
+import { LANGUAGE_CAPABILITIES, capabilityForExtension, isAuditScopePath, listAuditSourceFiles } from "./capability"
 import {
   confidenceSections,
   gatingFindings,
@@ -118,6 +118,13 @@ interface AuditWorkflowOptions {
    * false positive out of the merge gate.
    */
   precision?: boolean
+  /**
+   * Merge-gate strictness (diff mode only): a changed file this run cannot
+   * examine makes the run *incomplete* (exit 2) instead of silently clean. A
+   * gate that reports "clean" for code it never looked at is the failure this
+   * flag closes; plain `audit diff` keeps the informational behaviour.
+   */
+  failOnUncoveredChanged?: boolean
 }
 
 interface ReportLanguageCoverage {
@@ -144,6 +151,12 @@ interface AuditWorkflowResult {
   precision: { ok: boolean; cases: number; false: number; downgraded: string[] }
   /** Report sections: proven findings, guesses, and zones that were not examined. */
   sections: ConfidenceSections
+  /**
+   * Changed files the diff run could not examine (no rule for their language,
+   * or outside the target set). Empty in full mode and unless the merge-gate
+   * strictness flag is set.
+   */
+  uncoveredChanged: string[]
   ratchet: RatchetResult
   /** Baseline shrink report (full runs only). */
   shrink?: ShrinkReport
@@ -351,6 +364,18 @@ function uncheckedZones(
 }
 
 /**
+ * Whether diff-mode actually examined `path`: it must be a target and its
+ * language must have at least one registered rule. A targeted Rust file with no
+ * Rust rule is not examined — the report must say so instead of passing.
+ */
+function examined(path: string, targets: readonly string[], registry: AuditRuleRegistry): boolean {
+  if (!targets.includes(path)) return false
+  const language = fileLanguage(path)?.language
+  if (!language) return false
+  return registry.language(canonicalizeLanguage(language, registry)) !== undefined
+}
+
+/**
  * Execute one audit run. Findings are deduped by stable id before the ratchet;
  * a diff run narrows both the graph findings and the pack scans to the changed
  * files and their one-hop zone.
@@ -437,7 +462,17 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     options.precision === false ? undefined : buildPrecisionReport(await scanCleanCorpus())
   const contained = precisionReport ? containFindings(report.findings, precisionReport) : report.findings
   const groups = groupFindingsByLanguage(contained)
-  const incomplete = semantic ? semantic.coverage.unchecked.length > 0 : false
+  // Merge-gate coverage: every changed file the run could not examine is a hole.
+  // "Clean" for code nobody scanned is exactly the false confidence a required
+  // merge gate must not produce, so those runs are incomplete (exit 2).
+  const uncoveredChanged =
+    options.mode === "diff" && options.failOnUncoveredChanged
+      ? changed.filter(
+          (path) => isAuditScopePath(path) && existsSync(join(root, path)) && !examined(path, targets, registry),
+        )
+      : []
+  const semanticIncomplete = semantic ? semantic.coverage.unchecked.length > 0 : false
+  const incomplete = semanticIncomplete || uncoveredChanged.length > 0
   if (options.updateBaseline && (filterLanguage || options.mode === "diff")) {
     throw new AuditWorkflowError("--update-baseline requires an unfiltered full run")
   }
@@ -483,8 +518,12 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
       preserved: merged.preserved.length,
     }
   }
+  // Diff mode compares only what it examined: an untouched baseline entry is
+  // not "fixed" just because this run never scanned its file.
+  const targetScope = options.mode === "diff" ? new Set(targets) : undefined
   const ratchet = evaluateRatchet(contained, baseline, {
     incomplete,
+    ...(targetScope ? { inScope: (path: string) => targetScope.has(normalizePath(path)) } : {}),
     ...(precisionReport ? { blocks: createRatchetGate(precisionReport) } : {}),
   })
 
@@ -543,6 +582,7 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
           precision: { ok: true, cases: 0, false: 0, downgraded: [] },
         }),
     sections,
+    uncoveredChanged,
     ratchet,
     ...(shrink ? { shrink } : {}),
     ...(baselineUpdated ? { baselineUpdated } : {}),
@@ -563,6 +603,9 @@ export function renderWorkflowText(result: AuditWorkflowResult): string {
     }),
   ]
   if (result.mode === "diff") lines.push(`changed: ${result.changed.length === 0 ? "none" : result.changed.join(", ")}`)
+  if (result.uncoveredChanged.length > 0) {
+    lines.push(`uncovered changed files (not audited): ${result.uncoveredChanged.join(", ")}`)
+  }
   if (result.semantic) lines.push("", result.semantic.text)
   lines.push("", renderRatchetSummary(result.ratchet))
   if (result.shrink) lines.push("", renderShrinkReport(result.shrink))

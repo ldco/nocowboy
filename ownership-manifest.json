@@ -21,6 +21,7 @@
       "dev.sh",
       "packaging/**",
       ".nocowboy/**",
+      ".github/**",
       "docs/**"
     ],
     "adapted": [
