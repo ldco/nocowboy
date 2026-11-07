@@ -50,7 +50,7 @@ export const SEMANTIC_DEFECT_CLASSES = [
   },
 ] as const
 
-export interface SemanticPromptInput {
+interface SemanticPromptInput {
   language: string
   pack: SemanticPromptPack
   slice: SemanticSlice
@@ -116,11 +116,17 @@ export function renderSemanticPrompt(input: SemanticPromptInput): string {
     "",
   )
   lines.push(`### Symbols (${slice.symbols.length})`, "")
-  lines.push(...(slice.symbols.length > 0 ? slice.symbols.map(renderSymbol) : ["- none"]), "")
+  if (slice.symbols.length === 0) lines.push("- none")
+  else for (const symbol of slice.symbols) lines.push(renderSymbol(symbol))
+  lines.push("")
   lines.push(`### Calls (${slice.callEdges.length})`, "")
-  lines.push(...(slice.callEdges.length > 0 ? slice.callEdges.map(renderEdge) : ["- none"]), "")
+  if (slice.callEdges.length === 0) lines.push("- none")
+  else for (const edge of slice.callEdges) lines.push(renderEdge(edge))
+  lines.push("")
   lines.push(`### Imports (${slice.importEdges.length})`, "")
-  lines.push(...(slice.importEdges.length > 0 ? slice.importEdges.map(renderEdge) : ["- none"]), "")
+  if (slice.importEdges.length === 0) lines.push("- none")
+  else for (const edge of slice.importEdges) lines.push(renderEdge(edge))
+  lines.push("")
   lines.push("Zone files:", "")
   lines.push(...(slice.files.length > 0 ? slice.files.map((file) => `- ${code(file)}`) : ["- none"]), "")
 

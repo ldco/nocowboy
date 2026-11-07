@@ -1,5 +1,6 @@
 import type { Argv } from "yargs"
 import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { Effect } from "effect"
 import { cmd } from "./cmd"
 import { AppRuntime } from "@/effect/app-runtime"
@@ -9,12 +10,14 @@ import { Instance } from "@/nocowboy/instance"
 import { Config } from "@/config/config"
 import { parseFindings } from "@/nocowboy/audit/finding"
 import {
-  applyLanguageCoverage,
   coreRegistry,
   type AuditRule,
   type AuditRuleRegistry,
 } from "@/nocowboy/audit/registry"
-import { renderText, toSarif, type TextOptions } from "@/nocowboy/audit/report"
+import { renderTextGrouped, toSarif } from "@/nocowboy/audit/report"
+import { AuditWorkflowError, buildReportCoverage, canonicalizeLanguage, renderWorkflowText, runAuditWorkflow } from "@/nocowboy/audit/workflow"
+import { promoteConfirmedFindings, renderPromoteResult } from "@/nocowboy/audit/tickets"
+import { createAttestedSemanticAgent } from "@/nocowboy/audit/semantic/pipeline"
 import { createReproRunner, gitTreeFingerprint } from "@/nocowboy/audit/verify/repro"
 import {
   DEFAULT_REPRO_TIMEOUT_MS,
@@ -89,6 +92,8 @@ export interface ReportArgs {
   input?: string
   /** Audit-metrics history JSON file; attaches the metrics and their baseline. */
   metrics?: string
+  /** Keep only findings for this language or extension (`python`, `py`, `ts`). */
+  language?: string
 }
 
 async function readText(path: string): Promise<string> {
@@ -109,7 +114,13 @@ function loadMetrics(path: string): MetricsReport {
   return buildMetricsReport(createFileHistoryStore(path).load())
 }
 
-/** `nocowboy audit report` — SARIF JSON or the human text report. */
+/**
+ * `nocowboy audit report` — SARIF JSON or the language-grouped text report.
+ *
+ * `--language py` accepts both a language id and an extension. The report names
+ * detected languages with no registered rule instead of hiding them in the
+ * unknown bucket.
+ */
 export async function runReport(
   args: ReportArgs = {},
   io: AuditIO = consoleIO,
@@ -131,17 +142,158 @@ export async function runReport(
       return 1
     }
   }
-  const normalized = applyLanguageCoverage(findings, registry)
+
+  const filter = args.language ? canonicalizeLanguage(args.language, registry) : undefined
+  if (args.language && filter === "unknown") {
+    io.err(`audit: unknown language filter: ${args.language}`)
+    return 1
+  }
+  const full = buildReportCoverage(findings, registry)
+  const selected = filter ? full.findings.filter((finding) => finding.language === filter) : full.findings
+  const coverage = filter ? buildReportCoverage(selected, registry, full.withoutRules) : full
+
   if (args.json) {
-    const sarif = toSarif(normalized.findings)
+    const sarif = toSarif(coverage.findings)
     const run = sarif.runs[0]
     if (metrics && run) run.properties = { auditMetrics: metrics }
     io.out(JSON.stringify(sarif, null, 2))
     return 0
   }
-  const options: TextOptions = { coverage: normalized.coverage, ...(metrics ? { metrics } : {}) }
-  io.out(renderText(normalized.findings, options))
+  io.out(
+    renderTextGrouped(coverage.findings, {
+      coverage: coverage.coverage,
+      withRules: coverage.withRules,
+      withoutRules: coverage.withoutRules,
+      ...(metrics ? { metrics } : {}),
+    }),
+  )
   return 0
+}
+
+export interface FullArgs {
+  root?: string
+  language?: string
+  baseline?: string
+  /** Seen-state file; defaults to `.nocowboy/audit/seen.json`. */
+  seen?: string
+  json?: boolean
+  semantic?: boolean
+  /** Verdict file produced by the out-of-process semantic agent. */
+  semanticOutput?: string
+}
+
+function resolveRoot(value: string | undefined): string {
+  return value && value.trim() ? value : process.cwd()
+}
+
+function resolveBaseline(root: string, value: string | undefined): string | undefined {
+  if (!value || !value.trim()) return undefined
+  return value.startsWith("/") ? value : join(root, value)
+}
+
+function parseJsonFile(path: string): unknown {
+  return JSON.parse(readFileSync(path, "utf-8"))
+}
+
+/** `nocowboy audit full` — full-scope run, ratcheted against the tracked baseline. */
+export async function runFull(args: FullArgs = {}, io: AuditIO = consoleIO): Promise<number> {
+  const root = resolveRoot(args.root)
+  let agent
+  if (args.semantic) {
+    if (!args.semanticOutput) {
+      io.err("audit: --semantic requires --semantic-output <file> (semantic agent verdicts)")
+      return 1
+    }
+    try {
+      agent = createAttestedSemanticAgent(parseJsonFile(args.semanticOutput))
+    } catch (error) {
+      io.err(`audit: cannot read the semantic verdicts: ${error instanceof Error ? error.message : String(error)}`)
+      return 1
+    }
+  }
+  let result
+  try {
+    result = await runAuditWorkflow({
+      root,
+      mode: "full",
+      ...(args.language ? { language: args.language } : {}),
+      ...(args.baseline ? { baselinePath: resolveBaseline(root, args.baseline) } : {}),
+      ...(args.seen ? { seenPath: resolveBaseline(root, args.seen) } : {}),
+      ...(agent ? { semantic: { agent } } : {}),
+    })
+  } catch (error) {
+    if (error instanceof AuditWorkflowError) {
+      io.err(`audit: ${error.message}`)
+      return 1
+    }
+    throw error
+  }
+  io.out(args.json ? JSON.stringify(result, null, 2) : renderWorkflowText(result))
+  return result.exitCode
+}
+
+export interface DiffArgs extends FullArgs {
+  /** Comma-separated changed files; omitted reads the git working tree. */
+  changed?: string
+}
+
+/** `nocowboy audit diff` — changed files plus their one-hop graph zone. */
+export async function runDiff(args: DiffArgs = {}, io: AuditIO = consoleIO): Promise<number> {
+  const root = resolveRoot(args.root)
+  const changed = args.changed
+    ? args.changed.split(",").map((value) => value.trim()).filter(Boolean)
+    : undefined
+  let result
+  try {
+    result = await runAuditWorkflow({
+      root,
+      mode: "diff",
+      ...(changed ? { changed } : {}),
+      ...(args.language ? { language: args.language } : {}),
+      ...(args.baseline ? { baselinePath: resolveBaseline(root, args.baseline) } : {}),
+      ...(args.seen ? { seenPath: resolveBaseline(root, args.seen) } : {}),
+    })
+  } catch (error) {
+    if (error instanceof AuditWorkflowError) {
+      io.err(`audit: ${error.message}`)
+      return 1
+    }
+    throw error
+  }
+  io.out(args.json ? JSON.stringify(result, null, 2) : renderWorkflowText(result))
+  return result.exitCode
+}
+
+export interface PromoteArgs {
+  root?: string
+  input?: string
+  version?: string
+  json?: boolean
+}
+
+/**
+ * `nocowboy audit promote` — turn confirmed findings into backlog tickets.
+ * Deduplication is by stable finding id, so re-running is safe.
+ */
+export async function runPromote(args: PromoteArgs = {}, io: AuditIO = consoleIO): Promise<number> {
+  if (!args.input) {
+    io.err("audit: promote requires --input <findings.json>")
+    return 1
+  }
+  let findings
+  try {
+    findings = await loadFindings(args.input)
+  } catch (error) {
+    io.err(`audit: ${error instanceof Error ? error.message : String(error)}`)
+    return 1
+  }
+  const result = promoteConfirmedFindings({
+    root: resolveRoot(args.root),
+    findings,
+    ...(args.version ? { version: args.version } : {}),
+  })
+  io.out(args.json ? JSON.stringify(result, null, 2) : renderPromoteResult(result))
+  return result.created.length > 0 || result.warnings.length === 0 ? 0 : 1
 }
 
 export interface VerifyArgs {
@@ -324,9 +476,103 @@ export const AuditCommand = cmd({
             .option("metrics", {
               type: "string",
               describe: "audit-metrics history JSON file to attach to the report",
+            })
+            .option("language", {
+              type: "string",
+              describe: "keep only findings for this language or extension (python, py, ts)",
             }),
-        handler: async (args: { json: boolean; input?: string; metrics?: string }) => {
-          const code = await runReport({ json: args.json, input: args.input, metrics: args.metrics })
+        handler: async (args: { json: boolean; input?: string; metrics?: string; language?: string }) => {
+          const code = await runReport({
+            json: args.json,
+            input: args.input,
+            metrics: args.metrics,
+            language: args.language,
+          })
+          if (code !== 0) process.exitCode = code
+        },
+      })
+      .command({
+        command: "full",
+        describe: "run the full audit and ratchet findings against the tracked baseline",
+        builder: (y: Argv) =>
+          y
+            .option("root", { type: "string", describe: "project root; defaults to the current directory" })
+            .option("language", { type: "string", describe: "limit the run to one language or extension" })
+            .option("baseline", { type: "string", describe: "baseline file; defaults to scripts/audit-baseline.json" })
+            .option("seen", { type: "string", describe: "seen-state file; defaults to .nocowboy/audit/seen.json" })
+            .option("json", { type: "boolean", default: false, describe: "output the run as JSON" })
+            .option("semantic", { type: "boolean", default: false, describe: "run the semantic pass" })
+            .option("semantic-output", {
+              type: "string",
+              describe: "semantic agent verdict file (required with --semantic)",
+            }),
+        handler: async (args: {
+          root?: string
+          language?: string
+          baseline?: string
+          seen?: string
+          json: boolean
+          semantic: boolean
+          semanticOutput?: string
+        }) => {
+          const code = await runFull({
+            root: args.root,
+            language: args.language,
+            baseline: args.baseline,
+            seen: args.seen,
+            json: args.json,
+            semantic: args.semantic,
+            semanticOutput: args.semanticOutput,
+          })
+          if (code !== 0) process.exitCode = code
+        },
+      })
+      .command({
+        command: "diff",
+        describe: "audit changed files plus their one-hop graph zone",
+        builder: (y: Argv) =>
+          y
+            .option("root", { type: "string", describe: "project root; defaults to the current directory" })
+            .option("changed", { type: "string", describe: "comma-separated changed files; defaults to git" })
+            .option("language", { type: "string", describe: "limit the run to one language or extension" })
+            .option("baseline", { type: "string", describe: "baseline file; defaults to scripts/audit-baseline.json" })
+            .option("seen", { type: "string", describe: "seen-state file; defaults to .nocowboy/audit/seen.json" })
+            .option("json", { type: "boolean", default: false, describe: "output the run as JSON" }),
+        handler: async (args: {
+          root?: string
+          changed?: string
+          language?: string
+          baseline?: string
+          seen?: string
+          json: boolean
+        }) => {
+          const code = await runDiff({
+            root: args.root,
+            changed: args.changed,
+            language: args.language,
+            baseline: args.baseline,
+            seen: args.seen,
+            json: args.json,
+          })
+          if (code !== 0) process.exitCode = code
+        },
+      })
+      .command({
+        command: "promote",
+        describe: "create one backlog/roadmap ticket per confirmed finding",
+        builder: (y: Argv) =>
+          y
+            .option("root", { type: "string", describe: "project root; defaults to the current directory" })
+            .option("input", { type: "string", describe: "findings JSON file; '-' reads stdin" })
+            .option("version", { type: "string", describe: "release tag/folder for the ticket (e.g. 1.23.0)" })
+            .option("json", { type: "boolean", default: false, describe: "output the promotion result as JSON" }),
+        handler: async (args: { root?: string; input?: string; version?: string; json: boolean }) => {
+          const code = await runPromote({
+            root: args.root,
+            input: args.input,
+            version: args.version,
+            json: args.json,
+          })
           if (code !== 0) process.exitCode = code
         },
       })

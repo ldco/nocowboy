@@ -11,9 +11,9 @@
 
 import type { SemanticRunResult } from "./runner"
 
-export type SemanticCoverageStatus = "checked" | "unchecked"
+type SemanticCoverageStatus = "checked" | "unchecked"
 
-export interface SemanticCoverageEntry {
+interface SemanticCoverageEntry {
   subsystem: string
   language: string
   status: SemanticCoverageStatus

@@ -30,7 +30,7 @@ export function semanticRuleId(language: string): string {
 }
 
 /** A validated semantic claim, ready to become a finding. */
-export interface SemanticClaim {
+interface SemanticClaim {
   claim: string
   file: string
   line: number
@@ -41,11 +41,11 @@ export interface SemanticClaim {
   severity?: FindingSeverity
 }
 
-export type SemanticValidationResult =
+type SemanticValidationResult =
   | { ok: true; claim: SemanticClaim }
   | { ok: false; problems: string[] }
 
-export interface ValidateSemanticClaimOptions {
+interface ValidateSemanticClaimOptions {
   /** Zone files. When supplied, a claim outside the zone is rejected. */
   files?: readonly string[]
 }

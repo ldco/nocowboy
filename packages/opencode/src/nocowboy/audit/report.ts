@@ -180,6 +180,32 @@ export interface TextOptions {
   metrics?: MetricsReport
 }
 
+/** Lines describing one finding; shared by the flat and language-grouped views. */
+function findingLines(finding: AuditFinding): string[] {
+  const lines: string[] = []
+  lines.push(`${finding.path}:${finding.line}  ${finding.severity.toUpperCase()}  ${finding.confidence}`)
+  lines.push(`  rule: ${finding.language}/${finding.ruleId}@${finding.ruleVersion} (${finding.detector})`)
+  lines.push(`  message: ${finding.message}`)
+  lines.push("  evidence:")
+  for (const item of finding.evidence) lines.push(`    - ${item}`)
+  if (finding.repro.trim()) lines.push(`  repro: ${finding.repro}`)
+  return lines
+}
+
+function coverageLines(options: TextOptions): string[] {
+  const lines: string[] = []
+  const unknown = options.coverage?.languages.find((entry) => entry.language === "unknown")
+  if (unknown) {
+    lines.push("")
+    lines.push(`coverage: ${unknown.findings} finding(s) in unknown language (${unknown.sources.join(", ")})`)
+  }
+  if (options.metrics) {
+    lines.push("")
+    lines.push(renderMetrics(options.metrics))
+  }
+  return lines
+}
+
 /** Human-readable report: every finding shows severity, confidence and evidence. */
 export function renderText(findings: readonly AuditFinding[], options: TextOptions = {}): string {
   const lines: string[] = []
@@ -189,22 +215,66 @@ export function renderText(findings: readonly AuditFinding[], options: TextOptio
     lines.push(`audit: ${findings.length} finding(s)`)
     for (const finding of findings) {
       lines.push("")
-      lines.push(`${finding.path}:${finding.line}  ${finding.severity.toUpperCase()}  ${finding.confidence}`)
-      lines.push(`  rule: ${finding.language}/${finding.ruleId}@${finding.ruleVersion} (${finding.detector})`)
-      lines.push(`  message: ${finding.message}`)
-      lines.push("  evidence:")
-      for (const item of finding.evidence) lines.push(`    - ${item}`)
-      if (finding.repro.trim()) lines.push(`  repro: ${finding.repro}`)
+      lines.push(...findingLines(finding))
     }
   }
-  const unknown = options.coverage?.languages.find((entry) => entry.language === "unknown")
-  if (unknown) {
-    lines.push("")
-    lines.push(`coverage: ${unknown.findings} finding(s) in unknown language (${unknown.sources.join(", ")})`)
+  lines.push(...coverageLines(options))
+  return lines.join("\n")
+}
+
+/** Findings grouped by their canonical language, sorted for stable output. */
+export interface LanguageGroup {
+  language: string
+  findings: AuditFinding[]
+}
+
+export function groupFindingsByLanguage(findings: readonly AuditFinding[]): LanguageGroup[] {
+  const byLanguage = new Map<string, AuditFinding[]>()
+  for (const finding of findings) {
+    const list = byLanguage.get(finding.language)
+    if (list) list.push(finding)
+    else byLanguage.set(finding.language, [finding])
   }
-  if (options.metrics) {
-    lines.push("")
-    lines.push(renderMetrics(options.metrics))
+  return [...byLanguage.entries()]
+    .sort((left, right) => left[0].localeCompare(right[0]))
+    .map(([language, group]) => ({ language, findings: group }))
+}
+
+interface GroupedTextOptions extends TextOptions {
+  /** Languages the registry has at least one rule for. */
+  withRules?: readonly string[]
+  /** Detected languages with no registered rule: an explicit coverage hole. */
+  withoutRules?: readonly string[]
+}
+
+/**
+ * Language-grouped report. The flat report is still available for callers that
+ * want one chronological listing; this view makes a per-language filter legible
+ * and names languages that have no rule at all instead of folding them into
+ * silence.
+ */
+export function renderTextGrouped(findings: readonly AuditFinding[], options: GroupedTextOptions = {}): string {
+  const groups = groupFindingsByLanguage(findings)
+  const lines: string[] = []
+  if (findings.length === 0) {
+    lines.push("audit: no findings")
+  } else {
+    lines.push(`audit: ${findings.length} finding(s) in ${groups.length} language(s)`)
+    for (const group of groups) {
+      lines.push("")
+      lines.push(`[${group.language}] ${group.findings.length} finding(s)`)
+      for (const finding of group.findings) {
+        lines.push("")
+        lines.push(...findingLines(finding))
+      }
+    }
+  }
+  lines.push(...coverageLines(options))
+  if (options.withRules && options.withRules.length > 0) {
+    lines.push(`coverage: languages with rules: ${options.withRules.join(", ")}`)
+  }
+  if (options.withoutRules && options.withoutRules.length > 0) {
+    lines.push(`coverage: languages without rules: ${options.withoutRules.join(", ")}`)
   }
   return lines.join("\n")
 }

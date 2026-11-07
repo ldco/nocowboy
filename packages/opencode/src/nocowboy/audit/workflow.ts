@@ -1,0 +1,392 @@
+/**
+ * End-to-end audit workflow: run the rules, dedupe, ratchet, report.
+ *
+ * `full` audits the whole scope; `diff` audits the changed files plus their
+ * one-hop graph zone (`incremental.ts`). Both modes share one finding model, one
+ * stable-id dedupe and one tracked baseline, so a language filter or a diff run
+ * cannot invent a second ticket or hide a regression.
+ *
+ * Language coverage is part of the result, not a footnote: the report groups
+ * findings by canonical language and names every detected language with no
+ * registered rule. A run is never "clean" for a language it did not inspect.
+ */
+
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import { buildAstGraph } from "../knowledge-graph/ast"
+import type { GraphSnapshot } from "../knowledge-graph/provider"
+import {
+  AUDIT_BASELINE_PATH,
+  loadBaseline,
+  type AuditBaseline,
+} from "./baseline"
+import { LANGUAGE_CAPABILITIES, capabilityForExtension, listAuditSourceFiles } from "./capability"
+import { dedupeFindings, type AuditFinding } from "./finding"
+import { buildGraphIndex, incrementalTargets } from "./incremental"
+import { detectProjectLanguages, fileLanguage } from "./languages/detect"
+import { createLanguagePackRegistry, scanSource } from "./languages/registry"
+import type { LanguagePack } from "./languages/types"
+import {
+  coreRegistry,
+  type AuditCoverage as RegistryAuditCoverage,
+  type AuditRuleRegistry,
+  type LanguageCoverage as RegistryLanguageCoverage,
+} from "./registry"
+import { evaluateRatchet, renderRatchetSummary, type RatchetResult } from "./ratchet"
+import { AUDIT_SEEN_PATH, AuditSeenState } from "./seen"
+import { groupFindingsByLanguage, renderTextGrouped, type LanguageGroup } from "./report"
+import { runGraphAudit, type GraphAuditResult } from "./rules/graph"
+import {
+  runSemanticAudit,
+  type SemanticAuditReport,
+  type SemanticSubsystemInput,
+} from "./semantic/pipeline"
+import type { SemanticAgent } from "./semantic/runner"
+
+type AuditWorkflowMode = "full" | "diff"
+
+export class AuditWorkflowError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = "AuditWorkflowError"
+  }
+}
+
+interface SemanticOptions {
+  agent: SemanticAgent
+  maxSymbols?: number
+  maxEdges?: number
+}
+
+interface AuditWorkflowOptions {
+  root: string
+  mode: AuditWorkflowMode
+  /** Language label or extension (`python`, `py`, `typescript`, `ts`). */
+  language?: string
+  /** Diff-mode anchors; omitted reads the working tree from git. */
+  changed?: readonly string[]
+  /** Baseline file; defaults to the tracked `scripts/audit-baseline.json`. */
+  baselinePath?: string
+  includeGraph?: boolean
+  includeLanguagePacks?: boolean
+  /** Explicit audit scope; defaults to every source file under `root`. */
+  files?: readonly string[]
+  /** Seen-state file; omitted uses `.nocowboy/audit/seen.json`, `null` disables it. */
+  seenPath?: string | null
+  semantic?: SemanticOptions
+}
+
+interface ReportLanguageCoverage {
+  findings: AuditFinding[]
+  groups: LanguageGroup[]
+  coverage: RegistryAuditCoverage
+  withRules: string[]
+  withoutRules: string[]
+}
+
+interface AuditWorkflowResult {
+  mode: AuditWorkflowMode
+  root: string
+  findings: AuditFinding[]
+  groups: LanguageGroup[]
+  coverage: RegistryAuditCoverage
+  withRules: string[]
+  withoutRules: string[]
+  targets: string[]
+  changed: string[]
+  graph?: { findings: number; stats: GraphAuditResult["stats"] }
+  semantic?: SemanticAuditReport
+  ratchet: RatchetResult
+  seen?: { path: string; known: number; new: number }
+  incomplete: boolean
+  exitCode: number
+}
+
+function normalizePath(value: string): string {
+  return value.trim().replace(/\\/g, "/").replace(/^\.\//, "")
+}
+
+function normalizeAll(values: readonly string[]): string[] {
+  const out: string[] = []
+  for (const value of values) out.push(normalizePath(value))
+  return out
+}
+
+function rawLanguage(label: string): string {
+  return label.trim().toLowerCase() || "unknown"
+}
+
+/**
+ * Canonical language for a label or extension. The registry is authoritative;
+ * an extension the audit matrix knows but the registry does not (`ri` -> rust)
+ * keeps its language id so coverage can name it, while a label nobody knows
+ * (`cobol`) becomes `unknown` instead of pretending to be a language.
+ */
+export function canonicalizeLanguage(label: string, registry: AuditRuleRegistry = coreRegistry()): string {
+  const raw = rawLanguage(label)
+  const known = registry.language(raw)
+  if (known) return known
+  const capability =
+    capabilityForExtension(raw) ??
+    LANGUAGE_CAPABILITIES.find((entry) => entry.language.toLowerCase() === raw)
+  if (!capability) return "unknown"
+  const mapped = capability.language.toLowerCase() === "javascript" ? "typescript" : capability.language.toLowerCase()
+  return registry.language(mapped) ?? mapped
+}
+
+function canonicalizeFindings(
+  findings: readonly AuditFinding[],
+  registry: AuditRuleRegistry,
+): AuditFinding[] {
+  return findings.map((finding) => {
+    const language = canonicalizeLanguage(finding.language, registry)
+    return language === finding.language ? finding : { ...finding, language }
+  })
+}
+
+/**
+ * Group findings by canonical language and report both sides of coverage: the
+ * languages the registry can audit and the detected languages it cannot. The
+ * stable ids are untouched; only the display language is normalized.
+ */
+export function buildReportCoverage(
+  findings: readonly AuditFinding[],
+  registry: AuditRuleRegistry = coreRegistry(),
+  detectedWithoutRules: readonly string[] = [],
+): ReportLanguageCoverage {
+  const originalSources = new Map<string, Set<string>>()
+  for (const finding of findings) {
+    const canonical = canonicalizeLanguage(finding.language, registry)
+    const sources = originalSources.get(canonical) ?? new Set<string>()
+    sources.add(rawLanguage(finding.language))
+    originalSources.set(canonical, sources)
+  }
+
+  const canonical = canonicalizeFindings(findings, registry)
+  const groups = groupFindingsByLanguage(canonical)
+  const withRules = [...new Set(registry.rules().map((rule) => rule.language))].sort()
+  const withoutRules = new Set<string>()
+  for (const label of detectedWithoutRules) {
+    const language = canonicalizeLanguage(label, registry)
+    if (language !== "unknown" && !registry.language(language)) withoutRules.add(language)
+  }
+
+  const languages: RegistryLanguageCoverage[] = []
+  let unknownCount = 0
+  for (const group of groups) {
+    if (group.language === "unknown") {
+      unknownCount = group.findings.length
+      continue
+    }
+    const known = registry.language(group.language) !== undefined
+    if (!known) withoutRules.add(group.language)
+    languages.push({
+      language: group.language,
+      known,
+      findings: group.findings.length,
+      sources: [group.language],
+    })
+  }
+  languages.sort((left, right) => left.language.localeCompare(right.language))
+  const unknownSources = [...(originalSources.get("unknown") ?? new Set(["unknown"]))].sort()
+  if (unknownCount > 0) {
+    languages.push({ language: "unknown", known: false, findings: unknownCount, sources: unknownSources })
+  }
+
+  return {
+    findings: canonical,
+    groups,
+    coverage: {
+      languages,
+      unknownLanguages: unknownCount > 0 ? unknownSources : [],
+      findings: findings.length,
+    },
+    withRules,
+    withoutRules: [...withoutRules].sort(),
+  }
+}
+
+function gitOutput(root: string, args: readonly string[]): string {
+  const result = Bun.spawnSync(["git", ...args], { cwd: root, stdout: "pipe", stderr: "ignore" })
+  if (result.exitCode !== 0) return ""
+  return new TextDecoder().decode(result.stdout)
+}
+
+/** Working-tree changes: tracked modifications plus untracked files. */
+export function gitChangedFiles(root: string): string[] {
+  const tracked = gitOutput(root, ["diff", "--name-only", "--diff-filter=ACMRT", "HEAD"])
+  const untracked = gitOutput(root, ["ls-files", "--others", "--exclude-standard"])
+  return [...new Set(normalizeAll(`${tracked}\n${untracked}`.split("\n").filter(Boolean)))].sort()
+}
+
+function changedList(value: readonly string[] | undefined, root: string, mode: AuditWorkflowMode): string[] {
+  if (value) return [...new Set(normalizeAll(value).filter(Boolean))].sort()
+  return mode === "diff" ? gitChangedFiles(root) : []
+}
+
+function readSource(root: string, path: string): string | undefined {
+  try {
+    return readFileSync(join(root, path), "utf-8")
+  } catch {
+    return undefined
+  }
+}
+
+function filesForLanguage(files: readonly string[], language: string): string[] {
+  return files.filter((file) => fileLanguage(file)?.language === language)
+}
+
+function semanticSubsystems(
+  detected: ReturnType<typeof detectProjectLanguages>,
+  files: readonly string[],
+  packs: ReadonlyMap<string, LanguagePack | undefined>,
+  filterLanguage: string | undefined,
+): SemanticSubsystemInput[] {
+  const subsystems: SemanticSubsystemInput[] = []
+  const seen = new Set<string>()
+  const add = (language: string, pack: SemanticSubsystemInput["pack"]): void => {
+    if (seen.has(language)) return
+    if (filterLanguage && language !== filterLanguage) return
+    const zone = filesForLanguage(files, language)
+    if (zone.length === 0) return
+    seen.add(language)
+    subsystems.push({ name: language, language, files: zone, ...(pack ? { pack } : {}) })
+  }
+  for (const entry of detected.languages) add(entry.language, packs.get(entry.language))
+  for (const entry of detected.unsupported) add(entry.language, undefined)
+  return subsystems
+}
+
+/**
+ * Execute one audit run. Findings are deduped by stable id before the ratchet;
+ * a diff run narrows both the graph findings and the pack scans to the changed
+ * files and their one-hop zone.
+ */
+export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<AuditWorkflowResult> {
+  const registry = coreRegistry()
+  const filterLanguage = options.language ? canonicalizeLanguage(options.language, registry) : undefined
+  if (filterLanguage === "unknown") {
+    throw new AuditWorkflowError(`unknown audit language: ${options.language}`)
+  }
+
+  const root = options.root
+  const allFiles = normalizeAll(options.files ?? listAuditSourceFiles(root)).filter(Boolean)
+  const detected = detectProjectLanguages(root)
+  const packs =
+    options.includeLanguagePacks === false
+      ? new Map()
+      : new Map(
+          (await createLanguagePackRegistry().loadDetected(detected.languages)).map((pack) => [pack.language, pack]),
+        )
+
+  const graphEnabled =
+    options.includeGraph !== false &&
+    (!filterLanguage || filterLanguage === "typescript" || filterLanguage === "any")
+  const graph = graphEnabled ? await runGraphAudit(root) : undefined
+  let snapshot: GraphSnapshot | undefined = graph?.snapshot
+  const changed = changedList(options.changed, root, options.mode)
+  if ((options.mode === "diff" || options.semantic) && !snapshot) {
+    snapshot = await buildAstGraph(root, { files: allFiles })
+  }
+
+  let targets: string[]
+  if (options.mode === "diff") {
+    targets = snapshot ? incrementalTargets(changed, buildGraphIndex(snapshot), new Set(allFiles)) : []
+  } else {
+    targets = allFiles
+  }
+  if (filterLanguage) targets = targets.filter((file) => fileLanguage(file)?.language === filterLanguage)
+
+  const findings: AuditFinding[] = []
+  if (graph) {
+    const zone = new Set(targets)
+    findings.push(...(options.mode === "diff" ? graph.findings.filter((finding) => zone.has(finding.path)) : graph.findings))
+  }
+
+  for (const path of targets) {
+    const language = fileLanguage(path)?.language
+    if (!language || (filterLanguage && language !== filterLanguage)) continue
+    const pack = packs.get(language)
+    if (!pack) continue
+    const source = readSource(root, path)
+    if (source === undefined) continue
+    findings.push(...scanSource(pack, path, source))
+  }
+
+  let semantic: SemanticAuditReport | undefined
+  if (options.semantic) {
+    const subsystems = semanticSubsystems(detected, allFiles, new Map(packs), filterLanguage)
+    semantic = await runSemanticAudit({
+      subsystems,
+      agent: options.semantic.agent,
+      ...(snapshot ? { graph: snapshot } : {}),
+      findings: dedupeFindings(findings),
+      ...(options.semantic.maxSymbols !== undefined || options.semantic.maxEdges !== undefined
+        ? { limits: { maxSymbols: options.semantic.maxSymbols, maxEdges: options.semantic.maxEdges } }
+        : {}),
+    })
+    findings.push(...semantic.findings)
+  }
+
+  const deduped = dedupeFindings(findings)
+  const selected = filterLanguage
+    ? deduped.filter(
+        (finding) =>
+          finding.language === filterLanguage || (filterLanguage === "typescript" && finding.language === "any"),
+      )
+    : deduped
+  const report = buildReportCoverage(
+    selected,
+    registry,
+    detected.unsupported.map((entry) => entry.language),
+  )
+  const incomplete = semantic ? semantic.coverage.unchecked.length > 0 : false
+  const baselinePath = options.baselinePath ?? join(root, AUDIT_BASELINE_PATH)
+  const baseline: AuditBaseline = loadBaseline(baselinePath)
+  const ratchet = evaluateRatchet(report.findings, baseline, { incomplete })
+
+  let seen: AuditWorkflowResult["seen"]
+  if (options.seenPath !== null) {
+    const seenPath = options.seenPath ?? join(root, AUDIT_SEEN_PATH)
+    const state = AuditSeenState.load(seenPath)
+    const delta = state.record(report.findings)
+    state.save()
+    seen = { path: seenPath, known: delta.known, new: delta.new }
+  }
+
+  return {
+    mode: options.mode,
+    root,
+    findings: report.findings,
+    groups: report.groups,
+    coverage: report.coverage,
+    withRules: report.withRules,
+    withoutRules: report.withoutRules,
+    targets,
+    changed,
+    ...(graph ? { graph: { findings: graph.findings.length, stats: graph.stats } } : {}),
+    ...(semantic ? { semantic } : {}),
+    ratchet,
+    ...(seen ? { seen } : {}),
+    incomplete,
+    exitCode: ratchet.exitCode,
+  }
+}
+
+/** Human-readable workflow output: mode, coverage, grouped findings, ratchet. */
+export function renderWorkflowText(result: AuditWorkflowResult): string {
+  const lines = [
+    `audit ${result.mode}: ${result.findings.length} finding(s) in ${result.groups.length} language(s), ${result.targets.length} target file(s)`,
+  ]
+  if (result.mode === "diff") lines.push(`changed: ${result.changed.length === 0 ? "none" : result.changed.join(", ")}`)
+  if (result.semantic) lines.push("", result.semantic.text)
+  const grouped = renderTextGrouped(result.findings, {
+    coverage: result.coverage,
+    withRules: result.withRules,
+    withoutRules: result.withoutRules,
+  })
+  const detail = grouped.includes("\n") ? grouped.slice(grouped.indexOf("\n") + 1).replace(/^\n+/, "") : grouped
+  lines.push("", detail, "", renderRatchetSummary(result.ratchet))
+  if (result.seen) lines.push(`seen: ${result.seen.new} new, ${result.seen.known} already recorded`)
+  return lines.join("\n")
+}

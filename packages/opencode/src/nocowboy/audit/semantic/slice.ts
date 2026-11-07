@@ -58,7 +58,7 @@ export interface SemanticSlice {
   }
 }
 
-export interface BuildSemanticSliceOptions {
+interface BuildSemanticSliceOptions {
   subsystem: string
   language: string
   /** Zone files. Normalized to posix and filtered against ignored directories. */
