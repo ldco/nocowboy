@@ -292,13 +292,15 @@
     {
       "id": "audit-mcp-hygiene",
       "title": "Audit mcp hygiene",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.25.0",
       "notes": "> Релиз v1.25.0. Мёртвый MCP не должен переживать свой пакет.\n\n## Контекст\n\n`mcp-minimize` убрал retired-серверы из shipped defaults, но **per-project config и локальные shells остались**.\nФакт: `PuppetMaster4/.nocowboy/nocowboy.jsonc` всё ещё объявлял `puppetmaster` enabled и указывал на\n`.../packaging/mcp-servers/puppetmaster/src/index.ts`, которого нет; в `packaging/mcp-servers` лежали\n8 retired-shell'ов (constitution, contract-guard, git, hooks, ncp-validator, plugin-registry, ralph, score-engine).\nТакой сервер «никогда не включается», но выглядит как рабочий — ровно тот класс мёртвых деклараций, который нельзя\nоставлять.\n\n## Что делает\n\n- Проверяет каждый MCP-конфиг (`nocowboy.json`, `.nocowboy/nocowboy.jsonc`): launch path существует, пакет установлен,\n  enabled-сервер реально стартует (handshake/TCP), retired/duplicate/никогда-не-стартующие — finding.\n- Удаляет мёртвые декларации с отчётом; для community — lazy start по требованию; default — только `nutausik`.\n- Проверяет, что `packaging/mcp-servers` не содержит retired-shell'ов.\n- Чистит PM4-конфиг (уже сделано вручную) и фиксирует это тестом, чтобы регресс не вернулся.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/mcp/{launcher,ports,lifecycle}.ts`\n- `packages/opencode/src/nocowboy/config/*`, CLI/TUI `/mcp`\n- `packages/opencode/test/nocowboy/config/shipped-mcp-defaults.test.ts`\n- `packages/opencode/test/nocowboy/mcp-control.test.ts`\n- `.nocowboy/nocowboy.jsonc` (проектные конфиги)\n\n## AC\n\n- Ни один конфиг не содержит MCP с несуществующим launch path; проверка валит коммит/аудит.\n- Enabled-сервер стартует; если нет — finding, не тихий disable.\n- Retired-имена отсутствуют в конфигах и `packaging/mcp-servers`.\n- PM4-конфиг без `puppetmaster`; `packaging/mcp-servers` пуст; тест на регресс.\n- Отчёт: список серверов, статус, причина.\n\n**Priority:** P1\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-mcp-hygiene.md",
       "source": "docs/backlog/working/1.25.0/audit-mcp-hygiene.md",
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-07T13:48:38.662Z"
+        "started_at": "2026-11-07T13:48:38.662Z",
+        "merged_at": "2026-11-07T14:22:42.836Z",
+        "merged_sha": "4af98e741483127da0bd375935096db684bdc421",
+        "attempts": 1
       }
     },
     {
