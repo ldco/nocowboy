@@ -22,7 +22,11 @@
 - Оси: тип (CLI/IDE/cloud), open source/лицензия, local/cloud, модели/провайдеры, BYOK, роли агентов,
   roadmap/backlog, audit/merge gate, память, MCP, skills/plugins, sandbox/permissions, worktrees, subagents,
   Russian/152-ФЗ, self-hosted/offline, TUI/IDE, цена.
-- Честные слабые места: экосистема, качество промптов/моделей, Windows, размер бинарника, first-run, enterprise.
+- Честные слабые места (проверено по коду 2026-11-07, не повторять устаревшие утверждения):
+  - **prompt quality:** промпты **есть** — 16 model-specific файлов в `packages/opencode/src/session/prompt/` (121 KB суммарно, включая `nocowboy-ru.txt`). Проблема не в отсутствии, а в отсутствии eval-корпуса/регрессии и в наследовании от форка; качество зависит от модели. Утверждение «architect prompt 2250 chars / промптов нет» — устарело.
+  - **binary size:** измерено 162 MB linux-x64 и 111 MB darwin-arm64 (`packages/opencode/dist/...`). Причина — все tree-sitter WASM + embedded web UI + sidecars; отдельного size-budget гейта нет. Это цена offline single-binary; минус для скачивания/обновлений.
+  - **first-run:** `nocowboy init` — интерактивный выбор провайдера/MCP/indexing; миграции NUTAUSIK идемпотентны (56 DDL, 185-строчный runner). Замера first-run нет; доминировать может indexing, а не миграция. Не повторять «30–90 s DB migration» без измерения.
+  - **enterprise:** server auth — только Basic (один пароль); нет SSO/SAML/SCIM/OIDC, org/fleet, multi-user RBAC, central policy, compliance-сертификатов/SLA. Локальные permissions/attestations/152-ФЗ есть, но это не enterprise-grade.
 - Ссылка на воспроизводимый бенчмарк (`docs-harness-benchmark`), а не только таблица.
 
 ## Точки кода
