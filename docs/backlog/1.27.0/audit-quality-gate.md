@@ -9,7 +9,7 @@
 
 ## Что делает
 
-- Per-domain corpus (clean + defect) и целевые FPSR/DER/ADR.
+- Per-domain corpus (clean + defect) и целевые FPSR/DER/ADR: security (ASVS/CWE), legal (152-ФЗ), devops (инструменты), ui/ux, design, api/db, deps, perf, code.
 - Регрессионный suite: новый промпт/модель/правило не ухудшает метрики.
 - Инвариант «нет находки без evidence»; self-audit на NoCowboy как release-артефакт.
 - Release gate: аудит не проходит, если качество ниже целевого.

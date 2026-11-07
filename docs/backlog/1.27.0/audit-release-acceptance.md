@@ -9,7 +9,7 @@
 
 ## Что делает
 
-- Фиксирует release-level чеклист: все домены (ui/ux, design, security, api, db, devops, deps, perf, code, docs/config) реализованы и имеют corpus/метрики.
+- Фиксирует release-level чеклист: все домены (ui/ux, design, security, legal/152-ФЗ, api, db, devops/infra, deps, perf, code, docs/config) реализованы и имеют corpus/метрики.
 - Кнопка/`/audit` работает в любой момент и после roadmap finish; отчёт пишется в `docs/audit/`.
 - Evidence-инвариант: confirmed без evidence/repro не существует; unchecked не выдаётся за clean.
 - Прогон на двух эталонных проектах (TS-приложение и Python/Go-сервис) + self-audit NoCowboy.
@@ -23,7 +23,7 @@
 
 ## AC
 
-- Чеклист всех доменов зелёный; ни один домен не «silent unchecked».
+- Чеклист всех доменов зелёный; ни один домен не «silent unchecked», включая legal/152-ФЗ и infra (nginx/traefik/k8s/terraform).
 - Кнопка и автозапуск после roadmap работают; отчёт в `docs/audit/`.
 - Два эталонных проекта + self-audit прогнаны; отчёты приложены.
 - Метрики качества приложены; «лучший» либо доказан, либо не заявляется.

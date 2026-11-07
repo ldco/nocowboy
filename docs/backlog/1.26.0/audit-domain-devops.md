@@ -1,31 +1,43 @@
 # Audit domain devops
 
-> Релиз v1.26.0. DevOps/конфиги сейчас вне аудита.
+> Релиз v1.26.0. DevOps — проектно-зависимый домен: не предполагаем стек, а детектируем инструменты.
 
 ## Контекст
 
-Dockerfile/CI/IaC/config исключены из scope (`NON_CODE_EXTENSIONS`) или не имеют правил. Для «полного аудита»
-это дыра: root-контейнеры, плавающие теги, секреты в CI, широкие permissions.
+Dockerfile/CI — это только начало. В проекте могут быть nginx, traefik, Caddy, Envoy, HAProxy, Kubernetes/Helm,
+Terraform/Ansible, systemd, Postgres/MySQL/Redis/Mongo, Kafka/RabbitMQ, Prometheus/Grafana/Loki, Vault, S3/MinIO,
+Cloudflare и другое. Проверять «вообще DevOps» одним списком нельзя — нужен **реестр адаптеров**.
 
 ## Что делает
 
-- Dockerfile: pinned base image, non-root, multi-stage, cache, secrets, healthcheck.
-- CI: permissions, pinned actions, secrets, кэш, reproducibility, обязательные проверки.
-- IaC/config: env drift, опасно широкие права, публичные бакеты/порты.
-- Детерминированные правила; явный unchecked для неподдержанных форматов.
+- Детектирует инструменты по манифестам/файлам/конфигам.
+- Для каждого найденного — адаптер с правилами и conformance-fixture:
+  - **Контейнеры:** Dockerfile, compose, .dockerignore (root, latest, secrets, caps, healthcheck, multi-stage).
+  - **Kubernetes/Helm/Kustomize:** securityContext, PodSecurity, resources, probes, network policies, secrets, RBAC, pull policy.
+  - **Edge/proxy:** nginx, traefik, Caddy, Envoy, HAProxy — TLS, headers, rate limit, timeouts, upstreams, exposed admin, `client_max_body_size`, auth.
+  - **IaC:** Terraform/Pulumi/Ansible/CloudFormation — state encryption, public resources, IAM, drift.
+  - **CI/CD:** GitHub Actions, GitLab CI, Jenkins, Drone, Woodpecker — pinned actions, permissions, secrets, cache, artifacts, required checks.
+  - **Runtime:** systemd/supervisor/cron — user, restart, limits.
+  - **Данные:** Postgres/MySQL/Redis/Mongo/Kafka/RabbitMQ — auth, TLS, persistence, backups, exposure.
+  - **Наблюдаемость:** Prometheus/Grafana/Loki/OTel — retention, PII, alerting.
+  - **Секреты:** Vault/SOPS/SealedSecrets — rotation, access.
+  - **Cloud/edge:** Cloudflare, S3/MinIO, CDN — public access, TLS, WAF.
+- Инструмент без адаптера — **unchecked**, не clean.
+- Детерминированные конфиг-правила + semantic-ревью топологии (SPOF, открытый admin, нет бэкапов, нет TLS между сервисами).
 
 ## Точки кода
 
 - новый `packages/opencode/src/nocowboy/audit/rules/devops.ts`
-- `capability.ts` (scope)
-- тесты и фикстуры
+- реестр адаптеров `audit/infra/*` (по образцу language packs/conformance)
+- `capability.ts` (scope), тесты и фикстуры good/bad на каждый адаптер
 
 ## AC
 
-- Dockerfile/CI defect-кейсы ловятся; clean-кейсы без FP.
-- Неподдержанный формат — unchecked, не clean.
-- Отчёт: devops-секция.
-- Тесты на каждый класс.
+- Минимум nginx, traefik, Docker, Kubernetes, CI покрыты адаптерами и фикстурами.
+- Инструмент без адаптера явно unchecked; молчаливого clean нет.
+- Evidence: `file:line`, `nginx -t` / `docker build` / `terraform validate` / конфиг-проверка.
+- Отчёт: devops-секция по инструментам.
+- Тест на детекцию, на clean-кейс и на unchecked.
 
 **Priority:** P1
 

@@ -13,7 +13,7 @@
   HTML (a11y basics: alt/aria/labels, inline handlers),
   JSON/YAML (config drift, secrets, CI permissions, package scripts),
   MD (broken links, stale references),
-  Dockerfile/CI (base image pinning, root user, cache, reproducibility),
+  Dockerfile/CI, docker-compose, Kubernetes/Helm, nginx/traefik/Caddy/Envoy/HAProxy, Terraform/Ansible, systemd, observability configs (base image pinning, root, TLS, headers, rate limit, permissions, exposed admin, reproducibility),
   SQL (destructive migrations, missing indexes — базово).
 - Тип без детектора — явно `unchecked`, никогда `clean`.
 
@@ -29,7 +29,7 @@
 
 - Для каждого типа есть минимум один детектор и fixture bad/good.
 - Тип без детектора попадает в unchecked, не в clean.
-- Ни один ассет не игнорируется молча; scope-тест перечисляет типы.
+- Ни один ассет не игнорируется молча; scope-тест перечисляет типы, включая infra-конфиги (nginx/traefik/k8s/terraform).
 - Полный прогон остаётся < разумного времени; результаты в общем отчёте.
 
 **Priority:** P1
