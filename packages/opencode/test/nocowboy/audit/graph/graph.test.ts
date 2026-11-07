@@ -374,6 +374,39 @@ describe("source masking", () => {
     // The consumed export after the template is not reported.
     expect(dead.some((finding) => finding.message.includes("`usedAfterTemplate`"))).toBe(false)
   })
+
+  test("a regex literal inside an interpolation does not swallow later exports", async () => {
+    const tick = "`"
+    // `@` stands in for a backtick so the fixture stays readable. The first
+    // regex matches a backtick, the second a backslash and a quote: a scanner
+    // without a regex branch treats those characters as literal delimiters and
+    // blanks the rest of the file.
+    const source = [
+      'const stripBacktick = (value: string) => @${value.replace(/@/g, "\'")}@',
+      "",
+      "export function unusedAfterRegexInInterpolation() {",
+      "  return stripBacktick",
+      "}",
+      "",
+      'const escapeJson = (value: string) => @${value.replace(/\\\\/g, "\\\\\\\\").replace(/"/g, \'\\\\"\')}@',
+      "",
+      "export function unusedAfterSecondRegexInInterpolation() {",
+      "  return escapeJson",
+      "}",
+      "",
+    ].join("\n").replaceAll("@", tick)
+
+    const root = project({
+      "src/regex-in-template.ts": source,
+      "src/index.ts": "export const root = 1\n",
+    })
+
+    const result = await runGraphAudit(root)
+    const dead = findingsFor(result, GRAPH_RULE_IDS.deadExports)
+
+    expect(dead.some((finding) => finding.message.includes("`unusedAfterRegexInInterpolation`"))).toBe(true)
+    expect(dead.some((finding) => finding.message.includes("`unusedAfterSecondRegexInInterpolation`"))).toBe(true)
+  })
 })
 
 describe("policy", () => {

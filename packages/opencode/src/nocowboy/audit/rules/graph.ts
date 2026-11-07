@@ -403,19 +403,60 @@ function skipQuoted(source: string, start: number): number {
 }
 
 /**
+ * A `/` starts a regex literal only where a value cannot end; after an
+ * identifier, number, `)` or `]` it is division. This is the standard
+ * approximation and is enough to keep the scanner aligned.
+ */
+const VALUE_END = /[A-Za-z0-9_$)\]]/
+
+/**
+ * Index just past the regex literal that starts at `start` (the `/`). Escapes
+ * and `[ … ]` character classes are tracked, so a `/`, quote or backtick inside
+ * the pattern never ends it.
+ */
+function regexEnd(source: string, start: number): number {
+  let index = start + 1
+  let inClass = false
+  while (index < source.length) {
+    const current = source[index]
+    if (current === "\\") {
+      index += 2
+      continue
+    }
+    if (current === "[") inClass = true
+    else if (current === "]") inClass = false
+    else if (current === "/" && !inClass) {
+      index += 1
+      return index
+    } else if (current === "\n") return index
+    index += 1
+  }
+  return index
+}
+
+/**
  * End of the template literal that starts at `start` (the opening backtick):
  * the index just past its closing backtick.
  *
  * A `${ … }` expression is scanned as code with its own brace depth, so a
  * nested template literal inside an interpolation closes at its own backtick
- * instead of ending the outer literal. Treating `${` as plain text desynchronises
- * the scanner on `\`${`\`…`\`}` and blanks the rest of the file — which hides
- * real exports and makes the audit report a false clean.
+ * instead of ending the outer literal. The expression is real code: strings,
+ * comments and regex literals are skipped with the same rules as the top-level
+ * scanner. Without the regex branch a `/` inside `${}` (for example
+ * `${value.replace(/`/g, "'")}`) starts a pattern whose quotes and backticks
+ * would open frames, so the scanner desynchronises and blanks the rest of the
+ * file — which hides real exports and makes the audit report a false clean.
  */
 function templateEnd(source: string, start: number): number {
-  type Frame = { kind: "template" } | { kind: "expression"; depth: number }
+  type Frame = { kind: "template" } | { kind: "expression"; depth: number; lastSignificant: string }
   const stack: Frame[] = [{ kind: "template" }]
   let index = start + 1
+  const closeTemplate = (): void => {
+    stack.pop()
+    index += 1
+    const parent = stack[stack.length - 1]
+    if (parent?.kind === "expression") parent.lastSignificant = "x"
+  }
   while (index < source.length && stack.length > 0) {
     const frame = stack[stack.length - 1]
     if (!frame) break
@@ -426,12 +467,11 @@ function templateEnd(source: string, start: number): number {
         continue
       }
       if (char === "`") {
-        stack.pop()
-        index += 1
+        closeTemplate()
         continue
       }
       if (char === "$" && source[index + 1] === "{") {
-        stack.push({ kind: "expression", depth: 0 })
+        stack.push({ kind: "expression", depth: 0, lastSignificant: "" })
         index += 2
         continue
       }
@@ -445,6 +485,7 @@ function templateEnd(source: string, start: number): number {
     }
     if (char === '"' || char === "'") {
       index = skipQuoted(source, index)
+      frame.lastSignificant = "x"
       continue
     }
     if (char === "/" && source[index + 1] === "/") {
@@ -458,8 +499,14 @@ function templateEnd(source: string, start: number): number {
       index = Math.min(index + 2, source.length)
       continue
     }
+    if (char === "/" && !VALUE_END.test(frame.lastSignificant)) {
+      index = regexEnd(source, index)
+      frame.lastSignificant = "x"
+      continue
+    }
     if (char === "{") {
       frame.depth += 1
+      frame.lastSignificant = char
       index += 1
       continue
     }
@@ -470,9 +517,11 @@ function templateEnd(source: string, start: number): number {
         continue
       }
       frame.depth -= 1
+      frame.lastSignificant = char
       index += 1
       continue
     }
+    if (!/\s/.test(char ?? "")) frame.lastSignificant = char ?? ""
     index += 1
   }
   return index
@@ -496,10 +545,6 @@ function maskSource(source: string, maskStrings: boolean): string {
   const blank = (from: number, to: number): void => {
     for (let index = from; index < to; index++) if (out[index] !== "\n") out[index] = " "
   }
-  // A `/` starts a regex literal only where a value cannot end; after an
-  // identifier, number, `)` or `]` it is division. This is the standard
-  // approximation and is enough to keep the scanner aligned.
-  const valueEnd = /[A-Za-z0-9_$)\]]/
   let lastSignificant = ""
   let index = 0
   while (index < source.length) {
@@ -520,24 +565,9 @@ function maskSource(source: string, maskStrings: boolean): string {
       blank(start, index)
       continue
     }
-    if (char === "/" && !valueEnd.test(lastSignificant)) {
+    if (char === "/" && !VALUE_END.test(lastSignificant)) {
       const start = index
-      index += 1
-      let inClass = false
-      while (index < source.length) {
-        const current = source[index]
-        if (current === "\\") {
-          index += 2
-          continue
-        }
-        if (current === "[") inClass = true
-        else if (current === "]") inClass = false
-        else if (current === "/" && !inClass) {
-          index += 1
-          break
-        } else if (current === "\n") break
-        index += 1
-      }
+      index = regexEnd(source, index)
       if (maskStrings) blank(start, index)
       lastSignificant = "x"
       continue

@@ -62,9 +62,21 @@ most of that mass; both are fixed in `audit/rules/graph.ts`:
    template literal closes at its own backtick instead of ending the outer one.
    Without that, `audit/languages/lint.ts` desynchronised and lost four real
    exports (`normalizeRuleLanguage`, `ruleFixtureKey`, `isLanguagePackRule`,
-   `lintRuleRegistry`) plus the story fixtures after it — a false clean. Regex
-   awareness keeps files such as `packages/nutausik/src/config.ts` (a `/…|`/`/`
-   literal) intact.
+   `lintRuleRegistry`) plus the story fixtures after it — a false clean. The
+   expression frame runs the same regex rules as the top level (`VALUE_END`
+   heuristic, `[ … ]` classes, `\` escapes), so a `/` inside `${ }` never
+   opens a string or template frame: `${value.replace(/`/g, "'")}` and
+   `${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}` mask correctly.
+   Regex awareness keeps files such as `packages/nutausik/src/config.ts` (a
+   `/…|`/`/` literal) and `config/markdown.ts` intact.
+
+   Measured with the TypeScript 5.8.2 parser as ground truth over all
+   `packages/**/*.ts(x)` (2724 files, 9160 exports): **0 real module exports are
+   hidden by masking**. Before the regex branch in the expression frame the same
+   check reported 4 hidden exports — `config/markdown.ts` `parse`,
+   `FrontmatterError`, `ConfigMarkdown` and `audit/semantic/prompt.ts`
+   `renderSemanticPrompt`; the earlier single-backtick scanner additionally hid
+   the four `lint.ts` exports above.
 
 Total: **285 dead-export records** (88 files) no longer occur, measured against
 the 1.24.0 baseline:
@@ -137,6 +149,10 @@ tests for both precision fixes:
   a `/` and a following string is followed by an unused and a used export; the
   unused one is still reported and the used one is not. The test fails on the
   single-backtick scanner and passes on the nested scanner;
+- **"a regex literal inside an interpolation does not swallow later exports"**:
+  `${value.replace(/`/g, "'")}` and a regex pair for backslash and quote are
+  each followed by an unused export; both must still be reported. The test
+  fails without the expression-frame regex branch and passes with it;
 - dead exports are `hypothesis` and no graph rule is in the blocking policy.
 
 `baseline-control.test.ts` asserts a prune records every removed id and its
