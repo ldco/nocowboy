@@ -31,6 +31,20 @@ export type AgentState = "working" | "waiting" | "stalled" | "loop" | "zombie"
 
 export const AGENT_STATE_ORDER: readonly AgentState[] = ["working", "waiting", "stalled", "loop", "zombie"]
 
+/** The subset of states that are actual problems, derived from the full order. */
+export type ProblemState = Exclude<AgentState, "working">
+
+export function isProblemState(state: AgentState): state is ProblemState {
+  return state !== "working"
+}
+
+/**
+ * States the Problems tab reports, in the same urgency order as
+ * `AGENT_STATE_ORDER`. Healthy `working` sessions belong to the Activity tab,
+ * so they are deliberately absent here.
+ */
+export const PROBLEM_STATE_ORDER: readonly ProblemState[] = AGENT_STATE_ORDER.filter(isProblemState)
+
 export type ProgressConfig = {
   /** No progress for this long (and no tool in flight, no wait) means stalled. */
   stallMs: number

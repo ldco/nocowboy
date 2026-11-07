@@ -19,11 +19,12 @@ import { icons } from "@/nocowboy/icons"
 import { FoldSection } from "@/nocowboy/components/fold-section"
 import { errorMessage } from "@/util/error"
 import {
-  AGENT_STATE_ORDER,
+  PROBLEM_STATE_ORDER,
   ProgressDetector,
   SessionProgressSource,
   groupAgents,
   handoffAgent,
+  isProblemState,
   nudgeAgent,
   resolveProgressConfig,
   type AgentProgressView,
@@ -82,9 +83,10 @@ function duration(ms: number): string {
 }
 
 /**
- * Rows are grouped in urgency order (working first, zombie last) and every
- * non-working row carries the two operator actions. Selecting an action is a
- * mouse press, matching the rest of the sidebar.
+ * Only actionable problem states are rendered — `working` is healthy and lives
+ * in the Activity tab. Rows are grouped in urgency order (waiting first,
+ * zombie last) and every row carries the two operator actions. Selecting an
+ * action is a mouse press, matching the rest of the sidebar.
  */
 export function ProblemsView(props: {
   agents: readonly AgentProgressView[]
@@ -94,15 +96,16 @@ export function ProblemsView(props: {
   onHandoff?: (agentID: string) => void
 }) {
   const labels = createMemo(() => props.labels ?? DEFAULT_PROBLEMS_LABELS)
-  const groups = createMemo(() => groupAgents(props.agents))
+  const problems = createMemo(() => props.agents.filter((agent) => isProblemState(agent.state)))
+  const groups = createMemo(() => groupAgents(problems()))
 
   return (
     <box flexDirection="column" flexGrow={1} paddingRight={1}>
       <Show
-        when={props.agents.length > 0}
+        when={problems().length > 0}
         fallback={<text fg={props.theme.textMuted} wrapMode="word">{labels().empty}</text>}
       >
-        <For each={AGENT_STATE_ORDER}>
+        <For each={PROBLEM_STATE_ORDER}>
           {(state) => (
             <Show when={groups()[state].length > 0}>
               <box flexDirection="column" paddingBottom={1}>
@@ -119,7 +122,7 @@ export function ProblemsView(props: {
                             {agent.waitingReason ? ` · ${agent.waitingReason}` : ""}
                           </span>
                         </text>
-                        <Show when={agent.state !== "working" && props.onNudge && props.onHandoff}>
+                        <Show when={props.onNudge && props.onHandoff}>
                           <box flexDirection="row" gap={1}>
                             <text fg={props.theme.warning} onMouseDown={() => props.onNudge?.(agent.id)}>
                               [{labels().nudge}]

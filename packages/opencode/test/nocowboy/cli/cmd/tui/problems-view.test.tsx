@@ -1,7 +1,12 @@
 /** @jsxImportSource @opentui/solid */
 import { expect, test } from "bun:test"
 import { testRender } from "@opentui/solid"
-import type { AgentProgressView } from "@/nocowboy/agent-teams"
+import {
+  PROBLEM_STATE_ORDER,
+  type AgentProgressView,
+  type AgentState,
+  type ProblemState,
+} from "@/nocowboy/agent-teams"
 import {
   DEFAULT_PROBLEMS_LABELS,
   ProblemsView,
@@ -20,25 +25,25 @@ const THEME: ProblemsTheme = {
 const WIDTH = 80
 const HEIGHT = 20
 
-const AGENTS: AgentProgressView[] = [
-  {
-    id: "agent-working",
-    label: "busy-worker",
-    state: "working",
-    idleMs: 2_000,
-    source: "tool",
+function agent(state: AgentState, overrides: Partial<AgentProgressView> = {}): AgentProgressView {
+  return {
+    id: `agent-${state}`,
+    label: `${state}-agent`,
+    state,
+    idleMs: state === "waiting" ? 0 : 5_000,
     since: 1,
-  },
-  {
-    id: "agent-stalled",
-    label: "stalled-agent",
-    state: "stalled",
-    idleMs: 12 * 60_000,
-    source: "tool",
-    detail: "read package.json",
-    since: 1,
-  },
-]
+    ...overrides,
+  }
+}
+
+const WORKING = agent("working", { id: "agent-working", label: "busy-worker", idleMs: 2_000 })
+const STALLED = agent("stalled", {
+  id: "agent-stalled",
+  label: "stalled-agent",
+  idleMs: 12 * 60_000,
+  source: "tool",
+  detail: "read package.json",
+})
 
 function locate(frame: string, needle: string): { x: number; y: number } {
   const rows = frame.split("\n")
@@ -49,14 +54,37 @@ function locate(frame: string, needle: string): { x: number; y: number } {
   throw new Error(`"${needle}" not found in frame:\n${frame}`)
 }
 
-test("the problems view groups agents and renders nudge/handoff for a stalled agent", async () => {
+test("a healthy working session renders the empty state, never a row", async () => {
+  const app = await testRender(
+    () => (
+      <box width={WIDTH} height={HEIGHT} flexDirection="column">
+        <ProblemsView agents={[WORKING]} theme={THEME} labels={DEFAULT_PROBLEMS_LABELS} />
+      </box>
+    ),
+    { width: WIDTH, height: HEIGHT },
+  )
+
+  try {
+    await app.renderOnce()
+    const frame = app.captureCharFrame()
+    expect(frame).toContain(DEFAULT_PROBLEMS_LABELS.empty)
+    expect(frame).not.toContain("busy-worker")
+    expect(frame).not.toContain(DEFAULT_PROBLEMS_LABELS.working)
+    expect(frame).not.toContain(`[${DEFAULT_PROBLEMS_LABELS.nudge}]`)
+    expect(frame).not.toContain(`[${DEFAULT_PROBLEMS_LABELS.handoff}]`)
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("mixed working and stalled input renders only the stalled row with its actions", async () => {
   const nudged: string[] = []
   const handed: string[] = []
   const app = await testRender(
     () => (
       <box width={WIDTH} height={HEIGHT} flexDirection="column">
         <ProblemsView
-          agents={AGENTS}
+          agents={[WORKING, STALLED]}
           theme={THEME}
           labels={DEFAULT_PROBLEMS_LABELS}
           onNudge={(id) => nudged.push(id)}
@@ -71,10 +99,11 @@ test("the problems view groups agents and renders nudge/handoff for a stalled ag
     await app.renderOnce()
     const frame = app.captureCharFrame()
 
-    expect(frame).toContain(DEFAULT_PROBLEMS_LABELS.working)
     expect(frame).toContain(DEFAULT_PROBLEMS_LABELS.stalled)
-    expect(frame).toContain("busy-worker")
     expect(frame).toContain("stalled-agent")
+    expect(frame).not.toContain("busy-worker")
+    expect(frame).not.toContain(DEFAULT_PROBLEMS_LABELS.working)
+    expect(frame).not.toContain(DEFAULT_PROBLEMS_LABELS.empty)
     expect(frame).toContain(`[${DEFAULT_PROBLEMS_LABELS.nudge}]`)
     expect(frame).toContain(`[${DEFAULT_PROBLEMS_LABELS.handoff}]`)
 
@@ -90,22 +119,77 @@ test("the problems view groups agents and renders nudge/handoff for a stalled ag
   }
 })
 
-test("an agent that is working has no operator actions", async () => {
+test.each(PROBLEM_STATE_ORDER.map((state) => [state] as const))(
+  "the %s state renders with nudge and handoff actions",
+  async (state: ProblemState) => {
+    const target = agent(state, { waitingReason: state === "waiting" ? "permission" : undefined })
+    const nudged: string[] = []
+    const handed: string[] = []
+    const app = await testRender(
+      () => (
+        <box width={WIDTH} height={HEIGHT} flexDirection="column">
+          <ProblemsView
+            agents={[WORKING, target]}
+            theme={THEME}
+            labels={DEFAULT_PROBLEMS_LABELS}
+            onNudge={(id) => nudged.push(id)}
+            onHandoff={(id) => handed.push(id)}
+          />
+        </box>
+      ),
+      { width: WIDTH, height: HEIGHT },
+    )
+
+    try {
+      await app.renderOnce()
+      const frame = app.captureCharFrame()
+
+      expect(frame).toContain(DEFAULT_PROBLEMS_LABELS[state])
+      expect(frame).toContain(target.label)
+      expect(frame).not.toContain(WORKING.label)
+      expect(frame).toContain(`[${DEFAULT_PROBLEMS_LABELS.nudge}]`)
+      expect(frame).toContain(`[${DEFAULT_PROBLEMS_LABELS.handoff}]`)
+
+      const nudge = locate(frame, `[${DEFAULT_PROBLEMS_LABELS.nudge}]`)
+      await app.mockMouse.click(nudge.x, nudge.y)
+      expect(nudged).toEqual([target.id])
+
+      const handoff = locate(frame, `[${DEFAULT_PROBLEMS_LABELS.handoff}]`)
+      await app.mockMouse.click(handoff.x, handoff.y)
+      expect(handed).toEqual([target.id])
+    } finally {
+      app.renderer.destroy()
+    }
+  },
+)
+
+test("PROBLEM_STATE_ORDER names only actionable states in urgency order", () => {
+  expect(PROBLEM_STATE_ORDER).toEqual(["waiting", "stalled", "loop", "zombie"])
+})
+
+test("problem states are grouped in urgency order", async () => {
+  const agents = PROBLEM_STATE_ORDER.map((state) => agent(state))
   const app = await testRender(
     () => (
-      <box width={WIDTH} height={HEIGHT} flexDirection="column">
-        <ProblemsView agents={[AGENTS[0]!]} theme={THEME} labels={DEFAULT_PROBLEMS_LABELS} />
+      <box width={WIDTH} height={40} flexDirection="column">
+        <ProblemsView agents={agents} theme={THEME} labels={DEFAULT_PROBLEMS_LABELS} />
       </box>
     ),
-    { width: WIDTH, height: HEIGHT },
+    { width: WIDTH, height: 40 },
   )
 
   try {
     await app.renderOnce()
     const frame = app.captureCharFrame()
-    expect(frame).toContain("busy-worker")
-    expect(frame).not.toContain(`[${DEFAULT_PROBLEMS_LABELS.nudge}]`)
-    expect(frame).not.toContain(`[${DEFAULT_PROBLEMS_LABELS.handoff}]`)
+    const rows = (["waiting", "stalled", "loop", "zombie"] as const).map(
+      (state) => locate(frame, DEFAULT_PROBLEMS_LABELS[state]).y,
+    )
+    const sorted = [...rows].sort((a, b) => a - b)
+    expect(rows).toEqual(sorted)
+    expect(frame).toContain("waiting-agent")
+    expect(frame).toContain("stalled-agent")
+    expect(frame).toContain("loop-agent")
+    expect(frame).toContain("zombie-agent")
   } finally {
     app.renderer.destroy()
   }
