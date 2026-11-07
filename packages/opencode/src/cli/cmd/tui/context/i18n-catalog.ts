@@ -494,6 +494,7 @@ export namespace I18n {
     | "autopilot.armed"
     | "autopilot.toggled"
     | "autopilot.autoApproveFailed"
+    | "audit.runStarted"
     | "app.openSessionAutopilot"
     | "app.heapSnapshot"
     | "app.updating"
@@ -1190,6 +1191,7 @@ export namespace I18n {
     "autopilot.armed": "Автопилот взведён",
     "autopilot.toggled": "Автопилот переключён",
     "autopilot.autoApproveFailed": "Не удалось {action} режим авто-подтверждения",
+    "audit.runStarted": "Полный аудит запущен",
     "app.openSessionAutopilot": "Сначала откройте сессию, чтобы включить автопилот",
     "app.heapSnapshot": "Снимок памяти записан в {files}",
     "app.updating": "Обновление до v{version}…",
@@ -1885,6 +1887,7 @@ export namespace I18n {
     "autopilot.armed": "Autopilot armed",
     "autopilot.toggled": "Autopilot toggled",
     "autopilot.autoApproveFailed": "Failed to {action} auto-approve mode",
+    "audit.runStarted": "Full audit started",
     "app.openSessionAutopilot": "Open a session first to arm autopilot",
     "app.heapSnapshot": "Heap snapshot written to {files}",
     "app.updating": "Updating to v{version}...",
@@ -2333,6 +2336,7 @@ export const phrases: Record<string, string> = {
   "Send the message": "Отправить сообщение",
   // Palette titles, categories and footer hints that were still English.
   "Autopilot — arm/pause the current goal": "Автопилот — включить/пауза текущей цели",
+  "Run the full audit": "Запустить полный аудит",
   "Background processes": "Фоновые процессы",
   "Back": "Назад",
   "Choose from all workspaces": "Выбрать из всех рабочих пространств",

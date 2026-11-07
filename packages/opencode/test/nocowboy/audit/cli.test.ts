@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import yargs from "yargs"
@@ -125,6 +125,22 @@ describe("nocowboy audit report", () => {
     const output: string[] = []
     expect(runRules({}, { out: (text) => output.push(text), err: (text) => output.push(text) })).toBe(0)
     expect(output[0]).toContain("quality-ratchet/as-any")
+  })
+})
+
+describe("nocowboy audit full --report", () => {
+  test("writes docs/audit/<date>-audit.md and names it in the output", async () => {
+    const root = mkdtempSync(join(tmpdir(), "nocowboy-audit-report-"))
+    roots.push(root)
+    const { stdout, stderr } = await cli(["audit", "full", "--root", root, "--date", "2026-01-02", "--report"])
+    expect(stderr).toBe("")
+    expect(stdout).toContain("Full audit: PASS")
+    const path = join(root, "docs", "audit", "2026-01-02-audit.md")
+    expect(existsSync(path)).toBe(true)
+    const report = readFileSync(path, "utf-8")
+    expect(report).toContain("# NoCowboy — full audit")
+    expect(report).toContain("## Run summary")
+    expect(report).toContain("nocowboy audit full --report --date 2026-01-02")
   })
 })
 

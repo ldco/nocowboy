@@ -1,0 +1,6 @@
+Run the deterministic full audit.
+
+The harness intercepts `/audit` and writes `docs/audit/<date>-audit.md` itself.
+If you are reading this template, the interception was unreachable: report that
+the full audit path is unavailable and do NOT try to emulate it by hand, edit
+`docs/roadmap.json`, or import the backlog.

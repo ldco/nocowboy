@@ -21,6 +21,7 @@ import { MERGED_STATUS, normalizeStatus } from "@/nocowboy/roadmap/status"
 import { GoalService, auditAttemptNeeded, auditPending, type Goal } from "@/nocowboy/session/goal"
 import { emptyTokens } from "@/nocowboy/phase-cost"
 import { recordPhase } from "@/nocowboy/phase-cost-store"
+import * as FullAudit from "@/nocowboy/audit/full-report" // nocowboy_change - full audit report after the run
 
 export interface AuditRun {
   /** The verifier exited 0. */
@@ -50,6 +51,8 @@ export interface AuditRun {
   busy?: boolean
   /** The full code audit (`audit full`) run as part of audit #2, when adopted. */
   codeAudit?: { command: string; ok: boolean; exitCode: number }
+  /** Automatic `docs/audit/<date>-audit.md` artifact written after the run. */
+  fullReport?: { ok: boolean; path?: string; error?: string }
 }
 
 /**
@@ -776,6 +779,17 @@ export interface AuditInput {
   signal?: AbortSignal
   /** Streams a visible line for the tool/chat row while the audit runs. */
   onProgress?: (line: string) => void
+  /**
+   * Write the durable full-audit report after a completion ("all") audit. It
+   * runs alongside audit #2, never replaces it. Defaults to true.
+   */
+  fullReport?: boolean
+  /** Injectable report runner (tests); defaults to the real full audit. */
+  fullReportRunner?: (input: {
+    root: string
+    signal?: AbortSignal
+    onProgress?: (line: string) => void
+  }) => Promise<FullAudit.FullAuditReportResult>
 }
 
 /** Run the whole-roadmap verifier in the trunk. Never throws. */
@@ -1087,6 +1101,26 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
     else if (committed.warning) warnings.push(committed.warning)
   }
 
+  // The full audit report is the durable artifact the audit button and
+  // `/audit` produce. A completion audit ("all", i.e. the run is finishing)
+  // writes it automatically alongside audit #2; a pre-flight ("active") audit
+  // must stay cheap. A cancelled or errored audit writes nothing.
+  let fullReport: AuditRun["fullReport"]
+  if ((input.scope ?? "all") === "all" && input.fullReport !== false && !interrupted) {
+    const runner = input.fullReportRunner ?? FullAudit.runFullAuditReport
+    try {
+      const report = await runner({ root: input.root, ...(input.signal ? { signal: input.signal } : {}), ...(input.onProgress ? { onProgress: input.onProgress } : {}) })
+      fullReport = report.ok
+        ? { ok: true, ...(report.path ? { path: report.path } : {}) }
+        : { ok: false, ...(report.error ? { error: report.error } : {}) }
+    } catch (error) {
+      fullReport = { ok: false, error: error instanceof Error ? error.message : String(error) }
+    }
+    if (fullReport && !fullReport.ok) {
+      warnings.push(`the full audit report was not written: ${fullReport.error ?? "unknown error"}`)
+    }
+  }
+
   // Recompute after promotion/archiving: the reported done count must be the
   // state the audit actually accepted, not the pre-transition snapshot.
   const after = readRoadmapFile(input.root)
@@ -1104,6 +1138,7 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
     output: result.output,
     durationMs: result.durationMs,
     ...(codeAudit ? { codeAudit: { command: codeAudit.command, ok: codeAudit.ok, exitCode: codeAudit.exitCode } } : {}),
+    ...(fullReport ? { fullReport } : {}),
     promoted: settled.promoted,
     returned: settled.returned,
     reopened: reopen.reopened,
@@ -1125,6 +1160,9 @@ export function formatResult(
     ...(result.command ? [`command: ${result.command}`] : []),
     ...(result.codeAudit
       ? [`code audit: ${result.codeAudit.command} (${result.codeAudit.ok ? "PASS" : `FAIL exit ${result.codeAudit.exitCode}`})`]
+      : []),
+    ...(result.fullReport
+      ? [result.fullReport.ok ? `full audit report: ${result.fullReport.path}` : `full audit report: FAIL — ${result.fullReport.error ?? "unknown error"}`]
       : []),
     ...(input.root ? [`root: ${input.root}`] : []),
     ...(result.head ? [`head: ${result.head.slice(0, 12)}`] : []),

@@ -98,6 +98,82 @@ const context = (sessionID: string) =>
 const instance = (directory: string) =>
   ({ directory, worktree: directory, project: { id: "test", vcs: "git" } }) as never
 
+describe("the full audit report after a roadmap run", () => {
+  it.live("a completion audit runs the full audit report automatically", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "merged", verify: ["true"] }])
+      const calls: string[] = []
+      const result = yield* Effect.promise(() =>
+        run({
+          root,
+          fullReportRunner: async (input) => {
+            calls.push(input.root)
+            return {
+              ok: true,
+              cancelled: false,
+              exitCode: 0,
+              findings: 0,
+              confirmed: 0,
+              hypothesis: 0,
+              unchecked: 0,
+              path: path.join(input.root, "docs", "audit", "2026-01-02-audit.md"),
+            }
+          },
+        }),
+      )
+      expect(result.ok).toBe(true)
+      expect(calls).toEqual([root])
+      expect(result.fullReport).toEqual({ ok: true, path: path.join(root, "docs", "audit", "2026-01-02-audit.md") })
+      expect(formatResult(result, { root })).toContain("full audit report:")
+    }),
+  )
+
+  it.live("a pre-flight (active) audit does not pay for the report", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "merged", verify: ["true"] }])
+      let calls = 0
+      const result = yield* Effect.promise(() =>
+        run({
+          root,
+          scope: "active",
+          fullReportRunner: async (input) => {
+            calls += 1
+            return {
+              ok: true,
+              cancelled: false,
+              exitCode: 0,
+              findings: 0,
+              confirmed: 0,
+              hypothesis: 0,
+              unchecked: 0,
+              path: path.join(input.root, "docs", "audit", "2026-01-02-audit.md"),
+            }
+          },
+        }),
+      )
+      expect(result.ok).toBe(true)
+      expect(calls).toBe(0)
+      expect(result.fullReport).toBeUndefined()
+    }),
+  )
+
+  it.live("writes docs/audit/<date>-audit.md with the real runner", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "merged", verify: ["true"] }])
+      const result = yield* Effect.promise(() => run({ root }))
+      expect(result.ok).toBe(true)
+      expect(result.fullReport?.ok).toBe(true)
+      expect(result.fullReport?.path).toBeDefined()
+      expect(existsSync(result.fullReport!.path!)).toBe(true)
+      // Deterministic date: the file name matches the last commit date.
+      expect(result.fullReport!.path!).toMatch(/docs\/audit\/\d{4}-\d{2}-\d{2}-audit\.md$/)
+    }),
+  )
+})
+
 describe("resolveAuditCommand", () => {
   test("prefers an explicit command, then the repo verifier, then the in-tree CLI", () => {
     const root = mkdtempSync(path.join(os.tmpdir(), "ncb-audit-cmd-"))

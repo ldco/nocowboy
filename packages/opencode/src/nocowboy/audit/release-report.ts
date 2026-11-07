@@ -147,7 +147,7 @@ export function readReleaseVersion(root: string): string {
   return version
 }
 
-function defaultGitText(args: readonly string[], cwd: string): string | undefined {
+export function defaultGitText(args: readonly string[], cwd: string): string | undefined {
   const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "ignore" })
   if (result.exitCode !== 0) return undefined
   const text = new TextDecoder().decode(result.stdout).trim()

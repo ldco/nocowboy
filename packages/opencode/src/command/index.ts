@@ -9,7 +9,7 @@ import { MCP } from "../mcp"
 import { renderPromptTemplate } from "../mcp/prompt-template"
 import { Skill } from "../skill"
 import { localReviewCommand, localReviewUncommittedCommand } from "@/nocowboy/review/command"
-import { autopilotCommand, commitCleanCommand, roadmapAuditCommand, roadmapCommand } from "@/nocowboy/autopilot/command" // nocowboy_change
+import { auditCommand, autopilotCommand, commitCleanCommand, roadmapAuditCommand, roadmapCommand } from "@/nocowboy/autopilot/command" // nocowboy_change
 import { scheduleCommand } from "@/nocowboy/scheduler/command" // nocowboy_change
 import PROMPT_REVIEW from "./template/review.txt"
 
@@ -125,6 +125,7 @@ export const layer = Layer.effect(
       commands.roadmap = roadmapCommand()
       commands["commit-clean"] = commitCleanCommand()
       commands["roadmap-audit"] = roadmapAuditCommand()
+      commands.audit = auditCommand() // full deterministic audit -> docs/audit/<date>-audit.md
       // nocowboy_change — unattended scheduled goals/commands (deterministic handler).
       commands.schedule = scheduleCommand()
 

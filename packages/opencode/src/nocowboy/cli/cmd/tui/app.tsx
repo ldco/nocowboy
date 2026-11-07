@@ -674,6 +674,31 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
               }),
           }),
       },
+      // The full audit button: same deterministic path as `/audit`, with live
+      // progress and Esc cancellation in the chat row. It never imports the
+      // backlog and never edits docs/roadmap.json.
+      {
+        name: "audit.full",
+        title: "Run the full audit",
+        category: "System",
+        run: () =>
+          void launchAutopilot({
+            sdk,
+            toast,
+            command: "audit",
+            successMessage: t("audit.runStarted"),
+            sessionID: route.data.type === "session" ? route.data.sessionID : undefined,
+            createSession: () =>
+              createAutopilotSessionFromLocal({
+                sdk,
+                toast,
+                currentAgent: () => local.agent.current(),
+                currentModel: () => local.model.current(),
+                currentVariant: () => local.model.variant.current(),
+                navigate: (sessionID) => route.navigate({ type: "session", sessionID }),
+              }),
+          }),
+      },
       {
         name: "session.autopilot",
         title: "Autopilot — arm/pause the current goal",

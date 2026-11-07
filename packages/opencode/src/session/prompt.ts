@@ -22,6 +22,7 @@ import { BackgroundProcess } from "@/nocowboy/background-process" // nocowboy_ch
 import { clearApproval, hasApproval } from "@/nocowboy/roadmap/worker-session" // nocowboy_change - approved stage auto-finish
 import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
 import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
+import * as FullAudit from "@/nocowboy/audit/full-report" // nocowboy_change - full audit report button
 import { archiveTerminalFeatures } from "@/nocowboy/roadmap/archive" // nocowboy_change - finish roadmap creates the finished archive
 import { formatRoadmapHealth, readRoadmapHealth } from "@/nocowboy/roadmap/health" // nocowboy_change - preflight gate
 import { NoCowboySessionProcessor } from "@/nocowboy/session/processor"
@@ -3302,6 +3303,157 @@ export const layer = Layer.effect(
           // the conductor never has to rediscover the in-flight work itself.
           commandArguments = `${commandArguments}\n\n${preflight}`
         }
+      }
+      if (input.command === "audit") {
+        // Deterministic full-audit entry point shared by the TUI action and
+        // `/audit`. The audit writes docs/audit/<date>-audit.md itself; this
+        // branch never touches the roadmap or the backlog. Model it as a tool
+        // part so the chat row shows live progress and Esc cancels it.
+        const startedAt = Date.now()
+        const msg: MessageV2.Assistant = {
+          id: MessageID.ascending(),
+          parentID: input.messageID ?? MessageID.ascending(),
+          role: "assistant",
+          mode: "auto",
+          agent: "auto",
+          path: { cwd: input.sessionID, root: input.sessionID },
+          cost: 0,
+          tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+          modelID: ModelID.make("auto"),
+          providerID: ProviderID.make("auto"),
+          time: { created: startedAt },
+          sessionID: input.sessionID,
+        }
+        yield* sessions.updateMessage(msg)
+        let live = "▶ Полный аудит: подготовка…\n"
+        let part: MessageV2.ToolPart = yield* sessions.updatePart({
+          id: PartID.ascending(),
+          messageID: msg.id,
+          sessionID: input.sessionID,
+          type: "tool",
+          callID: ulid(),
+          tool: "audit",
+          state: {
+            status: "running",
+            input: { action: "full" },
+            title: "Полный аудит",
+            metadata: { progress: live, elapsedMs: 0, phase: "audit" },
+            time: { start: startedAt },
+          },
+        })
+        let version = 0
+        const flush = Effect.fnUntraced(function* () {
+          let seen = -1
+          while (true) {
+            yield* Effect.sleep(Duration.millis(500))
+            if (version === seen) continue
+            seen = version
+            if (part.state.status !== "running") continue
+            part = yield* sessions.updatePart({
+              ...part,
+              state: {
+                ...part.state,
+                metadata: {
+                  ...part.state.metadata,
+                  progress: live,
+                  elapsedMs: Date.now() - startedAt,
+                  phase: "audit",
+                },
+              },
+            })
+          }
+        })
+        const fiber = yield* Effect.forkChild(flush())
+        const result: FullAudit.FullAuditReportResult = yield* Effect.promise(async (signal) => {
+          try {
+            return await FullAudit.runFullAuditReport({
+              root: roadmapRoot,
+              signal,
+              onProgress: (chunk) => {
+                live += chunk
+                if (live.length > 16_000) live = live.slice(-16_000)
+                version++
+              },
+            })
+          } catch (error) {
+            return {
+              ok: false,
+              cancelled: false,
+              exitCode: 0,
+              findings: 0,
+              confirmed: 0,
+              hypothesis: 0,
+              unchecked: 0,
+              error: error instanceof Error ? error.message : String(error),
+            }
+          }
+        }).pipe(
+          // An interrupted command must not leave a `running` part behind.
+          Effect.onInterrupt(() =>
+            Effect.gen(function* () {
+              msg.time.completed = Date.now()
+              yield* sessions.updateMessage(msg)
+              if (part.state.status === "running") {
+                part = yield* sessions.updatePart({
+                  ...part,
+                  state: {
+                    status: "error",
+                    input: part.state.input,
+                    error: "Полный аудит отменён пользователем.",
+                    metadata: { ...part.state.metadata, progress: live, ok: false, elapsedMs: Date.now() - startedAt },
+                    time: { start: part.state.time.start, end: Date.now() },
+                  },
+                })
+              }
+            }),
+          ),
+          Effect.ensuring(Fiber.interrupt(fiber)),
+        )
+        const elapsedMs = Date.now() - startedAt
+        const output = FullAudit.formatFullAuditReportResult(result)
+        const finalText = `${live.replace(/\n+$/, "")}\n\n${output}`
+        msg.time.completed = Date.now()
+        yield* sessions.updateMessage(msg)
+        const current = part.state
+        if (current.status === "running") {
+          part = result.ok
+            ? yield* sessions.updatePart({
+                ...part,
+                state: {
+                  status: "completed",
+                  input: current.input,
+                  output,
+                  title: "Полный аудит",
+                  metadata: {
+                    progress: finalText,
+                    ok: true,
+                    elapsedMs,
+                    report: result.path,
+                    findings: result.findings,
+                    confirmed: result.confirmed,
+                    hypothesis: result.hypothesis,
+                  },
+                  time: { start: current.time.start, end: Date.now() },
+                },
+              })
+            : yield* sessions.updatePart({
+                ...part,
+                state: {
+                  status: "error",
+                  input: current.input,
+                  error: output,
+                  metadata: {
+                    progress: finalText,
+                    ok: false,
+                    elapsedMs,
+                    cancelled: result.cancelled,
+                    ...(result.path ? { report: result.path } : {}),
+                  },
+                  time: { start: current.time.start, end: Date.now() },
+                },
+              })
+        }
+        return { info: msg, parts: [part] } satisfies MessageV2.WithParts
       }
       if (input.command === "roadmap-audit") {
         // Deterministic audit #2 entry point. The TUI no longer starts an audit;

@@ -2,6 +2,7 @@ import type { Command } from "@/command"
 import AUTOPILOT from "./autopilot.txt"
 import COMMIT_CLEAN from "./commit-clean.txt"
 import ROADMAP_AUDIT from "./roadmap-audit.txt"
+import AUDIT from "./audit.txt"
 
 /**
  * /autopilot [scope] — the unattended *mode*.
@@ -59,6 +60,26 @@ export function roadmapAuditCommand(): Command.Info {
     when: "When the roadmap shows items in review and you want the whole-roadmap audit to accept or reject them.",
     agent: "auto",
     template: ROADMAP_AUDIT,
+    hints: [],
+  }
+}
+
+/**
+ * /audit — run the deterministic full audit and write docs/audit/<date>-audit.md.
+ *
+ * The harness intercepts it deterministically, like `/roadmap-audit`: the
+ * command is the user-facing entry point for the same full-scope audit run the
+ * TUI action starts, and the template is only the fallback if that
+ * interception is unreachable. It never imports the backlog and never touches
+ * docs/roadmap.json.
+ */
+export function auditCommand(): Command.Info {
+  return {
+    name: "audit",
+    description: "Run the full audit and write docs/audit/<date>-audit.md",
+    when: "When you want the deterministic full code audit at the current HEAD, with a durable report.",
+    agent: "auto",
+    template: AUDIT,
     hints: [],
   }
 }

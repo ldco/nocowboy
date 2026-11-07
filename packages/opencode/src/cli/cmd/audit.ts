@@ -48,6 +48,7 @@ import { createFileHistoryStore } from "@/nocowboy/audit/metrics/history"
 import { buildMetricsReport } from "@/nocowboy/audit/metrics/report"
 import { buildReleaseReport, readReleaseVersion } from "@/nocowboy/audit/release-report"
 import type { MetricsReport } from "@/nocowboy/audit/metrics/types"
+import { formatFullAuditReportResult, writeFullAuditReport, type FullAuditReportResult } from "@/nocowboy/audit/full-report"
 
 /** Output sink, injectable so tests exercise the same code the CLI runs. */
 export interface AuditIO {
@@ -293,6 +294,12 @@ export interface FullArgs {
   semantic?: boolean
   /** Verdict file produced by the out-of-process semantic agent. */
   semanticOutput?: string
+  /** Write the durable full-audit report (`docs/audit/<date>-audit.md`). */
+  report?: boolean
+  /** Report artifact path; defaults to `docs/audit/<date>-audit.md`. */
+  out?: string
+  /** Deterministic report date (`YYYY-MM-DD`); defaults to the last commit date. */
+  date?: string
 }
 
 /**
@@ -357,7 +364,28 @@ export async function runFull(args: FullArgs = {}, io: AuditIO = consoleIO): Pro
     }
     throw error
   }
-  io.out(args.json ? JSON.stringify(result, null, 2) : renderWorkflowText(result))
+  let report: FullAuditReportResult | undefined
+  if (args.report) {
+    report = writeFullAuditReport({
+      root,
+      workflow: result,
+      ...(args.date ? { date: args.date } : {}),
+      ...(args.out ? { output: args.out.startsWith("/") ? args.out : join(root, args.out) } : {}),
+    })
+    if (!report.ok) {
+      const reason = report.cancelled ? "cancelled" : (report.error ?? "unknown error")
+      io.err(`audit: the full-audit report was not written: ${reason}`)
+    }
+  }
+  const text = args.json
+    ? JSON.stringify(
+        report ? { ...result, report: (({ markdown: _markdown, ...data }) => data)(report) } : result,
+        null,
+        2,
+      )
+    : renderWorkflowText(result) + (report ? `\n\n${formatFullAuditReportResult(report)}` : "")
+  io.out(text)
+  if (report && !report.ok) return 1
   return result.exitCode
 }
 
@@ -789,6 +817,13 @@ export const AuditCommand = cmd({
               describe: "ISO expiry (YYYY-MM-DD) for the accepted ids; defaults to the notes store expiry",
             })
             .option("json", { type: "boolean", default: false, describe: "output the run as JSON" })
+            .option("report", {
+              type: "boolean",
+              default: false,
+              describe: "write docs/audit/<date>-audit.md from this run",
+            })
+            .option("out", { type: "string", describe: "report artifact path; defaults to docs/audit/<date>-audit.md" })
+            .option("date", { type: "string", describe: "deterministic report date (YYYY-MM-DD); defaults to the last commit date" })
             .option("semantic", { type: "boolean", default: false, describe: "run the semantic pass" })
             .option("semantic-output", {
               type: "string",
@@ -806,6 +841,9 @@ export const AuditCommand = cmd({
           json: boolean
           semantic: boolean
           semanticOutput?: string
+          report: boolean
+          out?: string
+          date?: string
         }) => {
           const code = await runFull({
             root: args.root,
@@ -819,6 +857,9 @@ export const AuditCommand = cmd({
             json: args.json,
             semantic: args.semantic,
             semanticOutput: args.semanticOutput,
+            report: args.report,
+            out: args.out,
+            date: args.date,
           })
           if (code !== 0) process.exitCode = code
         },
