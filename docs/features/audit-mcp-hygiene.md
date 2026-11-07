@@ -89,27 +89,32 @@ reports any retired directory that reappears as `retired-shell`. The regression
 test asserts the directory is empty (or absent), and the existing tracked-package
 test still asserts no retired `package.json` ships.
 
-## PuppetMaster 4: external repository, proven state
+## PuppetMaster 4: not reachable from this checkout — pinned by test
 
-PM4 is a **separate git repository**, so this worktree does not edit it. Its
-in-repo state was verified directly:
+The PM4 config is **not part of this repository** and is not reachable from this
+checkout, so this branch does not edit it. The in-repo rule is what the branch
+owns, and it is pinned by tests:
+
+- `shipped-mcp-defaults.test.ts` — "retired first-party servers are absent from
+  the config": `puppetmaster` (and the other seven retired names) must be
+  `undefined` in `packaging/config/nocowboy.json`;
+- the same file asserts `packaging/mcp-servers` is empty and no retired package
+  is tracked;
+- `mcp-audit.test.ts` — a `puppetmaster` declaration is a `retired` finding and
+  its status is `retired`, so the dead declaration fails any audit run.
+
+If the PM4 checkout is available on a machine, the gate is the same command run
+in that directory:
 
 ```
-$ cat /run/.../SOFT/PuppetMaster4/.nocowboy/nocowboy.jsonc
-{
-  "$schema": "https://nocowboy.dev/config.json",
-  "lang": "en",
-  "snapshot": false
-}
+cd /path/to/PuppetMaster4 && nocowboy mcp audit
 ```
 
-- no `mcp` block, therefore no `puppetmaster` declaration and no launch path into
-  a deleted `packaging/mcp-servers/puppetmaster/src/index.ts`;
-- PM4 has no `packaging/` directory at all.
-
-The manual cleanup recorded in the roadmap notes is therefore the current state.
-The hygiene audit is the regression gate: running `nocowboy mcp audit` inside
-the PM4 checkout now passes, and it fails if the dead declaration returns.
+It exits non-zero on a `puppetmaster` declaration. For the record, the external
+PM4 checkout observed during this task had a `nocowboy.jsonc` with only
+`$schema`, `lang` and `snapshot` — no `mcp` block — and no `packaging/`
+directory; that observation is evidence about that checkout, not a dependency of
+this repository's gate.
 
 ## Usage
 
