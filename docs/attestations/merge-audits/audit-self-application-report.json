@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "feature": "audit-self-application-report",
+  "branch": "task/audit-self-application-report",
+  "merged_sha": "56f5f80a6f2dd4198515414ea3af33a903801c86",
+  "head": "56f5f80a6f2dd4198515414ea3af33a903801c86",
+  "tree": "a259e914d6e367d05af61994e804844914bd0e5c",
+  "at": "2026-11-08T14:31:43.634Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}

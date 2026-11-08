@@ -453,7 +453,7 @@
     {
       "id": "audit-self-application-report",
       "title": "Self-application: аудит на самом NoCowboy как release-артефакт",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.24.0",
       "notes": "## Контекст\nBaseline большой, precision не публикуется. Нет доказательства, что аудит полезен на себе, а не только на фикстурах.\n\n## Что делает\n- `audit full` на релизе; отчёт: находки по языкам/правилам, confirmed/hypothesis, shrink baseline, FP, найденные adversarial.\n- Release artifact `docs/releases/<version>-audit.md`.\n- Цель сокращения baseline и реальные исправленные дефекты (не только «приняли в baseline»).\n- Публичный отчёт как часть релиза.\n\n## Точки кода\n- `audit/workflow.ts`, `scripts/audit-*.ts`, `docs/releases/`\n- CI release job\n\n## AC\n- Отчёт генерируется и входит в релиз.\n- Baseline сокращён на целевой процент.\n- Минимум N реальных дефектов исправлено (не baseline).\n- Отчёт воспроизводим одной командой.\n\n**Priority:** P1\n**Version при импорте:** v1.24.0\n\n## Зависимости\n`audit-ci-merge-gate`.\n\nSource: docs/backlog/working/1.24.0/audit-self-application-report.md\nAudit #2 FAILED — re-opened for a fix: FAIL audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n    ✅ test packages/opencode/test/nocowboy/audit/semantic/live.test.ts\n  📌 Audit semantic live verifier [v1.26.0]\n    ✅ file docs/features/audit-semantic-live-ve",
       "source": "docs/backlog/working/1.24.0/audit-self-application-report.md",
@@ -502,24 +502,13 @@
           "path": "scripts/audit-baseline-notes.json"
         }
       ],
-      "remediation": {
-        "reason": "FAIL audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n    ✅ test packages/opencode/test/nocowboy/audit/semantic/live.test.ts\n  📌 Audit semantic live verifier [v1.26.0]\n    ✅ file docs/features/audit-semantic-live-verifier.md\n    ✅ test packages/opencode/test/nocowboy/audit/verify/live.test.ts\n    ✅ test packages/opencode/test/nocowboy/audit/verify/cli.test.ts\n  📌 Audit stack packs [v1.26.0]\n    ✅ file docs/feat",
-        "why": "the verifier named no failed directive; diagnose before choosing a fix",
-        "failed": [],
-        "agents": [
-          "architect",
-          "planner",
-          "worker",
-          "reviewer"
-        ],
-        "epic": true,
-        "at": "2026-11-08T13:54:26.892Z",
+      "review": {
+        "started_at": "2026-11-08T14:26:37.857Z",
+        "merged_at": "2026-11-08T14:31:43.634Z",
+        "merged_sha": "56f5f80a6f2dd4198515414ea3af33a903801c86",
         "attempts": 1
       },
-      "review": {
-        "attempts": 1,
-        "started_at": "2026-11-08T14:26:37.857Z"
-      }
+      "remediation_attempts": 1
     },
     {
       "id": "audit-dead-code-shrink-continuation",
