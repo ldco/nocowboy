@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "audit-domain-security",
+  "branch": "task/audit-domain-security",
+  "merged_sha": "671f7696f9c53c4fd8662dd15c9a11908a4d412e",
+  "head": "671f7696f9c53c4fd8662dd15c9a11908a4d412e",
+  "tree": "9bde46580fbeee7fd886958c643045f436a39565",
+  "at": "2026-11-08T08:19:18.919Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "671f7696f9c5 vs 671f7696f9c5"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}

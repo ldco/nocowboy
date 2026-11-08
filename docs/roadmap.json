@@ -354,7 +354,7 @@
     {
       "id": "audit-domain-security",
       "title": "Audit domain security",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.26.0",
       "notes": "> Релиз v1.26.0. Security — не шесть пунктов, а полная дисциплина. Список ниже — база, а не «всё».\n> Это **web-профиль** универсального столпа Secure; CLI/TUI/MCP/desktop-проверки живут в `audit-domain-rise-architecture` и профилях.\n\n## Контекст\n\nСейчас security — это отдельные правила (secrets, unsafe html, eval, Python sinks). Этого мало: нет authn/authz,\nsession/JWT/OAuth, CSRF/CORS, SSRF, XXE, deserialization, file upload, business logic, API abuse, cloud/IAM,\nsupply chain, security headers, PII в логах, threat model. Опираемся на **OWASP ASVS 5.0**, OWASP Top 10,\nCWE/SANS Top 25, NIST SSDF; для РФ — связка с `audit-domain-legal-fz152`.\n\n## Что проверяем (чеклист домена)\n\n- **Authentication:** password policy, hashing (argon2/bcrypt/scrypt), MFA, lockout/credential stuffing, reset, email verify, session fixation.\n- **Authorization:** RBAC/ABAC, IDOR/BOLA, tenant isolation, admin endpoints, object/function-level checks, privilege escalation.\n- **Session & tokens:** cookie flags (HttpOnly/Secure/SameSite), CSRF, JWT (alg, exp, aud/iss, rotation), OAuth/OIDC (PKCE/state/redirect URI), refresh/revocation, logout.\n- **Input/output:** SQLi/NoSQLi, command injection, SSTI, XSS (stored/reflected/DOM), sanitization, header/log/CSV injection, path traversal, file upload, XXE, insecure deserialization, prototype pollution.\n- **SSRF/network:** allowlists, metadata endpoints (169.254.169.254), redirects, DNS rebinding, egress.\n- **Crypto:** TLS/cert validation, weak algorithms, key management, CSPRNG, encryption at rest, secrets in code/env/logs, rotation.\n- **API:** rate limiting, pagination limits, mass assignment, excessive data exposure, GraphQL depth/introspection, webhook signatures, idempotency, CORS, content-type, versioning.\n- **Business logic:** race/TOCTOU, negative quantities, coupon abuse, workflow bypass, price manipulation, idempotency.\n- **Files/media:** type/size/content, storage isolation, antivirus, image processing, zip bombs.\n- **Cloud/infra:** IAM least privilege, public buckets, security groups, metadata, KMS/Vault, container security (root/caps/seccomp), SBOM, pinned deps, CI secrets.\n- **Data protection:** PII в логах, encryption, retention, backup, deletion, masking, multi-tenancy.\n- **Observability/incident:** audit logs, tamper-proof, alerting, error/stack leakage, debug endpoints.\n- **Config:** security headers (CSP/HSTS/X-Frame-Options), debug mode, default creds, admin panels, CORS.\n- **Threat model:** trust boundaries, STRIDE, attack surface, auth flows.\n\n## Как проверяем\n\n- **Детерминированно:** secrets, опасные sinks, headers/cookies, debug, default creds, dependency CVEs, конфиги.\n- **Semantic:** authz-логика, IDOR, business logic, SSRF, race, deserialization, data flow, threat model.\n- **Вручную (attestation):** пентест, cloud IAM review, threat model sign-off — с witness/датой.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/rules/unsafe.ts`, `rules/contract.ts`\n- `packages/opencode/src/nocowboy/audit/semantic/*`, `verify/*`\n- корпус `packages/opencode/test/nocowboy/audit/precision/` (ASVS/CWE-кейсы)\n\n## AC\n\n- Корпус покрывает ASVS-категории выше: defect-кейсы ловятся, clean-кейсы без FP.\n- Находки несут ASVS/CWE id, severity, evidence, repro.\n- Blocking только для правил с FP=0; остальное — hypothesis/manual.\n- Отчёт: security-секция с покрытием по категориям и явными unchecked.\n- Тест на каждую категорию; ни одна не «clean» без проверки.\n\n**Priority:** P1\n\n**Version при импорте:** v1.26.0\n\nSource: docs/backlog/working/1.26.0/audit-domain-security.md",
       "source": "docs/backlog/working/1.26.0/audit-domain-security.md",
@@ -369,8 +369,10 @@
         }
       ],
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-08T06:31:15.775Z"
+        "started_at": "2026-11-08T06:31:15.775Z",
+        "merged_at": "2026-11-08T08:19:18.922Z",
+        "merged_sha": "671f7696f9c53c4fd8662dd15c9a11908a4d412e",
+        "attempts": 1
       }
     },
     {
