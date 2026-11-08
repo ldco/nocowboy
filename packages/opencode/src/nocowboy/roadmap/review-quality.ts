@@ -394,6 +394,9 @@ export function recordReviewVerdict(input: RecordVerdictInput): Result<RecordedV
     return { ok: false, error: `"${item}" has no reviewer/author model; cross-model evidence is required` }
   }
   if (!nonEmpty(input.reviewedTree)) return { ok: false, error: `"${item}" has no reviewed tree` }
+  if (input.verdict === "APPROVED" && input.reviewerModel === input.authorModel) {
+    return { ok: false, error: `self-review refused: "${item}" was approved by the author's own model (${input.authorModel})` }
+  }
   const requiredChecks = input.requiredChecks.filter((entry) => entry.trim().length > 0)
   if (requiredChecks.length !== input.requiredChecks.length) {
     return { ok: false, error: `"${item}" has an empty required-check id` }
@@ -488,7 +491,7 @@ export function recordAdversarialReview(input: RecordAdversarialInput): Result<{
     reviewer_model: input.reviewerModel,
     first_reviewer_model: first.reviewer_model,
     verdict: input.verdict,
-    findings: findings.map((finding) => finding.slice(0, 1000)),
+    findings: findings.slice(0, 20).map((finding) => finding.slice(0, 500)),
     at: new Date(input.at ?? Date.now()).toISOString(),
   }
   const written = appendEvent(input.root, run, event)
@@ -524,7 +527,7 @@ export function recordEscapedDefect(input: RecordEscapedInput): Result<{ event: 
   if (first.verdict !== "APPROVED") {
     return { ok: false, error: `"${item}" was ${first.verdict}, not accepted; a rejection is not an escaped defect` }
   }
-  const stored = finding.slice(0, 1000)
+  const stored = finding.slice(0, 500)
   const duplicate = loaded.events.some(
     (event) => event.kind === "escaped" && event.item === item && event.source === input.source && event.finding === stored,
   )

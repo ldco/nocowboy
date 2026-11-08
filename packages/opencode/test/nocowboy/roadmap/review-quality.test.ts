@@ -202,6 +202,24 @@ describe("durable verdict record", () => {
     expect(second.ok && second.acceptedIndex).toBe(1)
   })
 
+  it("refuses a self-review at the run record level", () => {
+    const root = tmpRoot()
+    const refused = recordReviewVerdict({
+      root,
+      run: "run-a",
+      item: "a",
+      verdict: "APPROVED",
+      reviewerModel: "same/model",
+      authorModel: "same/model",
+      reviewedTree: "tree",
+      requiredChecks: [],
+      settings: SETTINGS,
+      at: T0,
+    })
+    expect(refused.ok).toBe(false)
+    if (!refused.ok) expect(refused.error).toContain("self-review")
+  })
+
   it("refuses an unsafe run id and an item without models", () => {
     const root = tmpRoot()
     expect(safeRunId("../escape")).toBeUndefined()

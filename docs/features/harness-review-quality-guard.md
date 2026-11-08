@@ -48,7 +48,7 @@ auto-merge больше не стартует при неполной evidence-�
 | AC | Доказательство | Команда / результат |
 | --- | --- | --- |
 | 1. APPROVED без полного AC/domain evidence невозможен | `validateReviewForApproval` вызывается в `review_verdict` ДО записи; `reviewGate` повторно проверяет domain checks. Тесты: пустой AC, all-`n/a`, self-review, отсутствующий required check | `bun test test/nocowboy/merge-artifact.test.ts test/nocowboy/auto-merge-on-pass.test.ts` — 21 + 17 pass |
-| 2. Прогон фиксирует вердикты, выборочные re-review и escaped defects | `recordReviewVerdict` / `recordAdversarialReview` / `recordEscapedDefect`, JSONL `review-quality.ts`; audit-тест читает журнал после реального audit #2 | `bun test test/nocowboy/roadmap/review-quality.test.ts test/nocowboy/roadmap/review-quality-audit.test.ts` — 25 + 4 pass |
+| 2. Прогон фиксирует вердикты, выборочные re-review и escaped defects | `recordReviewVerdict` / `recordAdversarialReview` / `recordEscapedDefect`, JSONL `review-quality.ts`; audit-тест читает журнал после реального audit #2 | `bun test test/nocowboy/roadmap/review-quality.test.ts test/nocowboy/roadmap/review-quality-audit.test.ts` — 26 + 4 pass |
 | 3. Precision печатается; ниже порога — тикет | `renderReviewQuality` в `roadmap metrics` (human + JSON) и в вердикте audit #2; `openReviewQualityTicket` пишет durable backlog-тикет | `runMetricsCli`-тест содержит `review quality: precision 100.0%`, JSON — `review_quality`; ticket-тесты проверяют файл, содержимое и идемпотентность |
 | 4. High-risk всегда в выборке / во второй модели | `highRiskDomains` + `samplingDecision`; `recordAdversarialReview` отказывает той же модели и модели автора | `bun test test/nocowboy/roadmap/review-quality.test.ts` — high-risk/architect_signoff/cross-model кейсы pass |
 | 5. Auto-merge не срабатывает при неполной цепочке | `reviewGate` пересчитывает `requiredDomainChecks(changedPathsSince(worktree, trunk))` и вызывает `validateDomainChecks` | `auto-merge-on-pass.test.ts`: `package.json` без `deps`/`architect_signoff` → `rejected`, ничего не смержено; полная цепочка → `merged` |
@@ -70,10 +70,10 @@ $ cd packages/opencode && bun test \
     test/nocowboy/task-worktree.test.ts \
     test/nocowboy/roadmap-lifecycle.e2e.test.ts \
     test/nocowboy/roadmap/item-metrics.test.ts
- 144 pass
+ 145 pass
  0 fail
- 824 expect() calls
-Ran 144 tests across 7 files.
+ 826 expect() calls
+Ran 145 tests across 7 files.
 
 $ bun scripts/quality-ratchet.ts
 empty catch blocks: 0 without an explanation
