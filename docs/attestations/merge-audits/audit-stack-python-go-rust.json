@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "audit-stack-python-go-rust",
+  "branch": "task/audit-stack-python-go-rust",
+  "merged_sha": "b3f615549235bcbd9ad63a4f04fe5f64659e76ae",
+  "head": "b3f615549235bcbd9ad63a4f04fe5f64659e76ae",
+  "tree": "3c395456932950507748776f73f233f26d9c7454",
+  "at": "2026-11-08T12:17:56.106Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "b3f615549235 vs b3f615549235"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
