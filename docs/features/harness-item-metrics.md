@@ -118,8 +118,13 @@ without parsing prose:
 - `items[]` — per-item raw phase timestamps for a diff between widths.
 
 The contract is exercised by the JSON test in
-`packages/opencode/test/nocowboy/roadmap/item-metrics.test.ts`. Width stays 4
-until this data proves a win.
+`packages/opencode/test/nocowboy/roadmap/item-metrics.test.ts`.
+
+The width decision this contract feeds is now measured: see
+`docs/analysis/harness-width-8-benchmark.md` and
+`bun run scripts/benchmark-width.ts`. Width 8 cut wall time 39.3% against width
+4 on the fixed 20-item set, so `DEFAULT_ROADMAP_PARALLEL` moved to 8 while the
+hard cap stayed at 8 (the 10/12 measurement is in that report).
 
 ## No PII / secrets (AC 5)
 

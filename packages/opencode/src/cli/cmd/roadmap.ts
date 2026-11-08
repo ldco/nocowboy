@@ -9,6 +9,7 @@ import { commitBacklogImport, formatImportResult, importBacklog } from "@/nocowb
 import { archiveTerminalFeatures, readRoadmapMerged, readRoadmapPair } from "@/nocowboy/roadmap/archive"
 import { roadmapWork } from "@/nocowboy/roadmap/work"
 import { runMetricsCli } from "@/nocowboy/roadmap/metrics"
+import { runWidthBenchmarkCli } from "@/nocowboy/roadmap/width-benchmark"
 import { cmd } from "./cmd"
 import { UI } from "../ui"
 
@@ -545,6 +546,22 @@ export const RoadmapCommand = cmd({
             .option("json", { type: "boolean", default: false, describe: "machine-readable output: { run, summary, items }" }),
         handler: (args: any) => {
           process.exit(runMetricsCli({ root: PROJECT_ROOT, run: args.run, json: args.json }))
+        },
+      })
+      .command({
+        command: "benchmark-width",
+        describe: "run the deterministic 4/6/8 (and 10/12) batch-width benchmark over one synthetic item set",
+        builder: (y: any) =>
+          y
+            .option("widths", { type: "string", describe: "comma-separated widths (default 4,6,8,10,12)" })
+            .option("base", { type: "string", describe: "baseline width (default 4)" })
+            .option("max", { type: "string", describe: "production cap used in the cap decision (default ROADMAP_PARALLEL_MAX)" })
+            .option("json", { type: "boolean", default: false, describe: "machine-readable full report" })
+            .option("markdown", { type: "boolean", default: false, describe: "markdown table for docs/analysis" }),
+        handler: (args: any) => {
+          process.exit(
+            runWidthBenchmarkCli({ widths: args.widths, base: args.base, max: args.max, json: args.json, markdown: args.markdown }),
+          )
         },
       })
       .command({

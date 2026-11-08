@@ -103,14 +103,26 @@ export const DEFAULT_MAX_TURNS = 20
 
 /**
  * Default batch width of a roadmap run: how many independent items the
- * conductor works on at once, one worker and one worktree per item. Four is
- * wide enough to matter and small enough that the token cost and the merge
- * serialization stay bounded. `/roadmap --parallel 1` opts back into the old
- * sequential mode.
+ * conductor works on at once, one worker and one worktree per item.
+ *
+ * Eight is the measured optimum, not a preference: the deterministic width
+ * benchmark (`bun run scripts/benchmark-width.ts`,
+ * `docs/analysis/harness-width-8-benchmark.md`) pits one fixed 20-item set
+ * against the real batch selector and metrics model at 4/6/8/10/12.
+ * Width 8 cut wall time 39.3% versus 4 while keeping provider queue wait at
+ * 6.2% of model-call time; 10/12 add at most 11.9% and push provider wait to
+ * 25.3% (width 12), which is why the cap stays 8 instead of moving.
+ * `/roadmap --parallel 1` opts back into the old sequential mode.
  */
-export const DEFAULT_ROADMAP_PARALLEL = 4
+export const DEFAULT_ROADMAP_PARALLEL = 8
 
-/** Hard cap on a roadmap batch, matching the worktree/worker capacity. */
+/**
+ * Hard cap on a roadmap batch, matching the worktree/worker capacity.
+ *
+ * The benchmark measures 10 and 12 explicitly: width 12 improves wall time by
+ * 11.9% over 8 but queues 25.3% of model-call time for the provider (and a
+ * batch above 8 has no worktree/worker capacity), so the cap stays 8.
+ */
 export const ROADMAP_PARALLEL_MAX = 8
 
 /**
