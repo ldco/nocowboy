@@ -1177,6 +1177,31 @@
   `verify:file .nocowboy/command/audit.md`
   `verify:file scripts/audit-workflow-baseline.json`
   `verify:file docs/features/audit-workflow.md`
+- **DONE** Правила unsafe-паттернов и утечек ресурсов
+  `verify:test packages/opencode/test/nocowboy/audit/unsafe/unsafe.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/unsafe/quality-ratchet.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/rules/unsafe.ts`
+  `verify:file scripts/quality-ratchet.ts`
+  `verify:file docs/features/audit-unsafe-leaks.md`
+- **DONE** Contract drift: tools, events, permissions, roadmap verify
+  `verify:test packages/opencode/test/nocowboy/audit/contract/contract.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/rules/contract.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/typescript.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/roadmap.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/python.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/go.ts`
+  `verify:file scripts/contract-audit.ts`
+  `verify:file docs/features/audit-contract-drift.md`
+- **DONE** Детерминированные правила на knowledge-graph: циклы, слои, мёртвый код
+  `verify:test packages/opencode/test/nocowboy/audit/graph/graph.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/graph/capability.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/graph/baseline.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/rules/graph.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/capability.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/baseline.ts`
+  `verify:file scripts/audit-baseline.json`
+  `verify:file scripts/graph-audit.ts`
+  `verify:file docs/features/audit-graph-core-rules.md`
 
 ## v1.24.0
 
@@ -1238,6 +1263,17 @@
   `verify:file packages/opencode/src/nocowboy/roadmap/audit.ts`
   `verify:file docs/features/audit-ci-merge-gate.md`
   `verify:file docs/guides/audit-merge-gate.md`
+- **DONE** Self-application: аудит на самом NoCowboy как release-артефакт
+  `verify:test packages/opencode/test/nocowboy/audit/release-report.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/graph/graph.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/languages/matcher.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/release-report.ts`
+  `verify:file scripts/audit-release-report.ts`
+  `verify:file docs/releases/1.24.0-audit.md`
+  `verify:file docs/features/audit-self-application-report.md`
+  `verify:file scripts/audit-baseline.json`
+  `verify:file scripts/audit-workflow-baseline.json`
+  `verify:file scripts/audit-baseline-notes.json`
 
 ## v1.25.0 — Аудит-программа, финальная волна — полный self-application отчёт с adversarial-верификацией, release-budget scope и verifier wiring, god-files, import-cycles и non-code assets, MCP-гигиена, инкрементальный merge-gate и целостность merge-state
 
@@ -1280,6 +1316,16 @@
   `verify:file docs/features/harness-merge-state-integrity.md`
   `verify:test packages/opencode/test/nocowboy/task-worktree.test.ts`
   `verify:test packages/opencode/test/nocowboy/archive.test.ts`
+- **DONE** Audit dead code shrink continuation
+  `verify:file docs/features/audit-dead-code-shrink-continuation.md`
+  `verify:test packages/opencode/test/nocowboy/audit/graph/graph.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/graph/baseline-budget.test.ts`
+  `verify:cmd bun run audit:budget -- --release-version 1.25.0`
+- **DONE** Audit import cycles self-reexport policy
+  `verify:file docs/features/audit-import-cycles-self-reexport-policy.md`
+  `verify:test packages/opencode/test/nocowboy/audit/graph/graph.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/graph/baseline.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/release-report.test.ts`
 
 ## v1.26.0
 
@@ -1350,3 +1396,22 @@
   `verify:file docs/features/prompt-eval-and-token-budget.md`
   `verify:test packages/opencode/test/nocowboy/prompt-eval/gate.test.ts`
   `verify:test packages/opencode/test/nocowboy/prompt-eval/inventory.test.ts`
+
+## v1.26.5
+
+- **DONE** Harness audit scope
+  `verify:test packages/opencode/test/nocowboy/roadmap-audit-scope.test.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/audit-scope.ts`
+  `verify:file docs/features/harness-audit-scope.md`
+- **DONE** Harness auto merge on PASS
+  `verify:test packages/opencode/test/nocowboy/auto-merge-on-pass.test.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/auto-merge.ts`
+  `verify:file docs/features/harness-auto-merge-on-pass.md`
+- **DONE** Harness batch touch map
+  `verify:test packages/opencode/test/nocowboy/touch-map.test.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/touch-map.ts`
+  `verify:file docs/features/harness-batch-touch-map.md`
+- **DONE** Harness item metrics
+  `verify:test packages/opencode/test/nocowboy/roadmap/item-metrics.test.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/metrics.ts`
+  `verify:file docs/features/harness-item-metrics.md`
