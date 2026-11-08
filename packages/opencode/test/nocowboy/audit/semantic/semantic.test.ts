@@ -3,6 +3,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { isAuditFinding } from "../../../../src/nocowboy/audit/finding"
+import { buildAuditContext } from "../../../../src/nocowboy/audit/context/build"
+import { createFileSourceReader } from "../../../../src/nocowboy/audit/context/reader"
 import { buildAstGraph } from "../../../../src/nocowboy/knowledge-graph/ast"
 import type { GraphSnapshot } from "../../../../src/nocowboy/knowledge-graph/provider"
 import type { LanguagePack } from "../../../../src/nocowboy/audit/languages/types"
@@ -134,7 +136,7 @@ async function run(options: Partial<Parameters<typeof runSemanticSubsystem>[0]> 
 }
 
 describe("graph slice and agent input", () => {
-  test("is built from graph metadata plus zone findings, never from whole files", async () => {
+  test("is built from graph metadata, bounded source context and zone findings", async () => {
     const root = fixtureProject()
     const files = ["src/engine.ts", "src/other.ts"]
     const graph = await buildAstGraph(root, { files })
@@ -144,7 +146,16 @@ describe("graph slice and agent input", () => {
       finding({ path: "src/engine.ts", detector: "semantic", message: "semantic finding is not an input" }),
     ]
 
-    const slice = buildSemanticSlice({ subsystem: "src", language: "typescript", files, graph, findings })
+    const context = buildAuditContext({
+      subsystem: "src",
+      language: "typescript",
+      zone: files,
+      changed: ["src/engine.ts"],
+      graph,
+      reader: createFileSourceReader(root, files),
+    })
+
+    const slice = buildSemanticSlice({ subsystem: "src", language: "typescript", files, graph, findings, context })
     expect(slice.files).toEqual(files)
     expect(slice.symbols.some((symbol) => symbol.name === "run")).toBe(true)
     expect(slice.symbols.some((symbol) => symbol.name === "helper")).toBe(true)
@@ -155,7 +166,8 @@ describe("graph slice and agent input", () => {
 
     const prompt = renderSemanticPrompt({ language: "typescript", pack: pack(), slice })
     expect(prompt).not.toContain(SOURCE_SENTINEL)
-    expect(prompt).not.toContain(SOURCE_LINE)
+    expect(prompt).toContain(SOURCE_LINE)
+    expect(prompt).toContain("[REDACTED:credential]")
     expect(prompt).toContain("src/engine.ts#run")
     expect(prompt).toContain("deterministic finding in the zone")
   })

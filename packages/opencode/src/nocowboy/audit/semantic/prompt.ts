@@ -11,10 +11,16 @@
  * explicitly out of scope, because those are rule territory and would drown the
  * semantic signal.
  *
- * Pure: the renderer receives a slice, never source files.
+ * Source truth is now a bounded context bundle: a reviewer cannot find a wrong
+ * condition without the condition. The bundle is assembled and budgeted by
+ * `audit/context/`, redacted there, and carried in the slice; this renderer
+ * never reads a file.
+ *
+ * Pure: the renderer receives a slice, never the filesystem.
  */
 
 import type { LanguagePack } from "../languages/types"
+import { renderAuditContext, SOURCE_CONTEXT_SECTION } from "../context/render"
 import type { SemanticSlice, SliceEdge, SliceSymbol } from "./slice"
 
 export type SemanticPromptPack = Pick<LanguagePack, "language" | "title" | "idioms">
@@ -26,6 +32,7 @@ export const SEMANTIC_PROMPT_SECTIONS = {
   forbidden: "## Forbidden findings",
   idioms: "## Idioms and typical defects",
   graph: "## Graph slice",
+  context: SOURCE_CONTEXT_SECTION,
   deterministic: "## Deterministic findings in the zone",
   output: "## Output contract",
 } as const
@@ -84,7 +91,7 @@ export function renderSemanticPrompt(input: SemanticPromptInput): string {
   lines.push(
     "You are the semantic pass of a deterministic audit. The rule engine already ran over this zone and reported the findings below. Look only for defects a rule cannot prove: reasoning errors, concurrency, wrong conditions and violated invariants.",
     "",
-    "You receive a knowledge-graph slice, not file contents. Do not claim to have read a file; every claim must be derivable from the slice and the listed findings.",
+    "You receive a knowledge-graph slice and a bounded, redacted source context. Do not claim to have read a file beyond the snippets shown; every claim must be derivable from the snippets, the call chains and the listed findings. If the context says it was truncated, do not assume the missing code is correct.",
     "",
   )
 
@@ -130,6 +137,8 @@ export function renderSemanticPrompt(input: SemanticPromptInput): string {
   lines.push("Zone files:", "")
   lines.push(...(slice.files.length > 0 ? slice.files.map((file) => `- ${code(file)}`) : ["- none"]), "")
 
+  lines.push(renderAuditContext(slice.context))
+
   lines.push(SEMANTIC_PROMPT_SECTIONS.deterministic, "")
   if (slice.findings.length === 0) {
     lines.push("- none", "")
@@ -151,7 +160,7 @@ export function renderSemanticPrompt(input: SemanticPromptInput): string {
     "- `claim` — one sentence naming the defect and the invariant it breaks.",
     "- `file` — repository-relative path inside the zone (required).",
     "- `line` — 1-based integer line inside that file (required).",
-    "- `evidence` — non-empty array of strings; each item quotes graph metadata or a deterministic finding that supports the claim.",
+    "- `evidence` — non-empty array of strings; each item quotes graph metadata, a provided source snippet or a deterministic finding that supports the claim.",
     "- `repro` — non-empty steps or command that would expose the defect.",
     "- `confidence` — must be `\"hypothesis\"`; a semantic claim is unverified until the adversarial verifier proves it.",
     "- `symbol` — optional symbol id from the slice.",

@@ -16,6 +16,7 @@
 import { IGNORED_DIRS } from "../capability"
 import type { AuditFinding } from "../finding"
 import type { GraphSnapshot } from "../../knowledge-graph/provider"
+import type { ContextBundle } from "../context/types"
 
 export const DEFAULT_MAX_SLICE_SYMBOLS = 200
 export const DEFAULT_MAX_SLICE_EDGES = 200
@@ -48,6 +49,8 @@ export interface SemanticSlice {
   importEdges: SliceEdge[]
   /** Deterministic findings inside the zone (semantic findings are excluded). */
   findings: AuditFinding[]
+  /** Bounded source context assembled for this subsystem, when the caller supplies one. */
+  context?: ContextBundle
   /** Total items before the per-kind limit; `truncated` is true when a cap hit. */
   stats: {
     symbols: number
@@ -66,6 +69,8 @@ interface BuildSemanticSliceOptions {
   graph?: GraphSnapshot
   /** Existing findings; only deterministic ones within the zone are kept. */
   findings?: readonly AuditFinding[]
+  /** Assembled source context; carried verbatim so the prompt sees the same bytes the hash covers. */
+  context?: ContextBundle
   limits?: SemanticSliceLimits
 }
 
@@ -156,12 +161,13 @@ export function buildSemanticSlice(options: BuildSemanticSliceOptions): Semantic
     callEdges: callEdges.items,
     importEdges: importEdges.items,
     findings: zoneFindings,
+    ...(options.context ? { context: options.context } : {}),
     stats: {
       symbols: allSymbols.length,
       callEdges: allCalls.length,
       importEdges: allImports.length,
       findings: zoneFindings.length,
-      truncated: symbols.truncated || callEdges.truncated || importEdges.truncated,
+      truncated: symbols.truncated || callEdges.truncated || importEdges.truncated || (options.context?.budget.truncated ?? false),
     },
   }
 }

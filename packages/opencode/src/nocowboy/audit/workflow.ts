@@ -14,6 +14,8 @@
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { buildAstGraph } from "../knowledge-graph/ast"
+import { buildAuditContext } from "./context/build"
+import { createFileSourceReader } from "./context/reader"
 import type { GraphSnapshot } from "../knowledge-graph/provider"
 import {
   AUDIT_BASELINES,
@@ -497,7 +499,18 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
 
     let semantic: SemanticAuditReport | undefined
     if (options.semantic) {
-      const subsystems = semanticSubsystems(detected, allFiles, new Map(packs), filterLanguage)
+      const contextReader = createFileSourceReader(root)
+      const subsystems = semanticSubsystems(detected, allFiles, new Map(packs), filterLanguage).map((subsystem) => ({
+        ...subsystem,
+        context: buildAuditContext({
+          subsystem: subsystem.name,
+          language: subsystem.language,
+          zone: subsystem.files,
+          changed,
+          reader: contextReader,
+          ...(snapshot ? { graph: snapshot } : {}),
+        }),
+      }))
       semantic = await runSemanticAudit({
         subsystems,
         agent: options.semantic.agent,

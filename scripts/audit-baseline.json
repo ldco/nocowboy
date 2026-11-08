@@ -2562,6 +2562,11 @@
       "path": "packages/app/src/state/prompt-composer.ts"
     },
     {
+      "id": "af_8c305c829a4edad018a4043c95653515",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/session/router.ts"
+    },
+    {
       "id": "af_8c40a3bcec0845395fc3bf3c7ed5338e",
       "ruleId": "graph/dead-exports",
       "path": "packages/opencode/src/nocowboy/secret-scan.ts"
@@ -3752,6 +3757,11 @@
       "path": "packages/opencode/src/nocowboy/review/commitment.ts"
     },
     {
+      "id": "af_d5e144fd81a818bcc2cec6734c61b172",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/session/router.ts"
+    },
+    {
       "id": "af_d5e8b6111d802f2e1dd708fb71ea721b",
       "ruleId": "graph/dead-exports",
       "path": "packages/opencode/src/nocowboy/roadmap/backlog-import.ts"
@@ -3760,6 +3770,11 @@
       "id": "af_d65a5fe03a494b2860286094bbb5be6c",
       "ruleId": "graph/unreachable-symbols",
       "path": "packages/opencode/src/nocowboy/plugins/sidebar-pr.tsx"
+    },
+    {
+      "id": "af_d699649ee1caf732d6ea8f80a7687466",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/session/router.ts"
     },
     {
       "id": "af_d7404df7f63ca6b70fa3a421b35f1c76",

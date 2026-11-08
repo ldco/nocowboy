@@ -14,6 +14,7 @@
 import { dedupeFindings, type AuditFinding } from "../finding"
 import type { LanguagePack } from "../languages/types"
 import { EMPTY_GRAPH_SNAPSHOT, type GraphSnapshot } from "../../knowledge-graph/provider"
+import type { ContextBundle } from "../context/types"
 import { renderSemanticPrompt } from "./prompt"
 import { buildSemanticSlice, type SemanticSlice, type SemanticSliceLimits } from "./slice"
 import { toSemanticFinding, validateSemanticClaim } from "./validator"
@@ -64,6 +65,8 @@ export interface RunSemanticSubsystemOptions extends SemanticSliceLimits {
   graph?: GraphSnapshot
   /** Deterministic findings from the same audit; filtered to the zone. */
   findings?: readonly AuditFinding[]
+  /** Bounded source context for this subsystem, assembled by `audit/context`. */
+  context?: ContextBundle
   /** The language pack that supplies idioms and typical defects. */
   pack?: LanguagePack
   agent: SemanticAgent
@@ -114,6 +117,7 @@ export async function runSemanticSubsystem(options: RunSemanticSubsystemOptions)
     files: options.files,
     graph: options.graph ?? EMPTY_GRAPH_SNAPSHOT,
     findings: options.findings,
+    ...(options.context ? { context: options.context } : {}),
     limits: { maxSymbols: options.maxSymbols, maxEdges: options.maxEdges },
   })
 

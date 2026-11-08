@@ -14,6 +14,7 @@
 
 import type { AuditFinding } from "../finding"
 import type { GraphSnapshot } from "../../knowledge-graph/provider"
+import type { ContextBundle } from "../context/types"
 import type { LanguagePack } from "../languages/types"
 import { SemanticCoverageLedger, type SemanticCoverage } from "./ledger"
 import {
@@ -38,6 +39,8 @@ export interface SemanticSubsystemInput {
   files: readonly string[]
   /** `undefined` means the language has no pack; the run is reported unchecked. */
   pack?: LanguagePack
+  /** Bounded source context for this subsystem; omitted means symbols-only. */
+  context?: ContextBundle
 }
 
 interface SemanticAuditLimits {
@@ -90,6 +93,7 @@ export async function runSemanticAudit(options: SemanticAuditOptions): Promise<S
       files: subsystem.files.filter(isSemanticScopePath),
       agent: options.agent,
       ...(subsystem.pack ? { pack: subsystem.pack } : {}),
+      ...(subsystem.context ? { context: subsystem.context } : {}),
       ...(options.graph ? { graph: options.graph } : {}),
       ...(options.findings ? { findings: options.findings } : {}),
       ...limits,
