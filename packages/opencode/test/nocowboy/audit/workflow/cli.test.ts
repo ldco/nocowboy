@@ -3,7 +3,8 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import yargs from "yargs"
-import { AuditCommand, runPromote, runReport } from "../../../../src/cli/cmd/audit"
+import { AuditCommand, runFull, runPromote, runReport } from "../../../../src/cli/cmd/audit"
+import type { SemanticTransport } from "../../../../src/nocowboy/audit/semantic/live"
 import { writeBaseline } from "../../../../src/nocowboy/audit/baseline"
 import { createFinding } from "../../../../src/nocowboy/audit/finding"
 import { runAuditWorkflow } from "../../../../src/nocowboy/audit/workflow"
@@ -197,6 +198,49 @@ describe("CLI", () => {
     const version = await cli(["--version"])
     expect(version.stdout.trim()).toBe("9.9.9")
     expect(version.exitCode).toBe(0)
+  })
+
+  test("full --semantic runs the configured model without --semantic-output", async () => {
+    const root = fixture("repo-defect")
+    const output: string[] = []
+    const transport: SemanticTransport = {
+      async call() {
+        return {
+          text: JSON.stringify({
+            findings: [
+              {
+                claim: "eval trusts the caller's input",
+                file: DEFECT_FILE,
+                line: 2,
+                evidence: ["load() passes `raw` straight to eval"],
+                repro: "load('__import__(\"os\").system(\"id\")')",
+                confidence: "hypothesis",
+              },
+            ],
+          }),
+          costUsd: 0.001,
+          model: "test/model",
+        }
+      },
+    }
+
+    const errors: string[] = []
+    await runFull(
+      { root, language: "python", semantic: true, json: true },
+      { out: (text) => output.push(text), err: (text) => errors.push(text) },
+      { semanticTransport: transport, semanticSettings: { model: "test/model" } },
+    )
+
+    expect(errors.join("\n")).not.toContain("semantic")
+    const parsed = JSON.parse(output.join("")) as {
+      semantic?: { findings?: Array<{ detector: string; confidence: string }>; costUsd?: number; elapsedMs?: number; text?: string }
+    }
+    expect(parsed.semantic?.findings?.[0]?.detector).toBe("semantic")
+    expect(parsed.semantic?.findings?.[0]?.confidence).toBe("hypothesis")
+    expect(parsed.semantic?.costUsd).toBeCloseTo(0.001)
+    expect(parsed.semantic?.elapsedMs).toBeGreaterThanOrEqual(0)
+    expect(parsed.semantic?.text).toContain("1 finding(s)")
+    expect(parsed.semantic?.text).toContain("semantic run:")
   })
 
   test("full --semantic consumes the attested agent output", async () => {

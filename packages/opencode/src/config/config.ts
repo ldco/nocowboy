@@ -298,10 +298,21 @@ export const Info = Schema.Struct({
           repro_timeout_ms: Schema.optional(Schema.Finite),
         }),
       ),
+      semantic: Schema.optional(
+        Schema.Struct({
+          agent: Schema.optional(Schema.String),
+          model: Schema.optional(ConfigModelID),
+          timeout_ms: Schema.optional(Schema.Finite),
+          retries: Schema.optional(Schema.Finite),
+          max_cost_usd: Schema.optional(Schema.Finite),
+          max_symbols: Schema.optional(Schema.Finite),
+          max_edges: Schema.optional(Schema.Finite),
+        }),
+      ),
     }),
   ).annotate({
     description:
-      "Adversarial finding verification: the independent verifier agent/model, whether it may run a repro, and the repro hard timeout (default 120000ms).",
+      "Adversarial finding verification and the live semantic pass. verify: the independent verifier agent/model, whether it may run a repro, and the repro hard timeout (default 120000ms). semantic: the model/agent that reviews graph slices, per-subsystem timeout and retries, the cumulative USD budget, and the slice symbol/edge caps.",
   }),
   budget: Schema.optional(
     Schema.Struct({

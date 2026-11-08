@@ -26,12 +26,24 @@ export interface SemanticAgentRequest {
   slice: SemanticSlice
 }
 
+/** Cost and call totals a production agent reports for the run report. */
+export interface SemanticAgentUsage {
+  /** Cumulative provider cost in USD for this agent instance. */
+  costUsd: number
+  /** Completed transport calls, retries included. */
+  calls: number
+  /** `provider/model` that answered, when known. */
+  model?: string
+}
+
 /**
  * The seam the engine plugs into. A production implementation runs the prompt
  * through a selected agent/session; tests use a deterministic fake.
  */
 export interface SemanticAgent {
   analyze(request: SemanticAgentRequest): Promise<unknown>
+  /** Optional spend totals; a fake without pricing simply omits it. */
+  usage?(): SemanticAgentUsage
 }
 
 export interface SemanticRejection {
@@ -56,6 +68,8 @@ export interface SemanticRunResult {
   rejected: SemanticRejection[]
   /** The exact input the agent saw (structure only, no file contents). */
   slice: SemanticSlice
+  /** Wall-clock time spent in the agent call; 0 for a run that never called one. */
+  elapsedMs: number
 }
 
 export interface RunSemanticSubsystemOptions extends SemanticSliceLimits {
@@ -86,6 +100,7 @@ function unchecked(
     findings: [],
     rejected: [],
     slice,
+    elapsedMs: 0,
   }
 }
 
@@ -128,17 +143,25 @@ export async function runSemanticSubsystem(options: RunSemanticSubsystemOptions)
   }
 
   const prompt = renderSemanticPrompt({ language, pack: options.pack, slice })
+  const started = performance.now()
   let output: unknown
   try {
     output = await options.agent.analyze({ subsystem: options.subsystem, language, prompt, slice })
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
-    return unchecked({ subsystem: options.subsystem, language }, slice, `agent-error: ${reason}`)
+    return {
+      ...unchecked({ subsystem: options.subsystem, language }, slice, `agent-error: ${reason}`),
+      elapsedMs: performance.now() - started,
+    }
   }
 
+  const elapsedMs = performance.now() - started
   const claims = extractClaims(output)
   if (!claims) {
-    return unchecked({ subsystem: options.subsystem, language }, slice, "invalid-agent-output: expected an array or { findings: [...] }")
+    return {
+      ...unchecked({ subsystem: options.subsystem, language }, slice, "invalid-agent-output: expected an array or { findings: [...] }"),
+      elapsedMs,
+    }
   }
 
   const valid: AuditFinding[] = []
@@ -159,5 +182,6 @@ export async function runSemanticSubsystem(options: RunSemanticSubsystemOptions)
     findings,
     rejected,
     slice,
+    elapsedMs,
   }
 }

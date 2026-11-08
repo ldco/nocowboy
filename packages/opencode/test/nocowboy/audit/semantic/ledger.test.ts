@@ -17,6 +17,7 @@ function result(overrides: Partial<SemanticRunResult> = {}): SemanticRunResult {
     reason: "",
     findings: [],
     rejected: [],
+    elapsedMs: 0,
     slice: {
       subsystem: "src/core",
       language: "typescript",

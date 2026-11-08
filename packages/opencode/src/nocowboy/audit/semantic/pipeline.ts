@@ -26,6 +26,7 @@ import {
   runSemanticSubsystem,
   type RunSemanticSubsystemOptions,
   type SemanticAgent,
+  type SemanticAgentUsage,
   type SemanticRejection,
   type SemanticRunResult,
   type SemanticRunStatus,
@@ -71,12 +72,19 @@ export interface SemanticAuditReport {
   coverage: SemanticCoverage
   /** Rule version stamped on semantic findings. */
   ruleVersion: string
+  /** Agent spend for this pass in USD; 0 when the agent cannot price its calls. */
+  costUsd: number
+  /** Wall-clock time of the whole pass, including validation and retries. */
+  elapsedMs: number
+  /** Agent usage totals, when the agent reports them. */
+  usage?: SemanticAgentUsage
   /** Rendered coverage block (checked and unchecked zones both named). */
   text: string
 }
 
 /** Run every supplied subsystem through the injected agent, collecting coverage. */
 export async function runSemanticAudit(options: SemanticAuditOptions): Promise<SemanticAuditReport> {
+  const started = performance.now()
   const ledger = new SemanticCoverageLedger()
   const results: SemanticRunResult[] = []
   const findings: AuditFinding[] = []
@@ -105,6 +113,9 @@ export async function runSemanticAudit(options: SemanticAuditOptions): Promise<S
     rejected.push(...result.rejected)
   }
 
+  const elapsedMs = performance.now() - started
+  const usage = options.agent.usage?.()
+  const coverage = ledger.coverage()
   return {
     results,
     statuses: results.map((result) => ({
@@ -114,10 +125,25 @@ export async function runSemanticAudit(options: SemanticAuditOptions): Promise<S
     })),
     findings,
     rejected,
-    coverage: ledger.coverage(),
+    coverage,
     ruleVersion: SEMANTIC_RULE_VERSION,
-    text: ledger.render(),
+    costUsd: usage?.costUsd ?? 0,
+    elapsedMs,
+    ...(usage ? { usage } : {}),
+    text: `${ledger.render()}\n${renderSemanticRunStats({ costUsd: usage?.costUsd ?? 0, elapsedMs, usage })}`,
   }
+}
+
+/** One-line cost/time footer appended to the coverage block. */
+export function renderSemanticRunStats(input: {
+  costUsd: number
+  elapsedMs: number
+  usage?: SemanticAgentUsage
+}): string {
+  const seconds = (input.elapsedMs / 1000).toFixed(1)
+  const model = input.usage?.model ? `, model ${input.usage.model}` : ""
+  const calls = input.usage ? `, ${input.usage.calls} call(s)` : ""
+  return `semantic run: ${seconds}s, $${input.costUsd.toFixed(4)}${calls}${model}`
 }
 
 /**

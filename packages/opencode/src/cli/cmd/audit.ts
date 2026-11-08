@@ -22,6 +22,14 @@ import { confidenceSections, renderConfidenceSections } from "@/nocowboy/audit/c
 import { AuditWorkflowError, buildReportCoverage, canonicalizeLanguage, renderWorkflowText, runAuditWorkflow } from "@/nocowboy/audit/workflow"
 import { promoteConfirmedFindings, renderPromoteResult } from "@/nocowboy/audit/tickets"
 import { createAttestedSemanticAgent } from "@/nocowboy/audit/semantic/pipeline"
+import {
+  createLiveSemanticAgent,
+  createLiveSemanticTransport,
+  resolveSemanticSettings,
+  semanticSettingsFromConfig,
+  type SemanticSettings,
+  type SemanticTransport,
+} from "@/nocowboy/audit/semantic/live"
 import { createReproRunner, gitTreeFingerprint } from "@/nocowboy/audit/verify/repro"
 import {
   DEFAULT_REPRO_TIMEOUT_MS,
@@ -360,8 +368,18 @@ function parseJsonFile(path: string): unknown {
   return JSON.parse(readFileSync(path, "utf-8"))
 }
 
+/** Injectable seams for the live semantic pass (tests and embedding). */
+export interface FullDeps {
+  /** Fake or pre-built transport; production builds the live one from config. */
+  semanticTransport?: SemanticTransport
+  /** Pre-resolved `audit.semantic`; skips the config load. */
+  semanticSettings?: SemanticSettings
+  /** Project config loader; defaults to the real config stack. */
+  loadSemanticSettings?: (directory: string) => Promise<SemanticSettings | undefined>
+}
+
 /** `nocowboy audit full` — full-scope run, ratcheted against the tracked baseline. */
-export async function runFull(args: FullArgs = {}, io: AuditIO = consoleIO): Promise<number> {
+export async function runFull(args: FullArgs = {}, io: AuditIO = consoleIO, deps: FullDeps = {}): Promise<number> {
   const root = resolveRoot(args.root)
   let legalAttestations: ReturnType<typeof parseLegalAttestationText> | undefined
   if (args.legalAttestations) {
@@ -380,16 +398,39 @@ export async function runFull(args: FullArgs = {}, io: AuditIO = consoleIO): Pro
     return 1
   }
   let agent
+  let semanticLimits: { maxSymbols?: number; maxEdges?: number } | undefined
   if (args.semantic) {
-    if (!args.semanticOutput) {
-      io.err("audit: --semantic requires --semantic-output <file> (semantic agent verdicts)")
-      return 1
-    }
-    try {
-      agent = createAttestedSemanticAgent(parseJsonFile(args.semanticOutput))
-    } catch (error) {
-      io.err(`audit: cannot read the semantic verdicts: ${error instanceof Error ? error.message : String(error)}`)
-      return 1
+    if (args.semanticOutput) {
+      // Offline override: a verdict file written by an out-of-process agent.
+      try {
+        agent = createAttestedSemanticAgent(parseJsonFile(args.semanticOutput))
+      } catch (error) {
+        io.err(`audit: cannot read the semantic verdicts: ${error instanceof Error ? error.message : String(error)}`)
+        return 1
+      }
+    } else {
+      // Live pass: run the configured model ourselves.
+      let settings: SemanticSettings | undefined
+      try {
+        settings =
+          deps.semanticSettings ?? (await (deps.loadSemanticSettings ?? loadSemanticSettings)(root))
+        const resolved = resolveSemanticSettings(settings)
+        agent = createLiveSemanticAgent({
+          ...(settings ? { settings } : {}),
+          transport:
+            deps.semanticTransport ??
+            createLiveSemanticTransport({ directory: root, ...(settings ? { settings } : {}) }),
+        })
+        if (resolved.maxSymbols !== undefined || resolved.maxEdges !== undefined) {
+          semanticLimits = {
+            ...(resolved.maxSymbols !== undefined ? { maxSymbols: resolved.maxSymbols } : {}),
+            ...(resolved.maxEdges !== undefined ? { maxEdges: resolved.maxEdges } : {}),
+          }
+        }
+      } catch (error) {
+        io.err(`audit: cannot start the semantic pass: ${error instanceof Error ? error.message : String(error)}`)
+        return 1
+      }
     }
   }
   let result
@@ -404,7 +445,7 @@ export async function runFull(args: FullArgs = {}, io: AuditIO = consoleIO): Pro
       ...(args.reason ? { updateReason: args.reason } : {}),
       ...(args.owner ? { updateOwner: args.owner } : {}),
       ...(args.expires ? { updateExpires: args.expires } : {}),
-      ...(agent ? { semantic: { agent } } : {}),
+      ...(agent ? { semantic: { agent, ...(semanticLimits ?? {}) } } : {}),
       ...(args.language ? {} : { security: true }),
       ...(runsLegal ? { legal: true } : {}),
       ...(legalAttestations ? { legalAttestations } : {}),
@@ -624,6 +665,31 @@ export async function loadVerifierSettings(directory: string): Promise<AuditVeri
       AppRuntime.runPromise(
         Config.Service.use((cfg) => cfg.get()).pipe(
           Effect.map((config) => verifierSettingsFromConfig(config)),
+          Effect.provideService(InstanceRef, ctx),
+        ),
+      ),
+    )
+  } finally {
+    await AppRuntime.runPromise(store.dispose(ctx))
+  }
+}
+
+/**
+ * Load `audit.semantic` from the project config. Mirrors `loadVerifierSettings`:
+ * the live pass needs the model, timeouts, retries and budget that the project
+ * declared, and the CLI must fail loudly if that config cannot be read.
+ */
+export async function loadSemanticSettings(directory: string): Promise<SemanticSettings | undefined> {
+  const { store, ctx } = await AppRuntime.runPromise(
+    InstanceStore.Service.use((store) =>
+      store.load({ directory }).pipe(Effect.map((context) => ({ store, ctx: context }))),
+    ),
+  )
+  try {
+    return await Instance.restore(ctx, () =>
+      AppRuntime.runPromise(
+        Config.Service.use((cfg) => cfg.get()).pipe(
+          Effect.map((config) => semanticSettingsFromConfig(config)),
           Effect.provideService(InstanceRef, ctx),
         ),
       ),
@@ -972,10 +1038,14 @@ export const AuditCommand = cmd({
             })
             .option("out", { type: "string", describe: "report artifact path; defaults to docs/audit/<date>-audit.md" })
             .option("date", { type: "string", describe: "deterministic report date (YYYY-MM-DD); defaults to the last commit date" })
-            .option("semantic", { type: "boolean", default: false, describe: "run the semantic pass" })
+            .option("semantic", {
+              type: "boolean",
+              default: false,
+              describe: "run the semantic pass with the configured model",
+            })
             .option("semantic-output", {
               type: "string",
-              describe: "semantic agent verdict file (required with --semantic)",
+              describe: "offline override: read semantic verdicts from this file instead of running the model",
             })
             .option("report", {
               type: "boolean",
