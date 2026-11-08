@@ -2396,10 +2396,41 @@ async function prepareStack(
   if (!head.ok) return { ok: false, error: failure(head, "failed to resolve the trunk HEAD"), directories, trees }
   let onto = head.stdout.trim()
 
+  // A stack build that fails halfway must not leave already-rebased branches on
+  // a stack that will never merge: their worktrees would then differ from the
+  // trees their reviewers approved, and the next queue attempt would refuse
+  // them as stale before it could rebuild anything. Restore every branch this
+  // call already rebased to the tip it had when the round started.
+  const rebasedIDs: string[] = []
+  const fail = async (result: {
+    error: string
+    conflicts?: string[]
+    cancelled?: boolean
+    timedOut?: boolean
+  }): Promise<StackPreparation> => {
+    const warnings: string[] = []
+    for (const id of rebasedIDs) {
+      const original = originalTips.get(id)
+      if (!original) continue
+      const directory = worktreePath(root, id)
+      const reset = await git(ctx, directory, ["reset", "--hard", original], `Восстановление ${id} после неудачного стека`, {
+        quiet: true,
+      })
+      if (!reset.ok) warnings.push(`could not restore "${id}" to its queued tip: ${failure(reset, "git reset failed")}`)
+    }
+    return {
+      ok: false,
+      ...result,
+      ...(warnings.length ? { error: [result.error, "", "warnings:", ...warnings.map((item) => `  ${item}`)].join("\n") } : {}),
+      directories,
+      trees,
+    }
+  }
+
   for (const id of ids) {
     const directory = worktreePath(root, id)
     if (!existsSync(directory)) {
-      return { ok: false, error: `no worktree for "${id}" (${directory}); start it before queuing`, directories, trees }
+      return fail({ error: `no worktree for "${id}" (${directory}); start it before queuing` })
     }
     const original = originalTips.get(id)
     if (original) {
@@ -2407,28 +2438,25 @@ async function prepareStack(
       // means someone edited it mid-queue; resetting would destroy that work.
       const status = await git(ctx, directory, ["status", "--porcelain", "--untracked-files=all"], "Состояние worktree", { quiet: true })
       if (!status.ok) {
-        return { ok: false, error: failure(status, "failed to read worktree status"), cancelled: status.cancelled, timedOut: status.timedOut, directories, trees }
+        return fail({ error: failure(status, "failed to read worktree status"), cancelled: status.cancelled, timedOut: status.timedOut })
       }
       if (status.stdout) {
-        return {
-          ok: false,
+        return fail({
           error: `"${id}" changed while it was queued; commit or stash it in ${directory}, then run the queue again.`,
-          directories,
-          trees,
-        }
+        })
       }
       const reset = await git(ctx, directory, ["reset", "--hard", original], `Восстановление ${id} перед стеком`, { quiet: true })
       if (!reset.ok) {
-        return { ok: false, error: failure(reset, `could not restore ${id} to its queued tip`), cancelled: reset.cancelled, timedOut: reset.timedOut, directories, trees }
+        return fail({ error: failure(reset, `could not restore ${id} to its queued tip`), cancelled: reset.cancelled, timedOut: reset.timedOut })
       }
     } else {
       const work = await commitWorktree(ctx, directory, id, message)
       if (!work.ok) {
-        return { ok: false, error: work.error, cancelled: work.cancelled, timedOut: work.timedOut, directories, trees }
+        return fail({ error: work.error, cancelled: work.cancelled, timedOut: work.timedOut })
       }
       const queued = await git(ctx, directory, ["rev-parse", "HEAD"], `HEAD ${id}`, { quiet: true })
       if (!queued.ok) {
-        return { ok: false, error: failure(queued, `failed to resolve the tip of "${id}"`), cancelled: queued.cancelled, timedOut: queued.timedOut, directories, trees }
+        return fail({ error: failure(queued, `failed to resolve the tip of "${id}"`), cancelled: queued.cancelled, timedOut: queued.timedOut })
       }
       originalTips.set(id, queued.stdout.trim())
     }
@@ -2438,8 +2466,7 @@ async function prepareStack(
     if (!rebased.ok) {
       const conflicts = conflictsFromOutput(`${rebased.stdout}\n${rebased.stderr}`)
       const recovery = await recoverInterrupted(ctx, directory, true)
-      return {
-        ok: false,
+      return fail({
         error: [
           rebased.cancelled
             ? `Операция отменена во время rebase ${id}. Worktree и ветка сохранены.`
@@ -2452,14 +2479,13 @@ async function prepareStack(
         conflicts,
         cancelled: rebased.cancelled,
         timedOut: rebased.timedOut,
-        directories,
-        trees,
-      }
+      })
     }
 
+    rebasedIDs.push(id)
     const tip = await git(ctx, directory, ["rev-parse", "HEAD"], `HEAD ${id}`, { quiet: true })
     if (!tip.ok) {
-      return { ok: false, error: failure(tip, `failed to resolve the rebased tip of "${id}"`), cancelled: tip.cancelled, timedOut: tip.timedOut, directories, trees }
+      return fail({ error: failure(tip, `failed to resolve the rebased tip of "${id}"`), cancelled: tip.cancelled, timedOut: tip.timedOut })
     }
     onto = tip.stdout.trim()
 
@@ -2472,7 +2498,7 @@ async function prepareStack(
     // `finish` path never re-anchors code drift.
     const stackTree = await git(ctx, directory, ["rev-parse", "HEAD^{tree}"], `Дерево ${id}`, { quiet: true })
     if (!stackTree.ok) {
-      return { ok: false, error: failure(stackTree, `failed to resolve the stacked tree of "${id}"`), cancelled: stackTree.cancelled, timedOut: stackTree.timedOut, directories, trees }
+      return fail({ error: failure(stackTree, `failed to resolve the stacked tree of "${id}"`), cancelled: stackTree.cancelled, timedOut: stackTree.timedOut })
     }
     trees.set(id, stackTree.stdout.trim())
   }

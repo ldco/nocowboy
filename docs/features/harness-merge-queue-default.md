@@ -36,7 +36,10 @@
    Single-item `finish` не тронут: code drift по-прежнему требует re-review.
 5. **Конфликт останавливает очередь.** Ничего не форсится: worktree, ветки,
    staging-вердикты и `docs/roadmap.json` остаются на месте, возвращаются
-   конфликтующие файлы.
+   конфликтующие файлы. Неудачная сборка стека возвращает уже ребейзнутые
+   ветки на исходные tip'ы: иначе следующий запуск очереди увидел бы у них
+   drift относительно отревьюенных деревьев и отказал бы «stale review» ещё до
+   перестройки стека.
 6. **Audit #2 после опустошения очереди.** `drainPending` с `sessionID`
    запускает `runIfDue` после drain'а (и пишет durable `audit`-событие), а
    `runIfDue` покрывает все merged-item'ы — как и turn-boundary гейт
@@ -73,7 +76,7 @@
 | 1 | N approved мержатся через очередь; стек-верификация один раз; N зелёных merge'ей | `roadmap-merge-queue.test.ts` → «verifies the stack ONCE and merges N approved items»: `runs === 1`, `merged === [a,b,c]`, счётчик project verifier'а записан ровно один раз (`mark` = 1 строка), у каждого merge-артефакта `review.reviewed_tree === verify.tree === merge.tree` |
 | 2 | Verifier — реальные verify-директивы; пустой verifier запрещён и тестируется | `stackVerifyCommands` тесты: «compiles the items' own directives and puts the project verifier first», «refuses an empty verifier…», «refuses an item that is not in the roadmap…»; `finishQueue` тест «refuses a batch whose items declare no runnable verify directives»: `runs === 0`, worktree/ветки/статусы нетронуты |
 | 3 | Искусственная межтикетная поломка валит стек; бисекция изолирует; зелёный префикс мержится; `FAIL <id>` с доказательством | `roadmap-merge-queue.test.ts` → «fails a cross-item break…»: каждая ветка зелёная на своём дереве, стек красный, `merged === ["a"]`, `failed === ["b"]`, вывод содержит текст упавшей директивы, `FAIL b` парсится `parseFailureBlocks`; `contract.ts` a в trunk, `user.ts` b нет |
-| 4 | Конфликт останавливает очередь, сохраняет все worktree/ветки и metadata | `roadmap-merge-queue.test.ts` → «stops a conflict and keeps every worktree, branch and roadmap status»: worktree a/b живы, `task/a:README.md` = `from a`, правки b на месте, оба review-verdict'а читаются, оба статуса `in_review`, trunk не тронут |
+| 4 | Конфликт останавливает очередь, сохраняет все worktree/ветки и metadata | `roadmap-merge-queue.test.ts` → «stops a conflict and keeps every worktree, branch and roadmap status»: worktree a/b живы, `task/a:README.md` = `from a`, правки b на месте, оба review-verdict'а читаются, оба статуса `in_review`, trunk не тронут; повторный запуск сообщает ТОТ ЖЕ конфликт, а не `stale review` (ветки восстановлены) |
 | 5 | Очередь re-anchor'ит после верификации; single-item finish строг при code drift; тест на оба пути (B review → A merge (код) → B finish) | «single-item finish refuses code drift…»: `finish` → `stale review` + `changed code since review: a.txt`; «the queue re-anchors the verdict on the verified stack tree…»: `finishQueue(["b"], reanchor)` мержит, артефакт сходится на одном дереве, и оно ≠ исходно отревьюенному. Плюс в кросс-тесте: вердикт виновника НЕ перевешен (`reviewed_tree` = исходный) |
 | 6 | Audit #2 после опустошения очереди и покрывает все merge'и | `auto-merge-on-pass.test.ts` → «runs audit #2 after the queue drains, over EVERY merge it landed»: seam вызван один раз, pending пуст, в roadmap оба item'а `merged`, событие `audit` durable и в digest. Turn-boundary путь — `RoadmapAudit.runIfDue` в `session/prompt.ts` (pre-existing), tool-путь — `auditIfDrained` |
 | 7 | Тесты: зелёный стек, красный с бисекцией, конфликт, re-anchor | 20 тестов в `roadmap-merge-queue.test.ts`, 13 в `auto-merge-on-pass.test.ts` (включая batched drain FAIL + audit), prompt-контракт в `autopilot.test.ts` |

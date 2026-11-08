@@ -600,6 +600,13 @@ describe("queue is the default merge path", () => {
     expect(readReviewSection(root, "b").ok).toBe(true)
     expect(statuses(root)).toMatchObject({ a: "in_review", b: "in_review" })
     expect(readFileSync(path.join(root, "README.md"), "utf-8")).toBe("trunk change\n")
+
+    // The failed stack build restored the branch it had already rebased, so a
+    // retry reports the SAME conflict instead of a stale review of "a".
+    const retry = await finishQueue({ root, ids: ["a", "b"] })
+    expect(retry.ok).toBe(false)
+    expect(retry.error).toContain("README.md")
+    expect(retry.error).not.toContain("stale review")
   })
 })
 
