@@ -160,6 +160,7 @@ describe("release report", () => {
       "## Run summary",
       "## Findings by language",
       "## Findings by rule",
+      "## Code quality",
       "## Confirmed findings",
       "## Hypothesis findings",
       "## Unchecked zones",

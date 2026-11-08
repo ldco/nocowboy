@@ -14,6 +14,7 @@ import { createLanguagePackRegistry, scanSource } from "../languages/registry"
 import type { AuditFinding } from "../finding"
 import { scanBoundaryFiles } from "../rules/boundary"
 import { auditContractTree } from "../rules/contract"
+import { scanCodeQualitySources } from "../rules/code-quality"
 import { CLEAN_CORPUS, type CorpusCase } from "./corpus"
 
 export interface CorpusFinding {
@@ -59,6 +60,11 @@ export async function scanCorpus(cases: readonly CorpusCase[] = CLEAN_CORPUS): P
     }
     if (corpusCase.kind === "contract") {
       const result = auditContractTree(contractTree(corpusCase), { allowlist: [], taskLinks: false })
+      for (const finding of result.findings) findings.push({ caseId: corpusCase.id, finding })
+      continue
+    }
+    if (corpusCase.kind === "quality") {
+      const result = scanCodeQualitySources(corpusCase.files)
       for (const finding of result.findings) findings.push({ caseId: corpusCase.id, finding })
       continue
     }

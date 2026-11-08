@@ -22,6 +22,7 @@
 import type { LanguagePack } from "../languages/types"
 import { renderAuditContext, SOURCE_CONTEXT_SECTION } from "../context/render"
 import type { SemanticSlice, SliceEdge, SliceSymbol } from "./slice"
+import { renderSemanticCodeQualitySection } from "./code-quality"
 
 export type SemanticPromptPack = Pick<LanguagePack, "language" | "title" | "idioms">
 
@@ -30,6 +31,7 @@ export const SEMANTIC_PROMPT_SECTIONS = {
   language: "## Language",
   classes: "## Semantic defect classes",
   forbidden: "## Forbidden findings",
+  codeQuality: "## Code-quality focus",
   idioms: "## Idioms and typical defects",
   graph: "## Graph slice",
   context: SOURCE_CONTEXT_SECTION,
@@ -110,6 +112,8 @@ export function renderSemanticPrompt(input: SemanticPromptInput): string {
     "- Do not report a defect you cannot attach evidence to.",
     "",
   )
+
+  lines.push(...renderSemanticCodeQualitySection())
 
   lines.push(...renderList(SEMANTIC_PROMPT_SECTIONS.idioms, input.pack.idioms))
   lines.push(

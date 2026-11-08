@@ -104,7 +104,8 @@ describe("blocking rules have clean-corpus evidence", () => {
     const report = buildPrecisionReport(await scanCleanCorpus())
     expect(report.ok).toBe(true)
     expect(report.false).toBe(0)
-    expect(report.defectCases).toBe(15)
+    // 15 boundary/pack/contract cases + 7 code-quality defect cases.
+    expect(report.defectCases).toBe(22)
     for (const rule of report.rules.filter((entry) => entry.blocking)) {
       expect(rule.false).toBe(0)
     }

@@ -37,7 +37,7 @@ import payload from "./corpus.json"
 export type CorpusVerdict = "clean" | "defect"
 
 /** Which adapter family scans a case. */
-export type CorpusKind = "boundary" | "pack" | "contract"
+export type CorpusKind = "boundary" | "pack" | "contract" | "quality"
 
 export interface CorpusFile {
   /** Repository-relative path; the extension selects the adapter. */
@@ -62,7 +62,7 @@ export interface CorpusCase {
   note: string
 }
 
-const KINDS: ReadonlySet<string> = new Set(["boundary", "pack", "contract"])
+const KINDS: ReadonlySet<string> = new Set(["boundary", "pack", "contract", "quality"])
 const VERDICTS: ReadonlySet<string> = new Set(["clean", "defect"])
 
 function isRecord(value: unknown): value is Record<string, unknown> {

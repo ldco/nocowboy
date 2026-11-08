@@ -240,7 +240,7 @@ export async function runFullAuditReport(
   if (options.signal?.aborted) return { ...empty, cancelled: true }
 
   const runWorkflow =
-    deps.runWorkflow ?? ((input: { root: string }) => runAuditWorkflow({ root: input.root, mode: "full", seenPath: null }))
+    deps.runWorkflow ?? ((input: { root: string }) => runAuditWorkflow({ root: input.root, mode: "full", seenPath: null, codeQuality: true }))
   let workflow: AuditWorkflowResult
   try {
     options.onProgress?.(`▶ full audit: scanning ${options.root}\n`)

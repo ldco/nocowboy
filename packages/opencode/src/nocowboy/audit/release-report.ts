@@ -56,6 +56,7 @@ import {
 import { buildPrecisionReport, scanCleanCorpus, type PrecisionReport } from "./precision"
 import { BOUNDARY_ALLOWLIST_PATH, loadBoundaryAllowlist, scanBoundaryProject } from "./rules/boundary"
 import { groupFindingsByLanguage, toSarif } from "./report"
+import { renderCodeQualitySection, type CodeQualityReport } from "./rules/code-quality-report"
 import { renderDepsSection, type DepsAuditReport } from "./deps/report"
 import { buildShrinkReport, type ShrinkReport } from "./shrink-report"
 import { GRAPH_RULE_IDS, type SelfReexportCoverage } from "./rules/graph"
@@ -217,6 +218,8 @@ interface AuditReportData {
   unchecked: AuditWorkflowResult["sections"]["unchecked"]
   graph?: GraphReportSummary
   detectors: DetectorSummary[]
+  /** Code-quality domain section; absent when the workflow did not run it. */
+  codeQuality?: CodeQualityReport
   precision: PrecisionReport
   adversarial: AdversarialSummary
   cost: CostSummary
@@ -517,6 +520,8 @@ function renderAuditReport(data: AuditReportData): string {
     lines.push(`| \`${row.domain}\` | ${row.count} | ${row.confirmed} |`)
   }
   lines.push("")
+  lines.push(...renderCodeQualitySection(data.codeQuality))
+  lines.push("")
   lines.push("## Self re-exports (namespace convention)")
   lines.push("")
   const selfReexports = data.graph?.selfReexports ?? { statements: 0, files: [] }
@@ -810,7 +815,7 @@ export async function buildAuditReport(
   const git = deps.gitText ?? ((args: readonly string[], cwd: string) => defaultGitText(args, cwd))
   const commit = git(["rev-parse", "--short=12", "HEAD"], root) ?? "unknown"
 
-  const workflow = await (deps.runWorkflow ?? ((input) => runAuditWorkflow({ root: input.root, mode: "full", seenPath: null })))({
+  const workflow = await (deps.runWorkflow ?? ((input) => runAuditWorkflow({ root: input.root, mode: "full", seenPath: null, codeQuality: true })))({
     root,
   })
   const precision = await (deps.precision ?? (async () => buildPrecisionReport(await scanCleanCorpus())))()
@@ -862,6 +867,7 @@ export async function buildAuditReport(
         }
       : {}),
     detectors,
+    ...(workflow.codeQuality ? { codeQuality: workflow.codeQuality } : {}),
     precision,
     adversarial,
     cost: {

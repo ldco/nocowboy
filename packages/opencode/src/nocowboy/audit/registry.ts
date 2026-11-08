@@ -29,6 +29,7 @@ import { CONTRACT_RULES } from "./rules/contract"
 import { DEPS_RULES } from "./deps/registry"
 import { BOUNDARY_RULES } from "./rules/boundary"
 import { ASSET_RULES } from "./rules/assets/index"
+import { CODE_QUALITY_RULES } from "./rules/code-quality"
 import { API_RULES } from "./contract/api"
 import { DATABASE_RULES } from "./rules/database"
 import { registryDescriptor } from "./contract/domain/types"
@@ -323,6 +324,8 @@ export const CORE_RULES: readonly AuditRule[] = [
   // Non-code asset scope (css, html, config, infra, sql, manifests); append-only.
   // These rules emit hypothesis/info findings: scope, not hard gates.
   ...ASSET_RULES,
+  // Code-quality domain rules (stale comments, flaky tests, magic numbers); append-only.
+  ...CODE_QUALITY_RULES,
   // API and database domains (OpenAPI/REST/gRPC/GraphQL/tRPC/WebSocket/webhooks,
   // SQL/migrations/ORM). Hypothesis findings: scope, not hard gates until a
   // shared clean-corpus case proves zero false positives.

@@ -35,6 +35,18 @@ export interface BlockingRuleSpec {
 export const BLOCKING_RULE_POLICY: readonly BlockingRuleSpec[] = [
   {
     language: "typescript",
+    ruleId: "quality-ratchet/empty-catch-uncommented",
+    cleanCorpus: ["cq-ts-reliability-clean"],
+    fpBudget: 0,
+  },
+  {
+    language: "typescript",
+    ruleId: "code-quality/flaky-test",
+    cleanCorpus: ["cq-ts-tests-clean"],
+    fpBudget: 0,
+  },
+  {
+    language: "typescript",
     ruleId: "boundary/unvalidated-input",
     cleanCorpus: ["ts-api-receiver", "ts-tool-generic-boundary"],
     fpBudget: 0,

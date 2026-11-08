@@ -27,6 +27,11 @@
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from "node:fs"
 import { join, relative } from "node:path"
 import { countByRule, scanUnsafeSource, UNSAFE_RULES } from "../packages/opencode/src/nocowboy/audit/rules/unsafe"
+import {
+  findAsAnyHits,
+  findUncommentedEmptyCatches,
+  type CodeQualitySource,
+} from "../packages/opencode/src/nocowboy/audit/rules/code-quality-text"
 import type { AuditFinding } from "../packages/opencode/src/nocowboy/audit/finding"
 
 const DEFAULT_ROOT = join(import.meta.dir, "..")
@@ -79,47 +84,21 @@ function walk(dir: string): string[] {
   return out
 }
 
+function readSources(files: readonly string[], root: string): CodeQualitySource[] {
+  return files.map((file) => ({ path: relative(root, file).replace(/\\/g, "/"), source: readFileSync(file, "utf-8") }))
+}
+
 /** Find empty catch blocks and report the ones with no explanation. */
 function scanEmptyCatches(files: string[], root: string): { total: number; uncommented: { file: string; line: number }[] } {
-  const uncommented: { file: string; line: number }[] = []
-  let total = 0
-  for (const file of files) {
-    const lines = readFileSync(file, "utf-8").split("\n")
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i] ?? ""
-      const match = line.match(/catch\s*(\([^)]*\))?\s*\{/)
-      if (!match) continue
-      // How much of the block is on this line after `{`, and is it closed here?
-      const afterBrace = line.slice((match.index ?? 0) + match[0].length)
-      const closesHere = afterBrace.includes("}")
-      const inlineBody = closesHere ? afterBrace.slice(0, afterBrace.indexOf("}")) : afterBrace
-      const blockLines = [line]
-      if (!closesHere) {
-        for (let j = i + 1; j < lines.length; j++) {
-          blockLines.push(lines[j] ?? "")
-          if ((lines[j] ?? "").includes("}")) break
-        }
-      }
-      const body = closesHere ? inlineBody : blockLines.slice(1).join("\n").replace(/\}\s*$/, "")
-      const isEmpty = body.trim().length === 0
-      if (!isEmpty) continue
-      total++
-      const hasComment = /\/\/|\/\*/.test(line) || /\/\/|\/\*/.test(blockLines.join("\n"))
-      if (!hasComment) uncommented.push({ file: relative(root, file), line: i + 1 })
-    }
+  const result = findUncommentedEmptyCatches(readSources(files, root))
+  return {
+    total: result.total,
+    uncommented: result.hits.map((hit) => ({ file: hit.path, line: hit.line })),
   }
-  return { total, uncommented }
 }
 
 function countAsAny(files: string[], root: string): { file: string; line: number }[] {
-  const hits: { file: string; line: number }[] = []
-  for (const file of files) {
-    const lines = readFileSync(file, "utf-8").split("\n")
-    lines.forEach((line, index) => {
-      if (/\bas\s+any\b/.test(line)) hits.push({ file: relative(root, file), line: index + 1 })
-    })
-  }
-  return hits
+  return findAsAnyHits(readSources(files, root)).map((hit) => ({ file: hit.path, line: hit.line }))
 }
 
 function scanUnsafe(files: string[], root: string): AuditFinding[] {

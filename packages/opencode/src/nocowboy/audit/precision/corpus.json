@@ -456,6 +456,209 @@
           "source": "package main\n\nfunc divide(a, b int) int {\n\tif b == 0 {\n\t\tpanic(\"division by zero\")\n\t}\n\treturn a / b\n}\n"
         }
       ]
+    },
+    {
+      "id": "cq-ts-structure-clean",
+      "kind": "quality",
+      "language": "typescript",
+      "verdict": "clean",
+      "note": "a small file with named functions is structurally clean",
+      "files": [
+        {
+          "path": "src/math.ts",
+          "source": "export function add(a: number, b: number): number {\n  return a + b\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "cq-ts-structure-defect",
+      "kind": "quality",
+      "language": "typescript",
+      "verdict": "defect",
+      "expectedRules": [
+        "structure/file-length"
+      ],
+      "note": "a 200-line file is over the god-file limit",
+      "files": [
+        {
+          "path": "src/god.ts",
+          "source": "export const value0 = 0\nexport const value1 = 1\nexport const value2 = 2\nexport const value3 = 3\nexport const value4 = 4\nexport const value5 = 5\nexport const value6 = 6\nexport const value7 = 7\nexport const value8 = 8\nexport const value9 = 9\nexport const value10 = 10\nexport const value11 = 11\nexport const value12 = 12\nexport const value13 = 13\nexport const value14 = 14\nexport const value15 = 15\nexport const value16 = 16\nexport const value17 = 17\nexport const value18 = 18\nexport const value19 = 19\nexport const value20 = 20\nexport const value21 = 21\nexport const value22 = 22\nexport const value23 = 23\nexport const value24 = 24\nexport const value25 = 25\nexport const value26 = 26\nexport const value27 = 27\nexport const value28 = 28\nexport const value29 = 29\nexport const value30 = 30\nexport const value31 = 31\nexport const value32 = 32\nexport const value33 = 33\nexport const value34 = 34\nexport const value35 = 35\nexport const value36 = 36\nexport const value37 = 37\nexport const value38 = 38\nexport const value39 = 39\nexport const value40 = 40\nexport const value41 = 41\nexport const value42 = 42\nexport const value43 = 43\nexport const value44 = 44\nexport const value45 = 45\nexport const value46 = 46\nexport const value47 = 47\nexport const value48 = 48\nexport const value49 = 49\nexport const value50 = 50\nexport const value51 = 51\nexport const value52 = 52\nexport const value53 = 53\nexport const value54 = 54\nexport const value55 = 55\nexport const value56 = 56\nexport const value57 = 57\nexport const value58 = 58\nexport const value59 = 59\nexport const value60 = 60\nexport const value61 = 61\nexport const value62 = 62\nexport const value63 = 63\nexport const value64 = 64\nexport const value65 = 65\nexport const value66 = 66\nexport const value67 = 67\nexport const value68 = 68\nexport const value69 = 69\nexport const value70 = 70\nexport const value71 = 71\nexport const value72 = 72\nexport const value73 = 73\nexport const value74 = 74\nexport const value75 = 75\nexport const value76 = 76\nexport const value77 = 77\nexport const value78 = 78\nexport const value79 = 79\nexport const value80 = 80\nexport const value81 = 81\nexport const value82 = 82\nexport const value83 = 83\nexport const value84 = 84\nexport const value85 = 85\nexport const value86 = 86\nexport const value87 = 87\nexport const value88 = 88\nexport const value89 = 89\nexport const value90 = 90\nexport const value91 = 91\nexport const value92 = 92\nexport const value93 = 93\nexport const value94 = 94\nexport const value95 = 95\nexport const value96 = 96\nexport const value97 = 97\nexport const value98 = 98\nexport const value99 = 99\nexport const value100 = 100\nexport const value101 = 101\nexport const value102 = 102\nexport const value103 = 103\nexport const value104 = 104\nexport const value105 = 105\nexport const value106 = 106\nexport const value107 = 107\nexport const value108 = 108\nexport const value109 = 109\nexport const value110 = 110\nexport const value111 = 111\nexport const value112 = 112\nexport const value113 = 113\nexport const value114 = 114\nexport const value115 = 115\nexport const value116 = 116\nexport const value117 = 117\nexport const value118 = 118\nexport const value119 = 119\nexport const value120 = 120\nexport const value121 = 121\nexport const value122 = 122\nexport const value123 = 123\nexport const value124 = 124\nexport const value125 = 125\nexport const value126 = 126\nexport const value127 = 127\nexport const value128 = 128\nexport const value129 = 129\nexport const value130 = 130\nexport const value131 = 131\nexport const value132 = 132\nexport const value133 = 133\nexport const value134 = 134\nexport const value135 = 135\nexport const value136 = 136\nexport const value137 = 137\nexport const value138 = 138\nexport const value139 = 139\nexport const value140 = 140\nexport const value141 = 141\nexport const value142 = 142\nexport const value143 = 143\nexport const value144 = 144\nexport const value145 = 145\nexport const value146 = 146\nexport const value147 = 147\nexport const value148 = 148\nexport const value149 = 149\nexport const value150 = 150\nexport const value151 = 151\nexport const value152 = 152\nexport const value153 = 153\nexport const value154 = 154\nexport const value155 = 155\nexport const value156 = 156\nexport const value157 = 157\nexport const value158 = 158\nexport const value159 = 159\nexport const value160 = 160\nexport const value161 = 161\nexport const value162 = 162\nexport const value163 = 163\nexport const value164 = 164\nexport const value165 = 165\nexport const value166 = 166\nexport const value167 = 167\nexport const value168 = 168\nexport const value169 = 169\nexport const value170 = 170\nexport const value171 = 171\nexport const value172 = 172\nexport const value173 = 173\nexport const value174 = 174\nexport const value175 = 175\nexport const value176 = 176\nexport const value177 = 177\nexport const value178 = 178\nexport const value179 = 179\nexport const value180 = 180\nexport const value181 = 181\nexport const value182 = 182\nexport const value183 = 183\nexport const value184 = 184\nexport const value185 = 185\nexport const value186 = 186\nexport const value187 = 187\nexport const value188 = 188\nexport const value189 = 189\nexport const value190 = 190\nexport const value191 = 191\nexport const value192 = 192\nexport const value193 = 193\nexport const value194 = 194\nexport const value195 = 195\nexport const value196 = 196\nexport const value197 = 197\nexport const value198 = 198\nexport const value199 = 199\n"
+        }
+      ]
+    },
+    {
+      "id": "cq-ts-reliability-clean",
+      "kind": "quality",
+      "language": "typescript",
+      "verdict": "clean",
+      "note": "an explained catch and no leaked handles are reliable",
+      "files": [
+        {
+          "path": "src/read.ts",
+          "source": "export function safe(read: () => string): string {\n  try {\n    return read()\n  } catch {\n    // absence is expected; fall back to an empty value\n    return \"\"\n  }\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "cq-ts-reliability-defect",
+      "kind": "quality",
+      "language": "typescript",
+      "verdict": "defect",
+      "expectedRules": [
+        "quality-ratchet/empty-catch-uncommented"
+      ],
+      "note": "an empty catch with no comment swallows the failure",
+      "files": [
+        {
+          "path": "src/read.ts",
+          "source": "export function unsafe(read: () => string): string {\n  try {\n    return read()\n  } catch {}\n  return \"\"\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "cq-ts-reliability-resource",
+      "kind": "quality",
+      "language": "typescript",
+      "verdict": "defect",
+      "expectedRules": [
+        "quality-ratchet/timer-without-clear"
+      ],
+      "note": "an interval handle is created and never cleared",
+      "files": [
+        {
+          "path": "src/timer.ts",
+          "source": "export function start(): void {\n  setInterval(() => tick(), 1000)\n}\n\ndeclare function tick(): void\n"
+        }
+      ]
+    },
+    {
+      "id": "cq-ts-types-clean",
+      "kind": "quality",
+      "language": "typescript",
+      "verdict": "clean",
+      "note": "nullability is narrowed explicitly, with no type escape hatch",
+      "files": [
+        {
+          "path": "src/read.ts",
+          "source": "export function read(value: string | null): string {\n  if (value === null) throw new Error(\"value is required\")\n  return value\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "cq-ts-types-defect",
+      "kind": "quality",
+      "language": "typescript",
+      "verdict": "defect",
+      "expectedRules": [
+        "quality-ratchet/as-any"
+      ],
+      "note": "`as any` escapes the type system",
+      "files": [
+        {
+          "path": "src/read.ts",
+          "source": "export function read(value: unknown): string {\n  return value as string as any\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "cq-ts-tests-clean",
+      "kind": "quality",
+      "language": "typescript",
+      "verdict": "clean",
+      "note": "a deterministic test with fixed inputs and outputs",
+      "files": [
+        {
+          "path": "src/add.test.ts",
+          "source": "function add(a: number, b: number): number {\n  return a + b\n}\n\ntest(\"adds\", () => {\n  expect(add(1, 2)).toBe(3)\n})\n"
+        }
+      ]
+    },
+    {
+      "id": "cq-ts-tests-defect",
+      "kind": "quality",
+      "language": "typescript",
+      "verdict": "defect",
+      "expectedRules": [
+        "code-quality/flaky-test"
+      ],
+      "note": "a test waiting on wall-clock time is flaky by construction",
+      "files": [
+        {
+          "path": "src/job.test.ts",
+          "source": "test(\"eventually\", async () => {\n  await Bun.sleep(50)\n  expect(true).toBe(true)\n})\n"
+        }
+      ]
+    },
+    {
+      "id": "cq-ts-docs-clean",
+      "kind": "quality",
+      "language": "typescript",
+      "verdict": "clean",
+      "note": "a documented export has no stale-work marker",
+      "files": [
+        {
+          "path": "src/math.ts",
+          "source": "/**\n * Adds two numbers.\n */\nexport function add(a: number, b: number): number {\n  return a + b\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "cq-ts-docs-defect",
+      "kind": "quality",
+      "language": "typescript",
+      "verdict": "defect",
+      "expectedRules": [
+        "code-quality/stale-todo"
+      ],
+      "note": "a TODO comment marks documentation that no longer matches the code",
+      "files": [
+        {
+          "path": "src/math.ts",
+          "source": "// TODO: replace this stub with the real implementation\nexport function add(a: number, b: number): number {\n  return a + b\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "cq-ts-cleanliness-clean",
+      "kind": "quality",
+      "language": "typescript",
+      "verdict": "clean",
+      "note": "a named constant replaces a magic number",
+      "files": [
+        {
+          "path": "src/retry.ts",
+          "source": "const MAX_RETRIES = 3\n\nexport function shouldRetry(count: number): boolean {\n  return count > MAX_RETRIES\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "cq-ts-cleanliness-defect",
+      "kind": "quality",
+      "language": "typescript",
+      "verdict": "defect",
+      "expectedRules": [
+        "code-quality/magic-number"
+      ],
+      "note": "a numeric literal in a comparison is a magic number",
+      "files": [
+        {
+          "path": "src/retry.ts",
+          "source": "export function shouldRetry(count: number): boolean {\n  return count > 100\n}\n"
+        }
+      ]
+    },
+    {
+      "id": "cq-rust-unsupported",
+      "kind": "quality",
+      "language": "rust",
+      "verdict": "clean",
+      "note": "a language without a pack is reported unchecked, not clean",
+      "files": [
+        {
+          "path": "src/lib.rs",
+          "source": "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n"
+        }
+      ]
     }
   ]
 }

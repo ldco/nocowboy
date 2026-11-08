@@ -61,6 +61,8 @@ import { openWorkflowCache, parseWorkflowCacheMeta } from "./workflow-cache"
 import { groupFindingsByLanguage, type LanguageGroup } from "./report"
 import { runGraphAudit, type GraphAuditResult, type SelfReexportCoverage } from "./rules/graph"
 import { isAssetCandidatePath, renderAssetSummary, runAssetAudit, type AssetAuditResult } from "./rules/assets/index"
+import { buildCodeQualityReport, type CodeQualityReport } from "./rules/code-quality-report"
+import { scanCodeQualityProject } from "./rules/code-quality"
 import {
   runSemanticAudit,
   type SemanticAuditReport,
@@ -130,6 +132,12 @@ interface AuditWorkflowOptions {
    */
   failOnUncoveredChanged?: boolean
   /**
+   * Run the code-quality domain pass (structure, reliability, types, tests,
+   * documentation, cleanliness, per-language). Off by default so a merge gate
+   * does not pay for a full-report-only pass; full reports turn it on.
+   */
+  codeQuality?: boolean
+  /**
    * Persistent run cache. Omitted means no cache; `null` disables it
    * explicitly. The merge gate names the default path so repeated gate runs on
    * an unchanged tree skip the detector pass. A semantic pass and a baseline
@@ -162,6 +170,8 @@ export interface AuditWorkflowResult {
   assets?: AssetAuditResult
   /** Clean-corpus precision verdict; a contained rule cannot block. */
   precision: { ok: boolean; cases: number; false: number; downgraded: string[] }
+  /** Code-quality categories and their findings (full reports only). */
+  codeQuality?: CodeQualityReport
   /** Report sections: proven findings, guesses, and zones that were not examined. */
   sections: ConfidenceSections
   /**
@@ -589,6 +599,17 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
   const precisionReport: PrecisionReport | undefined =
     options.precision === false ? undefined : buildPrecisionReport(await scanCleanCorpus())
   const contained = precisionReport ? containFindings(report.findings, precisionReport) : report.findings
+  let codeQuality: CodeQualityReport | undefined
+  if (options.codeQuality) {
+    const qualityScan = await scanCodeQualityProject(root, { files: computed.targets })
+    const qualityFindings = precisionReport
+      ? containFindings(qualityScan.findings, precisionReport)
+      : qualityScan.findings
+    codeQuality = buildCodeQualityReport(qualityFindings, {
+      unchecked: qualityScan.unchecked,
+      ...(precisionReport ? { precision: precisionReport } : {}),
+    })
+  }
   const groups = groupFindingsByLanguage(contained)
   // Merge-gate coverage: every changed file the run could not examine is a hole.
   // "Clean" for code nobody scanned is exactly the false confidence a required
@@ -712,6 +733,7 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
       : {
           precision: { ok: true, cases: 0, false: 0, downgraded: [] },
         }),
+    ...(codeQuality ? { codeQuality } : {}),
     sections,
     uncoveredChanged,
     ratchet,
