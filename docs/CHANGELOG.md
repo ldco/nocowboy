@@ -1193,6 +1193,15 @@
   `verify:file scripts/audit-baseline.json`
   `verify:file scripts/graph-audit.ts`
   `verify:file docs/features/audit-graph-core-rules.md`
+- **DONE** Contract drift: tools, events, permissions, roadmap verify
+  `verify:test packages/opencode/test/nocowboy/audit/contract/contract.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/rules/contract.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/typescript.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/roadmap.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/python.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/go.ts`
+  `verify:file scripts/contract-audit.ts`
+  `verify:file docs/features/audit-contract-drift.md`
 
 ## v1.24.0
 
@@ -1431,3 +1440,17 @@
   `verify:test packages/opencode/test/nocowboy/workspace-lease.test.ts`
   `verify:file packages/opencode/src/nocowboy/workspace/lease.ts`
   `verify:file docs/features/harness-workspace-lease.md`
+- **DONE** Harness item pipeline
+  `verify:test packages/opencode/test/nocowboy/item-pipeline.test.ts`
+  `verify:test packages/opencode/test/nocowboy/item-pipeline-contract.test.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/item-pipeline.ts`
+  `verify:file docs/features/harness-item-pipeline.md`
+- **DONE** Harness multi runner
+  `verify:test packages/opencode/test/nocowboy/multi-runner.test.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/runner-queue.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/multi-runner.ts`
+  `verify:file docs/features/harness-multi-runner.md`
+- **DONE** Harness slot pool
+  `verify:test packages/opencode/test/nocowboy/slot-pool.test.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/slot-pool.ts`
+  `verify:file docs/features/harness-slot-pool.md`
