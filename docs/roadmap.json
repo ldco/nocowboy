@@ -282,7 +282,7 @@
     {
       "id": "audit-domain-devops",
       "title": "Audit domain devops",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.26.0",
       "notes": "> Релиз v1.26.0. DevOps — проектно-зависимый домен: не предполагаем стек, а детектируем инструменты.\n\n## Контекст\n\nDockerfile/CI — это только начало. В проекте могут быть nginx, traefik, Caddy, Envoy, HAProxy, Kubernetes/Helm,\nTerraform/Ansible, systemd, Postgres/MySQL/Redis/Mongo, Kafka/RabbitMQ, Prometheus/Grafana/Loki, Vault, S3/MinIO,\nCloudflare и другое. Проверять «вообще DevOps» одним списком нельзя — нужен **реестр адаптеров**.\n\n## Что делает\n\n- Детектирует инструменты по манифестам/файлам/конфигам.\n- Для каждого найденного — адаптер с правилами и conformance-fixture:\n  - **Контейнеры:** Dockerfile, compose, .dockerignore (root, latest, secrets, caps, healthcheck, multi-stage).\n  - **Kubernetes/Helm/Kustomize:** securityContext, PodSecurity, resources, probes, network policies, secrets, RBAC, pull policy.\n  - **Edge/proxy:** nginx, traefik, Caddy, Envoy, HAProxy — TLS, headers, rate limit, timeouts, upstreams, exposed admin, `client_max_body_size`, auth.\n  - **IaC:** Terraform/Pulumi/Ansible/CloudFormation — state encryption, public resources, IAM, drift.\n  - **CI/CD:** GitHub Actions, GitLab CI, Jenkins, Drone, Woodpecker — pinned actions, permissions, secrets, cache, artifacts, required checks.\n  - **Runtime:** systemd/supervisor/cron — user, restart, limits.\n  - **Данные:** Postgres/MySQL/Redis/Mongo/Kafka/RabbitMQ — auth, TLS, persistence, backups, exposure.\n  - **Наблюдаемость:** Prometheus/Grafana/Loki/OTel — retention, PII, alerting.\n  - **Секреты:** Vault/SOPS/SealedSecrets — rotation, access.\n  - **Cloud/edge:** Cloudflare, S3/MinIO, CDN — public access, TLS, WAF.\n- Инструмент без адаптера — **unchecked**, не clean.\n- Детерминированные конфиг-правила + semantic-ревью топологии (SPOF, открытый admin, нет бэкапов, нет TLS между сервисами).\n\n## Точки кода\n\n- новый `packages/opencode/src/nocowboy/audit/rules/devops.ts`\n- реестр адаптеров `audit/infra/*` (по образцу language packs/conformance)\n- `capability.ts` (scope), тесты и фикстуры good/bad на каждый адаптер\n\n## AC\n\n- Минимум nginx, traefik, Docker, Kubernetes, CI покрыты адаптерами и фикстурами.\n- Инструмент без адаптера явно unchecked; молчаливого clean нет.\n- Evidence: `file:line`, `nginx -t` / `docker build` / `terraform validate` / конфиг-проверка.\n- Отчёт: devops-секция по инструментам.\n- Тест на детекцию, на clean-кейс и на unchecked.\n\n**Priority:** P1\n\n**Version при импорте:** v1.26.0\n\nSource: docs/backlog/working/1.26.0/audit-domain-devops.md",
       "source": "docs/backlog/working/1.26.0/audit-domain-devops.md",
@@ -297,8 +297,10 @@
         }
       ],
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-08T06:31:15.321Z"
+        "started_at": "2026-11-08T06:31:15.321Z",
+        "merged_at": "2026-11-08T07:16:38.431Z",
+        "merged_sha": "f93993f0228743c2b494d823e556be2de06769bb",
+        "attempts": 1
       }
     },
     {

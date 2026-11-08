@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "audit-domain-devops",
+  "branch": "task/audit-domain-devops",
+  "merged_sha": "f93993f0228743c2b494d823e556be2de06769bb",
+  "head": "f93993f0228743c2b494d823e556be2de06769bb",
+  "tree": "6680eb6de6ce3572ecd06be106210a1e84760bdb",
+  "at": "2026-11-08T07:16:38.427Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "f93993f02287 vs f93993f02287"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
