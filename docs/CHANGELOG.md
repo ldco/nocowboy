@@ -1344,3 +1344,15 @@
 - **DONE** Audit domain code quality
   `verify:file docs/features/audit-domain-code-quality.md`
   `verify:test packages/opencode/test/nocowboy/audit/code-quality/code-quality.test.ts`
+- **DONE** Audit domain devops
+  `verify:file docs/features/audit-domain-devops.md`
+  `verify:test packages/opencode/test/nocowboy/audit/devops/devops.test.ts`
+- **DONE** Audit domain legal fz152
+  `verify:file docs/features/audit-domain-legal-fz152.md`
+  `verify:test packages/opencode/test/nocowboy/audit/precision/legal/legal.test.ts`
+- **DONE** Audit domain rise architecture
+  `verify:file docs/features/audit-domain-rise-architecture.md`
+  `verify:test packages/opencode/test/nocowboy/audit/rise/rise.test.ts`
+- **DONE** Audit domain security
+  `verify:file docs/features/audit-domain-security.md`
+  `verify:test packages/opencode/test/nocowboy/audit/security/security.test.ts`
