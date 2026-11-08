@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "audit-domain-api-db",
+  "branch": "task/audit-domain-api-db",
+  "merged_sha": "c88f6d585625aba9f6d2fb99fa4c198cad95e349",
+  "head": "c88f6d585625aba9f6d2fb99fa4c198cad95e349",
+  "tree": "2343360057ee7337f40b7f23280aa7e9fc9018b6",
+  "at": "2026-11-08T05:26:07.680Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "c88f6d585625 vs c88f6d585625"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
