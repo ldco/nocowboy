@@ -47,7 +47,7 @@ import { defaultGitText, renderMarkdownDocument, renderMarkdownTable, resolveRep
 const FEATURE_REPORT_DIR = "docs/features"
 
 /** Version of the JSON sidecar shape. Independent of the proof's version. */
-export const EVIDENCE_REPORT_VERSION = 1
+const EVIDENCE_REPORT_VERSION = 1
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -95,10 +95,10 @@ export function isHandWrittenFeaturePage(markdown: string): boolean {
   return !owned.has(first)
 }
 
-export type EvidenceReportStatus = "complete" | "incomplete"
+type EvidenceReportStatus = "complete" | "incomplete"
 
 /** One path in the merge commit's diff against its parent. */
-export interface EvidenceChangedFile {
+interface EvidenceChangedFile {
   path: string
   /** `A`, `M`, `D`, `T` — the status git reports for the path. */
   status: string
@@ -108,7 +108,7 @@ export interface EvidenceChangedFile {
 }
 
 /** Everything the markdown report renders; also the JSON sidecar. */
-export interface EvidenceReportData {
+interface EvidenceReportData {
   version: typeof EVIDENCE_REPORT_VERSION
   status: EvidenceReportStatus
   /** Non-empty exactly when `status` is `incomplete`. */
@@ -140,7 +140,7 @@ export interface EvidenceReportData {
   unchecked: string[]
 }
 
-export interface EvidenceReportOptions {
+interface EvidenceReportOptions {
   root: string
   id: string
   /** Human title from the roadmap row; never `notes`. */
@@ -153,7 +153,7 @@ export interface EvidenceReportOptions {
   output?: string
 }
 
-export type EvidenceReportResult =
+type EvidenceReportResult =
   | {
       ok: true
       data: EvidenceReportData
@@ -169,11 +169,6 @@ export type EvidenceReportResult =
 /** Repo-relative path of a feature's report. */
 export function reportRelativePath(id: string): string {
   return `${FEATURE_REPORT_DIR}/${id}.md`
-}
-
-/** Repo-relative path of a feature's JSON sidecar. */
-export function reportSidecarRelativePath(id: string): string {
-  return `${FEATURE_REPORT_DIR}/${id}.json`
 }
 
 /** Feature ids become a file name; refuse anything that could escape the dir. */
@@ -841,13 +836,13 @@ export function buildFeatureEvidenceReport(options: EvidenceReportOptions): Evid
 // ── Batch generation used by both doc scripts ─────────────────────────────
 
 /** A roadmap row the report writer needs; never its `notes`. */
-export interface FeatureReportSubject {
+interface FeatureReportSubject {
   id?: unknown
   title?: unknown
   verify?: unknown
 }
 
-export interface FeatureReportSummary {
+interface FeatureReportSummary {
   /** Repo-relative markdown paths that were built. */
   written: string[]
   /** Subset of `written` that carries an INCOMPLETE proof. */

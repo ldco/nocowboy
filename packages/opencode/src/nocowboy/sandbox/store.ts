@@ -11,9 +11,9 @@ import path from "node:path"
 import type { SandboxProfile } from "./policy"
 
 /** Git-excluded staging directory for per-item worker state. */
-export const SANDBOX_STAGING_DIR = path.join(".nocowboy", "worktrees", ".sessions")
+const SANDBOX_STAGING_DIR = path.join(".nocowboy", "worktrees", ".sessions")
 
-export const SANDBOX_RECORD_VERSION = 1
+const SANDBOX_RECORD_VERSION = 1
 
 export interface SandboxRecord {
   version: typeof SANDBOX_RECORD_VERSION

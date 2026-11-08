@@ -491,7 +491,7 @@ export function markdownCell(value: string): string {
 }
 
 /** One `##` section of a markdown report. */
-export interface MarkdownSection {
+interface MarkdownSection {
   heading: string
   lines: readonly string[]
 }

@@ -5,7 +5,7 @@
 // ordinary item degrades to git isolation with a warning. This probe is the
 // single I/O seam; tests pass an explicit `dockerAvailable` and never spawn it.
 
-export interface DockerProbe {
+interface DockerProbe {
   ok: boolean
   error?: string
 }
@@ -26,9 +26,4 @@ export function probeDocker(timeoutMs = 3_000): DockerProbe {
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }
-}
-
-/** Injected form used by callers that already have an answer. */
-export function dockerAvailability(injected: boolean | undefined): boolean {
-  return injected ?? probeDocker().ok
 }

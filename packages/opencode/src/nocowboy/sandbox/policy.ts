@@ -23,13 +23,13 @@
 
 import { Wildcard } from "@/util/wildcard"
 
-export const SANDBOX_MODE_INPUTS = ["auto", "git", "docker", "off"] as const
+const SANDBOX_MODE_INPUTS = ["auto", "git", "docker", "off"] as const
 export type SandboxModeInput = (typeof SANDBOX_MODE_INPUTS)[number]
 /** A resolved mode. `auto` is only an input; it never reaches a profile. */
 export type SandboxMode = "git" | "docker" | "off"
 
 /** Environment names that are never passed to a worker (glob patterns). */
-export const ENV_DENY_PATTERNS = [
+const ENV_DENY_PATTERNS = [
   "*_PROD_*",
   "DATABASE_URL",
   "*_DATABASE_URL",
@@ -76,7 +76,7 @@ export interface SandboxProfile {
   waiver?: SandboxWaiver
 }
 
-export type SandboxDecision =
+type SandboxDecision =
   | { ok: true; profile: SandboxProfile; warnings: string[] }
   | { ok: false; error: string }
 
@@ -98,7 +98,7 @@ export const DEFAULT_ALLOWED_HOSTS = [
 /** Loopback is never egress; local test servers keep working under the policy. */
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "::1", "[::1]"])
 
-export const DEFAULT_DOCKER_IMAGE = "oven/bun:1"
+const DEFAULT_DOCKER_IMAGE = "oven/bun:1"
 
 /** True when this environment variable must not reach the worker. */
 export function isDeniedEnvName(name: string): boolean {
@@ -229,7 +229,7 @@ export function needsDocker(config: SandboxConfig | undefined, risk: "high" | un
   return mode === "docker" || risk === "high"
 }
 
-export interface DecideInput {
+interface DecideInput {
   config?: SandboxConfig
   risk?: "high"
   /** Injected by tests; production probes `docker info`. */
@@ -365,7 +365,7 @@ export function dockerRunArgs(input: { directory: string; image: string; command
 }
 
 /** POSIX single-quote a value for the container's `sh -lc` argument. */
-export function shellQuote(value: string): string {
+function shellQuote(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`
 }
 
