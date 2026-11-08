@@ -31,6 +31,8 @@ import {
   type SemanticTransport,
 } from "@/nocowboy/audit/semantic/live"
 import { createReproRunner, gitTreeFingerprint } from "@/nocowboy/audit/verify/repro"
+import { createLiveVerifierRunner, createLiveVerifierTransport, type VerifierTransport } from "@/nocowboy/audit/verify/live"
+import { parseDetectorIdentity, parseFindingsPayload } from "@/nocowboy/audit/verify/loader"
 import {
   DEFAULT_REPRO_TIMEOUT_MS,
   DEFAULT_VERIFIER_AGENT,
@@ -44,7 +46,10 @@ import {
   verifierSettingsFromConfig,
   verifyFindings,
   type AuditVerifySettings,
+  type VerificationReport,
   type VerifierConfig,
+  type VerifierIdentity,
+  type VerifierRunner,
 } from "@/nocowboy/audit/verify/verifier"
 import {
   assertBlockingCoverage,
@@ -644,6 +649,8 @@ export interface VerifyArgs {
   input?: string
   /** Manual/automated verdict file produced by the independent verifier. */
   attestations?: string
+  /** Detector identity (`<agent>:<provider/model>`) for the live path. */
+  detector?: string
   /** Run each finding's repro command through the read-only runner. Defaults to true. */
   repro?: boolean
 }
@@ -716,45 +723,113 @@ export interface VerifyDeps {
   settings?: AuditVerifySettings
   /** Injectable project config loader (tests and embedding). */
   loadSettings?: (directory: string) => Promise<AuditVerifySettings | undefined>
+  /** Injectable `audit.semantic` loader used for the detector identity fallback. */
+  loadSemanticSettings?: (directory: string) => Promise<SemanticSettings | undefined>
+  /** Detector identity; overrides the findings envelope and `audit.semantic`. */
+  detector?: VerifierIdentity
+  /** Injectable live verifier transport (tests never reach a provider). */
+  transport?: VerifierTransport
+  /** Injectable live verifier runner; overrides the transport. */
+  runner?: VerifierRunner
   /** Injectable repro runner; defaults to the guarded git-snapshot runner. */
   repro?: ReturnType<typeof createReproRunner>
   cwd?: string
 }
 
+/** The semantic pass is the only hypothesis detector; this is its identity. */
+const SEMANTIC_DETECTOR_AGENT = "audit-semantic"
+
+function emptyVerificationReport(): VerificationReport {
+  return {
+    confirmed: [],
+    rejected: [],
+    unverified: [],
+    precision: null,
+    totals: { findings: 0, confirmed: 0, rejected: 0, unverified: 0 },
+  }
+}
+
 /**
  * `nocowboy audit verify` — apply independent verdicts to findings.
  *
- * The verifier agent runs elsewhere (the `reviewer` or a dedicated verifier)
- * and writes the verdict file; this command merges it, runs guarded repros,
- * and prints the confirmed-only report plus the rejected section and precision.
+ * Two paths share one engine:
  *
- * `audit.verify` is read from the project config: `agent` selects the
- * read-only verifier, `model` is the fallback when the attestation does not
- * name one, `allow_repro` gates repro execution, and `repro_timeout_ms` bounds
- * every repro.
+ *   - `--attestations <file>` merges verdicts produced elsewhere (manual or
+ *     offline runs). The file must declare the detector identity.
+ *   - without `--attestations` the live verifier runs a separate agent/model
+ *     over each finding, runs the guarded repro, and decides. The detector
+ *     identity comes from `deps.detector`, `--detector`, the findings envelope,
+ *     or `audit.semantic.model`; without it the command refuses to guess, since
+ *     independence cannot be proven.
+ *
+ * `audit.verify` is read from the project config: `agent` selects the read-only
+ * verifier, `model` the verifier model, `allow_repro` gates repro execution,
+ * `repro_timeout_ms` bounds every repro, and `timeout_ms`/`retries` bound the
+ * live verifier call.
  */
 export async function runVerify(args: VerifyArgs = {}, io: AuditIO = consoleIO, deps: VerifyDeps = {}): Promise<number> {
-  if (!args.attestations) {
-    io.err("audit: verify requires --attestations <file> (independent verifier verdicts)")
-    return 1
-  }
   let findings
   let attestationFile
+  let payloadDetector: VerifierIdentity | undefined
   try {
-    findings = await loadFindings(args.input)
-    attestationFile = parseAttestationFile(await readText(args.attestations))
+    if (args.attestations) {
+      findings = await loadFindings(args.input)
+      attestationFile = parseAttestationFile(await readText(args.attestations))
+    } else {
+      const payload = parseFindingsPayload(await readFindingsInput(args.input))
+      findings = payload.findings
+      payloadDetector = payload.detector
+    }
   } catch (error) {
     io.err(`audit: ${error instanceof Error ? error.message : String(error)}`)
     return 1
   }
 
-  const detector = attestationFile.detector
-  if (!detector) {
-    io.err("audit: the attestation file must declare the detector identity")
-    return 1
+  // An empty live payload is a valid no-op: there is nothing to verify, so no
+  // detector identity is required. The attestation path keeps its old contract
+  // and still validates the file's detector identity below.
+  if (!attestationFile && findings.length === 0) {
+    const report = emptyVerificationReport()
+    io.out(args.json ? JSON.stringify(toVerificationJson(report), null, 2) : renderVerificationText(report))
+    return 0
   }
 
   const cwd = deps.cwd ?? process.cwd()
+
+  let detector: VerifierIdentity | undefined
+  if (attestationFile) {
+    detector = attestationFile.detector
+    if (!detector) {
+      io.err("audit: the attestation file must declare the detector identity")
+      return 1
+    }
+  } else {
+    detector = deps.detector ?? payloadDetector
+    if (!detector && args.detector) {
+      try {
+        detector = parseDetectorIdentity(args.detector)
+      } catch (error) {
+        io.err(`audit: ${error instanceof Error ? error.message : String(error)}`)
+        return 1
+      }
+    }
+    if (!detector) {
+      try {
+        const semantic = await (deps.loadSemanticSettings ?? loadSemanticSettings)(cwd)
+        if (semantic?.model) detector = { agent: SEMANTIC_DETECTOR_AGENT, model: semantic.model }
+      } catch (error) {
+        io.err(`audit: cannot load the semantic detector configuration: ${error instanceof Error ? error.message : String(error)}`)
+        return 1
+      }
+    }
+    if (!detector) {
+      io.err(
+        'audit: verify without --attestations needs the detector identity; pass --detector <agent>:<provider/model>, declare "detector" in the findings file, or set audit.semantic.model',
+      )
+      return 1
+    }
+  }
+
   let settings = deps.settings
   if (!deps.config && !settings) {
     try {
@@ -768,21 +843,33 @@ export async function runVerify(args: VerifyArgs = {}, io: AuditIO = consoleIO, 
   let config: VerifierConfig
   let allowRepro: boolean
   try {
-    const identity = resolveVerifierIdentity({ settings, attested: attestationFile.verifier })
+    // The contract always allows the verifier to run a repro; `allow_repro`
+    // separately gates whether the CLI actually executes one. Passing `false`
+    // here would fail the independence contract instead of disabling repro.
+    const base: AuditVerifySettings = {
+      allow_repro: true,
+      repro_timeout_ms: settings?.repro_timeout_ms ?? DEFAULT_REPRO_TIMEOUT_MS,
+      ...(settings?.timeout_ms !== undefined ? { timeout_ms: settings.timeout_ms } : {}),
+      ...(settings?.retries !== undefined ? { retries: settings.retries } : {}),
+    }
+    let agentName: string
+    let model: string | undefined
+    if (attestationFile) {
+      // The attestation wins over `audit.verify`; the descriptor then carries
+      // the same agent so a ruleset can never be attached to another name.
+      const identity = resolveVerifierIdentity({ settings, attested: attestationFile.verifier })
+      agentName = identity.agent
+      model = identity.model
+    } else {
+      agentName = settings?.agent?.trim() || DEFAULT_VERIFIER_AGENT
+      model = settings?.model?.trim() || DEFAULT_VERIFIER_MODEL
+    }
+    const descriptorModel = model ?? DEFAULT_VERIFIER_MODEL
     config =
       deps.config ??
       resolveVerifierConfig({
-        settings: {
-          agent: identity.agent,
-          ...(identity.model ? { model: identity.model } : {}),
-          allow_repro: true,
-          repro_timeout_ms: settings?.repro_timeout_ms ?? DEFAULT_REPRO_TIMEOUT_MS,
-        },
-        agent: {
-          name: identity.agent,
-          model: identity.model ?? DEFAULT_VERIFIER_MODEL,
-          permission: verifierPermission(),
-        },
+        settings: { ...base, agent: agentName, model: descriptorModel },
+        agent: { name: agentName, model: descriptorModel, permission: verifierPermission() },
         detector,
       })
     allowRepro = deps.config ? deps.config.allowRepro : (settings?.allow_repro ?? true)
@@ -796,13 +883,22 @@ export async function runVerify(args: VerifyArgs = {}, io: AuditIO = consoleIO, 
       ? undefined
       : (deps.repro ?? createReproRunner({ snapshot: gitTreeFingerprint, defaultTimeoutMs: config.reproTimeoutMs }))
 
-  const report = await verifyFindings({
-    findings,
-    config,
-    runner: createAttestationRunner(attestationFile.attestations),
-    repro,
-    cwd,
-  })
+  const runner =
+    attestationFile !== undefined
+      ? createAttestationRunner(attestationFile.attestations)
+      : (deps.runner ??
+        createLiveVerifierRunner({
+          config,
+          transport:
+            deps.transport ??
+            createLiveVerifierTransport({
+              directory: cwd,
+              agent: config.verifier.agent,
+              model: config.verifier.model,
+            }),
+        }))
+
+  const report = await verifyFindings({ findings, config, runner, repro, cwd })
   io.out(args.json ? JSON.stringify(toVerificationJson(report), null, 2) : renderVerificationText(report))
   return 0
 }
@@ -1316,7 +1412,7 @@ export const AuditCommand = cmd({
       })
       .command({
         command: "verify",
-        describe: "apply independent verdicts to findings and print precision",
+        describe: "verify findings with an independent agent (live) or an attestation file",
         builder: (y: Argv) =>
           y
             .option("json", {
@@ -1330,18 +1426,29 @@ export const AuditCommand = cmd({
             })
             .option("attestations", {
               type: "string",
-              describe: "independent verifier verdicts JSON file",
+              describe: "independent verifier verdicts JSON file (offline/manual path)",
+            })
+            .option("detector", {
+              type: "string",
+              describe: "detector identity for the live path, as <agent>:<provider/model>",
             })
             .option("repro", {
               type: "boolean",
               default: true,
               describe: "run each finding's repro through the guarded read-only runner",
             }),
-        handler: async (args: { json: boolean; input?: string; attestations?: string; repro: boolean }) => {
+        handler: async (args: {
+          json: boolean
+          input?: string
+          attestations?: string
+          detector?: string
+          repro: boolean
+        }) => {
           const code = await runVerify({
             json: args.json,
             input: args.input,
             attestations: args.attestations,
+            detector: args.detector,
             repro: args.repro,
           })
           if (code !== 0) process.exitCode = code

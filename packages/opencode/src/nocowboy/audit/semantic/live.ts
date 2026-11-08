@@ -305,11 +305,11 @@ const providers = lazy(() => makeRuntime(Provider.Service, Provider.defaultLayer
 const agents = lazy(() => makeRuntime(Agent.Service, Agent.defaultLayer))
 const llm = lazy(() => makeRuntime(LLM.Service, LLM.defaultLayer))
 
-function resolveModel(settings: ResolvedSemanticSettings) {
+function resolveModel(model: string | undefined) {
   return providers().runPromise((provider) =>
     Effect.gen(function* () {
-      if (settings.model) {
-        const parsed = Provider.parseModel(settings.model)
+      if (model) {
+        const parsed = Provider.parseModel(model)
         return yield* provider.getModel(parsed.providerID, parsed.modelID)
       }
       const fallback = yield* provider.defaultModel()
@@ -318,8 +318,8 @@ function resolveModel(settings: ResolvedSemanticSettings) {
   )
 }
 
-function resolveAgent(settings: ResolvedSemanticSettings) {
-  return agents().runPromise((service) => service.get(settings.agent))
+function resolveAgent(agent: string) {
+  return agents().runPromise((service) => service.get(agent))
 }
 
 interface ConsumedStream {
@@ -350,13 +350,32 @@ function collectStream(stream: Stream.Stream<LLM.Event, unknown>): Effect.Effect
   })
 }
 
-async function runModel(
-  settings: ResolvedSemanticSettings,
-  request: SemanticTransportRequest,
-  signal: AbortSignal,
-): Promise<SemanticTransportResult> {
-  const model = await resolveModel(settings)
-  const agent = await resolveAgent(settings)
+/** One tool-less completion result with its provider-reported price. */
+interface PromptCompletionResult {
+  text: string
+  costUsd: number
+  tokens: number
+  model: string
+}
+
+interface PromptCompletionRequest {
+  /** Agent whose model/options back the completion. */
+  agent: string
+  /** `provider/model`; omitted means the provider's default model. */
+  model?: string
+  prompt: string
+  signal: AbortSignal
+}
+
+/**
+ * Run one tool-less completion inside the caller-provided project instance.
+ * Shared by the semantic pass and the live verifier: both need a single bounded
+ * model call and the `provider/model` that answered. No tools are offered, so a
+ * model can only produce text — the caller is responsible for validating it.
+ */
+export async function runPromptCompletion(request: PromptCompletionRequest): Promise<PromptCompletionResult> {
+  const model = await resolveModel(request.model)
+  const agent = await resolveAgent(request.agent)
   const sessionID = SessionID.make(Identifier.ascending("session"))
   const user: MessageV2.User = {
     id: MessageID.ascending(),
@@ -381,7 +400,7 @@ async function runModel(
           retries: 0,
         }),
       ),
-    { signal },
+    { signal: request.signal },
   )
   const priced = consumed.usage ? Session.getUsage({ model, usage: consumed.usage }) : undefined
   const cost = priced?.cost ?? 0
@@ -392,6 +411,19 @@ async function runModel(
     tokens: Number.isFinite(tokens) && tokens > 0 ? tokens : 0,
     model: `${model.providerID}/${model.id}`,
   }
+}
+
+async function runModel(
+  settings: ResolvedSemanticSettings,
+  request: SemanticTransportRequest,
+  signal: AbortSignal,
+): Promise<SemanticTransportResult> {
+  return runPromptCompletion({
+    agent: settings.agent,
+    ...(settings.model ? { model: settings.model } : {}),
+    prompt: request.prompt,
+    signal,
+  })
 }
 
 /**

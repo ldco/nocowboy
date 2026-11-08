@@ -37,6 +37,14 @@ import {
 export const DEFAULT_VERIFIER_AGENT = "reviewer"
 export const DEFAULT_VERIFIER_MODEL = "moonshotai/kimi-k3"
 export const MAX_REPRO_TIMEOUT_MS = 600_000
+/** Default per-finding deadline for one live verifier model call. */
+const DEFAULT_VERIFIER_TIMEOUT_MS = 120_000
+/** Default retries after a failed live verifier call. */
+const DEFAULT_VERIFIER_RETRIES = 1
+/** Hard ceiling for a configured verifier call timeout. */
+const MAX_VERIFIER_TIMEOUT_MS = 600_000
+/** Hard ceiling for configured retries; a failing provider cannot loop forever. */
+const MAX_VERIFIER_RETRIES = 10
 
 export type VerifierAction = "allow" | "deny" | "ask"
 
@@ -64,6 +72,10 @@ export interface VerifierConfig {
   allowRepro: boolean
   /** Hard per-repro timeout. */
   reproTimeoutMs: number
+  /** Hard per-finding deadline for one live verifier call. */
+  agentTimeoutMs: number
+  /** Retries after a failed live verifier call. */
+  retries: number
 }
 
 export interface VerifierAgentDescriptor {
@@ -79,6 +91,10 @@ export interface AuditVerifySettings {
   model?: string
   allow_repro?: boolean
   repro_timeout_ms?: number
+  /** Per-finding deadline for one live verifier call. */
+  timeout_ms?: number
+  /** Retries after a failed live verifier call. */
+  retries?: number
 }
 
 /**
@@ -95,6 +111,8 @@ export function verifierSettingsFromConfig(config: {
   if (verify.model?.trim()) settings.model = verify.model.trim()
   if (verify.allow_repro !== undefined) settings.allow_repro = verify.allow_repro
   if (verify.repro_timeout_ms !== undefined) settings.repro_timeout_ms = verify.repro_timeout_ms
+  if (verify.timeout_ms !== undefined) settings.timeout_ms = verify.timeout_ms
+  if (verify.retries !== undefined) settings.retries = verify.retries
   return Object.keys(settings).length > 0 ? settings : undefined
 }
 
@@ -177,6 +195,18 @@ export function validateVerifierConfig(config: VerifierConfig): string[] {
       `repro timeout must be an integer between 1 and ${MAX_REPRO_TIMEOUT_MS}ms, got ${config.reproTimeoutMs}`,
     )
   }
+  if (
+    !Number.isInteger(config.agentTimeoutMs) ||
+    config.agentTimeoutMs <= 0 ||
+    config.agentTimeoutMs > MAX_VERIFIER_TIMEOUT_MS
+  ) {
+    problems.push(
+      `verifier timeout must be an integer between 1 and ${MAX_VERIFIER_TIMEOUT_MS}ms, got ${config.agentTimeoutMs}`,
+    )
+  }
+  if (!Number.isInteger(config.retries) || config.retries < 0 || config.retries > MAX_VERIFIER_RETRIES) {
+    problems.push(`verifier retries must be an integer between 0 and ${MAX_VERIFIER_RETRIES}, got ${config.retries}`)
+  }
 
   if (permissionAction(config.permission, "edit", "src/index.ts") !== "deny") {
     problems.push("the verifier is not read-only: edit must be denied")
@@ -227,6 +257,8 @@ export function resolveVerifierConfig(input: {
     permission: [...input.agent.permission],
     allowRepro: settings.allow_repro ?? true,
     reproTimeoutMs: settings.repro_timeout_ms ?? DEFAULT_REPRO_TIMEOUT_MS,
+    agentTimeoutMs: settings.timeout_ms ?? DEFAULT_VERIFIER_TIMEOUT_MS,
+    retries: settings.retries ?? DEFAULT_VERIFIER_RETRIES,
   }
   assertVerifierConfig(config)
   return config

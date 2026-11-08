@@ -296,6 +296,8 @@ export const Info = Schema.Struct({
           model: Schema.optional(ConfigModelID),
           allow_repro: Schema.optional(Schema.Boolean),
           repro_timeout_ms: Schema.optional(Schema.Finite),
+          timeout_ms: Schema.optional(Schema.Finite),
+          retries: Schema.optional(Schema.Finite),
         }),
       ),
       semantic: Schema.optional(
@@ -313,7 +315,7 @@ export const Info = Schema.Struct({
     }),
   ).annotate({
     description:
-      "Adversarial finding verification and the live semantic pass. verify: the independent verifier agent/model, whether it may run a repro, and the repro hard timeout (default 120000ms). semantic: the model/agent that reviews graph slices, per-subsystem timeout and retries, the cumulative USD and token budgets, and the slice symbol/edge caps.",
+      "Adversarial finding verification and the live semantic pass. verify: the independent verifier agent/model, whether it may run a repro, the repro hard timeout (default 120000ms), and the live verifier call timeout/retries. semantic: the model/agent that reviews graph slices, per-subsystem timeout and retries, the cumulative USD and token budgets, and the slice symbol/edge caps.",
   }),
   budget: Schema.optional(
     Schema.Struct({

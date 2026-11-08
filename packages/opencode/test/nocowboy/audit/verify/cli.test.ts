@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { runVerify } from "../../../../src/cli/cmd/audit"
+import type { VerifierTransport } from "../../../../src/nocowboy/audit/verify/live"
 import { finding } from "../fixtures"
 
 const roots: string[] = []
@@ -108,11 +109,16 @@ describe("nocowboy audit verify", () => {
     expect(payload.precision).toBeNull()
   })
 
-  test("requires attestations and rejects malformed ones with a diagnostic", async () => {
+  test("without --attestations it needs a detector identity and rejects malformed attestation files", async () => {
     const input = writeJson([finding()])
     const missing = sink()
-    expect(await runVerify({ input, repro: false }, missing.io)).toBe(1)
-    expect(missing.err.join("")).toContain("--attestations")
+    expect(
+      await runVerify({ input, repro: false }, missing.io, {
+        settings: { agent: "reviewer" },
+        loadSemanticSettings: async () => undefined,
+      }),
+    ).toBe(1)
+    expect(missing.err.join("")).toContain("detector identity")
 
     const bad = writeJson({ attestations: [{ findingId: finding().id }] })
     const malformed = sink()
@@ -298,5 +304,179 @@ describe("nocowboy audit verify", () => {
       rejected: Array<{ verdict: { verifier: { model: string } } }>
     }
     expect(payload.rejected[0]!.verdict.verifier.model).toBe("acme/config-model")
+  })
+})
+
+const DETECTOR = { agent: "audit-semantic", model: "deepseek/deepseek-v4-flash" }
+
+function completedRepro() {
+  return {
+    run: async (request: { command: string }) => ({
+      command: request.command,
+      status: "completed" as const,
+      exitCode: 1,
+      stdout: "ratchet: as-any count grew",
+      stderr: "",
+      durationMs: 1,
+      timedOut: false,
+    }),
+  }
+}
+
+function liveTransport(confirmId: string): VerifierTransport {
+  return {
+    async call(request) {
+      if (request.finding.id === confirmId) {
+        return {
+          text: JSON.stringify({
+            verdict: "confirmed",
+            evidence: ["src/foo.ts:10 contains `as any`"],
+            reason: "reproduced at the cited line",
+          }),
+        }
+      }
+      return {
+        text: JSON.stringify({
+          verdict: "rejected",
+          evidence: ["the cited line is a comment"],
+          reason: "the detector fabricated the finding",
+        }),
+      }
+    },
+  }
+}
+
+describe("nocowboy audit verify — live path (no --attestations)", () => {
+  test("confirms and rejects hypothesis findings and computes precision", async () => {
+    const real = finding({ symbol: "real" })
+    const fake = finding({ symbol: "fake", message: "fabricated finding" })
+    const input = writeJson([real, fake])
+    const out = sink()
+    const code = await runVerify({ input, repro: true, json: true }, out.io, {
+      settings: { agent: "reviewer", model: "moonshotai/kimi-k3" },
+      detector: DETECTOR,
+      transport: liveTransport(real.id),
+      repro: completedRepro(),
+    })
+    expect(code).toBe(0)
+    const payload = JSON.parse(out.out.join("")) as {
+      confirmed: Array<{ id: string }>
+      rejected: Array<{ finding: { id: string }; verdict: { reason: string; verifier: { agent: string; model: string } } }>
+      precision: number
+      unverified: unknown[]
+    }
+    expect(payload.confirmed.map((item) => item.id)).toEqual([real.id])
+    expect(payload.rejected.map((item) => item.finding.id)).toEqual([fake.id])
+    expect(payload.rejected[0]!.verdict.reason).toBe("the detector fabricated the finding")
+    expect(payload.precision).toBe(0.5)
+    expect(payload.unverified).toEqual([])
+    // Independence is recorded in every verdict.
+    expect(payload.rejected[0]!.verdict.verifier.agent).toBe("reviewer")
+    expect(payload.rejected[0]!.verdict.verifier.model).toBe("moonshotai/kimi-k3")
+  })
+
+  test("reads the detector identity from the findings envelope", async () => {
+    const real = finding()
+    const input = writeJson({ detector: DETECTOR, findings: [real] })
+    const out = sink()
+    const code = await runVerify({ input, json: true }, out.io, {
+      settings: { agent: "reviewer", model: "moonshotai/kimi-k3" },
+      transport: liveTransport(real.id),
+      repro: completedRepro(),
+    })
+    expect(code).toBe(0)
+    const payload = JSON.parse(out.out.join("")) as { confirmed: unknown[]; precision: number }
+    expect(payload.confirmed).toHaveLength(1)
+    expect(payload.precision).toBe(1)
+  })
+
+  test("accepts --detector <agent>:<provider/model>", async () => {
+    const real = finding()
+    const input = writeJson([real])
+    const out = sink()
+    const code = await runVerify(
+      { input, detector: "audit-semantic:deepseek/deepseek-v4-flash", json: true },
+      out.io,
+      {
+        settings: { agent: "reviewer", model: "moonshotai/kimi-k3" },
+        transport: liveTransport(real.id),
+        repro: completedRepro(),
+      },
+    )
+    expect(code).toBe(0)
+    expect((JSON.parse(out.out.join("")) as { confirmed: unknown[] }).confirmed).toHaveLength(1)
+  })
+
+  test("falls back to audit.semantic.model for the detector identity", async () => {
+    const real = finding()
+    const input = writeJson([real])
+    const out = sink()
+    const code = await runVerify({ input, json: true }, out.io, {
+      settings: { agent: "reviewer", model: "moonshotai/kimi-k3" },
+      loadSemanticSettings: async () => ({ model: "deepseek/deepseek-v4-flash" }),
+      transport: liveTransport(real.id),
+      repro: completedRepro(),
+    })
+    expect(code).toBe(0)
+    expect((JSON.parse(out.out.join("")) as { confirmed: unknown[] }).confirmed).toHaveLength(1)
+  })
+
+  test("refuses a verifier that shares the detector's agent/model", async () => {
+    const input = writeJson([finding()])
+    const out = sink()
+    const code = await runVerify({ input, repro: false, json: true }, out.io, {
+      settings: { agent: "reviewer", model: "moonshotai/kimi-k3" },
+      detector: { agent: "reviewer", model: "moonshotai/kimi-k3" },
+      transport: liveTransport("nope"),
+      repro: completedRepro(),
+    })
+    expect(code).toBe(1)
+    expect(out.err.join("")).toContain("matches the detector")
+  })
+
+  test("a verifier timeout is unverified, not a crash and not a confirmation", async () => {
+    const input = writeJson([finding()])
+    const out = sink()
+    const transport: VerifierTransport = { call: () => new Promise(() => {}) }
+    const code = await runVerify({ input, json: true }, out.io, {
+      settings: { agent: "reviewer", model: "moonshotai/kimi-k3", timeout_ms: 20, retries: 0 },
+      detector: DETECTOR,
+      transport,
+      repro: completedRepro(),
+    })
+    expect(code).toBe(0)
+    const payload = JSON.parse(out.out.join("")) as { confirmed: unknown[]; unverified: unknown[]; precision: null }
+    expect(payload.confirmed).toEqual([])
+    expect(payload.unverified).toHaveLength(1)
+    expect(payload.precision).toBeNull()
+  })
+
+  test("without a repro a model confirmation is rejected, not confirmed", async () => {
+    const real = finding()
+    const input = writeJson([real])
+    const out = sink()
+    const code = await runVerify({ input, repro: false, json: true }, out.io, {
+      settings: { agent: "reviewer", model: "moonshotai/kimi-k3" },
+      detector: DETECTOR,
+      transport: liveTransport(real.id),
+      repro: completedRepro(),
+    })
+    expect(code).toBe(0)
+    const payload = JSON.parse(out.out.join("")) as { confirmed: unknown[]; rejected: Array<{ verdict: { reason: string } }> }
+    expect(payload.confirmed).toEqual([])
+    expect(payload.rejected[0]!.verdict.reason).toContain("no repro was run")
+  })
+
+  test("an empty findings payload is a valid no-op without a detector identity", async () => {
+    const input = writeJson([])
+    const out = sink()
+    const code = await runVerify({ input, json: true }, out.io, {
+      settings: { agent: "reviewer" },
+      loadSemanticSettings: async () => undefined,
+    })
+    expect(code).toBe(0)
+    const payload = JSON.parse(out.out.join("")) as { confirmed: unknown[]; precision: null }
+    expect(payload.confirmed).toEqual([])
+    expect(payload.precision).toBeNull()
   })
 })

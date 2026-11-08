@@ -261,6 +261,20 @@ export function isAuditFinding(value: unknown): value is AuditFinding {
   )
 }
 
+/** Validate an already-parsed findings payload (array or `{ findings: [...] }`). */
+export function parseFindingsValue(data: unknown): AuditFinding[] {
+  const list = Array.isArray(data)
+    ? data
+    : data && typeof data === "object" && Array.isArray((data as { findings?: unknown }).findings)
+      ? (data as { findings: unknown[] }).findings
+      : undefined
+  if (!list) throw new AuditFindingError('expected a JSON array or an object with a "findings" array')
+  return list.map((item, index) => {
+    if (!isAuditFinding(item)) throw new AuditFindingError(`invalid audit finding at index ${index}`)
+    return item
+  })
+}
+
 /**
  * Parse a findings payload: either a JSON array or `{ "findings": [...] }`.
  * Used by `nocowboy audit report --input <file>`.
@@ -273,16 +287,7 @@ export function parseFindings(json: string): AuditFinding[] {
     const reason = error instanceof Error ? error.message : String(error)
     throw new AuditFindingError(`invalid findings JSON: ${reason}`)
   }
-  const list = Array.isArray(data)
-    ? data
-    : data && typeof data === "object" && Array.isArray((data as { findings?: unknown }).findings)
-      ? (data as { findings: unknown[] }).findings
-      : undefined
-  if (!list) throw new AuditFindingError('expected a JSON array or an object with a "findings" array')
-  return list.map((item, index) => {
-    if (!isAuditFinding(item)) throw new AuditFindingError(`invalid audit finding at index ${index}`)
-    return item
-  })
+  return parseFindingsValue(data)
 }
 
 /**
