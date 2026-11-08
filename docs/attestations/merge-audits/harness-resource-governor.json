@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "harness-resource-governor",
+  "branch": "task/harness-resource-governor",
+  "merged_sha": "c0e60eb87af9dc1b6dba2a28874ba5b0499ec1d3",
+  "head": "c0e60eb87af9dc1b6dba2a28874ba5b0499ec1d3",
+  "tree": "eb9501fc85c433204b5bc62fe8943f31b2ad8a78",
+  "at": "2026-11-08T18:07:01.503Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "c0e60eb87af9 vs c0e60eb87af9"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}

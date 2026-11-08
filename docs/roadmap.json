@@ -334,13 +334,15 @@
     {
       "id": "harness-resource-governor",
       "title": "Harness resource governor",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.26.5",
       "notes": "> Релиз v1.26.5. Ширина 8–20 не должна превращаться в трэшдинг: общий семафор на тяжёлые команды, token bucket на провайдера, изоляция портов/БД.\n\n## Контекст\n\nПоднять ширину легко, но на этой машине уже 76 °C и ~3 ядра средней нагрузки при одном audit-процессе на 186% CPU. Двадцать параллельных `test`/`typecheck`/`audit` на 20 потоках дадут троттлинг и **увеличат** время на item. Плюс:\n- провайдер моделей имеет общий rate limit на все сессии;\n- e2e/Playwright используют общие порты и БД — два прогона дают ложные FAIL;\n- дочерние процессы (серверы, MCP) могут осиротеть.\n\n## Что делает\n\n1. **Глобальный семафор тяжёлых команд.** `test`, `typecheck`, audit, build — не больше K одновременно (по умолчанию 4–6, конфигурируемо). Остальные ждут с записанным временем ожидания.\n2. **Общий token bucket провайдера.** Лимит одновременных/почасовых вызовов на все субагенты; 429 → backoff, а не retry storm.\n3. **Изоляция окружения.** Каждый item/раннер получает свои порты, temp DB, temp dirs; никаких общих e2e-артефактов.\n4. **Очистка.** При cancel/finish убивается дерево дочерних процессов; worktree удаляется; сироты не копятся.\n5. **Наблюдаемость.** В статусе прогона видны: занятые слоты, очередь тяжёлых команд, ожидание провайдера, load average.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/roadmap/worktree-runner.ts` — запуск команд\n- `packages/opencode/src/nocowboy/roadmap/worker-session.ts` / `tool/task.ts` — субагенты и провайдер\n- `packages/opencode/src/nocowboy/audit/*` — audit-процессы\n- конфиг `nocowboy.json` — лимиты\n\n## AC\n\n- [ ] При W=8 одновременно идёт не больше K тяжёлых команд; остальные ждут, ожидание записано.\n- [ ] E2E получает изолированные порты/БД; кросс-прогонных коллизий нет.\n- [ ] 429 вызывает backoff; retry storm невозможен; прогон фиксирует инцидент.\n- [ ] Cancel/finish не оставляет сиротских процессов и worktree.\n- [ ] Статус показывает слоты, очередь команд, провайдерское ожидание, load.\n\n**Priority:** P1\n\n**Version при импорте:** v1.26.5\n\n## Связь\n\n- `harness-slot-pool.md` — ширина пула.\n- `harness-width-8-benchmark.md` — замер под губернатором.\n- `harness-item-metrics.md` — ожидание как отдельная фаза.\n\nSource: docs/backlog/working/1.26.5/harness-resource-governor.md",
       "source": "docs/backlog/working/1.26.5/harness-resource-governor.md",
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-08T18:03:51.645Z"
+        "started_at": "2026-11-08T18:03:51.645Z",
+        "merged_at": "2026-11-08T18:07:01.506Z",
+        "merged_sha": "c0e60eb87af9dc1b6dba2a28874ba5b0499ec1d3",
+        "attempts": 1
       }
     },
     {
