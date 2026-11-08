@@ -1,0 +1,387 @@
+{
+  "cases": [
+    {
+      "id": "rise-r-clean",
+      "pillar": "R",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"rise-r-clean\",\n  \"dependencies\": {\n    \"effect\": \"3.0.0\"\n  }\n}\n"
+        },
+        {
+          "path": "src/job.ts",
+          "source": "export function run(work: () => number, logFailure: (error: unknown) => void): number {\n  try {\n    return work()\n  } catch (error) {\n    logFailure(error)\n    return 0\n  }\n}\n"
+        }
+      ],
+      "note": "A failure is observed and logged; no empty catch, no process exit and no retried write."
+    },
+    {
+      "id": "rise-r-defect",
+      "pillar": "R",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"rise-r-defect\",\n  \"dependencies\": {}\n}\n"
+        },
+        {
+          "path": "src/job.ts",
+          "source": "export function run(work: () => void): void {\n  try {\n    work()\n  } catch {}\n}\n\nexport function fail(): never {\n  process.exit(1)\n}\n"
+        },
+        {
+          "path": "src/retry.ts",
+          "source": "interface Db {\n  insert(row: { id: string }): Promise<void>\n}\n\ndeclare function retry(task: () => Promise<void>): Promise<void>\n\nexport async function save(db: Db, rows: Array<{ id: string }>): Promise<void> {\n  const row = rows.at(0)\n  if (!row) return\n  await retry(() => db.insert(row))\n}\n"
+        }
+      ],
+      "expectedRules": [
+        "quality-ratchet/empty-catch-uncommented",
+        "quality-ratchet/process-exit",
+        "rise/non-idempotent-retry"
+      ],
+      "note": "An empty catch swallows a failure, a library calls process.exit, and a retried insert has no idempotency guard."
+    },
+    {
+      "id": "rise-i-clean",
+      "pillar": "I",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"rise-i-clean\",\n  \"dependencies\": {}\n}\n"
+        },
+        {
+          "path": "src/config/settings.ts",
+          "source": "export const settings = {\n  retries: 3,\n  label: \"default\",\n} as const\n"
+        }
+      ],
+      "note": "Configuration is immutable data with one owner; no stale marker and no magic constant."
+    },
+    {
+      "id": "rise-i-defect",
+      "pillar": "I",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"rise-i-defect\",\n  \"dependencies\": {}\n}\n"
+        },
+        {
+          "path": "src/config/settings.ts",
+          "source": "export let retries = 3\n"
+        },
+        {
+          "path": "src/util/score.ts",
+          "source": "export function bucket(value: number): string {\n  return value > 42 ? \"high\" : \"low\"\n}\n"
+        }
+      ],
+      "expectedRules": [
+        "rise/config-as-data",
+        "code-quality/magic-number"
+      ],
+      "note": "Configuration is a mutable binding and a business threshold is an unnamed literal."
+    },
+    {
+      "id": "rise-s-clean",
+      "pillar": "S",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"rise-s-clean\",\n  \"dependencies\": {}\n}\n"
+        },
+        {
+          "path": "src/read.ts",
+          "source": "export function read(input: unknown): string {\n  if (typeof input !== \"string\") throw new Error(\"expected a string\")\n  return input.trim()\n}\n"
+        }
+      ],
+      "note": "Input is narrowed at the boundary; no as-any, non-null assertion or suppression."
+    },
+    {
+      "id": "rise-s-defect",
+      "pillar": "S",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"rise-s-defect\",\n  \"dependencies\": {}\n}\n"
+        },
+        {
+          "path": "src/read.ts",
+          "source": "export function read(input: any): string {\n  // @ts-ignore\n  return (input as any).value!.trim()\n}\n"
+        }
+      ],
+      "expectedRules": [
+        "quality-ratchet/as-any",
+        "quality-ratchet/non-null-assertion",
+        "language/typescript/ts-suppress-type-checking"
+      ],
+      "note": "An as-any cast, a non-null assertion and a type-check suppression defeat the boundary."
+    },
+    {
+      "id": "rise-e-clean",
+      "pillar": "E",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"rise-e-clean\",\n  \"dependencies\": {}\n}\n"
+        },
+        {
+          "path": "src/small.ts",
+          "source": "export function add(left: number, right: number): number {\n  return left + right\n}\n"
+        }
+      ],
+      "note": "A small module with no committed build artifact; the file budget is respected."
+    },
+    {
+      "id": "rise-e-defect",
+      "pillar": "E",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"rise-e-defect\",\n  \"dependencies\": {}\n}\n"
+        },
+        {
+          "path": "public/app.min.js",
+          "source": "var a=1;var b=2;\n"
+        }
+      ],
+      "expectedRules": [
+        "rise/layout-waste"
+      ],
+      "note": "A minified bundle is committed beside its source, doubling what the repository carries."
+    },
+    {
+      "id": "rise-kiss-clean",
+      "pillar": "KISS",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"rise-kiss-clean\",\n  \"dependencies\": {\n    \"effect\": \"3.0.0\"\n  }\n}\n"
+        },
+        {
+          "path": "src/app.ts",
+          "source": "import { Effect } from \"effect\"\n\nexport const program = Effect.succeed(1)\n"
+        }
+      ],
+      "note": "The only imported package is declared in the manifest; no invented abstraction."
+    },
+    {
+      "id": "rise-kiss-defect",
+      "pillar": "KISS",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"rise-kiss-defect\",\n  \"dependencies\": {}\n}\n"
+        },
+        {
+          "path": "src/app.ts",
+          "source": "import leftPad from \"left-pad\"\n\nexport const value = leftPad(\"x\", 3)\n"
+        }
+      ],
+      "expectedRules": [
+        "rise/undeclared-dependency"
+      ],
+      "note": "Source imports a package the manifest does not declare, so a fresh install cannot reproduce the tree."
+    },
+    {
+      "id": "rise-zero-bc-clean",
+      "pillar": "ZERO-BC",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"rise-zero-bc-clean\",\n  \"dependencies\": {}\n}\n"
+        },
+        {
+          "path": "src/api.ts",
+          "source": "export function parse(input: string): string {\n  return input.trim()\n}\n"
+        }
+      ],
+      "note": "One shape, no alias and no deprecated bridge."
+    },
+    {
+      "id": "rise-zero-bc-defect",
+      "pillar": "ZERO-BC",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"rise-zero-bc-defect\",\n  \"dependencies\": {}\n}\n"
+        },
+        {
+          "path": "src/api.ts",
+          "source": "// legacy alias for the old parser\nexport function parse(input: string): string {\n  return input.trim()\n}\n\nexport const parseCompat = parse\n"
+        }
+      ],
+      "expectedRules": [
+        "rise/bc-alias"
+      ],
+      "note": "A compatibility alias keeps a superseded shape alive instead of removing it."
+    },
+    {
+      "id": "rise-solid-clean",
+      "pillar": "SOLID",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"rise-solid-clean\",\n  \"dependencies\": {}\n}\n"
+        },
+        {
+          "path": "src/service.ts",
+          "source": "export interface Store {\n  read(key: string): string | undefined\n}\n\nexport function lookup(store: Store, key: string): string {\n  return store.read(key) ?? \"\"\n}\n"
+        }
+      ],
+      "note": "One responsibility per module; the dependency is an interface, not a concrete store."
+    },
+    {
+      "id": "rise-solid-defect",
+      "pillar": "SOLID",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"rise-solid-defect\",\n  \"dependencies\": {}\n}\n"
+        },
+        {
+          "path": "src/god.ts",
+          "source": "export const value0 = 0\nexport const value1 = 1\nexport const value2 = 2\nexport const value3 = 3\nexport const value4 = 4\nexport const value5 = 5\nexport const value6 = 6\nexport const value7 = 7\nexport const value8 = 8\nexport const value9 = 9\nexport const value10 = 10\nexport const value11 = 11\nexport const value12 = 12\nexport const value13 = 13\nexport const value14 = 14\nexport const value15 = 15\nexport const value16 = 16\nexport const value17 = 17\nexport const value18 = 18\nexport const value19 = 19\nexport const value20 = 20\nexport const value21 = 21\nexport const value22 = 22\nexport const value23 = 23\nexport const value24 = 24\nexport const value25 = 25\nexport const value26 = 26\nexport const value27 = 27\nexport const value28 = 28\nexport const value29 = 29\nexport const value30 = 30\nexport const value31 = 31\nexport const value32 = 32\nexport const value33 = 33\nexport const value34 = 34\nexport const value35 = 35\nexport const value36 = 36\nexport const value37 = 37\nexport const value38 = 38\nexport const value39 = 39\nexport const value40 = 40\nexport const value41 = 41\nexport const value42 = 42\nexport const value43 = 43\nexport const value44 = 44\nexport const value45 = 45\nexport const value46 = 46\nexport const value47 = 47\nexport const value48 = 48\nexport const value49 = 49\nexport const value50 = 50\nexport const value51 = 51\nexport const value52 = 52\nexport const value53 = 53\nexport const value54 = 54\nexport const value55 = 55\nexport const value56 = 56\nexport const value57 = 57\nexport const value58 = 58\nexport const value59 = 59\nexport const value60 = 60\nexport const value61 = 61\nexport const value62 = 62\nexport const value63 = 63\nexport const value64 = 64\nexport const value65 = 65\nexport const value66 = 66\nexport const value67 = 67\nexport const value68 = 68\nexport const value69 = 69\nexport const value70 = 70\nexport const value71 = 71\nexport const value72 = 72\nexport const value73 = 73\nexport const value74 = 74\nexport const value75 = 75\nexport const value76 = 76\nexport const value77 = 77\nexport const value78 = 78\nexport const value79 = 79\nexport const value80 = 80\nexport const value81 = 81\nexport const value82 = 82\nexport const value83 = 83\nexport const value84 = 84\nexport const value85 = 85\nexport const value86 = 86\nexport const value87 = 87\nexport const value88 = 88\nexport const value89 = 89\nexport const value90 = 90\nexport const value91 = 91\nexport const value92 = 92\nexport const value93 = 93\nexport const value94 = 94\nexport const value95 = 95\nexport const value96 = 96\nexport const value97 = 97\nexport const value98 = 98\nexport const value99 = 99\nexport const value100 = 100\nexport const value101 = 101\nexport const value102 = 102\nexport const value103 = 103\nexport const value104 = 104\nexport const value105 = 105\nexport const value106 = 106\nexport const value107 = 107\nexport const value108 = 108\nexport const value109 = 109\nexport const value110 = 110\nexport const value111 = 111\nexport const value112 = 112\nexport const value113 = 113\nexport const value114 = 114\nexport const value115 = 115\nexport const value116 = 116\nexport const value117 = 117\nexport const value118 = 118\nexport const value119 = 119\nexport const value120 = 120\nexport const value121 = 121\nexport const value122 = 122\nexport const value123 = 123\nexport const value124 = 124\nexport const value125 = 125\nexport const value126 = 126\nexport const value127 = 127\nexport const value128 = 128\nexport const value129 = 129\nexport const value130 = 130\nexport const value131 = 131\nexport const value132 = 132\nexport const value133 = 133\nexport const value134 = 134\nexport const value135 = 135\nexport const value136 = 136\nexport const value137 = 137\nexport const value138 = 138\nexport const value139 = 139\nexport const value140 = 140\nexport const value141 = 141\nexport const value142 = 142\nexport const value143 = 143\nexport const value144 = 144\nexport const value145 = 145\nexport const value146 = 146\nexport const value147 = 147\nexport const value148 = 148\nexport const value149 = 149\nexport const value150 = 150\nexport const value151 = 151\nexport const value152 = 152\nexport const value153 = 153\nexport const value154 = 154\nexport const value155 = 155\nexport const value156 = 156\nexport const value157 = 157\nexport const value158 = 158\nexport const value159 = 159\nexport const value160 = 160\nexport const value161 = 161\nexport const value162 = 162\nexport const value163 = 163\nexport const value164 = 164\nexport const value165 = 165\nexport const value166 = 166\nexport const value167 = 167\nexport const value168 = 168\nexport const value169 = 169\nexport const value170 = 170\nexport const value171 = 171\nexport const value172 = 172\nexport const value173 = 173\nexport const value174 = 174\nexport const value175 = 175\nexport const value176 = 176\nexport const value177 = 177\nexport const value178 = 178\nexport const value179 = 179\nexport const value180 = 180\nexport const value181 = 181\nexport const value182 = 182\nexport const value183 = 183\nexport const value184 = 184\nexport const value185 = 185\nexport const value186 = 186\nexport const value187 = 187\nexport const value188 = 188\nexport const value189 = 189\nexport const value190 = 190\nexport const value191 = 191\nexport const value192 = 192\nexport const value193 = 193\nexport const value194 = 194\nexport const value195 = 195\nexport const value196 = 196\nexport const value197 = 197\nexport const value198 = 198\nexport const value199 = 199\n"
+        }
+      ],
+      "expectedRules": [
+        "structure/file-length"
+      ],
+      "note": "A single module owns far too many responsibilities and exceeds the file budget."
+    },
+    {
+      "id": "rise-profile-web-clean",
+      "pillar": "S",
+      "profile": "web",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"rise-web-clean\",\n  \"dependencies\": {\n    \"next\": \"15.0.0\",\n    \"cookie\": \"0.7.0\"\n  }\n}\n"
+        },
+        {
+          "path": "src/server.ts",
+          "source": "import { serialize } from \"cookie\"\n\nexport function sessionHeader(value: string): string {\n  return serialize(\"sid\", value, { httpOnly: true, secure: true, sameSite: \"lax\" })\n}\n"
+        },
+        {
+          "path": "public/index.html",
+          "source": "<!doctype html>\n<html>\n  <head>\n    <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'\">\n  </head>\n  <body>\n    <form method=\"post\" action=\"/save\">\n      <input type=\"hidden\" name=\"csrf_token\" value=\"token\">\n      <button type=\"submit\">Save</button>\n    </form>\n  </body>\n</html>\n"
+        }
+      ],
+      "note": "Secure cookie flags, a CSRF token and a CSP are all declared by the application itself."
+    },
+    {
+      "id": "rise-profile-web-defect",
+      "pillar": "S",
+      "profile": "web",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"rise-web-defect\",\n  \"dependencies\": {\n    \"next\": \"15.0.0\",\n    \"cookie\": \"0.7.0\"\n  }\n}\n"
+        },
+        {
+          "path": "src/server.ts",
+          "source": "import { serialize } from \"cookie\"\n\nexport function sessionHeader(value: string): string {\n  return serialize(\"sid\", value, { secure: false })\n}\n"
+        },
+        {
+          "path": "public/form.html",
+          "source": "<!doctype html>\n<html>\n  <body>\n    <form method=\"post\" action=\"/save\">\n      <input name=\"title\">\n    </form>\n  </body>\n</html>\n"
+        }
+      ],
+      "expectedRules": [
+        "rise/web-cookie-insecure",
+        "rise/web-csrf-missing",
+        "rise/web-csp-absent"
+      ],
+      "note": "Insecure cookie flags, a POST form without a CSRF token and no Content-Security-Policy."
+    },
+    {
+      "id": "rise-profile-cli-clean",
+      "pillar": "S",
+      "profile": "cli",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"rise-cli-clean\",\n  \"dependencies\": {\n    \"commander\": \"12.0.0\"\n  },\n  \"bin\": \"./cli.js\"\n}\n"
+        },
+        {
+          "path": "src/cli.ts",
+          "source": "import { Command } from \"commander\"\n\nexport function mount(): Command {\n  return new Command().name(\"app\")\n}\n\nexport function write(escapeTerminal: (value: string) => string, input: string): void {\n  process.stdout.write(escapeTerminal(input))\n}\n"
+        }
+      ],
+      "note": "Untrusted output is escaped before it reaches the terminal; no secret in argv or logs."
+    },
+    {
+      "id": "rise-profile-cli-defect",
+      "pillar": "S",
+      "profile": "cli",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"rise-cli-defect\",\n  \"dependencies\": {\n    \"commander\": \"12.0.0\"\n  },\n  \"bin\": \"./cli.js\"\n}\n"
+        },
+        {
+          "path": "src/cli.ts",
+          "source": "import { execSync } from \"node:child_process\"\n\nexport function deploy(token: string): void {\n  execSync(`deploy --token=${token}`)\n}\n\nexport function show(password: string): void {\n  console.log(\"admin password\", password)\n}\n\nexport function echo(input: string): void {\n  process.stdout.write(`untrusted: ${input}\\n`)\n}\n"
+        }
+      ],
+      "expectedRules": [
+        "rise/cli-secret-in-argv",
+        "rise/cli-secret-in-log",
+        "rise/cli-escape-injection",
+        "quality-ratchet/raw-child-process"
+      ],
+      "note": "A token travels through argv, a password reaches the log, and untrusted output reaches the terminal unescaped."
+    },
+    {
+      "id": "rise-profile-mcp-clean",
+      "pillar": "S",
+      "profile": "mcp",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"rise-mcp-clean\",\n  \"dependencies\": {\n    \"@modelcontextprotocol/sdk\": \"1.0.0\",\n    \"zod\": \"3.23.0\"\n  }\n}\n"
+        },
+        {
+          "path": "src/server.ts",
+          "source": "import { z } from \"zod\"\n\ndeclare const server: { tool(name: string, config: unknown, handler: () => Promise<unknown>): void }\n\nserver.tool(\"read\", { inputSchema: z.object({ path: z.string() }) }, async () => ({}))\n"
+        }
+      ],
+      "note": "Every registered tool declares an input schema."
+    },
+    {
+      "id": "rise-profile-mcp-defect",
+      "pillar": "S",
+      "profile": "mcp",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"rise-mcp-defect\",\n  \"dependencies\": {\n    \"@modelcontextprotocol/sdk\": \"1.0.0\"\n  }\n}\n"
+        },
+        {
+          "path": "src/server.ts",
+          "source": "declare const server: { tool(name: string, handler: (path: string) => Promise<unknown>): void }\n\nserver.tool(\"read\", async (path) => ({ content: path }))\n"
+        }
+      ],
+      "expectedRules": [
+        "rise/mcp-tool-without-schema",
+        "boundary/unvalidated-input"
+      ],
+      "note": "A tool accepts free-form arguments with no input schema, so the transport validates nothing."
+    }
+  ]
+}
