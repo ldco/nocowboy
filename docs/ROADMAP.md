@@ -106,7 +106,7 @@
   > - `harness-merge-queue-default.md` — глобальная очередь merge'ей.
   >
   > Source: docs/backlog/working/1.26.5/harness-multi-runner.md
-- ⬜ Harness slot pool
+- 🔵 Harness slot pool
   > > Релиз v1.26.5. Не волны «батч → merge всех → audit → следующий батч», а пул из W слотов: освободился слот — сразу берём следующий готовый item.
   >
   > ## Контекст
