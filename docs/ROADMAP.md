@@ -62,7 +62,7 @@
   > Source: docs/backlog/working/1.26.0/audit-no-cowboy-profile.md
   `verify:file docs/features/audit-no-cowboy-profile.md`
   `verify:test packages/opencode/test/nocowboy/audit/nocowboy-profile.test.ts`
-- ⬜ Audit puppetmaster profile
+- 🔵 Audit puppetmaster profile
   > > Релиз v1.26.0. PuppetMaster4 — приоритет №1: поддержка из коробки, дёшево, без мёртвого MCP.
   >
   > > Это **ProjectProfile**, а не StackPack: профиль — композиция паков + конвенции + нативные гейты.
