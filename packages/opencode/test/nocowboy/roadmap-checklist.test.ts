@@ -54,19 +54,36 @@ function tmpGitProject(features: unknown[]): string {
   return root
 }
 
-/** Record the passing merge audit the status writer requires. */
+/** Record the complete v2 proof the status writer requires. */
 function recordProof(root: string, id: string): void {
   const head = git(root, "rev-parse", "HEAD")
+  const tree = git(root, "rev-parse", "HEAD^{tree}")
   const written = writeMergeArtifact(root, {
     version: MERGE_ARTIFACT_VERSION,
     feature: id,
-    branch: `task/${id}`,
-    merged_sha: head,
-    head,
-    tree: git(root, "rev-parse", "HEAD^{tree}"),
-    at: "2026-11-04T00:00:00.000Z",
-    source: "finish",
-    checks: [{ name: "head-is-branch-tip", ok: true }],
+    review: {
+      verdict: "APPROVED",
+      reviewer: { agent: "reviewer", model: "vendor-b/model" },
+      author: { agent: "worker", model: "vendor-a/model" },
+      reviewed_tree: tree,
+      ac: [{ id: "AC1", status: "pass", evidence: "covered by the stage tests" }],
+      checks: [],
+      at: "2026-11-04T00:00:00.000Z",
+    },
+    verify: {
+      tree,
+      commands: [{ cmd: "true", exit: 0, duration_ms: 1 }],
+      at: "2026-11-04T00:00:00.000Z",
+      source: "finish",
+    },
+    merge: {
+      branch: `task/${id}`,
+      merged_sha: head,
+      head,
+      tree,
+      at: "2026-11-04T00:00:00.000Z",
+      checks: [{ name: "head-is-branch-tip", ok: true }],
+    },
   })
   if (!written.ok) throw new Error(written.error)
 }

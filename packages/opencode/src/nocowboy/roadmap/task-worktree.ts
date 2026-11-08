@@ -22,9 +22,9 @@
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { AUDIT_BASELINES } from "@/nocowboy/audit/baseline"
-import { parseRenameMap, rewriteRoadmapVerify } from "./verify-drift"
+import { parseRenameMap, rewriteRoadmapVerify, rewriteVerifyPath } from "./verify-drift"
 import { runMergeQueue, type QueueStepOutcome } from "./merge-queue"
-import { clearWorkerSession, clearApproval, readWorkerSession, recordApproval } from "./worker-session"
+import { clearWorkerSession, clearApproval, recordApproval } from "./worker-session"
 import { ensureLinkedTask, type LinkedTaskSummary, type TaskLinkSender } from "./task-link"
 import { regenerateRoadmapDocs } from "./docs-regen"
 import path from "node:path"
@@ -38,11 +38,22 @@ import {
 } from "./archive"
 import { MERGED_STATUS, REVIEW_STATUS, TERMINAL_STATUSES, normalizeStatus } from "./status"
 import {
-  MERGE_ARTIFACT_VERSION,
+  composeArtifact,
   mergeArtifactRelativePath,
+  clearProofStaging,
+  readReviewSection,
+  readVerifySection,
+  reanchorReview,
+  validateReviewForApproval,
   verifyMergeArtifact,
   writeMergeArtifact,
+  writeVerifySection,
+  worktreeTree,
+  type ReviewSection,
+  type VerifyCommandResult,
+  type VerifySection,
 } from "./merge-artifact"
+import { compileVerify } from "./verify"
 import {
   createWorktreeLog,
   resolveTimeouts,
@@ -570,44 +581,63 @@ export type StartResult =
     }
   | { ok: false; error: string; logPath?: string; cancelled?: boolean; timedOut?: boolean }
 
+interface VerifyRunFailure {
+  ok: false
+  error: string
+  output?: string
+  cancelled?: boolean
+  timedOut?: boolean
+  results: VerifyCommandResult[]
+}
+
+/**
+ * Run verify commands in the worktree. Every result is recorded (command, exit
+ * code, duration) so `finish` can write the proof and so a retry on the same
+ * tree can reuse a green run instead of executing it again.
+ *
+ * `--no-verify` is deliberately absent here: this IS the verification gate, and
+ * its output is streamed so the user can see what is running.
+ */
 async function runVerify(
   ctx: Ctx,
   directory: string,
-  commands: string[],
-): Promise<{ ok: true } | { ok: false; error: string; output?: string; cancelled?: boolean; timedOut?: boolean }> {
-  for (const command of commands) {
-    // `--no-verify` is deliberately absent here: this IS the verification gate,
-    // and its output is streamed so the user can see what is running.
+  commands: Array<{ cmd: string }>,
+): Promise<{ ok: true; results: VerifyCommandResult[] } | VerifyRunFailure> {
+  const results: VerifyCommandResult[] = []
+  for (const { cmd } of commands) {
     const result = await runCommand({
       cwd: directory,
-      argv: ["bash", "-lc", command],
+      argv: ["bash", "-lc", cmd],
       stepKey: "verify",
-      step: `Проверка: ${command}`,
+      step: `Проверка: ${cmd}`,
       timeoutMs: ctx.timeouts.verifyTimeoutMs,
       stallMs: ctx.timeouts.stallMs,
       signal: ctx.signal,
       onProgress: ctx.onProgress,
       log: ctx.log,
     })
+    results.push({ cmd, exit: result.code ?? (result.ok ? 0 : 1), duration_ms: result.elapsedMs })
     if (result.ok) continue
     if (result.cancelled) {
       return {
         ok: false,
-        error: `Операция отменена во время проверки: ${command}. Worktree и ветка сохранены.`,
+        error: `Операция отменена во время проверки: ${cmd}. Worktree и ветка сохранены; слияние не выполнялось.`,
         cancelled: true,
+        results,
       }
     }
     if (result.timedOut) {
       return {
         ok: false,
         error: [
-          `Проверка превысила время ожидания (${Math.round(ctx.timeouts.verifyTimeoutMs / 1000)}с): ${command}`,
+          `Проверка превысила время ожидания (${Math.round(ctx.timeouts.verifyTimeoutMs / 1000)}с): ${cmd}`,
           "Worktree и ветка сохранены; слияние не выполнялось.",
           result.error ?? "",
         ]
           .filter(Boolean)
           .join("\n"),
         timedOut: true,
+        results,
       }
     }
     const output = `${result.stdout}\n${result.stderr}`.trim()
@@ -615,14 +645,15 @@ async function runVerify(
     return {
       ok: false,
       output,
+      results,
       error: [
-        `verification failed in the worktree: ${command}`,
+        `verification failed in the worktree: ${cmd}`,
         tail ? `\n${tail}` : "",
         "\nThe task branch is untouched; fix it, verify again, then finish.",
       ].join(""),
     }
   }
-  return { ok: true }
+  return { ok: true, results }
 }
 
 export type FinishResult =
@@ -633,6 +664,8 @@ export type FinishResult =
       committed: boolean
       warnings: string[]
       audit: MergeAudit
+      /** The verify run recorded in the proof (new or reused for the same tree). */
+      verify: VerifySection
       /** The required audit-diff gate; `ran: false` when the repo has not adopted it. */
       auditGate?: { ran: boolean; ok: boolean; exitCode?: number }
       logPath: string
@@ -981,12 +1014,37 @@ async function recoverInterrupted(ctx: Ctx, directory: string, wasRebase: boolea
   return warnings
 }
 
+/** A shallow copy of a feature with its verify paths moved through the stage's rename map. */
+function featureWithRenamedVerify(feature: unknown, renames: Map<string, string>): unknown {
+  if (!feature || typeof feature !== "object" || renames.size === 0) return feature
+  const row = feature as { verify?: unknown }
+  if (!Array.isArray(row.verify)) return feature
+  const verify = row.verify.map((entry) => {
+    if (typeof entry === "string") {
+      let command = entry
+      for (const [from, to] of renames) command = command.split(from).join(to)
+      return command
+    }
+    if (!entry || typeof entry !== "object") return entry
+    const item = { ...(entry as Record<string, unknown>) }
+    if (typeof item.path === "string") {
+      const next = rewriteVerifyPath(item.path, renames)
+      if (next) item.path = next
+    }
+    if (item.type === "cmd" && typeof item.command === "string") {
+      let command = item.command
+      for (const [from, to] of renames) command = command.split(from).join(to)
+      item.command = command
+    }
+    return item
+  })
+  return { ...(feature as Record<string, unknown>), verify }
+}
+
 export type FinishInput = {
   root: string
   id: string
   message?: string
-  /** Commands the stage must pass in the worktree before it may merge. */
-  verify?: string[]
 } & WorktreeRunOptions
 
 export interface ReviewResult {
@@ -1002,7 +1060,12 @@ export interface ReviewResult {
  *
  * This is the review gate: finish refuses an item that was never marked
  * in_review, so the reviewer stage is visible in the roadmap and in the TUI.
- * The worktree and branch stay; only roadmap metadata changes.
+ *
+ * The worktree is rebased onto the trunk RIGHT HERE, before the reviewer looks
+ * at it. That is what makes `review.reviewed_tree === verify.tree === merge
+ * tree` possible: the reviewer sees the content the merge will land, not an
+ * older base that the trunk has since moved past. A conflict surfaces now,
+ * before review, instead of at merge time.
  */
 export async function review(input: { root: string; id: string } & WorktreeRunOptions): Promise<ReviewResult> {
   const id = normalizeID(input.id)
@@ -1012,12 +1075,48 @@ export async function review(input: { root: string; id: string } & WorktreeRunOp
   if (!located.ok) return { ok: false, changed: false, warnings: [], error: located.error, logPath: provisional.log.path }
   const root = located.root
   const ctx = makeContext(root, input, id)
+  const directory = worktreePath(root, id)
+  const warnings: string[] = []
+
+  if (existsSync(directory)) {
+    const recorded = await baseFor(ctx, root, taskBranch(id))
+    const branchNow = await currentBranch(ctx, root)
+    const guard = await humanBacklogGuard(ctx, directory, recorded ?? branchNow)
+    if (!guard.ok) return { ok: false, changed: false, warnings: [], error: guard.error, logPath: ctx.log.path }
+    const work = await commitWorktree(ctx, directory, id)
+    if (!work.ok) return { ok: false, changed: false, warnings: [], error: work.error, logPath: ctx.log.path }
+  }
 
   const marked = markFeatureInReview(root, id)
   if (!marked.ok) return { ok: false, changed: false, warnings: marked.warnings, error: marked.error, logPath: ctx.log.path }
   const docs = await commitTrunkDocs(ctx, marked.changed ? `docs(roadmap): move ${id} to review` : undefined)
   if (!docs.ok) return { ok: false, changed: marked.changed, warnings: [], error: docs.error, logPath: ctx.log.path }
-  return { ok: true, changed: marked.changed, warnings: [...marked.warnings, ...docs.warnings], logPath: ctx.log.path }
+  warnings.push(...marked.warnings, ...docs.warnings)
+
+  if (existsSync(directory)) {
+    const head = await git(ctx, root, ["rev-parse", "HEAD"], "HEAD trunk", { quiet: true })
+    if (!head.ok) return { ok: false, changed: marked.changed, warnings, error: failure(head, "failed to resolve trunk HEAD"), logPath: ctx.log.path }
+    const rebased = await git(ctx, directory, ["rebase", head.stdout.trim()], "Rebase перед ревью")
+    if (!rebased.ok) {
+      const conflicts = conflictsFromOutput(`${rebased.stdout}\n${rebased.stderr}`)
+      warnings.push(...(await recoverInterrupted(ctx, directory, true)))
+      return {
+        ok: false,
+        changed: marked.changed,
+        warnings,
+        error: [
+          rebased.timedOut
+            ? failure(rebased, "rebase before review timed out")
+            : rebased.cancelled
+              ? "Операция отменена во время rebase перед ревью. Worktree и ветка сохранены."
+              : `rebase before review failed; resolve the conflict inside ${directory}, then run review again.`,
+          ...(conflicts.length ? [`conflicted files: ${conflicts.join(", ")}`] : []),
+        ].join("\n"),
+        logPath: ctx.log.path,
+      }
+    }
+  }
+  return { ok: true, changed: marked.changed, warnings, logPath: ctx.log.path }
 }
 
 export interface ApproveResult {
@@ -1027,15 +1126,47 @@ export interface ApproveResult {
   logPath?: string
 }
 
+/** The tree the worktree content produces, including uncommitted work. */
+function cleanWorktreeTree(root: string, id: string): { ok: true; tree: string } | { ok: false; error: string } {
+  return worktreeTree(worktreePath(root, id))
+}
+
 /**
- * Record the reviewer's PASS and hand the merge to the harness.
+ * The review gate shared by `approve` and `finish`.
+ *
+ * The artifact is the reviewer's structured verdict, not the existence of a
+ * reviewer session: a REJECTED, missing, self-review or stale verdict must not
+ * merge code. "Current" means the verdict's `reviewed_tree` equals the worktree
+ * HEAD tree right now — if the worker changed anything after review, the
+ * reviewer saw different code and the verdict is stale.
+ */
+function reviewGate(root: string, id: string): { ok: true; review: ReviewSection } | { ok: false; error: string } {
+  const staged = readReviewSection(root, id)
+  if (!staged.ok) return { ok: false, error: staged.error }
+  const approval = validateReviewForApproval(staged.section)
+  if (!approval.ok) return { ok: false, error: approval.error }
+  const current = cleanWorktreeTree(root, id)
+  if (!current.ok) return { ok: false, error: current.error }
+  if (staged.section.reviewed_tree !== current.tree) {
+    return {
+      ok: false,
+      error: [
+        `stale review: the reviewer covered tree ${staged.section.reviewed_tree.slice(0, 12)}, but the worktree is now at ${current.tree.slice(0, 12)}.`,
+        "Re-run the reviewer on the current tree; an approval for other code must not merge.",
+      ].join("\n"),
+    }
+  }
+  return { ok: true, review: staged.section }
+}
+
+/**
+ * Record the reviewer's APPROVED verdict and hand the merge to the harness.
  *
  * `review` happens BEFORE the reviewer (so the ticket is visibly in_review).
  * `approve` is the deterministic artifact AFTER the reviewer passed: the
- * harness sees it at the next step boundary and runs `finish` itself. That is
- * the one transition the model does not have to remember, and it cannot merge
- * code that was never approved — approve refuses unless the reviewer's own
- * session is recorded for this worktree.
+ * harness sees it at the next step boundary and runs `finish` itself. It
+ * refuses a REJECTED/missing/stale/self-review verdict; it never trusts a
+ * session merely existing.
  */
 export async function approve(input: { root: string; id: string } & WorktreeRunOptions): Promise<ApproveResult> {
   const id = normalizeID(input.id)
@@ -1063,19 +1194,8 @@ export async function approve(input: { root: string; id: string } & WorktreeRunO
       logPath: ctx.log.path,
     }
   }
-  // `review` is recorded BEFORE the reviewer runs, so it proves nothing about
-  // the verdict. The reviewer's own session in this worktree is the artifact:
-  // an approve without it would merge code nobody checked.
-  if (!readWorkerSession(root, id, "reviewer")) {
-    return {
-      ok: false,
-      changed: false,
-      error:
-        `no reviewer session recorded for "${id}": spawn the reviewer with directory="<worktree>", ` +
-        "get its verdict, then call approve. `review` alone does not prove anything was checked.",
-      logPath: ctx.log.path,
-    }
-  }
+  const gate = reviewGate(root, id)
+  if (!gate.ok) return { ok: false, changed: false, error: gate.error, logPath: ctx.log.path }
   recordApproval(root, id)
   return { ok: true, changed: true, logPath: ctx.log.path }
 }
@@ -1109,13 +1229,13 @@ async function commitWorktree(
 }
 
 /**
- * The finish gate: the ticket must have gone through its own review. in_review
+ * The finish gate: the ticket must have gone through its own review, and the
+ * reviewer's structured verdict must still describe the current tree. in_review
  * is written by worktree(action="review") before the reviewer runs; merged is
  * only a retry after a crash that landed the merge. Finishing a planned or
- * in_progress ticket would merge code nobody reviewed. The reviewer's own
- * session is the artifact: `review` alone only records the stage.
+ * in_progress ticket would merge code nobody reviewed.
  */
-function finishGate(root: string, id: string): { ok: true } | { ok: false; error: string } {
+function finishGate(root: string, id: string): { ok: true; review: ReviewSection } | { ok: false; error: string } {
   const roadmapPath = path.join(root, "docs", "roadmap.json")
   const currentStatus = existsSync(roadmapPath) ? readFeatureStatus(root, id) : undefined
   if (
@@ -1133,18 +1253,7 @@ function finishGate(root: string, id: string): { ok: true } | { ok: false; error
       ].join("\n"),
     }
   }
-  if (currentStatus === REVIEW_STATUS && !readWorkerSession(root, id, "reviewer")) {
-    return {
-      ok: false,
-      error: [
-        `"${id}" has no reviewer session recorded for this worktree.`,
-        "review() only marks the stage in_review; it does not prove anyone checked it.",
-        'Spawn the reviewer with directory="<worktree>", get its verdict, then call approve (the harness finishes) or finish again.',
-        "The worktree and branch were kept; the trunk was not changed.",
-      ].join("\n"),
-    }
-  }
-  return { ok: true }
+  return reviewGate(root, id)
 }
 
 /**
@@ -1217,20 +1326,6 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
     }
   }
   let committed = work.committed
-
-  if (input.verify && input.verify.length > 0) {
-    const verified = await runVerify(ctx, directory, input.verify)
-    if (!verified.ok) {
-      return {
-        ok: false,
-        error: verified.error,
-        logPath,
-        cancelled: verified.cancelled,
-        timedOut: verified.timedOut,
-        worktreeKept: true,
-      }
-    }
-  }
 
   if (input.signal?.aborted) {
     return {
@@ -1308,6 +1403,18 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
   }
   committed = committed || docs.committed
   warnings.push(...docs.warnings)
+
+  // Undo the stage-metadata commit when the merge will not happen. The worktree
+  // and branch always survive; only the trunk is restored.
+  const rollbackDocs = async (): Promise<string[]> => {
+    const out: string[] = []
+    if (docs.committed) {
+      const reset = await git(ctx, root, ["reset", "--mixed", preDocsHead ?? "HEAD~1"], "Откат метаданных", { quiet: true })
+      if (!reset.ok) out.push(`metadata commit rollback failed: ${failure(reset, "unknown error")}`)
+    }
+    restorePreReview()
+    return out
+  }
 
   const head = await git(ctx, root, ["rev-parse", "HEAD"], "HEAD trunk", { quiet: true })
   if (!head.ok) {
@@ -1428,10 +1535,149 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
   }
   const tip = tipResult.stdout.trim()
 
+  const rebasedTreeResult = await git(ctx, directory, ["rev-parse", "HEAD^{tree}"], "Дерево ветки", { quiet: true })
+  if (!rebasedTreeResult.ok) {
+    await rollbackDocs()
+    return {
+      ok: false,
+      error: `could not resolve the rebased tree: ${failure(rebasedTreeResult, "git rev-parse failed")}`,
+      logPath,
+      cancelled: rebasedTreeResult.cancelled,
+      timedOut: rebasedTreeResult.timedOut,
+      worktreeKept: true,
+    }
+  }
+  const rebasedTree = rebasedTreeResult.stdout.trim()
+
+  // The rebase can change the tree the reviewer saw (the trunk moved).
+  //
+  // Two cases are distinguished by WHAT changed:
+  //   - code changed: the reviewer approved different content — stale, refuse;
+  //   - only harness metadata changed (the roadmap status/previous proof files):
+  //     the approved code is untouched, so re-anchor the same verdict to the
+  //     tree that will merge. This is what lets a merge queue stack approved
+  //     branches: the next branch's base gains the previous branch's metadata
+  //     commit, never its code.
+  let stagedReview = readReviewSection(root, id)
+  if (!stagedReview.ok) {
+    warnings.push(...(await rollbackDocs()))
+    return { ok: false, error: stagedReview.error, logPath, worktreeKept: true }
+  }
+  if (stagedReview.section.reviewed_tree !== rebasedTree) {
+    const drift = await git(
+      ctx,
+      root,
+      ["diff", "--name-only", stagedReview.section.reviewed_tree, rebasedTree],
+      "Дрейф дерева ревью",
+      { quiet: true },
+    )
+    const drifted = drift.ok ? drift.stdout.split("\n").map((line) => line.trim()).filter(Boolean) : []
+    const code = drifted.filter((file) => !isRoadmapDocPath(file))
+    if (!drift.ok || code.length > 0) {
+      warnings.push(...(await rollbackDocs()))
+      return {
+        ok: false,
+        error: [
+          `stale review: the reviewer covered tree ${stagedReview.section.reviewed_tree.slice(0, 12)}, but the rebase produced ${rebasedTree.slice(0, 12)}.`,
+          ...(code.length > 0 ? [`changed code since review: ${code.join(", ")}`] : []),
+          "The reviewer must approve the content that merges. Re-run the reviewer on the rebased worktree, then finish again.",
+          "The worktree (rebased) and branch were kept; the trunk was not changed.",
+        ].join("\n"),
+        logPath,
+        worktreeKept: true,
+      }
+    }
+    const reanchored = reanchorReview(root, id, rebasedTree)
+    if (!reanchored.ok) {
+      warnings.push(...(await rollbackDocs()))
+      return { ok: false, error: `could not re-anchor the review to the rebased tree: ${reanchored.error}`, logPath, worktreeKept: true }
+    }
+    const refreshed = readReviewSection(root, id)
+    if (!refreshed.ok) {
+      warnings.push(...(await rollbackDocs()))
+      return { ok: false, error: refreshed.error, logPath, worktreeKept: true }
+    }
+    stagedReview = refreshed
+    warnings.push(`review re-anchored to the rebased tree ${rebasedTree.slice(0, 12)} (metadata-only drift)`)
+  }
+
+  const alreadyMerged = (await git(ctx, root, ["merge-base", "--is-ancestor", tip, "HEAD"], "merge-base", { quiet: true })).ok
+
+  // The feature's OWN verify directives, not a caller argument: a stage cannot
+  // merge while omitting the tests the roadmap says prove it.
+  const roadmap = readRoadmapMerged(root)
+  const feature = (roadmap.data?.features ?? []).find((item) => item?.id === id)
+  if (!feature) {
+    warnings.push(...(await rollbackDocs()))
+    return {
+      ok: false,
+      error: `"${id}" is not in docs/roadmap.json, so it has no verify directives; refusing to merge an unverifiable stage.`,
+      logPath,
+      worktreeKept: true,
+    }
+  }
+  // A code move must move its proofs in the same merge. Apply the stage's rename
+  // map to the verify directives BEFORE they run, so a moved file is verified at
+  // its new path instead of failing on the old one.
+  const stageRenames = new Map<string, string>()
+  if (!alreadyMerged) {
+    const renameDiff = await git(
+      ctx,
+      root,
+      ["diff", "--find-renames=40%", "--name-status", onto, tip],
+      "Переименования stage",
+      { quiet: true },
+    )
+    if (renameDiff.ok) {
+      for (const [from, to] of parseRenameMap(renameDiff.stdout)) stageRenames.set(from, to)
+    }
+  }
+  const compiled = compileVerify(featureWithRenamedVerify(feature, stageRenames))
+  if (!compiled.ok) {
+    warnings.push(...(await rollbackDocs()))
+    return { ok: false, error: `cannot verify "${id}": ${compiled.error}`, logPath, worktreeKept: true }
+  }
+  const expected = compiled.commands.map((command) => command.cmd)
+
+  let verifySection: VerifySection
+  const cached = readVerifySection(root, id)
+  const reusable =
+    cached.ok &&
+    cached.section.tree === rebasedTree &&
+    cached.section.commands.length === expected.length &&
+    cached.section.commands.every((command, index) => command.cmd === expected[index] && command.exit === 0)
+  if (reusable && cached.ok) {
+    verifySection = cached.section
+    warnings.push(`verify reused for tree ${rebasedTree.slice(0, 12)}`)
+  } else {
+    const verified = await runVerify(ctx, directory, compiled.commands)
+    if (!verified.ok) {
+      warnings.push(...(await rollbackDocs()))
+      return {
+        ok: false,
+        error: verified.error,
+        logPath,
+        cancelled: verified.cancelled,
+        timedOut: verified.timedOut,
+        worktreeKept: true,
+      }
+    }
+    verifySection = {
+      tree: rebasedTree,
+      commands: verified.results,
+      at: new Date().toISOString(),
+      source: "finish",
+    }
+    const recorded = writeVerifySection(root, id, verifySection)
+    if (!recorded.ok) {
+      warnings.push(...(await rollbackDocs()))
+      return { ok: false, error: `could not record the verify proof: ${recorded.error}`, logPath, worktreeKept: true }
+    }
+  }
+
   // A retry after an interrupted cleanup finds the branch already merged. Do
   // not merge again (HEAD may have moved on) and audit by history, not by
   // `HEAD == branch tip`.
-  const alreadyMerged = (await git(ctx, root, ["merge-base", "--is-ancestor", tip, "HEAD"], "merge-base", { quiet: true })).ok
   if (alreadyMerged) emitStep(ctx, "merge", `→ Ветка ${branch} уже влита в trunk`)
   const merged = alreadyMerged
     ? ({ ok: true } as GitResult)
@@ -1567,16 +1813,17 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
     }
   }
 
-  // Record the passing merge audit. This artifact is the ONLY proof the status
-  // writer accepts for `merged`: it names the trunk HEAD and tree the audit
-  // just verified, so a metadata-only status write cannot claim this merge.
+  // Record the complete proof. This artifact is the ONLY thing the status
+  // writer accepts for `merged`: it names the reviewer's reviewed tree, the
+  // verify commands that ran on that same tree, and the audited merge. A
+  // metadata-only status write cannot claim this merge.
   const treeResult = await git(ctx, root, ["rev-parse", "HEAD^{tree}"], "Дерево trunk", { quiet: true })
   if (!treeResult.ok) {
     return {
       ok: false,
       merged: true,
       error: [
-        "post-merge audit passed, but the trunk tree could not be resolved, so the merge audit cannot be recorded.",
+        "post-merge audit passed, but the trunk tree could not be resolved, so the merge proof cannot be recorded.",
         `The merge landed at ${headAfter.slice(0, 12)}; the worktree and branch were kept.`,
         failure(treeResult, "git rev-parse failed"),
       ].join("\n"),
@@ -1585,17 +1832,39 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
       worktreeKept: true,
     }
   }
-  const proof = writeMergeArtifact(root, {
-    version: MERGE_ARTIFACT_VERSION,
-    feature: id,
-    branch,
-    merged_sha: tip,
-    head: headAfter,
-    tree: treeResult.stdout.trim(),
-    at: new Date().toISOString(),
-    source: "finish",
-    checks: audit.checks,
-  })
+  const mergeTree = treeResult.stdout.trim()
+  if (mergeTree !== rebasedTree || mergeTree !== verifySection.tree || mergeTree !== stagedReview.section.reviewed_tree) {
+    return {
+      ok: false,
+      merged: true,
+      error: [
+        "the merge proof chain does not agree on one tree: refusing to record a stale proof.",
+        `reviewed: ${stagedReview.section.reviewed_tree.slice(0, 12)}`,
+        `verified: ${verifySection.tree.slice(0, 12)}`,
+        `merged:   ${mergeTree.slice(0, 12)}`,
+        `The merge landed at ${headAfter.slice(0, 12)}; inspect it manually before continuing.`,
+      ].join("\n"),
+      audit,
+      logPath,
+      worktreeKept: true,
+    }
+  }
+  const proof = writeMergeArtifact(
+    root,
+    composeArtifact({
+      feature: id,
+      review: stagedReview.section,
+      verify: verifySection,
+      merge: {
+        branch,
+        merged_sha: tip,
+        head: headAfter,
+        tree: mergeTree,
+        at: new Date().toISOString(),
+        checks: audit.checks,
+      },
+    }),
+  )
   if (!proof.ok) {
     return {
       ok: false,
@@ -1616,22 +1885,11 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
   // roadmap, so without this the old features' verify paths point at deleted
   // paths and audit #2 re-opens honest done work. Apply the stage's rename map
   // before the level-A check and the metadata commit.
-  if (!alreadyMerged) {
-    const renameDiff = await git(
-      ctx,
-      root,
-      ["diff", "--find-renames=40%", "--name-status", onto, tip],
-      "Переименования stage",
-      { quiet: true },
-    )
-    if (renameDiff.ok) {
-      const drift = rewriteRoadmapVerify(root, parseRenameMap(renameDiff.stdout))
-      if (!drift.ok) warnings.push(`verify-path drift not applied: ${drift.error}`)
-      else if (drift.updated > 0) {
-        warnings.push(`updated ${drift.updated} verify path(s) for moved files: ${drift.changed.join(", ")}`)
-      }
-    } else {
-      warnings.push(`could not compute the stage rename map: ${failure(renameDiff, "git diff failed")}`)
+  if (!alreadyMerged && stageRenames.size > 0) {
+    const drift = rewriteRoadmapVerify(root, stageRenames)
+    if (!drift.ok) warnings.push(`verify-path drift not applied: ${drift.error}`)
+    else if (drift.updated > 0) {
+      warnings.push(`updated ${drift.updated} verify path(s) for moved files: ${drift.changed.join(", ")}`)
     }
   }
 
@@ -1757,6 +2015,7 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
 
   clearWorkerSession(root, id)
   clearApproval(root, id)
+  clearProofStaging(root, id)
   return {
     ok: true,
     info: { id, directory, branch },
@@ -1764,6 +2023,7 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
     committed,
     warnings,
     audit,
+    verify: verifySection,
     ...(auditGate ? { auditGate: { ran: auditGate.ran, ok: auditGate.ok, ...(auditGate.exitCode !== undefined ? { exitCode: auditGate.exitCode } : {}) } } : {}),
     logPath,
   }
@@ -1902,6 +2162,19 @@ async function prepareStack(
       return { ok: false, error: failure(tip, `failed to resolve the rebased tip of "${id}"`), cancelled: tip.cancelled, timedOut: tip.timedOut, directories }
     }
     onto = tip.stdout.trim()
+
+    // The stack rebase added the previous branches' files to this worktree,
+    // which changes its tree without changing the branch's own patch (a
+    // conflict would have aborted above). Re-anchor the already-APPROVED
+    // verdict to the tree that will merge; the single-item path stays strict.
+    const stackTree = await git(ctx, directory, ["rev-parse", "HEAD^{tree}"], `Дерево ${id}`, { quiet: true })
+    if (!stackTree.ok) {
+      return { ok: false, error: failure(stackTree, `failed to resolve the stacked tree of "${id}"`), cancelled: stackTree.cancelled, timedOut: stackTree.timedOut, directories }
+    }
+    const reanchored = reanchorReview(root, id, stackTree.stdout.trim())
+    if (!reanchored.ok) {
+      return { ok: false, error: `cannot merge "${id}" in the stack: ${reanchored.error}`, directories }
+    }
   }
 
   return { ok: true, directories }
@@ -1934,7 +2207,7 @@ export async function finishQueue(input: FinishQueueInput): Promise<FinishQueueR
   }
 
   if (ids.length === 1) {
-    const result = await finish({ root: inputRoot, id: ids[0], message, verify: commands, ...options })
+    const result = await finish({ root: inputRoot, id: ids[0], message, ...options })
     if (result.ok) {
       return {
         ok: true,
@@ -2030,7 +2303,7 @@ export async function finishQueue(input: FinishQueueInput): Promise<FinishQueueR
       const id = prefix[prefix.length - 1]
       const directory = directories.get(id)
       if (!directory) return { ok: false, output: `no prepared worktree for "${id}"` }
-      const result = await runVerify(ctx, directory, commands)
+      const result = await runVerify(ctx, directory, commands.map((cmd) => ({ cmd })))
       if (result.ok) return { ok: true }
       return {
         ok: false,
@@ -2163,9 +2436,12 @@ export async function reconcile(
   const reverted: string[] = []
   const proven: string[] = []
   /**
-   * Record the git-history proof as a merge-audit artifact before a reconcile
-   * transition. The writer only accepts `merged` with this file, and reconcile
-   * proves the merge by ancestry + own commits rather than by a fresh audit.
+   * Rebuild the proof for a merge that landed before `finish` could write the
+   * artifact (crash between the ff-merge and the artifact write).
+   *
+   * Reconcile must not invent proof: it may only compose the artifact from the
+   * reviewer's staged verdict and the verify result `finish` recorded for the
+   * SAME tree. Without both, the merge stays unproven and the item is not moved.
    */
   const writeReconciledProof = async (
     id: string,
@@ -2177,20 +2453,46 @@ export async function reconcile(
     if (!headResult.ok || !treeResult.ok) {
       return { ok: false, error: failure(headResult.ok ? treeResult : headResult, "git rev-parse failed") }
     }
-    const written = writeMergeArtifact(root, {
-      version: MERGE_ARTIFACT_VERSION,
-      feature: id,
-      branch,
-      merged_sha: mergedSha,
-      head: headResult.stdout.trim(),
-      tree: treeResult.stdout.trim(),
-      at: new Date().toISOString(),
-      source: "reconcile",
-      checks: [
-        { name: "branch-in-trunk-history", ok: true },
-        { name: "branch-carries-own-commits", ok: true },
-      ],
-    })
+    const head = headResult.stdout.trim()
+    const tree = treeResult.stdout.trim()
+    const staged = readReviewSection(root, id)
+    if (!staged.ok) return { ok: false, error: staged.error }
+    const approval = validateReviewForApproval(staged.section)
+    if (!approval.ok) return { ok: false, error: approval.error }
+    if (staged.section.reviewed_tree !== tree) {
+      return {
+        ok: false,
+        error: `the review covered tree ${staged.section.reviewed_tree.slice(0, 12)}, not the merged tree ${tree.slice(0, 12)}`,
+      }
+    }
+    const verified = readVerifySection(root, id)
+    if (!verified.ok) return { ok: false, error: verified.error }
+    if (verified.section.tree !== tree) {
+      return {
+        ok: false,
+        error: `verify ran on tree ${verified.section.tree.slice(0, 12)}, not the merged tree ${tree.slice(0, 12)}`,
+      }
+    }
+    const written = writeMergeArtifact(
+      root,
+      composeArtifact({
+        feature: id,
+        review: staged.section,
+        verify: verified.section,
+        merge: {
+          branch,
+          merged_sha: mergedSha,
+          head,
+          tree,
+          at: new Date().toISOString(),
+          checks: [
+            { name: "branch-in-trunk-history", ok: true },
+            { name: "branch-carries-own-commits", ok: true },
+            { name: "proof-reconstructed-from-staging", ok: true },
+          ],
+        },
+      }),
+    )
     return written.ok ? { ok: true } : { ok: false, error: written.error }
   }
   const revertMerge = async (id: string, reason: string): Promise<void> => {

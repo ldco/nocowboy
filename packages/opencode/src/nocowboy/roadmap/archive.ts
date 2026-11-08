@@ -344,6 +344,16 @@ export function markFeatureMerged(
       }
       return { ok: true, changed: false, warnings: [] }
     }
+    // A backfill claims a different commit is the merge. It is held to the same
+    // complete-proof rule: the artifact must certify that commit, not any commit.
+    const backfill = verifyMergeArtifact(root, id, { mergedSha })
+    if (!backfill.ok) {
+      return {
+        ...empty,
+        error:
+          `refusing to backfill the merge commit for "${id}": no complete merge proof certifies ${mergedSha.slice(0, 12)}. ${backfill.error}`,
+      }
+    }
     feature.review = { ...(previous ?? { started_at: at }), merged_sha: mergedSha }
     clearRemediation(feature)
     try {
@@ -363,8 +373,8 @@ export function markFeatureMerged(
     return {
       ...empty,
       error:
-        `refusing to mark "${id}" merged: the merge has no recorded audit artifact. ` +
-        `Only a real worktree finish (fast-forward merge + evaluateMergeAudit) may write that status. ${proof.error}`,
+        `refusing to mark "${id}" merged: the merge has no complete proof (review + verify + merge). ` +
+        `Only a real worktree finish may write that status. ${proof.error}`,
     }
   }
 

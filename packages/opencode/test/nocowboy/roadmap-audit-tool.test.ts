@@ -845,6 +845,35 @@ describe("audit promotion is earned and complete", () => {
     }),
   )
 
+  it.live("refuses to promote a merged item whose proof is not the complete v2 chain", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf-8" }).trim()
+      setup(root, [])
+      writeFileSync(
+        path.join(root, "docs", "roadmap.json"),
+        JSON.stringify({
+          versions: [],
+          features: [
+            {
+              id: "a",
+              status: "merged",
+              verify: ["true"],
+              review: { started_at: "2026-11-04T00:00:00.000Z", merged_sha: head },
+            },
+          ],
+        }),
+      )
+      const result = yield* Effect.promise(() => run({ root }))
+      expect(result.ok).toBe(false)
+      expect(result.promoted).toEqual([])
+      expect(result.returned).toEqual(["a"])
+      expect(result.warnings.join("\n")).toContain("no merge-audit artifact")
+      const feature = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8")).features[0]
+      expect(feature.status).toBe("in_progress")
+    }),
+  )
+
   it.live("fails closed when the review state cannot be written after a PASS", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })

@@ -9,8 +9,8 @@ import {
   type PrefixVerdict,
 } from "@/nocowboy/roadmap/merge-queue"
 import { classifyFailure, parseFailureBlocks } from "@/nocowboy/roadmap/remediation"
-import { finishQueue, start } from "@/nocowboy/roadmap/task-worktree"
-import { recordWorkerSession } from "@/nocowboy/roadmap/worker-session"
+import { finishQueue, start, worktreePath } from "@/nocowboy/roadmap/task-worktree"
+import { writeReviewSection, worktreeTree } from "@/nocowboy/roadmap/merge-artifact"
 
 const roots: string[] = []
 
@@ -34,10 +34,10 @@ function tmpRepo(): string {
     path.join(root, "docs", "roadmap.json"),
     JSON.stringify({
       features: [
-        { id: "a", title: "A", status: "in_review" },
-        { id: "b", title: "B", status: "in_review" },
-        { id: "c", title: "C", status: "in_review" },
-        { id: "solo", title: "Solo", status: "in_review" },
+        { id: "a", title: "A", status: "in_review", verify: ["test -f a.txt"] },
+        { id: "b", title: "B", status: "in_review", verify: ["test -f b.txt"] },
+        { id: "c", title: "C", status: "in_review", verify: ["test -f c.txt"] },
+        { id: "solo", title: "Solo", status: "in_review", verify: ["test -f solo.txt"] },
       ],
     }),
   )
@@ -52,8 +52,23 @@ async function startReviewed(root: string, id: string): Promise<string> {
   const started = await start({ root, id })
   expect(started.ok).toBe(true)
   if (!started.ok) throw new Error(started.error)
-  recordWorkerSession(root, id, "reviewer", `ses_${id}_reviewer`)
   return started.info.directory
+}
+
+/** Record the reviewer's structured verdict for the worktree's current tree. */
+function recordReview(root: string, id: string): void {
+  const tree = worktreeTree(worktreePath(root, id))
+  if (!tree.ok) throw new Error(tree.error)
+  const written = writeReviewSection(root, id, {
+    verdict: "APPROVED",
+    reviewer: { agent: "reviewer", model: "reviewer-vendor/model-b" },
+    author: { agent: "worker", model: "worker-vendor/model-a" },
+    reviewed_tree: tree.tree,
+    ac: [{ id: "AC1", status: "pass", evidence: "covered by the queue tests" }],
+    checks: [],
+    at: "2026-01-01T00:00:00.000Z",
+  })
+  if (!written.ok) throw new Error(written.error)
 }
 
 afterEach(() => {
@@ -198,6 +213,9 @@ describe("finishQueue", () => {
     writeFileSync(path.join(a, "a.txt"), "a\n")
     writeFileSync(path.join(b, "bad.txt"), "broken\n")
     writeFileSync(path.join(c, "c.txt"), "c\n")
+    recordReview(root, "a")
+    recordReview(root, "b")
+    recordReview(root, "c")
 
     const result = await finishQueue({
       root,
@@ -239,6 +257,8 @@ describe("finishQueue", () => {
     const b = await startReviewed(root, "b")
     writeFileSync(path.join(a, "README.md"), "from a\n")
     writeFileSync(path.join(b, "README.md"), "from b\n")
+    recordReview(root, "a")
+    recordReview(root, "b")
 
     // The trunk moves under both branches, so the stack rebase conflicts.
     writeFileSync(path.join(root, "README.md"), "trunk change\n")
@@ -267,6 +287,9 @@ describe("finishQueue", () => {
     writeFileSync(path.join(a, "a.txt"), "a\n")
     writeFileSync(path.join(b, "b.txt"), "b\n")
     writeFileSync(path.join(c, "c.txt"), "c\n")
+    recordReview(root, "a")
+    recordReview(root, "b")
+    recordReview(root, "c")
 
     const result = await finishQueue({
       root,
@@ -287,6 +310,7 @@ describe("finishQueue", () => {
     const root = tmpRepo()
     const solo = await startReviewed(root, "solo")
     writeFileSync(path.join(solo, "solo.txt"), "solo\n")
+    recordReview(root, "solo")
 
     const result = await finishQueue({ root, ids: ["solo"] })
 

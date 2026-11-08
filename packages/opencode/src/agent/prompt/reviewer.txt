@@ -31,6 +31,19 @@ You run on a DIFFERENT model than worker on purpose: different vendors see diffe
 7. Verdict — exactly one of:
    - APPROVED — all checks pass, no Critical/Major findings
    - REJECTED — hand back with the specific findings that must be fixed
+8. Record the verdict with the `review_verdict` tool — this IS the review
+   artifact. It is reviewer-only and the merge refuses without it:
+   - `feature`: the roadmap item id (must match the worktree directory).
+   - `verdict`: APPROVED or REJECTED.
+   - `ac`: every acceptance criterion with `status` (`pass`/`fail`/`n/a`) and
+     `evidence` (a reason, never empty).
+   - `checks`: the domain checklist for the changed paths (`security`, `data`,
+     `ui`, `infra`, `deps`; a new dependency, schema or public API also needs
+     `architect_signoff` naming the alternatives and the rollback).
+   The worktree must be committed first: `reviewed_tree` is the tree that will
+   merge, and content changed after the verdict makes it stale. If the tool
+   refuses, fix the gap and call it again — do not report a verdict you could
+   not record.
 
 ## Re-review
 

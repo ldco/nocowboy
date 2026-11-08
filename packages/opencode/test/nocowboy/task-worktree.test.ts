@@ -31,12 +31,16 @@ import {
   taskWorktrees,
   worktreePath,
 } from "@/nocowboy/roadmap/task-worktree"
-import { clearWorkerSession, hasApproval, recordWorkerSession } from "@/nocowboy/roadmap/worker-session"
+import { clearWorkerSession, hasApproval } from "@/nocowboy/roadmap/worker-session"
 import { markFeatureDone, markFeatureMerged } from "@/nocowboy/roadmap/archive"
 import {
   MERGE_ARTIFACT_VERSION,
   mergeArtifactPath,
   writeMergeArtifact,
+  writeReviewSection,
+  worktreeTree,
+  type MergeArtifact,
+  type ReviewSection,
 } from "@/nocowboy/roadmap/merge-artifact"
 
 const roots: string[] = []
@@ -51,7 +55,24 @@ function tmpRepo(): string {
   mkdirSync(path.join(root, "docs"), { recursive: true })
   mkdirSync(path.join(root, "docs", "backlog"), { recursive: true })
   writeFileSync(path.join(root, "docs", "backlog", "TASK-human-idea.md"), "# human idea\n")
-  writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[]}\n')
+  writeFileSync(
+    path.join(root, "docs", "roadmap.json"),
+    JSON.stringify(
+      {
+        features: [
+          {
+            id: "item-1",
+            title: "Item 1",
+            status: "in_review",
+            verify: ["test -f feature.ts"],
+            review: { started_at: "2026-01-01T00:00:00.000Z" },
+          },
+        ],
+      },
+      null,
+      2,
+    ) + "\n",
+  )
   writeFileSync(path.join(root, "docs", "ROADMAP.md"), "# Roadmap\n")
   writeFileSync(path.join(root, "docs", "CHANGELOG.md"), "# Changelog\n")
   writeFileSync(path.join(root, ".gitignore"), ".nocowboy/\n")
@@ -60,11 +81,73 @@ function tmpRepo(): string {
   return root
 }
 
-/** Start the fixture item and record the reviewer a real run would. */
+/** Start the fixture item (id defaults to item-1). */
 async function startReviewed(root: string, id = "item-1") {
-  const started = await start({ root, id })
-  recordWorkerSession(root, id, "reviewer", "ses_fixture_reviewer")
-  return started
+  return start({ root, id })
+}
+
+/** Overwrite the roadmap with one item; commit it so the worktree sees it. */
+function seedFeature(
+  root: string,
+  options: { id?: string; status?: string; verify?: string[]; extra?: Record<string, unknown> } = {},
+): void {
+  const id = options.id ?? "item-1"
+  writeFileSync(
+    path.join(root, "docs", "roadmap.json"),
+    JSON.stringify(
+      {
+        features: [
+          {
+            id,
+            title: id,
+            status: options.status ?? "in_review",
+            verify: options.verify ?? ["test -f feature.ts"],
+            review: { started_at: "2026-01-01T00:00:00.000Z" },
+            ...(options.extra ?? {}),
+          },
+        ],
+      },
+      null,
+      2,
+    ) + "\n",
+  )
+  git(root, "add", "docs/roadmap.json")
+  git(root, "commit", "-m", `seed ${id}`)
+}
+
+/** Record the reviewer's structured verdict against the worktree's current tree. */
+function recordReview(
+  root: string,
+  id = "item-1",
+  overrides: Partial<ReviewSection> = {},
+): ReviewSection {
+  const tree = worktreeTree(worktreePath(root, id))
+  if (!tree.ok) throw new Error(tree.error)
+  const review: ReviewSection = {
+    verdict: "APPROVED",
+    reviewer: { agent: "reviewer", model: "reviewer-vendor/model-b" },
+    author: { agent: "worker", model: "worker-vendor/model-a" },
+    reviewed_tree: tree.tree,
+    ac: [{ id: "AC1", status: "pass", evidence: "the stage tests pass" }],
+    checks: [],
+    at: "2026-01-01T00:00:00.000Z",
+    ...overrides,
+  }
+  const written = writeReviewSection(root, id, review)
+  if (!written.ok) throw new Error(written.error)
+  return review
+}
+
+/** The real flow: review (rebase to the trunk), record the verdict, finish. */
+async function finishReviewed(
+  root: string,
+  id = "item-1",
+  options: { message?: string; signal?: AbortSignal; verifyTimeoutMs?: number } = {},
+) {
+  const reviewed = await review({ root, id })
+  if (!reviewed.ok) return { ok: false as const, error: reviewed.error ?? "review failed" }
+  recordReview(root, id)
+  return finish({ root, id, ...options })
 }
 
 function git(cwd: string, ...args: string[]): string {
@@ -316,12 +399,14 @@ describe("task worktree lifecycle", () => {
 
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
     mkdirSync(path.join(root, "docs"), { recursive: true })
-    writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"done"}]}\n')
+    writeFileSync(
+      path.join(root, "docs", "roadmap.json"),
+      '{"features":[{"id":"item-1","status":"done","verify":["test -f feature.ts"]}]}\n',
+    )
 
-    const result = await finish({ root, id: "item-1", message: "feat(item-1): value" })
+    const result = await finishReviewed(root, "item-1", { message: "feat(item-1): value" })
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    expect(result.committed).toBe(true)
     expect(result.audit.ok).toBe(true)
     expect(result.audit.checks.map((check) => check.name)).toContain("head-is-branch-tip")
     expect(read(root, "feature.ts")).toBe("export const value = 1\n")
@@ -351,7 +436,7 @@ describe("task worktree lifecycle", () => {
     writeFileSync(path.join(root, "docs", "ROADMAP.md"), "# Roadmap\nv1.5.0\n")
     writeFileSync(path.join(root, "docs", "CHANGELOG.md"), "# Changelog\nnews\n")
 
-    const result = await finish({ root, id: "item-1" })
+    const result = await finishReviewed(root, "item-1")
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(read(root, "docs/ROADMAP.md")).toContain("v1.5.0")
@@ -366,7 +451,7 @@ describe("task worktree lifecycle", () => {
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
     writeFileSync(path.join(root, "docs", "backlog", "my-idea.md"), "# My idea\n")
 
-    const result = await finish({ root, id: "item-1" })
+    const result = await finishReviewed(root, "item-1")
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.error).toContain("outside roadmap metadata")
@@ -387,7 +472,7 @@ describe("task worktree lifecycle", () => {
     git(root, "add", "docs/backlog/trunk-idea.md")
     git(root, "commit", "-m", "docs(backlog): human adds an idea")
 
-    const result = await finish({ root, id: "item-1" })
+    const result = await finishReviewed(root, "item-1")
     expect(result.ok).toBe(true)
     if (!result.ok) expect(result.error).toBe("")
     expect(read(root, "docs/backlog/trunk-idea.md")).toBe("# trunk idea\n")
@@ -402,7 +487,7 @@ describe("task worktree lifecycle", () => {
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
 
     const before = git(root, "rev-parse", "HEAD")
-    const result = await finish({ root, id: "item-1" })
+    const result = await finishReviewed(root, "item-1")
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.error).toContain("human-owned backlog")
@@ -427,15 +512,17 @@ describe("task worktree lifecycle", () => {
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
-    writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"in_review"}]}\n')
+    writeFileSync(
+      path.join(root, "docs", "roadmap.json"),
+      '{"features":[{"id":"item-1","status":"in_review","verify":["test -f feature.ts"]}]}\n',
+    )
 
-    const result = await finish({ root, id: "item-1" })
+    const result = await finishReviewed(root, "item-1")
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.audit?.ok).toBe(false)
     expect(result.rolledBack).toBe(true)
     expect(result.error).toContain("trunk was rolled back")
-    expect(result.error).toContain("metadata commit was uncommitted")
 
     // The merge is undone, the branch/worktree survive for a retry...
     expect(existsSync(path.join(root, "feature.ts"))).toBe(false)
@@ -448,20 +535,24 @@ describe("task worktree lifecycle", () => {
     expect(existsSync(path.join(root, "post-merge-dirt"))).toBe(true)
   })
 
-  it("runs the verification gate in the worktree and refuses to merge on failure", async () => {
+  it("runs the feature's verify directives in the worktree and refuses to merge on failure", async () => {
     const root = tmpRepo()
+    seedFeature(root, { verify: ["test -f missing.txt"] })
     const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
 
-    const failed = await finish({ root, id: "item-1", verify: ["test -f missing.txt"] })
+    const failed = await finishReviewed(root)
     expect(failed.ok).toBe(false)
     if (!failed.ok) expect(failed.error).toContain("verification failed")
     expect(existsSync(path.join(root, "feature.ts"))).toBe(false)
     expect(existsSync(started.info.directory)).toBe(true)
 
-    const passed = await finish({ root, id: "item-1", verify: ["test -f feature.ts"] })
+    // The roadmap now asks for a runnable proof; the retry runs it once on the
+    // rebased tree and merges.
+    seedFeature(root, { verify: ["test -f feature.ts"] })
+    const passed = await finishReviewed(root)
     expect(passed.ok).toBe(true)
     expect(existsSync(path.join(root, "feature.ts"))).toBe(true)
   })
@@ -480,6 +571,7 @@ describe("task worktree lifecycle", () => {
     const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
     const conflict = path.join(started.info.directory, "packages", "app", "src")
     mkdirSync(conflict, { recursive: true })
     // The defect source is assembled at runtime: a literal dynamic-evaluation
@@ -487,7 +579,7 @@ describe("task worktree lifecycle", () => {
     // the gate would (correctly) reject this very change.
     writeFileSync(path.join(conflict, "load.py"), ["def load(raw):", "    return ev" + "al(raw)"].join("\n") + "\n")
 
-    const blocked = await finish({ root, id: "item-1" })
+    const blocked = await finishReviewed(root)
     expect(blocked.ok).toBe(false)
     if (blocked.ok) return
     expect(blocked.error).toContain("audit diff gate failed")
@@ -499,7 +591,7 @@ describe("task worktree lifecycle", () => {
     expect(existsSync(started.info.directory)).toBe(true)
 
     writeFileSync(path.join(conflict, "load.py"), "import json\n\n\ndef load(raw):\n    return json.loads(raw)\n")
-    const passed = await finish({ root, id: "item-1" })
+    const passed = await finishReviewed(root)
     expect(passed.ok).toBe(true)
     if (!passed.ok) return
     expect(passed.auditGate).toEqual({ ran: true, ok: true, exitCode: 0 })
@@ -540,7 +632,7 @@ describe("task worktree lifecycle", () => {
       if (!started.ok) return
       writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
 
-      const blocked = await finish({ root, id: "item-1" })
+      const blocked = await finishReviewed(root)
       expect(blocked.ok).toBe(false)
       if (blocked.ok) return
       expect(blocked.error).toContain("audit diff gate failed (exit 1)")
@@ -555,7 +647,7 @@ describe("task worktree lifecycle", () => {
       )
 
       process.env.AUDIT_GATE_EXIT = "0"
-      const passed = await finish({ root, id: "item-1" })
+      const passed = await finishReviewed(root)
       expect(passed.ok).toBe(true)
       if (!passed.ok) return
       expect(passed.auditGate).toEqual({ ran: true, ok: true, exitCode: 0 })
@@ -568,11 +660,9 @@ describe("task worktree lifecycle", () => {
     }
   })
 
-  it("approves only an in_review item, and finish consumes the approval", async () => {
+  it("approves only an in_review item with a current APPROVED verdict, and finish consumes the approval", async () => {
     const root = tmpRepo()
-    writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"planned"}]}\n')
-    git(root, "add", "-A")
-    git(root, "commit", "-m", "seed item-1")
+    seedFeature(root, { status: "planned" })
     const started = await startReviewed(root)
     expect(started.ok).toBe(true)
     if (!started.ok) return
@@ -585,16 +675,16 @@ describe("task worktree lifecycle", () => {
     const reviewed = await review({ root, id: "item-1" })
     expect(reviewed.ok).toBe(true)
 
-    // review() alone must not be enough: the reviewer session is the artifact.
+    // A stage in review is not a verdict: without review_verdict there is no proof.
     clearWorkerSession(root, "item-1")
     const unreviewed = await approve({ root, id: "item-1" })
     expect(unreviewed.ok).toBe(false)
-    if (!unreviewed.ok) expect(unreviewed.error).toContain("no reviewer session")
+    if (!unreviewed.ok) expect(unreviewed.error).toContain("no review verdict")
     const unreviewedFinish = await finish({ root, id: "item-1" })
     expect(unreviewedFinish.ok).toBe(false)
-    if (!unreviewedFinish.ok) expect(unreviewedFinish.error).toContain("no reviewer session")
+    if (!unreviewedFinish.ok) expect(unreviewedFinish.error).toContain("no review verdict")
 
-    recordWorkerSession(root, "item-1", "reviewer", "ses_reviewer")
+    recordReview(root, "item-1")
     const approved = await approve({ root, id: "item-1" })
     expect(approved.ok).toBe(true)
     expect(hasApproval(root, "item-1")).toBe(true)
@@ -626,7 +716,7 @@ describe("task worktree lifecycle", () => {
     git(started.info.directory, "mv", "src/old/Old.svelte", "src/new/New.svelte")
     git(started.info.directory, "commit", "-m", "refactor(item-1): move Old to New")
 
-    const result = await finish({ root, id: "item-1" })
+    const result = await finishReviewed(root)
     expect(result.ok).toBe(true)
     const written = JSON.parse(read(root, "docs/roadmap.json"))
     const item = written.features.find((feature: { id: string }) => feature.id === "item-1")
@@ -654,7 +744,7 @@ describe("task worktree lifecycle", () => {
     writeFileSync(path.join(started.info.directory, "feature.ts"), "x\n")
     writeFileSync(path.join(root, "README.md"), "human work in progress\n")
 
-    const result = await finish({ root, id: "item-1" })
+    const result = await finishReviewed(root, "item-1")
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.error).toContain("outside roadmap metadata")
     expect(existsSync(started.info.directory)).toBe(true)
@@ -668,9 +758,13 @@ describe("task worktree lifecycle", () => {
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "README.md"), "task branch\n")
     writeFileSync(path.join(root, "README.md"), "trunk change\n")
-    writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"in_review"}]}\n')
+    writeFileSync(
+      path.join(root, "docs", "roadmap.json"),
+      '{"features":[{"id":"item-1","status":"in_review","verify":["test -f feature.ts"]}]}\n',
+    )
     git(root, "add", "README.md")
     git(root, "commit", "-m", "trunk competes")
+    recordReview(root, "item-1")
 
     const result = await finish({ root, id: "item-1" })
     expect(result.ok).toBe(false)
@@ -705,7 +799,7 @@ describe("task worktree lifecycle", () => {
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
 
-    const result = await finish({ root, id: "item-1" })
+    const result = await finishReviewed(root, "item-1")
     expect(result.ok).toBe(true)
     expect(existsSync(marker)).toBe(false)
     expect(read(root, "feature.ts")).toBe("export const value = 1\n")
@@ -717,8 +811,9 @@ describe("task worktree lifecycle", () => {
     expect(started.ok).toBe(true)
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
-    git(started.info.directory, "add", "-A")
-    git(started.info.directory, "commit", "-m", "feat(item-1): work")
+    const reviewed = await review({ root, id: "item-1" })
+    expect(reviewed.ok).toBe(true)
+    recordReview(root, "item-1")
     // Simulate a previous finish that merged but was interrupted before cleanup.
     git(root, "merge", "--ff-only", "task/item-1")
 
@@ -738,7 +833,8 @@ describe("task worktree lifecycle", () => {
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
 
-    const result = await finish({ root, id: "item-1", verify: ["sleep 30"], verifyTimeoutMs: 300 })
+    seedFeature(root, { verify: ["sleep 30"] })
+    const result = await finishReviewed(root, "item-1", { verifyTimeoutMs: 300 })
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.timedOut).toBe(true)
@@ -758,12 +854,15 @@ describe("task worktree lifecycle", () => {
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
 
+    seedFeature(root, { verify: ["sleep 30"] })
+    const reviewed = await review({ root, id: "item-1" })
+    expect(reviewed.ok).toBe(true)
+    recordReview(root, "item-1")
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 200)
     const result = await finish({
       root,
       id: "item-1",
-      verify: ["sleep 30"],
       signal: controller.signal,
       verifyTimeoutMs: 60_000,
     })
@@ -778,6 +877,119 @@ describe("task worktree lifecycle", () => {
     ).toBe(0)
     // The trunk was not merged and stays clean.
     expect(existsSync(path.join(root, "feature.ts"))).toBe(false)
+  })
+})
+
+describe("merge proof gates", () => {
+  it("refuses a REJECTED verdict at approve and finish", async () => {
+    const root = tmpRepo()
+    const started = await startReviewed(root)
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+    const reviewed = await review({ root, id: "item-1" })
+    expect(reviewed.ok).toBe(true)
+    recordReview(root, "item-1", { verdict: "REJECTED" })
+
+    const approved = await approve({ root, id: "item-1" })
+    expect(approved.ok).toBe(false)
+    if (!approved.ok) expect(approved.error).toContain("REJECTED")
+    const finished = await finish({ root, id: "item-1" })
+    expect(finished.ok).toBe(false)
+    if (!finished.ok) expect(finished.error).toContain("REJECTED")
+    expect(existsSync(path.join(root, "feature.ts"))).toBe(false)
+  })
+
+  it("refuses a stale verdict when the code changed after review", async () => {
+    const root = tmpRepo()
+    const started = await startReviewed(root)
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+    const reviewed = await review({ root, id: "item-1" })
+    expect(reviewed.ok).toBe(true)
+    recordReview(root, "item-1")
+    // The worker edits after the verdict: the reviewer saw different code.
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 2\n")
+    git(started.info.directory, "add", "-A")
+    git(started.info.directory, "commit", "-m", "fix after review")
+
+    const approved = await approve({ root, id: "item-1" })
+    expect(approved.ok).toBe(false)
+    if (!approved.ok) expect(approved.error).toContain("stale review")
+    const finished = await finish({ root, id: "item-1" })
+    expect(finished.ok).toBe(false)
+    if (!finished.ok) expect(finished.error).toContain("stale review")
+    expect(existsSync(path.join(root, "feature.ts"))).toBe(false)
+  })
+
+  it("refuses a self-review at the tool boundary", async () => {
+    const root = tmpRepo()
+    const started = await startReviewed(root)
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+    const tree = worktreeTree(started.info.directory)
+    expect(tree.ok).toBe(true)
+    if (!tree.ok) return
+    const written = writeReviewSection(root, "item-1", {
+      verdict: "APPROVED",
+      reviewer: { agent: "reviewer", model: "same/model" },
+      author: { agent: "worker", model: "same/model" },
+      reviewed_tree: tree.tree,
+      ac: [{ id: "AC1", status: "pass", evidence: "looks fine" }],
+      checks: [],
+      at: "2026-01-01T00:00:00.000Z",
+    })
+    expect(written.ok).toBe(false)
+    if (!written.ok) expect(written.error).toContain("self-review")
+  })
+
+  it("refuses to merge a feature with no runnable verify directive", async () => {
+    const root = tmpRepo()
+    seedFeature(root, { verify: [] })
+    const started = await startReviewed(root)
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+    const before = git(root, "rev-parse", "HEAD")
+    const result = await finishReviewed(root)
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error).toContain("no runnable verify")
+    expect(git(root, "rev-parse", "HEAD")).toBe(before)
+    expect(existsSync(started.info.directory)).toBe(true)
+  })
+
+  it("reuses the verify result when the rebased tree is unchanged", async () => {
+    const root = tmpRepo()
+    seedFeature(root, { verify: ["true"] })
+    const started = await startReviewed(root)
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+    const reviewed = await review({ root, id: "item-1" })
+    expect(reviewed.ok).toBe(true)
+    recordReview(root, "item-1")
+
+    // Fail AFTER verify (audit #1 sees a dirty trunk) to force a retry.
+    git(root, "config", "core.hooksPath", ".git/hooks")
+    mkdirSync(path.join(root, ".git", "hooks"), { recursive: true })
+    const hook = path.join(root, ".git", "hooks", "post-merge")
+    writeFileSync(hook, "#!/bin/sh\ntouch post-merge-dirt\n")
+    chmodSync(hook, 0o755)
+    const first = await finish({ root, id: "item-1" })
+    expect(first.ok).toBe(false)
+
+    // Remove the hook and the dirt it left, then retry: the same tree reuses
+    // the recorded verify instead of running it again.
+    writeFileSync(hook, "#!/bin/sh\nexit 0\n")
+    rmSync(path.join(root, "post-merge-dirt"), { force: true })
+    const second = await finish({ root, id: "item-1" })
+    expect(second.ok).toBe(true)
+    if (!second.ok) return
+    expect(second.verify.commands).toHaveLength(1)
+    expect(second.verify.commands[0]?.cmd).toBe("true")
+    expect(second.warnings.join("\n")).toContain("verify reused")
   })
 })
 
@@ -798,14 +1010,18 @@ describe("merged-but-unrecorded reconciliation", () => {
     git(root, "merge", "--ff-only", "task/item-1")
     expect(read(root, "docs/roadmap.json")).toContain('"planned"')
 
+    // Detected, but NOT repaired: a raw git merge carries no review/verify
+    // proof, and reconcile may not invent one. `finish` is the only path that
+    // can record it (the branch is already merged, so it takes the retry path).
     const repaired = await reconcile({ root })
     expect(repaired.ok).toBe(true)
     expect(repaired.unrecorded).toEqual(["item-1"])
-    expect(repaired.repaired).toEqual(["item-1"])
-    expect(read(root, "docs/roadmap.json")).toContain('"merged"')
+    expect(repaired.repaired).toEqual([])
+    expect(read(root, "docs/roadmap.json")).toContain('"planned"')
+    expect(repaired.warnings.join("\n")).toContain("no review verdict")
 
     const again = await reconcile({ root })
-    expect(again.unrecorded).toEqual([])
+    expect(again.unrecorded).toEqual(["item-1"])
     expect(again.repaired).toEqual([])
   })
 
@@ -827,8 +1043,9 @@ describe("merged-but-unrecorded reconciliation", () => {
     expect(listed.ok).toBe(true)
     if (!listed.ok) return
     expect(listed.unrecorded).toEqual(["item-1"])
-    expect(listed.repaired).toEqual(["item-1"])
-    expect(read(root, "docs/roadmap.json")).toContain('"merged"')
+    expect(listed.repaired).toEqual([])
+    expect(read(root, "docs/roadmap.json")).toContain('"in_progress"')
+    expect(listed.warnings.join("\n")).toContain("no review verdict")
   })
 
   it("does not repair a started branch that has no commits yet (work is still uncommitted)", async () => {
@@ -899,10 +1116,14 @@ describe("merged-but-unrecorded reconciliation", () => {
 
     const result = await reconcile({ root })
     expect(result.ok).toBe(true)
-    expect(result.proven).toEqual(["item-1"])
+    // No staged proof exists, so reconcile refuses to fabricate a merge_sha.
+    expect(result.proven).toEqual([])
+    expect(result.warnings.join("\n")).toContain("no review verdict")
     const feature = JSON.parse(read(root, "docs/roadmap.json")).features[0]
     expect(feature.status).toBe("merged")
-    expect(feature.review.merged_sha).toBe(tip)
+    expect(feature.review.merged_sha).toBeUndefined()
+    // The branch tip is still the merge the item claims.
+    expect(tip).toBe(git(root, "rev-parse", "HEAD"))
   })
 
   it("returns an item to in_progress when its recorded merge commit is not in HEAD", async () => {
@@ -996,21 +1217,28 @@ describe("merge state integrity", () => {
     if (!started.ok) return
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
 
-    const result = await finish({ root, id: "item-1", message: "feat(item-1): value" })
+    const result = await finishReviewed(root, "item-1", { message: "feat(item-1): value" })
     expect(result.ok).toBe(true)
     if (!result.ok) return
 
     const artifact = JSON.parse(read(root, "docs/attestations/merge-audits/item-1.json"))
     expect(artifact.version).toBe(MERGE_ARTIFACT_VERSION)
     expect(artifact.feature).toBe("item-1")
-    expect(artifact.branch).toBe("task/item-1")
-    expect(artifact.source).toBe("finish")
-    expect(artifact.merged_sha).toBe(result.sha)
+    expect(artifact.review.verdict).toBe("APPROVED")
+    expect(artifact.review.reviewer.model).not.toBe(artifact.review.author.model)
+    expect(artifact.review.ac[0].status).toBe("pass")
+    expect(artifact.verify.commands[0].cmd).toBe("test -f feature.ts")
+    expect(artifact.verify.commands[0].exit).toBe(0)
+    expect(artifact.merge.branch).toBe("task/item-1")
+    expect(artifact.merge.merged_sha).toBe(result.sha)
     // A fast-forward merge leaves HEAD exactly on the branch tip, so the
     // audited head IS the merged commit; the tree is that commit's tree.
-    expect(artifact.head).toBe(result.sha)
-    expect(artifact.tree).toBe(git(root, "rev-parse", `${result.sha}^{tree}`))
-    expect(artifact.checks.map((check: { name: string }) => check.name)).toEqual(
+    expect(artifact.merge.head).toBe(result.sha)
+    expect(artifact.merge.tree).toBe(git(root, "rev-parse", `${result.sha}^{tree}`))
+    // One proof chain: the reviewed, verified and merged tree are the same.
+    expect(artifact.review.reviewed_tree).toBe(artifact.verify.tree)
+    expect(artifact.verify.tree).toBe(artifact.merge.tree)
+    expect(artifact.merge.checks.map((check: { name: string }) => check.name)).toEqual(
       expect.arrayContaining(["head-is-branch-tip", "branch-in-trunk-history", "tree-matches-branch", "trunk-clean-after-merge"]),
     )
     // The proof rides the same metadata commit as the status it authorizes.
@@ -1021,7 +1249,7 @@ describe("merge state integrity", () => {
     const root = tmpRepo()
     writeFileSync(
       path.join(root, "docs", "roadmap.json"),
-      '{"features":[{"id":"item-1","status":"in_review","review":{"started_at":"2026-01-01T00:00:00.000Z"}}]}\n',
+      '{"features":[{"id":"item-1","status":"in_review","verify":["test -f feature.ts"],"review":{"started_at":"2026-01-01T00:00:00.000Z"}}]}\n',
     )
     git(root, "add", "docs/roadmap.json")
     git(root, "commit", "-m", "start item-1")
@@ -1037,7 +1265,7 @@ describe("merge state integrity", () => {
     const before = git(root, "rev-parse", "HEAD")
     const refused = markFeatureMerged(root, "item-1")
     expect(refused.ok).toBe(false)
-    expect(refused.error).toContain("merge-audit artifact")
+    expect(refused.error).toContain("complete proof")
     expect(git(root, "rev-parse", "HEAD")).toBe(before)
     expect(JSON.parse(read(root, "docs/roadmap.json")).features[0].status).toBe("in_review")
     expect(existsSync(mergeArtifactPath(root, "item-1"))).toBe(false)
@@ -1048,12 +1276,45 @@ describe("merge state integrity", () => {
     expect(git(root, "rev-parse", "HEAD")).toBe(before)
   })
 
-  it("accepts merged only with an artifact matching HEAD and the tree", () => {
-    const root = tmpRepo()
-    writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"item-1","status":"in_review"}]}\n')
-    git(root, "add", "docs/roadmap.json")
-    git(root, "commit", "-m", "work that is in the trunk")
+  function fullProof(root: string, id: string, overrides: { head?: string; tree?: string } = {}): MergeArtifact {
+    const head = git(root, "rev-parse", "HEAD")
+    const tree = git(root, "rev-parse", "HEAD^{tree}")
+    return {
+      version: MERGE_ARTIFACT_VERSION,
+      feature: id,
+      review: {
+        verdict: "APPROVED",
+        reviewer: { agent: "reviewer", model: "vendor-b/model" },
+        author: { agent: "worker", model: "vendor-a/model" },
+        reviewed_tree: overrides.tree ?? tree,
+        ac: [{ id: "AC1", status: "pass", evidence: "proved by the stage tests" }],
+        checks: [],
+        at: "2026-01-01T00:00:00.000Z",
+      },
+      verify: {
+        tree: overrides.tree ?? tree,
+        commands: [{ cmd: "true", exit: 0, duration_ms: 1 }],
+        at: "2026-01-01T00:00:00.000Z",
+        source: "finish",
+      },
+      merge: {
+        branch: `task/${id}`,
+        merged_sha: head,
+        head: overrides.head ?? head,
+        tree: overrides.tree ?? tree,
+        at: "2026-01-01T00:00:00.000Z",
+        checks: [
+          { name: "head-is-branch-tip", ok: true },
+          { name: "branch-in-trunk-history", ok: true },
+          { name: "tree-matches-branch", ok: true },
+        ],
+      },
+    }
+  }
 
+  it("accepts merged only with a complete proof matching HEAD and the tree", () => {
+    const root = tmpRepo()
+    seedFeature(root, { status: "planned" })
     const head = git(root, "rev-parse", "HEAD")
     const tree = git(root, "rev-parse", "HEAD^{tree}")
 
@@ -1061,38 +1322,22 @@ describe("merge state integrity", () => {
     expect(markFeatureMerged(root, "item-1").ok).toBe(false)
 
     // An artifact for a different HEAD cannot authorize this transition.
-    const stale = writeMergeArtifact(root, {
-      version: MERGE_ARTIFACT_VERSION,
-      feature: "item-1",
-      branch: "task/item-1",
-      merged_sha: head,
-      head: "0000000000000000000000000000000000000000",
-      tree,
-      at: "2026-01-01T00:00:00.000Z",
-      source: "finish",
-      checks: [{ name: "head-is-branch-tip", ok: true }],
-    })
+    const stale = writeMergeArtifact(root, fullProof(root, "item-1", { head: "0000000000000000000000000000000000000000" }))
     expect(stale.ok).toBe(true)
     const mismatch = markFeatureMerged(root, "item-1")
     expect(mismatch.ok).toBe(false)
     expect(mismatch.error).toContain("audited HEAD")
 
-    // The matching artifact passes the transition.
-    const matching = writeMergeArtifact(root, {
-      version: MERGE_ARTIFACT_VERSION,
-      feature: "item-1",
-      branch: "task/item-1",
-      merged_sha: head,
-      head,
-      tree,
-      at: "2026-01-01T00:00:00.000Z",
-      source: "finish",
-      checks: [
-        { name: "head-is-branch-tip", ok: true },
-        { name: "branch-in-trunk-history", ok: true },
-        { name: "tree-matches-branch", ok: true },
-      ],
-    })
+    // A proof whose merge tree differs from the trunk is stale; the writer
+    // cannot know the real tree, so the transition is what refuses it.
+    const staleTree = writeMergeArtifact(root, fullProof(root, "item-1", { tree: "0000000000000000000000000000000000000000" }))
+    expect(staleTree.ok).toBe(true)
+    const treeMismatch = markFeatureMerged(root, "item-1")
+    expect(treeMismatch.ok).toBe(false)
+    expect(treeMismatch.error).toContain("trunk tree")
+
+    // The matching complete proof passes the transition.
+    const matching = writeMergeArtifact(root, fullProof(root, "item-1"))
     expect(matching.ok).toBe(true)
     const merged = markFeatureMerged(root, "item-1", undefined, head)
     expect(merged.ok).toBe(true)
@@ -1100,6 +1345,32 @@ describe("merge state integrity", () => {
     const feature = JSON.parse(read(root, "docs/roadmap.json")).features[0]
     expect(feature.status).toBe("merged")
     expect(feature.review.merged_sha).toBe(head)
+  })
+
+  it("fails closed on a version-1 artifact", () => {
+    const root = tmpRepo()
+    seedFeature(root, { status: "planned" })
+    const head = git(root, "rev-parse", "HEAD")
+    const tree = git(root, "rev-parse", "HEAD^{tree}")
+    const file = mergeArtifactPath(root, "item-1")
+    mkdirSync(path.dirname(file), { recursive: true })
+    writeFileSync(
+      file,
+      JSON.stringify({
+        version: 1,
+        feature: "item-1",
+        branch: "task/item-1",
+        merged_sha: head,
+        head,
+        tree,
+        at: "2026-01-01T00:00:00.000Z",
+        source: "finish",
+        checks: [{ name: "tree-matches-branch", ok: true }],
+      }) + "\n",
+    )
+    const refused = markFeatureMerged(root, "item-1", undefined, head)
+    expect(refused.ok).toBe(false)
+    expect(refused.error).toContain("version 1")
   })
 
   it("simulated metadata-only merge leaves the item in review and rolls the merge commit back", async () => {
@@ -1119,10 +1390,10 @@ describe("merge state integrity", () => {
     writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
     writeFileSync(
       path.join(root, "docs", "roadmap.json"),
-      '{"features":[{"id":"item-1","status":"in_review","review":{"started_at":"2026-01-01T00:00:00.000Z"}}]}\n',
+      '{"features":[{"id":"item-1","status":"in_review","verify":["test -f feature.ts"],"review":{"started_at":"2026-01-01T00:00:00.000Z"}}]}\n',
     )
 
-    const result = await finish({ root, id: "item-1", message: "feat(item-1): value" })
+    const result = await finishReviewed(root, "item-1", { message: "feat(item-1): value" })
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.audit?.ok).toBe(false)

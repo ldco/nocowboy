@@ -86,6 +86,12 @@ export const CONTRACT_ALLOWLIST: readonly ContractAllowlistEntry[] = [
   },
   {
     ruleId: "contract/tool-permission",
+    target: "review_verdict",
+    justification:
+      "Reviewer-only proof writer; it records the verdict in the harness-owned .nocowboy staging path and can touch no user file. The binding is the reviewer-only registration in the tool registry.",
+  },
+  {
+    ruleId: "contract/tool-permission",
     target: "suggest",
     justification: "Presents a choice to the human; the human decision is itself the gate, so a second key is redundant.",
   },

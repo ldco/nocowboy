@@ -33,6 +33,7 @@ import { RepoCloneTool } from "./repo_clone"
 import { RepoOverviewTool } from "./repo_overview"
 import * as Log from "@nocowboy/core/util/log"
 import { LspTool } from "./lsp"
+import { ReviewVerdictTool } from "./review_verdict"
 import * as Truncate from "./truncate"
 import { ApplyPatchTool } from "./apply_patch"
 import { Glob } from "@nocowboy/core/util/glob"
@@ -144,6 +145,7 @@ export const layer: Layer.Layer<
     const skilltool = yield* SkillTool
     const agent = yield* Agent.Service
     const suggesttool = yield* SuggestTool
+    const reviewVerdict = yield* ReviewVerdictTool
     const nocowboyToolInfos = yield* NocowboyToolRegistry.infos()
 
     const state = yield* InstanceState.make<State>(
@@ -253,6 +255,7 @@ export const layer: Layer.Layer<
           lsp: Tool.init(lsptool),
           plan: Tool.init(plan),
           suggest: Tool.init(suggesttool),
+          review_verdict: Tool.init(reviewVerdict),
         })
 
         const nocowboy = yield* NocowboyToolRegistry.build(nocowboyToolInfos, {
@@ -284,6 +287,7 @@ export const layer: Layer.Layer<
               tool.search_replace,
               tool.plan,
               tool.escalate,
+              tool.review_verdict,
               ...(["cli", "vscode"].includes(flags.client) ? [tool.suggest] : []),
               ...NocowboyToolRegistry.extra(nocowboy, cfg),
               ...(flags.experimentalLspTool ? [tool.lsp] : []),
@@ -352,6 +356,9 @@ export const layer: Layer.Layer<
         // into a "should I finalize a plan?" deliberation, because the tool
         // description says when planning is complete.
         if (tool.id === PlanExitTool.id) return isPlanningAgent(input.agent.name)
+        // The review verdict is the reviewer's artifact: exposing it to any
+        // other agent would let the author write its own proof.
+        if (tool.id === ReviewVerdictTool.id) return input.agent.name === "reviewer"
 
         return true
       })

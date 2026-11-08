@@ -10,7 +10,8 @@ import * as Truncate from "../../src/tool/truncate"
 import { InstanceRef } from "../../src/effect/instance-ref"
 import { WorktreeTool } from "../../src/nocowboy/tool/worktree"
 import { GoalService } from "../../src/nocowboy/session/goal"
-import { recordWorkerSession } from "../../src/nocowboy/roadmap/worker-session"
+import { writeReviewSection, worktreeTree } from "../../src/nocowboy/roadmap/merge-artifact"
+import { worktreePath } from "../../src/nocowboy/roadmap/task-worktree"
 import * as Tool from "../../src/tool/tool"
 import { tmpdirScoped } from "../fixture/fixture"
 import { TestConfig } from "../fixture/config"
@@ -42,10 +43,36 @@ const toolCtx = (sessionID: string) =>
     ask: () => Effect.void,
   }) as never
 
+function seedRoadmap(root: string, features: Array<Record<string, unknown>>): void {
+  mkdirSync(path.join(root, "docs"), { recursive: true })
+  writeFileSync(
+    path.join(root, "docs", "roadmap.json"),
+    JSON.stringify({ versions: [], features: features, status_model: 2 }),
+  )
+  Bun.spawnSync(["git", "add", "-A"], { cwd: root })
+  Bun.spawnSync(["git", "commit", "-m", "fixture roadmap", "--no-verify"], { cwd: root })
+}
+
+function recordReview(root: string, id: string): void {
+  const tree = worktreeTree(worktreePath(root, id))
+  if (!tree.ok) throw new Error(tree.error)
+  const written = writeReviewSection(root, id, {
+    verdict: "APPROVED",
+    reviewer: { agent: "reviewer", model: "reviewer-vendor/model-b" },
+    author: { agent: "worker", model: "worker-vendor/model-a" },
+    reviewed_tree: tree.tree,
+    ac: [{ id: "AC1", status: "pass", evidence: "covered by the tool test" }],
+    checks: [],
+    at: "2026-01-01T00:00:00.000Z",
+  })
+  if (!written.ok) throw new Error(written.error)
+}
+
 describe("worktree tool", () => {
   it.live("starts, reports, finishes, and aborts an isolated roadmap item", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
+      seedRoadmap(root, [{ id: "item-1", title: "One", status: "in_review", verify: ["test -f feature.ts"] }])
       const info = yield* WorktreeTool
       const tool = yield* Tool.init(info)
 
@@ -63,6 +90,7 @@ describe("worktree tool", () => {
       expect(listed.output).toContain("build:")
 
       writeFileSync(path.join(directory, "feature.ts"), "export const value = 1\n")
+      recordReview(root, "item-1")
       const finish = yield* tool.execute({ action: "finish", id: "item-1" }, {} as never).pipe(
         Effect.provideService(InstanceRef, ctx(root)),
       )
@@ -180,8 +208,8 @@ describe("worktree tool", () => {
         Effect.provideService(InstanceRef, ctx(root)),
       )
       expect(reviewed.metadata.ok).toBe(true)
-      // The merge gate demands the reviewer's own session, not just in_review.
-      recordWorkerSession(root, "item-1", "reviewer", "ses_tool_reviewer")
+      // The merge gate demands the reviewer's structured verdict, not just in_review.
+      recordReview(root, "item-1")
 
       const finished = yield* tool.execute({ action: "finish", id: "item-1" }, toolCtx(session)).pipe(
         Effect.provideService(InstanceRef, ctx(root)),
@@ -200,12 +228,16 @@ describe("worktree tool", () => {
   it.live("streams live progress into the tool metadata while finish runs", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
+      seedRoadmap(root, [
+        { id: "item-1", title: "One", status: "in_review", verify: ["echo stream-tick; sleep 0.3"] },
+      ])
       const info = yield* WorktreeTool
       const tool = yield* Tool.init(info)
       const started = yield* tool.execute({ action: "start", id: "item-1" }, {} as never).pipe(
         Effect.provideService(InstanceRef, ctx(root)),
       )
       writeFileSync(path.join(String(started.metadata.directory), "feature.ts"), "export const value = 1\n")
+      recordReview(root, "item-1")
 
       const updates: string[] = []
       let finished = false
@@ -218,7 +250,7 @@ describe("worktree tool", () => {
           }),
       } as never
       const result = yield* tool.execute(
-        { action: "finish", id: "item-1", verify: ["echo stream-tick; sleep 0.3"] },
+        { action: "finish", id: "item-1" },
         streaming,
       ).pipe(Effect.provideService(InstanceRef, ctx(root)))
       finished = true
@@ -234,12 +266,14 @@ describe("worktree tool", () => {
   it.live("times out a frozen verification instead of hanging the tool", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
+      seedRoadmap(root, [{ id: "item-1", title: "One", status: "in_review", verify: ["sleep 30"] }])
       const info = yield* WorktreeTool
       const tool = yield* Tool.init(info)
       const started = yield* tool.execute({ action: "start", id: "item-1" }, {} as never).pipe(
         Effect.provideService(InstanceRef, ctx(root)),
       )
       writeFileSync(path.join(String(started.metadata.directory), "feature.ts"), "export const value = 1\n")
+      recordReview(root, "item-1")
 
       const previous = process.env.NOCOWBOY_WORKTREE_VERIFY_TIMEOUT_MS
       process.env.NOCOWBOY_WORKTREE_VERIFY_TIMEOUT_MS = "300"
@@ -251,7 +285,7 @@ describe("worktree tool", () => {
       )
 
       const result = yield* tool.execute(
-        { action: "finish", id: "item-1", verify: ["sleep 30"] },
+        { action: "finish", id: "item-1" },
         toolCtx("worktree-timeout"),
       ).pipe(Effect.provideService(InstanceRef, ctx(root)))
 
@@ -267,6 +301,10 @@ describe("worktree tool", () => {
   it.live("merges a batch through the queue action", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
+      seedRoadmap(root, [
+        { id: "item-a", title: "A", status: "in_review", verify: ["test -f a.txt"] },
+        { id: "item-b", title: "B", status: "in_review", verify: ["test -f b.txt"] },
+      ])
       const info = yield* WorktreeTool
       const tool = yield* Tool.init(info)
 
@@ -280,6 +318,8 @@ describe("worktree tool", () => {
       expect(b.metadata.ok).toBe(true)
       writeFileSync(path.join(String(a.metadata.directory), "a.txt"), "a\n")
       writeFileSync(path.join(String(b.metadata.directory), "b.txt"), "b\n")
+      recordReview(root, "item-a")
+      recordReview(root, "item-b")
 
       const queued = yield* tool.execute(
         { action: "queue", ids: ["item-a", "item-b"], verify: ["test -f a.txt && test -f b.txt"] },

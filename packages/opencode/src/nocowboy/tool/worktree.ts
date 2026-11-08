@@ -78,7 +78,7 @@ export const Parameters = Schema.Struct({
   verify: Schema.optional(
     Schema.Array(Schema.String).annotate({
       description:
-        "Commands to run in the worktree before merging (e.g. ['bun run typecheck']). A failure aborts the finish and leaves the worktree intact.",
+        "Stack verification for action=\"queue\" only. finish does NOT take verify commands: it runs the feature's own `verify` directives from docs/roadmap.json on the rebased tree.",
     }),
   ),
   ids: Schema.optional(
@@ -508,7 +508,8 @@ export const WorktreeTool = Tool.define(
               output: [
                 `"${id}" is now in_review (reviewer stage; not merged).`,
                 `Spawn the reviewer with directory="<worktree>" and review it against its acceptance criteria.`,
-                `After it passes, call worktree(action="approve", id="${id}"); the harness finishes and merges it.`,
+                `The reviewer records its verdict with the review_verdict tool; without it approve and finish refuse.`,
+                `After it is APPROVED, call worktree(action="approve", id="${id}"); the harness finishes and merges it.`,
                 ...(result.warnings.length ? ["", "warnings:", ...result.warnings.map((item) => `  ${item}`)] : []),
               ].join("\n"),
               metadata: { ok: true, changed: result.changed, logPath: result.logPath ?? logPath, progress: live },
@@ -527,7 +528,7 @@ export const WorktreeTool = Tool.define(
             return {
               title: "Worktree approved",
               output: [
-                `"${id}" is approved (reviewer PASS recorded).`,
+                `"${id}" is approved (the reviewer's APPROVED verdict is recorded and current).`,
                 "The harness will finish and merge it on the next step — do not call finish yourself.",
                 "If the harness reports an auto-finish failure, resolve the conflict and call finish manually.",
               ].join("\n"),
@@ -541,7 +542,6 @@ export const WorktreeTool = Tool.define(
               root: ctx.directory,
               id,
               message: params.message,
-              verify: params.verify ? [...params.verify] : undefined,
               ...options,
             }),
           )
@@ -561,7 +561,7 @@ export const WorktreeTool = Tool.define(
                 ok: false,
                 conflicts: result.conflicts ?? [],
                 ...(result.audit ? { audit: result.audit } : {}),
-                ...(result.merged ? { merged: true } : {}),
+                merged: result.merged ?? false,
                 ...(result.rolledBack ? { rolledBack: true } : {}),
                 cancelled: result.cancelled ?? false,
                 timedOut: result.timedOut ?? false,
@@ -607,6 +607,7 @@ export const WorktreeTool = Tool.define(
               sha: result.sha,
               committed: result.committed,
               audit: result.audit,
+              verify: result.verify,
               logPath: result.logPath,
               progress: live,
               ...result.info,

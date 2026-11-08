@@ -2,8 +2,9 @@ import { afterEach, describe, expect, it } from "bun:test"
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { approve, finish, review, start } from "@/nocowboy/roadmap/task-worktree"
-import { hasApproval, recordWorkerSession } from "@/nocowboy/roadmap/worker-session"
+import { approve, finish, review, start, worktreePath } from "@/nocowboy/roadmap/task-worktree"
+import { hasApproval } from "@/nocowboy/roadmap/worker-session"
+import { worktreeTree, writeReviewSection } from "@/nocowboy/roadmap/merge-artifact"
 import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
 
 const roots: string[] = []
@@ -84,9 +85,20 @@ describe("roadmap lifecycle — fixture conductor", () => {
     expect(reviewed.ok).toBe(true)
     expect(JSON.parse(read(root, "docs/roadmap.json")).features[0].status).toBe("in_review")
 
-    // The conductor records the reviewer PASS; the harness runs finish. The
-    // reviewer session is the artifact approve demands.
-    recordWorkerSession(root, "item-1", "reviewer", "ses_reviewer")
+    // The reviewer records its structured verdict; approve and finish demand it.
+    const tree = worktreeTree(worktreePath(root, "item-1"))
+    expect(tree.ok).toBe(true)
+    if (!tree.ok) return
+    const verdict = writeReviewSection(root, "item-1", {
+      verdict: "APPROVED",
+      reviewer: { agent: "reviewer", model: "reviewer-vendor/model-b" },
+      author: { agent: "worker", model: "worker-vendor/model-a" },
+      reviewed_tree: tree.tree,
+      ac: [{ id: "AC1", status: "pass", evidence: "the moved file exists at the new path" }],
+      checks: [],
+      at: "2026-01-01T00:00:00.000Z",
+    })
+    expect(verdict.ok).toBe(true)
     const approved = await approve({ root, id: "item-1" })
     expect(approved.ok).toBe(true)
     expect(hasApproval(root, "item-1")).toBe(true)
@@ -102,7 +114,9 @@ describe("roadmap lifecycle — fixture conductor", () => {
     // The move carried its proof: the old path no longer exists.
     expect(mergedItem.verify[0].path).toBe("./src/new/New.svelte")
 
-    const audit = await RoadmapAudit.run({ root, scope: "all" })
+    // The state machine is under test; the full report artifact is covered by
+    // its own suite and would otherwise leave docs/audit/ untracked here.
+    const audit = await RoadmapAudit.run({ root, scope: "all", fullReport: false })
     expect(audit.ok).toBe(true)
     expect(audit.promoted).toContain("item-1")
     const finishedArchive = JSON.parse(read(root, "docs/roadmap-finished.json"))
@@ -142,7 +156,7 @@ describe("roadmap lifecycle — fixture conductor", () => {
     git(root, "add", "-A")
     git(root, "commit", "-m", "seed a failing done feature")
 
-    const audit = await RoadmapAudit.run({ root, scope: "all" })
+    const audit = await RoadmapAudit.run({ root, scope: "all", fullReport: false })
     expect(audit.ok).toBe(false)
     expect(audit.reopened).toContain("old-item")
     const item = JSON.parse(read(root, "docs/roadmap.json")).features.find(

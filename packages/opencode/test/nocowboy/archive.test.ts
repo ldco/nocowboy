@@ -14,7 +14,7 @@ import {
   attachRemediation,
   settleReviews,
 } from "@/nocowboy/roadmap/archive"
-import { MERGE_ARTIFACT_VERSION, writeMergeArtifact } from "@/nocowboy/roadmap/merge-artifact"
+import { MERGE_ARTIFACT_VERSION, writeMergeArtifact, type MergeArtifact } from "@/nocowboy/roadmap/merge-artifact"
 
 const roots: string[] = []
 
@@ -53,26 +53,50 @@ function tmpGitProject(features: unknown[]): string {
   return root
 }
 
-/** Record the passing merge audit the writer requires for a `merged` transition. */
-function recordProof(root: string, id: string): void {
+/** A complete v2 proof: review + verify + merge, all on the current tree. */
+function fullProof(root: string, id: string): MergeArtifact {
   const head = git(root, "rev-parse", "HEAD")
-  const written = writeMergeArtifact(root, {
+  const tree = git(root, "rev-parse", "HEAD^{tree}")
+  return {
     version: MERGE_ARTIFACT_VERSION,
     feature: id,
-    branch: `task/${id}`,
-    merged_sha: head,
-    head,
-    tree: git(root, "rev-parse", "HEAD^{tree}"),
-    at: "2026-11-04T00:00:00.000Z",
-    source: "finish",
-    checks: [
-      { name: "head-is-branch-tip", ok: true },
-      { name: "branch-in-trunk-history", ok: true },
-      { name: "tree-matches-branch", ok: true },
-      { name: "trunk-clean-after-merge", ok: true },
-    ],
-  })
+    review: {
+      verdict: "APPROVED",
+      reviewer: { agent: "reviewer", model: "vendor-b/model" },
+      author: { agent: "worker", model: "vendor-a/model" },
+      reviewed_tree: tree,
+      ac: [{ id: "AC1", status: "pass", evidence: "covered by the stage tests" }],
+      checks: [],
+      at: "2026-11-04T00:00:00.000Z",
+    },
+    verify: {
+      tree,
+      commands: [{ cmd: "true", exit: 0, duration_ms: 1 }],
+      at: "2026-11-04T00:00:00.000Z",
+      source: "finish",
+    },
+    merge: {
+      branch: `task/${id}`,
+      merged_sha: head,
+      head,
+      tree,
+      at: "2026-11-04T00:00:00.000Z",
+      checks: [
+        { name: "head-is-branch-tip", ok: true },
+        { name: "branch-in-trunk-history", ok: true },
+        { name: "tree-matches-branch", ok: true },
+        { name: "trunk-clean-after-merge", ok: true },
+      ],
+    },
+  }
+}
+
+/** Record the complete proof the writer requires for a `merged` transition. */
+function recordProof(root: string, id: string): string {
+  const artifact = fullProof(root, id)
+  const written = writeMergeArtifact(root, artifact)
   if (!written.ok) throw new Error(written.error)
+  return artifact.merge.merged_sha
 }
 
 function readJSON(file: string): any {
@@ -138,7 +162,7 @@ describe("review lifecycle", () => {
 
     const marked = markFeatureDone(root, "a")
     expect(marked.ok).toBe(false)
-    expect(marked.error).toContain("merge-audit artifact")
+    expect(marked.error).toContain("complete proof")
     // The status writer refused before touching the roadmap: a status-only
     // write cannot claim a merge that never landed.
     expect(readJSON(path.join(root, "docs", "roadmap.json")).features[0].status).toBe("planned")
@@ -179,16 +203,21 @@ describe("review lifecycle", () => {
     const root = tmpGitProject([{ id: "a", title: "A", status: "planned" }])
     recordProof(root, "a")
 
-    const merged = markFeatureMerged(root, "a", "2026-11-04T00:30:00.000Z")
+    const head = recordProof(root, "a")
+    const merged = markFeatureMerged(root, "a", "2026-11-04T00:30:00.000Z", head)
     expect(merged.changed).toBe(true)
-    const backfilled = markFeatureMerged(root, "a", undefined, "abc123")
+    // A backfill may only name a commit the proof actually certifies.
+    const refused = markFeatureMerged(root, "a", undefined, "abc123")
+    expect(refused.ok).toBe(false)
+    expect(refused.error).toContain("no complete merge proof")
+    const backfilled = markFeatureMerged(root, "a", undefined, head)
     expect(backfilled.ok).toBe(true)
-    expect(backfilled.changed).toBe(true)
+    expect(backfilled.changed).toBe(false)
 
     const feature = readJSON(path.join(root, "docs", "roadmap.json")).features[0]
-    expect(feature.review.merged_sha).toBe("abc123")
+    expect(feature.review.merged_sha).toBe(head)
     expect(feature.review.merged_at).toBe("2026-11-04T00:30:00.000Z")
-    expect(markFeatureMerged(root, "a", undefined, "abc123").changed).toBe(false)
+    expect(markFeatureMerged(root, "a", undefined, head).changed).toBe(false)
   })
 
   it("refuses to promote a merged item whose commit proof is rejected", () => {
