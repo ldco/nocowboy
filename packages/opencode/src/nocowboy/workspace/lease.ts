@@ -227,8 +227,10 @@ export async function status(root: string): Promise<LeaseStatus> {
   if (current && current.key === key) return { held: true, ours: true, stale: false, owner: current.owner }
   const inspected = Flock.inspectSync(key)
   if (!inspected.held) return { held: false, ours: false, stale: inspected.stale }
+  // The lock directory is the authority. Workspace metadata may be stale (a
+  // ghost file from an earlier owner) and must never turn a live lease into
+  // "not held": it only names the owner for the UI and the error text.
   const owner = readOwner(root)
-  if (owner && ownerAlive(owner) === false) return { held: false, ours: false, stale: true, owner }
   return { held: true, ours: false, stale: false, ...(owner ? { owner } : {}) }
 }
 
@@ -240,7 +242,6 @@ export function peek(root: string): LeaseStatus {
   const inspected = Flock.inspectSync(key)
   if (!inspected.held) return { held: false, ours: false, stale: inspected.stale }
   const owner = readOwner(root)
-  if (owner && ownerAlive(owner) === false) return { held: false, ours: false, stale: true, ...(owner ? { owner } : {}) }
   return { held: true, ours: false, stale: false, ...(owner ? { owner } : {}) }
 }
 
@@ -426,7 +427,9 @@ const READ_ONLY_GIT = new Set([
   "grep",
 ])
 
-const READ_ONLY_BUN_SUBCOMMANDS = new Set(["test", "typecheck", "lint", "pm", "x", "run"])
+// `bun x` runs an arbitrary package and `bun pm` mutates the package state:
+// neither is a read, so an unknown command from a non-owner is refused.
+const READ_ONLY_BUN_SUBCOMMANDS = new Set(["test", "typecheck", "lint", "run"])
 const READ_ONLY_BUN_SCRIPTS = new Set(["test", "typecheck", "lint", "typecheck:all"])
 const READ_ONLY_NODE_FLAGS = new Set(["--version", "-v", "--help", "-h"])
 
@@ -624,6 +627,15 @@ function requireLease(input: ToolGateInput, action: string, paths: string[]): vo
   if (input.sessionID === held.owner.sessionID) return
   const childDir = held.children.get(input.sessionID)
   if (childDir) {
+    // A subagent may only write what the gate can prove is inside its item
+    // worktree. No provable paths (mutating bash, an unparsed patch, a
+    // worktree action) is a refusal, never a vacuous pass.
+    if (paths.length === 0) {
+      throw new WorkspaceLocked(
+        held.owner,
+        `${action} from a subagent without a provable path inside its item worktree (${childDir})`,
+      )
+    }
     const outside = paths.filter((file) => !inside(childDir, file))
     if (outside.length > 0) {
       throw new WorkspaceLocked(

@@ -158,6 +158,19 @@ describe("workspace lease", () => {
     expect(seen.owner.sessionID).toBe("holder-session")
     await stop(peeker.proc)
 
+    // Regression: a ghost metadata file with a dead pid must not clear a live
+    // lease. The lock directory is the authority; metadata only names an owner.
+    const ghostMeta = path.join(root, ".git", "nocowboy", "workspace-lease.json")
+    fs.mkdirSync(path.dirname(ghostMeta), { recursive: true })
+    fs.writeFileSync(
+      ghostMeta,
+      JSON.stringify({ sessionID: "ghost", pid: 999_999, host: "", bootId: "", since: "old", heartbeatAt: "old" }),
+    )
+    expect(WorkspaceLease.peek(root).held).toBe(true)
+    expect(await caught(() => gate(root, "edit", { filePath: path.join(root, "src", "a.ts") }))).toMatchObject({
+      code: "workspace_locked",
+    })
+
     // The mutation matrix: every write is refused, reads and read-only commands pass.
     for (const tool of ["write", "edit", "apply_patch", "search_replace", "roadmap_audit"]) {
       const refused = await caught(() => gate(root, tool, { filePath: path.join(root, "src", "a.ts") }))
@@ -243,6 +256,17 @@ describe("workspace lease", () => {
       code: "workspace_locked",
     })
     expect(await caught(() => gate(root, "apply_patch", { patchText: "*** Begin Patch\n*** Update File: /etc/passwd\n*** End Patch" }, "child-1", worktree))).toMatchObject({
+      code: "workspace_locked",
+    })
+    // Mutating bash has no provable path: a registered child cannot run it even
+    // with its own worktree as the cwd (it could target the trunk).
+    expect(await caught(() => gate(root, "bash", { command: "rm -rf src" }, "child-1", worktree))).toMatchObject({
+      code: "workspace_locked",
+    })
+    // Read-only bash still passes for the child.
+    gate(root, "bash", { command: "git status --short" }, "child-1", worktree)
+    // A write whose path cannot be parsed is refused for the same reason.
+    expect(await caught(() => gate(root, "write", { filePath: "" }, "child-1", worktree))).toMatchObject({
       code: "workspace_locked",
     })
     // A second process confined to its own item worktree may write there: the
@@ -351,6 +375,8 @@ describe("workspace lease", () => {
       "git worktree add x",
       "git stash",
       "bun run build",
+      "bun x tsc --noEmit",
+      "bun pm ls",
       "bun install",
       "pnpm add left-pad",
       "node -e 'require(\"fs\").writeFileSync(\"x\",\"y\")'",
