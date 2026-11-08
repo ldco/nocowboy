@@ -44,6 +44,8 @@
   > **Version при импорте:** v1.26.0
   >
   > Source: docs/backlog/working/1.26.0/audit-context-engine.md
+  `verify:file docs/features/audit-context-engine.md`
+  `verify:test packages/opencode/test/nocowboy/audit/context/context.test.ts`
 - ⬜ Audit deps vulns
   > > Релиз v1.26.0. Зависимости — это supply chain, а не только «есть ли CVE».
   >
@@ -78,6 +80,11 @@
   > **Version при импорте:** v1.26.0
   >
   > Source: docs/backlog/working/1.26.0/audit-deps-vulns.md
+  `verify:file docs/features/audit-deps-vulns.md`
+  `verify:test packages/opencode/test/nocowboy/audit/deps/offline-clean.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/deps/parsers.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/deps/checks.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/deps/report-baseline.test.ts`
 - ⬜ Audit domain api db
   > > Релиз v1.26.0. API и БД — не только «роут без схемы»: это весь контракт и весь слой данных.
   >
@@ -121,6 +128,8 @@
   > **Version при импорте:** v1.26.0
   >
   > Source: docs/backlog/working/1.26.0/audit-domain-api-db.md
+  `verify:file docs/features/audit-domain-api-db.md`
+  `verify:test packages/opencode/test/nocowboy/audit/api-db/api-db.test.ts`
 - ⬜ Audit domain code quality
   > > Релиз v1.26.0. «Code best practices» — это домен, а не один линтер и не только god files.
   >
@@ -165,6 +174,8 @@
   > **Version при импорте:** v1.26.0
   >
   > Source: docs/backlog/working/1.26.0/audit-domain-code-quality.md
+  `verify:file docs/features/audit-domain-code-quality.md`
+  `verify:test packages/opencode/test/nocowboy/audit/code-quality/code-quality.test.ts`
 - ⬜ Audit domain devops
   > > Релиз v1.26.0. DevOps — проектно-зависимый домен: не предполагаем стек, а детектируем инструменты.
   >
