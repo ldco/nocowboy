@@ -93,11 +93,20 @@ skip. The CLI prints the matrix and the coverage next to every run.
 ### Cycles: self-imports are not multi-file cycles
 
 A file importing itself (`export * as X from "./self"`) is a self-import, not a
-dependency cycle between modules. The rule reports it with a `self-import`
-message and evidence so the baseline can be read honestly. On the current tree
-the baseline has 207 cycle findings: 193 self-imports and 14 meaningful
-multi-file cycles. The multi-file count is the architecture signal; the
-self-imports are a separate, mechanical cleanup class.
+dependency cycle between modules. Historically the rule reported it with a
+`self-import` message and evidence so the baseline could be read honestly: at
+v1.23.0 delivery the baseline had 207 cycle findings, 193 self-imports and 14
+meaningful multi-file cycles, and the multi-file count was the architecture
+signal while the self-imports were a separate, mechanical cleanup class.
+
+That policy was superseded by `audit-import-cycles-self-reexport-policy`: a
+namespace self re-export (`export * as X from "./self"`) is a documented
+namespace convention, not a defect. `graph/import-cycles` now holds only real
+multi-file cycles — 14 findings in `scripts/audit-baseline.json` — and namespace
+self re-exports are reported under `graph/self-reexport` as non-blocking
+coverage (~201 statements), never as blocking errors. A plain self `import`
+that is not a re-export stays a blocking `graph/self-reexport` error. The
+governing policy is `docs/features/audit-import-cycles-self-reexport-policy.md`.
 
 ## Baseline ratchet
 
@@ -113,11 +122,18 @@ ids that are not in the baseline:
 A second run on an unchanged tree produces 0 new findings. The baseline records
 real current findings; it does not disable a rule or exclude a source tree.
 
-Current baseline (after the ESM specifier fix): 1642 entries — 1027
-`dead-exports`, 405 `unreachable-symbols`, 207 `import-cycles` (193 self-imports,
-14 multi-file), 3 `layer-violations`. The fix removed 100 dead-export findings,
-including all 32 previously reported `packages/nutausik/src/backend/crud.ts`
-exports; an export imported through `./x.js` is now counted as used.
+At delivery of this feature, after the ESM specifier fix, the baseline held 1642
+entries — 1027 `dead-exports`, 405 `unreachable-symbols`, 207 `import-cycles`
+(193 self-imports, 14 multi-file), 3 `layer-violations`. The fix removed 100
+dead-export findings, including all 32 previously reported
+`packages/nutausik/src/backend/crud.ts` exports; an export imported through
+`./x.js` is now counted as used.
+
+Current baseline on this tree: 896 entries — 710 `graph/dead-exports`, 169
+`graph/unreachable-symbols`, 14 `graph/import-cycles`, 3
+`graph/layer-violations`. The drop from 207 to 14 `import-cycles` entries is the
+self-reexport policy described above: self re-exports no longer live in the
+baseline, they are non-blocking `graph/self-reexport` coverage.
 
 ## Scope
 
