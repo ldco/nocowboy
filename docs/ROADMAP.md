@@ -101,7 +101,7 @@
   > Source: docs/backlog/working/1.26.0/harness-worker-sandbox.md
   `verify:file docs/features/harness-worker-sandbox.md`
   `verify:test packages/opencode/test/nocowboy/worker-sandbox.test.ts`
-- ⬜ Prompt eval and token budget
+- 🔵 Prompt eval and token budget
   > > Релиз v1.26.0. Промпты влияют на качество кода и на токены; без eval это мнение, а не инженерия.
   >
   > ## Контекст
