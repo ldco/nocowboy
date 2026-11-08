@@ -2,18 +2,18 @@
   "version": 1,
   "feature": "audit-contract-drift",
   "branch": "task/audit-contract-drift",
-  "merged_sha": "65c1266a84808a9aeaee67ccb9d23353f4876bc6",
-  "head": "65c1266a84808a9aeaee67ccb9d23353f4876bc6",
-  "tree": "671a9e45b8bc4b871cee99ea5b0690a8e5c8d158",
-  "at": "2026-11-08T19:03:36.461Z",
-  "source": "finish",
+  "merged_sha": "77241be07ec633c6217c2700b716d1251be8bb49",
+  "head": "77241be07ec633c6217c2700b716d1251be8bb49",
+  "tree": "ad7f2af1e961e2879b83c3e63284305e1f37c1b8",
+  "at": "2026-11-08T20:48:31.518Z",
+  "source": "reconcile",
   "checks": [
     {
       "name": "branch-in-trunk-history",
       "ok": true
     },
     {
-      "name": "trunk-clean-after-merge",
+      "name": "branch-carries-own-commits",
       "ok": true
     }
   ]
