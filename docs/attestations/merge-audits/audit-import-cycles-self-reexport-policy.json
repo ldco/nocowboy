@@ -2,10 +2,10 @@
   "version": 1,
   "feature": "audit-import-cycles-self-reexport-policy",
   "branch": "task/audit-import-cycles-self-reexport-policy",
-  "merged_sha": "aaa107a059fd397fa07ad56767190817982e452f",
-  "head": "aaa107a059fd397fa07ad56767190817982e452f",
-  "tree": "b695d67008da8b51ec9b38075cbda065e0d3d344",
-  "at": "2026-11-08T14:31:51.315Z",
+  "merged_sha": "be415829cccd7be6723e88e5ba4613099140abfc",
+  "head": "be415829cccd7be6723e88e5ba4613099140abfc",
+  "tree": "5859dddc1d81cd5d68ef64b64700d7d402100da1",
+  "at": "2026-11-08T17:18:22.264Z",
   "source": "finish",
   "checks": [
     {
