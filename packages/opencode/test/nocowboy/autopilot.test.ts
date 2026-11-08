@@ -176,6 +176,21 @@ describe("autopilotCommand", () => {
     expect(flat).toContain("Two review cycles per item is the budget")
   })
 
+  it("merges a batch through the queue: one stack verification, roadmap order, no per-item finish", () => {
+    const template = autopilotCommand().template as string
+    const flat = template.replace(/\s+/g, " ")
+    // The queue is the default merge path: the whole approved batch is one
+    // rebase stack verified once, bisected on red, and merged in roadmap order.
+    expect(flat).toContain("orders the batch by roadmap order")
+    expect(flat).toContain("verifies it ONCE with the items' own `verify` directives")
+    expect(flat).toContain("prefix-bisected")
+    expect(flat).toContain("Merges are serial, in roadmap order, as one verified stack")
+    // The old per-item protocol is gone: it re-ran the verifier per merge and
+    // never checked the batch as a stack.
+    expect(flat).not.toContain("merges one APPROVED item at a time in verdict order")
+    expect(flat).not.toContain("never `finish` two items at once")
+  })
+
   it("never tells the conductor to block an in-flight merge on the audit (no deadlock)", () => {
     const template = autopilotCommand().template as string
     // The audit runs only when nothing is in_progress; if the prompt also forbade

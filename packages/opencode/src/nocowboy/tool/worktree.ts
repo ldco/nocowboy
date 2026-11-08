@@ -94,7 +94,7 @@ export const Parameters = Schema.Struct({
   verify: Schema.optional(
     Schema.Array(Schema.String).annotate({
       description:
-        "Stack verification for action=\"queue\" only. finish does NOT take verify commands: it runs the feature's own `verify` directives from docs/roadmap.json on the rebased tree.",
+        "Extra project verifier for action=\"queue\" only; it runs FIRST on the stack, then every item's own `verify` directives from docs/roadmap.json. An empty resolved verifier is refused (an unverified stack is never green). A single id is delegated to finish, which runs only the feature's own directives.",
     }),
   ),
   ids: Schema.optional(
