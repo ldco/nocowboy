@@ -9,7 +9,7 @@
 
 ## v1.23.0
 
-- ⬜ Детерминированные правила на knowledge-graph: циклы, слои, мёртвый код
+- 🔵 Детерминированные правила на knowledge-graph: циклы, слои, мёртвый код
   > ## Контекст
   >
   > `packages/opencode/src/nocowboy/knowledge-graph/` уже строит AST-граф:
