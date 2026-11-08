@@ -29,8 +29,23 @@ import * as Log from "@nocowboy/core/util/log"
 
 const log = Log.create({ service: "workspace.lease" })
 
+/**
+ * Harness state inside the shared git dir. It must never be the bare
+ * `nocowboy` entry: `project.ts` keeps the project id in a FILE at
+ * `<git-common-dir>/nocowboy`, so a directory at that exact path is ENOTDIR
+ * for the project and EEXIST for every lock/queue underneath it. The two
+ * namespaces are separate on purpose.
+ */
+export const HARNESS_STATE_DIR = "nocowboy-state"
+
+/** `<git-common-dir>/nocowboy-state`, shared by every worktree of one repository. */
+export function harnessStateDir(root: string): string | undefined {
+  const dir = commonDir(root)
+  return dir ? path.join(dir, HARNESS_STATE_DIR) : undefined
+}
+
 /** Namespace of the metadata file inside the shared git dir. */
-const META_REL = path.join("nocowboy", "workspace-lease.json")
+const META_REL = path.join(HARNESS_STATE_DIR, "workspace-lease.json")
 /** Directory (and branch prefix) of item worktrees, which a run may write. */
 export const WORKTREE_REL = path.join(".nocowboy", "worktrees")
 

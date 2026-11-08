@@ -619,6 +619,16 @@ it.live("prompt runs a #route cascade in the same session, without subagent sess
       // Every hop ran as a turn of THIS session: one user message, no child sessions.
       expect(msgs.filter((m) => m.info.role === "user")).toHaveLength(1)
       expect(yield* sessions.children(chat.id)).toHaveLength(0)
+      // nocowboy_change: a routed turn must RECEIVE the handoff context. Without
+      // it the target agent sees only the previous agent's text and can echo it
+      // instead of doing the task (observed with a flash model).
+      const inputs = yield* llm.inputs
+      const hop1 = JSON.stringify(inputs[1]?.messages)
+      const hop2 = JSON.stringify(inputs[2]?.messages)
+      expect(hop1).toContain("<routed_task>")
+      expect(hop1).toContain("Design the cache.")
+      expect(hop2).toContain("<routed_task>")
+      expect(hop2).toContain("Implement per the design.")
     }),
     { git: true, config: providerCfg },
   ),

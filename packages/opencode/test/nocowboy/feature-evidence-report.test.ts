@@ -354,12 +354,15 @@ describe("feature evidence report", () => {
     ])
   })
 
-  it("uses the shared release-report renderer instead of a second markdown renderer", () => {
+  it("uses the shared markdown renderer instead of a second markdown renderer", () => {
     const source = readFileSync(
       path.join(import.meta.dir, "../../src/nocowboy/roadmap/evidence-report.ts"),
       "utf-8",
     )
-    expect(source).toContain('from "../audit/release-report"')
+    // The renderer lives in the dependency-free `audit/markdown` module (the
+    // audit report re-exports it), so the docs generator can import the feature
+    // report without pulling the whole audit engine in.
+    expect(source).toContain('from "../audit/markdown"')
     expect(source).not.toContain("function renderMarkdownTable")
     expect(source).not.toContain("function renderMarkdownDocument")
     const { root, sha, tree } = featureRepo()

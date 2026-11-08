@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test"
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { checkKnownIssuesVersion, extractClaimedVersion } from "../../../../scripts/lib/version-sync"
 
@@ -91,6 +91,18 @@ describe("generate-docs version gate", () => {
     mkdirSync(join(root, "packages", "opencode"), { recursive: true })
     cpSync(join(REPO_ROOT, "scripts", "generate-docs.ts"), join(root, "scripts", "generate-docs.ts"))
     cpSync(join(REPO_ROOT, "scripts", "lib"), join(root, "scripts", "lib"), { recursive: true })
+    // The generator imports the feature-report writer, which imports the merge
+    // proof reader and the shared markdown renderer. Copy exactly that chain:
+    // the version gate has to run the real script, not a stub, and the audit
+    // engine behind `release-report` is not part of it.
+    for (const rel of [
+      "packages/opencode/src/nocowboy/roadmap/evidence-report.ts",
+      "packages/opencode/src/nocowboy/roadmap/merge-artifact.ts",
+      "packages/opencode/src/nocowboy/audit/markdown.ts",
+    ]) {
+      mkdirSync(dirname(join(root, rel)), { recursive: true })
+      cpSync(join(REPO_ROOT, rel), join(root, rel))
+    }
     writeFileSync(
       join(root, "docs", "known-issues.md"),
       `# Known Issues\n\nТекущая версия: **${claimed}** (\`packages/opencode/package.json\`).\n`,

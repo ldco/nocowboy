@@ -160,7 +160,7 @@ describe("workspace lease", () => {
 
     // Regression: a ghost metadata file with a dead pid must not clear a live
     // lease. The lock directory is the authority; metadata only names an owner.
-    const ghostMeta = path.join(root, ".git", "nocowboy", "workspace-lease.json")
+    const ghostMeta = path.join(root, ".git", "nocowboy-state", "workspace-lease.json")
     fs.mkdirSync(path.dirname(ghostMeta), { recursive: true })
     fs.writeFileSync(
       ghostMeta,
@@ -212,7 +212,7 @@ describe("workspace lease", () => {
     await holder.ready
 
     // Stale metadata that must never block a new run or allow two owners.
-    const meta = path.join(root, ".git", "nocowboy", "workspace-lease.json")
+    const meta = path.join(root, ".git", "nocowboy-state", "workspace-lease.json")
     fs.mkdirSync(path.dirname(meta), { recursive: true })
     fs.writeFileSync(meta, JSON.stringify({ sessionID: "ghost", pid: 999_999, host: "", since: "old" }))
 

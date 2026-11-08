@@ -23,7 +23,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { commonDir } from "@/nocowboy/workspace/lease"
+import { harnessStateDir } from "@/nocowboy/workspace/lease"
 import { currentBootId, processAlive, withDirLockSync } from "@/nocowboy/workspace/file-lock"
 
 const QUEUE_FILE = "queue.json"
@@ -112,10 +112,14 @@ export interface RunnerQueueStatus {
   merges: string[]
 }
 
-/** Shared state dir: the git common dir, so every worktree sees one queue. */
+/**
+ * Shared state dir: `<git-common-dir>/nocowboy-state/runner-queue`, so every
+ * worktree sees one queue. It is not `<git-common-dir>/nocowboy` — that path is
+ * the project-id file (see `harnessStateDir`).
+ */
 export function queueDir(root: string): string {
-  const dir = commonDir(root)
-  if (dir) return path.join(dir, "nocowboy", "runner-queue")
+  const dir = harnessStateDir(root)
+  if (dir) return path.join(dir, "runner-queue")
   return path.join(path.resolve(root), ".nocowboy", "runner-queue")
 }
 

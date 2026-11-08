@@ -176,6 +176,43 @@ describe('initSchema (with migrations)', () => {
   })
 })
 
+describe('pre-v39 database opened by the current code', () => {
+  /**
+   * An existing project database created by schema v37: its `tasks` table has
+   * neither `feature_id` nor `kind`, and `meta.schema_version` says 37. This is
+   * the exact shape that used to break every MCP/CLI call with
+   * `no such column: feature_id`.
+   */
+  function v37Db(): Database.Database {
+    const db = createDb()
+    initFreshSchema(db)
+    db.exec('DROP INDEX IF EXISTS idx_tasks_feature_id;')
+    db.exec('ALTER TABLE tasks DROP COLUMN feature_id;')
+    db.exec('ALTER TABLE tasks DROP COLUMN kind;')
+    db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run('37')
+    return db
+  }
+
+  it('initSchema migrates the existing tasks table instead of re-creating it', () => {
+    const db = v37Db()
+    expect(listColumns(db, 'tasks')).not.toContain('feature_id')
+    initSchema(db)
+    expect(getSchemaVersion(db)).toBe(SCHEMA_VERSION)
+    expect(listColumns(db, 'tasks')).toContain('feature_id')
+    expect(listColumns(db, 'tasks')).toContain('kind')
+    expect(() => db.prepare('SELECT feature_id, kind FROM tasks').all()).not.toThrow()
+    db.close()
+  })
+
+  it('initFreshSchema delegates to initSchema for an existing database', () => {
+    const db = v37Db()
+    initFreshSchema(db)
+    expect(getSchemaVersion(db)).toBe(SCHEMA_VERSION)
+    expect(() => db.prepare('SELECT feature_id, kind FROM tasks').all()).not.toThrow()
+    db.close()
+  })
+})
+
 describe('DDL consistency — fresh vs migrated', () => {
   it('migrated schema has same tables as fresh schema', () => {
     // Fresh schema

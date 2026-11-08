@@ -5,7 +5,7 @@
 // files. Without this, two runners read `docs/roadmap.json`, merge different
 // branches and the later write silently drops the earlier status.
 //
-// The lock lives in the shared git dir (`<git-common-dir>/nocowboy/locks`), so
+// The lock lives in the shared git dir (`<git-common-dir>/nocowboy-state/locks`), so
 // every worktree and every runner of one repository contends on the same file
 // and no lock file ever dirties the trunk. It is reentrant: a finish holds the
 // async section, and the roadmap writes inside it take the sync section again.
@@ -16,7 +16,7 @@
 // multi-runner mode at all — that is the same presence check.
 
 import path from "node:path"
-import { commonDir, lockKey } from "@/nocowboy/workspace/lease"
+import { harnessStateDir, lockKey } from "@/nocowboy/workspace/lease"
 import {
   inspectDirLock,
   withDirLock,
@@ -33,10 +33,14 @@ interface TrunkLockOptions {
   now?: () => number
 }
 
-/** Where the trunk mutex lives. Shared by every worktree of one repository. */
+/**
+ * Where the trunk mutex lives. Shared by every worktree of one repository.
+ * `<git-common-dir>/nocowboy-state/locks/trunk.lock` — the project-id file lives
+ * at `<git-common-dir>/nocowboy`, so the lock must not reuse that name.
+ */
 export function trunkLockDir(root: string): string {
-  const dir = commonDir(root)
-  if (dir) return path.join(dir, "nocowboy", "locks", "trunk.lock")
+  const dir = harnessStateDir(root)
+  if (dir) return path.join(dir, "locks", "trunk.lock")
   return path.join(path.resolve(root), ".nocowboy", "locks", "trunk.lock")
 }
 

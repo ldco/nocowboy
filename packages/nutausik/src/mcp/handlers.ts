@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync } from 'fs'
 import { dirname } from 'path'
 import { isNutausikProject, findProjectRoot, nutausikDir, loadConfig } from '../config.js'
-import { initFreshSchema } from '../backend/init.js'
+import { initSchema } from '../backend/init.js'
 import { openSqlite } from '../backend/sqlite.js'
 import { ftsSearch } from '../backend/fts.js'
 import type { SQLiteBackend } from '../backend/database.js'
@@ -39,7 +39,7 @@ function openBackend(projectDir?: string): SQLiteBackend {
   const db = openSqlite(dbPath)
   db.pragma('journal_mode = WAL')
   db.pragma('foreign_keys = ON')
-  initFreshSchema(db)
+  initSchema(db)
   return { db, dbPath, close: () => db.close(), inTransaction: <T>(fn: () => T) => db.transaction(fn)() } as SQLiteBackend
 }
 

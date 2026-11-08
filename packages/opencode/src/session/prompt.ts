@@ -1974,6 +1974,19 @@ export const layer = Layer.effect(
             // that started the chain. Passing the assistant id here would hide
             // nothing meaningful and could swallow a prompt queued mid-turn.
             const anchor = result.info.role === "assistant" ? result.info.parentID : result.info.id
+            // nocowboy_change: a routed turn has no user message of its own, so
+            // the handoff context must be carried explicitly. Without it the
+            // target agent only sees the previous agent's text as the last
+            // assistant message and can echo it instead of doing the task.
+            const routedTask = [
+              handoff.reason ? `Reason: ${handoff.reason}` : "",
+              handoff.context,
+              handoff.artifacts.length > 0
+                ? `Artifacts:\n${handoff.artifacts.map((a) => `- ${a}`).join("\n")}`
+                : "",
+            ]
+              .filter((x) => x.trim().length > 0)
+              .join("\n\n")
             result = yield* NoCowboySessionPromptQueue.enqueue(
               input.sessionID,
               anchor,
@@ -1981,6 +1994,7 @@ export const layer = Layer.effect(
                 loop({
                   sessionID: input.sessionID,
                   agentOverride: verdict.agent,
+                  ...(routedTask ? { routedTask } : {}),
                   snapshotInitialization: undefined,
                 }).pipe(Effect.orDie),
               ),
@@ -2581,6 +2595,20 @@ export const layer = Layer.effect(
           const system = [...instructions, ...(skills ? [skills] : [])]
           const format = lastUser.format ?? { type: "text" as const }
           if (format.type === "json_schema") system.push(STRUCTURED_OUTPUT_SYSTEM_PROMPT)
+          // nocowboy_change: the routed turn's task. It is per-turn dynamic (never
+          // cached) and sent last, right before the messages, so the target agent
+          // reads it as its own assignment instead of continuing the previous
+          // agent's assistant text.
+          const routedTaskBlock = input.routedTask
+            ? [
+                "<routed_task>",
+                "The previous agent handed this turn to you. Execute the task below now as your own.",
+                "Do not restate or repeat the previous agent's message; start with a tool call when the task needs one.",
+                "",
+                input.routedTask,
+                "</routed_task>",
+              ].join("\n")
+            : undefined
           const result = yield* handle.process({
             user: lastUser,
             agent,
@@ -2588,7 +2616,7 @@ export const layer = Layer.effect(
             sessionID,
             parentSessionID: session.parentID,
             system,
-            dynamicSystem: env,
+            dynamicSystem: routedTaskBlock ? [...env, routedTaskBlock] : env,
             messages: [...modelMsgs, ...(isLastStep ? [{ role: "assistant" as const, content: MAX_STEPS }] : [])],
             tools,
             model,
@@ -4320,6 +4348,10 @@ export class LoopInput extends Schema.Class<LoopInput>("SessionPrompt.LoopInput"
   // The loop otherwise resolves the agent from the last user message, so a route
   // directive that only restarted the loop silently kept the original agent.
   agentOverride: Schema.optional(Schema.String),
+  // nocowboy_change: the handoff context delivered to the routed turn as a
+  // per-turn system block. A routed turn creates no user message, so without
+  // this the target agent had no assignment of its own.
+  routedTask: Schema.optional(Schema.String),
 }) {
   static readonly zod = zod(this)
 }

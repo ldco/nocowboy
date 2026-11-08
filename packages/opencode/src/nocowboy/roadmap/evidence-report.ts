@@ -41,7 +41,7 @@ import {
   type ReviewerIdentity,
   type VerifyCommandResult,
 } from "./merge-artifact"
-import { defaultGitText, renderMarkdownDocument, renderMarkdownTable, resolveReportDate } from "../audit/release-report"
+import { defaultGitText, renderMarkdownDocument, renderMarkdownTable, resolveReportDate } from "../audit/markdown"
 
 /** Directory, relative to the repository root, where feature reports live. */
 const FEATURE_REPORT_DIR = "docs/features"

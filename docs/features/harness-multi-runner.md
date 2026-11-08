@@ -12,8 +12,8 @@
 | Module | Responsibility |
 |--------|----------------|
 | `packages/opencode/src/nocowboy/workspace/file-lock.ts` | Cross-process directory lock with a dead-pid/boot-id/TTL stale check, a `.reclaim` breaker so one reaper wins, per-process reentrancy (sync inside async), and a heartbeat for long async sections. The directory is the authority; `owner.json` is UI/error metadata only. |
-| `packages/opencode/src/nocowboy/roadmap/trunk-lock.ts` | The trunk writer: a lock under `<git-common-dir>/nocowboy/locks/trunk.lock`, so every worktree and runner of one repository contends on one file that never dirties the trunk. `trunkLockAvailable` is the workspace-lease presence check. |
-| `packages/opencode/src/nocowboy/roadmap/runner-queue.ts` | Durable shared queue under `<git-common-dir>/nocowboy/runner-queue`: FIFO items, atomic claim, claim TTL + heartbeat, attempt counters that survive recovery, runner registry, global merge FIFO, expired-claim/dead-runner recovery, read-only status. |
+| `packages/opencode/src/nocowboy/roadmap/trunk-lock.ts` | The trunk writer: a lock under `<git-common-dir>/nocowboy-state/locks/trunk.lock`, so every worktree and runner of one repository contends on one file that never dirties the trunk. `trunkLockAvailable` is the workspace-lease presence check. |
+| `packages/opencode/src/nocowboy/roadmap/runner-queue.ts` | Durable shared queue under `<git-common-dir>/nocowboy-state/runner-queue`: FIFO items, atomic claim, claim TTL + heartbeat, attempt counters that survive recovery, runner registry, global merge FIFO, expired-claim/dead-runner recovery, read-only status. |
 | `packages/opencode/src/nocowboy/roadmap/multi-runner.ts` | Mode resolution (`modeFromConfig`), the presence gate, runner registration/heartbeat (`open`/`close`), claim wrappers, orphan policy (`recover`), and the global merge queue drain followed by audit #2 (`drainMerges`). |
 
 ### Integration

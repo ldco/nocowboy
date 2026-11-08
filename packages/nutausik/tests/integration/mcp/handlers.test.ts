@@ -291,3 +291,28 @@ describe('MCP — error handling', () => {
     await expect(viaHandler('nutausik_task_add', { title: 'No slug' })).rejects.toThrow()
   })
 })
+
+describe('MCP — pre-v39 project database', () => {
+  beforeEach(async () => {
+    tmpDir = mkdtempSync(join(tmpdir(), 'mcp-old-schema-'))
+    await initProject()
+  })
+  afterEach(() => { rmSync(tmpDir, { recursive: true, force: true }) })
+
+  it('migrates the old database on open instead of failing with no such column: feature_id', async () => {
+    const Database = (await import('better-sqlite3')).default
+    const db = new Database(join(tmpDir, '.nutausik', 'nutausik.db'))
+    db.exec('DROP INDEX IF EXISTS idx_tasks_feature_id;')
+    db.exec('ALTER TABLE tasks DROP COLUMN feature_id;')
+    db.exec('ALTER TABLE tasks DROP COLUMN kind;')
+    db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run('37')
+    db.close()
+
+    const created = await viaHandler('nutausik_task_add', { slug: 'after-migration', title: 'Task after migration', goal: 'prove migration' })
+    expect(created).not.toContain('no such column')
+    expect(created).toContain("Task 'after-migration' created")
+
+    const list = await viaHandler('nutausik_task_list', {})
+    expect(list).toContain('after-migration')
+  })
+})
