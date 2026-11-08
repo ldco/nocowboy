@@ -193,6 +193,19 @@ describe("durable verdict record", () => {
     expect(summarizeReviewQuality({ run: "run-a", events: loadReviewQuality(root, "run-a").events }).accepted).toBe(0)
   })
 
+  it("drops an approval from the accepted set when a later verdict rejects it", () => {
+    const root = tmpRoot()
+    accept(root, "run-a", "a", ["security"])
+    reject(root, "run-a", "a")
+    const summary = summarizeReviewQuality({ run: "run-a", events: loadReviewQuality(root, "run-a").events })
+    expect(summary.accepted).toBe(0)
+    expect(summary.sampled).toBe(0)
+    // The fix cycle starts a fresh approval, which is sampled again because it
+    // is a high-risk item.
+    const again = accept(root, "run-a", "a", ["security"])
+    expect(again.ok && again.sample.sampled).toBe(true)
+  })
+
   it("does not re-sample an item that was already approved in this run", () => {
     const root = tmpRoot()
     const first = accept(root, "run-a", "a")

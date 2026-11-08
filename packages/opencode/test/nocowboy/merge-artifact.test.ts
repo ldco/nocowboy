@@ -119,6 +119,14 @@ describe("review approval", () => {
     if (!failing.ok) expect(failing.error).toContain("failed")
   })
 
+  it("refuses an acceptance criterion with blank evidence", () => {
+    const result = validateReviewForApproval(
+      approved("abc123", { ac: [{ id: "AC1", status: "pass", evidence: "   " }] }),
+    )
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error).toContain("malformed")
+  })
+
   it("refuses an APPROVED verdict whose criteria are all n/a", () => {
     const result = validateReviewForApproval(
       approved("abc123", { ac: [{ id: "AC1", status: "n/a", evidence: "out of scope" }] }),

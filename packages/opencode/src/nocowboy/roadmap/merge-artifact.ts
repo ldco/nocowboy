@@ -162,7 +162,7 @@ function safeFeatureID(id: string): boolean {
 }
 
 function nonEmpty(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0
+  return typeof value === "string" && value.trim().length > 0
 }
 
 /** Absolute path of the proof file for one feature. */

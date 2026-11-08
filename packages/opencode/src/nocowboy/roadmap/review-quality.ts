@@ -277,17 +277,20 @@ export function resolveReviewQualitySettings(input: {
   }
 }
 
-/** Items whose LATEST verdict is APPROVED, in first-approval order. */
+/**
+ * Items whose LATEST verdict is APPROVED, in first-verdict order. A later
+ * REJECTED verdict (a fix cycle in the same run) removes the item from the
+ * accepted set: the earlier approval no longer describes the work in flight.
+ */
 function acceptedOrder(events: readonly ReviewQualityEvent[]): string[] {
-  const accepted: string[] = []
-  const index = new Map<string, number>()
+  const order: string[] = []
+  const latest = new Map<string, ReviewVerdict>()
   for (const event of events) {
-    if (event.kind !== "verdict" || event.verdict !== "APPROVED") continue
-    if (index.has(event.item)) continue
-    index.set(event.item, accepted.length)
-    accepted.push(event.item)
+    if (event.kind !== "verdict") continue
+    if (!latest.has(event.item)) order.push(event.item)
+    latest.set(event.item, event.verdict)
   }
-  return accepted
+  return order.filter((item) => latest.get(item) === "APPROVED")
 }
 
 function latestVerdict(events: readonly ReviewQualityEvent[], item: string): ReviewVerdictEvent | undefined {
