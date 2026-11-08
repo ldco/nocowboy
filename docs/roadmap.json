@@ -313,7 +313,7 @@
     {
       "id": "harness-worker-sandbox",
       "title": "Harness worker sandbox",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.26.0",
       "notes": "> Релиз v1.26.0. Worktree изолирует файлы, но не execution. Worker не должен видеть прод.\n\n## Контекст\n\nRoadmap-item выполняется в `git worktree`, но процесс наследует окружение хоста:\n`DATABASE_URL`, `*_PROD_*`, cloud-креды и сеть. Это не sandbox. `/sandbox` есть,\nно это ручная команда, не режим roadmap-прогона.\n\n## Что делает\n\n- Вводит профиль worker'а для roadmap/autopilot:\n  - env scrub: `*_PROD_*`, `DATABASE_URL`, `*_DATABASE_URL`, `AWS_*`, `GCP_*`,\n    `AZURE_*`, `GOOGLE_APPLICATION_CREDENTIALS`, `KUBECONFIG`;\n  - модельные ключи остаются — без них агент не работает;\n  - network allowlist: package registry + явно разрешённые хосты, остальное deny;\n  - optional Docker для item'ов с `risk: high`;\n  - `/sandbox` становится режимом `worktree start`, а не отдельной командой.\n- Профиль (`mode`, `network`, `env_scrubbed`) пишется в proof-артефакт.\n- Если политику нельзя применить — fail closed для `risk: high`, warning для обычных.\n- `off` — только human waiver с owner/reason/expires; audit #2 флагает waiver.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/permission/*` — env/network policy\n- `packages/opencode/src/nocowboy/tool/worktree.ts`, `roadmap/task-worktree.ts`\n- `packages/opencode/src/config/*` — схема `sandbox`\n- `.nocowboy/command/sandbox.md`\n- тесты: `test/nocowboy/worker-sandbox.test.ts`, `test/nocowboy/permission/*`\n\n## AC\n\n- В окружении worker'а нет перечисленных prod/cloud переменных; тест с фейковым env.\n- Network deny по умолчанию, allowlist — явный; тест на разрешённый/запрещённый хост.\n- Docker-режим не даёт доступа к хосту, только worktree mount; ограничение задокументировано.\n- `risk: high` без sandbox не мержится; профиль записан в proof.\n- `/sandbox` — режим worktree start, не отдельный ручной путь.\n- Typecheck/тесты зелёные.\n\n**Priority:** P2\n\n**Version при импорте:** v1.26.0\n\nSource: docs/backlog/working/1.26.0/harness-worker-sandbox.md",
       "source": "docs/backlog/working/1.26.0/harness-worker-sandbox.md",
@@ -328,8 +328,10 @@
         }
       ],
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-08T13:28:03.761Z"
+        "started_at": "2026-11-08T13:28:03.761Z",
+        "merged_at": "2026-11-08T13:42:13.571Z",
+        "merged_sha": "f132f5794628a0fb1aa32a6f08e8bef8a053d64f",
+        "attempts": 1
       }
     },
     {

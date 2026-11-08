@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "harness-worker-sandbox",
+  "branch": "task/harness-worker-sandbox",
+  "merged_sha": "f132f5794628a0fb1aa32a6f08e8bef8a053d64f",
+  "head": "f132f5794628a0fb1aa32a6f08e8bef8a053d64f",
+  "tree": "222c26120fe7bf8fb5b7f71af29102921c173095",
+  "at": "2026-11-08T13:42:13.567Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "f132f5794628 vs f132f5794628"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
