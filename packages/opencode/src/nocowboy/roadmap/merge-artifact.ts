@@ -308,6 +308,15 @@ export function validateReviewForApproval(review: ReviewSection): { ok: true } |
       return { ok: false, error: `acceptance criterion "${entry.id}" failed: ${entry.evidence}` }
     }
   }
+  // An APPROVED verdict needs at least one criterion that actually passed.
+  // A list of n/a statements records what the reviewer did NOT verify; it is
+  // not evidence that the work meets anything.
+  if (!review.ac.some((entry) => entry.status === "pass")) {
+    return {
+      ok: false,
+      error: "no acceptance criterion is marked pass; n/a statements are not evidence for an APPROVED verdict",
+    }
+  }
   for (const check of review.checks) {
     if (check.status === "fail") {
       return { ok: false, error: `domain check "${check.id}" failed: ${check.evidence}` }
@@ -649,6 +658,34 @@ export function worktreeTree(directory: string): { ok: true; tree: string } | { 
       // A leftover temp index is harmless; the next run uses a new name.
     }
   }
+}
+
+/**
+ * The worktree's changed paths against the trunk: tracked changes since the
+ * merge base plus untracked files. This is the input the domain checklist is
+ * derived from, so the reviewer tool and the merge gate see the same list.
+ */
+export function changedPathsSince(
+  directory: string,
+  trunkRoot: string,
+): { ok: true; paths: string[] } | { ok: false; error: string } {
+  const head = gitOutput(trunkRoot, ["rev-parse", "HEAD"])
+  if (!head) return { ok: false, error: "could not resolve the trunk HEAD for the changed paths" }
+  const mergeBase = gitOutput(directory, ["merge-base", "HEAD", head])
+  if (!mergeBase) return { ok: false, error: "could not find the merge base with the trunk for the changed paths" }
+  const tracked = gitOutput(directory, ["diff", "--name-only", "--diff-filter=ACMRT", mergeBase])
+  if (tracked === undefined) return { ok: false, error: "could not compute the tracked changed paths" }
+  const untracked = gitOutput(directory, ["ls-files", "--others", "--exclude-standard"])
+  if (untracked === undefined) return { ok: false, error: "could not list untracked files" }
+  const paths = Array.from(
+    new Set(
+      `${tracked}\n${untracked}`
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean),
+    ),
+  )
+  return { ok: true, paths }
 }
 
 /**

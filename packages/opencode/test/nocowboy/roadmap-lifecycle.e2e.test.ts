@@ -95,7 +95,7 @@ describe("roadmap lifecycle — fixture conductor", () => {
       author: { agent: "worker", model: "worker-vendor/model-a" },
       reviewed_tree: tree.tree,
       ac: [{ id: "AC1", status: "pass", evidence: "the moved file exists at the new path" }],
-      checks: [],
+      checks: [{ id: "ui", status: "pass", evidence: "the moved component renders unchanged" }],
       at: "2026-01-01T00:00:00.000Z",
     })
     expect(verdict.ok).toBe(true)

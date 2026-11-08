@@ -31,6 +31,7 @@ import {
 } from "node:fs"
 import { join } from "node:path"
 import { createHash, randomBytes } from "node:crypto"
+import { loadReviewQuality, renderReviewQuality, summarizeReviewQuality } from "./review-quality"
 
 export const METRICS_VERSION = 1
 
@@ -1085,7 +1086,11 @@ export function runMetricsCli(input: { root: string; run?: string; json?: boolea
     return 1
   }
   const summary = summarizeRun(items)
-  if (input.json) io.out(`${JSON.stringify({ run, summary, items }, null, 2)}\n`)
-  else io.out(`${renderRunSummary(summary)}\n`)
+  // Reviewer precision and escaped defects are part of the run report, not a
+  // separate tool: a run that measures speed must show what it cost in review.
+  const qualityLog = loadReviewQuality(input.root, run)
+  const quality = summarizeReviewQuality({ run, events: qualityLog.events, invalid: qualityLog.invalid })
+  if (input.json) io.out(`${JSON.stringify({ run, summary, review_quality: quality, items }, null, 2)}\n`)
+  else io.out(`${renderRunSummary(summary)}\n  ${renderReviewQuality(quality)}\n`)
   return 0
 }

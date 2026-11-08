@@ -14,6 +14,15 @@ import { Global } from "@nocowboy/core/global"
 import { sharedHeavyGovernor } from "@/nocowboy/governor/heavy"
 import { Autopilot } from "@/nocowboy/session/autopilot"
 import { recordAuditOutcome } from "./metrics"
+import {
+  loadReviewQuality,
+  openReviewQualityTicket,
+  recordEscapedDefect,
+  renderReviewQuality,
+  summarizeReviewQuality,
+  type QualityTicketResult,
+  type ReviewQualitySummary,
+} from "./review-quality"
 import { attachRemediation, normalizeUnreviewedDone, readRoadmapMerged, reopenFeatures, settleReviews, type ReviewAudit } from "@/nocowboy/roadmap/archive"
 import { parseFailureBlocks, planRemediation, type FailedDirective } from "@/nocowboy/roadmap/remediation"
 import { compileVerify, hasRunnableVerify } from "@/nocowboy/roadmap/verify"
@@ -63,6 +72,10 @@ export interface AuditRun {
   error?: string
   /** Full completion sweep or scoped dependency-boundary check. */
   mode?: AuditMode
+  /** Reviewer precision and the escaped defects found in this run. */
+  reviewQuality?: ReviewQualitySummary
+  /** The durable backlog record opened when precision fell below threshold. */
+  qualityTicket?: QualityTicketResult
   /** The deterministic set of features this verdict covered. */
   scope?: AuditScope
   /** Cost of this run (see `AuditMetricsSnapshot`). */
@@ -979,6 +992,12 @@ export interface AuditInput {
    * runs alongside audit #2, never replaces it. Defaults to true.
    */
   fullReport?: boolean
+  /**
+   * The metrics run this audit belongs to. When set, escaped defects found in
+   * items the run accepted are recorded there and the review quality is
+   * printed with the verdict.
+   */
+  run?: string
   /** Injectable report runner (tests); defaults to the real full audit. */
   fullReportRunner?: (input: {
     root: string
@@ -1349,6 +1368,36 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
     warnings.push(...attached.warnings)
   }
 
+  // Reviewer quality: audit #2 is the escaped-defect source. A merged item the
+  // audit returns was accepted by review and failed later — that is exactly the
+  // defect a stamped APPROVED lets through. Record it against the run, then
+  // measure precision; below threshold the guard opens a durable ticket
+  // instead of passing silently.
+  let reviewQuality: ReviewQualitySummary | undefined
+  let qualityTicket: QualityTicketResult | undefined
+  if (input.run) {
+    const runId = input.run
+    try {
+      const before = summarizeReviewQuality({ run: runId, events: loadReviewQuality(input.root, runId).events })
+      const accepted = new Set(before.acceptedItems)
+      const finding = tail(result.output.trim() ? result.output : reason, 6)
+      for (const id of new Set(settled.returned)) {
+        if (!accepted.has(id)) continue
+        const escaped = recordEscapedDefect({ root: input.root, run: runId, item: id, source: "audit", finding })
+        if (!escaped.ok) warnings.push(`review quality: could not record the escaped defect for "${id}": ${escaped.error}`)
+      }
+      const log = loadReviewQuality(input.root, runId)
+      reviewQuality = summarizeReviewQuality({ run: runId, events: log.events, invalid: log.invalid })
+      qualityTicket = openReviewQualityTicket({ root: input.root, summary: reviewQuality })
+      if (qualityTicket.error) warnings.push(`review quality: ${qualityTicket.error}`)
+      else if (qualityTicket.opened) {
+        warnings.push(`reviewer precision is below threshold; opened ${qualityTicket.path}`)
+      }
+    } catch (error) {
+      warnings.push(`review quality could not be evaluated: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
   // A PASS must move every item it claims to have verified. Silence here is
   // how the 2026-11-04 audit returned PASS with `promoted: []` and nothing moved.
   let ok = result.ok && settled.ok
@@ -1423,6 +1472,8 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
     durationMs: result.durationMs,
     ...(codeAudit ? { codeAudit: { command: codeAudit.command, ok: codeAudit.ok, exitCode: codeAudit.exitCode } } : {}),
     ...(fullReport ? { fullReport } : {}),
+    ...(reviewQuality ? { reviewQuality } : {}),
+    ...(qualityTicket ? { qualityTicket } : {}),
     promoted: settled.promoted,
     returned: settled.returned,
     reopened: reopen.reopened,
@@ -1638,6 +1689,8 @@ export function formatResult(
           ...result.skipped.map((item) => `  - ${item.id}: ${item.directive} (${item.reason})`),
         ]
       : []),
+    ...(result.reviewQuality ? [renderReviewQuality(result.reviewQuality)] : []),
+    ...(result.qualityTicket?.opened ? [`review-quality ticket: ${result.qualityTicket.path}`] : []),
     ...(result.warnings.length > 0 ? ["warnings:", ...result.warnings.map((item) => `  ${item}`)] : []),
     ...(result.output ? ["", "--- last output ---", tail(result.output, result.ok ? 20 : 80)] : []),
   ]
@@ -1767,7 +1820,8 @@ export async function runIfDue(input: {
   // Two-tier audit: a boundary verifies only its scope's directives and never
   // promotes; the completion sweep runs when nothing is actionable and is the
   // only promotion path.
-  const result = await run({ root: input.root, mode })
+  const metricsRun = Autopilot.metricsRunId(input.goal)
+  const result = await run({ root: input.root, mode, ...(metricsRun ? { run: metricsRun } : {}) })
   // Another process is auditing this trunk right now. Stay pending without
   // recording an attempt: the running audit owns the verdict, and a second
   // concurrent verifier would corrupt the shared build/DB/Playwright state.
@@ -1830,5 +1884,6 @@ export async function runIfDue(input: {
     }
     return result.ok ? Autopilot.auditPassedText(result) : Autopilot.auditFailedText(result)
   })()
-  return { pending: !result.ok, ran: true, text }
+  const quality = result.reviewQuality ? `\n\n${renderReviewQuality(result.reviewQuality)}` : ""
+  return { pending: !result.ok, ran: true, text: `${text}${quality}` }
 }

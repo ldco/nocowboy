@@ -48,12 +48,15 @@ import {
 } from "./archive"
 import { MERGED_STATUS, REVIEW_STATUS, TERMINAL_STATUSES, normalizeStatus } from "./status"
 import {
+  changedPathsSince,
   composeArtifact,
   mergeArtifactRelativePath,
   clearProofStaging,
   readReviewSection,
   readVerifySection,
   reanchorReview,
+  requiredDomainChecks,
+  validateDomainChecks,
   validateReviewForApproval,
   verifyMergeArtifact,
   writeMergeArtifact,
@@ -1423,6 +1426,23 @@ function reviewGate(root: string, id: string): { ok: true; review: ReviewSection
       error: [
         `stale review: the reviewer covered tree ${staged.section.reviewed_tree.slice(0, 12)}, but the worktree is now at ${current.tree.slice(0, 12)}.`,
         "Re-run the reviewer on the current tree; an approval for other code must not merge.",
+      ].join("\n"),
+    }
+  }
+  // The evidence chain is re-validated against the CURRENT paths, not just the
+  // paths the reviewer saw: a hand-written staging file (or a path added after
+  // review) must not slip past a required domain check. The queue and finish
+  // both go through this gate, so an incomplete chain never starts a merge.
+  const changed = changedPathsSince(worktreePath(root, id), root)
+  if (!changed.ok) return { ok: false, error: `incomplete evidence chain: ${changed.error}` }
+  const required = requiredDomainChecks(changed.paths)
+  const coverage = validateDomainChecks(staged.section.checks, required)
+  if (!coverage.ok) {
+    return {
+      ok: false,
+      error: [
+        `incomplete evidence chain: ${coverage.error}`,
+        "The approval must cover every domain check the changed paths require; re-run the reviewer on the current tree.",
       ].join("\n"),
     }
   }

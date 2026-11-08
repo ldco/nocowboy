@@ -283,10 +283,24 @@ export const Info = Schema.Struct({
           second_phase: Schema.optional(Schema.NullOr(Schema.String)),
         }),
       ),
+      quality: Schema.optional(
+        Schema.Struct({
+          sample_every: Schema.optional(PositiveInt).annotate({
+            description:
+              "Every Nth APPROVED item goes to an adversarial re-review by a different model; all high-risk domains are always sampled (default: 5).",
+          }),
+          precision_threshold: Schema.optional(
+            Schema.Number.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(1)),
+          ).annotate({
+            description:
+              "Reviewer precision below this fraction opens a backlog ticket instead of failing silently (default: 0.8).",
+          }),
+        }),
+      ),
     }),
   ).annotate({
     description:
-      "Cross-model review cascade: pick the reviewer model from the author model family and optionally run a second review phase.",
+      "Cross-model review cascade: pick the reviewer model from the author model family and optionally run a second review phase. The quality guard samples approvals for adversarial re-review and records reviewer precision.",
   }),
   audit: Schema.optional(
     Schema.Struct({

@@ -142,11 +142,11 @@ function recordReview(
 async function finishReviewed(
   root: string,
   id = "item-1",
-  options: { message?: string; signal?: AbortSignal; verifyTimeoutMs?: number } = {},
+  options: { message?: string; signal?: AbortSignal; verifyTimeoutMs?: number; review?: Partial<ReviewSection> } = {},
 ) {
   const reviewed = await review({ root, id })
   if (!reviewed.ok) return { ok: false as const, error: reviewed.error ?? "review failed" }
-  recordReview(root, id)
+  recordReview(root, id, options.review ?? {})
   return finish({ root, id, ...options })
 }
 
@@ -716,7 +716,11 @@ describe("task worktree lifecycle", () => {
     git(started.info.directory, "mv", "src/old/Old.svelte", "src/new/New.svelte")
     git(started.info.directory, "commit", "-m", "refactor(item-1): move Old to New")
 
-    const result = await finishReviewed(root)
+    const result = await finishReviewed(root, "item-1", {
+      // A moved .svelte file is a UI change: the evidence chain needs the ui
+      // domain check before the merge gate accepts it.
+      review: { checks: [{ id: "ui", status: "pass", evidence: "the moved component renders unchanged" }] },
+    })
     expect(result.ok).toBe(true)
     const written = JSON.parse(read(root, "docs/roadmap.json"))
     const item = written.features.find((feature: { id: string }) => feature.id === "item-1")

@@ -118,6 +118,14 @@ describe("review approval", () => {
     expect(failing.ok).toBe(false)
     if (!failing.ok) expect(failing.error).toContain("failed")
   })
+
+  it("refuses an APPROVED verdict whose criteria are all n/a", () => {
+    const result = validateReviewForApproval(
+      approved("abc123", { ac: [{ id: "AC1", status: "n/a", evidence: "out of scope" }] }),
+    )
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error).toContain("no acceptance criterion is marked pass")
+  })
 })
 
 describe("domain checklist", () => {

@@ -178,6 +178,7 @@ export const RoadmapAuditTool = Tool.define(
             }
           })
           const flushFiber = yield* Effect.forkChild(flush)
+          const metricsRun = Autopilot.metricsRunId(goal)
           const result = yield* Effect.promise(() =>
             run({
               root,
@@ -185,6 +186,7 @@ export const RoadmapAuditTool = Tool.define(
               mode: params.scope ?? "full",
               timeoutMs: params.timeout_ms,
               signal: ctx.abort,
+              ...(metricsRun ? { run: metricsRun } : {}),
               onProgress: (chunk) => {
                 live += chunk
                 if (live.length > MAX_LIVE) live = live.slice(-MAX_LIVE)

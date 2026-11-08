@@ -12,7 +12,14 @@ import {
   recordRejection,
   takeMergeEvents,
 } from "@/nocowboy/roadmap/auto-merge"
-import { mergeArtifactPath, worktreeTree, writeReviewSection } from "@/nocowboy/roadmap/merge-artifact"
+import {
+  mergeArtifactPath,
+  proofStagingPath,
+  worktreeTree,
+  writeReviewSection,
+  type DomainCheck,
+  type ReviewSection,
+} from "@/nocowboy/roadmap/merge-artifact"
 import { readFeatureStatus } from "@/nocowboy/roadmap/archive"
 import { start, worktreePath } from "@/nocowboy/roadmap/task-worktree"
 
@@ -82,6 +89,32 @@ function recordReview(root: string, id: string, overrides: ReviewOverrides = {})
   })
   if (!written.ok) throw new Error(written.error)
   return tree.tree
+}
+
+/**
+ * Write a review section exactly as it lands on disk, bypassing the tool's own
+ * gate. The auto-merge gate must refuse an incomplete chain even when the
+ * staging file was produced by something other than review_verdict.
+ */
+function stageRawReview(root: string, id: string, review: ReviewSection): void {
+  const file = proofStagingPath(root, id)
+  mkdirSync(path.dirname(file), { recursive: true })
+  writeFileSync(file, JSON.stringify({ version: 1, feature: id, review }) + "\n")
+}
+
+function reviewFor(root: string, id: string, overrides: Partial<ReviewSection> = {}): ReviewSection {
+  const tree = worktreeTree(worktreePath(root, id))
+  if (!tree.ok) throw new Error(tree.error)
+  return {
+    verdict: "APPROVED",
+    reviewer: { agent: "reviewer", model: "reviewer-vendor/model-b" },
+    author: { agent: "worker", model: "worker-vendor/model-a" },
+    reviewed_tree: tree.tree,
+    ac: [{ id: "AC1", status: "pass", evidence: "covered by the evidence-chain tests" }],
+    checks: [],
+    at: "2026-01-01T00:00:00.000Z",
+    ...overrides,
+  }
 }
 
 function trunkSubjects(root: string): string[] {
@@ -452,5 +485,85 @@ describe("batched drain through the verified stack", () => {
     expect(result.audit).toBeUndefined()
     expect(audits).toBe(0)
     expect(takeMergeEvents(root).some((event) => event.kind === "audit")).toBe(false)
+  })
+})
+
+describe("evidence-chain gate before auto-merge", () => {
+  it("refuses an APPROVED verdict with no passing acceptance criterion", async () => {
+    const root = tmpRepo()
+    const a = await startItem(root, "a")
+    writeFileSync(path.join(a, "a.txt"), "a\n")
+    stageRawReview(
+      root,
+      "a",
+      reviewFor(root, "a", { ac: [{ id: "AC1", status: "n/a", evidence: "not checked by anyone" }] }),
+    )
+
+    const result = await applyVerdict({ root, id: "a", verdict: "APPROVED" })
+
+    expect(result.outcome).toBe("rejected")
+    expect(result.error).toContain("no acceptance criterion is marked pass")
+    expect(existsSync(path.join(root, "a.txt"))).toBe(false)
+    expect(readFeatureStatus(root, "a")).toBe("in_review")
+    expect(readPending(root)).toEqual([])
+  })
+
+  it("refuses an empty AC list before anything is queued", async () => {
+    const root = tmpRepo()
+    const a = await startItem(root, "a")
+    writeFileSync(path.join(a, "a.txt"), "a\n")
+    stageRawReview(root, "a", reviewFor(root, "a", { ac: [] }))
+
+    const result = await applyVerdict({ root, id: "a", verdict: "APPROVED" })
+
+    expect(result.outcome).toBe("rejected")
+    expect(result.error).toContain("no acceptance criteria")
+    expect(readPending(root)).toEqual([])
+    expect(existsSync(path.join(root, "a.txt"))).toBe(false)
+  })
+
+  it("refuses a self-review staged outside the tool", async () => {
+    const root = tmpRepo()
+    const a = await startItem(root, "a")
+    writeFileSync(path.join(a, "a.txt"), "a\n")
+    const same = { agent: "reviewer", model: "vendor-a/model-a" }
+    stageRawReview(root, "a", reviewFor(root, "a", { reviewer: same, author: same }))
+
+    const result = await applyVerdict({ root, id: "a", verdict: "APPROVED" })
+
+    expect(result.outcome).toBe("rejected")
+    expect(result.error).toContain("self-review refused")
+    expect(existsSync(path.join(root, "a.txt"))).toBe(false)
+  })
+
+  it("refuses a missing required domain check and merges only a complete chain", async () => {
+    const root = tmpRepo()
+    const a = await startItem(root, "a")
+    writeFileSync(path.join(a, "a.txt"), "a\n")
+    // A dependency manifest changes: deps + architect_signoff are required.
+    writeFileSync(path.join(a, "package.json"), JSON.stringify({ name: "a" }) + "\n")
+    stageRawReview(root, "a", reviewFor(root, "a"))
+
+    const refused = await applyVerdict({ root, id: "a", verdict: "APPROVED" })
+    expect(refused.outcome).toBe("rejected")
+    expect(refused.error).toContain("incomplete evidence chain")
+    expect(refused.error).toContain("deps")
+    expect(existsSync(path.join(root, "package.json"))).toBe(false)
+    expect(readFeatureStatus(root, "a")).toBe("in_review")
+
+    const complete: DomainCheck[] = [
+      { id: "deps", status: "pass", evidence: "the manifest adds no runtime dependency" },
+      {
+        id: "architect_signoff",
+        status: "pass",
+        evidence: "alternatives: reuse the existing table; rollback: revert this commit",
+      },
+    ]
+    stageRawReview(root, "a", reviewFor(root, "a", { checks: complete }))
+
+    const merged = await applyVerdict({ root, id: "a", verdict: "APPROVED" })
+    expect(merged.outcome).toBe("merged")
+    expect(existsSync(path.join(root, "package.json"))).toBe(true)
+    expect(readFeatureStatus(root, "a")).toBe("merged")
   })
 })
