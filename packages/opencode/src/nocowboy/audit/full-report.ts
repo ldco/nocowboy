@@ -52,6 +52,11 @@ export interface FullAuditReportOptions {
   sidecars?: boolean
   /** 152-FZ legal attestations JSON (array or `{ "attestations": [...] }`). */
   legalAttestations?: string
+  /**
+   * Opt-in: run the PM4 profile (static + native gates) and render its section.
+   * Defaults to false; the report has no PM4 section and spawns nothing.
+   */
+  puppetmaster?: boolean
   /** Cancels the write. A cancelled run leaves any previous report untouched. */
   signal?: AbortSignal
   /** Progress lines for the TUI tool part / CLI sink. */
@@ -61,6 +66,10 @@ export interface FullAuditReportOptions {
 export interface FullAuditReportDeps {
   runWorkflow?: (options: { root: string }) => Promise<AuditWorkflowResult>
   gitText?: ReleaseReportDeps["gitText"]
+  /** Test/embedding seam for the PM4 profile; gates run only when `runGates` is true. */
+  runPuppetMaster?: ReleaseReportDeps["runPuppetMaster"]
+  /** Test/embedding seam for the PM4 gate runner inside the default workflow. */
+  puppetMasterRunner?: import("./stacks/profiles/puppetmaster-gates").PuppetMasterGateRunner
 }
 
 export interface FullAuditReportResult {
@@ -133,6 +142,10 @@ export interface WriteFullAuditReportOptions {
   sidecars?: boolean
   /** Write the artifact; defaults to true. `false` returns the markdown only. */
   write?: boolean
+  /** Opt-in PM4 profile and native gate execution; defaults to false. */
+  puppetmaster?: boolean
+  /** Test/embedding seam for the PM4 profile. */
+  runPuppetMaster?: ReleaseReportDeps["runPuppetMaster"]
   signal?: AbortSignal
   onProgress?: (line: string) => void
   gitText?: ReleaseReportDeps["gitText"]
@@ -182,12 +195,14 @@ export async function writeFullAuditReport(
         // leave a half-written artifact.
         write: false,
         command: `nocowboy audit full --report --date ${date}`,
+        ...(options.puppetmaster ? { puppetmaster: true } : {}),
         ...(options.attestations ? { attestations: options.attestations } : {}),
         ...(options.baselineRef ? { baselineRef: options.baselineRef } : {}),
       },
       {
         runWorkflow: async () => options.workflow,
         ...(gitText ? { gitText } : {}),
+        ...(options.runPuppetMaster ? { runPuppetMaster: options.runPuppetMaster } : {}),
       },
     )
   } catch (error) {
@@ -257,6 +272,8 @@ export async function runFullAuditReport(
         legal: true,
         nocowboy: true,
         ...(legalAttestations ? { legalAttestations } : {}),
+        ...(options.puppetmaster ? { puppetmaster: true } : {}),
+        ...(deps.puppetMasterRunner ? { puppetMasterRunner: deps.puppetMasterRunner } : {}),
       }))
   let workflow: AuditWorkflowResult
   try {
@@ -278,9 +295,11 @@ export async function runFullAuditReport(
     ...(options.baselineRef ? { baselineRef: options.baselineRef } : {}),
     ...(options.sidecars !== undefined ? { sidecars: options.sidecars } : {}),
     ...(options.write !== undefined ? { write: options.write } : {}),
+    ...(options.puppetmaster ? { puppetmaster: true } : {}),
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.onProgress ? { onProgress: options.onProgress } : {}),
     ...(deps.gitText ? { gitText: deps.gitText } : {}),
+    ...(deps.runPuppetMaster ? { runPuppetMaster: deps.runPuppetMaster } : {}),
   })
 }
 

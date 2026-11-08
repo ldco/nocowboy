@@ -36,6 +36,8 @@ A profile instantiates the pillars for one kind of artifact. Its checks are
 never universal, and a finding may only cite the profile that applies:
 
 - **web:** CSRF, cookies, CSP/HSTS, CORS, XSS, rate limit, egress ledger.
+- **puppetmaster:** a PM4 project; native gates, stack packs, Capacitor native
+  shell, and the A–G rulebook linked to the RISE checks.
 - **cli:** terminal escape injection, untrusted output, secrets in
   argv/logs/history, config permissions, plugin sandbox, signals, child
   processes, update signing.
@@ -101,8 +103,8 @@ Every finding must contain:
   independent verifier proves it.
 - `symbol` — optional symbol id from the slice.
 - `pillar` — one of `R`, `I`, `S`, `E`, `KISS`, `ZERO-BC`, `SOLID`.
-- `profile` — optional artifact profile (`web`, `cli`, `mcp`, `library`,
-  `desktop`, `data`) when the defect is profile-specific.
+- `profile` — optional artifact profile (`web`, `puppetmaster`, `cli`, `mcp`,
+  `library`, `desktop`, `data`) when the defect is profile-specific.
 
 ## Manual attestation
 

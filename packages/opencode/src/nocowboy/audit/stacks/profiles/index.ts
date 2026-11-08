@@ -7,6 +7,7 @@
 
 import type { ProfileDefinition } from "./types"
 import { WEB_PROFILE } from "./web"
+import { PUPPETMASTER_PROFILE } from "./puppetmaster"
 import { CLI_PROFILE } from "./cli"
 import { MCP_PROFILE } from "./mcp"
 import { LIBRARY_PROFILE } from "./library"
@@ -17,6 +18,7 @@ import { EMBEDDED_PROFILE } from "./embedded"
 
 export const RISE_PROFILES: readonly ProfileDefinition[] = [
   WEB_PROFILE,
+  PUPPETMASTER_PROFILE,
   CLI_PROFILE,
   MCP_PROFILE,
   LIBRARY_PROFILE,
@@ -28,6 +30,7 @@ export const RISE_PROFILES: readonly ProfileDefinition[] = [
 
 export {
   WEB_PROFILE,
+  PUPPETMASTER_PROFILE,
   CLI_PROFILE,
   MCP_PROFILE,
   LIBRARY_PROFILE,

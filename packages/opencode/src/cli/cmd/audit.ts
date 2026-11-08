@@ -326,6 +326,8 @@ export interface FullArgs {
   attestations?: string
   /** 152-FZ legal attestations JSON file (witness/date/reference per control). */
   legalAttestations?: string
+  /** Opt-in: run the PuppetMaster 4 profile (static + native gates). */
+  puppetmaster?: boolean
 }
 
 /**
@@ -405,6 +407,7 @@ export async function runFull(args: FullArgs = {}, io: AuditIO = consoleIO): Pro
       ...(args.language ? {} : { security: true }),
       ...(runsLegal ? { legal: true } : {}),
       ...(legalAttestations ? { legalAttestations } : {}),
+      ...(args.puppetmaster ? { puppetmaster: true } : {}),
     })
   } catch (error) {
     if (error instanceof AuditWorkflowError) {
@@ -430,6 +433,7 @@ export async function runFull(args: FullArgs = {}, io: AuditIO = consoleIO): Pro
       ...(args.date ? { date: args.date } : {}),
       ...(args.out ? { output: args.out.startsWith("/") ? args.out : join(root, args.out) } : {}),
       ...(attestations ? { attestations } : {}),
+      ...(args.puppetmaster ? { puppetmaster: true } : {}),
     })
     if (!report.ok) {
       const reason = report.cancelled ? "cancelled" : (report.error ?? "unknown error")
@@ -957,6 +961,11 @@ export const AuditCommand = cmd({
             .option("legal-attestations", {
               type: "string",
               describe: "152-FZ legal attestations JSON file (witness/date/reference per control)",
+            })
+            .option("puppetmaster", {
+              type: "boolean",
+              default: false,
+              describe: "run the PuppetMaster 4 profile (static + native gates) in the report (opt-in)",
             }),
         handler: async (args: {
           root?: string
@@ -975,6 +984,7 @@ export const AuditCommand = cmd({
           date?: string
           attestations?: string
           legalAttestations?: string
+          puppetmaster?: boolean
         }) => {
           const code = await runFull({
             root: args.root,
@@ -993,6 +1003,7 @@ export const AuditCommand = cmd({
             date: args.date,
             attestations: args.attestations,
             legalAttestations: args.legalAttestations,
+            puppetmaster: args.puppetmaster,
           })
           if (code !== 0) process.exitCode = code
         },

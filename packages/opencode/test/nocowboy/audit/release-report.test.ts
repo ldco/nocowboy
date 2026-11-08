@@ -12,6 +12,7 @@ import {
 } from "@/nocowboy/audit/release-report"
 import type { AuditWorkflowResult } from "@/nocowboy/audit/workflow"
 import type { PrecisionReport } from "@/nocowboy/audit/precision"
+import { auditPuppetMaster, loadPuppetMasterFiles } from "@/nocowboy/audit/stacks/profiles/puppetmaster"
 
 const FINDING = createFinding({
   language: "typescript",
@@ -178,6 +179,43 @@ describe("release report", () => {
     // The run summary states what part of the findings is confirmed evidence.
     expect(result.markdown).toContain("confirmed share 100.0%")
     expect(result.markdown).toContain("not run: no independent verifier attestation")
+  })
+
+  test("renders the PM4 section only when the opt-in flag is on", async () => {
+    const root = fixture()
+    write(root, "package.json", JSON.stringify({ name: "puppetmaster-4", scripts: { check: "echo ok" } }))
+    write(root, "src/project/pm.config.ts", "export const project = {}\n")
+    const calls: boolean[] = []
+    const off = await buildReleaseReport(
+      { root, version: "9.9.9", date: "2026-11-07", write: false },
+      {
+        ...deps(),
+        runPuppetMaster: async (input) => {
+          calls.push(input.runGates)
+          return undefined
+        },
+      },
+    )
+    expect(calls).toEqual([])
+    expect(off.markdown).not.toContain("## PuppetMaster 4 profile")
+
+    const on = await buildReleaseReport(
+      { root, version: "9.9.9", date: "2026-11-07", write: false, puppetmaster: true },
+      {
+        ...deps(),
+        runPuppetMaster: async (input) => {
+          calls.push(input.runGates)
+          return auditPuppetMaster({
+            root: input.root,
+            files: loadPuppetMasterFiles(input.root),
+            runner: async () => ({ exitCode: 0, output: "ok" }),
+          })
+        },
+      },
+    )
+    expect(calls).toEqual([true])
+    expect(on.markdown).toContain("## PuppetMaster 4 profile")
+    expect(on.markdown).toContain("pass 1")
   })
 
   test("renders self re-exports as coverage and never as an import cycle", async () => {

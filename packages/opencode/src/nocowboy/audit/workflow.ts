@@ -76,6 +76,9 @@ import {
   type SemanticSubsystemInput,
 } from "./semantic/pipeline"
 import type { SemanticAgent } from "./semantic/runner"
+import { runPuppetMasterAudit } from "./stacks/profiles/puppetmaster"
+import type { PuppetMasterAuditResult } from "./stacks/profiles/puppetmaster-types"
+import type { PuppetMasterGateRunner } from "./stacks/profiles/puppetmaster-gates"
 
 type AuditWorkflowMode = "full" | "diff"
 
@@ -169,6 +172,13 @@ interface AuditWorkflowOptions {
    */
   cachePath?: string | null
   /**
+   * Opt-in PuppetMaster 4 pass: static profile plus its native gates, joined
+   * into this run. Off by default; the merge gate never sets it.
+   */
+  puppetmaster?: boolean
+  /** Test/embedding seam for the PM4 gate runner. */
+  puppetMasterRunner?: PuppetMasterGateRunner
+  /**
    * Run the NoCowboy project profile (artifact composition + native gates).
    * Opt-in: only the full/release reports pay for the repository's own gates.
    * Tests inject a deterministic gate runner through the object form.
@@ -206,6 +216,8 @@ export interface AuditWorkflowResult {
   security?: SecurityReport
   /** 152-ФЗ legal section: code/config findings plus manual controls (full reports only). */
   legal?: LegalResult
+  /** PuppetMaster 4 profile result and findings, when the opt-in pass ran. */
+  puppetMaster?: PuppetMasterAuditResult
   /** NoCowboy project profile: artifact composition and native gate outcomes. */
   nocowboy?: NoCowboyProfileResult
   /** Report sections: proven findings, guesses, and zones that were not examined. */
@@ -623,10 +635,21 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
           root,
           ...(typeof options.nocowboy === "object" ? options.nocowboy : {}),
         })
+  // The PM4 pass is opt-in and runs outside the source cache, like assets: a
+  // cached source pass must not hide a gate result. The merge gate never sets
+  // `puppetmaster`, so it pays neither the tree walk nor a gate process.
+  const puppetMaster = options.puppetmaster
+    ? await runPuppetMasterAudit({
+        root,
+        runGates: true,
+        ...(options.puppetMasterRunner ? { runner: options.puppetMasterRunner } : {}),
+      })
+    : undefined
   const selected = dedupeFindings([
     ...computed.selected,
     ...assets.findings,
     ...(nocowboy?.findings ?? []),
+    ...(puppetMaster?.findings ?? []),
   ])
   const assetZones: UncheckedZone[] = []
   for (const entry of assets.unchecked) {
@@ -795,6 +818,7 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     ...(codeQuality ? { codeQuality } : {}),
     ...(security ? { security } : {}),
     ...(legal ? { legal } : {}),
+    ...(puppetMaster ? { puppetMaster } : {}),
     ...(nocowboy ? { nocowboy } : {}),
     sections,
     uncoveredChanged,

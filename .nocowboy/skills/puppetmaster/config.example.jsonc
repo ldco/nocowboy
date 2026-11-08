@@ -1,0 +1,5 @@
+// PuppetMaster 4 project configuration for NoCowboy.
+// No MCP server and no daemon: the PM4 profile reads the native gates directly.
+{
+  "instructions": ["AGENTS.md", "docs/contributing/pm4-style-rules.md"]
+}

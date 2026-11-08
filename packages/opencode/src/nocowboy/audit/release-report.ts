@@ -62,6 +62,9 @@ import { renderLegalSection } from "./legal/report"
 import { parseLegalAttestationText, type LegalResult } from "./legal/scanner"
 import { renderDepsSection, type DepsAuditReport } from "./deps/report"
 import { renderDevopsSection, runDevopsAudit, type DevopsAuditResult } from "./rules/devops"
+import { renderPuppetMasterSection } from "./stacks/profiles/puppetmaster-report"
+import { runPuppetMasterAudit } from "./stacks/profiles/puppetmaster"
+import type { PuppetMasterAuditResult } from "./stacks/profiles/puppetmaster-types"
 import { buildShrinkReport, type ShrinkReport } from "./shrink-report"
 import {
   renderNoCowboySection,
@@ -133,6 +136,10 @@ interface AuditReportOptions {
   deps?: DepsAuditReport
   /** Pre-computed devops analysis; the full audit runs it by default. */
   devops?: DevopsAuditResult
+  /** Pre-computed PuppetMaster audit; omitted means the builder runs the static profile. */
+  puppetMaster?: PuppetMasterAuditResult
+  /** Opt-in: run the PM4 profile (static + native gates) and render its section. */
+  puppetmaster?: boolean
 }
 
 /** Compatibility name for the release-only option set. */
@@ -141,6 +148,8 @@ type ReleaseReportOptions = Omit<AuditReportOptions, "variant">
 export interface ReleaseReportDeps {
   runWorkflow?: (options: { root: string }) => Promise<AuditWorkflowResult>
   precision?: () => Promise<PrecisionReport>
+  /** Test/embedding seam for the PM4 profile; gates run only when `runGates` is true. */
+  runPuppetMaster?: (options: { root: string; runGates: boolean }) => Promise<PuppetMasterAuditResult | undefined>
   readText?: (path: string) => string
   gitText?: (args: readonly string[], cwd: string) => string | undefined
   now?: Date
@@ -246,6 +255,8 @@ interface AuditReportData {
   deps?: DepsAuditReport
   /** Devops domain (tool detection + adapters); absent when the scan did not run. */
   devops?: DevopsAuditResult
+  /** PuppetMaster 4 profile; absent for a non-PM4 tree. */
+  puppetMaster?: PuppetMasterAuditResult
   /** NoCowboy project profile: the harness's own artifact composition and gates. */
   nocowboy?: NoCowboyProfileResult
 }
@@ -548,6 +559,9 @@ function renderAuditReport(data: AuditReportData): string {
   lines.push(...renderNoCowboySection(data.nocowboy))
   lines.push(...renderLegalSection(data.legal))
   lines.push(...renderSecuritySection(data.security))
+  if (data.puppetMaster) {
+    lines.push(...renderPuppetMasterSection(data.puppetMaster))
+  }
   lines.push("")
   lines.push("## Self re-exports (namespace convention)")
   lines.push("")
@@ -809,6 +823,7 @@ function reproductionCommand(
       ? ["bun run audit:release-report", `--version ${version}`, `--date ${date}`]
       : ["bun run audit:full-report", `--date ${date}`]
   if (options.baselineRef) parts.push(`--baseline-ref ${options.baselineRef}`)
+  if (options.puppetmaster) parts.push("--puppetmaster")
   if (attestations) parts.push("--attestations <file>")
   return parts.join(" ")
 }
@@ -856,6 +871,7 @@ export async function buildAuditReport(
         legal: true,
         nocowboy: true,
         ...(legalAttestations ? { legalAttestations } : {}),
+        ...(options.puppetmaster ? { puppetmaster: true } : {}),
       })))({
     root,
   })
@@ -878,6 +894,11 @@ export async function buildAuditReport(
     now,
     ...(deps.gitText ? { git: deps.gitText } : {}),
   })
+  const runPuppetMaster = deps.runPuppetMaster ?? ((input: { root: string; runGates: boolean }) => runPuppetMasterAudit(input))
+  const puppetMaster =
+    options.puppetMaster ??
+    workflow.puppetMaster ??
+    (options.puppetmaster ? await runPuppetMaster({ root, runGates: true }) : undefined)
   const adversarial = await verifyAttested(workflow.findings, workflow.sections.confirmed, attestations)
   if (options.requireVerdicts && adversarial.missing.length > 0) {
     const where = defaultAttestationPath ? `record them in ${defaultAttestationPath}` : "pass --attestations <file>"
@@ -927,6 +948,7 @@ export async function buildAuditReport(
     command: options.command?.trim() || reproductionCommand(variant, version, date, options, attestations !== undefined),
     ...(options.deps ? { deps: options.deps } : {}),
     devops: options.devops ?? runDevopsAudit(root),
+    ...(puppetMaster ? { puppetMaster } : {}),
   }
   const markdown = renderAuditReport(data)
   const path =

@@ -10,6 +10,10 @@ import {
   runFullAuditReport,
 } from "../../../src/nocowboy/audit/full-report"
 import type { AuditWorkflowResult } from "../../../src/nocowboy/audit/workflow"
+import {
+  auditPuppetMaster,
+  loadPuppetMasterFiles,
+} from "../../../src/nocowboy/audit/stacks/profiles/puppetmaster"
 
 const roots: string[] = []
 afterEach(() => {
@@ -81,6 +85,46 @@ function workflow(findings: readonly AuditFinding[] = [finding()], exitCode = 0)
 }
 
 describe("the full audit artifact", () => {
+  test("renders the PM4 section only when the opt-in flag is on", async () => {
+    const root = fixture()
+    mkdirSync(join(root, "src", "project"), { recursive: true })
+    writeFileSync(join(root, "src", "project", "pm.config.ts"), "export const project = {}\n")
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "puppetmaster-4", scripts: { check: "echo ok" } }))
+    const calls: boolean[] = []
+    const off = await runFullAuditReport(
+      { root, date: "2026-01-02", write: false },
+      {
+        runWorkflow: async () => workflow([], 0),
+        gitText,
+        runPuppetMaster: async (input) => {
+          calls.push(input.runGates)
+          return undefined
+        },
+      },
+    )
+    expect(calls).toEqual([])
+    expect(off.markdown).not.toContain("## PuppetMaster 4 profile")
+
+    const on = await runFullAuditReport(
+      { root, date: "2026-01-02", write: false, puppetmaster: true },
+      {
+        runWorkflow: async () => workflow([], 0),
+        gitText,
+        runPuppetMaster: async (input) => {
+          calls.push(input.runGates)
+          return auditPuppetMaster({
+            root: input.root,
+            files: loadPuppetMasterFiles(input.root),
+            runner: async () => ({ exitCode: 0, output: "ok" }),
+          })
+        },
+      },
+    )
+    expect(calls).toEqual([true])
+    expect(on.markdown).toContain("## PuppetMaster 4 profile")
+    expect(on.markdown).toContain("pass 1")
+  })
+
   test("is a pure function of its data (same input, same bytes)", () => {
     const options = { root: "/repo", date: "2026-01-02", deps: { gitText } }
     return (async () => {

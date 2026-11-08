@@ -15,6 +15,7 @@
  *   bun run audit:full-report --date 2026-11-07
  *   bun run audit:full-report --baseline-ref master --attestations verdicts.json
  *   bun run audit:full-report --out docs/audit/manual.md
+ *   bun run audit:full-report --puppetmaster
  *
  * Options:
  *   --root <dir>            tree to audit (default: this repository)
@@ -22,6 +23,7 @@
  *   --baseline-ref <ref>    git revision for the "before" baselines
  *   --attestations <file>   independent verifier verdicts (adversarial section)
  *   --output <file>         artifact path (default: docs/audit/<date>-audit.md)
+ *   --puppetmaster          opt-in: run the PuppetMaster 4 profile + native gates
  */
 
 import { join } from "node:path"
@@ -45,7 +47,7 @@ async function main(): Promise<number> {
     console.log(
       [
         "usage: bun run audit:full-report [--root <dir>] [--date <YYYY-MM-DD>] [--baseline-ref <ref>]",
-        "                                      [--attestations <file>] [--output <file>]",
+        "                                      [--attestations <file>] [--output <file>] [--puppetmaster]",
         "",
         "writes docs/audit/<date>-audit.md plus .json and .sarif.json sidecars",
         "(deterministic for the same inputs)",
@@ -72,6 +74,7 @@ async function main(): Promise<number> {
     ...(option(args, "baseline-ref") ? { baselineRef: option(args, "baseline-ref")! } : {}),
     ...(attestations ? { attestations } : {}),
     ...(option(args, "output") ? { output: option(args, "output")! } : {}),
+    ...(args.includes("--puppetmaster") ? { puppetmaster: true } : {}),
   })
   if (!result.ok) {
     console.error(`audit full report: ${result.cancelled ? "cancelled" : (result.error ?? "unknown error")}`)

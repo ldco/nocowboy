@@ -19,6 +19,10 @@ interface ProjectManifest {
   library: boolean
   /** Declared dependency names (runtime, dev, peer, optional). */
   dependencies: ReadonlySet<string>
+  /** Declared versions, with workspace/npm ranges preserved as written. */
+  versions: ReadonlyMap<string, string>
+  /** `engines.node`, when the manifest declares one. */
+  enginesNode?: string
 }
 
 const FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"] as const
@@ -28,17 +32,29 @@ function readManifest(file: SourceFile): ProjectManifest | undefined {
   try {
     const parsed = JSON.parse(file.source) as Record<string, unknown>
     const dependencies = new Set<string>()
+    const versions = new Map<string, string>()
     for (const field of FIELDS) {
       const table = parsed[field]
       if (!table || typeof table !== "object" || Array.isArray(table)) continue
-      for (const name of Object.keys(table)) dependencies.add(name)
+      for (const [name, version] of Object.entries(table)) {
+        dependencies.add(name)
+        if (typeof version === "string") versions.set(name, version)
+      }
     }
+    const enginesRaw = parsed.engines
+    const engines =
+      enginesRaw && typeof enginesRaw === "object" && !Array.isArray(enginesRaw)
+        ? (enginesRaw as Record<string, unknown>)
+        : undefined
+    const enginesNode = typeof engines?.node === "string" ? engines.node : undefined
     return {
       path: normalizePath(file.path),
       ...(typeof parsed.name === "string" ? { name: parsed.name } : {}),
       bin: parsed.bin !== undefined,
       library: parsed.exports !== undefined || parsed.types !== undefined,
       dependencies,
+      versions,
+      ...(enginesNode !== undefined ? { enginesNode } : {}),
     }
   } catch {
     return undefined
@@ -53,6 +69,14 @@ export function readManifests(files: readonly SourceFile[]): ProjectManifest[] {
     if (manifest) out.push(manifest)
   }
   return out
+}
+
+/** The shallowest parseable manifest: the project's own, not a workspace child. */
+export function rootManifest(files: readonly SourceFile[]): ProjectManifest | undefined {
+  return [...readManifests(files)].sort(
+    (left, right) =>
+      left.path.split("/").length - right.path.split("/").length || left.path.localeCompare(right.path),
+  )[0]
 }
 
 /** True when any manifest declares one of `names`. */

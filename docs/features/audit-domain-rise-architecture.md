@@ -38,6 +38,7 @@ in-memory scan they are named `unchecked`, never treated as clean.
 | Profile | Status | Checks |
 | --- | --- | --- |
 | `web` | implemented | `rise/web-cookie-insecure`, `rise/web-csrf-missing`, `rise/web-csp-absent`, reused `api/cors-wildcard-credentials` |
+| `puppetmaster` | implemented | `pm4/gate-failed`, `pm4/mcp-entry`, `pm4/capacitor-insecure`; native gates, stack packs, A–G rulebook, see [`audit-puppetmaster-profile.md`](audit-puppetmaster-profile.md) |
 | `cli` | implemented | `rise/cli-secret-in-argv`, `rise/cli-secret-in-log`, `rise/cli-escape-injection` |
 | `mcp` | implemented | `rise/mcp-tool-without-schema`, reused `contract/tool-permission` |
 | `library` | scaffold (`unchecked`) | declared intent: exported-symbol/semver drift, global state, error contracts, supply chain |
