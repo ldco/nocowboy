@@ -62,7 +62,7 @@
   > - `docs/backlog/1.27.0/audit-batch-review.md` — LLM-ревью объединённого диффа; не дублируется здесь.
   >
   > Source: docs/backlog/working/1.26.5/harness-item-pipeline.md
-- ⬜ Harness merge queue default
+- 🔵 Harness merge queue default
   > > Релиз v1.26.5. Батч мержится через merge-queue: стек проверяется один раз, красный стек бисектится до виновника. Это и есть настоящая межтикетная проверка «не сломали ли друг друга».
   >
   > ## Контекст
