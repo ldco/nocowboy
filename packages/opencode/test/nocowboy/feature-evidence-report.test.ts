@@ -476,10 +476,48 @@ describe("writeFeatureReports", () => {
     expect(readFileSync(path.join(root, "docs/features/feat-1.md"), "utf-8")).toContain("# Hand written")
   })
 
+  it("preserves a hand-written page that quotes the marker and overwrites a generated page", () => {
+    const { root, sha, tree } = featureRepo()
+    recorded({ root, feature: "feat-1", sha, tree })
+    const quoted = [
+      "# Hand-written ticket",
+      "",
+      "The generator writes `Generated from docs/roadmap.json` into its note.",
+      "",
+      "```markdown",
+      "> Generated from docs/roadmap.json and the merge proof. Do not edit manually.",
+      "```",
+      "",
+      "Human prose stays here.",
+      "",
+    ].join("\n")
+    write(root, "docs/features/feat-1.md", quoted)
+
+    const preserved = writeFeatureReports(root, [{ id: "feat-1" }], { date: "2026-01-01" })
+    expect(preserved.written).toEqual([])
+    expect(preserved.blocked.map((entry) => entry.id)).toEqual(["feat-1"])
+    expect(readFileSync(path.join(root, "docs/features/feat-1.md"), "utf-8")).toBe(quoted)
+
+    // A page the generator owns is replaced with fresh evidence.
+    const first = buildFeatureEvidenceReport({ root, id: "feat-1", title: "Old title", date: "2026-01-01" })
+    expect(first.ok).toBe(true)
+    expect(readFileSync(path.join(root, "docs/features/feat-1.md"), "utf-8")).toContain("Old title")
+
+    const replaced = writeFeatureReports(root, [{ id: "feat-1", title: "New title" }], { date: "2026-01-01" })
+    expect(replaced.written).toEqual(["docs/features/feat-1.md"])
+    const refreshed = readFileSync(path.join(root, "docs/features/feat-1.md"), "utf-8")
+    expect(refreshed).toContain("New title")
+    expect(refreshed).not.toBe(quoted)
+  })
+
   it("replaces a generated page with the proof report", () => {
     const { root, sha, tree } = featureRepo()
     recorded({ root, feature: "feat-1", sha, tree })
-    write(root, "docs/features/feat-1.md", "> Generated from docs/roadmap.json — old page\n")
+    write(
+      root,
+      "docs/features/feat-1.md",
+      "# feat-1 — old placeholder\n\n> Generated from docs/roadmap.json — part of NoCowboy verification system.\n\nold body\n",
+    )
 
     const summary = writeFeatureReports(root, [{ id: "feat-1", title: "Feature one" }], { date: "2026-01-01" })
     expect(summary.written).toEqual(["docs/features/feat-1.md"])

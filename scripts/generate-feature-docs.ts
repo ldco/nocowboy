@@ -25,14 +25,16 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { loadRoadmapPair } from "./lib/roadmap-types"
-import { ensureReportVerify, reportRelativePath, writeFeatureReports } from "../packages/opencode/src/nocowboy/roadmap/evidence-report"
+import {
+  ensureReportVerify,
+  isHandWrittenFeaturePage,
+  reportRelativePath,
+  writeFeatureReports,
+} from "../packages/opencode/src/nocowboy/roadmap/evidence-report"
 
 const ROOT = join(import.meta.dir, "..")
 const FEATURES_DIR = join(ROOT, "docs", "features")
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
-
-/** Marker of a page this generator owns (old and new wording). */
-const GENERATED_MARKERS = ["> Generated from docs/roadmap.json", "> Generated after DONE"]
 
 export interface GenerateFeatureDocsOptions {
   root: string
@@ -178,15 +180,13 @@ export function generateFeatureDocs(options: GenerateFeatureDocsOptions): Genera
     const reason = unsupported.get(feature.id)
     if (reason) result.unsupported.push({ id: feature.id, reason })
 
-    // A hand-written ticket is the human's: never replace it with a generated page.
+    // A hand-written ticket is the human's: never replace it with a generated
+    // page. Ownership is structural (`isHandWrittenFeaturePage`), so a ticket
+    // that merely quotes the marker is preserved.
     const path = join(root, relative)
-    if (existsSync(path)) {
-      const existing = readFileSync(path, "utf-8")
-      const generated = GENERATED_MARKERS.some((marker) => existing.includes(marker))
-      if (existing.trim().length > 100 && !generated) {
-        result.skipped.push(relative)
-        continue
-      }
+    if (existsSync(path) && isHandWrittenFeaturePage(readFileSync(path, "utf-8"))) {
+      result.skipped.push(relative)
+      continue
     }
 
     writeAtomically(path, renderLegacyFeatureDoc(feature))

@@ -52,10 +52,48 @@ export const EVIDENCE_REPORT_VERSION = 1
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 /**
- * The first line of every page this module (and the roadmap fallback) owns.
- * A page without it is hand-written and must never be replaced.
+ * The phrase the generated page carries in its ownership note. It is also the
+ * grep pattern for the `type: file` companion directive: a page that exists but
+ * carries no note fails audit #2. Ownership is decided structurally by
+ * `isHandWrittenFeaturePage`, never by finding this phrase in the body.
  */
 export const FEATURE_DOC_MARKER = "Generated from docs/roadmap.json"
+
+/** The exact blockquote note a generated page carries directly under its title. */
+function generatedNote(incomplete: boolean): string {
+  return incomplete
+    ? `${FEATURE_DOC_MARKER} and an INCOMPLETE merge proof. This page is not evidence that the item was reviewed or merged.`
+    : `${FEATURE_DOC_MARKER} and the merge proof. Do not edit manually.`
+}
+
+/**
+ * The single ownership rule for `docs/features/<id>.md`, shared by the report
+ * writer and the roadmap fallback.
+ *
+ * A generated page is exactly: `# title`, a blank line, then the generated note
+ * as a blockquote — the shape `renderMarkdownDocument` emits before any section.
+ * A hand-written ticket is preserved even when it quotes the marker in prose,
+ * inline code or an example block (a page about this generator inevitably
+ * does). An empty page is not a ticket, so the generator repairs it.
+ */
+export function isHandWrittenFeaturePage(markdown: string): boolean {
+  if (markdown.trim().length === 0) return false
+  const lines = markdown.split("\n")
+  if (!(lines[0] ?? "").startsWith("# ")) return true
+  let index = 1
+  while (index < lines.length && (lines[index] ?? "").trim() === "") index += 1
+  const first = (lines[index] ?? "").trimEnd()
+  const owned = new Set<string>([
+    `> ${generatedNote(false)}`,
+    `> ${generatedNote(true)}`,
+    // Exact first-blockquote notes emitted by earlier versions of the
+    // generator. Recognising them is what lets an explicit run migrate the old
+    // "File existence: not tracked" pages instead of treating them as tickets.
+    "> Generated from docs/roadmap.json — part of NoCowboy verification system.",
+    "> Generated from docs/roadmap.json — part of the NoCowboy verification system.",
+  ])
+  return !owned.has(first)
+}
 
 export type EvidenceReportStatus = "complete" | "incomplete"
 
@@ -537,10 +575,7 @@ export function renderFeatureEvidenceReport(data: EvidenceReportData): string {
   const commandCount = data.verify?.commands.length ?? 0
   const verifyPass = data.verify?.commands.filter((command) => command.exit === 0).length ?? 0
   const binary = data.diffstat.binary > 0 ? `, ${data.diffstat.binary} binary` : ""
-  const note =
-    data.status === "complete"
-      ? `${FEATURE_DOC_MARKER} and the merge proof. Do not edit manually.`
-      : `${FEATURE_DOC_MARKER} and an INCOMPLETE merge proof. This page is not evidence that the item was reviewed or merged.`
+  const note = generatedNote(data.status === "incomplete")
 
   const sections: Array<{ heading: string; lines: string[] }> = []
   if (data.status === "incomplete") {
@@ -854,7 +889,7 @@ export function writeFeatureReports(
     if (!isSafeID(id)) continue
     if (preserve) {
       const existing = path.join(root, reportRelativePath(id))
-      if (existsSync(existing) && !readFileSync(existing, "utf-8").includes(FEATURE_DOC_MARKER)) {
+      if (existsSync(existing) && isHandWrittenFeaturePage(readFileSync(existing, "utf-8"))) {
         summary.blocked.push({ id, reason: `a hand-written page exists at ${reportRelativePath(id)}` })
         continue
       }

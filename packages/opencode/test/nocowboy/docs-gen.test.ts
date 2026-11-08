@@ -182,6 +182,27 @@ describe("generate-feature-docs", () => {
     expect(readFileSync(path.join(root, "docs/features/documented.md"), "utf-8")).toContain("# Human ticket")
   })
 
+  it("preserves a hand-written page that quotes the marker", () => {
+    const { root } = fixture({ withProof: true })
+    const quoted = [
+      "# Human ticket",
+      "",
+      "The marker `Generated from docs/roadmap.json` is quoted in prose here.",
+      "",
+      "```markdown",
+      "> Generated from docs/roadmap.json and the merge proof. Do not edit manually.",
+      "```",
+      "",
+      "Human prose stays here.",
+      "",
+    ].join("\n")
+    write(root, "docs/features/documented.md", quoted)
+
+    const result = generateFeatureDocs({ root, date: "2026-01-01" })
+    expect(result.skipped).toEqual(["docs/features/documented.md"])
+    expect(readFileSync(path.join(root, "docs/features/documented.md"), "utf-8")).toBe(quoted)
+  })
+
   it("is idempotent: a second run produces the same bytes", () => {
     const { root } = fixture({ withProof: true })
     generateFeatureDocs({ root, date: "2026-01-01" })

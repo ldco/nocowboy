@@ -1,8 +1,10 @@
 # harness-feature-evidence-report — feature evidence report
 
-> Hand-written ticket. The generator preserves pages without the
-> `Generated from docs/roadmap.json` marker; delete this file to let
-> `generate-feature-docs` emit the proof-derived report after the merge proof is
+> Hand-written ticket. Ownership is structural: the generator owns a page only
+> when its first blockquote directly under the title is the exact generated
+> note. This page quotes `Generated from docs/roadmap.json` in prose and in an
+> example block, so it is preserved. Deleting this file is what lets
+> `generate-feature-docs` emit the proof-derived page once the merge proof is
 > recorded by `finish`.
 
 A completed roadmap item used to get `docs/features/<id>.md` generated from
@@ -27,6 +29,11 @@ the merged commit/tree. This item turns that proof into the human report.
 - `scripts/generate-feature-docs.ts` writes both tiers (the explicit run),
   and never overwrites a hand-written ticket. Without any proof it regenerates
   the roadmap-derived page, but the old placeholder is gone.
+- **One ownership rule.** `isHandWrittenFeaturePage` decides whether a page is
+  the human's. A generated page is exactly `# title`, a blank line, then the
+  exact generated note as a blockquote; a page that merely quotes the marker in
+  prose, inline code or an example block is hand-written and preserved. Both
+  `writeFeatureReports` and `generate-feature-docs` use that one predicate.
   `scripts/generate-docs.ts` refreshes **complete** reports in its write mode so
   the automatic commit hook cannot rewrite the whole feature archive from
   version-1 history.
@@ -43,26 +50,48 @@ the merged commit/tree. This item turns that proof into the human report.
 
 | path | change |
 | --- | --- |
-| `packages/opencode/src/nocowboy/roadmap/evidence-report.ts` | new — proof loading (complete/incomplete), pure renderer, verify wiring, batch writer (893 lines) |
+| `packages/opencode/src/nocowboy/roadmap/evidence-report.ts` | new — proof loading (complete/incomplete), pure renderer, structural ownership predicate, verify wiring, batch writer (928 lines) |
 | `packages/opencode/src/nocowboy/roadmap/merge-artifact.ts` | exports the shape guards (`isAcEvidence`, `isDomainCheck`, `isIdentity`, `isVerifyCommandResult`) so the report has one source of truth for what a proof contains (+18/−14) |
 | `packages/opencode/src/nocowboy/audit/release-report.ts` | exports the shared renderer (`markdownCell`, `renderMarkdownTable`, `renderMarkdownDocument`) and uses it for every audit table (+130/−45) |
-| `scripts/generate-feature-docs.ts` | rewired: complete and INCOMPLETE proof pages, roadmap fallback without placeholders, hand-written guard, `--date` / `--feature` (+246/−51) |
+| `scripts/generate-feature-docs.ts` | rewired: complete and INCOMPLETE proof pages, roadmap fallback without placeholders, the shared ownership predicate, `--date` / `--feature` (+246/−51) |
 | `scripts/generate-docs.ts` | write mode refreshes complete proof reports; incomplete proofs are left to the explicit generator (+18/−0) |
-| `packages/opencode/test/nocowboy/feature-evidence-report.test.ts` | new — sections, proof-vs-notes, determinism, incomplete/missing/foreign, verify wiring, audit #2 subprocess (488 lines) |
-| `packages/opencode/test/nocowboy/docs-gen.test.ts` | new — generator end to end: complete proof, v1 INCOMPLETE page, legacy fallback, hand-written guard, idempotence (217 lines) |
+| `packages/opencode/test/nocowboy/feature-evidence-report.test.ts` | new — sections, proof-vs-notes, determinism, incomplete/missing/foreign, marker-quoting ownership regression, verify wiring, audit #2 subprocess (526 lines) |
+| `packages/opencode/test/nocowboy/docs-gen.test.ts` | new — generator end to end: complete proof, v1 INCOMPLETE page, legacy fallback, marker-quoting guard, idempotence (238 lines) |
 
-Code diffstat without this page: `7 files changed, 2010 insertions(+), 110 deletions(-)`.
+Code diffstat without this page: `7 files changed, 2104 insertions(+), 110 deletions(-)`.
 
 ## Verify commands
 
 | command | exit | evidence |
 | --- | ---: | --- |
 | `cd packages/opencode && bun run typecheck` | 0 | `$ tsgo --noEmit` — no diagnostics |
-| `cd packages/opencode && bun run script/test-runner.ts feature-evidence-report docs-gen` | 0 | `2 files \| 2 passed \| 0 failed \| 0 flaky \| 3.8s` |
+| `cd packages/opencode && bun run script/test-runner.ts feature-evidence-report docs-gen` | 0 | `2 files \| 2 passed \| 0 failed \| 0 flaky \| 4.1s` |
 | `cd packages/opencode && bun run script/test-runner.ts release-report merge-artifact task-worktree docs-regen roadmap-verify roadmap-audit generate-docs` | 0 | `8 files \| 8 passed \| 0 failed \| 0 flaky \| 14.5s` |
 | `bun run docs:check` | 0 | `PASS version 1.25.0 …`, `✅ Generated docs are in sync with docs/roadmap.json`, `✅ known-issues.md version matches …` |
 | `bun scripts/audit-baseline-guard.ts` | 0 | `audit baseline guard: OK (no entries dropped for files invisible to this tree)` |
 | `bun scripts/ownership-manifest.ts --check` | 0 | `✅ ownership manifest in sync: 14 owned, 38 adapted, 6 generated patterns, 7 call sites` |
+
+Ownership probes on temp repositories (`/tmp/nocowboy/ownership-probe.ts`):
+
+```json
+{
+  "probe1_hand_written_quoting_marker": {
+    "written": [],
+    "blocked": ["probe"],
+    "preserved_byte_identical": true
+  },
+  "probe2_generated_page": {
+    "written": ["docs/features/probe.md"],
+    "contains_new_title": true,
+    "contains_old_title": false
+  }
+}
+```
+
+The first page quotes `Generated from docs/roadmap.json` in prose and inside an
+example block; it is preserved byte-for-byte and reported as `blocked`. The
+second page carries the generated note directly under its title; it is replaced
+with the fresh report.
 
 `docs:check` runs `version:check` and `generate-docs.ts --check`; it does not
 write anything. The full `bun run script/test-runner.ts nocowboy` sweep (473
@@ -138,7 +167,13 @@ recorded one verbatim.
 - The generated page's verification depends on the marker phrase
   `Generated from docs/roadmap.json`; changing the renderer note without the
   directive would make audit #2 report a false failure. The marker is a single
-  exported constant (`FEATURE_DOC_MARKER`) used by both sides.
+  exported constant (`FEATURE_DOC_MARKER`) used by both sides. Ownership does
+  not use that constant: it compares the exact first blockquote against the
+  notes `renderMarkdownDocument` emits (plus the two exact legacy notes), so a
+  ticket that quotes the marker cannot be mistaken for a generated page.
+- A hand-written page whose first blockquote happens to be byte-identical to a
+  generated note is treated as generated. That is the documented contract: the
+  note is the ownership claim, not a string found anywhere in the body.
 - Domain coverage is reported, not enforced, by this item: a required check that
   the review never recorded appears under Risks and Unchecked zones, while the
   proof gate that rejects such a review lives in `merge-artifact.ts`.
