@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "harness-merge-proof",
+  "branch": "task/harness-merge-proof",
+  "merged_sha": "61d5dd240200d5b3e87926ca69d30b1e7674bb79",
+  "head": "61d5dd240200d5b3e87926ca69d30b1e7674bb79",
+  "tree": "01ccb06701fcaf22403732352d3cf6ab14d8c53e",
+  "at": "2026-11-08T12:27:08.949Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "61d5dd240200 vs 61d5dd240200"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
