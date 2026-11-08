@@ -62,7 +62,7 @@
   > - `docs/backlog/1.27.0/audit-batch-review.md` — LLM-ревью объединённого диффа; не дублируется здесь.
   >
   > Source: docs/backlog/working/1.26.5/harness-item-pipeline.md
-- ⬜ Harness multi runner
+- 🔵 Harness multi runner
   > > Релиз v1.26.5 (P2). Многопроцессный режим — только как раннеры одной очереди с единственным писателем trunk, а не как N независимых кондукторов.
   >
   > ## Контекст
