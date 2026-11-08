@@ -130,7 +130,7 @@
   > Source: docs/backlog/working/1.26.0/audit-domain-api-db.md
   `verify:file docs/features/audit-domain-api-db.md`
   `verify:test packages/opencode/test/nocowboy/audit/api-db/api-db.test.ts`
-- ⬜ Audit domain code quality
+- 🔵 Audit domain code quality
   > > Релиз v1.26.0. «Code best practices» — это домен, а не один линтер и не только god files.
   >
   > ## Контекст

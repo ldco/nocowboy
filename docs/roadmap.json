@@ -360,7 +360,7 @@
     {
       "id": "audit-domain-code-quality",
       "title": "Audit domain code quality",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.26.0",
       "notes": "> Релиз v1.26.0. «Code best practices» — это домен, а не один линтер и не только god files.\n\n## Контекст\n\nСейчас есть typecheck, quality ratchet, dead code, duplication, god files (1.25). Нет системного code-quality:\nархитектура, связность/связанность, обработка ошибок, конкурентность, утечки ресурсов, тесты, документация,\nграницы модулей, магические числа, API-дизайн. Язык/фреймворк добавляет свои best practices (см. stack packs).\n\n## Что проверяем\n\n- **Структура:** god files/functions, сложность, дублирование, слои, направление зависимостей, связность/связанность, границы модулей.\n- **Надёжность:** обработка ошибок, пустые catch, глотание исключений, ретраи, таймауты, конкурентность, гонки, утечки ресурсов/подписок/таймеров, graceful shutdown.\n- **Типы и контракты:** strict, any/unknown, exhaustive switch, discriminated unions, nullable, API-дизайн.\n- **Тесты:** покрытие критичных путей, негативные кейсы, flaky, тесты против сломанного кода, mutation survival (RENAR).\n- **Документация:** README, ADR, публичные API, устаревшие комментарии.\n- **Чистота:** мёртвый код, неиспользуемые зависимости, магические числа, конфиг, naming, форматирование.\n- **Языковые best practices:** per-language (TS/Python/Go/Rust/Java/Kotlin/PHP/Ruby/C#) — в stack packs.\n\n## Как проверяем\n\n- Детерминированно: размер/сложность/дублирование/линт/типы/мёртвый код/утечки по AST.\n- Semantic: архитектурные смелы, error paths, конкурентность, качество тестов, границы.\n- Вручную: архитектурный sign-off, ADR review — attestation.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/rules/*` (structure/quality)\n- `packages/opencode/src/nocowboy/audit/semantic/*`\n- `packages/opencode/src/nocowboy/audit/precision/*` (corpus)\n- `scripts/quality-ratchet.ts`\n\n## AC\n\n- Каждая категория имеет проверку (детерминированную или semantic) и corpus-кейс.\n- God files/functions, дублирование, пустые catch, утечки, flaky-тесты ловятся.\n- Blocking только при FP=0; отчёт с code-quality-секцией.\n- Тесты на категории; неподдержанный язык — unchecked.\n\n**Priority:** P1\n\n**Version при импорте:** v1.26.0\n\nSource: docs/backlog/working/1.26.0/audit-domain-code-quality.md",
       "source": "docs/backlog/working/1.26.0/audit-domain-code-quality.md",
@@ -373,7 +373,11 @@
           "type": "test",
           "path": "packages/opencode/test/nocowboy/audit/code-quality/code-quality.test.ts"
         }
-      ]
+      ],
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-08T04:51:29.488Z"
+      }
     },
     {
       "id": "audit-domain-devops",
