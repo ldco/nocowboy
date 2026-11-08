@@ -340,7 +340,7 @@
   > - `harness-slot-pool.md` — пул, на котором меряется ширина.
   >
   > Source: docs/backlog/working/1.26.5/harness-width-8-benchmark.md
-- ⬜ Harness workspace lease
+- 🔵 Harness workspace lease
   > > Релиз v1.26.5. Пока идёт roadmap-прогон, trunk принадлежит ему: второй инстанс и его субагенты не могут писать в основную рабочую копию.
   >
   > ## Контекст
