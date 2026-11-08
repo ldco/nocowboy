@@ -99,7 +99,7 @@
 
 ## v1.24.0
 
-- ⬜ Self-application: аудит на самом NoCowboy как release-артефакт
+- 🔵 Self-application: аудит на самом NoCowboy как release-артефакт
   > ## Контекст
   > Baseline большой, precision не публикуется. Нет доказательства, что аудит полезен на себе, а не только на фикстурах.
   >
@@ -145,7 +145,7 @@
 
 ## v1.25.0 — Аудит-программа, финальная волна — полный self-application отчёт с adversarial-верификацией, release-budget scope и verifier wiring, god-files, import-cycles и non-code assets, MCP-гигиена, инкрементальный merge-gate и целостность merge-state
 
-- ⬜ Audit dead code shrink continuation
+- 🔵 Audit dead code shrink continuation
   > ## Контекст
   >
   > После 1.24.0 baseline: graph 1359, workflow 1427 (бюджет 1493/1627 — уже зелёный с запасом).
@@ -191,7 +191,7 @@
   `verify:test packages/opencode/test/nocowboy/audit/graph/graph.test.ts`
   `verify:test packages/opencode/test/nocowboy/audit/graph/baseline-budget.test.ts`
   `verify:cmd bun run audit:budget -- --release-version 1.25.0`
-- ⬜ Audit import cycles self-reexport policy
+- 🔵 Audit import cycles self-reexport policy
   > ## Контекст
   >
   > В baseline 207 записей `graph/import-cycles`; release-отчёт печатает их как confirmed `imports itself`.

@@ -453,7 +453,7 @@
     {
       "id": "audit-self-application-report",
       "title": "Self-application: аудит на самом NoCowboy как release-артефакт",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.24.0",
       "notes": "## Контекст\nBaseline большой, precision не публикуется. Нет доказательства, что аудит полезен на себе, а не только на фикстурах.\n\n## Что делает\n- `audit full` на релизе; отчёт: находки по языкам/правилам, confirmed/hypothesis, shrink baseline, FP, найденные adversarial.\n- Release artifact `docs/releases/<version>-audit.md`.\n- Цель сокращения baseline и реальные исправленные дефекты (не только «приняли в baseline»).\n- Публичный отчёт как часть релиза.\n\n## Точки кода\n- `audit/workflow.ts`, `scripts/audit-*.ts`, `docs/releases/`\n- CI release job\n\n## AC\n- Отчёт генерируется и входит в релиз.\n- Baseline сокращён на целевой процент.\n- Минимум N реальных дефектов исправлено (не baseline).\n- Отчёт воспроизводим одной командой.\n\n**Priority:** P1\n**Version при импорте:** v1.24.0\n\n## Зависимости\n`audit-ci-merge-gate`.\n\nSource: docs/backlog/working/1.24.0/audit-self-application-report.md\nAudit #2 FAILED — re-opened for a fix: FAIL audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n    ✅ test packages/opencode/test/nocowboy/audit/semantic/live.test.ts\n  📌 Audit semantic live verifier [v1.26.0]\n    ✅ file docs/features/audit-semantic-live-ve",
       "source": "docs/backlog/working/1.24.0/audit-self-application-report.md",
@@ -515,12 +515,16 @@
         "epic": true,
         "at": "2026-11-08T13:54:26.892Z",
         "attempts": 1
+      },
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-08T14:26:37.857Z"
       }
     },
     {
       "id": "audit-dead-code-shrink-continuation",
       "title": "Audit dead code shrink continuation",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.25.0",
       "notes": "## Контекст\n\nПосле 1.24.0 baseline: graph 1359, workflow 1427 (бюджет 1493/1627 — уже зелёный с запасом).\nВнутри 992 `graph/dead-exports` и 157 `graph/unreachable-symbols`, и оба правила — **hypothesis**, не blocking.\nОтдельный «confidence calibration» не нужен: единственные hypothesis-находки — это и есть эти два правила.\nНужен следующий target и политика, а не research-проект.\n\n## Что делает\n\n- Ставит новый target: start 1359/1427, shrink 10% → 1223/1284, с owner/reason/expires и планом\n  «какие правила/пакеты дают больше всего записей и что делаем».\n- Сокращает реальными исправлениями/повышением точности; публичный API не выпиливается.\n- Фиксирует политику: graph dead-code остаётся hypothesis, пока у правила не измерен FP на corpus;\n  в 1.25.0 ни одно graph-правило не поднимается до blocking.\n- Release-отчёт печатает долю confirmed.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/rules/graph.ts`\n- `packages/opencode/src/nocowboy/audit/baseline-command.ts`\n- `scripts/audit-baseline.json`, `scripts/audit-workflow-baseline.json`, `scripts/audit-baseline-notes.json`\n- `packages/opencode/src/nocowboy/audit/shrink-report.ts`\n- `packages/opencode/src/nocowboy/audit/release-report.ts`\n\n## AC\n\n- Baseline уменьшен до нового target; числа до/после приложены.\n- Каждая удалённая запись реально больше не возникает (нет prune живых находок).\n- Публичный API не выпилен; каждое удаление обосновано.\n- `audit:budget --release-version 1.25.0` проходит; тесты reachability не ослаблены.\n- В отчёте есть доля confirmed; graph-правила не подняты до blocking.\n\n**Priority:** P2\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-dead-code-shrink-continuation.md\nAudit #2 FAILED — re-opened for a fix: FAIL audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n    ✅ test packages/opencode/test/nocowboy/audit/semantic/live.test.ts\n  📌 Audit semantic live verifier [v1.26.0]\n    ✅ file docs/features/audit-semantic-live-ve",
       "source": "docs/backlog/working/1.25.0/audit-dead-code-shrink-continuation.md",
@@ -555,12 +559,16 @@
         "epic": false,
         "at": "2026-11-08T13:54:26.892Z",
         "attempts": 1
+      },
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-08T14:26:38.431Z"
       }
     },
     {
       "id": "audit-import-cycles-self-reexport-policy",
       "title": "Audit import cycles self-reexport policy",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.25.0",
       "notes": "## Контекст\n\nВ baseline 207 записей `graph/import-cycles`; release-отчёт печатает их как confirmed `imports itself`.\nПроверка исходников: это **не** ложные срабатывания импортёра, а осознанный паттерн `export * as X from \".\"` / `from \"./stem\"` — 220 вхождений в src (`auth/index.ts`, `agent/agent.ts:572`, `bus/bus-event.ts:45`, `file/ripgrep.ts:481`). Правило `findImportCycles` (`rules/graph.ts:598-621`) честно видит self-loop и помечает его `confirmed/error`. Итог: 207 из 278 confirmed — шум, который топит реальный сигнал.\n\n## Что делает\n\n- Фиксирует политику: self re-export — это namespace-конвенция, а не межмодульный цикл.\n- Выносит self re-export в отдельное non-blocking правило `graph/self-reexport` (hypothesis/coverage), а `import-cycles` оставляет только циклам между модулями.\n- Честно prunes 207 записей baseline с reason; настоящий цикл `A → B → A` по-прежнему флагается.\n- Если решим убирать сам паттерн — это отдельный тикет; здесь только аудит.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/rules/graph.ts` (`findImportCycles`, `GRAPH_RULE_IDS`)\n- `packages/opencode/src/nocowboy/knowledge-graph/importer.ts`\n- `scripts/audit-baseline.json`, `scripts/audit-workflow-baseline.json`\n- `packages/opencode/test/nocowboy/audit/graph/graph.test.ts`\n\n## AC\n\n- В `graph/import-cycles` больше нет self-записей; реальный `A → B → A` даёт ровно одну.\n- Self re-export виден явно в отдельной секции/покрытии, не как blocking error.\n- Baseline сокращён ровно на исчезнувшие 207 id (prune с reason), числа до/после приложены.\n- В `docs/releases/<version>-audit.md` нет строк `imports itself`.\n- Тесты: self re-export не цикл; настоящий цикл ловится.\n\n**Priority:** P1\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-import-cycles-self-reexport-policy.md\nAudit #2 FAILED — re-opened for a fix: FAIL audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n    ✅ test packages/opencode/test/nocowboy/audit/semantic/live.test.ts\n  📌 Audit semantic live verifier [v1.26.0]\n    ✅ file docs/features/audit-semantic-live-ve",
       "source": "docs/backlog/working/1.25.0/audit-import-cycles-self-reexport-policy.md",
@@ -595,6 +603,10 @@
         "epic": false,
         "at": "2026-11-08T13:54:26.892Z",
         "attempts": 1
+      },
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-08T14:26:39.024Z"
       }
     }
   ],
