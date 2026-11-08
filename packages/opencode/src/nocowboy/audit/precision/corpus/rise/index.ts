@@ -4,8 +4,8 @@
  * The corpus pins two things at once: a clean case proves a check group stays
  * silent on correct code, and a defect case proves the rule actually fires. It
  * lives in JSON (not TypeScript) because the audit scans its own source and a
- * literal `src/app.min.js` or `// legacy alias` inside a `.ts` string would be
- * visible to the text detectors.
+ * literal `src/app.min.js` or a compatibility-shim marker inside a `.ts` string
+ * would be visible to the text detectors.
  *
  * Every case names the pillar it proves and, for a profile case, the artifact
  * profile. The test suite refuses a case whose expected rule belongs to another

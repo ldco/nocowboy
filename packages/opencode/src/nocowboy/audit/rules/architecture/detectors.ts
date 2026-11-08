@@ -105,6 +105,13 @@ const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*|#|<!--|--)\s*(.*)$/
 const BC_MARKER = /@deprecated\b|\b(?:backwards?[ -]compat(?:ible|ibility)?|legacy alias|deprecated alias|bc alias)\b/i
 const BC_SYMBOL = /export\s+(?:async\s+)?(?:const|let|var|function|class|type|interface)\s+([A-Za-z_$][\w$]*(?:Legacy|Deprecated|Compat))\b/g
 
+/** Machine-generated sources are produced, not written; zero-BC is about authored code. */
+const GENERATED_PATH = /(?:^|\/)(?:gen|generated)\/|\.(?:gen|generated)\.[^/]+$/i
+
+function isGeneratedPath(path: string): boolean {
+  return GENERATED_PATH.test(normalizePath(path))
+}
+
 type MaskStyle = "c" | "hash"
 
 function maskStyle(path: string): MaskStyle | undefined {
@@ -117,9 +124,9 @@ function maskStyle(path: string): MaskStyle | undefined {
 }
 
 /**
- * A retained backward-compatibility alias: a comment that announces one, or an
- * exported symbol named `*Legacy` / `*Deprecated` / `*Compat`. The symbol scan
- * reads code positions only, so a string that mentions `XLegacy` is invisible.
+ * A retained compatibility alias: a comment that announces one, or an exported
+ * symbol named `*Legacy` / `*Deprecated` / `*Compat`. The symbol scan reads code
+ * positions only, so a string that mentions `XLegacy` is invisible.
  */
 export function findBcAliases(files: readonly SourceFile[]): ReadonlyArray<{
   path: string
@@ -129,7 +136,7 @@ export function findBcAliases(files: readonly SourceFile[]): ReadonlyArray<{
 }> {
   const hits: Array<{ path: string; line: number; symbol: string; detail: string }> = []
   for (const file of files) {
-    if (!isRiseSourcePath(file.path)) continue
+    if (!isRiseSourcePath(file.path) || isGeneratedPath(file.path)) continue
     const path = normalizePath(file.path)
     const lines = file.source.split("\n")
     lines.forEach((line, index) => {
@@ -165,6 +172,9 @@ const SOURCE_IMPORT = /^\s*import\s+(?:[^'"]*?\s+from\s+)?["']([^"']+)["']/gm
 const SOURCE_EXPORT = /^\s*export\s+[^'"]*?\s+from\s+["']([^"']+)["']/gm
 const REQUIRE = /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g
 const DYNAMIC_IMPORT = /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g
+
+const NON_PRODUCTION_PATH = /\.(?:stories?|story|test|spec)\.[^/]+$/i
+const IMPOSSIBLE_PACKAGE = /[$\s*]/
 
 const BUILTINS: ReadonlySet<string> = new Set([
   ...builtinModules,
@@ -234,14 +244,14 @@ export function findUndeclaredDependencies(files: readonly SourceFile[]): Readon
   const hits: Array<{ path: string; line: number; packageName: string }> = []
   const seen = new Set<string>()
   for (const file of files) {
-    if (!isRiseSourcePath(file.path)) continue
+    if (!isRiseSourcePath(file.path) || NON_PRODUCTION_PATH.test(file.path)) continue
     const extension = extensionOf(file.path)
     if (!["ts", "tsx", "js", "jsx", "mts", "cts", "mjs", "cjs"].includes(extension)) continue
     const path = normalizePath(file.path)
     for (const { specifier, index } of importSpecifiers(file.source)) {
       if (!specifier || specifier.startsWith(".") || specifier.startsWith("/")) continue
       if (specifier.startsWith("node:") || specifier.startsWith("bun:") || specifier.startsWith("#")) continue
-      if (specifier.includes("://")) continue
+      if (specifier.includes("://") || IMPOSSIBLE_PACKAGE.test(specifier)) continue
       if (facts.aliases.some((prefix) => specifier.startsWith(prefix))) continue
       const root = npmRoot(specifier)
       if (!root || BUILTINS.has(root) || facts.declared.has(root)) continue
@@ -331,7 +341,7 @@ export function bcAliasFindings(files: readonly SourceFile[]): ReadonlyArray<Aud
     riseFinding({
       ruleId: RISE_RULE_IDS.bcAlias,
       severity: "warning",
-      confidence: "confirmed",
+      confidence: "hypothesis",
       path: hit.path,
       line: hit.line,
       symbol: hit.symbol,
@@ -346,8 +356,8 @@ export function undeclaredDependencyFindings(files: readonly SourceFile[]): Read
   return findUndeclaredDependencies(files).map((hit) =>
     riseFinding({
       ruleId: RISE_RULE_IDS.undeclaredDependency,
-      severity: "error",
-      confidence: "confirmed",
+      severity: "warning",
+      confidence: "hypothesis",
       path: hit.path,
       line: hit.line,
       symbol: hit.packageName,

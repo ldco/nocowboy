@@ -16,6 +16,7 @@ import {
   normalizePath,
   type SourceFile,
 } from "../../contract/domain/source"
+import { buildCodeMask, isCode as isCodePosition } from "../../contract/text"
 import type { AuditFinding } from "../../finding"
 import { RISE_RULE_IDS } from "../../rules/architecture/catalog"
 import { riseFinding } from "../../rules/architecture/finding"
@@ -91,16 +92,36 @@ function argvSecretFindings(files: readonly SourceFile[]): AuditFinding[] {
   return findings
 }
 
+/**
+ * Blank comments and strings, preserving length and newlines. A log call is
+ * code; a secret *identifier* passed to it is code. The word "token" inside the
+ * message string is documentation, not a leaked value.
+ */
+function maskStyle(path: string): "c" | "hash" {
+  return ["py", "rb", "php"].includes(extensionOf(path)) ? "hash" : "c"
+}
+
+function maskedLines(source: string, style: "c" | "hash"): string[] {
+  const mask = buildCodeMask(source, style)
+  const chars = source.split("")
+  for (let index = 0; index < chars.length; index++) {
+    if (chars[index] !== "\n" && !isCodePosition(mask, index)) chars[index] = " "
+  }
+  return chars.join("").split("\n")
+}
+
 function logSecretFindings(files: readonly SourceFile[]): AuditFinding[] {
   const findings: AuditFinding[] = []
   for (const file of files) {
     if (!isCode(file.path)) continue
     const path = normalizePath(file.path)
     const lines = file.source.split("\n")
+    const codeLines = maskedLines(file.source, maskStyle(file.path))
     lines.forEach((line, index) => {
-      if (!LOG_CALL.test(line)) return
-      if (!SECRET_NAME.test(line)) return
-      if (ESCAPE_HELPER.test(line)) return
+      const code = codeLines[index] ?? ""
+      if (!LOG_CALL.test(code)) return
+      if (!SECRET_NAME.test(code)) return
+      if (ESCAPE_HELPER.test(code)) return
       findings.push(
         riseFinding({
           ruleId: RISE_RULE_IDS.cliSecretInLog,

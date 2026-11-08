@@ -81,7 +81,7 @@ Profile rules never appear in a universal pillar check list; the test
 | 2. Web and CLI/TUI+MCP implemented; the rest explicit scaffolds | `rise.test.ts` › `web, CLI and MCP corpus cases are checked profiles`, `library, desktop and data are explicit scaffolds reporting unchecked`; corpus cases `rise-profile-{web,cli,mcp}-{clean,defect}` |
 | 3. PM4 A–G mapped; web specifics not universal | table above; `rise.test.ts` › `web, CLI and MCP specifics are never presented as universal`, `every defect expectation belongs to its pillar or its profile` |
 | 4. Applies to any project; report covers pillars and profile | `rise.test.ts` › `a project with no artifact profile leaves every profile empty` (`runRiseAudit` on a generic temp project), `the section renders pillars, profiles and the advisory posture` |
-| 5. Clean cases FP=0; "compliant" never emitted without a check; per-pillar + zero-BC tests | `clean cases produce no findings (FP=0)`, `an empty file set never reports a completed check`, `a checked pillar always names at least one executed check`, `zero-BC: a retained alias is reported and a single shape is clean` |
+| 5. Clean cases FP=0; "compliant" never emitted without a check; per-pillar + zero-BC tests | `clean cases produce no findings (FP=0)`, `an empty file set never reports a completed check`, `a checked pillar always names at least one executed check`, `zero-BC: a retained alias is reported and a single shape is clean`, `real-tree posture: every RISE finding in the production source tree is hypothesis-only` |
 
 ## Commands
 
@@ -94,6 +94,40 @@ Recorded result for this change:
 
 - `bun run typecheck` — clean (exit 0, no output).
 - `bun run script/test-runner.ts nocowboy/audit` — `55 files | 55 passed | 0 failed | 0 flaky`.
+
+## Real-tree posture (FP proof)
+
+The domain is not wired into the merge gate, and no RISE rule is in the
+blocking policy. The new rules that produce findings on this repository are
+`hypothesis`-only, as required (`rise.test.ts` › `real-tree posture: every RISE
+finding in the production source tree is hypothesis-only`; the full-tree probe
+that produced the counts below is recorded in this document):
+
+- `rise/bc-alias` — 24 hypotheses. It reads authored comments and exported
+  `*Legacy`/`*Deprecated`/`*Compat` names; a comment that mentions compatibility
+  may describe an accepted migration rather than a retained bridge, so the
+  verdict is a hypothesis. Machine-generated paths (`**/gen/**`,
+  `*.gen.ts`) are excluded.
+- `rise/undeclared-dependency` — 13 hypotheses. Manifest and workspace
+  resolution is text-based; a dynamically loaded optional plugin or a workspace
+  script can look undeclared. Non-production files (`*.stories.*`, `*.spec.*`,
+  `*.test.*`) and impossible package names (`$`-suffixed transform data) are
+  skipped.
+- `rise/cli-escape-injection` — 32 hypotheses (already hypothesis by design).
+
+Rules that produce no finding on this tree (FP=0 by silence):
+`rise/config-as-data`, `rise/layout-waste`, `rise/non-idempotent-retry`,
+`rise/web-cookie-insecure`, `rise/web-csrf-missing`, `rise/web-csp-absent`,
+`rise/cli-secret-in-argv`, `rise/mcp-tool-without-schema`.
+
+Two FP classes were removed rather than baselined:
+
+- `rise/mcp-tool-without-schema` now checks the code mask, so a comment, a
+  string literal and a `function registerTool(` declaration cannot look like a
+  tool registration.
+- `rise/cli-secret-in-log` checks the code mask, so the word "token" inside a
+  log message is not a leaked secret; only a secret *identifier* passed to the
+  logger fires.
 
 ## Posture
 

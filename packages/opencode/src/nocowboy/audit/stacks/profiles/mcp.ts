@@ -16,6 +16,7 @@ import {
   normalizePath,
   type SourceFile,
 } from "../../contract/domain/source"
+import { buildCodeMask, isCode as isCodePosition } from "../../contract/text"
 import type { AuditFinding } from "../../finding"
 import { RISE_RULE_IDS } from "../../rules/architecture/catalog"
 import { riseFinding } from "../../rules/architecture/finding"
@@ -25,6 +26,7 @@ import type { ProfileDefinition, ProfileScanResult } from "./types"
 const MCP_DEPENDENCIES = ["@modelcontextprotocol/sdk", "fastmcp", "mcp-server", "@modelcontextprotocol/server"] as const
 const MCP_CONFIG_FILES = ["mcp.json", ".mcp.json", "mcp-config.json"] as const
 const TOOL_REGISTRATION = /\b(?:server\.tool|registerTool|Tool\.define)\s*(?:<[^>]*>)?\s*\(/g
+const DECLARATION_PREFIX = /(?:function|const|let|var)\s+$/
 const SCHEMA_MARKER = /\b(?:inputSchema|outputSchema|parameters|schema)\s*:|z\.object\s*\(|\bzod\b/
 const CONTRACT_PERMISSION_RULE = "contract/tool-permission"
 
@@ -48,8 +50,15 @@ function toolSchemaFindings(files: readonly SourceFile[]): AuditFinding[] {
   for (const file of files) {
     if (!isCode(file.path)) continue
     const path = normalizePath(file.path)
+    const mask = buildCodeMask(file.source, "c")
     for (const match of file.source.matchAll(TOOL_REGISTRATION)) {
-      const open = (match.index ?? 0) + match[0].length - 1
+      const index = match.index ?? 0
+      // A registration is a call in code, never a comment, a string or a
+      // `function registerTool(` declaration.
+      if (!isCodePosition(mask, index)) continue
+      const prefix = file.source.slice(Math.max(0, index - 32), index)
+      if (DECLARATION_PREFIX.test(prefix)) continue
+      const open = index + match[0].length - 1
       const region = balancedRegion(file.source, open, { open: "(", close: ")" })
       if (!region) continue
       if (SCHEMA_MARKER.test(region)) continue

@@ -12,6 +12,7 @@ import {
 import { RISE_PILLAR_IDS } from "../../../../src/nocowboy/audit/rules/architecture/types"
 import { RISE_CORPUS, scanRiseCorpus } from "../../../../src/nocowboy/audit/precision/corpus/rise"
 import { RISE_PROFILES } from "../../../../src/nocowboy/audit/stacks/profiles"
+import { listAuditSourceFiles } from "../../../../src/nocowboy/audit/capability"
 import { coreRegistry } from "../../../../src/nocowboy/audit/registry"
 import type { SourceFile } from "../../../../src/nocowboy/audit/contract/domain/types"
 
@@ -234,6 +235,24 @@ describe("report and honesty", () => {
     const text = renderRiseSection(analysis).join("\n")
     expect(text).toContain("Profiles that are not checked")
     expect(text).toContain("scaffold:")
+  })
+})
+
+describe("real-tree posture", () => {
+  test("every RISE finding in the production source tree is hypothesis-only", async () => {
+    const root = resolve(import.meta.dir, "../../../../../..")
+    // A bounded production slice keeps the posture guard fast while still
+    // covering the tree where the text rules fire (audit, CLI, agent, config).
+    const files = listAuditSourceFiles(root)
+      .filter((path) => path.startsWith("packages/opencode/src/"))
+      .filter((path) => !path.includes("/test/") && !path.includes("/tests/"))
+      .map((path) => ({ path, source: readFileSync(join(root, path), "utf-8") }))
+    const analysis = await analyzeRiseFiles(files)
+    const riseFindings = analysis.findings.filter((finding) => finding.ruleId.startsWith("rise/"))
+    for (const finding of riseFindings) {
+      const verdict = finding.confidence === "hypothesis" ? "hypothesis" : `${finding.ruleId} at ${finding.path}:${finding.line}`
+      expect(verdict).toBe("hypothesis")
+    }
   })
 })
 
