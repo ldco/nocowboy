@@ -9,7 +9,7 @@
 
 ## v1.26.5
 
-- ⬜ Harness audit scope
+- 🔵 Harness audit scope
   > > Релиз v1.26.5. Полный audit #2 — один раз в конце прогона. На dependency-границах — scoped-проверка только новых merge'ей, а не полный `--all` по всем 882 директивам.
   >
   > ## Контекст
@@ -58,7 +58,7 @@
   > - 1.27.0 `audit-orchestrator.md` / `audit-terminology.md` — канон `completion-audit`; этот тикет — его scope-оптимизация, не дубль.
   >
   > Source: docs/backlog/working/1.26.5/harness-audit-scope.md
-- ⬜ Harness auto merge on PASS
+- 🔵 Harness auto merge on PASS
   > > Релиз v1.26.5. APPROVED-вердикт ревьюера сам ставит item в merge-queue: между «ревью прошло» и «merge пошёл» нет хода модели.
   >
   > ## Контекст
@@ -99,7 +99,7 @@
   > - `harness-merge-queue-default.md` — очередь должна быть путём по умолчанию.
   >
   > Source: docs/backlog/working/1.26.5/harness-auto-merge-on-pass.md
-- ⬜ Harness batch touch map
+- 🔵 Harness batch touch map
   > > Релиз v1.26.5. Детерминированный precheck пересечений: два item'а, которые трогают одни файлы или one-hop соседей, не идут в параллель и не мержатся вслепую.
   >
   > ## Контекст
@@ -147,7 +147,7 @@
   > - `docs/backlog/1.27.0/audit-batch-review.md` — семантический разбор той же зоны.
   >
   > Source: docs/backlog/working/1.26.5/harness-batch-touch-map.md
-- ⬜ Harness item metrics
+- 🔵 Harness item metrics
   > > Релиз v1.26.5. Метрики по фазам каждого item'а: без них x5/x10 — вера, а не инженерия.
   >
   > ## Контекст
