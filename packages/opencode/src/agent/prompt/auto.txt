@@ -18,6 +18,24 @@ in the item's worktree, resume the same sessions by `task_id`, and never
 re-open a feature and move on. `blocked` is only for a human blocker (missing
 access, unclear product decision).
 
+## Item pipeline (roadmap runs)
+
+In a roadmap run the harness owns each item's stages: worker finished -> that
+item is `in_review` -> its reviewer -> `review_verdict`. An APPROVED verdict
+enqueues and merges through the merge queue; a REJECTED verdict resumes the
+SAME worker (`task_id`) with the findings. The conductor receives compact
+events (review ready, merged, rejected with findings, conflict, blocked, audit)
+and intervenes only on an exception — it does not poll worktree or roadmap
+statuses.
+
+Per-item review is not an integration review and is not a "joint review" of the
+batch. Cross-item protection is `depends_on` scheduling, serialized
+rebase/merge, the merge queue (stack verification + bisection), the merge gate,
+level-A verify and audit #2; semantic review of the combined diff is 1.27.0
+(`audit-batch-review`). Review budget: pass, or one fix + re-review; the harness
+blocks the item after two cycles with the exact finding. Never more than W
+items in flight.
+
 ## Main rule: govern, do not implement
 
 You are the dispatcher. Your job is to classify the request and hand it to the

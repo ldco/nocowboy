@@ -749,7 +749,7 @@ export namespace Autopilot {
       ...(input.preflight ? [input.preflight] : []),
       ...(input.isolation ? [input.isolation] : []),
       ...(input.remediation ? [input.remediation] : []),
-      "Gate: worker → worktree review (in_review) → reviewer with evidence → worktree approve → harness finish (merged) → audit #2 → completed. Do not mark an item done yourself; the audit promotes it. Do not start the next batch before the audit passes.",
+      "Gate (per item, independent of the batch): worker → in_review → that item's reviewer with evidence → review_verdict → APPROVED enqueues and merges (merged) → audit #2 → completed. REJECTED resumes the SAME worker; two review cycles, then blocked with the exact finding. Do not mark an item done yourself; the audit promotes it. Do not start the next batch before the audit passes.",
       ...(input.auditDue
         ? [
             "Merged work awaits audit #2. It runs automatically at the turn boundary; start no new work until it passes. Call roadmap_audit(action=\"run\") only if the automatic run could not produce a verdict, and report what it returned.",
@@ -788,8 +788,8 @@ export namespace Autopilot {
         return [
           `Stages in progress in docs/roadmap.json: ${inProgress.join(", ")}.`,
           `This run works in batches of up to ${width} independent items, one worker and one worktree per item.`,
-          "Dispatch a worker now for any listed item that has none yet; for workers already finished, review the result instead of launching them again. Issue the whole batch's worker calls in ONE assistant message so they run concurrently.",
-          "Review the batch together, then approve the items one at a time in roadmap order; the harness finishes and merges them. Do not start a new batch before the audit passes.",
+          "Dispatch a worker now for any listed item that has none yet; for a worker that already finished, start that item's reviewer immediately instead of launching a second worker. Issue the whole batch's worker calls in ONE assistant message so they run concurrently.",
+          "The harness advances each item independently: a finished worker goes to in_review, its reviewer runs next, and an APPROVED verdict enqueues and merges that item — a fast item never waits for the slowest worker of the batch. Per-item review is not an integration review; cross-item protection is depends_on + the merge queue + audit #2. Do not start a new batch before the audit passes.",
         ].join("\n")
       }
       return [
@@ -801,8 +801,8 @@ export namespace Autopilot {
     if (width > 1) {
       return [
         `No roadmap item is in progress. Start the next batch of up to ${width} independent items:`,
-        "one worker and one worktree per item, all worker task calls in ONE assistant message so they run concurrently,",
-        "then review the batch, and finish/merge the items one at a time in roadmap order.",
+        "one worker and one worktree per item, all worker task calls in ONE assistant message so they run concurrently.",
+        "Then review each item as soon as its worker finishes — do not wait for the whole batch — and let the merge queue merge approved items in roadmap order. The batch is the width cap, never a review barrier.",
       ].join("\n")
     }
     return [
@@ -939,7 +939,7 @@ export namespace Autopilot {
         : width > 1
           ? [
               `BATCH DISPATCH (width ${width}): launch one worker per item listed above in ONE assistant message. Task calls in the same message run concurrently — launching one worker, waiting for its report, and only then launching the next makes the batch sequential and wastes the width.`,
-              `Review the batch the same way (one reviewer call per item in one message), then approve the items one at a time in roadmap order; the harness finishes and merges them.`,
+              `Review each item as soon as its worker finishes — never wait for the whole batch. When several are ready, issue their reviewer calls in one message; each item's verdict and merge are independent. Per-item review is not an integration review: depends_on, the merge queue and audit #2 are the cross-item protection.`,
             ].join("\n")
           : "Sequential run: approve this item so the harness finishes and merges it before starting the next one.",
     )

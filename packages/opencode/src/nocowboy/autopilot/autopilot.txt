@@ -17,6 +17,25 @@ conductor's job is to dispatch, gate and merge, not to write the item itself.
 A batch is the "several independent flows" case: one worker per item, all
 dispatched together.
 
+The **harness owns each item's pipeline**, and the batch is not a review
+barrier. When an item's worker finishes, the harness moves that item to
+`in_review` immediately and its own reviewer starts — a fast item is reviewed
+and merged while the slowest worker of the batch is still running. The
+conductor receives one compact event per item (`review ready`, `merged`,
+`rejected` with findings, `conflict`, `blocked`, `audit`) and intervenes only on
+an exception. **Do not poll worktree or roadmap status** to discover stages:
+the continuation already names the in-flight items and the events name the
+exceptions.
+
+**Per-item review is not an integration review.** Each reviewer only sees its
+own worktree and judges only that item's acceptance criteria, tests,
+`docs/features/<id>.md` and diff scope. It does not see the other branches and
+does not judge the batch. Cross-item protection is exactly: `depends_on`
+scheduling, serialized rebase/merge, the merge queue (stack verification +
+bisection), the merge gate, level-A verify and audit #2. A semantic review of
+the combined diff is a separate ticket — 1.27.0, `audit-batch-review` — and this
+pipeline neither replaces nor imitates it.
+
 If the target names the whole roadmap (it mentions `docs/roadmap.json` — the
 target `/roadmap` records), work is the **whole roadmap**: every planned and
 in-progress item implemented, reviewed, merged into `merged`, and
@@ -242,10 +261,13 @@ sequential mode. A batch is dispatched concurrently and merged serially.
    worker told to do half does half, and the other half then costs a SECOND
    worker — a fresh context that re-reads the whole project, the most expensive
    thing in the run. One roadmap item is one worker's job end to end.
-5. **Review the whole batch in ONE message.** When the workers report, issue one
-   `task(subagent_type: "reviewer", directory: "<dir>", ...)` call per item in
-   the same assistant message (read-only). Ask each reviewer to return pass/fail
-   with evidence:
+5. **Review each item as soon as its worker finishes — never wait for the
+   batch.** The harness owns the stage: a finished worker's item is already
+   `in_review`, and its reviewer starts at once. Issue its
+   `task(subagent_type: "reviewer", directory: "<dir>", ...)` call (read-only)
+   immediately. Several reviewers MAY be issued in one assistant message when
+   several items are ready — that is dispatch batching, not a joint review. Ask
+   each reviewer to return pass/fail with evidence:
    - the feature meets its acceptance criteria;
    - the tests that prove it actually pass (cite the command and output, run in
      the worktree);
@@ -254,11 +276,14 @@ sequential mode. A batch is dispatched concurrently and merged serially.
    A re-review is not a second full audit: resume the SAME reviewer with
    `task_id`, quote the findings it raised, and give it the diff since that
    review. It verifies those findings plus any regression in the changed files.
-   The reviewer does not judge the roadmap status: the trunk is the source of
-   truth, and the item is not merged into it yet.
-   Do not mark `done` yet — `worktree(action="approve")` hands the stage to
-   the harness, whose finish moves it to `merged`; the audit is the only thing
-   that may promote it.
+   The reviewer does not judge the roadmap status or the other branches: the
+   trunk is the source of truth, and this item is not merged into it yet.
+   Per-item review is NOT an integration review (see the contract above): the
+   reviewer never sees the batch and the merge queue + audit #2 are the
+   cross-item guarantees. Semantic batch review is 1.27.0, not this stage.
+   Do not mark `done` — an APPROVED `review_verdict` enqueues and merges the
+   item inside that same tool call; the audit is the only thing that may
+   promote it.
 6. **Gate each item.** A stage is NOT finished until its reviewer passes.
    - A **partial delivery is a FAIL**, not a pass with a note. "Stage 1 of 2",
      "the core is done, the UI is not started", or a handoff listing what is
@@ -268,9 +293,10 @@ sequential mode. A batch is dispatched concurrently and merged serially.
    - fail (the feature, the tests, or the diff) -> resume that item's worker
      with the reviewer's concerns (same `task_id`) and review it again. That
      item is not done; the other items in the batch keep their results.
-   - Two review cycles per item is the budget (pass, or fix + re-review). If a
-     third round is still needed, mark the item `blocked` with the exact
-     unresolved finding instead of burning another full cycle.
+   - Two review cycles per item is the budget (the initial review, plus one
+     fix + re-review). The harness enforces it: a second REJECTED verdict moves
+     the item to `blocked` with the exact finding, and it is not resumed a
+     third time. Report that finding; do not spend another full cycle.
    - pass -> the reviewer's APPROVED verdict merges the item automatically
      (step 7). Audit #1 runs inside that merge and must pass; if it fails the
      trunk is rolled back, the queue stops and the worktree is kept — fix and
@@ -291,8 +317,10 @@ sequential mode. A batch is dispatched concurrently and merged serially.
    reports `AUDIT #2 FAILED`, the items are already back in `in_progress`:
    reopen the NUTAUSIK task, fix the trunk, and re-finish/re-audit — never mark a
    failed audit done and never edit an item to `done` by hand.
-8. **Stop the turn.** Do not start the next batch in the same turn — the harness
-   resumes you, and the next batch waits for audit #2 to pass.
+8. **Do not widen the batch.** W is a hard cap: finish the selected items, each
+   reviewed and merged as it finishes; never start an extra worker because one
+   slot freed early. Then stop the turn — the harness resumes you, and the next
+   batch waits for audit #2 to pass.
 
 ## Audit failure — execute the repair plan
 

@@ -518,6 +518,62 @@ export function markFeatureInProgress(
   return { ok: true, changed: true, warnings: [] }
 }
 
+/**
+ * Move an item to `blocked` with the exact finding that exhausted its review
+ * budget.
+ *
+ * The item pipeline owns the review budget: one initial review and one fix +
+ * re-review. A second REJECTED verdict is not retried a third time — the
+ * harness blocks the item with the reviewer's finding so a human acts on
+ * evidence instead of burning another full cycle. Idempotent: an already
+ * blocked row keeps its first finding, and a merged/done row is refused so a
+ * proof cannot be downgraded by a late verdict.
+ */
+export function markFeatureBlocked(
+  root: string,
+  id: string,
+  finding: string,
+  at = new Date().toISOString(),
+): MarkReviewResult {
+  const empty: MarkReviewResult = { ok: false, changed: false, warnings: [] }
+  const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
+  if (!existsSync(activePath)) return { ...empty, error: `${ACTIVE_ROADMAP_PATH} not found` }
+
+  let active: RoadmapFile
+  try {
+    active = read(activePath)
+  } catch (error: any) {
+    return { ...empty, error: `${ACTIVE_ROADMAP_PATH} is not valid JSON: ${error?.message ?? error}` }
+  }
+
+  const feature = (active.features ?? []).find((item) => item?.id === id)
+  if (!feature) return { ...empty, error: `feature ${id} is not in ${ACTIVE_ROADMAP_PATH}` }
+  if (feature.status === "blocked") return { ok: true, changed: false, warnings: [] }
+  if (feature.status === MERGED_STATUS || feature.status === "done") {
+    return { ...empty, changed: false, error: `"${id}" is ${feature.status}; merged or done work cannot be blocked` }
+  }
+
+  const previous = reviewOf(feature)
+  feature.status = "blocked"
+  feature.review = {
+    ...(previous?.started_at ? { started_at: previous.started_at } : { started_at: at }),
+    ...(previous?.merged_at ? { merged_at: previous.merged_at } : {}),
+    ...(previous?.merged_sha ? { merged_sha: previous.merged_sha } : {}),
+    ...(previous?.failed_at ? { failed_at: previous.failed_at } : {}),
+    ...(previous?.attempts !== undefined ? { attempts: previous.attempts } : {}),
+    ...(previous?.audit ? { audit: previous.audit } : {}),
+  }
+  const note = `BLOCKED at ${at}: ${finding}`
+  feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${note}` : note
+
+  try {
+    write(activePath, active)
+  } catch (error: any) {
+    return { ...empty, error: `could not update ${ACTIVE_ROADMAP_PATH}: ${error?.message ?? error}` }
+  }
+  return { ok: true, changed: true, warnings: [] }
+}
+
 /** Current status of one active feature, used by the finish gate. */
 export function readFeatureStatus(root: string, id: string): string | undefined {
   const activePath = path.join(root, ACTIVE_ROADMAP_PATH)

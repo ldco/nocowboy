@@ -118,7 +118,7 @@ describe("autopilotCommand", () => {
     expect(template).toContain("bun run scripts/verify-roadmap.ts")
     // It must prove the tests actually run, and never mark done on its own.
     expect(template).toContain("the tests that prove it actually pass")
-    expect(template).toContain("Do not mark `done` yet")
+    expect(template).toContain("Do not mark `done` —")
     // Never ask the human to continue.
     expect(template).toContain("end a turn by asking the user to continue")
     // The conductor records the verdict; the harness owns the merge.
@@ -141,7 +141,12 @@ describe("autopilotCommand", () => {
     expect(flat).toContain("Dispatch all workers in ONE message")
     expect(flat).toContain("same assistant message")
     expect(flat).toContain("Do NOT launch one worker, wait for its report")
-    expect(template).toContain("Review the whole batch in ONE message")
+    // Per-item pipeline: a finished worker is reviewed at once; the batch is a
+    // width cap, never a review barrier. The old "review the whole batch"
+    // wording is gone (it was a dispatch instruction read as a joint review).
+    expect(flat).toContain("Review each item as soon as its worker finishes")
+    expect(flat).toContain("never wait for the batch")
+    expect(flat).not.toContain("Review the whole batch in ONE message")
     expect(flat).toContain("Never merge two items concurrently")
     expect(template).not.toContain("One stage per turn")
     // Default width is part of the protocol, not an optional footnote.
@@ -269,7 +274,9 @@ describe("Autopilot.isolationInstruction", () => {
     expect(text).toContain("BATCH DISPATCH (width 4)")
     expect(text).toContain("ONE assistant message")
     expect(text).toContain("run concurrently")
-    expect(text).toContain("one at a time in roadmap order")
+    // Reviews start per item as workers finish; merges are ordered by the queue.
+    expect(text).toContain("Review each item as soon as its worker finishes")
+    expect(text).toContain("not an integration review")
     expect(text).not.toContain("Sequential run")
   })
 
@@ -350,7 +357,7 @@ describe("Autopilot.isolationInstruction", () => {
       worktrees: [info],
     })
     expect(text).toContain("BATCH DISPATCH (width 3)")
-    expect(text).toContain("one at a time")
+    expect(text).toContain("each item's verdict and merge are independent")
     // Same-message foreground calls are the mechanism; background subagents
     // are an experimental flag and cannot be the default way to parallelise.
     expect(text).toContain("same message run concurrently")
@@ -1144,7 +1151,7 @@ describe("Autopilot.resumeHandoff", () => {
     expect(text).toContain("turn=\"7/∞\"")
     expect(text).toContain("b-44, b-45")
     expect(text).toContain("/tmp/wt/b-44")
-    expect(text).toContain("Gate: worker → worktree review")
+    expect(text).toContain("Gate (per item, independent of the batch)")
     // Nothing to rediscover: no resume checklist, no re-arming.
     expect(text).not.toContain("RESUME FIRST")
     expect(text).not.toContain("worktree(action=\"status\")")

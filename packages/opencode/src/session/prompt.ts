@@ -24,6 +24,7 @@ import { BackgroundProcess } from "@/nocowboy/background-process" // nocowboy_ch
 import { clearApproval, hasApproval } from "@/nocowboy/roadmap/worker-session" // nocowboy_change - approved stage auto-finish
 import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
 import * as AutoMerge from "@/nocowboy/roadmap/auto-merge" // nocowboy_change - APPROVED verdict auto-merges
+import * as ItemPipeline from "@/nocowboy/roadmap/item-pipeline" // nocowboy_change - per-item review/merge pipeline
 import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
 import * as FullAudit from "@/nocowboy/audit/full-report" // nocowboy_change - full audit report button
 import { archiveTerminalFeatures } from "@/nocowboy/roadmap/archive" // nocowboy_change - finish roadmap creates the finished archive
@@ -2423,6 +2424,38 @@ export const layer = Layer.effect(
                   sessionID,
                   type: "text",
                   text: digest.text,
+                })
+              }
+
+              // nocowboy_change — per-item pipeline. The harness owns each
+              // item's stage independently of the batch: a finished worker goes
+              // straight to in_review, that item's reviewer runs next, and a
+              // second REJECTED verdict blocks the item with the exact finding.
+              // The batch stays the selection + width mechanism, never a review
+              // barrier. Only compact events reach the conductor; it never polls
+              // the roadmap or the worktrees for stage state.
+              const pipeline = yield* Effect.promise(() =>
+                ItemPipeline.drive({
+                  root,
+                  width: roadmapParallel(liveGoal.parallel),
+                  // Entering the reviewer stage is the harness's transition:
+                  // `review` commits the worker's worktree and the roadmap
+                  // metadata, then the conductor only spawns that item's
+                  // reviewer. No model turn decides whether to review.
+                  beginReview: (id) => TaskWorktree.review({ root, id }),
+                }),
+              )
+              if (pipeline.error) yield* slog.warn("item pipeline step failed", { error: pipeline.error })
+              if (pipeline.blocked.length > 0) {
+                yield* slog.warn("item pipeline blocked items after the review budget", { blocked: pipeline.blocked })
+              }
+              if (pipeline.text) {
+                yield* sessions.updatePart({
+                  id: PartID.ascending(),
+                  messageID: msg.id,
+                  sessionID,
+                  type: "text",
+                  text: pipeline.text,
                 })
               }
             }

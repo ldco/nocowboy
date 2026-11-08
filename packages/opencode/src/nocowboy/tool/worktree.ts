@@ -44,9 +44,11 @@ Protocol:
    task(subagent_type: "worker", directory: "<dir>", ...)
    Before the reviewer runs, call review to record the reviewer stage
    (in_review) in the roadmap.
-3. approve — after the reviewer returns PASS, record the verdict. The harness
-   finishes and merges the item itself on the next step; do not call finish.
-   The reviewer's verdict is the artifact, not prose in a chat message.
+3. approve — fallback only. The reviewer records PASS with review_verdict,
+   which enqueues and merges the item inside that same tool call; the harness,
+   not the conductor, owns that transition. approve exists for a verdict
+   recorded before auto-merge or a retry after a reported failure. The reviewer's
+   verdict is the artifact, not prose in a chat message.
 4. finish — manual recovery only. Optionally run verification commands in the
    worktree, commit the work, commit roadmap metadata in the trunk, rebase onto
    the trunk's current HEAD, fast-forward merge and move the item to merged,
@@ -185,7 +187,7 @@ function renderStart(
     `log: ${logPath}`,
     "",
     `Run the worker and the reviewer with directory="${info.directory}".`,
-    `Call worktree(action="review", id="${info.id}") before the reviewer, then worktree(action="approve", id="${info.id}") after it passes; the harness finishes and merges it.`,
+    `Call worktree(action="review", id="${info.id}") before the reviewer. An APPROVED review_verdict enqueues and merges the item inside that tool call; approve and finish are fallbacks for a conflict or a legacy verdict.`,
   ].join("\n")
 }
 
@@ -564,7 +566,7 @@ export const WorktreeTool = Tool.define(
                 `"${id}" is now in_review (reviewer stage; not merged).`,
                 `Spawn the reviewer with directory="<worktree>" and review it against its acceptance criteria.`,
                 `The reviewer records its verdict with the review_verdict tool; without it approve and finish refuse.`,
-                `After it is APPROVED, call worktree(action="approve", id="${id}"); the harness finishes and merges it.`,
+                `An APPROVED verdict enqueues and merges the item inside that same tool call — no model turn between verdict and merge. approve is a fallback, not the normal path.`,
                 ...(result.warnings.length ? ["", "warnings:", ...result.warnings.map((item) => `  ${item}`)] : []),
               ].join("\n"),
               metadata: { ok: true, changed: result.changed, logPath: result.logPath ?? logPath, progress: live },
