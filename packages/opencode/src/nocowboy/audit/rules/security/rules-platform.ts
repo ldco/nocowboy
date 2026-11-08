@@ -282,30 +282,16 @@ export const PLATFORM_SECURITY_RULES: readonly SecurityRuleDefinition[] = [
     scope: "IAM policy statement granting a wildcard action/resource",
     message: "an IAM policy grants a wildcard action or resource",
     blockingEligible: true,
-    surface: isConfig,
+    // Terraform HCL wildcard IAM (`actions = ["*"]`) belongs to the devops
+    // adapter; this rule reads raw JSON/YAML policy documents (Action/Resource
+    // with a colon), so one .tf construct cannot produce two ids.
+    surface: (file) => isConfig(file) && file.extension !== "tf" && file.extension !== "tfvars",
     match: (file) =>
       isConfig(file)
         ? textHits(
             file,
             /(?:["']?Action["']?\s*:\s*["']\*["']|["']?Resource["']?\s*:\s*["']\*["']|["']?Action["']?\s*:\s*\*)/g,
           )
-        : [],
-  },
-  {
-    id: SECURITY_RULE_IDS.publicBucket,
-    category: "cloud-infra",
-    asvs: ["13.1.2"],
-    cwe: [732],
-    severity: "critical",
-    confidence: "confirmed",
-    detector: "deterministic",
-    scope: "storage bucket configured with a public ACL",
-    message: "a storage bucket is configured for public access",
-    blockingEligible: true,
-    surface: isConfig,
-    match: (file) =>
-      isConfig(file)
-        ? textHits(file, /\bacl\s*[:=]\s*["']?(?:public-read|public-read-write|public)\b|\bAllUsers\b|\ballUsers\b/g)
         : [],
   },
   {

@@ -84,7 +84,6 @@ export const SECURITY_RULE_IDS = {
   uploadOriginalName: "security/upload-original-name",
 
   iamWildcard: "security/iam-wildcard",
-  publicBucket: "security/public-storage-bucket",
   ciSecretEcho: "security/ci-secret-echo",
 
   piiInLog: "security/pii-in-log",
@@ -118,6 +117,11 @@ export const REUSED_SECURITY_RULE_IDS = {
   assetIacOpenIngress: "asset/infra-iac-open-ingress",
   devopsDockerRootUser: "devops/docker/root-user",
   devopsDockerLatestTag: "devops/docker/latest-tag",
+  devopsTerraformPublicResource: "devops/terraform/public-resource",
+  devopsTerraformWildcardIam: "devops/terraform/wildcard-iam",
+  devopsS3PublicBucket: "devops/s3/public-bucket",
+  devopsS3NoEncryption: "devops/s3/no-encryption",
+  devopsPrometheusNoAlerting: "devops/prometheus/no-alerting",
   devopsCiUnpinnedAction: "devops/ci/unpinned-action",
   devopsNginxMissingSecurityHeaders: "devops/nginx/missing-security-headers",
   devopsTraefikMissingSecurityHeaders: "devops/traefik/missing-security-headers",
@@ -239,6 +243,7 @@ export const SECURITY_CATEGORIES: readonly SecurityCategory[] = [
     checks: [
       SECURITY_RULE_IDS.weakCrypto,
       SECURITY_RULE_IDS.legacySha1,
+      REUSED_SECURITY_RULE_IDS.devopsS3NoEncryption,
       SECURITY_RULE_IDS.tlsVerification,
       SECURITY_RULE_IDS.insecureRandom,
       SECURITY_RULE_IDS.secretInLog,
@@ -291,15 +296,24 @@ export const SECURITY_CATEGORIES: readonly SecurityCategory[] = [
     asvs: ["V13"],
     checks: [
       SECURITY_RULE_IDS.iamWildcard,
-      SECURITY_RULE_IDS.publicBucket,
       SECURITY_RULE_IDS.ciSecretEcho,
       REUSED_SECURITY_RULE_IDS.devopsDockerRootUser,
       REUSED_SECURITY_RULE_IDS.devopsDockerLatestTag,
+      REUSED_SECURITY_RULE_IDS.devopsTerraformPublicResource,
+      REUSED_SECURITY_RULE_IDS.devopsTerraformWildcardIam,
+      REUSED_SECURITY_RULE_IDS.devopsS3PublicBucket,
       REUSED_SECURITY_RULE_IDS.devopsCiUnpinnedAction,
       REUSED_SECURITY_RULE_IDS.assetIacOpenIngress,
       REUSED_SECURITY_RULE_IDS.depsLockfileIntegrity,
     ],
-    corpus: ["sec-cloud-defect", "sec-cloud-clean"],
+    corpus: [
+      "sec-cloud-defect",
+      "sec-cloud-clean",
+      "sec-cloud-tf-public-defect",
+      "sec-cloud-tf-public-clean",
+      "sec-cloud-tf-wildcard-defect",
+      "sec-cloud-tf-wildcard-clean",
+    ],
   },
   {
     id: "data-protection",
@@ -312,7 +326,11 @@ export const SECURITY_CATEGORIES: readonly SecurityCategory[] = [
     id: "observability",
     title: "Observability and incident",
     asvs: ["V16"],
-    checks: [SECURITY_RULE_IDS.stackTrace, SECURITY_RULE_IDS.debugEndpoint],
+    checks: [
+      SECURITY_RULE_IDS.stackTrace,
+      SECURITY_RULE_IDS.debugEndpoint,
+      REUSED_SECURITY_RULE_IDS.devopsPrometheusNoAlerting,
+    ],
     corpus: ["sec-observability-defect", "sec-observability-clean"],
   },
   {
@@ -362,12 +380,12 @@ export interface SecurityManualControl {
 export const SECURITY_MANUAL_CONTROLS: readonly SecurityManualControl[] = [
   { id: "manual/mfa", title: "MFA enrollment and enforcement", reason: "ASVS V6.4: the deployed identity provider decides enrollment" },
   { id: "manual/csrf-policy", title: "CSRF policy for the whole app", reason: "ASVS V7.1: framework-wide middleware and SameSite policy" },
-  { id: "manual/crypto-at-rest", title: "Encryption at rest", reason: "ASVS V11.2: storage-layer KMS configuration is outside the source" },
+  { id: "manual/crypto-at-rest", title: "KMS policy effectiveness", reason: "ASVS V11.2: the devops s3 rule covers at-rest flags; key policy effectiveness is outside the source" },
   { id: "manual/crypto-key-rotation", title: "Key management and rotation", reason: "ASVS V11.3: rotation is an operational control" },
   { id: "manual/data-retention", title: "PII retention and deletion", reason: "ASVS V14.2: retention periods are a policy decision" },
   { id: "manual/data-masking", title: "PII masking in backups and exports", reason: "ASVS V14.3: masking covers stores the audit cannot read" },
   { id: "manual/observability-audit-integrity", title: "Tamper-proof audit log", reason: "ASVS V16.1: WORM storage and log shipping are deployment controls" },
-  { id: "manual/observability-alerting", title: "Security alerting", reason: "ASVS V16.3: alert routing happens in the observability stack" },
+  { id: "manual/observability-alerting", title: "Alert routing and on-call", reason: "ASVS V16.3: the devops prometheus rule covers alerting-rule presence; routing and escalation are operational" },
   { id: "manual/cloud-iam-review", title: "Cloud IAM review", reason: "ASVS V13.1: effective permissions are evaluated in the account" },
   { id: "manual/threat-model-signoff", title: "Threat model sign-off (STRIDE, trust boundaries, auth flows)", reason: "ASVS V15.1: a human reviews the model and attack surface" },
 ]

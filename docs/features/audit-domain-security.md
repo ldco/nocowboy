@@ -30,33 +30,51 @@ corpus case (`security.test.ts` resolves every id).
 | `session` | V7, V9, V10 | `security/session-cookie-flags`, `security/session-csrf-missing`, `security/jwt-alg-none`, `security/jwt-decode-unverified`, `security/jwt-no-expiry`, `security/oauth-missing-state`, `security/oauth-missing-pkce`, `security/oauth-open-redirect` | `sec-session-defect`, `sec-session-clean` |
 | `input` | V1, V2 | `security/sql-injection`, `security/nosql-injection`, `security/command-injection`, `security/path-traversal`, `security/prototype-pollution`, `security/header-injection`, `security/log-injection`, `security/xxe-unsafe-parser`, plus reused `language/typescript/ts-unsafe-html-sink`, `language/typescript/ts-dynamic-eval`, `language/python/py-pickle-load`, `language/python/py-unsafe-yaml-load`, `language/python/py-dynamic-eval`, `language/python/py-subprocess-shell-true` | `sec-input-defect`, `sec-input-clean`, `sec-input-py-defect`, `sec-input-py-clean` |
 | `ssrf` | V12 | `security/ssrf-user-url`, `security/ssrf-metadata-endpoint`, `security/ssrf-redirect-follow` | `sec-ssrf-defect`, `sec-ssrf-clean` |
-| `crypto` | V11, V12 | `security/weak-crypto-algorithm`, `security/legacy-sha1-hash`, `security/tls-verification-disabled`, `security/insecure-random-token`, `security/secret-in-log`, plus reused `language/typescript/ts-hardcoded-secret` | `sec-crypto-defect`, `sec-crypto-clean` |
-| `api-abuse` | V4 | `security/api-unbounded-pagination`, `security/api-exposes-secret-field`, cited `api/mass-assignment`, `api/graphql-introspection-enabled`, `api/graphql-no-depth-limit`, `api/webhook-unverified`, `api/rest-missing-idempotency`, `api/cors-wildcard-credentials`, and the devops rate-limit checks `devops/{nginx,traefik,caddy,envoy,haproxy}/no-rate-limit` | `sec-api-defect`, `sec-api-clean` |
+| `crypto` | V11, V12 | `security/weak-crypto-algorithm`, `security/legacy-sha1-hash`, `security/tls-verification-disabled`, `security/insecure-random-token`, `security/secret-in-log`, reused `language/typescript/ts-hardcoded-secret`, cited `devops/s3/no-encryption` | `sec-crypto-defect`, `sec-crypto-clean` |
+| `api-abuse` | V4 | `security/api-unbounded-pagination`, `security/api-exposes-secret-field`, cited `api/mass-assignment`, `api/graphql-introspection-enabled`, `api/graphql-no-depth-limit`, `api/webhook-unverified`, `api/rest-missing-idempotency`, `api/cors-wildcard-credentials`, and the devops rate-limit checks `devops/nginx/no-rate-limit`, `devops/traefik/no-rate-limit`, `devops/caddy/no-rate-limit`, `devops/envoy/no-rate-limit`, `devops/haproxy/no-rate-limit` | `sec-api-defect`, `sec-api-clean` |
 | `business-logic` | V2 | `security/logic-price-from-client`, `security/logic-negative-quantity`, `security/logic-toctou` | `sec-logic-defect`, `sec-logic-clean` |
 | `files` | V5 | `security/upload-unrestricted`, `security/zip-archive-bomb`, `security/upload-original-name` | `sec-files-defect`, `sec-files-clean` |
-| `cloud-infra` | V13 | `security/iam-wildcard`, `security/public-storage-bucket`, `security/ci-secret-echo`, reused `devops/docker/root-user` (devops) and `asset/infra-iac-open-ingress` (asset), cited `devops/docker/latest-tag`, `devops/ci/unpinned-action`, `deps/lockfile-integrity` | `sec-cloud-defect`, `sec-cloud-clean` |
+| `cloud-infra` | V13 | `security/iam-wildcard` (raw policy JSON/YAML only), `security/ci-secret-echo`, reused `devops/docker/root-user`, `devops/terraform/public-resource`, `devops/terraform/wildcard-iam`, `devops/s3/public-bucket`, `asset/infra-iac-open-ingress`; cited `devops/docker/latest-tag`, `devops/ci/unpinned-action`, `deps/lockfile-integrity` | `sec-cloud-defect`, `sec-cloud-clean`, `sec-cloud-tf-public-defect`, `sec-cloud-tf-public-clean`, `sec-cloud-tf-wildcard-defect`, `sec-cloud-tf-wildcard-clean` |
 | `data-protection` | V14 | `security/pii-in-log` | `sec-data-defect`, `sec-data-clean` |
-| `observability` | V16 | `security/stack-trace-exposure`, `security/debug-endpoint` | `sec-observability-defect`, `sec-observability-clean` |
-| `config` | V13 | `security/default-credentials`, `security/debug-mode-enabled`, cited devops proxy checks `devops/{nginx,traefik,caddy,envoy,haproxy}/missing-security-headers`, `devops/{nginx,traefik,caddy,envoy,haproxy}/missing-tls*`, `devops/{nginx,traefik,caddy,envoy,haproxy}/exposed-admin*` | `sec-config-defect`, `sec-config-clean` |
+| `observability` | V16 | `security/stack-trace-exposure`, `security/debug-endpoint`, cited `devops/prometheus/no-alerting` | `sec-observability-defect`, `sec-observability-clean` |
+| `config` | V13 | `security/default-credentials`, `security/debug-mode-enabled`; cited `devops/nginx/missing-security-headers`, `devops/traefik/missing-security-headers`, `devops/caddy/missing-security-headers`, `devops/envoy/missing-security-headers`, `devops/haproxy/missing-security-headers`, `devops/nginx/missing-tls`, `devops/nginx/missing-tls-redirect`, `devops/traefik/missing-tls-redirect`, `devops/caddy/plain-http`, `devops/envoy/missing-tls`, `devops/haproxy/missing-tls`, `devops/nginx/exposed-admin`, `devops/traefik/dashboard-exposed`, `devops/traefik/insecure-dashboard`, `devops/caddy/exposed-admin`, `devops/envoy/admin-exposed`, `devops/haproxy/exposed-stats` | `sec-config-defect`, `sec-config-clean` |
 | `threat-model` | V15 | manual only (`manual/threat-model-signoff`) | — |
 
-Totals: 48 own rules, 7 reused language-pack detectors, 1 reused asset
-detector, 1 reused devops detector, and 31 cited checks (6 API, 24 devops,
+Totals: 47 own rules, 7 reused language-pack detectors, 1 reused asset
+detector, 4 reused devops detectors, and 33 cited checks (6 API, 26 devops,
 1 dependency). The reused detectors run through their existing pipelines, so a
-fix to `ts-unsafe-html-sink`, `py-pickle-load`, `asset/infra-iac-open-ingress`
-or `devops/docker/root-user` reaches the security domain without a second copy.
-The asset reuse resolves the type through `assetTypeForPath` (the catalog
-matcher); the devops reuse runs `analyzeInfraFiles` on the infra file and
-filters by the mapped rule id.
+fix to `ts-unsafe-html-sink`, `py-pickle-load`, `asset/infra-iac-open-ingress`,
+`devops/docker/root-user`, `devops/terraform/public-resource`,
+`devops/terraform/wildcard-iam` or `devops/s3/public-bucket` reaches the
+security domain without a second copy. The asset reuse resolves the type through
+`assetTypeForPath` (the catalog matcher); the devops reuse runs
+`analyzeInfraFiles` on the detected infra file and filters by the mapped rule id.
 
-Overlap decisions (reviews F1/F2 and the devops merge): `security/container-runs-as-root`
-and `security/security-group-open` were removed. `devops/docker/root-user` is
-the single container-root detector; the devops adapters are the single owner of
-proxy TLS/headers/rate-limit/admin and Docker/CI pinning. `asset/infra-iac-open-ingress`
-remains the single `0.0.0.0/0` detector because the devops IaC adapter does not
-evaluate ingress CIDRs. The prometheus/grafana admin bind is genuinely
-uncovered by devops and is reported as `unchecked/observability-admin`, never as
-clean. There is no second implementation and no silent double coverage.
+Overlap decisions (reviews F1/F2, D1 and the devops merge):
+
+- Container root: `devops/docker/root-user` is the only detector; the own rule
+  was removed.
+- Public bucket: the own public-bucket rule was removed.
+  Terraform `acl = "public-read"` is owned by
+  `devops/terraform/public-resource`; S3/MinIO `acl = "public-read"` is owned by
+  `devops/s3/public-bucket`. The corpus cases
+  `sec-cloud-tf-public-{defect,clean}` and the MinIO case assert the exact id
+  set, so a construct cannot yield two owners.
+- Wildcard IAM: Terraform HCL `actions = ["*"]` is owned by
+  `devops/terraform/wildcard-iam`. The own `security/iam-wildcard` reads raw
+  JSON/YAML policy documents (`Action: "*"` / `Resource: "*"`) and its surface
+  excludes `.tf`/`.tfvars`; `sec-cloud-tf-wildcard-{defect,clean}` and the raw
+  policy case prove the split.
+- Proxy TLS/headers/rate-limit/admin: the devops adapters are the only
+  detectors; the security categories cite their ids.
+- Open IaC ingress: `asset/infra-iac-open-ingress` remains the only
+  `0.0.0.0/0` detector because the devops IaC adapter does not evaluate ingress
+  CIDRs.
+- Observability admin bind: no devops adapter evaluates Prometheus/Grafana bind
+  addresses; it is `unchecked/observability-admin`, never clean.
+- The category map and the doc list every cited id; the registry test resolves
+  each one against its owning registry. The `.tf` corpus asserts exactly one
+  owning id per construct.
 
 ### Deterministic vs hypothesis
 
@@ -166,6 +184,11 @@ Attestation required: `manual/mfa`, `manual/csrf-policy`,
 `manual/observability-audit-integrity`, `manual/observability-alerting`,
 `manual/cloud-iam-review`,
 `manual/threat-model-signoff` (also the whole `threat-model` category).
+
+Partial coverage for manual entries (D3): `manual/crypto-at-rest` is narrowed to
+KMS-policy effectiveness because `devops/s3/no-encryption` covers the at-rest
+flag; `manual/observability-alerting` is narrowed to alert routing/on-call
+because `devops/prometheus/no-alerting` covers the presence of alerting rules.
 
 Coverage honesty (review F3 + devops merge): security headers, rate-limit
 presence, proxy TLS and exposed proxy admin are not manual — they are cited from

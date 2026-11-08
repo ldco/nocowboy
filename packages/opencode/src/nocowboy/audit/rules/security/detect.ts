@@ -125,6 +125,7 @@ const SIGNALS: Readonly<Record<Exclude<SecurityCategoryId, "threat-model">, read
     { id: "storage", pattern: /\b(?:bucket|s3|acl|AllUsers)\b/i },
     { id: "network", pattern: /\b(?:security_group|cidr_blocks|0\.0\.0\.0\/0|::\/0)\b/ },
     { id: "ci", pattern: /\b(?:workflow|secrets\.|runs-on|steps)\b/ },
+    { id: "iac", pattern: /\b(?:terraform|resource\s+["']aws_|actions\s*=\s*\[|acl\s*=)/i },
   ],
   "data-protection": [
     { id: "pii", pattern: /\b(?:email|phone|ssn|cardNumber|passport|dateOfBirth)\b/i },

@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { coreRegistry } from "@/nocowboy/audit/registry"
+import { INFRA_RULE_IDS } from "@/nocowboy/audit/infra/rules"
 import {
   SECURITY_BLOCKING_CHECKS,
   SECURITY_RULES,
@@ -277,6 +278,17 @@ describe("registry", () => {
       const registered = registry.get("any", rule.id)
       expect({ rule: rule.id, registered: registered !== undefined }).toEqual({ rule: rule.id, registered: true })
       expect(registry.get("any", rule.id)?.blocking).toBeUndefined()
+    }
+  })
+
+  test("every devops id named by the category map exists in INFRA_RULE_IDS", () => {
+    const known = new Set<string>()
+    for (const group of Object.values(INFRA_RULE_IDS)) for (const id of Object.values(group)) known.add(id)
+    for (const category of SECURITY_CATEGORIES) {
+      for (const check of category.checks) {
+        if (!check.startsWith("devops/")) continue
+        expect({ check, known: known.has(check) }).toEqual({ check, known: true })
+      }
     }
   })
 

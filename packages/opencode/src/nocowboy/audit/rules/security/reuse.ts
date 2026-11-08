@@ -16,7 +16,8 @@
 
 import { scanAssetFile } from "../assets/detectors"
 import { assetTypeForPath } from "../assets/paths"
-import { analyzeInfraFiles, isInfraPath } from "../../infra"
+import { analyzeInfraFiles } from "../../infra"
+import { detectInfraTools } from "../../infra/detect"
 import type { AuditFinding } from "../../finding"
 import { PYTHON_RULES } from "../../languages/python/rules"
 import { TYPESCRIPT_RULES } from "../../languages/typescript/rules"
@@ -183,16 +184,79 @@ const DEVOPS_REUSE_SPECS: readonly DevopsReuseSpec[] = [
     scope: "Dockerfile with no USER or USER root (devops/docker/root-user)",
     message: "container runs as root (no non-root USER)",
   },
+  {
+    id: REUSED_SECURITY_RULE_IDS.devopsTerraformPublicResource,
+    category: "cloud-infra",
+    asvs: ["13.1.2"],
+    cwe: [732],
+    severity: "warning",
+    scope: "Terraform resource flagged public (devops/terraform/public-resource)",
+    message: "a Terraform resource is public",
+  },
+  {
+    id: REUSED_SECURITY_RULE_IDS.devopsTerraformWildcardIam,
+    category: "cloud-infra",
+    asvs: ["13.1.1"],
+    cwe: [732],
+    severity: "warning",
+    scope: "Terraform IAM policy with wildcard actions (devops/terraform/wildcard-iam)",
+    message: "a Terraform IAM policy grants wildcard actions",
+  },
+  {
+    id: REUSED_SECURITY_RULE_IDS.devopsS3PublicBucket,
+    category: "cloud-infra",
+    asvs: ["13.1.2"],
+    cwe: [732],
+    severity: "warning",
+    scope: "S3/MinIO bucket with a public ACL (devops/s3/public-bucket)",
+    message: "an object-store bucket is public",
+  },
 ]
 
 const DEVOPS_FINDINGS: WeakMap<SecurityFile, readonly AuditFinding[]> = new WeakMap()
+const DEVOPS_FILES: WeakMap<SecurityFile, boolean> = new WeakMap()
+
+/** Config/infra extensions worth asking the devops detector about. */
+const DEVOPS_EXTENSIONS: ReadonlySet<string> = new Set([
+  "yml",
+  "yaml",
+  "json",
+  "toml",
+  "env",
+  "conf",
+  "cfg",
+  "cnf",
+  "ini",
+  "tf",
+  "tfvars",
+  "hcl",
+  "service",
+  "timer",
+  "socket",
+  "cron",
+  "txt",
+  "properties",
+])
+
+function isDevopsFile(file: SecurityFile): boolean {
+  const cached = DEVOPS_FILES.get(file)
+  if (cached !== undefined) return cached
+  const base = file.basename.toLowerCase()
+  const candidate =
+    base.startsWith("dockerfile") ||
+    base.endsWith(".dockerfile") ||
+    base === "caddyfile" ||
+    base === "haproxy.cfg" ||
+    DEVOPS_EXTENSIONS.has(file.extension)
+  const detected = candidate && detectInfraTools([{ path: file.path, source: file.source }]).length > 0
+  DEVOPS_FILES.set(file, detected)
+  return detected
+}
 
 function devopsFindings(file: SecurityFile): readonly AuditFinding[] {
   const cached = DEVOPS_FINDINGS.get(file)
   if (cached) return cached
-  const findings = isInfraPath(file.path)
-    ? analyzeInfraFiles([{ path: file.path, source: file.source }]).findings
-    : []
+  const findings = isDevopsFile(file) ? analyzeInfraFiles([{ path: file.path, source: file.source }]).findings : []
   DEVOPS_FINDINGS.set(file, findings)
   return findings
 }
@@ -210,7 +274,7 @@ function devopsDefinition(spec: DevopsReuseSpec): SecurityRuleDefinition {
     detector: "deterministic",
     scope: spec.scope,
     message: spec.message,
-    surface: (file) => isInfraPath(file.path),
+    surface: (file) => isDevopsFile(file),
     match: (file) =>
       devopsFindings(file)
         .filter((finding) => finding.ruleId === spec.id)
@@ -259,6 +323,8 @@ export const REUSED_CITED_SECURITY_CHECKS: readonly {
   { id: REUSED_SECURITY_RULE_IDS.devopsEnvoyAdminExposed, category: "config", asvs: ["13.3.1"], cwe: [489] },
   { id: REUSED_SECURITY_RULE_IDS.devopsHaproxyExposedStats, category: "config", asvs: ["13.3.1"], cwe: [489] },
   { id: REUSED_SECURITY_RULE_IDS.devopsDockerLatestTag, category: "cloud-infra", asvs: ["13.2.2"], cwe: [1104] },
+  { id: REUSED_SECURITY_RULE_IDS.devopsS3NoEncryption, category: "crypto", asvs: ["11.2.1"], cwe: [311] },
+  { id: REUSED_SECURITY_RULE_IDS.devopsPrometheusNoAlerting, category: "observability", asvs: ["16.3.1"], cwe: [778] },
   { id: REUSED_SECURITY_RULE_IDS.devopsCiUnpinnedAction, category: "cloud-infra", asvs: ["13.2.2"], cwe: [829] },
   { id: REUSED_SECURITY_RULE_IDS.depsLockfileIntegrity, category: "cloud-infra", asvs: ["13.2.2"], cwe: [1104] },
 ]

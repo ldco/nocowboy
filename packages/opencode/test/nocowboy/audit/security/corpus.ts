@@ -629,9 +629,9 @@ export const SECURITY_CORPUS: readonly SecurityCorpusCase[] = [
     note: "wildcard IAM, public bucket, open SSH, root container, secret echoed in CI",
     expectedRules: [
       SECURITY_RULE_IDS.iamWildcard,
-      SECURITY_RULE_IDS.publicBucket,
       SECURITY_RULE_IDS.ciSecretEcho,
       REUSED_SECURITY_RULE_IDS.devopsDockerRootUser,
+      REUSED_SECURITY_RULE_IDS.devopsS3PublicBucket,
       REUSED_SECURITY_RULE_IDS.assetIacOpenIngress,
     ],
     files: [
@@ -644,7 +644,7 @@ export const SECURITY_CORPUS: readonly SecurityCorpusCase[] = [
           "}",
         ),
       },
-      { path: "infra/bucket.yaml", source: lines("acl: public-read") },
+      { path: "infra/minio-bucket.yaml", source: lines('acl = "public-read"') },
       {
         path: "infra/security-group.tf",
         source: lines(
@@ -689,7 +689,7 @@ export const SECURITY_CORPUS: readonly SecurityCorpusCase[] = [
           "}",
         ),
       },
-      { path: "infra/bucket.yaml", source: lines("acl: private") },
+      { path: "infra/minio-bucket.yaml", source: lines('acl = "private"') },
       {
         path: "infra/security-group.tf",
         source: lines(
@@ -716,6 +716,56 @@ export const SECURITY_CORPUS: readonly SecurityCorpusCase[] = [
           "    steps:",
           '      - run: echo "deploy"',
         ),
+      },
+    ],
+  },
+  {
+    id: "sec-cloud-tf-public-defect",
+    category: "cloud-infra",
+    verdict: "defect",
+    note: "Terraform public ACL is owned by the devops adapter; exactly one rule fires",
+    expectedRules: [REUSED_SECURITY_RULE_IDS.devopsTerraformPublicResource],
+    files: [
+      {
+        path: "infra/public.tf",
+        source: lines('resource "aws_s3_bucket" "public" {', '  bucket = "assets"', '  acl    = "public-read"', "}"),
+      },
+    ],
+  },
+  {
+    id: "sec-cloud-tf-public-clean",
+    category: "cloud-infra",
+    verdict: "clean",
+    note: "Terraform private ACL",
+    files: [
+      {
+        path: "infra/public.tf",
+        source: lines('resource "aws_s3_bucket" "private" {', '  bucket = "assets"', '  acl    = "private"', "}"),
+      },
+    ],
+  },
+  {
+    id: "sec-cloud-tf-wildcard-defect",
+    category: "cloud-infra",
+    verdict: "defect",
+    note: "Terraform wildcard IAM is owned by the devops adapter; the own rule is narrowed to raw policy JSON/YAML",
+    expectedRules: [REUSED_SECURITY_RULE_IDS.devopsTerraformWildcardIam],
+    files: [
+      {
+        path: "infra/iam.tf",
+        source: lines('resource "aws_iam_policy" "wide" {', '  actions = ["*"]', "}"),
+      },
+    ],
+  },
+  {
+    id: "sec-cloud-tf-wildcard-clean",
+    category: "cloud-infra",
+    verdict: "clean",
+    note: "Terraform IAM with a specific action",
+    files: [
+      {
+        path: "infra/iam.tf",
+        source: lines('resource "aws_iam_policy" "narrow" {', '  actions = ["s3:GetObject"]', "}"),
       },
     ],
   },
@@ -824,7 +874,6 @@ export const SECURITY_BLOCKING_PROOF: Readonly<Record<string, string>> = {
   [SECURITY_RULE_IDS.weakCrypto]: "sec-crypto-clean",
   [SECURITY_RULE_IDS.tlsVerification]: "sec-crypto-clean",
   [SECURITY_RULE_IDS.iamWildcard]: "sec-cloud-clean",
-  [SECURITY_RULE_IDS.publicBucket]: "sec-cloud-clean",
   [SECURITY_RULE_IDS.stackTrace]: "sec-observability-clean",
   [SECURITY_RULE_IDS.defaultCredentials]: "sec-config-clean",
   [SECURITY_RULE_IDS.debugMode]: "sec-config-clean",
