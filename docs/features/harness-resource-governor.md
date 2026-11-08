@@ -78,6 +78,8 @@ overrides exist for operators and tests (`NOCOWBOY_HEAVY_CONCURRENCY`,
 
 ## Verification (raw results)
 
+Implementation commit: `c6fe76528e` (branch `task/harness-resource-governor`).
+
 Targeted tests, isolated runner (from `packages/opencode`):
 
 ```
