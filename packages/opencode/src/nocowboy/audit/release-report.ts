@@ -63,6 +63,11 @@ import { parseLegalAttestationText, type LegalResult } from "./legal/scanner"
 import { renderDepsSection, type DepsAuditReport } from "./deps/report"
 import { renderDevopsSection, runDevopsAudit, type DevopsAuditResult } from "./rules/devops"
 import { buildShrinkReport, type ShrinkReport } from "./shrink-report"
+import {
+  renderNoCowboySection,
+  renderNoCowboySummary,
+  type NoCowboyProfileResult,
+} from "./stacks/profiles/nocowboy"
 import { GRAPH_RULE_IDS, type SelfReexportCoverage } from "./rules/graph"
 import { runAuditWorkflow, type AuditWorkflowResult } from "./workflow"
 import type { AuditFinding } from "./finding"
@@ -241,6 +246,8 @@ interface AuditReportData {
   deps?: DepsAuditReport
   /** Devops domain (tool detection + adapters); absent when the scan did not run. */
   devops?: DevopsAuditResult
+  /** NoCowboy project profile: the harness's own artifact composition and gates. */
+  nocowboy?: NoCowboyProfileResult
 }
 
 interface AuditReportResult extends AuditReportData {
@@ -505,6 +512,7 @@ function renderAuditReport(data: AuditReportData): string {
       `- Self re-exports: **${data.graph.selfReexports.statements}** statement(s) in ${data.graph.selfReexports.files.length} file(s) — namespace convention, non-blocking coverage`,
     )
   }
+  if (data.nocowboy) lines.push(`- ${renderNoCowboySummary(data.nocowboy)}`)
   lines.push("")
   if (data.deps) {
     lines.push(renderDepsSection(data.deps))
@@ -537,6 +545,7 @@ function renderAuditReport(data: AuditReportData): string {
   lines.push(...renderCodeQualitySection(data.codeQuality))
   lines.push("")
   lines.push(...renderDevopsSection(data.devops))
+  lines.push(...renderNoCowboySection(data.nocowboy))
   lines.push(...renderLegalSection(data.legal))
   lines.push(...renderSecuritySection(data.security))
   lines.push("")
@@ -845,6 +854,7 @@ export async function buildAuditReport(
         codeQuality: true,
         security: true,
         legal: true,
+        nocowboy: true,
         ...(legalAttestations ? { legalAttestations } : {}),
       })))({
     root,
@@ -901,6 +911,7 @@ export async function buildAuditReport(
     ...(workflow.codeQuality ? { codeQuality: workflow.codeQuality } : {}),
     ...(workflow.security ? { security: workflow.security } : {}),
     ...(workflow.legal ? { legal: workflow.legal } : {}),
+    ...(workflow.nocowboy ? { nocowboy: workflow.nocowboy } : {}),
     precision,
     adversarial,
     cost: {

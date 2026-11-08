@@ -36,6 +36,7 @@ import { DATABASE_RULES } from "./rules/database"
 import { LEGAL_RULE_DESCRIPTORS } from "./legal/catalog"
 import { DEVOPS_RULES } from "./rules/devops"
 import { RISE_RULES } from "./rules/architecture/catalog"
+import { NOCOWBOY_RULES } from "./stacks/profiles/nocowboy"
 import { registryDescriptor } from "./contract/domain/types"
 import { blockingPolicyFor, type BlockingRuleSpec } from "./precision/policy"
 
@@ -347,6 +348,10 @@ export const CORE_RULES: readonly AuditRule[] = [
   // artifact profiles; append-only. Web/CLI/MCP checks are profile-scoped and
   // never presented as universal.
   ...RISE_RULES.map(registryDescriptor),
+  // NoCowboy project profile (dogfooding): the harness's own stack. Append-only.
+  // New gap rules are hypothesis posture until a shared clean-corpus case proves
+  // zero false positives; every other check is reused from an owning domain.
+  ...NOCOWBOY_RULES.map(registryDescriptor),
   // 152-ФЗ legal compliance domain (consent, localisation, rights, retention);
   // append-only. Hypothesis/manual posture: only clean-corpus rules may block.
   ...LEGAL_RULE_DESCRIPTORS.map(registryDescriptor),

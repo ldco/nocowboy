@@ -255,6 +255,7 @@ export async function runFullAuditReport(
         codeQuality: true,
         security: true,
         legal: true,
+        nocowboy: true,
         ...(legalAttestations ? { legalAttestations } : {}),
       }))
   let workflow: AuditWorkflowResult

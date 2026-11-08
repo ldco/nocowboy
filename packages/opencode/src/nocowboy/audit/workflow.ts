@@ -66,6 +66,11 @@ import { buildSecurityReport, renderSecuritySection, runSecurityAudit, type Secu
 import { scanCodeQualityProject } from "./rules/code-quality"
 import { runLegalAudit, type LegalAttestation, type LegalResult } from "./legal/scanner"
 import {
+  runNoCowboyProjectProfile,
+  type NoCowboyProfileResult,
+  type NoCowboyProjectOptions,
+} from "./stacks/profiles/nocowboy"
+import {
   runSemanticAudit,
   type SemanticAuditReport,
   type SemanticSubsystemInput,
@@ -163,6 +168,12 @@ interface AuditWorkflowOptions {
    * update never use it.
    */
   cachePath?: string | null
+  /**
+   * Run the NoCowboy project profile (artifact composition + native gates).
+   * Opt-in: only the full/release reports pay for the repository's own gates.
+   * Tests inject a deterministic gate runner through the object form.
+   */
+  nocowboy?: boolean | Omit<NoCowboyProjectOptions, "root">
 }
 
 interface ReportLanguageCoverage {
@@ -195,6 +206,8 @@ export interface AuditWorkflowResult {
   security?: SecurityReport
   /** 152-ФЗ legal section: code/config findings plus manual controls (full reports only). */
   legal?: LegalResult
+  /** NoCowboy project profile: artifact composition and native gate outcomes. */
+  nocowboy?: NoCowboyProfileResult
   /** Report sections: proven findings, guesses, and zones that were not examined. */
   sections: ConfidenceSections
   /**
@@ -600,7 +613,21 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     ...(assetFiles ? { files: assetFiles } : {}),
     ...(filterLanguage ? { language: filterLanguage } : {}),
   })
-  const selected = dedupeFindings([...computed.selected, ...assets.findings])
+  // The NoCowboy project profile is opt-in (full/release reports): it composes
+  // the harness artifact profiles and runs the repository's own gates. Its
+  // findings join the run so a failing gate is a confirmed finding, not a note.
+  const nocowboy =
+    options.nocowboy === undefined || options.nocowboy === false
+      ? undefined
+      : await runNoCowboyProjectProfile({
+          root,
+          ...(typeof options.nocowboy === "object" ? options.nocowboy : {}),
+        })
+  const selected = dedupeFindings([
+    ...computed.selected,
+    ...assets.findings,
+    ...(nocowboy?.findings ?? []),
+  ])
   const assetZones: UncheckedZone[] = []
   for (const entry of assets.unchecked) {
     assetZones.push({
@@ -768,6 +795,7 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     ...(codeQuality ? { codeQuality } : {}),
     ...(security ? { security } : {}),
     ...(legal ? { legal } : {}),
+    ...(nocowboy ? { nocowboy } : {}),
     sections,
     uncoveredChanged,
     ratchet,
