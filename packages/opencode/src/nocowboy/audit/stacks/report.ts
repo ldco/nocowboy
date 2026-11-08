@@ -32,11 +32,13 @@ export function renderStackSection(coverage: readonly StackPackCoverage[]): stri
   const lines = ["## Stack packs", ""]
   lines.push(`stacks: ${statusCounts(coverage)}.`)
   lines.push("")
-  lines.push("| pack | language | frameworks | priority | package | rules | files | findings | status |")
-  lines.push("| --- | --- | --- | --- | --- | ---: | ---: | ---: | --- |")
+  lines.push(
+    "| pack | language | frameworks | priority | package | rules | files | findings | status | evidence |",
+  )
+  lines.push("| --- | --- | --- | --- | --- | ---: | ---: | ---: | --- | --- |")
   for (const entry of coverage) {
     lines.push(
-      `| \`${entry.id}\` | ${entry.language} | ${entry.frameworks.map(md).join(", ")} | ${entry.priority} | \`${rootLabel(entry.packageRoot)}\` | ${entry.rules.length} | ${entry.files} | ${entry.findings} | ${entry.status} |`,
+      `| \`${entry.id}\` | ${entry.language} | ${entry.frameworks.map(md).join(", ")} | ${entry.priority} | \`${rootLabel(entry.packageRoot)}\` | ${entry.rules.length} | ${entry.files} | ${entry.findings} | ${entry.status} | ${entry.evidence.map(md).join("; ") || "—"} |`,
     )
   }
   const notChecked = coverage.filter((entry) => entry.status !== "checked")

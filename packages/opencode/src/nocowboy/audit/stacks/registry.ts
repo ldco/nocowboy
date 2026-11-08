@@ -134,6 +134,16 @@ export function defaultStackPackLoaders(): StackPackLoader[] {
     { id: "nextjs", load: async () => (await import("./packs/nextjs")).NEXTJS_PACK },
     { id: "sveltekit", load: async () => (await import("./packs/sveltekit")).SVELTEKIT_PACK },
     { id: "nuxt", load: async () => (await import("./packs/nuxt")).NUXT_PACK },
+    { id: "fastapi", load: async () => (await import("./packs/fastapi")).FASTAPI_PACK },
+    { id: "sqlalchemy", load: async () => (await import("./packs/sqlalchemy")).SQLALCHEMY_PACK },
+    { id: "pydantic", load: async () => (await import("./packs/pydantic")).PYDANTIC_PACK },
+    { id: "go-net-http", load: async () => (await import("./packs/go-net-http")).GO_NET_HTTP_PACK },
+    { id: "gin", load: async () => (await import("./packs/gin")).GIN_PACK },
+    { id: "echo", load: async () => (await import("./packs/echo")).ECHO_PACK },
+    { id: "fiber", load: async () => (await import("./packs/fiber")).FIBER_PACK },
+    { id: "gorm", load: async () => (await import("./packs/gorm")).GORM_PACK },
+    { id: "axum", load: async () => (await import("./packs/axum")).AXUM_PACK },
+    { id: "actix", load: async () => (await import("./packs/actix")).ACTIX_PACK },
   ]
 }
 

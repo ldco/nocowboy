@@ -71,7 +71,7 @@ describe("audit full", () => {
     expect(result.findings.every((item) => item.confidence === "confirmed")).toBe(true)
     expect(result.withRules).toContain("python")
     expect(result.withRules).toContain("typescript")
-    expect(result.withoutRules).toContain("rust")
+    expect(result.withoutRules).toContain("java")
     expect(result.ratchet.ok).toBe(false)
     expect(result.exitCode).toBe(1)
   })
@@ -257,7 +257,7 @@ describe("semantic pass", () => {
     }
     const result = await runAuditWorkflow({ root, mode: "full", semantic: { agent } })
     expect(result.semantic?.coverage.checked).toContain("python")
-    expect(result.semantic?.coverage.unchecked).toContain("rust")
+    expect(result.semantic?.coverage.unchecked).toContain("java")
     expect(result.semantic?.findings).toHaveLength(1)
     expect(result.semantic?.findings[0]?.detector).toBe("semantic")
     expect(result.semantic?.findings[0]?.confidence).toBe("hypothesis")
@@ -295,13 +295,13 @@ describe("report grouping", () => {
         symbol: "a",
       }),
       createFinding({
-        language: "rust",
-        ruleId: "language/rust/unsafe",
+        language: "java",
+        ruleId: "language/java/unsafe",
         ruleVersion: "1.0.0",
         severity: "warning",
         confidence: "hypothesis",
         detector: "deterministic",
-        path: "a.rs",
+        path: "a.java",
         line: 1,
         evidence: ["unsafe"],
         repro: "run",
@@ -310,8 +310,8 @@ describe("report grouping", () => {
       }),
     ]
     const coverage = buildReportCoverage(findings)
-    expect(coverage.groups.map((group) => group.language)).toEqual(["python", "rust"])
-    expect(coverage.withoutRules).toContain("rust")
+    expect(coverage.groups.map((group) => group.language)).toEqual(["java", "python"])
+    expect(coverage.withoutRules).toContain("java")
     expect(coverage.withRules).toContain("python")
   })
 })

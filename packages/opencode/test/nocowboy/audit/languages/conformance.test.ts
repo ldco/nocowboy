@@ -41,12 +41,13 @@ describe("pack conformance suite", () => {
     const report: ShippedConformanceReport = await runShippedConformance({ root: ROOT })
     expect(report.issues).toEqual([])
     expect(report.passed).toBe(true)
-    expect(report.packs.map((pack) => pack.language)).toEqual(["go", "python", "typescript"])
+    expect(report.packs.map((pack) => pack.language)).toEqual(["go", "python", "rust", "typescript"])
     expect(report.packs.every((pack) => pack.issues.length === 0)).toBe(true)
     expect(report.adapters.map((adapter) => adapter.id).sort()).toEqual([
       "go-rule-scanner",
       "python-rule-scanner",
       "python-trust-boundary",
+      "rust-rule-scanner",
       "typescript-rule-scanner",
       "typescript-trust-boundary",
     ])
@@ -65,7 +66,7 @@ describe("pack conformance suite", () => {
   test("detection uses the catalog as the single source for extensions and manifests", () => {
     const expectedExtensions = PACK_CATALOG.reduce((total, descriptor) => total + descriptor.detection.extensions.length, 0)
     expect(PACK_EXTENSION_LANGUAGE.size).toBe(expectedExtensions)
-    expect(PACK_LANGUAGES).toEqual(["go", "python", "typescript"])
+    expect(PACK_LANGUAGES).toEqual(["go", "python", "rust", "typescript"])
 
     for (const descriptor of PACK_CATALOG) {
       for (const extension of descriptor.detection.extensions) {
@@ -100,11 +101,11 @@ describe("pack conformance suite", () => {
   })
 
   test("unsupported language coverage is explicit, not silent", () => {
-    const result = detectLanguages({ files: ["src/main.rs"], manifests: ["Cargo.toml"] })
+    const result = detectLanguages({ files: ["src/Main.java"], manifests: ["pom.xml"] })
     expect(result.languages).toEqual([])
     expect(result.unsupported).toEqual([
-      { language: "rust", reason: "unsupported-language", source: "extension", path: "src/main.rs" },
-      { language: "rust", reason: "unsupported-language", source: "manifest", path: "Cargo.toml" },
+      { language: "java", reason: "unsupported-language", source: "extension", path: "src/Main.java" },
+      { language: "java", reason: "unsupported-language", source: "manifest", path: "pom.xml" },
     ])
   })
 })

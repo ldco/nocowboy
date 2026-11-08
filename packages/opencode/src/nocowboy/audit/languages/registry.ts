@@ -141,6 +141,10 @@ export function defaultLanguagePackLoaders(): LanguagePackLoader[] {
       language: "go",
       load: async () => (await import("./go/pack")).goPack,
     },
+    {
+      language: "rust",
+      load: async () => (await import("./rust/pack")).rustPack,
+    },
   ]
 }
 

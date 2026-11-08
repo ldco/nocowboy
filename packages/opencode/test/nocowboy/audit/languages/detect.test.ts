@@ -63,12 +63,12 @@ describe("detection by manifest", () => {
   })
 
   test("a manifest without a pack is an explicit unsupported entry", () => {
-    const result = detectLanguages({ manifests: ["Cargo.toml", "pom.xml", "src/Api/Service.csproj"] })
+    const result = detectLanguages({ manifests: ["build.gradle", "pom.xml", "src/Api/Service.csproj"] })
     expect(result.languages).toEqual([])
     expect(result.unsupported).toEqual([
       { language: "csharp", reason: "unsupported-language", source: "manifest", path: "src/Api/Service.csproj" },
+      { language: "java", reason: "unsupported-language", source: "manifest", path: "build.gradle" },
       { language: "java", reason: "unsupported-language", source: "manifest", path: "pom.xml" },
-      { language: "rust", reason: "unsupported-language", source: "manifest", path: "Cargo.toml" },
     ])
   })
 })
@@ -95,11 +95,10 @@ describe("multilingual repositories", () => {
 
 describe("unknown language coverage", () => {
   test("an unsupported extension is a coverage entry, not a silent clean result", () => {
-    const result = detectLanguages({ files: ["src/main.rs", "native/lib.c", "src/unknown.xyz"] })
+    const result = detectLanguages({ files: ["native/lib.c", "src/unknown.xyz"] })
     expect(result.languages).toEqual([])
     expect(result.unsupported).toEqual([
       { language: "c", reason: "unsupported-language", source: "extension", path: "native/lib.c" },
-      { language: "rust", reason: "unsupported-language", source: "extension", path: "src/main.rs" },
     ])
     // The critical distinction: empty findings with empty coverage is "clean".
     expect(result.languages.length + result.unsupported.length).toBeGreaterThan(0)
@@ -124,16 +123,16 @@ describe("project directory detection", () => {
     expect(result.unsupported).toEqual([])
   })
 
-  test("a real project with only Rust files reports unsupported coverage", () => {
+  test("a real project with only Java files reports unsupported coverage", () => {
     const root = tempRoot()
-    write(root, "Cargo.toml", "[package]\nname = 'demo'\n")
-    write(root, "src/main.rs", "fn main() {}\n")
+    write(root, "pom.xml", "<project></project>\n")
+    write(root, "src/Main.java", "class Main {}\n")
 
     const result = detectProjectLanguages(root)
     expect(result.languages).toEqual([])
     expect(result.unsupported).toEqual([
-      { language: "rust", reason: "unsupported-language", source: "extension", path: "src/main.rs" },
-      { language: "rust", reason: "unsupported-language", source: "manifest", path: "Cargo.toml" },
+      { language: "java", reason: "unsupported-language", source: "extension", path: "src/Main.java" },
+      { language: "java", reason: "unsupported-language", source: "manifest", path: "pom.xml" },
     ])
   })
 })

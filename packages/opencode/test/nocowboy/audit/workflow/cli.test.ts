@@ -83,7 +83,7 @@ describe("CLI", () => {
     const fullRun = await cli(["audit", "full", "--root", root, "--language", "python", "--baseline", baseline])
     expect(fullRun.exitCode).toBe(1)
     expect(fullRun.stdout).toContain("py-dynamic-eval")
-    expect(fullRun.stdout).toContain("languages without rules: rust")
+    expect(fullRun.stdout).toContain("languages without rules: java")
 
     const diff = await cli([
       "audit",
@@ -135,13 +135,13 @@ describe("CLI", () => {
         symbol: "b",
       }),
       createFinding({
-        language: "rust",
-        ruleId: "language/rust/unsafe",
+        language: "java",
+        ruleId: "language/java/unsafe",
         ruleVersion: "1.0.0",
         severity: "warning",
         confidence: "hypothesis",
         detector: "deterministic",
-        path: "a.rs",
+        path: "a.java",
         line: 1,
         evidence: ["unsafe"],
         repro: "run",
@@ -155,12 +155,12 @@ describe("CLI", () => {
     expect(filtered.exitCode).toBe(0)
     expect(filtered.stdout).toContain("[python]")
     expect(filtered.stdout).not.toContain("[typescript]")
-    expect(filtered.stdout).toContain("languages without rules: rust")
+    expect(filtered.stdout).toContain("languages without rules: java")
 
     const all = await cli(["audit", "report", "--input", file])
     expect(all.stdout).toContain("[python]")
     expect(all.stdout).toContain("[typescript]")
-    expect(all.stdout).toContain("[rust]")
+    expect(all.stdout).toContain("[java]")
   })
 
   test("report and promote work through their exported entry points", async () => {

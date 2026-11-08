@@ -108,15 +108,15 @@ describe("runMergeGate", () => {
 
   test("a changed file the audit cannot examine is incomplete, never clean", async () => {
     const root = fixture("repo-defect")
-    writeFileSync(join(root, "packages/app/src/tool.rs"), "fn main() {}\n")
-    const result = await runMergeGate({ root, changed: ["packages/app/src/tool.rs"] })
+    writeFileSync(join(root, "packages/app/src/Tool.java"), "class Tool {}\n")
+    const result = await runMergeGate({ root, changed: ["packages/app/src/Tool.java"] })
 
     expect(result.ok).toBe(false)
     expect(result.outcome).toBe("incomplete")
     expect(result.exitCode).toBe(MERGE_GATE_EXIT_INCOMPLETE)
-    expect(result.uncoveredChanged).toEqual(["packages/app/src/tool.rs"])
+    expect(result.uncoveredChanged).toEqual(["packages/app/src/Tool.java"])
     expect(result.text).toContain("INCOMPLETE")
-    expect(result.text).toContain("tool.rs")
+    expect(result.text).toContain("Tool.java")
   })
 
   test("a docs-only change is a clean no-op that never enters the workflow", async () => {
@@ -240,8 +240,8 @@ describe("scripts/audit-ci.ts", () => {
 
   test("exits 2 when a changed file cannot be examined", () => {
     const root = fixture("repo-defect")
-    writeFileSync(join(root, "packages/app/src/tool.rs"), "fn main() {}\n")
-    const result = runScript(root, "packages/app/src/tool.rs")
+    writeFileSync(join(root, "packages/app/src/Tool.java"), "class Tool {}\n")
+    const result = runScript(root, "packages/app/src/Tool.java")
     expect(result.code).toBe(2)
     expect(result.out).toContain("INCOMPLETE")
   })

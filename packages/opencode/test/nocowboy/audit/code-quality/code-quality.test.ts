@@ -191,11 +191,11 @@ describe("cleanliness", () => {
 describe("unsupported languages", () => {
   test("a language without a pack is reported unchecked, never clean", () => {
     const result = scanCodeQualitySources([
-      { path: "src/lib.rs", source: "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n" },
+      { path: "src/Main.java", source: "class Main {\n    int add(int a, int b) { return a + b; }\n}\n" },
       { path: "src/a.ts", source: "export const value = 1\n" },
     ])
     expect(result.findings).toEqual([])
-    expect(result.unchecked).toEqual([{ language: "rust", files: 1, reason: "unsupported-language" }])
+    expect(result.unchecked).toEqual([{ language: "java", files: 1, reason: "unsupported-language" }])
   })
 })
 
@@ -279,12 +279,12 @@ describe("workflow integration", () => {
   test("a full run with codeQuality enabled exposes the report and its unchecked languages", async () => {
     const root = project({
       "src/god.ts": sourceOfLines(200),
-      "src/lib.rs": "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n",
+      "src/Main.java": "class Main {\n    int add(int a, int b) { return a + b; }\n}\n",
     })
     const workflow = await runAuditWorkflow({
       root,
       mode: "full",
-      files: ["src/god.ts", "src/lib.rs"],
+      files: ["src/god.ts", "src/Main.java"],
       includeGraph: false,
       includeLanguagePacks: false,
       seenPath: null,
@@ -293,7 +293,7 @@ describe("workflow integration", () => {
     })
     expect(workflow.codeQuality).toBeDefined()
     expect(workflow.codeQuality?.unchecked).toContainEqual({
-      language: "rust",
+      language: "java",
       files: 1,
       reason: "unsupported-language",
     })

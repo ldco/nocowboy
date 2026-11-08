@@ -154,7 +154,8 @@ describe("stack detection", () => {
         source("pyproject.toml", '[project]\nname = "svc"\ndependencies = [\n  "fastapi>=0.115",\n]\n'),
       ]),
     )
-    expect(detection.unsupported.map((entry) => entry.id)).toContain("fastapi")
+    expect(detection.stacks.map((entry) => entry.id)).toContain("fastapi")
+    expect(detection.unsupported).toEqual([])
   })
 })
 
@@ -249,7 +250,9 @@ describe("stack catalogue matrix", () => {
   test("implemented packs match the loader set and the registry rules", () => {
     const registry = createStackPackRegistry()
     expect(registry.ids()).toEqual(implementedStackIds())
-    expect(implementedStackIds()).toEqual(["nextjs", "nuxt", "sveltekit"])
+    expect(implementedStackIds()).toEqual(
+      expect.arrayContaining(["nextjs", "nuxt", "sveltekit", "fastapi", "gin", "axum", "go-net-http"]),
+    )
     const core = coreRegistry()
     for (const rule of STACK_RULES) expect(core.get(rule.language, rule.id)?.id).toBe(rule.id)
   })

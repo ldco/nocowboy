@@ -145,6 +145,30 @@ export const PACK_CATALOG: readonly PackDescriptor[] = [
     version: "1.0.0",
   },
   {
+    language: "rust",
+    title: "Rust",
+    detection: {
+      extensions: ["rs"],
+      manifests: ["Cargo.toml"],
+    },
+    parser: { parse: true, definitions: false, calls: false, confidence: "none" as PackCallConfidence },
+    adapters: [
+      { id: "rust-rule-scanner", kind: "rule-scanner", extensions: ["rs"], fixtures: [] },
+    ],
+    rules: [
+      r("rust-todo", "**/*.rs", "error", false),
+      r("rust-mem-forget", "**/*.rs", "warning", false),
+      r("rust-unsafe-without-safety-comment", "**/*.rs", "warning", false),
+      r("rust-let-underscore", "**/*.rs", "error", false),
+      r("rust-silent-error-arm", "**/*.rs", "error", false),
+      r("rust-std-mutex-in-async", "**/*.rs", "warning", false),
+      r("rust-boxed-error", "**/*.rs", "warning", false),
+      r("rust-unbounded-channel", "**/*.rs", "warning", false),
+    ],
+    source: "The Rust Programming Language; Clippy lint groups; Tokio documentation",
+    version: "1.0.0",
+  },
+  {
     language: "typescript",
     title: "TypeScript / JavaScript",
     detection: {
@@ -202,7 +226,6 @@ interface UnsupportedManifestLanguage {
 }
 
 export const UNSUPPORTED_LANGUAGE_MANIFESTS: readonly UnsupportedManifestLanguage[] = [
-  { language: "rust", manifests: ["Cargo.toml"] },
   { language: "java", manifests: ["pom.xml", "build.gradle"] },
   { language: "kotlin", manifests: ["build.gradle.kts"] },
   { language: "php", manifests: ["composer.json"] },

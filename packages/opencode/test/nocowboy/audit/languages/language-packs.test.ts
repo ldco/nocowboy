@@ -68,10 +68,10 @@ function countingRegistry() {
 }
 
 describe("shipped packs", () => {
-  test("TypeScript, Python and Go ship with concrete detection and at least five rules", async () => {
+  test("TypeScript, Python, Go and Rust ship with concrete detection and at least five rules", async () => {
     const packs = await loadAll()
-    expect(packs.map((pack) => pack.language)).toEqual(["go", "python", "typescript"])
-    expect(supportedLanguages()).toEqual(["go", "python", "typescript"])
+    expect(packs.map((pack) => pack.language)).toEqual(["go", "python", "rust", "typescript"])
+    expect(supportedLanguages()).toEqual(["go", "python", "rust", "typescript"])
     for (const pack of packs) {
       expect(pack.rules.length).toBeGreaterThanOrEqual(5)
       expect(pack.detection.extensions.length).toBeGreaterThan(0)
@@ -199,12 +199,12 @@ describe("on-demand loading", () => {
 
   test("an unsupported language loads no pack and keeps explicit coverage", async () => {
     const { registry, counts } = countingRegistry()
-    const result = await registry.loadProject({ files: ["src/main.rs"], manifests: ["Cargo.toml"] })
+    const result = await registry.loadProject({ files: ["src/Main.java"], manifests: ["pom.xml"] })
     expect(result.packs).toEqual([])
     expect(result.detection.languages).toEqual([])
     expect(result.detection.unsupported).toEqual([
-      { language: "rust", reason: "unsupported-language", source: "extension", path: "src/main.rs" },
-      { language: "rust", reason: "unsupported-language", source: "manifest", path: "Cargo.toml" },
+      { language: "java", reason: "unsupported-language", source: "extension", path: "src/Main.java" },
+      { language: "java", reason: "unsupported-language", source: "manifest", path: "pom.xml" },
     ])
     expect(counts).toEqual({ typescript: 0, python: 0, go: 0 })
   })

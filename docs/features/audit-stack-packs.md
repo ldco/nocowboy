@@ -130,9 +130,11 @@ module exists; a declared-but-absent **framework** is detected and reported
 | P1 | `nextjs` | framework | **implemented** |
 | P1 | `nuxt` | framework | **implemented** |
 | P1 | `astro`, `remix`, `express`, `fastify`, `nest`, `koa` | framework | declared, absent |
-| P1 | `fastapi`, `gin`, `echo`, `fiber`, `axum`, `actix`, `tauri`, `react-native`, `flutter` | framework | declared, absent |
+| P1 | `fastapi`, `gin`, `echo`, `fiber`, `go-net-http`, `axum`, `actix` | framework | **implemented** (`audit-stack-python-go-rust`) |
+| P1 | `django`, `tauri`, `react-native`, `flutter` | framework | declared, absent |
 | P1 | `spring-boot`, `laravel`, `symfony`, `rails`, `dotnet`, `phoenix` | framework | declared, absent |
-| P1 | `react`, `vue`, `trpc`, `prisma`, `sqlalchemy`, `pydantic`, `gorm`, `sqlx` | library | recorded |
+| P1 | `sqlalchemy`, `pydantic`, `gorm` | library | **implemented** (`audit-stack-python-go-rust`) |
+| P1 | `react`, `vue`, `trpc`, `prisma`, `sqlx` | library | recorded |
 | P1 | `egui`, `iced`, `slint`, `dioxus`, `leptos`, `gpui`, `relm4`, `winit` | library | recorded |
 | P2 | any `.nocowboy/audit/stacks/<id>/stack.json` | developer | **loaded locally** |
 
@@ -140,7 +142,9 @@ Declared-but-absent frameworks therefore appear in a run as
 `unchecked: unsupported framework: <name> (no StackPack)` — never as clean.
 The family items (`audit-stack-js-ts-frameworks`, `audit-stack-python-go-rust`)
 add packs by appending one dynamic loader in `defaultStackPackLoaders()` and one
-catalogue row; no detection, scan or report code changes.
+catalogue row; no detection, scan or report code changes. Python/Go/Rust packs
+are documented in `docs/features/audit-stack-python-go-rust.md`, which also adds
+the Rust language pack the framework packs depend on for honest coverage.
 
 ## P2 local packs
 

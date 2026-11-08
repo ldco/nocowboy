@@ -95,6 +95,69 @@ const NUXT_RULES = [
   rule("client-process-env", "typescript", "error", "nuxt client components, composables, pages"),
 ] as const
 
+const FASTAPI_RULES = [
+  rule("route-without-response-model", "python", "error", "fastapi path operation decorators"),
+  rule("blocking-call-in-async", "python", "warning", "fastapi async path operations"),
+  rule("deprecated-on-event", "python", "warning", "fastapi application and router events"),
+  rule("cors-wildcard-credentials", "python", "error", "fastapi CORSMiddleware configuration"),
+] as const
+
+const SQLALCHEMY_RULES = [
+  rule("module-level-session", "python", "error", "sqlalchemy module scope"),
+  rule("engine-per-call", "python", "warning", "sqlalchemy engine construction inside a function"),
+  rule("legacy-query-api", "python", "warning", "sqlalchemy 2.0 select style"),
+] as const
+
+const PYDANTIC_RULES = [
+  rule("extra-allow", "python", "warning", "pydantic model configuration"),
+  rule("deprecated-validator", "python", "warning", "pydantic v1 field validators"),
+  rule("orm-mode-v1", "python", "warning", "pydantic v1 ORM configuration"),
+] as const
+
+const GO_NET_HTTP_RULES = [
+  rule("server-without-timeouts", "go", "error", "go net/http server construction"),
+  rule("request-without-context", "go", "warning", "go net/http outbound requests"),
+  rule("body-without-limit", "go", "warning", "go net/http request body decoding"),
+  rule("no-graceful-shutdown", "go", "warning", "go net/http server lifecycle"),
+] as const
+
+const GIN_RULES = [
+  rule("cors-wildcard-credentials", "go", "error", "gin CORS middleware configuration"),
+  rule("binding-error-discarded", "go", "error", "gin binding results"),
+  rule("middleware-after-route", "go", "warning", "gin router middleware order"),
+  rule("trusted-proxies-unset", "go", "warning", "gin trusted proxy configuration"),
+] as const
+
+const ECHO_RULES = [
+  rule("cors-wildcard-credentials", "go", "error", "echo CORS middleware configuration"),
+  rule("binding-error-discarded", "go", "error", "echo binding results"),
+  rule("middleware-after-route", "go", "warning", "echo router middleware order"),
+] as const
+
+const FIBER_RULES = [
+  rule("cors-wildcard-credentials", "go", "error", "fiber CORS middleware configuration"),
+  rule("binding-error-discarded", "go", "error", "fiber binding results"),
+  rule("middleware-after-route", "go", "warning", "fiber router middleware order"),
+] as const
+
+const GORM_RULES = [
+  rule("open-error-ignored", "go", "error", "gorm.Open results"),
+  rule("unscoped-delete", "go", "error", "gorm Unscoped delete and update"),
+  rule("auto-migrate-at-startup", "go", "warning", "gorm AutoMigrate outside a migration"),
+] as const
+
+const AXUM_RULES = [
+  rule("unwrap-panic", "rust", "error", "axum handler unwrap"),
+  rule("blocking-in-async", "rust", "error", "axum async handlers"),
+  rule("client-without-timeout", "rust", "warning", "axum outbound HTTP client configuration"),
+] as const
+
+const ACTIX_RULES = [
+  rule("unwrap-panic", "rust", "error", "actix handler unwrap"),
+  rule("blocking-in-async", "rust", "error", "actix async handlers"),
+  rule("app-data-deprecated", "rust", "warning", "actix App::data registration"),
+] as const
+
 /** The default catalogue. Ordered by priority, then id, for stable output. */
 export const STACK_CATALOG: readonly StackCatalogEntry[] = [
   // ── P0: packs the shipped ProjectProfiles depend on ─────────────────────
@@ -369,8 +432,34 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
     frameworks: ["fastapi"],
     priority: "P1",
     kind: "framework",
-    implemented: false,
+    implemented: true,
     detection: detection(["fastapi"]),
+    rules: FASTAPI_RULES,
+    source: "FastAPI documentation: response models, dependencies, lifespan and CORS",
+    version: V,
+  },
+  {
+    id: "go-net-http",
+    title: "Go net/http",
+    language: "go",
+    frameworks: ["net/http"],
+    priority: "P1",
+    kind: "framework",
+    implemented: true,
+    detection: detection([], [], ["(?:^|/)go\\.mod$"]),
+    rules: GO_NET_HTTP_RULES,
+    source: "Go standard library: net/http server, client and graceful shutdown",
+    version: V,
+  },
+  {
+    id: "django",
+    title: "Django",
+    language: "python",
+    frameworks: ["django"],
+    priority: "P1",
+    kind: "framework",
+    implemented: false,
+    detection: detection(["django"], ["manage.py"]),
     rules: [],
     source: "default StackPack catalogue",
     version: V,
@@ -382,10 +471,10 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
     frameworks: ["github.com/gin-gonic/gin"],
     priority: "P1",
     kind: "framework",
-    implemented: false,
+    implemented: true,
     detection: detection(["github.com/gin-gonic/gin"]),
-    rules: [],
-    source: "default StackPack catalogue",
+    rules: GIN_RULES,
+    source: "Gin documentation: middleware, binding, trusted proxies; gin-contrib/cors",
     version: V,
   },
   {
@@ -395,10 +484,10 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
     frameworks: ["github.com/labstack/echo/v4"],
     priority: "P1",
     kind: "framework",
-    implemented: false,
+    implemented: true,
     detection: detection(["github.com/labstack/echo/v4"]),
-    rules: [],
-    source: "default StackPack catalogue",
+    rules: ECHO_RULES,
+    source: "Echo documentation: middleware, binding, CORS",
     version: V,
   },
   {
@@ -408,10 +497,10 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
     frameworks: ["github.com/gofiber/fiber/v2"],
     priority: "P1",
     kind: "framework",
-    implemented: false,
+    implemented: true,
     detection: detection(["github.com/gofiber/fiber/v2"]),
-    rules: [],
-    source: "default StackPack catalogue",
+    rules: FIBER_RULES,
+    source: "Fiber documentation: middleware, BodyParser, CORS",
     version: V,
   },
   {
@@ -421,10 +510,10 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
     frameworks: ["axum"],
     priority: "P1",
     kind: "framework",
-    implemented: false,
+    implemented: true,
     detection: detection(["axum"]),
-    rules: [],
-    source: "default StackPack catalogue",
+    rules: AXUM_RULES,
+    source: "Axum, Tokio and reqwest documentation: handlers, blocking work, client timeouts",
     version: V,
   },
   {
@@ -434,10 +523,10 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
     frameworks: ["actix-web"],
     priority: "P1",
     kind: "framework",
-    implemented: false,
+    implemented: true,
     detection: detection(["actix-web"]),
-    rules: [],
-    source: "default StackPack catalogue",
+    rules: ACTIX_RULES,
+    source: "Actix Web documentation: application state, async handlers",
     version: V,
   },
   {
@@ -622,10 +711,10 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
     frameworks: ["SQLAlchemy", "sqlalchemy"],
     priority: "P1",
     kind: "library",
-    implemented: false,
+    implemented: true,
     detection: detection(["SQLAlchemy", "sqlalchemy"]),
-    rules: [],
-    source: "default StackPack catalogue",
+    rules: SQLALCHEMY_RULES,
+    source: "SQLAlchemy documentation: sessions, engine lifecycle, 2.0 select style",
     version: V,
   },
   {
@@ -635,10 +724,10 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
     frameworks: ["pydantic"],
     priority: "P1",
     kind: "library",
-    implemented: false,
+    implemented: true,
     detection: detection(["pydantic"]),
-    rules: [],
-    source: "default StackPack catalogue",
+    rules: PYDANTIC_RULES,
+    source: "Pydantic documentation: model config, field validators, ORM mode",
     version: V,
   },
   {
@@ -648,10 +737,10 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
     frameworks: ["gorm.io/gorm"],
     priority: "P1",
     kind: "library",
-    implemented: false,
+    implemented: true,
     detection: detection(["gorm.io/gorm"]),
-    rules: [],
-    source: "default StackPack catalogue",
+    rules: GORM_RULES,
+    source: "GORM documentation: opening a connection, soft delete, migration",
     version: V,
   },
   {

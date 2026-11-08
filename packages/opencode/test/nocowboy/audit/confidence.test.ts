@@ -200,7 +200,7 @@ describe("end-to-end confidence gate", () => {
     expect(result.sections.hypothesis).toHaveLength(1)
     expect(result.semantic?.rejected).toHaveLength(1)
     expect(result.findings.some((item) => item.message === "rejected claim")).toBe(false)
-    expect(result.sections.unchecked.some((zone) => zone.language === "rust")).toBe(true)
+    expect(result.sections.unchecked.some((zone) => zone.language === "java")).toBe(true)
 
     const text = renderWorkflowText(result)
     expect(text).toContain("confirmed (1):")
