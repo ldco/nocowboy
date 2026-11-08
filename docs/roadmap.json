@@ -303,7 +303,7 @@
     {
       "id": "harness-multi-runner",
       "title": "Harness multi runner",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.26.5",
       "notes": "> Релиз v1.26.5 (P2). Многопроцессный режим — только как раннеры одной очереди с единственным писателем trunk, а не как N независимых кондукторов.\n\n## Контекст\n\nПять независимых инстансов по 4 item'а — это пять писателей в одну машину состояний: дубликат claim, потерянные обновления `roadmap.json`, откат чужого metadata-коммита, гонки merge-queue, общий кэш/БД, rate limit провайдера. Это уже разобрано и не повторяется здесь как «решение».\n\nМасштабирование по умолчанию — один координатор с W слотами (`harness-slot-pool.md`). Многопроцессность нужна только если W в одном процессе упирается в потолок; тогда процессы должны быть **взаимозаменяемыми раннерами**, а не хозяевами плана.\n\n## Что делает\n\n1. **Общая durable-очередь.** Item claim с lease/TTL и heartbeat; атомарный захват (можно переиспользовать паттерн `agent-teams/task-list.ts` или SQLite `UPDATE ... WHERE`).\n2. **Единственный писатель trunk.** Короткий мьютекс/lease только вокруг `finish`, `roadmap_audit`, metadata-записи; раннеры пишут только свои worktree.\n3. **Один глобальный merge-queue.** Порядок merge'ей общий; audit #2 покрывает merge'и всех раннеров.\n4. **Crash recovery.** Истёкший lease item'а возвращается в очередь; worktree сироты подбирается/абортится по политике.\n5. **UI/статус.** Видно, какой раннер какой item держит; попытка второго владельца отклоняется.\n6. **Opt-in.** Дефолт остаётся «один координатор»; multi-runner включается флагом.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/session/goal.ts`, `session/autopilot.ts` — состояние прогона/раннера\n- `packages/opencode/src/nocowboy/roadmap/worker-session.ts` — claim/lease\n- `packages/opencode/src/nocowboy/roadmap/task-worktree.ts` — finish/audit под мьютексом\n- `packages/opencode/src/nocowboy/agent-teams/task-list.ts` — атомарный claim как референс\n\n## AC\n\n- [ ] N процессов-раннеров берут разные item'ы; гонка не даёт дубликата claim.\n- [ ] Только один процесс пишет trunk; `roadmap.json` не теряет обновления.\n- [ ] Убитый раннер: lease истекает, item возвращается, сиротский worktree обрабатывается.\n- [ ] Merge-queue глобальная; audit #2 покрывает все merge'и.\n- [ ] Режим opt-in; дефолт — один координатор; без `harness-workspace-lease` не включается.\n\n**Priority:** P2\n\n**Version при импорте:** v1.26.5\n\n## Связь\n\n- `harness-workspace-lease.md` — предусловие.\n- `harness-slot-pool.md` — очередь слотов.\n- `harness-merge-queue-default.md` — глобальная очередь merge'ей.\n\nSource: docs/backlog/working/1.26.5/harness-multi-runner.md",
       "source": "docs/backlog/working/1.26.5/harness-multi-runner.md",
@@ -311,8 +311,10 @@
         "harness-workspace-lease"
       ],
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-08T20:16:39.975Z"
+        "started_at": "2026-11-08T20:16:39.975Z",
+        "merged_at": "2026-11-08T20:32:35.236Z",
+        "merged_sha": "c5775009bd8597cda568b15a9f4b7e34e9f2c7da",
+        "attempts": 1
       }
     },
     {

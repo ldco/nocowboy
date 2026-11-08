@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "harness-multi-runner",
+  "branch": "task/harness-multi-runner",
+  "merged_sha": "c5775009bd8597cda568b15a9f4b7e34e9f2c7da",
+  "head": "c5775009bd8597cda568b15a9f4b7e34e9f2c7da",
+  "tree": "48ad26fd193d4736e7c0a0f13d570a12427a8405",
+  "at": "2026-11-08T20:32:35.233Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "c5775009bd85 vs c5775009bd85"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
