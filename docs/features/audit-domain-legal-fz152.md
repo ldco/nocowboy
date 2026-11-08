@@ -106,7 +106,7 @@ paths enable it.
 | AC | Evidence |
 |---|---|
 | 1. Every category has a check or a manual attestation | `LEGAL_CATEGORIES` requires non-empty `checks + manual` and `articles`; `legal.test.ts` asserts it and resolves every rule/control/corpus id. |
-| 2. Defect cases detected, clean cases no false positives | `test/nocowboy/audit/precision/legal/fixtures.ts`: 12 clean + 13 defect cases; the suite asserts zero findings on every clean case and **exact** rule equality on every defect case (`legal-consent-defect` → pre-checked + granularity + withdrawal; `legal-rights-defect` → delete/export; `legal-localisation-defect` → cross-border tracker + cookie gate + region; `legal-retention-defect`; `legal-policy-*-defect`; `legal-marketing-defect`; `legal-special-defect`; `legal-tls-defect`; `legal-json-archive-clean` stays silent on roadmap prose, `legal-tls-regex-clean` stays silent on a regex literal and its evidence string, `legal-json-tls-defect` fires on a real JSON key/value, `legal-tls-regex-option-defect` still fires after a regex literal). |
+| 2. Defect cases detected, clean cases no false positives | `test/nocowboy/audit/precision/legal/fixtures.ts`: 14 clean + 16 defect cases; the suite asserts zero findings on every clean case and **exact** rule equality on every defect case (`legal-consent-defect` → pre-checked + granularity + withdrawal; `legal-rights-defect` → delete/export; `legal-localisation-defect` → cross-border tracker + cookie gate + region; `legal-retention-defect`; `legal-policy-*-defect`; `legal-marketing-defect`; `legal-special-defect`; `legal-tls-defect`; `legal-json-archive-clean` stays silent on roadmap prose, `legal-tls-regex-clean` stays silent on a regex literal and its evidence string, `legal-json-tls-defect` fires on a real JSON key/value, `legal-tls-regex-option-defect` still fires after a regex literal, `legal-single-line-consent-defect` fires on single-line JSX, `legal-single-line-consent-clean` and `legal-single-line-jsx-clean` stay silent, `legal-single-line-tracker-defect` finds a tracker after `</div>`, `legal-quoted-url-tls-defect` fires on a quoted DSN). |
 | 3. Findings cite the article and carry `file:line` evidence | Every finding is built by `legalFinding`, which prefixes the message with `[<article>]` and puts `${path}:${line}` first in `evidence`; the suite asserts both on every defect finding. `legalRule(ruleId).article` is part of the catalog contract. |
 | 4. Report split code/config vs requires-lawyer/DPO | `renderLegalSection` renders both headings and the disclaimer first; `legal.test.ts` asserts the headings, an article, `file:line`, `[unchecked]` and the semantic note. `release-report.test.ts` requires `## Legal (152-ФЗ)` in the full artifact. |
 | 5. Organisational items without attestation are `unchecked` | `buildControls` returns `unchecked` with `no attestation: witness, date and reference are required` when absent; the suite asserts all 34 controls unchecked by default, checks that `dpo-appointment` flips to `checked` with a valid attestation, and that missing/non-string fields, malformed and impossible dates, future dates, unknown ids and duplicates are rejected and stay unchecked; `parseLegalAttestations`/`parseLegalAttestationText` are tested at the trust boundary and the CLI flag is tested end to end. |
@@ -160,13 +160,16 @@ pass:
 - The second finding is the documented opt-in `insecureTLS` branch; TLS
   disablement is hypothesis-only because the option does not prove the path
   carries personal data.
-- A TLS match wholly inside a string is not a setting: that covers the roadmap
-  archive prose (`docs/roadmap-finished.json`) and a detector's own evidence
-  text. A real JSON key/value (`"rejectUnauthorized": false`) still fires.
-- Regex literals are masked before matching: an adapter's own
-  `/^\s*insecureSkipVerify\s*:\s*true\s*$/im` is not an insecure setting.
-  Masking is regex-literal-aware, not a file whitelist, and the defect corpus
-  proves a real option on the next line still fires.
+- A TLS match wholly inside a string is prose: roadmap archive notes and a
+  detector's own evidence text. The exception is a quoted connection string
+  (`postgres://…?sslmode=disable`), which is a real value. A JSON key/value
+  (`"rejectUnauthorized": false`) leaves the string before the value, and an
+  unquoted env `sslmode=disable` is never inside one.
+- Regex literals are masked before matching, with `<`/`>` deliberately absent
+  from the start-token set so `</tag>` in single-line JSX is a closing tag, not
+  a regex. An adapter's own `/^\s*insecureSkipVerify\s*:\s*true\s*$/im` is not
+  an insecure setting; the defect corpus proves a real option on the next line
+  still fires.
 - The tracker rule requires a tracker URL (`https://…`), the region rule a
   quoted region on a data-store line or path, and the policy rule a
   documentation file with a policy path or heading.

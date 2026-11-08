@@ -477,7 +477,12 @@ export const LEGAL_CATEGORIES: readonly LegalCategory[] = [
       LEGAL_RULE_IDS.consentWithdrawalMissing,
     ],
     manual: ["marketing-consent"],
-    corpus: ["legal-consent-clean", "legal-consent-defect"],
+    corpus: [
+      "legal-consent-clean",
+      "legal-consent-defect",
+      "legal-single-line-consent-clean",
+      "legal-single-line-consent-defect",
+    ],
   },
   {
     id: "minimisation",
@@ -493,7 +498,11 @@ export const LEGAL_CATEGORIES: readonly LegalCategory[] = [
     articles: "152-ФЗ ст. 18.1, 12",
     checks: [LEGAL_RULE_IDS.nonRuDataRegion, LEGAL_RULE_IDS.crossBorderTracker],
     manual: ["cross-border-notification", "cloud-region-attestation"],
-    corpus: ["legal-localisation-clean", "legal-localisation-defect"],
+    corpus: [
+      "legal-localisation-clean",
+      "legal-localisation-defect",
+      "legal-single-line-tracker-defect",
+    ],
   },
   {
     id: "subject-rights",
@@ -518,6 +527,8 @@ export const LEGAL_CATEGORIES: readonly LegalCategory[] = [
       "legal-json-tls-defect",
       "legal-tls-regex-clean",
       "legal-tls-regex-option-defect",
+      "legal-quoted-url-tls-defect",
+      "legal-single-line-jsx-clean",
     ],
   },
   {
@@ -562,7 +573,11 @@ export const LEGAL_CATEGORIES: readonly LegalCategory[] = [
     articles: "152-ФЗ ст. 9, 12",
     checks: [LEGAL_RULE_IDS.cookieConsentMissing, LEGAL_RULE_IDS.crossBorderTracker],
     manual: ["cookie-categories", "cookie-third-parties"],
-    corpus: ["legal-localisation-clean", "legal-localisation-defect"],
+    corpus: [
+      "legal-localisation-clean",
+      "legal-localisation-defect",
+      "legal-single-line-tracker-defect",
+    ],
   },
   {
     id: "contracts",

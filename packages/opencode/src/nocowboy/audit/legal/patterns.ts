@@ -246,7 +246,7 @@ function maskComments(source: string): string {
   return chars.join("")
 }
 
-const REGEX_PRECEDING = "=([{,;:!&|?+-*%^~<>"
+const REGEX_PRECEDING = "=([{,;:!&|?+-*%^~"
 
 function startsRegexLiteral(chars: readonly string[], index: number): boolean {
   let cursor = index - 1

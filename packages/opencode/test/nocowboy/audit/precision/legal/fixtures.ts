@@ -211,6 +211,28 @@ export const LEGAL_CLEAN_CORPUS: readonly LegalCorpusCase[] = [
     files: [{ path: "deploy/config.env", source: TLS_CLEAN }],
   },
   {
+    id: "legal-single-line-consent-clean",
+    verdict: "clean",
+    note: "single-line JSX with an uncontrolled consent checkbox and a withdrawal link",
+    files: [
+      {
+        path: "src/ConsentForm.tsx",
+        source: `export const ConsentForm = () => <form><label><input type="checkbox" checked={accepted} /> I agree to personal data processing</label><a href="/withdraw">withdraw</a></form>
+`,
+      },
+      { path: "docs/privacy.md", source: POLICY },
+    ],
+  },
+  {
+    id: "legal-single-line-jsx-clean",
+    verdict: "clean",
+    note: "single-line JSX with no consent and no tracker",
+    files: [
+      { path: "src/Home.tsx", source: `export const Home = () => <div>Hello</div>
+` },
+    ],
+  },
+  {
     id: "legal-protection-clean",
     verdict: "clean",
     note: "clean logs and a TLS-required connection in one project",
@@ -373,6 +395,47 @@ export { PATTERN, init }
         source: `{
   "database": { "rejectUnauthorized": false }
 }
+`,
+      },
+    ],
+    expectedRules: ["legal/tls-disabled"],
+  },
+  {
+    id: "legal-single-line-consent-defect",
+    verdict: "defect",
+    note: "single-line JSX with a pre-checked consent input must still be detected",
+    files: [
+      {
+        path: "src/ConsentForm.tsx",
+        source: `export const ConsentForm = () => <form><label><input type="checkbox" checked /> I agree to personal data processing</label><a href="/withdraw">withdraw</a></form>
+`,
+      },
+      { path: "docs/privacy.md", source: POLICY },
+    ],
+    expectedRules: ["legal/consent-prechecked"],
+  },
+  {
+    id: "legal-single-line-tracker-defect",
+    verdict: "defect",
+    note: "a tracker URL after a closing JSX tag on one line is still detected",
+    files: [
+      {
+        path: "src/Home.tsx",
+        source: `export const Home = () => <div>hi</div><script src="https://www.google-analytics.com/analytics.js" /></a>
+`,
+      },
+      { path: "src/CookieBanner.tsx", source: COOKIE_BANNER },
+    ],
+    expectedRules: ["legal/cross-border-tracker"],
+  },
+  {
+    id: "legal-quoted-url-tls-defect",
+    verdict: "defect",
+    note: "a quoted connection string with sslmode=disable is a real value, not prose",
+    files: [
+      {
+        path: "src/db.ts",
+        source: `export const url = "postgres://db.internal/app?sslmode=disable"
 `,
       },
     ],

@@ -192,6 +192,15 @@ export function scanForeignRegion(files: readonly LegalFile[]): LegalCheckOutput
   return { findings, files: configs.length }
 }
 
+const CONNECTION_PREFIX = /(?:[a-z][a-z0-9+.-]*:\/\/|[?&])[^"'`\s]*$/i
+const CONNECTION_PARAMETER = /^(?:sslmode|ssl_mode)\s*=\s*disable/i
+
+/** A quoted URL/DSN carrying the TLS option is a value, not prose. */
+function isQuotedConnectionString(line: string, matchedIndex: number, matchedText: string): boolean {
+  if (!CONNECTION_PARAMETER.test(matchedText)) return false
+  return CONNECTION_PREFIX.test(line.slice(0, matchedIndex))
+}
+
 const TLS_DISABLED_PATTERNS: readonly RegExp[] = [
   /sslmode\s*=\s*disable/i,
   /ssl_mode\s*=\s*disable/i,
@@ -226,13 +235,16 @@ export function scanTlsDisabled(files: readonly LegalFile[]): LegalCheckOutput {
         break
       }
       if (!pattern) continue
-      // A match wholly inside one string is prose: a roadmap note quoting the
-      // option, or a detector's own evidence text. A real JSON key/value
+      // A match wholly inside one string is prose: a roadmap archive note, a
+      // detector's own evidence text, or any quoted option name. The exception
+      // is a quoted connection string (`postgres://…?sslmode=disable`), which
+      // is a real configuration value. A JSON key/value
       // (`"rejectUnauthorized": false`) leaves the string before the value, and
-      // an unquoted env `sslmode=disable` is unaffected.
+      // an unquoted env `sslmode=disable` is never inside one.
       if (
         insideQuotes(entry.text, matchedIndex) &&
-        insideQuotes(entry.text, matchedIndex + matchedText.length - 1)
+        insideQuotes(entry.text, matchedIndex + matchedText.length - 1) &&
+        !isQuotedConnectionString(entry.text, matchedIndex, matchedText)
       ) {
         continue
       }
