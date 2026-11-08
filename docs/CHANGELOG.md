@@ -1275,7 +1275,7 @@
   `verify:file scripts/audit-workflow-baseline.json`
   `verify:file scripts/audit-baseline-notes.json`
 
-## v1.25.0
+## v1.25.0 — Аудит-программа, финальная волна — полный self-application отчёт с adversarial-верификацией, release-budget scope и verifier wiring, god-files, import-cycles и non-code assets, MCP-гигиена, инкрементальный merge-gate и целостность merge-state
 
 - **DONE** Audit button
   `verify:file docs/features/audit-button.md`
