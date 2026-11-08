@@ -9405,7 +9405,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/registry.ts"
                 },
                 "region": {
-                  "startLine": 66
+                  "startLine": 67
                 }
               }
             }
@@ -9437,7 +9437,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/registry.ts"
                 },
                 "region": {
-                  "startLine": 73
+                  "startLine": 74
                 }
               }
             }
@@ -9469,7 +9469,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/registry.ts"
                 },
                 "region": {
-                  "startLine": 191
+                  "startLine": 192
                 }
               }
             }
@@ -10781,7 +10781,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/verify/verifier.ts"
                 },
                 "region": {
-                  "startLine": 41
+                  "startLine": 49
                 }
               }
             }
@@ -10813,7 +10813,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/verify/verifier.ts"
                 },
                 "region": {
-                  "startLine": 43
+                  "startLine": 51
                 }
               }
             }
@@ -10845,7 +10845,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/verify/verifier.ts"
                 },
                 "region": {
-                  "startLine": 49
+                  "startLine": 57
                 }
               }
             }
@@ -10868,38 +10868,6 @@
           "ruleIndex": 0,
           "level": "warning",
           "message": {
-            "text": "export `VerifierIdentity` has no consumer outside the entrypoint allowlist"
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "packages/opencode/src/nocowboy/audit/verify/verifier.ts"
-                },
-                "region": {
-                  "startLine": 51
-                }
-              }
-            }
-          ],
-          "properties": {
-            "language": "any",
-            "severity": "warning",
-            "confidence": "hypothesis",
-            "detector": "deterministic",
-            "ruleVersion": "1.0.0",
-            "evidence": [
-              "exported as `VerifierIdentity`",
-              "no incoming import or call edge outside the entrypoint allowlist"
-            ],
-            "repro": "bun scripts/graph-audit.ts"
-          }
-        },
-        {
-          "ruleId": "any/graph/dead-exports",
-          "ruleIndex": 0,
-          "level": "warning",
-          "message": {
             "text": "export `VerifierAgentDescriptor` has no consumer outside the entrypoint allowlist"
           },
           "locations": [
@@ -10909,7 +10877,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/verify/verifier.ts"
                 },
                 "region": {
-                  "startLine": 69
+                  "startLine": 81
                 }
               }
             }
@@ -10932,38 +10900,6 @@
           "ruleIndex": 0,
           "level": "warning",
           "message": {
-            "text": "export `VerificationError` has no consumer outside the entrypoint allowlist"
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "packages/opencode/src/nocowboy/audit/verify/verifier.ts"
-                },
-                "region": {
-                  "startLine": 110
-                }
-              }
-            }
-          ],
-          "properties": {
-            "language": "any",
-            "severity": "warning",
-            "confidence": "hypothesis",
-            "detector": "deterministic",
-            "ruleVersion": "1.0.0",
-            "evidence": [
-              "exported as `VerificationError`",
-              "no incoming import or call edge outside the entrypoint allowlist"
-            ],
-            "repro": "bun scripts/graph-audit.ts"
-          }
-        },
-        {
-          "ruleId": "any/graph/dead-exports",
-          "ruleIndex": 0,
-          "level": "warning",
-          "message": {
             "text": "export `VerifierVerdict` has no consumer outside the entrypoint allowlist"
           },
           "locations": [
@@ -10973,7 +10909,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/verify/verifier.ts"
                 },
                 "region": {
-                  "startLine": 271
+                  "startLine": 308
                 }
               }
             }
@@ -11005,7 +10941,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/verify/verifier.ts"
                 },
                 "region": {
-                  "startLine": 283
+                  "startLine": 320
                 }
               }
             }
@@ -11037,7 +10973,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/verify/verifier.ts"
                 },
                 "region": {
-                  "startLine": 288
+                  "startLine": 325
                 }
               }
             }
@@ -11069,7 +11005,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/verify/verifier.ts"
                 },
                 "region": {
-                  "startLine": 293
+                  "startLine": 330
                 }
               }
             }
@@ -11101,7 +11037,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/verify/verifier.ts"
                 },
                 "region": {
-                  "startLine": 321
+                  "startLine": 358
                 }
               }
             }
@@ -11133,7 +11069,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/verify/verifier.ts"
                 },
                 "region": {
-                  "startLine": 422
+                  "startLine": 459
                 }
               }
             }
@@ -11165,7 +11101,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/verify/verifier.ts"
                 },
                 "region": {
-                  "startLine": 489
+                  "startLine": 526
                 }
               }
             }
@@ -11197,7 +11133,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/verify/verifier.ts"
                 },
                 "region": {
-                  "startLine": 544
+                  "startLine": 581
                 }
               }
             }
@@ -11229,7 +11165,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/verify/verifier.ts"
                 },
                 "region": {
-                  "startLine": 560
+                  "startLine": 597
                 }
               }
             }
@@ -11261,7 +11197,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/verify/verifier.ts"
                 },
                 "region": {
-                  "startLine": 565
+                  "startLine": 602
                 }
               }
             }
@@ -11293,7 +11229,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/verify/verifier.ts"
                 },
                 "region": {
-                  "startLine": 666
+                  "startLine": 703
                 }
               }
             }
@@ -27876,7 +27812,7 @@
                   "uri": "packages/opencode/src/config/config.ts"
                 },
                 "region": {
-                  "startLine": 1422
+                  "startLine": 1435
                 }
               }
             }
@@ -50622,6 +50558,73 @@
               "\"\\\"apiKey: \\\\\\\"test-openai-key\\\\\\\",\\\",\",",
               "\"\\\"apiKey: \\\\\\\"test-anthropic-key\\\\\\\",\\\",\",",
               "\"\\\"apiKey: \\\\\\\"test-google-key\\\\\\\",\\\"\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"env-token\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"auth-token\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"cf-aig-token\\\\\\\\\\\\\\\" })\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"auth-key\\\\\\\\\\\\\\\",\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-key\\\\\\\\\\\\\\\" },\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-key\\\\\\\\\\\\\\\" }])\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"configured-token\\\\\\\\\\\\\\\",\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"stored-token\\\\\\\\\\\\\\\" }, request: {} },\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"authenticated-token\\\\\\\\\\\\\\\", nocowboyOrganizationId: \\\\\\\\\\\\\\\"authenticated-org\\\\\\\\\\\\\\\" },\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"configured\\\\\\\\\\\\\\\" },\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"sk-test\\\\\\\\\\\\\\\" })\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"sk-test\\\\\\\\\\\\\\\", headers: { \\\\\\\\\\\\\\\"x-source\\\\\\\\\\\\\\\": \\\\\\\\\\\\\\\"test\\\\\\\\\\\\\\\" } })\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"sk-test\\\\\\\\\\\\\\\", auth })\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"sk-test\\\\\\\\\\\\\\\", auth: RuntimeAuth.bearer(\\\\\\\\\\\\\\\"oauth-token\\\\\\\\\\\\\\\") })\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"azure-key\\\\\\\\\\\\\\\", resourceName: \\\\\\\\\\\\\\\"resource\\\\\\\\\\\\\\\" })\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"azure-key\\\\\\\\\\\\\\\", auth: RuntimeAuth.header(\\\\\\\\\\\\\\\"api-key\\\\\\\\\\\\\\\", \\\\\\\\\\\\\\\"override\\\\\\\\\\\\\\\") })\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"fixture\\\\\\\\\\\\\\\" })).toMatchObject({\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-bearer\\\\\\\\\\\\\\\",\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-token\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"provider-token\\\\\\\\\\\\\\\",\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-giga-token\\\\\\\\\\\\\\\" })\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-giga-token\\\\\\\\\\\\\\\",\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"fixture\\\\\\\\\\\\\\\", // kilocode_change\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"azure-key\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"fresh-key\\\\\\\\\\\\\\\", headers: { authorization: \\\\\\\\\\\\\\\"Bearer stale\\\\\\\\\\\\\\\" } }),\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-key\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-key\\\\\\\\\\\\\\\" })\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"fixture\\\\\\\\\\\\\\\", // kilocode_change\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-key\\\\\\\\\\\\\\\" })\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-key\\\\\\\\\\\\\\\",\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"fixture\\\\\\\\\\\\\\\" }),\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"kilo-token\\\\\\\\\\\\\\\",\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-token\\\\\\\\\\\\\\\",\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"{env:NOCOWBOY_CONSOLE_TOKEN}\\\\\\\\\\\\\\\" } } },\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"idx-token\\\\\\\\\\\\\\\", baseUrl: \\\\\\\\\\\\\\\"https://idx.test\\\\\\\\\\\\\\\", organizationId: \\\\\\\\\\\\\\\"org_idx\\\\\\\\\\\\\\\" } } },\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"idx-token\\\\\\\\\\\\\\\", baseUrl: \\\\\\\\\\\\\\\"https://idx.test\\\\\\\\\\\\\\\", organizationId: \\\\\\\\\\\\\\\"org_idx\\\\\\\\\\\\\\\" })\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"idx-token\\\\\\\\\\\\\\\" } } } })).toBe(true)\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"cfg-token\\\\\\\\\\\\\\\" } } } } }).apiKey,\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"oauth-token\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"kilo-token\\\\\\\\\\\\\\\" }\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"openai-key\\\\\\\\\\\\\\\" } }, auth)).toBe(false)\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"global-secret\\\\\\\\\\\\\\\" },\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\" } }\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\" },\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"project-key\\\\\\\\\\\\\\\", baseUrl: \\\\\\\\\\\\\\\"https://project.test\\\\\\\\\\\\\\\" } }\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"provider-key\\\\\\\\\\\\\\\" } } },\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\" }, searchMinScore: 0.4 },\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"global\\\\\\\\\\\\\\\" },\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"openai-token\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"voyage-token\\\\\\\\\\\\\\\" },\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-key\\\\\\\\\\\\\\\", baseURL: \\\\\\\\\\\\\\\"https://apertis.test/v1\\\\\\\\\\\\\\\" }),\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"second\\\\\\\\\\\\\\\", baseURL: \\\\\\\\\\\\\\\"https://second.test/v1\\\\\\\\\\\\\\\" })\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-key\\\\\\\\\\\\\\\" } } } } })\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"global-secret\\\\\\\\\\\\\\\" },\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\" },\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-key\\\\\\\\\\\\\\\", baseURL: `${server.url.origin}/v1` },\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-key\\\\\\\\\\\\\\\", baseURL: \\\\\\\\\\\\\\\"http://localhost:1/v1\\\\\\\\\\\\\\\" },\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"custom-key\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"config-api-key\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-api-key\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"not-needed\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"new-key\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-key\\\\\\\\\\\\\\\" },\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-openai-key\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-anthropic-key\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-google-key\\\\\\\\\\\\\\\",\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"\\\\\\\\\\\\\\\"source\\\\\\\\\\\\\\\": \\\\\\\\\\\\\\\"const OPERATIONS: Record<string, (value: number) => number> = {\\\\\\\\\\\\\\\\n  double: (value) => value * 2,\\\\\\\\\\\\\\\\n}\\\\\\\\\\\\\\\\n\\\\\\\\\\\\\\\\nexport function run(name: string, value: number): number {\\\\\\\\\\\\\\\\n  const operation = OPERATIONS[name]\\\\\\\\\\\\\\\\n  if (!operation) throw new Error(\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"unknown operation\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\")\\\\\\\\\\\\\\\\n  return operation(value)\\\\\\\\\\\\\\\\n}\\\\\\\\\\\\\\\\n\\\\\\\\\\\\\\\\nexport function render(element: HTMLElement, text: string): void {\\\\\\\\\\\\\\\\n  element.textContent = text\\\\\\\\\\\\\\\\n}\\\\\\\\\\\\\\\\n\\\\\\\\\\\\\\\\nfunction requiredEnv(name: string): string {\\\\\\\\\\\\\\\\n  const value = process.env[name]\\\\\\\\\\\\\\\\n  if (!value) throw new Error(`missing ${name}`)\\\\\\\\\\\\\\\\n  return value\\\\\\\\\\\\\\\\n}\\\\\\\\\\\\\\\\n\\\\\\\\\\\\\\\\nexport const config = {\\\\\\\\\\\\\\\\n  apiKey: requiredEnv(\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"API_KEY\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"),\\\\\\\\\\\\\\\\n  password: requiredEnv(\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"DB_PASSWORD\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"),\\\\\\\\\\\\\\\\n}\\\\\\\\\\\\\\\\n\\\\\\\\\\\\\\\\nexport async function saveAll(items: string[]): Promise<void> {\\\\\\\\\\\\\\\\n  for (const item of items) await save(item)\\\\\\\\\\\\\\\\n}\\\\\\\\\\\\\\\\n\\\\\\\\\\\\\\\"\\\\\\\"\\\"\",",
               "\"\\\"\\\\\\\"source\\\\\\\": \\\\\\\"const OPERATIONS: Record<string, (value: number) => number> = {\\\\\\\\n  double: (value) => value * 2,\\\\\\\\n}\\\\\\\\n\\\\\\\\nexport function run(name: string, value: number): number {\\\\\\\\n  const operation = OPERATIONS[name]\\\\\\\\n  if (!operation) throw new Error(\\\\\\\\\\\\\\\"unknown operation\\\\\\\\\\\\\\\")\\\\\\\\n  return operation(value)\\\\\\\\n}\\\\\\\\n\\\\\\\\nexport function render(element: HTMLElement, text: string): void {\\\\\\\\n  element.textContent = text\\\\\\\\n}\\\\\\\\n\\\\\\\\nfunction requiredEnv(name: string): string {\\\\\\\\n  const value = process.env[name]\\\\\\\\n  if (!value) throw new Error(`missing ${name}`)\\\\\\\\n  return value\\\\\\\\n}\\\\\\\\n\\\\\\\\nexport const config = {\\\\\\\\n  apiKey: requiredEnv(\\\\\\\\\\\\\\\"API_KEY\\\\\\\\\\\\\\\"),\\\\\\\\n  password: requiredEnv(\\\\\\\\\\\\\\\"DB_PASSWORD\\\\\\\\\\\\\\\"),\\\\\\\\n}\\\\\\\\n\\\\\\\\nexport async function saveAll(items: string[]): Promise<void> {\\\\\\\\n  for (const item of items) await save(item)\\\\\\\\n}\\\\\\\\n\\\\\\\"\\\"\"",
               "\"\\\"source\\\": \\\"const OPERATIONS: Record<string, (value: number) => number> = {\\\\n  double: (value) => value * 2,\\\\n}\\\\n\\\\nexport function run(name: string, value: number): number {\\\\n  const operation = OPERATIONS[name]\\\\n  if (!operation) throw new Error(\\\\\\\"unknown operation\\\\\\\")\\\\n  return operation(value)\\\\n}\\\\n\\\\nexport function render(element: HTMLElement, text: string): void {\\\\n  element.textContent = text\\\\n}\\\\n\\\\nfunction requiredEnv(name: string): string {\\\\n  const value = process.env[name]\\\\n  if (!value) throw new Error(`missing ${name}`)\\\\n  return value\\\\n}\\\\n\\\\nexport const config = {\\\\n  apiKey: requiredEnv(\\\\\\\"API_KEY\\\\\\\"),\\\\n  password: requiredEnv(\\\\\\\"DB_PASSWORD\\\\\\\"),\\\\n}\\\\n\\\\nexport async function saveAll(items: string[]): Promise<void> {\\\\n  for (const item of items) await save(item)\\\\n}\\\\n\\\"\""
             ],
@@ -50655,7 +50658,8 @@
             "ruleVersion": "1.0.0",
             "evidence": [
               "\"API_KEY: \\\"secret123\\\",\"",
-              "\"\\\"API_KEY: \\\\\\\"secret123\\\\\\\",\\\"\""
+              "\"\\\"API_KEY: \\\\\\\"secret123\\\\\\\",\\\"\",",
+              "\"\\\"\\\\\\\"API_KEY: \\\\\\\\\\\\\\\"secret123\\\\\\\\\\\\\\\",\\\\\\\"\\\"\""
             ],
             "repro": "nocowboy audit full (asset detector)"
           }
@@ -50710,6 +50714,19 @@
               "\"\\\"password: \\\\\\\"secret\\\\\\\", username: \\\\\\\"kilo\\\\\\\" }).request(path) // kilocode_change\\\",\",",
               "\"\\\"password: \\\\\\\"secret\\\\\\\", username: \\\\\\\"kilo\\\\\\\" }).request(\\\\\\\"/\\\\\\\", {\\\"\",",
               "\"\\\"password: \\\\\\\"shared-server-secret\\\\\\\" }\\\"\",",
+              "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"rss-benchmark-secret\\\\\\\\\\\\\\\" }\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"cli-secret\\\\\\\\\\\\\\\", username: \\\\\\\\\\\\\\\"bob\\\\\\\\\\\\\\\" })).toEqual({\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\" })),\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\" } }).request(\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"listen-secret\\\\\\\\\\\\\\\" }\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\" })\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\" }).file.read({ path: \\\\\\\\\\\\\\\"hello.txt\\\\\\\\\\\\\\\" }),\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\",\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\", username: \\\\\\\\\\\\\\\"kilo\\\\\\\\\\\\\\\" }).request(path) // kilocode_change\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\", username: \\\\\\\\\\\\\\\"kilo\\\\\\\\\\\\\\\" }).request(\\\\\\\\\\\\\\\"/\\\\\\\\\\\\\\\", {\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"shared-server-secret\\\\\\\\\\\\\\\" }\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"\\\\\\\\\\\\\\\"source\\\\\\\\\\\\\\\": \\\\\\\\\\\\\\\"export const config = {\\\\\\\\\\\\\\\\n  password: \\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"hunter2hunter2\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\",\\\\\\\\\\\\\\\\n}\\\\\\\\\\\\\\\\n\\\\\\\\\\\\\\\"\\\\\\\"\\\"\",",
               "\"\\\"\\\\\\\"source\\\\\\\": \\\\\\\"export const config = {\\\\\\\\n  password: \\\\\\\\\\\\\\\"hunter2hunter2\\\\\\\\\\\\\\\",\\\\\\\\n}\\\\\\\\n\\\\\\\"\\\"\"",
               "\"\\\"source\\\": \\\"export const config = {\\\\n  password: \\\\\\\"hunter2hunter2\\\\\\\",\\\\n}\\\\n\\\"\""
             ],
@@ -50759,7 +50776,16 @@
               "\"\\\"secret: \\\\\\\"supersecretkey\\\\\\\",\\\",\",",
               "\"\\\"secret: \\\\\\\"secret\\\\\\\", url: \\\\\\\"https://ok.example.com\\\\\\\" }),\\\",\",",
               "\"\\\"secret: \\\\\\\"secret\\\\\\\", url: \\\\\\\"https://missing.example.com\\\\\\\" }),\\\"\",",
-              "\"\\\"SECRET = \\\\\\\"wake-secret-0123456789\\\\\\\"\\\"\""
+              "\"\\\"SECRET = \\\\\\\"wake-secret-0123456789\\\\\\\"\\\"\",",
+              "\"\\\"\\\\\\\"secret: \\\\\\\\\\\\\\\"ignore-notebook-metadata\\\\\\\\\\\\\\\" },\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"secret = \\\\\\\\\\\\\\\"user secret prompt\\\\\\\\\\\\\\\"\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"secret = \\\\\\\\\\\\\\\"correct-horse-battery-staple\\\\\\\\\\\\\\\"\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"secret = \\\\\\\\\\\\\\\"OPERATION-NIGHTJAR-SECRET-9f3a\\\\\\\\\\\\\\\"\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"secret: \\\\\\\\\\\\\\\"sec_123\\\\\\\\\\\\\\\",\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"secret: \\\\\\\\\\\\\\\"supersecretkey\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"secret: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\", url: \\\\\\\\\\\\\\\"https://ok.example.com\\\\\\\\\\\\\\\" }),\\\\\\\",\\\",\",",
+              "\"\\\"\\\\\\\"secret: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\", url: \\\\\\\\\\\\\\\"https://missing.example.com\\\\\\\\\\\\\\\" }),\\\\\\\"\\\",\",",
+              "\"\\\"\\\\\\\"SECRET = \\\\\\\\\\\\\\\"wake-secret-0123456789\\\\\\\\\\\\\\\"\\\\\\\"\\\"\""
             ],
             "repro": "nocowboy audit full (asset detector)"
           }
@@ -51119,7 +51145,7 @@
                   "uri": "docs/ROADMAP.md"
                 },
                 "region": {
-                  "startLine": 242
+                  "startLine": 124
                 }
               }
             }
@@ -51150,7 +51176,7 @@
                   "uri": "docs/ROADMAP.md"
                 },
                 "region": {
-                  "startLine": 243
+                  "startLine": 125
                 }
               }
             }
@@ -51181,7 +51207,7 @@
                   "uri": "docs/ROADMAP.md"
                 },
                 "region": {
-                  "startLine": 243
+                  "startLine": 125
                 }
               }
             }
@@ -51212,7 +51238,7 @@
                   "uri": "docs/ROADMAP.md"
                 },
                 "region": {
-                  "startLine": 345
+                  "startLine": 227
                 }
               }
             }
@@ -51243,7 +51269,7 @@
                   "uri": "docs/ROADMAP.md"
                 },
                 "region": {
-                  "startLine": 394
+                  "startLine": 276
                 }
               }
             }
@@ -64596,7 +64622,7 @@
           "variant": "full",
           "version": "1.25.0",
           "date": "2026-11-08",
-          "commit": "d06c68475d59"
+          "commit": "38e4c7f7a1b9"
         }
       }
     }

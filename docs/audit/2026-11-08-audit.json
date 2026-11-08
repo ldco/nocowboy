@@ -2,9 +2,9 @@
   "variant": "full",
   "version": "1.25.0",
   "date": "2026-11-08",
-  "commit": "d06c68475d59",
+  "commit": "38e4c7f7a1b9",
   "mode": "full",
-  "findings": 2020,
+  "findings": 2018,
   "confirmed": [
     {
       "id": "af_ac00f84b24b9bc8f43d11e57f15970ae",
@@ -4781,7 +4781,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/registry.ts",
-      "line": 66,
+      "line": 67,
       "evidence": [
         "exported as `AuditRuleError`",
         "no incoming import or call edge outside the entrypoint allowlist"
@@ -4798,7 +4798,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/registry.ts",
-      "line": 73,
+      "line": 74,
       "evidence": [
         "exported as `DuplicateAuditRuleError`",
         "no incoming import or call edge outside the entrypoint allowlist"
@@ -4815,7 +4815,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/registry.ts",
-      "line": 191,
+      "line": 192,
       "evidence": [
         "exported as `NormalizedFindings`",
         "no incoming import or call edge outside the entrypoint allowlist"
@@ -5512,7 +5512,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts",
-      "line": 41,
+      "line": 49,
       "evidence": [
         "exported as `VerifierAction`",
         "no incoming import or call edge outside the entrypoint allowlist"
@@ -5529,7 +5529,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts",
-      "line": 43,
+      "line": 51,
       "evidence": [
         "exported as `VerifierRule`",
         "no incoming import or call edge outside the entrypoint allowlist"
@@ -5546,30 +5546,13 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts",
-      "line": 49,
+      "line": 57,
       "evidence": [
         "exported as `VerifierRuleset`",
         "no incoming import or call edge outside the entrypoint allowlist"
       ],
       "repro": "bun scripts/graph-audit.ts",
       "message": "export `VerifierRuleset` has no consumer outside the entrypoint allowlist"
-    },
-    {
-      "id": "af_da8b26593905d6e4eb93786b8e32bb00",
-      "language": "any",
-      "ruleId": "graph/dead-exports",
-      "ruleVersion": "1.0.0",
-      "severity": "warning",
-      "confidence": "hypothesis",
-      "detector": "deterministic",
-      "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts",
-      "line": 51,
-      "evidence": [
-        "exported as `VerifierIdentity`",
-        "no incoming import or call edge outside the entrypoint allowlist"
-      ],
-      "repro": "bun scripts/graph-audit.ts",
-      "message": "export `VerifierIdentity` has no consumer outside the entrypoint allowlist"
     },
     {
       "id": "af_ef36e8fae0b219b042d0c5be5d7ecd9c",
@@ -5580,30 +5563,13 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts",
-      "line": 69,
+      "line": 81,
       "evidence": [
         "exported as `VerifierAgentDescriptor`",
         "no incoming import or call edge outside the entrypoint allowlist"
       ],
       "repro": "bun scripts/graph-audit.ts",
       "message": "export `VerifierAgentDescriptor` has no consumer outside the entrypoint allowlist"
-    },
-    {
-      "id": "af_f92a68af9b90e1b13f164c838bc757e4",
-      "language": "any",
-      "ruleId": "graph/dead-exports",
-      "ruleVersion": "1.0.0",
-      "severity": "warning",
-      "confidence": "hypothesis",
-      "detector": "deterministic",
-      "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts",
-      "line": 110,
-      "evidence": [
-        "exported as `VerificationError`",
-        "no incoming import or call edge outside the entrypoint allowlist"
-      ],
-      "repro": "bun scripts/graph-audit.ts",
-      "message": "export `VerificationError` has no consumer outside the entrypoint allowlist"
     },
     {
       "id": "af_d7ca41b82a0117c3e6c035b874a40aee",
@@ -5614,7 +5580,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts",
-      "line": 271,
+      "line": 308,
       "evidence": [
         "exported as `VerifierVerdict`",
         "no incoming import or call edge outside the entrypoint allowlist"
@@ -5631,7 +5597,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts",
-      "line": 283,
+      "line": 320,
       "evidence": [
         "exported as `RejectedFinding`",
         "no incoming import or call edge outside the entrypoint allowlist"
@@ -5648,7 +5614,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts",
-      "line": 288,
+      "line": 325,
       "evidence": [
         "exported as `UnverifiedFinding`",
         "no incoming import or call edge outside the entrypoint allowlist"
@@ -5665,7 +5631,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts",
-      "line": 293,
+      "line": 330,
       "evidence": [
         "exported as `VerificationTotals`",
         "no incoming import or call edge outside the entrypoint allowlist"
@@ -5682,7 +5648,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts",
-      "line": 321,
+      "line": 358,
       "evidence": [
         "exported as `VerifyFindingOptions`",
         "no incoming import or call edge outside the entrypoint allowlist"
@@ -5699,7 +5665,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts",
-      "line": 422,
+      "line": 459,
       "evidence": [
         "exported as `VerifyFindingsOptions`",
         "no incoming import or call edge outside the entrypoint allowlist"
@@ -5716,7 +5682,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts",
-      "line": 489,
+      "line": 526,
       "evidence": [
         "exported as `VerificationTextOptions`",
         "no incoming import or call edge outside the entrypoint allowlist"
@@ -5733,7 +5699,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts",
-      "line": 544,
+      "line": 581,
       "evidence": [
         "exported as `ManualAttestation`",
         "no incoming import or call edge outside the entrypoint allowlist"
@@ -5750,7 +5716,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts",
-      "line": 560,
+      "line": 597,
       "evidence": [
         "exported as `AttestationIdentity`",
         "no incoming import or call edge outside the entrypoint allowlist"
@@ -5767,7 +5733,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts",
-      "line": 565,
+      "line": 602,
       "evidence": [
         "exported as `AttestationFile`",
         "no incoming import or call edge outside the entrypoint allowlist"
@@ -5784,7 +5750,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts",
-      "line": 666,
+      "line": 703,
       "evidence": [
         "exported as `MissingAttestationError`",
         "no incoming import or call edge outside the entrypoint allowlist"
@@ -14627,7 +14593,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/config/config.ts",
-      "line": 1422,
+      "line": 1435,
       "evidence": [
         "self re-export: `export ... from \"./config\"`",
         "the specifier resolves to the same file (packages/opencode/src/config/config.ts)",
@@ -26653,6 +26619,73 @@
         "\"\\\"apiKey: \\\\\\\"test-openai-key\\\\\\\",\\\",\",",
         "\"\\\"apiKey: \\\\\\\"test-anthropic-key\\\\\\\",\\\",\",",
         "\"\\\"apiKey: \\\\\\\"test-google-key\\\\\\\",\\\"\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"env-token\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"auth-token\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"cf-aig-token\\\\\\\\\\\\\\\" })\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"auth-key\\\\\\\\\\\\\\\",\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-key\\\\\\\\\\\\\\\" },\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-key\\\\\\\\\\\\\\\" }])\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"configured-token\\\\\\\\\\\\\\\",\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"stored-token\\\\\\\\\\\\\\\" }, request: {} },\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"authenticated-token\\\\\\\\\\\\\\\", nocowboyOrganizationId: \\\\\\\\\\\\\\\"authenticated-org\\\\\\\\\\\\\\\" },\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"configured\\\\\\\\\\\\\\\" },\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"sk-test\\\\\\\\\\\\\\\" })\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"sk-test\\\\\\\\\\\\\\\", headers: { \\\\\\\\\\\\\\\"x-source\\\\\\\\\\\\\\\": \\\\\\\\\\\\\\\"test\\\\\\\\\\\\\\\" } })\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"sk-test\\\\\\\\\\\\\\\", auth })\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"sk-test\\\\\\\\\\\\\\\", auth: RuntimeAuth.bearer(\\\\\\\\\\\\\\\"oauth-token\\\\\\\\\\\\\\\") })\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"azure-key\\\\\\\\\\\\\\\", resourceName: \\\\\\\\\\\\\\\"resource\\\\\\\\\\\\\\\" })\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"azure-key\\\\\\\\\\\\\\\", auth: RuntimeAuth.header(\\\\\\\\\\\\\\\"api-key\\\\\\\\\\\\\\\", \\\\\\\\\\\\\\\"override\\\\\\\\\\\\\\\") })\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"fixture\\\\\\\\\\\\\\\" })).toMatchObject({\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-bearer\\\\\\\\\\\\\\\",\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-token\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"provider-token\\\\\\\\\\\\\\\",\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-giga-token\\\\\\\\\\\\\\\" })\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-giga-token\\\\\\\\\\\\\\\",\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"fixture\\\\\\\\\\\\\\\", // kilocode_change\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"azure-key\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"fresh-key\\\\\\\\\\\\\\\", headers: { authorization: \\\\\\\\\\\\\\\"Bearer stale\\\\\\\\\\\\\\\" } }),\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-key\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-key\\\\\\\\\\\\\\\" })\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"fixture\\\\\\\\\\\\\\\", // kilocode_change\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-key\\\\\\\\\\\\\\\" })\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-key\\\\\\\\\\\\\\\",\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"fixture\\\\\\\\\\\\\\\" }),\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"kilo-token\\\\\\\\\\\\\\\",\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-token\\\\\\\\\\\\\\\",\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"{env:NOCOWBOY_CONSOLE_TOKEN}\\\\\\\\\\\\\\\" } } },\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"idx-token\\\\\\\\\\\\\\\", baseUrl: \\\\\\\\\\\\\\\"https://idx.test\\\\\\\\\\\\\\\", organizationId: \\\\\\\\\\\\\\\"org_idx\\\\\\\\\\\\\\\" } } },\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"idx-token\\\\\\\\\\\\\\\", baseUrl: \\\\\\\\\\\\\\\"https://idx.test\\\\\\\\\\\\\\\", organizationId: \\\\\\\\\\\\\\\"org_idx\\\\\\\\\\\\\\\" })\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"idx-token\\\\\\\\\\\\\\\" } } } })).toBe(true)\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"cfg-token\\\\\\\\\\\\\\\" } } } } }).apiKey,\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"oauth-token\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"kilo-token\\\\\\\\\\\\\\\" }\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"openai-key\\\\\\\\\\\\\\\" } }, auth)).toBe(false)\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"global-secret\\\\\\\\\\\\\\\" },\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\" } }\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\" },\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"project-key\\\\\\\\\\\\\\\", baseUrl: \\\\\\\\\\\\\\\"https://project.test\\\\\\\\\\\\\\\" } }\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"provider-key\\\\\\\\\\\\\\\" } } },\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\" }, searchMinScore: 0.4 },\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"global\\\\\\\\\\\\\\\" },\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"openai-token\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"voyage-token\\\\\\\\\\\\\\\" },\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-key\\\\\\\\\\\\\\\", baseURL: \\\\\\\\\\\\\\\"https://apertis.test/v1\\\\\\\\\\\\\\\" }),\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"second\\\\\\\\\\\\\\\", baseURL: \\\\\\\\\\\\\\\"https://second.test/v1\\\\\\\\\\\\\\\" })\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-key\\\\\\\\\\\\\\\" } } } } })\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"global-secret\\\\\\\\\\\\\\\" },\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\" },\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-key\\\\\\\\\\\\\\\", baseURL: `${server.url.origin}/v1` },\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-key\\\\\\\\\\\\\\\", baseURL: \\\\\\\\\\\\\\\"http://localhost:1/v1\\\\\\\\\\\\\\\" },\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"custom-key\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"config-api-key\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-api-key\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"not-needed\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"new-key\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-key\\\\\\\\\\\\\\\" },\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-openai-key\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-anthropic-key\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"apiKey: \\\\\\\\\\\\\\\"test-google-key\\\\\\\\\\\\\\\",\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"\\\\\\\\\\\\\\\"source\\\\\\\\\\\\\\\": \\\\\\\\\\\\\\\"const OPERATIONS: Record<string, (value: number) => number> = {\\\\\\\\\\\\\\\\n  double: (value) => value * 2,\\\\\\\\\\\\\\\\n}\\\\\\\\\\\\\\\\n\\\\\\\\\\\\\\\\nexport function run(name: string, value: number): number {\\\\\\\\\\\\\\\\n  const operation = OPERATIONS[name]\\\\\\\\\\\\\\\\n  if (!operation) throw new Error(\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"unknown operation\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\")\\\\\\\\\\\\\\\\n  return operation(value)\\\\\\\\\\\\\\\\n}\\\\\\\\\\\\\\\\n\\\\\\\\\\\\\\\\nexport function render(element: HTMLElement, text: string): void {\\\\\\\\\\\\\\\\n  element.textContent = text\\\\\\\\\\\\\\\\n}\\\\\\\\\\\\\\\\n\\\\\\\\\\\\\\\\nfunction requiredEnv(name: string): string {\\\\\\\\\\\\\\\\n  const value = process.env[name]\\\\\\\\\\\\\\\\n  if (!value) throw new Error(`missing ${name}`)\\\\\\\\\\\\\\\\n  return value\\\\\\\\\\\\\\\\n}\\\\\\\\\\\\\\\\n\\\\\\\\\\\\\\\\nexport const config = {\\\\\\\\\\\\\\\\n  apiKey: requiredEnv(\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"API_KEY\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"),\\\\\\\\\\\\\\\\n  password: requiredEnv(\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"DB_PASSWORD\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"),\\\\\\\\\\\\\\\\n}\\\\\\\\\\\\\\\\n\\\\\\\\\\\\\\\\nexport async function saveAll(items: string[]): Promise<void> {\\\\\\\\\\\\\\\\n  for (const item of items) await save(item)\\\\\\\\\\\\\\\\n}\\\\\\\\\\\\\\\\n\\\\\\\\\\\\\\\"\\\\\\\"\\\"\",",
         "\"\\\"\\\\\\\"source\\\\\\\": \\\\\\\"const OPERATIONS: Record<string, (value: number) => number> = {\\\\\\\\n  double: (value) => value * 2,\\\\\\\\n}\\\\\\\\n\\\\\\\\nexport function run(name: string, value: number): number {\\\\\\\\n  const operation = OPERATIONS[name]\\\\\\\\n  if (!operation) throw new Error(\\\\\\\\\\\\\\\"unknown operation\\\\\\\\\\\\\\\")\\\\\\\\n  return operation(value)\\\\\\\\n}\\\\\\\\n\\\\\\\\nexport function render(element: HTMLElement, text: string): void {\\\\\\\\n  element.textContent = text\\\\\\\\n}\\\\\\\\n\\\\\\\\nfunction requiredEnv(name: string): string {\\\\\\\\n  const value = process.env[name]\\\\\\\\n  if (!value) throw new Error(`missing ${name}`)\\\\\\\\n  return value\\\\\\\\n}\\\\\\\\n\\\\\\\\nexport const config = {\\\\\\\\n  apiKey: requiredEnv(\\\\\\\\\\\\\\\"API_KEY\\\\\\\\\\\\\\\"),\\\\\\\\n  password: requiredEnv(\\\\\\\\\\\\\\\"DB_PASSWORD\\\\\\\\\\\\\\\"),\\\\\\\\n}\\\\\\\\n\\\\\\\\nexport async function saveAll(items: string[]): Promise<void> {\\\\\\\\n  for (const item of items) await save(item)\\\\\\\\n}\\\\\\\\n\\\\\\\"\\\"\"",
         "\"\\\"source\\\": \\\"const OPERATIONS: Record<string, (value: number) => number> = {\\\\n  double: (value) => value * 2,\\\\n}\\\\n\\\\nexport function run(name: string, value: number): number {\\\\n  const operation = OPERATIONS[name]\\\\n  if (!operation) throw new Error(\\\\\\\"unknown operation\\\\\\\")\\\\n  return operation(value)\\\\n}\\\\n\\\\nexport function render(element: HTMLElement, text: string): void {\\\\n  element.textContent = text\\\\n}\\\\n\\\\nfunction requiredEnv(name: string): string {\\\\n  const value = process.env[name]\\\\n  if (!value) throw new Error(`missing ${name}`)\\\\n  return value\\\\n}\\\\n\\\\nexport const config = {\\\\n  apiKey: requiredEnv(\\\\\\\"API_KEY\\\\\\\"),\\\\n  password: requiredEnv(\\\\\\\"DB_PASSWORD\\\\\\\"),\\\\n}\\\\n\\\\nexport async function saveAll(items: string[]): Promise<void> {\\\\n  for (const item of items) await save(item)\\\\n}\\\\n\\\"\""
       ],
@@ -26671,7 +26704,8 @@
       "line": 791,
       "evidence": [
         "\"API_KEY: \\\"secret123\\\",\"",
-        "\"\\\"API_KEY: \\\\\\\"secret123\\\\\\\",\\\"\""
+        "\"\\\"API_KEY: \\\\\\\"secret123\\\\\\\",\\\"\",",
+        "\"\\\"\\\\\\\"API_KEY: \\\\\\\\\\\\\\\"secret123\\\\\\\\\\\\\\\",\\\\\\\"\\\"\""
       ],
       "repro": "nocowboy audit full (asset detector)",
       "message": "possible secret in api_key"
@@ -26711,6 +26745,19 @@
         "\"\\\"password: \\\\\\\"secret\\\\\\\", username: \\\\\\\"kilo\\\\\\\" }).request(path) // kilocode_change\\\",\",",
         "\"\\\"password: \\\\\\\"secret\\\\\\\", username: \\\\\\\"kilo\\\\\\\" }).request(\\\\\\\"/\\\\\\\", {\\\"\",",
         "\"\\\"password: \\\\\\\"shared-server-secret\\\\\\\" }\\\"\",",
+        "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"rss-benchmark-secret\\\\\\\\\\\\\\\" }\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"cli-secret\\\\\\\\\\\\\\\", username: \\\\\\\\\\\\\\\"bob\\\\\\\\\\\\\\\" })).toEqual({\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\" })),\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\" } }).request(\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"listen-secret\\\\\\\\\\\\\\\" }\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\" })\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\" }).file.read({ path: \\\\\\\\\\\\\\\"hello.txt\\\\\\\\\\\\\\\" }),\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\",\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\", username: \\\\\\\\\\\\\\\"kilo\\\\\\\\\\\\\\\" }).request(path) // kilocode_change\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\", username: \\\\\\\\\\\\\\\"kilo\\\\\\\\\\\\\\\" }).request(\\\\\\\\\\\\\\\"/\\\\\\\\\\\\\\\", {\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"password: \\\\\\\\\\\\\\\"shared-server-secret\\\\\\\\\\\\\\\" }\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"\\\\\\\\\\\\\\\"source\\\\\\\\\\\\\\\": \\\\\\\\\\\\\\\"export const config = {\\\\\\\\\\\\\\\\n  password: \\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"hunter2hunter2\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\",\\\\\\\\\\\\\\\\n}\\\\\\\\\\\\\\\\n\\\\\\\\\\\\\\\"\\\\\\\"\\\"\",",
         "\"\\\"\\\\\\\"source\\\\\\\": \\\\\\\"export const config = {\\\\\\\\n  password: \\\\\\\\\\\\\\\"hunter2hunter2\\\\\\\\\\\\\\\",\\\\\\\\n}\\\\\\\\n\\\\\\\"\\\"\"",
         "\"\\\"source\\\": \\\"export const config = {\\\\n  password: \\\\\\\"hunter2hunter2\\\\\\\",\\\\n}\\\\n\\\"\""
       ],
@@ -26745,7 +26792,16 @@
         "\"\\\"secret: \\\\\\\"supersecretkey\\\\\\\",\\\",\",",
         "\"\\\"secret: \\\\\\\"secret\\\\\\\", url: \\\\\\\"https://ok.example.com\\\\\\\" }),\\\",\",",
         "\"\\\"secret: \\\\\\\"secret\\\\\\\", url: \\\\\\\"https://missing.example.com\\\\\\\" }),\\\"\",",
-        "\"\\\"SECRET = \\\\\\\"wake-secret-0123456789\\\\\\\"\\\"\""
+        "\"\\\"SECRET = \\\\\\\"wake-secret-0123456789\\\\\\\"\\\"\",",
+        "\"\\\"\\\\\\\"secret: \\\\\\\\\\\\\\\"ignore-notebook-metadata\\\\\\\\\\\\\\\" },\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"secret = \\\\\\\\\\\\\\\"user secret prompt\\\\\\\\\\\\\\\"\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"secret = \\\\\\\\\\\\\\\"correct-horse-battery-staple\\\\\\\\\\\\\\\"\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"secret = \\\\\\\\\\\\\\\"OPERATION-NIGHTJAR-SECRET-9f3a\\\\\\\\\\\\\\\"\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"secret: \\\\\\\\\\\\\\\"sec_123\\\\\\\\\\\\\\\",\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"secret: \\\\\\\\\\\\\\\"supersecretkey\\\\\\\\\\\\\\\",\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"secret: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\", url: \\\\\\\\\\\\\\\"https://ok.example.com\\\\\\\\\\\\\\\" }),\\\\\\\",\\\",\",",
+        "\"\\\"\\\\\\\"secret: \\\\\\\\\\\\\\\"secret\\\\\\\\\\\\\\\", url: \\\\\\\\\\\\\\\"https://missing.example.com\\\\\\\\\\\\\\\" }),\\\\\\\"\\\",\",",
+        "\"\\\"\\\\\\\"SECRET = \\\\\\\\\\\\\\\"wake-secret-0123456789\\\\\\\\\\\\\\\"\\\\\\\"\\\"\""
       ],
       "repro": "nocowboy audit full (asset detector)",
       "message": "possible secret in secret"
@@ -26935,7 +26991,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "docs/ROADMAP.md",
-      "line": 242,
+      "line": 124,
       "evidence": [
         "packages/opencode/src/nocowboy/roadmap/evidence-report.ts"
       ],
@@ -26951,7 +27007,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "docs/ROADMAP.md",
-      "line": 243,
+      "line": 125,
       "evidence": [
         "test/nocowboy/feature-evidence-report.test.ts"
       ],
@@ -26967,7 +27023,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "docs/ROADMAP.md",
-      "line": 243,
+      "line": 125,
       "evidence": [
         "test/nocowboy/docs-gen.test.ts"
       ],
@@ -26983,7 +27039,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "docs/ROADMAP.md",
-      "line": 345,
+      "line": 227,
       "evidence": [
         "test/nocowboy/merge-artifact.test.ts"
       ],
@@ -26999,7 +27055,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "docs/ROADMAP.md",
-      "line": 394,
+      "line": 276,
       "evidence": [
         "test/nocowboy/worker-sandbox.test.ts"
       ],
@@ -33925,9 +33981,9 @@
     }
   ],
   "graph": {
-    "findings": 1084,
-    "files": 2914,
-    "structuredFiles": 2910,
+    "findings": 1082,
+    "files": 2933,
+    "structuredFiles": 2929,
     "selfReexports": {
       "statements": 200,
       "files": [
@@ -34139,7 +34195,7 @@
       "kind": "graph",
       "before": 896,
       "after": 896,
-      "fixed": 6,
+      "fixed": 8,
       "new": 0,
       "unseen": 7,
       "shrink": {
@@ -34197,6 +34253,24 @@
             "id": "af_c2cb05f359cf9f4ef2247fa742265a44",
             "ruleId": "graph/dead-exports",
             "path": "packages/opencode/src/nocowboy/audit/rules/graph.ts",
+            "ageDays": 1,
+            "owner": "opencode-maintainers",
+            "reason": "Export has no import, call or namespace access in the scanned tree; it is kept as internal/public surface or consumed dynamically (plugin/registry loading). The 1.25.0 precision pass no longer reports members of a used namespace. Remove the export or wire a real consumer before the expiry.",
+            "expires": "2027-03-31"
+          },
+          {
+            "id": "af_da8b26593905d6e4eb93786b8e32bb00",
+            "ruleId": "graph/dead-exports",
+            "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts",
+            "ageDays": 1,
+            "owner": "opencode-maintainers",
+            "reason": "Export has no import, call or namespace access in the scanned tree; it is kept as internal/public surface or consumed dynamically (plugin/registry loading). The 1.25.0 precision pass no longer reports members of a used namespace. Remove the export or wire a real consumer before the expiry.",
+            "expires": "2027-03-31"
+          },
+          {
+            "id": "af_f92a68af9b90e1b13f164c838bc757e4",
+            "ruleId": "graph/dead-exports",
+            "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts",
             "ageDays": 1,
             "owner": "opencode-maintainers",
             "reason": "Export has no import, call or namespace access in the scanned tree; it is kept as internal/public surface or consumed dynamically (plugin/registry loading). The 1.25.0 precision pass no longer reports members of a used namespace. Remove the export or wire a real consumer before the expiry.",
@@ -34312,7 +34386,7 @@
       "kind": "workflow",
       "before": 949,
       "after": 949,
-      "fixed": 6,
+      "fixed": 8,
       "new": 575,
       "unseen": 7,
       "shrink": {
@@ -34370,6 +34444,24 @@
             "id": "af_c2cb05f359cf9f4ef2247fa742265a44",
             "ruleId": "graph/dead-exports",
             "path": "packages/opencode/src/nocowboy/audit/rules/graph.ts",
+            "ageDays": 1,
+            "owner": "opencode-maintainers",
+            "reason": "Export has no import, call or namespace access in the scanned tree; it is kept as internal/public surface or consumed dynamically (plugin/registry loading). The 1.25.0 precision pass no longer reports members of a used namespace. Remove the export or wire a real consumer before the expiry.",
+            "expires": "2027-03-31"
+          },
+          {
+            "id": "af_da8b26593905d6e4eb93786b8e32bb00",
+            "ruleId": "graph/dead-exports",
+            "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts",
+            "ageDays": 1,
+            "owner": "opencode-maintainers",
+            "reason": "Export has no import, call or namespace access in the scanned tree; it is kept as internal/public surface or consumed dynamically (plugin/registry loading). The 1.25.0 precision pass no longer reports members of a used namespace. Remove the export or wire a real consumer before the expiry.",
+            "expires": "2027-03-31"
+          },
+          {
+            "id": "af_f92a68af9b90e1b13f164c838bc757e4",
+            "ruleId": "graph/dead-exports",
+            "path": "packages/opencode/src/nocowboy/audit/verify/verifier.ts",
             "ageDays": 1,
             "owner": "opencode-maintainers",
             "reason": "Export has no import, call or namespace access in the scanned tree; it is kept as internal/public surface or consumed dynamically (plugin/registry loading). The 1.25.0 precision pass no longer reports members of a used namespace. Remove the export or wire a real consumer before the expiry.",
@@ -35309,13 +35401,13 @@
     "note": "not run: no independent verifier attestation was supplied (pass --attestations <file>); 85 confirmed finding(s) have no independent verdict"
   },
   "cost": {
-    "targets": 2927,
-    "graphFiles": 2914,
-    "structuredFiles": 2910,
+    "targets": 2946,
+    "graphFiles": 2933,
+    "structuredFiles": 2929,
     "detectorFamilies": 3,
     "baselineEntries": 1849,
     "precisionCases": 31,
-    "findings": 2020
+    "findings": 2018
   },
   "command": "nocowboy audit full --report --date 2026-11-08"
 }
