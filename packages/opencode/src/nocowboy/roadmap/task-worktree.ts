@@ -1350,6 +1350,23 @@ function reviewGate(root: string, id: string): { ok: true; review: ReviewSection
 }
 
 /**
+ * The reviewer's verdict for the CURRENT worktree tree, exposed for the
+ * auto-merge queue.
+ *
+ * `finish` consumes the same gate; the queue needs it BEFORE it takes the
+ * merge lock so a stale/stale-verdict item is rejected without touching the
+ * trunk and without blocking the items behind it.
+ */
+export function currentReview(
+  root: string,
+  id: string,
+): { ok: true; review: ReviewSection } | { ok: false; error: string } {
+  const normalized = normalizeID(id)
+  if (!normalized) return { ok: false, error: `invalid task id: ${JSON.stringify(id)}` }
+  return reviewGate(root, normalized)
+}
+
+/**
  * Record the reviewer's APPROVED verdict and hand the merge to the harness.
  *
  * `review` happens BEFORE the reviewer (so the ticket is visibly in_review).
@@ -2243,6 +2260,16 @@ export type FinishQueueInput = {
   message?: string
   /** Commands the rebase STACK must pass before any branch merges. */
   verify?: string[]
+  /**
+   * Queue semantics for a single id: after a CLEAN rebase onto a trunk that
+   * moved since the review, re-anchor the APPROVED verdict to the tree that
+   * will merge (the branch's own patch is preserved). The plain single-item
+   * `finish` path stays strict — it never re-anchors, so a code drift there
+   * still requires a re-review. The auto-merge queue sets this: two approved
+   * items merge serially even when the second was reviewed before the first
+   * landed.
+   */
+  reanchor?: boolean
 } & WorktreeRunOptions
 
 export interface QueueFailureReport {
@@ -2264,6 +2291,10 @@ export interface FinishQueueResult {
   bisectionRuns: number
   /** True when one id was given: finish ran exactly as before. */
   single: boolean
+  /** The trunk commit a single-branch queue landed (the merge proof's HEAD). */
+  sha?: string
+  /** Audit #1 of a single-branch queue, exactly as `finish` reported it. */
+  audit?: MergeAudit
   error?: string
   cancelled?: boolean
   timedOut?: boolean
@@ -2397,7 +2428,7 @@ async function prepareStack(
  * reported as `FAIL <id>` with the verifier's output.
  */
 export async function finishQueue(input: FinishQueueInput): Promise<FinishQueueResult> {
-  const { root: inputRoot, ids: rawIds, message, verify: commands, ...options } = input
+  const { root: inputRoot, ids: rawIds, message, verify: commands, reanchor, ...options } = input
   const ids: string[] = []
   for (const raw of rawIds ?? []) {
     const id = normalizeID(raw)
@@ -2413,7 +2444,7 @@ export async function finishQueue(input: FinishQueueInput): Promise<FinishQueueR
     return { ok: false, merged: [], failed: [], conflicts: [], runs: 0, bisectionRuns: 0, single: false, error: "the merge queue is empty" }
   }
 
-  if (ids.length === 1) {
+  if (ids.length === 1 && !reanchor) {
     const result = await finish({ root: inputRoot, id: ids[0], message, ...options })
     if (result.ok) {
       return {
@@ -2424,6 +2455,8 @@ export async function finishQueue(input: FinishQueueInput): Promise<FinishQueueR
         runs: 0,
         bisectionRuns: 0,
         single: true,
+        sha: result.sha,
+        audit: result.audit,
         logPath: result.logPath,
       }
     }

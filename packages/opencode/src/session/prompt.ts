@@ -21,6 +21,7 @@ import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - s
 import { BackgroundProcess } from "@/nocowboy/background-process" // nocowboy_change - abort reaps background work
 import { clearApproval, hasApproval } from "@/nocowboy/roadmap/worker-session" // nocowboy_change - approved stage auto-finish
 import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
+import * as AutoMerge from "@/nocowboy/roadmap/auto-merge" // nocowboy_change - APPROVED verdict auto-merges
 import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
 import * as FullAudit from "@/nocowboy/audit/full-report" // nocowboy_change - full audit report button
 import { archiveTerminalFeatures } from "@/nocowboy/roadmap/archive" // nocowboy_change - finish roadmap creates the finished archive
@@ -2362,6 +2363,30 @@ export const layer = Layer.effect(
                   break
                 }
                 yield* slog.info("auto-finished approved stage", { id, sha: finished.sha })
+              }
+
+              // nocowboy_change — auto-merge on PASS. An APPROVED verdict already
+              // enqueued and merged its item inside the reviewer's tool call, so
+              // there is no model turn between review and merge. This boundary
+              // only consumes the durable outcome: a success is a report line
+              // (and bumps the goal counter), while a conflict, audit failure,
+              // blocked item, rejection or stale verdict is a message the
+              // conductor must act on. It also recovers a queue left pending by
+              // a crash, with a short wait so a merge in flight is not stalled.
+              if (AutoMerge.readPending(root).length > 0) {
+                yield* Effect.promise(() => AutoMerge.drainPending({ root, waitMs: 1_000 }))
+              }
+              const mergeEvents = AutoMerge.takeMergeEvents(root)
+              const digest = AutoMerge.digestEvents(root, mergeEvents)
+              for (const merged of digest.merged) GoalService.markMerged(sessionID)
+              if (digest.text) {
+                yield* sessions.updatePart({
+                  id: PartID.ascending(),
+                  messageID: msg.id,
+                  sessionID,
+                  type: "text",
+                  text: digest.text,
+                })
               }
             }
           }

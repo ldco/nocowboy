@@ -140,22 +140,25 @@ For every item in the continuation's `ISOLATED TASK WORKTREES` block:
    `task(subagent_type: "reviewer", directory: "<dir>", ...)`.
    A worker without `directory` edits the human's tree — that stage has failed
    isolation, so re-run it correctly.
-2. **Review, then approve — the harness finishes.** Before spawning the
+2. **Review — an APPROVED verdict merges itself.** Before spawning the
    reviewer, call `worktree(action="review", id="<item>")`: it records
    `in_review` (the ticket is with the reviewer) and keeps the worktree.
-   Once the reviewer returns PASS, call `worktree(action="approve", id="<item>")`
-   — approve refuses unless the reviewer actually ran in that worktree, so a
-   skipped review cannot merge.
-   The harness then runs `finish` itself: it commits the branch, commits
-   roadmap metadata, audits the merge, rebases onto the trunk's current HEAD,
-   fast-forward merges, moves the item to `merged`, and removes the worktree
-   and branch. It never writes `done`. Only a passing audit #2 promotes the
-   item to `done`; do not edit the status yourself.
-   Call `finish` yourself ONLY when the harness reports an auto-finish failure.
-3. **Conflict = resolve, do not force.** If an auto-finish or `finish` reports
-   conflicted files, resolve them inside the worktree (or abort the rebase and
-   merge the trunk into the branch), then call `approve` again (the approval is
-   consumed) and `finish` manually. Never bypass the fast-forward merge.
+   When the reviewer calls `review_verdict` with APPROVED for the current tree,
+   the verdict ENQUEUES the item into the global merge queue and the merge runs
+   inside that same tool call — there is no conductor turn between the verdict
+   and the merge. The queue rebases onto the current trunk, runs the merge
+   gate and audit #1, fast-forward merges, moves the item to `merged` and
+   removes the worktree and branch. It never writes `done`: only a passing
+   audit #2 promotes the item.
+   The verdict's report line is the merge report; do NOT call approve/finish
+   after it. `worktree(action="approve")` is only a fallback for a verdict
+   recorded before auto-merge; call `finish` yourself ONLY when a conflict or
+   an auto-merge failure is reported.
+3. **Conflict = resolve, do not force.** A conflict stops the merge queue and
+   keeps the worktree; the conflicted files are listed in the event. Resolve
+   them inside the worktree (or abort the rebase and merge the trunk into the
+   branch), then review and approve again. Never bypass the fast-forward
+   merge: force-merge does not exist.
 4. **Blocked/abandoned = abort.** Call `worktree(action="abort", id="<item>")`
    so a discarded stage does not leave a branch or directory behind.
 5. **Batch dispatch is concurrent, merges are serial.** Launch one worker per
@@ -260,15 +263,15 @@ sequential mode. A batch is dispatched concurrently and merged serially.
    - Two review cycles per item is the budget (pass, or fix + re-review). If a
      third round is still needed, mark the item `blocked` with the exact
      unresolved finding instead of burning another full cycle.
-   - pass -> `worktree(action="approve", id="<item>")` (step 7). The harness
-     runs finish and merges it. Audit #1 runs inside finish and must pass; if
-     it fails the trunk is rolled back and the worktree is kept — fix and
-     finish again.
-7. **Merge one at a time, in roadmap order.** After a reviewer PASS call
-   `worktree(action="approve", id="<item>")`. The harness runs `finish` (with
-   its audit #1), moves the item to `merged` and commits that metadata — do
-   NOT set it to `done`. Call `finish` yourself only when the harness reports
-   an auto-finish failure. Run
+   - pass -> the reviewer's APPROVED verdict merges the item automatically
+     (step 7). Audit #1 runs inside that merge and must pass; if it fails the
+     trunk is rolled back, the queue stops and the worktree is kept — fix and
+     review again.
+7. **Merges are serial, in queue order.** The global merge queue merges one
+   APPROVED item at a time in verdict order; two items never merge
+   concurrently. On success the item becomes `merged` (never `done`) and its
+   metadata is committed. A conflict, audit failure or blocked item stops the
+   queue and reaches you as an event. Run
    `bun run scripts/generate-docs.ts`, confirm `docs/features/<id>.md` arrived
    with the merge (never create it in the trunk afterwards — that leaves the
    trunk dirty), and finish the NUTAUSIK task. Never merge two items

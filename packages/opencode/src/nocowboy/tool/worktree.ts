@@ -559,8 +559,9 @@ export const WorktreeTool = Tool.define(
               title: "Worktree approved",
               output: [
                 `"${id}" is approved (the reviewer's APPROVED verdict is recorded and current).`,
-                "The harness will finish and merge it on the next step — do not call finish yourself.",
-                "If the harness reports an auto-finish failure, resolve the conflict and call finish manually.",
+                "An APPROVED verdict already enqueued and merged the item inside the reviewer's review_verdict call; if the roadmap status is merged, nothing is left to do here.",
+                "If the verdict was recorded before auto-merge and the item is still in_review, the harness finishes it on the next step — do not call finish yourself.",
+                "If the harness reports a conflict or an auto-finish failure, resolve it in the worktree and call finish manually.",
               ].join("\n"),
               metadata: { ok: true, changed: result.changed, logPath: result.logPath },
             }

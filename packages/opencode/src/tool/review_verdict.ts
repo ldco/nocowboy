@@ -13,6 +13,7 @@ import {
   type DomainCheck,
   type ReviewSection,
 } from "@/nocowboy/roadmap/merge-artifact"
+import { applyVerdict } from "@/nocowboy/roadmap/auto-merge"
 
 const EvidenceStatus = Schema.Literals(["pass", "fail", "n/a"])
 
@@ -47,6 +48,11 @@ const DESCRIPTION = [
   "acceptance criterion needs a status and a reason; an APPROVED verdict also needs",
   "the domain checks implied by the changed paths (a new dependency, schema or public",
   "API additionally needs `architect_signoff` with alternatives and a rollback).",
+  "",
+  "An APPROVED verdict for the current tree enqueues the item into the global merge",
+  "queue and starts the merge inside this same tool call — there is no turn between",
+  "the verdict and the merge. A REJECTED verdict enqueues nothing and hands the",
+  "findings back to the worker.",
 ].join("\n")
 
 interface CommandResult {
@@ -174,19 +180,66 @@ export const ReviewVerdictTool = Tool.define(
           const written = writeReviewSection(root, feature, review)
           if (!written.ok) return failure(written.error)
 
+          // The verdict is the trigger. APPROVED goes straight into the global
+          // merge queue and the drain runs here, inside the reviewer's tool
+          // call: no conductor turn separates "review passed" from "merge
+          // started". REJECTED records the findings and queues nothing.
+          const findings = [
+            ...ac.filter((entry) => entry.status === "fail").map((entry) => `AC ${entry.id}: ${entry.evidence}`),
+            ...checks.filter((entry) => entry.status === "fail").map((entry) => `check ${entry.id}: ${entry.evidence}`),
+          ]
+          const applied = yield* Effect.promise(() =>
+            applyVerdict({ root, id: feature, verdict: params.verdict, findings }),
+          )
+
+          const mergeLines =
+            params.verdict === "REJECTED"
+              ? [
+                  "Nothing was queued or merged: the findings go back to the SAME worker for a fix, then a re-review.",
+                ]
+              : applied.outcome === "merged"
+                ? [
+                    `Merged into the trunk${applied.sha ? ` at ${applied.sha.slice(0, 12)}` : ""} with no model turn between the verdict and the merge.`,
+                    "Audit #1 ran inside the merge; audit #2 remains the final gate before the item becomes done.",
+                  ]
+                : applied.outcome === "queued"
+                  ? [
+                      "The item is in the global merge queue and will merge right after the merge in flight; no model turn is needed.",
+                    ]
+                  : applied.outcome === "stopped"
+                    ? [
+                        `Auto-merge stopped (${applied.reason ?? "blocked"}); the worktree and branch were kept.`,
+                        ...(applied.conflicts?.length ? [`conflicted files: ${applied.conflicts.join(", ")}`] : []),
+                        applied.error ?? "",
+                        "Resolve it in the worktree, then re-review; force-merge does not exist.",
+                      ]
+                    : [
+                        `Auto-merge refused the verdict (${applied.outcome}); nothing was merged.`,
+                        applied.error ?? "",
+                        "Re-run the reviewer on the current tree — a verdict for other code must not merge.",
+                      ]
+
           const lines = [
             `Review verdict recorded for "${feature}": ${params.verdict}.`,
             `reviewed_tree: ${reviewedTree.slice(0, 12)} (the merge must land exactly this tree)`,
             `reviewer: ${reviewerModel} · author: ${authorModel}`,
             `changed paths: ${changedPaths.length === 0 ? "(none — root commit?)" : changedPaths.join(", ")}`,
             `required domain checks: ${required.length === 0 ? "(none)" : required.map((item) => item.id).join(", ")}`,
-            params.verdict === "APPROVED"
-              ? "The harness will now run approve; then finish rebases, runs the feature's verify directives once, and merges."
-              : "The item must NOT merge: hand the findings back to the worker.",
+            ...mergeLines.filter(Boolean),
           ]
           return {
             title: `Review ${params.verdict} — ${feature}`,
-            metadata: { ok: true, feature, verdict: params.verdict, reviewedTree },
+            metadata: {
+              ok: true,
+              feature,
+              verdict: params.verdict,
+              reviewedTree,
+              autoMerge: {
+                outcome: applied.outcome,
+                merged: applied.merged,
+                ...(applied.sha ? { sha: applied.sha } : {}),
+              },
+            },
             output: lines.join("\n"),
           }
         }),
