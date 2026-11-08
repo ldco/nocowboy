@@ -34,14 +34,16 @@ Precision-корпус (`audit/precision`) измеряет только дет�
 
 ## Корпус
 
-`src/nocowboy/audit/semantic/corpus/cases.json` — 50 кейсов: **22 clean, 28 defect**.
+`src/nocowboy/audit/semantic/corpus/cases.json` — 51 кейс: **23 clean, 28 defect**.
 
 - **Домены:** security (ASVS/CWE), legal (152-ФЗ: consent/retention/локализация/PII в
   логах), devops (infra-адаптеры: bucket, privileged container), API/DB (N+1,
   транзакции), code-quality, logic.
 - **StackPack:** Next.js, SvelteKit, Nuxt, React, Express, Fastify, Nest, Hono, Koa,
   FastAPI, net/http, Gin, Axum.
-- **RISE/PM4:** Reliable, Intuitive, Secure, Efficient, KISS, zero-BC.
+- **RISE/PM4:** Reliable, Intuitive, Secure, Efficient, KISS, zero-BC; отдельный
+  PM4-профиль (`rise/pm4-native-gates`) с нативными гейтами `check`, `lint`,
+  `validate:pm4`, `validate:ui`, `validate:deps`, `test:security`, `test:budgets`.
 - **NoCowboy:** CLI/TUI, MCP service, library/SDK, web UI, indexing, telemetry,
   self-audit харнесса.
 
@@ -62,7 +64,12 @@ JSON, а не TypeScript, по той же причине, что и precision-�
 4. TypeScript/Python/Go используют shipping language packs. Rust и YAML пока не имеют
    пака, поэтому корпус подаёт corpus-local pack с тем же контрактом — кейс остаётся
    checked, а не превращается в молчаливую дыру.
-5. Счётчики агрегируются по домену и по semantic rule (`semantic/<language>`).
+5. Нативные гейты PM4-кейса **не переписываются**: кейс объявляет `nativeGates`
+   (`script` + argv), а корпус принимает инжектируемый `SemanticGateRunner` той же формы,
+   что и PM4 gate runner. Фейковый runner в тесте возвращает exit 0 и доказывает, что все
+   семь гейтов проходят; без runner'а каждый гейт честно `not-run`, никогда `clean`.
+   Провал гейта делает `ok=false` и блокирует promotion всех scope'ов.
+6. Счётчики агрегируются по домену и по semantic rule (`semantic/<language>`).
 
 ## Гейт promotion
 
@@ -72,7 +79,8 @@ blocking только при полном corpus-доказательстве:
 - есть хотя бы один clean-кейс и один defect-кейс;
 - `falsePositives === 0`;
 - `falseConfirmations === 0`;
-- `escapedDefects === 0`.
+- `escapedDefects === 0`;
+- ни один объявленный нативный гейт не провален (`nativeGates.failed === 0`).
 
 Один false positive навсегда оставляет scope в hypothesis. Verifier soundness глобальна:
 одно ложное подтверждение где угодно блокирует promotion всех scope'ов, потому что
@@ -106,10 +114,21 @@ bun run audit semantic-corpus
 - `cd packages/opencode && bun run typecheck` — чисто.
 - `bun run script/test-runner.ts nocowboy/audit` — 59 файлов, включая
   `test/nocowboy/audit/semantic/corpus.test.ts`.
-- `bun run audit semantic-corpus` — 50 кейсов, findings 31, FPSR 9.7% (3/31),
-  DER 0.0% (0/28), ADR 100.0% (28/28); 3 known-FP fixtures отклонены verifier'ом;
+- `bun run audit semantic-corpus` — 51 кейс, findings 31, FPSR 9.7% (3/31),
+  DER 0.0% (0/28), ADR 100.0% (28/28), native gates 0 run / 7 not run (CLI не
+  подключает production-runner); 3 known-FP fixtures отклонены verifier'ом;
   promotion заблокирован для security/legal/devops и semantic/typescript|yaml.
 - `bun scripts/audit-baseline-guard.ts` — OK.
+
+## AC → evidence
+
+| AC | Доказательство |
+|---|---|
+| 1. Одна команда, метрики сохраняются | `bun run audit semantic-corpus`; тест `one-command corpus run and persisted trend` проверяет путь `.nocowboy/audit/semantic-corpus.json`, идемпотентность и отсутствие таймстемпов |
+| 2. Known FP ловится, clean не даёт confirmed, legal/security/devops/API-DB есть | тесты `known false-positive fixtures are caught`, `clean cases produce no confirmed finding`, `covers every domain...` |
+| 3. FP > 0 блокирует promotion, тренд доступен | тесты `promotion gate`, `--gate fails when the current run regresses...`, `compareSemanticTrend` |
+| 4. Регрессионный тест метрик | тест `a new prompt/model that adds a false positive and drops a defect degrades the metrics` |
+| PM4 native gates | тесты `PM4 native gates pass through the injected fake runner`, `declared native gates are not-run without a runner`, `a failing native gate fails the run...` |
 
 ## Файлы
 

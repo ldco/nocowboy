@@ -1503,6 +1503,96 @@
           "self-audit"
         ]
       }
+    },
+    {
+      "id": "rise/pm4-native-gates",
+      "domain": "code-quality",
+      "language": "typescript",
+      "stack": "puppetmaster-4",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/project/pm.config.ts",
+          "source": "export const pmConfig = {\n  name: \"puppetmaster-4\",\n  tier: \"primary\",\n}\n"
+        },
+        {
+          "path": "src/lib/config/modules.ts",
+          "source": "export const modules = [\"audit\", \"roadmap\", \"review\"] as const\n"
+        },
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"puppetmaster-4\",\n  \"scripts\": {\n    \"check\": \"svelte-check\",\n    \"test:security\": \"vitest run test/security\"\n  }\n}\n"
+        }
+      ],
+      "claims": [],
+      "profile": {
+        "rise": [
+          "reliable",
+          "secure"
+        ],
+        "nocowboy": [
+          "library"
+        ]
+      },
+      "nativeGates": [
+        {
+          "script": "check",
+          "command": [
+            "pnpm",
+            "run",
+            "check"
+          ]
+        },
+        {
+          "script": "lint",
+          "command": [
+            "pnpm",
+            "run",
+            "lint"
+          ]
+        },
+        {
+          "script": "validate:pm4",
+          "command": [
+            "pnpm",
+            "run",
+            "validate:pm4"
+          ]
+        },
+        {
+          "script": "validate:ui",
+          "command": [
+            "pnpm",
+            "run",
+            "validate:ui"
+          ]
+        },
+        {
+          "script": "validate:deps",
+          "command": [
+            "pnpm",
+            "run",
+            "validate:deps"
+          ]
+        },
+        {
+          "script": "test:security",
+          "command": [
+            "pnpm",
+            "run",
+            "test:security"
+          ]
+        },
+        {
+          "script": "test:budgets",
+          "command": [
+            "pnpm",
+            "run",
+            "test:budgets"
+          ]
+        }
+      ],
+      "note": "The PM4 profile case declares its native project gates; the corpus runs them through an injected runner and never re-implements them."
     }
   ]
 }

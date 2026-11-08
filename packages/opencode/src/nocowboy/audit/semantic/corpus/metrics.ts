@@ -62,6 +62,16 @@ export interface SemanticScopeStats extends SemanticCounters, SemanticCaseCounts
   target: string
 }
 
+/** Outcome of the native project gates declared by corpus cases. */
+export interface SemanticNativeGateSummary {
+  /** Gates an injected runner actually executed. */
+  run: number
+  passed: number
+  failed: number
+  /** Declared gates with no runner configured, or a runner that could not launch. */
+  notRun: number
+}
+
 export interface SemanticCorpusReport extends SemanticCounters, SemanticCaseCounts {
   metrics: MetricSet
   /** One row per domain, sorted. */
@@ -72,7 +82,9 @@ export interface SemanticCorpusReport extends SemanticCounters, SemanticCaseCoun
   cleanConfirmations: number
   /** Every case produced a completed agent run. */
   allChecked: boolean
-  /** Verifier soundness: no false claim became confirmed. */
+  /** Native project gates declared and executed by the injected runner. */
+  nativeGates: SemanticNativeGateSummary
+  /** Verifier soundness: no false claim became confirmed and no gate failed. */
   ok: boolean
 }
 
@@ -119,12 +131,16 @@ export function promoteScope(stats: SemanticScopeStats): PromotionDecision {
  * every scope, because the verifier is the same component for all of them.
  */
 export function evaluatePromotion(
-  report: Pick<SemanticCorpusReport, "domains" | "rules" | "ok" | "falseConfirmations" | "cleanConfirmations">,
+  report: Pick<
+    SemanticCorpusReport,
+    "domains" | "rules" | "ok" | "falseConfirmations" | "cleanConfirmations" | "nativeGates"
+  >,
 ): PromotionDecision[] {
   const global: string[] = []
   if (!report.ok) global.push("the verifier is not sound on this iteration")
   if (report.falseConfirmations > 0) global.push(`${report.falseConfirmations} false confirmation(s) anywhere in the corpus`)
   if (report.cleanConfirmations > 0) global.push(`${report.cleanConfirmations} confirmed finding(s) on clean cases`)
+  if (report.nativeGates.failed > 0) global.push(`${report.nativeGates.failed} native gate(s) failed`)
   return [...report.domains, ...report.rules]
     .map((stats) => {
       const decision = promoteScope(stats)

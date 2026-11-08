@@ -25,6 +25,10 @@ export {
   type SemanticCaseResult,
   type SemanticCorpusRun,
   type SemanticCorpusRunOptions,
+  type SemanticGateRunInput,
+  type SemanticGateRunOutput,
+  type SemanticGateRunner,
+  type SemanticNativeGateResult,
 } from "./run"
 export {
   compareSemanticTrend,

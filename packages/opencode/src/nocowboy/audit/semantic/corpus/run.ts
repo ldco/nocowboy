@@ -33,12 +33,14 @@ import {
   expectedClaimSet,
   type SemanticCorpusCase,
   type SemanticDomain,
+  type SemanticNativeGate,
 } from "./corpus"
 import {
   deriveSemanticMetrics,
   type SemanticCaseCounts,
   type SemanticCounters,
   type SemanticCorpusReport as MetricsReport,
+  type SemanticNativeGateSummary,
   type SemanticScopeStats,
 } from "./metrics"
 
@@ -113,6 +115,88 @@ export function createCorpusVerifier(cases: readonly SemanticCorpusCase[] = SEMA
   }
 }
 
+/** One declared native gate after the injected runner touched it. */
+export interface SemanticNativeGateResult {
+  script: string
+  command: readonly string[]
+  status: "passed" | "failed" | "not-run"
+  exitCode: number | null
+  /** Capped real output, or the reason the gate did not run. */
+  output: string
+}
+
+export interface SemanticGateRunInput {
+  script: string
+  command: readonly string[]
+  cwd: string
+}
+
+export interface SemanticGateRunOutput {
+  exitCode: number
+  output: string
+}
+
+/**
+ * Native gate seam. The shape matches the PuppetMaster 4 gate runner; tests
+ * inject a fake, production injects the project runner. No runner means the
+ * gate is reported `not-run`, never `clean`.
+ */
+export type SemanticGateRunner = (input: SemanticGateRunInput) => Promise<SemanticGateRunOutput>
+
+const MAX_GATE_OUTPUT_LINES = 20
+const MAX_GATE_OUTPUT_LINE = 500
+
+function boundedOutput(output: string): string {
+  const lines = output
+    .split(/\r?\n/)
+    .map((line) => line.trimEnd())
+    .filter((line) => line.trim() !== "")
+  if (lines.length === 0) return "<empty>"
+  return lines
+    .slice(-MAX_GATE_OUTPUT_LINES)
+    .map((line) => (line.length > MAX_GATE_OUTPUT_LINE ? `${line.slice(0, MAX_GATE_OUTPUT_LINE)}…` : line))
+    .join("\n")
+}
+
+async function runNativeGates(
+  gates: readonly SemanticNativeGate[],
+  runner: SemanticGateRunner | undefined,
+  cwd: string,
+): Promise<SemanticNativeGateResult[]> {
+  const results: SemanticNativeGateResult[] = []
+  for (const gate of gates) {
+    if (!runner) {
+      results.push({
+        script: gate.script,
+        command: gate.command,
+        status: "not-run",
+        exitCode: null,
+        output: "no native gate runner configured",
+      })
+      continue
+    }
+    try {
+      const result = await runner({ script: gate.script, command: gate.command, cwd })
+      results.push({
+        script: gate.script,
+        command: gate.command,
+        status: result.exitCode === 0 ? "passed" : "failed",
+        exitCode: result.exitCode,
+        output: boundedOutput(result.output),
+      })
+    } catch (error) {
+      results.push({
+        script: gate.script,
+        command: gate.command,
+        status: "not-run",
+        exitCode: null,
+        output: `gate did not run: ${error instanceof Error ? error.message : String(error)}`,
+      })
+    }
+  }
+  return results
+}
+
 /** Repro runner that reports a completed read-only command; no process is spawned. */
 export function createCompletedReproRunner(): ReproRunner {
   return {
@@ -145,6 +229,7 @@ export interface SemanticCaseResult extends SemanticCaseCounts {
   unverified: VerificationReport["unverified"]
   counters: SemanticCounters
   knownFalsePositive: boolean
+  nativeGates: SemanticNativeGateResult[]
 }
 
 export interface SemanticCorpusRun extends MetricsReport {
@@ -158,6 +243,10 @@ export interface SemanticCorpusRunOptions {
   repro?: ReproRunner
   config?: VerifierConfig
   packs?: ReadonlyMap<string, LanguagePack>
+  /** Native gate runner; omitted means every declared gate is `not-run`. */
+  gateRunner?: SemanticGateRunner
+  /** Working directory passed to the gate runner; defaults to `process.cwd()`. */
+  cwd?: string
 }
 
 function emptyCounts(): SemanticCounters {
@@ -224,6 +313,8 @@ async function runCase(
   config: VerifierConfig,
   verifier: VerifierRunner,
   repro: ReproRunner,
+  gateRunner: SemanticGateRunner | undefined,
+  cwd: string,
 ): Promise<SemanticCaseResult> {
   const run = await runSemanticSubsystem({
     subsystem: corpusCase.id,
@@ -258,6 +349,8 @@ async function runCase(
     falseConfirmations: falseConfirmed.length,
   }
 
+  const nativeGates = await runNativeGates(corpusCase.nativeGates, gateRunner, cwd)
+
   return {
     caseId: corpusCase.id,
     domain: corpusCase.domain,
@@ -275,6 +368,7 @@ async function runCase(
     unverified: verification.unverified,
     counters: counts,
     knownFalsePositive: corpusCase.knownFalsePositive,
+    nativeGates,
   }
 }
 
@@ -293,6 +387,8 @@ export async function runSemanticCorpus(
   const config =
     options.config ??
     defaultVerifierConfig({ agent: "semantic-corpus", model: "fixture/semantic-detector" })
+  const gateRunner = options.gateRunner
+  const cwd = options.cwd ?? process.cwd()
 
   const caseResults: SemanticCaseResult[] = []
   const totals = emptyCounts()
@@ -300,12 +396,21 @@ export async function runSemanticCorpus(
   const rules = new Map<string, ScopeAccumulator>()
   let cleanConfirmations = 0
   let allChecked = true
+  const gateSummary: SemanticNativeGateSummary = { run: 0, passed: 0, failed: 0, notRun: 0 }
 
   for (const corpusCase of cases) {
     const pack = packs.get(corpusCase.language)
     if (!pack) throw new Error(`semantic corpus has no language pack for ${corpusCase.language}`)
-    const result = await runCase(corpusCase, pack, agent, config, verifier, repro)
+    const result = await runCase(corpusCase, pack, agent, config, verifier, repro, gateRunner, cwd)
     caseResults.push(result)
+    for (const gate of result.nativeGates) {
+      if (gate.status === "not-run") gateSummary.notRun += 1
+      else {
+        gateSummary.run += 1
+        if (gate.status === "passed") gateSummary.passed += 1
+        else gateSummary.failed += 1
+      }
+    }
     allChecked &&= result.checked
     if (corpusCase.verdict === "clean") cleanConfirmations += result.confirmed.length
     addCounts(totals, result.counters)
@@ -325,7 +430,8 @@ export async function runSemanticCorpus(
     rules: scopeStats(rules, "rule"),
     cleanConfirmations,
     allChecked,
-    ok: allChecked && totals.falseConfirmations === 0 && cleanConfirmations === 0,
+    nativeGates: gateSummary,
+    ok: allChecked && totals.falseConfirmations === 0 && cleanConfirmations === 0 && gateSummary.failed === 0,
     caseResults,
   }
   return report

@@ -21,6 +21,10 @@ import {
   createReferenceSemanticAgent,
   runSemanticCorpus,
   type SemanticCorpusRun,
+  type SemanticGateRunInput,
+  type SemanticGateRunOutput,
+  type SemanticGateRunner,
+  type SemanticNativeGateResult,
 } from "../../../../src/nocowboy/audit/semantic/corpus/run"
 import {
   parseSemanticTrend,
@@ -120,9 +124,13 @@ describe("semantic corpus structure", () => {
       "nethttp",
       "gin",
       "axum",
+      "puppetmaster-4",
     ]) {
       expect(stacks.has(stack)).toBe(true)
     }
+    const pm4 = SEMANTIC_CORPUS.find((entry) => entry.stack === "puppetmaster-4")
+    expect(pm4?.verdict).toBe("clean")
+    expect(pm4?.nativeGates.length).toBeGreaterThan(0)
   })
 
   test("covers RISE/PM4 pillars and the NoCowboy profiles", () => {
@@ -171,6 +179,49 @@ describe("reference run", () => {
     expect(run.falsePositives).toBe(
       SEMANTIC_CORPUS.filter((entry) => entry.verdict === "clean").reduce((sum, entry) => sum + entry.claims.length, 0),
     )
+  })
+
+  test("PM4 native gates pass through the injected fake runner", async () => {
+    const calls: SemanticGateRunInput[] = []
+    const gateRunner: SemanticGateRunner = async (input: SemanticGateRunInput): Promise<SemanticGateRunOutput> => {
+      calls.push(input)
+      return { exitCode: 0, output: `${input.script}: ok` }
+    }
+    const run = await runSemanticCorpus({ gateRunner })
+    const pm4 = findBySubsystem(run, "rise/pm4-native-gates")
+    const gates: SemanticNativeGateResult[] = pm4.nativeGates
+    expect(gates).toHaveLength(7)
+    expect(pm4.nativeGates.every((gate) => gate.status === "passed")).toBe(true)
+    expect(calls.map((call) => call.script)).toEqual([
+      "check",
+      "lint",
+      "validate:pm4",
+      "validate:ui",
+      "validate:deps",
+      "test:security",
+      "test:budgets",
+    ])
+    expect(run.nativeGates).toEqual({ run: 7, passed: 7, failed: 0, notRun: 0 })
+    expect(run.ok).toBe(true)
+  })
+
+  test("declared native gates are not-run without a runner, never silently clean", async () => {
+    const run = await referenceRun()
+    const pm4 = findBySubsystem(run, "rise/pm4-native-gates")
+    expect(pm4.nativeGates.every((gate) => gate.status === "not-run")).toBe(true)
+    expect(run.nativeGates.notRun).toBe(7)
+  })
+
+  test("a failing native gate fails the run and blocks every promotion", async () => {
+    const run = await runSemanticCorpus({
+      gateRunner: async (input) => ({
+        exitCode: input.script === "test:security" ? 1 : 0,
+        output: input.script === "test:security" ? "security test failed" : "ok",
+      }),
+    })
+    expect(run.nativeGates.failed).toBe(1)
+    expect(run.ok).toBe(false)
+    expect(evaluatePromotion(run).every((entry) => !entry.promotable)).toBe(true)
   })
 
   test("metrics are deterministic and the persisted payload has no timestamp", async () => {

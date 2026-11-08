@@ -58,6 +58,20 @@ export interface SemanticCorpusProfile {
   nocowboy: readonly NocowboyProfile[]
 }
 
+/**
+ * One native project gate a corpus case exposes. The corpus does not implement
+ * the gate; it records the declared script and command and lets an injected
+ * runner (the fake in tests, the project's real runner in production) execute
+ * it. The shape matches the PuppetMaster 4 runner so the two compose without an
+ * adapter once that profile lands.
+ */
+export interface SemanticNativeGate {
+  /** Package script name, e.g. `test:security`. */
+  script: string
+  /** argv, never a shell string. */
+  command: readonly string[]
+}
+
 export type SemanticCorpusVerdict = "clean" | "defect"
 
 export interface SemanticCorpusCase {
@@ -77,6 +91,8 @@ export interface SemanticCorpusCase {
   profile: SemanticCorpusProfile
   /** A clean case whose pinned claim is a known false-positive class. */
   knownFalsePositive: boolean
+  /** Native project gates this case declares, e.g. the PM4 profile gates. */
+  nativeGates: readonly SemanticNativeGate[]
   note: string
 }
 
@@ -118,6 +134,24 @@ function parseProfile(value: unknown, where: string): SemanticCorpusProfile {
     rise: parseStringList(value.rise, `${where}.rise`, RISE) as RiseTag[],
     nocowboy: parseStringList(value.nocowboy, `${where}.nocowboy`, PROFILES) as NocowboyProfile[],
   }
+}
+
+function parseNativeGates(value: unknown, where: string): SemanticNativeGate[] {
+  if (value === undefined) return []
+  if (!Array.isArray(value)) throw new Error(`${where} must be an array`)
+  const seen = new Set<string>()
+  return value.map((raw, index) => {
+    const gateWhere = `${where}[${index}]`
+    if (!isRecord(raw)) throw new Error(`${gateWhere} must be an object`)
+    const script = nonEmptyString(raw.script, `${gateWhere}.script`)
+    if (seen.has(script)) throw new Error(`${where} repeats gate script ${script}`)
+    seen.add(script)
+    if (!Array.isArray(raw.command) || raw.command.length === 0) {
+      throw new Error(`${gateWhere}.command must be a non-empty argv array`)
+    }
+    const command = raw.command.map((item, commandIndex) => nonEmptyString(item, `${gateWhere}.command[${commandIndex}]`))
+    return { script, command }
+  })
 }
 
 /** Validate the JSON at load time so a malformed corpus fails loudly. */
@@ -184,6 +218,7 @@ export function parseSemanticCorpus(value: unknown): SemanticCorpusCase[] {
       expectedClaims,
       profile: parseProfile(raw.profile, `${where}.profile`),
       knownFalsePositive,
+      nativeGates: parseNativeGates(raw.nativeGates, `${where}.nativeGates`),
       note: nonEmptyString(raw.note, `${where}.note`),
     }
   })

@@ -61,6 +61,11 @@ export function renderSemanticCorpusText(
   }
   lines.push(...comparisonLine(options.comparison))
   lines.push("")
+  lines.push(
+    `native gates: ${report.nativeGates.run} run (${report.nativeGates.passed} passed, ` +
+      `${report.nativeGates.failed} failed), ${report.nativeGates.notRun} not run`,
+  )
+  lines.push("")
   lines.push("domains:")
   for (const domain of report.domains) {
     const decision = options.decisions?.find((entry) => entry.kind === "domain" && entry.target === domain.target)
@@ -113,6 +118,7 @@ export function toSemanticCorpusJson(
     falseConfirmations: report.falseConfirmations,
     cleanConfirmations: report.cleanConfirmations,
     allChecked: report.allChecked,
+    nativeGates: report.nativeGates,
     ok: report.ok,
     metrics: report.metrics,
     domains: report.domains,
