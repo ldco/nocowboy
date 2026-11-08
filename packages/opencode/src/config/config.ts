@@ -471,6 +471,33 @@ export const Info = Schema.Struct({
     description:
       "Worktree merge/cleanup timeouts. A hung git process is killed at the timeout; the stall warning appears while it is still running so the UI can offer a force kill.",
   }),
+  multi_runner: Schema.optional(
+    Schema.Struct({
+      enabled: Schema.optional(Schema.Boolean).annotate({
+        description:
+          "Opt-in multi-runner mode: several interchangeable runner processes share one durable item queue and one short trunk-writer mutex. Default false — one coordinator.",
+      }),
+      runner_id: Schema.optional(Schema.String).annotate({
+        description: "Override the runner id (default: the session id). Status and refusals name this id.",
+      }),
+      lease_ms: Schema.optional(PositiveInt).annotate({
+        description: "Item/runner claim TTL in milliseconds (default 120000). An expired claim returns the item to the queue.",
+      }),
+      heartbeat_ms: Schema.optional(PositiveInt).annotate({
+        description: "Claim and runner-record heartbeat cadence in milliseconds (default lease_ms / 3).",
+      }),
+      orphan_policy: Schema.optional(Schema.Literals(["keep", "abort"])).annotate({
+        description:
+          'What to do with a worktree whose runner lease expired: "keep" resumes it on the next claim (default), "abort" discards it through worktree abort.',
+      }),
+      max_runners: Schema.optional(PositiveInt).annotate({
+        description: "Hard cap on live runner processes sharing the queue (default 8).",
+      }),
+    }),
+  ).annotate({
+    description:
+      "Multi-runner mode (opt-in). Requires the workspace-lease primitive (a shared git common dir); the mode refuses to start without it. Default remains one coordinator.",
+  }),
   governor: Schema.optional(
     Schema.Struct({
       heavy_concurrency: Schema.optional(Schema.NullOr(PositiveInt)).annotate({

@@ -39,6 +39,7 @@ import { regenerateRoadmapDocs } from "@/nocowboy/roadmap/docs-regen"
 import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
 import { MERGED_STATUS, normalizeStatus } from "@/nocowboy/roadmap/status"
 import { verifyMergeArtifact } from "@/nocowboy/roadmap/merge-artifact"
+import { withTrunkLock } from "@/nocowboy/roadmap/trunk-lock"
 import { GoalService, auditAttemptNeeded, auditPending, type Goal } from "@/nocowboy/session/goal"
 import { emptyTokens } from "@/nocowboy/phase-cost"
 import { recordPhase } from "@/nocowboy/phase-cost-store"
@@ -1031,7 +1032,10 @@ export async function run(input: AuditInput): Promise<AuditRun> {
     }
   }
   try {
-    return await runLocked(input)
+    // The trunk writer lock serializes audit #2 with finish/merge across runner
+    // processes: an item merged mid-audit would otherwise never be covered by
+    // this verdict. Reentrant when the merge-queue drain already holds it.
+    return await withTrunkLock(input.root, () => runLocked(input))
   } finally {
     rmSync(lock.path, { force: true })
   }

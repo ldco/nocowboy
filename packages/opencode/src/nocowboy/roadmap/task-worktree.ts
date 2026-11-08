@@ -95,6 +95,7 @@ import {
 
 import { TASK_BRANCH_PREFIX, normalizeID, taskBranch } from "./id"
 import * as WorkspaceLease from "@/nocowboy/workspace/lease"
+import { withTrunkLock } from "./trunk-lock"
 import { cleanupEnvironmentForItem } from "@/nocowboy/governor/environment"
 import { governorLimits } from "@/nocowboy/governor/runtime"
 import type { GovernorLimits } from "@/nocowboy/governor/limits"
@@ -2671,7 +2672,10 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
   if (metrics) metrics.record({ item, phase: "merge", state: "running", incrementAttempt: true })
   let result: FinishResult
   try {
-    result = await finishInternal(input)
+    // One trunk writer: the whole commit/rebase/merge/metadata transaction is
+    // serialized across runner processes, so two finishes cannot interleave
+    // their read-modify-write of docs/roadmap.json.
+    result = await withTrunkLock(input.root, () => finishInternal(input))
   } finally {
     // The e2e lease is scratch state: it must not survive a finish, merge,
     // conflict or cancellation and leak ports/temp databases into the next run.
@@ -2717,6 +2721,12 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
  * reported as `FAIL <id>` with the verifier's output.
  */
 export async function finishQueue(input: FinishQueueInput): Promise<FinishQueueResult> {
+  // The stack and the single-branch delegation share one trunk section: a
+  // second runner must not merge into the middle of this stack.
+  return withTrunkLock(input.root, () => finishQueueUnlocked(input))
+}
+
+async function finishQueueUnlocked(input: FinishQueueInput): Promise<FinishQueueResult> {
   const { root: inputRoot, ids: rawIds, message, verify: commands, reanchor, ...options } = input
   const ids: string[] = []
   for (const raw of rawIds ?? []) {

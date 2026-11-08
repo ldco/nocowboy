@@ -19,6 +19,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { MERGED_STATUS, REVIEW_STATUS, TERMINAL_STATUSES, normalizeStatus } from "./status"
+import { withTrunkLockSync } from "./trunk-lock"
 import { verifyMergeArtifact } from "./merge-artifact"
 import { clearRemediation, clearRemediationAttempts, remediationAttempts, remediationExhausted, remediationOf, remediationRecord, setRemediation, setRemediationAttempts, type RemediationPlan } from "./remediation"
 
@@ -102,6 +103,16 @@ export interface RoadmapFile {
 
 function read(file: string): RoadmapFile {
   return JSON.parse(readFileSync(file, "utf-8")) as RoadmapFile
+}
+
+/**
+ * Every roadmap mutation is one read-modify-write. The lock is what keeps it a
+ * single transaction across processes: two runners that both read before either
+ * writes would otherwise drop one status on the floor. Reentrant, so an audit
+ * or finish holding the async trunk section does not deadlock here.
+ */
+function locked<T>(root: string, fn: () => T): T {
+  return withTrunkLockSync(root, fn)
 }
 
 /** Write via a temp file so a crash cannot leave half a roadmap behind. */
@@ -336,6 +347,10 @@ function appendFailNote(feature: RoadmapFeature, audit: ReviewAudit): void {
  * again while already in review preserves the original start time and trail.
  */
 export function markFeatureInReview(root: string, id: string, at = new Date().toISOString()): MarkReviewResult {
+  return locked(root, () => markFeatureInReviewUnlocked(root, id, at))
+}
+
+function markFeatureInReviewUnlocked(root: string, id: string, at: string): MarkReviewResult {
   const empty: MarkReviewResult = { ok: false, changed: false, warnings: [] }
   const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
   if (!existsSync(activePath)) return { ...empty, error: `${ACTIVE_ROADMAP_PATH} not found` }
@@ -380,6 +395,15 @@ export function markFeatureMerged(
   root: string,
   id: string,
   at = new Date().toISOString(),
+  mergedSha?: string,
+): MarkReviewResult {
+  return locked(root, () => markFeatureMergedUnlocked(root, id, at, mergedSha))
+}
+
+function markFeatureMergedUnlocked(
+  root: string,
+  id: string,
+  at: string,
   mergedSha?: string,
 ): MarkReviewResult {
   const empty: MarkReviewResult = { ok: false, changed: false, warnings: [] }
@@ -484,6 +508,15 @@ export function markFeatureInProgress(
   reason: string,
   at = new Date().toISOString(),
 ): MarkReviewResult {
+  return locked(root, () => markFeatureInProgressUnlocked(root, id, reason, at))
+}
+
+function markFeatureInProgressUnlocked(
+  root: string,
+  id: string,
+  reason: string,
+  at: string,
+): MarkReviewResult {
   const empty: MarkReviewResult = { ok: false, changed: false, warnings: [] }
   const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
   if (!existsSync(activePath)) return { ...empty, error: ACTIVE_ROADMAP_PATH + " not found" }
@@ -534,6 +567,15 @@ export function markFeatureBlocked(
   id: string,
   finding: string,
   at = new Date().toISOString(),
+): MarkReviewResult {
+  return locked(root, () => markFeatureBlockedUnlocked(root, id, finding, at))
+}
+
+function markFeatureBlockedUnlocked(
+  root: string,
+  id: string,
+  finding: string,
+  at: string,
 ): MarkReviewResult {
   const empty: MarkReviewResult = { ok: false, changed: false, warnings: [] }
   const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
@@ -600,6 +642,15 @@ export function migrateStatusModel(root: string, at = new Date().toISOString()):
   warnings: string[]
   error?: string
 } {
+  return locked(root, () => migrateStatusModelUnlocked(root, at))
+}
+
+function migrateStatusModelUnlocked(root: string, at: string): {
+  ok: boolean
+  migrated: string[]
+  warnings: string[]
+  error?: string
+} {
   const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
   if (!existsSync(activePath)) return { ok: true, migrated: [], warnings: [] }
   let active: RoadmapFile
@@ -651,6 +702,10 @@ export interface NormalizeReviewResult {
  * touched — it was completed before the review trail existed.
  */
 export function normalizeUnreviewedDone(root: string, at = new Date().toISOString()): NormalizeReviewResult {
+  return locked(root, () => normalizeUnreviewedDoneUnlocked(root, at))
+}
+
+function normalizeUnreviewedDoneUnlocked(root: string, at: string): NormalizeReviewResult {
   const empty: NormalizeReviewResult = { ok: false, corrected: [], warnings: [] }
   const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
   if (!existsSync(activePath)) return { ...empty, error: `${ACTIVE_ROADMAP_PATH} not found` }
@@ -698,6 +753,14 @@ export function normalizeUnreviewedDone(root: string, at = new Date().toISOStrin
  *         failure in its trail and notes, so the conductor resumes it.
  */
 export function settleReviews(
+  root: string,
+  audit: ReviewAudit,
+  options?: Parameters<typeof settleReviewsUnlocked>[2],
+): SettleReviewsResult {
+  return locked(root, () => settleReviewsUnlocked(root, audit, options))
+}
+
+function settleReviewsUnlocked(
   root: string,
   audit: ReviewAudit,
   options?: {
@@ -815,6 +878,16 @@ export function reopenFeatures(
   at = new Date().toISOString(),
   plans?: Map<string, RemediationPlan>,
 ): ReopenResult {
+  return locked(root, () => reopenFeaturesUnlocked(root, ids, reason, at, plans))
+}
+
+function reopenFeaturesUnlocked(
+  root: string,
+  ids: string[],
+  reason: string,
+  at: string,
+  plans?: Map<string, RemediationPlan>,
+): ReopenResult {
   const result: ReopenResult = { ok: true, reopened: [], warnings: [] }
   if (ids.length === 0) return result
   const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
@@ -910,6 +983,15 @@ export function attachRemediation(
   at = new Date().toISOString(),
 ): { ok: boolean; updated: string[]; warnings: string[]; error?: string } {
   if (ids.length === 0) return { ok: true, updated: [], warnings: [] }
+  return locked(root, () => attachRemediationUnlocked(root, ids, plans, at))
+}
+
+function attachRemediationUnlocked(
+  root: string,
+  ids: string[],
+  plans: Map<string, RemediationPlan>,
+  at: string,
+): { ok: boolean; updated: string[]; warnings: string[]; error?: string } {
   const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
   if (!existsSync(activePath)) {
     return { ok: false, updated: [], warnings: [], error: `${ACTIVE_ROADMAP_PATH} not found` }
@@ -971,6 +1053,10 @@ export function attachRemediation(
  * is handled by `archiveTerminalFeatures` (drop the active copy with a warning).
  */
 export function markFeatureDone(root: string, id: string): MarkDoneResult {
+  return locked(root, () => markFeatureDoneUnlocked(root, id))
+}
+
+function markFeatureDoneUnlocked(root: string, id: string): MarkDoneResult {
   const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
   if (!existsSync(activePath)) {
     return { ok: false, warnings: [], error: `${ACTIVE_ROADMAP_PATH} not found` }
@@ -1029,6 +1115,10 @@ export function markFeatureDone(root: string, id: string): MarkDoneResult {
  * finished work in the active file forever.
  */
 export function archiveTerminalFeatures(root: string, options: { create?: boolean } = {}): ArchiveResult {
+  return locked(root, () => archiveTerminalFeaturesUnlocked(root, options))
+}
+
+function archiveTerminalFeaturesUnlocked(root: string, options: { create?: boolean } = {}): ArchiveResult {
   const empty: ArchiveResult = { ok: false, moved: 0, backlogFilesMoved: 0, warnings: [] }
   const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
   if (!existsSync(activePath)) return { ...empty, error: `${ACTIVE_ROADMAP_PATH} not found` }

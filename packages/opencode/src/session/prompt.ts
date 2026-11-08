@@ -3,6 +3,7 @@ import os from "os"
 import fs from "fs/promises"
 import { NoCowboySessionPrompt } from "@/nocowboy/session/prompt"
 import * as WorkspaceLease from "@/nocowboy/workspace/lease"
+import * as MultiRunner from "@/nocowboy/roadmap/multi-runner"
 import { NoCowboySessionMessageOrder } from "@/nocowboy/session/message-order"
 import { NoCowboySessionPromptQueue } from "@/nocowboy/session/prompt-queue"
 import { NoCowboySession } from "@/nocowboy/session"
@@ -2077,6 +2078,9 @@ export const layer = Layer.effect(
       // Releasing is scoped to the run this session owns: a pause or a finish
       // must never drop a lease that belongs to another session's run.
       const releaseRunLease = Effect.fnUntraced(function* () {
+        // Multi-runner mode has no whole-run lease: the runner registration and
+        // its claims are the state to drop when this run pauses or finishes.
+        MultiRunner.close(leaseRoot, sessionID)
         const held = WorkspaceLease.owner()
         if (!held || held.sessionID !== sessionID) return
         yield* Effect.promise(() => WorkspaceLease.release(leaseRoot))
@@ -2093,22 +2097,40 @@ export const layer = Layer.effect(
       const runGoal = GoalService.get(sessionID)
       if (runGoal?.roadmap && runGoal.auto) {
         const leaseRoot = ctx.worktree !== "/" ? ctx.worktree : ctx.directory
-        const acquired = yield* Effect.exit(
-          Effect.promise(() =>
-            WorkspaceLease.acquire({
-              root: leaseRoot,
-              sessionID,
-              ...(runGoal.runId ? { runId: runGoal.runId } : {}),
-              worktree: ctx.directory,
-            }),
-          ),
-        )
-        if (Exit.isFailure(acquired)) {
-          const error = Cause.squash(acquired.cause)
-          const text = error instanceof Error ? error.message : String(error)
+        const runMode = MultiRunner.modeFromConfig(leaseRoot, (yield* config.get()).multi_runner)
+        if (runMode.mode === "multi") {
+          // Several interchangeable runners share one queue: none of them takes
+          // the whole-run lease, the short trunk writer mutex does that job.
+          const opened = yield* Effect.promise(() =>
+            MultiRunner.open({ root: leaseRoot, runnerId: sessionID, settings: runMode.settings }),
+          )
+          if (!opened.ok) {
+            const paused = GoalService.setAuto(sessionID, false)
+            yield* bus.publish(NoCowboySession.Event.Goal, { sessionID, goal: paused ?? null })
+            yield* Effect.logWarning("roadmap run paused: multi-runner mode refused to start", { error: opened.error })
+          }
+        } else if (runMode.mode === "refused") {
           const paused = GoalService.setAuto(sessionID, false)
           yield* bus.publish(NoCowboySession.Event.Goal, { sessionID, goal: paused ?? null })
-          yield* Effect.logWarning("roadmap run paused: workspace lease is held by another run", { error: text })
+          yield* Effect.logWarning("roadmap run paused: multi-runner mode refused to start", { error: runMode.error })
+        } else {
+          const acquired = yield* Effect.exit(
+            Effect.promise(() =>
+              WorkspaceLease.acquire({
+                root: leaseRoot,
+                sessionID,
+                ...(runGoal.runId ? { runId: runGoal.runId } : {}),
+                worktree: ctx.directory,
+              }),
+            ),
+          )
+          if (Exit.isFailure(acquired)) {
+            const error = Cause.squash(acquired.cause)
+            const text = error instanceof Error ? error.message : String(error)
+            const paused = GoalService.setAuto(sessionID, false)
+            yield* bus.publish(NoCowboySession.Event.Goal, { sessionID, goal: paused ?? null })
+            yield* Effect.logWarning("roadmap run paused: workspace lease is held by another run", { error: text })
+          }
         }
       }
 
@@ -3423,26 +3445,53 @@ export const layer = Layer.effect(
           // moment a run is armed the working tree belongs to it.
           const leaseGoal = GoalService.get(input.sessionID)
           if (leaseGoal?.roadmap && leaseGoal.auto) {
-            const acquired = yield* Effect.exit(
-              Effect.promise(() =>
-                WorkspaceLease.acquire({
-                  root: roadmapRoot,
-                  sessionID: input.sessionID,
-                  ...(leaseGoal.runId ? { runId: leaseGoal.runId } : {}),
-                  worktree: directory,
-                }),
-              ),
-            )
-            if (Exit.isFailure(acquired)) {
-              const error = Cause.squash(acquired.cause)
+            const runMode = MultiRunner.modeFromConfig(roadmapRoot, (yield* config.get()).multi_runner)
+            if (runMode.mode === "refused") {
               const paused = GoalService.setAuto(input.sessionID, false)
               yield* publishGoalState()
               return yield* emitLocalMessage({
                 sessionID: input.sessionID,
                 messageID: input.messageID,
                 agent: "autopilot",
-                text: `${error instanceof Error ? error.message : String(error)}\n\nThe run was not started (goal paused). Read-only tools still work.`,
+                text: `${runMode.error}\n\nThe run was not started (goal paused). Read-only tools still work.`,
               })
+            }
+            if (runMode.mode === "multi") {
+              const opened = yield* Effect.promise(() =>
+                MultiRunner.open({ root: roadmapRoot, runnerId: input.sessionID, settings: runMode.settings }),
+              )
+              if (!opened.ok) {
+                const paused = GoalService.setAuto(input.sessionID, false)
+                yield* publishGoalState()
+                return yield* emitLocalMessage({
+                  sessionID: input.sessionID,
+                  messageID: input.messageID,
+                  agent: "autopilot",
+                  text: `${opened.error}\n\nThe run was not started (goal paused). Read-only tools still work.`,
+                })
+              }
+            } else {
+              const acquired = yield* Effect.exit(
+                Effect.promise(() =>
+                  WorkspaceLease.acquire({
+                    root: roadmapRoot,
+                    sessionID: input.sessionID,
+                    ...(leaseGoal.runId ? { runId: leaseGoal.runId } : {}),
+                    worktree: directory,
+                  }),
+                ),
+              )
+              if (Exit.isFailure(acquired)) {
+                const error = Cause.squash(acquired.cause)
+                const paused = GoalService.setAuto(input.sessionID, false)
+                yield* publishGoalState()
+                return yield* emitLocalMessage({
+                  sessionID: input.sessionID,
+                  messageID: input.messageID,
+                  agent: "autopilot",
+                  text: `${error instanceof Error ? error.message : String(error)}\n\nThe run was not started (goal paused). Read-only tools still work.`,
+                })
+              }
             }
           } else {
             const held = WorkspaceLease.owner()

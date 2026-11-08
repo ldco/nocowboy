@@ -5,6 +5,7 @@ import path from "node:path"
 import { existsSync } from "node:fs"
 import { readRoadmapMerged } from "@/nocowboy/roadmap/archive"
 import { renderInteractionSurface } from "@/nocowboy/roadmap/touch-map"
+import * as MultiRunner from "@/nocowboy/roadmap/multi-runner"
 import { InstanceState } from "@/effect/instance-state"
 import { GoalService, auditPending } from "@/nocowboy/session/goal"
 import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
@@ -323,6 +324,9 @@ export const WorktreeTool = Tool.define(
         Effect.gen(function* () {
           const ctx = yield* InstanceState.context
           const settings = yield* config.get()
+          // Multi-runner is opt-in; the default mode is the single coordinator.
+          // Only start/queue enforce the mode: status stays a read-only view.
+          const runnerMode = MultiRunner.modeFromConfig(ctx.directory, settings.multi_runner)
           configureGovernor(settings.governor)
           const stale = BuildIdentity.staleReason()
 
@@ -349,6 +353,7 @@ export const WorktreeTool = Tool.define(
           }
 
           if (params.action === "status") {
+            const runnerLines = MultiRunner.describe(ctx.directory)
             const result = yield* Effect.promise(() => status({ root: ctx.directory }))
             if (!result.ok) {
               return { title: "Worktree status failed", output: result.error, metadata: { ok: false } }
@@ -356,7 +361,13 @@ export const WorktreeTool = Tool.define(
             if (result.items.length === 0 && result.reverted.length === 0) {
               return {
                 title: "No task worktrees",
-                output: `No isolated task worktrees are active.\n\n${renderGovernorStatus()}\nbuild: ${BuildIdentity.id()}`,
+                output: [
+                  "No isolated task worktrees are active.",
+                  ...(runnerLines.length > 0 ? ["", ...runnerLines] : []),
+                  "",
+                  renderGovernorStatus(),
+                  `build: ${BuildIdentity.id()}`,
+                ].join("\n"),
                 metadata: { ok: true, items: [], reverted: [], buildId: BuildIdentity.id() },
               }
             }
@@ -382,6 +393,7 @@ export const WorktreeTool = Tool.define(
                       "Resume these items; their worktree and uncommitted work were kept.",
                     ]
                   : []),
+                ...(runnerLines.length > 0 ? ["", ...runnerLines] : []),
                 "",
                 renderGovernorStatus(),
                 `build: ${BuildIdentity.id()}`,
@@ -403,6 +415,70 @@ export const WorktreeTool = Tool.define(
                 title: "Merge queue failed",
                 output: 'action="queue" needs ids: ["<item>", ...] in merge order.',
                 metadata: { ok: false },
+              }
+            }
+            if (runnerMode.mode === "refused") {
+              return { title: "Multi-runner refused", output: runnerMode.error, metadata: { ok: false, code: runnerMode.code } }
+            }
+            if (runnerMode.mode === "multi") {
+              const opened = yield* Effect.promise(() =>
+                MultiRunner.open({ root: ctx.directory, runnerId: _ctx.sessionID, settings: runnerMode.settings }),
+              )
+              if (!opened.ok) {
+                return { title: "Multi-runner refused", output: opened.error, metadata: { ok: false, code: opened.code } }
+              }
+              // Enqueue into the ONE global FIFO, then drain it under the trunk
+              // writer lock. Another runner's queued branches merge in the same
+              // drain and are audited together.
+              MultiRunner.enqueueMerges(ctx.directory, ids)
+              const drained = yield* Effect.promise(() =>
+                MultiRunner.drainMerges({
+                  root: ctx.directory,
+                  settings: runnerMode.settings,
+                  finishStack: (queued: string[]) =>
+                    finishQueue({
+                      root: ctx.directory,
+                      ids: queued,
+                      message: params.message,
+                      verify: params.verify ? [...params.verify] : undefined,
+                    }),
+                }),
+              )
+              for (const queuedId of drained.merged) yield* lsp.stopWithin(worktreePath(ctx.directory, queuedId))
+              if (drained.merged.length > 0) GoalService.markMerged(_ctx.sessionID)
+              const title = drained.ok
+                ? `Merge queue merged ${drained.merged.length}`
+                : drained.conflicts.length > 0
+                  ? "Конфликт слияния worktree"
+                  : drained.failed.length > 0
+                    ? `Merge queue isolated ${drained.failed.join(", ")}`
+                    : "Merge queue stopped"
+              return {
+                title,
+                output: [
+                  drained.drained
+                    ? `global merge queue: ${drained.merged.length} merged, ${drained.failed.length} failed.`
+                    : "global merge queue: another runner drained it first; nothing was merged here.",
+                  ...(drained.merged.length > 0 ? [`merged: ${drained.merged.join(", ")}`] : []),
+                  ...drained.failures.flatMap((failure) => (failure.report ? ["", failure.report] : [])),
+                  ...(drained.conflicts.length > 0 ? ["", `conflicted files: ${drained.conflicts.join(", ")}`] : []),
+                  ...(drained.error ? ["", drained.error] : []),
+                  ...(drained.audit
+                    ? ["", `audit #2 (all runners' merges): ${drained.audit.ok ? "passed" : "failed"}`, ...(drained.audit.error ? [drained.audit.error] : [])]
+                    : []),
+                  ...(drained.drained ? [] : ["", "The queue is durable: run queue again after the trunk writer frees up."]),
+                  `build: ${BuildIdentity.id()}`,
+                ].join("\n"),
+                metadata: {
+                  ok: drained.ok,
+                  merged: drained.merged,
+                  failed: drained.failed,
+                  failures: drained.failures,
+                  conflicts: drained.conflicts,
+                  ...(drained.audit ? { audit: drained.audit } : {}),
+                  drained: drained.drained,
+                  buildId: BuildIdentity.id(),
+                },
               }
             }
             const { result, logPath, live } = yield* runStreaming(ctx.directory, ids[0], _ctx, (options) =>
@@ -475,6 +551,32 @@ export const WorktreeTool = Tool.define(
 
           if (params.action === "start") {
             const settings = yield* config.get()
+            if (runnerMode.mode === "refused") {
+              return { title: "Multi-runner refused", output: runnerMode.error, metadata: { ok: false, code: runnerMode.code } }
+            }
+            if (runnerMode.mode === "multi") {
+              const opened = yield* Effect.promise(() =>
+                MultiRunner.open({ root: ctx.directory, runnerId: _ctx.sessionID, settings: runnerMode.settings }),
+              )
+              if (!opened.ok) {
+                return { title: "Multi-runner refused", output: opened.error, metadata: { ok: false, code: opened.code } }
+              }
+              // The durable claim is what makes a second runner's attempt fail
+              // before it touches the worktree, instead of after it committed.
+              const claimed = MultiRunner.claimItem({
+                root: ctx.directory,
+                item: id,
+                runnerId: _ctx.sessionID,
+                settings: runnerMode.settings,
+              })
+              if (!claimed.ok) {
+                return {
+                  title: "Item held by another runner",
+                  output: claimed.error,
+                  metadata: { ok: false, code: claimed.code, ...(claimed.owner ? { owner: claimed.owner } : {}) },
+                }
+              }
+            }
             const sandbox = sandboxSettings(settings.sandbox, params.sandbox)
             const { result, logPath, live } = yield* runStreaming(ctx.directory, id, _ctx, (options) =>
               start({ root: ctx.directory, id, base: params.base, ...(sandbox ? { sandbox } : {}), ...options }),
@@ -542,6 +644,7 @@ export const WorktreeTool = Tool.define(
               }
             }
             yield* lsp.stopWithin(result.info.directory)
+            MultiRunner.releaseItem(ctx.directory, id, _ctx.sessionID)
             return {
               title: "Worktree aborted",
               output: [`Discarded the worktree and branch for "${id}".`, ...result.warnings, `log: ${result.logPath}`].join("\n"),
