@@ -42,7 +42,9 @@ in-memory scan they are named `unchecked`, never treated as clean.
 | `mcp` | implemented | `rise/mcp-tool-without-schema`, reused `contract/tool-permission` |
 | `library` | scaffold (`unchecked`) | declared intent: exported-symbol/semver drift, global state, error contracts, supply chain |
 | `desktop` | scaffold (`unchecked`) | declared intent: capabilities, webview CSP/IPC, updater signature, packaging, a11y, high-DPI |
+| `mobile` | scaffold (`unchecked`) | declared intent: Keychain/Keystore storage, deep links, certificate pinning, WebView bridge, permissions, push, offline, store privacy/152-ФЗ |
 | `data` | scaffold (`unchecked`) | declared intent: provenance, PII, model supply chain, prompt injection, eval/drift |
+| `embedded` | scaffold (`unchecked`) | declared intent: memory safety, bounded resources, signed updates, recovery image |
 
 Profile rules never appear in a universal pillar check list; the test
 `web, CLI and MCP specifics are never presented as universal` proves it.
@@ -78,7 +80,7 @@ Profile rules never appear in a universal pillar check list; the test
 | AC | Evidence |
 | --- | --- |
 | 1. Every RISE pillar and KISS has universal checks and corpus cases | `rise.test.ts` › `every pillar names checks and existing corpus cases`, `every pillar has both a clean and a defect case`, and the per-pillar `describe("per-pillar evidence")` block (7 tests) |
-| 2. Web and CLI/TUI+MCP implemented; the rest explicit scaffolds | `rise.test.ts` › `web, CLI and MCP corpus cases are checked profiles`, `library, desktop and data are explicit scaffolds reporting unchecked`; corpus cases `rise-profile-{web,cli,mcp}-{clean,defect}` |
+| 2. Web and CLI/TUI+MCP implemented; the rest explicit scaffolds | `rise.test.ts` › `web, CLI and MCP corpus cases are checked profiles`, `library, desktop, mobile, data and embedded are explicit scaffolds reporting unchecked`; corpus cases `rise-profile-{web,cli,mcp}-{clean,defect}` |
 | 3. PM4 A–G mapped; web specifics not universal | table above; `rise.test.ts` › `web, CLI and MCP specifics are never presented as universal`, `every defect expectation belongs to its pillar or its profile` |
 | 4. Applies to any project; report covers pillars and profile | `rise.test.ts` › `a project with no artifact profile leaves every profile empty` (`runRiseAudit` on a generic temp project), `the section renders pillars, profiles and the advisory posture` |
 | 5. Clean cases FP=0; "compliant" never emitted without a check; per-pillar + zero-BC tests | `clean cases produce no findings (FP=0)`, `an empty file set never reports a completed check`, `a checked pillar always names at least one executed check`, `zero-BC: a retained alias is reported and a single shape is clean`, `real-tree posture: every RISE finding in the production source tree is hypothesis-only` |

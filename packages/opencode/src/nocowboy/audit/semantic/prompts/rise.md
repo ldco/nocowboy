@@ -45,7 +45,12 @@ never universal, and a finding may only cite the profile that applies:
   error contracts, supply chain.
 - **desktop:** capabilities, CSP, IPC, updater for a webview; a11y, high-DPI,
   IME, packaging, signing, notarization for a native GUI.
+- **mobile:** Keychain/Keystore storage, verified deep links, certificate
+  pinning, WebView bridge, permissions, push, offline reconciliation, store
+  privacy (152-ФЗ).
 - **data:** provenance, PII, model supply chain, prompt injection, eval/drift.
+- **embedded:** memory safety, bounded resources, signed updates, a recovery
+  image.
 
 A scaffold profile in the report is `unchecked`, not clean. Do not report a
 profile as healthy on the strength of no adapter.

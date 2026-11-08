@@ -36,7 +36,7 @@ export interface RiseCorpusCase {
   note: string
 }
 
-const PROFILE_IDS: ReadonlySet<string> = new Set(["web", "cli", "mcp", "library", "desktop", "data"])
+const PROFILE_IDS: ReadonlySet<string> = new Set(["web", "cli", "mcp", "library", "desktop", "mobile", "data", "embedded"])
 const PILLARS: ReadonlySet<string> = new Set(RISE_PILLAR_IDS)
 
 function isRecord(value: unknown): value is Record<string, unknown> {

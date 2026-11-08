@@ -168,11 +168,13 @@ describe("artifact profiles", () => {
     }
   })
 
-  test("library, desktop and data are explicit scaffolds reporting unchecked", async () => {
+  test("library, desktop, mobile, data and embedded are explicit scaffolds reporting unchecked", async () => {
     const cases: Array<[string, SourceFile]> = [
       ["library", { path: "package.json", source: JSON.stringify({ name: "sdk", exports: "./index.js" }) }],
       ["desktop", { path: "src-tauri/tauri.conf.json", source: "{}" }],
+      ["mobile", { path: "capacitor.config.ts", source: "export const config = {}" }],
       ["data", { path: "data/train.ipynb", source: "{}" }],
+      ["embedded", { path: "prj.conf", source: "CONFIG_MAIN_STACK_SIZE=1024" }],
     ]
     for (const [profileId, file] of cases) {
       const analysis = await analyzeRiseFiles([file])

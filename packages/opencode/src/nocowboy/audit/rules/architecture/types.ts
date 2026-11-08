@@ -75,7 +75,7 @@ export interface RisePillarCoverage {
   reason?: string
 }
 
-export type RiseProfileId = "web" | "cli" | "mcp" | "library" | "desktop" | "data"
+export type RiseProfileId = "web" | "cli" | "mcp" | "library" | "desktop" | "mobile" | "data" | "embedded"
 
 export interface RiseProfileCoverage {
   id: RiseProfileId
