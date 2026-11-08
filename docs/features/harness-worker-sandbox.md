@@ -54,7 +54,9 @@ Never passed to a worker:
 | suffix | `*_DATABASE_URL` |
 
 Model and provider keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`,
-`MOONSHOT_API_KEY`, …) stay: without them the agent cannot run. Enforcement is
+`MOONSHOT_API_KEY`, …) stay: without them the agent cannot run. Names and hosts
+are matched with the existing `src/util/wildcard.ts` matcher — the same one the
+permission layer uses — not with a second pattern engine. Enforcement is
 in the shell tool (`src/tool/shell.ts`): when the session directory is a managed
 task worktree with a recorded profile and the mode is not `off`, `scrubEnv`
 replaces the merged process/plugin environment. A session outside a managed

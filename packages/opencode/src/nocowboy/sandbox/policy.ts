@@ -18,21 +18,27 @@
 //                      reason and expiry, and audit #2 reports it.
 //
 // Everything here is deterministic and I/O-free so tests can inject an env and
-// a docker-availability answer instead of touching the host.
+// a docker-availability answer instead of touching the host. Environment names
+// and hosts reuse the existing `Wildcard` matcher used by the permission layer.
+
+import { Wildcard } from "@/util/wildcard"
 
 export const SANDBOX_MODE_INPUTS = ["auto", "git", "docker", "off"] as const
 export type SandboxModeInput = (typeof SANDBOX_MODE_INPUTS)[number]
 /** A resolved mode. `auto` is only an input; it never reaches a profile. */
 export type SandboxMode = "git" | "docker" | "off"
 
-/** Exact variable names that are never passed to a worker. */
-export const ENV_DENY_EXACT = ["DATABASE_URL", "GOOGLE_APPLICATION_CREDENTIALS", "KUBECONFIG"] as const
-/** Prefixes that are never passed to a worker. */
-export const ENV_DENY_PREFIXES = ["AWS_", "GCP_", "AZURE_"] as const
-/** Substrings that mark a production variable (`*_PROD_*`). */
-export const ENV_DENY_CONTAINS = ["_PROD_"] as const
-/** Suffixes that mark a database URL (`*_DATABASE_URL`). */
-export const ENV_DENY_SUFFIXES = ["_DATABASE_URL"] as const
+/** Environment names that are never passed to a worker (glob patterns). */
+export const ENV_DENY_PATTERNS = [
+  "*_PROD_*",
+  "DATABASE_URL",
+  "*_DATABASE_URL",
+  "AWS_*",
+  "GCP_*",
+  "AZURE_*",
+  "GOOGLE_APPLICATION_CREDENTIALS",
+  "KUBECONFIG",
+] as const
 
 export interface SandboxWaiver {
   owner: string
@@ -96,10 +102,7 @@ export const DEFAULT_DOCKER_IMAGE = "oven/bun:1"
 
 /** True when this environment variable must not reach the worker. */
 export function isDeniedEnvName(name: string): boolean {
-  if ((ENV_DENY_EXACT as readonly string[]).includes(name)) return true
-  if (ENV_DENY_PREFIXES.some((prefix) => name.startsWith(prefix))) return true
-  if (ENV_DENY_CONTAINS.some((part) => name.includes(part))) return true
-  return ENV_DENY_SUFFIXES.some((suffix) => name.endsWith(suffix))
+  return ENV_DENY_PATTERNS.some((pattern) => Wildcard.match(name, pattern))
 }
 
 /**
@@ -160,12 +163,7 @@ export function networkAllows(host: string, policy: NetworkPolicy): boolean {
   if (LOOPBACK.has(target)) return true
   return policy.allow.some((entry) => {
     const allowed = normalizeHost(entry)
-    if (!allowed) return false
-    if (allowed.startsWith("*.")) {
-      const suffix = allowed.slice(1) // ".example.com"
-      return target.endsWith(suffix) && target.length > suffix.length
-    }
-    return target === allowed
+    return allowed.length > 0 && Wildcard.match(target, allowed)
   })
 }
 
