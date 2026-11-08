@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "feature": "audit-contract-drift",
+  "branch": "task/audit-contract-drift",
+  "merged_sha": "d52b6a85b369660645cfa66786ed6f1f15cd232f",
+  "head": "d52b6a85b369660645cfa66786ed6f1f15cd232f",
+  "tree": "42e6b1aa46cd00e51d1c09ff2a3af5b568407e99",
+  "at": "2026-11-08T17:16:02.237Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
