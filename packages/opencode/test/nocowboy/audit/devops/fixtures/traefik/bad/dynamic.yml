@@ -1,0 +1,15 @@
+http:
+  routers:
+    dashboard:
+      rule: Host(`traefik.example.com`)
+      entryPoints: [web]
+      service: api@internal
+    api:
+      rule: Host(`api.example.com`)
+      service: api
+      tls: {}
+  services:
+    api:
+      loadBalancer:
+        servers:
+          - url: "http://10.0.0.1:8080"

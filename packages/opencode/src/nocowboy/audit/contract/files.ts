@@ -107,8 +107,13 @@ export function extensionOf(path: string): string {
 }
 
 /** Whether the adapters can parse this file's text. */
-function isContractTextFile(path: string, extraExtensions: ReadonlySet<string>): boolean {
+function isContractTextFile(
+  path: string,
+  extraExtensions: ReadonlySet<string>,
+  extraBasenames: ReadonlySet<string>,
+): boolean {
   const base = baseName(path)
+  if (extraBasenames.has(base.toLowerCase())) return true
   if (base.endsWith(".csproj")) return true
   if (MANIFEST_BASENAMES.has(base)) return true
   if (EXTRA_TEXT_BASENAMES.has(base)) return true
@@ -123,8 +128,12 @@ function isContractTextFile(path: string, extraExtensions: ReadonlySet<string>):
  * GraphQL SDL, proto, Prisma schemas, Ruby/C# sources) without changing what
  * the contract-drift adapters see when the option is omitted.
  */
-export function loadContractTree(root: string, options: { extraExtensions?: readonly string[] } = {}): ContractTree {
+export function loadContractTree(
+  root: string,
+  options: { extraExtensions?: readonly string[]; extraBasenames?: readonly string[] } = {},
+): ContractTree {
   const extraExtensions = new Set((options.extraExtensions ?? []).map((entry) => entry.toLowerCase()))
+  const extraBasenames = new Set((options.extraBasenames ?? []).map((entry) => entry.toLowerCase()))
   const paths: string[] = []
   const files: ContractFile[] = []
 
@@ -150,7 +159,7 @@ export function loadContractTree(root: string, options: { extraExtensions?: read
       if (!stat.isFile()) continue
       const path = toPosix(relative(root, full))
       paths.push(path)
-      if (!isContractTextFile(path, extraExtensions) || stat.size > MAX_TEXT_BYTES) continue
+      if (!isContractTextFile(path, extraExtensions, extraBasenames) || stat.size > MAX_TEXT_BYTES) continue
       try {
         files.push({ path, source: readFileSync(full, "utf-8") })
       } catch {

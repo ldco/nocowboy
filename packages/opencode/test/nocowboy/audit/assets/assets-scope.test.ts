@@ -41,27 +41,40 @@ describe("asset type catalog", () => {
     }
   })
 
-  test("the scope enumerates infrastructure configs explicitly", () => {
-    for (const id of [
-      "docker",
-      "compose",
-      "ci",
-      "kubernetes",
-      "helm",
-      "nginx",
-      "traefik",
-      "caddy",
-      "envoy",
-      "haproxy",
-      "terraform",
-      "ansible",
-      "systemd",
-      "observability",
-    ]) {
+  test("the scope enumerates the remaining infrastructure configs explicitly", () => {
+    for (const id of ["compose", "ci", "kubernetes", "helm", "terraform", "ansible", "observability"]) {
       expect(ASSET_TYPE_IDS).toContain(id)
     }
     const table = renderAssetTypeTable()
-    for (const id of ["nginx", "traefik", "kubernetes", "terraform"]) expect(table).toContain(id)
+    for (const id of ["compose", "kubernetes", "terraform", "ansible", "observability"]) expect(table).toContain(id)
+  })
+
+  test("fully superseded infra families are delegated to the devops adapters", () => {
+    // Dockerfile, proxy (nginx/traefik/Caddy/Envoy/HAProxy) and systemd defects
+    // are owned by the conformance-gated audit/infra adapters. Keeping an asset
+    // type here would produce a second verdict for the same defect.
+    for (const id of ["docker", "nginx", "traefik", "caddy", "envoy", "haproxy", "systemd"]) {
+      expect(ASSET_TYPE_IDS).not.toContain(id)
+    }
+    const retired = [
+      "asset/infra-base-image-unpinned",
+      "asset/infra-container-root",
+      "asset/infra-compose-privileged",
+      "asset/infra-compose-host-network",
+      "asset/infra-kubernetes-privileged",
+      "asset/infra-kubernetes-run-as-root",
+      "asset/infra-kubernetes-unpinned-image",
+      "asset/infra-proxy-no-tls",
+      "asset/infra-proxy-missing-headers",
+      "asset/infra-proxy-no-rate-limit",
+      "asset/infra-proxy-exposed-admin",
+      "asset/infra-iac-plaintext-secret",
+      "asset/infra-systemd-root",
+      "asset/infra-systemd-no-hardening",
+    ]
+    for (const id of retired) {
+      expect(CORE_RULES.some((rule) => rule.id === id)).toBe(false)
+    }
   })
 
   test("every detector rule is in the append-only core catalog and no rule is blocking", () => {
@@ -75,20 +88,22 @@ describe("asset type catalog", () => {
 
   test("representative paths classify into the right type, including infra configs", () => {
     const cases: Array<[string, string]> = [
-      ["Dockerfile", "docker"],
-      ["deploy/Dockerfile.prod", "docker"],
+      // Dockerfile, proxy and systemd are devops-adapter scope, not asset types.
+      ["Dockerfile", "none"],
+      ["deploy/Dockerfile.prod", "none"],
+      ["deploy/nginx/nginx.conf", "none"],
+      ["Caddyfile", "none"],
+      ["haproxy.cfg", "none"],
+      ["systemd/app.service", "none"],
       ["docker-compose.yml", "compose"],
       [".github/workflows/ci.yml", "ci"],
       ["k8s/deployment.yaml", "kubernetes"],
       ["charts/demo/templates/deployment.yaml", "helm"],
-      ["deploy/nginx/nginx.conf", "nginx"],
-      ["traefik/traefik.yml", "traefik"],
-      ["Caddyfile", "caddy"],
-      ["envoy/envoy.yaml", "envoy"],
-      ["haproxy.cfg", "haproxy"],
+      // Traefik/Envoy YAML falls through to the generic YAML asset type.
+      ["traefik/traefik.yml", "yaml"],
+      ["envoy/envoy.yaml", "yaml"],
       ["infra/main.tf", "terraform"],
       ["ansible/roles/web/tasks/main.yml", "ansible"],
-      ["systemd/app.service", "systemd"],
       ["monitoring/prometheus.yml", "observability"],
       ["migration/001.sql", "sql"],
       ["next.config.mjs", "manifest"],

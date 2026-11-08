@@ -1,0 +1,22 @@
+{
+  servers {
+    timeouts {
+      read_body 30s
+    }
+  }
+}
+example.com {
+  header {
+    Strict-Transport-Security "max-age=31536000"
+    X-Content-Type-Options nosniff
+  }
+  rate_limit {
+    zone api {
+      key {remote_host}
+      events 100
+      window 1m
+    }
+  }
+  reverse_proxy https://api.example.com
+}
+admin localhost:2019

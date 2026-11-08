@@ -1,0 +1,4 @@
+schema_config:
+  configs:
+    - from: 2024-01-01
+      store: tsdb

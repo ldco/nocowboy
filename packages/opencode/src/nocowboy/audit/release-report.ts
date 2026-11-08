@@ -58,6 +58,7 @@ import { BOUNDARY_ALLOWLIST_PATH, loadBoundaryAllowlist, scanBoundaryProject } f
 import { groupFindingsByLanguage, toSarif } from "./report"
 import { renderCodeQualitySection, type CodeQualityReport } from "./rules/code-quality-report"
 import { renderDepsSection, type DepsAuditReport } from "./deps/report"
+import { renderDevopsSection, runDevopsAudit, type DevopsAuditResult } from "./rules/devops"
 import { buildShrinkReport, type ShrinkReport } from "./shrink-report"
 import { GRAPH_RULE_IDS, type SelfReexportCoverage } from "./rules/graph"
 import { runAuditWorkflow, type AuditWorkflowResult } from "./workflow"
@@ -120,6 +121,8 @@ interface AuditReportOptions {
   sidecars?: boolean
   /** Pre-computed dependency audit; its section is rendered when supplied. */
   deps?: DepsAuditReport
+  /** Pre-computed devops analysis; the full audit runs it by default. */
+  devops?: DevopsAuditResult
 }
 
 /** Compatibility name for the release-only option set. */
@@ -227,6 +230,8 @@ interface AuditReportData {
   command: string
   /** Supply-chain dependency audit, when one was supplied by the caller. */
   deps?: DepsAuditReport
+  /** Devops domain (tool detection + adapters); absent when the scan did not run. */
+  devops?: DevopsAuditResult
 }
 
 interface AuditReportResult extends AuditReportData {
@@ -521,6 +526,8 @@ function renderAuditReport(data: AuditReportData): string {
   }
   lines.push("")
   lines.push(...renderCodeQualitySection(data.codeQuality))
+  lines.push("")
+  lines.push(...renderDevopsSection(data.devops))
   lines.push("")
   lines.push("## Self re-exports (namespace convention)")
   lines.push("")
@@ -882,6 +889,7 @@ export async function buildAuditReport(
     },
     command: options.command?.trim() || reproductionCommand(variant, version, date, options, attestations !== undefined),
     ...(options.deps ? { deps: options.deps } : {}),
+    devops: options.devops ?? runDevopsAudit(root),
   }
   const markdown = renderAuditReport(data)
   const path =

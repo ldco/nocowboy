@@ -1,0 +1,29 @@
+admin:
+  address:
+    socket_address: { address: 127.0.0.1, port_value: 9901 }
+static_resources:
+  listeners:
+    - name: https
+      transport_socket:
+        name: envoy.transport_sockets.tls
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                route_config:
+                  virtual_hosts:
+                    - name: api
+                      routes:
+                        - match: { prefix: "/" }
+                          route:
+                            cluster: api
+                            rate_limits:
+                              - actions:
+                                  - remote_address: {}
+  clusters:
+    - name: api
+      connect_timeout: 1s
+      transport_socket:
+        name: envoy.transport_sockets.tls
+      response_headers_to_add:
+        - header: { key: "Strict-Transport-Security", value: "max-age=31536000" }

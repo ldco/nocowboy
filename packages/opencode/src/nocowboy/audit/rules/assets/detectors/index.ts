@@ -11,10 +11,9 @@ import type { AssetTypeSpec } from "../types"
 import { scanCssFile } from "./css"
 import { scanJson, scanToml, scanYaml, scanCi } from "./config-scan"
 import { scanHtml } from "./html"
-import { scanCompose, scanDockerfile } from "./infra-docker"
-import { scanIac, scanObservability, scanSystemd } from "./infra-iac"
+import { scanCompose } from "./infra-docker"
+import { scanIac, scanObservability } from "./infra-iac"
 import { scanKubernetes } from "./infra-k8s"
-import { scanProxy } from "./infra-proxy"
 import { scanManifest } from "./manifest"
 import { scanMarkdown } from "./markdown"
 import { LineIndex, type ScanContext } from "./shared"
@@ -32,18 +31,11 @@ const SCANNERS: Readonly<Record<string, Scanner>> = {
   toml: scanToml,
   markdown: scanMarkdown,
   sql: scanSql,
-  docker: scanDockerfile,
   compose: scanCompose,
   kubernetes: scanKubernetes,
   helm: scanKubernetes,
-  nginx: scanProxy,
-  traefik: scanProxy,
-  caddy: scanProxy,
-  envoy: scanProxy,
-  haproxy: scanProxy,
   terraform: scanIac,
   ansible: scanIac,
-  systemd: scanSystemd,
   observability: scanObservability,
   manifest: scanManifest,
 }
@@ -66,6 +58,5 @@ export function scanAssetFile(
 }
 
 export { scanCssProject, type CssSource, type CssUsageCorpus } from "./css-project"
-export { imagePinned } from "./infra-docker"
 export { jsonDuplicateKeys, tomlDuplicateKeys, yamlDuplicateKeys, type DuplicateKey } from "./config-keys"
 export { ASSET_REPRO, ASSET_RULE_VERSION, LineIndex, assetFinding } from "./shared"

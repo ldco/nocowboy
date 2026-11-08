@@ -17,25 +17,9 @@ import type { AssetTypeSpec } from "./types"
 
 const FIXTURES = "packages/opencode/test/nocowboy/audit/assets/fixtures"
 
-const KUBERNETES_DETECTORS = [
-  "asset/infra-kubernetes-privileged",
-  "asset/infra-kubernetes-run-as-root",
-  "asset/infra-kubernetes-host-namespace",
-  "asset/infra-kubernetes-unpinned-image",
-]
+const KUBERNETES_DETECTORS = ["asset/infra-kubernetes-host-namespace"]
 
-const PROXY_DETECTORS = [
-  "asset/infra-proxy-no-tls",
-  "asset/infra-proxy-missing-headers",
-  "asset/infra-proxy-no-rate-limit",
-  "asset/infra-proxy-exposed-admin",
-]
-
-const IAC_DETECTORS = [
-  "asset/infra-iac-open-ingress",
-  "asset/infra-iac-plaintext-secret",
-  "asset/infra-iac-privileged",
-]
+const IAC_DETECTORS = ["asset/infra-iac-open-ingress", "asset/infra-iac-privileged"]
 
 function type(
   id: string,
@@ -60,12 +44,7 @@ function type(
  * a generic script; `k8s/deployment.yaml` is infrastructure, not config.
  */
 export const ASSET_TYPES: readonly AssetTypeSpec[] = [
-  type("docker", "Dockerfile", "infra", ["asset/infra-base-image-unpinned", "asset/infra-container-root"], {
-    basenames: ["dockerfile"],
-    basenamePrefixes: ["dockerfile."],
-    basenameSuffixes: [".dockerfile"],
-  }),
-  type("compose", "Docker Compose", "infra", ["asset/infra-compose-privileged", "asset/infra-compose-host-network", "asset/infra-compose-unpinned-image"], {
+  type("compose", "Docker Compose", "infra", ["asset/infra-compose-unpinned-image"], {
     basenames: ["docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"],
   }),
   type("ci", "CI workflow", "yaml", ["asset/ci-permissions"], {
@@ -80,36 +59,12 @@ export const ASSET_TYPES: readonly AssetTypeSpec[] = [
     segments: ["charts", "helm"],
     extensions: ["yml", "yaml"],
   }),
-  type("nginx", "nginx", "infra", PROXY_DETECTORS, {
-    basenames: ["nginx.conf"],
-    basenameSuffixes: [".nginx.conf"],
-    segments: ["nginx"],
-  }),
-  type("traefik", "Traefik", "infra", PROXY_DETECTORS, {
-    basenames: ["traefik.yml", "traefik.yaml", "traefik.toml"],
-    segments: ["traefik"],
-  }),
-  type("caddy", "Caddy", "infra", PROXY_DETECTORS, {
-    basenames: ["caddyfile"],
-    segments: ["caddy"],
-  }),
-  type("envoy", "Envoy", "infra", PROXY_DETECTORS, {
-    basenames: ["envoy.yml", "envoy.yaml", "envoy.json"],
-    segments: ["envoy"],
-  }),
-  type("haproxy", "HAProxy", "infra", PROXY_DETECTORS, {
-    basenames: ["haproxy.cfg"],
-    segments: ["haproxy"],
-  }),
   type("terraform", "Terraform", "infra", IAC_DETECTORS, { extensions: ["tf", "tfvars"] }),
   type("ansible", "Ansible", "infra", IAC_DETECTORS, {
     basenames: ["ansible.cfg"],
     basenamePrefixes: ["playbook"],
     segments: ["ansible", "roles"],
     extensions: ["yml", "yaml"],
-  }),
-  type("systemd", "systemd unit", "infra", ["asset/infra-systemd-root", "asset/infra-systemd-no-hardening"], {
-    extensions: ["service", "timer", "socket", "mount"],
   }),
   type("observability", "Observability config", "infra", ["asset/infra-observability-exposed-admin"], {
     basenames: ["prometheus.yml", "prometheus.yaml", "alertmanager.yml", "alertmanager.yaml", "loki.yml", "loki.yaml", "otel-collector.yml", "otel-collector.yaml", "tempo.yml", "tempo.yaml", "jaeger.yml", "jaeger.yaml", "vector.toml", "datadog.yaml"],

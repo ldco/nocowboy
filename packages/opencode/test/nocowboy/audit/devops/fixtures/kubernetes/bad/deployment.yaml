@@ -1,0 +1,19 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  template:
+    spec:
+      containers:
+        - name: api
+          image: registry.example.com/api:latest
+          securityContext:
+            privileged: true
+          env:
+            - name: API_TOKEN
+              value: abcdef123456
+      volumes:
+        - name: host
+          hostPath:
+            path: /var/run

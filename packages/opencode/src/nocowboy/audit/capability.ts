@@ -126,6 +126,88 @@ export const NON_CODE_EXTENSIONS: ReadonlySet<string> = new Set([
   "yml",
 ])
 
+/**
+ * Files the devops domain owns instead of the AST graph.
+ *
+ * A Dockerfile, an nginx config or a Terraform module is not a programming
+ * language, so the graph and language-pack rules cannot read it. That is not a
+ * blind spot: the devops domain (`audit/infra`) detects these files and runs a
+ * matching adapter. `INFRA_FILE_NAMES` and `INFRA_EXTENSIONS` are shared by
+ * detection, and `isInfraScopePath` is the topology pass's scope predicate, so
+ * "not in the graph" never means "not audited".
+ */
+export const INFRA_FILE_NAMES: ReadonlySet<string> = new Set([
+  "Dockerfile",
+  ".dockerignore",
+  "docker-compose.yml",
+  "docker-compose.yaml",
+  "compose.yml",
+  "compose.yaml",
+  "Jenkinsfile",
+  "Caddyfile",
+  "Caddyfile.dev",
+  "haproxy.cfg",
+  "supervisord.conf",
+  "my.cnf",
+  "crontab",
+  "Chart.yaml",
+  "mongod.conf",
+  "redis.conf",
+  "postgresql.conf",
+  "pg_hba.conf",
+  "grafana.ini",
+  "vault.hcl",
+  "vault.json",
+  "Pulumi.yaml",
+  "Pulumi.yml",
+  "wrangler.toml",
+  "wrangler.json",
+  "wrangler.jsonc",
+  "fastly.toml",
+  "cloudfront.yaml",
+  "cloudfront.yml",
+  ".gitlab-ci.yml",
+  ".drone.yml",
+  ".drone.yaml",
+  ".woodpecker.yml",
+  ".woodpecker.yaml",
+  ".sops.yaml",
+  ".sops.yml",
+])
+
+/** Extensions whose files belong to the devops domain, not to source analysis. */
+export const INFRA_EXTENSIONS: ReadonlySet<string> = new Set([
+  "conf",
+  "cfg",
+  "cnf",
+  "tf",
+  "tfvars",
+  "service",
+  "timer",
+  "socket",
+  "cron",
+  "hcl",
+  "ini",
+])
+
+/** Whether a repository-relative path is devops-domain scope. */
+export function isInfraScopePath(path: string): boolean {
+  const normalized = path.replace(/\\/g, "/")
+  const base = normalized.slice(normalized.lastIndexOf("/") + 1)
+  if (INFRA_FILE_NAMES.has(base)) return true
+  const dot = base.lastIndexOf(".")
+  const extension = dot === -1 || dot === base.length - 1 ? "" : base.slice(dot + 1).toLowerCase()
+  if (INFRA_EXTENSIONS.has(extension)) return true
+  return (
+    /^\.github\/workflows\/.+\.ya?ml$/.test(normalized) ||
+    /^\.woodpecker\/.+\.ya?ml$/.test(normalized) ||
+    /(?:^|\/)cron\.d\//.test(normalized) ||
+    /^playbook.*\.ya?ml$/.test(base) ||
+    /^kustomization\.(?:ya?ml)$/.test(base) ||
+    /(?:^|\/)(?:roles|group_vars|host_vars)\//.test(normalized)
+  )
+}
+
 function stripDot(extension: string): string {
   return extension.startsWith(".") ? extension.slice(1) : extension
 }

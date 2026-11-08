@@ -1,0 +1,4 @@
+http://example.com {
+  reverse_proxy http://api.example.com
+}
+admin 0.0.0.0:2019

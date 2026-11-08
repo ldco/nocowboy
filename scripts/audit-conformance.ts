@@ -24,9 +24,12 @@ import {
 } from "../packages/opencode/src/nocowboy/audit/languages/lint"
 import { createLanguagePackRegistry } from "../packages/opencode/src/nocowboy/audit/languages/registry"
 import { CORE_RULES } from "../packages/opencode/src/nocowboy/audit/registry"
+import { INFRA_ADAPTERS } from "../packages/opencode/src/nocowboy/audit/infra/adapters"
+import { runShippedInfraConformance } from "../packages/opencode/src/nocowboy/audit/infra/registry"
 
 const root = join(import.meta.dir, "..")
 const report = await runShippedConformance({ root })
+const infraIssues = runShippedInfraConformance()
 
 const packs = createLanguagePackRegistry()
 const fixtures = new Map<string, RuleFixture>()
@@ -52,12 +55,17 @@ for (const issue of report.issues) {
 for (const issue of lintIssues) {
   console.error(`registry lint [${issue.code}] ${issue.language}/${issue.ruleId}: ${issue.detail}`)
 }
+for (const issue of infraIssues) {
+  console.error(`devops conformance [${issue.check}] ${issue.adapter}: ${issue.detail}`)
+}
 
-if (!report.passed || lintIssues.length > 0) {
-  console.error(`\n❌ conformance failed: ${report.issues.length} pack/adapter issue(s), ${lintIssues.length} lint issue(s)`)
+if (!report.passed || lintIssues.length > 0 || infraIssues.length > 0) {
+  console.error(
+    `\n❌ conformance failed: ${report.issues.length} pack/adapter issue(s), ${lintIssues.length} lint issue(s), ${infraIssues.length} devops issue(s)`,
+  )
   process.exitCode = 1
 } else {
   console.log(
-    `✅ conformance passed: ${report.packs.length} pack(s), ${report.adapters.length} adapter(s), ${CORE_RULES.length} registered rule(s)`,
+    `✅ conformance passed: ${report.packs.length} pack(s), ${report.adapters.length} language adapter(s), ${INFRA_ADAPTERS.length} devops adapter(s), ${CORE_RULES.length} registered rule(s)`,
   )
 }

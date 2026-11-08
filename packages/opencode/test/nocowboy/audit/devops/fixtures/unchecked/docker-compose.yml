@@ -1,0 +1,5 @@
+services:
+  broker:
+    image: rabbitmq:3.13
+  stream:
+    image: bitnami/kafka:3.7

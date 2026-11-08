@@ -32,6 +32,7 @@ import { ASSET_RULES } from "./rules/assets/index"
 import { CODE_QUALITY_RULES } from "./rules/code-quality"
 import { API_RULES } from "./contract/api"
 import { DATABASE_RULES } from "./rules/database"
+import { DEVOPS_RULES } from "./rules/devops"
 import { RISE_RULES } from "./rules/architecture/catalog"
 import { registryDescriptor } from "./contract/domain/types"
 import { blockingPolicyFor, type BlockingRuleSpec } from "./precision/policy"
@@ -332,6 +333,10 @@ export const CORE_RULES: readonly AuditRule[] = [
   // shared clean-corpus case proves zero false positives.
   ...API_RULES.map(registryDescriptor),
   ...DATABASE_RULES.map(registryDescriptor),
+  // DevOps adapters (containers, orchestration, edge, CI, topology); append-only.
+  // Hypothesis findings: scope, not hard gates until a shared clean-corpus case
+  // proves zero false positives.
+  ...DEVOPS_RULES.map(registryDescriptor),
   // RISE architecture contract (R/I/S/E, KISS, zero-BC, honest SOLID) and its
   // artifact profiles; append-only. Web/CLI/MCP checks are profile-scoped and
   // never presented as universal.

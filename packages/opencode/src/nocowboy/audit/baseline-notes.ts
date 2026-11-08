@@ -73,6 +73,10 @@ interface BaselinePruneRecord {
   kind: AuditBaselineKind
   /** Why the removed records were accepted as fixed. Never empty. */
   reason: string
+  /** Accountable owner of the retirement decision. */
+  owner?: string
+  /** ISO date the retirement decision must be re-reviewed. */
+  expires?: string
   /** Stable ids removed because the scan no longer reports them. */
   removed: string[]
 }
@@ -256,10 +260,22 @@ function prunes(value: unknown): BaselinePruneRecord[] {
     const at = nonEmpty(record.at, `prunes[${index}].at`)
     const reason = nonEmpty(record.reason, `prunes[${index}].reason`)
     if (!at || !reason) throw new Error(`prunes[${index}] requires at and reason`)
+    const owner = nonEmpty(record.owner, `prunes[${index}].owner`)
+    const expires = nonEmpty(record.expires, `prunes[${index}].expires`)
+    if (expires !== undefined && !isIsoDate(expires)) {
+      throw new Error(`prunes[${index}].expires must be an ISO date (YYYY-MM-DD)`)
+    }
     if (!Array.isArray(record.removed) || !record.removed.every((id) => typeof id === "string")) {
       throw new Error(`prunes[${index}].removed must be an array of ids`)
     }
-    return { at, kind: record.kind, reason, removed: [...record.removed] }
+    return {
+      at,
+      kind: record.kind,
+      reason,
+      ...(owner ? { owner } : {}),
+      ...(expires ? { expires } : {}),
+      removed: [...record.removed],
+    }
   })
 }
 
@@ -465,18 +481,33 @@ export function recordBaselineUpdate(notes: BaselineNotes, input: BaselineUpdate
 export function pruneBaselineNotes(
   notes: BaselineNotes,
   removed: readonly string[],
-  input: { kind: AuditBaselineKind; reason: string; at?: Date },
+  input: { kind: AuditBaselineKind; reason: string; owner?: string; expires?: string; at?: Date },
 ): BaselineNotes {
   if (removed.length === 0) return notes
   const reason = input.reason.trim()
   if (reason === "") throw new Error("a baseline prune requires a non-empty reason")
+  const owner = input.owner?.trim() || notes.defaults?.owner?.trim() || undefined
+  const expires = input.expires?.trim() || notes.defaults?.expires?.trim() || undefined
+  if (expires !== undefined && !isIsoDate(expires)) {
+    throw new Error("the baseline prune expiry must be an ISO date (YYYY-MM-DD)")
+  }
   const ids = { ...notes.ids }
   for (const id of removed) delete ids[id]
   const at = (input.at ?? new Date()).toISOString()
   return {
     ...notes,
     ids,
-    prunes: [...notes.prunes, { at, kind: input.kind, reason, removed: [...new Set(removed)] }],
+    prunes: [
+      ...notes.prunes,
+      {
+        at,
+        kind: input.kind,
+        reason,
+        ...(owner ? { owner } : {}),
+        ...(expires ? { expires } : {}),
+        removed: [...new Set(removed)],
+      },
+    ],
   }
 }
 

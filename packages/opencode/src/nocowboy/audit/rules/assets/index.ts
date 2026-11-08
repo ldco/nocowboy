@@ -31,7 +31,7 @@ const TOML = "**/*.toml"
 const MARKDOWN = "**/*.{md,markdown,mdx}"
 const SQL = "**/*.sql"
 const INFRA =
-  "Dockerfile, compose, Kubernetes/Helm, nginx/traefik/Caddy/Envoy/HAProxy, Terraform/Ansible, systemd, observability config"
+  "compose image pinning, Kubernetes host namespaces, Terraform/Ansible open ingress and privileged operations, observability admin exposure"
 const MANIFEST =
   "next/svelte/nuxt/vite/astro/remix config, pyproject.toml, go.mod, Cargo.toml, pom.xml, composer.json, Gemfile, *.csproj, build.gradle"
 
@@ -60,24 +60,10 @@ export const ASSET_RULES: readonly AssetRuleDescriptor[] = [
   rule("sql", "asset/sql-destructive-statement", SQL),
   rule("sql", "asset/sql-missing-index", SQL),
   rule("sql", "asset/sql-table-without-primary-key", SQL),
-  rule("infra", "asset/infra-base-image-unpinned", "Dockerfile, *.dockerfile"),
-  rule("infra", "asset/infra-container-root", "Dockerfile, *.dockerfile"),
-  rule("infra", "asset/infra-compose-privileged", "docker-compose*.{yml,yaml}, compose.{yml,yaml}"),
-  rule("infra", "asset/infra-compose-host-network", "docker-compose*.{yml,yaml}, compose.{yml,yaml}"),
   rule("infra", "asset/infra-compose-unpinned-image", "docker-compose*.{yml,yaml}, compose.{yml,yaml}"),
-  rule("infra", "asset/infra-kubernetes-privileged", "k8s/**, kubernetes/**, charts/**, helm/**"),
-  rule("infra", "asset/infra-kubernetes-run-as-root", "k8s/**, kubernetes/**, charts/**, helm/**"),
   rule("infra", "asset/infra-kubernetes-host-namespace", "k8s/**, kubernetes/**, charts/**, helm/**"),
-  rule("infra", "asset/infra-kubernetes-unpinned-image", "k8s/**, kubernetes/**, charts/**, helm/**"),
-  rule("infra", "asset/infra-proxy-no-tls", "nginx/traefik/Caddy/Envoy/HAProxy config"),
-  rule("infra", "asset/infra-proxy-missing-headers", "nginx/traefik/Caddy/Envoy/HAProxy config"),
-  rule("infra", "asset/infra-proxy-no-rate-limit", "nginx/traefik/Caddy/Envoy/HAProxy config"),
-  rule("infra", "asset/infra-proxy-exposed-admin", "nginx/traefik/Caddy/Envoy/HAProxy config"),
   rule("infra", "asset/infra-iac-open-ingress", "*.tf, *.tfvars, ansible playbooks/roles"),
-  rule("infra", "asset/infra-iac-plaintext-secret", "*.tf, *.tfvars, ansible playbooks/roles"),
   rule("infra", "asset/infra-iac-privileged", "*.tf, *.tfvars, ansible playbooks/roles"),
-  rule("infra", "asset/infra-systemd-root", "*.service, *.timer, *.socket, systemd/**"),
-  rule("infra", "asset/infra-systemd-no-hardening", "*.service, *.timer, *.socket, systemd/**"),
   rule("infra", "asset/infra-observability-exposed-admin", "prometheus/grafana/loki/otel/tempo/jaeger/vector/datadog config"),
   rule("manifest", "asset/manifest-unpinned-dependency", MANIFEST),
 ]

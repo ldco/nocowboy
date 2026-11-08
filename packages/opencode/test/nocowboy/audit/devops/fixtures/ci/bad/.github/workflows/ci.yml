@@ -1,0 +1,13 @@
+name: ci
+on: [pull_request_target]
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: some/action@main
+      - run: echo "${{ github.event.pull_request.title }}"
+env:
+  API_TOKEN: "abc123456789"

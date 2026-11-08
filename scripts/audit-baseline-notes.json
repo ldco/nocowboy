@@ -3527,12 +3527,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_4c17a0c89ec539b90dbf32275aba16c5": {
-      "owner": "nocowboy-core",
-      "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
     "af_4c2c864333343cb27b33357d3029803c": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -8762,12 +8756,6 @@
     "af_c47d2ba00d69a26de3d9ea7e38e07173": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
-    "af_c4917a0d5c6cf3f3210620fb653b34d0": {
-      "owner": "nocowboy-core",
-      "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -15382,6 +15370,17 @@
         "af_e7386f3ebc1aaccbb8aa01d2305c643a",
         "af_eb75f2416094a1a2dfb7c0812f7a1cb7",
         "af_fbd57a7945f8f2ebf35a940e496bcf58"
+      ]
+    },
+    {
+      "at": "2026-11-08T06:48:08.536Z",
+      "kind": "assets",
+      "reason": "Retire asset/infra-base-image-unpinned and asset/infra-container-root: both are fully superseded by the conformance-gated devops/docker adapter (good/bad corpus), which is the single owner of the Dockerfile verdict.",
+      "owner": "nocowboy-core",
+      "expires": "2027-06-30",
+      "removed": [
+        "af_4c17a0c89ec539b90dbf32275aba16c5",
+        "af_c4917a0d5c6cf3f3210620fb653b34d0"
       ]
     }
   ]

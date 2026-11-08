@@ -530,7 +530,12 @@ export async function runBaselineCommand(
         notes = pruneBaselineNotes(
           notes,
           pruned.removed.map((entry) => entry.id),
-          { kind, reason: args.reason?.trim() || "the scan no longer reports these records" },
+          {
+            kind,
+            reason: args.reason?.trim() || "the scan no longer reports these records",
+            ...(args.owner ? { owner: args.owner } : {}),
+            ...(args.expires ? { expires: args.expires } : {}),
+          },
         )
         saveBaselineNotes(notesPath, notes)
         removed = pruned.removed

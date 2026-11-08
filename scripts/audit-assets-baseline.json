@@ -822,11 +822,6 @@
       "path": "packages/ui/src/components/markdown.css"
     },
     {
-      "id": "af_4c17a0c89ec539b90dbf32275aba16c5",
-      "ruleId": "asset/infra-base-image-unpinned",
-      "path": "packages/opencode/Dockerfile"
-    },
-    {
       "id": "af_4d164f6ff36c118ac8f2362e4d4b16ad",
       "ruleId": "asset/markdown-stale-reference",
       "path": "docs/archive/plans/plan-constitution-mcp.md"
@@ -2100,11 +2095,6 @@
       "id": "af_c43d4aa3c69495415b8e8ed2f461e600",
       "ruleId": "asset/css-hardcoded-color",
       "path": "packages/ui/src/styles/theme.css"
-    },
-    {
-      "id": "af_c4917a0d5c6cf3f3210620fb653b34d0",
-      "ruleId": "asset/infra-container-root",
-      "path": "packages/opencode/Dockerfile"
     },
     {
       "id": "af_c534e7d89a7774413d63ff3b1cd75419",
