@@ -142,7 +142,7 @@
   > **Version при импорте:** v1.26.0
   >
   > Source: docs/backlog/working/1.26.0/harness-feature-evidence-report.md
-- ⬜ Harness merge proof
+- 🔵 Harness merge proof
   > > Релиз v1.26.0. Один proof-артефакт на item: ревью, verify и merge — в одном месте, с одним гейтом.
   >
   > ## Контекст
