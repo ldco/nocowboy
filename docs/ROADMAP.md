@@ -161,7 +161,7 @@
   > - `harness-merge-queue-default.md` — глобальная очередь merge'ей.
   >
   > Source: docs/backlog/working/1.26.5/harness-multi-runner.md
-- ⬜ Harness resource governor
+- 🔵 Harness resource governor
   > > Релиз v1.26.5. Ширина 8–20 не должна превращаться в трэшдинг: общий семафор на тяжёлые команды, token bucket на провайдера, изоляция портов/БД.
   >
   > ## Контекст
