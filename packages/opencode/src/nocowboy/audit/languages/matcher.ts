@@ -301,6 +301,16 @@ function maskNonCode(source: string): { masked: string; code: Uint8Array } {
 }
 
 /**
+ * Per-character executable-code mask: `1` for code, `0` for comments, string
+ * bodies and regular-expression bodies. Call-site adapters use it to reject a
+ * match that merely appears inside a quoted string; `matchRegexInCode` is the
+ * convenience wrapper when no match offset is needed.
+ */
+export function codeMask(source: string): Uint8Array {
+  return maskNonCode(source).code
+}
+
+/**
  * `matchRegex` restricted to executable code: a match that starts inside a
  * string literal, a template literal, a comment or a regex body is not a
  * defect. The regex runs over the original text, so evidence is the real code.

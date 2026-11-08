@@ -253,6 +253,7 @@ export async function runFullAuditReport(
         mode: "full",
         seenPath: null,
         codeQuality: true,
+        security: true,
         legal: true,
         ...(legalAttestations ? { legalAttestations } : {}),
       }))

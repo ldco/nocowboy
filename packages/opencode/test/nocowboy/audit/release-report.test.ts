@@ -163,6 +163,7 @@ describe("release report", () => {
       "## Code quality",
       "## DevOps",
       "## Legal (152-ФЗ)",
+      "## Security",
       "## Confirmed findings",
       "## Hypothesis findings",
       "## Unchecked zones",

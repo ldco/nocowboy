@@ -30,6 +30,7 @@ import { DEPS_RULES } from "./deps/registry"
 import { BOUNDARY_RULES } from "./rules/boundary"
 import { ASSET_RULES } from "./rules/assets/index"
 import { CODE_QUALITY_RULES } from "./rules/code-quality"
+import { SECURITY_RULES } from "./rules/security"
 import { API_RULES } from "./contract/api"
 import { DATABASE_RULES } from "./rules/database"
 import { LEGAL_RULE_DESCRIPTORS } from "./legal/catalog"
@@ -329,6 +330,10 @@ export const CORE_RULES: readonly AuditRule[] = [
   ...ASSET_RULES,
   // Code-quality domain rules (stale comments, flaky tests, magic numbers); append-only.
   ...CODE_QUALITY_RULES,
+  // Web-security domain rules (OWASP ASVS 5.0 / Top 10 / CWE-SANS); append-only.
+  // Hypothesis findings: scope, not hard gates until the shared clean corpus
+  // proves zero false positives for a rule.
+  ...SECURITY_RULES.map(registryDescriptor),
   // API and database domains (OpenAPI/REST/gRPC/GraphQL/tRPC/WebSocket/webhooks,
   // SQL/migrations/ORM). Hypothesis findings: scope, not hard gates until a
   // shared clean-corpus case proves zero false positives.

@@ -57,6 +57,7 @@ import { buildPrecisionReport, scanCleanCorpus, type PrecisionReport } from "./p
 import { BOUNDARY_ALLOWLIST_PATH, loadBoundaryAllowlist, scanBoundaryProject } from "./rules/boundary"
 import { groupFindingsByLanguage, toSarif } from "./report"
 import { renderCodeQualitySection, type CodeQualityReport } from "./rules/code-quality-report"
+import { renderSecuritySection, type SecurityReport } from "./rules/security"
 import { renderLegalSection } from "./legal/report"
 import { parseLegalAttestationText, type LegalResult } from "./legal/scanner"
 import { renderDepsSection, type DepsAuditReport } from "./deps/report"
@@ -227,6 +228,8 @@ interface AuditReportData {
   detectors: DetectorSummary[]
   /** Code-quality domain section; absent when the workflow did not run it. */
   codeQuality?: CodeQualityReport
+  /** Security domain section; absent when the workflow did not run it. */
+  security?: SecurityReport
   /** 152-ФЗ legal section; absent when the workflow did not run it. */
   legal?: LegalResult
   precision: PrecisionReport
@@ -535,6 +538,7 @@ function renderAuditReport(data: AuditReportData): string {
   lines.push("")
   lines.push(...renderDevopsSection(data.devops))
   lines.push(...renderLegalSection(data.legal))
+  lines.push(...renderSecuritySection(data.security))
   lines.push("")
   lines.push("## Self re-exports (namespace convention)")
   lines.push("")
@@ -839,6 +843,7 @@ export async function buildAuditReport(
         mode: "full",
         seenPath: null,
         codeQuality: true,
+        security: true,
         legal: true,
         ...(legalAttestations ? { legalAttestations } : {}),
       })))({
@@ -894,6 +899,7 @@ export async function buildAuditReport(
       : {}),
     detectors,
     ...(workflow.codeQuality ? { codeQuality: workflow.codeQuality } : {}),
+    ...(workflow.security ? { security: workflow.security } : {}),
     ...(workflow.legal ? { legal: workflow.legal } : {}),
     precision,
     adversarial,

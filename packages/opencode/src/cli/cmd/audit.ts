@@ -402,6 +402,7 @@ export async function runFull(args: FullArgs = {}, io: AuditIO = consoleIO): Pro
       ...(args.owner ? { updateOwner: args.owner } : {}),
       ...(args.expires ? { updateExpires: args.expires } : {}),
       ...(agent ? { semantic: { agent } } : {}),
+      ...(args.language ? {} : { security: true }),
       ...(runsLegal ? { legal: true } : {}),
       ...(legalAttestations ? { legalAttestations } : {}),
     })

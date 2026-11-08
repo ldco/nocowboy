@@ -62,6 +62,7 @@ import { groupFindingsByLanguage, type LanguageGroup } from "./report"
 import { runGraphAudit, type GraphAuditResult, type SelfReexportCoverage } from "./rules/graph"
 import { isAssetCandidatePath, renderAssetSummary, runAssetAudit, type AssetAuditResult } from "./rules/assets/index"
 import { buildCodeQualityReport, type CodeQualityReport } from "./rules/code-quality-report"
+import { buildSecurityReport, renderSecuritySection, runSecurityAudit, type SecurityReport } from "./rules/security"
 import { scanCodeQualityProject } from "./rules/code-quality"
 import { runLegalAudit, type LegalAttestation, type LegalResult } from "./legal/scanner"
 import {
@@ -139,6 +140,12 @@ interface AuditWorkflowOptions {
    */
   codeQuality?: boolean
   /**
+   * Run the web-security domain pass (OWASP ASVS 5.0 categories). Off by
+   * default so a merge gate does not pay for a full-report-only pass; full
+   * reports turn it on.
+   */
+  security?: boolean
+  /**
    * Run the 152-ФЗ legal compliance pass (code/config checks plus lawyer/DPO
    * attestations). Off by default for the same reason as `codeQuality`: it is
    * a full-report pass, not a merge-gate cost.
@@ -184,6 +191,8 @@ export interface AuditWorkflowResult {
   precision: { ok: boolean; cases: number; false: number; downgraded: string[] }
   /** Code-quality categories and their findings (full reports only). */
   codeQuality?: CodeQualityReport
+  /** Security categories, coverage, unchecked areas and attestations. */
+  security?: SecurityReport
   /** 152-ФЗ legal section: code/config findings plus manual controls (full reports only). */
   legal?: LegalResult
   /** Report sections: proven findings, guesses, and zones that were not examined. */
@@ -627,6 +636,12 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
       ...(precisionReport ? { precision: precisionReport } : {}),
     })
   }
+  let security: SecurityReport | undefined
+  if (options.security) {
+    // The security pass reads the whole tree, not only the ratchet targets:
+    // cloud/CI/config checks live outside the source-file scope.
+    security = buildSecurityReport(runSecurityAudit(root))
+  }
   const groups = groupFindingsByLanguage(contained)
   // Merge-gate coverage: every changed file the run could not examine is a hole.
   // "Clean" for code nobody scanned is exactly the false confidence a required
@@ -751,6 +766,7 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
           precision: { ok: true, cases: 0, false: 0, downgraded: [] },
         }),
     ...(codeQuality ? { codeQuality } : {}),
+    ...(security ? { security } : {}),
     ...(legal ? { legal } : {}),
     sections,
     uncoveredChanged,
@@ -780,6 +796,7 @@ export function renderWorkflowText(result: AuditWorkflowResult): string {
   }
   if (result.semantic) lines.push("", result.semantic.text)
   if (result.assets) lines.push("", renderAssetSummary(result.assets))
+  if (result.security) lines.push("", renderSecuritySection(result.security).join("\n"))
   lines.push("", renderRatchetSummary(result.ratchet))
   if (result.shrink) lines.push("", renderShrinkReport(result.shrink))
   if (result.baselineUpdated) {
