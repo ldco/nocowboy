@@ -1183,15 +1183,6 @@
   `verify:file packages/opencode/src/nocowboy/audit/rules/unsafe.ts`
   `verify:file scripts/quality-ratchet.ts`
   `verify:file docs/features/audit-unsafe-leaks.md`
-- **DONE** Contract drift: tools, events, permissions, roadmap verify
-  `verify:test packages/opencode/test/nocowboy/audit/contract/contract.test.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/rules/contract.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/contract/typescript.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/contract/roadmap.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/contract/python.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/contract/go.ts`
-  `verify:file scripts/contract-audit.ts`
-  `verify:file docs/features/audit-contract-drift.md`
 - **DONE** Детерминированные правила на knowledge-graph: циклы, слои, мёртвый код
   `verify:test packages/opencode/test/nocowboy/audit/graph/graph.test.ts`
   `verify:test packages/opencode/test/nocowboy/audit/graph/capability.test.ts`
