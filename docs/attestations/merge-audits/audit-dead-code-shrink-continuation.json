@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "feature": "audit-dead-code-shrink-continuation",
+  "branch": "task/audit-dead-code-shrink-continuation",
+  "merged_sha": "b2b1e4a045f98b689fee27dbe530c330e3c51c56",
+  "head": "b2b1e4a045f98b689fee27dbe530c330e3c51c56",
+  "tree": "4eaab96eb17b87776a8a5ec54c030fdbcb4a3114",
+  "at": "2026-11-08T14:31:47.495Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}

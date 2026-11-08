@@ -513,7 +513,7 @@
     {
       "id": "audit-dead-code-shrink-continuation",
       "title": "Audit dead code shrink continuation",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.25.0",
       "notes": "## Контекст\n\nПосле 1.24.0 baseline: graph 1359, workflow 1427 (бюджет 1493/1627 — уже зелёный с запасом).\nВнутри 992 `graph/dead-exports` и 157 `graph/unreachable-symbols`, и оба правила — **hypothesis**, не blocking.\nОтдельный «confidence calibration» не нужен: единственные hypothesis-находки — это и есть эти два правила.\nНужен следующий target и политика, а не research-проект.\n\n## Что делает\n\n- Ставит новый target: start 1359/1427, shrink 10% → 1223/1284, с owner/reason/expires и планом\n  «какие правила/пакеты дают больше всего записей и что делаем».\n- Сокращает реальными исправлениями/повышением точности; публичный API не выпиливается.\n- Фиксирует политику: graph dead-code остаётся hypothesis, пока у правила не измерен FP на corpus;\n  в 1.25.0 ни одно graph-правило не поднимается до blocking.\n- Release-отчёт печатает долю confirmed.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/rules/graph.ts`\n- `packages/opencode/src/nocowboy/audit/baseline-command.ts`\n- `scripts/audit-baseline.json`, `scripts/audit-workflow-baseline.json`, `scripts/audit-baseline-notes.json`\n- `packages/opencode/src/nocowboy/audit/shrink-report.ts`\n- `packages/opencode/src/nocowboy/audit/release-report.ts`\n\n## AC\n\n- Baseline уменьшен до нового target; числа до/после приложены.\n- Каждая удалённая запись реально больше не возникает (нет prune живых находок).\n- Публичный API не выпилен; каждое удаление обосновано.\n- `audit:budget --release-version 1.25.0` проходит; тесты reachability не ослаблены.\n- В отчёте есть доля confirmed; graph-правила не подняты до blocking.\n\n**Priority:** P2\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-dead-code-shrink-continuation.md\nAudit #2 FAILED — re-opened for a fix: FAIL audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n    ✅ test packages/opencode/test/nocowboy/audit/semantic/live.test.ts\n  📌 Audit semantic live verifier [v1.26.0]\n    ✅ file docs/features/audit-semantic-live-ve",
       "source": "docs/backlog/working/1.25.0/audit-dead-code-shrink-continuation.md",
@@ -535,24 +535,13 @@
           "command": "bun run audit:budget -- --release-version 1.25.0"
         }
       ],
-      "remediation": {
-        "reason": "FAIL audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n    ✅ test packages/opencode/test/nocowboy/audit/semantic/live.test.ts\n  📌 Audit semantic live verifier [v1.26.0]\n    ✅ file docs/features/audit-semantic-live-verifier.md\n    ✅ test packages/opencode/test/nocowboy/audit/verify/live.test.ts\n    ✅ test packages/opencode/test/nocowboy/audit/verify/cli.test.ts\n  📌 Audit stack packs [v1.26.0]\n    ✅ file docs/feat",
-        "why": "the verifier named no failed directive; diagnose before choosing a fix",
-        "failed": [],
-        "agents": [
-          "architect",
-          "planner",
-          "worker",
-          "reviewer"
-        ],
-        "epic": false,
-        "at": "2026-11-08T13:54:26.892Z",
+      "review": {
+        "started_at": "2026-11-08T14:26:38.431Z",
+        "merged_at": "2026-11-08T14:31:47.495Z",
+        "merged_sha": "b2b1e4a045f98b689fee27dbe530c330e3c51c56",
         "attempts": 1
       },
-      "review": {
-        "attempts": 1,
-        "started_at": "2026-11-08T14:26:38.431Z"
-      }
+      "remediation_attempts": 1
     },
     {
       "id": "audit-import-cycles-self-reexport-policy",
