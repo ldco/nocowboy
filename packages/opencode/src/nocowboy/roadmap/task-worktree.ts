@@ -852,7 +852,7 @@ export type AbortResult =
  * Create (or re-attach) the worktree for an item. Idempotent: a second call
  * after a crash returns the existing branch instead of failing the stage.
  */
-export async function start(input: StartInput & WorktreeRunOptions): Promise<StartResult> {
+async function startInternal(input: StartInput & WorktreeRunOptions): Promise<StartResult> {
   const id = normalizeID(input.id)
   if (!id) return { ok: false, error: `invalid task id: ${JSON.stringify(input.id)}` }
   const provisional = makeContext(input.root, input, id)
@@ -1237,6 +1237,42 @@ function featureWithRenamedVerify(feature: unknown, renames: Map<string, string>
   return { ...(feature as Record<string, unknown>), verify }
 }
 
+// ── Metrics-instrumented public entry points ───────────────────────────────
+//
+// Phase boundaries are exactly these operations, so the wrappers record them in
+// one place instead of scattering telemetry through the transaction code. The
+// sink is failure-isolated and optional; without a roadmap goal nothing is
+// written and behaviour is unchanged.
+
+export async function start(input: StartInput & WorktreeRunOptions): Promise<StartResult> {
+  const result = await startInternal(input)
+  if (result.ok) {
+    input.metrics?.record({ item: result.info.id, phase: "claimed", state: "done" })
+    input.metrics?.record({ item: result.info.id, phase: "worker", state: "running" })
+  }
+  return result
+}
+
+export async function review(input: { root: string; id: string } & WorktreeRunOptions): Promise<ReviewResult> {
+  const result = await reviewInternal(input)
+  if (result.ok) {
+    const item = normalizeID(input.id) ?? input.id
+    input.metrics?.record({ item, phase: "worker", state: "done", status: "in_review" })
+    input.metrics?.record({ item, phase: "review", state: "running", status: "in_review" })
+  }
+  return result
+}
+
+export async function approve(input: { root: string; id: string } & WorktreeRunOptions): Promise<ApproveResult> {
+  const result = await approveInternal(input)
+  if (result.ok) {
+    const item = normalizeID(input.id) ?? input.id
+    input.metrics?.record({ item, phase: "review", state: "done", status: "in_review" })
+    input.metrics?.record({ item, phase: "approve", state: "done", status: "in_review" })
+  }
+  return result
+}
+
 export type FinishInput = {
   root: string
   id: string
@@ -1267,7 +1303,7 @@ export interface ReviewResult {
  * older base that the trunk has since moved past. A conflict surfaces now,
  * before review, instead of at merge time.
  */
-export async function review(input: { root: string; id: string } & WorktreeRunOptions): Promise<ReviewResult> {
+async function reviewInternal(input: { root: string; id: string } & WorktreeRunOptions): Promise<ReviewResult> {
   const id = normalizeID(input.id)
   if (!id) return { ok: false, changed: false, warnings: [], error: "invalid task id: " + JSON.stringify(input.id) }
   const provisional = makeContext(input.root, input, id)
@@ -1385,7 +1421,7 @@ export function currentReview(
  * refuses a REJECTED/missing/stale/self-review verdict; it never trusts a
  * session merely existing.
  */
-export async function approve(input: { root: string; id: string } & WorktreeRunOptions): Promise<ApproveResult> {
+async function approveInternal(input: { root: string; id: string } & WorktreeRunOptions): Promise<ApproveResult> {
   const id = normalizeID(input.id)
   if (!id) return { ok: false, changed: false, error: `invalid task id: ${JSON.stringify(input.id)}` }
   const provisional = makeContext(input.root, input, id)
@@ -1479,7 +1515,7 @@ function finishGate(root: string, id: string): { ok: true; review: ReviewSection
  * worktree and branch. A conflict leaves everything in place and returns the
  * conflicted files.
  */
-export async function finish(input: FinishInput): Promise<FinishResult> {
+async function finishInternal(input: FinishInput): Promise<FinishResult> {
   const id = normalizeID(input.id)
   if (!id) return { ok: false, error: `invalid task id: ${JSON.stringify(input.id)}` }
   const provisional = makeContext(input.root, input, id)
@@ -2510,6 +2546,43 @@ async function queueTouchMap(
   return { ok: true, map: buildTouchMap({ items, neighbors, width: ids.length }) }
 }
 
+/** Finish with per-item merge metrics. The wrapper owns the merge span. */
+export async function finish(input: FinishInput): Promise<FinishResult> {
+  const item = normalizeID(input.id)
+  if (!item) return finishInternal(input)
+  const metrics = input.metrics
+  if (metrics) metrics.record({ item, phase: "merge", state: "running", incrementAttempt: true })
+  const result = await finishInternal(input)
+  if (metrics) {
+    if (result.ok) {
+      metrics.record({ item, phase: "merge", state: "done", status: "merged", blockedReason: null })
+      metrics.complete({ item, status: "merged" })
+    } else {
+      // Classify, never persist the raw error: a verification failure carries
+      // verifier output, and metrics must not become a secret/PII leak.
+      const reason = result.cancelled
+        ? "merge cancelled"
+        : result.timedOut
+          ? "merge timed out"
+          : result.conflicts && result.conflicts.length > 0
+            ? "merge conflict"
+            : result.auditGate && result.auditGate.ran && !result.auditGate.ok
+              ? "audit diff gate failed"
+              : /verification failed/i.test(result.error)
+                ? "verification failed"
+                : "merge failed"
+      metrics.record({
+        item,
+        phase: "merge",
+        state: "failed",
+        status: "in_progress",
+        blockedReason: reason,
+      })
+    }
+  }
+  return result
+}
+
 /**
  * Finish a batch as a merge queue.
  *
@@ -2736,7 +2809,7 @@ export async function finishQueue(input: FinishQueueInput): Promise<FinishQueueR
   }
 }
 
-export async function abort(input: { root: string; id: string } & WorktreeRunOptions): Promise<AbortResult> {
+async function abortInternal(input: { root: string; id: string; reason?: string } & WorktreeRunOptions): Promise<AbortResult> {
   const id = normalizeID(input.id)
   if (!id) return { ok: false, error: `invalid task id: ${JSON.stringify(input.id)}` }
   const provisional = makeContext(input.root, input, id)
@@ -2775,6 +2848,18 @@ export async function abort(input: { root: string; id: string } & WorktreeRunOpt
   const clearedSandbox = clearSandboxRecord(root, input.id)
   if (!clearedSandbox.ok) warnings.push(clearedSandbox.error)
   return { ok: true, info, warnings, logPath: ctx.log.path }
+}
+
+export async function abort(input: { root: string; id: string; reason?: string } & WorktreeRunOptions): Promise<AbortResult> {
+  const result = await abortInternal(input)
+  if (result.ok && !result.cancelled) {
+    input.metrics?.complete({
+      item: result.info.id,
+      status: "abandoned",
+      blockedReason: input.reason ?? "aborted before merge",
+    })
+  }
+  return result
 }
 
 export interface ReconcileResult {

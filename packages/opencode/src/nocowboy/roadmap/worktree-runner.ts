@@ -62,6 +62,11 @@ export interface WorktreeTimeouts {
 
 export interface WorktreeRunOptions {
   signal?: AbortSignal
+  /**
+   * Durable per-item phase metrics for the active roadmap run. Optional and
+   * failure-isolated: telemetry must never fail a worktree operation.
+   */
+  metrics?: import("./metrics").MetricsSink
   onProgress?: (event: WorktreeProgress) => void
   timeoutMs?: number
   cleanupTimeoutMs?: number

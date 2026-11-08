@@ -14,6 +14,8 @@ import {
   run,
   summarize,
 } from "@/nocowboy/roadmap/audit"
+import { Autopilot } from "@/nocowboy/session/autopilot"
+import { recordAuditOutcome } from "@/nocowboy/roadmap/metrics"
 
 export { resolveAuditCommand }
 
@@ -204,6 +206,13 @@ export const RoadmapAuditTool = Tool.define(
               ...(result.scope ? { scope: result.scope } : {}),
             })
           }
+          recordAuditOutcome({
+            root,
+            run: Autopilot.metricsRunId(goal),
+            items: summary.merged,
+            ok: result.ok,
+            ...(result.durationMs !== undefined ? { durationMs: result.durationMs } : {}),
+          })
 
           return {
             title: result.ok ? "Roadmap audit passed" : "Roadmap audit failed",

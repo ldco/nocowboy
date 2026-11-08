@@ -5,6 +5,7 @@ import { z } from "zod"
 import { Global } from "@nocowboy/core/global"
 import * as Log from "@nocowboy/core/util/log"
 import { ClientId } from "@/server/client-id"
+import { createRunId } from "@/nocowboy/roadmap/metrics"
 import { capture as captureInstance } from "@/nocowboy/instance"
 import type { AuditMode, AuditScope } from "@/nocowboy/roadmap/audit-scope"
 
@@ -52,6 +53,11 @@ export type Goal = {
   project?: string
   /** The UI window (process) that armed the run — logs and diagnostics. */
   client?: string
+  /**
+   * Durable id of this roadmap run. Per-item metrics are keyed by
+   * (runId, item), so a restart resumes the same run instead of splitting it.
+   */
+  runId?: string
   /** Done-count when this run started; any increase requires an audit. */
   auditBase?: number
   /** Merges completed since the last passing roadmap-wide audit. */
@@ -344,7 +350,7 @@ export namespace GoalService {
       createdAt: Date.now(),
       auto,
       roadmap,
-      ...(roadmap ? { preflight: true } : {}),
+      ...(roadmap ? { preflight: true, runId: createRunId() } : {}),
       ...(project ? { project } : {}),
       ...(client ? { client } : {}),
       ...(isolate !== undefined ? { isolate } : {}),

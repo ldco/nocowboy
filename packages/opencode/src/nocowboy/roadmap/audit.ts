@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import path from "node:path"
 import { Global } from "@nocowboy/core/global"
 import { Autopilot } from "@/nocowboy/session/autopilot"
+import { recordAuditOutcome } from "./metrics"
 import { attachRemediation, normalizeUnreviewedDone, readRoadmapMerged, reopenFeatures, settleReviews, type ReviewAudit } from "@/nocowboy/roadmap/archive"
 import { parseFailureBlocks, planRemediation, type FailedDirective } from "@/nocowboy/roadmap/remediation"
 import { compileVerify, hasRunnableVerify } from "@/nocowboy/roadmap/verify"
@@ -1790,6 +1791,14 @@ export async function runIfDue(input: {
     ...(result.interrupted ? { interrupted: true } : {}),
     mode: result.mode ?? mode,
     ...(result.scope ? { scope: result.scope } : {}),
+  })
+  // Metrics must never break the audit: the recorder swallows write failures.
+  recordAuditOutcome({
+    root: input.root,
+    run: Autopilot.metricsRunId(input.goal),
+    items: summary.merged,
+    ok: result.ok,
+    ...(result.durationMs !== undefined ? { durationMs: result.durationMs } : {}),
   })
   const text = (() => {
     if ((result.mode ?? mode) === "scoped") {

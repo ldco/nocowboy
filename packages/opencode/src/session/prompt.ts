@@ -15,8 +15,9 @@ import { ToolCancellation } from "@/nocowboy/session/tool-cancellation" // nocow
 import { ToolDeadline, ToolDeadlineError, isToolDeadlineError } from "@/nocowboy/session/tool-deadline" // nocowboy_change - per-tool wall-clock deadline
 import { subagentStallTimeoutMs, toolHeartbeatIntervalMs } from "@/nocowboy/session/watchdog" // nocowboy_change
 import { KiloCostPropagation } from "@/nocowboy/session/cost-propagation"
-import { GoalService, isRestoredFromPreviousRun, restoredGoalNotice, roadmapParallel } from "@/nocowboy/session/goal"
+import { GoalService, isRestoredFromPreviousRun, restoredGoalNotice, roadmapParallel, type Goal } from "@/nocowboy/session/goal"
 import { Autopilot, AUTO_CONTINUE_MAX } from "@/nocowboy/session/autopilot" // nocowboy_change - unattended autopilot continuation
+import { createFileMetricsSink } from "@/nocowboy/roadmap/metrics"
 import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - stale-process hard stop
 import { BackgroundProcess } from "@/nocowboy/background-process" // nocowboy_change - abort reaps background work
 import { clearApproval, hasApproval } from "@/nocowboy/roadmap/worker-session" // nocowboy_change - approved stage auto-finish
@@ -100,6 +101,13 @@ import * as DateTime from "effect/DateTime"
 import { eq } from "@/storage/db"
 import * as Database from "@/storage/db"
 import { SessionTable } from "./session.sql"
+
+
+/** Metrics sink for the active roadmap run, or undefined outside one. */
+function roadmapMetrics(root: string, goal: Goal | undefined) {
+  const runId = Autopilot.metricsRunId(goal)
+  return runId ? createFileMetricsSink({ root, run: runId }) : undefined
+}
 
 ;(globalThis as { AI_SDK_LOG_WARNINGS?: boolean }).AI_SDK_LOG_WARNINGS = false
 
@@ -2348,7 +2356,10 @@ export const layer = Layer.effect(
               for (const id of summary.inReview) {
                 if (!hasApproval(root, id)) continue
                 clearApproval(root, id)
-                const finished = yield* Effect.promise(() => TaskWorktree.finish({ root, id }))
+                const metrics = roadmapMetrics(root, liveGoal)
+                const finished = yield* Effect.promise(() =>
+                  TaskWorktree.finish({ root, id, ...(metrics ? { metrics } : {}) }),
+                )
                 if (!finished.ok) {
                   yield* slog.warn("auto-finish failed", { id, error: finished.error })
                   yield* sessions.updatePart({
@@ -2870,8 +2881,11 @@ export const layer = Layer.effect(
                   // branch/worktree from an interrupted run is re-attached.
                   // Entering with auditDue is only possible for in-flight items,
                   // so no new work starts while the audit is pending.
+                  const metrics = roadmapMetrics(roadmapRootForRun, goal)
                   for (const item of batch) {
-                    const prepared = yield* Effect.promise(() => TaskWorktree.ensure({ root: roadmapRootForRun, id: item }))
+                    const prepared = yield* Effect.promise(() =>
+                      TaskWorktree.ensure({ root: roadmapRootForRun, id: item, ...(metrics ? { metrics } : {}) }),
+                    )
                     if (prepared.ok) worktrees.push(prepared.info)
                     else worktreeError ??= prepared.error
                   }
@@ -3109,8 +3123,11 @@ export const layer = Layer.effect(
           let worktreeError: string | undefined
           let dirty: string[] = []
           if (isolated && !insideWorktree) {
+            const metrics = roadmapMetrics(roadmapRoot, goal)
             for (const item of batch) {
-              const prepared = yield* Effect.promise(() => TaskWorktree.ensure({ root: roadmapRoot, id: item }))
+              const prepared = yield* Effect.promise(() =>
+                TaskWorktree.ensure({ root: roadmapRoot, id: item, ...(metrics ? { metrics } : {}) }),
+              )
               if (prepared.ok) worktrees.push(prepared.info)
               else worktreeError ??= prepared.error
             }

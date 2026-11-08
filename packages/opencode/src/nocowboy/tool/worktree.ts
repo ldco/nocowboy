@@ -10,6 +10,7 @@ import { GoalService, auditPending } from "@/nocowboy/session/goal"
 import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
 import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - build identity / stale-state guard
 import { Autopilot } from "@/nocowboy/session/autopilot"
+import { createFileMetricsSink } from "@/nocowboy/roadmap/metrics"
 import { Config } from "@/config/config"
 import { Global } from "@nocowboy/core/global"
 import type { WorktreeProgress, WorktreeRunOptions } from "@/nocowboy/roadmap/worktree-runner"
@@ -122,6 +123,16 @@ function sandboxSettings(config: SandboxConfig | undefined, mode: SandboxModeInp
 function roadmapRoot(directory: string, worktree: string): string {
   if (worktree && worktree !== "/" && existsSync(path.join(worktree, "docs", "roadmap.json"))) return worktree
   return directory
+}
+
+/**
+ * The metrics sink for the active roadmap run, or undefined outside a run.
+ * A metrics write failure is swallowed inside the sink: telemetry must never
+ * fail a worktree operation.
+ */
+function metricsFor(root: string, sessionID: string) {
+  const run = Autopilot.metricsRunId(GoalService.get(sessionID))
+  return run ? createFileMetricsSink({ root, run }) : undefined
 }
 
 /**
@@ -279,8 +290,10 @@ export const WorktreeTool = Tool.define(
         ),
       )
 
+      const metrics = metricsFor(root, _ctx.sessionID)
       const options: WorktreeRunOptions = {
         signal: _ctx.abort,
+        ...(metrics ? { metrics } : {}),
         timeoutMs: worktree?.timeout_ms ?? undefined,
         cleanupTimeoutMs: worktree?.cleanup_timeout_ms ?? undefined,
         verifyTimeoutMs: worktree?.verify_timeout_ms ?? undefined,
@@ -493,7 +506,7 @@ export const WorktreeTool = Tool.define(
 
           if (params.action === "abort") {
             const { result, logPath, live } = yield* runStreaming(ctx.directory, id, _ctx, (options) =>
-              abort({ root: ctx.directory, id, ...options }),
+              abort({ root: ctx.directory, id, ...(params.message ? { reason: params.message } : {}), ...options }),
             )
             if (!result.ok) {
               return {
@@ -552,7 +565,10 @@ export const WorktreeTool = Tool.define(
           }
 
           if (params.action === "approve") {
-            const result = yield* Effect.promise(() => approve({ root: ctx.directory, id }))
+            const metrics = metricsFor(ctx.directory, _ctx.sessionID)
+            const result = yield* Effect.promise(() =>
+              approve({ root: ctx.directory, id, ...(metrics ? { metrics } : {}) }),
+            )
             if (!result.ok) {
               return {
                 title: "Worktree approve failed",

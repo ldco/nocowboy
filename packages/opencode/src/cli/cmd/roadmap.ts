@@ -8,6 +8,7 @@ import { runShellCommand } from "@/nocowboy/roadmap/shell"
 import { commitBacklogImport, formatImportResult, importBacklog } from "@/nocowboy/roadmap/backlog-import"
 import { archiveTerminalFeatures, readRoadmapMerged, readRoadmapPair } from "@/nocowboy/roadmap/archive"
 import { roadmapWork } from "@/nocowboy/roadmap/work"
+import { runMetricsCli } from "@/nocowboy/roadmap/metrics"
 import { cmd } from "./cmd"
 import { UI } from "../ui"
 
@@ -533,6 +534,17 @@ export const RoadmapCommand = cmd({
           }
           for (const warning of result.warnings ?? []) process.stderr.write(`⚠️  ${warning}${EOL}`)
           process.exit(0)
+        },
+      })
+      .command({
+        command: "metrics",
+        describe: "print per-item phase metrics for a roadmap run (throughput, wall time, p50/p90, bottleneck)",
+        builder: (y: any) =>
+          y
+            .option("run", { type: "string", describe: "run id (default: the most recent recorded run)" })
+            .option("json", { type: "boolean", default: false, describe: "machine-readable output: { run, summary, items }" }),
+        handler: (args: any) => {
+          process.exit(runMetricsCli({ root: PROJECT_ROOT, run: args.run, json: args.json }))
         },
       })
       .command({

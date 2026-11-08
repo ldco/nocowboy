@@ -48,6 +48,18 @@ import { remediationOf, remediationSteps, type FailedDirective, type Remediation
 
 export namespace Autopilot {
   /**
+   * Durable metrics run id for the active roadmap goal.
+   *
+   * New goals carry a generated `runId`; a goal persisted before this feature
+   * falls back to a deterministic id derived from its creation time, so a
+   * restart still writes into one run instead of starting a fresh bucket.
+   */
+  export function metricsRunId(goal: Goal | undefined): string | undefined {
+    if (!goal?.roadmap) return undefined
+    return goal.runId ?? `run-legacy-${goal.createdAt}`
+  }
+
+  /**
    * Deterministic stop for an autonomous run whose process is stale.
    *
    * The lifecycle tools already refuse to mutate when the executable on disk has
