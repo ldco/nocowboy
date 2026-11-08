@@ -3,6 +3,8 @@
 > Roadmap item `harness-width-8-benchmark` (P1). Before changing the default
 > batch width, measure 4 / 6 / 8 on one stable item set and prove the gain.
 
+Implementation commit: `142febf267` (branch `task/harness-width-8-benchmark`).
+
 ## What changed
 
 | File | Change |

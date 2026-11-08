@@ -4,6 +4,8 @@
 > about throughput; this report replaces the belief with a reproducible
 > measurement before `DEFAULT_ROADMAP_PARALLEL` moved off 4.
 
+Implementation commit: `142febf267` (branch `task/harness-width-8-benchmark`).
+
 ## Headline
 
 | width | wall time | throughput | gain vs 4 | gain vs prev | provider wait (share) | 429s | heavy wait | load mean/peak | audit pass | false-PASS | escaped | retries | peak slots |
