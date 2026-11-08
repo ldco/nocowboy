@@ -1193,6 +1193,15 @@
   `verify:file scripts/audit-baseline.json`
   `verify:file scripts/graph-audit.ts`
   `verify:file docs/features/audit-graph-core-rules.md`
+- **DONE** Contract drift: tools, events, permissions, roadmap verify
+  `verify:test packages/opencode/test/nocowboy/audit/contract/contract.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/rules/contract.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/typescript.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/roadmap.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/python.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/go.ts`
+  `verify:file scripts/contract-audit.ts`
+  `verify:file docs/features/audit-contract-drift.md`
 
 ## v1.24.0
 
@@ -1406,3 +1415,28 @@
   `verify:test packages/opencode/test/nocowboy/roadmap/item-metrics.test.ts`
   `verify:file packages/opencode/src/nocowboy/roadmap/metrics.ts`
   `verify:file docs/features/harness-item-metrics.md`
+- **DONE** Harness merge queue default
+  `verify:test packages/opencode/test/nocowboy/roadmap-merge-queue.test.ts`
+  `verify:test packages/opencode/test/nocowboy/auto-merge-on-pass.test.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/merge-queue.ts`
+  `verify:file docs/features/harness-merge-queue-default.md`
+- **DONE** Harness resource governor
+  `verify:test packages/opencode/test/nocowboy/governor/semaphore.test.ts`
+  `verify:test packages/opencode/test/nocowboy/governor/provider.test.ts`
+  `verify:test packages/opencode/test/nocowboy/governor/status.test.ts`
+  `verify:file packages/opencode/src/nocowboy/governor/heavy.ts`
+  `verify:file docs/features/harness-resource-governor.md`
+- **DONE** Harness review quality guard
+  `verify:test packages/opencode/test/nocowboy/roadmap/review-quality.test.ts`
+  `verify:test packages/opencode/test/nocowboy/roadmap/review-quality-audit.test.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/review-quality.ts`
+  `verify:file docs/features/harness-review-quality-guard.md`
+- **DONE** Harness width 8 benchmark
+  `verify:test packages/opencode/test/nocowboy/roadmap/width-benchmark.test.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/width-benchmark.ts`
+  `verify:file docs/analysis/harness-width-8-benchmark.md`
+  `verify:file docs/features/harness-width-8-benchmark.md`
+- **DONE** Harness workspace lease
+  `verify:test packages/opencode/test/nocowboy/workspace-lease.test.ts`
+  `verify:file packages/opencode/src/nocowboy/workspace/lease.ts`
+  `verify:file docs/features/harness-workspace-lease.md`
