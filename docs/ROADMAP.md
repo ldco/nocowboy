@@ -335,7 +335,7 @@
   `verify:test packages/opencode/test/nocowboy/audit/graph/graph.test.ts`
   `verify:test packages/opencode/test/nocowboy/audit/graph/baseline-budget.test.ts`
   `verify:cmd bun run audit:budget -- --release-version 1.25.0`
-- ⬜ Audit import cycles self-reexport policy
+- 🔵 Audit import cycles self-reexport policy
   > ## Контекст
   >
   > В baseline 207 записей `graph/import-cycles`; release-отчёт печатает их как confirmed `imports itself`.
