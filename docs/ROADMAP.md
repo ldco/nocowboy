@@ -96,7 +96,7 @@
   > **Version при импорте:** v1.26.0
   >
   > Source: docs/backlog/working/1.26.0/audit-stack-js-ts-frameworks.md
-- ⬜ Audit stack packs
+- 🔵 Audit stack packs
   > > Релиз v1.26.0. Архитектура, которая делает аудит framework-aware, а не только language-aware.
   >
   > ## Контекст
