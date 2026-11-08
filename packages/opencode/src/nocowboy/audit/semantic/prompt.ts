@@ -20,6 +20,7 @@
  */
 
 import type { LanguagePack } from "../languages/types"
+import type { StackPromptSection } from "../stacks/types"
 import { renderAuditContext, SOURCE_CONTEXT_SECTION } from "../context/render"
 import type { SemanticSlice, SliceEdge, SliceSymbol } from "./slice"
 import { renderSemanticCodeQualitySection } from "./code-quality"
@@ -32,6 +33,7 @@ export type SemanticPromptPack = Pick<LanguagePack, "language" | "title" | "idio
 /** Section headers, exported so tests pin the contract instead of prose. */
 export const SEMANTIC_PROMPT_SECTIONS = {
   language: "## Language",
+  stacks: "## Stack pack focus",
   classes: "## Semantic defect classes",
   forbidden: "## Forbidden findings",
   codeQuality: "## Code-quality focus",
@@ -69,6 +71,8 @@ interface SemanticPromptInput {
   language: string
   pack: SemanticPromptPack
   slice: SemanticSlice
+  /** Prompt recipes of the detected StackPacks for this zone. */
+  stacks?: readonly StackPromptSection[]
 }
 
 function code(value: string): string {
@@ -85,6 +89,27 @@ function renderEdge(edge: SliceEdge): string {
 
 function renderList(title: string, items: readonly string[], empty = "none"): string[] {
   return [title, "", ...(items.length > 0 ? items.map((item) => `- ${item}`) : [`- ${empty}`]), ""]
+}
+
+function renderStackPrompt(stacks: readonly StackPromptSection[]): string[] {
+  const lines = [SEMANTIC_PROMPT_SECTIONS.stacks, ""]
+  if (stacks.length === 0) {
+    lines.push("- no stack pack was detected in this zone", "")
+    return lines
+  }
+  for (const stack of stacks) {
+    lines.push(`### ${stack.title} (${code(stack.id)})`, "")
+    lines.push("Framework focus:", "")
+    for (const item of stack.focus) lines.push(`- ${item}`)
+    lines.push("")
+    lines.push("Framework idioms:", "")
+    for (const item of stack.idioms) lines.push(`- ${item}`)
+    lines.push("")
+    lines.push("Context recipe:", "")
+    for (const item of stack.contextRecipe) lines.push(`- ${item}`)
+    lines.push("")
+  }
+  return lines
 }
 
 /**
@@ -105,6 +130,8 @@ export function renderSemanticPrompt(input: SemanticPromptInput): string {
 
   lines.push(SEMANTIC_PROMPT_SECTIONS.language, "")
   lines.push(`language: ${code(input.language.trim().toLowerCase() || "unknown")} (${input.pack.title})`, "")
+
+  lines.push(...renderStackPrompt(input.stacks ?? []))
 
   lines.push(SEMANTIC_PROMPT_SECTIONS.classes, "")
   for (const defect of SEMANTIC_DEFECT_CLASSES) lines.push(`- ${code(defect.id)}: ${defect.description}`)

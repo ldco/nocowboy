@@ -16,6 +16,7 @@
  */
 
 import type { AuditFinding } from "../../finding"
+import type { StackPackCoverage } from "../../stacks/types"
 
 /** Ordered pillar ids: R, I, S, E, then the three architecture laws. */
 export const RISE_PILLAR_IDS = ["R", "I", "S", "E", "KISS", "ZERO-BC", "SOLID"] as const
@@ -103,6 +104,8 @@ export interface RiseAnalysis {
   findings: AuditFinding[]
   pillars: RisePillarCoverage[]
   profiles: RiseProfileCoverage[]
+  /** Stack packs detected and run in this file set; empty is explicit. */
+  stacks: StackPackCoverage[]
   /** Source files the universal checks inspected. */
   files: number
 }

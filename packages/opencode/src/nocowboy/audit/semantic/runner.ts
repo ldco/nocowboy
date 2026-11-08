@@ -13,6 +13,7 @@
 
 import { dedupeFindings, type AuditFinding } from "../finding"
 import type { LanguagePack } from "../languages/types"
+import type { StackPromptSection } from "../stacks/types"
 import { EMPTY_GRAPH_SNAPSHOT, type GraphSnapshot } from "../../knowledge-graph/provider"
 import type { ContextBundle } from "../context/types"
 import { renderSemanticPrompt } from "./prompt"
@@ -85,6 +86,8 @@ export interface RunSemanticSubsystemOptions extends SemanticSliceLimits {
   context?: ContextBundle
   /** The language pack that supplies idioms and typical defects. */
   pack?: LanguagePack
+  /** Prompt recipes of the StackPacks detected in this subsystem's files. */
+  stacks?: readonly StackPromptSection[]
   agent: SemanticAgent
 }
 
@@ -144,7 +147,12 @@ export async function runSemanticSubsystem(options: RunSemanticSubsystemOptions)
     return unchecked({ subsystem: options.subsystem, language }, slice, "language-pack-mismatch")
   }
 
-  const prompt = renderSemanticPrompt({ language, pack: options.pack, slice })
+  const prompt = renderSemanticPrompt({
+    language,
+    pack: options.pack,
+    slice,
+    ...(options.stacks && options.stacks.length > 0 ? { stacks: options.stacks } : {}),
+  })
   const started = performance.now()
   let output: unknown
   try {

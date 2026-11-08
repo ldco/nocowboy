@@ -77,6 +77,13 @@ function buildWorkflow(findings: readonly typeof FINDING[], durationMs: number):
     graph: { findings: findings.length, stats: { files: 1, structuredFiles: 1, findings: findings.length, selfReexports: 0, durationMs }, selfReexports: { statements: 0, files: [] } },
     precision: { ok: true, cases: 1, false: 0, downgraded: [] },
     sections: { confirmed: [...findings], hypothesis: [], unchecked: [] },
+    stacks: {
+      findings: [],
+      detection: { stacks: [], unsupported: [], packages: 0 },
+      coverage: [],
+      rules: [],
+      prompts: [],
+    },
     uncoveredChanged: [],
     incomplete: false,
     exitCode: 0,

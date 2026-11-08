@@ -17,12 +17,17 @@ import { PACK_CATALOG } from "../packages/opencode/src/nocowboy/audit/languages/
 import { runShippedConformance } from "../packages/opencode/src/nocowboy/audit/languages/conformance-report"
 import {
   assertRuleRegistryClean,
+  isLanguagePackRule,
   ruleFixtureKey,
   RuleLintError,
   type RuleFixture,
   type RuleLintIssue,
 } from "../packages/opencode/src/nocowboy/audit/languages/lint"
 import { createLanguagePackRegistry } from "../packages/opencode/src/nocowboy/audit/languages/registry"
+import { STACK_CATALOG, implementedStackIds } from "../packages/opencode/src/nocowboy/audit/stacks/catalog"
+import { createStackPackRegistry } from "../packages/opencode/src/nocowboy/audit/stacks/registry"
+import { StackPackConformanceError } from "../packages/opencode/src/nocowboy/audit/stacks/conformance"
+import { stackRuleId } from "../packages/opencode/src/nocowboy/audit/stacks/types"
 import { CORE_RULES } from "../packages/opencode/src/nocowboy/audit/registry"
 import { INFRA_ADAPTERS } from "../packages/opencode/src/nocowboy/audit/infra/adapters"
 import { runShippedInfraConformance } from "../packages/opencode/src/nocowboy/audit/infra/registry"
@@ -41,9 +46,46 @@ for (const descriptor of PACK_CATALOG) {
   }
 }
 
+// Stack packs are gated by the same conformance suite: detection, catalog
+// metadata, bad/good fixtures, corpus and prompt. Their rules join the same
+// registry lint, so a stack rule without a fixture is refused here too.
+const stackRegistry = createStackPackRegistry()
+const stackIssues: string[] = []
+const registeredStackIds = stackRegistry.ids()
+const implemented = new Set(implementedStackIds())
+for (const entry of STACK_CATALOG) {
+  if (entry.implemented !== implemented.has(entry.id)) {
+    stackIssues.push(`catalog [${entry.id}] implemented flag does not match the loader set`)
+  }
+}
+if (registeredStackIds.length === 0) stackIssues.push("catalog: no stack pack loader is registered")
+for (const id of registeredStackIds) {
+  try {
+    const pack = await stackRegistry.load(id)
+    if (!pack) {
+      stackIssues.push(`registry [${id}] loader returned no pack`)
+      continue
+    }
+    for (const rule of pack.rules) {
+      fixtures.set(ruleFixtureKey(pack.language, stackRuleId(pack.id, rule.id)), {
+        bad: rule.examples.bad,
+        good: rule.examples.good,
+      })
+    }
+  } catch (error) {
+    if (error instanceof StackPackConformanceError) {
+      for (const issue of error.issues) stackIssues.push(`conformance [${issue.check}] ${issue.pack}: ${issue.detail}`)
+    } else {
+      throw error
+    }
+  }
+}
+
 let lintIssues: RuleLintIssue[] = []
 try {
-  assertRuleRegistryClean(CORE_RULES, fixtures)
+  assertRuleRegistryClean(CORE_RULES, fixtures, {
+    requireFixtures: (rule) => isLanguagePackRule(rule) || rule.id.startsWith("stack/"),
+  })
 } catch (error) {
   if (error instanceof RuleLintError) lintIssues = [...error.issues]
   else throw error
@@ -58,14 +100,15 @@ for (const issue of lintIssues) {
 for (const issue of infraIssues) {
   console.error(`devops conformance [${issue.check}] ${issue.adapter}: ${issue.detail}`)
 }
+for (const issue of stackIssues) console.error(`stack ${issue}`)
 
-if (!report.passed || lintIssues.length > 0 || infraIssues.length > 0) {
+if (!report.passed || lintIssues.length > 0 || infraIssues.length > 0 || stackIssues.length > 0) {
   console.error(
-    `\n❌ conformance failed: ${report.issues.length} pack/adapter issue(s), ${lintIssues.length} lint issue(s), ${infraIssues.length} devops issue(s)`,
+    `\n❌ conformance failed: ${report.issues.length} pack/adapter issue(s), ${lintIssues.length} lint issue(s), ${infraIssues.length} devops issue(s), ${stackIssues.length} stack issue(s)`,
   )
   process.exitCode = 1
 } else {
   console.log(
-    `✅ conformance passed: ${report.packs.length} pack(s), ${report.adapters.length} language adapter(s), ${INFRA_ADAPTERS.length} devops adapter(s), ${CORE_RULES.length} registered rule(s)`,
+    `✅ conformance passed: ${report.packs.length} language pack(s), ${registeredStackIds.length} stack pack(s), ${report.adapters.length} language adapter(s), ${INFRA_ADAPTERS.length} devops adapter(s), ${CORE_RULES.length} registered rule(s)`,
   )
 }

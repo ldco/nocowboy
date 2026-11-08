@@ -64,6 +64,13 @@ function workflow(findings = [CONFIRMED]): AuditWorkflowResult {
     },
     precision: { ok: true, cases: 1, false: 0, downgraded: [] },
     sections: { confirmed: [...findings], hypothesis: [], unchecked: [] },
+    stacks: {
+      findings: [],
+      detection: { stacks: [], unsupported: [], packages: 0 },
+      coverage: [],
+      rules: [],
+      prompts: [],
+    },
     uncoveredChanged: [],
     incomplete: false,
     exitCode: 0,

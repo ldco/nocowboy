@@ -73,6 +73,8 @@ import {
 } from "./stacks/profiles/nocowboy"
 import { GRAPH_RULE_IDS, type SelfReexportCoverage } from "./rules/graph"
 import { runAuditWorkflow, type AuditWorkflowResult } from "./workflow"
+import { renderStackSection } from "./stacks/report"
+import type { StackPackCoverage } from "./stacks/types"
 import type { AuditFinding } from "./finding"
 import {
   createAttestationRunner,
@@ -259,6 +261,8 @@ interface AuditReportData {
   puppetMaster?: PuppetMasterAuditResult
   /** NoCowboy project profile: the harness's own artifact composition and gates. */
   nocowboy?: NoCowboyProfileResult
+  /** Detected StackPacks and the unchecked framework holes. */
+  stacks?: readonly StackPackCoverage[]
 }
 
 interface AuditReportResult extends AuditReportData {
@@ -557,6 +561,7 @@ function renderAuditReport(data: AuditReportData): string {
   lines.push("")
   lines.push(...renderDevopsSection(data.devops))
   lines.push(...renderNoCowboySection(data.nocowboy))
+  if (data.stacks && data.stacks.length > 0) lines.push(...renderStackSection(data.stacks))
   lines.push(...renderLegalSection(data.legal))
   lines.push(...renderSecuritySection(data.security))
   if (data.puppetMaster) {
@@ -933,6 +938,7 @@ export async function buildAuditReport(
     ...(workflow.security ? { security: workflow.security } : {}),
     ...(workflow.legal ? { legal: workflow.legal } : {}),
     ...(workflow.nocowboy ? { nocowboy: workflow.nocowboy } : {}),
+    ...(workflow.stacks.coverage.length > 0 ? { stacks: workflow.stacks.coverage } : {}),
     precision,
     adversarial,
     cost: {

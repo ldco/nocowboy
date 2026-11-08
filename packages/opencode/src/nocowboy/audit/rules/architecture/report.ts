@@ -14,6 +14,7 @@
 import type { AuditFinding } from "../../finding"
 import { renderFindingDetail } from "../../report"
 import { RISE_PROFILES } from "../../stacks/profiles"
+import { renderStackSection } from "../../stacks/report"
 import type { RiseAnalysis } from "./types"
 
 function findingCount(findings: readonly AuditFinding[], checks: readonly string[]): number {
@@ -76,6 +77,7 @@ export function renderRiseSection(analysis: RiseAnalysis, maxFindings = 40): str
     }
   }
   lines.push("")
+  lines.push(...renderStackSection(analysis.stacks))
   lines.push("Enforcement: advisory. A RISE rule gates a merge only after a clean-corpus case proves zero false positives; no rule in this domain is blocking yet.")
   lines.push("")
   lines.push(`Findings (${analysis.findings.length}):`)
@@ -96,5 +98,6 @@ export function renderRiseSection(analysis: RiseAnalysis, maxFindings = 40): str
 /** One-line summary for a CLI/TUI tool part. */
 export function renderRiseSummary(analysis: RiseAnalysis): string {
   const counted = analysis.pillars.reduce((sum, pillar) => sum + findingCount(analysis.findings, pillar.checks), 0)
-  return `rise: ${analysis.pillars.length} pillar(s), ${analysis.profiles.filter((profile) => profile.status === "checked").length} profile(s) checked, ${analysis.findings.length} finding(s) (${counted} pillar assignments)`
+  const stacks = analysis.stacks.filter((entry) => entry.status === "checked").length
+  return `rise: ${analysis.pillars.length} pillar(s), ${analysis.profiles.filter((profile) => profile.status === "checked").length} profile(s) checked, ${stacks} stack(s) checked, ${analysis.findings.length} finding(s) (${counted} pillar assignments)`
 }

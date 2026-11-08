@@ -33,6 +33,7 @@ import { runDependencyAudit } from "../../deps/scan"
 import { auditContractTree } from "../contract"
 import { loadContractTree } from "../../contract/files"
 import { RISE_PROFILES } from "../../stacks/profiles"
+import { createStackPackRegistry, runStackAudit } from "../../stacks"
 import type { ProfileScanResult } from "../../stacks/profiles/types"
 import {
   bcAliasFindings,
@@ -64,6 +65,8 @@ interface RiseAnalysisOptions {
   projectFindings?: readonly AuditFinding[]
   /** Rule ids the project-only checks executed. */
   projectRan?: readonly string[]
+  /** Repository root; enables P2 local packs under `.nocowboy/audit/stacks/`. */
+  root?: string
 }
 
 function sourceFiles(files: readonly SourceFile[]): SourceFile[] {
@@ -242,6 +245,14 @@ export async function analyzeRiseFiles(
     })
   }
 
+  const stackRegistry = createStackPackRegistry(options.root ? { root: options.root } : {})
+  const stacks = await runStackAudit({
+    registry: stackRegistry,
+    detection: { paths: normalized.map((file) => file.path), manifests: normalized },
+    files: normalized,
+  })
+  findings.push(...stacks.findings)
+
   if (options.projectFindings) findings.push(...options.projectFindings)
   findings.push(...profileFindings)
   const unique = dedupeFindings(findings).sort(
@@ -252,7 +263,7 @@ export async function analyzeRiseFiles(
   const ran = ranChecksFor(normalized, projectRan)
   const pillars = pillarCoverage(unique, ran, sources.length)
   const profiles = profileCoverage(RISE_PROFILES, detections)
-  return { findings: unique, pillars, profiles, files: sources.length }
+  return { findings: unique, pillars, profiles, stacks: stacks.coverage, files: sources.length }
 }
 
 interface RiseAuditOptions {
@@ -344,7 +355,7 @@ export async function runRiseAudit(root: string, options: RiseAuditOptions = {})
     for (const ruleId of PROJECT_RULES.contract) projectRan.push(ruleId)
   }
 
-  return analyzeRiseFiles(readSources(root, files.map((file) => file.path)), { projectFindings, projectRan })
+  return analyzeRiseFiles(readSources(root, files.map((file) => file.path)), { projectFindings, projectRan, root })
 }
 
 export type { RiseCheck }

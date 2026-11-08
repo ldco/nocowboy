@@ -77,6 +77,10 @@ import {
 } from "./semantic/pipeline"
 import type { SemanticAgent } from "./semantic/runner"
 import { runPuppetMasterAudit } from "./stacks/profiles/puppetmaster"
+import { createStackPackRegistry, readStackDetectionInput, runStackAudit, type StackAuditResult } from "./stacks"
+import { renderStackSummary } from "./stacks/report"
+import { inPackage } from "./stacks/manifest"
+import type { StackPromptSection } from "./stacks/types"
 import type { PuppetMasterAuditResult } from "./stacks/profiles/puppetmaster-types"
 import type { PuppetMasterGateRunner } from "./stacks/profiles/puppetmaster-gates"
 
@@ -220,6 +224,8 @@ export interface AuditWorkflowResult {
   puppetMaster?: PuppetMasterAuditResult
   /** NoCowboy project profile: artifact composition and native gate outcomes. */
   nocowboy?: NoCowboyProfileResult
+  /** Detected StackPacks, their executed rules and the unchecked framework holes. */
+  stacks: StackAuditResult
   /** Report sections: proven findings, guesses, and zones that were not examined. */
   sections: ConfidenceSections
   /**
@@ -380,6 +386,23 @@ function filesForLanguage(files: readonly string[], language: string): string[] 
   return files.filter((file) => fileLanguage(file)?.language === language)
 }
 
+/** Prompt recipes of the detected stacks whose package contains the zone. */
+function stackPromptsFor(files: readonly string[], stacks: StackAuditResult): StackPromptSection[] {
+  const ids = new Set<string>()
+  for (const detected of stacks.detection.stacks) {
+    if (detected.packageRoot !== "" && !files.some((file) => inPackage(detected.packageRoot, file))) continue
+    ids.add(detected.id)
+  }
+  const prompts: StackPromptSection[] = []
+  const seen = new Set<string>()
+  for (const prompt of stacks.prompts) {
+    if (!ids.has(prompt.id) || seen.has(prompt.id)) continue
+    seen.add(prompt.id)
+    prompts.push(prompt)
+  }
+  return prompts
+}
+
 function semanticSubsystems(
   detected: ReturnType<typeof detectProjectLanguages>,
   files: readonly string[],
@@ -466,6 +489,18 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
   const allFiles = normalizeAll(options.files ?? listAuditSourceFiles(root)).filter(Boolean)
   const changed = changedList(options.changed, root, options.mode)
   const baselinePath = options.baselinePath ?? join(root, AUDIT_WORKFLOW_BASELINE_PATH)
+
+  // Stack packs run on every invocation, like the asset scan: they are cheap,
+  // deterministic, and a cached source pass must not hide a changed framework
+  // file. Detection reads the full path list; rule execution is scoped to the
+  // changed files in a diff run so the gate never reports a pre-existing issue.
+  const stackRegistry = createStackPackRegistry({ root })
+  const stacks = await runStackAudit({
+    registry: stackRegistry,
+    detection: readStackDetectionInput(root),
+    readFile: (path) => readSource(root, path),
+    ...(options.mode === "diff" ? { scopePaths: changed } : {}),
+  })
 
   // A semantic pass is non-deterministic and spends tokens, and a baseline
   // update is an explicit write: neither may be served from the cache. The
@@ -560,6 +595,7 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
       const contextReader = createFileSourceReader(root)
       const subsystems = semanticSubsystems(detected, allFiles, new Map(packs), filterLanguage).map((subsystem) => ({
         ...subsystem,
+        stacks: stackPromptsFor(subsystem.files, stacks),
         context: buildAuditContext({
           subsystem: subsystem.name,
           language: subsystem.language,
@@ -645,18 +681,40 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
         ...(options.puppetMasterRunner ? { runner: options.puppetMasterRunner } : {}),
       })
     : undefined
+  const stackFindings = filterLanguage
+    ? stacks.findings.filter(
+        (finding) =>
+          finding.language === filterLanguage || (filterLanguage === "typescript" && finding.language === "any"),
+      )
+    : stacks.findings
+  // A P2 local pack may declare a language the core catalogue does not know;
+  // registering its rules in this run's registry keeps coverage honest without
+  // a core change. A shipped rule is already present and is skipped.
+  for (const rule of stacks.rules) {
+    if (!registry.has(rule.language, rule.id)) registry.register(rule)
+  }
   const selected = dedupeFindings([
     ...computed.selected,
     ...assets.findings,
+    ...stackFindings,
     ...(nocowboy?.findings ?? []),
     ...(puppetMaster?.findings ?? []),
   ])
   const assetZones: UncheckedZone[] = []
+  const stackZones: UncheckedZone[] = []
   for (const entry of assets.unchecked) {
     assetZones.push({
       subsystem: `asset:${entry.id}`,
       language: entry.language,
       reason: `${entry.reason} (${entry.files} file(s))`,
+    })
+  }
+  for (const entry of stacks.coverage) {
+    if (entry.status === "checked") continue
+    stackZones.push({
+      subsystem: `stack:${entry.id}`,
+      language: entry.language,
+      reason: entry.reason ?? entry.status,
     })
   }
   for (const entry of assets.types) {
@@ -759,7 +817,7 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
 
   const sections = confidenceSections(
     contained,
-    uncheckedZones(report.withoutRules, computed.semantic, assetZones),
+    uncheckedZones(report.withoutRules, computed.semantic, [...assetZones, ...stackZones]),
   )
   let shrink: ShrinkReport | undefined
   if (options.mode === "full") {
@@ -820,6 +878,7 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     ...(legal ? { legal } : {}),
     ...(puppetMaster ? { puppetMaster } : {}),
     ...(nocowboy ? { nocowboy } : {}),
+    stacks,
     sections,
     uncoveredChanged,
     ratchet,
@@ -848,6 +907,7 @@ export function renderWorkflowText(result: AuditWorkflowResult): string {
   }
   if (result.semantic) lines.push("", result.semantic.text)
   if (result.assets) lines.push("", renderAssetSummary(result.assets))
+  if (result.stacks.coverage.length > 0) lines.push("", renderStackSummary(result.stacks.coverage))
   if (result.security) lines.push("", renderSecuritySection(result.security).join("\n"))
   lines.push("", renderRatchetSummary(result.ratchet))
   if (result.shrink) lines.push("", renderShrinkReport(result.shrink))

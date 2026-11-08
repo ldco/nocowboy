@@ -527,6 +527,13 @@ function workflowBase(): AuditWorkflowResult {
     changed: [],
     precision: { ok: true, cases: 0, false: 0, downgraded: [] },
     sections: { confirmed: [], hypothesis: [], unchecked: [] },
+    stacks: {
+      findings: [],
+      detection: { stacks: [], unsupported: [], packages: 0 },
+      coverage: [],
+      rules: [],
+      prompts: [],
+    },
     uncoveredChanged: [],
     incomplete: false,
     exitCode: 0,

@@ -69,6 +69,13 @@ function workflow(findings: readonly AuditFinding[] = [finding()], exitCode = 0)
     graph: { findings: findings.length, stats: { files: 1, structuredFiles: 1, findings: findings.length, selfReexports: 0, durationMs: 1 }, selfReexports: { statements: 0, files: [] } },
     precision: { ok: true, cases: 1, false: 0, downgraded: [] },
     sections: { confirmed: [...confirmed], hypothesis: [...hypothesis], unchecked: [] },
+    stacks: {
+      findings: [],
+      detection: { stacks: [], unsupported: [], packages: 0 },
+      coverage: [],
+      rules: [],
+      prompts: [],
+    },
     uncoveredChanged: [],
     incomplete: false,
     exitCode,

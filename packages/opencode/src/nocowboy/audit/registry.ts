@@ -27,6 +27,7 @@ import { UNSAFE_RULES } from "./rules/unsafe"
 import { LANGUAGE_PACK_RULES } from "./languages/catalog"
 import { CONTRACT_RULES } from "./rules/contract"
 import { DEPS_RULES } from "./deps/registry"
+import { STACK_RULES } from "./stacks/catalog"
 import { BOUNDARY_RULES } from "./rules/boundary"
 import { ASSET_RULES } from "./rules/assets/index"
 import { CODE_QUALITY_RULES } from "./rules/code-quality"
@@ -359,6 +360,18 @@ export const CORE_RULES: readonly AuditRule[] = [
   // 152-ФЗ legal compliance domain (consent, localisation, rights, retention);
   // append-only. Hypothesis/manual posture: only clean-corpus rules may block.
   ...LEGAL_RULE_DESCRIPTORS.map(registryDescriptor),
+  // StackPack rules (framework-specific: Next.js, SvelteKit, Nuxt); append-only.
+  // The catalogue carries metadata only; the pack modules load on detection.
+  ...STACK_RULES.map(
+    (rule): AuditRule => ({
+      language: rule.language,
+      id: rule.id,
+      version: rule.version,
+      scope: rule.scope,
+      detector: rule.detector,
+      autofixable: false,
+    }),
+  ),
   // Dependency/supply-chain rules are language-independent; append-only.
   // They precede the language packs because the packs are the catalog tail by
   // contract (`language-packs.test.ts`).
