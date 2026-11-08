@@ -34,13 +34,13 @@ corpus case (`security.test.ts` resolves every id).
 | `api-abuse` | V4 | `security/api-unbounded-pagination`, `security/api-exposes-secret-field`, cited `api/mass-assignment`, `api/graphql-introspection-enabled`, `api/graphql-no-depth-limit`, `api/webhook-unverified`, `api/rest-missing-idempotency`, `api/cors-wildcard-credentials`, and the devops rate-limit checks `devops/nginx/no-rate-limit`, `devops/traefik/no-rate-limit`, `devops/caddy/no-rate-limit`, `devops/envoy/no-rate-limit`, `devops/haproxy/no-rate-limit` | `sec-api-defect`, `sec-api-clean` |
 | `business-logic` | V2 | `security/logic-price-from-client`, `security/logic-negative-quantity`, `security/logic-toctou` | `sec-logic-defect`, `sec-logic-clean` |
 | `files` | V5 | `security/upload-unrestricted`, `security/zip-archive-bomb`, `security/upload-original-name` | `sec-files-defect`, `sec-files-clean` |
-| `cloud-infra` | V13 | `security/iam-wildcard` (raw policy JSON/YAML only), `security/ci-secret-echo`, reused `devops/docker/root-user`, `devops/terraform/public-resource`, `devops/terraform/wildcard-iam`, `devops/s3/public-bucket`, `asset/infra-iac-open-ingress`; cited `devops/docker/latest-tag`, `devops/ci/unpinned-action`, `deps/lockfile-integrity` | `sec-cloud-defect`, `sec-cloud-clean`, `sec-cloud-tf-public-defect`, `sec-cloud-tf-public-clean`, `sec-cloud-tf-wildcard-defect`, `sec-cloud-tf-wildcard-clean` |
+| `cloud-infra` | V13 | `security/iam-wildcard` (quoted JSON/HCL-jsonencode `Action`/`Resource` only), `security/public-storage-bucket` (YAML `acl:`, GCS `allUsers`, CloudFormation `AccessControl: PublicRead`), `security/ci-secret-echo`, reused `devops/docker/root-user`, `devops/terraform/public-resource`, `devops/terraform/wildcard-iam`, `devops/s3/public-bucket`, `asset/infra-iac-open-ingress`; cited `devops/docker/latest-tag`, `devops/ci/unpinned-action`, `deps/lockfile-integrity` | `sec-cloud-defect`, `sec-cloud-clean`, `sec-cloud-tf-public-defect`, `sec-cloud-tf-public-clean`, `sec-cloud-tf-wildcard-defect`, `sec-cloud-tf-wildcard-clean`, `sec-cloud-bucket-defect`, `sec-cloud-bucket-clean`, `sec-cloud-tf-jsonencode-defect`, `sec-cloud-tf-jsonencode-clean` |
 | `data-protection` | V14 | `security/pii-in-log` | `sec-data-defect`, `sec-data-clean` |
 | `observability` | V16 | `security/stack-trace-exposure`, `security/debug-endpoint`, cited `devops/prometheus/no-alerting` | `sec-observability-defect`, `sec-observability-clean` |
 | `config` | V13 | `security/default-credentials`, `security/debug-mode-enabled`; cited `devops/nginx/missing-security-headers`, `devops/traefik/missing-security-headers`, `devops/caddy/missing-security-headers`, `devops/envoy/missing-security-headers`, `devops/haproxy/missing-security-headers`, `devops/nginx/missing-tls`, `devops/nginx/missing-tls-redirect`, `devops/traefik/missing-tls-redirect`, `devops/caddy/plain-http`, `devops/envoy/missing-tls`, `devops/haproxy/missing-tls`, `devops/nginx/exposed-admin`, `devops/traefik/dashboard-exposed`, `devops/traefik/insecure-dashboard`, `devops/caddy/exposed-admin`, `devops/envoy/admin-exposed`, `devops/haproxy/exposed-stats` | `sec-config-defect`, `sec-config-clean` |
 | `threat-model` | V15 | manual only (`manual/threat-model-signoff`) | — |
 
-Totals: 47 own rules, 7 reused language-pack detectors, 1 reused asset
+Totals: 48 own rules, 7 reused language-pack detectors, 1 reused asset
 detector, 4 reused devops detectors, and 33 cited checks (6 API, 26 devops,
 1 dependency). The reused detectors run through their existing pipelines, so a
 fix to `ts-unsafe-html-sink`, `py-pickle-load`, `asset/infra-iac-open-ingress`,
@@ -54,17 +54,20 @@ Overlap decisions (reviews F1/F2, D1 and the devops merge):
 
 - Container root: `devops/docker/root-user` is the only detector; the own rule
   was removed.
-- Public bucket: the own public-bucket rule was removed.
-  Terraform `acl = "public-read"` is owned by
-  `devops/terraform/public-resource`; S3/MinIO `acl = "public-read"` is owned by
-  `devops/s3/public-bucket`. The corpus cases
-  `sec-cloud-tf-public-{defect,clean}` and the MinIO case assert the exact id
-  set, so a construct cannot yield two owners.
+- Public bucket: the devops grammars own `acl = "public-read"`/`public-read-write`
+  (Terraform via `devops/terraform/public-resource`; S3/MinIO config via
+  `devops/s3/public-bucket`). The own `security/public-storage-bucket` rule is
+  restored only for forms the devops grammars do not parse: YAML `acl: public-read`,
+  GCS `allUsers`, and CloudFormation `AccessControl: PublicRead`. Its surface
+  excludes Terraform; it does not exclude `isS3File`, because the split is by
+  grammar (`acl:` vs `acl =`), not by file. `sec-cloud-bucket-{defect,clean}`
+  and `sec-cloud-tf-public-{defect,clean}` assert the exact id set, so a
+  construct cannot yield two owners.
 - Wildcard IAM: Terraform HCL `actions = ["*"]` is owned by
-  `devops/terraform/wildcard-iam`. The own `security/iam-wildcard` reads raw
-  JSON/YAML policy documents (`Action: "*"` / `Resource: "*"`) and its surface
-  excludes `.tf`/`.tfvars`; `sec-cloud-tf-wildcard-{defect,clean}` and the raw
-  policy case prove the split.
+  `devops/terraform/wildcard-iam`. The own `security/iam-wildcard` owns quoted
+  JSON `Action`/`Resource` — including `jsonencode({ ... "Action": "*" ... })`
+  inside `.tf`. The grammars do not overlap; `sec-cloud-tf-wildcard-{defect,clean}`
+  and `sec-cloud-tf-jsonencode-{defect,clean}` prove the split.
 - Proxy TLS/headers/rate-limit/admin: the devops adapters are the only
   detectors; the security categories cite their ids.
 - Open IaC ingress: `asset/infra-iac-open-ingress` remains the only
@@ -189,6 +192,8 @@ Partial coverage for manual entries (D3): `manual/crypto-at-rest` is narrowed to
 KMS-policy effectiveness because `devops/s3/no-encryption` covers the at-rest
 flag; `manual/observability-alerting` is narrowed to alert routing/on-call
 because `devops/prometheus/no-alerting` covers the presence of alerting rules.
+`devops/s3/no-encryption` is MinIO-gated (it reads `MINIO_*` config); AWS SSE on
+Terraform storage is covered by `devops/terraform/unencrypted-storage`.
 
 Coverage honesty (review F3 + devops merge): security headers, rate-limit
 presence, proxy TLS and exposed proxy admin are not manual — they are cited from

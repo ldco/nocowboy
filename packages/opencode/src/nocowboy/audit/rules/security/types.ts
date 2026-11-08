@@ -84,6 +84,7 @@ export const SECURITY_RULE_IDS = {
   uploadOriginalName: "security/upload-original-name",
 
   iamWildcard: "security/iam-wildcard",
+  publicBucket: "security/public-storage-bucket",
   ciSecretEcho: "security/ci-secret-echo",
 
   piiInLog: "security/pii-in-log",
@@ -296,6 +297,7 @@ export const SECURITY_CATEGORIES: readonly SecurityCategory[] = [
     asvs: ["V13"],
     checks: [
       SECURITY_RULE_IDS.iamWildcard,
+      SECURITY_RULE_IDS.publicBucket,
       SECURITY_RULE_IDS.ciSecretEcho,
       REUSED_SECURITY_RULE_IDS.devopsDockerRootUser,
       REUSED_SECURITY_RULE_IDS.devopsDockerLatestTag,
@@ -313,6 +315,10 @@ export const SECURITY_CATEGORIES: readonly SecurityCategory[] = [
       "sec-cloud-tf-public-clean",
       "sec-cloud-tf-wildcard-defect",
       "sec-cloud-tf-wildcard-clean",
+      "sec-cloud-bucket-defect",
+      "sec-cloud-bucket-clean",
+      "sec-cloud-tf-jsonencode-defect",
+      "sec-cloud-tf-jsonencode-clean",
     ],
   },
   {

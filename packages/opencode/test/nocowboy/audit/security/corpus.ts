@@ -770,6 +770,74 @@ export const SECURITY_CORPUS: readonly SecurityCorpusCase[] = [
     ],
   },
   {
+    id: "sec-cloud-bucket-defect",
+    category: "cloud-infra",
+    verdict: "defect",
+    note: "public bucket forms the devops grammars do not parse: YAML acl:, MinIO acl:, GCS allUsers, CloudFormation PublicRead",
+    expectedRules: [SECURITY_RULE_IDS.publicBucket],
+    files: [
+      { path: "config/storage.yaml", source: lines("bucket: assets", "acl: public-read") },
+      { path: "infra/minio-bucket.yaml", source: lines("bucket: assets", "acl: public-read") },
+      {
+        path: "config/gcs.yaml",
+        source: lines("bindings:", "  - role: roles/storage.objectViewer", "    members:", "      - allUsers"),
+      },
+      { path: "infra/cloudformation.yaml", source: lines("Resources:", "  Assets:", "    AccessControl: PublicRead") },
+    ],
+  },
+  {
+    id: "sec-cloud-bucket-clean",
+    category: "cloud-infra",
+    verdict: "clean",
+    note: "private YAML/MinIO ACL, scoped GCS binding, CloudFormation Private",
+    files: [
+      { path: "config/storage.yaml", source: lines("bucket: assets", "acl: private") },
+      { path: "infra/minio-bucket.yaml", source: lines("bucket: assets", "acl: private") },
+      {
+        path: "config/gcs.yaml",
+        source: lines("bindings:", "  - role: roles/storage.objectViewer", "    members:", "      - user:ops@example.com"),
+      },
+      { path: "infra/cloudformation.yaml", source: lines("Resources:", "  Assets:", "    AccessControl: Private") },
+    ],
+  },
+  {
+    id: "sec-cloud-tf-jsonencode-defect",
+    category: "cloud-infra",
+    verdict: "defect",
+    note: "wildcard IAM inside Terraform jsonencode is owned by the own quoted-Action rule",
+    expectedRules: [SECURITY_RULE_IDS.iamWildcard],
+    files: [
+      {
+        path: "infra/policy.tf",
+        source: lines(
+          'resource "aws_iam_policy" "wide" {',
+          "  policy = jsonencode({",
+          '    Statement = [{ "Action": "*", "Resource": "*" }]',
+          "  })",
+          "}",
+        ),
+      },
+    ],
+  },
+  {
+    id: "sec-cloud-tf-jsonencode-clean",
+    category: "cloud-infra",
+    verdict: "clean",
+    note: "scoped action inside Terraform jsonencode",
+    files: [
+      {
+        path: "infra/policy.tf",
+        source: lines(
+          'resource "aws_iam_policy" "narrow" {',
+          "  policy = jsonencode({",
+          '    Statement = [{ "Action": "s3:GetObject", "Resource": "arn:aws:s3:::assets/*" }]',
+          "  })",
+          "}",
+        ),
+      },
+    ],
+  },
+  {
     id: "sec-data-defect",
     category: "data-protection",
     verdict: "defect",
@@ -874,6 +942,7 @@ export const SECURITY_BLOCKING_PROOF: Readonly<Record<string, string>> = {
   [SECURITY_RULE_IDS.weakCrypto]: "sec-crypto-clean",
   [SECURITY_RULE_IDS.tlsVerification]: "sec-crypto-clean",
   [SECURITY_RULE_IDS.iamWildcard]: "sec-cloud-clean",
+  [SECURITY_RULE_IDS.publicBucket]: "sec-cloud-bucket-clean",
   [SECURITY_RULE_IDS.stackTrace]: "sec-observability-clean",
   [SECURITY_RULE_IDS.defaultCredentials]: "sec-config-clean",
   [SECURITY_RULE_IDS.debugMode]: "sec-config-clean",

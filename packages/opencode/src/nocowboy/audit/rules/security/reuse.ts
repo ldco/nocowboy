@@ -234,7 +234,6 @@ const DEVOPS_EXTENSIONS: ReadonlySet<string> = new Set([
   "timer",
   "socket",
   "cron",
-  "txt",
   "properties",
 ])
 
