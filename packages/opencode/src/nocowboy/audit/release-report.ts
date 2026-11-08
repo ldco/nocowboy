@@ -485,12 +485,57 @@ function domainRows(findings: readonly AuditFinding[]): Array<{ domain: string; 
   )
 }
 
-function mdEscape(value: string): string {
+/** Escape a value for a markdown table cell. */
+export function markdownCell(value: string): string {
   return value.replace(/\|/g, "\\|").replace(/\n/g, " ")
 }
 
+/** One `##` section of a markdown report. */
+export interface MarkdownSection {
+  heading: string
+  lines: readonly string[]
+}
+
+/**
+ * Render a deterministic markdown table. Column alignment is per position;
+ * every cell is escaped, so a value containing `|` cannot break the table.
+ */
+export function renderMarkdownTable(
+  headers: readonly string[],
+  rows: readonly (readonly string[])[],
+  align: readonly ("left" | "right")[] = [],
+): string[] {
+  const separator = headers.map((_, index) => (align[index] === "right" ? "---:" : "---"))
+  return [
+    `| ${headers.join(" | ")} |`,
+    `| ${separator.join(" | ")} |`,
+    ...rows.map((row) => `| ${row.map(markdownCell).join(" | ")} |`),
+  ]
+}
+
+/**
+ * Render a report document from its title, bullet metadata and sections. The
+ * audit report and the feature evidence report share this renderer, so the two
+ * artifacts cannot drift into two markdown dialects.
+ */
+export function renderMarkdownDocument(input: {
+  title: string
+  /** A blockquote note printed directly under the title (ownership marker). */
+  note?: string
+  meta?: readonly string[]
+  sections: readonly MarkdownSection[]
+}): string {
+  const lines: string[] = [input.title, ""]
+  if (input.note) lines.push(`> ${input.note}`, "")
+  if (input.meta && input.meta.length > 0) lines.push(...input.meta, "")
+  for (const section of input.sections) {
+    lines.push(`## ${section.heading}`, "", ...section.lines, "")
+  }
+  return lines.join("\n")
+}
+
 function findingLine(finding: AuditFinding): string {
-  return `- \`${finding.path}:${finding.line}\` **${finding.ruleId}** — ${mdEscape(finding.message)}`
+  return `- \`${finding.path}:${finding.line}\` **${finding.ruleId}** — ${markdownCell(finding.message)}`
 }
 
 function reportTitle(data: AuditReportData): string {
@@ -535,27 +580,44 @@ function renderAuditReport(data: AuditReportData): string {
   }
   lines.push("## Findings by language")
   lines.push("")
-  lines.push("| language | findings |")
-  lines.push("| --- | ---: |")
-  for (const group of groupFindingsByLanguage(data.confirmed.concat(data.hypothesis))) {
-    lines.push(`| ${group.language} | ${group.findings.length} |`)
-  }
+  lines.push(
+    ...renderMarkdownTable(
+      ["language", "findings"],
+      groupFindingsByLanguage(data.confirmed.concat(data.hypothesis)).map((group) => [
+        group.language,
+        String(group.findings.length),
+      ]),
+      ["left", "right"],
+    ),
+  )
   lines.push("")
   lines.push("## Findings by rule")
   lines.push("")
-  lines.push("| rule | findings | confirmed |")
-  lines.push("| --- | ---: | ---: |")
-  for (const row of ruleRows(data.confirmed.concat(data.hypothesis))) {
-    lines.push(`| \`${row.ruleId}\` | ${row.count} | ${row.confirmed} |`)
-  }
+  lines.push(
+    ...renderMarkdownTable(
+      ["rule", "findings", "confirmed"],
+      ruleRows(data.confirmed.concat(data.hypothesis)).map((row) => [
+        `\`${row.ruleId}\``,
+        String(row.count),
+        String(row.confirmed),
+      ]),
+      ["left", "right", "right"],
+    ),
+  )
   lines.push("")
   lines.push("## Findings by domain")
   lines.push("")
-  lines.push("| domain | findings | confirmed |")
-  lines.push("| --- | ---: | ---: |")
-  for (const row of domainRows(data.confirmed.concat(data.hypothesis))) {
-    lines.push(`| \`${row.domain}\` | ${row.count} | ${row.confirmed} |`)
-  }
+  lines.push(
+    ...renderMarkdownTable(
+      ["domain", "findings", "confirmed"],
+      domainRows(data.confirmed.concat(data.hypothesis)).map((row) => [
+        `\`${row.domain}\``,
+        String(row.count),
+        String(row.confirmed),
+      ]),
+      ["left", "right", "right"],
+    ),
+  )
   lines.push("")
   lines.push(...renderCodeQualitySection(data.codeQuality))
   lines.push("")
@@ -630,16 +692,26 @@ function renderAuditReport(data: AuditReportData): string {
   lines.push("")
   lines.push("## Baseline and shrink")
   lines.push("")
-  lines.push("| detector | before | after | fixed | new | unseen | budget |")
-  lines.push("| --- | ---: | ---: | ---: | ---: | ---: | --- |")
-  for (const detector of data.detectors) {
-    const budget = detector.budget
-      ? `${detector.budget.current} / ${detector.budget.target} ${detector.budget.ok ? "OK" : `OVER by ${detector.budget.excess}`}`
-      : "no budget"
-    lines.push(
-      `| \`${detector.kind}\` | ${detector.before} | ${detector.after} | ${detector.fixed} | ${detector.new} | ${detector.unseen} | ${budget} |`,
-    )
-  }
+  lines.push(
+    ...renderMarkdownTable(
+      ["detector", "before", "after", "fixed", "new", "unseen", "budget"],
+      data.detectors.map((detector) => {
+        const budget = detector.budget
+          ? `${detector.budget.current} / ${detector.budget.target} ${detector.budget.ok ? "OK" : `OVER by ${detector.budget.excess}`}`
+          : "no budget"
+        return [
+          `\`${detector.kind}\``,
+          String(detector.before),
+          String(detector.after),
+          String(detector.fixed),
+          String(detector.new),
+          String(detector.unseen),
+          budget,
+        ]
+      }),
+      ["left", "right", "right", "right", "right", "right", "left"],
+    ),
+  )
   lines.push("")
   for (const detector of data.detectors) {
     const shrink = detector.shrink
@@ -670,8 +742,6 @@ function renderAuditReport(data: AuditReportData): string {
     `Corpus: ${data.precision.cases} case(s) — ${data.precision.confirmed} confirmed, ${data.precision.false} false; result: ${data.precision.ok ? "OK" : "FAIL"}`,
   )
   lines.push("")
-  lines.push("| rule | hits | confirmed | false | FP rate | posture |")
-  lines.push("| --- | ---: | ---: | ---: | ---: | --- |")
   // One row per rule: the precision pass keys by (language, ruleId), so the
   // same rule can appear twice for two corpus languages. Merge it for the
   // public table instead of printing duplicate rows.
@@ -694,12 +764,26 @@ function renderAuditReport(data: AuditReportData): string {
       })
     }
   }
-  for (const rule of [...precisionRows.values()].sort((left, right) => left.ruleId.localeCompare(right.ruleId))) {
-    const fpRate = rule.hits === 0 ? 0 : rule.false / rule.hits
-    lines.push(
-      `| \`${rule.ruleId}\` | ${rule.hits} | ${rule.confirmed} | ${rule.false} | ${(fpRate * 100).toFixed(1)}% | ${rule.downgraded ? "hypothesis (downgraded)" : rule.posture} |`,
-    )
-  }
+  const precisionTableRows = [...precisionRows.values()]
+    .sort((left, right) => left.ruleId.localeCompare(right.ruleId))
+    .map((rule) => {
+      const fpRate = rule.hits === 0 ? 0 : rule.false / rule.hits
+      return [
+        `\`${rule.ruleId}\``,
+        String(rule.hits),
+        String(rule.confirmed),
+        String(rule.false),
+        `${(fpRate * 100).toFixed(1)}%`,
+        rule.downgraded ? "hypothesis (downgraded)" : rule.posture,
+      ]
+    })
+  lines.push(
+    ...renderMarkdownTable(
+      ["rule", "hits", "confirmed", "false", "FP rate", "posture"],
+      precisionTableRows,
+      ["left", "right", "right", "right", "right", "left"],
+    ),
+  )
   lines.push("")
   lines.push("## Adversarial verification")
   lines.push("")
@@ -716,7 +800,7 @@ function renderAuditReport(data: AuditReportData): string {
     lines.push(`- Precision: ${adversarial.precision === null ? "n/a (no decided findings)" : adversarial.precision.toFixed(2)}`)
     lines.push(`- ${adversarial.note}`)
     for (const rejected of adversarial.rejectedFindings) {
-      lines.push(`- Rejected \`${rejected.id}\` ${rejected.path}:${rejected.line} — ${mdEscape(rejected.reason)}`)
+      lines.push(`- Rejected \`${rejected.id}\` ${rejected.path}:${rejected.line} — ${markdownCell(rejected.reason)}`)
     }
   } else {
     lines.push(`- ${adversarial.note}`)
@@ -734,17 +818,18 @@ function renderAuditReport(data: AuditReportData): string {
   lines.push("")
   lines.push("## Cost and latency")
   lines.push("")
-  lines.push("| measure | value |")
-  lines.push("| --- | ---: |")
-  lines.push(`| source files in scope | ${data.cost.targets} |`)
-  if (data.cost.graphFiles !== undefined) lines.push(`| graph files | ${data.cost.graphFiles} |`)
+  const costRows: string[][] = [["source files in scope", String(data.cost.targets)]]
+  if (data.cost.graphFiles !== undefined) costRows.push(["graph files", String(data.cost.graphFiles)])
   if (data.cost.structuredFiles !== undefined) {
-    lines.push(`| files with structured AST | ${data.cost.structuredFiles} |`)
+    costRows.push(["files with structured AST", String(data.cost.structuredFiles)])
   }
-  lines.push(`| detector families | ${data.cost.detectorFamilies} |`)
-  lines.push(`| baseline entries compared | ${data.cost.baselineEntries} |`)
-  lines.push(`| clean-corpus cases | ${data.cost.precisionCases} |`)
-  lines.push(`| findings | ${data.cost.findings} |`)
+  costRows.push(
+    ["detector families", String(data.cost.detectorFamilies)],
+    ["baseline entries compared", String(data.cost.baselineEntries)],
+    ["clean-corpus cases", String(data.cost.precisionCases)],
+    ["findings", String(data.cost.findings)],
+  )
+  lines.push(...renderMarkdownTable(["measure", "value"], costRows, ["left", "right"]))
   lines.push("")
   lines.push(
     "Measured wall-clock latency is deliberately not rendered: it differs between identical runs and would break the byte-for-byte guarantee. The runner's own log carries the timings.",

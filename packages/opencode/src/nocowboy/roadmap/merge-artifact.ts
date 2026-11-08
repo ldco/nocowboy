@@ -39,7 +39,7 @@ export const MERGE_ARTIFACT_VERSION = 2
 /** Staging version for the review/verify sections before the merge composes them. */
 const PROOF_STAGING_VERSION = 1
 
-interface MergeArtifactCheck {
+export interface MergeArtifactCheck {
   name: string
   ok: boolean
   detail?: string
@@ -60,7 +60,7 @@ export interface DomainCheck {
   evidence: string
 }
 
-interface ReviewerIdentity {
+export interface ReviewerIdentity {
   agent: string
   model: string
 }
@@ -184,19 +184,19 @@ function isEvidenceStatus(value: unknown): value is EvidenceStatus {
   return value === "pass" || value === "fail" || value === "n/a"
 }
 
-function isAcEvidence(value: unknown): value is AcEvidence {
+export function isAcEvidence(value: unknown): value is AcEvidence {
   if (!value || typeof value !== "object") return false
   const entry = value as AcEvidence
   return nonEmpty(entry.id) && isEvidenceStatus(entry.status) && nonEmpty(entry.evidence)
 }
 
-function isDomainCheck(value: unknown): value is DomainCheck {
+export function isDomainCheck(value: unknown): value is DomainCheck {
   if (!value || typeof value !== "object") return false
   const entry = value as DomainCheck
   return nonEmpty(entry.id) && isEvidenceStatus(entry.status) && nonEmpty(entry.evidence)
 }
 
-function isIdentity(value: unknown): value is ReviewerIdentity {
+export function isIdentity(value: unknown): value is ReviewerIdentity {
   if (!value || typeof value !== "object") return false
   const identity = value as ReviewerIdentity
   return nonEmpty(identity.agent) && nonEmpty(identity.model)
@@ -213,21 +213,25 @@ function isReviewShape(value: unknown): value is ReviewSection {
   return true
 }
 
+/** One recorded verify command and its verdict, shared by every reader. */
+export function isVerifyCommandResult(value: unknown): value is VerifyCommandResult {
+  if (!value || typeof value !== "object") return false
+  const command = value as VerifyCommandResult
+  return (
+    nonEmpty(command.cmd) &&
+    Number.isInteger(command.exit) &&
+    typeof command.duration_ms === "number" &&
+    command.duration_ms >= 0
+  )
+}
+
 function isVerifyShape(value: unknown): value is VerifySection {
   if (!value || typeof value !== "object") return false
   const verify = value as VerifySection
   if (!nonEmpty(verify.tree) || !nonEmpty(verify.at)) return false
   if (verify.source !== "finish") return false
   if (!Array.isArray(verify.commands) || verify.commands.length === 0) return false
-  return verify.commands.every(
-    (command) =>
-      !!command &&
-      typeof command === "object" &&
-      nonEmpty(command.cmd) &&
-      Number.isInteger(command.exit) &&
-      typeof command.duration_ms === "number" &&
-      command.duration_ms >= 0,
-  )
+  return verify.commands.every(isVerifyCommandResult)
 }
 
 function isMergeShape(value: unknown): value is MergeSection {

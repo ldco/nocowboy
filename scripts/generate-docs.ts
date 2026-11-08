@@ -21,6 +21,7 @@
 import { readFileSync, writeFileSync, existsSync, copyFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkKnownIssuesVersion } from "./lib/version-sync";
+import { writeFeatureReports } from "../packages/opencode/src/nocowboy/roadmap/evidence-report";
 import {
   type VerifyDef,
   type Feature,
@@ -276,6 +277,23 @@ function main(): number {
 
   writeGenerated("ROADMAP.md", roadmap);
   writeGenerated("CHANGELOG.md", changelog);
+
+  // Feature pages with a complete merge proof are derived artifacts too: rebuild
+  // them from the proof, so a reader gets the evidence instead of a stale page.
+  // Items without a usable proof (including version-1 history) are left as-is.
+  // Only complete proofs are rebuilt here: the automatic commit hook must not
+  // rewrite the whole feature archive from version-1 history. An explicit
+  // `generate-feature-docs` run writes the marked INCOMPLETE pages for those.
+  const featureReports = writeFeatureReports(
+    ROOT,
+    merged.features.filter(f => f.status === "done"),
+  );
+  if (featureReports.written.length > 0) {
+    console.log(`  docs/features — ${featureReports.written.length} report(s) rebuilt from complete merge proofs`);
+  }
+  if (featureReports.incomplete.length > 0) {
+    console.log(`  docs/features — ${featureReports.incomplete.length} item(s) with an incomplete proof kept their current page`);
+  }
 
   const stats = {
     roadmap: roadmap.split("\n").length,
