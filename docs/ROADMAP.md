@@ -56,7 +56,7 @@
   > Source: docs/backlog/working/1.26.0/audit-domain-devops.md
   `verify:file docs/features/audit-domain-devops.md`
   `verify:test packages/opencode/test/nocowboy/audit/devops/devops.test.ts`
-- ⬜ Audit domain legal fz152
+- 🔵 Audit domain legal fz152
   > > Релиз v1.26.0. Для российской системы соответствие 152-ФЗ — обязательный домен, а не «юридическая заметка».
   > > Аудит проверяет код/конфиг/доки и сигнализирует; он **не заменяет юриста и DPO**.
   >
