@@ -540,7 +540,7 @@
     {
       "id": "audit-contract-drift",
       "title": "Contract drift: tools, events, permissions, roadmap verify",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.23.0",
       "notes": "## Контекст\n\nRENAR Rule 2: код не является источником истины — при расхождении выигрывает\nконтракт. Сейчас расхождения нигде не проверяются: tool может существовать без\npermission-записи, event — без подписчика, команда — без файла, а merged\nroadmap-item может иметь `verify: []` и всё равно стать `done` (инцидент\n2026-11-06).\n\nЭто самый дешёвый класс детерминированных находок с прямым влиянием на\nреальные баги, поэтому он входит в P0.\n\nКонтракты есть в любом языке: package manifests, route/handler registries, DI\nи ORM. TS-реестры — один адаптер, а не модель.\n\n## Что делает\n\n- `tool ↔ handler ↔ permission`: каждый зарегистрированный tool имеет\n  permission-запись и обработчик, и наоборот.\n- `event emit ↔ subscriber`: emit без подписчика и подписчик без emit — находки\n  с allowlist и обоснованием.\n- `command/skill registry`: запись без файла и файл без записи.\n- `roadmap verify runnable`: verify-директива обязана быть непустой и указывать\n  на существующую команду/скрипт; `verify: []` у merged item — находка.\n- Per-language adapters: manifests (`package.json`, `pyproject.toml`, `go.mod`,\n  `Cargo.toml`, `pom.xml`/`build.gradle`, `composer.json`, `Gemfile`,\n  `*.csproj`), route/handler registries, DI/ORM.\n- TS-правила `tool ↔ handler ↔ permission` остаются одним из адаптеров.\n- Allowlist только с обязательным обоснованием в файле.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/tool/registry.ts` — реестр инструментов.\n- `packages/opencode/src/nocowboy/permission/rule.ts` — permission-правила.\n- `packages/opencode/src/bus/bus-event.ts` — определения событий.\n- `packages/opencode/src/nocowboy/commands.ts`, `skills/builtin.ts` — реестры.\n- `packages/opencode/src/nocowboy/roadmap/verify.ts` — проверка verify.\n- `scripts/verify-roadmap.ts`, `scripts/lib/roadmap-types.ts` — формат и запуск.\n- `packages/opencode/src/nocowboy/audit/rules/contract.ts` — правила.\n- `packages/opencode/src/nocowboy/audit/languages/` — per-language adapters.\n- `packages/opencode/test/nocowboy/audit/contract/` — фикстуры.\n\n## AC\n\n- Tool без permission и permission без tool дают находки; полный реестр — ноль\n  (critical).\n- Event emit без subscriber и subscriber без emit дают находки с allowlist.\n- Roadmap verify: merged item с `verify: []` — находка; verify с\n  несуществующей командой/скриптом — находка; runnable verify — чисто\n  (critical).\n- Дыра 2026-11-06 воспроизведена фикстурой (merged item + `verify: []`) и\n  ловится.\n- Command/skill registry: запись без файла и файл без записи — находки.\n- Python-фикстура (FastAPI route без схемы) и Go-фикстура (handler не\n  зарегистрирован) дают находки через adapter; TS-правила проходят прежние\n  тесты.\n- Каждое правило покрыто фикстурой drift/clean.\n- `bun run typecheck` и целевые тесты зелёные.\n\n**Priority:** P0\n**Version при импорте:** v1.23.0\n\nSource: docs/backlog/working/1.23.0/audit-contract-drift.md\nAudit #2 FAILED — re-opened for a fix: FAIL nutausik-purge, audit-contract-drift\n  📌 Contract drift: tools, events, permissions, roadmap verify [v1.23.0]\n    ✅ file packages/opencode/src/nocowboy/audit/rules/contract.ts\n    ✅ file packages/opencode/src/nocowboy/audit/contract/typescript.ts\n    ✅ file packages/opencode/src/nocowboy/audit\nAudit #2 FAILED — re-opened for a fix: FAIL audit-unsafe-leaks, audit-contract-drift, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n  📌 Self-application: аудит на самом NoCowboy как release-артефакт [v1.24.0]\n    ✅ test packages/opencode/test/nocowboy",
       "source": "docs/backlog/finished/1.23.0/audit-contract-drift.md",
@@ -596,12 +596,16 @@
         "epic": false,
         "at": "2026-11-08T16:35:21.820Z",
         "attempts": 1
+      },
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-08T16:56:41.206Z"
       }
     },
     {
       "id": "audit-graph-core-rules",
       "title": "Детерминированные правила на knowledge-graph: циклы, слои, мёртвый код",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.23.0",
       "notes": "## Контекст\n\n`packages/opencode/src/nocowboy/knowledge-graph/` уже строит AST-граф:\n`file`/`symbol` узлы, import-рёбра, call-рёбра с честной confidence\n(`exact`/`heuristic`, ambiguous отбрасывается) и layer-правила. Это готовый\nмеханизм видеть кодовую базу целиком без чтения в контекст, но сейчас на нём\nработает только dashboard/impact, а не аудит.\n\nТикет добавляет первый слой бесплатных детерминированных находок: они дают\nполное покрытие репозитория и ноль токенов, LLM остаётся только семантика.\n\nВажно: tree-sitter в `@nocowboy/indexing` поддерживает ~40 расширений, но\nструктурированные definitions/call edges (`tree-sitter/ast.ts`) сейчас только\nTS/JS/TSX. Языко-независимый аудит обязан признавать это явно, а не молча\nпропускать файлы.\n\n## Что делает\n\n- Правило `import-cycles`: циклы импортов по `buildImportGraph`.\n- Правило `layer-violations`: импорт из UI в Data/API по\n  `DEFAULT_LAYER_RULES` (`knowledge-graph/layers.ts`).\n- Правило `dead-exports`: экспорт без входящих рёбер вне entrypoints allowlist.\n- Правило `unreachable-symbols`: символ без достижимого пути от entrypoints;\n  учитываются только call-рёбра `confidence=exact`, heuristic не является\n  доказательством.\n- AST-адаптер по языкам: `language → parse | definitions | calls`; для языка\n  без structured AST аудит выдаёт `unsupported-language` и учитывает его в\n  покрытии.\n- Capability matrix языков (`language`, `parse`, `definitions`, `calls`,\n  `confidence`) — единый источник для правил и отчёта.\n- Baseline-файл для legacy-нарушений и сравнение «новых нет».\n- Полный прогон по текущему репозиторию ≤ 60 секунд.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/knowledge-graph/ast.ts` — AST и call-рёбра.\n- `packages/opencode/src/nocowboy/knowledge-graph/importer.ts` — import-граф.\n- `packages/opencode/src/nocowboy/knowledge-graph/layers.ts` — layer-правила.\n- `packages/opencode/src/nocowboy/knowledge-graph/provider.ts` — контракт графа.\n- `packages/opencode/src/nocowboy/audit/rules/graph.ts` — новые правила.\n- `packages/opencode/src/nocowboy/audit/baseline.ts` — baseline.\n- `packages/nocowboy-indexing/src/tree-sitter/index.ts` — список расширений.\n- `packages/nocowboy-indexing/src/tree-sitter/languageParser.ts` — карта\n  языков/парсеров.\n- `packages/nocowboy-indexing/src/tree-sitter/ast.ts` — definitions/calls\n  (сейчас TS/JS/TSX).\n- `packages/opencode/test/nocowboy/audit/graph/` — фикстуры и тесты.\n\n## AC\n\n- Фикстура `A→B→A` даёт cycle-находку; на текущем дереве новых циклов сверх\n  baseline нет (critical).\n- Layer violation ловится на фикстуре `UI→Data`; реальные нарушения только из\n  baseline (тест).\n- Dead export: экспорт без входящих рёбер вне allowlist даёт находку,\n  использованный экспорт не флагается (тест).\n- Unreachable symbol: heuristic-ребро не создаёт находку, exact — создаёт\n  (тест).\n- Повторный прогон на неизменённом дереве даёт 0 новых находок; ratchet-тест.\n- Capability matrix покрыта тестом: `ts`/`py`/`go`/`rs`/`c` присутствуют,\n  `calls` отмечен только для TS/JS/TSX.\n- Файл неподдержанного языка даёт находку `unsupported-language` или явную\n  запись покрытия, а не молча пропускается (critical).\n- Полный прогон ≤ 60s на текущем репозитории (замер в тесте).\n- `bun run typecheck` и целевые тесты зелёные.\n\n**Priority:** P0\n**Version при импорте:** v1.23.0\n\nSource: docs/backlog/working/1.23.0/audit-graph-core-rules.md\nAudit #2 FAILED at 2026-11-06T22:20:53.453Z: 📊 263/264 features passed (678/679 directives)\nAudit #2 FAILED — re-opened for a fix: FAIL audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n    ✅ test packages/opencode/test/nocowboy/audit/semantic/live.test.ts\n  📌 Audit semantic live verifier [v1.26.0]\n    ✅ file docs/features/audit-semantic-live-ve\nAudit #2 FAILED — re-opened for a fix: FAIL audit-unsafe-leaks, audit-contract-drift, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n  📌 Self-application: аудит на самом NoCowboy как release-артефакт [v1.24.0]\n    ✅ test packages/opencode/test/nocowboy",
       "source": "docs/backlog/finished/1.23.0/audit-graph-core-rules.md",
@@ -659,12 +663,16 @@
         "epic": true,
         "at": "2026-11-08T16:35:21.820Z",
         "attempts": 1
+      },
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-08T16:56:41.787Z"
       }
     },
     {
       "id": "audit-self-application-report",
       "title": "Self-application: аудит на самом NoCowboy как release-артефакт",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.24.0",
       "notes": "## Контекст\nBaseline большой, precision не публикуется. Нет доказательства, что аудит полезен на себе, а не только на фикстурах.\n\n## Что делает\n- `audit full` на релизе; отчёт: находки по языкам/правилам, confirmed/hypothesis, shrink baseline, FP, найденные adversarial.\n- Release artifact `docs/releases/<version>-audit.md`.\n- Цель сокращения baseline и реальные исправленные дефекты (не только «приняли в baseline»).\n- Публичный отчёт как часть релиза.\n\n## Точки кода\n- `audit/workflow.ts`, `scripts/audit-*.ts`, `docs/releases/`\n- CI release job\n\n## AC\n- Отчёт генерируется и входит в релиз.\n- Baseline сокращён на целевой процент.\n- Минимум N реальных дефектов исправлено (не baseline).\n- Отчёт воспроизводим одной командой.\n\n**Priority:** P1\n**Version при импорте:** v1.24.0\n\n## Зависимости\n`audit-ci-merge-gate`.\n\nSource: docs/backlog/working/1.24.0/audit-self-application-report.md\nAudit #2 FAILED — re-opened for a fix: FAIL audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n    ✅ test packages/opencode/test/nocowboy/audit/semantic/live.test.ts\n  📌 Audit semantic live verifier [v1.26.0]\n    ✅ file docs/features/audit-semantic-live-ve\nAudit #2 FAILED — re-opened for a fix: FAIL audit-unsafe-leaks, audit-contract-drift, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n  📌 Self-application: аудит на самом NoCowboy как release-артефакт [v1.24.0]\n    ✅ test packages/opencode/test/nocowboy",
       "source": "docs/backlog/finished/1.24.0/audit-self-application-report.md",
@@ -726,6 +734,10 @@
         "epic": true,
         "at": "2026-11-08T16:35:21.820Z",
         "attempts": 1
+      },
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-08T16:56:42.328Z"
       }
     },
     {

@@ -65,7 +65,7 @@
   `verify:file packages/opencode/src/nocowboy/audit/rules/unsafe.ts`
   `verify:file scripts/quality-ratchet.ts`
   `verify:file docs/features/audit-unsafe-leaks.md`
-- ⬜ Contract drift: tools, events, permissions, roadmap verify
+- 🔵 Contract drift: tools, events, permissions, roadmap verify
   > ## Контекст
   >
   > RENAR Rule 2: код не является источником истины — при расхождении выигрывает
@@ -144,7 +144,7 @@
   `verify:file packages/opencode/src/nocowboy/audit/contract/go.ts`
   `verify:file scripts/contract-audit.ts`
   `verify:file docs/features/audit-contract-drift.md`
-- ⬜ Детерминированные правила на knowledge-graph: циклы, слои, мёртвый код
+- 🔵 Детерминированные правила на knowledge-graph: циклы, слои, мёртвый код
   > ## Контекст
   >
   > `packages/opencode/src/nocowboy/knowledge-graph/` уже строит AST-граф:
@@ -237,7 +237,7 @@
 
 ## v1.24.0
 
-- ⬜ Self-application: аудит на самом NoCowboy как release-артефакт
+- 🔵 Self-application: аудит на самом NoCowboy как release-артефакт
   > ## Контекст
   > Baseline большой, precision не публикуется. Нет доказательства, что аудит полезен на себе, а не только на фикстурах.
   >
