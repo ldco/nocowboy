@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "audit-domain-code-quality",
+  "branch": "task/audit-domain-code-quality",
+  "merged_sha": "ceccddac4263646189833606517d914d1e869e52",
+  "head": "ceccddac4263646189833606517d914d1e869e52",
+  "tree": "a639cb7e98883231575728e7ebeb2bd2cd8ef954",
+  "at": "2026-11-08T05:29:02.244Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "ceccddac4263 vs ceccddac4263"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
