@@ -548,56 +548,6 @@ describe("Autopilot.scopeInstruction / resumeInstruction", () => {
   })
 })
 
-describe("Autopilot.resumeBatch", () => {
-  it("keeps the in_progress items as the batch", () => {
-    expect(
-      Autopilot.resumeBatch({
-        inProgress: ["a"],
-        actionable: ["a", "b"],
-        ready: ["b"],
-        existingWorktrees: ["b"],
-        width: 4,
-      }),
-    ).toEqual(["a"])
-  })
-
-  it("resumes only the existing worktree whose row is still planned", () => {
-    expect(
-      Autopilot.resumeBatch({
-        inProgress: [],
-        actionable: ["a", "b", "c"],
-        ready: ["b", "c"],
-        existingWorktrees: ["a"],
-        width: 2,
-      }),
-    ).toEqual(["a"])
-  })
-
-  it("drops a stale worktree for a terminal row and dedupes", () => {
-    expect(
-      Autopilot.resumeBatch({
-        inProgress: [],
-        actionable: ["b"],
-        ready: ["b"],
-        existingWorktrees: ["done-item", "b", "b"],
-        width: 4,
-      }),
-    ).toEqual(["b"])
-  })
-
-  it("caps the ready fill at the batch width", () => {
-    expect(
-      Autopilot.resumeBatch({
-        inProgress: [],
-        actionable: ["a", "b", "c", "d"],
-        ready: ["a", "b", "c", "d"],
-        existingWorktrees: [],
-        width: 1,
-      }),
-    ).toEqual(["a"])
-  })
-})
-
 describe("Autopilot.buildContinuation", () => {
   const previous = {
     agent: "worker",
@@ -706,6 +656,7 @@ describe("Autopilot stage gate", () => {
       remediations: [],
       order: ["a", "b", "c", "d"],
       satisfied: ["a"],
+      statuses: { a: "done", b: "in_progress", c: "planned", d: "blocked" },
     })
   })
 
@@ -829,6 +780,7 @@ describe("Autopilot stage gate", () => {
       remediations: [],
       order: ["x", "y"],
       satisfied: ["y"],
+      statuses: { x: "in_progress", y: "done" },
     })
     // Not complete while x is actionable.
     expect(Autopilot.roadmapComplete(await Autopilot.readRoadmap(tmp.path))).toBe(false)

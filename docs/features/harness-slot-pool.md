@@ -32,7 +32,12 @@
     exact blocked reason (the roadmap's `BLOCKED at …` note first, unmet
     dependencies otherwise).
   - `RoadmapSummary` gains `order` (deterministic claim order), `satisfied`
-    (done + audited merged) and `blockedNotes` (the recorded blocker).
+    (done + audited merged), `statuses` (each row's normalized status) and
+    `notes` (each row's recorded reason). `summaryStatus` returns the row's own
+    status first, so `abandoned`/`cancelled`/`removed` reach the release table;
+    deriving status from the active buckets alone classifies them as `planned`
+    and leaks their slots forever. The recorded note (a `BLOCKED at …` line or
+    the last note line) becomes the release reason.
   - `resumeHandoff()`, `stageInstruction()` and `isolationInstruction()` now say
     "slot pool": a freed slot is refilled at once, audit #2 runs when the pool
     drains, and the conductor starts only the items the continuation named.
@@ -62,7 +67,7 @@ the pool re-checks it at the one place that grants a slot.
 | AC | Evidence |
 |---|---|
 | 1. With 20 ready items and W=8, item 9 starts before items 1–8 are all merged (as soon as a slot frees) | `slot-pool.test.ts` → "starts item 9 before items 1-8 are all merged": first step claims `item-01…item-08`; with only `item-03` merged (1,2,4–8 still `in_progress`) the next step releases `item-03` and claims `item-09`, with `item-04` still active. The real `Autopilot.batch` selector is the admission source; the clock is injected. |
-| 2. `depends_on` is never violated; a blocked item frees its slot with a reason | `slot-pool.test.ts` → "never claims a dependent before its prerequisite is done" (only `prereq` is claimed until it is `done`, then `dependent`); "never claims an item whose depends_on is not satisfied" (pure guard even when admission is wrong); "frees a blocked item's slot with its unmet dependencies as the reason" and "frees a blocked item with the recorded blocker instead of a generic reason" (the roadmap's `BLOCKED at …` note is used verbatim). |
+| 2. `depends_on` is never violated; a blocked item frees its slot with a reason | `slot-pool.test.ts` → "never claims a dependent before its prerequisite is done" (only `prereq` is claimed until it is `done`, then `dependent`); "never claims an item whose depends_on is not satisfied" (pure guard even when admission is wrong); "frees a blocked item's slot with its unmet dependencies as the reason" and "frees a blocked item with the recorded blocker instead of a generic reason" (the roadmap's `BLOCKED at …` note is used verbatim); "releases abandoned, cancelled and removed claims and refills the freed slots" (a present row with `abandoned`/`cancelled`/`removed` is not misread as `planned`: all three claims release with their recorded note / status reason and a `planned` candidate receives the slot). |
 | 3. Claim order is deterministic (roadmap order); a duplicate claim is impossible after a restart | `slot-pool.test.ts` → "claims only admission entries, in roadmap order, capped by the width", "keeps claims in roadmap order even when the state is shuffled", "dedupes a corrupted state and a repeated admission entry", and "continues from the persisted pool after a restart and never duplicates a claim" (the persisted file has 8 unique claims and the restarted step claims nothing). |
 | 4. Restart continues the pool from durable state | `slot-pool.test.ts` → "continues from the persisted pool after a restart…" and "adopts open worktrees and in-progress rows on the first step of a new process"; "treats a corrupt file as no record and recovers from worktrees"; "writes atomically and leaves no temporary file behind". |
 | 5. Audit #2 covers every merge before `done`; no item becomes `done` before the audit | `slot-pool.test.ts` → "does not promote a merge: the pool releases it as merged, audit #2 owns done" (release outcome is `merged`; `roadmapComplete`/`runShouldEnd` stay false while a merge is unaudited), "defers audit #2 while work is ready and runs it when the pool drains", "lets the run end only after the audit promoted every merged row", "does not claim while audit #2 is pending, and still releases finished work". The pool writes no roadmap status; promotion stays in `roadmap/audit.ts`. Existing `roadmap-audit-tool.test.ts` and `roadmap-audit-scope.test.ts` remain green. |
@@ -85,6 +90,9 @@ bun scripts/graph-audit.ts        # ✅ graph audit passed: no new findings
 
 ## Notes
 
+- `resumeBatch()` was removed: both production call sites moved to
+  `poolBatch()` and keeping two resume implementations invites drift. The
+  adoption tests in `slot-pool.test.ts` cover the interrupted-worktree case.
 - The pool is per project, like the workspace lease: one conductor writes it
   (`stepSlots` is the only writer), and it is derived state — deleting the file
   loses nothing but the claim timestamps, because the next step adopts the

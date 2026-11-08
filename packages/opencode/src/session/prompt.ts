@@ -3004,7 +3004,7 @@ export const layer = Layer.effect(
               // next batch, a restored run, an audit turn — already has the
               // protocol in context AND receives the harness-resolved batch and
               // worktrees below, so repeating "go re-discover where you are"
-              // only spends tokens. A restored run is no exception: resumeBatch
+              // only spends tokens. A restored run is no exception: poolBatch
               // and isolationInstruction already name the in-flight work.
               const fullBriefing = contGoal.react <= 1
               const continuation = Autopilot.buildContinuation({

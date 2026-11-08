@@ -167,12 +167,20 @@ export namespace Autopilot {
     /** For each blocked id, the `depends_on` entries that are not done yet. */
     blockedUnmet: Record<string, string[]>
     /**
-     * The recorded blocker per blocked id (the last `BLOCKED at …: …` note the
-     * roadmap carries, which is a reviewer finding or an audit reason). The slot
-     * pool uses it verbatim as the release reason, so a freed slot never loses
-     * the exact finding.
+     * Normalized status per feature id, straight from the roadmap rows. The
+     * slot pool must release on EVERY terminal status (`merged`, `done`,
+     * `blocked`, `abandoned`, `removed`, `cancelled`); deriving status from the
+     * active buckets alone classifies `abandoned`/`cancelled`/`removed` as
+     * `planned` and leaks their slots forever.
      */
-    blockedNotes?: Record<string, string>
+    statuses?: Record<string, string>
+    /**
+     * The roadmap's recorded note per id (a reviewer finding, an audit reason,
+     * an abandonment note). The slot pool uses the last `BLOCKED at …` line, or
+     * the last note line for any other terminal status, as the release reason —
+     * so a freed slot never loses the exact recorded finding.
+     */
+    notes?: Record<string, string>
     /**
      * Ready items whose completion unblocks a blocked item (transitive). This
      * is the only work a run may start while a blocked item exists.
@@ -319,11 +327,18 @@ export namespace Autopilot {
     const blockedSet = new Set(blocked)
     const byId = new Map(rows.map((row) => [row.id, row]))
     const blockedUnmet: Record<string, string[]> = {}
-    const blockedNotes: Record<string, string> = {}
     for (const id of blocked) {
       blockedUnmet[id] = (byId.get(id)?.deps ?? []).filter((dep) => !doneIDs.has(dep))
-      const note = byId.get(id)?.note?.trim()
-      if (note) blockedNotes[id] = note
+    }
+    // Every normalized status and every recorded note, not only the blocked
+    // ones: `abandoned`/`cancelled`/`removed` are terminal too, and a claim
+    // whose row carries one of them must release its slot.
+    const statuses: Record<string, string> = {}
+    const notes: Record<string, string> = {}
+    for (const row of rows) {
+      if (typeof row.status === "string") statuses[row.id] = row.status
+      const note = row.note?.trim()
+      if (note) notes[row.id] = note
     }
     // The ready frontier that actually unblocks the blocked set: walk each
     // blocked item's unfinished dependencies until a startable item is found.
@@ -381,7 +396,8 @@ export namespace Autopilot {
       total: rows.length,
       blocked,
       blockedUnmet,
-      ...(Object.keys(blockedNotes).length > 0 ? { blockedNotes } : {}),
+      ...(Object.keys(statuses).length > 0 ? { statuses } : {}),
+      ...(Object.keys(notes).length > 0 ? { notes } : {}),
       unblock: unblockIDs,
       remediations,
       ...(Object.keys(dependencies).length > 0 ? { dependencies } : {}),
@@ -442,39 +458,6 @@ export namespace Autopilot {
     return map.windows[0] ?? []
   }
 
-  /**
-   * The batch a turn may work, with interrupted work first.
-   *
-   * A `done` roadmap row is not the only durable progress a crashed process
-   * leaves behind: `docs/roadmap.json` may still say `planned` (the crash hit
-   * before the metadata write) while the item's branch/worktree already exists.
-   * Treating that worktree as free work is how a restart orphaned a half-done
-   * item and started the next one instead. Existing item worktrees (filtered to
-   * actionable rows) therefore ARE the batch when there is no explicit
-   * `in_progress` row: the run resumes them and fills nothing else, because a
-   * new item must never start while unfinished work sits in a worktree.
-   * `in_progress` rows still win: they are the explicit resume signal.
-   */
-  export function resumeBatch(input: {
-    inProgress: string[]
-    /** Non-terminal roadmap ids — an existing worktree for anything else is stale. */
-    actionable: string[]
-    /** Dependency-satisfied actionable ids, in roadmap order. */
-    ready: string[]
-    /** Items that already have a task branch/worktree on disk. */
-    existingWorktrees: string[]
-    width: number
-  }): string[] {
-    const w = batchWidth(input.width)
-    if (input.inProgress.length > 0) return input.inProgress
-    const actionable = new Set(input.actionable)
-    const resume = [...new Set(input.existingWorktrees)].filter((id) => actionable.has(id)).slice(0, w)
-    // Resume-only: do not fill the remaining width with new items while any
-    // interrupted worktree is open. That is the "unfinished work first" rule.
-    if (resume.length > 0) return resume
-    return input.ready.slice(0, w)
-  }
-
   /** The slot pool after one step: who holds a slot, who was released. */
   export interface SlotPoolBatch {
     /**
@@ -496,6 +479,12 @@ export namespace Autopilot {
    * mistaken for `done` (which would release its slot silently).
    */
   function summaryStatus(summary: RoadmapSummary, id: string): string | undefined {
+    // The row's own normalized status is the truth. The bucket derivation below
+    // is only a fallback for a hand-built summary: it cannot distinguish
+    // `abandoned`/`cancelled`/`removed` from `planned` (all are non-actionable
+    // and non-done), which would keep their claims forever (AC2).
+    const status = summary.statuses?.[id]
+    if (status) return status
     if (summary.merged.includes(id)) return "merged"
     if (summary.blocked.includes(id)) return "blocked"
     if (summary.inReview.includes(id)) return "in_review"
@@ -505,20 +494,25 @@ export namespace Autopilot {
     return summary.remaining.includes(id) ? "planned" : "done"
   }
 
+  /** The last recorded reason line of a note, if the roadmap has one. */
+  function recordedReason(note: string | undefined): string | undefined {
+    if (!note) return undefined
+    const lines = note.split("\n").map((line) => line.trim()).filter((line) => line.length > 0)
+    const blocked = [...lines].reverse().find((line) => line.startsWith("BLOCKED at "))
+    if (blocked) return blocked
+    return lines.length > 0 ? lines[lines.length - 1] : undefined
+  }
+
   /**
-   * The exact reason a blocked item releases its slot. The roadmap's recorded
-   * blocker (a reviewer finding or an audit reason, written as a `BLOCKED at`
-   * note) wins; unmet dependencies otherwise, so the reason is never invented.
+   * The exact reason a claim releases its slot. A recorded note from the
+   * roadmap wins (a reviewer finding, an audit reason, an abandonment note);
+   * for a blocked item the unmet dependencies are the fallback. The reason is
+   * never invented when the roadmap has one.
    */
-  function blockedReleaseReason(summary: RoadmapSummary, id: string): string {
-    const note = summary.blockedNotes?.[id]
-    if (note) {
-      const line = note
-        .split("\n")
-        .reverse()
-        .find((entry) => entry.trim().startsWith("BLOCKED at "))
-      if (line) return line.trim()
-    }
+  function releaseReasonFor(summary: RoadmapSummary, id: string): string | undefined {
+    const recorded = recordedReason(summary.notes?.[id])
+    if (recorded) return recorded
+    if (!summary.blocked.includes(id)) return undefined
     const unmet = summary.blockedUnmet[id] ?? []
     return unmet.length > 0
       ? `blocked: unmet dependencies: ${unmet.join(", ")}`
@@ -570,8 +564,13 @@ export namespace Autopilot {
       ...input.summary.blocked,
     ])
     for (const id of ids) statuses[id] = summaryStatus(input.summary, id)
+    // A release reason for every id that has one: the recorded note first (a
+    // blocked finding, an abandonment note), the blocked fallback otherwise.
     const reasons: Record<string, string> = {}
-    for (const id of input.summary.blocked) reasons[id] = blockedReleaseReason(input.summary, id)
+    for (const id of ids) {
+      const reason = releaseReasonFor(input.summary, id)
+      if (reason) reasons[id] = reason
+    }
     const plan = stepSlots({
       root: input.root,
       width,

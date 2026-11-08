@@ -489,6 +489,47 @@ describe("Autopilot.poolBatch — 20 items, W=8, fake clock", () => {
     expect(pooled.free).toBe(2)
   })
 
+  it("releases abandoned, cancelled and removed claims and refills the freed slots", () => {
+    const root = tmpRoot()
+    const gate = clock()
+    writeSlotPool(root, claimedState(["item-01", "item-02", "item-03"], 3, gate()))
+    const summary = summaryOf([
+      {
+        id: "item-01",
+        status: "abandoned",
+        notes: "ABANDONED at 2026-01-01T00:00:00.000Z: superseded by item-04",
+      },
+      {
+        id: "item-02",
+        status: "cancelled",
+        notes: "CANCELLED at 2026-01-01T00:00:00.000Z: pulled from the release",
+      },
+      { id: "item-03", status: "removed" },
+      { id: "item-04", status: "planned" },
+    ])
+    const pooled = Autopilot.poolBatch({ root, summary, width: 3, now: gate() })
+    expect(pooled.released.map((release) => release.id)).toEqual(["item-01", "item-02", "item-03"])
+    expect(pooled.released.find((release) => release.id === "item-01")).toEqual(
+      expect.objectContaining({
+        outcome: "abandoned",
+        reason: "ABANDONED at 2026-01-01T00:00:00.000Z: superseded by item-04",
+      }),
+    )
+    expect(pooled.released.find((release) => release.id === "item-02")).toEqual(
+      expect.objectContaining({
+        outcome: "cancelled",
+        reason: "CANCELLED at 2026-01-01T00:00:00.000Z: pulled from the release",
+      }),
+    )
+    expect(pooled.released.find((release) => release.id === "item-03")).toEqual(
+      expect.objectContaining({ outcome: "removed" }),
+    )
+    // The freed slot is filled by the next ready planned item, not left idle.
+    expect(pooled.claimed).toEqual(["item-04"])
+    expect(pooled.active).toEqual(["item-04"])
+    expect(pooled.free).toBe(2)
+  })
+
   it("does not claim while audit #2 is pending, and still releases finished work", () => {
     const root = tmpRoot()
     const gate = clock()
