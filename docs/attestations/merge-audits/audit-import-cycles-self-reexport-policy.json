@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "feature": "audit-import-cycles-self-reexport-policy",
+  "branch": "task/audit-import-cycles-self-reexport-policy",
+  "merged_sha": "aaa107a059fd397fa07ad56767190817982e452f",
+  "head": "aaa107a059fd397fa07ad56767190817982e452f",
+  "tree": "b695d67008da8b51ec9b38075cbda065e0d3d344",
+  "at": "2026-11-08T14:31:51.315Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
