@@ -282,7 +282,7 @@
     {
       "id": "harness-feature-evidence-report",
       "title": "Harness feature evidence report",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.26.0",
       "notes": "> Релиз v1.26.0. Человеку нужен отчёт по фиче, а не чтение всего diff.\n\n## Контекст\n\n`docs/features/<id>.md` сейчас генерируется из `roadmap.json` и содержит описание\nплюс «File existence: not tracked». Это заглушка. После `harness-merge-proof`\nпоявляется машиночитаемый proof; из него нужно сделать человеческий отчёт.\n\n## Что делает\n\n- Генерирует `docs/features/<id>.md` из proof-артефакта:\n  summary, изменённые файлы/diffstat, verify-команды и exit code, таблица AC,\n  verdict reviewer'а, риски, rollback, явные unchecked-зоны.\n- Детерминированно: дата из `--date` / commit date; одинаковые входы → одинаковые\n  байты. JSON-сайдкар рядом.\n- Переиспользует рендерер `audit/release-report.ts`; второго рендерера нет.\n- Файл входит в `feature.verify` как `type: file`, поэтому audit #2 падает, если\n  отчёт отсутствует или пуст.\n- Без нового UI и без отдельного движка метрик.\n\n## Точки кода\n\n- `scripts/generate-feature-docs.ts`, `scripts/generate-docs.ts`\n- `packages/opencode/src/nocowboy/audit/release-report.ts` — общий renderer\n- `packages/opencode/src/nocowboy/roadmap/verify.ts` — `type: file`\n- новый `packages/opencode/src/nocowboy/roadmap/evidence-report.ts`\n- тесты: `test/nocowboy/feature-evidence-report.test.ts`, `test/nocowboy/docs-gen.test.ts`\n\n## AC\n\n- `docs/features/<id>.md` содержит все секции выше; плейсхолдеров нет.\n- Отчёт строится из proof-артефакта, а не из `notes`.\n- Одинаковые входы дают байт-идентичный отчёт; JSON-сайдкар создаётся.\n- `feature.verify` содержит отчёт как `type: file`; audit #2 валит item без него.\n- Рендерер переиспользован; дублирующего markdown-рендерера нет.\n- `docs:check`, typecheck и тесты зелёные.\n\n**Priority:** P2\n\n**Version при импорте:** v1.26.0\n\nSource: docs/backlog/working/1.26.0/harness-feature-evidence-report.md",
       "source": "docs/backlog/working/1.26.0/harness-feature-evidence-report.md",
@@ -302,7 +302,11 @@
           "type": "test",
           "path": "packages/opencode/test/nocowboy/docs-gen.test.ts"
         }
-      ]
+      ],
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-08T13:28:03.582Z"
+      }
     },
     {
       "id": "harness-worker-sandbox",

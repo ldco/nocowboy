@@ -9,7 +9,7 @@
 
 ## v1.26.0
 
-- ⬜ Harness feature evidence report
+- 🔵 Harness feature evidence report
   > > Релиз v1.26.0. Человеку нужен отчёт по фиче, а не чтение всего diff.
   >
   > ## Контекст
