@@ -307,7 +307,7 @@
     {
       "id": "audit-stack-python-go-rust",
       "title": "Audit stack python go rust",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.26.0",
       "notes": "> Релиз v1.26.0. Python/Go/Rust StackPack'и: framework- и language-специфичные правила.\n\n## Контекст\n\nПомимо JS/TS, харнесс и проекты используют Python, Go, Rust. У FastAPI, net/http/Gin/Echo/Fiber,\nAxum/Actix — разные best practices и типичные дефекты.\n\n## Что проверяем\n\n- **Python / FastAPI:** Pydantic response models, dependency injection, async vs sync, auth, status codes, OpenAPI, background tasks.\n- **Python / SQLAlchemy/Pydantic:** sessions, transactions, N+1, validation, serialization.\n- **Go / net/http:** context, timeouts, body limits, error handling, goroutine leaks, race, graceful shutdown.\n- **Go / Gin/Echo/Fiber:** middleware order, binding/validation, error handling, auth, CORS, rate limit.\n- **Go / GORM:** N+1, transactions, raw SQL, migrations.\n- **Rust / Axum/Actix:** extractors, state, error handling, blocking в async, SQLx compile-time queries, panics/unwrap.\n- **Rust GUI** — отдельный пак `audit-stack-rust-gui` (1.27): egui, iced, slint, Dioxus, Leptos, gpui, relm4/gtk-rs, winit/wgpu.\n- **Language best practices:** typing/errors/context/ownership/async/resource management для каждого языка.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/stacks/*`\n- `audit/rules/*`, `audit/semantic/*`, `precision/*`\n\n## AC\n\n- FastAPI, Go net/http/Gin, Rust Axum детектируются и имеют bad/good кейсы.\n- Ловятся: FastAPI без response model, Go без timeout/context, Rust unwrap/blocking.\n- Clean-кейсы без FP; неподдержанный фреймворк — unchecked.\n- Отчёт: stack-секция с evidence.\n\n**Priority:** P1\n\n**Version при импорте:** v1.26.0\n\nSource: docs/backlog/working/1.26.0/audit-stack-python-go-rust.md",
       "source": "docs/backlog/working/1.26.0/audit-stack-python-go-rust.md",
@@ -323,7 +323,11 @@
           "type": "test",
           "path": "packages/opencode/test/nocowboy/audit/stacks/stack-packs-python-go-rust.test.ts"
         }
-      ]
+      ],
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-08T11:46:57.362Z"
+      }
     },
     {
       "id": "harness-feature-evidence-report",

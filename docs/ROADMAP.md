@@ -61,7 +61,7 @@
   > Source: docs/backlog/working/1.26.0/audit-stack-js-ts-frameworks.md
   `verify:file docs/features/audit-stack-js-ts-frameworks.md`
   `verify:test packages/opencode/test/nocowboy/audit/stacks/stack-packs.test.ts`
-- ⬜ Audit stack python go rust
+- 🔵 Audit stack python go rust
   > > Релиз v1.26.0. Python/Go/Rust StackPack'и: framework- и language-специфичные правила.
   >
   > ## Контекст
