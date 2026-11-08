@@ -205,7 +205,7 @@
   > - `harness-item-metrics.md` — ожидание как отдельная фаза.
   >
   > Source: docs/backlog/working/1.26.5/harness-resource-governor.md
-- ⬜ Harness review quality guard
+- 🔵 Harness review quality guard
   > > Релиз v1.26.5. Скорость не должна покупаться штампованным PASS: измеримая точность ревьюера и выборочная adversarial re-review.
   >
   > ## Контекст
