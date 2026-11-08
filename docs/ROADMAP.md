@@ -9,7 +9,7 @@
 
 ## v1.26.0
 
-- ⬜ Audit domain devops
+- 🔵 Audit domain devops
   > > Релиз v1.26.0. DevOps — проектно-зависимый домен: не предполагаем стек, а детектируем инструменты.
   >
   > ## Контекст
@@ -54,6 +54,8 @@
   > **Version при импорте:** v1.26.0
   >
   > Source: docs/backlog/working/1.26.0/audit-domain-devops.md
+  `verify:file docs/features/audit-domain-devops.md`
+  `verify:test packages/opencode/test/nocowboy/audit/devops/devops.test.ts`
 - ⬜ Audit domain legal fz152
   > > Релиз v1.26.0. Для российской системы соответствие 152-ФЗ — обязательный домен, а не «юридическая заметка».
   > > Аудит проверяет код/конфиг/доки и сигнализирует; он **не заменяет юриста и DPO**.
@@ -108,6 +110,8 @@
   > **Version при импорте:** v1.26.0
   >
   > Source: docs/backlog/working/1.26.0/audit-domain-legal-fz152.md
+  `verify:file docs/features/audit-domain-legal-fz152.md`
+  `verify:test packages/opencode/test/nocowboy/audit/precision/legal/legal.test.ts`
 - ⬜ Audit domain rise architecture
   > > Релиз v1.26.0. RISE + KISS — архитектурный контракт, применимый к ЛЮБОМУ ПО: вебу, CLI/TUI, MCP-сервису,
   > > библиотеке, десктопу, мобильному, данным/ML. PM4 — один из профилей, а не определение RISE.
@@ -178,6 +182,8 @@
   > **Version при импорте:** v1.26.0
   >
   > Source: docs/backlog/working/1.26.0/audit-domain-rise-architecture.md
+  `verify:file docs/features/audit-domain-rise-architecture.md`
+  `verify:test packages/opencode/test/nocowboy/audit/rise/rise.test.ts`
 - ⬜ Audit domain security
   > > Релиз v1.26.0. Security — не шесть пунктов, а полная дисциплина. Список ниже — база, а не «всё».
   > > Это **web-профиль** универсального столпа Secure; CLI/TUI/MCP/desktop-проверки живут в `audit-domain-rise-architecture` и профилях.
@@ -231,6 +237,8 @@
   > **Version при импорте:** v1.26.0
   >
   > Source: docs/backlog/working/1.26.0/audit-domain-security.md
+  `verify:file docs/features/audit-domain-security.md`
+  `verify:test packages/opencode/test/nocowboy/audit/security/security.test.ts`
 - ⬜ Audit no cowboy profile
   > > Релиз v1.26.0. Догфудинг: NoCowboy пишется на NoCowboy. Значит аудит обязан знать стек самого харнесса.
   >
