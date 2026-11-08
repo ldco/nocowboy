@@ -9,7 +9,7 @@
 
 ## v1.26.0
 
-- ⬜ Audit no cowboy profile
+- 🔵 Audit no cowboy profile
   > > Релиз v1.26.0. Догфудинг: NoCowboy пишется на NoCowboy. Значит аудит обязан знать стек самого харнесса.
   >
   > > Это **ProjectProfile**, а не StackPack: профиль — композиция паков + конвенции + нативные гейты.
