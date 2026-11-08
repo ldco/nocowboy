@@ -46,6 +46,12 @@ never proof.
     "verify": {
       "agent": "reviewer",
       "model": "moonshotai/kimi-k3",
+      "permissions": [
+        { "permission": "read", "pattern": "*", "action": "allow" },
+        { "permission": "bash", "pattern": "*", "action": "allow" },
+        { "permission": "bash", "pattern": "git push*", "action": "deny" },
+        { "permission": "edit", "pattern": "*", "action": "deny" }
+      ],
       "allow_repro": true,
       "repro_timeout_ms": 120000,
       "timeout_ms": 120000,
@@ -59,6 +65,7 @@ never proof.
 | --- | --- | --- |
 | `agent` | `reviewer` | Agent whose model/options back the live verifier; must differ from the detector agent. |
 | `model` | `moonshotai/kimi-k3` | `provider/model` of the live verifier; must differ from the detector model. |
+| `permissions` | shipped `verifierPermission()` | Optional verifier ruleset. It is validated to stay read-only: `edit` and every mutating command must be denied, `read` and a repro-capable `bash` must be allowed. A writable set is refused, so configuration can tighten the verifier but never grant writes. |
 | `allow_repro` | `true` | Whether the CLI actually runs a repro (the contract always allows it, so a repro-capable verifier stays valid). |
 | `repro_timeout_ms` | `120000` | Hard per-repro timeout, capped at `600000`. |
 | `timeout_ms` | `120000` | Hard per-finding deadline for one verifier model call, capped at `600000`. |
@@ -67,11 +74,13 @@ never proof.
 Invalid values fail the command with `invalid audit verifier configuration`;
 nothing is silently clamped.
 
-Permissions are not user-overridable: the verifier always runs under the shipped
-read-only `verifierPermission` policy (read allowed, bash allowed except the
-mutation denylist, edit denied). `resolveVerifierConfig` validates that policy,
-so a global YOLO/user permission override cannot turn the verifier into a
-writer.
+The default permission policy is the shipped read-only `verifierPermission`
+(read allowed, bash allowed except the mutation denylist, edit denied). A
+configured `permissions` ruleset replaces it, but `resolveVerifierConfig` applies
+the same structural validation to it, so a global YOLO/user override or a
+careless config cannot turn the verifier into a writer. The live transport is
+tool-less on top of that: the verifier can only produce text, and the only
+process it can influence is the CLI-run, guarded repro.
 
 ## CLI
 
@@ -130,7 +139,7 @@ when nothing was decided).
 | `packages/opencode/src/nocowboy/audit/verify/repro.ts` | Reused unchanged: guarded repro, hard timeout, tree fingerprint. |
 | `packages/opencode/src/nocowboy/audit/semantic/live.ts` | Extracted `runPromptCompletion`, shared by the semantic pass and the verifier. |
 | `packages/opencode/src/cli/cmd/audit.ts` | `audit verify` live path, `--detector`, detector resolution. |
-| `packages/opencode/src/config/config.ts` | Declares `audit.verify.timeout_ms` and `audit.verify.retries`. |
+| `packages/opencode/src/config/config.ts` | Declares `audit.verify.permissions`, `timeout_ms` and `retries`. |
 
 ## Evidence
 

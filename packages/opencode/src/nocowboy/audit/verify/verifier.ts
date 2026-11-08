@@ -89,6 +89,8 @@ export interface VerifierAgentDescriptor {
 export interface AuditVerifySettings {
   agent?: string
   model?: string
+  /** Optional read-only ruleset; validated by `validateVerifierConfig`. */
+  permissions?: readonly VerifierRule[]
   allow_repro?: boolean
   repro_timeout_ms?: number
   /** Per-finding deadline for one live verifier call. */
@@ -109,6 +111,9 @@ export function verifierSettingsFromConfig(config: {
   const settings: AuditVerifySettings = {}
   if (verify.agent?.trim()) settings.agent = verify.agent.trim()
   if (verify.model?.trim()) settings.model = verify.model.trim()
+  if (verify.permissions && verify.permissions.length > 0) {
+    settings.permissions = verify.permissions.map((rule) => ({ ...rule }))
+  }
   if (verify.allow_repro !== undefined) settings.allow_repro = verify.allow_repro
   if (verify.repro_timeout_ms !== undefined) settings.repro_timeout_ms = verify.repro_timeout_ms
   if (verify.timeout_ms !== undefined) settings.timeout_ms = verify.timeout_ms
@@ -254,7 +259,7 @@ export function resolveVerifierConfig(input: {
       model: settings.model?.trim() || modelLabel(input.agent.model),
     },
     detector: { agent: input.detector.agent.trim(), model: input.detector.model.trim() },
-    permission: [...input.agent.permission],
+    permission: settings.permissions ? [...settings.permissions] : [...input.agent.permission],
     allowRepro: settings.allow_repro ?? true,
     reproTimeoutMs: settings.repro_timeout_ms ?? DEFAULT_REPRO_TIMEOUT_MS,
     agentTimeoutMs: settings.timeout_ms ?? DEFAULT_VERIFIER_TIMEOUT_MS,

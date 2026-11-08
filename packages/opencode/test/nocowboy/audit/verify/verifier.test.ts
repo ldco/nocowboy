@@ -152,11 +152,43 @@ describe("verifier configuration (read-only, independent, may run repro)", () =>
   test("reads audit.verify settings out of the resolved project config", () => {
     expect(
       verifierSettingsFromConfig({
-        audit: { verify: { agent: "reviewer", model: "acme/v", allow_repro: false, repro_timeout_ms: 42 } },
+        audit: {
+          verify: {
+            agent: "reviewer",
+            model: "acme/v",
+            allow_repro: false,
+            repro_timeout_ms: 42,
+            timeout_ms: 9_000,
+            retries: 3,
+          },
+        },
       }),
-    ).toEqual({ agent: "reviewer", model: "acme/v", allow_repro: false, repro_timeout_ms: 42 })
+    ).toEqual({
+      agent: "reviewer",
+      model: "acme/v",
+      allow_repro: false,
+      repro_timeout_ms: 42,
+      timeout_ms: 9_000,
+      retries: 3,
+    })
     expect(verifierSettingsFromConfig({ audit: { verify: {} } })).toBeUndefined()
     expect(verifierSettingsFromConfig({})).toBeUndefined()
+  })
+
+  test("accepts a configured read-only ruleset but refuses a writable one", () => {
+    const configured = [...verifierPermission(), { permission: "bash", pattern: "git push*", action: "deny" as const }]
+    const settings = verifierSettingsFromConfig({ audit: { verify: { permissions: configured } } })
+    expect(settings?.permissions).toEqual(configured)
+
+    const res = resolveVerifierConfig({ agent: REVIEWER, detector: DETECTOR, settings })
+    expect(permissionAction(res.permission, "bash", "git push origin main")).toBe("deny")
+    expect(permissionAction(res.permission, "bash", "bun test test/x.test.ts")).toBe("allow")
+    expect(permissionAction(res.permission, "edit", "src/index.ts")).toBe("deny")
+
+    const writable = [...verifierPermission(), { permission: "edit", pattern: "*", action: "allow" as const }]
+    expect(() =>
+      resolveVerifierConfig({ agent: REVIEWER, detector: DETECTOR, settings: { permissions: writable } }),
+    ).toThrow(/not read-only/)
   })
 
   test("the default config is the read-only reviewer preset", () => {

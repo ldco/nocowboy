@@ -847,6 +847,7 @@ export async function runVerify(args: VerifyArgs = {}, io: AuditIO = consoleIO, 
     // separately gates whether the CLI actually executes one. Passing `false`
     // here would fail the independence contract instead of disabling repro.
     const base: AuditVerifySettings = {
+      ...(settings?.permissions ? { permissions: settings.permissions } : {}),
       allow_repro: true,
       repro_timeout_ms: settings?.repro_timeout_ms ?? DEFAULT_REPRO_TIMEOUT_MS,
       ...(settings?.timeout_ms !== undefined ? { timeout_ms: settings.timeout_ms } : {}),
