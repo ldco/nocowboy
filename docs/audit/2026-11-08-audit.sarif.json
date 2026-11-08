@@ -8925,7 +8925,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/capability.ts"
                 },
                 "region": {
-                  "startLine": 187
+                  "startLine": 269
                 }
               }
             }
@@ -8938,70 +8938,6 @@
             "ruleVersion": "1.0.0",
             "evidence": [
               "exported as `UnsupportedLanguageCoverage`",
-              "no incoming import or call edge outside the entrypoint allowlist"
-            ],
-            "repro": "bun scripts/graph-audit.ts"
-          }
-        },
-        {
-          "ruleId": "any/graph/dead-exports",
-          "ruleIndex": 0,
-          "level": "warning",
-          "message": {
-            "text": "export `AuditFindingError` has no consumer outside the entrypoint allowlist"
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "packages/opencode/src/nocowboy/audit/finding.ts"
-                },
-                "region": {
-                  "startLine": 79
-                }
-              }
-            }
-          ],
-          "properties": {
-            "language": "any",
-            "severity": "warning",
-            "confidence": "hypothesis",
-            "detector": "deterministic",
-            "ruleVersion": "1.0.0",
-            "evidence": [
-              "exported as `AuditFindingError`",
-              "no incoming import or call edge outside the entrypoint allowlist"
-            ],
-            "repro": "bun scripts/graph-audit.ts"
-          }
-        },
-        {
-          "ruleId": "any/graph/dead-exports",
-          "ruleIndex": 0,
-          "level": "warning",
-          "message": {
-            "text": "export `FindingIdentity` has no consumer outside the entrypoint allowlist"
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "packages/opencode/src/nocowboy/audit/finding.ts"
-                },
-                "region": {
-                  "startLine": 89
-                }
-              }
-            }
-          ],
-          "properties": {
-            "language": "any",
-            "severity": "warning",
-            "confidence": "hypothesis",
-            "detector": "deterministic",
-            "ruleVersion": "1.0.0",
-            "evidence": [
-              "exported as `FindingIdentity`",
               "no incoming import or call edge outside the entrypoint allowlist"
             ],
             "repro": "bun scripts/graph-audit.ts"
@@ -9469,7 +9405,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/registry.ts"
                 },
                 "region": {
-                  "startLine": 60
+                  "startLine": 64
                 }
               }
             }
@@ -9501,7 +9437,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/registry.ts"
                 },
                 "region": {
-                  "startLine": 67
+                  "startLine": 71
                 }
               }
             }
@@ -9533,7 +9469,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/registry.ts"
                 },
                 "region": {
-                  "startLine": 185
+                  "startLine": 189
                 }
               }
             }
@@ -50539,6 +50475,216 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
+                  "uri": "docs/audit/2026-11-08-audit.json"
+                },
+                "region": {
+                  "startLine": 328
+                }
+              }
+            }
+          ],
+          "properties": {
+            "language": "json",
+            "severity": "warning",
+            "confidence": "hypothesis",
+            "detector": "deterministic",
+            "ruleVersion": "1.0.0",
+            "evidence": [
+              "\"apiKey: \\\"env-token\\\",\",",
+              "\"apiKey: \\\"auth-token\\\",\",",
+              "\"apiKey: \\\"cf-aig-token\\\" })\"",
+              "\"apiKey: \\\"auth-key\\\",\"",
+              "\"apiKey: \\\"test-key\\\" },\",",
+              "\"apiKey: \\\"test-key\\\" }])\"",
+              "\"apiKey: \\\"configured-token\\\",\"",
+              "\"apiKey: \\\"stored-token\\\" }, request: {} },\",",
+              "\"apiKey: \\\"authenticated-token\\\", nocowboyOrganizationId: \\\"authenticated-org\\\" },\"",
+              "\"apiKey: \\\"configured\\\" },\"",
+              "\"apiKey: \\\"sk-test\\\" })\",",
+              "\"apiKey: \\\"sk-test\\\", headers: { \\\"x-source\\\": \\\"test\\\" } })\",",
+              "\"apiKey: \\\"sk-test\\\", auth })\",",
+              "\"apiKey: \\\"sk-test\\\", auth: RuntimeAuth.bearer(\\\"oauth-token\\\") })\",",
+              "\"apiKey: \\\"azure-key\\\", resourceName: \\\"resource\\\" })\",",
+              "\"apiKey: \\\"azure-key\\\", auth: RuntimeAuth.header(\\\"api-key\\\", \\\"override\\\") })\"",
+              "\"apiKey: \\\"fixture\\\" })).toMatchObject({\"",
+              "\"apiKey: \\\"test-bearer\\\",\"",
+              "\"apiKey: \\\"test-token\\\",\",",
+              "\"apiKey: \\\"provider-token\\\",\"",
+              "\"apiKey: \\\"test-giga-token\\\" })\",",
+              "\"apiKey: \\\"test-giga-token\\\",\"",
+              "\"apiKey: \\\"fixture\\\", // kilocode_change\",",
+              "\"apiKey: \\\"azure-key\\\",\",",
+              "\"apiKey: \\\"fresh-key\\\", headers: { authorization: \\\"Bearer stale\\\" } }),\"",
+              "\"apiKey: \\\"test-key\\\",\",",
+              "\"apiKey: \\\"test-key\\\" })\"",
+              "\"apiKey: \\\"fixture\\\", // kilocode_change\"",
+              "\"apiKey: \\\"test-key\\\" })\",",
+              "\"apiKey: \\\"test-key\\\",\"",
+              "\"apiKey: \\\"fixture\\\" }),\"",
+              "\"apiKey: \\\"kilo-token\\\",\"",
+              "\"apiKey: \\\"test-token\\\",\"",
+              "\"apiKey: \\\"{env:NOCOWBOY_CONSOLE_TOKEN}\\\" } } },\"",
+              "\"apiKey: \\\"idx-token\\\", baseUrl: \\\"https://idx.test\\\", organizationId: \\\"org_idx\\\" } } },\",",
+              "\"apiKey: \\\"idx-token\\\", baseUrl: \\\"https://idx.test\\\", organizationId: \\\"org_idx\\\" })\",",
+              "\"apiKey: \\\"idx-token\\\" } } } })).toBe(true)\",",
+              "\"apiKey: \\\"cfg-token\\\" } } } } }).apiKey,\",",
+              "\"apiKey: \\\"oauth-token\\\",\",",
+              "\"apiKey: \\\"kilo-token\\\" }\",",
+              "\"apiKey: \\\"openai-key\\\" } }, auth)).toBe(false)\"",
+              "\"apiKey: \\\"global-secret\\\" },\",",
+              "\"apiKey: \\\"secret\\\" } }\",",
+              "\"apiKey: \\\"secret\\\" },\",",
+              "\"apiKey: \\\"project-key\\\", baseUrl: \\\"https://project.test\\\" } }\",",
+              "\"apiKey: \\\"provider-key\\\" } } },\",",
+              "\"apiKey: \\\"secret\\\" }, searchMinScore: 0.4 },\",",
+              "\"apiKey: \\\"global\\\" },\"",
+              "\"apiKey: \\\"openai-token\\\",\",",
+              "\"apiKey: \\\"voyage-token\\\" },\"",
+              "\"apiKey: \\\"test-key\\\", baseURL: \\\"https://apertis.test/v1\\\" }),\",",
+              "\"apiKey: \\\"second\\\", baseURL: \\\"https://second.test/v1\\\" })\"",
+              "\"apiKey: \\\"test-key\\\" } } } } })\"",
+              "\"apiKey: \\\"global-secret\\\" },\"",
+              "\"apiKey: \\\"secret\\\" },\"",
+              "\"apiKey: \\\"test-key\\\", baseURL: `${server.url.origin}/v1` },\"",
+              "\"apiKey: \\\"test-key\\\", baseURL: \\\"http://localhost:1/v1\\\" },\"",
+              "\"apiKey: \\\"custom-key\\\",\",",
+              "\"apiKey: \\\"config-api-key\\\",\",",
+              "\"apiKey: \\\"test-api-key\\\",\",",
+              "\"apiKey: \\\"not-needed\\\",\",",
+              "\"apiKey: \\\"new-key\\\",\",",
+              "\"apiKey: \\\"test-key\\\" },\"",
+              "\"apiKey: \\\"test-openai-key\\\",\",",
+              "\"apiKey: \\\"test-anthropic-key\\\",\",",
+              "\"apiKey: \\\"test-google-key\\\",\"",
+              "\"\\\"source\\\": \\\"const OPERATIONS: Record<string, (value: number) => number> = {\\\\n  double: (value) => value * 2,\\\\n}\\\\n\\\\nexport function run(name: string, value: number): number {\\\\n  const operation = OPERATIONS[name]\\\\n  if (!operation) throw new Error(\\\\\\\"unknown operation\\\\\\\")\\\\n  return operation(value)\\\\n}\\\\n\\\\nexport function render(element: HTMLElement, text: string): void {\\\\n  element.textContent = text\\\\n}\\\\n\\\\nfunction requiredEnv(name: string): string {\\\\n  const value = process.env[name]\\\\n  if (!value) throw new Error(`missing ${name}`)\\\\n  return value\\\\n}\\\\n\\\\nexport const config = {\\\\n  apiKey: requiredEnv(\\\\\\\"API_KEY\\\\\\\"),\\\\n  password: requiredEnv(\\\\\\\"DB_PASSWORD\\\\\\\"),\\\\n}\\\\n\\\\nexport async function saveAll(items: string[]): Promise<void> {\\\\n  for (const item of items) await save(item)\\\\n}\\\\n\\\"\""
+            ],
+            "repro": "nocowboy audit full (asset detector)"
+          }
+        },
+        {
+          "ruleId": "json/asset/json-secret",
+          "ruleIndex": 15,
+          "level": "warning",
+          "message": {
+            "text": "possible secret in api_key"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "docs/audit/2026-11-08-audit.json"
+                },
+                "region": {
+                  "startLine": 791
+                }
+              }
+            }
+          ],
+          "properties": {
+            "language": "json",
+            "severity": "warning",
+            "confidence": "hypothesis",
+            "detector": "deterministic",
+            "ruleVersion": "1.0.0",
+            "evidence": [
+              "\"API_KEY: \\\"secret123\\\",\""
+            ],
+            "repro": "nocowboy audit full (asset detector)"
+          }
+        },
+        {
+          "ruleId": "json/asset/json-secret",
+          "ruleIndex": 15,
+          "level": "warning",
+          "message": {
+            "text": "possible secret in password"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "docs/audit/2026-11-08-audit.json"
+                },
+                "region": {
+                  "startLine": 825
+                }
+              }
+            }
+          ],
+          "properties": {
+            "language": "json",
+            "severity": "warning",
+            "confidence": "hypothesis",
+            "detector": "deterministic",
+            "ruleVersion": "1.0.0",
+            "evidence": [
+              "\"password: \\\"rss-benchmark-secret\\\" }\"",
+              "\"password: \\\"cli-secret\\\", username: \\\"bob\\\" })).toEqual({\"",
+              "\"password: \\\"secret\\\" })),\"",
+              "\"password: \\\"secret\\\" } }).request(\"",
+              "\"password: \\\"listen-secret\\\" }\"",
+              "\"password: \\\"secret\\\" })\"",
+              "\"password: \\\"secret\\\" }).file.read({ path: \\\"hello.txt\\\" }),\",",
+              "\"password: \\\"secret\\\",\"",
+              "\"password: \\\"secret\\\",\",",
+              "\"password: \\\"secret\\\", username: \\\"kilo\\\" }).request(path) // kilocode_change\",",
+              "\"password: \\\"secret\\\", username: \\\"kilo\\\" }).request(\\\"/\\\", {\"",
+              "\"password: \\\"shared-server-secret\\\" }\"",
+              "\"\\\"source\\\": \\\"export const config = {\\\\n  password: \\\\\\\"hunter2hunter2\\\\\\\",\\\\n}\\\\n\\\"\""
+            ],
+            "repro": "nocowboy audit full (asset detector)"
+          }
+        },
+        {
+          "ruleId": "json/asset/json-secret",
+          "ruleIndex": 15,
+          "level": "warning",
+          "message": {
+            "text": "possible secret in secret"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "docs/audit/2026-11-08-audit.json"
+                },
+                "region": {
+                  "startLine": 857
+                }
+              }
+            }
+          ],
+          "properties": {
+            "language": "json",
+            "severity": "warning",
+            "confidence": "hypothesis",
+            "detector": "deterministic",
+            "ruleVersion": "1.0.0",
+            "evidence": [
+              "\"secret: \\\"ignore-notebook-metadata\\\" },\"",
+              "\"secret = \\\"user secret prompt\\\"\"",
+              "\"secret = \\\"correct-horse-battery-staple\\\"\"",
+              "\"secret = \\\"OPERATION-NIGHTJAR-SECRET-9f3a\\\"\"",
+              "\"secret: \\\"sec_123\\\",\"",
+              "\"secret: \\\"supersecretkey\\\",\",",
+              "\"secret: \\\"secret\\\", url: \\\"https://ok.example.com\\\" }),\",",
+              "\"secret: \\\"secret\\\", url: \\\"https://missing.example.com\\\" }),\"",
+              "\"SECRET = \\\"wake-secret-0123456789\\\"\""
+            ],
+            "repro": "nocowboy audit full (asset detector)"
+          }
+        },
+        {
+          "ruleId": "json/asset/json-secret",
+          "ruleIndex": 15,
+          "level": "warning",
+          "message": {
+            "text": "possible secret in apikey"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
                   "uri": "packages/opencode/src/nocowboy/audit/precision/corpus.json"
                 },
                 "region": {
@@ -50874,192 +51020,6 @@
           "ruleIndex": 17,
           "level": "warning",
           "message": {
-            "text": "backticked repository path does not exist: packages/opencode/src/nocowboy/audit/rules/devops.ts"
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "docs/ROADMAP.md"
-                },
-                "region": {
-                  "startLine": 40
-                }
-              }
-            }
-          ],
-          "properties": {
-            "language": "markdown",
-            "severity": "warning",
-            "confidence": "hypothesis",
-            "detector": "deterministic",
-            "ruleVersion": "1.0.0",
-            "evidence": [
-              "packages/opencode/src/nocowboy/audit/rules/devops.ts"
-            ],
-            "repro": "nocowboy audit full (asset detector)"
-          }
-        },
-        {
-          "ruleId": "markdown/asset/markdown-stale-reference",
-          "ruleIndex": 17,
-          "level": "warning",
-          "message": {
-            "text": "backticked repository path does not exist: test/nocowboy/audit/precision/legal/"
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "docs/ROADMAP.md"
-                },
-                "region": {
-                  "startLine": 96
-                }
-              }
-            }
-          ],
-          "properties": {
-            "language": "markdown",
-            "severity": "warning",
-            "confidence": "hypothesis",
-            "detector": "deterministic",
-            "ruleVersion": "1.0.0",
-            "evidence": [
-              "test/nocowboy/audit/precision/legal/"
-            ],
-            "repro": "nocowboy audit full (asset detector)"
-          }
-        },
-        {
-          "ruleId": "markdown/asset/markdown-stale-reference",
-          "ruleIndex": 17,
-          "level": "warning",
-          "message": {
-            "text": "backticked repository path does not exist: packages/opencode/src/nocowboy/audit/semantic/prompts/rise.md"
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "docs/ROADMAP.md"
-                },
-                "region": {
-                  "startLine": 163
-                }
-              }
-            }
-          ],
-          "properties": {
-            "language": "markdown",
-            "severity": "warning",
-            "confidence": "hypothesis",
-            "detector": "deterministic",
-            "ruleVersion": "1.0.0",
-            "evidence": [
-              "packages/opencode/src/nocowboy/audit/semantic/prompts/rise.md"
-            ],
-            "repro": "nocowboy audit full (asset detector)"
-          }
-        },
-        {
-          "ruleId": "markdown/asset/markdown-stale-reference",
-          "ruleIndex": 17,
-          "level": "warning",
-          "message": {
-            "text": "backticked repository path does not exist: packages/opencode/src/nocowboy/audit/precision/corpus/rise/"
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "docs/ROADMAP.md"
-                },
-                "region": {
-                  "startLine": 164
-                }
-              }
-            }
-          ],
-          "properties": {
-            "language": "markdown",
-            "severity": "warning",
-            "confidence": "hypothesis",
-            "detector": "deterministic",
-            "ruleVersion": "1.0.0",
-            "evidence": [
-              "packages/opencode/src/nocowboy/audit/precision/corpus/rise/"
-            ],
-            "repro": "nocowboy audit full (asset detector)"
-          }
-        },
-        {
-          "ruleId": "markdown/asset/markdown-stale-reference",
-          "ruleIndex": 17,
-          "level": "warning",
-          "message": {
-            "text": "backticked repository path does not exist: docs/architecture/pm4-pillars.md"
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "docs/ROADMAP.md"
-                },
-                "region": {
-                  "startLine": 166
-                }
-              }
-            }
-          ],
-          "properties": {
-            "language": "markdown",
-            "severity": "warning",
-            "confidence": "hypothesis",
-            "detector": "deterministic",
-            "ruleVersion": "1.0.0",
-            "evidence": [
-              "docs/architecture/pm4-pillars.md"
-            ],
-            "repro": "nocowboy audit full (asset detector)"
-          }
-        },
-        {
-          "ruleId": "markdown/asset/markdown-stale-reference",
-          "ruleIndex": 17,
-          "level": "warning",
-          "message": {
-            "text": "backticked repository path does not exist: docs/contributing/pm4-style-rules.md"
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "docs/ROADMAP.md"
-                },
-                "region": {
-                  "startLine": 166
-                }
-              }
-            }
-          ],
-          "properties": {
-            "language": "markdown",
-            "severity": "warning",
-            "confidence": "hypothesis",
-            "detector": "deterministic",
-            "ruleVersion": "1.0.0",
-            "evidence": [
-              "docs/contributing/pm4-style-rules.md"
-            ],
-            "repro": "nocowboy audit full (asset detector)"
-          }
-        },
-        {
-          "ruleId": "markdown/asset/markdown-stale-reference",
-          "ruleIndex": 17,
-          "level": "warning",
-          "message": {
             "text": "backticked repository path does not exist: packages/opencode/src/nocowboy/audit/stacks/profiles/nocowboy.ts"
           },
           "locations": [
@@ -51069,7 +51029,7 @@
                   "uri": "docs/ROADMAP.md"
                 },
                 "region": {
-                  "startLine": 268
+                  "startLine": 46
                 }
               }
             }
@@ -51100,7 +51060,7 @@
                   "uri": "docs/ROADMAP.md"
                 },
                 "region": {
-                  "startLine": 299
+                  "startLine": 77
                 }
               }
             }
@@ -51131,7 +51091,7 @@
                   "uri": "docs/ROADMAP.md"
                 },
                 "region": {
-                  "startLine": 299
+                  "startLine": 77
                 }
               }
             }
@@ -51153,6 +51113,37 @@
           "ruleIndex": 17,
           "level": "warning",
           "message": {
+            "text": "backticked repository path does not exist: docs/contributing/pm4-style-rules.md"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "docs/ROADMAP.md"
+                },
+                "region": {
+                  "startLine": 79
+                }
+              }
+            }
+          ],
+          "properties": {
+            "language": "markdown",
+            "severity": "warning",
+            "confidence": "hypothesis",
+            "detector": "deterministic",
+            "ruleVersion": "1.0.0",
+            "evidence": [
+              "docs/contributing/pm4-style-rules.md"
+            ],
+            "repro": "nocowboy audit full (asset detector)"
+          }
+        },
+        {
+          "ruleId": "markdown/asset/markdown-stale-reference",
+          "ruleIndex": 17,
+          "level": "warning",
+          "message": {
             "text": "backticked repository path does not exist: packages/opencode/src/nocowboy/audit/stacks/profiles/puppetmaster.ts"
           },
           "locations": [
@@ -51162,7 +51153,7 @@
                   "uri": "docs/ROADMAP.md"
                 },
                 "region": {
-                  "startLine": 311
+                  "startLine": 89
                 }
               }
             }
@@ -51193,7 +51184,7 @@
                   "uri": "docs/ROADMAP.md"
                 },
                 "region": {
-                  "startLine": 631
+                  "startLine": 409
                 }
               }
             }
@@ -51224,7 +51215,7 @@
                   "uri": "docs/ROADMAP.md"
                 },
                 "region": {
-                  "startLine": 632
+                  "startLine": 410
                 }
               }
             }
@@ -51255,7 +51246,7 @@
                   "uri": "docs/ROADMAP.md"
                 },
                 "region": {
-                  "startLine": 632
+                  "startLine": 410
                 }
               }
             }
@@ -51286,7 +51277,7 @@
                   "uri": "docs/ROADMAP.md"
                 },
                 "region": {
-                  "startLine": 734
+                  "startLine": 512
                 }
               }
             }
@@ -51317,7 +51308,7 @@
                   "uri": "docs/ROADMAP.md"
                 },
                 "region": {
-                  "startLine": 783
+                  "startLine": 561
                 }
               }
             }
@@ -55090,37 +55081,6 @@
           "ruleIndex": 17,
           "level": "warning",
           "message": {
-            "text": "backticked repository path does not exist: docs/audit"
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "docs/features/audit-button.md"
-                },
-                "region": {
-                  "startLine": 32
-                }
-              }
-            }
-          ],
-          "properties": {
-            "language": "markdown",
-            "severity": "warning",
-            "confidence": "hypothesis",
-            "detector": "deterministic",
-            "ruleVersion": "1.0.0",
-            "evidence": [
-              "docs/audit"
-            ],
-            "repro": "nocowboy audit full (asset detector)"
-          }
-        },
-        {
-          "ruleId": "markdown/asset/markdown-stale-reference",
-          "ruleIndex": 17,
-          "level": "warning",
-          "message": {
             "text": "backticked repository path does not exist: scripts/audit-deps-baseline.json"
           },
           "locations": [
@@ -55143,37 +55103,6 @@
             "ruleVersion": "1.0.0",
             "evidence": [
               "scripts/audit-deps-baseline.json"
-            ],
-            "repro": "nocowboy audit full (asset detector)"
-          }
-        },
-        {
-          "ruleId": "markdown/asset/markdown-stale-reference",
-          "ruleIndex": 17,
-          "level": "warning",
-          "message": {
-            "text": "backticked repository path does not exist: docs/audit/"
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "docs/features/audit-full-report.md"
-                },
-                "region": {
-                  "startLine": 115
-                }
-              }
-            }
-          ],
-          "properties": {
-            "language": "markdown",
-            "severity": "warning",
-            "confidence": "hypothesis",
-            "detector": "deterministic",
-            "ruleVersion": "1.0.0",
-            "evidence": [
-              "docs/audit/"
             ],
             "repro": "nocowboy audit full (asset detector)"
           }
@@ -64577,7 +64506,7 @@
           "variant": "full",
           "version": "1.25.0",
           "date": "2026-11-08",
-          "commit": "8419c7fd794c"
+          "commit": "97cf6b8e3e8b"
         }
       }
     }

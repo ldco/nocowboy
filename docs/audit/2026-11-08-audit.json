@@ -2,9 +2,9 @@
   "variant": "full",
   "version": "1.25.0",
   "date": "2026-11-08",
-  "commit": "8419c7fd794c",
+  "commit": "97cf6b8e3e8b",
   "mode": "full",
-  "findings": 2025,
+  "findings": 2020,
   "confirmed": [
     {
       "id": "af_ac00f84b24b9bc8f43d11e57f15970ae",
@@ -4526,47 +4526,13 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/capability.ts",
-      "line": 187,
+      "line": 269,
       "evidence": [
         "exported as `UnsupportedLanguageCoverage`",
         "no incoming import or call edge outside the entrypoint allowlist"
       ],
       "repro": "bun scripts/graph-audit.ts",
       "message": "export `UnsupportedLanguageCoverage` has no consumer outside the entrypoint allowlist"
-    },
-    {
-      "id": "af_abfb76d4b14f400fc692f972ac265493",
-      "language": "any",
-      "ruleId": "graph/dead-exports",
-      "ruleVersion": "1.0.0",
-      "severity": "warning",
-      "confidence": "hypothesis",
-      "detector": "deterministic",
-      "path": "packages/opencode/src/nocowboy/audit/finding.ts",
-      "line": 79,
-      "evidence": [
-        "exported as `AuditFindingError`",
-        "no incoming import or call edge outside the entrypoint allowlist"
-      ],
-      "repro": "bun scripts/graph-audit.ts",
-      "message": "export `AuditFindingError` has no consumer outside the entrypoint allowlist"
-    },
-    {
-      "id": "af_782474e044dfb82ebd58b29393bd40a9",
-      "language": "any",
-      "ruleId": "graph/dead-exports",
-      "ruleVersion": "1.0.0",
-      "severity": "warning",
-      "confidence": "hypothesis",
-      "detector": "deterministic",
-      "path": "packages/opencode/src/nocowboy/audit/finding.ts",
-      "line": 89,
-      "evidence": [
-        "exported as `FindingIdentity`",
-        "no incoming import or call edge outside the entrypoint allowlist"
-      ],
-      "repro": "bun scripts/graph-audit.ts",
-      "message": "export `FindingIdentity` has no consumer outside the entrypoint allowlist"
     },
     {
       "id": "af_2d0a9647e56395e04833407692a86285",
@@ -4815,7 +4781,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/registry.ts",
-      "line": 60,
+      "line": 64,
       "evidence": [
         "exported as `AuditRuleError`",
         "no incoming import or call edge outside the entrypoint allowlist"
@@ -4832,7 +4798,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/registry.ts",
-      "line": 67,
+      "line": 71,
       "evidence": [
         "exported as `DuplicateAuditRuleError`",
         "no incoming import or call edge outside the entrypoint allowlist"
@@ -4849,7 +4815,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/registry.ts",
-      "line": 185,
+      "line": 189,
       "evidence": [
         "exported as `NormalizedFindings`",
         "no incoming import or call edge outside the entrypoint allowlist"
@@ -26545,6 +26511,156 @@
       "message": "duplicate config key options"
     },
     {
+      "id": "af_ed1900b70f7e62aa5d82447e3edacda0",
+      "language": "json",
+      "ruleId": "asset/json-secret",
+      "ruleVersion": "1.0.0",
+      "severity": "warning",
+      "confidence": "hypothesis",
+      "detector": "deterministic",
+      "path": "docs/audit/2026-11-08-audit.json",
+      "line": 328,
+      "evidence": [
+        "\"apiKey: \\\"env-token\\\",\",",
+        "\"apiKey: \\\"auth-token\\\",\",",
+        "\"apiKey: \\\"cf-aig-token\\\" })\"",
+        "\"apiKey: \\\"auth-key\\\",\"",
+        "\"apiKey: \\\"test-key\\\" },\",",
+        "\"apiKey: \\\"test-key\\\" }])\"",
+        "\"apiKey: \\\"configured-token\\\",\"",
+        "\"apiKey: \\\"stored-token\\\" }, request: {} },\",",
+        "\"apiKey: \\\"authenticated-token\\\", nocowboyOrganizationId: \\\"authenticated-org\\\" },\"",
+        "\"apiKey: \\\"configured\\\" },\"",
+        "\"apiKey: \\\"sk-test\\\" })\",",
+        "\"apiKey: \\\"sk-test\\\", headers: { \\\"x-source\\\": \\\"test\\\" } })\",",
+        "\"apiKey: \\\"sk-test\\\", auth })\",",
+        "\"apiKey: \\\"sk-test\\\", auth: RuntimeAuth.bearer(\\\"oauth-token\\\") })\",",
+        "\"apiKey: \\\"azure-key\\\", resourceName: \\\"resource\\\" })\",",
+        "\"apiKey: \\\"azure-key\\\", auth: RuntimeAuth.header(\\\"api-key\\\", \\\"override\\\") })\"",
+        "\"apiKey: \\\"fixture\\\" })).toMatchObject({\"",
+        "\"apiKey: \\\"test-bearer\\\",\"",
+        "\"apiKey: \\\"test-token\\\",\",",
+        "\"apiKey: \\\"provider-token\\\",\"",
+        "\"apiKey: \\\"test-giga-token\\\" })\",",
+        "\"apiKey: \\\"test-giga-token\\\",\"",
+        "\"apiKey: \\\"fixture\\\", // kilocode_change\",",
+        "\"apiKey: \\\"azure-key\\\",\",",
+        "\"apiKey: \\\"fresh-key\\\", headers: { authorization: \\\"Bearer stale\\\" } }),\"",
+        "\"apiKey: \\\"test-key\\\",\",",
+        "\"apiKey: \\\"test-key\\\" })\"",
+        "\"apiKey: \\\"fixture\\\", // kilocode_change\"",
+        "\"apiKey: \\\"test-key\\\" })\",",
+        "\"apiKey: \\\"test-key\\\",\"",
+        "\"apiKey: \\\"fixture\\\" }),\"",
+        "\"apiKey: \\\"kilo-token\\\",\"",
+        "\"apiKey: \\\"test-token\\\",\"",
+        "\"apiKey: \\\"{env:NOCOWBOY_CONSOLE_TOKEN}\\\" } } },\"",
+        "\"apiKey: \\\"idx-token\\\", baseUrl: \\\"https://idx.test\\\", organizationId: \\\"org_idx\\\" } } },\",",
+        "\"apiKey: \\\"idx-token\\\", baseUrl: \\\"https://idx.test\\\", organizationId: \\\"org_idx\\\" })\",",
+        "\"apiKey: \\\"idx-token\\\" } } } })).toBe(true)\",",
+        "\"apiKey: \\\"cfg-token\\\" } } } } }).apiKey,\",",
+        "\"apiKey: \\\"oauth-token\\\",\",",
+        "\"apiKey: \\\"kilo-token\\\" }\",",
+        "\"apiKey: \\\"openai-key\\\" } }, auth)).toBe(false)\"",
+        "\"apiKey: \\\"global-secret\\\" },\",",
+        "\"apiKey: \\\"secret\\\" } }\",",
+        "\"apiKey: \\\"secret\\\" },\",",
+        "\"apiKey: \\\"project-key\\\", baseUrl: \\\"https://project.test\\\" } }\",",
+        "\"apiKey: \\\"provider-key\\\" } } },\",",
+        "\"apiKey: \\\"secret\\\" }, searchMinScore: 0.4 },\",",
+        "\"apiKey: \\\"global\\\" },\"",
+        "\"apiKey: \\\"openai-token\\\",\",",
+        "\"apiKey: \\\"voyage-token\\\" },\"",
+        "\"apiKey: \\\"test-key\\\", baseURL: \\\"https://apertis.test/v1\\\" }),\",",
+        "\"apiKey: \\\"second\\\", baseURL: \\\"https://second.test/v1\\\" })\"",
+        "\"apiKey: \\\"test-key\\\" } } } } })\"",
+        "\"apiKey: \\\"global-secret\\\" },\"",
+        "\"apiKey: \\\"secret\\\" },\"",
+        "\"apiKey: \\\"test-key\\\", baseURL: `${server.url.origin}/v1` },\"",
+        "\"apiKey: \\\"test-key\\\", baseURL: \\\"http://localhost:1/v1\\\" },\"",
+        "\"apiKey: \\\"custom-key\\\",\",",
+        "\"apiKey: \\\"config-api-key\\\",\",",
+        "\"apiKey: \\\"test-api-key\\\",\",",
+        "\"apiKey: \\\"not-needed\\\",\",",
+        "\"apiKey: \\\"new-key\\\",\",",
+        "\"apiKey: \\\"test-key\\\" },\"",
+        "\"apiKey: \\\"test-openai-key\\\",\",",
+        "\"apiKey: \\\"test-anthropic-key\\\",\",",
+        "\"apiKey: \\\"test-google-key\\\",\"",
+        "\"\\\"source\\\": \\\"const OPERATIONS: Record<string, (value: number) => number> = {\\\\n  double: (value) => value * 2,\\\\n}\\\\n\\\\nexport function run(name: string, value: number): number {\\\\n  const operation = OPERATIONS[name]\\\\n  if (!operation) throw new Error(\\\\\\\"unknown operation\\\\\\\")\\\\n  return operation(value)\\\\n}\\\\n\\\\nexport function render(element: HTMLElement, text: string): void {\\\\n  element.textContent = text\\\\n}\\\\n\\\\nfunction requiredEnv(name: string): string {\\\\n  const value = process.env[name]\\\\n  if (!value) throw new Error(`missing ${name}`)\\\\n  return value\\\\n}\\\\n\\\\nexport const config = {\\\\n  apiKey: requiredEnv(\\\\\\\"API_KEY\\\\\\\"),\\\\n  password: requiredEnv(\\\\\\\"DB_PASSWORD\\\\\\\"),\\\\n}\\\\n\\\\nexport async function saveAll(items: string[]): Promise<void> {\\\\n  for (const item of items) await save(item)\\\\n}\\\\n\\\"\""
+      ],
+      "repro": "nocowboy audit full (asset detector)",
+      "message": "possible secret in apikey"
+    },
+    {
+      "id": "af_b3924b8a0e4f621e94283b3c0c7e8845",
+      "language": "json",
+      "ruleId": "asset/json-secret",
+      "ruleVersion": "1.0.0",
+      "severity": "warning",
+      "confidence": "hypothesis",
+      "detector": "deterministic",
+      "path": "docs/audit/2026-11-08-audit.json",
+      "line": 791,
+      "evidence": [
+        "\"API_KEY: \\\"secret123\\\",\""
+      ],
+      "repro": "nocowboy audit full (asset detector)",
+      "message": "possible secret in api_key"
+    },
+    {
+      "id": "af_eec60220745aec7361280c0306f536dd",
+      "language": "json",
+      "ruleId": "asset/json-secret",
+      "ruleVersion": "1.0.0",
+      "severity": "warning",
+      "confidence": "hypothesis",
+      "detector": "deterministic",
+      "path": "docs/audit/2026-11-08-audit.json",
+      "line": 825,
+      "evidence": [
+        "\"password: \\\"rss-benchmark-secret\\\" }\"",
+        "\"password: \\\"cli-secret\\\", username: \\\"bob\\\" })).toEqual({\"",
+        "\"password: \\\"secret\\\" })),\"",
+        "\"password: \\\"secret\\\" } }).request(\"",
+        "\"password: \\\"listen-secret\\\" }\"",
+        "\"password: \\\"secret\\\" })\"",
+        "\"password: \\\"secret\\\" }).file.read({ path: \\\"hello.txt\\\" }),\",",
+        "\"password: \\\"secret\\\",\"",
+        "\"password: \\\"secret\\\",\",",
+        "\"password: \\\"secret\\\", username: \\\"kilo\\\" }).request(path) // kilocode_change\",",
+        "\"password: \\\"secret\\\", username: \\\"kilo\\\" }).request(\\\"/\\\", {\"",
+        "\"password: \\\"shared-server-secret\\\" }\"",
+        "\"\\\"source\\\": \\\"export const config = {\\\\n  password: \\\\\\\"hunter2hunter2\\\\\\\",\\\\n}\\\\n\\\"\""
+      ],
+      "repro": "nocowboy audit full (asset detector)",
+      "message": "possible secret in password"
+    },
+    {
+      "id": "af_1eff9107050de71a9a77fae817b5bfec",
+      "language": "json",
+      "ruleId": "asset/json-secret",
+      "ruleVersion": "1.0.0",
+      "severity": "warning",
+      "confidence": "hypothesis",
+      "detector": "deterministic",
+      "path": "docs/audit/2026-11-08-audit.json",
+      "line": 857,
+      "evidence": [
+        "\"secret: \\\"ignore-notebook-metadata\\\" },\"",
+        "\"secret = \\\"user secret prompt\\\"\"",
+        "\"secret = \\\"correct-horse-battery-staple\\\"\"",
+        "\"secret = \\\"OPERATION-NIGHTJAR-SECRET-9f3a\\\"\"",
+        "\"secret: \\\"sec_123\\\",\"",
+        "\"secret: \\\"supersecretkey\\\",\",",
+        "\"secret: \\\"secret\\\", url: \\\"https://ok.example.com\\\" }),\",",
+        "\"secret: \\\"secret\\\", url: \\\"https://missing.example.com\\\" }),\"",
+        "\"SECRET = \\\"wake-secret-0123456789\\\"\""
+      ],
+      "repro": "nocowboy audit full (asset detector)",
+      "message": "possible secret in secret"
+    },
+    {
       "id": "af_033772d7a303a558ed15858fb10defc4",
       "language": "json",
       "ruleId": "asset/json-secret",
@@ -26721,102 +26837,6 @@
       "message": "backticked repository path does not exist: scripts/principles-check.ts"
     },
     {
-      "id": "af_e892b8ae1e8c3ada1dc99f599eedb95a",
-      "language": "markdown",
-      "ruleId": "asset/markdown-stale-reference",
-      "ruleVersion": "1.0.0",
-      "severity": "warning",
-      "confidence": "hypothesis",
-      "detector": "deterministic",
-      "path": "docs/ROADMAP.md",
-      "line": 40,
-      "evidence": [
-        "packages/opencode/src/nocowboy/audit/rules/devops.ts"
-      ],
-      "repro": "nocowboy audit full (asset detector)",
-      "message": "backticked repository path does not exist: packages/opencode/src/nocowboy/audit/rules/devops.ts"
-    },
-    {
-      "id": "af_df978ba9b07949a2ed423e2496881bf4",
-      "language": "markdown",
-      "ruleId": "asset/markdown-stale-reference",
-      "ruleVersion": "1.0.0",
-      "severity": "warning",
-      "confidence": "hypothesis",
-      "detector": "deterministic",
-      "path": "docs/ROADMAP.md",
-      "line": 96,
-      "evidence": [
-        "test/nocowboy/audit/precision/legal/"
-      ],
-      "repro": "nocowboy audit full (asset detector)",
-      "message": "backticked repository path does not exist: test/nocowboy/audit/precision/legal/"
-    },
-    {
-      "id": "af_9b5bbf8adf8134a253f49860ad27e2f3",
-      "language": "markdown",
-      "ruleId": "asset/markdown-stale-reference",
-      "ruleVersion": "1.0.0",
-      "severity": "warning",
-      "confidence": "hypothesis",
-      "detector": "deterministic",
-      "path": "docs/ROADMAP.md",
-      "line": 163,
-      "evidence": [
-        "packages/opencode/src/nocowboy/audit/semantic/prompts/rise.md"
-      ],
-      "repro": "nocowboy audit full (asset detector)",
-      "message": "backticked repository path does not exist: packages/opencode/src/nocowboy/audit/semantic/prompts/rise.md"
-    },
-    {
-      "id": "af_64629dad0374a7192250550659af0b1e",
-      "language": "markdown",
-      "ruleId": "asset/markdown-stale-reference",
-      "ruleVersion": "1.0.0",
-      "severity": "warning",
-      "confidence": "hypothesis",
-      "detector": "deterministic",
-      "path": "docs/ROADMAP.md",
-      "line": 164,
-      "evidence": [
-        "packages/opencode/src/nocowboy/audit/precision/corpus/rise/"
-      ],
-      "repro": "nocowboy audit full (asset detector)",
-      "message": "backticked repository path does not exist: packages/opencode/src/nocowboy/audit/precision/corpus/rise/"
-    },
-    {
-      "id": "af_6ec64006824476348b4884dc3a9a6288",
-      "language": "markdown",
-      "ruleId": "asset/markdown-stale-reference",
-      "ruleVersion": "1.0.0",
-      "severity": "warning",
-      "confidence": "hypothesis",
-      "detector": "deterministic",
-      "path": "docs/ROADMAP.md",
-      "line": 166,
-      "evidence": [
-        "docs/architecture/pm4-pillars.md"
-      ],
-      "repro": "nocowboy audit full (asset detector)",
-      "message": "backticked repository path does not exist: docs/architecture/pm4-pillars.md"
-    },
-    {
-      "id": "af_7978bb512815439cf0e88046203186b6",
-      "language": "markdown",
-      "ruleId": "asset/markdown-stale-reference",
-      "ruleVersion": "1.0.0",
-      "severity": "warning",
-      "confidence": "hypothesis",
-      "detector": "deterministic",
-      "path": "docs/ROADMAP.md",
-      "line": 166,
-      "evidence": [
-        "docs/contributing/pm4-style-rules.md"
-      ],
-      "repro": "nocowboy audit full (asset detector)",
-      "message": "backticked repository path does not exist: docs/contributing/pm4-style-rules.md"
-    },
-    {
       "id": "af_d9d05e8ca6f98e9231813881d72de2c9",
       "language": "markdown",
       "ruleId": "asset/markdown-stale-reference",
@@ -26825,7 +26845,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "docs/ROADMAP.md",
-      "line": 268,
+      "line": 46,
       "evidence": [
         "packages/opencode/src/nocowboy/audit/stacks/profiles/nocowboy.ts"
       ],
@@ -26841,7 +26861,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "docs/ROADMAP.md",
-      "line": 299,
+      "line": 77,
       "evidence": [
         "src/project/pm.config.ts"
       ],
@@ -26857,12 +26877,28 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "docs/ROADMAP.md",
-      "line": 299,
+      "line": 77,
       "evidence": [
         "src/lib/config/modules.ts"
       ],
       "repro": "nocowboy audit full (asset detector)",
       "message": "backticked repository path does not exist: src/lib/config/modules.ts"
+    },
+    {
+      "id": "af_7978bb512815439cf0e88046203186b6",
+      "language": "markdown",
+      "ruleId": "asset/markdown-stale-reference",
+      "ruleVersion": "1.0.0",
+      "severity": "warning",
+      "confidence": "hypothesis",
+      "detector": "deterministic",
+      "path": "docs/ROADMAP.md",
+      "line": 79,
+      "evidence": [
+        "docs/contributing/pm4-style-rules.md"
+      ],
+      "repro": "nocowboy audit full (asset detector)",
+      "message": "backticked repository path does not exist: docs/contributing/pm4-style-rules.md"
     },
     {
       "id": "af_a2c456ce453e3174e0620ce0f3aa459f",
@@ -26873,7 +26909,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "docs/ROADMAP.md",
-      "line": 311,
+      "line": 89,
       "evidence": [
         "packages/opencode/src/nocowboy/audit/stacks/profiles/puppetmaster.ts"
       ],
@@ -26889,7 +26925,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "docs/ROADMAP.md",
-      "line": 631,
+      "line": 409,
       "evidence": [
         "packages/opencode/src/nocowboy/roadmap/evidence-report.ts"
       ],
@@ -26905,7 +26941,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "docs/ROADMAP.md",
-      "line": 632,
+      "line": 410,
       "evidence": [
         "test/nocowboy/feature-evidence-report.test.ts"
       ],
@@ -26921,7 +26957,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "docs/ROADMAP.md",
-      "line": 632,
+      "line": 410,
       "evidence": [
         "test/nocowboy/docs-gen.test.ts"
       ],
@@ -26937,7 +26973,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "docs/ROADMAP.md",
-      "line": 734,
+      "line": 512,
       "evidence": [
         "test/nocowboy/merge-artifact.test.ts"
       ],
@@ -26953,7 +26989,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "docs/ROADMAP.md",
-      "line": 783,
+      "line": 561,
       "evidence": [
         "test/nocowboy/worker-sandbox.test.ts"
       ],
@@ -28897,22 +28933,6 @@
       "message": "backticked repository path does not exist: packaging/mcp-servers"
     },
     {
-      "id": "af_4e1902a0c5e575ac46fe45094283c932",
-      "language": "markdown",
-      "ruleId": "asset/markdown-stale-reference",
-      "ruleVersion": "1.0.0",
-      "severity": "warning",
-      "confidence": "hypothesis",
-      "detector": "deterministic",
-      "path": "docs/features/audit-button.md",
-      "line": 32,
-      "evidence": [
-        "docs/audit"
-      ],
-      "repro": "nocowboy audit full (asset detector)",
-      "message": "backticked repository path does not exist: docs/audit"
-    },
-    {
       "id": "af_6b31d6e3fdd87bc3a09c21b04ef659e9",
       "language": "markdown",
       "ruleId": "asset/markdown-stale-reference",
@@ -28927,22 +28947,6 @@
       ],
       "repro": "nocowboy audit full (asset detector)",
       "message": "backticked repository path does not exist: scripts/audit-deps-baseline.json"
-    },
-    {
-      "id": "af_ef97e42d96a9ad9305a05d9ad0c1ce3f",
-      "language": "markdown",
-      "ruleId": "asset/markdown-stale-reference",
-      "ruleVersion": "1.0.0",
-      "severity": "warning",
-      "confidence": "hypothesis",
-      "detector": "deterministic",
-      "path": "docs/features/audit-full-report.md",
-      "line": 115,
-      "evidence": [
-        "docs/audit/"
-      ],
-      "repro": "nocowboy audit full (asset detector)",
-      "message": "backticked repository path does not exist: docs/audit/"
     },
     {
       "id": "af_8e62382652609fb31cc023ea990ffb5f",
@@ -33802,7 +33806,7 @@
     {
       "subsystem": "asset:fixture",
       "language": "excluded",
-      "reason": "fixture (162 file(s))"
+      "reason": "fixture (190 file(s))"
     },
     {
       "subsystem": "asset:json",
@@ -33812,7 +33816,7 @@
     {
       "subsystem": "asset:json:too-large",
       "language": "json",
-      "reason": "too-large (1 file(s))"
+      "reason": "too-large (2 file(s))"
     },
     {
       "subsystem": "asset:svg",
@@ -33831,9 +33835,9 @@
     }
   ],
   "graph": {
-    "findings": 1086,
-    "files": 2818,
-    "structuredFiles": 2814,
+    "findings": 1084,
+    "files": 2887,
+    "structuredFiles": 2883,
     "selfReexports": {
       "statements": 200,
       "files": [
@@ -34045,7 +34049,7 @@
       "kind": "graph",
       "before": 896,
       "after": 896,
-      "fixed": 4,
+      "fixed": 6,
       "new": 0,
       "unseen": 7,
       "shrink": {
@@ -34064,6 +34068,15 @@
             "expires": "2027-03-31"
           },
           {
+            "id": "af_782474e044dfb82ebd58b29393bd40a9",
+            "ruleId": "graph/dead-exports",
+            "path": "packages/opencode/src/nocowboy/audit/finding.ts",
+            "ageDays": 1,
+            "owner": "opencode-maintainers",
+            "reason": "Export has no import, call or namespace access in the scanned tree; it is kept as internal/public surface or consumed dynamically (plugin/registry loading). The 1.25.0 precision pass no longer reports members of a used namespace. Remove the export or wire a real consumer before the expiry.",
+            "expires": "2027-03-31"
+          },
+          {
             "id": "af_895e8cededdc00e4bedda2ec6690f0ac",
             "ruleId": "graph/dead-exports",
             "path": "packages/opencode/src/nocowboy/audit/cache.ts",
@@ -34076,6 +34089,15 @@
             "id": "af_96d2e1beca265cf14c2e733aed98ed89",
             "ruleId": "graph/dead-exports",
             "path": "packages/opencode/src/nocowboy/audit/rules/graph.ts",
+            "ageDays": 1,
+            "owner": "opencode-maintainers",
+            "reason": "Export has no import, call or namespace access in the scanned tree; it is kept as internal/public surface or consumed dynamically (plugin/registry loading). The 1.25.0 precision pass no longer reports members of a used namespace. Remove the export or wire a real consumer before the expiry.",
+            "expires": "2027-03-31"
+          },
+          {
+            "id": "af_abfb76d4b14f400fc692f972ac265493",
+            "ruleId": "graph/dead-exports",
+            "path": "packages/opencode/src/nocowboy/audit/finding.ts",
             "ageDays": 1,
             "owner": "opencode-maintainers",
             "reason": "Export has no import, call or namespace access in the scanned tree; it is kept as internal/public surface or consumed dynamically (plugin/registry loading). The 1.25.0 precision pass no longer reports members of a used namespace. Remove the export or wire a real consumer before the expiry.",
@@ -34200,8 +34222,8 @@
       "kind": "workflow",
       "before": 949,
       "after": 949,
-      "fixed": 4,
-      "new": 578,
+      "fixed": 6,
+      "new": 575,
       "unseen": 7,
       "shrink": {
         "kind": "workflow",
@@ -34213,6 +34235,15 @@
             "id": "af_0f745a09eb24a8a3584ff1c13afebd49",
             "ruleId": "graph/dead-exports",
             "path": "packages/opencode/src/nocowboy/audit/cache.ts",
+            "ageDays": 1,
+            "owner": "opencode-maintainers",
+            "reason": "Export has no import, call or namespace access in the scanned tree; it is kept as internal/public surface or consumed dynamically (plugin/registry loading). The 1.25.0 precision pass no longer reports members of a used namespace. Remove the export or wire a real consumer before the expiry.",
+            "expires": "2027-03-31"
+          },
+          {
+            "id": "af_782474e044dfb82ebd58b29393bd40a9",
+            "ruleId": "graph/dead-exports",
+            "path": "packages/opencode/src/nocowboy/audit/finding.ts",
             "ageDays": 1,
             "owner": "opencode-maintainers",
             "reason": "Export has no import, call or namespace access in the scanned tree; it is kept as internal/public surface or consumed dynamically (plugin/registry loading). The 1.25.0 precision pass no longer reports members of a used namespace. Remove the export or wire a real consumer before the expiry.",
@@ -34231,6 +34262,15 @@
             "id": "af_96d2e1beca265cf14c2e733aed98ed89",
             "ruleId": "graph/dead-exports",
             "path": "packages/opencode/src/nocowboy/audit/rules/graph.ts",
+            "ageDays": 1,
+            "owner": "opencode-maintainers",
+            "reason": "Export has no import, call or namespace access in the scanned tree; it is kept as internal/public surface or consumed dynamically (plugin/registry loading). The 1.25.0 precision pass no longer reports members of a used namespace. Remove the export or wire a real consumer before the expiry.",
+            "expires": "2027-03-31"
+          },
+          {
+            "id": "af_abfb76d4b14f400fc692f972ac265493",
+            "ruleId": "graph/dead-exports",
+            "path": "packages/opencode/src/nocowboy/audit/finding.ts",
             "ageDays": 1,
             "owner": "opencode-maintainers",
             "reason": "Export has no import, call or namespace access in the scanned tree; it is kept as internal/public surface or consumed dynamically (plugin/registry loading). The 1.25.0 precision pass no longer reports members of a used namespace. Remove the export or wire a real consumer before the expiry.",
@@ -35179,13 +35219,13 @@
     "note": "not run: no independent verifier attestation was supplied (pass --attestations <file>); 85 confirmed finding(s) have no independent verdict"
   },
   "cost": {
-    "targets": 2831,
-    "graphFiles": 2818,
-    "structuredFiles": 2814,
+    "targets": 2900,
+    "graphFiles": 2887,
+    "structuredFiles": 2883,
     "detectorFamilies": 3,
     "baselineEntries": 1849,
     "precisionCases": 31,
-    "findings": 2025
+    "findings": 2020
   },
   "command": "nocowboy audit full --report --date 2026-11-08"
 }
