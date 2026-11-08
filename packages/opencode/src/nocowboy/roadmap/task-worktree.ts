@@ -24,6 +24,16 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { AUDIT_BASELINES } from "@/nocowboy/audit/baseline"
 import { parseRenameMap, rewriteRoadmapVerify, rewriteVerifyPath } from "./verify-drift"
 import { runMergeQueue, type QueueStepOutcome } from "./merge-queue"
+import {
+  buildTouchMap,
+  importNeighbors,
+  interactionSurface,
+  readDeclaredZone,
+  writeTouchMapState,
+  type InteractionSurface,
+  type TouchItemInput,
+  type TouchMap,
+} from "./touch-map"
 import { clearWorkerSession, clearApproval, recordApproval } from "./worker-session"
 import { ensureLinkedTask, type LinkedTaskSummary, type TaskLinkSender } from "./task-link"
 import { regenerateRoadmapDocs } from "./docs-regen"
@@ -2295,6 +2305,12 @@ export interface FinishQueueResult {
   sha?: string
   /** Audit #1 of a single-branch queue, exactly as `finish` reported it. */
   audit?: MergeAudit
+  /**
+   * The deterministic touch map of the batch: which items ran/merged in which
+   * window and the exact overlap that forced a split. Also the 1.27.0
+   * `batch-review` interaction surface (single source, no second heuristic).
+   */
+  interaction?: InteractionSurface
   error?: string
   cancelled?: boolean
   timedOut?: boolean
@@ -2418,6 +2434,82 @@ async function prepareStack(
   return { ok: true, directories }
 }
 
+/** Declared prerequisites of a roadmap feature (both spellings the roadmap reads). */
+function declaredDependencies(feature: unknown): string[] {
+  if (!feature || typeof feature !== "object") return []
+  const item = feature as { depends_on?: unknown; dependsOn?: unknown }
+  const raw = item.depends_on ?? item.dependsOn
+  if (!Array.isArray(raw)) return []
+  return raw.filter((dep): dep is string => typeof dep === "string" && dep.length > 0)
+}
+
+/**
+ * The batch's actual touch map: each branch's changed paths from `git diff`
+ * against its recorded base, the ticket's declared zone, declared `depends_on`,
+ * and the one-hop import neighbours of the changed files.
+ *
+ * The graph is the trunk graph. A file that exists only on a branch has no
+ * neighbours until it merges; that is a miss, never a false "no overlap" claim,
+ * because the direct file intersection is still checked. A branch rebased onto
+ * a neighbour (after an interrupted queue) can over-report changed paths — that
+ * only serializes more, never less.
+ */
+async function queueTouchMap(
+  ctx: Ctx,
+  root: string,
+  ids: string[],
+): Promise<{ ok: true; map: TouchMap } | { ok: false; error: string }> {
+  const roadmap = readRoadmapMerged(root)
+  const features = new Map<string, unknown>()
+  for (const feature of roadmap.data?.features ?? []) {
+    if (typeof feature?.id === "string") features.set(feature.id, feature)
+  }
+  const items: TouchItemInput[] = []
+  const allChanged: string[] = []
+  for (const id of ids) {
+    const branch = taskBranch(id)
+    let base = await baseShaFor(ctx, root, branch)
+    if (!base) {
+      const mergeBase = await git(ctx, root, ["merge-base", "HEAD", branch], "merge-base touch map", { quiet: true })
+      if (!mergeBase.ok) {
+        return { ok: false, error: `cannot compute the touch map for "${id}": ${failure(mergeBase, "merge-base failed")}` }
+      }
+      base = mergeBase.stdout.trim()
+      if (!base) return { ok: false, error: `cannot compute the touch map for "${id}": the branch has no merge base` }
+    }
+    const diff = await git(
+      ctx,
+      root,
+      ["diff", "--find-renames=40%", "--name-status", base, branch],
+      "touch map diff",
+      { quiet: true },
+    )
+    if (!diff.ok) return { ok: false, error: `cannot compute the touch map for "${id}": ${failure(diff, "git diff failed")}` }
+    const changed = new Set<string>()
+    for (const entry of parseNameStatus(diff.stdout)) {
+      changed.add(entry.path)
+      if (entry.from) changed.add(entry.from)
+    }
+    // A worker that has not committed yet still has its zone in the worktree.
+    // `prepareStack` commits exactly this state, so the precheck must see it.
+    const directory = worktreePath(root, id)
+    const status = await git(ctx, directory, ["status", "--porcelain", "--untracked-files=all"], "touch map status", { quiet: true })
+    if (!status.ok) return { ok: false, error: `cannot compute the touch map for "${id}": ${failure(status, "git status failed")}` }
+    for (const entry of parseStatus(status.stdout)) {
+      changed.add(entry.path)
+      if (entry.from) changed.add(entry.from)
+    }
+    const feature = features.get(id)
+    const source = feature && typeof feature === "object" && typeof (feature as { source?: unknown }).source === "string"
+      ? (feature as { source: string }).source
+      : undefined
+    items.push({ id, changed: [...changed], declared: readDeclaredZone(root, source), dependsOn: declaredDependencies(feature) })
+    allChanged.push(...changed)
+  }
+  const neighbors = importNeighbors(root, allChanged)
+  return { ok: true, map: buildTouchMap({ items, neighbors, width: ids.length }) }
+}
+
 /**
  * Finish a batch as a merge queue.
  *
@@ -2521,64 +2613,125 @@ export async function finishQueue(input: FinishQueueInput): Promise<FinishQueueR
     }
   }
 
+  // Deterministic precheck before touching the stack: every item's actual
+  // changed paths (git diff) plus their one-hop import neighbours. Items that
+  // share a file or a neighbour are placed in different parallel windows, so
+  // the queue never verifies or merges them as one concurrent unit.
+  const touch = await queueTouchMap(ctx, root, ids)
+  if (!touch.ok) {
+    return {
+      ok: false,
+      merged: [],
+      failed: [],
+      conflicts: [],
+      runs: 0,
+      bisectionRuns: 0,
+      single: false,
+      error: touch.error,
+      worktreeKept: true,
+      logPath,
+    }
+  }
+  const interaction = interactionSurface(touch.map)
+  // Persist for the next batch selection (the "previous touch map") and for
+  // 1.27.0 batch-review. Best-effort: losing the state file degrades to no
+  // previous zone, it never changes this queue's decision.
+  writeTouchMapState(root, touch.map)
+  if (interaction.windows.length > 1) {
+    emitStep(ctx, "touch-map", `→ Очередь разведена по ${interaction.windows.length} окнам (пересечение файлов/соседей)`)
+  }
+
   const originalTips = new Map<string, string>()
   let directories = new Map<string, string>()
 
-  const outcome = await runMergeQueue({
-    ids,
-    prepare: async (remaining): Promise<QueueStepOutcome> => {
-      const prepared = await prepareStack(ctx, root, remaining, originalTips, message)
-      directories = prepared.directories
-      if (prepared.ok) return { ok: true }
-      return {
-        ok: false,
-        error: prepared.error,
-        conflicts: prepared.conflicts,
-        cancelled: prepared.cancelled,
-        timedOut: prepared.timedOut,
-      }
-    },
-    verify: async (prefix) => {
-      if (!commands || commands.length === 0) return { ok: true }
-      const id = prefix[prefix.length - 1]
-      const directory = directories.get(id)
-      if (!directory) return { ok: false, output: `no prepared worktree for "${id}"` }
-      const result = await runVerify(ctx, directory, commands.map((cmd) => ({ cmd })))
-      if (result.ok) return { ok: true }
-      return {
-        ok: false,
-        output: result.output ?? result.error,
-        cancelled: result.cancelled,
-        timedOut: result.timedOut,
-      }
-    },
-    merge: async (id): Promise<QueueStepOutcome> => {
-      const result = await finish({ root, id, message, ...options })
-      if (result.ok) return { ok: true }
-      return {
-        ok: false,
-        error: result.error,
-        conflicts: result.conflicts,
-        cancelled: result.cancelled,
-        timedOut: result.timedOut,
-      }
-    },
-  })
+  const run = (window: string[]) =>
+    runMergeQueue({
+      ids: window,
+      prepare: async (remaining): Promise<QueueStepOutcome> => {
+        const prepared = await prepareStack(ctx, root, remaining, originalTips, message)
+        directories = prepared.directories
+        if (prepared.ok) return { ok: true }
+        return {
+          ok: false,
+          error: prepared.error,
+          conflicts: prepared.conflicts,
+          cancelled: prepared.cancelled,
+          timedOut: prepared.timedOut,
+        }
+      },
+      verify: async (prefix) => {
+        if (!commands || commands.length === 0) return { ok: true }
+        const id = prefix[prefix.length - 1]
+        const directory = directories.get(id)
+        if (!directory) return { ok: false, output: `no prepared worktree for "${id}"` }
+        const result = await runVerify(ctx, directory, commands.map((cmd) => ({ cmd })))
+        if (result.ok) return { ok: true }
+        return {
+          ok: false,
+          output: result.output ?? result.error,
+          cancelled: result.cancelled,
+          timedOut: result.timedOut,
+        }
+      },
+      merge: async (id): Promise<QueueStepOutcome> => {
+        const result = await finish({ root, id, message, ...options })
+        if (result.ok) return { ok: true }
+        return {
+          ok: false,
+          error: result.error,
+          conflicts: result.conflicts,
+          cancelled: result.cancelled,
+          timedOut: result.timedOut,
+        }
+      },
+    })
 
-  emitStep(ctx, "queue", outcome.ok ? `→ Очередь мержей: влито ${outcome.merged.length}` : `→ Очередь мержей остановлена`)
+  const merged: string[] = []
+  const failed: QueueFailureReport[] = []
+  let runs = 0
+  let bisectionRuns = 0
+  let hardStop: { error: string; conflicts: string[]; cancelled: boolean; timedOut: boolean } | undefined
+
+  // Windows run one after another: the next window rebases on the trunk the
+  // previous one produced, which is exactly what keeps shared-file items from
+  // merging in one blind parallel step. Within a window the queue still
+  // bisects an isolated failure, so a red item cannot block its disjoint peers.
+  for (const window of interaction.windows) {
+    const outcome = await run(window)
+    merged.push(...outcome.merged)
+    failed.push(...outcome.failed.map((item) => ({ id: item.id, output: item.output, report: item.report })))
+    runs += outcome.runs
+    bisectionRuns += outcome.bisectionRuns
+    if (outcome.error || outcome.conflicts.length > 0 || outcome.cancelled || outcome.timedOut) {
+      hardStop = {
+        error: outcome.error ?? "the merge queue stopped",
+        conflicts: outcome.conflicts,
+        cancelled: outcome.cancelled,
+        timedOut: outcome.timedOut,
+      }
+      break
+    }
+  }
+
+  emitStep(
+    ctx,
+    "queue",
+    hardStop || failed.length > 0 ? `→ Очередь мержей остановлена` : `→ Очередь мержей: влито ${merged.length}`,
+  )
 
   return {
-    ok: outcome.ok,
-    merged: outcome.merged,
-    failed: outcome.failed.map((item) => ({ id: item.id, output: item.output, report: item.report })),
-    conflicts: outcome.conflicts,
-    runs: outcome.runs,
-    bisectionRuns: outcome.bisectionRuns,
+    ok: !hardStop && failed.length === 0,
+    merged,
+    failed,
+    conflicts: hardStop?.conflicts ?? [],
+    runs,
+    bisectionRuns,
     single: false,
-    ...(outcome.error ? { error: outcome.error } : {}),
-    cancelled: outcome.cancelled,
-    timedOut: outcome.timedOut,
-    ...(outcome.ok ? {} : { worktreeKept: true }),
+    interaction,
+    ...(hardStop ? { error: hardStop.error } : {}),
+    cancelled: hardStop?.cancelled ?? false,
+    timedOut: hardStop?.timedOut ?? false,
+    ...(hardStop ? { worktreeKept: true } : {}),
     logPath,
   }
 }

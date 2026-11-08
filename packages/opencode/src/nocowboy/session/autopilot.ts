@@ -18,6 +18,7 @@ import type { MessageV2 } from "@/session/message-v2"
 import { ROADMAP_PARALLEL_MAX, formatMaxTurns, type Goal } from "./goal"
 import { roadmapGate } from "./stage-machine" // nocowboy_change - deterministic stage gate
 import { isKnownStatus, normalizeStatus } from "@/nocowboy/roadmap/status"
+import { buildTouchMap, previousChangedPaths, readDeclaredZone, type TouchMap } from "@/nocowboy/roadmap/touch-map"
 import type { TaskWorktreeInfo } from "@/nocowboy/roadmap/task-worktree"
 
 /**
@@ -166,6 +167,18 @@ export namespace Autopilot {
       attempts: number
       failed: FailedDirective[]
     }>
+    /**
+     * Declared touch zone per item: the files/subsystem named by its backlog
+     * ticket plus the changed paths of the previous touch map. Present only
+     * when at least one item declares a zone; an item without one is not
+     * guessed at (the post-worker diff still checks it).
+     */
+    zones?: Record<string, string[]>
+    /**
+     * Declared `depends_on` per item. The touch map records a declared
+     * dependency as its own overlap reason even when the zones are disjoint.
+     */
+    dependencies?: Record<string, string[]>
   }
 
   const EMPTY_ROADMAP: RoadmapSummary = {
@@ -315,6 +328,8 @@ export namespace Autopilot {
         },
       ]
     })
+    const dependencies: Record<string, string[]> = {}
+    for (const row of rows) if (row.deps.length > 0) dependencies[row.id] = [...row.deps]
     return {
       hasFeatures: true,
       inProgress: byStatus("in_progress"),
@@ -329,6 +344,7 @@ export namespace Autopilot {
       blockedUnmet,
       unblock: unblockIDs,
       remediations,
+      ...(Object.keys(dependencies).length > 0 ? { dependencies } : {}),
     }
   }
 
@@ -348,9 +364,40 @@ export namespace Autopilot {
     // Blocked work gates the queue: start only the ready dependencies that
     // unblock it, never unrelated planned work. A blocked item with no
     // unfinished dependency needs a decision, not a worker.
-    if (summary.blocked.length > 0) return summary.unblock.slice(0, w)
-    if (summary.ready.length > 0) return summary.ready.slice(0, w)
+    if (summary.blocked.length > 0) return firstTouchWindow(summary.unblock, summary, w)
+    if (summary.ready.length > 0) return firstTouchWindow(summary.ready, summary, w)
     return summary.actionable.slice(0, 1)
+  }
+
+  /**
+   * The touch map of the candidates a run may start, or undefined when no item
+   * declares a zone. This is the batch-selection half of the precheck: declared
+   * files/subsystems are compared before any worktree is provisioned.
+   */
+  export function batchTouchMap(summary: RoadmapSummary, width: number): TouchMap | undefined {
+    const w = batchWidth(width)
+    const candidates = summary.blocked.length > 0 ? summary.unblock : summary.ready
+    if (candidates.length === 0) return undefined
+    const zones = summary.zones
+    if (!zones) return undefined
+    const items = candidates.map((id) => ({
+      id,
+      declared: zones[id] ?? [],
+      dependsOn: summary.dependencies?.[id] ?? [],
+    }))
+    if (items.every((item) => item.declared.length === 0)) return undefined
+    return buildTouchMap({ items, width: w })
+  }
+
+  /**
+   * The first parallel window: candidates that do not touch the same declared
+   * zone. An overlapping second item is deferred to a later batch instead of
+   * being provisioned next to the first.
+   */
+  function firstTouchWindow(candidates: string[], summary: RoadmapSummary, width: number): string[] {
+    const map = batchTouchMap(summary, width)
+    if (!map) return candidates.slice(0, width)
+    return map.windows[0] ?? []
   }
 
   /**
@@ -481,7 +528,32 @@ export namespace Autopilot {
     // history, so archiving done features cannot rewind the run.
     const merged = readRoadmapMerged(root)
     if (merged.error || !merged.data) return EMPTY_ROADMAP
-    return roadmapSummaryFrom(merged.data)
+    return withDeclaredZones(root, roadmapSummaryFrom(merged.data), merged.data)
+  }
+
+  /**
+   * Attach each actionable item's declared zone: the ticket's files/subsystem
+   * plus what the previous touch map says the item actually changed. Best-effort
+   * by design — an unreadable ticket contributes nothing, it never stops a run.
+   */
+  function withDeclaredZones(root: string, summary: RoadmapSummary, data: { features?: Array<{ id?: unknown; source?: unknown }> }): RoadmapSummary {
+    if (!summary.hasFeatures || summary.actionable.length === 0) return summary
+    const sources = new Map<string, string>()
+    for (const feature of data.features ?? []) {
+      if (typeof feature?.id === "string" && typeof feature.source === "string") sources.set(feature.id, feature.source)
+    }
+    const previous = previousChangedPaths(root)
+    const zones: Record<string, string[]> = {}
+    // Only the items a batch could actually start need a zone: an item that is
+    // not ready cannot be compared at selection, and reading every ticket in a
+    // large roadmap would add I/O to every turn for no decision.
+    for (const id of new Set([...summary.ready, ...summary.unblock])) {
+      const zone = new Set<string>(previous[id] ?? [])
+      for (const file of readDeclaredZone(root, sources.get(id))) zone.add(file)
+      if (zone.size > 0) zones[id] = [...zone].sort()
+    }
+    if (Object.keys(zones).length === 0) return summary
+    return { ...summary, zones }
   }
 
   /**

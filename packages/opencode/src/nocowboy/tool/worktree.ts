@@ -4,6 +4,7 @@ import { Effect, Fiber, Queue, Stream, Schema } from "effect"
 import path from "node:path"
 import { existsSync } from "node:fs"
 import { readRoadmapMerged } from "@/nocowboy/roadmap/archive"
+import { renderInteractionSurface } from "@/nocowboy/roadmap/touch-map"
 import { InstanceState } from "@/effect/instance-state"
 import { GoalService, auditPending } from "@/nocowboy/session/goal"
 import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
@@ -412,6 +413,9 @@ export const WorktreeTool = Tool.define(
                 ...result.failed.flatMap((failure) => ["", failure.report]),
                 ...(result.conflicts.length > 0 ? ["", `conflicted files: ${result.conflicts.join(", ")}`] : []),
                 ...(result.error ? ["", result.error] : []),
+                ...(result.interaction
+                  ? ["", "touch map (deterministic precheck, also the 1.27.0 batch-review surface):", ...renderInteractionSurface(result.interaction)]
+                  : []),
                 ...(result.worktreeKept ? ["", "Worktree и ветка сохранены (не удалены)."] : []),
                 ...(roadmapAudit ? ["", "AUDIT #2 ran now, because nothing is left to start:", "", roadmapAudit] : []),
                 ...(result.failed.length > 0
@@ -427,6 +431,7 @@ export const WorktreeTool = Tool.define(
                 bisectionRuns: result.bisectionRuns,
                 conflicts: result.conflicts,
                 single: result.single,
+                ...(result.interaction ? { interaction: result.interaction } : {}),
                 cancelled: result.cancelled ?? false,
                 timedOut: result.timedOut ?? false,
                 worktreeKept: result.worktreeKept ?? false,
