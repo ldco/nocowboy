@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "audit-stack-js-ts-frameworks",
+  "branch": "task/audit-stack-js-ts-frameworks",
+  "merged_sha": "fdd3044e847bc8c2a4b5ca4da2bf4fcca5fc79b2",
+  "head": "fdd3044e847bc8c2a4b5ca4da2bf4fcca5fc79b2",
+  "tree": "5453082b942143580ca9d630dccdd46cdc704ba0",
+  "at": "2026-11-08T12:26:21.086Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "fdd3044e847b vs fdd3044e847b"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
