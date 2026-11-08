@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "audit-stack-packs",
+  "branch": "task/audit-stack-packs",
+  "merged_sha": "ec82242884a358f407f4eaa9938b7e75b3d53654",
+  "head": "ec82242884a358f407f4eaa9938b7e75b3d53654",
+  "tree": "8bd0b0e732e3ea89aebccd1845f22717f0191842",
+  "at": "2026-11-08T10:35:59.549Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "ec82242884a3 vs ec82242884a3"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
