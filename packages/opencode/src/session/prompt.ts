@@ -2458,7 +2458,10 @@ export const layer = Layer.effect(
             const nextSize = Buffer.byteLength(JSON.stringify(modelMsgs))
             if (nextSize > REQUEST_PRUNE_BYTES) log.warn("payload still large after pruning", { size: nextSize })
           }
-          const system = [...env, ...instructions, ...(skills ? [skills] : [])]
+          // Static system blocks (instructions, skills) stay in the cacheable
+          // prefix; the environment block changes between turns and is passed
+          // separately so prompt caching does not cover it.
+          const system = [...instructions, ...(skills ? [skills] : [])]
           const format = lastUser.format ?? { type: "text" as const }
           if (format.type === "json_schema") system.push(STRUCTURED_OUTPUT_SYSTEM_PROMPT)
           const result = yield* handle.process({
@@ -2468,6 +2471,7 @@ export const layer = Layer.effect(
             sessionID,
             parentSessionID: session.parentID,
             system,
+            dynamicSystem: env,
             messages: [...modelMsgs, ...(isLastStep ? [{ role: "assistant" as const, content: MAX_STEPS }] : [])],
             tools,
             model,

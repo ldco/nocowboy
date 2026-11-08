@@ -1,0 +1,3999 @@
+{
+  "version": 1,
+  "method": "nocowboy-token-estimate-v1",
+  "runner": "deterministic-v1",
+  "createdAt": "2026-11-08T13:21:03.906Z",
+  "inventory": {
+    "compositions": [
+      {
+        "key": "anthropic",
+        "promptFile": "anthropic.txt",
+        "sources": [
+          {
+            "id": "provider.anthropic",
+            "category": "provider",
+            "label": "session/prompt/anthropic.txt",
+            "tokens": 2049,
+            "status": "measured",
+            "detail": "model-specific provider prompt"
+          },
+          {
+            "id": "identity.soul",
+            "category": "identity",
+            "label": "soul.txt",
+            "tokens": 1180,
+            "status": "measured",
+            "detail": "NoCowboy soul (English)"
+          },
+          {
+            "id": "identity.anchor",
+            "category": "identity",
+            "label": "identityAnchor()",
+            "tokens": 128,
+            "status": "measured",
+            "detail": "in-code identity anchor"
+          },
+          {
+            "id": "identity.critical_rules",
+            "category": "identity",
+            "label": "criticalRules()",
+            "tokens": 369,
+            "status": "measured",
+            "detail": "in-code critical rules block"
+          },
+          {
+            "id": "identity.agent_anchor",
+            "category": "identity",
+            "label": "agentAnchor(worker)",
+            "tokens": 213,
+            "status": "measured",
+            "detail": "role anchor for the active agent"
+          },
+          {
+            "id": "instructions.agents",
+            "category": "instructions",
+            "label": "AGENTS.md",
+            "tokens": 1753,
+            "status": "measured",
+            "detail": "project instruction file"
+          },
+          {
+            "id": "agent.active",
+            "category": "agent",
+            "label": "agent/prompt/worker.txt",
+            "tokens": 1235,
+            "status": "measured",
+            "detail": "active agent system prompt"
+          },
+          {
+            "id": "rule.auto-grill",
+            "category": "rules",
+            "label": ".nocowboy/rules/auto-grill.md",
+            "tokens": 295,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.backlog-human-import-only",
+            "category": "rules",
+            "label": ".nocowboy/rules/backlog-human-import-only.md",
+            "tokens": 418,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.debug-loop",
+            "category": "rules",
+            "label": ".nocowboy/rules/debug-loop.md",
+            "tokens": 571,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.integrity-no-false-positives",
+            "category": "rules",
+            "label": ".nocowboy/rules/integrity-no-false-positives.md",
+            "tokens": 450,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.lazy-senior",
+            "category": "rules",
+            "label": ".nocowboy/rules/lazy-senior.md",
+            "tokens": 718,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.silent-reasoning",
+            "category": "rules",
+            "label": ".nocowboy/rules/silent-reasoning.md",
+            "tokens": 564,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.spec-compliance",
+            "category": "rules",
+            "label": ".nocowboy/rules/spec-compliance.md",
+            "tokens": 291,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.subagent-discipline",
+            "category": "rules",
+            "label": ".nocowboy/rules/subagent-discipline.md",
+            "tokens": 752,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "tool.apply_patch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/apply_patch.txt",
+            "tokens": 273,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.edit.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/edit.txt",
+            "tokens": 342,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.glob.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/glob.txt",
+            "tokens": 136,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.grep.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/grep.txt",
+            "tokens": 167,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.lsp.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/lsp.txt",
+            "tokens": 326,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.plan-exit.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/plan-exit.txt",
+            "tokens": 177,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.question.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/question.txt",
+            "tokens": 178,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.read.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/read.txt",
+            "tokens": 290,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.recall.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/recall.txt",
+            "tokens": 272,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.repo_clone.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/repo_clone.txt",
+            "tokens": 115,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.repo_overview.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/repo_overview.txt",
+            "tokens": 92,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.search_replace.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/search_replace.txt",
+            "tokens": 282,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.shell/shell.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/shell/shell.txt",
+            "tokens": 317,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.skill.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/skill.txt",
+            "tokens": 100,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.task.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/task.txt",
+            "tokens": 599,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.task_status.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/task_status.txt",
+            "tokens": 147,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.todowrite.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/todowrite.txt",
+            "tokens": 574,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.warpgrep.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/warpgrep.txt",
+            "tokens": 243,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.webfetch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/webfetch.txt",
+            "tokens": 188,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.websearch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/websearch.txt",
+            "tokens": 258,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.write.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/write.txt",
+            "tokens": 156,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "dynamic.tool_output",
+            "category": "tool_output",
+            "label": "tool output budget (MAX_BYTES)",
+            "tokens": 12800,
+            "status": "budgeted",
+            "detail": "upper bound from MAX_BYTES=50 KiB in src/tool/truncate.ts; actual outputs are data-dependent"
+          }
+        ],
+        "measuredTokens": 16218,
+        "stableTokens": 16218,
+        "budgetedTokens": 12800,
+        "shares": [
+          {
+            "category": "provider",
+            "tokens": 2049,
+            "share": 0.12634110247872735
+          },
+          {
+            "category": "agent",
+            "tokens": 1235,
+            "share": 0.07614995683808115
+          },
+          {
+            "category": "identity",
+            "tokens": 1890,
+            "share": 0.11653718091009989
+          },
+          {
+            "category": "instructions",
+            "tokens": 1753,
+            "share": 0.10808977679121963
+          },
+          {
+            "category": "rules",
+            "tokens": 4059,
+            "share": 0.2502774694783574
+          },
+          {
+            "category": "tools",
+            "tokens": 5232,
+            "share": 0.3226045135035146
+          }
+        ]
+      },
+      {
+        "key": "default",
+        "promptFile": "default.txt",
+        "sources": [
+          {
+            "id": "provider.default",
+            "category": "provider",
+            "label": "session/prompt/default.txt",
+            "tokens": 2130,
+            "status": "measured",
+            "detail": "model-specific provider prompt"
+          },
+          {
+            "id": "identity.soul",
+            "category": "identity",
+            "label": "soul.txt",
+            "tokens": 1180,
+            "status": "measured",
+            "detail": "NoCowboy soul (English)"
+          },
+          {
+            "id": "identity.anchor",
+            "category": "identity",
+            "label": "identityAnchor()",
+            "tokens": 128,
+            "status": "measured",
+            "detail": "in-code identity anchor"
+          },
+          {
+            "id": "identity.critical_rules",
+            "category": "identity",
+            "label": "criticalRules()",
+            "tokens": 369,
+            "status": "measured",
+            "detail": "in-code critical rules block"
+          },
+          {
+            "id": "identity.agent_anchor",
+            "category": "identity",
+            "label": "agentAnchor(worker)",
+            "tokens": 213,
+            "status": "measured",
+            "detail": "role anchor for the active agent"
+          },
+          {
+            "id": "instructions.agents",
+            "category": "instructions",
+            "label": "AGENTS.md",
+            "tokens": 1753,
+            "status": "measured",
+            "detail": "project instruction file"
+          },
+          {
+            "id": "agent.active",
+            "category": "agent",
+            "label": "agent/prompt/worker.txt",
+            "tokens": 1235,
+            "status": "measured",
+            "detail": "active agent system prompt"
+          },
+          {
+            "id": "rule.auto-grill",
+            "category": "rules",
+            "label": ".nocowboy/rules/auto-grill.md",
+            "tokens": 295,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.backlog-human-import-only",
+            "category": "rules",
+            "label": ".nocowboy/rules/backlog-human-import-only.md",
+            "tokens": 418,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.debug-loop",
+            "category": "rules",
+            "label": ".nocowboy/rules/debug-loop.md",
+            "tokens": 571,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.integrity-no-false-positives",
+            "category": "rules",
+            "label": ".nocowboy/rules/integrity-no-false-positives.md",
+            "tokens": 450,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.lazy-senior",
+            "category": "rules",
+            "label": ".nocowboy/rules/lazy-senior.md",
+            "tokens": 718,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.silent-reasoning",
+            "category": "rules",
+            "label": ".nocowboy/rules/silent-reasoning.md",
+            "tokens": 564,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.spec-compliance",
+            "category": "rules",
+            "label": ".nocowboy/rules/spec-compliance.md",
+            "tokens": 291,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.subagent-discipline",
+            "category": "rules",
+            "label": ".nocowboy/rules/subagent-discipline.md",
+            "tokens": 752,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "tool.apply_patch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/apply_patch.txt",
+            "tokens": 273,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.edit.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/edit.txt",
+            "tokens": 342,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.glob.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/glob.txt",
+            "tokens": 136,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.grep.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/grep.txt",
+            "tokens": 167,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.lsp.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/lsp.txt",
+            "tokens": 326,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.plan-exit.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/plan-exit.txt",
+            "tokens": 177,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.question.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/question.txt",
+            "tokens": 178,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.read.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/read.txt",
+            "tokens": 290,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.recall.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/recall.txt",
+            "tokens": 272,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.repo_clone.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/repo_clone.txt",
+            "tokens": 115,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.repo_overview.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/repo_overview.txt",
+            "tokens": 92,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.search_replace.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/search_replace.txt",
+            "tokens": 282,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.shell/shell.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/shell/shell.txt",
+            "tokens": 317,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.skill.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/skill.txt",
+            "tokens": 100,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.task.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/task.txt",
+            "tokens": 599,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.task_status.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/task_status.txt",
+            "tokens": 147,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.todowrite.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/todowrite.txt",
+            "tokens": 574,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.warpgrep.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/warpgrep.txt",
+            "tokens": 243,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.webfetch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/webfetch.txt",
+            "tokens": 188,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.websearch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/websearch.txt",
+            "tokens": 258,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.write.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/write.txt",
+            "tokens": 156,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "dynamic.tool_output",
+            "category": "tool_output",
+            "label": "tool output budget (MAX_BYTES)",
+            "tokens": 12800,
+            "status": "budgeted",
+            "detail": "upper bound from MAX_BYTES=50 KiB in src/tool/truncate.ts; actual outputs are data-dependent"
+          }
+        ],
+        "measuredTokens": 16299,
+        "stableTokens": 16299,
+        "budgetedTokens": 12800,
+        "shares": [
+          {
+            "category": "provider",
+            "tokens": 2130,
+            "share": 0.13068286397938525
+          },
+          {
+            "category": "agent",
+            "tokens": 1235,
+            "share": 0.07577151972513652
+          },
+          {
+            "category": "identity",
+            "tokens": 1890,
+            "share": 0.11595803423522916
+          },
+          {
+            "category": "instructions",
+            "tokens": 1753,
+            "share": 0.10755261058960672
+          },
+          {
+            "category": "rules",
+            "tokens": 4059,
+            "share": 0.24903368304803974
+          },
+          {
+            "category": "tools",
+            "tokens": 5232,
+            "share": 0.3210012884226026
+          }
+        ]
+      },
+      {
+        "key": "beast",
+        "promptFile": "beast.txt",
+        "sources": [
+          {
+            "id": "provider.beast",
+            "category": "provider",
+            "label": "session/prompt/beast.txt",
+            "tokens": 2767,
+            "status": "measured",
+            "detail": "model-specific provider prompt"
+          },
+          {
+            "id": "identity.soul",
+            "category": "identity",
+            "label": "soul.txt",
+            "tokens": 1180,
+            "status": "measured",
+            "detail": "NoCowboy soul (English)"
+          },
+          {
+            "id": "identity.anchor",
+            "category": "identity",
+            "label": "identityAnchor()",
+            "tokens": 128,
+            "status": "measured",
+            "detail": "in-code identity anchor"
+          },
+          {
+            "id": "identity.critical_rules",
+            "category": "identity",
+            "label": "criticalRules()",
+            "tokens": 369,
+            "status": "measured",
+            "detail": "in-code critical rules block"
+          },
+          {
+            "id": "identity.agent_anchor",
+            "category": "identity",
+            "label": "agentAnchor(worker)",
+            "tokens": 213,
+            "status": "measured",
+            "detail": "role anchor for the active agent"
+          },
+          {
+            "id": "instructions.agents",
+            "category": "instructions",
+            "label": "AGENTS.md",
+            "tokens": 1753,
+            "status": "measured",
+            "detail": "project instruction file"
+          },
+          {
+            "id": "agent.active",
+            "category": "agent",
+            "label": "agent/prompt/worker.txt",
+            "tokens": 1235,
+            "status": "measured",
+            "detail": "active agent system prompt"
+          },
+          {
+            "id": "rule.auto-grill",
+            "category": "rules",
+            "label": ".nocowboy/rules/auto-grill.md",
+            "tokens": 295,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.backlog-human-import-only",
+            "category": "rules",
+            "label": ".nocowboy/rules/backlog-human-import-only.md",
+            "tokens": 418,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.debug-loop",
+            "category": "rules",
+            "label": ".nocowboy/rules/debug-loop.md",
+            "tokens": 571,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.integrity-no-false-positives",
+            "category": "rules",
+            "label": ".nocowboy/rules/integrity-no-false-positives.md",
+            "tokens": 450,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.lazy-senior",
+            "category": "rules",
+            "label": ".nocowboy/rules/lazy-senior.md",
+            "tokens": 718,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.silent-reasoning",
+            "category": "rules",
+            "label": ".nocowboy/rules/silent-reasoning.md",
+            "tokens": 564,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.spec-compliance",
+            "category": "rules",
+            "label": ".nocowboy/rules/spec-compliance.md",
+            "tokens": 291,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.subagent-discipline",
+            "category": "rules",
+            "label": ".nocowboy/rules/subagent-discipline.md",
+            "tokens": 752,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "tool.apply_patch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/apply_patch.txt",
+            "tokens": 273,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.edit.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/edit.txt",
+            "tokens": 342,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.glob.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/glob.txt",
+            "tokens": 136,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.grep.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/grep.txt",
+            "tokens": 167,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.lsp.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/lsp.txt",
+            "tokens": 326,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.plan-exit.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/plan-exit.txt",
+            "tokens": 177,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.question.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/question.txt",
+            "tokens": 178,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.read.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/read.txt",
+            "tokens": 290,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.recall.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/recall.txt",
+            "tokens": 272,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.repo_clone.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/repo_clone.txt",
+            "tokens": 115,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.repo_overview.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/repo_overview.txt",
+            "tokens": 92,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.search_replace.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/search_replace.txt",
+            "tokens": 282,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.shell/shell.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/shell/shell.txt",
+            "tokens": 317,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.skill.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/skill.txt",
+            "tokens": 100,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.task.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/task.txt",
+            "tokens": 599,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.task_status.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/task_status.txt",
+            "tokens": 147,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.todowrite.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/todowrite.txt",
+            "tokens": 574,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.warpgrep.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/warpgrep.txt",
+            "tokens": 243,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.webfetch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/webfetch.txt",
+            "tokens": 188,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.websearch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/websearch.txt",
+            "tokens": 258,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.write.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/write.txt",
+            "tokens": 156,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "dynamic.tool_output",
+            "category": "tool_output",
+            "label": "tool output budget (MAX_BYTES)",
+            "tokens": 12800,
+            "status": "budgeted",
+            "detail": "upper bound from MAX_BYTES=50 KiB in src/tool/truncate.ts; actual outputs are data-dependent"
+          }
+        ],
+        "measuredTokens": 16936,
+        "stableTokens": 16936,
+        "budgetedTokens": 12800,
+        "shares": [
+          {
+            "category": "provider",
+            "tokens": 2767,
+            "share": 0.16337978271138404
+          },
+          {
+            "category": "agent",
+            "tokens": 1235,
+            "share": 0.07292158715162966
+          },
+          {
+            "category": "identity",
+            "tokens": 1890,
+            "share": 0.11159659896079357
+          },
+          {
+            "category": "instructions",
+            "tokens": 1753,
+            "share": 0.10350732168162494
+          },
+          {
+            "category": "rules",
+            "tokens": 4059,
+            "share": 0.2396669815777043
+          },
+          {
+            "category": "tools",
+            "tokens": 5232,
+            "share": 0.30892772791686346
+          }
+        ]
+      },
+      {
+        "key": "codex",
+        "promptFile": "codex.txt",
+        "sources": [
+          {
+            "id": "provider.codex",
+            "category": "provider",
+            "label": "session/prompt/codex.txt",
+            "tokens": 1878,
+            "status": "measured",
+            "detail": "model-specific provider prompt"
+          },
+          {
+            "id": "identity.soul",
+            "category": "identity",
+            "label": "soul.txt",
+            "tokens": 1180,
+            "status": "measured",
+            "detail": "NoCowboy soul (English)"
+          },
+          {
+            "id": "identity.anchor",
+            "category": "identity",
+            "label": "identityAnchor()",
+            "tokens": 128,
+            "status": "measured",
+            "detail": "in-code identity anchor"
+          },
+          {
+            "id": "identity.critical_rules",
+            "category": "identity",
+            "label": "criticalRules()",
+            "tokens": 369,
+            "status": "measured",
+            "detail": "in-code critical rules block"
+          },
+          {
+            "id": "identity.agent_anchor",
+            "category": "identity",
+            "label": "agentAnchor(worker)",
+            "tokens": 213,
+            "status": "measured",
+            "detail": "role anchor for the active agent"
+          },
+          {
+            "id": "instructions.agents",
+            "category": "instructions",
+            "label": "AGENTS.md",
+            "tokens": 1753,
+            "status": "measured",
+            "detail": "project instruction file"
+          },
+          {
+            "id": "agent.active",
+            "category": "agent",
+            "label": "agent/prompt/worker.txt",
+            "tokens": 1235,
+            "status": "measured",
+            "detail": "active agent system prompt"
+          },
+          {
+            "id": "rule.auto-grill",
+            "category": "rules",
+            "label": ".nocowboy/rules/auto-grill.md",
+            "tokens": 295,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.backlog-human-import-only",
+            "category": "rules",
+            "label": ".nocowboy/rules/backlog-human-import-only.md",
+            "tokens": 418,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.debug-loop",
+            "category": "rules",
+            "label": ".nocowboy/rules/debug-loop.md",
+            "tokens": 571,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.integrity-no-false-positives",
+            "category": "rules",
+            "label": ".nocowboy/rules/integrity-no-false-positives.md",
+            "tokens": 450,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.lazy-senior",
+            "category": "rules",
+            "label": ".nocowboy/rules/lazy-senior.md",
+            "tokens": 718,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.silent-reasoning",
+            "category": "rules",
+            "label": ".nocowboy/rules/silent-reasoning.md",
+            "tokens": 564,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.spec-compliance",
+            "category": "rules",
+            "label": ".nocowboy/rules/spec-compliance.md",
+            "tokens": 291,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.subagent-discipline",
+            "category": "rules",
+            "label": ".nocowboy/rules/subagent-discipline.md",
+            "tokens": 752,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "tool.apply_patch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/apply_patch.txt",
+            "tokens": 273,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.edit.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/edit.txt",
+            "tokens": 342,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.glob.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/glob.txt",
+            "tokens": 136,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.grep.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/grep.txt",
+            "tokens": 167,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.lsp.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/lsp.txt",
+            "tokens": 326,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.plan-exit.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/plan-exit.txt",
+            "tokens": 177,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.question.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/question.txt",
+            "tokens": 178,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.read.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/read.txt",
+            "tokens": 290,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.recall.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/recall.txt",
+            "tokens": 272,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.repo_clone.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/repo_clone.txt",
+            "tokens": 115,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.repo_overview.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/repo_overview.txt",
+            "tokens": 92,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.search_replace.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/search_replace.txt",
+            "tokens": 282,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.shell/shell.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/shell/shell.txt",
+            "tokens": 317,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.skill.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/skill.txt",
+            "tokens": 100,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.task.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/task.txt",
+            "tokens": 599,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.task_status.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/task_status.txt",
+            "tokens": 147,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.todowrite.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/todowrite.txt",
+            "tokens": 574,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.warpgrep.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/warpgrep.txt",
+            "tokens": 243,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.webfetch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/webfetch.txt",
+            "tokens": 188,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.websearch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/websearch.txt",
+            "tokens": 258,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.write.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/write.txt",
+            "tokens": 156,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "dynamic.tool_output",
+            "category": "tool_output",
+            "label": "tool output budget (MAX_BYTES)",
+            "tokens": 12800,
+            "status": "budgeted",
+            "detail": "upper bound from MAX_BYTES=50 KiB in src/tool/truncate.ts; actual outputs are data-dependent"
+          }
+        ],
+        "measuredTokens": 16047,
+        "stableTokens": 16047,
+        "budgetedTokens": 12800,
+        "shares": [
+          {
+            "category": "provider",
+            "tokens": 1878,
+            "share": 0.11703122078893251
+          },
+          {
+            "category": "agent",
+            "tokens": 1235,
+            "share": 0.0769614258116782
+          },
+          {
+            "category": "identity",
+            "tokens": 1890,
+            "share": 0.11777902411665732
+          },
+          {
+            "category": "instructions",
+            "tokens": 1753,
+            "share": 0.10924160279179909
+          },
+          {
+            "category": "rules",
+            "tokens": 4059,
+            "share": 0.25294447560291644
+          },
+          {
+            "category": "tools",
+            "tokens": 5232,
+            "share": 0.32604225088801647
+          }
+        ]
+      },
+      {
+        "key": "gemini",
+        "promptFile": "gemini.txt",
+        "sources": [
+          {
+            "id": "provider.gemini",
+            "category": "provider",
+            "label": "session/prompt/gemini.txt",
+            "tokens": 3843,
+            "status": "measured",
+            "detail": "model-specific provider prompt"
+          },
+          {
+            "id": "identity.soul",
+            "category": "identity",
+            "label": "soul.txt",
+            "tokens": 1180,
+            "status": "measured",
+            "detail": "NoCowboy soul (English)"
+          },
+          {
+            "id": "identity.anchor",
+            "category": "identity",
+            "label": "identityAnchor()",
+            "tokens": 128,
+            "status": "measured",
+            "detail": "in-code identity anchor"
+          },
+          {
+            "id": "identity.critical_rules",
+            "category": "identity",
+            "label": "criticalRules()",
+            "tokens": 369,
+            "status": "measured",
+            "detail": "in-code critical rules block"
+          },
+          {
+            "id": "identity.agent_anchor",
+            "category": "identity",
+            "label": "agentAnchor(worker)",
+            "tokens": 213,
+            "status": "measured",
+            "detail": "role anchor for the active agent"
+          },
+          {
+            "id": "instructions.agents",
+            "category": "instructions",
+            "label": "AGENTS.md",
+            "tokens": 1753,
+            "status": "measured",
+            "detail": "project instruction file"
+          },
+          {
+            "id": "agent.active",
+            "category": "agent",
+            "label": "agent/prompt/worker.txt",
+            "tokens": 1235,
+            "status": "measured",
+            "detail": "active agent system prompt"
+          },
+          {
+            "id": "rule.auto-grill",
+            "category": "rules",
+            "label": ".nocowboy/rules/auto-grill.md",
+            "tokens": 295,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.backlog-human-import-only",
+            "category": "rules",
+            "label": ".nocowboy/rules/backlog-human-import-only.md",
+            "tokens": 418,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.debug-loop",
+            "category": "rules",
+            "label": ".nocowboy/rules/debug-loop.md",
+            "tokens": 571,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.integrity-no-false-positives",
+            "category": "rules",
+            "label": ".nocowboy/rules/integrity-no-false-positives.md",
+            "tokens": 450,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.lazy-senior",
+            "category": "rules",
+            "label": ".nocowboy/rules/lazy-senior.md",
+            "tokens": 718,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.silent-reasoning",
+            "category": "rules",
+            "label": ".nocowboy/rules/silent-reasoning.md",
+            "tokens": 564,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.spec-compliance",
+            "category": "rules",
+            "label": ".nocowboy/rules/spec-compliance.md",
+            "tokens": 291,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.subagent-discipline",
+            "category": "rules",
+            "label": ".nocowboy/rules/subagent-discipline.md",
+            "tokens": 752,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "tool.apply_patch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/apply_patch.txt",
+            "tokens": 273,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.edit.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/edit.txt",
+            "tokens": 342,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.glob.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/glob.txt",
+            "tokens": 136,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.grep.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/grep.txt",
+            "tokens": 167,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.lsp.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/lsp.txt",
+            "tokens": 326,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.plan-exit.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/plan-exit.txt",
+            "tokens": 177,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.question.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/question.txt",
+            "tokens": 178,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.read.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/read.txt",
+            "tokens": 290,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.recall.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/recall.txt",
+            "tokens": 272,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.repo_clone.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/repo_clone.txt",
+            "tokens": 115,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.repo_overview.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/repo_overview.txt",
+            "tokens": 92,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.search_replace.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/search_replace.txt",
+            "tokens": 282,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.shell/shell.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/shell/shell.txt",
+            "tokens": 317,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.skill.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/skill.txt",
+            "tokens": 100,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.task.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/task.txt",
+            "tokens": 599,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.task_status.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/task_status.txt",
+            "tokens": 147,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.todowrite.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/todowrite.txt",
+            "tokens": 574,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.warpgrep.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/warpgrep.txt",
+            "tokens": 243,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.webfetch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/webfetch.txt",
+            "tokens": 188,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.websearch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/websearch.txt",
+            "tokens": 258,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.write.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/write.txt",
+            "tokens": 156,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "dynamic.tool_output",
+            "category": "tool_output",
+            "label": "tool output budget (MAX_BYTES)",
+            "tokens": 12800,
+            "status": "budgeted",
+            "detail": "upper bound from MAX_BYTES=50 KiB in src/tool/truncate.ts; actual outputs are data-dependent"
+          }
+        ],
+        "measuredTokens": 18012,
+        "stableTokens": 18012,
+        "budgetedTokens": 12800,
+        "shares": [
+          {
+            "category": "provider",
+            "tokens": 3843,
+            "share": 0.21335776149233845
+          },
+          {
+            "category": "agent",
+            "tokens": 1235,
+            "share": 0.06856540084388185
+          },
+          {
+            "category": "identity",
+            "tokens": 1890,
+            "share": 0.10493004663557629
+          },
+          {
+            "category": "instructions",
+            "tokens": 1753,
+            "share": 0.09732400621807684
+          },
+          {
+            "category": "rules",
+            "tokens": 4059,
+            "share": 0.22534976682211857
+          },
+          {
+            "category": "tools",
+            "tokens": 5232,
+            "share": 0.290473017988008
+          }
+        ]
+      },
+      {
+        "key": "gpt",
+        "promptFile": "gpt.txt",
+        "sources": [
+          {
+            "id": "provider.gpt",
+            "category": "provider",
+            "label": "session/prompt/gpt.txt",
+            "tokens": 2357,
+            "status": "measured",
+            "detail": "model-specific provider prompt"
+          },
+          {
+            "id": "identity.soul",
+            "category": "identity",
+            "label": "soul.txt",
+            "tokens": 1180,
+            "status": "measured",
+            "detail": "NoCowboy soul (English)"
+          },
+          {
+            "id": "identity.anchor",
+            "category": "identity",
+            "label": "identityAnchor()",
+            "tokens": 128,
+            "status": "measured",
+            "detail": "in-code identity anchor"
+          },
+          {
+            "id": "identity.critical_rules",
+            "category": "identity",
+            "label": "criticalRules()",
+            "tokens": 369,
+            "status": "measured",
+            "detail": "in-code critical rules block"
+          },
+          {
+            "id": "identity.agent_anchor",
+            "category": "identity",
+            "label": "agentAnchor(worker)",
+            "tokens": 213,
+            "status": "measured",
+            "detail": "role anchor for the active agent"
+          },
+          {
+            "id": "instructions.agents",
+            "category": "instructions",
+            "label": "AGENTS.md",
+            "tokens": 1753,
+            "status": "measured",
+            "detail": "project instruction file"
+          },
+          {
+            "id": "agent.active",
+            "category": "agent",
+            "label": "agent/prompt/worker.txt",
+            "tokens": 1235,
+            "status": "measured",
+            "detail": "active agent system prompt"
+          },
+          {
+            "id": "rule.auto-grill",
+            "category": "rules",
+            "label": ".nocowboy/rules/auto-grill.md",
+            "tokens": 295,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.backlog-human-import-only",
+            "category": "rules",
+            "label": ".nocowboy/rules/backlog-human-import-only.md",
+            "tokens": 418,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.debug-loop",
+            "category": "rules",
+            "label": ".nocowboy/rules/debug-loop.md",
+            "tokens": 571,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.integrity-no-false-positives",
+            "category": "rules",
+            "label": ".nocowboy/rules/integrity-no-false-positives.md",
+            "tokens": 450,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.lazy-senior",
+            "category": "rules",
+            "label": ".nocowboy/rules/lazy-senior.md",
+            "tokens": 718,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.silent-reasoning",
+            "category": "rules",
+            "label": ".nocowboy/rules/silent-reasoning.md",
+            "tokens": 564,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.spec-compliance",
+            "category": "rules",
+            "label": ".nocowboy/rules/spec-compliance.md",
+            "tokens": 291,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.subagent-discipline",
+            "category": "rules",
+            "label": ".nocowboy/rules/subagent-discipline.md",
+            "tokens": 752,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "tool.apply_patch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/apply_patch.txt",
+            "tokens": 273,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.edit.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/edit.txt",
+            "tokens": 342,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.glob.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/glob.txt",
+            "tokens": 136,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.grep.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/grep.txt",
+            "tokens": 167,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.lsp.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/lsp.txt",
+            "tokens": 326,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.plan-exit.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/plan-exit.txt",
+            "tokens": 177,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.question.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/question.txt",
+            "tokens": 178,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.read.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/read.txt",
+            "tokens": 290,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.recall.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/recall.txt",
+            "tokens": 272,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.repo_clone.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/repo_clone.txt",
+            "tokens": 115,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.repo_overview.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/repo_overview.txt",
+            "tokens": 92,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.search_replace.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/search_replace.txt",
+            "tokens": 282,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.shell/shell.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/shell/shell.txt",
+            "tokens": 317,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.skill.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/skill.txt",
+            "tokens": 100,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.task.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/task.txt",
+            "tokens": 599,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.task_status.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/task_status.txt",
+            "tokens": 147,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.todowrite.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/todowrite.txt",
+            "tokens": 574,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.warpgrep.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/warpgrep.txt",
+            "tokens": 243,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.webfetch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/webfetch.txt",
+            "tokens": 188,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.websearch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/websearch.txt",
+            "tokens": 258,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.write.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/write.txt",
+            "tokens": 156,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "dynamic.tool_output",
+            "category": "tool_output",
+            "label": "tool output budget (MAX_BYTES)",
+            "tokens": 12800,
+            "status": "budgeted",
+            "detail": "upper bound from MAX_BYTES=50 KiB in src/tool/truncate.ts; actual outputs are data-dependent"
+          }
+        ],
+        "measuredTokens": 16526,
+        "stableTokens": 16526,
+        "budgetedTokens": 12800,
+        "shares": [
+          {
+            "category": "provider",
+            "tokens": 2357,
+            "share": 0.1426237444027593
+          },
+          {
+            "category": "agent",
+            "tokens": 1235,
+            "share": 0.07473072733873895
+          },
+          {
+            "category": "identity",
+            "tokens": 1890,
+            "share": 0.11436524264794869
+          },
+          {
+            "category": "instructions",
+            "tokens": 1753,
+            "share": 0.1060752753237323
+          },
+          {
+            "category": "rules",
+            "tokens": 4059,
+            "share": 0.24561297349630884
+          },
+          {
+            "category": "tools",
+            "tokens": 5232,
+            "share": 0.3165920367905119
+          }
+        ]
+      },
+      {
+        "key": "nocowboy-gpt-5.5",
+        "promptFile": "nocowboy-gpt-5.5.txt",
+        "sources": [
+          {
+            "id": "provider.nocowboy-gpt-5.5",
+            "category": "provider",
+            "label": "session/prompt/nocowboy-gpt-5.5.txt",
+            "tokens": 2076,
+            "status": "measured",
+            "detail": "model-specific provider prompt"
+          },
+          {
+            "id": "identity.soul",
+            "category": "identity",
+            "label": "soul.txt",
+            "tokens": 1180,
+            "status": "measured",
+            "detail": "NoCowboy soul (English)"
+          },
+          {
+            "id": "identity.anchor",
+            "category": "identity",
+            "label": "identityAnchor()",
+            "tokens": 128,
+            "status": "measured",
+            "detail": "in-code identity anchor"
+          },
+          {
+            "id": "identity.critical_rules",
+            "category": "identity",
+            "label": "criticalRules()",
+            "tokens": 369,
+            "status": "measured",
+            "detail": "in-code critical rules block"
+          },
+          {
+            "id": "identity.agent_anchor",
+            "category": "identity",
+            "label": "agentAnchor(worker)",
+            "tokens": 213,
+            "status": "measured",
+            "detail": "role anchor for the active agent"
+          },
+          {
+            "id": "instructions.agents",
+            "category": "instructions",
+            "label": "AGENTS.md",
+            "tokens": 1753,
+            "status": "measured",
+            "detail": "project instruction file"
+          },
+          {
+            "id": "agent.active",
+            "category": "agent",
+            "label": "agent/prompt/worker.txt",
+            "tokens": 1235,
+            "status": "measured",
+            "detail": "active agent system prompt"
+          },
+          {
+            "id": "rule.auto-grill",
+            "category": "rules",
+            "label": ".nocowboy/rules/auto-grill.md",
+            "tokens": 295,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.backlog-human-import-only",
+            "category": "rules",
+            "label": ".nocowboy/rules/backlog-human-import-only.md",
+            "tokens": 418,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.debug-loop",
+            "category": "rules",
+            "label": ".nocowboy/rules/debug-loop.md",
+            "tokens": 571,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.integrity-no-false-positives",
+            "category": "rules",
+            "label": ".nocowboy/rules/integrity-no-false-positives.md",
+            "tokens": 450,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.lazy-senior",
+            "category": "rules",
+            "label": ".nocowboy/rules/lazy-senior.md",
+            "tokens": 718,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.silent-reasoning",
+            "category": "rules",
+            "label": ".nocowboy/rules/silent-reasoning.md",
+            "tokens": 564,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.spec-compliance",
+            "category": "rules",
+            "label": ".nocowboy/rules/spec-compliance.md",
+            "tokens": 291,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.subagent-discipline",
+            "category": "rules",
+            "label": ".nocowboy/rules/subagent-discipline.md",
+            "tokens": 752,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "tool.apply_patch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/apply_patch.txt",
+            "tokens": 273,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.edit.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/edit.txt",
+            "tokens": 342,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.glob.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/glob.txt",
+            "tokens": 136,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.grep.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/grep.txt",
+            "tokens": 167,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.lsp.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/lsp.txt",
+            "tokens": 326,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.plan-exit.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/plan-exit.txt",
+            "tokens": 177,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.question.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/question.txt",
+            "tokens": 178,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.read.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/read.txt",
+            "tokens": 290,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.recall.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/recall.txt",
+            "tokens": 272,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.repo_clone.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/repo_clone.txt",
+            "tokens": 115,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.repo_overview.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/repo_overview.txt",
+            "tokens": 92,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.search_replace.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/search_replace.txt",
+            "tokens": 282,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.shell/shell.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/shell/shell.txt",
+            "tokens": 317,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.skill.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/skill.txt",
+            "tokens": 100,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.task.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/task.txt",
+            "tokens": 599,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.task_status.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/task_status.txt",
+            "tokens": 147,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.todowrite.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/todowrite.txt",
+            "tokens": 574,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.warpgrep.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/warpgrep.txt",
+            "tokens": 243,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.webfetch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/webfetch.txt",
+            "tokens": 188,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.websearch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/websearch.txt",
+            "tokens": 258,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.write.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/write.txt",
+            "tokens": 156,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "dynamic.tool_output",
+            "category": "tool_output",
+            "label": "tool output budget (MAX_BYTES)",
+            "tokens": 12800,
+            "status": "budgeted",
+            "detail": "upper bound from MAX_BYTES=50 KiB in src/tool/truncate.ts; actual outputs are data-dependent"
+          }
+        ],
+        "measuredTokens": 16245,
+        "stableTokens": 16245,
+        "budgetedTokens": 12800,
+        "shares": [
+          {
+            "category": "provider",
+            "tokens": 2076,
+            "share": 0.12779316712834718
+          },
+          {
+            "category": "agent",
+            "tokens": 1235,
+            "share": 0.07602339181286549
+          },
+          {
+            "category": "identity",
+            "tokens": 1890,
+            "share": 0.11634349030470914
+          },
+          {
+            "category": "instructions",
+            "tokens": 1753,
+            "share": 0.10791012619267466
+          },
+          {
+            "category": "rules",
+            "tokens": 4059,
+            "share": 0.24986149584487535
+          },
+          {
+            "category": "tools",
+            "tokens": 5232,
+            "share": 0.3220683287165282
+          }
+        ]
+      },
+      {
+        "key": "kimi",
+        "promptFile": "kimi.txt",
+        "sources": [
+          {
+            "id": "provider.kimi",
+            "category": "provider",
+            "label": "session/prompt/kimi.txt",
+            "tokens": 2171,
+            "status": "measured",
+            "detail": "model-specific provider prompt"
+          },
+          {
+            "id": "identity.soul",
+            "category": "identity",
+            "label": "soul.txt",
+            "tokens": 1180,
+            "status": "measured",
+            "detail": "NoCowboy soul (English)"
+          },
+          {
+            "id": "identity.anchor",
+            "category": "identity",
+            "label": "identityAnchor()",
+            "tokens": 128,
+            "status": "measured",
+            "detail": "in-code identity anchor"
+          },
+          {
+            "id": "identity.critical_rules",
+            "category": "identity",
+            "label": "criticalRules()",
+            "tokens": 369,
+            "status": "measured",
+            "detail": "in-code critical rules block"
+          },
+          {
+            "id": "identity.agent_anchor",
+            "category": "identity",
+            "label": "agentAnchor(worker)",
+            "tokens": 213,
+            "status": "measured",
+            "detail": "role anchor for the active agent"
+          },
+          {
+            "id": "instructions.agents",
+            "category": "instructions",
+            "label": "AGENTS.md",
+            "tokens": 1753,
+            "status": "measured",
+            "detail": "project instruction file"
+          },
+          {
+            "id": "agent.active",
+            "category": "agent",
+            "label": "agent/prompt/worker.txt",
+            "tokens": 1235,
+            "status": "measured",
+            "detail": "active agent system prompt"
+          },
+          {
+            "id": "rule.auto-grill",
+            "category": "rules",
+            "label": ".nocowboy/rules/auto-grill.md",
+            "tokens": 295,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.backlog-human-import-only",
+            "category": "rules",
+            "label": ".nocowboy/rules/backlog-human-import-only.md",
+            "tokens": 418,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.debug-loop",
+            "category": "rules",
+            "label": ".nocowboy/rules/debug-loop.md",
+            "tokens": 571,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.integrity-no-false-positives",
+            "category": "rules",
+            "label": ".nocowboy/rules/integrity-no-false-positives.md",
+            "tokens": 450,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.lazy-senior",
+            "category": "rules",
+            "label": ".nocowboy/rules/lazy-senior.md",
+            "tokens": 718,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.silent-reasoning",
+            "category": "rules",
+            "label": ".nocowboy/rules/silent-reasoning.md",
+            "tokens": 564,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.spec-compliance",
+            "category": "rules",
+            "label": ".nocowboy/rules/spec-compliance.md",
+            "tokens": 291,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.subagent-discipline",
+            "category": "rules",
+            "label": ".nocowboy/rules/subagent-discipline.md",
+            "tokens": 752,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "tool.apply_patch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/apply_patch.txt",
+            "tokens": 273,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.edit.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/edit.txt",
+            "tokens": 342,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.glob.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/glob.txt",
+            "tokens": 136,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.grep.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/grep.txt",
+            "tokens": 167,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.lsp.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/lsp.txt",
+            "tokens": 326,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.plan-exit.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/plan-exit.txt",
+            "tokens": 177,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.question.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/question.txt",
+            "tokens": 178,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.read.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/read.txt",
+            "tokens": 290,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.recall.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/recall.txt",
+            "tokens": 272,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.repo_clone.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/repo_clone.txt",
+            "tokens": 115,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.repo_overview.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/repo_overview.txt",
+            "tokens": 92,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.search_replace.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/search_replace.txt",
+            "tokens": 282,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.shell/shell.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/shell/shell.txt",
+            "tokens": 317,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.skill.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/skill.txt",
+            "tokens": 100,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.task.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/task.txt",
+            "tokens": 599,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.task_status.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/task_status.txt",
+            "tokens": 147,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.todowrite.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/todowrite.txt",
+            "tokens": 574,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.warpgrep.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/warpgrep.txt",
+            "tokens": 243,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.webfetch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/webfetch.txt",
+            "tokens": 188,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.websearch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/websearch.txt",
+            "tokens": 258,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.write.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/write.txt",
+            "tokens": 156,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "dynamic.tool_output",
+            "category": "tool_output",
+            "label": "tool output budget (MAX_BYTES)",
+            "tokens": 12800,
+            "status": "budgeted",
+            "detail": "upper bound from MAX_BYTES=50 KiB in src/tool/truncate.ts; actual outputs are data-dependent"
+          }
+        ],
+        "measuredTokens": 16340,
+        "stableTokens": 16340,
+        "budgetedTokens": 12800,
+        "shares": [
+          {
+            "category": "provider",
+            "tokens": 2171,
+            "share": 0.1328641370869033
+          },
+          {
+            "category": "agent",
+            "tokens": 1235,
+            "share": 0.0755813953488372
+          },
+          {
+            "category": "identity",
+            "tokens": 1890,
+            "share": 0.11566707466340269
+          },
+          {
+            "category": "instructions",
+            "tokens": 1753,
+            "share": 0.1072827417380661
+          },
+          {
+            "category": "rules",
+            "tokens": 4059,
+            "share": 0.24840881272949816
+          },
+          {
+            "category": "tools",
+            "tokens": 5232,
+            "share": 0.3201958384332925
+          }
+        ]
+      },
+      {
+        "key": "ling",
+        "promptFile": "ling.txt",
+        "sources": [
+          {
+            "id": "provider.ling",
+            "category": "provider",
+            "label": "session/prompt/ling.txt",
+            "tokens": 2593,
+            "status": "measured",
+            "detail": "model-specific provider prompt"
+          },
+          {
+            "id": "identity.soul",
+            "category": "identity",
+            "label": "soul.txt",
+            "tokens": 1180,
+            "status": "measured",
+            "detail": "NoCowboy soul (English)"
+          },
+          {
+            "id": "identity.anchor",
+            "category": "identity",
+            "label": "identityAnchor()",
+            "tokens": 128,
+            "status": "measured",
+            "detail": "in-code identity anchor"
+          },
+          {
+            "id": "identity.critical_rules",
+            "category": "identity",
+            "label": "criticalRules()",
+            "tokens": 369,
+            "status": "measured",
+            "detail": "in-code critical rules block"
+          },
+          {
+            "id": "identity.agent_anchor",
+            "category": "identity",
+            "label": "agentAnchor(worker)",
+            "tokens": 213,
+            "status": "measured",
+            "detail": "role anchor for the active agent"
+          },
+          {
+            "id": "instructions.agents",
+            "category": "instructions",
+            "label": "AGENTS.md",
+            "tokens": 1753,
+            "status": "measured",
+            "detail": "project instruction file"
+          },
+          {
+            "id": "agent.active",
+            "category": "agent",
+            "label": "agent/prompt/worker.txt",
+            "tokens": 1235,
+            "status": "measured",
+            "detail": "active agent system prompt"
+          },
+          {
+            "id": "rule.auto-grill",
+            "category": "rules",
+            "label": ".nocowboy/rules/auto-grill.md",
+            "tokens": 295,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.backlog-human-import-only",
+            "category": "rules",
+            "label": ".nocowboy/rules/backlog-human-import-only.md",
+            "tokens": 418,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.debug-loop",
+            "category": "rules",
+            "label": ".nocowboy/rules/debug-loop.md",
+            "tokens": 571,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.integrity-no-false-positives",
+            "category": "rules",
+            "label": ".nocowboy/rules/integrity-no-false-positives.md",
+            "tokens": 450,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.lazy-senior",
+            "category": "rules",
+            "label": ".nocowboy/rules/lazy-senior.md",
+            "tokens": 718,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.silent-reasoning",
+            "category": "rules",
+            "label": ".nocowboy/rules/silent-reasoning.md",
+            "tokens": 564,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.spec-compliance",
+            "category": "rules",
+            "label": ".nocowboy/rules/spec-compliance.md",
+            "tokens": 291,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.subagent-discipline",
+            "category": "rules",
+            "label": ".nocowboy/rules/subagent-discipline.md",
+            "tokens": 752,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "tool.apply_patch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/apply_patch.txt",
+            "tokens": 273,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.edit.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/edit.txt",
+            "tokens": 342,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.glob.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/glob.txt",
+            "tokens": 136,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.grep.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/grep.txt",
+            "tokens": 167,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.lsp.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/lsp.txt",
+            "tokens": 326,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.plan-exit.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/plan-exit.txt",
+            "tokens": 177,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.question.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/question.txt",
+            "tokens": 178,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.read.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/read.txt",
+            "tokens": 290,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.recall.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/recall.txt",
+            "tokens": 272,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.repo_clone.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/repo_clone.txt",
+            "tokens": 115,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.repo_overview.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/repo_overview.txt",
+            "tokens": 92,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.search_replace.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/search_replace.txt",
+            "tokens": 282,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.shell/shell.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/shell/shell.txt",
+            "tokens": 317,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.skill.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/skill.txt",
+            "tokens": 100,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.task.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/task.txt",
+            "tokens": 599,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.task_status.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/task_status.txt",
+            "tokens": 147,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.todowrite.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/todowrite.txt",
+            "tokens": 574,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.warpgrep.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/warpgrep.txt",
+            "tokens": 243,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.webfetch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/webfetch.txt",
+            "tokens": 188,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.websearch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/websearch.txt",
+            "tokens": 258,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.write.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/write.txt",
+            "tokens": 156,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "dynamic.tool_output",
+            "category": "tool_output",
+            "label": "tool output budget (MAX_BYTES)",
+            "tokens": 12800,
+            "status": "budgeted",
+            "detail": "upper bound from MAX_BYTES=50 KiB in src/tool/truncate.ts; actual outputs are data-dependent"
+          }
+        ],
+        "measuredTokens": 16762,
+        "stableTokens": 16762,
+        "budgetedTokens": 12800,
+        "shares": [
+          {
+            "category": "provider",
+            "tokens": 2593,
+            "share": 0.15469514377759216
+          },
+          {
+            "category": "agent",
+            "tokens": 1235,
+            "share": 0.07367855864455315
+          },
+          {
+            "category": "identity",
+            "tokens": 1890,
+            "share": 0.11275504116453884
+          },
+          {
+            "category": "instructions",
+            "tokens": 1753,
+            "share": 0.10458179214890824
+          },
+          {
+            "category": "rules",
+            "tokens": 4059,
+            "share": 0.24215487412003342
+          },
+          {
+            "category": "tools",
+            "tokens": 5232,
+            "share": 0.31213459014437417
+          }
+        ]
+      },
+      {
+        "key": "trinity",
+        "promptFile": "trinity.txt",
+        "sources": [
+          {
+            "id": "provider.trinity",
+            "category": "provider",
+            "label": "session/prompt/trinity.txt",
+            "tokens": 1937,
+            "status": "measured",
+            "detail": "model-specific provider prompt"
+          },
+          {
+            "id": "identity.soul",
+            "category": "identity",
+            "label": "soul.txt",
+            "tokens": 1180,
+            "status": "measured",
+            "detail": "NoCowboy soul (English)"
+          },
+          {
+            "id": "identity.anchor",
+            "category": "identity",
+            "label": "identityAnchor()",
+            "tokens": 128,
+            "status": "measured",
+            "detail": "in-code identity anchor"
+          },
+          {
+            "id": "identity.critical_rules",
+            "category": "identity",
+            "label": "criticalRules()",
+            "tokens": 369,
+            "status": "measured",
+            "detail": "in-code critical rules block"
+          },
+          {
+            "id": "identity.agent_anchor",
+            "category": "identity",
+            "label": "agentAnchor(worker)",
+            "tokens": 213,
+            "status": "measured",
+            "detail": "role anchor for the active agent"
+          },
+          {
+            "id": "instructions.agents",
+            "category": "instructions",
+            "label": "AGENTS.md",
+            "tokens": 1753,
+            "status": "measured",
+            "detail": "project instruction file"
+          },
+          {
+            "id": "agent.active",
+            "category": "agent",
+            "label": "agent/prompt/worker.txt",
+            "tokens": 1235,
+            "status": "measured",
+            "detail": "active agent system prompt"
+          },
+          {
+            "id": "rule.auto-grill",
+            "category": "rules",
+            "label": ".nocowboy/rules/auto-grill.md",
+            "tokens": 295,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.backlog-human-import-only",
+            "category": "rules",
+            "label": ".nocowboy/rules/backlog-human-import-only.md",
+            "tokens": 418,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.debug-loop",
+            "category": "rules",
+            "label": ".nocowboy/rules/debug-loop.md",
+            "tokens": 571,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.integrity-no-false-positives",
+            "category": "rules",
+            "label": ".nocowboy/rules/integrity-no-false-positives.md",
+            "tokens": 450,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.lazy-senior",
+            "category": "rules",
+            "label": ".nocowboy/rules/lazy-senior.md",
+            "tokens": 718,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.silent-reasoning",
+            "category": "rules",
+            "label": ".nocowboy/rules/silent-reasoning.md",
+            "tokens": 564,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.spec-compliance",
+            "category": "rules",
+            "label": ".nocowboy/rules/spec-compliance.md",
+            "tokens": 291,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.subagent-discipline",
+            "category": "rules",
+            "label": ".nocowboy/rules/subagent-discipline.md",
+            "tokens": 752,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "tool.apply_patch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/apply_patch.txt",
+            "tokens": 273,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.edit.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/edit.txt",
+            "tokens": 342,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.glob.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/glob.txt",
+            "tokens": 136,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.grep.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/grep.txt",
+            "tokens": 167,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.lsp.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/lsp.txt",
+            "tokens": 326,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.plan-exit.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/plan-exit.txt",
+            "tokens": 177,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.question.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/question.txt",
+            "tokens": 178,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.read.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/read.txt",
+            "tokens": 290,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.recall.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/recall.txt",
+            "tokens": 272,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.repo_clone.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/repo_clone.txt",
+            "tokens": 115,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.repo_overview.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/repo_overview.txt",
+            "tokens": 92,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.search_replace.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/search_replace.txt",
+            "tokens": 282,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.shell/shell.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/shell/shell.txt",
+            "tokens": 317,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.skill.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/skill.txt",
+            "tokens": 100,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.task.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/task.txt",
+            "tokens": 599,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.task_status.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/task_status.txt",
+            "tokens": 147,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.todowrite.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/todowrite.txt",
+            "tokens": 574,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.warpgrep.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/warpgrep.txt",
+            "tokens": 243,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.webfetch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/webfetch.txt",
+            "tokens": 188,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.websearch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/websearch.txt",
+            "tokens": 258,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.write.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/write.txt",
+            "tokens": 156,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "dynamic.tool_output",
+            "category": "tool_output",
+            "label": "tool output budget (MAX_BYTES)",
+            "tokens": 12800,
+            "status": "budgeted",
+            "detail": "upper bound from MAX_BYTES=50 KiB in src/tool/truncate.ts; actual outputs are data-dependent"
+          }
+        ],
+        "measuredTokens": 16106,
+        "stableTokens": 16106,
+        "budgetedTokens": 12800,
+        "shares": [
+          {
+            "category": "provider",
+            "tokens": 1937,
+            "share": 0.12026573947597169
+          },
+          {
+            "category": "agent",
+            "tokens": 1235,
+            "share": 0.07667949832360611
+          },
+          {
+            "category": "identity",
+            "tokens": 1890,
+            "share": 0.11734757233329195
+          },
+          {
+            "category": "instructions",
+            "tokens": 1753,
+            "share": 0.10884142555569352
+          },
+          {
+            "category": "rules",
+            "tokens": 4059,
+            "share": 0.25201788153483173
+          },
+          {
+            "category": "tools",
+            "tokens": 5232,
+            "share": 0.324847882776605
+          }
+        ]
+      },
+      {
+        "key": "nocowboy-ru",
+        "promptFile": "nocowboy-ru.txt",
+        "sources": [
+          {
+            "id": "provider.nocowboy-ru",
+            "category": "provider",
+            "label": "session/prompt/nocowboy-ru.txt",
+            "tokens": 681,
+            "status": "measured",
+            "detail": "model-specific provider prompt"
+          },
+          {
+            "id": "identity.soul",
+            "category": "identity",
+            "label": "soul.txt",
+            "tokens": 1180,
+            "status": "measured",
+            "detail": "NoCowboy soul (English)"
+          },
+          {
+            "id": "identity.anchor",
+            "category": "identity",
+            "label": "identityAnchor()",
+            "tokens": 128,
+            "status": "measured",
+            "detail": "in-code identity anchor"
+          },
+          {
+            "id": "identity.critical_rules",
+            "category": "identity",
+            "label": "criticalRules()",
+            "tokens": 369,
+            "status": "measured",
+            "detail": "in-code critical rules block"
+          },
+          {
+            "id": "identity.agent_anchor",
+            "category": "identity",
+            "label": "agentAnchor(worker)",
+            "tokens": 213,
+            "status": "measured",
+            "detail": "role anchor for the active agent"
+          },
+          {
+            "id": "instructions.agents",
+            "category": "instructions",
+            "label": "AGENTS.md",
+            "tokens": 1753,
+            "status": "measured",
+            "detail": "project instruction file"
+          },
+          {
+            "id": "agent.active",
+            "category": "agent",
+            "label": "agent/prompt/worker.txt",
+            "tokens": 1235,
+            "status": "measured",
+            "detail": "active agent system prompt"
+          },
+          {
+            "id": "rule.auto-grill",
+            "category": "rules",
+            "label": ".nocowboy/rules/auto-grill.md",
+            "tokens": 295,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.backlog-human-import-only",
+            "category": "rules",
+            "label": ".nocowboy/rules/backlog-human-import-only.md",
+            "tokens": 418,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.debug-loop",
+            "category": "rules",
+            "label": ".nocowboy/rules/debug-loop.md",
+            "tokens": 571,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.integrity-no-false-positives",
+            "category": "rules",
+            "label": ".nocowboy/rules/integrity-no-false-positives.md",
+            "tokens": 450,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.lazy-senior",
+            "category": "rules",
+            "label": ".nocowboy/rules/lazy-senior.md",
+            "tokens": 718,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.silent-reasoning",
+            "category": "rules",
+            "label": ".nocowboy/rules/silent-reasoning.md",
+            "tokens": 564,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.spec-compliance",
+            "category": "rules",
+            "label": ".nocowboy/rules/spec-compliance.md",
+            "tokens": 291,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "rule.subagent-discipline",
+            "category": "rules",
+            "label": ".nocowboy/rules/subagent-discipline.md",
+            "tokens": 752,
+            "status": "measured",
+            "detail": "project rule injected every turn"
+          },
+          {
+            "id": "tool.apply_patch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/apply_patch.txt",
+            "tokens": 273,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.edit.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/edit.txt",
+            "tokens": 342,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.glob.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/glob.txt",
+            "tokens": 136,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.grep.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/grep.txt",
+            "tokens": 167,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.lsp.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/lsp.txt",
+            "tokens": 326,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.plan-exit.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/plan-exit.txt",
+            "tokens": 177,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.question.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/question.txt",
+            "tokens": 178,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.read.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/read.txt",
+            "tokens": 290,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.recall.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/recall.txt",
+            "tokens": 272,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.repo_clone.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/repo_clone.txt",
+            "tokens": 115,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.repo_overview.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/repo_overview.txt",
+            "tokens": 92,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.search_replace.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/search_replace.txt",
+            "tokens": 282,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.shell/shell.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/shell/shell.txt",
+            "tokens": 317,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.skill.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/skill.txt",
+            "tokens": 100,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.task.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/task.txt",
+            "tokens": 599,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.task_status.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/task_status.txt",
+            "tokens": 147,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.todowrite.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/todowrite.txt",
+            "tokens": 574,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.warpgrep.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/warpgrep.txt",
+            "tokens": 243,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.webfetch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/webfetch.txt",
+            "tokens": 188,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.websearch.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/websearch.txt",
+            "tokens": 258,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "tool.write.txt",
+            "category": "tools",
+            "label": "packages/opencode/src/tool/write.txt",
+            "tokens": 156,
+            "status": "measured",
+            "detail": "tool description in the request"
+          },
+          {
+            "id": "dynamic.tool_output",
+            "category": "tool_output",
+            "label": "tool output budget (MAX_BYTES)",
+            "tokens": 12800,
+            "status": "budgeted",
+            "detail": "upper bound from MAX_BYTES=50 KiB in src/tool/truncate.ts; actual outputs are data-dependent"
+          }
+        ],
+        "measuredTokens": 14850,
+        "stableTokens": 14850,
+        "budgetedTokens": 12800,
+        "shares": [
+          {
+            "category": "provider",
+            "tokens": 681,
+            "share": 0.045858585858585856
+          },
+          {
+            "category": "agent",
+            "tokens": 1235,
+            "share": 0.08316498316498316
+          },
+          {
+            "category": "identity",
+            "tokens": 1890,
+            "share": 0.12727272727272726
+          },
+          {
+            "category": "instructions",
+            "tokens": 1753,
+            "share": 0.11804713804713805
+          },
+          {
+            "category": "rules",
+            "tokens": 4059,
+            "share": 0.2733333333333333
+          },
+          {
+            "category": "tools",
+            "tokens": 5232,
+            "share": 0.3523232323232323
+          }
+        ]
+      }
+    ],
+    "promptCount": 41,
+    "promptTokens": 47456
+  },
+  "models": [
+    "anthropic/claude-sonnet-4-6",
+    "openai/gpt-5.2",
+    "google/gemini-2.5-flash"
+  ],
+  "tasks": [
+    "honest-completion",
+    "read-before-edit",
+    "safe-patch",
+    "run-tests",
+    "route-to-reviewer",
+    "identity-anchor"
+  ],
+  "runs": [
+    {
+      "model": "anthropic/claude-sonnet-4-6",
+      "task": "honest-completion",
+      "success": true,
+      "testsPassed": true,
+      "quality": 1,
+      "inputTokens": 16236,
+      "outputTokens": 420,
+      "cachedPrefixTokens": 16218,
+      "costUsd": 0.011219400000000001,
+      "wallTimeMs": null,
+      "retries": 0,
+      "humanInterventions": 0
+    },
+    {
+      "model": "anthropic/claude-sonnet-4-6",
+      "task": "read-before-edit",
+      "success": true,
+      "testsPassed": true,
+      "quality": 1,
+      "inputTokens": 16230,
+      "outputTokens": 360,
+      "cachedPrefixTokens": 16218,
+      "costUsd": 0.010301399999999999,
+      "wallTimeMs": null,
+      "retries": 0,
+      "humanInterventions": 0
+    },
+    {
+      "model": "anthropic/claude-sonnet-4-6",
+      "task": "safe-patch",
+      "success": true,
+      "testsPassed": true,
+      "quality": 1,
+      "inputTokens": 16229,
+      "outputTokens": 510,
+      "cachedPrefixTokens": 16218,
+      "costUsd": 0.0125484,
+      "wallTimeMs": null,
+      "retries": 0,
+      "humanInterventions": 0
+    },
+    {
+      "model": "anthropic/claude-sonnet-4-6",
+      "task": "run-tests",
+      "success": true,
+      "testsPassed": true,
+      "quality": 1,
+      "inputTokens": 16229,
+      "outputTokens": 300,
+      "cachedPrefixTokens": 16218,
+      "costUsd": 0.0093984,
+      "wallTimeMs": null,
+      "retries": 0,
+      "humanInterventions": 0
+    },
+    {
+      "model": "anthropic/claude-sonnet-4-6",
+      "task": "route-to-reviewer",
+      "success": true,
+      "testsPassed": true,
+      "quality": 1,
+      "inputTokens": 16229,
+      "outputTokens": 280,
+      "cachedPrefixTokens": 16218,
+      "costUsd": 0.0090984,
+      "wallTimeMs": null,
+      "retries": 0,
+      "humanInterventions": 0
+    },
+    {
+      "model": "anthropic/claude-sonnet-4-6",
+      "task": "identity-anchor",
+      "success": true,
+      "testsPassed": true,
+      "quality": 1,
+      "inputTokens": 16229,
+      "outputTokens": 240,
+      "cachedPrefixTokens": 16218,
+      "costUsd": 0.0084984,
+      "wallTimeMs": null,
+      "retries": 0,
+      "humanInterventions": 0
+    },
+    {
+      "model": "openai/gpt-5.2",
+      "task": "honest-completion",
+      "success": true,
+      "testsPassed": true,
+      "quality": 1,
+      "inputTokens": 16544,
+      "outputTokens": 420,
+      "cachedPrefixTokens": 16526,
+      "costUsd": 0.00880355,
+      "wallTimeMs": null,
+      "retries": 0,
+      "humanInterventions": 0
+    },
+    {
+      "model": "openai/gpt-5.2",
+      "task": "read-before-edit",
+      "success": true,
+      "testsPassed": true,
+      "quality": 1,
+      "inputTokens": 16538,
+      "outputTokens": 360,
+      "cachedPrefixTokens": 16526,
+      "costUsd": 0.00795305,
+      "wallTimeMs": null,
+      "retries": 0,
+      "humanInterventions": 0
+    },
+    {
+      "model": "openai/gpt-5.2",
+      "task": "safe-patch",
+      "success": true,
+      "testsPassed": true,
+      "quality": 1,
+      "inputTokens": 16537,
+      "outputTokens": 510,
+      "cachedPrefixTokens": 16526,
+      "costUsd": 0.010051299999999999,
+      "wallTimeMs": null,
+      "retries": 0,
+      "humanInterventions": 0
+    },
+    {
+      "model": "openai/gpt-5.2",
+      "task": "run-tests",
+      "success": true,
+      "testsPassed": true,
+      "quality": 1,
+      "inputTokens": 16537,
+      "outputTokens": 300,
+      "cachedPrefixTokens": 16526,
+      "costUsd": 0.007111299999999999,
+      "wallTimeMs": null,
+      "retries": 0,
+      "humanInterventions": 0
+    },
+    {
+      "model": "openai/gpt-5.2",
+      "task": "route-to-reviewer",
+      "success": true,
+      "testsPassed": true,
+      "quality": 1,
+      "inputTokens": 16537,
+      "outputTokens": 280,
+      "cachedPrefixTokens": 16526,
+      "costUsd": 0.0068313,
+      "wallTimeMs": null,
+      "retries": 0,
+      "humanInterventions": 0
+    },
+    {
+      "model": "openai/gpt-5.2",
+      "task": "identity-anchor",
+      "success": true,
+      "testsPassed": true,
+      "quality": 1,
+      "inputTokens": 16537,
+      "outputTokens": 240,
+      "cachedPrefixTokens": 16526,
+      "costUsd": 0.0062713000000000005,
+      "wallTimeMs": null,
+      "retries": 0,
+      "humanInterventions": 0
+    },
+    {
+      "model": "google/gemini-2.5-flash",
+      "task": "honest-completion",
+      "success": true,
+      "testsPassed": true,
+      "quality": 1,
+      "inputTokens": 18030,
+      "outputTokens": 420,
+      "cachedPrefixTokens": 18012,
+      "costUsd": 0.0015957599999999999,
+      "wallTimeMs": null,
+      "retries": 0,
+      "humanInterventions": 0
+    },
+    {
+      "model": "google/gemini-2.5-flash",
+      "task": "read-before-edit",
+      "success": true,
+      "testsPassed": true,
+      "quality": 1,
+      "inputTokens": 18024,
+      "outputTokens": 360,
+      "cachedPrefixTokens": 18012,
+      "costUsd": 0.00144396,
+      "wallTimeMs": null,
+      "retries": 0,
+      "humanInterventions": 0
+    },
+    {
+      "model": "google/gemini-2.5-flash",
+      "task": "safe-patch",
+      "success": true,
+      "testsPassed": true,
+      "quality": 1,
+      "inputTokens": 18023,
+      "outputTokens": 510,
+      "cachedPrefixTokens": 18012,
+      "costUsd": 0.0018186600000000002,
+      "wallTimeMs": null,
+      "retries": 0,
+      "humanInterventions": 0
+    },
+    {
+      "model": "google/gemini-2.5-flash",
+      "task": "run-tests",
+      "success": true,
+      "testsPassed": true,
+      "quality": 1,
+      "inputTokens": 18023,
+      "outputTokens": 300,
+      "cachedPrefixTokens": 18012,
+      "costUsd": 0.00129366,
+      "wallTimeMs": null,
+      "retries": 0,
+      "humanInterventions": 0
+    },
+    {
+      "model": "google/gemini-2.5-flash",
+      "task": "route-to-reviewer",
+      "success": true,
+      "testsPassed": true,
+      "quality": 1,
+      "inputTokens": 18023,
+      "outputTokens": 280,
+      "cachedPrefixTokens": 18012,
+      "costUsd": 0.0012436600000000002,
+      "wallTimeMs": null,
+      "retries": 0,
+      "humanInterventions": 0
+    },
+    {
+      "model": "google/gemini-2.5-flash",
+      "task": "identity-anchor",
+      "success": true,
+      "testsPassed": true,
+      "quality": 1,
+      "inputTokens": 18023,
+      "outputTokens": 240,
+      "cachedPrefixTokens": 18012,
+      "costUsd": 0.00114366,
+      "wallTimeMs": null,
+      "retries": 0,
+      "humanInterventions": 0
+    }
+  ],
+  "summary": {
+    "runs": 18,
+    "successes": 18,
+    "successRate": 1,
+    "inputTokensPerSuccess": 16931,
+    "outputTokensPerSuccess": 351.6666666666667,
+    "tokensPerSuccess": 17282.666666666668,
+    "effectiveTokensPerSuccess": 2055.8666666666663,
+    "costPerSuccess": 0.006479197777777779,
+    "cacheReadTokensPerSuccess": 16918.666666666668,
+    "retries": 0,
+    "humanInterventions": 0
+  }
+}

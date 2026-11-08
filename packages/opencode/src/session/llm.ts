@@ -23,6 +23,7 @@ import type { MessageV2 } from "./message-v2"
 import { usable } from "./overflow"
 import { Plugin } from "@/plugin"
 import { SystemPrompt } from "./system"
+import { collapseSystemForCaching } from "./system-messages"
 import { Permission } from "@/permission"
 import { PermissionID } from "@/permission/schema"
 import { Bus } from "@/bus"
@@ -93,6 +94,11 @@ export type StreamInput = {
   agent: Agent.Info
   permission?: Permission.Ruleset
   system: string[]
+  /**
+   * Unstable system content (environment, repomap, memory, handoff). Appended
+   * after the stable system blocks and excluded from the prompt-cache prefix.
+   */
+  dynamicSystem?: string[]
   messages: ModelMessage[]
   small?: boolean
   tools: Record<string, Tool>
@@ -169,7 +175,7 @@ const live: Layer.Layer<
           ...(isOpenaiOauth ? [] : [SystemPrompt.soul()]),
           // use agent prompt otherwise provider prompt
           ...(input.agent.prompt ? [input.agent.prompt] : SystemPrompt.provider(input.model)),
-          // any custom prompt passed into this call
+          // static instructions and skills (project AGENTS.md, rules, skill index)
           ...input.system,
           // any custom prompt from last user message
           ...(input.user.system ? [input.user.system] : []),
@@ -177,19 +183,28 @@ const live: Layer.Layer<
           .filter((x) => x)
           .join("\n"),
       )
-      // Models process context sequentially with recency bias — the last system
-      // content before user messages has the strongest influence on output.
-      // This anchor ensures NoCowboy identity survives 10k+ tokens of tools,
-      // agent instructions, and environment data for ANY model and ANY agent.
-      system.push(SystemPrompt.identityAnchor())
-      system.push(SystemPrompt.criticalRules())
-      // Role anchor LAST among substantive blocks: recency bias makes the final
-      // system text dominate. Without it a Tab switch only changes the opening
-      // prompt and the model keeps behaving like the previous agent.
-      system.push(SystemPrompt.agentAnchor(input.agent))
-      // Chinese families get one extra rule about the tool-call wire format.
-      const toolCallHint = ProviderTransform.toolCallSystemHint(input.model)
-      if (toolCallHint) system.push(toolCallHint)
+      // Stable anchors live in the second cached block. Models process context
+      // sequentially with recency bias; keeping the role anchor adjacent to the
+      // dynamic tail (and before it) preserves its strength while keeping the
+      // cacheable prefix stable.
+      system.push(
+        [
+          SystemPrompt.identityAnchor(),
+          SystemPrompt.criticalRules(),
+          // Role anchor: recency bias makes the final anchor dominate. Without
+          // it a Tab switch only changes the opening prompt and the model keeps
+          // behaving like the previous agent.
+          SystemPrompt.agentAnchor(input.agent),
+          // Chinese families get one extra rule about the tool-call wire format.
+          ProviderTransform.toolCallSystemHint(input.model),
+        ]
+          .filter((x) => x)
+          .join("\n"),
+      )
+      // Dynamic environment (date, git state, repomap, memory, handoff) changes
+      // between turns. It is appended *after* the two stable blocks so the cache
+      // breakpoint in provider/transform.ts never covers it.
+      for (const part of input.dynamicSystem ?? []) if (part) system.push(part)
 
       const header = system[0]
       yield* plugin.trigger(
@@ -197,11 +212,12 @@ const live: Layer.Layer<
         { sessionID: input.sessionID, model: input.model },
         { system },
       )
-      // rejoin to maintain 2-part structure for caching if header unchanged
-      if (system.length > 2 && system[0] === header) {
-        const rest = system.slice(1)
+      // Keep [stable header, stable anchors, dynamic tail] so explicit prompt
+      // caching covers only the stable prefix.
+      const collapsed = collapseSystemForCaching(system, header)
+      if (collapsed !== system) {
         system.length = 0
-        system.push(header, rest.join("\n"))
+        system.push(...collapsed)
       }
 
       const variant =
