@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "harness-slot-pool",
+  "branch": "task/harness-slot-pool",
+  "merged_sha": "ab31ea5da22f6122791584b9e32204d5a63295c7",
+  "head": "ab31ea5da22f6122791584b9e32204d5a63295c7",
+  "tree": "b3b7ad320b9a57ff13db76b9b7d4bac2d901c342",
+  "at": "2026-11-08T20:33:30.352Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "ab31ea5da22f vs ab31ea5da22f"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}

@@ -320,7 +320,7 @@
     {
       "id": "harness-slot-pool",
       "title": "Harness slot pool",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.26.5",
       "notes": "> Релиз v1.26.5. Не волны «батч → merge всех → audit → следующий батч», а пул из W слотов: освободился слот — сразу берём следующий готовый item.\n\n## Контекст\n\nСейчас протокол волновой (`autopilot.txt`, «One batch per turn»):\n1. батч из W item'ов;\n2. ждём все merge'и;\n3. audit #2;\n4. только потом следующий батч.\n\nДаже при ширине 4 быстрый item простаивает, пока медленный сосед не закончит; после merge'ей работа останавливается на audit; следующий батч начинается новым ходом кондуктора. Именно это даёт «утром поставил — весь день ждёшь». При 20 item'ах волны по 4 — это пять последовательных циклов.\n\n## Что делает\n\n1. **Пул слотов в durable-состоянии прогона:** W item'ов в полёте.\n2. Как только item дошёл до `merged`, слот освобождается и харнесс атомарно клеймит следующий `planned`, чьи `depends_on` уже `done`, в порядке roadmap.\n3. Merge'ы по-прежнему сериализованы очередью; пока `ready > 0`, audit #2 не мешает старту новых item'ов, полный аудит идёт в конце (см. `harness-audit-scope.md`).\n4. Рестарт процесса восстанавливает пул из состояния; повторный claim невозможен.\n5. Заблокированный item освобождает слот с точной причиной, а не держит весь прогон.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/session/autopilot.ts` — `batch()`, `resumeHandoff`, состояние прогона\n- `packages/opencode/src/nocowboy/session/goal.ts` — durable goal state\n- `packages/opencode/src/nocowboy/roadmap/worker-session.ts` — claim/resume\n- `packages/opencode/src/nocowboy/roadmap/task-worktree.ts` — merged → освобождение слота\n\n## AC\n\n- [ ] При 20 готовых item'ах и W=8 item 9 стартует до того, как все 1–8 смержены (как только освободился слот).\n- [ ] `depends_on` никогда не нарушается; заблокированный item освобождает слот с причиной.\n- [ ] Порядок claim детерминирован (roadmap order); дубликат claim невозможен после рестарта.\n- [ ] Рестарт продолжает пул из durable-состояния.\n- [ ] Audit #2 покрывает каждый merge до `done`; item не становится `done` раньше аудита.\n- [ ] Тесты: синтетические 20 item'ов с fake clock; освобождение слота; рестарт.\n\n**Priority:** P0\n\n**Version при импорте:** v1.26.5\n\n## Связь\n\n- `harness-workspace-lease.md` — пул работает под lease.\n- `harness-audit-scope.md` — полный аудит только в конце, scope на границах.\n- `harness-item-metrics.md` — доказательство ускорения.\n\nSource: docs/backlog/working/1.26.5/harness-slot-pool.md",
       "source": "docs/backlog/working/1.26.5/harness-slot-pool.md",
@@ -328,8 +328,10 @@
         "harness-workspace-lease"
       ],
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-08T20:16:36.738Z"
+        "started_at": "2026-11-08T20:16:36.738Z",
+        "merged_at": "2026-11-08T20:33:30.355Z",
+        "merged_sha": "ab31ea5da22f6122791584b9e32204d5a63295c7",
+        "attempts": 1
       }
     }
   ],
