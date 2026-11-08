@@ -301,7 +301,21 @@
           "command": "bun run scripts/verify-roadmap.ts --all",
           "error": "FAIL audit-unsafe-leaks, audit-contract-drift, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n  📌 Self-application: аудит на самом NoCowboy как release-артефакт [v1.24.0]\n    ✅ test packages/opencode/test/nocowboy/audit/release-report.test.ts\n    ✅ test packages/opencode/test/nocowboy/audit/languages/matcher.test.ts\n    ✅ file packages/opencode/src/nocowboy/audit/release-report.ts\n    ✅ file scripts/audit-release-report.ts\n    ✅ file docs/releases/1.24.0-audit.md\n    ✅ file docs/features/audit-self-application-report.md\n    ✅ file scripts/audit-baseline.json\n    ✅ file scripts/audit-workflow-baseline.json\n    ✅ file scripts/audit-baseline-notes.json\n  📌 Audit dead code shrink continuation [v1.25.0]\n    ✅ file docs/features/audit-dead-code-shrink-continuation.md\n    ✅ test packages/opencode/test/nocowboy/audit/graph/baseline-budget.test.ts\n    ✅ cmd bun run audit:budget -- --release-version 1.25.0\n  📌 Audit import cycles self-reexport policy [v1.25.0]\n    ✅ file docs/features/audit-import-cycles-self-reexport-policy.md\n    ✅ test packages/opencode/test/nocowboy/audit/graph/baseline.test.ts\n    ✅ test packages/opencode/test/nocowboy/audit/release-report.test.ts\n\n📊 303/309 features passed (876/882 directives)"
         }
-      }
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/roadmap-audit-scope.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/roadmap/audit-scope.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/harness-audit-scope.md"
+        }
+      ]
     },
     {
       "id": "harness-auto-merge-on-pass",
@@ -322,7 +336,21 @@
           "command": "bun run scripts/verify-roadmap.ts --all",
           "error": "FAIL audit-unsafe-leaks, audit-contract-drift, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n  📌 Self-application: аудит на самом NoCowboy как release-артефакт [v1.24.0]\n    ✅ test packages/opencode/test/nocowboy/audit/release-report.test.ts\n    ✅ test packages/opencode/test/nocowboy/audit/languages/matcher.test.ts\n    ✅ file packages/opencode/src/nocowboy/audit/release-report.ts\n    ✅ file scripts/audit-release-report.ts\n    ✅ file docs/releases/1.24.0-audit.md\n    ✅ file docs/features/audit-self-application-report.md\n    ✅ file scripts/audit-baseline.json\n    ✅ file scripts/audit-workflow-baseline.json\n    ✅ file scripts/audit-baseline-notes.json\n  📌 Audit dead code shrink continuation [v1.25.0]\n    ✅ file docs/features/audit-dead-code-shrink-continuation.md\n    ✅ test packages/opencode/test/nocowboy/audit/graph/baseline-budget.test.ts\n    ✅ cmd bun run audit:budget -- --release-version 1.25.0\n  📌 Audit import cycles self-reexport policy [v1.25.0]\n    ✅ file docs/features/audit-import-cycles-self-reexport-policy.md\n    ✅ test packages/opencode/test/nocowboy/audit/graph/baseline.test.ts\n    ✅ test packages/opencode/test/nocowboy/audit/release-report.test.ts\n\n📊 303/309 features passed (876/882 directives)"
         }
-      }
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/auto-merge-on-pass.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/roadmap/auto-merge.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/harness-auto-merge-on-pass.md"
+        }
+      ]
     },
     {
       "id": "harness-batch-touch-map",
@@ -343,7 +371,21 @@
           "command": "bun run scripts/verify-roadmap.ts --all",
           "error": "FAIL audit-unsafe-leaks, audit-contract-drift, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n  📌 Self-application: аудит на самом NoCowboy как release-артефакт [v1.24.0]\n    ✅ test packages/opencode/test/nocowboy/audit/release-report.test.ts\n    ✅ test packages/opencode/test/nocowboy/audit/languages/matcher.test.ts\n    ✅ file packages/opencode/src/nocowboy/audit/release-report.ts\n    ✅ file scripts/audit-release-report.ts\n    ✅ file docs/releases/1.24.0-audit.md\n    ✅ file docs/features/audit-self-application-report.md\n    ✅ file scripts/audit-baseline.json\n    ✅ file scripts/audit-workflow-baseline.json\n    ✅ file scripts/audit-baseline-notes.json\n  📌 Audit dead code shrink continuation [v1.25.0]\n    ✅ file docs/features/audit-dead-code-shrink-continuation.md\n    ✅ test packages/opencode/test/nocowboy/audit/graph/baseline-budget.test.ts\n    ✅ cmd bun run audit:budget -- --release-version 1.25.0\n  📌 Audit import cycles self-reexport policy [v1.25.0]\n    ✅ file docs/features/audit-import-cycles-self-reexport-policy.md\n    ✅ test packages/opencode/test/nocowboy/audit/graph/baseline.test.ts\n    ✅ test packages/opencode/test/nocowboy/audit/release-report.test.ts\n\n📊 303/309 features passed (876/882 directives)"
         }
-      }
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/touch-map.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/roadmap/touch-map.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/harness-batch-touch-map.md"
+        }
+      ]
     },
     {
       "id": "harness-item-metrics",
@@ -364,7 +406,21 @@
           "command": "bun run scripts/verify-roadmap.ts --all",
           "error": "FAIL audit-unsafe-leaks, audit-contract-drift, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n  📌 Self-application: аудит на самом NoCowboy как release-артефакт [v1.24.0]\n    ✅ test packages/opencode/test/nocowboy/audit/release-report.test.ts\n    ✅ test packages/opencode/test/nocowboy/audit/languages/matcher.test.ts\n    ✅ file packages/opencode/src/nocowboy/audit/release-report.ts\n    ✅ file scripts/audit-release-report.ts\n    ✅ file docs/releases/1.24.0-audit.md\n    ✅ file docs/features/audit-self-application-report.md\n    ✅ file scripts/audit-baseline.json\n    ✅ file scripts/audit-workflow-baseline.json\n    ✅ file scripts/audit-baseline-notes.json\n  📌 Audit dead code shrink continuation [v1.25.0]\n    ✅ file docs/features/audit-dead-code-shrink-continuation.md\n    ✅ test packages/opencode/test/nocowboy/audit/graph/baseline-budget.test.ts\n    ✅ cmd bun run audit:budget -- --release-version 1.25.0\n  📌 Audit import cycles self-reexport policy [v1.25.0]\n    ✅ file docs/features/audit-import-cycles-self-reexport-policy.md\n    ✅ test packages/opencode/test/nocowboy/audit/graph/baseline.test.ts\n    ✅ test packages/opencode/test/nocowboy/audit/release-report.test.ts\n\n📊 303/309 features passed (876/882 directives)"
         }
-      }
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/roadmap/item-metrics.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/roadmap/metrics.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/harness-item-metrics.md"
+        }
+      ]
     },
     {
       "id": "harness-item-pipeline",
