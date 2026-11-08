@@ -64,6 +64,13 @@ text-form `bun.lockb`, `requirements*.txt`, `uv.lock`, `go.mod`, `Cargo.lock`,
 `composer.lock`, `Gemfile.lock`, `packages.lock.json`, `*.csproj`, `pom.xml`,
 `gradle.lockfile`, `Dockerfile*`, `.github/workflows/*.yml|yaml`.
 
+Recognized-but-unsupported lockfiles are discovered and recorded as
+`unsupported-format` so a Yarn/Pnpm/Poetry repository cannot look clean:
+`yarn.lock`, `pnpm-lock.yaml`, `shrinkwrap.yaml`, `Pipfile.lock`, `poetry.lock`,
+`pdm.lock`, `conan.lock`, `mix.lock`, `Package.resolved`, `Podfile.lock`,
+`pubspec.lock`, `packages.config`, `deno.lock`, `flake.lock`. A repo that uses
+one of these gets exit code `2` from `audit deps` until a parser is added.
+
 Unchecked, never fatal:
 
 - binary `bun.lockb` (export `bun.lock` text to audit it);

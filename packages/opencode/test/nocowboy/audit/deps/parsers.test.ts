@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import { readFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { discoverAuditInputs } from "../../../../src/nocowboy/audit/deps/scan"
 import { parseDependencyFile, parseDependencyFiles } from "../../../../src/nocowboy/audit/deps/parsers"
 import { parseDockerfileImages, parseWorkflowActions } from "../../../../src/nocowboy/audit/deps/parsers/supply-chain"
 import type { SourceFile } from "../../../../src/nocowboy/audit/deps/types"
@@ -127,6 +129,21 @@ describe("dependency parsers", () => {
     expect(parsed.unchecked).toEqual([
       expect.objectContaining({ path: "Chart.yaml", reason: "unsupported-format" }),
     ])
+  })
+
+  test("a recognized but unsupported lockfile is discovered as unchecked", () => {
+    const root = mkdtempSync(join(tmpdir(), "nocowboy-deps-discover-"))
+    try {
+      writeFileSync(join(root, "yarn.lock"), "# yarn lockfile v1\n")
+      writeFileSync(join(root, "package.json"), '{"name":"x","version":"1.0.0"}\n')
+      const inputs = discoverAuditInputs({ root })
+      expect(inputs.unchecked).toEqual([
+        expect.objectContaining({ path: "yarn.lock", format: "yarn", reason: "unsupported-format" }),
+      ])
+      expect(inputs.dependencies.map((file) => file.path)).toEqual(["package.json"])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   test("Dockerfile and workflow parsers extract image and action references", () => {

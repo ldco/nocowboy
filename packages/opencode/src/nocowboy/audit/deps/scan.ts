@@ -34,7 +34,13 @@ import { renderSbom, toCycloneDx } from "./sbom"
 import { checkSupplyChain } from "./supply-chain"
 import type { DepsAuditReport } from "./report"
 import { checkUnused, collectImports } from "./unused"
-import { isDependencyFile, isDockerfile, isWorkflowFile, parseDependencyFile } from "./parsers/index"
+import {
+  isDependencyFile,
+  isDockerfile,
+  isWorkflowFile,
+  parseDependencyFile,
+  unsupportedLockfileFormat,
+} from "./parsers/index"
 import { parseDockerfileImages, parseWorkflowActions } from "./parsers/supply-chain"
 import {
   mergeParsed,
@@ -87,6 +93,7 @@ export function discoverAuditInputs(options: DiscoverOptions): AuditInputs {
   const dependencyFiles: SourceFile[] = []
   const supplyChainFiles: SourceFile[] = []
   const sources: SourceFile[] = []
+  const unchecked: UncheckedDependencyInput[] = []
   let examined = 0
   const walk = (dir: string, prefix: string): void => {
     let entries
@@ -105,6 +112,16 @@ export function discoverAuditInputs(options: DiscoverOptions): AuditInputs {
         continue
       }
       if (!entry.isFile()) continue
+      const unsupported = unsupportedLockfileFormat(relative)
+      if (unsupported) {
+        unchecked.push({
+          path: relative,
+          format: unsupported,
+          reason: "unsupported-format",
+          detail: `no parser for ${basename(relative)}; dependency coverage is incomplete`,
+        })
+        continue
+      }
       const dependency = isDependencyFile(relative)
       const supplyChain = isDockerfile(relative) || isWorkflowFile(relative)
       const source = SOURCE_EXTENSIONS.has(extension(relative))
@@ -126,7 +143,7 @@ export function discoverAuditInputs(options: DiscoverOptions): AuditInputs {
     }
   }
   walk(root, "")
-  return { dependencies: dependencyFiles, supplyChain: supplyChainFiles, sources, unchecked: [] }
+  return { dependencies: dependencyFiles, supplyChain: supplyChainFiles, sources, unchecked }
 }
 
 export interface DepsAuditOptions {

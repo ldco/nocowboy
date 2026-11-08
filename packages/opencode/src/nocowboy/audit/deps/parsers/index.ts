@@ -37,6 +37,34 @@ export const DEPENDENCY_LOCKFILES: ReadonlySet<string> = new Set([
   "gradle.lockfile",
 ])
 
+/**
+ * Lockfiles the dependency audit recognizes but does not parse. Their presence
+ * is a coverage hole, not a clean result: discovery records each one as
+ * unchecked so a Yarn/Pnpm/Poetry repository cannot look dependency-free.
+ * Adding a parser means deleting the name from this map, and the map is the
+ * explicit list of unsupported formats.
+ */
+export const UNSUPPORTED_LOCKFILES: Readonly<Record<string, string>> = {
+  "yarn.lock": "yarn",
+  "pnpm-lock.yaml": "pnpm",
+  "Pipfile.lock": "pipenv",
+  "poetry.lock": "poetry",
+  "pdm.lock": "pdm",
+  "conan.lock": "conan",
+  "mix.lock": "hex",
+  "Package.resolved": "swiftpm",
+  "Podfile.lock": "cocoapods",
+  "pubspec.lock": "pub",
+  "packages.config": "nuget-packages-config",
+  "deno.lock": "deno",
+  "flake.lock": "nix",
+  "shrinkwrap.yaml": "pnpm",
+}
+
+export function unsupportedLockfileFormat(path: string): string | undefined {
+  return UNSUPPORTED_LOCKFILES[basename(path)]
+}
+
 const REQUIREMENTS = /^requirements(?:[-.][^/]*)?\.txt$/i
 
 export function isRequirementsFile(path: string): boolean {
