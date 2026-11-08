@@ -1,0 +1,10 @@
+{
+  // bun text lockfile
+  "lockfileVersion": 1,
+  "workspaces": {
+    "": { "name": "bun-fixture" }
+  },
+  "packages": {
+    "lodash": ["lodash@4.17.20", "registry+https://registry.npmjs.org", {}, "sha512-FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF=="]
+  }
+}

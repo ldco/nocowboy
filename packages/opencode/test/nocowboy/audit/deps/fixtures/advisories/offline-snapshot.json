@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "version": "2026.01.1",
+  "generated": "2026-01-15",
+  "source": "bundled",
+  "advisories": [
+    {
+      "id": "CVE-2021-23337",
+      "package": "lodash",
+      "ecosystem": "npm",
+      "affected": "<4.17.21",
+      "severity": "high",
+      "summary": "command injection in lodash template",
+      "fixed": "4.17.21",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-23337"
+    },
+    {
+      "id": "CVE-2021-44906",
+      "package": "minimist",
+      "ecosystem": "npm",
+      "affected": "<1.2.6",
+      "severity": "critical",
+      "summary": "prototype pollution in minimist",
+      "fixed": "1.2.6",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-44906"
+    },
+    {
+      "id": "CVE-2022-0235",
+      "package": "node-fetch",
+      "ecosystem": "npm",
+      "affected": "<2.6.7",
+      "severity": "high",
+      "summary": "exposure of sensitive information in node-fetch",
+      "fixed": "2.6.7",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2022-0235"
+    },
+    {
+      "id": "CVE-2018-18074",
+      "package": "requests",
+      "ecosystem": "pip",
+      "affected": "<2.20.0",
+      "severity": "high",
+      "summary": "credentials leak on redirect in requests",
+      "fixed": "2.20.0",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2018-18074"
+    },
+    {
+      "id": "CVE-2019-11324",
+      "package": "urllib3",
+      "ecosystem": "pip",
+      "affected": "<1.24.2",
+      "severity": "high",
+      "summary": "certificate verification bypass in urllib3",
+      "fixed": "1.24.2",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2019-11324"
+    },
+    {
+      "id": "CVE-2021-38561",
+      "package": "golang.org/x/text",
+      "ecosystem": "go",
+      "affected": "<0.3.8",
+      "severity": "high",
+      "summary": "out-of-bounds read in golang.org/x/text",
+      "fixed": "0.3.8",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-38561"
+    },
+    {
+      "id": "CVE-2020-26235",
+      "package": "time",
+      "ecosystem": "cargo",
+      "affected": "<0.2.23",
+      "severity": "high",
+      "summary": "segfault on environment variable read in time",
+      "fixed": "0.2.23",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2020-26235"
+    },
+    {
+      "id": "CVE-2019-5418",
+      "package": "rails",
+      "ecosystem": "gem",
+      "affected": "<5.2.2.1",
+      "severity": "high",
+      "summary": "file content disclosure in Rails render",
+      "fixed": "5.2.2.1",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2019-5418"
+    },
+    {
+      "id": "CVE-2024-21907",
+      "package": "Newtonsoft.Json",
+      "ecosystem": "nuget",
+      "affected": "<13.0.1",
+      "severity": "high",
+      "summary": "improper handling of exceptional conditions in Newtonsoft.Json",
+      "fixed": "13.0.1",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-21907"
+    },
+    {
+      "id": "CVE-2021-44228",
+      "package": "org.apache.logging.log4j:log4j-core",
+      "ecosystem": "maven",
+      "affected": "<2.15.0",
+      "severity": "critical",
+      "summary": "remote code execution in Log4Shell",
+      "fixed": "2.15.0",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-44228"
+    }
+  ]
+}

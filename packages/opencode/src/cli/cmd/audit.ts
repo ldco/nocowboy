@@ -49,6 +49,8 @@ import { buildMetricsReport } from "@/nocowboy/audit/metrics/report"
 import { buildReleaseReport, readReleaseVersion } from "@/nocowboy/audit/release-report"
 import type { MetricsReport } from "@/nocowboy/audit/metrics/types"
 import { formatFullAuditReportResult, writeFullAuditReport, type FullAuditReportResult } from "@/nocowboy/audit/full-report"
+import { runDependencyAudit, hasParsingHoles } from "@/nocowboy/audit/deps"
+import { renderDepsJson, renderDepsText } from "@/nocowboy/audit/deps/report"
 
 /** Output sink, injectable so tests exercise the same code the CLI runs. */
 export interface AuditIO {
@@ -705,6 +707,35 @@ export async function runVerify(args: VerifyArgs = {}, io: AuditIO = consoleIO, 
   return 0
 }
 
+/** `nocowboy audit deps` — offline supply-chain audit (online lookup is opt-in). */
+export interface DepsArgs {
+  root?: string
+  json?: boolean
+  online?: boolean
+  sbom?: string
+  baseline?: string
+}
+
+export async function runDeps(args: DepsArgs = {}, io: AuditIO = consoleIO): Promise<number> {
+  const root = resolveRoot(args.root)
+  let report
+  try {
+    report = await runDependencyAudit({
+      root,
+      baselinePath: args.baseline ? resolvePath(root, args.baseline) : null,
+      ...(args.online ? { online: { enabled: true } } : {}),
+      ...(args.sbom ? { sbomPath: resolvePath(root, args.sbom), writeSbom: true } : {}),
+    })
+  } catch (error) {
+    io.err(`audit deps: ${error instanceof Error ? error.message : String(error)}`)
+    return 2
+  }
+  io.out(args.json ? renderDepsJson(report) : renderDepsText(report))
+  if (report.baseline && !report.baseline.ok) return 1
+  if (hasParsingHoles(report)) return 2
+  return 0
+}
+
 export const AuditCommand = cmd({
   command: "audit",
   describe: "audit the codebase: rule catalog and findings report",
@@ -1077,6 +1108,31 @@ export const AuditCommand = cmd({
             releaseVersion: args.releaseVersion,
             id: args.id,
             json: args.json,
+          })
+          if (code !== 0) process.exitCode = code
+        },
+      })
+      .command({
+        command: "deps",
+        describe: "audit dependency supply chain: CVEs, licenses, SBOM, typosquatting, pinned images/actions",
+        builder: (y: Argv) =>
+          y
+            .option("root", { type: "string", describe: "project root; defaults to the current directory" })
+            .option("json", { type: "boolean", default: false, describe: "output the dependency report as JSON" })
+            .option("online", {
+              type: "boolean",
+              default: false,
+              describe: "query the OSV advisory database online (off by default)",
+            })
+            .option("sbom", { type: "string", describe: "write a CycloneDX JSON SBOM to this path" })
+            .option("baseline", { type: "string", describe: "dependency baseline file; reports new findings" }),
+        handler: async (args: { root?: string; json: boolean; online: boolean; sbom?: string; baseline?: string }) => {
+          const code = await runDeps({
+            ...(args.root ? { root: args.root } : {}),
+            json: args.json,
+            ...(args.online ? { online: true } : {}),
+            ...(args.sbom ? { sbom: args.sbom } : {}),
+            ...(args.baseline ? { baseline: args.baseline } : {}),
           })
           if (code !== 0) process.exitCode = code
         },

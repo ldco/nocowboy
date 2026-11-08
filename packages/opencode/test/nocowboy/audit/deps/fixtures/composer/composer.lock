@@ -1,0 +1,19 @@
+{
+  "packages": [
+    {
+      "name": "symfony/console",
+      "version": "6.4.0",
+      "license": ["MIT"],
+      "source": { "url": "https://github.com/symfony/console.git" },
+      "dist": { "shasum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+    },
+    {
+      "name": "acme/gpl",
+      "version": "1.0.0",
+      "license": ["GPL-3.0-only"],
+      "source": { "url": "https://github.com/acme/gpl.git" },
+      "dist": { "shasum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" }
+    }
+  ],
+  "packages-dev": []
+}

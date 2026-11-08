@@ -68,6 +68,7 @@ describe("AuditRuleRegistry", () => {
     expect([...new Set(rules.map((item) => item.language))]).toEqual([
       "any",
       "css",
+      "dependency",
       "go",
       "html",
       "infra",

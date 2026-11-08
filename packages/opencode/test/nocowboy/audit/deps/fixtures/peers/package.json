@@ -1,0 +1,10 @@
+{
+  "name": "peer-fixture",
+  "version": "1.0.0",
+  "dependencies": {
+    "react": "^16.14.0"
+  },
+  "peerDependencies": {
+    "react": ">=17"
+  }
+}

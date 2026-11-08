@@ -56,6 +56,7 @@ import {
 import { buildPrecisionReport, scanCleanCorpus, type PrecisionReport } from "./precision"
 import { BOUNDARY_ALLOWLIST_PATH, loadBoundaryAllowlist, scanBoundaryProject } from "./rules/boundary"
 import { groupFindingsByLanguage, toSarif } from "./report"
+import { renderDepsSection, type DepsAuditReport } from "./deps/report"
 import { buildShrinkReport, type ShrinkReport } from "./shrink-report"
 import { GRAPH_RULE_IDS, type SelfReexportCoverage } from "./rules/graph"
 import { runAuditWorkflow, type AuditWorkflowResult } from "./workflow"
@@ -116,6 +117,8 @@ interface AuditReportOptions {
    * artifact. The release variant keeps its historical single-file behaviour.
    */
   sidecars?: boolean
+  /** Pre-computed dependency audit; its section is rendered when supplied. */
+  deps?: DepsAuditReport
 }
 
 /** Compatibility name for the release-only option set. */
@@ -219,6 +222,8 @@ interface AuditReportData {
   cost: CostSummary
   /** The command that reproduces this exact artifact. */
   command: string
+  /** Supply-chain dependency audit, when one was supplied by the caller. */
+  deps?: DepsAuditReport
 }
 
 interface AuditReportResult extends AuditReportData {
@@ -484,6 +489,10 @@ function renderAuditReport(data: AuditReportData): string {
     )
   }
   lines.push("")
+  if (data.deps) {
+    lines.push(renderDepsSection(data.deps))
+    lines.push("")
+  }
   lines.push("## Findings by language")
   lines.push("")
   lines.push("| language | findings |")
@@ -866,6 +875,7 @@ export async function buildAuditReport(
       findings: workflow.findings.length,
     },
     command: options.command?.trim() || reproductionCommand(variant, version, date, options, attestations !== undefined),
+    ...(options.deps ? { deps: options.deps } : {}),
   }
   const markdown = renderAuditReport(data)
   const path =
