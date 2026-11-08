@@ -457,6 +457,38 @@ export const Info = Schema.Struct({
     description:
       "Worktree merge/cleanup timeouts. A hung git process is killed at the timeout; the stall warning appears while it is still running so the UI can offer a force kill.",
   }),
+  sandbox: Schema.optional(
+    Schema.Struct({
+      mode: Schema.optional(Schema.Literals(["auto", "git", "docker", "off"])).annotate({
+        description:
+          'Worker execution isolation for roadmap/autopilot items: "auto" (git isolation, docker for risk: high), "git" (files only), "docker" (container, worktree as the only mount, no network), "off" (human waiver only).',
+      }),
+      network: Schema.optional(
+        Schema.Struct({
+          allow: Schema.optional(Schema.Array(Schema.String)).annotate({
+            description: "Extra egress hosts allowed for the worker, in addition to the package-registry defaults.",
+          }),
+        }),
+      ).annotate({ description: "Worker network policy: deny by default, explicit allowlist." }),
+      docker: Schema.optional(
+        Schema.Struct({
+          image: Schema.optional(Schema.String).annotate({ description: "Container image for docker mode (default: oven/bun:1)." }),
+        }),
+      ),
+      waiver: Schema.optional(
+        Schema.Struct({
+          owner: Schema.String,
+          reason: Schema.String,
+          expires: Schema.String.annotate({ description: "ISO date after which the waiver no longer applies." }),
+        }),
+      ).annotate({
+        description: 'Human waiver required for mode "off": owner, reason and an ISO expiry. Audit #2 reports every waived item.',
+      }),
+    }),
+  ).annotate({
+    description:
+      "Worker sandbox profile applied by worktree start: env scrub of production/cloud credentials, egress allowlist and optional Docker isolation.",
+  }),
   feedback: Schema.optional(
     Schema.Struct({
       verbosity: Schema.optional(Schema.Literals(["min", "normal", "verbose"])).annotate({

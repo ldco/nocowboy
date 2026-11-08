@@ -6,6 +6,8 @@ import DESCRIPTION from "./websearch.txt"
 import { checksum } from "@nocowboy/core/util/encode"
 import { InstallationVersion } from "@nocowboy/core/installation/version"
 import { RuntimeFlags } from "@/effect/runtime-flags"
+import { sandboxForWorktree } from "@/nocowboy/sandbox/store"
+import { InstanceState } from "@/effect/instance-state"
 
 export const Parameters = Schema.Struct({
   query: Schema.String.annotate({ description: "Websearch query" }),
@@ -109,6 +111,15 @@ export const WebSearchTool = Tool.define(
       parameters: Parameters,
       execute: (params: Schema.Schema.Type<typeof Parameters>, ctx: Tool.Context) =>
         Effect.gen(function* () {
+          // A sandboxed worker may not send arbitrary queries to a search
+          // provider: its host is not on the egress allowlist. Deny by default.
+          const sandbox = sandboxForWorktree((yield* InstanceState.context).directory)
+          if (sandbox && sandbox.profile.mode !== "off") {
+            throw new Error(
+              "sandbox network policy denied websearch: the search provider is outside the worker allowlist. " +
+                "Fetch an allowed URL with webfetch, or obtain a sandbox waiver.",
+            )
+          }
           const provider = selectWebSearchProvider(ctx.sessionID, {
             exa: flags.enableExa,
             parallel: flags.enableParallel,

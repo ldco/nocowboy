@@ -1,41 +1,33 @@
 # Sandbox Execution
 
-When running potentially destructive or untrusted operations, use sandboxed execution.
+A roadmap/autopilot worker runs in a task worktree. Files are isolated by git;
+execution isolation comes from the worker sandbox profile applied by
+`worktree(action="start")`.
 
-## Sandbox Types (in priority order)
+## Modes
 
-### 1. Permission Rules (built-in)
-nocowboy.json already has permission rules for destructive commands. These are the first line of defense.
+| Mode | Execution isolation |
+|------|---------------------|
+| `auto` | Git isolation; Docker for `risk: high`. |
+| `git` | Files only — no execution isolation. |
+| `docker` | Container with the worktree as its only mount, no network. |
+| `off` | Human waiver only (`owner`, `reason`, `expires`); audit #2 reports it. |
 
-### 2. Read-Only Verification
-Before running destructive commands:
-- `--dry-run` flags where available
-- Preview mode for file operations
-- `ls` before `rm`, review before `mv`
+## What the profile guarantees
 
-### 3. Docker Sandbox
-For compiling/running untrusted code:
-```
-docker run --rm -v $(pwd):/work -w /work node:22 npm test
-docker run --rm -v $(pwd):/work -w /work python:3.12 pytest
-```
+- Production/cloud variables are scrubbed (`*_PROD_*`, `DATABASE_URL`,
+  `*_DATABASE_URL`, `AWS_*`, `GCP_*`, `AZURE_*`,
+  `GOOGLE_APPLICATION_CREDENTIALS`, `KUBECONFIG`). Model keys stay.
+- Egress is deny-by-default with the package-registry allowlist plus
+  `sandbox.network.allow`.
+- Docker mode mounts only the worktree: no host filesystem, no docker socket,
+  no network. Git metadata is outside the mount, so run git through the harness,
+  not inside the container.
 
-### 4. Firejail (if installed)
-For general command isolation:
-```
-firejail --seccomp --private-tmp <command>
-```
+## Rules
 
-## When to Sandbox
-
-- Running untrusted code from dependencies (node_modules, vendor/)
-- Executing user-uploaded files
-- Running build commands in CI-like scenarios
-- Testing compilation of unknown/binary packages
-- Any command involving `eval`, `exec`, or dynamic code loading
-
-## Environment Safety
-
-- Never pipe secrets to sandbox containers
-- Use read-only volume mounts when possible
-- Set resource limits: `docker run --memory=512m --cpus=2`
+- Never run the worker with `DATABASE_URL`, cloud credentials or production
+  variables in its environment.
+- Never fall back to an unsandboxed run for a `risk: high` item.
+- Do not mount the host root, the docker socket or extra volumes by hand; use
+  the sandbox profile so the merge proof records what was applied.

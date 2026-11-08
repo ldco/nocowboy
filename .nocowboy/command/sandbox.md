@@ -1,69 +1,70 @@
 ---
-description: "Isolate AI changes in a git branch (or Docker) and review, apply, or discard them by mode"
-when: "Before the agent modifies a repo you may not want touched — modes: start, diff, apply, abort, docker."
+description: "Start a roadmap worktree with execution isolation (env scrub, network allowlist, Docker) and review/merge it through worktree actions"
+when: "Before starting a roadmap/autopilot worker, or when a risk: high item needs Docker execution isolation."
 ---
 
-# /sandbox — Isolated Changes With Review
+# /sandbox — isolation mode of `worktree start`
 
-`/sandbox <mode>` isolates AI work so you can inspect it before it lands. One
-command, five modes:
+`/sandbox` is not a separate branch workflow. It starts (or re-attaches) the
+item's worktree with an execution-isolation profile:
+
+```
+worktree(action="start", id="<item-id>", sandbox="<mode>")
+```
 
 | Mode | What it does |
 |------|--------------|
-| `start` | Create `nocowboy-sandbox/<session>-<timestamp>` from HEAD and record the base branch. |
-| `diff` | Show the stat and full diff of the sandbox against its recorded base (first 5000 lines). |
-| `apply` | Auto-commit pending work, switch to base, merge the sandbox, delete the branch. |
-| `abort` | Stash pending work, switch to base, delete the sandbox branch. |
-| `docker` | Run a command in a throwaway container instead of the host. |
+| `auto` | Default. Files-only git isolation; Docker for `risk: high` items. |
+| `git` | Worktree isolation only — files isolated, execution is not. |
+| `docker` | Worker commands run in a container whose only mount is the worktree. No network, no host filesystem. |
+| `off` | Disabled, allowed only with a human waiver (`sandbox.waiver = { owner, reason, expires }`). Audit #2 reports it. |
 
-With no mode, explain the modes and confirm that the user wants isolation.
+The profile is decided once, at start, and recorded in the merge proof:
+`mode`, `network` and `env_scrubbed`.
 
-## Git modes: start → diff → apply / abort
+## What the profile applies
 
-`/sandbox start`
+- **Env scrub** — these never reach the worker: `*_PROD_*`, `DATABASE_URL`,
+  `*_DATABASE_URL`, `AWS_*`, `GCP_*`, `AZURE_*`,
+  `GOOGLE_APPLICATION_CREDENTIALS`, `KUBECONFIG`. Model/provider keys stay:
+  without them the agent cannot run.
+- **Network** — deny by default; the allowlist is the package registry
+  (`registry.npmjs.org`, `registry.yarnpkg.com`, `registry.npmmirror.com`,
+  `bun.sh`, `github.com`, …) plus `sandbox.network.allow` from the config.
+  Loopback is not egress.
+- **Docker** — the container gets exactly one bind mount, the worktree
+  (`<worktree>:/workspace`), `--network=none`, a read-only root filesystem, no
+  docker socket, no capabilities. Limitation: the git metadata directory lives
+  outside the worktree, so `git` commands are unavailable inside the container;
+  the harness commits and merges on the host. Dependencies must already be
+  present or vendor-prefetched, because the container has no egress.
 
-1. Confirm the current directory is a git repository.
-2. Read the current branch as the base.
-3. Create `nocowboy-sandbox/<session>-<timestamp>` and record the base branch
-   (`branch.<name>.nocowboyBase`) so merge-back works even though
-   `git checkout -b` does not set `branch.<name>.merge`.
-4. Report the branch name. From here the user makes changes normally.
+## Fail-closed rules
 
-`/sandbox diff`
+- `risk: high` never runs in `git` mode and never merges without a docker
+  profile or a live human waiver.
+- Docker unavailable + `risk: high` → start is refused with a precise reason.
+- Docker unavailable + ordinary item → warning, degrade to `git`, never silent.
 
-1. Require a `nocowboy-sandbox/` branch; otherwise say so and stop.
-2. Run `git diff <base>...HEAD --stat` first. No changes → report
-   "No changes in sandbox."
-3. Show the full diff, truncated to 5000 lines, then hint `/sandbox apply` or
-   `/sandbox abort`.
+## Lifecycle
 
-`/sandbox apply`
+Do not create `nocowboy-sandbox/*` branches. The worktree is the isolation:
 
-1. Require a sandbox branch.
-2. Auto-commit any uncommitted work on the sandbox branch.
-3. Switch to the recorded base and merge the sandbox.
-4. Delete the sandbox branch and report the merge result.
-5. On conflict, return to the sandbox branch, keep the base clean, and list the
-   conflicted files instead of dropping the work.
+1. `/sandbox <item-id> [mode]` → `worktree(action="start", …)`.
+2. Inspect changes → `worktree(action="status")`.
+3. Reviewer passes → `worktree(action="review")` then `worktree(action="approve")`.
+4. The harness finishes and merges; audit #2 promotes to done.
+5. Discard → `worktree(action="abort", id="<item-id>")`.
 
-`/sandbox abort`
+## Config
 
-1. Require a sandbox branch.
-2. Stash any uncommitted changes.
-3. Switch to the base branch.
-4. Delete the sandbox branch and report that changes were discarded.
-
-## Docker mode
-
-`/sandbox docker <command>`
-
-1. Check Docker is available (`docker info`). If not, stop and explain.
-2. Pull the appropriate base image (`ubuntu:latest`, `node:22`,
-   `python:3.12`, `rust:latest`, …).
-3. Run the command with the project mounted:
-   `docker run --rm -v "$(pwd):/workspace" -w /workspace <image> <command>`
-4. `--rm` removes the container automatically.
-
-Rules: always use `--rm`, mount only the current project directory, never use
-`--privileged` or unsafe flags, and check Docker availability before each
-sandboxed command.
+```json
+{
+  "sandbox": {
+    "mode": "auto",
+    "network": { "allow": ["example.com", "*.internal.example"] },
+    "docker": { "image": "oven/bun:1" },
+    "waiver": { "owner": "nikita", "reason": "hotfix only", "expires": "2026-12-31" }
+  }
+}
+```

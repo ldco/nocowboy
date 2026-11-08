@@ -16,6 +16,12 @@ function cfg(compaction?: Config.Info["compaction"]): Config.Info {
       paths: config.skills.paths && [...config.skills.paths],
       urls: config.skills.urls && [...config.skills.urls],
     },
+    sandbox: config.sandbox && {
+      ...config.sandbox,
+      network: config.sandbox.network && {
+        allow: config.sandbox.network.allow && [...config.sandbox.network.allow],
+      },
+    },
   }
 }
 

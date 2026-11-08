@@ -30,6 +30,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import type { DockerProfile, NetworkPolicy, SandboxMode, SandboxWaiver } from "@/nocowboy/sandbox/policy"
 
 /** Directory, relative to the repository root, where proofs are recorded. */
 const MERGE_ARTIFACT_DIR = "docs/attestations/merge-audits"
@@ -102,12 +103,29 @@ interface MergeSection {
   checks: MergeArtifactCheck[]
 }
 
+/**
+ * The execution-isolation profile applied to the worker that produced the
+ * merge. `mode` says whether execution was isolated (`git` = files only,
+ * `docker` = container, `off` = human waiver), `network` the egress policy and
+ * `env_scrubbed` the production/cloud variables removed from the worker.
+ */
+export interface SandboxSection {
+  mode: SandboxMode
+  network: NetworkPolicy
+  env_scrubbed: string[]
+  docker?: DockerProfile
+  waiver?: SandboxWaiver
+  applied_by: "start" | "finish"
+  at: string
+}
+
 export interface MergeArtifact {
   version: typeof MERGE_ARTIFACT_VERSION
   feature: string
   review: ReviewSection
   verify: VerifySection
   merge: MergeSection
+  sandbox?: SandboxSection
 }
 
 /**
@@ -234,6 +252,26 @@ function isVerifyShape(value: unknown): value is VerifySection {
   return verify.commands.every(isVerifyCommandResult)
 }
 
+function isSandboxShape(value: unknown): value is SandboxSection {
+  if (!value || typeof value !== "object") return false
+  const sandbox = value as Record<string, unknown>
+  if (sandbox.mode !== "git" && sandbox.mode !== "docker" && sandbox.mode !== "off") return false
+  const network = sandbox.network as Record<string, unknown> | undefined
+  if (!network || network.mode !== "allowlist") return false
+  if (!Array.isArray(network.allow) || !network.allow.every((host) => typeof host === "string")) return false
+  if (!Array.isArray(sandbox.env_scrubbed) || !sandbox.env_scrubbed.every((name) => typeof name === "string")) return false
+  if (sandbox.applied_by !== "start" && sandbox.applied_by !== "finish") return false
+  if (!nonEmpty(sandbox.at)) return false
+  if (sandbox.docker !== undefined && (!sandbox.docker || typeof sandbox.docker !== "object")) return false
+  if (sandbox.waiver !== undefined) {
+    if (!sandbox.waiver || typeof sandbox.waiver !== "object") return false
+    const waiver = sandbox.waiver as Record<string, unknown>
+    if (!["owner", "reason", "expires"].every((key) => nonEmpty(waiver[key]))) return false
+  }
+  if (sandbox.mode === "off" && sandbox.waiver === undefined) return false
+  return true
+}
+
 function isMergeShape(value: unknown): value is MergeSection {
   if (!value || typeof value !== "object") return false
   const merge = value as MergeSection
@@ -301,6 +339,9 @@ export function validateArtifactProof(artifact: MergeArtifact): { ok: true } | {
   const verify = validateVerifyForMerge(artifact.verify)
   if (!verify.ok) return { ok: false, error: `verify section: ${verify.error}` }
   if (!isMergeShape(artifact.merge)) return { ok: false, error: "the merge section is malformed or has a failed check" }
+  if (artifact.sandbox !== undefined && !isSandboxShape(artifact.sandbox)) {
+    return { ok: false, error: "the sandbox section is malformed" }
+  }
   const reviewed = artifact.review.reviewed_tree
   if (artifact.verify.tree !== reviewed) {
     return {
@@ -493,6 +534,7 @@ export function composeArtifact(input: {
   review: ReviewSection
   verify: VerifySection
   merge: MergeSection
+  sandbox?: SandboxSection
 }): MergeArtifact {
   return {
     version: MERGE_ARTIFACT_VERSION,
@@ -500,6 +542,7 @@ export function composeArtifact(input: {
     review: input.review,
     verify: input.verify,
     merge: input.merge,
+    ...(input.sandbox ? { sandbox: input.sandbox } : {}),
   }
 }
 

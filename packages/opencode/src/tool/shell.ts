@@ -20,6 +20,8 @@ import * as Truncate from "./truncate"
 import { Plugin } from "@/plugin"
 import { normalizeUrls } from "@/nocowboy/util/url"
 import { CommandTimeout } from "@/nocowboy/command-timeout"
+import { dockerExecCommand, networkViolation, scrubEnv } from "@/nocowboy/sandbox/policy"
+import { isDockerProfile, sandboxForWorktree, type SandboxRecord } from "@/nocowboy/sandbox/store"
 import { ChildProcess } from "effect/unstable/process"
 import { ChildProcessSpawner, type ChildProcessHandle } from "effect/unstable/process/ChildProcessSpawner"
 import { ShellPrompt, type Parameters } from "./shell/prompt"
@@ -463,16 +465,21 @@ export const ShellTool = Tool.define(
       return scan
     })
 
-    const shellEnv = Effect.fn("ShellTool.shellEnv")(function* (ctx: Tool.Context, cwd: string) {
+    const shellEnv = Effect.fn("ShellTool.shellEnv")(function* (ctx: Tool.Context, cwd: string, sandbox?: SandboxRecord) {
       const extra = yield* plugin.trigger(
         "shell.env",
         { cwd, sessionID: ctx.sessionID, callID: ctx.callID },
         { env: {} },
       )
-      return {
+      const merged = {
         ...process.env,
         ...extra.env,
       }
+      // A worker inside a task worktree never sees production/cloud credentials.
+      // The mode is read from the profile the worktree start recorded; a session
+      // outside a managed worktree is untouched.
+      if (sandbox && sandbox.profile.mode !== "off") return scrubEnv(merged).env
+      return merged
     })
 
     const run = Effect.fn("ShellTool.run")(function* (
@@ -668,6 +675,16 @@ export const ShellTool = Tool.define(
               const cwd = params.workdir
                 ? yield* resolvePath(params.workdir, instanceCtx.directory, shell)
                 : instanceCtx.directory
+              const sandbox = sandboxForWorktree(instanceCtx.directory)
+              if (sandbox && sandbox.profile.mode !== "off") {
+                const denied = networkViolation(params.command, sandbox.profile.network)
+                if (denied) {
+                  throw new Error(
+                    `sandbox network policy denied host "${denied}": the worker allowlist is ` +
+                      `${sandbox.profile.network.allow.join(", ")}. Add the host to sandbox.network.allow in the config if it is intentional.`,
+                  )
+                }
+              }
               if (params.timeout !== undefined && params.timeout < 0) {
                 throw new Error(`Invalid timeout value: ${params.timeout}. Timeout must be a positive number.`)
               }
@@ -687,12 +704,27 @@ export const ShellTool = Tool.define(
                 }),
               )
 
+              // Docker mode: the command runs inside the worker container, whose
+              // only mount is this worktree. Everything else (host filesystem,
+              // docker socket, network) is absent by construction.
+              let command = params.command
+              if (isDockerProfile(sandbox)) {
+                if (process.platform === "win32") {
+                  throw new Error("docker sandbox mode is not supported on Windows; use git mode or a human waiver")
+                }
+                command = dockerExecCommand({
+                  directory: instanceCtx.directory,
+                  cwd,
+                  image: sandbox.profile.docker.image,
+                  command: params.command,
+                })
+              }
               return yield* run(
                 {
                   shell,
-                  command: params.command,
+                  command,
                   cwd,
-                  env: yield* shellEnv(ctx, cwd),
+                  env: yield* shellEnv(ctx, cwd, sandbox),
                   timeout,
                   description: params.description ?? params.command,
                 },

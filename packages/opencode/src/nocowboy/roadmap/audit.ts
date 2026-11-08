@@ -982,6 +982,7 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
   // merge: a passing verifier must not promote it to done.
   const unprovenMerged: string[] = []
   const missingMergeProof: string[] = []
+  const sandboxWaivers: string[] = []
   for (const feature of reviewed as any[]) {
     const id = feature?.id
     const sha = feature?.review?.merged_sha
@@ -993,7 +994,17 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
     // The commit is in HEAD, but the writer's contract is an artifact: a row
     // without one was not produced by a real finish. Audit #2 must not promote
     // it, even if a hand edit managed to write a plausible merged_sha.
-    if (!verifyMergeArtifact(input.root, id, { mode: "history", mergedSha: sha }).ok) missingMergeProof.push(id)
+    const proof = verifyMergeArtifact(input.root, id, { mode: "history", mergedSha: sha })
+    if (!proof.ok) {
+      missingMergeProof.push(id)
+      continue
+    }
+    // A human waiver disables execution isolation. It is legal, but audit #2
+    // must report it: an invisible waiver is why the sandbox silently rotted.
+    if (proof.artifact.version !== 1 && proof.artifact.sandbox?.mode === "off") {
+      const waiver = proof.artifact.sandbox.waiver
+      sandboxWaivers.push(`${id}${waiver ? ` (owner: ${waiver.owner}, expires: ${waiver.expires})` : ""}`)
+    }
   }
   if (unprovenMerged.length > 0) {
     warnings.push(
@@ -1003,6 +1014,11 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
   if (missingMergeProof.length > 0) {
     warnings.push(
       `merged item(s) have no merge-audit artifact for their recorded commit: ${missingMergeProof.join(", ")}; they cannot be promoted to done`,
+    )
+  }
+  if (sandboxWaivers.length > 0) {
+    warnings.push(
+      `sandbox waiver(s) in effect: ${sandboxWaivers.join(", ")}; these items merged with execution isolation disabled by a human waiver`,
     )
   }
   // The reason must NAME the failing feature: the tail of the output is the

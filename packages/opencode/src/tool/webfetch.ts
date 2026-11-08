@@ -6,6 +6,9 @@ import TurndownService from "turndown"
 import DESCRIPTION from "./webfetch.txt"
 import { isIconMimeType, isImageAttachment } from "@/util/media"
 import { normalizeUrls } from "@/nocowboy/util/url"
+import { networkAllows, networkHost } from "@/nocowboy/sandbox/policy"
+import { sandboxForWorktree } from "@/nocowboy/sandbox/store"
+import { InstanceState } from "@/effect/instance-state"
 
 const MAX_RESPONSE_SIZE = 5 * 1024 * 1024 // 5MB
 const DEFAULT_TIMEOUT = 30 * 1000 // 30 seconds
@@ -38,6 +41,18 @@ export const WebFetchTool = Tool.define(
           }
 
           const url = normalizeUrls(params.url)
+
+          // Sandboxed workers obey the same egress allowlist as their shell.
+          const sandbox = sandboxForWorktree((yield* InstanceState.context).directory)
+          if (sandbox && sandbox.profile.mode !== "off") {
+            const host = networkHost(url)
+            if (!host || !networkAllows(host, sandbox.profile.network)) {
+              throw new Error(
+                `sandbox network policy denied host "${host ?? url}": the worker allowlist is ` +
+                  `${sandbox.profile.network.allow.join(", ")}. Add the host to sandbox.network.allow if it is intentional.`,
+              )
+            }
+          }
 
           yield* ctx.ask({
             permission: "webfetch",

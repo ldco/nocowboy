@@ -50,10 +50,25 @@ import {
   writeVerifySection,
   worktreeTree,
   type ReviewSection,
+  type SandboxSection,
   type VerifyCommandResult,
   type VerifySection,
 } from "./merge-artifact"
 import { compileVerify } from "./verify"
+import {
+  decideProfile,
+  isHighRisk,
+  needsDocker,
+  validateWaiver,
+  type SandboxConfig,
+} from "@/nocowboy/sandbox/policy"
+import { probeDocker } from "@/nocowboy/sandbox/docker"
+import {
+  clearSandboxRecord,
+  readSandboxRecord,
+  writeSandboxRecord,
+  type SandboxRecord,
+} from "@/nocowboy/sandbox/store"
 import {
   createWorktreeLog,
   resolveTimeouts,
@@ -68,6 +83,131 @@ import {
 import { TASK_BRANCH_PREFIX, normalizeID, taskBranch } from "./id"
 
 export { TASK_BRANCH_PREFIX, normalizeID, taskBranch } from "./id"
+
+/** The `risk` marker on a roadmap feature, when it is `high`. */
+export function featureSandboxRisk(root: string, id: string): "high" | undefined {
+  const roadmap = readRoadmapMerged(root)
+  const feature = roadmap.data?.features?.find((entry) => entry.id === id)
+  return isHighRisk(feature?.risk) ? "high" : undefined
+}
+
+/**
+ * Decide the sandbox profile for an item. Docker availability is probed only
+ * when the resolved mode needs it; tests inject it instead of spawning docker.
+ */
+function resolveSandbox(input: {
+  root: string
+  id: string
+  sandbox?: SandboxConfig
+  dockerAvailable?: boolean
+  env?: Record<string, string | undefined>
+  appliedBy: "start" | "finish"
+}): { ok: true; record: SandboxRecord; warnings: string[] } | { ok: false; error: string } {
+  const risk = featureSandboxRisk(input.root, input.id)
+  const needs = needsDocker(input.sandbox, risk)
+  const dockerAvailable = input.dockerAvailable ?? (needs ? probeDocker().ok : false)
+  const decision = decideProfile({
+    config: input.sandbox,
+    risk,
+    dockerAvailable,
+    ...(input.env ? { env: input.env } : {}),
+  })
+  if (!decision.ok) return decision
+  return {
+    ok: true,
+    record: {
+      version: 1,
+      feature: input.id,
+      ...(risk ? { risk } : {}),
+      profile: decision.profile,
+      at: new Date().toISOString(),
+      applied_by: input.appliedBy,
+    },
+    warnings: decision.warnings,
+  }
+}
+
+/**
+ * The merge gate for the sandbox. A high-risk item merges only with a recorded
+ * docker profile (or a live human waiver); an ordinary item that started before
+ * the profile existed gets an honest `applied_by: "finish"` fallback.
+ */
+function resolveSandboxForFinish(input: {
+  root: string
+  id: string
+  sandbox?: SandboxConfig
+  env?: Record<string, string | undefined>
+}): { ok: true; record: SandboxRecord; warnings: string[] } | { ok: false; error: string } {
+  const id = input.id
+  const risk = featureSandboxRisk(input.root, id)
+  const stored = readSandboxRecord(input.root, id)
+  if (stored.ok) {
+    const warnings: string[] = []
+    if (stored.record.profile.mode === "off") {
+      const waiver = validateWaiver(stored.record.profile.waiver)
+      if (!waiver.ok) {
+        return { ok: false, error: `"${id}" runs with sandbox mode "off", but its human waiver is no longer valid: ${waiver.error}` }
+      }
+      warnings.push(
+        `"${id}" merges under a human sandbox waiver (owner: ${stored.record.profile.waiver?.owner}, expires: ${stored.record.profile.waiver?.expires}); audit #2 will report it.`,
+      )
+    }
+    if (risk === "high" && stored.record.profile.mode !== "docker") {
+      return {
+        ok: false,
+        error: [
+          `"${id}" is risk: high, but its recorded sandbox is "${stored.record.profile.mode}".`,
+          "Docker execution isolation is required for a high-risk item; it does not merge unsandboxed.",
+          'Re-run worktree(action="start") with sandbox.mode="docker", or obtain an explicit human waiver with sandbox.mode="off".',
+        ].join("\n"),
+      }
+    }
+    return { ok: true, record: stored.record, warnings }
+  }
+
+  if (risk === "high") {
+    return {
+      ok: false,
+      error: [
+        `"${id}" is risk: high, but no sandbox profile was applied (${stored.error}).`,
+        "Docker execution isolation is required for a high-risk item; it does not merge unsandboxed.",
+        'Re-run worktree(action="start") with sandbox.mode="docker", or obtain an explicit human waiver with sandbox.mode="off".',
+      ].join("\n"),
+    }
+  }
+
+  // Ordinary item started before the sandbox profile existed. Record the truth:
+  // execution isolation was NOT applied at start, so the merge proof says so.
+  const fallback = decideProfile({ config: input.sandbox, risk, dockerAvailable: false, ...(input.env ? { env: input.env } : {}) })
+  if (!fallback.ok) return fallback
+  return {
+    ok: true,
+    record: {
+      version: 1,
+      feature: id,
+      profile: fallback.profile,
+      at: new Date().toISOString(),
+      applied_by: "finish",
+    },
+    warnings: [
+      ...fallback.warnings,
+      "sandbox profile was not recorded at start; it is recorded at merge instead (the worker already ran without execution isolation).",
+    ],
+  }
+}
+
+/** The profile as it is recorded in the merge-proof artifact. */
+function sandboxSection(record: SandboxRecord): SandboxSection {
+  return {
+    mode: record.profile.mode,
+    network: record.profile.network,
+    env_scrubbed: [...record.profile.env_scrubbed],
+    ...(record.profile.docker ? { docker: { ...record.profile.docker } } : {}),
+    ...(record.profile.waiver ? { waiver: { ...record.profile.waiver } } : {}),
+    applied_by: record.applied_by,
+    at: record.at,
+  }
+}
 
 /** Worktrees live here, relative to the repository root. */
 export const WORKTREE_DIR = ".nocowboy/worktrees"
@@ -567,6 +707,12 @@ export interface StartInput {
   base?: string
   /** Test seam; production uses the NUTAUSIK MCP client. */
   taskLink?: TaskLinkSender
+  /** The resolved `sandbox` configuration block. */
+  sandbox?: SandboxConfig
+  /** Test seam: docker availability. Production probes `docker info` lazily. */
+  dockerAvailable?: boolean
+  /** Test seam: the environment the worker would inherit (defaults to process.env). */
+  env?: Record<string, string | undefined>
 }
 
 export type StartResult =
@@ -577,6 +723,8 @@ export type StartResult =
       logPath: string
       /** The one NUTAUSIK task linked to this roadmap item, when linked. */
       task?: LinkedTaskSummary
+      /** The sandbox profile applied for this worktree. */
+      sandbox?: SandboxRecord
       warnings?: string[]
     }
   | { ok: false; error: string; logPath?: string; cancelled?: boolean; timedOut?: boolean }
@@ -703,6 +851,34 @@ export async function start(input: StartInput & WorktreeRunOptions): Promise<Sta
   const root = located.root
   const ctx = makeContext(root, input, id)
 
+  const warnings: string[] = []
+  const sandbox = resolveSandbox({
+    root,
+    id,
+    ...(input.sandbox ? { sandbox: input.sandbox } : {}),
+    ...(input.dockerAvailable !== undefined ? { dockerAvailable: input.dockerAvailable } : {}),
+    ...(input.env ? { env: input.env } : {}),
+    appliedBy: "start",
+  })
+  if (!sandbox.ok) {
+    return { ok: false, error: `sandbox policy refused "${id}": ${sandbox.error}`, logPath: ctx.log.path }
+  }
+  warnings.push(...sandbox.warnings)
+  const recordedProfile = writeSandboxRecord(root, sandbox.record)
+  if (!recordedProfile.ok) {
+    if (sandbox.record.risk === "high") {
+      return {
+        ok: false,
+        error: [
+          `the sandbox profile for the high-risk item "${id}" could not be recorded: ${recordedProfile.error}`,
+          "Refusing to start: a high-risk item must be provably sandboxed before a worker runs.",
+        ].join("\n"),
+        logPath: ctx.log.path,
+      }
+    }
+    warnings.push(`sandbox profile not recorded: ${recordedProfile.error}`)
+  }
+
   const branch = taskBranch(id)
   const directory = worktreePath(root, id)
 
@@ -716,6 +892,8 @@ export async function start(input: StartInput & WorktreeRunOptions): Promise<Sta
       info: { ...existing, base: await baseFor(ctx, root, branch) },
       created: false,
       logPath: ctx.log.path,
+      sandbox: sandbox.record,
+      ...(warnings.length ? { warnings } : {}),
       ...linked,
     }
   }
@@ -785,7 +963,15 @@ export async function start(input: StartInput & WorktreeRunOptions): Promise<Sta
   clearWorkerSession(root, id)
   clearApproval(root, id)
   const linked = await linkTask(root, id, input.taskLink)
-  return { ok: true, info: { id, directory, branch, base }, created: true, logPath: ctx.log.path, ...linked }
+  return {
+    ok: true,
+    info: { id, directory, branch, base },
+    created: true,
+    logPath: ctx.log.path,
+    sandbox: sandbox.record,
+    ...(warnings.length ? { warnings } : {}),
+    ...linked,
+  }
 }
 
 /**
@@ -1045,6 +1231,10 @@ export type FinishInput = {
   root: string
   id: string
   message?: string
+  /** Current sandbox configuration, used to record a fallback profile honestly. */
+  sandbox?: SandboxConfig
+  /** Test seam: the environment the worker inherited (defaults to process.env). */
+  env?: Record<string, string | undefined>
 } & WorktreeRunOptions
 
 export interface ReviewResult {
@@ -1314,6 +1504,22 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
   }
 
   const warnings: string[] = []
+  const sandbox = resolveSandboxForFinish({
+    root,
+    id,
+    ...(input.sandbox ? { sandbox: input.sandbox } : {}),
+    ...(input.env ? { env: input.env } : {}),
+  })
+  if (!sandbox.ok) {
+    return {
+      ok: false,
+      error: `sandbox policy refused the merge of "${id}": ${sandbox.error}`,
+      logPath,
+      worktreeKept: true,
+    }
+  }
+  warnings.push(...sandbox.warnings)
+
   const work = await commitWorktree(ctx, directory, id, input.message)
   if (!work.ok) {
     return {
@@ -1863,6 +2069,7 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
         at: new Date().toISOString(),
         checks: audit.checks,
       },
+      sandbox: sandboxSection(sandbox.record),
     }),
   )
   if (!proof.ok) {
@@ -2379,6 +2586,8 @@ export async function abort(input: { root: string; id: string } & WorktreeRunOpt
   }
   clearWorkerSession(root, input.id)
   clearApproval(root, input.id)
+  const clearedSandbox = clearSandboxRecord(root, input.id)
+  if (!clearedSandbox.ok) warnings.push(clearedSandbox.error)
   return { ok: true, info, warnings, logPath: ctx.log.path }
 }
 
@@ -2473,6 +2682,8 @@ export async function reconcile(
         error: `verify ran on tree ${verified.section.tree.slice(0, 12)}, not the merged tree ${tree.slice(0, 12)}`,
       }
     }
+    const sandbox = readSandboxRecord(root, id)
+    if (!sandbox.ok) return { ok: false, error: `cannot reconstruct the merge proof: ${sandbox.error}` }
     const written = writeMergeArtifact(
       root,
       composeArtifact({
@@ -2491,6 +2702,7 @@ export async function reconcile(
             { name: "proof-reconstructed-from-staging", ok: true },
           ],
         },
+        sandbox: sandboxSection(sandbox.record),
       }),
     )
     return written.ok ? { ok: true } : { ok: false, error: written.error }

@@ -12,6 +12,8 @@ import { Autopilot } from "@/nocowboy/session/autopilot"
 import { Config } from "@/config/config"
 import { Global } from "@nocowboy/core/global"
 import type { WorktreeProgress, WorktreeRunOptions } from "@/nocowboy/roadmap/worktree-runner"
+import type { SandboxConfig, SandboxModeInput } from "@/nocowboy/sandbox/policy"
+import type { SandboxRecord } from "@/nocowboy/sandbox/store"
 import {
   abort,
   approve,
@@ -60,7 +62,13 @@ the running command and kills its process group; the worktree and branch are
 kept, and an interrupted rebase/merge is rolled back.
 
 A finish never forces a merge: a conflict is reported with the conflicted files
-and leaves the worktree intact so it can be resolved and finished again.`
+and leaves the worktree intact so it can be resolved and finished again.
+
+Execution isolation: start also applies the worker sandbox profile — production
+and cloud environment variables are scrubbed, egress is deny-by-default with a
+package-registry allowlist, and a "risk: high" item runs in Docker (worktree as
+the only mount, no network). \`sandbox="off"\` requires a human waiver in the
+config. The applied profile is recorded in the merge proof.`
 
 export const Parameters = Schema.Struct({
   action: Schema.Literals(["start", "status", "review", "approve", "finish", "abort", "queue"]).annotate({
@@ -71,6 +79,12 @@ export const Parameters = Schema.Struct({
   ),
   base: Schema.optional(
     Schema.String.annotate({ description: "Branch to base a new worktree on. Defaults to the trunk's current branch." }),
+  ),
+  sandbox: Schema.optional(
+    Schema.Literals(["auto", "git", "docker", "off"]).annotate({
+      description:
+        'start only: execution-isolation mode. "auto" (default) = git isolation, docker for risk: high; "git" = files only; "docker" = container with only the worktree mounted; "off" = human waiver only (config sandbox.waiver).',
+    }),
   ),
   message: Schema.optional(
     Schema.String.annotate({ description: "Commit message for the worktree's pending work on finish." }),
@@ -96,6 +110,12 @@ const attempts = new Map<string, number>()
 
 function requireID(params: Params): string | undefined {
   return params.id ? normalizeID(params.id) : undefined
+}
+
+/** An explicit per-call mode overrides the config mode; everything else merges. */
+function sandboxSettings(config: SandboxConfig | undefined, mode: SandboxModeInput | undefined): SandboxConfig | undefined {
+  if (!config && !mode) return undefined
+  return { ...config, ...(mode ? { mode } : {}) }
 }
 
 function roadmapRoot(directory: string, worktree: string): string {
@@ -133,12 +153,19 @@ function renderStart(
   logPath: string,
   task?: { slug: string; created: boolean; status: string },
   warnings?: string[],
+  sandbox?: SandboxRecord,
 ): string {
   return [
     `${created ? "Created" : "Re-attached"} isolated worktree for "${info.id}".`,
     `directory: ${info.directory}`,
     `branch: ${info.branch}`,
     ...(info.base ? [`base: ${info.base}`] : []),
+    ...(sandbox
+      ? [
+          `sandbox: ${sandbox.profile.mode} (network: ${sandbox.profile.network.mode} with ${sandbox.profile.network.allow.length} host(s), ${sandbox.profile.env_scrubbed.length} env var(s) scrubbed)`,
+          ...(sandbox.risk === "high" ? ["risk: high — Docker execution isolation required"] : []),
+        ]
+      : []),
     ...(task ? [`NUTAUSIK task: ${task.slug} (${task.created ? "created" : "reused"}, ${task.status})`] : []),
     ...(warnings?.length ? warnings.map((warning) => `warning: ${warning}`) : []),
     `log: ${logPath}`,
@@ -420,8 +447,10 @@ export const WorktreeTool = Tool.define(
           }
 
           if (params.action === "start") {
+            const settings = yield* config.get()
+            const sandbox = sandboxSettings(settings.sandbox, params.sandbox)
             const { result, logPath, live } = yield* runStreaming(ctx.directory, id, _ctx, (options) =>
-              start({ root: ctx.directory, id, base: params.base, ...options }),
+              start({ root: ctx.directory, id, base: params.base, ...(sandbox ? { sandbox } : {}), ...options }),
             )
             if (!result.ok) {
               const attempt = recordAttempt(`${_ctx.sessionID}:${id}:start`, false)
@@ -442,12 +471,13 @@ export const WorktreeTool = Tool.define(
             recordAttempt(`${_ctx.sessionID}:${id}:start`, true)
             return {
               title: result.created ? "Worktree created" : "Worktree re-attached",
-              output: renderStart(result.info, result.created, result.logPath, result.task, result.warnings),
+              output: renderStart(result.info, result.created, result.logPath, result.task, result.warnings, result.sandbox),
               metadata: {
                 ok: true,
                 created: result.created,
                 logPath: result.logPath,
                 ...(result.task ? { task: result.task } : {}),
+                ...(result.sandbox ? { sandbox: result.sandbox } : {}),
                 ...(result.warnings?.length ? { warnings: result.warnings } : {}),
                 progress: live,
                 buildId: BuildIdentity.id(),
@@ -537,11 +567,13 @@ export const WorktreeTool = Tool.define(
           }
 
           const key = `${_ctx.sessionID}:${id}:finish`
+          const finishSettings = yield* config.get()
           const { result, logPath, live } = yield* runStreaming(ctx.directory, id, _ctx, (options) =>
             finish({
               root: ctx.directory,
               id,
               message: params.message,
+              ...(finishSettings.sandbox ? { sandbox: finishSettings.sandbox } : {}),
               ...options,
             }),
           )
