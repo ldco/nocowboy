@@ -112,7 +112,7 @@
   > Source: docs/backlog/working/1.26.0/audit-domain-legal-fz152.md
   `verify:file docs/features/audit-domain-legal-fz152.md`
   `verify:test packages/opencode/test/nocowboy/audit/precision/legal/legal.test.ts`
-- ⬜ Audit domain rise architecture
+- 🔵 Audit domain rise architecture
   > > Релиз v1.26.0. RISE + KISS — архитектурный контракт, применимый к ЛЮБОМУ ПО: вебу, CLI/TUI, MCP-сервису,
   > > библиотеке, десктопу, мобильному, данным/ML. PM4 — один из профилей, а не определение RISE.
   >
