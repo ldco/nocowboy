@@ -23,6 +23,7 @@ import {
 import { tmpdirScoped } from "../fixture/fixture"
 import { testEffect } from "../lib/effect"
 import * as TaskWorktree from "../../src/nocowboy/roadmap/task-worktree"
+import { MERGE_ARTIFACT_VERSION, writeMergeArtifact } from "../../src/nocowboy/roadmap/merge-artifact"
 
 const it = testEffect(
   Layer.mergeAll(
@@ -1117,3 +1118,68 @@ describe("audit reason names the failing feature", () => {
     }),
   )
 })
+
+it.live("audit #2 reports an active sandbox waiver from the merge proof", () =>
+  Effect.gen(function* () {
+    const root = yield* tmpdirScoped({ git: true })
+    const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf-8" }).trim()
+    const tree = execFileSync("git", ["rev-parse", "HEAD^{tree}"], { cwd: root, encoding: "utf-8" }).trim()
+    setup(root, [])
+    writeFileSync(
+      path.join(root, "docs", "roadmap.json"),
+      JSON.stringify({
+        versions: [],
+        features: [
+          {
+            id: "a",
+            status: "merged",
+            verify: ["true"],
+            review: { started_at: "2026-11-04T00:00:00.000Z", merged_sha: head },
+          },
+        ],
+      }),
+    )
+    const written = writeMergeArtifact(root, {
+      version: MERGE_ARTIFACT_VERSION,
+      feature: "a",
+      review: {
+        verdict: "APPROVED",
+        reviewer: { agent: "reviewer", model: "vendor-b/model" },
+        author: { agent: "worker", model: "vendor-a/model" },
+        reviewed_tree: tree,
+        ac: [{ id: "AC1", status: "pass", evidence: "sandbox waiver test" }],
+        checks: [],
+        at: "2026-11-04T00:00:00.000Z",
+      },
+      verify: {
+        tree,
+        commands: [{ cmd: "true", exit: 0, duration_ms: 1 }],
+        at: "2026-11-04T00:00:00.000Z",
+        source: "finish",
+      },
+      merge: {
+        branch: "task/a",
+        merged_sha: head,
+        head,
+        tree,
+        at: "2026-11-04T00:00:00.000Z",
+        checks: [{ name: "tree-matches-branch", ok: true }],
+      },
+      sandbox: {
+        mode: "off",
+        network: { mode: "allowlist", allow: ["registry.npmjs.org"] },
+        env_scrubbed: [],
+        waiver: { owner: "nikita", reason: "hotfix only", expires: "2099-01-01" },
+        applied_by: "start",
+        at: "2026-11-04T00:00:00.000Z",
+      },
+    })
+    expect(written.ok).toBe(true)
+
+    const result = yield* Effect.promise(() => run({ root }))
+    const warnings = result.warnings.join("\n")
+    expect(warnings).toContain("sandbox waiver(s) in effect")
+    expect(warnings).toContain("owner: nikita")
+    expect(warnings).toContain("expires: 2099-01-01")
+  }),
+)

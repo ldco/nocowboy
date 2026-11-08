@@ -126,25 +126,36 @@ export function clearSandboxRecord(root: string, id: string): { ok: true } | { o
 }
 
 /**
- * Derive the repository root from a worktree directory
- * (`<root>/.nocowboy/worktrees/<id>`). Returns undefined for any other path,
- * so a shell outside a managed worktree is never treated as sandboxed.
+ * The managed worktree that contains `directory`.
+ *
+ * The walk goes UP to the nearest `<root>/.nocowboy/worktrees/<id>` ancestor,
+ * so a session whose cwd is a subdirectory (`<worktree>/packages/opencode`)
+ * still resolves the recorded profile instead of silently escaping the scrub
+ * and the egress guard. Any path outside the managed root returns undefined.
  */
-export function worktreeRoot(directory: string): string | undefined {
-  const resolved = path.resolve(directory)
-  const worktrees = path.dirname(resolved)
-  if (path.basename(worktrees) !== "worktrees") return undefined
-  const staging = path.dirname(worktrees)
-  if (path.basename(staging) !== ".nocowboy") return undefined
-  return path.dirname(staging)
+export function worktreeForDirectory(directory: string): { root: string; id: string } | undefined {
+  let current = path.resolve(directory)
+  for (;;) {
+    const worktrees = path.dirname(current)
+    if (worktrees === current) return undefined
+    const staging = path.dirname(worktrees)
+    if (path.basename(worktrees) === "worktrees" && path.basename(staging) === ".nocowboy") {
+      return { root: path.dirname(staging), id: path.basename(current) }
+    }
+    current = worktrees
+  }
 }
 
-/** Read the profile for the worktree a shell is running in, when one exists. */
+/** Derive the repository root from a path inside a managed worktree. */
+export function worktreeRoot(directory: string): string | undefined {
+  return worktreeForDirectory(directory)?.root
+}
+
+/** Read the profile for the worktree a session is running in, when one exists. */
 export function sandboxForWorktree(directory: string): SandboxRecord | undefined {
-  const root = worktreeRoot(directory)
-  if (!root) return undefined
-  const id = path.basename(path.resolve(directory))
-  const read = readSandboxRecord(root, id)
+  const found = worktreeForDirectory(directory)
+  if (!found) return undefined
+  const read = readSandboxRecord(found.root, found.id)
   return read.ok ? read.record : undefined
 }
 

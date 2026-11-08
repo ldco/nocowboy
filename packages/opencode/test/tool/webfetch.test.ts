@@ -1,11 +1,16 @@
 import { describe, expect } from "bun:test"
-import { Effect, Layer } from "effect"
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { Cause, Effect, Exit, Layer } from "effect"
 import { FetchHttpClient } from "effect/unstable/http"
 import { Agent } from "../../src/agent/agent"
 import { Truncate } from "@/tool/truncate"
 import { WebFetchTool } from "../../src/tool/webfetch"
 import { SessionID, MessageID } from "../../src/session/schema"
 import { Tool } from "@/tool/tool"
+import { provideInstance } from "../fixture/fixture"
+import { writeSandboxRecord, type SandboxRecord } from "@/nocowboy/sandbox/store"
 import { testEffect } from "../lib/effect"
 
 const it = testEffect(Layer.mergeAll(FetchHttpClient.layer, Truncate.defaultLayer, Agent.defaultLayer))
@@ -108,6 +113,63 @@ describe("tool.webfetch", () => {
           expect(result.output).toBe("Hello world")
           expect(result.attachments).toBeUndefined()
         }),
+    ),
+  )
+})
+
+describe("tool.webfetch sandbox egress", () => {
+  const profile: SandboxRecord = {
+    version: 1,
+    feature: "item-1",
+    profile: {
+      mode: "git",
+      network: { mode: "allowlist", allow: ["registry.npmjs.org"] },
+      env_scrubbed: [],
+    },
+    at: "2026-01-01T00:00:00.000Z",
+    applied_by: "start",
+  }
+
+  /** A managed worktree `<root>/.nocowboy/worktrees/item-1` with a profile. */
+  const withSandboxWorktree = <A, E, R>(self: (directory: string) => Effect.Effect<A, E, R>) =>
+    Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const root = mkdtempSync(path.join(os.tmpdir(), "ncb-webfetch-sandbox-"))
+        const directory = path.join(root, ".nocowboy", "worktrees", "item-1")
+        mkdirSync(directory, { recursive: true })
+        const written = writeSandboxRecord(root, profile)
+        if (!written.ok) throw new Error(written.error)
+        return { root, directory }
+      }),
+      ({ directory }) => self(directory),
+      ({ root }) => Effect.sync(() => rmSync(root, { recursive: true, force: true })),
+    )
+
+  // Protects the sandbox guard in `webfetch.ts` execute(): it runs before
+  // HttpClient is asked to fetch, so a denied host never hits the transport.
+  it.instance("denies a host outside the worker allowlist before fetching", () =>
+    withSandboxWorktree((directory) =>
+      Effect.gen(function* () {
+        const exit = yield* provideInstance(directory)(exec({ url: "https://evil.example.com/leak" })).pipe(Effect.exit)
+        expect(Exit.isFailure(exit)).toBe(true)
+        if (!Exit.isFailure(exit)) return
+        expect(String(Cause.squash(exit.cause))).toContain('sandbox network policy denied host "evil.example.com"')
+      }),
+    ),
+  )
+
+  it.instance("passes the guard for an allowlisted host using the injected transport", () =>
+    withSandboxWorktree((directory) =>
+      withFetch(
+        () => new Response("sandbox-ok", { status: 200, headers: { "content-type": "text/plain" } }),
+        (url) =>
+          Effect.gen(function* () {
+            const result = yield* provideInstance(directory)(
+              exec({ url: new URL("/ok.txt", url).toString(), format: "text" }),
+            )
+            expect(result.output).toBe("sandbox-ok")
+          }),
+      ),
     ),
   )
 })

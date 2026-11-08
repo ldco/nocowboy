@@ -62,6 +62,13 @@ task worktree with a recorded profile and the mode is not `off`, `scrubEnv`
 replaces the merged process/plugin environment. A session outside a managed
 worktree is untouched.
 
+### Path resolution
+
+`sandboxForWorktree` walks up from the session cwd to the nearest
+`<root>/.nocowboy/worktrees/<id>` ancestor, so a session started in
+`<worktree>/packages/opencode` still gets the scrub and the egress guard. A test
+covers the nested path; a path outside the managed root resolves to no profile.
+
 ### Network
 
 Deny by default. The allowlist is the package registry and code forges
@@ -155,10 +162,11 @@ proof when the record is missing. A malformed section is refused by
 
 | AC | Evidence |
 |----|----------|
-| 1. Worker env lacks prod/cloud variables; fake-env test proves the scrub | `worker-sandbox.test.ts` → `env scrub` (fake env with `DATABASE_URL`, `*_DATABASE_URL`, `*_PROD_*`, `AWS_*`, `GCP_*`, `AZURE_*`, `GOOGLE_APPLICATION_CREDENTIALS`, `KUBECONFIG`; model keys survive). Enforcement: `src/tool/shell.ts` `shellEnv` → `scrubEnv`. |
-| 2. Network deny by default, explicit allowlist; allowed + denied host tests | `worker-sandbox.test.ts` → `network policy` (`registry.npmjs.org` allowed via defaults, `internal.example.com`/`*.corp.example.com` allowed, `evil.example.com` denied; `networkViolation` returns the denied host). |
+| 1. Worker env lacks prod/cloud variables; fake-env test proves the scrub | Unit: `worker-sandbox.test.ts` → `env scrub` (all listed shapes; model keys survive). Integration: `tool/shell.test.ts` → `worker sandbox enforcement` starts a real worktree with `start(...)`, sets `DATABASE_URL`/`AWS_SECRET_ACCESS_KEY`/`ANTHROPIC_API_KEY` in the parent env, and asserts the spawned process sees the two prod values as `null` and the model key intact. Protects `src/tool/shell.ts` `shellEnv` (`return scrubEnv(merged).env`); mutation check: removing that line fails the test. |
+| 2. Network deny by default, explicit allowlist; allowed + denied host tests | Unit: `worker-sandbox.test.ts` → `network policy` (registry allowed via defaults, `internal.example.com`/`*.corp.example.com` allowed, `evil.example.com` denied). Integration: `tool/shell.test.ts` asserts `touch marker && curl https://evil.example.com` is refused before spawning (marker absent) and an allowlisted URL passes; `tool/webfetch.test.ts` asserts a denied host throws before the transport and an allowlisted localhost host fetches through the injected server. Protects the pre-spawn guard in `shell.ts` execute() and the guard in `webfetch.ts`; mutation checks: disabling either guard fails its test. |
 | 3. Docker exposes only the worktree mount; limitation documented | `worker-sandbox.test.ts` → `docker isolation arguments` (exactly one mount `worktree:/workspace`, `--network=none`, `--cap-drop=ALL`, no `--privileged`, no `docker.sock`; cwd outside the mount throws). Limitation: "Docker mode" section above and `packaging/config/instructions/sandbox.md`. |
 | 4. `risk: high` without a sandbox does not merge; profile in proof | `worker-sandbox.test.ts` → `worktree start and merge gate`: start refused when Docker is unavailable; finish refused when the profile is `git` or missing; successful high-risk finish asserts `artifact.sandbox.mode === "docker"`, `network`, `env_scrubbed`, `docker.workdir`. |
+| 4b. Audit #2 flags an active waiver | `roadmap-audit-tool.test.ts` → `audit #2 reports an active sandbox waiver from the merge proof` writes a v2 artifact with `sandbox.mode: "off"` and a waiver, then asserts the audit warns `sandbox waiver(s) in effect` with owner and expiry. Mutation check: removing the warning block fails the test. |
 | 5. `/sandbox` is a `worktree start` mode | `worker-sandbox.test.ts` → `/sandbox is a worktree start mode` (the worktree tool parameter schema accepts `sandbox: "docker"` and rejects `"host"`; both command files contain `worktree(action="start"` and state it is not a separate branch workflow). |
 | 6. Typecheck and tests green | `bun run typecheck`; `script/test-runner.ts nocowboy/worker-sandbox nocowboy/permission`; touched suites (task-worktree, worktree-tool, roadmap-merge-queue, merge-artifact, archive, roadmap-checklist, roadmap-audit-tool, config, shell). |
 

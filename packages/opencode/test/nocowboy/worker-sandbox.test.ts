@@ -298,6 +298,11 @@ describe("profile store", () => {
     const directory = path.join(root, ".nocowboy", "worktrees", "item-1")
     expect(worktreeRoot(directory)).toBe(root)
     expect(worktreeRoot(path.join(root, "src"))).toBeUndefined()
+    // A session whose cwd is a subdirectory must not escape the profile.
+    const nested = path.join(directory, "packages", "opencode")
+    expect(worktreeRoot(nested)).toBe(root)
+    expect(sandboxForWorktree(nested)?.profile.mode).toBe("docker")
+    expect(sandboxForWorktree(path.join(root, "src"))).toBeUndefined()
   })
 
   it("refuses a malformed record and clears it on abort", () => {
