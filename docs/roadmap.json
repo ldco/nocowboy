@@ -285,13 +285,15 @@
     {
       "id": "harness-audit-scope",
       "title": "Harness audit scope",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.26.5",
       "notes": "> Релиз v1.26.5. Полный audit #2 — один раз в конце прогона. На dependency-границах — scoped-проверка только новых merge'ей, а не полный `--all` по всем 882 директивам.\n\n## Контекст\n\nТекущий код уже не аудитит после каждого батча: `auditPending` (`session/goal.ts`) запускает audit #2 только когда `merged > 0`, `inReview = 0`, `inProgress = 0` и (`preflight || ready = 0`) — то есть в конце прогона или на dependency-границе (коммит `e1615c07d6`).\n\nНо каждый такой запуск — **полный** `verify-roadmap --all` по всем `done` + `merged`:\n- ~571 с на 309 фичах / 882 директивах (handoff 1.25.0);\n- 45–61 с — это только code-audit scan (`docs/features/audit-scope-noncode-assets.md`), не весь audit #2.\n\nПри нескольких dependency-границах это несколько полных проходов. Плюс `roadmap_audit` отказывает при `in_progress`/`in_review` — правильно для полного прохода, но означает, что аудит нельзя запускать поверх незавершённых item'ов, и его нельзя «просто распараллелить» с воркерами.\n\n## Что делает\n\n1. **Full completion-audit — в конце прогона/релиза.** Проверяет все `done` + `merged`; **только он** промоутит `merged → done`.\n2. **Scoped audit на dependency-границе.** Проверяет только фичи, смерженные с прошлого аудита, плюс их объявленные/затронутые dependents (verify-директивы + one-hop). Scope детерминирован и записан в вердикт.\n3. **Scoped PASS не промоутит в `done`.** Это ранний сигнал и защита от регрессий; `done` всегда означает, что фичу покрыл полный sweep. Scoped FAIL возвращает/маршрутизирует затронутые фичи.\n4. **Отказ при `in_progress`/`in_review` сохраняется.** Пропущенные директивы перечисляются явно; PASS не выдаётся за полный.\n5. **Один вердикт на HEAD.** Повторный запуск на том же HEAD не создаёт второй параллельный аудит.\n6. **Метрики:** размер scope, длительность, число запусков — чтобы видеть стоимость границ.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/session/goal.ts` — `auditPending`, `auditAttemptNeeded`\n- `packages/opencode/src/nocowboy/roadmap/audit.ts` — `runIfDue`, scope merged-since-last\n- `packages/opencode/src/nocowboy/tool/roadmap-audit.ts` — отказ/force, явные пропуски\n- `packages/opencode/src/nocowboy/tool/worktree.ts` — `auditIfDrained`\n\n## AC\n\n- [ ] Full sweep в конце прогона; только он промоутит `merged → done`.\n- [ ] На dependency-границе scoped audit покрывает только merged-since-last + dependents; scope записан.\n- [ ] Нет полного `--all` на каждой границе; замер показывает сокращение времени.\n- [ ] `in_progress`/`in_review` по-прежнему отказ; пропущенные директивы явные.\n- [ ] Один вердикт на HEAD; тесты на scope/full/promotion.\n\n**Priority:** P2\n\n**Version при импорте:** v1.26.5\n\n## Связь\n\n- `harness-slot-pool.md` — при `ready > 0` аудит не мешает старту новых item'ов.\n- `harness-workspace-lease.md` — запись roadmap под общим trunk-мьютексом.\n- `harness-item-metrics.md` — стоимость scope/полного аудита в сводке.\n- 1.27.0 `audit-orchestrator.md` / `audit-terminology.md` — канон `completion-audit`; этот тикет — его scope-оптимизация, не дубль.\n\nSource: docs/backlog/working/1.26.5/harness-audit-scope.md",
       "source": "docs/backlog/working/1.26.5/harness-audit-scope.md",
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-08T16:14:31.931Z"
+        "started_at": "2026-11-08T16:14:31.931Z",
+        "merged_at": "2026-11-08T16:18:45.154Z",
+        "merged_sha": "2d1a302e6bde729e7bd6c0147a18197f8f59e0e7",
+        "attempts": 1
       }
     },
     {

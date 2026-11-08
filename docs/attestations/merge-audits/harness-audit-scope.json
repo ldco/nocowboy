@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "harness-audit-scope",
+  "branch": "task/harness-audit-scope",
+  "merged_sha": "2d1a302e6bde729e7bd6c0147a18197f8f59e0e7",
+  "head": "2d1a302e6bde729e7bd6c0147a18197f8f59e0e7",
+  "tree": "e74a4dfcfdb642b5bb925451d9873ab5f1c5913c",
+  "at": "2026-11-08T16:18:45.151Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "2d1a302e6bde vs 2d1a302e6bde"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
