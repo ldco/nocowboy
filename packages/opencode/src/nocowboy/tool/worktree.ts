@@ -11,6 +11,8 @@ import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
 import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - build identity / stale-state guard
 import { Autopilot } from "@/nocowboy/session/autopilot"
 import { createFileMetricsSink } from "@/nocowboy/roadmap/metrics"
+import { configureGovernor } from "@/nocowboy/governor/runtime"
+import { renderGovernorStatus } from "@/nocowboy/governor/status"
 import { Config } from "@/config/config"
 import { Global } from "@nocowboy/core/global"
 import type { WorktreeProgress, WorktreeRunOptions } from "@/nocowboy/roadmap/worktree-runner"
@@ -225,6 +227,7 @@ function appendEvent(text: string, event: WorktreeProgress): string {
     case "output":
       return text + line
     case "start":
+    case "wait":
     case "done":
     case "error":
     case "stall":
@@ -317,6 +320,8 @@ export const WorktreeTool = Tool.define(
       execute: (params: Params, _ctx: Tool.Context): Effect.Effect<Tool.ExecuteResult> =>
         Effect.gen(function* () {
           const ctx = yield* InstanceState.context
+          const settings = yield* config.get()
+          configureGovernor(settings.governor)
           const stale = BuildIdentity.staleReason()
 
           // A stale server must not mutate a roadmap: its merge/audit state
@@ -349,7 +354,7 @@ export const WorktreeTool = Tool.define(
             if (result.items.length === 0 && result.reverted.length === 0) {
               return {
                 title: "No task worktrees",
-                output: `No isolated task worktrees are active.\nbuild: ${BuildIdentity.id()}`,
+                output: `No isolated task worktrees are active.\n\n${renderGovernorStatus()}\nbuild: ${BuildIdentity.id()}`,
                 metadata: { ok: true, items: [], reverted: [], buildId: BuildIdentity.id() },
               }
             }
@@ -375,6 +380,8 @@ export const WorktreeTool = Tool.define(
                       "Resume these items; their worktree and uncommitted work were kept.",
                     ]
                   : []),
+                "",
+                renderGovernorStatus(),
                 `build: ${BuildIdentity.id()}`,
               ].join("\n"),
               metadata: {

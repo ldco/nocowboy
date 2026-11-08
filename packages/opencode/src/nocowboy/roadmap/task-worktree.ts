@@ -91,6 +91,11 @@ import {
 } from "./worktree-runner"
 
 import { TASK_BRANCH_PREFIX, normalizeID, taskBranch } from "./id"
+import { cleanupEnvironmentForItem } from "@/nocowboy/governor/environment"
+import { governorLimits } from "@/nocowboy/governor/runtime"
+import type { GovernorLimits } from "@/nocowboy/governor/limits"
+import type { HeavyGovernor } from "@/nocowboy/governor/heavy"
+import type { MetricsSink } from "./metrics"
 
 export { TASK_BRANCH_PREFIX, normalizeID, taskBranch } from "./id"
 
@@ -567,10 +572,15 @@ export function evaluateMergeAudit(input: {
 
 interface Ctx {
   root: string
+  /** Roadmap item id; keys e2e leases and wait metrics. */
+  item: string
   timeouts: WorktreeTimeouts
   signal?: AbortSignal
   onProgress?: (event: WorktreeProgress) => void
   log: WorktreeLog
+  metrics?: MetricsSink
+  governor?: HeavyGovernor
+  governorLimits: GovernorLimits
 }
 
 /** Read-only probes must not create a log file on every call. */
@@ -579,10 +589,14 @@ const NOOP_LOG: WorktreeLog = { path: "", write() {} }
 function makeContext(root: string, options: WorktreeRunOptions, id: string, log?: WorktreeLog): Ctx {
   return {
     root,
+    item: id,
     timeouts: resolveTimeouts(options),
     signal: options.signal,
     onProgress: options.onProgress,
     log: log ?? createWorktreeLog(root, id),
+    ...(options.metrics ? { metrics: options.metrics } : {}),
+    ...(options.governor ? { governor: options.governor } : {}),
+    governorLimits: options.governorLimits ?? governorLimits(),
   }
 }
 
@@ -609,6 +623,11 @@ async function git(
     onProgress: ctx.onProgress,
     log: ctx.log,
     quiet: options.quiet,
+    item: ctx.item,
+    environmentRoot: ctx.root,
+    ...(ctx.metrics ? { metrics: ctx.metrics } : {}),
+    ...(ctx.governor ? { governor: ctx.governor } : {}),
+    governorLimits: ctx.governorLimits,
   })
   return {
     ok: result.ok,
@@ -773,6 +792,11 @@ async function runVerify(
       signal: ctx.signal,
       onProgress: ctx.onProgress,
       log: ctx.log,
+      item: ctx.item,
+      environmentRoot: ctx.root,
+      ...(ctx.metrics ? { metrics: ctx.metrics } : {}),
+      ...(ctx.governor ? { governor: ctx.governor } : {}),
+      governorLimits: ctx.governorLimits,
     })
     results.push({ cmd, exit: result.code ?? (result.ok ? 0 : 1), duration_ms: result.elapsedMs })
     if (result.ok) continue
@@ -1080,6 +1104,11 @@ async function runLevelAAudit(
     signal: ctx.signal,
     onProgress: ctx.onProgress,
     log: ctx.log,
+    item: ctx.item,
+    environmentRoot: ctx.root,
+    ...(ctx.metrics ? { metrics: ctx.metrics } : {}),
+    ...(ctx.governor ? { governor: ctx.governor } : {}),
+    governorLimits: ctx.governorLimits,
   })
   const output = `${result.stdout}${result.stderr}`.trim()
   return {
@@ -1157,6 +1186,11 @@ async function runMergeGateAudit(
       signal: ctx.signal,
       onProgress: ctx.onProgress,
       log: ctx.log,
+      item: ctx.item,
+      environmentRoot: ctx.root,
+      ...(ctx.metrics ? { metrics: ctx.metrics } : {}),
+      ...(ctx.governor ? { governor: ctx.governor } : {}),
+      governorLimits: ctx.governorLimits,
     })
     return {
       ran: true,
@@ -2588,7 +2622,14 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
   if (!item) return finishInternal(input)
   const metrics = input.metrics
   if (metrics) metrics.record({ item, phase: "merge", state: "running", incrementAttempt: true })
-  const result = await finishInternal(input)
+  let result: FinishResult
+  try {
+    result = await finishInternal(input)
+  } finally {
+    // The e2e lease is scratch state: it must not survive a finish, merge,
+    // conflict or cancellation and leak ports/temp databases into the next run.
+    cleanupEnvironmentForItem(item)
+  }
   if (metrics) {
     if (result.ok) {
       metrics.record({ item, phase: "merge", state: "done", status: "merged", blockedReason: null })
@@ -2938,7 +2979,13 @@ async function abortInternal(input: { root: string; id: string; reason?: string 
 }
 
 export async function abort(input: { root: string; id: string; reason?: string } & WorktreeRunOptions): Promise<AbortResult> {
-  const result = await abortInternal(input)
+  const item = normalizeID(input.id)
+  let result: AbortResult
+  try {
+    result = await abortInternal(input)
+  } finally {
+    if (item) cleanupEnvironmentForItem(item)
+  }
   if (result.ok && !result.cancelled) {
     input.metrics?.complete({
       item: result.info.id,

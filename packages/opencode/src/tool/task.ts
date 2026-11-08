@@ -52,6 +52,11 @@ import { InstanceStore } from "@/project/instance-store"
 import type { InstanceContext } from "@/project/instance-context"
 import { EffectBridge } from "@/effect/bridge"
 import { RuntimeFlags } from "@/effect/runtime-flags"
+import { sharedProviderGovernor } from "@/nocowboy/governor/provider"
+import { configureGovernor } from "@/nocowboy/governor/runtime"
+import { GoalService } from "@/nocowboy/session/goal"
+import { Autopilot } from "@/nocowboy/session/autopilot"
+import { createFileMetricsSink } from "@/nocowboy/roadmap/metrics"
 import * as Log from "@nocowboy/core/util/log" // nocowboy_change
 
 const logWatchdog = Log.create({ service: "subagent.watchdog" }) // nocowboy_change
@@ -194,6 +199,7 @@ export const TaskTool = Tool.define(
       const asWorktree = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         isolation ? effect.pipe(Effect.provideService(InstanceRef, isolation.worktree)) : effect
       const cfg = yield* config.get()
+      configureGovernor(cfg.governor)
       // A delegation without the five-part spec contract is a discipline gap, not
       // a hard error: warn so it is visible, then proceed.
       const contractWarning = SpecContract.contractWarning(params.prompt)
@@ -372,6 +378,15 @@ export const TaskTool = Tool.define(
       const ops = ctx.extra?.promptOps as TaskPromptOps
       if (!ops) return yield* Effect.fail(new Error("TaskTool requires promptOps in ctx.extra"))
       const runCancel = yield* EffectBridge.make()
+      // Every subagent call draws from one process-wide provider bucket. The
+      // permit is held for the whole subagent turn (stream + tool work), which
+      // is the unit whose model usage the roadmap attributes to an item.
+      const providerGovernor = sharedProviderGovernor()
+      const metricsRun = Autopilot.metricsRunId(GoalService.get(ctx.sessionID))
+      const waitMetrics =
+        metricsRun && isolation && workerItem
+          ? createFileMetricsSink({ root: isolation.parent.directory, run: metricsRun })
+          : undefined
 
       const runTask = Effect.fn("TaskTool.runTask")(function* () {
         const attempt = (
@@ -382,23 +397,49 @@ export const TaskTool = Tool.define(
           Effect.gen(function* () {
             const parts = yield* ops.resolvePromptParts(prompt)
             NoCowboySessionProcessor.markReviewTelemetry(parts, params.command)
-            const result = yield* ops.prompt({
-              messageID: MessageID.ascending(),
-              sessionID: nextSession.id,
-              model: {
-                modelID: target.modelID,
-                providerID: target.providerID,
-              },
-              variant: targetVariant,
-              agent: next.name,
-              tools: {
-                question: false,
-                ...(canTodo ? {} : { todowrite: false }),
-                ...(canTask ? {} : { task: false }),
-                ...Object.fromEntries((cfg.experimental?.primary_tools ?? []).map((item) => [item, false])),
-              },
-              parts,
-            })
+            const acquire = Effect.tryPromise({
+              try: () =>
+                providerGovernor.acquire({
+                  provider: target.providerID,
+                  signal: ctx.abort,
+                }),
+              catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+            }).pipe(
+              Effect.tap((permit) =>
+                Effect.sync(() => {
+                  if (permit.waitMs > 0 && workerItem && waitMetrics) {
+                    waitMetrics.recordWait({
+                      item: workerItem,
+                      kind: "provider",
+                      label: `${target.providerID}/${target.modelID}`,
+                      ms: permit.waitMs,
+                    })
+                  }
+                }),
+              ),
+            )
+            const result = yield* Effect.acquireUseRelease(
+              acquire,
+              () =>
+                ops.prompt({
+                  messageID: MessageID.ascending(),
+                  sessionID: nextSession.id,
+                  model: {
+                    modelID: target.modelID,
+                    providerID: target.providerID,
+                  },
+                  variant: targetVariant,
+                  agent: next.name,
+                  tools: {
+                    question: false,
+                    ...(canTodo ? {} : { todowrite: false }),
+                    ...(canTask ? {} : { task: false }),
+                    ...Object.fromEntries((cfg.experimental?.primary_tools ?? []).map((item) => [item, false])),
+                  },
+                  parts,
+                }),
+              (permit) => Effect.sync(() => permit.release()),
+            )
             if (result.info.role === "assistant" && result.info.error) {
               return yield* Effect.fail(new Error(errorMessage(result.info.error)))
             }

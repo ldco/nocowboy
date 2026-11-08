@@ -457,6 +457,39 @@ export const Info = Schema.Struct({
     description:
       "Worktree merge/cleanup timeouts. A hung git process is killed at the timeout; the stall warning appears while it is still running so the UI can offer a force kill.",
   }),
+  governor: Schema.optional(
+    Schema.Struct({
+      heavy_concurrency: Schema.optional(Schema.NullOr(PositiveInt)).annotate({
+        description:
+          "Maximum heavy commands (test, typecheck, audit, build) running at once; the rest wait and the wait is recorded (default: 4).",
+      }),
+      provider_concurrency: Schema.optional(Schema.NullOr(PositiveInt)).annotate({
+        description: "Maximum concurrent model calls across every session and subagent (default: 6).",
+      }),
+      provider_per_hour: Schema.optional(Schema.NullOr(PositiveInt)).annotate({
+        description: "Model calls admitted per rolling hour, shared by all subagents (default: 240).",
+      }),
+      provider_max_retries: Schema.optional(Schema.NullOr(PositiveInt)).annotate({
+        description:
+          "Retries allowed after a provider 429 before the governor stops the loop; the cap is shared per cooldown window, so a retry storm is impossible (default: 3).",
+      }),
+      provider_base_backoff_ms: Schema.optional(Schema.NullOr(PositiveInt)).annotate({
+        description: "First backoff step after a 429, before exponential growth and jitter (default: 1000).",
+      }),
+      provider_max_backoff_ms: Schema.optional(Schema.NullOr(PositiveInt)).annotate({
+        description: "Backoff ceiling and storm cooldown after repeated 429s (default: 30000).",
+      }),
+      port_range_start: Schema.optional(Schema.NullOr(PositiveInt)).annotate({
+        description: "First port assigned to an isolated e2e/Playwright run (default: 41000).",
+      }),
+      port_range_size: Schema.optional(Schema.NullOr(PositiveInt)).annotate({
+        description: "Ports scanned when allocating an isolated e2e environment (default: 200).",
+      }),
+    }),
+  ).annotate({
+    description:
+      "Resource governor: a global semaphore for heavy commands, a shared provider token bucket with 429 backoff, and isolated e2e ports/DBs. Raising parallelism must not become thrashing.",
+  }),
   sandbox: Schema.optional(
     Schema.Struct({
       mode: Schema.optional(Schema.Literals(["auto", "git", "docker", "off"])).annotate({

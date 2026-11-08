@@ -7,6 +7,7 @@ import { SessionNetwork } from "./network"
 import { iife } from "@/util/iife"
 import { isRecord } from "@/util/record"
 import { malformedToolCallData, type MalformedToolCall } from "./malformed-toolcall"
+import { sharedProviderGovernor, type ProviderGovernor } from "@/nocowboy/governor/provider"
 
 export type Err = ReturnType<NamedError["toObject"]>
 
@@ -183,6 +184,8 @@ export function policy(opts: {
   set: (input: { attempt: number; message: string; action?: Retryable["action"]; next: number }) => Effect.Effect<void>
   limit?: number
   offline?: (input: { error: unknown; message: string }) => Effect.Effect<"retry" | "blocked" | "aborted">
+  /** Test seam: share rate-limit state with a private governor. */
+  governor?: Pick<ProviderGovernor, "noteRateLimit">
 }) {
   return Schedule.fromStepWithMetadata(
     Effect.succeed((meta: Schedule.InputMetadata<unknown>) => {
@@ -206,7 +209,25 @@ export function policy(opts: {
           return [0, Duration.zero] as [number, Duration.Duration]
         }
 
-        const wait = delay(meta.attempt, MessageV2.APIError.isInstance(error) ? error : undefined)
+        // 429s are shared across every session: one provider bucket, one
+        // cooldown. The governor bounds the retry budget *per window*, so a
+        // wide run cannot turn a rate limit into a retry storm.
+        const apiError = MessageV2.APIError.isInstance(error) ? error : undefined
+        const status = apiError?.data.statusCode
+        const rateLimited = status === 429 || /rate limit|too many requests|too_many_requests/i.test(retry.message)
+        let governorWait = 0
+        if (rateLimited) {
+          const governor = opts.governor ?? sharedProviderGovernor()
+          const backoff = governor.noteRateLimit({
+            provider: opts.provider,
+            ...(status !== undefined ? { status } : {}),
+            message: retry.message,
+            attempt: meta.attempt,
+          })
+          if (backoff.exhausted) return yield* Cause.done(meta.attempt)
+          governorWait = backoff.waitMs
+        }
+        const wait = Math.max(delay(meta.attempt, apiError), governorWait)
         const now = yield* Clock.currentTimeMillis
         yield* opts.set({
           attempt: meta.attempt,

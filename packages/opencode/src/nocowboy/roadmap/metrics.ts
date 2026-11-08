@@ -63,6 +63,19 @@ export interface TokenUsage {
   total: number
 }
 
+/** Kinds of time an item spends waiting instead of working. */
+export const WAIT_KINDS = ["heavy", "provider", "environment"] as const
+export type WaitKind = (typeof WAIT_KINDS)[number]
+
+export interface WaitRecord {
+  kind: WaitKind
+  /** What waited: the command, the subagent, or the e2e lease. */
+  label: string
+  ms: number
+  /** ISO-8601, so a wait can be placed on the run timeline. */
+  at: string
+}
+
 export interface ItemMetrics {
   run: string
   item: string
@@ -75,6 +88,12 @@ export interface ItemMetrics {
   phases: Record<Phase, PhaseTiming>
   /** Token usage when the harness attached it; null means unavailable. */
   tokens: TokenUsage | null
+  /**
+   * Recorded waits (heavy-command slot, provider bucket, e2e environment).
+   * Unlike phases these are instantaneous facts, so a missing list is `[]`,
+   * never an ambiguous phase gap. Capped to bound the run file.
+   */
+  waits: WaitRecord[]
   updatedAt: string
 }
 
@@ -167,6 +186,7 @@ export function newItemMetrics(run: string, item: string, at: number = Date.now(
     blockedReason: null,
     phases: emptyPhases(),
     tokens: null,
+    waits: [],
     updatedAt: iso(at),
   }
 }
@@ -243,6 +263,47 @@ function validateTokens(tokens: TokenUsage): TokenUsage {
   return { input: tokens.input, output: tokens.output, total: tokens.total }
 }
 
+export const MAX_WAITS_PER_ITEM = 200
+
+function validateWaits(value: unknown, item: string): WaitRecord[] {
+  // Older records (and a record written before the governor existed) have no
+  // waits: an absent list is empty, not corrupt. Explicitly malformed waits are
+  // rejected so the status surface never prints a NaN wait.
+  if (value === undefined) return []
+  if (!Array.isArray(value)) throw new MetricsError(`item "${item}" waits must be an array`)
+  if (value.length > MAX_WAITS_PER_ITEM * 2) throw new MetricsError(`item "${item}" has too many waits`)
+  return value.map((entry, index) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      throw new MetricsError(`item "${item}" wait #${index} must be an object`)
+    }
+    const wait = entry as Record<string, unknown>
+    if (!(WAIT_KINDS as readonly string[]).includes(String(wait.kind))) {
+      throw new MetricsError(`item "${item}" wait #${index} has an invalid kind: ${String(wait.kind)}`)
+    }
+    const label = typeof wait.label === "string" ? wait.label.trim() : ""
+    if (!label) throw new MetricsError(`item "${item}" wait #${index} requires a label`)
+    if (label.length > 300) throw new MetricsError(`item "${item}" wait #${index} label is too long`)
+    if (!isCount(wait.ms)) throw new MetricsError(`item "${item}" wait #${index} requires a non-negative integer ms`)
+    if (!isIso(wait.at)) throw new MetricsError(`item "${item}" wait #${index} requires an ISO-8601 at`)
+    return { kind: wait.kind as WaitKind, label, ms: wait.ms as number, at: wait.at as string }
+  })
+}
+
+/** Append one wait, dropping the oldest when the cap is reached. Pure. */
+export function appendWait(record: ItemMetrics, update: { kind: WaitKind; label: string; ms: number; at: number }): ItemMetrics {
+  const waits = [
+    ...record.waits,
+    {
+      kind: update.kind,
+      // A command line can carry a bearer token; the run file is a report.
+      label: redactSensitive(update.label).slice(0, 300),
+      ms: Math.max(0, Math.round(update.ms)),
+      at: iso(update.at),
+    },
+  ]
+  return { ...record, waits: waits.slice(-MAX_WAITS_PER_ITEM), updatedAt: iso(update.at) }
+}
+
 const TERMINAL_STATUSES = new Set(["done", "merged", "abandoned", "removed", "cancelled"])
 
 /**
@@ -304,6 +365,7 @@ export function validateItemMetrics(value: unknown): ItemMetrics {
     "blockedReason",
     "phases",
     "tokens",
+    "waits",
     "updatedAt",
   ])
   for (const key of Object.keys(record)) {
@@ -368,6 +430,7 @@ export function validateItemMetrics(value: unknown): ItemMetrics {
     tokens = validateTokens(record.tokens as TokenUsage)
   }
   if (!isIso(record.updatedAt)) throw new MetricsError(`item "${item}" requires an ISO-8601 updatedAt`)
+  const waits = validateWaits(record.waits, item)
   return {
     run,
     item,
@@ -376,6 +439,7 @@ export function validateItemMetrics(value: unknown): ItemMetrics {
     blockedReason: (record.blockedReason as string | null) ?? null,
     phases,
     tokens,
+    waits,
     updatedAt: record.updatedAt as string,
   }
 }
@@ -398,6 +462,7 @@ function cloneItem(item: ItemMetrics): ItemMetrics {
     ...item,
     phases: Object.fromEntries(PHASES.map((phase) => [phase, { ...item.phases[phase] }])) as Record<Phase, PhaseTiming>,
     tokens: item.tokens ? { ...item.tokens } : null,
+    waits: item.waits.map((wait) => ({ ...wait })),
   }
 }
 
@@ -614,6 +679,8 @@ export function createFileItemMetricsStore(directory: string): ItemMetricsStore 
 export interface MetricsSink {
   readonly run: string
   record(update: PhaseUpdate & { item: string }): void
+  /** Record a wait segment (heavy slot, provider bucket, e2e environment). */
+  recordWait(update: { item: string; kind: WaitKind; label: string; ms: number; at?: number }): void
   complete(input: { item: string; status: string; blockedReason?: string | null; at?: number }): void
 }
 
@@ -666,6 +733,17 @@ export function createMetricsSink(options: MetricsSinkOptions): MetricsSink {
           run,
           update.item,
           (record) => applyPhaseUpdate(record, update, at),
+          at,
+        )
+      }),
+    recordWait: (update) =>
+      safe(() => {
+        const at = update.at ?? now()
+        mutateRun(
+          options.store,
+          run,
+          update.item,
+          (record) => appendWait(record, { kind: update.kind, label: update.label, ms: update.ms, at }),
           at,
         )
       }),
@@ -751,6 +829,14 @@ export interface PhaseStats {
   totalMs: number | null
 }
 
+export interface WaitStats {
+  totalMs: number
+  heavyMs: number
+  providerMs: number
+  environmentMs: number
+  samples: number
+}
+
 export interface RunSummary {
   run: string
   items: number
@@ -763,6 +849,8 @@ export interface RunSummary {
   wallMs: number | null
   /** Completed items per hour over the recorded wall time. */
   throughputPerHour: number | null
+  /** Recorded governor waits; time the run spent queued, not working. */
+  waits: WaitStats
   phases: PhaseStats[]
   /**
    * Slowest phase per item (largest p50), which is where work actually waits.
@@ -787,6 +875,20 @@ function phaseDuration(timing: PhaseTiming): number | null {
   if (!timing.start || !timing.end) return null
   const duration = Date.parse(timing.end) - Date.parse(timing.start)
   return Number.isFinite(duration) && duration >= 0 ? duration : null
+}
+
+function summarizeWaits(items: readonly ItemMetrics[]): WaitStats {
+  const stats: WaitStats = { totalMs: 0, heavyMs: 0, providerMs: 0, environmentMs: 0, samples: 0 }
+  for (const item of items) {
+    for (const wait of item.waits) {
+      stats.totalMs += wait.ms
+      stats.samples += 1
+      if (wait.kind === "heavy") stats.heavyMs += wait.ms
+      else if (wait.kind === "provider") stats.providerMs += wait.ms
+      else stats.environmentMs += wait.ms
+    }
+  }
+  return stats
 }
 
 export function summarizeRun(items: readonly ItemMetrics[]): RunSummary {
@@ -866,6 +968,7 @@ export function summarizeRun(items: readonly ItemMetrics[]): RunSummary {
     endedAt: endedAtMs === null ? null : new Date(endedAtMs).toISOString(),
     wallMs,
     throughputPerHour,
+    waits: summarizeWaits(items),
     phases,
     bottleneck,
   }
@@ -892,6 +995,9 @@ export function renderRunSummary(summary: RunSummary): string {
   lines.push(`  wall time: ${formatDuration(summary.wallMs)}`)
   lines.push(
     `  throughput: ${summary.throughputPerHour === null ? "—" : `${summary.throughputPerHour.toFixed(2)} items/hour`}`,
+  )
+  lines.push(
+    `  waits: heavy ${formatDuration(summary.waits.heavyMs)} (${summary.waits.samples} segment(s)), provider ${formatDuration(summary.waits.providerMs)}, env ${formatDuration(summary.waits.environmentMs)}`,
   )
   if (summary.startedAt) lines.push(`  started: ${summary.startedAt}`)
   if (summary.endedAt) lines.push(`  ended: ${summary.endedAt}`)

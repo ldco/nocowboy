@@ -13,6 +13,11 @@ import { appendFileSync, mkdirSync } from "node:fs"
 import path from "node:path"
 import { Global } from "@nocowboy/core/global"
 import * as Log from "@nocowboy/core/util/log"
+import { isHeavyCommand, sharedHeavyGovernor, type HeavyGovernor } from "@/nocowboy/governor/heavy"
+import { acquireEnvironmentLease, isE2ECommand } from "@/nocowboy/governor/environment"
+import { governorLimits } from "@/nocowboy/governor/runtime"
+import { GovernorAbortError } from "@/nocowboy/governor/semaphore"
+import type { GovernorLimits } from "@/nocowboy/governor/limits"
 
 const log = Log.create({ service: "worktree-runner" }) // nocowboy_change - child pid/exit trace
 
@@ -36,8 +41,9 @@ export type WorktreeEventCode =
   | "worktree.cancelled"
   | "worktree.recovery"
   | "worktree.retry"
+  | "worktree.wait"
 
-export type WorktreeEventPhase = "start" | "output" | "done" | "error" | "stall" | "timeout" | "cancelled"
+export type WorktreeEventPhase = "start" | "output" | "done" | "error" | "stall" | "timeout" | "cancelled" | "wait"
 
 export interface WorktreeProgress {
   phase: WorktreeEventPhase
@@ -67,6 +73,10 @@ export interface WorktreeRunOptions {
    * failure-isolated: telemetry must never fail a worktree operation.
    */
   metrics?: import("./metrics").MetricsSink
+  /** Test seam: a private heavy-command governor instead of the shared one. */
+  governor?: HeavyGovernor
+  /** Test seam: resolved governor limits (e2e port range and friends). */
+  governorLimits?: GovernorLimits
   onProgress?: (event: WorktreeProgress) => void
   timeoutMs?: number
   cleanupTimeoutMs?: number
@@ -165,6 +175,20 @@ export interface RunCommandInput {
   log?: WorktreeLog
   /** Probe commands: logged, but they do not produce a visible step line. */
   quiet?: boolean
+  /** Roadmap item the command belongs to (wait metrics + e2e lease key). */
+  item?: string
+  /** Durable wait recording; optional and failure-isolated. */
+  metrics?: import("./metrics").MetricsSink
+  /** Test seam for the heavy-command semaphore. */
+  governor?: HeavyGovernor
+  /** Test seam for the e2e port range. */
+  governorLimits?: GovernorLimits
+  /** Force/disable heavy classification when argv is not self-describing. */
+  heavy?: boolean
+  /** Extra environment (the e2e lease) merged over the process environment. */
+  env?: Record<string, string | undefined>
+  /** Repository root that owns e2e leases (defaults to `cwd`). */
+  environmentRoot?: string
 }
 
 const TAIL_LIMIT = 8_000
@@ -180,9 +204,10 @@ function commandText(argv: string[]): string {
     .join(" ")
 }
 
-function gitEnv(): Record<string, string | undefined> {
+function gitEnv(extra?: Record<string, string | undefined>): Record<string, string | undefined> {
   return {
     ...process.env,
+    ...extra,
     // Never wait for a human: an editor, a credential prompt or a pager turns
     // a merge into a silent freeze.
     GIT_TERMINAL_PROMPT: "0",
@@ -213,11 +238,82 @@ function killTree(pid: number, signal: NodeJS.Signals): void {
   }
 }
 
+function waitEvent(input: RunCommandInput, code: "worktree.wait", line: string, extra: Partial<WorktreeProgress> = {}): void {
+  if (input.quiet) return
+  try {
+    input.onProgress?.({
+      phase: "wait",
+      code,
+      step: input.step,
+      line,
+      ...extra,
+    })
+  } catch {
+    // A UI callback must never break a slot acquisition.
+  }
+}
+
+/**
+ * Gate a heavy command behind the shared semaphore, record the wait, and run
+ * the command with an isolated e2e environment when it needs one. Non-heavy
+ * commands go straight through: gating `git status` would only add latency.
+ */
+function withIsolatedEnvironment(input: RunCommandInput, command: string): RunCommandInput {
+  if (!input.item || !isE2ECommand(command)) return input
+  const environment = acquireEnvironmentLease({
+    root: input.environmentRoot ?? input.cwd,
+    item: input.item,
+    limits: input.governorLimits ?? governorLimits(),
+  })
+  return { ...input, env: { ...input.env, ...environment.env } }
+}
+
+export async function runCommand(input: RunCommandInput): Promise<CommandResult> {
+  const command = commandText(input.argv)
+  const heavy = input.heavy ?? isHeavyCommand(input.argv)
+  if (!heavy) return runCommandUngated(withIsolatedEnvironment(input, command))
+
+  const governor = input.governor ?? sharedHeavyGovernor()
+  let permit: { waitMs: number; release(): void }
+  try {
+    permit = await governor.acquire({
+      command,
+      ...(input.item ? { item: input.item } : {}),
+      ...(input.signal ? { signal: input.signal } : {}),
+      onQueued: () => waitEvent(input, "worktree.wait", `⏳ Ожидание слота тяжёлой команды: ${input.step}`, { command }),
+    })
+  } catch (error) {
+    if (error instanceof GovernorAbortError) {
+      const text = `Операция отменена до получения слота: ${input.step}`
+      input.log?.write(`[cancelled] ${text}`)
+      waitEvent(input, "worktree.wait", `✗ ${text}`, { command })
+      return { ok: false, kind: "cancelled", code: null, stdout: "", stderr: "", error: text, timedOut: false, cancelled: true, elapsedMs: 0 }
+    }
+    throw error
+  }
+
+  try {
+    if (permit.waitMs > 0) {
+      input.log?.write(`[wait] ${command} waited ${permit.waitMs}ms for a heavy slot`)
+      if (input.item) {
+        input.metrics?.recordWait({ item: input.item, kind: "heavy", label: command, ms: permit.waitMs })
+      }
+      waitEvent(input, "worktree.wait", `⏳ Слот получен после ожидания ${seconds(permit.waitMs)}с: ${input.step}`, {
+        command,
+        elapsedMs: permit.waitMs,
+      })
+    }
+    return await runCommandUngated(withIsolatedEnvironment(input, command))
+  } finally {
+    permit.release()
+  }
+}
+
 /**
  * Run one command with streaming, a hard timeout, a stall watchdog and
  * cancellation. Cancellation and timeout kill the whole process group.
  */
-export async function runCommand(input: RunCommandInput): Promise<CommandResult> {
+async function runCommandUngated(input: RunCommandInput): Promise<CommandResult> {
   const started = Date.now()
   const emit = (event: WorktreeProgress) => {
     if (input.quiet && event.phase !== "stall" && event.phase !== "timeout" && event.phase !== "cancelled") return
@@ -252,7 +348,7 @@ export async function runCommand(input: RunCommandInput): Promise<CommandResult>
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
-      env: gitEnv(),
+      env: gitEnv(input.env),
       detached: process.platform !== "win32",
     } as Parameters<typeof Bun.spawn>[1])
   } catch (error) {

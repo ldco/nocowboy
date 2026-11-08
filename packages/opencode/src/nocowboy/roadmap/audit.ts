@@ -11,6 +11,7 @@ import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { Global } from "@nocowboy/core/global"
+import { sharedHeavyGovernor } from "@/nocowboy/governor/heavy"
 import { Autopilot } from "@/nocowboy/session/autopilot"
 import { recordAuditOutcome } from "./metrics"
 import { attachRemediation, normalizeUnreviewedDone, readRoadmapMerged, reopenFeatures, settleReviews, type ReviewAudit } from "@/nocowboy/roadmap/archive"
@@ -675,6 +676,13 @@ async function runVerifier(input: {
       durationMs: 0,
     }
   }
+  // Audit verifiers are heavy: they must share the global heavy-command slots
+  // with tests and typechecks instead of adding one more saturating process.
+  const permit = await sharedHeavyGovernor().acquire({
+    command: input.command,
+    ...(input.signal ? { signal: input.signal } : {}),
+  })
+  try {
   installVerifierReaper()
   const proc = Bun.spawn(shell, {
     cwd: input.root,
@@ -746,6 +754,9 @@ async function runVerifier(input: {
     stderr,
     output: `${stdout}\n${stderr}`.trim(),
     durationMs: Date.now() - started,
+  }
+  } finally {
+    permit.release()
   }
 }
 
