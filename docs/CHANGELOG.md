@@ -1375,3 +1375,13 @@
 - **DONE** Audit stack packs
   `verify:file docs/features/audit-stack-packs.md`
   `verify:test packages/opencode/test/nocowboy/audit/stacks/stack-packs.test.ts`
+- **DONE** Audit stack js ts frameworks
+  `verify:file docs/features/audit-stack-js-ts-frameworks.md`
+  `verify:test packages/opencode/test/nocowboy/audit/stacks/stack-packs.test.ts`
+- **DONE** Audit stack python go rust
+  `verify:file docs/features/audit-stack-python-go-rust.md`
+  `verify:test packages/opencode/test/nocowboy/audit/stacks/stack-packs-python-go-rust.test.ts`
+- **DONE** Harness merge proof
+  `verify:file docs/features/harness-merge-proof.md`
+  `verify:test packages/opencode/test/nocowboy/merge-artifact.test.ts`
+  `verify:test packages/opencode/test/nocowboy/task-worktree.test.ts`
