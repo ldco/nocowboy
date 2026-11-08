@@ -639,7 +639,7 @@
     {
       "id": "audit-self-application-report",
       "title": "Self-application: аудит на самом NoCowboy как release-артефакт",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.24.0",
       "notes": "## Контекст\nBaseline большой, precision не публикуется. Нет доказательства, что аудит полезен на себе, а не только на фикстурах.\n\n## Что делает\n- `audit full` на релизе; отчёт: находки по языкам/правилам, confirmed/hypothesis, shrink baseline, FP, найденные adversarial.\n- Release artifact `docs/releases/<version>-audit.md`.\n- Цель сокращения baseline и реальные исправленные дефекты (не только «приняли в baseline»).\n- Публичный отчёт как часть релиза.\n\n## Точки кода\n- `audit/workflow.ts`, `scripts/audit-*.ts`, `docs/releases/`\n- CI release job\n\n## AC\n- Отчёт генерируется и входит в релиз.\n- Baseline сокращён на целевой процент.\n- Минимум N реальных дефектов исправлено (не baseline).\n- Отчёт воспроизводим одной командой.\n\n**Priority:** P1\n**Version при импорте:** v1.24.0\n\n## Зависимости\n`audit-ci-merge-gate`.\n\nSource: docs/backlog/working/1.24.0/audit-self-application-report.md\nAudit #2 FAILED — re-opened for a fix: FAIL audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n    ✅ test packages/opencode/test/nocowboy/audit/semantic/live.test.ts\n  📌 Audit semantic live verifier [v1.26.0]\n    ✅ file docs/features/audit-semantic-live-ve\nAudit #2 FAILED — re-opened for a fix: FAIL audit-unsafe-leaks, audit-contract-drift, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n  📌 Self-application: аудит на самом NoCowboy как release-артефакт [v1.24.0]\n    ✅ test packages/opencode/test/nocowboy",
       "source": "docs/backlog/finished/1.24.0/audit-self-application-report.md",
@@ -688,24 +688,13 @@
           "path": "scripts/audit-baseline-notes.json"
         }
       ],
-      "remediation": {
-        "reason": "FAIL audit-unsafe-leaks, audit-contract-drift, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n  📌 Self-application: аудит на самом NoCowboy как release-артефакт [v1.24.0]\n    ✅ test packages/opencode/test/nocowboy/audit/release-report.test.ts\n    ✅ test packages/opencode/test/nocowboy/audit/languages/matcher.test.ts\n    ✅ file packages/opencode/src/nocowboy/audit/release-report.ts\n    ✅ file scripts/audit-rele",
-        "why": "the verifier named no failed directive; diagnose before choosing a fix",
-        "failed": [],
-        "agents": [
-          "architect",
-          "planner",
-          "worker",
-          "reviewer"
-        ],
-        "epic": true,
-        "at": "2026-11-08T16:35:21.820Z",
+      "review": {
+        "started_at": "2026-11-08T16:56:42.328Z",
+        "merged_at": "2026-11-08T17:18:06.400Z",
+        "merged_sha": "22398c99a62632a57b911f4cae38a8e78d31fca6",
         "attempts": 1
       },
-      "review": {
-        "attempts": 1,
-        "started_at": "2026-11-08T16:56:42.328Z"
-      }
+      "remediation_attempts": 1
     },
     {
       "id": "audit-dead-code-shrink-continuation",
