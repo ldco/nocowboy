@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "harness-auto-merge-on-pass",
+  "branch": "task/harness-auto-merge-on-pass",
+  "merged_sha": "7a6bb810f9a5a0dbb140c89d74a8d23b4a007215",
+  "head": "7a6bb810f9a5a0dbb140c89d74a8d23b4a007215",
+  "tree": "30e6cf066d11a1b076f7b3ffe52dd04539cb083d",
+  "at": "2026-11-08T16:20:00.214Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "7a6bb810f9a5 vs 7a6bb810f9a5"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}

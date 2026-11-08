@@ -299,13 +299,15 @@
     {
       "id": "harness-auto-merge-on-pass",
       "title": "Harness auto merge on PASS",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.26.5",
       "notes": "> Релиз v1.26.5. APPROVED-вердикт ревьюера сам ставит item в merge-queue: между «ревью прошло» и «merge пошёл» нет хода модели.\n\n## Контекст\n\nСейчас approve и finish делает кондуктор отдельным ходом на каждый item. В батче из 4 это четыре последовательных хода модели после того, как все ревью уже закончились. По логам merge-команды занимают секунды (audit-diff ~26 с, level-A ~10 с, rebase ~0.1 с), а хвост «ревью → merge» — десятки минут. Харнесс уже владеет finish; ему не нужен ход модели, чтобы начать merge.\n\n## Что делает\n\n1. `review_verdict APPROVED` для текущего tree автоматически ставит item в глобальную merge-queue.\n2. `REJECTED` возвращает item тому же worker'у с findings; в очередь ничего не попадает.\n3. Merge-queue сериализует: rebase на текущий trunk, merge-gate, audit #1, fast-forward. Конфликт останавливает очередь, worktree сохраняется.\n4. Кондуктор получает событие только на conflict / audit failure / blocked; успешный merge — строка в отчёте, не отдельный ход.\n5. Stale verdict (tree изменился после ревью) по-прежнему отказывает; нужен re-review.\n\n## Точки кода\n\n- `packages/opencode/src/tool/review_verdict.ts` — событие APPROVED\n- `packages/opencode/src/nocowboy/roadmap/task-worktree.ts` — `finishQueue`, `finish`, проверка актуальности вердикта\n- `packages/opencode/src/nocowboy/roadmap/merge-queue.ts` — очередь\n- `packages/opencode/src/nocowboy/session/autopilot.ts` — события кондуктору\n\n## AC\n\n- [ ] APPROVED для актуального tree → item merged без хода модели между вердиктом и merge.\n- [ ] Порядок merge — порядок очереди; два item'а не мержатся одновременно.\n- [ ] Stale verdict отклоняется; требуется re-review.\n- [ ] Конфликт сохраняет worktree и перечисляет файлы; force-merge невозможен.\n- [ ] Audit #1 выполняется; audit #2 остаётся финальным гейтом.\n- [ ] Тесты: два APPROVED подряд мержатся; REJECTED не мержится; stale отклоняется.\n\n**Priority:** P0\n\n**Version при импорте:** v1.26.5\n\n## Связь\n\n- `harness-item-pipeline.md` — вердикт приходит из per-item конвейера.\n- `harness-merge-queue-default.md` — очередь должна быть путём по умолчанию.\n\nSource: docs/backlog/working/1.26.5/harness-auto-merge-on-pass.md",
       "source": "docs/backlog/working/1.26.5/harness-auto-merge-on-pass.md",
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-08T16:14:32.676Z"
+        "started_at": "2026-11-08T16:14:32.676Z",
+        "merged_at": "2026-11-08T16:20:00.217Z",
+        "merged_sha": "7a6bb810f9a5a0dbb140c89d74a8d23b4a007215",
+        "attempts": 1
       }
     },
     {
