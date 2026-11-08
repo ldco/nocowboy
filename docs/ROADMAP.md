@@ -9,7 +9,7 @@
 
 ## v1.26.0
 
-- ⬜ Audit stack js ts frameworks
+- 🔵 Audit stack js ts frameworks
   > > Релиз v1.26.0. JS/TS-экосистема — первый набор StackPack'ов, framework-специфичный.
   >
   > ## Контекст
@@ -59,6 +59,8 @@
   > **Version при импорте:** v1.26.0
   >
   > Source: docs/backlog/working/1.26.0/audit-stack-js-ts-frameworks.md
+  `verify:file docs/features/audit-stack-js-ts-frameworks.md`
+  `verify:test packages/opencode/test/nocowboy/audit/stacks/stack-packs.test.ts`
 - ⬜ Audit stack python go rust
   > > Релиз v1.26.0. Python/Go/Rust StackPack'и: framework- и language-специфичные правила.
   >
@@ -95,6 +97,8 @@
   > **Version при импорте:** v1.26.0
   >
   > Source: docs/backlog/working/1.26.0/audit-stack-python-go-rust.md
+  `verify:file docs/features/audit-stack-python-go-rust.md`
+  `verify:test packages/opencode/test/nocowboy/audit/stacks/stack-packs-python-go-rust.test.ts`
 - ⬜ Harness feature evidence report
   > > Релиз v1.26.0. Человеку нужен отчёт по фиче, а не чтение всего diff.
   >
@@ -245,6 +249,9 @@
   > **Version при импорте:** v1.26.0
   >
   > Source: docs/backlog/working/1.26.0/harness-merge-proof.md
+  `verify:file docs/features/harness-merge-proof.md`
+  `verify:test packages/opencode/test/nocowboy/merge-artifact.test.ts`
+  `verify:test packages/opencode/test/nocowboy/task-worktree.test.ts`
 - ⬜ Harness worker sandbox
   > > Релиз v1.26.0. Worktree изолирует файлы, но не execution. Worker не должен видеть прод.
   >
