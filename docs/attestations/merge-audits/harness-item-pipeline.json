@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "harness-item-pipeline",
+  "branch": "task/harness-item-pipeline",
+  "merged_sha": "37d276c9f7a773c2bcf52f5ccc6fb04a2d3459de",
+  "head": "37d276c9f7a773c2bcf52f5ccc6fb04a2d3459de",
+  "tree": "97f27811a4cbeab853abaa12524fbb5dc91e5dfd",
+  "at": "2026-11-08T19:56:31.066Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "37d276c9f7a7 vs 37d276c9f7a7"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
