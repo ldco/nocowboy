@@ -60,6 +60,8 @@
   > **Version при импорте:** v1.26.0
   >
   > Source: docs/backlog/working/1.26.0/audit-no-cowboy-profile.md
+  `verify:file docs/features/audit-no-cowboy-profile.md`
+  `verify:test packages/opencode/test/nocowboy/audit/nocowboy-profile.test.ts`
 - ⬜ Audit puppetmaster profile
   > > Релиз v1.26.0. PuppetMaster4 — приоритет №1: поддержка из коробки, дёшево, без мёртвого MCP.
   >
@@ -105,6 +107,8 @@
   > **Version при импорте:** v1.26.0
   >
   > Source: docs/backlog/working/1.26.0/audit-puppetmaster-profile.md
+  `verify:file docs/features/audit-puppetmaster-profile.md`
+  `verify:test packages/opencode/test/nocowboy/audit/puppetmaster-profile.test.ts`
 - ⬜ Audit semantic corpus
   > > Релиз v1.26.0. Цель: измерить качество LLM-находок до того, как им доверять.
   >
@@ -141,6 +145,8 @@
   > **Version при импорте:** v1.26.0
   >
   > Source: docs/backlog/working/1.26.0/audit-semantic-corpus.md
+  `verify:file docs/features/audit-semantic-corpus.md`
+  `verify:test packages/opencode/test/nocowboy/audit/semantic/corpus.test.ts`
 - ⬜ Audit semantic live agent
   > > Релиз v1.26.0. Цель: семантический пасс запускается сам, без внешнего файла вердиктов.
   >
@@ -176,6 +182,8 @@
   > **Version при импорте:** v1.26.0
   >
   > Source: docs/backlog/working/1.26.0/audit-semantic-live-agent.md
+  `verify:file docs/features/audit-semantic-live-agent.md`
+  `verify:test packages/opencode/test/nocowboy/audit/semantic/live.test.ts`
 - ⬜ Audit semantic live verifier
   > > Релиз v1.26.0. Цель: adversarial-проверка запускается сама, другой агент и другая модель.
   >
