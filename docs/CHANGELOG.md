@@ -1368,3 +1368,10 @@
 - **DONE** Audit semantic live agent
   `verify:file docs/features/audit-semantic-live-agent.md`
   `verify:test packages/opencode/test/nocowboy/audit/semantic/live.test.ts`
+- **DONE** Audit semantic live verifier
+  `verify:file docs/features/audit-semantic-live-verifier.md`
+  `verify:test packages/opencode/test/nocowboy/audit/verify/live.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/verify/cli.test.ts`
+- **DONE** Audit stack packs
+  `verify:file docs/features/audit-stack-packs.md`
+  `verify:test packages/opencode/test/nocowboy/audit/stacks/stack-packs.test.ts`
