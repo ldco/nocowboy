@@ -297,7 +297,7 @@
   > - `harness-item-metrics.md` — доказательство ускорения.
   >
   > Source: docs/backlog/working/1.26.5/harness-slot-pool.md
-- ⬜ Harness width 8 benchmark
+- 🔵 Harness width 8 benchmark
   > > Релиз v1.26.5. Прежде чем менять дефолт ширины, замерить 4 / 6 / 8 на одном и том же наборе item'ов и доказать выигрыш.
   >
   > ## Контекст
