@@ -22,7 +22,9 @@
   (`withTrunkLockSync`). Locking only `write` would not stop a lost update: two
   readers would still read before either writes.
 - `roadmap/task-worktree.ts` — `finish` and `finishQueue` run their whole
-  commit/rebase/merge/metadata transaction under the trunk lock.
+  commit/rebase/merge/metadata transaction under the trunk lock; `reconcile`
+  (which can commit repaired roadmap metadata) is serialized too, with a short
+  timeout so `worktree status` reports "trunk writer busy" instead of hanging.
 - `roadmap/audit.ts` — `run` holds the trunk lock for the audit, so a merge
   cannot land in the middle of the verdict it must be covered by. Reentrant when
   the merge-queue drain already holds it.

@@ -96,6 +96,7 @@ import {
 import { TASK_BRANCH_PREFIX, normalizeID, taskBranch } from "./id"
 import * as WorkspaceLease from "@/nocowboy/workspace/lease"
 import { withTrunkLock } from "./trunk-lock"
+import { LockTimeout } from "@/nocowboy/workspace/file-lock"
 import { cleanupEnvironmentForItem } from "@/nocowboy/governor/environment"
 import { governorLimits } from "@/nocowboy/governor/runtime"
 import type { GovernorLimits } from "@/nocowboy/governor/limits"
@@ -3079,6 +3080,29 @@ export interface ReconcileResult {
  * audit still has to accept it).
  */
 export async function reconcile(
+  input: { root: string; repair?: boolean } & WorktreeRunOptions,
+): Promise<ReconcileResult> {
+  try {
+    // Reconciliation commits roadmap metadata to the trunk, so it is a trunk
+    // writer like finish. It must not queue behind a long audit forever: status
+    // stays useful and reports the skipped repair instead.
+    return await withTrunkLock(input.root, () => reconcileUnlocked(input), { timeoutMs: 5_000 })
+  } catch (error) {
+    if (error instanceof LockTimeout) {
+      return {
+        ok: false,
+        unrecorded: [],
+        repaired: [],
+        reverted: [],
+        proven: [],
+        warnings: [`reconcile skipped: the trunk writer is busy (${error.message})`],
+      }
+    }
+    throw error
+  }
+}
+
+async function reconcileUnlocked(
   input: { root: string; repair?: boolean } & WorktreeRunOptions,
 ): Promise<ReconcileResult> {
   const empty: ReconcileResult = { ok: false, unrecorded: [], repaired: [], reverted: [], proven: [], warnings: [] }
