@@ -250,9 +250,21 @@ describe("stack catalogue matrix", () => {
   test("implemented packs match the loader set and the registry rules", () => {
     const registry = createStackPackRegistry()
     expect(registry.ids()).toEqual(implementedStackIds())
-    expect(implementedStackIds()).toEqual(
-      expect.arrayContaining(["nextjs", "nuxt", "sveltekit", "fastapi", "gin", "axum", "go-net-http"]),
-    )
+    expect(implementedStackIds()).toEqual([
+      "actix",
+      "axum",
+      "echo",
+      "fastapi",
+      "fiber",
+      "gin",
+      "go-net-http",
+      "gorm",
+      "nextjs",
+      "nuxt",
+      "pydantic",
+      "sqlalchemy",
+      "sveltekit",
+    ])
     const core = coreRegistry()
     for (const rule of STACK_RULES) expect(core.get(rule.language, rule.id)?.id).toBe(rule.id)
   })

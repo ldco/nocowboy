@@ -23,7 +23,7 @@ already had.
 
 | pack | language | kind | detection signal | rules |
 |---|---|---|---|---|
-| `fastapi` | python | framework | `pyproject.toml`/requirements declares `fastapi` | 4 |
+| `fastapi` | python | framework | `pyproject.toml` declares `fastapi` | 4 |
 | `sqlalchemy` | python | library | manifest declares `SQLAlchemy`/`sqlalchemy` | 3 |
 | `pydantic` | python | library | manifest declares `pydantic` | 3 |
 | `go-net-http` | go | framework | `go.mod` convention (stdlib has no dependency row) | 4 |
@@ -31,8 +31,8 @@ already had.
 | `echo` | go | framework | `go.mod` requires `github.com/labstack/echo/v4` | 3 |
 | `fiber` | go | framework | `go.mod` requires `github.com/gofiber/fiber/v2` | 3 |
 | `gorm` | go | library | `go.mod` requires `gorm.io/gorm` | 3 |
-| `axum` | rust | framework | `Cargo.toml` declares `axum` | 2 |
-| `actix` | rust | framework | `Cargo.toml` declares `actix-web` | 2 |
+| `axum` | rust | framework | `Cargo.toml` declares `axum` | 3 |
+| `actix` | rust | framework | `Cargo.toml` declares `actix-web` | 3 |
 | `rust` (language pack) | rust | — | `.rs` extension or `Cargo.toml` | 8 |
 
 `django` is added to the catalogue as a declared-but-absent Python framework:

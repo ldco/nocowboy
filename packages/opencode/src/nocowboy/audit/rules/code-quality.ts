@@ -187,8 +187,8 @@ export const CODE_QUALITY_CATEGORIES: readonly CodeQualityCategory[] = [
   {
     id: "language",
     title: "Per-language best practices",
-    checks: ["language/typescript/*", "language/python/*", "language/go/*"],
-    corpus: ["ts-pack-clean", "py-pack-clean", "go-pack-clean"],
+    checks: ["language/typescript/*", "language/python/*", "language/go/*", "language/rust/*"],
+    corpus: ["ts-pack-clean", "py-pack-clean", "go-pack-clean", "rust-pack-clean"],
   },
 ]
 

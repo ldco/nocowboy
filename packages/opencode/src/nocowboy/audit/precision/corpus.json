@@ -145,6 +145,19 @@
       ]
     },
     {
+      "id": "rust-pack-clean",
+      "kind": "pack",
+      "language": "rust",
+      "verdict": "clean",
+      "note": "no todo/unimplemented, mem::forget, unsafe without a SAFETY note, let _ =, silent Err(_), std Mutex in async, boxed error, or unbounded channel",
+      "files": [
+        {
+          "path": "src/store.rs",
+          "source": "use std::sync::Arc;\n\npub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n\npub fn load(path: &str) -> Result<String, ConfigError> {\n    let raw = std::fs::read_to_string(path).map_err(ConfigError::Read)?;\n    Ok(raw)\n}\n\npub fn share(value: Arc<String>) -> Arc<String> {\n    Arc::clone(&value)\n}\n"
+        }
+      ]
+    },
+    {
       "id": "rust-axum-clean",
       "kind": "boundary",
       "language": "rust",
