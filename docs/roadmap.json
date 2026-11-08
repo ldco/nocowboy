@@ -327,13 +327,15 @@
     {
       "id": "harness-item-metrics",
       "title": "Harness item metrics",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.26.5",
       "notes": "> Релиз v1.26.5. Метрики по фазам каждого item'а: без них x5/x10 — вера, а не инженерия.\n\n## Контекст\n\nВ логах есть `elapsedMs` на каждую команду, но нет агрегата на item. Нельзя ответить:\n- сколько занял worker, review, ожидание очереди, merge, audit;\n- где простой — модель, провайдер, CPU, конфликт, рестарт;\n- даёт ли ширина 8 ускорение или только троттлинг.\n\nПо измерению одного батча: 4 item'а ≈ 1.5–2 ч, при этом git-команды merge — секунды (audit-diff ~26 с, level-A ~10 с, rebase ~0.1 с). Значит время уходит в ходы модели и ожидание, но это надо доказать на каждом прогоне.\n\n## Что делает\n\n1. Durable-запись на item: `claimed_at`, `worker_start/end`, `review_start/end`, `approve_at`, `merge_start/end`, `audit_at`, `status`, `attempt`, `blocked_reason`; токены — если доступны.\n2. Отсутствующая фаза пишется как `skipped`/`not_run`, а не как 0.\n3. Сводка на прогон: throughput (item/час), wall time, p50/p90 по фазам, топ-узкое место.\n4. CLI: `nocowboy roadmap metrics [--run <id>] [--json]`.\n5. Хранение переживает рестарт; ключ (run, item).\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/roadmap/` — новый `metrics.ts` (или расширение audit/evidence)\n- `packages/opencode/src/nocowboy/session/autopilot.ts` — события фаз\n- `packages/opencode/src/nocowboy/roadmap/task-worktree.ts` — merge/audit\n- CLI `packages/opencode/src/cli/cmd/roadmap.ts` (файл существует; добавить маршрут `metrics`)\n\n## AC\n\n- [ ] У каждого item'а прогона есть все фазы; пропуски явные.\n- [ ] CLI печатает throughput, wall time, p50/p90 по фазам и главное узкое место.\n- [ ] Данные переживают рестарт и не путают item'ы между прогонами.\n- [ ] `harness-width-8-benchmark.md` использует эти метрики; без метрик ширина не меняется.\n- [ ] Нет PII/секретов в метриках.\n\n**Priority:** P0\n\n**Version при импорте:** v1.26.5\n\n## Связь\n\n- `harness-width-8-benchmark.md` — основной потребитель.\n- `harness-resource-governor.md` — метрики ожидания тяжёлых команд.\n\nSource: docs/backlog/working/1.26.5/harness-item-metrics.md",
       "source": "docs/backlog/working/1.26.5/harness-item-metrics.md",
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-08T16:14:34.052Z"
+        "started_at": "2026-11-08T16:14:34.052Z",
+        "merged_at": "2026-11-08T16:25:15.147Z",
+        "merged_sha": "1b15549f00d2434bc1d6b622da4e629ed908e898",
+        "attempts": 1
       }
     },
     {

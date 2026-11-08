@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "harness-item-metrics",
+  "branch": "task/harness-item-metrics",
+  "merged_sha": "1b15549f00d2434bc1d6b622da4e629ed908e898",
+  "head": "1b15549f00d2434bc1d6b622da4e629ed908e898",
+  "tree": "0147fabe19c5deba9c0b92aab70743b3166befc1",
+  "at": "2026-11-08T16:25:15.144Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "1b15549f00d2 vs 1b15549f00d2"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
