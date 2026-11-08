@@ -1356,3 +1356,15 @@
 - **DONE** Audit domain security
   `verify:file docs/features/audit-domain-security.md`
   `verify:test packages/opencode/test/nocowboy/audit/security/security.test.ts`
+- **DONE** Audit no cowboy profile
+  `verify:file docs/features/audit-no-cowboy-profile.md`
+  `verify:test packages/opencode/test/nocowboy/audit/nocowboy-profile.test.ts`
+- **DONE** Audit puppetmaster profile
+  `verify:file docs/features/audit-puppetmaster-profile.md`
+  `verify:test packages/opencode/test/nocowboy/audit/puppetmaster-profile.test.ts`
+- **DONE** Audit semantic corpus
+  `verify:file docs/features/audit-semantic-corpus.md`
+  `verify:test packages/opencode/test/nocowboy/audit/semantic/corpus.test.ts`
+- **DONE** Audit semantic live agent
+  `verify:file docs/features/audit-semantic-live-agent.md`
+  `verify:test packages/opencode/test/nocowboy/audit/semantic/live.test.ts`
