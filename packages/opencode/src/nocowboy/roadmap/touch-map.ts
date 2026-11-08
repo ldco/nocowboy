@@ -28,7 +28,7 @@ import { buildImportGraph, listSourceFiles } from "@/nocowboy/knowledge-graph/im
  * The reason two items interact. Every pair gets exactly one, so "no overlap"
  * is recorded too — a missing reason is never a silent pass.
  */
-export type TouchReason = "no overlap" | "shared file" | "shared neighbor" | "declared dependency"
+type TouchReason = "no overlap" | "shared file" | "shared neighbor" | "declared dependency"
 
 /** One item's declared and observed zone. */
 export interface TouchItemInput {
@@ -45,7 +45,7 @@ export interface TouchItemInput {
   dependsOn?: readonly string[]
 }
 
-export interface TouchMapInput {
+interface TouchMapInput {
   /** Items in roadmap/queue order. Duplicate ids are rejected. */
   items: readonly TouchItemInput[]
   /**
@@ -57,7 +57,7 @@ export interface TouchMapInput {
   width: number
 }
 
-export interface TouchItemMap {
+interface TouchItemMap {
   id: string
   /** Declared + changed paths, normalized and sorted. */
   zone: string[]
@@ -65,7 +65,7 @@ export interface TouchItemMap {
   expanded: string[]
 }
 
-export interface TouchOverlap {
+interface TouchOverlap {
   /** Item that appears earlier in the input order. */
   a: string
   /** Item that appears later in the input order. */
