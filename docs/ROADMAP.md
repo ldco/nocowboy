@@ -9,7 +9,7 @@
 
 ## v1.26.0
 
-- ⬜ Audit semantic live verifier
+- 🔵 Audit semantic live verifier
   > > Релиз v1.26.0. Цель: adversarial-проверка запускается сама, другой агент и другая модель.
   >
   > ## Контекст
@@ -43,6 +43,9 @@
   > **Version при импорте:** v1.26.0
   >
   > Source: docs/backlog/working/1.26.0/audit-semantic-live-verifier.md
+  `verify:file docs/features/audit-semantic-live-verifier.md`
+  `verify:test packages/opencode/test/nocowboy/audit/verify/live.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/verify/cli.test.ts`
 - ⬜ Audit stack js ts frameworks
   > > Релиз v1.26.0. JS/TS-экосистема — первый набор StackPack'ов, framework-специфичный.
   >
@@ -177,6 +180,8 @@
   > **Version при импорте:** v1.26.0
   >
   > Source: docs/backlog/working/1.26.0/audit-stack-packs.md
+  `verify:file docs/features/audit-stack-packs.md`
+  `verify:test packages/opencode/test/nocowboy/audit/stacks/stack-packs.test.ts`
 - ⬜ Audit stack python go rust
   > > Релиз v1.26.0. Python/Go/Rust StackPack'и: framework- и language-специфичные правила.
   >

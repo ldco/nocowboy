@@ -282,10 +282,28 @@
     {
       "id": "audit-semantic-live-verifier",
       "title": "Audit semantic live verifier",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.26.0",
       "notes": "> Релиз v1.26.0. Цель: adversarial-проверка запускается сама, другой агент и другая модель.\n\n## Контекст\n\n`audit verify` требует `--attestations <file>` (`cli/cmd/audit.ts:571-575`); вердикты приходят извне.\nКонтракт verifier уже сильный: другой агент+модель, read-only, evidence + repro, откат при изменении дерева.\nНе хватает живого запуска.\n\n## Что делает\n\n- Verifier запускает отдельного агента (по умолчанию `reviewer` + другая модель) с read-only правами.\n- Прогоняет repro/tests; confirmed требует evidence + успешный repro (или manual attestation с witness/timestamp).\n- Rejected отделяется; precision считается.\n- Attestation-файл остаётся входом для ручных/офлайн-проверок.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/verify/verifier.ts`, `repro.ts`\n- `packages/opencode/src/cli/cmd/audit.ts`\n- конфиг `audit.verify` (agent/model/permissions)\n\n## AC\n\n- `audit verify` работает без `--attestations` и подтверждает/отклоняет hypothesis-находки.\n- Без evidence/repro — не confirmed; таймаут/изменение дерева — не proof.\n- Rejected не в основном отчёте; precision считается.\n- Модель/агент verifier отличаются от detector; тест на это.\n\n**Priority:** P1\n\n**Version при импорте:** v1.26.0\n\nSource: docs/backlog/working/1.26.0/audit-semantic-live-verifier.md",
-      "source": "docs/backlog/working/1.26.0/audit-semantic-live-verifier.md"
+      "source": "docs/backlog/working/1.26.0/audit-semantic-live-verifier.md",
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/audit-semantic-live-verifier.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/verify/live.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/verify/cli.test.ts"
+        }
+      ],
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-08T10:28:46.562Z"
+      }
     },
     {
       "id": "audit-stack-js-ts-frameworks",
@@ -304,7 +322,17 @@
       "status": "in_progress",
       "version": "v1.26.0",
       "notes": "> Релиз v1.26.0. Архитектура, которая делает аудит framework-aware, а не только language-aware.\n\n## Контекст\n\nОдного language pack мало: Next.js и SvelteKit — разные вещи, как и FastAPI и Starlette.\nНужен **StackPack** — пакет «язык + фреймворк(и) + runtime + tooling» с detection, правилами,\nprompt, corpus и отчётом. Без этого аудит будет давать общие советы вместо framework-специфичных находок.\n\n## Что делает\n\n- `StackPack` registry: `detection` (manifests, deps, config files, conventions), `language`, `frameworks`,\n  `rules` (deterministic), `semantic` (prompt + contextRecipe), `corpus` (clean/defect), `report`.\n- Detection: package.json deps + config (next.config, svelte.config, nuxt.config, vite.config, astro.config, remix.config),\n  pyproject/go.mod/Cargo.toml/pom.xml/composer.json/Gemfile/.csproj, file conventions (`app/`, `pages/`, `+page.server.ts`, `server/`).\n- Monorepo: несколько стеков в одном репо; детекция по пакетам.\n- Conformance: пак без detection/bad-good fixtures/corpus/prompt не регистрируется.\n- Неподдержанный фреймворк → `unchecked` с именем фреймворка; никогда не silent clean.\n\n## Модель: ProjectProfile и StackPack (вместо «Tier 0/Tier 1»)\n\nЭто **не уровни языков**. Здесь два разных объекта, и их нельзя смешивать:\n\n- **ProjectProfile** — конкретный наш проект: detection + какие StackPack'и он использует + конвенции + нативные гейты\n  + quality bar. Профили: **PuppetMaster**, **NoCowboy**.\n- **StackPack** — переиспользуемый пакет «язык + фреймворк + runtime/артефакт»: detection + rules + prompt + corpus\n  + evidence. Примеры: SvelteKit, Next.js, FastAPI, Axum, Tauri, Capacitor, Flutter, React Native, Spring Boot.\n- Один проект использует **много** StackPack'ов; один StackPack используется **многими** проектами. Пересечение по языку —\n  норма: TypeScript есть и у PM4, и у NoCowboy, но паки и конвенции разные.\n\n### ProjectProfile: PuppetMaster\n\nStackPacks: SvelteKit 2/Svelte 5 (web), Node 26 (runtime), Drizzle + SQLite/libSQL (data), Postgres (planned),\nCapacitor (mobile shell), Traefik (edge), Docker (containers), Ansible (provisioning). Конвенции: PM4 rulebook A–G,\nRISE, нативные гейты.\n\n### ProjectProfile: NoCowboy\n\nStackPacks: Bun/TypeScript (runtime), SolidJS/OpenTUI (CLI/TUI), Effect (services), MCP SDK (service),\nSQLite/libSQL (data), Hono (HTTP), tree-sitter/Qdrant (indexing), OTel (telemetry). Конвенции: RISE-профили,\nнативные гейты.\n\n### Default StackPack catalogue (наш базовый список)\n\n- **Web:** SvelteKit, Next.js, Nuxt, React, Vue, Solid, Astro, Remix, Express/Fastify/Nest/Hono/Koa, tRPC, Prisma/Drizzle.\n- **Python:** FastAPI, SQLAlchemy/Pydantic.\n- **Go:** net/http, Gin, Echo, Fiber, GORM.\n- **Rust:** Axum, Actix, SQLx; GUI: egui/eframe, iced, slint, Dioxus, Leptos, gpui, relm4/gtk-rs, winit/wgpu, Tauri (webview).\n- **Desktop:** Tauri.\n- **Mobile:** Capacitor, Flutter (Dart), React Native (TS/JS).\n- **JVM:** Spring Boot, Ktor.\n- **PHP:** Laravel, Symfony, Laravel Octane, RoadRunner, FrankenPHP, Swoole.\n- **Ruby:** Rails.\n- **.NET.**\n- **Elixir/Phoenix.**\n\n### Приоритет (не «tier»)\n\n- **P0 — must pass:** профили PuppetMaster и NoCowboy + паки, которые они используют.\n- **P1 — default catalogue:** остальные паки из списка выше.\n- **P2 — developer extension:** локальный пак в `.nocowboy/audit/stacks/<id>/` (detection/rules/prompt/corpus), conformance, ядро не меняется.\n\nПак — переиспользуемый строительный блок; профиль — композиция. Неподдержанный пак — `unchecked`, не clean.\n\n## Точки кода\n\n- новый `packages/opencode/src/nocowboy/audit/stacks/*` (registry, detect, conformance, types)\n- связка с `languages/*`, `semantic/*`, `precision/*`\n- тесты и фикстуры стеков\n\n## AC\n\n- StackPack детектится по манифесту/конфигу/конвенциям; тест на Next.js, SvelteKit, Nuxt минимум.\n- Пак без conformance не регистрируется; неподдержанный стек — unchecked.\n- Framework-специфичные правила и prompt реально применяются.\n- Монорепо с двумя стеками обрабатывается корректно.\n- Базовая матрица зафиксирована; Tier 0 паки есть; Tier 2 расширение работает без правок ядра.\n- Тест на детекцию, на unchecked и на загрузку Tier 2 пака.\n\n**Priority:** P1\n\n**Version при импорте:** v1.26.0\n\nSource: docs/backlog/working/1.26.0/audit-stack-packs.md",
-      "source": "docs/backlog/working/1.26.0/audit-stack-packs.md"
+      "source": "docs/backlog/working/1.26.0/audit-stack-packs.md",
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/features/audit-stack-packs.md"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/audit/stacks/stack-packs.test.ts"
+        }
+      ]
     },
     {
       "id": "audit-stack-python-go-rust",
