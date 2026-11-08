@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "audit-domain-legal-fz152",
+  "branch": "task/audit-domain-legal-fz152",
+  "merged_sha": "5fcdd712e7a7d0a7216930d3c47b33e1760d3899",
+  "head": "5fcdd712e7a7d0a7216930d3c47b33e1760d3899",
+  "tree": "33b1af78a324f4a3771379c961284bf2de35d725",
+  "at": "2026-11-08T07:40:02.676Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "5fcdd712e7a7 vs 5fcdd712e7a7"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
