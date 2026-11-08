@@ -1,7 +1,6 @@
 # Semantic Audit Corpus
 
 **ID:** `audit-semantic-corpus`
-**Status:** `done`
 **Version:** `v1.26.0`
 
 ## Зачем
