@@ -108,11 +108,12 @@ describe("autopilotCommand", () => {
     expect(cmd.hints).toContain("$ARGUMENTS")
   })
 
-  it("enforces the reviewer gate: feature + tests + an up-to-date roadmap before the next batch", () => {
+  it("enforces the reviewer gate: feature + tests + an up-to-date roadmap before the next item", () => {
     const template = autopilotCommand().template as string
-    // The gate is explicit and blocks the next batch.
+    // The gate is explicit: an item is finished only when its reviewer passes
+    // and its merge lands; `done` waits for audit #2.
     expect(template).toContain("A stage is NOT finished")
-    expect(template).toContain("The next batch does not start before that")
+    expect(template).toContain("An item is finished when its reviewer passes and its merge lands")
     // The reviewer must confirm the roadmap is current, not just the code.
     expect(template).toContain("the roadmap is up to date for it")
     expect(template).toContain("bun run scripts/verify-roadmap.ts")
@@ -150,7 +151,7 @@ describe("autopilotCommand", () => {
     expect(flat).toContain("Never merge two items concurrently")
     expect(template).not.toContain("One stage per turn")
     // Default width is part of the protocol, not an optional footnote.
-    expect(template).toContain("default 4")
+    expect(template).toContain("default 8")
   })
 
   it("takes the harness-chosen batch instead of deciding independence itself", () => {
@@ -160,7 +161,7 @@ describe("autopilotCommand", () => {
     // must not re-derive readiness from a heuristic (that heuristic is what
     // turned every "parallel" run into a sequential one and made it abort the
     // worktrees it had been given).
-    expect(flat).toContain("The harness chooses the batch")
+    expect(flat).toContain("The harness chooses the claims")
     expect(flat).toContain("depends_on")
     expect(flat).toContain("never abort a prepared worktree")
     expect(flat).not.toContain("Pick up to W ready items")
@@ -271,7 +272,7 @@ describe("Autopilot.isolationInstruction", () => {
         { id: "item-2", directory: "/repo/.nocowboy/worktrees/item-2", branch: "task/item-2" },
       ],
     })
-    expect(text).toContain("BATCH DISPATCH (width 4)")
+    expect(text).toContain("SLOT POOL (width 4)")
     expect(text).toContain("ONE assistant message")
     expect(text).toContain("run concurrently")
     // Reviews start per item as workers finish; merges are ordered by the queue.
@@ -356,7 +357,7 @@ describe("Autopilot.isolationInstruction", () => {
       inProgress: [],
       worktrees: [info],
     })
-    expect(text).toContain("BATCH DISPATCH (width 3)")
+    expect(text).toContain("SLOT POOL (width 3)")
     expect(text).toContain("each item's verdict and merge are independent")
     // Same-message foreground calls are the mechanism; background subagents
     // are an experimental flag and cannot be the default way to parallelise.
@@ -492,7 +493,7 @@ describe("Autopilot.stallAction", () => {
     })
     expect(part.text).toContain("ISOLATED TASK WORKTREES")
     expect(part.text).toContain("/tmp/wt/item-1")
-    expect(part.text).toContain("batches of up to 2 independent items")
+    expect(part.text).toContain("keeps up to 2 independent items in flight")
     expect(part.text).toContain("ONE assistant message")
   })
 
@@ -703,6 +704,8 @@ describe("Autopilot stage gate", () => {
       blockedUnmet: { d: [] },
       unblock: [],
       remediations: [],
+      order: ["a", "b", "c", "d"],
+      satisfied: ["a"],
     })
   })
 
@@ -824,6 +827,8 @@ describe("Autopilot stage gate", () => {
       blockedUnmet: {},
       unblock: [],
       remediations: [],
+      order: ["x", "y"],
+      satisfied: ["y"],
     })
     // Not complete while x is actionable.
     expect(Autopilot.roadmapComplete(await Autopilot.readRoadmap(tmp.path))).toBe(false)
@@ -845,6 +850,8 @@ describe("Autopilot stage gate", () => {
       blockedUnmet: {},
       unblock: [],
       remediations: [],
+      order: [],
+      satisfied: [],
     })
   })
 

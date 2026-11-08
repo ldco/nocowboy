@@ -20,6 +20,7 @@ import { roadmapGate } from "./stage-machine" // nocowboy_change - deterministic
 import { isKnownStatus, normalizeStatus } from "@/nocowboy/roadmap/status"
 import { buildTouchMap, previousChangedPaths, readDeclaredZone, type TouchMap } from "@/nocowboy/roadmap/touch-map"
 import type { TaskWorktreeInfo } from "@/nocowboy/roadmap/task-worktree"
+import { stepSlots, type SlotRelease } from "@/nocowboy/roadmap/slot-pool" // nocowboy_change - durable slot pool
 
 /**
  * Default cap on automatic continuations within one turn, used when a goal does
@@ -166,6 +167,13 @@ export namespace Autopilot {
     /** For each blocked id, the `depends_on` entries that are not done yet. */
     blockedUnmet: Record<string, string[]>
     /**
+     * The recorded blocker per blocked id (the last `BLOCKED at …: …` note the
+     * roadmap carries, which is a reviewer finding or an audit reason). The slot
+     * pool uses it verbatim as the release reason, so a freed slot never loses
+     * the exact finding.
+     */
+    blockedNotes?: Record<string, string>
+    /**
      * Ready items whose completion unblocks a blocked item (transitive). This
      * is the only work a run may start while a blocked item exists.
      */
@@ -191,6 +199,17 @@ export namespace Autopilot {
      * dependency as its own overlap reason even when the zones are disjoint.
      */
     dependencies?: Record<string, string[]>
+    /**
+     * Every feature id in roadmap order. The slot pool claims in this order, so
+     * a restart and a fresh process produce the same sequence of claims.
+     */
+    order?: string[]
+    /**
+     * Ids a dependency is satisfied for: `done` plus `merged` rows whose own
+     * audit passed. The slot pool re-checks `depends_on` against this set before
+     * it grants a slot, so a selector regression cannot violate ordering.
+     */
+    satisfied?: string[]
   }
 
   const EMPTY_ROADMAP: RoadmapSummary = {
@@ -207,6 +226,8 @@ export namespace Autopilot {
     blockedUnmet: {},
     unblock: [],
     remediations: [],
+    order: [],
+    satisfied: [],
   }
 
   /**
@@ -226,7 +247,7 @@ export namespace Autopilot {
    * prerequisite for *scheduling* without being promoted to `done` — `done`
    * still requires the full completion sweep.
    */
-  type RoadmapRow = { id: string; status?: unknown; deps: string[]; audited: boolean }
+  type RoadmapRow = { id: string; status?: unknown; deps: string[]; audited: boolean; note?: string }
 
   /**
    * The prerequisites a feature declares. Both spellings are accepted because
@@ -260,6 +281,9 @@ export namespace Autopilot {
         status: normalizeStatus((f as { status?: unknown }).status),
         deps: depsOf(f),
         audited: (f as { review?: { audit?: { ok?: unknown } } }).review?.audit?.ok === true,
+        ...(typeof (f as { notes?: unknown }).notes === "string" && (f as { notes: string }).notes.trim().length > 0
+          ? { note: (f as { notes: string }).notes }
+          : {}),
       }))
     if (rows.length === 0) return EMPTY_ROADMAP
     const byStatus = (status: string) => rows.filter((f) => f.status === status).map((f) => f.id)
@@ -295,8 +319,11 @@ export namespace Autopilot {
     const blockedSet = new Set(blocked)
     const byId = new Map(rows.map((row) => [row.id, row]))
     const blockedUnmet: Record<string, string[]> = {}
+    const blockedNotes: Record<string, string> = {}
     for (const id of blocked) {
       blockedUnmet[id] = (byId.get(id)?.deps ?? []).filter((dep) => !doneIDs.has(dep))
+      const note = byId.get(id)?.note?.trim()
+      if (note) blockedNotes[id] = note
     }
     // The ready frontier that actually unblocks the blocked set: walk each
     // blocked item's unfinished dependencies until a startable item is found.
@@ -354,9 +381,12 @@ export namespace Autopilot {
       total: rows.length,
       blocked,
       blockedUnmet,
+      ...(Object.keys(blockedNotes).length > 0 ? { blockedNotes } : {}),
       unblock: unblockIDs,
       remediations,
       ...(Object.keys(dependencies).length > 0 ? { dependencies } : {}),
+      order: rows.map((row) => row.id),
+      satisfied: rows.filter((row) => satisfiedIDs.has(row.id)).map((row) => row.id),
     }
   }
 
@@ -443,6 +473,120 @@ export namespace Autopilot {
     // interrupted worktree is open. That is the "unfinished work first" rule.
     if (resume.length > 0) return resume
     return input.ready.slice(0, w)
+  }
+
+  /** The slot pool after one step: who holds a slot, who was released. */
+  export interface SlotPoolBatch {
+    /**
+     * Every active claim in roadmap order. This is the work in flight — the
+     * set the continuation names and the harness provisions worktrees for.
+     */
+    active: string[]
+    /** Ids claimed by this step: the items whose work may START now. */
+    claimed: string[]
+    /** Claims ended by this step (merged, blocked, abandoned…). */
+    released: SlotRelease[]
+    /** Slots still free after the step. */
+    free: number
+  }
+
+  /**
+   * The roadmap status of one item, computed from the summary's buckets. An id
+   * the summary cannot classify is undefined: a stale claim must not be
+   * mistaken for `done` (which would release its slot silently).
+   */
+  function summaryStatus(summary: RoadmapSummary, id: string): string | undefined {
+    if (summary.merged.includes(id)) return "merged"
+    if (summary.blocked.includes(id)) return "blocked"
+    if (summary.inReview.includes(id)) return "in_review"
+    if (summary.inProgress.includes(id)) return "in_progress"
+    const known = summary.order ? summary.order.includes(id) : summary.remaining.includes(id)
+    if (!known) return undefined
+    return summary.remaining.includes(id) ? "planned" : "done"
+  }
+
+  /**
+   * The exact reason a blocked item releases its slot. The roadmap's recorded
+   * blocker (a reviewer finding or an audit reason, written as a `BLOCKED at`
+   * note) wins; unmet dependencies otherwise, so the reason is never invented.
+   */
+  function blockedReleaseReason(summary: RoadmapSummary, id: string): string {
+    const note = summary.blockedNotes?.[id]
+    if (note) {
+      const line = note
+        .split("\n")
+        .reverse()
+        .find((entry) => entry.trim().startsWith("BLOCKED at "))
+      if (line) return line.trim()
+    }
+    const unmet = summary.blockedUnmet[id] ?? []
+    return unmet.length > 0
+      ? `blocked: unmet dependencies: ${unmet.join(", ")}`
+      : "blocked: no unfinished dependency — it needs a decision/spec before it can run"
+  }
+
+  /**
+   * One slot-pool step: release finished claims, adopt in-flight work, then
+   * fill every free slot from the batch selector (`batch()` is the admission
+   * source — it stays the only decider of WHICH item is ready).
+   *
+   * The pool is durable per project: a restart reads the same claims and never
+   * claims an item that is already in flight. `fill: false` records releases
+   * but grants no new slot, which is how audit #2 keeps new work out while it
+   * is pending.
+   */
+  export function poolBatch(input: {
+    root: string
+    summary: RoadmapSummary
+    width: number
+    /** `in_progress` rows the roadmap already names. Defaults to the summary. */
+    inProgress?: string[]
+    /** Items with an existing task worktree (durable in-flight evidence). */
+    existingWorktrees?: string[]
+    /** Audit #2 is pending: release finished claims, claim nothing new. */
+    fill?: boolean
+    now?: string
+  }): SlotPoolBatch {
+    const width = batchWidth(input.width)
+    const inProgress = input.inProgress ?? input.summary.inProgress
+    const inFlight = [...new Set([...inProgress, ...(input.existingWorktrees ?? [])])]
+    const admission = batch(input.summary, width)
+    // The order fallback keeps a hand-built summary (tests, a caller without
+    // the new field) deterministic without inventing a different sequence.
+    const order =
+      input.summary.order && input.summary.order.length > 0
+        ? input.summary.order
+        : [...new Set([...inFlight, ...input.summary.inReview, ...input.summary.merged, ...input.summary.actionable])]
+    // Statuses must cover the durable claims, not only this step's candidates:
+    // an item promoted to `done` by audit #2 has to release its slot too, and
+    // `done` rows are in none of the summary's active buckets.
+    const statuses: Record<string, string | undefined> = {}
+    const ids = new Set([
+      ...order,
+      ...admission,
+      ...inFlight,
+      ...input.summary.inReview,
+      ...input.summary.merged,
+      ...input.summary.blocked,
+    ])
+    for (const id of ids) statuses[id] = summaryStatus(input.summary, id)
+    const reasons: Record<string, string> = {}
+    for (const id of input.summary.blocked) reasons[id] = blockedReleaseReason(input.summary, id)
+    const plan = stepSlots({
+      root: input.root,
+      width,
+      order,
+      admission,
+      statuses,
+      inFlight,
+      reasons,
+      ...(input.summary.order ? { known: input.summary.order } : {}),
+      ...(input.summary.dependencies ? { deps: input.summary.dependencies } : {}),
+      ...(input.summary.satisfied ? { satisfied: input.summary.satisfied } : {}),
+      ...(input.fill === false ? { fill: false } : {}),
+      now: input.now ?? new Date().toISOString(),
+    })
+    return { active: plan.active, claimed: plan.claimed, released: plan.released, free: plan.free }
   }
 
   /**
@@ -744,7 +888,11 @@ export namespace Autopilot {
           : "Nothing is in progress and no item is ready — report the exact blocker instead of inventing work.",
       ...(input.blocked ? [input.blocked] : []),
       ...(input.batch.length > 0 || input.inProgress.length > 0
-        ? [`Batch width ${width}: one worker and one worktree per item, every worker call in ONE assistant message, merges one at a time.`]
+        ? [
+            `Slot pool (width ${width}): one worker and one worktree per item, every worker call in ONE assistant message, merges one at a time.`,
+            "A slot frees the moment its item is merged (or blocked/abandoned): the harness immediately claims the next ready item in roadmap order and names it in the next continuation. Never wait for the rest of the pool, and never start an item the continuation did not claim.",
+            "Audit #2 still alone promotes merged work to done; it runs when the pool drains (nothing ready) or at a boundary and does not hold items that are still in flight.",
+          ]
         : []),
       ...(input.preflight ? [input.preflight] : []),
       ...(input.isolation ? [input.isolation] : []),
@@ -787,9 +935,9 @@ export namespace Autopilot {
       if (width > 1) {
         return [
           `Stages in progress in docs/roadmap.json: ${inProgress.join(", ")}.`,
-          `This run works in batches of up to ${width} independent items, one worker and one worktree per item.`,
-          "Dispatch a worker now for any listed item that has none yet; for a worker that already finished, start that item's reviewer immediately instead of launching a second worker. Issue the whole batch's worker calls in ONE assistant message so they run concurrently.",
-          "The harness advances each item independently: a finished worker goes to in_review, its reviewer runs next, and an APPROVED verdict enqueues and merges that item — a fast item never waits for the slowest worker of the batch. Per-item review is not an integration review; cross-item protection is depends_on + the merge queue + audit #2. Do not start a new batch before the audit passes.",
+          `This run keeps up to ${width} independent items in flight (one slot each), one worker and one worktree per item.`,
+          "Dispatch a worker now for any listed item that has none yet; for a worker that already finished, start that item's reviewer immediately instead of launching a second worker. Issue the pool's worker calls in ONE assistant message so they run concurrently.",
+          "The harness advances each item independently: a finished worker goes to in_review, its reviewer runs next, and an APPROVED verdict enqueues and merges that item — a fast item never waits for the slowest worker. A merged item frees its slot, and the harness claims the next ready item at once. Per-item review is not an integration review; cross-item protection is depends_on + the merge queue + audit #2. Audit #2 alone promotes merged work to done and runs when the pool drains.",
         ].join("\n")
       }
       return [
@@ -802,7 +950,7 @@ export namespace Autopilot {
       return [
         `No roadmap item is in progress. Start the next batch of up to ${width} independent items:`,
         "one worker and one worktree per item, all worker task calls in ONE assistant message so they run concurrently.",
-        "Then review each item as soon as its worker finishes — do not wait for the whole batch — and let the merge queue merge approved items in roadmap order. The batch is the width cap, never a review barrier.",
+        "Then review each item as soon as its worker finishes — do not wait for the whole batch — and let the merge queue merge approved items in roadmap order. The pool is the width cap, never a wave and never a review barrier: every freed slot is refilled from the next ready item.",
       ].join("\n")
     }
     return [
@@ -938,8 +1086,8 @@ export namespace Autopilot {
           ].join("\n")
         : width > 1
           ? [
-              `BATCH DISPATCH (width ${width}): launch one worker per item listed above in ONE assistant message. Task calls in the same message run concurrently — launching one worker, waiting for its report, and only then launching the next makes the batch sequential and wastes the width.`,
-              `Review each item as soon as its worker finishes — never wait for the whole batch. When several are ready, issue their reviewer calls in one message; each item's verdict and merge are independent. Per-item review is not an integration review: depends_on, the merge queue and audit #2 are the cross-item protection.`,
+              `SLOT POOL (width ${width}): launch one worker per item listed above in ONE assistant message. Task calls in the same message run concurrently — launching one worker, waiting for its report, and only then launching the next makes the run sequential and wastes the width.`,
+              `Review each item as soon as its worker finishes — never wait for the whole pool. When several are ready, issue their reviewer calls in one message; each item's verdict and merge are independent. A merged item frees its slot and the harness claims the next ready item in roadmap order: start only the items the continuation names. Per-item review is not an integration review: depends_on, the merge queue and audit #2 are the cross-item protection.`,
             ].join("\n")
           : "Sequential run: approve this item so the harness finishes and merges it before starting the next one.",
     )

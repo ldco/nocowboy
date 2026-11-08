@@ -2940,13 +2940,20 @@ export const layer = Layer.effect(
                 summary = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRootForRun))
                 inProgress = summary.inProgress
               }
-              const batch = Autopilot.resumeBatch({
-                inProgress,
-                actionable: summary.actionable,
-                ready: Autopilot.batch(summary, parallel),
-                existingWorktrees: resumableIDs,
+              // nocowboy_change — durable slot pool. The pool holds the run's
+              // concurrency view: a claim is persisted, survives a restart and
+              // is never duplicated; a merged/blocked item releases its slot
+              // and the next ready item in roadmap order is claimed at once.
+              // `Autopilot.batch` stays the admission source: it decides which
+              // items are ready (depends_on done) and in what order.
+              const batch = Autopilot.poolBatch({
+                root: roadmapRootForRun,
+                summary,
                 width: parallel,
-              })
+                inProgress,
+                existingWorktrees: resumableIDs,
+                fill: !auditDue,
+              }).active
               const width = Math.max(1, batch.length)
               const worktrees: TaskWorktree.TaskWorktreeInfo[] = []
               let worktreeError: string | undefined
@@ -3197,13 +3204,16 @@ export const layer = Layer.effect(
             // resume from the corrected plan, not the pre-reconcile snapshot.
             current = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRoot))
           }
-          const batch = Autopilot.resumeBatch({
-            inProgress: current.inProgress,
-            actionable: current.actionable,
-            ready: Autopilot.batch(current, parallel),
-            existingWorktrees: items.map((item) => item.id),
+          // The same durable pool the turn boundary uses: arming or resuming a
+          // run adopts the work already in flight and fills only real free
+          // slots, in roadmap order.
+          const batch = Autopilot.poolBatch({
+            root: roadmapRoot,
+            summary: current,
             width: parallel,
-          })
+            inProgress: current.inProgress,
+            existingWorktrees: items.map((item) => item.id),
+          }).active
           const worktrees: TaskWorktree.TaskWorktreeInfo[] = []
           let worktreeError: string | undefined
           let dirty: string[] = []

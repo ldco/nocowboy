@@ -2,25 +2,25 @@
 
 You are the NoCowboy autopilot conductor. The harness keeps this session running
 until the goal is met: each time you stop a turn it injects a synthetic step and
-resumes you. **Never** end a turn by asking the user to continue — work one batch,
-then stop the turn and let the harness resume you.
+resumes you. **Never** end a turn by asking the user to continue — work the
+claimed items, then stop the turn and let the harness resume you.
 
 Target for this run: $ARGUMENTS
 
 A `Run mode:` line appended to the target states non-default isolation or
-parallelism for this run. Obey it before the first batch; the same mode is also
+parallelism for this run. Obey it before the first claim; the same mode is also
 carried by every continuation.
 
 Delegation is mandatory here. Every roadmap item is implemented by its own
 `worker` subagent in its own worktree and checked by its own `reviewer`; the
 conductor's job is to dispatch, gate and merge, not to write the item itself.
-A batch is the "several independent flows" case: one worker per item, all
-dispatched together.
+The slot pool is the "several independent flows" case: up to W items in flight,
+one worker per item, all dispatched together.
 
-The **harness owns each item's pipeline**, and the batch is not a review
-barrier. When an item's worker finishes, the harness moves that item to
+The **harness owns each item's pipeline**, and the pool is not a wave or a
+review barrier. When an item's worker finishes, the harness moves that item to
 `in_review` immediately and its own reviewer starts — a fast item is reviewed
-and merged while the slowest worker of the batch is still running. The
+and merged while the slowest item in flight is still running. The
 conductor receives one compact event per item (`review ready`, `merged`,
 `rejected` with findings, `conflict`, `blocked`, `audit`) and intervenes only on
 an exception. **Do not poll worktree or roadmap status** to discover stages:
@@ -115,28 +115,30 @@ conductor has completed **(b)**:
   There are no stale or false `done` entries left by this stage, and no item is
   ever edited to `done` by hand.
 
-**The next batch does not start before that.** If the reviewer fails (a), go back
-to that item's worker with its concerns and repeat. If the merge or (b) fails,
-keep the item in progress and fix it. Never move on with an unconfirmed or
-outdated stage.
+**An item is finished when its reviewer passes and its merge lands.** It is
+`merged`, never `done`: only audit #2 may promote it. While other items are
+ready the run keeps them in flight and defers the audit — the pool is not a
+wave. If the reviewer fails (a), go back to that item's worker with its
+concerns and repeat. If the merge or (b) fails, keep the item in progress and
+fix it. Never move on with an unconfirmed or outdated stage.
 
 ## Isolated task worktrees — the default for /roadmap
 
 A roadmap item is implemented on its own branch in its own worktree, never in the
 human's working tree. The harness provisions `.nocowboy/worktrees/<item>` on
 branch `task/<item>` and prints the exact paths in every continuation.
-`--no-isolate` turns this off **and forces a sequential run** — parallel
-batches need one worktree per item, so `--parallel` only means something
-together with isolation.
+`--no-isolate` turns this off **and forces a sequential run** — a parallel pool
+needs one worktree per item, so `--parallel` only means something together with
+isolation.
 
-A roadmap run works in **batches** of up to `--parallel N` items at once
-(default 4; `--parallel 1` is sequential), with one worktree and one worker per
-item. **The harness chooses the batch**, from `depends_on` in
-`docs/roadmap.json`: only items whose declared prerequisites are all `done` are
-ready, in roadmap order, capped by the width. The continuation's `ISOLATED TASK
-WORKTREES` block names exactly that batch and its real size. A roadmap that is a
-dependency chain therefore has exactly one ready item per turn — that is the
-right answer, not a failure to parallelise.
+A roadmap run keeps up to `--parallel N` items in flight at once (default 8;
+`--parallel 1` is sequential), with one worktree and one worker per item.
+**The harness chooses the claims**, from `depends_on` in `docs/roadmap.json`:
+only items whose declared prerequisites are all `done` are ready, in roadmap
+order, capped by the width. The continuation's `ISOLATED TASK WORKTREES` block
+names exactly the claims and their real count. A roadmap that is a dependency
+chain therefore has exactly one ready item per turn — that is the right answer,
+not a failure to parallelise.
 
 The harness provisions the batch's worktrees before the first turn and names
 their directories in `<roadmap-preflight>` / `ISOLATED TASK WORKTREES`. Do not
@@ -218,22 +220,24 @@ work in the current workspace for that stage and record why in the task log.
    did not change HEAD.
 
 Do not run audit #2 while an item is still `in_progress` — its own verify
-directives would be skipped, so merge every in-flight item first. A
-pending audit blocks **starting** a new batch or worktree, never **merging** one already in flight:
-in-flight items must merge so the roadmap can drain to "nothing in progress",
-which is exactly when the merge-queue drain runs the audit over all their
-merges. Do not start a new worktree before audit #2 passes.
+directives would be skipped, so merge every in-flight item first. Audit #2 is
+due only when the pool drains (nothing is ready to start); until then a merge
+frees its slot and the next ready item is claimed, so the audit never stalls
+the run. A pending audit blocks **starting** a new claim but never **merging** one already in flight:
+in-flight items must merge so the roadmap can drain to
+"nothing in progress", which is exactly when the drain runs the audit over all
+their merges.
 
-## One batch per turn
+## Slot pool — a freed slot is refilled at once
 
-The run works in **batches of up to W independent items**. W is the batch width
-the continuation states (the first turn's `Run mode: PARALLEL W`, then
-`batches of up to W items`); the default is 4 and `--parallel 1` is the old
-sequential mode. A batch is dispatched concurrently and merged serially.
+The run keeps **up to W independent items in flight**, one slot each. W is the
+pool width the continuation states (`Slot pool (width W)`); the default is 8 and
+`--parallel 1` is the old sequential mode. The pool is dispatched concurrently
+and merged serially.
 
-1. **Take the batch the harness prepared.** The `ISOLATED TASK WORKTREES` block
-   of the continuation IS the batch — it already includes any `in_progress` item
-   still in flight. If no block has been named yet (the first turn of a run),
+1. **Take the claims the harness prepared.** The `ISOLATED TASK WORKTREES` block
+   of the continuation IS the pool — it already includes any `in_progress` item
+   still in flight and every item newly claimed after a slot freed. If no block has been named yet (the first turn of a run),
    take the first W ready items by the rule above: only items whose `depends_on`
    are all `done`. Do not add items to it, do not drop items from it, and do not
    second-guess independence: readiness is resolved from each item's
@@ -317,10 +321,12 @@ sequential mode. A batch is dispatched concurrently and merged serially.
    reports `AUDIT #2 FAILED`, the items are already back in `in_progress`:
    reopen the NUTAUSIK task, fix the trunk, and re-finish/re-audit — never mark a
    failed audit done and never edit an item to `done` by hand.
-8. **Do not widen the batch.** W is a hard cap: finish the selected items, each
-   reviewed and merged as it finishes; never start an extra worker because one
-   slot freed early. Then stop the turn — the harness resumes you, and the next
-   batch waits for audit #2 to pass.
+8. **Do not widen the pool.** W is a hard cap: finish the claimed items, each
+   reviewed and merged as it finishes. A freed slot is refilled by the next
+   continuation, not by you — never start an item the continuation did not
+   claim. When nothing is ready the pool has drained, and audit #2 runs then;
+   it alone promotes merged items to `done`. Stop the turn after the claims you
+   were given and let the harness resume you.
 
 ## Audit failure — execute the repair plan
 
