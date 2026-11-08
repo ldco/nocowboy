@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "audit-semantic-live-agent",
+  "branch": "task/audit-semantic-live-agent",
+  "merged_sha": "6a106f49dfe6f4b8116cc053ddbd4a8859026781",
+  "head": "6a106f49dfe6f4b8116cc053ddbd4a8859026781",
+  "tree": "b631225990a4e37bda76cd00451450316b910d49",
+  "at": "2026-11-08T09:44:03.892Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "6a106f49dfe6 vs 6a106f49dfe6"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}

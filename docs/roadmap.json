@@ -354,7 +354,7 @@
     {
       "id": "audit-semantic-live-agent",
       "title": "Audit semantic live agent",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.26.0",
       "notes": "> Релиз v1.26.0. Цель: семантический пасс запускается сам, без внешнего файла вердиктов.\n\n## Контекст\n\n`audit full --semantic` требует `--semantic-output <file>` (`cli/cmd/audit.ts:327-335`). Production сам модель\nне вызывает; `createAttestedSemanticAgent` читает файл. Нужен живой агент, который проходит по подсистемам\nи возвращает структурированные claims.\n\n## Что делает\n\n- Production `SemanticAgent` запускает сессию/агента с выбранной моделью, передаёт контекст из `audit-context-engine`.\n- Валидирует ответ (`validateSemanticClaim`): claim, evidence, file:line, repro, confidence; невалидное — rejected.\n- Ретраи/таймауты/стоимость; конфиг `audit.semantic` (модель, лимиты, бюджет).\n- Внешний файл остаётся override для офлайн-прогонов и тестов.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/semantic/pipeline.ts`, `runner.ts`, `validator.ts`\n- `packages/opencode/src/cli/cmd/audit.ts`\n- конфиг `audit.semantic`, сессии агента\n- тесты с fake + интеграционный прогон\n\n## AC\n\n- `audit full --semantic` работает без `--semantic-output` и создаёт hypothesis-находки.\n- Невалидный/пустой ответ → `unchecked`, не `clean`; агентская ошибка не роняет весь прогон.\n- Стоимость/время записаны в отчёт.\n- Тест: fake-агент → findings; таймаут → unchecked.\n\n**Priority:** P1\n\n**Version при импорте:** v1.26.0\n\nSource: docs/backlog/working/1.26.0/audit-semantic-live-agent.md",
       "source": "docs/backlog/working/1.26.0/audit-semantic-live-agent.md",
@@ -369,8 +369,10 @@
         }
       ],
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-08T09:08:31.202Z"
+        "started_at": "2026-11-08T09:08:31.202Z",
+        "merged_at": "2026-11-08T09:44:03.895Z",
+        "merged_sha": "6a106f49dfe6f4b8116cc053ddbd4a8859026781",
+        "attempts": 1
       }
     },
     {
