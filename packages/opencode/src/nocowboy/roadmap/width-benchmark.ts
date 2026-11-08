@@ -1107,7 +1107,7 @@ export function renderWidthReport(result: WidthBenchmarkResult): string {
   lines.push(
     `  governor: heavy=${result.limits.heavyConcurrency} provider=${result.limits.providerConcurrency} provider/h=${result.limits.providerPerHour} retries=${result.limits.providerMaxRetries}`,
   )
-  lines.push(`  baseline width: ${result.baseWidth}; production cap: ${result.maxWidth}`)
+  lines.push(`  baseline width: ${result.baseWidth} (pre-change); production cap: ${result.maxWidth}`)
   lines.push("")
   const header = ["width", "wall", "items/h", "vs base", "vs prev", "prov wait", "429", "heavy wait", "load mean/peak", "audit", "false-PASS", "escaped", "retries", "peak slots", "p50 worker", "p90 worker"]
   const rows = result.rows.map((row) => [
@@ -1202,6 +1202,8 @@ export function runWidthBenchmarkCli(input: {
   const io = input.io ?? { out: (text) => process.stdout.write(`${text}\n`), err: (text) => process.stderr.write(`${text}\n`) }
   try {
     const widths = parseWidthList(input.widths)
+    // Default baseline is the width the decision moved off (4), not the current
+    // default: the committed report must stay reproducible after the change.
     const baseWidth = input.base === undefined ? 4 : Number(input.base)
     const maxWidth = input.max === undefined ? ROADMAP_PARALLEL_MAX : Number(input.max)
     if (!Number.isInteger(baseWidth) || baseWidth < 1) throw new Error(`invalid --base "${input.base}"`)
