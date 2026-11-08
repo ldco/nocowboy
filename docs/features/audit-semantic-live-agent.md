@@ -27,8 +27,8 @@ The live pass is still a hypothesis generator. Every accepted claim passes
 4. `runSemanticSubsystem` validates every claim. A transport failure, timeout,
    empty answer or malformed JSON becomes `unchecked` with a reason — never
    `clean`.
-5. The report records cumulative `costUsd`, wall-clock `elapsedMs`, call count
-   and the `provider/model` that answered.
+5. The report records cumulative `costUsd`, `usage.tokens`, wall-clock
+   `elapsedMs`, call count and the `provider/model` that answered.
 
 The real transport (`createLiveSemanticTransport`) runs one tool-less completion
 inside the project instance, resolves the configured model through the provider
@@ -46,6 +46,7 @@ they inject a `SemanticTransport`.
       "timeout_ms": 180000,
       "retries": 1,
       "max_cost_usd": 2.0,
+      "max_tokens": 200000,
       "max_symbols": 200,
       "max_edges": 200
     }
@@ -60,6 +61,7 @@ they inject a `SemanticTransport`.
 | `timeout_ms` | `180000` | Hard per-subsystem deadline, capped at `900000`. A call is never unbounded. |
 | `retries` | `1` | Retries after a failed attempt, capped at `10`. |
 | `max_cost_usd` | unbounded | Cumulative spend ceiling. Once reached, remaining subsystems are `unchecked`, never silently clean. |
+| `max_tokens` | unbounded | Cumulative token ceiling. Once reached, remaining subsystems are `unchecked`, never silently clean. |
 | `max_symbols` / `max_edges` | slice defaults | Semantic slice caps. |
 
 Invalid values (a zero/negative timeout, negative retries or budget) fail the
@@ -80,7 +82,7 @@ command with `invalid audit.semantic configuration`; nothing is silently clamped
 | Empty / non-JSON / wrong-shape answer | subsystem `unchecked`, reason `invalid-agent-output: ...`. |
 | Valid `[]` / `{ "findings": [] }` | subsystem `clean` (a completed run with no claim). |
 | Claim missing evidence, `file:line`, repro or `hypothesis` confidence | rejected with every problem; never a finding. |
-| Cost budget exhausted | remaining subsystems `unchecked` with a budget reason. |
+| Cost or token budget exhausted | remaining subsystems `unchecked` with a budget reason. |
 
 ## Modules
 
@@ -105,4 +107,4 @@ command with `invalid audit.semantic configuration`; nothing is silently clamped
 | `audit full --semantic` works without `--semantic-output` and creates hypothesis findings | `workflow/cli.test.ts` — "full --semantic runs the configured model without --semantic-output" drives `runFull` with a fake transport and asserts a `detector: "semantic"`, `confidence: "hypothesis"` finding. |
 | Invalid/empty answer → `unchecked`, not `clean`; an agent error does not crash the run | `semantic/live.test.ts` — empty, malformed and wrong-shape answers; the pipeline test pairs a good and a failing subsystem and asserts one finding plus one unchecked zone. |
 | Cost/time recorded in the report | `semantic/live.test.ts` — asserts `costUsd`, `elapsedMs`, `usage.model` and the `semantic run:` footer. |
-| Fake agent produces findings; timeout yields unchecked | `semantic/live.test.ts` — fake transport findings; a hanging transport with `timeout_ms: 20` yields `unchecked` (plus a typed `SemanticTimeoutError` unit check). |
+| Fake agent produces findings; timeout yields unchecked | `semantic/live.test.ts` — fake transport findings; a hanging transport with `timeout_ms: 20` yields `unchecked` (plus a typed `SemanticTimeoutError` unit check and a `SemanticTokenBudgetError` budget check). |

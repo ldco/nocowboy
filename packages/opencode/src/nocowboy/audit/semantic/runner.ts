@@ -34,6 +34,8 @@ export interface SemanticAgentUsage {
   calls: number
   /** `provider/model` that answered, when known. */
   model?: string
+  /** Cumulative tokens billed across completed calls, when the agent can measure them. */
+  tokens?: number
 }
 
 /**

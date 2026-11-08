@@ -143,7 +143,9 @@ export function renderSemanticRunStats(input: {
   const seconds = (input.elapsedMs / 1000).toFixed(1)
   const model = input.usage?.model ? `, model ${input.usage.model}` : ""
   const calls = input.usage ? `, ${input.usage.calls} call(s)` : ""
-  return `semantic run: ${seconds}s, $${input.costUsd.toFixed(4)}${calls}${model}`
+  const tokens =
+    input.usage?.tokens !== undefined && input.usage.tokens > 0 ? `, ${input.usage.tokens} token(s)` : ""
+  return `semantic run: ${seconds}s, $${input.costUsd.toFixed(4)}${calls}${tokens}${model}`
 }
 
 /**

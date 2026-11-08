@@ -56,6 +56,8 @@ export interface SemanticSettings {
   retries?: number
   /** Cumulative USD ceiling for the whole semantic pass. */
   max_cost_usd?: number
+  /** Cumulative token ceiling for the whole semantic pass. */
+  max_tokens?: number
   /** Slice symbol cap; defaults to the slice default. */
   max_symbols?: number
   /** Slice edge cap; defaults to the slice default. */
@@ -77,6 +79,7 @@ export function semanticSettingsFromConfig(config: {
   if (semantic.timeout_ms !== undefined) settings.timeout_ms = semantic.timeout_ms
   if (semantic.retries !== undefined) settings.retries = semantic.retries
   if (semantic.max_cost_usd !== undefined) settings.max_cost_usd = semantic.max_cost_usd
+  if (semantic.max_tokens !== undefined) settings.max_tokens = semantic.max_tokens
   if (semantic.max_symbols !== undefined) settings.max_symbols = semantic.max_symbols
   if (semantic.max_edges !== undefined) settings.max_edges = semantic.max_edges
   return Object.keys(settings).length > 0 ? settings : undefined
@@ -89,6 +92,7 @@ interface ResolvedSemanticSettings {
   timeoutMs: number
   retries: number
   maxCostUsd?: number
+  maxTokens?: number
   maxSymbols?: number
   maxEdges?: number
 }
@@ -116,6 +120,9 @@ export function resolveSemanticSettings(settings: SemanticSettings | undefined):
   if (settings?.max_cost_usd !== undefined && (!Number.isFinite(settings.max_cost_usd) || settings.max_cost_usd < 0)) {
     problems.push(`max_cost_usd must be a non-negative number, got ${settings.max_cost_usd}`)
   }
+  if (settings?.max_tokens !== undefined && (!Number.isInteger(settings.max_tokens) || settings.max_tokens <= 0)) {
+    problems.push(`max_tokens must be a positive integer, got ${settings.max_tokens}`)
+  }
   for (const [name, value] of [
     ["max_symbols", settings?.max_symbols],
     ["max_edges", settings?.max_edges],
@@ -131,6 +138,7 @@ export function resolveSemanticSettings(settings: SemanticSettings | undefined):
     timeoutMs: timeout,
     retries,
     ...(settings?.max_cost_usd !== undefined ? { maxCostUsd: settings.max_cost_usd } : {}),
+    ...(settings?.max_tokens !== undefined ? { maxTokens: settings.max_tokens } : {}),
     ...(settings?.max_symbols !== undefined ? { maxSymbols: settings.max_symbols } : {}),
     ...(settings?.max_edges !== undefined ? { maxEdges: settings.max_edges } : {}),
   }
@@ -150,6 +158,8 @@ export interface SemanticTransportResult {
   text: string
   /** Provider-reported cost in USD; a transport that cannot price reports 0. */
   costUsd: number
+  /** Tokens consumed by the call; a transport that cannot measure reports 0. */
+  tokens?: number
   /** `provider/model` that produced the text, for the run report. */
   model?: string
 }
@@ -169,6 +179,13 @@ export class SemanticBudgetError extends Error {
   constructor(limitUsd: number, spentUsd: number) {
     super(`semantic cost budget exhausted: spent $${spentUsd.toFixed(4)} of $${limitUsd.toFixed(4)}`)
     this.name = "SemanticBudgetError"
+  }
+}
+
+export class SemanticTokenBudgetError extends Error {
+  constructor(limitTokens: number, spentTokens: number) {
+    super(`semantic token budget exhausted: spent ${spentTokens} of ${limitTokens} token(s)`)
+    this.name = "SemanticTokenBudgetError"
   }
 }
 
@@ -233,6 +250,7 @@ interface CreateLiveSemanticAgentOptions {
 export function createLiveSemanticAgent(options: CreateLiveSemanticAgentOptions): SemanticAgent {
   const settings = resolveSemanticSettings(options.settings)
   let spentUsd = 0
+  let spentTokens = 0
   let calls = 0
   let model: string | undefined = settings.model
   return {
@@ -241,6 +259,9 @@ export function createLiveSemanticAgent(options: CreateLiveSemanticAgentOptions)
       for (let attempt = 0; attempt <= settings.retries; attempt++) {
         if (settings.maxCostUsd !== undefined && spentUsd >= settings.maxCostUsd) {
           throw new SemanticBudgetError(settings.maxCostUsd, spentUsd)
+        }
+        if (settings.maxTokens !== undefined && spentTokens >= settings.maxTokens) {
+          throw new SemanticTokenBudgetError(settings.maxTokens, spentTokens)
         }
         try {
           const result = await runWithTimeout(
@@ -258,6 +279,10 @@ export function createLiveSemanticAgent(options: CreateLiveSemanticAgentOptions)
           )
           calls += 1
           spentUsd += Number.isFinite(result.costUsd) && result.costUsd > 0 ? result.costUsd : 0
+          spentTokens +=
+            result.tokens !== undefined && Number.isFinite(result.tokens) && result.tokens > 0
+              ? Math.round(result.tokens)
+              : 0
           if (result.model?.trim()) model = result.model.trim()
           return extractSemanticJson(result.text)
         } catch (error) {
@@ -267,7 +292,12 @@ export function createLiveSemanticAgent(options: CreateLiveSemanticAgentOptions)
       }
       throw lastError instanceof Error ? lastError : new Error(String(lastError))
     },
-    usage: (): SemanticAgentUsage => ({ costUsd: spentUsd, calls, ...(model ? { model } : {}) }),
+    usage: (): SemanticAgentUsage => ({
+      costUsd: spentUsd,
+      calls,
+      tokens: spentTokens,
+      ...(model ? { model } : {}),
+    }),
   }
 }
 
@@ -353,10 +383,13 @@ async function runModel(
       ),
     { signal },
   )
-  const cost = consumed.usage ? Session.getUsage({ model, usage: consumed.usage }).cost : 0
+  const priced = consumed.usage ? Session.getUsage({ model, usage: consumed.usage }) : undefined
+  const cost = priced?.cost ?? 0
+  const tokens = consumed.usage?.totalTokens ?? priced?.tokens.total ?? 0
   return {
     text: consumed.text,
     costUsd: Number.isFinite(cost) && cost > 0 ? cost : 0,
+    tokens: Number.isFinite(tokens) && tokens > 0 ? tokens : 0,
     model: `${model.providerID}/${model.id}`,
   }
 }

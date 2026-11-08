@@ -9,6 +9,7 @@ import {
   SemanticBudgetError,
   SemanticSettingsError,
   SemanticTimeoutError,
+  SemanticTokenBudgetError,
   type SemanticSettings,
   type SemanticTransportResult,
   type SemanticTransport,
@@ -108,9 +109,25 @@ describe("live semantic settings", () => {
   test("reads and trims audit.semantic config", () => {
     expect(
       semanticSettingsFromConfig({
-        audit: { semantic: { model: " test/model ", agent: " reviewer ", timeout_ms: 1000, retries: 2, max_cost_usd: 0.5 } },
+        audit: {
+          semantic: {
+            model: " test/model ",
+            agent: " reviewer ",
+            timeout_ms: 1000,
+            retries: 2,
+            max_cost_usd: 0.5,
+            max_tokens: 20_000,
+          },
+        },
       }),
-    ).toEqual({ model: "test/model", agent: "reviewer", timeout_ms: 1000, retries: 2, max_cost_usd: 0.5 })
+    ).toEqual({
+      model: "test/model",
+      agent: "reviewer",
+      timeout_ms: 1000,
+      retries: 2,
+      max_cost_usd: 0.5,
+      max_tokens: 20_000,
+    })
   })
 
   test("defaults a missing section to undefined", () => {
@@ -127,6 +144,7 @@ describe("live semantic settings", () => {
     expect(() => resolveSemanticSettings({ timeout_ms: 0 })).toThrow(SemanticSettingsError)
     expect(() => resolveSemanticSettings({ retries: -1 })).toThrow(SemanticSettingsError)
     expect(() => resolveSemanticSettings({ max_cost_usd: -1 })).toThrow(SemanticSettingsError)
+    expect(() => resolveSemanticSettings({ max_tokens: 0 })).toThrow(SemanticSettingsError)
   })
 })
 
@@ -173,6 +191,14 @@ describe("live semantic agent", () => {
     })
     await spending.analyze(agentRequest())
     await expect(spending.analyze(agentRequest())).rejects.toBeInstanceOf(SemanticBudgetError)
+
+    const tokenizing = createLiveSemanticAgent({
+      settings: { max_tokens: 50 },
+      transport: transport([() => Promise.resolve({ text: "[]", costUsd: 0, tokens: 80 })]).transport,
+    })
+    await tokenizing.analyze(agentRequest())
+    expect(tokenizing.usage?.().tokens).toBe(80)
+    await expect(tokenizing.analyze(agentRequest())).rejects.toBeInstanceOf(SemanticTokenBudgetError)
   })
 
   test("a transient transport failure is retried and can still produce findings", async () => {
@@ -209,7 +235,7 @@ describe("live semantic agent", () => {
 describe("semantic pipeline report", () => {
   test("records cost and elapsed time, and one failing subsystem does not crash the run", async () => {
     const fake = transport([
-      () => Promise.resolve({ text: `[${JSON.stringify(CLAIM)}]`, costUsd: 0.002, model: "test/model" }),
+      () => Promise.resolve({ text: `[${JSON.stringify(CLAIM)}]`, costUsd: 0.002, tokens: 1234, model: "test/model" }),
       new Error("provider exploded"),
     ])
     const agent = createLiveSemanticAgent({ settings: {}, transport: fake.transport })
@@ -227,7 +253,9 @@ describe("semantic pipeline report", () => {
     expect(report.costUsd).toBeCloseTo(0.002)
     expect(report.elapsedMs).toBeGreaterThanOrEqual(0)
     expect(report.usage?.model).toBe("test/model")
+    expect(report.usage?.tokens).toBe(1234)
     expect(report.text).toContain("semantic run:")
     expect(report.text).toContain("$0.0020")
+    expect(report.text).toContain("1234 token(s)")
   })
 })
