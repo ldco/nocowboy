@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "audit-deps-vulns",
+  "branch": "task/audit-deps-vulns",
+  "merged_sha": "2fe3fdde55d2c856f6b5997e8a5366c30e214430",
+  "head": "2fe3fdde55d2c856f6b5997e8a5366c30e214430",
+  "tree": "08a2c24c80f663b22c89cbcbe1608a088abee237",
+  "at": "2026-11-08T05:23:42.732Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "2fe3fdde55d2 vs 2fe3fdde55d2"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
