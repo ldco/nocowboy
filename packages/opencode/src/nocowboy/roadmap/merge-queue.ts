@@ -18,6 +18,13 @@
 //
 // A merge that conflicts stops the queue. Nothing is force-merged: the conflict
 // files are returned and the worktree is left for the operator.
+//
+// The verifier itself is not trusted to be non-empty: `stackVerifyCommands`
+// resolves the real commands from the items' own roadmap `verify` directives
+// (plus an optional project verifier from the caller). An empty resolved list is
+// a refusal — an unverified stack must never be treated as green.
+
+import { compileVerify } from "./verify"
 
 export interface PrefixVerdict {
   ok: boolean
@@ -235,4 +242,85 @@ export async function runMergeQueue(input: MergeQueueInput): Promise<MergeQueueR
     cancelled: false,
     timedOut: false,
   }
+}
+
+interface StackVerifyResolution {
+  ok: true
+  /** The whole batch's commands: the project verifier first, then each item's own. */
+  commands: string[]
+  /** Per item, in batch order, the commands the item's own feature declares. */
+  perItem: ReadonlyMap<string, readonly string[]>
+  /** The caller-supplied project verifier, normalized (trimmed and deduped). */
+  override: string[]
+}
+
+function normalizeCommands(commands: readonly string[] | undefined): string[] {
+  const out: string[] = []
+  for (const raw of commands ?? []) {
+    const command = raw.trim()
+    if (!command || out.includes(command)) continue
+    out.push(command)
+  }
+  return out
+}
+
+/**
+ * Resolve the stack verifier from the items themselves.
+ *
+ * The queue must not accept an empty verifier: a green stack with no commands
+ * proves nothing, and the old caller-supplied list let a batch of items with no
+ * runnable proof merge as "verified". The real commands are each item's own
+ * roadmap `verify` directives (compiled exactly like `finish` compiles them); an
+ * optional project verifier from the caller runs FIRST, so a project-wide gate
+ * fails fast with its own output. A missing feature, an uncompileable directive
+ * or an empty result is a refusal, not a silent pass.
+ */
+export function stackVerifyCommands(input: {
+  ids: string[]
+  features: ReadonlyMap<string, unknown>
+  override?: readonly string[]
+}): StackVerifyResolution | { ok: false; error: string } {
+  if (input.ids.length === 0) return { ok: false, error: "the merge queue is empty" }
+  const override = normalizeCommands(input.override)
+  const perItem = new Map<string, readonly string[]>()
+  for (const id of input.ids) {
+    const feature = input.features.get(id)
+    if (!feature) {
+      return {
+        ok: false,
+        error: `"${id}" is not in docs/roadmap.json, so the merge stack has no verify directives for it; refusing to treat an unverified stack as green.`,
+      }
+    }
+    const compiled = compileVerify(feature)
+    if (!compiled.ok) {
+      return { ok: false, error: `the merge queue cannot verify "${id}": ${compiled.error}` }
+    }
+    perItem.set(id, compiled.commands.map((command) => command.cmd))
+  }
+  const commands = [...override]
+  for (const id of input.ids) {
+    for (const cmd of perItem.get(id) ?? []) if (!commands.includes(cmd)) commands.push(cmd)
+  }
+  if (commands.length === 0) {
+    return {
+      ok: false,
+      error:
+        "the merge queue has no stack verifier: the items declare no runnable verify directives and no project verifier was given; refusing to treat an unverified stack as green.",
+    }
+  }
+  return { ok: true, commands, perItem, override }
+}
+
+/**
+ * The commands one prefix of the stack must pass: the project verifier plus
+ * every item in the prefix, in queue order. Prefix bisection calls this for each
+ * probe, so a cross-item break (an earlier item's directive fails only once a
+ * later item's code is stacked on top) is attributed to the right prefix.
+ */
+export function stackCommandsFor(resolved: StackVerifyResolution, ids: string[]): string[] {
+  const out = [...resolved.override]
+  for (const id of ids) {
+    for (const cmd of resolved.perItem.get(id) ?? []) if (!out.includes(cmd)) out.push(cmd)
+  }
+  return out
 }

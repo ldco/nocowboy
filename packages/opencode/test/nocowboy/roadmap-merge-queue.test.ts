@@ -6,11 +6,19 @@ import {
   bisectFailingPrefix,
   formatQueueFailure,
   runMergeQueue,
+  stackCommandsFor,
+  stackVerifyCommands,
   type PrefixVerdict,
 } from "@/nocowboy/roadmap/merge-queue"
 import { classifyFailure, parseFailureBlocks } from "@/nocowboy/roadmap/remediation"
-import { finishQueue, start, worktreePath } from "@/nocowboy/roadmap/task-worktree"
-import { writeReviewSection, worktreeTree } from "@/nocowboy/roadmap/merge-artifact"
+import { finish, finishQueue, start, worktreePath } from "@/nocowboy/roadmap/task-worktree"
+import { readFeatureStatus } from "@/nocowboy/roadmap/archive"
+import {
+  mergeArtifactPath,
+  readReviewSection,
+  writeReviewSection,
+  worktreeTree,
+} from "@/nocowboy/roadmap/merge-artifact"
 
 const roots: string[] = []
 
@@ -330,5 +338,324 @@ describe("finishQueue", () => {
     expect(result.ok).toBe(false)
     expect(result.single).toBe(true)
     expect(result.error).toContain("no worktree for \"solo\"")
+  })
+})
+
+/** A repo whose items form a cross-item contract break when stacked. */
+function tmpContractRepo(): string {
+  const root = mkdtempSync(path.join(os.tmpdir(), "nocowboy-merge-contract-"))
+  roots.push(root)
+  git(root, "init", "-b", "main")
+  git(root, "config", "user.email", "test@example.com")
+  git(root, "config", "user.name", "Test")
+  writeFileSync(path.join(root, "contract.ts"), "export const api = 1\n")
+  mkdirSync(path.join(root, "docs"), { recursive: true })
+  writeFileSync(
+    path.join(root, "docs", "roadmap.json"),
+    JSON.stringify({
+      features: [
+        // A changes the contract; B still uses the old name. Each passes alone.
+        { id: "a", title: "A", status: "in_review", verify: ["grep -qw api2 contract.ts || (echo 'A: api2 missing from contract.ts' && exit 1)"] },
+        {
+          id: "b",
+          title: "B",
+          status: "in_review",
+          verify: ["grep -qw api user.ts && grep -qw api contract.ts || (echo 'B: the old api contract is gone' && exit 1)"],
+        },
+      ],
+    }),
+  )
+  writeFileSync(path.join(root, "docs", "ROADMAP.md"), "# Roadmap\n")
+  writeFileSync(path.join(root, ".gitignore"), ".nocowboy/\n")
+  git(root, "add", "-A")
+  git(root, "commit", "-m", "initial")
+  return root
+}
+
+/** A repo whose items declare no runnable verify directives at all. */
+function tmpNoVerifyRepo(): string {
+  const root = mkdtempSync(path.join(os.tmpdir(), "nocowboy-merge-noverify-"))
+  roots.push(root)
+  git(root, "init", "-b", "main")
+  git(root, "config", "user.email", "test@example.com")
+  git(root, "config", "user.name", "Test")
+  writeFileSync(path.join(root, "README.md"), "initial\n")
+  mkdirSync(path.join(root, "docs"), { recursive: true })
+  writeFileSync(
+    path.join(root, "docs", "roadmap.json"),
+    JSON.stringify({
+      features: [
+        { id: "x", title: "X", status: "in_review", verify: [] },
+        { id: "y", title: "Y", status: "in_review" },
+      ],
+    }),
+  )
+  writeFileSync(path.join(root, "docs", "ROADMAP.md"), "# Roadmap\n")
+  writeFileSync(path.join(root, ".gitignore"), ".nocowboy/\n")
+  git(root, "add", "-A")
+  git(root, "commit", "-m", "initial")
+  return root
+}
+
+function branchTip(root: string, id: string): string {
+  return git(root, "rev-parse", `refs/heads/task/${id}`)
+}
+
+function statuses(root: string): Record<string, string> {
+  const roadmap = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
+  return Object.fromEntries(roadmap.features.map((feature: { id: string; status: string }) => [feature.id, feature.status]))
+}
+
+/** Run one shell command inside a worktree and report its exit code. */
+function runIn(directory: string, command: string): number {
+  return Bun.spawnSync(["bash", "-lc", command], { cwd: directory, stdout: "pipe", stderr: "pipe" }).exitCode
+}
+
+describe("stack verifier resolution", () => {
+  it("compiles the items' own directives and puts the project verifier first", () => {
+    const features = new Map<string, unknown>([
+      ["a", { id: "a", verify: ["test -f a.txt"] }],
+      ["b", { id: "b", verify: [{ type: "file", path: "b.txt" }] }],
+    ])
+
+    const resolved = stackVerifyCommands({ ids: ["a", "b"], features, override: ["bun run typecheck"] })
+
+    expect(resolved.ok).toBe(true)
+    if (!resolved.ok) return
+    expect(resolved.commands).toEqual(["bun run typecheck", "test -f a.txt", "test -f 'b.txt'"])
+    // The prefix probe includes every item in the prefix, in order.
+    expect(stackCommandsFor(resolved, ["a", "b"])).toEqual(resolved.commands)
+    expect(stackCommandsFor(resolved, ["b"])).toEqual(["bun run typecheck", "test -f 'b.txt'"])
+  })
+
+  it("refuses an empty verifier: no item directives and no project verifier", () => {
+    const features = new Map<string, unknown>([["x", { id: "x", verify: [] }]])
+
+    const without = stackVerifyCommands({ ids: ["x"], features })
+    const withEmptyOverride = stackVerifyCommands({ ids: ["x"], features, override: [] })
+
+    expect(without.ok).toBe(false)
+    if (!without.ok) expect(without.error).toContain("no runnable verify directives")
+    expect(withEmptyOverride.ok).toBe(false)
+    if (!withEmptyOverride.ok) expect(withEmptyOverride.error).toContain("no runnable verify directives")
+  })
+
+  it("refuses an item that is not in the roadmap, and an uncompileable directive", () => {
+    const missing = stackVerifyCommands({ ids: ["ghost"], features: new Map() })
+    expect(missing.ok).toBe(false)
+    if (!missing.ok) expect(missing.error).toContain('"ghost" is not in docs/roadmap.json')
+
+    const agentOnly = stackVerifyCommands({
+      ids: ["a"],
+      features: new Map([["a", { id: "a", verify: [{ type: "agent", path: "x" }] }]]),
+    })
+    expect(agentOnly.ok).toBe(false)
+    if (!agentOnly.ok) expect(agentOnly.error).toContain("cannot verify")
+  })
+})
+
+describe("queue is the default merge path", () => {
+  it("verifies the stack ONCE and merges N approved items", async () => {
+    const root = tmpRepo()
+    const a = await startReviewed(root, "a")
+    const b = await startReviewed(root, "b")
+    const c = await startReviewed(root, "c")
+    writeFileSync(path.join(a, "a.txt"), "a\n")
+    writeFileSync(path.join(b, "b.txt"), "b\n")
+    writeFileSync(path.join(c, "c.txt"), "c\n")
+    recordReview(root, "a")
+    recordReview(root, "b")
+    recordReview(root, "c")
+
+    // The project verifier is a counter only the STACK run executes: `finish`
+    // never sees the caller's override, so one line proves one stack run.
+    const markDir = mkdtempSync(path.join(os.tmpdir(), "nocowboy-stack-mark-"))
+    roots.push(markDir)
+    const mark = path.join(markDir, "runs.txt")
+    const result = await finishQueue({
+      root,
+      ids: ["a", "b", "c"],
+      verify: [`echo stack >> ${JSON.stringify(mark)}`],
+    })
+
+    expect(result.ok).toBe(true)
+    expect(result.merged).toEqual(["a", "b", "c"])
+    expect(result.runs).toBe(1)
+    expect(result.stackVerify).toEqual([
+      `echo stack >> ${JSON.stringify(mark)}`,
+      "test -f a.txt",
+      "test -f b.txt",
+      "test -f c.txt",
+    ])
+    expect(readFileSync(mark, "utf8").trim().split("\n")).toHaveLength(1)
+
+    // Every merge proof chain agrees on ONE tree: the re-anchored review, the
+    // verify run and the merge carried the same content.
+    for (const id of ["a", "b", "c"]) {
+      const artifact = JSON.parse(readFileSync(mergeArtifactPath(root, id), "utf8"))
+      expect(artifact.review.reviewed_tree).toBe(artifact.merge.tree)
+      expect(artifact.verify.tree).toBe(artifact.merge.tree)
+    }
+    expect(existsSync(path.join(root, "a.txt"))).toBe(true)
+    expect(existsSync(path.join(root, "b.txt"))).toBe(true)
+    expect(existsSync(path.join(root, "c.txt"))).toBe(true)
+    expect(statuses(root)).toMatchObject({ a: "merged", b: "merged", c: "merged" })
+  })
+
+  it("refuses a batch whose items declare no runnable verify directives", async () => {
+    const root = tmpNoVerifyRepo()
+    const x = await startReviewed(root, "x")
+    const y = await startReviewed(root, "y")
+    writeFileSync(path.join(x, "x.txt"), "x\n")
+    writeFileSync(path.join(y, "y.txt"), "y\n")
+    recordReview(root, "x")
+    recordReview(root, "y")
+    const xTip = branchTip(root, "x")
+
+    const explicitEmpty = await finishQueue({ root, ids: ["x", "y"], verify: [] })
+    const derived = await finishQueue({ root, ids: ["x", "y"] })
+
+    for (const result of [explicitEmpty, derived]) {
+      expect(result.ok).toBe(false)
+      expect(result.merged).toEqual([])
+      expect(result.runs).toBe(0)
+      expect(result.error).toContain("cannot verify")
+      expect(result.error).toContain("no runnable verify directives")
+    }
+    // Nothing was touched: both worktrees, branches and roadmap rows survive.
+    expect(existsSync(x)).toBe(true)
+    expect(existsSync(y)).toBe(true)
+    expect(branchTip(root, "x")).toBe(xTip)
+    expect(existsSync(path.join(root, "x.txt"))).toBe(false)
+    expect(statuses(root)).toMatchObject({ x: "in_review", y: "in_review" })
+  })
+
+  it("fails a cross-item break, bisects to the culprit, merges the green prefix, and keeps the FAIL proof", async () => {
+    const root = tmpContractRepo()
+    const a = await startReviewed(root, "a")
+    const b = await startReviewed(root, "b")
+    writeFileSync(path.join(a, "contract.ts"), "export const api2 = 1\n")
+    writeFileSync(path.join(b, "user.ts"), 'import { api } from "./contract"\nexport const used = api\n')
+    recordReview(root, "a")
+    recordReview(root, "b")
+    const reviewedB = worktreeTree(b)
+    if (!reviewedB.ok) throw new Error(reviewedB.error)
+
+    // Each branch is green on its OWN tree: the break only exists in the stack.
+    expect(runIn(a, "grep -qw api2 contract.ts")).toBe(0)
+    expect(runIn(b, "grep -qw api user.ts && grep -qw api contract.ts")).toBe(0)
+
+    const result = await finishQueue({ root, ids: ["a", "b"] })
+
+    expect(result.ok).toBe(false)
+    expect(result.merged).toEqual(["a"])
+    expect(result.failed).toHaveLength(1)
+    expect(result.failed[0]?.id).toBe("b")
+    // The FAIL block carries the verifier's own output as proof.
+    expect(result.failed[0]?.output).toContain("B: the old api contract is gone")
+    expect(result.failed[0]?.report).toContain("B: the old api contract is gone")
+    expect(result.failed[0]?.report).toContain("FAIL b")
+    expect(parseFailureBlocks(result.failed[0]?.report ?? "").get("b")).toHaveLength(1)
+
+    // Green prefix landed, culprit did not, and its worktree/branch survived.
+    expect(readFileSync(path.join(root, "contract.ts"), "utf8")).toBe("export const api2 = 1\n")
+    expect(existsSync(path.join(root, "user.ts"))).toBe(false)
+    expect(existsSync(b)).toBe(true)
+    expect(Bun.spawnSync(["git", "show-ref", "--verify", "--quiet", "refs/heads/task/b"], { cwd: root }).exitCode).toBe(0)
+    expect(statuses(root)).toMatchObject({ a: "merged", b: "in_review" })
+
+    // A red stack never re-anchors the culprit's verdict: its review still
+    // describes the tree the reviewer actually read, so it needs a re-review.
+    const staged = readReviewSection(root, "b")
+    expect(staged.ok).toBe(true)
+    if (staged.ok) expect(staged.section.reviewed_tree).toBe(reviewedB.tree)
+  })
+
+  it("stops a conflict and keeps every worktree, branch and roadmap status", async () => {
+    const root = tmpRepo()
+    const a = await startReviewed(root, "a")
+    const b = await startReviewed(root, "b")
+    writeFileSync(path.join(a, "README.md"), "from a\n")
+    writeFileSync(path.join(b, "README.md"), "from b\n")
+    recordReview(root, "a")
+    recordReview(root, "b")
+    writeFileSync(path.join(root, "README.md"), "trunk change\n")
+    git(root, "add", "README.md")
+    git(root, "commit", "-m", "trunk competes")
+
+    const result = await finishQueue({ root, ids: ["a", "b"] })
+
+    expect(result.ok).toBe(false)
+    expect(result.merged).toEqual([])
+    expect(result.conflicts).toContain("README.md")
+    expect(result.error).toContain("README.md")
+    // No worktree, branch, review or roadmap row was lost.
+    expect(existsSync(a)).toBe(true)
+    expect(existsSync(b)).toBe(true)
+    // Both branches still carry their own work, so a retry loses nothing.
+    expect(git(root, "show", "task/a:README.md")).toBe("from a")
+    // `b` never reached its rebase, so its work is still uncommitted in place.
+    expect(readFileSync(path.join(b, "README.md"), "utf8")).toBe("from b\n")
+    expect(readReviewSection(root, "a").ok).toBe(true)
+    expect(readReviewSection(root, "b").ok).toBe(true)
+    expect(statuses(root)).toMatchObject({ a: "in_review", b: "in_review" })
+    expect(readFileSync(path.join(root, "README.md"), "utf-8")).toBe("trunk change\n")
+  })
+})
+
+describe("verdict re-anchoring: queue vs single-item finish", () => {
+  it("single-item finish refuses code drift that landed after the review", async () => {
+    const root = tmpRepo()
+    const a = await startReviewed(root, "a")
+    const b = await startReviewed(root, "b")
+    writeFileSync(path.join(a, "a.txt"), "a\n")
+    writeFileSync(path.join(b, "b.txt"), "b\n")
+    recordReview(root, "a")
+    recordReview(root, "b")
+
+    // A merges real CODE after B's verdict was recorded.
+    expect((await finishQueue({ root, ids: ["a"] })).ok).toBe(true)
+
+    const strict = await finish({ root, id: "b" })
+
+    expect(strict.ok).toBe(false)
+    if (!strict.ok) {
+      expect(strict.error).toContain("stale review")
+      expect(strict.error).toContain("changed code since review: a.txt")
+      expect(strict.error).toContain("Re-run the reviewer")
+    }
+    // Nothing was merged silently; B still needs a re-review.
+    expect(existsSync(path.join(root, "b.txt"))).toBe(false)
+    expect(readFeatureStatus(root, "b")).toBe("in_review")
+    expect(existsSync(b)).toBe(true)
+  })
+
+  it("the queue re-anchors the verdict on the verified stack tree (B review -> A merge -> B finish)", async () => {
+    const root = tmpRepo()
+    const a = await startReviewed(root, "a")
+    const b = await startReviewed(root, "b")
+    writeFileSync(path.join(a, "a.txt"), "a\n")
+    writeFileSync(path.join(b, "b.txt"), "b\n")
+    recordReview(root, "a")
+    recordReview(root, "b")
+    const reviewedB = worktreeTree(b)
+    if (!reviewedB.ok) throw new Error(reviewedB.error)
+
+    expect((await finishQueue({ root, ids: ["a"] })).ok).toBe(true)
+    const result = await finishQueue({ root, ids: ["b"], reanchor: true })
+
+    expect(result.ok).toBe(true)
+    expect(result.merged).toEqual(["b"])
+    expect(result.runs).toBe(1)
+    expect(existsSync(path.join(root, "a.txt"))).toBe(true)
+    expect(existsSync(path.join(root, "b.txt"))).toBe(true)
+    expect(statuses(root)).toMatchObject({ a: "merged", b: "merged" })
+
+    // The verdict moved to the stacked tree ONLY after the stack verifier
+    // accepted it, and the proof chain still names one tree.
+    const artifact = JSON.parse(readFileSync(mergeArtifactPath(root, "b"), "utf8"))
+    expect(artifact.review.reviewed_tree).toBe(artifact.merge.tree)
+    expect(artifact.verify.tree).toBe(artifact.merge.tree)
+    expect(artifact.merge.tree).not.toBe(reviewedB.tree)
   })
 })

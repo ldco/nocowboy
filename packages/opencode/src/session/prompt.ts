@@ -2353,27 +2353,18 @@ export const layer = Layer.effect(
             const root = ctx.worktree !== "/" ? ctx.worktree : ctx.directory
             if (!TaskWorktree.isTaskWorktreeRoot(root, ctx.directory)) {
               const summary = yield* Effect.promise(() => Autopilot.readRoadmap(root))
+              // An explicit `approve` (a verdict recorded before auto-merge, or a
+              // retry after a reported failure) is not finished item by item:
+              // it enters the same merge queue as a verdict, so the whole
+              // approved batch is verified as ONE rebase stack and merged in
+              // roadmap order. The conductor never calls finish per item.
               for (const id of summary.inReview) {
                 if (!hasApproval(root, id)) continue
                 clearApproval(root, id)
-                const metrics = roadmapMetrics(root, liveGoal)
-                const finished = yield* Effect.promise(() =>
-                  TaskWorktree.finish({ root, id, ...(metrics ? { metrics } : {}) }),
-                )
-                if (!finished.ok) {
-                  yield* slog.warn("auto-finish failed", { id, error: finished.error })
-                  yield* sessions.updatePart({
-                    id: PartID.ascending(),
-                    messageID: msg.id,
-                    sessionID,
-                    type: "text",
-                    text:
-                      `Auto-finish failed for "${id}": ${finished.error ?? "unknown error"}\n` +
-                      `Resolve it in the worktree and call worktree(action="finish", id="${id}").`,
-                  })
-                  break
+                const queued = AutoMerge.enqueuePending(root, id)
+                if (!queued.ok) {
+                  yield* slog.warn("auto-merge enqueue failed", { id, error: queued.error })
                 }
-                yield* slog.info("auto-finished approved stage", { id, sha: finished.sha })
               }
 
               // nocowboy_change — auto-merge on PASS. An APPROVED verdict already
@@ -2381,11 +2372,11 @@ export const layer = Layer.effect(
               // there is no model turn between review and merge. This boundary
               // only consumes the durable outcome: a success is a report line
               // (and bumps the goal counter), while a conflict, audit failure,
-              // blocked item, rejection or stale verdict is a message the
+              // isolated FAIL, rejection or stale verdict is a message the
               // conductor must act on. It also recovers a queue left pending by
               // a crash, with a short wait so a merge in flight is not stalled.
               if (AutoMerge.readPending(root).length > 0) {
-                yield* Effect.promise(() => AutoMerge.drainPending({ root, waitMs: 1_000 }))
+                yield* Effect.promise(() => AutoMerge.drainPending({ root, waitMs: 1_000, sessionID }))
               }
               const mergeEvents = AutoMerge.takeMergeEvents(root)
               const digest = AutoMerge.digestEvents(root, mergeEvents)

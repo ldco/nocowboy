@@ -24,12 +24,21 @@
 // audit failure, a blocked item or a REJECTED/stale verdict becomes a message
 // the conductor has to act on.
 //
+// The drain is the DEFAULT merge path after approvals accumulate: it takes
+// EVERY pending item, orders the batch by roadmap order and merges it with ONE
+// `finishQueue` call. That call builds the rebase stack, verifies it once with
+// the items' own verify directives (a prefix-bisected red stack isolates the
+// culprit as `FAIL <id>`), and only then merges the green prefix. Audit #2 runs
+// after the drain, over every merge it landed.
+//
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { readFeatureStatus } from "./archive"
+import { readFeatureStatus, readRoadmapMerged } from "./archive"
+import { runIfDue } from "./audit"
 import { normalizeID } from "./id"
 import { MERGED_STATUS } from "./status"
+import { GoalService } from "@/nocowboy/session/goal"
 import { clearApproval } from "./worker-session"
 import { currentReview, finishQueue, worktreePath } from "./task-worktree"
 
@@ -57,6 +66,10 @@ export type MergeEvent =
   | { kind: "merged"; ids: string[]; at: string }
   | { kind: "stale"; id: string; error: string; at: string }
   | { kind: "rejected"; id: string; findings: string[]; error: string; at: string }
+  /** The stack verifier isolated this item; `report` is its `FAIL <id>` block. */
+  | { kind: "verify-failed"; id: string; output: string; report: string; at: string }
+  /** Audit #2 ran after the queue drained, over every merge it landed. */
+  | { kind: "audit"; text: string; at: string }
   | {
       kind: "stopped"
       id: string
@@ -66,7 +79,7 @@ export type MergeEvent =
       at: string
     }
 
-export type AutoMergeOutcome = "merged" | "queued" | "rejected" | "stale" | "stopped" | "unknown"
+export type AutoMergeOutcome = "merged" | "queued" | "rejected" | "stale" | "stopped" | "failed" | "unknown"
 
 export interface AutoMergeResult {
   ok: boolean
@@ -81,15 +94,34 @@ export interface AutoMergeResult {
   conflicts?: string[]
   /** Set when the drain stopped on this item. */
   reason?: MergeStopReason
+  /** The audit #2 verdict when the drain that merged this item was drained. */
+  audit?: string
 }
+
+/** An item the stack verifier isolated, with the verifier's own proof. */
+export interface DrainFailure {
+  id: string
+  output: string
+  report: string
+}
+
+/** The audit #2 runner; injectable so a drain can be tested without a full audit. */
+export type DrainAuditRunner = (input: {
+  root: string
+  sessionID: string
+}) => Promise<{ ran: boolean; pending: boolean; text: string }>
 
 export interface DrainResult {
   ok: boolean
   merged: string[]
+  /** Items the stack verifier isolated as failing (`FAIL <id>` with proof). */
+  failed: DrainFailure[]
   sha?: string
   stopped?: Extract<MergeEvent, { kind: "stopped" }>
   /** Stale/rejected items dropped from the queue without touching the trunk. */
   rejected: Extract<MergeEvent, { kind: "stale" | "rejected" }>[]
+  /** The audit #2 verdict, when the drain ended with an audit that was due. */
+  audit?: string
   /** True when another drain owns the lock past the wait budget. */
   busy?: boolean
   error?: string
@@ -250,13 +282,37 @@ export function enqueuePending(
   return { ok: true, ...locked.value }
 }
 
-/** Remove one item from the queue (used by REJECTED and a stopped merge). */
-export function removePending(root: string, id: string): void {
+/** Remove items from the queue in one state-locked write. */
+function removePendingMany(root: string, ids: readonly string[]): void {
+  if (ids.length === 0) return
+  const drop = new Set(ids)
   withStateLock(root, () => {
     const pending = readPending(root)
-    if (!pending.includes(id)) return
-    writePending(root, pending.filter((entry) => entry !== id))
+    const next = pending.filter((entry) => !drop.has(entry))
+    if (next.length !== pending.length) writePending(root, next)
   })
+}
+
+/** Remove one item from the queue (used by REJECTED and a stopped merge). */
+export function removePending(root: string, id: string): void {
+  removePendingMany(root, [id])
+}
+
+/**
+ * The batch order of the queue: roadmap order, queue order only for ids the
+ * roadmap does not know. Approval timing must not decide the rebase order —
+ * two runs of the same plan then merge the same stack in the same order, and
+ * the verified stack is reproducible.
+ */
+function inRoadmapOrder(root: string, ids: string[]): string[] {
+  const order = new Map<string, number>()
+  const roadmap = readRoadmapMerged(root)
+  for (const [index, feature] of (roadmap.data?.features ?? []).entries()) {
+    if (typeof feature?.id === "string") order.set(feature.id, index)
+  }
+  return [...ids].sort(
+    (left, right) => (order.get(left) ?? Number.MAX_SAFE_INTEGER) - (order.get(right) ?? Number.MAX_SAFE_INTEGER),
+  )
 }
 
 function appendEvents(root: string, events: MergeEvent[]): void {
@@ -304,6 +360,7 @@ export function mergeStopReason(error: string, conflicts: string[]): MergeStopRe
 function ownOutcome(root: string, id: string, result: DrainResult): AutoMergeOutcome {
   if (result.merged.includes(id)) return "merged"
   if (result.stopped?.id === id) return "stopped"
+  if (result.failed.some((failure) => failure.id === id)) return "failed"
   const rejected = result.rejected.find((event) => event.id === id)
   if (rejected) return rejected.kind === "stale" ? "stale" : "rejected"
   const status = readFeatureStatus(root, id)
@@ -315,98 +372,158 @@ function ownOutcome(root: string, id: string, result: DrainResult): AutoMergeOut
 function resultOf(root: string, id: string, result: DrainResult): AutoMergeResult {
   const outcome = ownOutcome(root, id, result)
   const rejected = result.rejected.find((event) => event.id === id)
+  const failure = result.failed.find((item) => item.id === id)
   return {
     ok: outcome === "merged" || outcome === "queued",
     outcome,
     merged: result.merged,
     ...(outcome === "merged" && result.sha ? { sha: result.sha } : {}),
     ...(rejected ? { error: rejected.error } : {}),
+    ...(failure ? { error: failure.report } : {}),
     ...(result.stopped?.id === id
       ? { error: result.stopped.error, conflicts: result.stopped.conflicts, reason: result.stopped.reason }
       : {}),
     ...(result.busy && !rejected ? { error: "another merge owns the queue; the item stays queued" } : {}),
+    ...(outcome === "merged" && result.audit ? { audit: result.audit } : {}),
   }
 }
 
+/** Audit #2 after the drain: it covers every merge landed since the last audit. */
+export const defaultDrainAudit: DrainAuditRunner = async (input) =>
+  runIfDue({ root: input.root, sessionID: input.sessionID, goal: GoalService.get(input.sessionID) })
+
+function auditAfterDrain(
+  root: string,
+  sessionID: string,
+  runner: DrainAuditRunner,
+): Promise<{ ran: boolean; pending: boolean; text: string }> {
+  return runner({ root, sessionID }).catch((error: any) => ({
+    pending: false,
+    ran: false,
+    text: `AUDIT #2 could not run after the merge queue drained: ${error?.message ?? String(error)}`,
+  }))
+}
+
 /**
- * Drain the queue head-first.
+ * Drain the queue as ONE verified batch.
  *
  * The drain lock is taken for the WHOLE run, so a second caller waits instead
  * of merging concurrently — that wait is the serialisation, not a failure.
- * A popped item is removed before `finish` runs: a crash mid-merge cannot
- * replay it, and `reconcile` repairs a merge that landed before its proof.
+ *
+ * The batch is every pending item, ordered by the roadmap (approval timing must
+ * not decide the rebase order). `finishQueue` then verifies the rebase stack
+ * once with the items' own verify directives: a green stack merges every branch
+ * in order, a red one is prefix-bisected so the green prefix merges and the
+ * culprit becomes `FAIL <id>` with the verifier output, and a conflict stops
+ * the queue with every worktree and branch kept.
+ *
+ * Items stay in the durable queue while the batch runs: a crash mid-merge
+ * cannot lose an approved item, and `reconcile` repairs a merge that landed
+ * before its proof. They are removed once the batch reports their outcome.
  */
-export async function drainPending(input: { root: string; waitMs?: number }): Promise<DrainResult> {
+export async function drainPending(input: {
+  root: string
+  waitMs?: number
+  /** The session whose audit #2 runs after the drain; absent = no audit. */
+  sessionID?: string
+  /** Test seam for the audit; production uses `runIfDue`. */
+  audit?: DrainAuditRunner
+}): Promise<DrainResult> {
   const root = input.root
   const lock = path.join(stateDir(root), DRAIN_LOCK)
   const waitMs = input.waitMs ?? DEFAULT_DRAIN_WAIT_MS
   const start = Date.now()
   while (!acquireLock(lock, STALE_LOCK_MS)) {
     if (Date.now() - start >= waitMs) {
-      return { ok: false, merged: [], rejected: [], busy: true, error: "another merge owns the queue" }
+      return { ok: false, merged: [], failed: [], rejected: [], busy: true, error: "another merge owns the queue" }
     }
     await pollDelay(LOCK_POLL_MS)
   }
 
   const merged: string[] = []
+  const failed: DrainFailure[] = []
   const rejected: Extract<MergeEvent, { kind: "stale" | "rejected" }>[] = []
   let stopped: Extract<MergeEvent, { kind: "stopped" }> | undefined
   let sha: string | undefined
   let hardError: string | undefined
+  const at = () => new Date().toISOString()
+
+  const land = (ids: readonly string[]) => {
+    if (ids.length === 0) return
+    merged.push(...ids)
+    for (const id of ids) clearApproval(root, id)
+    removePendingMany(root, ids)
+  }
 
   try {
     while (true) {
-      const popped = withStateLock(root, () => {
-        const pending = readPending(root)
-        if (pending.length === 0) return undefined
-        const [head, ...rest] = pending
-        writePending(root, rest)
-        return head
-      })
-      if (!popped.ok) {
-        hardError = popped.error
+      const head = withStateLock(root, () => readPending(root))
+      if (!head.ok) {
+        hardError = head.error
         break
       }
-      const id = popped.value
-      if (!id) break
+      if (head.value.length === 0) break
+      const batch = inRoadmapOrder(root, head.value)
 
-      // The verdict must describe the tree that exists NOW. A queued item whose
-      // worktree changed after review is stale: it is rejected here, with no
-      // trunk effect, and the items behind it are unaffected.
-      const gate = currentReview(root, id)
-      if (!gate.ok) {
-        rejected.push(
-          /stale review/i.test(gate.error)
-            ? { kind: "stale", id, error: gate.error, at: new Date().toISOString() }
-            : { kind: "rejected", id, findings: [], error: gate.error, at: new Date().toISOString() },
-        )
-        continue
+      // Gate the whole batch before touching the trunk. A verdict that no
+      // longer describes its worktree is rejected in place; an item that is
+      // already terminal is simply dropped.
+      const ready: string[] = []
+      const drop: string[] = []
+      for (const id of batch) {
+        const status = readFeatureStatus(root, id)
+        if (status && TERMINAL.has(status)) {
+          drop.push(id)
+          continue
+        }
+        const gate = currentReview(root, id)
+        if (!gate.ok) {
+          drop.push(id)
+          rejected.push(
+            /stale review/i.test(gate.error)
+              ? { kind: "stale", id, error: gate.error, at: at() }
+              : { kind: "rejected", id, findings: [], error: gate.error, at: at() },
+          )
+          continue
+        }
+        ready.push(id)
       }
+      removePendingMany(root, drop)
+      if (ready.length === 0) continue
 
-      // Queue semantics: a clean rebase onto a trunk that moved since the
-      // review re-anchors the same verdict (the branch's own patch is
-      // unchanged). The pre-merge gate above already rejected a verdict the
-      // worktree itself contradicts, so this cannot launder post-review code.
-      const result = await finishQueue({ root, ids: [id], reanchor: true })
-      if (result.ok) {
-        merged.push(id)
-        sha = result.sha ?? trunkHead(root) ?? sha
-        clearApproval(root, id)
-        continue
-      }
+      // One call, one stack, one verification: the default merge path.
+      const result = await finishQueue({ root, ids: ready, reanchor: true })
+      land(result.merged)
+      if (result.merged.length > 0) sha = trunkHead(root) ?? sha
 
-      const error = result.error ?? "the merge failed"
+      const isolated = result.failed.map((item) => ({ id: item.id, output: item.output, report: item.report }))
+      failed.push(...isolated)
+      if (isolated.length > 0) removePendingMany(root, isolated.map((item) => item.id))
+
+      const interrupted = result.cancelled === true || result.timedOut === true
+      const hardStop = result.error !== undefined || result.conflicts.length > 0 || interrupted
+      if (!hardStop) continue
+
+      const error = result.error ?? "the merge queue stopped"
       const conflicts = result.conflicts ?? []
+      const isolatedIds = new Set(isolated.map((item) => item.id))
+      // The item the queue stopped on: the first ready item that neither
+      // merged nor was isolated by the verifier.
+      const culprit = ready.find((id) => !result.merged.includes(id) && !isolatedIds.has(id)) ?? ready[0] ?? "queue"
+      // A stop after progress names the item to fix, so it leaves the queue.
+      // A batch-level refusal (unverifiable stack, touch map, wrong base) has
+      // no culprit: every approved item stays queued and the error is reported.
+      if (result.merged.length > 0 || isolated.length > 0 || conflicts.length > 0 || interrupted) {
+        removePendingMany(root, [culprit])
+      }
       stopped = {
         kind: "stopped",
-        id,
+        id: culprit,
         reason: mergeStopReason(error, conflicts),
         error,
         conflicts,
-        at: new Date().toISOString(),
+        at: at(),
       }
-      // A conflict keeps the worktree; the queue stops so nothing merges over
-      // it. Force-merge does not exist anywhere in this path.
       break
     }
   } finally {
@@ -414,17 +531,32 @@ export async function drainPending(input: { root: string; waitMs?: number }): Pr
   }
 
   const events: MergeEvent[] = []
-  if (merged.length > 0) events.push({ kind: "merged", ids: merged, at: new Date().toISOString() })
+  if (merged.length > 0) events.push({ kind: "merged", ids: merged, at: at() })
+  for (const item of failed) events.push({ kind: "verify-failed", id: item.id, output: item.output, report: item.report, at: at() })
   events.push(...rejected)
   if (stopped) events.push(stopped)
+
+  // Audit #2 covers every merge this drain landed. It runs only when the
+  // caller has a session (the harness path); a bare drain records nothing.
+  let audit: string | undefined
+  if (input.sessionID) {
+    const outcome = await auditAfterDrain(root, input.sessionID, input.audit ?? defaultDrainAudit)
+    if (outcome.text) {
+      audit = outcome.text
+      events.push({ kind: "audit", text: outcome.text, at: at() })
+    }
+  }
+
   appendEvents(root, events)
 
   return {
-    ok: !stopped && rejected.length === 0 && !hardError,
+    ok: !stopped && rejected.length === 0 && failed.length === 0 && !hardError,
     merged,
+    failed,
     ...(sha ? { sha } : {}),
     ...(stopped ? { stopped } : {}),
     rejected,
+    ...(audit ? { audit } : {}),
     ...(stopped ? { error: stopped.error } : {}),
     ...(hardError ? { error: hardError } : {}),
   }
@@ -441,6 +573,10 @@ export async function enqueueApproved(input: {
   root: string
   id: string
   waitMs?: number
+  /** The session whose audit #2 runs after the drain. */
+  sessionID?: string
+  /** Test seam for the audit; production uses `runIfDue`. */
+  audit?: DrainAuditRunner
 }): Promise<AutoMergeResult> {
   const id = normalizeID(input.id)
   if (!id) return { ok: false, outcome: "rejected", merged: [], error: `invalid feature id: ${JSON.stringify(input.id)}` }
@@ -461,7 +597,12 @@ export async function enqueueApproved(input: {
   const queued = enqueuePending(input.root, id)
   if (!queued.ok) return { ok: false, outcome: "unknown", merged: [], error: queued.error }
 
-  const drained = await drainPending({ root: input.root, ...(input.waitMs !== undefined ? { waitMs: input.waitMs } : {}) })
+  const drained = await drainPending({
+    root: input.root,
+    ...(input.waitMs !== undefined ? { waitMs: input.waitMs } : {}),
+    ...(input.sessionID ? { sessionID: input.sessionID } : {}),
+    ...(input.audit ? { audit: input.audit } : {}),
+  })
   return resultOf(input.root, id, drained)
 }
 
@@ -503,6 +644,10 @@ export async function applyVerdict(input: {
   verdict: "APPROVED" | "REJECTED"
   findings?: string[]
   waitMs?: number
+  /** The session whose audit #2 runs after the drain. */
+  sessionID?: string
+  /** Test seam for the audit; production uses `runIfDue`. */
+  audit?: DrainAuditRunner
 }): Promise<AutoMergeResult> {
   if (input.verdict === "REJECTED") {
     return recordRejection({ root: input.root, id: input.id, findings: input.findings ?? [] })
@@ -511,6 +656,8 @@ export async function applyVerdict(input: {
     root: input.root,
     id: input.id,
     ...(input.waitMs !== undefined ? { waitMs: input.waitMs } : {}),
+    ...(input.sessionID ? { sessionID: input.sessionID } : {}),
+    ...(input.audit ? { audit: input.audit } : {}),
   })
 }
 
@@ -532,6 +679,18 @@ export function digestEvents(root: string, events: MergeEvent[]): ConductorDiges
   const lines: string[] = []
   for (const event of events) {
     if (event.kind === "merged") continue
+    if (event.kind === "audit") {
+      lines.push(event.text)
+      continue
+    }
+    if (event.kind === "verify-failed") {
+      lines.push(
+        `The merge queue isolated "${event.id}": the verified stack failed under its own verify directives, so it was not merged. The green branches before it are already in the trunk.`,
+        event.report,
+        `Fix "${event.id}" in its worktree, then review and approve it again.`,
+      )
+      continue
+    }
     if (event.kind === "stale") {
       lines.push(
         `Auto-merge rejected "${event.id}": the verdict is stale (the tree changed after review). Nothing was merged.`,

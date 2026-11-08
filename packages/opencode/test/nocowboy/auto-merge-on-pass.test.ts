@@ -156,7 +156,7 @@ describe("auto-merge on an APPROVED verdict", () => {
     expect(readPending(root)).toEqual([])
   })
 
-  it("drains a pre-filled queue in FIFO order", async () => {
+  it("drains a pre-filled queue in ROADMAP order, not approval order", async () => {
     const root = tmpRepo()
     const a = await startItem(root, "a")
     const b = await startItem(root, "b")
@@ -176,13 +176,14 @@ describe("auto-merge on an APPROVED verdict", () => {
     const result = await drainPending({ root })
 
     expect(result.ok).toBe(true)
-    // Queue order, not roadmap order.
-    expect(result.merged).toEqual(["b", "a", "c"])
+    // Approval order (b, a, c) must not decide the rebase order: the batch is
+    // merged in roadmap order so the verified stack is reproducible.
+    expect(result.merged).toEqual(["a", "b", "c"])
     const tasks = trunkSubjects(root).filter((subject) => subject.startsWith("task("))
     expect(tasks).toEqual([
       "task(c): apply roadmap stage",
-      "task(a): apply roadmap stage",
       "task(b): apply roadmap stage",
+      "task(a): apply roadmap stage",
     ])
     expect(readPending(root)).toEqual([])
   })
@@ -356,5 +357,100 @@ describe("conflicts", () => {
     expect(mergeStopReason("audit diff gate failed (exit 1)", [])).toBe("audit")
     expect(mergeStopReason("verify command \"bun run test\" exited 1", [])).toBe("verify")
     expect(mergeStopReason("the worktree is locked", [])).toBe("blocked")
+  })
+})
+
+describe("batched drain through the verified stack", () => {
+  it("merges the green prefix, isolates the failing item as FAIL with proof, and keeps the rest", async () => {
+    const root = tmpRepo()
+    const a = await startItem(root, "a")
+    const b = await startItem(root, "b")
+    const c = await startItem(root, "c")
+    writeFileSync(path.join(a, "a.txt"), "a\n")
+    // b never creates b.txt, so its OWN verify directive fails on the stack.
+    writeFileSync(path.join(b, "bad.txt"), "broken\n")
+    writeFileSync(path.join(c, "c.txt"), "c\n")
+    recordReview(root, "a")
+    recordReview(root, "b")
+    recordReview(root, "c")
+    expect(enqueuePending(root, "a").ok).toBe(true)
+    expect(enqueuePending(root, "b").ok).toBe(true)
+    expect(enqueuePending(root, "c").ok).toBe(true)
+
+    const result = await drainPending({ root })
+
+    expect(result.ok).toBe(false)
+    expect(result.merged).toEqual(["a", "c"])
+    expect(result.failed.map((item) => item.id)).toEqual(["b"])
+    expect(result.failed[0]?.report).toContain("FAIL b")
+    // The queue is drained: the merged and isolated items left it in place.
+    expect(readPending(root)).toEqual([])
+    expect(readFeatureStatus(root, "a")).toBe("merged")
+    expect(readFeatureStatus(root, "c")).toBe("merged")
+    expect(readFeatureStatus(root, "b")).toBe("in_review")
+    expect(existsSync(path.join(root, "bad.txt"))).toBe(false)
+
+    // The conductor receives the verifier output, not a bare status.
+    const events = takeMergeEvents(root)
+    const isolated = events.find((event) => event.kind === "verify-failed")
+    expect(isolated && isolated.kind === "verify-failed" ? isolated.output : "").toContain("test -f b.txt")
+    const digest = digestEvents(root, events)
+    expect(digest.merged).toEqual(["a", "c"])
+    expect(digest.text).toContain('The merge queue isolated "b"')
+    expect(digest.text).toContain("FAIL b")
+  })
+
+  it("runs audit #2 after the queue drains, over EVERY merge it landed", async () => {
+    const root = tmpRepo()
+    const a = await startItem(root, "a")
+    const b = await startItem(root, "b")
+    writeFileSync(path.join(a, "a.txt"), "a\n")
+    writeFileSync(path.join(b, "b.txt"), "b\n")
+    recordReview(root, "a")
+    recordReview(root, "b")
+    expect(enqueuePending(root, "a").ok).toBe(true)
+    expect(enqueuePending(root, "b").ok).toBe(true)
+
+    const audits: { merged: string[]; pending: string[] }[] = []
+    const result = await drainPending({
+      root,
+      sessionID: "audit-session",
+      audit: async ({ root: audited }) => {
+        // The audit sees the drained queue and BOTH merges, not just the last.
+        const roadmap = JSON.parse(readFileSync(path.join(audited, "docs", "roadmap.json"), "utf8"))
+        audits.push({
+          pending: readPending(audited),
+          merged: roadmap.features.filter((feature: { status: string }) => feature.status === "merged").map((feature: { id: string }) => feature.id),
+        })
+        return { ran: true, pending: false, text: "AUDIT #2 PASS: a, b" }
+      },
+    })
+
+    expect(result.ok).toBe(true)
+    expect(audits).toHaveLength(1)
+    expect(audits[0]?.pending).toEqual([])
+    expect(audits[0]?.merged).toEqual(["a", "b"])
+    expect(result.audit).toContain("AUDIT #2 PASS")
+
+    // The audit verdict is a durable event the conductor reads once.
+    const events = takeMergeEvents(root)
+    expect(events.some((event) => event.kind === "audit")).toBe(true)
+    expect(digestEvents(root, events).text).toContain("AUDIT #2 PASS")
+  })
+
+  it("does not run audit #2 for a bare drain without a session", async () => {
+    const root = tmpRepo()
+    const a = await startItem(root, "a")
+    writeFileSync(path.join(a, "a.txt"), "a\n")
+    recordReview(root, "a")
+    expect(enqueuePending(root, "a").ok).toBe(true)
+
+    let audits = 0
+    const result = await drainPending({ root, audit: async () => { audits++; return { ran: false, pending: false, text: "should not run" } } })
+
+    expect(result.ok).toBe(true)
+    expect(result.audit).toBeUndefined()
+    expect(audits).toBe(0)
+    expect(takeMergeEvents(root).some((event) => event.kind === "audit")).toBe(false)
   })
 })

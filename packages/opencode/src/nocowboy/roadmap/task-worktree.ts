@@ -23,7 +23,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { AUDIT_BASELINES } from "@/nocowboy/audit/baseline"
 import { parseRenameMap, rewriteRoadmapVerify, rewriteVerifyPath } from "./verify-drift"
-import { runMergeQueue, type QueueStepOutcome } from "./merge-queue"
+import { runMergeQueue, stackCommandsFor, stackVerifyCommands, type QueueStepOutcome } from "./merge-queue"
 import {
   buildTouchMap,
   importNeighbors,
@@ -2335,6 +2335,12 @@ export interface FinishQueueResult {
   runs: number
   /** Verifier runs spent inside bisection alone (the O(log N) cost). */
   bisectionRuns: number
+  /**
+   * The stack verifier the queue resolved from the items themselves (project
+   * override first, then each item's own directives). Absent for the single
+   * delegated `finish` path; never empty for a stack run.
+   */
+  stackVerify?: string[]
   /** True when one id was given: finish ran exactly as before. */
   single: boolean
   /** The trunk commit a single-branch queue landed (the merge proof's HEAD). */
@@ -2355,7 +2361,7 @@ export interface FinishQueueResult {
 }
 
 type StackPreparation =
-  | { ok: true; directories: Map<string, string> }
+  | { ok: true; directories: Map<string, string>; trees: Map<string, string> }
   | {
       ok: false
       error: string
@@ -2363,6 +2369,7 @@ type StackPreparation =
       cancelled?: boolean
       timedOut?: boolean
       directories: Map<string, string>
+      trees: Map<string, string>
     }
 
 /**
@@ -2382,16 +2389,17 @@ async function prepareStack(
   message?: string,
 ): Promise<StackPreparation> {
   const directories = new Map<string, string>()
+  const trees = new Map<string, string>()
   for (const id of ids) directories.set(id, worktreePath(root, id))
 
   const head = await git(ctx, root, ["rev-parse", "HEAD"], "HEAD trunk", { quiet: true })
-  if (!head.ok) return { ok: false, error: failure(head, "failed to resolve the trunk HEAD"), directories }
+  if (!head.ok) return { ok: false, error: failure(head, "failed to resolve the trunk HEAD"), directories, trees }
   let onto = head.stdout.trim()
 
   for (const id of ids) {
     const directory = worktreePath(root, id)
     if (!existsSync(directory)) {
-      return { ok: false, error: `no worktree for "${id}" (${directory}); start it before queuing`, directories }
+      return { ok: false, error: `no worktree for "${id}" (${directory}); start it before queuing`, directories, trees }
     }
     const original = originalTips.get(id)
     if (original) {
@@ -2399,27 +2407,28 @@ async function prepareStack(
       // means someone edited it mid-queue; resetting would destroy that work.
       const status = await git(ctx, directory, ["status", "--porcelain", "--untracked-files=all"], "Состояние worktree", { quiet: true })
       if (!status.ok) {
-        return { ok: false, error: failure(status, "failed to read worktree status"), cancelled: status.cancelled, timedOut: status.timedOut, directories }
+        return { ok: false, error: failure(status, "failed to read worktree status"), cancelled: status.cancelled, timedOut: status.timedOut, directories, trees }
       }
       if (status.stdout) {
         return {
           ok: false,
           error: `"${id}" changed while it was queued; commit or stash it in ${directory}, then run the queue again.`,
           directories,
+          trees,
         }
       }
       const reset = await git(ctx, directory, ["reset", "--hard", original], `Восстановление ${id} перед стеком`, { quiet: true })
       if (!reset.ok) {
-        return { ok: false, error: failure(reset, `could not restore ${id} to its queued tip`), cancelled: reset.cancelled, timedOut: reset.timedOut, directories }
+        return { ok: false, error: failure(reset, `could not restore ${id} to its queued tip`), cancelled: reset.cancelled, timedOut: reset.timedOut, directories, trees }
       }
     } else {
       const work = await commitWorktree(ctx, directory, id, message)
       if (!work.ok) {
-        return { ok: false, error: work.error, cancelled: work.cancelled, timedOut: work.timedOut, directories }
+        return { ok: false, error: work.error, cancelled: work.cancelled, timedOut: work.timedOut, directories, trees }
       }
       const queued = await git(ctx, directory, ["rev-parse", "HEAD"], `HEAD ${id}`, { quiet: true })
       if (!queued.ok) {
-        return { ok: false, error: failure(queued, `failed to resolve the tip of "${id}"`), cancelled: queued.cancelled, timedOut: queued.timedOut, directories }
+        return { ok: false, error: failure(queued, `failed to resolve the tip of "${id}"`), cancelled: queued.cancelled, timedOut: queued.timedOut, directories, trees }
       }
       originalTips.set(id, queued.stdout.trim())
     }
@@ -2444,30 +2453,31 @@ async function prepareStack(
         cancelled: rebased.cancelled,
         timedOut: rebased.timedOut,
         directories,
+        trees,
       }
     }
 
     const tip = await git(ctx, directory, ["rev-parse", "HEAD"], `HEAD ${id}`, { quiet: true })
     if (!tip.ok) {
-      return { ok: false, error: failure(tip, `failed to resolve the rebased tip of "${id}"`), cancelled: tip.cancelled, timedOut: tip.timedOut, directories }
+      return { ok: false, error: failure(tip, `failed to resolve the rebased tip of "${id}"`), cancelled: tip.cancelled, timedOut: tip.timedOut, directories, trees }
     }
     onto = tip.stdout.trim()
 
     // The stack rebase added the previous branches' files to this worktree,
     // which changes its tree without changing the branch's own patch (a
-    // conflict would have aborted above). Re-anchor the already-APPROVED
-    // verdict to the tree that will merge; the single-item path stays strict.
+    // conflict would have aborted above). The tree is recorded here; the
+    // already-APPROVED verdict is re-anchored to it only AFTER the stack
+    // verifier accepted the prefix (`finishQueue`), so a verdict is never
+    // re-anchored to a tree that has not passed the gate. The single-item
+    // `finish` path never re-anchors code drift.
     const stackTree = await git(ctx, directory, ["rev-parse", "HEAD^{tree}"], `Дерево ${id}`, { quiet: true })
     if (!stackTree.ok) {
-      return { ok: false, error: failure(stackTree, `failed to resolve the stacked tree of "${id}"`), cancelled: stackTree.cancelled, timedOut: stackTree.timedOut, directories }
+      return { ok: false, error: failure(stackTree, `failed to resolve the stacked tree of "${id}"`), cancelled: stackTree.cancelled, timedOut: stackTree.timedOut, directories, trees }
     }
-    const reanchored = reanchorReview(root, id, stackTree.stdout.trim())
-    if (!reanchored.ok) {
-      return { ok: false, error: `cannot merge "${id}" in the stack: ${reanchored.error}`, directories }
-    }
+    trees.set(id, stackTree.stdout.trim())
   }
 
-  return { ok: true, directories }
+  return { ok: true, directories, trees }
 }
 
 /** Declared prerequisites of a roadmap feature (both spellings the roadmap reads). */
@@ -2686,6 +2696,35 @@ export async function finishQueue(input: FinishQueueInput): Promise<FinishQueueR
     }
   }
 
+  // The stack gate is the items' OWN verify directives, not a caller argument.
+  // Resolve it before any git work: an item with no runnable proof, or a batch
+  // whose resolved list is empty, is refused with the trunk, worktrees and
+  // branches untouched. An unverified stack is never treated as green.
+  const currentRoadmap = readRoadmapMerged(root)
+  const stackFeatures = new Map<string, unknown>()
+  for (const feature of currentRoadmap.data?.features ?? []) {
+    if (feature && typeof feature.id === "string") stackFeatures.set(feature.id, feature)
+  }
+  const resolved = stackVerifyCommands({
+    ids,
+    features: stackFeatures,
+    ...(commands ? { override: commands } : {}),
+  })
+  if (!resolved.ok) {
+    return {
+      ok: false,
+      merged: [],
+      failed: [],
+      conflicts: [],
+      runs: 0,
+      bisectionRuns: 0,
+      single: false,
+      error: resolved.error,
+      worktreeKept: true,
+      logPath,
+    }
+  }
+
   // Deterministic precheck before touching the stack: every item's actual
   // changed paths (git diff) plus their one-hop import neighbours. Items that
   // share a file or a neighbour are placed in different parallel windows, so
@@ -2716,6 +2755,7 @@ export async function finishQueue(input: FinishQueueInput): Promise<FinishQueueR
 
   const originalTips = new Map<string, string>()
   let directories = new Map<string, string>()
+  let stackedTrees = new Map<string, string>()
 
   const run = (window: string[]) =>
     runMergeQueue({
@@ -2723,6 +2763,7 @@ export async function finishQueue(input: FinishQueueInput): Promise<FinishQueueR
       prepare: async (remaining): Promise<QueueStepOutcome> => {
         const prepared = await prepareStack(ctx, root, remaining, originalTips, message)
         directories = prepared.directories
+        stackedTrees = prepared.trees
         if (prepared.ok) return { ok: true }
         return {
           ok: false,
@@ -2733,18 +2774,37 @@ export async function finishQueue(input: FinishQueueInput): Promise<FinishQueueR
         }
       },
       verify: async (prefix) => {
-        if (!commands || commands.length === 0) return { ok: true }
         const id = prefix[prefix.length - 1]
         const directory = directories.get(id)
         if (!directory) return { ok: false, output: `no prepared worktree for "${id}"` }
-        const result = await runVerify(ctx, directory, commands.map((cmd) => ({ cmd })))
-        if (result.ok) return { ok: true }
-        return {
-          ok: false,
-          output: result.output ?? result.error,
-          cancelled: result.cancelled,
-          timedOut: result.timedOut,
+        // One run per prefix: the project verifier (when given) and every item
+        // in the prefix, in queue order. A cross-item break shows up here and
+        // prefix bisection attributes it to the first branch that cannot stack.
+        const result = await runVerify(ctx, directory, stackCommandsFor(resolved, prefix).map((cmd) => ({ cmd })))
+        if (!result.ok) {
+          // A silent command (grep, test) still has to name itself as evidence:
+          // an empty output falls back to the error, which names the directive.
+          const output = result.output && result.output.trim() ? result.output : result.error
+          return {
+            ok: false,
+            output,
+            cancelled: result.cancelled,
+            timedOut: result.timedOut,
+          }
         }
+        // The stack is green, so the tree that will merge is now proven. Only
+        // HERE is the APPROVED verdict re-anchored to it — never before the
+        // verifier accepted the prefix. A branch isolated as failing keeps its
+        // pre-stack verdict and needs a fix plus a re-review.
+        for (const member of prefix) {
+          const tree = stackedTrees.get(member)
+          if (!tree) return { ok: false, output: `no stacked tree for "${member}"` }
+          const reanchored = reanchorReview(root, member, tree)
+          if (!reanchored.ok) {
+            return { ok: false, output: `cannot re-anchor the review of "${member}" onto the verified stack tree: ${reanchored.error}` }
+          }
+        }
+        return { ok: true }
       },
       merge: async (id): Promise<QueueStepOutcome> => {
         const result = await finish({ root, id, message, ...options })
@@ -2799,6 +2859,7 @@ export async function finishQueue(input: FinishQueueInput): Promise<FinishQueueR
     conflicts: hardStop?.conflicts ?? [],
     runs,
     bisectionRuns,
+    stackVerify: resolved.commands,
     single: false,
     interaction,
     ...(hardStop ? { error: hardStop.error } : {}),

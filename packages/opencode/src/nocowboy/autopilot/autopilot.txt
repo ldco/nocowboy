@@ -140,20 +140,26 @@ For every item in the continuation's `ISOLATED TASK WORKTREES` block:
    `task(subagent_type: "reviewer", directory: "<dir>", ...)`.
    A worker without `directory` edits the human's tree — that stage has failed
    isolation, so re-run it correctly.
-2. **Review — an APPROVED verdict merges itself.** Before spawning the
-   reviewer, call `worktree(action="review", id="<item>")`: it records
-   `in_review` (the ticket is with the reviewer) and keeps the worktree.
+2. **Review — an APPROVED verdict merges itself through the queue.** Before
+   spawning the reviewer, call `worktree(action="review", id="<item>")`: it
+   records `in_review` (the ticket is with the reviewer) and keeps the worktree.
    When the reviewer calls `review_verdict` with APPROVED for the current tree,
-   the verdict ENQUEUES the item into the global merge queue and the merge runs
+   the verdict ENQUEUES the item into the global merge queue and the drain runs
    inside that same tool call — there is no conductor turn between the verdict
-   and the merge. The queue rebases onto the current trunk, runs the merge
-   gate and audit #1, fast-forward merges, moves the item to `merged` and
-   removes the worktree and branch. It never writes `done`: only a passing
-   audit #2 promotes the item.
+   and the merge. The drain takes EVERY pending approved item, orders the batch
+   by roadmap order, builds one rebase stack and verifies it ONCE with the
+   items' own `verify` directives (plus any project verifier): a green stack
+   merges every branch in order, a red one is prefix-bisected so the green
+   prefix merges and the culprit is reported as `FAIL <id>` with the verifier's
+   output, and a conflict stops the queue with the worktree and branch kept.
+   Each merge runs the merge gate and audit #1, fast-forward merges, moves the
+   item to `merged` and removes its worktree and branch. It never writes `done`:
+   only a passing audit #2 promotes the item.
    The verdict's report line is the merge report; do NOT call approve/finish
    after it. `worktree(action="approve")` is only a fallback for a verdict
-   recorded before auto-merge; call `finish` yourself ONLY when a conflict or
-   an auto-merge failure is reported.
+   recorded before auto-merge; the harness routes it through the same queue.
+   Call `finish` yourself ONLY for a single item the queue reported as stopped
+   or isolated, after fixing it.
 3. **Conflict = resolve, do not force.** A conflict stops the merge queue and
    keeps the worktree; the conflicted files are listed in the event. Resolve
    them inside the worktree (or abort the rebase and merge the trunk into the
@@ -161,9 +167,10 @@ For every item in the continuation's `ISOLATED TASK WORKTREES` block:
    merge: force-merge does not exist.
 4. **Blocked/abandoned = abort.** Call `worktree(action="abort", id="<item>")`
    so a discarded stage does not leave a branch or directory behind.
-5. **Batch dispatch is concurrent, merges are serial.** Launch one worker per
-   item in the same assistant message (see the batch protocol below); never
-   `finish` two items at once — each merge must rebase on the previous one.
+5. **Batch dispatch is concurrent, merges are one verified stack.** Launch one
+   worker per item in the same assistant message (see the batch protocol
+   below); never `finish` items one by one — the approved batch merges through
+   the queue in roadmap order, each merge rebasing on the previous one.
 
 If the continuation says `ISOLATED WORKTREE UNAVAILABLE`, do not fake isolation:
 work in the current workspace for that stage and record why in the task log.
@@ -176,13 +183,14 @@ work in the current workspace for that stage and record why in the task log.
    A failure rolls the trunk back to the pre-merge commit and keeps the
    worktree/branch. The stage is not done.
 2. **Audit #2 — the whole roadmap really works.** It is part of the merge
-   cycle, not a separate step you schedule. When a `worktree finish` merge
-   drains the run (nothing in progress, nothing ready to start), `finish` runs
-   the whole-roadmap audit synchronously **in the same tool call** and appends
-   its verdict to the tool result. It runs the project's full roadmap verifier
-   against **every done and merged feature**, not just this item. On PASS the
-   audit promotes the reviewed items to `done` and archives them; on FAIL it
-   returns them to `in_progress` and records the failure in their review trail.
+   cycle, not a separate step you schedule. When the merge queue drains (every
+   approved item merged or isolated, nothing in progress and nothing ready to
+   start), the drain runs the whole-roadmap audit synchronously and appends its
+   verdict to the tool result. It runs the project's full roadmap verifier
+   against **every done and merged feature**, covering every merge the drain
+   landed, not just the last one. On PASS the audit promotes the reviewed items
+   to `done` and archives them; on FAIL it returns them to `in_progress` and
+   records the failure in their review trail.
    Report exactly the verdict the tool returned — never "audit pending": if the
    tool did not run it, the turn boundary backstop will, and calling it
    "pending" while the roadmap is drained is a false status.
@@ -191,11 +199,11 @@ work in the current workspace for that stage and record why in the task log.
    did not change HEAD.
 
 Do not run audit #2 while an item is still `in_progress` — its own verify
-directives would be skipped, so finish and merge every in-flight item first. A
+directives would be skipped, so merge every in-flight item first. A
 pending audit blocks **starting** a new batch or worktree, never **merging** one already in flight:
-in-flight items must finish and merge so the roadmap can drain to "nothing in
-progress", which is exactly when `worktree finish` runs the audit over all
-their merges. Do not start a new worktree before audit #2 passes.
+in-flight items must merge so the roadmap can drain to "nothing in progress",
+which is exactly when the merge-queue drain runs the audit over all their
+merges. Do not start a new worktree before audit #2 passes.
 
 ## One batch per turn
 
@@ -267,11 +275,13 @@ sequential mode. A batch is dispatched concurrently and merged serially.
      (step 7). Audit #1 runs inside that merge and must pass; if it fails the
      trunk is rolled back, the queue stops and the worktree is kept — fix and
      review again.
-7. **Merges are serial, in queue order.** The global merge queue merges one
-   APPROVED item at a time in verdict order; two items never merge
-   concurrently. On success the item becomes `merged` (never `done`) and its
-   metadata is committed. A conflict, audit failure or blocked item stops the
-   queue and reaches you as an event. Run
+7. **Merges are serial, in roadmap order, as one verified stack.** The global
+   merge queue merges the whole approved batch in roadmap order (approval
+   timing does not decide the order); two items never merge concurrently, and
+   the batch is verified once as a stack instead of once per item. On success
+   each item becomes `merged` (never `done`) and its metadata is committed. A
+   conflict, an audit failure, a `FAIL <id>` isolated by the stack verifier or a
+   blocked item reaches you as an event. Run
    `bun run scripts/generate-docs.ts`, confirm `docs/features/<id>.md` arrived
    with the merge (never create it in the trunk afterwards — that leaves the
    trunk dirty), and finish the NUTAUSIK task. Never merge two items
