@@ -9405,7 +9405,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/registry.ts"
                 },
                 "region": {
-                  "startLine": 64
+                  "startLine": 66
                 }
               }
             }
@@ -9437,7 +9437,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/registry.ts"
                 },
                 "region": {
-                  "startLine": 71
+                  "startLine": 73
                 }
               }
             }
@@ -9469,7 +9469,7 @@
                   "uri": "packages/opencode/src/nocowboy/audit/registry.ts"
                 },
                 "region": {
-                  "startLine": 189
+                  "startLine": 191
                 }
               }
             }
@@ -27876,7 +27876,7 @@
                   "uri": "packages/opencode/src/config/config.ts"
                 },
                 "region": {
-                  "startLine": 1410
+                  "startLine": 1422
                 }
               }
             }
@@ -50556,6 +50556,73 @@
               "\"apiKey: \\\"test-openai-key\\\",\",",
               "\"apiKey: \\\"test-anthropic-key\\\",\",",
               "\"apiKey: \\\"test-google-key\\\",\"",
+              "\"\\\"apiKey: \\\\\\\"env-token\\\\\\\",\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"auth-token\\\\\\\",\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"cf-aig-token\\\\\\\" })\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"auth-key\\\\\\\",\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"test-key\\\\\\\" },\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"test-key\\\\\\\" }])\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"configured-token\\\\\\\",\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"stored-token\\\\\\\" }, request: {} },\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"authenticated-token\\\\\\\", nocowboyOrganizationId: \\\\\\\"authenticated-org\\\\\\\" },\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"configured\\\\\\\" },\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"sk-test\\\\\\\" })\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"sk-test\\\\\\\", headers: { \\\\\\\"x-source\\\\\\\": \\\\\\\"test\\\\\\\" } })\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"sk-test\\\\\\\", auth })\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"sk-test\\\\\\\", auth: RuntimeAuth.bearer(\\\\\\\"oauth-token\\\\\\\") })\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"azure-key\\\\\\\", resourceName: \\\\\\\"resource\\\\\\\" })\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"azure-key\\\\\\\", auth: RuntimeAuth.header(\\\\\\\"api-key\\\\\\\", \\\\\\\"override\\\\\\\") })\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"fixture\\\\\\\" })).toMatchObject({\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"test-bearer\\\\\\\",\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"test-token\\\\\\\",\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"provider-token\\\\\\\",\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"test-giga-token\\\\\\\" })\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"test-giga-token\\\\\\\",\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"fixture\\\\\\\", // kilocode_change\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"azure-key\\\\\\\",\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"fresh-key\\\\\\\", headers: { authorization: \\\\\\\"Bearer stale\\\\\\\" } }),\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"test-key\\\\\\\",\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"test-key\\\\\\\" })\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"fixture\\\\\\\", // kilocode_change\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"test-key\\\\\\\" })\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"test-key\\\\\\\",\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"fixture\\\\\\\" }),\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"kilo-token\\\\\\\",\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"test-token\\\\\\\",\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"{env:NOCOWBOY_CONSOLE_TOKEN}\\\\\\\" } } },\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"idx-token\\\\\\\", baseUrl: \\\\\\\"https://idx.test\\\\\\\", organizationId: \\\\\\\"org_idx\\\\\\\" } } },\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"idx-token\\\\\\\", baseUrl: \\\\\\\"https://idx.test\\\\\\\", organizationId: \\\\\\\"org_idx\\\\\\\" })\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"idx-token\\\\\\\" } } } })).toBe(true)\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"cfg-token\\\\\\\" } } } } }).apiKey,\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"oauth-token\\\\\\\",\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"kilo-token\\\\\\\" }\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"openai-key\\\\\\\" } }, auth)).toBe(false)\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"global-secret\\\\\\\" },\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"secret\\\\\\\" } }\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"secret\\\\\\\" },\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"project-key\\\\\\\", baseUrl: \\\\\\\"https://project.test\\\\\\\" } }\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"provider-key\\\\\\\" } } },\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"secret\\\\\\\" }, searchMinScore: 0.4 },\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"global\\\\\\\" },\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"openai-token\\\\\\\",\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"voyage-token\\\\\\\" },\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"test-key\\\\\\\", baseURL: \\\\\\\"https://apertis.test/v1\\\\\\\" }),\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"second\\\\\\\", baseURL: \\\\\\\"https://second.test/v1\\\\\\\" })\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"test-key\\\\\\\" } } } } })\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"global-secret\\\\\\\" },\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"secret\\\\\\\" },\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"test-key\\\\\\\", baseURL: `${server.url.origin}/v1` },\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"test-key\\\\\\\", baseURL: \\\\\\\"http://localhost:1/v1\\\\\\\" },\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"custom-key\\\\\\\",\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"config-api-key\\\\\\\",\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"test-api-key\\\\\\\",\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"not-needed\\\\\\\",\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"new-key\\\\\\\",\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"test-key\\\\\\\" },\\\"\",",
+              "\"\\\"apiKey: \\\\\\\"test-openai-key\\\\\\\",\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"test-anthropic-key\\\\\\\",\\\",\",",
+              "\"\\\"apiKey: \\\\\\\"test-google-key\\\\\\\",\\\"\",",
+              "\"\\\"\\\\\\\"source\\\\\\\": \\\\\\\"const OPERATIONS: Record<string, (value: number) => number> = {\\\\\\\\n  double: (value) => value * 2,\\\\\\\\n}\\\\\\\\n\\\\\\\\nexport function run(name: string, value: number): number {\\\\\\\\n  const operation = OPERATIONS[name]\\\\\\\\n  if (!operation) throw new Error(\\\\\\\\\\\\\\\"unknown operation\\\\\\\\\\\\\\\")\\\\\\\\n  return operation(value)\\\\\\\\n}\\\\\\\\n\\\\\\\\nexport function render(element: HTMLElement, text: string): void {\\\\\\\\n  element.textContent = text\\\\\\\\n}\\\\\\\\n\\\\\\\\nfunction requiredEnv(name: string): string {\\\\\\\\n  const value = process.env[name]\\\\\\\\n  if (!value) throw new Error(`missing ${name}`)\\\\\\\\n  return value\\\\\\\\n}\\\\\\\\n\\\\\\\\nexport const config = {\\\\\\\\n  apiKey: requiredEnv(\\\\\\\\\\\\\\\"API_KEY\\\\\\\\\\\\\\\"),\\\\\\\\n  password: requiredEnv(\\\\\\\\\\\\\\\"DB_PASSWORD\\\\\\\\\\\\\\\"),\\\\\\\\n}\\\\\\\\n\\\\\\\\nexport async function saveAll(items: string[]): Promise<void> {\\\\\\\\n  for (const item of items) await save(item)\\\\\\\\n}\\\\\\\\n\\\\\\\"\\\"\"",
               "\"\\\"source\\\": \\\"const OPERATIONS: Record<string, (value: number) => number> = {\\\\n  double: (value) => value * 2,\\\\n}\\\\n\\\\nexport function run(name: string, value: number): number {\\\\n  const operation = OPERATIONS[name]\\\\n  if (!operation) throw new Error(\\\\\\\"unknown operation\\\\\\\")\\\\n  return operation(value)\\\\n}\\\\n\\\\nexport function render(element: HTMLElement, text: string): void {\\\\n  element.textContent = text\\\\n}\\\\n\\\\nfunction requiredEnv(name: string): string {\\\\n  const value = process.env[name]\\\\n  if (!value) throw new Error(`missing ${name}`)\\\\n  return value\\\\n}\\\\n\\\\nexport const config = {\\\\n  apiKey: requiredEnv(\\\\\\\"API_KEY\\\\\\\"),\\\\n  password: requiredEnv(\\\\\\\"DB_PASSWORD\\\\\\\"),\\\\n}\\\\n\\\\nexport async function saveAll(items: string[]): Promise<void> {\\\\n  for (const item of items) await save(item)\\\\n}\\\\n\\\"\""
             ],
             "repro": "nocowboy audit full (asset detector)"
@@ -50587,7 +50654,8 @@
             "detector": "deterministic",
             "ruleVersion": "1.0.0",
             "evidence": [
-              "\"API_KEY: \\\"secret123\\\",\""
+              "\"API_KEY: \\\"secret123\\\",\"",
+              "\"\\\"API_KEY: \\\\\\\"secret123\\\\\\\",\\\"\""
             ],
             "repro": "nocowboy audit full (asset detector)"
           }
@@ -50630,6 +50698,19 @@
               "\"password: \\\"secret\\\", username: \\\"kilo\\\" }).request(path) // kilocode_change\",",
               "\"password: \\\"secret\\\", username: \\\"kilo\\\" }).request(\\\"/\\\", {\"",
               "\"password: \\\"shared-server-secret\\\" }\"",
+              "\"\\\"password: \\\\\\\"rss-benchmark-secret\\\\\\\" }\\\"\",",
+              "\"\\\"password: \\\\\\\"cli-secret\\\\\\\", username: \\\\\\\"bob\\\\\\\" })).toEqual({\\\"\",",
+              "\"\\\"password: \\\\\\\"secret\\\\\\\" })),\\\"\",",
+              "\"\\\"password: \\\\\\\"secret\\\\\\\" } }).request(\\\"\",",
+              "\"\\\"password: \\\\\\\"listen-secret\\\\\\\" }\\\"\",",
+              "\"\\\"password: \\\\\\\"secret\\\\\\\" })\\\"\",",
+              "\"\\\"password: \\\\\\\"secret\\\\\\\" }).file.read({ path: \\\\\\\"hello.txt\\\\\\\" }),\\\",\",",
+              "\"\\\"password: \\\\\\\"secret\\\\\\\",\\\"\",",
+              "\"\\\"password: \\\\\\\"secret\\\\\\\",\\\",\",",
+              "\"\\\"password: \\\\\\\"secret\\\\\\\", username: \\\\\\\"kilo\\\\\\\" }).request(path) // kilocode_change\\\",\",",
+              "\"\\\"password: \\\\\\\"secret\\\\\\\", username: \\\\\\\"kilo\\\\\\\" }).request(\\\\\\\"/\\\\\\\", {\\\"\",",
+              "\"\\\"password: \\\\\\\"shared-server-secret\\\\\\\" }\\\"\",",
+              "\"\\\"\\\\\\\"source\\\\\\\": \\\\\\\"export const config = {\\\\\\\\n  password: \\\\\\\\\\\\\\\"hunter2hunter2\\\\\\\\\\\\\\\",\\\\\\\\n}\\\\\\\\n\\\\\\\"\\\"\"",
               "\"\\\"source\\\": \\\"export const config = {\\\\n  password: \\\\\\\"hunter2hunter2\\\\\\\",\\\\n}\\\\n\\\"\""
             ],
             "repro": "nocowboy audit full (asset detector)"
@@ -50669,7 +50750,16 @@
               "\"secret: \\\"supersecretkey\\\",\",",
               "\"secret: \\\"secret\\\", url: \\\"https://ok.example.com\\\" }),\",",
               "\"secret: \\\"secret\\\", url: \\\"https://missing.example.com\\\" }),\"",
-              "\"SECRET = \\\"wake-secret-0123456789\\\"\""
+              "\"SECRET = \\\"wake-secret-0123456789\\\"\"",
+              "\"\\\"secret: \\\\\\\"ignore-notebook-metadata\\\\\\\" },\\\"\",",
+              "\"\\\"secret = \\\\\\\"user secret prompt\\\\\\\"\\\"\",",
+              "\"\\\"secret = \\\\\\\"correct-horse-battery-staple\\\\\\\"\\\"\",",
+              "\"\\\"secret = \\\\\\\"OPERATION-NIGHTJAR-SECRET-9f3a\\\\\\\"\\\"\",",
+              "\"\\\"secret: \\\\\\\"sec_123\\\\\\\",\\\"\",",
+              "\"\\\"secret: \\\\\\\"supersecretkey\\\\\\\",\\\",\",",
+              "\"\\\"secret: \\\\\\\"secret\\\\\\\", url: \\\\\\\"https://ok.example.com\\\\\\\" }),\\\",\",",
+              "\"\\\"secret: \\\\\\\"secret\\\\\\\", url: \\\\\\\"https://missing.example.com\\\\\\\" }),\\\"\",",
+              "\"\\\"SECRET = \\\\\\\"wake-secret-0123456789\\\\\\\"\\\"\""
             ],
             "repro": "nocowboy audit full (asset detector)"
           }
@@ -51020,161 +51110,6 @@
           "ruleIndex": 17,
           "level": "warning",
           "message": {
-            "text": "backticked repository path does not exist: packages/opencode/src/nocowboy/audit/stacks/profiles/nocowboy.ts"
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "docs/ROADMAP.md"
-                },
-                "region": {
-                  "startLine": 46
-                }
-              }
-            }
-          ],
-          "properties": {
-            "language": "markdown",
-            "severity": "warning",
-            "confidence": "hypothesis",
-            "detector": "deterministic",
-            "ruleVersion": "1.0.0",
-            "evidence": [
-              "packages/opencode/src/nocowboy/audit/stacks/profiles/nocowboy.ts"
-            ],
-            "repro": "nocowboy audit full (asset detector)"
-          }
-        },
-        {
-          "ruleId": "markdown/asset/markdown-stale-reference",
-          "ruleIndex": 17,
-          "level": "warning",
-          "message": {
-            "text": "backticked repository path does not exist: src/project/pm.config.ts"
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "docs/ROADMAP.md"
-                },
-                "region": {
-                  "startLine": 77
-                }
-              }
-            }
-          ],
-          "properties": {
-            "language": "markdown",
-            "severity": "warning",
-            "confidence": "hypothesis",
-            "detector": "deterministic",
-            "ruleVersion": "1.0.0",
-            "evidence": [
-              "src/project/pm.config.ts"
-            ],
-            "repro": "nocowboy audit full (asset detector)"
-          }
-        },
-        {
-          "ruleId": "markdown/asset/markdown-stale-reference",
-          "ruleIndex": 17,
-          "level": "warning",
-          "message": {
-            "text": "backticked repository path does not exist: src/lib/config/modules.ts"
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "docs/ROADMAP.md"
-                },
-                "region": {
-                  "startLine": 77
-                }
-              }
-            }
-          ],
-          "properties": {
-            "language": "markdown",
-            "severity": "warning",
-            "confidence": "hypothesis",
-            "detector": "deterministic",
-            "ruleVersion": "1.0.0",
-            "evidence": [
-              "src/lib/config/modules.ts"
-            ],
-            "repro": "nocowboy audit full (asset detector)"
-          }
-        },
-        {
-          "ruleId": "markdown/asset/markdown-stale-reference",
-          "ruleIndex": 17,
-          "level": "warning",
-          "message": {
-            "text": "backticked repository path does not exist: docs/contributing/pm4-style-rules.md"
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "docs/ROADMAP.md"
-                },
-                "region": {
-                  "startLine": 79
-                }
-              }
-            }
-          ],
-          "properties": {
-            "language": "markdown",
-            "severity": "warning",
-            "confidence": "hypothesis",
-            "detector": "deterministic",
-            "ruleVersion": "1.0.0",
-            "evidence": [
-              "docs/contributing/pm4-style-rules.md"
-            ],
-            "repro": "nocowboy audit full (asset detector)"
-          }
-        },
-        {
-          "ruleId": "markdown/asset/markdown-stale-reference",
-          "ruleIndex": 17,
-          "level": "warning",
-          "message": {
-            "text": "backticked repository path does not exist: packages/opencode/src/nocowboy/audit/stacks/profiles/puppetmaster.ts"
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "docs/ROADMAP.md"
-                },
-                "region": {
-                  "startLine": 89
-                }
-              }
-            }
-          ],
-          "properties": {
-            "language": "markdown",
-            "severity": "warning",
-            "confidence": "hypothesis",
-            "detector": "deterministic",
-            "ruleVersion": "1.0.0",
-            "evidence": [
-              "packages/opencode/src/nocowboy/audit/stacks/profiles/puppetmaster.ts"
-            ],
-            "repro": "nocowboy audit full (asset detector)"
-          }
-        },
-        {
-          "ruleId": "markdown/asset/markdown-stale-reference",
-          "ruleIndex": 17,
-          "level": "warning",
-          "message": {
             "text": "backticked repository path does not exist: packages/opencode/src/nocowboy/roadmap/evidence-report.ts"
           },
           "locations": [
@@ -51184,7 +51119,7 @@
                   "uri": "docs/ROADMAP.md"
                 },
                 "region": {
-                  "startLine": 409
+                  "startLine": 242
                 }
               }
             }
@@ -51215,7 +51150,7 @@
                   "uri": "docs/ROADMAP.md"
                 },
                 "region": {
-                  "startLine": 410
+                  "startLine": 243
                 }
               }
             }
@@ -51246,7 +51181,7 @@
                   "uri": "docs/ROADMAP.md"
                 },
                 "region": {
-                  "startLine": 410
+                  "startLine": 243
                 }
               }
             }
@@ -51277,7 +51212,7 @@
                   "uri": "docs/ROADMAP.md"
                 },
                 "region": {
-                  "startLine": 512
+                  "startLine": 345
                 }
               }
             }
@@ -51308,7 +51243,7 @@
                   "uri": "docs/ROADMAP.md"
                 },
                 "region": {
-                  "startLine": 561
+                  "startLine": 394
                 }
               }
             }
@@ -55165,6 +55100,161 @@
             "ruleVersion": "1.0.0",
             "evidence": [
               "packaging/mcp-servers"
+            ],
+            "repro": "nocowboy audit full (asset detector)"
+          }
+        },
+        {
+          "ruleId": "markdown/asset/markdown-stale-reference",
+          "ruleIndex": 17,
+          "level": "warning",
+          "message": {
+            "text": "backticked repository path does not exist: packages/indexing"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "docs/features/audit-no-cowboy-profile.md"
+                },
+                "region": {
+                  "startLine": 43
+                }
+              }
+            }
+          ],
+          "properties": {
+            "language": "markdown",
+            "severity": "warning",
+            "confidence": "hypothesis",
+            "detector": "deterministic",
+            "ruleVersion": "1.0.0",
+            "evidence": [
+              "packages/indexing"
+            ],
+            "repro": "nocowboy audit full (asset detector)"
+          }
+        },
+        {
+          "ruleId": "markdown/asset/markdown-stale-reference",
+          "ruleIndex": 17,
+          "level": "warning",
+          "message": {
+            "text": "backticked repository path does not exist: packages/telemetry"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "docs/features/audit-no-cowboy-profile.md"
+                },
+                "region": {
+                  "startLine": 44
+                }
+              }
+            }
+          ],
+          "properties": {
+            "language": "markdown",
+            "severity": "warning",
+            "confidence": "hypothesis",
+            "detector": "deterministic",
+            "ruleVersion": "1.0.0",
+            "evidence": [
+              "packages/telemetry"
+            ],
+            "repro": "nocowboy audit full (asset detector)"
+          }
+        },
+        {
+          "ruleId": "markdown/asset/markdown-stale-reference",
+          "ruleIndex": 17,
+          "level": "warning",
+          "message": {
+            "text": "backticked repository path does not exist: src/project/pm.config.ts"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "docs/features/audit-puppetmaster-profile.md"
+                },
+                "region": {
+                  "startLine": 23
+                }
+              }
+            }
+          ],
+          "properties": {
+            "language": "markdown",
+            "severity": "warning",
+            "confidence": "hypothesis",
+            "detector": "deterministic",
+            "ruleVersion": "1.0.0",
+            "evidence": [
+              "src/project/pm.config.ts"
+            ],
+            "repro": "nocowboy audit full (asset detector)"
+          }
+        },
+        {
+          "ruleId": "markdown/asset/markdown-stale-reference",
+          "ruleIndex": 17,
+          "level": "warning",
+          "message": {
+            "text": "backticked repository path does not exist: src/lib/config/modules.ts"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "docs/features/audit-puppetmaster-profile.md"
+                },
+                "region": {
+                  "startLine": 24
+                }
+              }
+            }
+          ],
+          "properties": {
+            "language": "markdown",
+            "severity": "warning",
+            "confidence": "hypothesis",
+            "detector": "deterministic",
+            "ruleVersion": "1.0.0",
+            "evidence": [
+              "src/lib/config/modules.ts"
+            ],
+            "repro": "nocowboy audit full (asset detector)"
+          }
+        },
+        {
+          "ruleId": "markdown/asset/markdown-stale-reference",
+          "ruleIndex": 17,
+          "level": "warning",
+          "message": {
+            "text": "backticked repository path does not exist: docs/contributing/pm4-style-rules.md"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "docs/features/audit-puppetmaster-profile.md"
+                },
+                "region": {
+                  "startLine": 85
+                }
+              }
+            }
+          ],
+          "properties": {
+            "language": "markdown",
+            "severity": "warning",
+            "confidence": "hypothesis",
+            "detector": "deterministic",
+            "ruleVersion": "1.0.0",
+            "evidence": [
+              "docs/contributing/pm4-style-rules.md"
             ],
             "repro": "nocowboy audit full (asset detector)"
           }
@@ -64506,7 +64596,7 @@
           "variant": "full",
           "version": "1.25.0",
           "date": "2026-11-08",
-          "commit": "97cf6b8e3e8b"
+          "commit": "d06c68475d59"
         }
       }
     }

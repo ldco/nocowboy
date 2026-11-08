@@ -2,7 +2,7 @@
   "variant": "full",
   "version": "1.25.0",
   "date": "2026-11-08",
-  "commit": "97cf6b8e3e8b",
+  "commit": "d06c68475d59",
   "mode": "full",
   "findings": 2020,
   "confirmed": [
@@ -4781,7 +4781,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/registry.ts",
-      "line": 64,
+      "line": 66,
       "evidence": [
         "exported as `AuditRuleError`",
         "no incoming import or call edge outside the entrypoint allowlist"
@@ -4798,7 +4798,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/registry.ts",
-      "line": 71,
+      "line": 73,
       "evidence": [
         "exported as `DuplicateAuditRuleError`",
         "no incoming import or call edge outside the entrypoint allowlist"
@@ -4815,7 +4815,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/nocowboy/audit/registry.ts",
-      "line": 189,
+      "line": 191,
       "evidence": [
         "exported as `NormalizedFindings`",
         "no incoming import or call edge outside the entrypoint allowlist"
@@ -14627,7 +14627,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "packages/opencode/src/config/config.ts",
-      "line": 1410,
+      "line": 1422,
       "evidence": [
         "self re-export: `export ... from \"./config\"`",
         "the specifier resolves to the same file (packages/opencode/src/config/config.ts)",
@@ -26587,6 +26587,73 @@
         "\"apiKey: \\\"test-openai-key\\\",\",",
         "\"apiKey: \\\"test-anthropic-key\\\",\",",
         "\"apiKey: \\\"test-google-key\\\",\"",
+        "\"\\\"apiKey: \\\\\\\"env-token\\\\\\\",\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"auth-token\\\\\\\",\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"cf-aig-token\\\\\\\" })\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"auth-key\\\\\\\",\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"test-key\\\\\\\" },\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"test-key\\\\\\\" }])\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"configured-token\\\\\\\",\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"stored-token\\\\\\\" }, request: {} },\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"authenticated-token\\\\\\\", nocowboyOrganizationId: \\\\\\\"authenticated-org\\\\\\\" },\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"configured\\\\\\\" },\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"sk-test\\\\\\\" })\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"sk-test\\\\\\\", headers: { \\\\\\\"x-source\\\\\\\": \\\\\\\"test\\\\\\\" } })\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"sk-test\\\\\\\", auth })\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"sk-test\\\\\\\", auth: RuntimeAuth.bearer(\\\\\\\"oauth-token\\\\\\\") })\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"azure-key\\\\\\\", resourceName: \\\\\\\"resource\\\\\\\" })\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"azure-key\\\\\\\", auth: RuntimeAuth.header(\\\\\\\"api-key\\\\\\\", \\\\\\\"override\\\\\\\") })\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"fixture\\\\\\\" })).toMatchObject({\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"test-bearer\\\\\\\",\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"test-token\\\\\\\",\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"provider-token\\\\\\\",\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"test-giga-token\\\\\\\" })\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"test-giga-token\\\\\\\",\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"fixture\\\\\\\", // kilocode_change\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"azure-key\\\\\\\",\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"fresh-key\\\\\\\", headers: { authorization: \\\\\\\"Bearer stale\\\\\\\" } }),\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"test-key\\\\\\\",\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"test-key\\\\\\\" })\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"fixture\\\\\\\", // kilocode_change\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"test-key\\\\\\\" })\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"test-key\\\\\\\",\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"fixture\\\\\\\" }),\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"kilo-token\\\\\\\",\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"test-token\\\\\\\",\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"{env:NOCOWBOY_CONSOLE_TOKEN}\\\\\\\" } } },\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"idx-token\\\\\\\", baseUrl: \\\\\\\"https://idx.test\\\\\\\", organizationId: \\\\\\\"org_idx\\\\\\\" } } },\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"idx-token\\\\\\\", baseUrl: \\\\\\\"https://idx.test\\\\\\\", organizationId: \\\\\\\"org_idx\\\\\\\" })\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"idx-token\\\\\\\" } } } })).toBe(true)\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"cfg-token\\\\\\\" } } } } }).apiKey,\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"oauth-token\\\\\\\",\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"kilo-token\\\\\\\" }\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"openai-key\\\\\\\" } }, auth)).toBe(false)\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"global-secret\\\\\\\" },\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"secret\\\\\\\" } }\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"secret\\\\\\\" },\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"project-key\\\\\\\", baseUrl: \\\\\\\"https://project.test\\\\\\\" } }\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"provider-key\\\\\\\" } } },\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"secret\\\\\\\" }, searchMinScore: 0.4 },\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"global\\\\\\\" },\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"openai-token\\\\\\\",\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"voyage-token\\\\\\\" },\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"test-key\\\\\\\", baseURL: \\\\\\\"https://apertis.test/v1\\\\\\\" }),\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"second\\\\\\\", baseURL: \\\\\\\"https://second.test/v1\\\\\\\" })\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"test-key\\\\\\\" } } } } })\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"global-secret\\\\\\\" },\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"secret\\\\\\\" },\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"test-key\\\\\\\", baseURL: `${server.url.origin}/v1` },\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"test-key\\\\\\\", baseURL: \\\\\\\"http://localhost:1/v1\\\\\\\" },\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"custom-key\\\\\\\",\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"config-api-key\\\\\\\",\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"test-api-key\\\\\\\",\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"not-needed\\\\\\\",\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"new-key\\\\\\\",\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"test-key\\\\\\\" },\\\"\",",
+        "\"\\\"apiKey: \\\\\\\"test-openai-key\\\\\\\",\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"test-anthropic-key\\\\\\\",\\\",\",",
+        "\"\\\"apiKey: \\\\\\\"test-google-key\\\\\\\",\\\"\",",
+        "\"\\\"\\\\\\\"source\\\\\\\": \\\\\\\"const OPERATIONS: Record<string, (value: number) => number> = {\\\\\\\\n  double: (value) => value * 2,\\\\\\\\n}\\\\\\\\n\\\\\\\\nexport function run(name: string, value: number): number {\\\\\\\\n  const operation = OPERATIONS[name]\\\\\\\\n  if (!operation) throw new Error(\\\\\\\\\\\\\\\"unknown operation\\\\\\\\\\\\\\\")\\\\\\\\n  return operation(value)\\\\\\\\n}\\\\\\\\n\\\\\\\\nexport function render(element: HTMLElement, text: string): void {\\\\\\\\n  element.textContent = text\\\\\\\\n}\\\\\\\\n\\\\\\\\nfunction requiredEnv(name: string): string {\\\\\\\\n  const value = process.env[name]\\\\\\\\n  if (!value) throw new Error(`missing ${name}`)\\\\\\\\n  return value\\\\\\\\n}\\\\\\\\n\\\\\\\\nexport const config = {\\\\\\\\n  apiKey: requiredEnv(\\\\\\\\\\\\\\\"API_KEY\\\\\\\\\\\\\\\"),\\\\\\\\n  password: requiredEnv(\\\\\\\\\\\\\\\"DB_PASSWORD\\\\\\\\\\\\\\\"),\\\\\\\\n}\\\\\\\\n\\\\\\\\nexport async function saveAll(items: string[]): Promise<void> {\\\\\\\\n  for (const item of items) await save(item)\\\\\\\\n}\\\\\\\\n\\\\\\\"\\\"\"",
         "\"\\\"source\\\": \\\"const OPERATIONS: Record<string, (value: number) => number> = {\\\\n  double: (value) => value * 2,\\\\n}\\\\n\\\\nexport function run(name: string, value: number): number {\\\\n  const operation = OPERATIONS[name]\\\\n  if (!operation) throw new Error(\\\\\\\"unknown operation\\\\\\\")\\\\n  return operation(value)\\\\n}\\\\n\\\\nexport function render(element: HTMLElement, text: string): void {\\\\n  element.textContent = text\\\\n}\\\\n\\\\nfunction requiredEnv(name: string): string {\\\\n  const value = process.env[name]\\\\n  if (!value) throw new Error(`missing ${name}`)\\\\n  return value\\\\n}\\\\n\\\\nexport const config = {\\\\n  apiKey: requiredEnv(\\\\\\\"API_KEY\\\\\\\"),\\\\n  password: requiredEnv(\\\\\\\"DB_PASSWORD\\\\\\\"),\\\\n}\\\\n\\\\nexport async function saveAll(items: string[]): Promise<void> {\\\\n  for (const item of items) await save(item)\\\\n}\\\\n\\\"\""
       ],
       "repro": "nocowboy audit full (asset detector)",
@@ -26603,7 +26670,8 @@
       "path": "docs/audit/2026-11-08-audit.json",
       "line": 791,
       "evidence": [
-        "\"API_KEY: \\\"secret123\\\",\""
+        "\"API_KEY: \\\"secret123\\\",\"",
+        "\"\\\"API_KEY: \\\\\\\"secret123\\\\\\\",\\\"\""
       ],
       "repro": "nocowboy audit full (asset detector)",
       "message": "possible secret in api_key"
@@ -26631,6 +26699,19 @@
         "\"password: \\\"secret\\\", username: \\\"kilo\\\" }).request(path) // kilocode_change\",",
         "\"password: \\\"secret\\\", username: \\\"kilo\\\" }).request(\\\"/\\\", {\"",
         "\"password: \\\"shared-server-secret\\\" }\"",
+        "\"\\\"password: \\\\\\\"rss-benchmark-secret\\\\\\\" }\\\"\",",
+        "\"\\\"password: \\\\\\\"cli-secret\\\\\\\", username: \\\\\\\"bob\\\\\\\" })).toEqual({\\\"\",",
+        "\"\\\"password: \\\\\\\"secret\\\\\\\" })),\\\"\",",
+        "\"\\\"password: \\\\\\\"secret\\\\\\\" } }).request(\\\"\",",
+        "\"\\\"password: \\\\\\\"listen-secret\\\\\\\" }\\\"\",",
+        "\"\\\"password: \\\\\\\"secret\\\\\\\" })\\\"\",",
+        "\"\\\"password: \\\\\\\"secret\\\\\\\" }).file.read({ path: \\\\\\\"hello.txt\\\\\\\" }),\\\",\",",
+        "\"\\\"password: \\\\\\\"secret\\\\\\\",\\\"\",",
+        "\"\\\"password: \\\\\\\"secret\\\\\\\",\\\",\",",
+        "\"\\\"password: \\\\\\\"secret\\\\\\\", username: \\\\\\\"kilo\\\\\\\" }).request(path) // kilocode_change\\\",\",",
+        "\"\\\"password: \\\\\\\"secret\\\\\\\", username: \\\\\\\"kilo\\\\\\\" }).request(\\\\\\\"/\\\\\\\", {\\\"\",",
+        "\"\\\"password: \\\\\\\"shared-server-secret\\\\\\\" }\\\"\",",
+        "\"\\\"\\\\\\\"source\\\\\\\": \\\\\\\"export const config = {\\\\\\\\n  password: \\\\\\\\\\\\\\\"hunter2hunter2\\\\\\\\\\\\\\\",\\\\\\\\n}\\\\\\\\n\\\\\\\"\\\"\"",
         "\"\\\"source\\\": \\\"export const config = {\\\\n  password: \\\\\\\"hunter2hunter2\\\\\\\",\\\\n}\\\\n\\\"\""
       ],
       "repro": "nocowboy audit full (asset detector)",
@@ -26655,7 +26736,16 @@
         "\"secret: \\\"supersecretkey\\\",\",",
         "\"secret: \\\"secret\\\", url: \\\"https://ok.example.com\\\" }),\",",
         "\"secret: \\\"secret\\\", url: \\\"https://missing.example.com\\\" }),\"",
-        "\"SECRET = \\\"wake-secret-0123456789\\\"\""
+        "\"SECRET = \\\"wake-secret-0123456789\\\"\"",
+        "\"\\\"secret: \\\\\\\"ignore-notebook-metadata\\\\\\\" },\\\"\",",
+        "\"\\\"secret = \\\\\\\"user secret prompt\\\\\\\"\\\"\",",
+        "\"\\\"secret = \\\\\\\"correct-horse-battery-staple\\\\\\\"\\\"\",",
+        "\"\\\"secret = \\\\\\\"OPERATION-NIGHTJAR-SECRET-9f3a\\\\\\\"\\\"\",",
+        "\"\\\"secret: \\\\\\\"sec_123\\\\\\\",\\\"\",",
+        "\"\\\"secret: \\\\\\\"supersecretkey\\\\\\\",\\\",\",",
+        "\"\\\"secret: \\\\\\\"secret\\\\\\\", url: \\\\\\\"https://ok.example.com\\\\\\\" }),\\\",\",",
+        "\"\\\"secret: \\\\\\\"secret\\\\\\\", url: \\\\\\\"https://missing.example.com\\\\\\\" }),\\\"\",",
+        "\"\\\"SECRET = \\\\\\\"wake-secret-0123456789\\\\\\\"\\\"\""
       ],
       "repro": "nocowboy audit full (asset detector)",
       "message": "possible secret in secret"
@@ -26837,86 +26927,6 @@
       "message": "backticked repository path does not exist: scripts/principles-check.ts"
     },
     {
-      "id": "af_d9d05e8ca6f98e9231813881d72de2c9",
-      "language": "markdown",
-      "ruleId": "asset/markdown-stale-reference",
-      "ruleVersion": "1.0.0",
-      "severity": "warning",
-      "confidence": "hypothesis",
-      "detector": "deterministic",
-      "path": "docs/ROADMAP.md",
-      "line": 46,
-      "evidence": [
-        "packages/opencode/src/nocowboy/audit/stacks/profiles/nocowboy.ts"
-      ],
-      "repro": "nocowboy audit full (asset detector)",
-      "message": "backticked repository path does not exist: packages/opencode/src/nocowboy/audit/stacks/profiles/nocowboy.ts"
-    },
-    {
-      "id": "af_58d23fd7a5429393197914a61a2148f1",
-      "language": "markdown",
-      "ruleId": "asset/markdown-stale-reference",
-      "ruleVersion": "1.0.0",
-      "severity": "warning",
-      "confidence": "hypothesis",
-      "detector": "deterministic",
-      "path": "docs/ROADMAP.md",
-      "line": 77,
-      "evidence": [
-        "src/project/pm.config.ts"
-      ],
-      "repro": "nocowboy audit full (asset detector)",
-      "message": "backticked repository path does not exist: src/project/pm.config.ts"
-    },
-    {
-      "id": "af_8b9ead5dce05bc1c34b3707d483375e0",
-      "language": "markdown",
-      "ruleId": "asset/markdown-stale-reference",
-      "ruleVersion": "1.0.0",
-      "severity": "warning",
-      "confidence": "hypothesis",
-      "detector": "deterministic",
-      "path": "docs/ROADMAP.md",
-      "line": 77,
-      "evidence": [
-        "src/lib/config/modules.ts"
-      ],
-      "repro": "nocowboy audit full (asset detector)",
-      "message": "backticked repository path does not exist: src/lib/config/modules.ts"
-    },
-    {
-      "id": "af_7978bb512815439cf0e88046203186b6",
-      "language": "markdown",
-      "ruleId": "asset/markdown-stale-reference",
-      "ruleVersion": "1.0.0",
-      "severity": "warning",
-      "confidence": "hypothesis",
-      "detector": "deterministic",
-      "path": "docs/ROADMAP.md",
-      "line": 79,
-      "evidence": [
-        "docs/contributing/pm4-style-rules.md"
-      ],
-      "repro": "nocowboy audit full (asset detector)",
-      "message": "backticked repository path does not exist: docs/contributing/pm4-style-rules.md"
-    },
-    {
-      "id": "af_a2c456ce453e3174e0620ce0f3aa459f",
-      "language": "markdown",
-      "ruleId": "asset/markdown-stale-reference",
-      "ruleVersion": "1.0.0",
-      "severity": "warning",
-      "confidence": "hypothesis",
-      "detector": "deterministic",
-      "path": "docs/ROADMAP.md",
-      "line": 89,
-      "evidence": [
-        "packages/opencode/src/nocowboy/audit/stacks/profiles/puppetmaster.ts"
-      ],
-      "repro": "nocowboy audit full (asset detector)",
-      "message": "backticked repository path does not exist: packages/opencode/src/nocowboy/audit/stacks/profiles/puppetmaster.ts"
-    },
-    {
       "id": "af_b7d38e1ca750a09df9fbbc767de9767d",
       "language": "markdown",
       "ruleId": "asset/markdown-stale-reference",
@@ -26925,7 +26935,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "docs/ROADMAP.md",
-      "line": 409,
+      "line": 242,
       "evidence": [
         "packages/opencode/src/nocowboy/roadmap/evidence-report.ts"
       ],
@@ -26941,7 +26951,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "docs/ROADMAP.md",
-      "line": 410,
+      "line": 243,
       "evidence": [
         "test/nocowboy/feature-evidence-report.test.ts"
       ],
@@ -26957,7 +26967,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "docs/ROADMAP.md",
-      "line": 410,
+      "line": 243,
       "evidence": [
         "test/nocowboy/docs-gen.test.ts"
       ],
@@ -26973,7 +26983,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "docs/ROADMAP.md",
-      "line": 512,
+      "line": 345,
       "evidence": [
         "test/nocowboy/merge-artifact.test.ts"
       ],
@@ -26989,7 +26999,7 @@
       "confidence": "hypothesis",
       "detector": "deterministic",
       "path": "docs/ROADMAP.md",
-      "line": 561,
+      "line": 394,
       "evidence": [
         "test/nocowboy/worker-sandbox.test.ts"
       ],
@@ -28979,6 +28989,86 @@
       ],
       "repro": "nocowboy audit full (asset detector)",
       "message": "backticked repository path does not exist: packaging/mcp-servers"
+    },
+    {
+      "id": "af_951d341391d840771d953b0b3553e174",
+      "language": "markdown",
+      "ruleId": "asset/markdown-stale-reference",
+      "ruleVersion": "1.0.0",
+      "severity": "warning",
+      "confidence": "hypothesis",
+      "detector": "deterministic",
+      "path": "docs/features/audit-no-cowboy-profile.md",
+      "line": 43,
+      "evidence": [
+        "packages/indexing"
+      ],
+      "repro": "nocowboy audit full (asset detector)",
+      "message": "backticked repository path does not exist: packages/indexing"
+    },
+    {
+      "id": "af_fc01ef0258b3189e4aed980d01fd73c2",
+      "language": "markdown",
+      "ruleId": "asset/markdown-stale-reference",
+      "ruleVersion": "1.0.0",
+      "severity": "warning",
+      "confidence": "hypothesis",
+      "detector": "deterministic",
+      "path": "docs/features/audit-no-cowboy-profile.md",
+      "line": 44,
+      "evidence": [
+        "packages/telemetry"
+      ],
+      "repro": "nocowboy audit full (asset detector)",
+      "message": "backticked repository path does not exist: packages/telemetry"
+    },
+    {
+      "id": "af_613e0602eb1b3a844b65a81c2424a46c",
+      "language": "markdown",
+      "ruleId": "asset/markdown-stale-reference",
+      "ruleVersion": "1.0.0",
+      "severity": "warning",
+      "confidence": "hypothesis",
+      "detector": "deterministic",
+      "path": "docs/features/audit-puppetmaster-profile.md",
+      "line": 23,
+      "evidence": [
+        "src/project/pm.config.ts"
+      ],
+      "repro": "nocowboy audit full (asset detector)",
+      "message": "backticked repository path does not exist: src/project/pm.config.ts"
+    },
+    {
+      "id": "af_583a7eb4e11d1b8ca5c3e62336144ef3",
+      "language": "markdown",
+      "ruleId": "asset/markdown-stale-reference",
+      "ruleVersion": "1.0.0",
+      "severity": "warning",
+      "confidence": "hypothesis",
+      "detector": "deterministic",
+      "path": "docs/features/audit-puppetmaster-profile.md",
+      "line": 24,
+      "evidence": [
+        "src/lib/config/modules.ts"
+      ],
+      "repro": "nocowboy audit full (asset detector)",
+      "message": "backticked repository path does not exist: src/lib/config/modules.ts"
+    },
+    {
+      "id": "af_2136ecb410619fa362eac75fa1c7c62b",
+      "language": "markdown",
+      "ruleId": "asset/markdown-stale-reference",
+      "ruleVersion": "1.0.0",
+      "severity": "warning",
+      "confidence": "hypothesis",
+      "detector": "deterministic",
+      "path": "docs/features/audit-puppetmaster-profile.md",
+      "line": 85,
+      "evidence": [
+        "docs/contributing/pm4-style-rules.md"
+      ],
+      "repro": "nocowboy audit full (asset detector)",
+      "message": "backticked repository path does not exist: docs/contributing/pm4-style-rules.md"
     },
     {
       "id": "af_cc1f28147fa26eb9e8ff724a31384c8a",
@@ -33836,8 +33926,8 @@
   ],
   "graph": {
     "findings": 1084,
-    "files": 2887,
-    "structuredFiles": 2883,
+    "files": 2914,
+    "structuredFiles": 2910,
     "selfReexports": {
       "statements": 200,
       "files": [
@@ -35219,9 +35309,9 @@
     "note": "not run: no independent verifier attestation was supplied (pass --attestations <file>); 85 confirmed finding(s) have no independent verdict"
   },
   "cost": {
-    "targets": 2900,
-    "graphFiles": 2887,
-    "structuredFiles": 2883,
+    "targets": 2927,
+    "graphFiles": 2914,
+    "structuredFiles": 2910,
     "detectorFamilies": 3,
     "baselineEntries": 1849,
     "precisionCases": 31,
