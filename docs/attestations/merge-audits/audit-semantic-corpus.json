@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "audit-semantic-corpus",
+  "branch": "task/audit-semantic-corpus",
+  "merged_sha": "c70a24172efbe607598a7fa783b758b3a9a710c0",
+  "head": "c70a24172efbe607598a7fa783b758b3a9a710c0",
+  "tree": "4a195dfc7b92c742b31e582eff51c95dc07c63fc",
+  "at": "2026-11-08T09:43:16.058Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "c70a24172efb vs c70a24172efb"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
