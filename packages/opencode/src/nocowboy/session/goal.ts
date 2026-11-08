@@ -6,6 +6,7 @@ import { Global } from "@nocowboy/core/global"
 import * as Log from "@nocowboy/core/util/log"
 import { ClientId } from "@/server/client-id"
 import { capture as captureInstance } from "@/nocowboy/instance"
+import type { AuditMode, AuditScope } from "@/nocowboy/roadmap/audit-scope"
 
 const log = Log.create({ service: "session.goal" })
 
@@ -74,6 +75,14 @@ export type Goal = {
      * the same HEAD, or the run stays "audit pending" with nothing to fix.
      */
     interrupted?: boolean
+    /**
+     * Which audit produced this verdict. Absent on goals written before audit
+     * scoping existed, which were all full completion audits. A `scoped`
+     * verdict is a boundary early signal: it does not clear the merge debt.
+     */
+    mode?: AuditMode
+    /** Deterministic scope of the verdict (see `computeAuditScope`). */
+    scope?: AuditScope
   }
 }
 
@@ -181,21 +190,23 @@ export function auditAttemptNeeded(input: {
   /** Plain done count, matching what `setAudit` stores. Pairs with `head`. */
   done: number
   last?: Goal["audit"]
+  /**
+   * The audit mode about to run. One verdict per HEAD per mode: a scoped PASS
+   * is not a completion verdict, so the completion audit may still run at the
+   * same HEAD; a repeat of the same mode at the same HEAD is a replay.
+   */
+  mode?: AuditMode
 }): boolean {
   if (!input.pending) return false
   if (input.inProgress.length > 0) return false
-  // Only a real FAIL verdict is a reason to stop retrying at this state. An
-  // interrupted attempt (cancel/timeout/SIGKILL) proved nothing, so the
-  // harness must retry it instead of handing the audit to the conductor as a
-  // permanent "pending" step.
-  if (
-    input.last &&
-    !input.last.ok &&
-    !input.last.interrupted &&
-    input.last.head === input.head &&
-    input.last.done === input.done
-  ) {
-    return false
+  // One verdict per (HEAD, done, mode). A verdict that never reached a verdict
+  // (cancel/timeout/SIGKILL) proved nothing, so the harness must retry it
+  // instead of handing the audit to the conductor as a permanent "pending"
+  // step. `done` is included because a promotion changes the state the verdict
+  // covers even when the HEAD is unchanged.
+  if (input.last && !input.last.interrupted && input.last.head === input.head && input.last.done === input.done) {
+    const lastMode: AuditMode = input.last.mode ?? "full"
+    if (input.mode === undefined || lastMode === input.mode) return false
   }
   return true
 }
@@ -274,6 +285,10 @@ function read(sessionID: string): Goal | undefined {
               ok: parsed.audit.ok,
               at: typeof parsed.audit.at === "number" ? parsed.audit.at : Date.now(),
               ...(typeof parsed.audit.command === "string" ? { command: parsed.audit.command } : {}),
+              ...(parsed.audit.mode === "full" || parsed.audit.mode === "scoped" ? { mode: parsed.audit.mode } : {}),
+              ...(parsed.audit.scope && typeof parsed.audit.scope === "object"
+                ? { scope: parsed.audit.scope as AuditScope }
+                : {}),
             },
           }
         : {}),
@@ -372,15 +387,27 @@ export namespace GoalService {
     write(sessionID, goal)
   }
 
-  /** Store a roadmap-wide audit. A passing audit clears the merge debt. */
+  /**
+   * Store an audit verdict. Only a passing FULL completion audit clears the
+   * merge debt: a scoped boundary PASS is an early signal and explicitly does
+   * not mean the merged work has been promoted.
+   */
   export function setAudit(
     sessionID: string,
-    audit: { done: number; head: string; ok: boolean; command?: string; interrupted?: boolean },
+    audit: {
+      done: number
+      head: string
+      ok: boolean
+      command?: string
+      interrupted?: boolean
+      mode?: AuditMode
+      scope?: AuditScope
+    },
   ): void {
     const goal = read(sessionID)
     if (!goal?.roadmap) return
     goal.audit = { ...audit, at: Date.now() }
-    if (audit.ok) goal.mergedSinceAudit = 0
+    if (audit.ok && (audit.mode ?? "full") === "full") goal.mergedSinceAudit = 0
     goal.preflight = false
     write(sessionID, goal)
   }

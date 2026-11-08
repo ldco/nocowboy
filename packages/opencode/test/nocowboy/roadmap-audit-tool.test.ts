@@ -357,7 +357,7 @@ describe("RoadmapAudit.runIfDue", () => {
     }),
   )
 
-  it.live("pre-flight uses the cheap active scope while actionable work remains", () =>
+  it.live("pre-flight uses the cheap scoped scope while actionable work remains", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
       setup(root, [{ id: "a", status: "merged" }, { id: "b", status: "planned" }])
@@ -369,13 +369,25 @@ describe("RoadmapAudit.runIfDue", () => {
         runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
       )
       expect(result.ran).toBe(true)
-      const command = GoalService.get(session)?.audit?.command ?? ""
-      expect(command).toContain("--changed")
-      expect(command).not.toContain("--all")
-      // The in-review item is still promoted: its own directives were verified.
+      const recorded = GoalService.get(session)?.audit
+      expect(recorded?.mode).toBe("scoped")
+      // A scoped audit runs the scope's own directives; it never shells out to
+      // the whole-project verifier ("--all" or "--changed").
+      expect(recorded?.command ?? "").toContain("scoped verify")
       expect(result.pending).toBe(false)
-      const finished = JSON.parse(readFileSync(path.join(root, "docs", "roadmap-finished.json"), "utf-8"))
-      expect(finished.features.map((feature: any) => feature.id)).toEqual(["a"])
+      // The scoped PASS is an early signal: it records the verdict but does NOT
+      // promote merged work to done. Only the completion sweep may do that.
+      expect(result.text).toContain("SCOPED AUDIT PASSED")
+      expect(result.text).toContain("early signal")
+      const active = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
+      const a = active.features.find((feature: any) => feature.id === "a")
+      expect(a.status).toBe("merged")
+      expect(a.review.audit.mode).toBe("scoped")
+      expect(a.review.audit.ok).toBe(true)
+      const finished = existsSync(path.join(root, "docs", "roadmap-finished.json"))
+        ? JSON.parse(readFileSync(path.join(root, "docs", "roadmap-finished.json"), "utf-8"))
+        : { features: [] }
+      expect(finished.features.map((feature: any) => feature.id)).not.toContain("a")
     }),
   )
 
@@ -706,7 +718,11 @@ describe("roadmap_audit tool", () => {
   it.live("refuses to audit while an item is in_progress unless forced", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
-      setup(root, [{ id: "a", status: "done" }, { id: "b", status: "in_progress" }])
+      setup(root, [
+        { id: "a", status: "done" },
+        { id: "b", status: "in_progress", verify: ["bun test test/in-flight.test.ts"] },
+        { id: "c", status: "in_review", verify: ["bun run typecheck"] },
+      ])
       const session = "audit-in-progress"
       GoalService.clear(session)
       GoalService.set(session, "roadmap", 0, true, true)
@@ -720,6 +736,10 @@ describe("roadmap_audit tool", () => {
       )
       expect(refused.metadata.ok).toBe(false)
       expect(refused.output).toContain("in_progress")
+      // The refusal must name the proofs it is skipping, not just the ids.
+      expect(refused.output).toContain("Directives this audit would NOT run")
+      expect(refused.output).toContain("bun test test/in-flight.test.ts")
+      expect(refused.output).toContain("bun run typecheck")
       expect(GoalService.get(session)?.audit).toBeUndefined()
 
       const forced = yield* tool.execute({ action: "run", force: true }, context(session)).pipe(

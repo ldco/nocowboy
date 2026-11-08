@@ -50,6 +50,14 @@ export interface ReviewAudit {
   command?: string
   /** Tail of the verifier output when it failed. */
   error?: string
+  /**
+   * Which audit produced the verdict. Absent on legacy rows means `full`.
+   * A `scoped` verdict is an early boundary signal: it is durable evidence
+   * that the feature's own proof passed, but it never promotes anything.
+   */
+  mode?: "full" | "scoped"
+  /** The deterministic scope this verdict covered (see `computeAuditScope`). */
+  scope?: { features: string[]; mergedSinceLast: string[]; dependents: string[]; reason: string }
 }
 
 export interface FeatureReview {
@@ -644,6 +652,14 @@ export function settleReviews(
      * code that is not there. They go back to `in_progress`.
      */
     reject?: string[]
+    /** Settle only these merged ids; every other row is untouched. */
+    only?: string[]
+    /**
+     * Whether a PASS promotes merged rows to done. Scoped (boundary) audits
+     * pass `false`: they record the verdict on the in-scope rows and leave the
+     * status `merged` — only a full completion audit promotes.
+     */
+    promote?: boolean
   },
 ): SettleReviewsResult {
   const empty: SettleReviewsResult = { ok: false, promoted: [], returned: [], warnings: [] }
@@ -659,22 +675,28 @@ export function settleReviews(
 
   const reviewed = (active.features ?? []).filter((feature) => normalizeStatus(feature?.status) === MERGED_STATUS)
   if (reviewed.length === 0) return { ok: true, promoted: [], returned: [], warnings: [] }
+  const promote = options?.promote !== false
+  const candidates = options?.only ? reviewed.filter((feature) => options.only!.includes(feature.id)) : reviewed
+  if (candidates.length === 0) return { ok: true, promoted: [], returned: [], warnings: [] }
 
   const promoted: string[] = []
   const returned: string[] = []
   const warnings: string[] = []
-  for (const feature of reviewed) {
+  for (const feature of candidates) {
     const previous = reviewOf(feature)
     const review: FeatureReview = {
       ...(previous ?? { started_at: audit.at }),
       audit,
     }
-    if (audit.ok && !options?.reject?.includes(feature.id)) {
+    if (audit.ok && promote && !options?.reject?.includes(feature.id)) {
       feature.status = "done"
       clearRemediation(feature)
       clearRemediationAttempts(feature)
       review.completed_at = audit.at
       promoted.push(feature.id)
+    } else if (audit.ok && !promote) {
+      // Scoped PASS: record the early signal on the in-scope rows only. The
+      // status deliberately stays `merged` — `done` still requires a full sweep.
     } else if (audit.ok || !options?.returnOnly || options.returnOnly.includes(feature.id)) {
       feature.status = "in_progress"
       // A returned item is non-terminal again: its ticket must be back in
@@ -700,7 +722,8 @@ export function settleReviews(
     return { ...empty, error: `could not update ${ACTIVE_ROADMAP_PATH}: ${error?.message ?? error}` }
   }
 
-  const archived = audit.ok ? archiveTerminalFeatures(root) : undefined
+  // Only a promoting (full) PASS archives: a scoped PASS moved nothing.
+  const archived = audit.ok && promote ? archiveTerminalFeatures(root) : undefined
   if (archived && !archived.ok) warnings.push(`roadmap archive failed: ${archived.error ?? "unknown error"}`)
   if (archived) warnings.push(...archived.warnings)
   return {

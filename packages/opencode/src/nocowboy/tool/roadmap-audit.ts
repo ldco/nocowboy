@@ -5,7 +5,15 @@ import { existsSync } from "node:fs"
 import { InstanceState } from "@/effect/instance-state"
 import { GoalService, auditPending } from "@/nocowboy/session/goal"
 import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - build identity / stale-state guard
-import { formatResult, resolveAuditCommand, run, summarize } from "@/nocowboy/roadmap/audit"
+import {
+  describeSkippedDirectives,
+  formatResult,
+  readAuditMetrics,
+  readRoadmapFile,
+  resolveAuditCommand,
+  run,
+  summarize,
+} from "@/nocowboy/roadmap/audit"
 
 export { resolveAuditCommand }
 
@@ -28,6 +36,11 @@ A pending audit blocks starting new work; items already in flight may finish
 and merge, and the next audit covers all their merges. Pass only when the
 verifier exits 0.
 
+The default run is the FULL completion sweep: it is the only audit that
+promotes merged work to done. scope="scoped" runs the cheap dependency-boundary
+check instead (merged-since-last + one-hop dependents); its PASS is an early
+signal and never promotes.
+
 Default command (override with command=...):
 - bun run scripts/verify-roadmap.ts --all, when the project ships it (the full
   active + implemented audit; the no-flag run checks the active plan only);
@@ -47,6 +60,12 @@ export const Parameters = Schema.Struct({
   force: Schema.optional(
     Schema.Boolean.annotate({
       description: "Run even when an item is still in_progress. Normally refused: its verify directives would be skipped.",
+    }),
+  ),
+  scope: Schema.optional(
+    Schema.Literals(["full", "scoped"]).annotate({
+      description:
+        "full (default): completion sweep, the only mode that promotes merged to done. scoped: dependency-boundary check of merged-since-last + one-hop dependents; PASS is an early signal and never promotes.",
     }),
   ),
 })
@@ -94,6 +113,7 @@ export const RoadmapAuditTool = Tool.define(
           if (params.action === "status") {
             const due = goal ? auditPending(goal, summary) : false
             const last = goal?.audit
+            const metrics = readAuditMetrics(root)
             return {
               title: due ? "Roadmap audit is due" : "Roadmap audit status",
               output: [
@@ -101,20 +121,37 @@ export const RoadmapAuditTool = Tool.define(
                 `pending: ${due ? "yes" : "no"}${goal?.mergedSinceAudit ? ` (${goal.mergedSinceAudit} merge(s) since the last audit)` : ""}`,
                 `build: ${BuildIdentity.id()}`,
                 last
-                  ? `last audit: ${last.ok ? "PASS" : "FAIL"} at ${new Date(last.at).toISOString()} — ${last.done} done, head ${last.head.slice(0, 12)}${last.command ? ` — ${last.command}` : ""}`
+                  ? `last audit: ${last.mode === "scoped" ? "SCOPED " : ""}${last.ok ? "PASS" : "FAIL"} at ${new Date(last.at).toISOString()} — ${last.done} done, head ${last.head.slice(0, 12)}${last.command ? ` — ${last.command}` : ""}${last.scope ? ` — scope ${last.scope.features.length} feature(s)` : ""}`
                   : "last audit: none recorded in this run",
+                ...(metrics
+                  ? [`audit runs recorded: ${metrics.runs} (full ${metrics.fullRuns}, scoped ${metrics.scopedRuns})`]
+                  : []),
               ].join("\n"),
-              metadata: { ok: true, due, last, done: summary.done, total: summary.total, buildId: BuildIdentity.id() },
+              metadata: {
+                ok: true,
+                due,
+                last,
+                done: summary.done,
+                total: summary.total,
+                ...(metrics ? { metrics } : {}),
+                buildId: BuildIdentity.id(),
+              },
             }
           }
 
           if ((summary.inProgress.length > 0 || summary.inReview.length > 0) && !params.force) {
+            const roadmapFeatures = readRoadmapFile(root).json
+            const skipped = describeSkippedDirectives(
+              (roadmapFeatures as { features?: unknown } | undefined)?.features,
+              [...summary.inProgress, ...summary.inReview],
+            )
             return {
               title: "Roadmap audit refused",
               output: [
                 `Still in flight — in_progress: ${summary.inProgress.join(", ") || "none"}; in_review: ${summary.inReview.join(", ") || "none"}.`,
                 "Finish and merge it first — otherwise its verify directives are skipped and this audit would be a false pass.",
                 "Use force=true only when you deliberately want the remaining done-features audit.",
+                ...(skipped.length > 0 ? ["", "Directives this audit would NOT run:", ...skipped] : []),
               ].join("\n"),
               metadata: { ok: false, due: true },
             }
@@ -143,6 +180,7 @@ export const RoadmapAuditTool = Tool.define(
             run({
               root,
               command: params.command,
+              mode: params.scope ?? "full",
               timeoutMs: params.timeout_ms,
               signal: ctx.abort,
               onProgress: (chunk) => {
@@ -162,6 +200,8 @@ export const RoadmapAuditTool = Tool.define(
               ok: result.ok,
               ...(result.command ? { command: result.command } : {}),
               ...(result.interrupted ? { interrupted: true } : {}),
+              mode: result.mode ?? (params.scope ?? "full"),
+              ...(result.scope ? { scope: result.scope } : {}),
             })
           }
 
@@ -170,7 +210,15 @@ export const RoadmapAuditTool = Tool.define(
             output: formatResult(result, {
               root,
               build: BuildIdentity.id(),
-              ...(params.force && summary.inProgress.length > 0 ? { forced: summary.inProgress } : {}),
+              ...(params.force && summary.inProgress.length > 0
+                ? {
+                    forced: summary.inProgress,
+                    forcedSkipped: describeSkippedDirectives(
+                      (readRoadmapFile(root).json as { features?: unknown } | undefined)?.features,
+                      summary.inProgress,
+                    ),
+                  }
+                : {}),
             }),
             metadata: {
               ok: result.ok,

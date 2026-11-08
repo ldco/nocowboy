@@ -1,0 +1,403 @@
+import { afterEach, describe, expect, test } from "bun:test"
+import { execFileSync } from "node:child_process"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import path from "node:path"
+import { Effect, Layer } from "effect"
+import { CrossSpawnSpawner } from "@nocowboy/core/cross-spawn-spawner"
+import { Agent } from "../../src/agent/agent"
+import * as Truncate from "../../src/tool/truncate"
+import { GoalService, auditAttemptNeeded } from "../../src/nocowboy/session/goal"
+import { Autopilot } from "../../src/nocowboy/session/autopilot"
+import {
+  computeAuditScope,
+  countDirectives,
+  type ScopeFeature,
+} from "../../src/nocowboy/roadmap/audit-scope"
+import {
+  describeSkippedDirectives,
+  formatResult,
+  readAuditMetrics,
+  run,
+  runIfDue,
+} from "../../src/nocowboy/roadmap/audit"
+import { tmpdirScoped } from "../fixture/fixture"
+import { testEffect } from "../lib/effect"
+
+const it = testEffect(
+  Layer.mergeAll(
+    CrossSpawnSpawner.defaultLayer,
+    Layer.succeed(Truncate.Service, {
+      output: (text: string) => Effect.succeed({ content: text, truncated: false }),
+    } as unknown as Truncate.Interface),
+    Layer.succeed(Agent.Service, { get: () => Effect.succeed(undefined) } as unknown as Agent.Interface),
+  ),
+)
+
+const saved = {
+  goals: process.env.NOCOWBOY_GOALS_DIR,
+  locks: process.env.NOCOWBOY_AUDIT_LOCK_DIR,
+  metrics: process.env.NOCOWBOY_AUDIT_METRICS_DIR,
+}
+afterEach(() => {
+  const restore = (key: string, value: string | undefined) => {
+    if (value === undefined) delete process.env[key]
+    else process.env[key] = value
+  }
+  restore("NOCOWBOY_GOALS_DIR", saved.goals)
+  restore("NOCOWBOY_AUDIT_LOCK_DIR", saved.locks)
+  restore("NOCOWBOY_AUDIT_METRICS_DIR", saved.metrics)
+})
+
+function setup(root: string, features: Array<Record<string, unknown> & { id: string; status: string }>): void {
+  process.env.NOCOWBOY_GOALS_DIR = path.join(root, ".goals")
+  process.env.NOCOWBOY_AUDIT_LOCK_DIR = path.join(root, ".locks")
+  process.env.NOCOWBOY_AUDIT_METRICS_DIR = path.join(root, ".metrics")
+  mkdirSync(path.join(root, "docs"), { recursive: true })
+  writeFileSync(path.join(root, "docs", "roadmap.json"), JSON.stringify({ versions: [], features }))
+  mkdirSync(path.join(root, "scripts"), { recursive: true })
+  // A marker proves whether the whole-project verifier was asked to run at all.
+  writeFileSync(
+    path.join(root, "scripts", "verify-roadmap.ts"),
+    'import { writeFileSync } from "node:fs"\nwriteFileSync("verifier-ran", "yes")\nprocess.exit(0)\n',
+  )
+}
+
+function roadmap(root: string): any {
+  return JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
+}
+
+const merged = (id: string, verify: unknown = ["true"], extra: Record<string, unknown> = {}) => ({
+  id,
+  status: "merged",
+  verify,
+  ...extra,
+})
+
+// A real `done` row carries a completed review; without it the audit
+// deliberately treats a hand-written done as unreviewed and normalizes it back
+// to merged.
+const done = (id: string, verify: unknown = ["true"], extra: Record<string, unknown> = {}) => ({
+  id,
+  status: "done",
+  verify,
+  review: {
+    started_at: "2026-01-01T00:00:00.000Z",
+    completed_at: "2026-01-01T00:00:01.000Z",
+    audit: { ok: true, at: "2026-01-01T00:00:01.000Z", mode: "full" },
+  },
+  ...extra,
+})
+
+describe("computeAuditScope", () => {
+  const rows: ScopeFeature[] = [
+    { id: "done-1", status: "done", verify: ["true"] },
+    { id: "done-2", status: "done", verify: ["true"] },
+    { id: "m-new", status: "merged", verify: ["true"] },
+    { id: "m-audited", status: "merged", verify: ["true"], review: { audit: { ok: true } } },
+    { id: "dep-done", status: "done", verify: ["true"], depends_on: ["m-new"] },
+    { id: "dep-planned", status: "planned", verify: ["true"], depends_on: ["m-new"] },
+    { id: "unrelated", status: "planned", verify: ["true"], depends_on: ["done-1"] },
+  ]
+
+  test("full covers every done and merged feature", () => {
+    const scope = computeAuditScope(rows, { mode: "full" })
+    expect(scope.mode).toBe("full")
+    expect(scope.features).toEqual(["done-1", "done-2", "m-new", "m-audited", "dep-done"])
+    expect(scope.mergedSinceLast).toEqual([])
+    expect(scope.dependents).toEqual([])
+    expect(scope.reason).toContain("completion audit")
+  })
+
+  test("scoped covers merged-since-last plus its one-hop dependents only", () => {
+    const scope = computeAuditScope(rows, { mode: "scoped" })
+    expect(scope.mode).toBe("scoped")
+    expect(scope.mergedSinceLast).toEqual(["m-new"])
+    // A done dependent is re-verified; a planned one is not work that can claim
+    // a regression, and an unrelated feature is not in the scope at all.
+    expect(scope.dependents).toEqual(["dep-done"])
+    expect(scope.features).toEqual(["m-new", "dep-done"])
+    expect(scope.reason).toContain("m-new")
+    expect(scope.reason).toContain("dep-done")
+    // Deterministic: the same tree yields the same scope.
+    expect(computeAuditScope(rows, { mode: "scoped" })).toEqual(scope)
+  })
+
+  test("scoped is empty when every merged feature already has a verdict", () => {
+    const scope = computeAuditScope(
+      [{ id: "a", status: "merged", verify: ["true"], review: { audit: { ok: true } } }],
+      { mode: "scoped" },
+    )
+    expect(scope.features).toEqual([])
+    expect(scope.mergedSinceLast).toEqual([])
+  })
+
+  test("the scoped directive count is strictly smaller than the full one", () => {
+    const full = computeAuditScope(rows, { mode: "full" })
+    const scoped = computeAuditScope(rows, { mode: "scoped" })
+    expect(countDirectives(rows, scoped.features)).toBeLessThan(countDirectives(rows, full.features))
+  })
+})
+
+describe("scoped audit run", () => {
+  it.live("verifies only the scope, never the project verifier, and does not promote", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [
+        merged("a"),
+        { id: "b", status: "planned", depends_on: ["a"], verify: ["true"] },
+        done("done-1"),
+      ])
+
+      const result = yield* Effect.promise(() => run({ root, mode: "scoped", fullReport: false }))
+      expect(result.ok).toBe(true)
+      expect(result.mode).toBe("scoped")
+      expect(result.promoted).toEqual([])
+      expect(result.scope).toMatchObject({ mergedSinceLast: ["a"], dependents: [] })
+      expect(result.scope?.features).toEqual(["a"])
+      // A scoped audit executes the scope's directives in-process; the
+      // whole-project verifier is the expensive half and must not run.
+      expect(existsSync(path.join(root, "verifier-ran"))).toBe(false)
+      const feature = roadmap(root).features.find((item: any) => item.id === "a")
+      expect(feature.status).toBe("merged")
+      expect(feature.review.audit).toMatchObject({ ok: true, mode: "scoped" })
+      expect(feature.review.audit.scope.features).toEqual(["a"])
+      expect(formatResult(result, { root })).toContain("Scoped roadmap audit")
+      expect(formatResult(result, { root })).toContain("early signal")
+    }),
+  )
+
+  it.live("the full completion audit is the only mode that promotes", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [merged("a"), done("done-1")])
+
+      const scoped = yield* Effect.promise(() => run({ root, mode: "scoped", fullReport: false }))
+      expect(scoped.ok).toBe(true)
+      expect(scoped.promoted).toEqual([])
+      expect(roadmap(root).features.find((item: any) => item.id === "a").status).toBe("merged")
+
+      const full = yield* Effect.promise(() => run({ root, mode: "full", fullReport: false }))
+      expect(full.ok).toBe(true)
+      expect(full.promoted).toEqual(["a"])
+      expect(existsSync(path.join(root, "verifier-ran"))).toBe(true)
+      expect(roadmap(root).features.some((item: any) => item.id === "a")).toBe(false)
+    }),
+  )
+
+  it.live("a scoped FAIL returns the failing merged item and re-opens a failing done dependent", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [
+        merged("a", ["true"]),
+        done("dep", ["exit 1"], { depends_on: ["a"] }),
+        merged("bad", ["exit 1"]),
+      ])
+
+      const result = yield* Effect.promise(() => run({ root, mode: "scoped", fullReport: false }))
+      expect(result.ok).toBe(false)
+      expect(result.promoted).toEqual([])
+      expect(result.returned).toEqual(["bad"])
+      expect(result.reopened).toEqual(["dep"])
+      const features = roadmap(root).features
+      expect(features.find((item: any) => item.id === "a").status).toBe("merged")
+      expect(features.find((item: any) => item.id === "bad").status).toBe("in_progress")
+      expect(features.find((item: any) => item.id === "dep").status).toBe("in_progress")
+      const text = formatResult(result, { root })
+      expect(text).toContain("Scoped roadmap audit")
+      // A scoped verdict is never rendered as a full roadmap-wide PASS.
+      expect(text).not.toContain("Roadmap-wide audit")
+    }),
+  )
+
+  it.live("a scoped PASS records the skippable directives instead of pretending to prove them", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [merged("a", ["true", { type: "agent", target: "manual-review" }])])
+
+      const result = yield* Effect.promise(() => run({ root, mode: "scoped", fullReport: false }))
+      expect(result.ok).toBe(true)
+      expect(result.skipped?.map((item) => item.id)).toEqual(["a"])
+      const text = formatResult(result, { root })
+      expect(text).toContain("skipped directives")
+      expect(text).toContain("agent:manual-review")
+    }),
+  )
+
+  it.live("metrics make the boundary cost measurable and count runs", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [
+        merged("a"),
+        ...Array.from({ length: 20 }, (_, index) => done(`done-${index}`)),
+      ])
+
+      const scoped = yield* Effect.promise(() => run({ root, mode: "scoped", fullReport: false }))
+      expect(scoped.metrics).toMatchObject({ scopeSize: 1, runs: 1, fullRuns: 0, scopedRuns: 1 })
+      expect(scoped.metrics!.directives).toBe(1)
+      // The full scope would execute 21 directives; the boundary paid for 1.
+      const fullScope = computeAuditScope(roadmap(root).features, { mode: "full" })
+      expect(countDirectives(roadmap(root).features, fullScope.features)).toBeGreaterThan(scoped.metrics!.directives)
+
+      const full = yield* Effect.promise(() => run({ root, mode: "full", fullReport: false }))
+      expect(full.ok).toBe(true)
+      const totals = readAuditMetrics(root)
+      expect(totals).toMatchObject({ runs: 2, fullRuns: 1, scopedRuns: 1 })
+    }),
+  )
+})
+
+describe("scheduling through a scoped verdict", () => {
+  test("a merged prerequisite with a passing audit unlocks its dependent without being done", () => {
+    const summary = Autopilot.roadmapSummaryFrom({
+      features: [
+        { id: "a", status: "merged", review: { audit: { ok: true, mode: "scoped" } } },
+        { id: "b", status: "planned", depends_on: ["a"] },
+      ],
+    })
+    expect(summary.merged).toEqual(["a"])
+    expect(summary.done).toBe(0)
+    expect(summary.ready).toEqual(["b"])
+  })
+
+  test("an unaudited merged prerequisite keeps the dependent closed", () => {
+    const summary = Autopilot.roadmapSummaryFrom({
+      features: [
+        { id: "a", status: "merged" },
+        { id: "b", status: "planned", depends_on: ["a"] },
+      ],
+    })
+    expect(summary.merged).toEqual(["a"])
+    expect(summary.ready).toEqual([])
+  })
+})
+
+describe("dependency boundary routing", () => {
+  it.live("a boundary runs scoped, then the dependent becomes startable without a promotion", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [merged("a"), { id: "b", status: "planned", depends_on: ["a"], verify: ["true"] }])
+      const session = "scope-boundary"
+      GoalService.clear(session)
+      GoalService.set(session, "roadmap", 0, true, true)
+      GoalService.ensureAuditBase(session, 0)
+
+      // Before the audit: b's prerequisite is merged, not done — nothing ready.
+      expect(Autopilot.roadmapSummaryFrom(roadmap(root)).ready).toEqual([])
+
+      const first = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
+      )
+      expect(first.ran).toBe(true)
+      expect(first.pending).toBe(false)
+      expect(first.text).toContain("SCOPED AUDIT PASSED")
+      const recorded = GoalService.get(session)?.audit
+      expect(recorded?.mode).toBe("scoped")
+      expect(recorded?.scope?.features).toEqual(["a"])
+
+      // The status is still merged, yet the scoped verdict lets the dependent
+      // start: done still requires the full completion sweep.
+      const summary = Autopilot.roadmapSummaryFrom(roadmap(root))
+      expect(summary.merged).toEqual(["a"])
+      expect(summary.ready).toEqual(["b"])
+
+      // One verdict per HEAD: the boundary check is not replayed.
+      const second = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
+      )
+      expect(second.ran).toBe(false)
+    }),
+  )
+
+  it.live("the completion boundary runs the full sweep and promotes", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [merged("a")])
+      const session = "scope-complete"
+      GoalService.clear(session)
+      GoalService.set(session, "roadmap", 0, true, true)
+      GoalService.ensureAuditBase(session, 0)
+
+      const result = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
+      )
+      expect(result.ran).toBe(true)
+      expect(result.pending).toBe(false)
+      expect(GoalService.get(session)?.audit?.mode).toBe("full")
+      expect(result.text).toContain("AUDIT #2 PASSED")
+      expect(GoalService.get(session)?.mergedSinceAudit).toBeUndefined()
+    }),
+  )
+
+  it.live("a second merge at a new HEAD re-arms the boundary without re-running the first", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [merged("a"), { id: "b", status: "planned", depends_on: ["a"], verify: ["true"] }])
+      const session = "scope-rearm"
+      GoalService.clear(session)
+      GoalService.set(session, "roadmap", 0, true, true)
+      GoalService.ensureAuditBase(session, 0)
+
+      const first = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
+      )
+      expect(first.ran).toBe(true)
+      execFileSync("git", ["commit", "--allow-empty", "-m", "merge b"], { cwd: root })
+      writeFileSync(
+        path.join(root, "docs", "roadmap.json"),
+        JSON.stringify({
+          versions: [],
+          features: [
+            { id: "a", status: "merged", verify: ["true"], review: { audit: { ok: true, mode: "scoped" } } },
+            { id: "b", status: "merged", verify: ["true"], depends_on: ["a"] },
+            { id: "c", status: "planned", verify: ["true"], depends_on: ["b"] },
+          ],
+        }),
+      )
+
+      const second = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
+      )
+      expect(second.ran).toBe(true)
+      const recorded = GoalService.get(session)?.audit
+      // Only the new merge is left in scope; the covered one is not re-verified.
+      expect(recorded?.scope?.mergedSinceLast).toEqual(["b"])
+      expect(recorded?.scope?.features).toEqual(["b"])
+    }),
+  )
+})
+
+describe("one verdict per HEAD per mode", () => {
+  test("a scoped verdict at this HEAD is not replayed, but a full verdict may still run", () => {
+    const last = { head: "abc", done: 1, ok: false, at: 0, mode: "scoped" as const }
+    expect(auditAttemptNeeded({ pending: true, inProgress: [], head: "abc", done: 1, last, mode: "scoped" })).toBe(false)
+    expect(auditAttemptNeeded({ pending: true, inProgress: [], head: "abc", done: 1, last, mode: "full" })).toBe(true)
+  })
+
+  test("an interrupted attempt is retried at the same state", () => {
+    const last = { head: "abc", done: 1, ok: false, at: 0, mode: "scoped" as const, interrupted: true }
+    expect(auditAttemptNeeded({ pending: true, inProgress: [], head: "abc", done: 1, last, mode: "scoped" })).toBe(true)
+  })
+
+  test("a changed HEAD re-arms the same mode", () => {
+    const last = { head: "abc", done: 1, ok: true, at: 0, mode: "scoped" as const }
+    expect(auditAttemptNeeded({ pending: true, inProgress: [], head: "def", done: 1, last, mode: "scoped" })).toBe(true)
+  })
+})
+
+describe("explicit skipped directives", () => {
+  test("renders the proofs a refusal would not run", () => {
+    const lines = describeSkippedDirectives(
+      [
+        { id: "b", status: "in_progress", verify: [{ type: "test", path: "test/b.test.ts" }, "bun run check"] },
+        { id: "c", status: "in_review", verify: [] },
+        { id: "a", status: "done", verify: ["true"] },
+      ],
+      ["b", "c"],
+    )
+    expect(lines).toEqual([
+      "- b: test:test/b.test.ts",
+      "- b: bun run check",
+      "- c: no verify directives",
+    ])
+  })
+})

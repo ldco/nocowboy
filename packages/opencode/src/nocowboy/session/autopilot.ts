@@ -194,8 +194,14 @@ export namespace Autopilot {
    */
   const TERMINAL_STATUSES = new Set(["done", "blocked", "abandoned", "removed", "cancelled"])
 
-  /** A feature row we care about: its id, status and declared prerequisites. */
-  type RoadmapRow = { id: string; status?: unknown; deps: string[] }
+  /**
+   * A feature row we care about: its id, status, declared prerequisites and
+   * whether a passing audit already covers it. `audited` exists so a merged
+   * item that a scoped boundary audit verified can satisfy a dependent's
+   * prerequisite for *scheduling* without being promoted to `done` — `done`
+   * still requires the full completion sweep.
+   */
+  type RoadmapRow = { id: string; status?: unknown; deps: string[]; audited: boolean }
 
   /**
    * The prerequisites a feature declares. Both spellings are accepted because
@@ -224,7 +230,12 @@ export namespace Autopilot {
         if (!f || typeof f !== "object") return false
         return typeof (f as { id?: unknown }).id === "string"
       })
-      .map((f): RoadmapRow => ({ id: (f as { id: string }).id, status: normalizeStatus((f as { status?: unknown }).status), deps: depsOf(f) }))
+      .map((f): RoadmapRow => ({
+        id: (f as { id: string }).id,
+        status: normalizeStatus((f as { status?: unknown }).status),
+        deps: depsOf(f),
+        audited: (f as { review?: { audit?: { ok?: unknown } } }).review?.audit?.ok === true,
+      }))
     if (rows.length === 0) return EMPTY_ROADMAP
     const byStatus = (status: string) => rows.filter((f) => f.status === status).map((f) => f.id)
     const remaining = rows.filter((f) => f.status !== "done").map((f) => f.id)
@@ -239,9 +250,20 @@ export namespace Autopilot {
       isKnownStatus(f.status) && !TERMINAL_STATUSES.has(String(f.status)) && f.status !== "in_review" && f.status !== "merged"
     const actionable = rows.filter(runnable).map((f) => f.id)
     const doneIDs = new Set(byStatus("done"))
+    // Scheduling satisfaction is deliberately wider than `done`: a merged item
+    // whose own proof passed an audit (full or scoped) is in the trunk, so a
+    // dependent may start against it. The status is still `merged` — only the
+    // full completion audit promotes it, and the run cannot end while any
+    // merged row remains (see `roadmapComplete`). Without this, a dependency
+    // boundary could never release after a scoped audit, which is exactly the
+    // expensive full sweep the scoped audit exists to avoid.
+    const satisfiedIDs = new Set([
+      ...doneIDs,
+      ...rows.filter((f) => f.status === "merged" && f.audited).map((f) => f.id),
+    ])
     const ready = rows
       .filter(runnable)
-      .filter((f) => f.deps.every((dep) => doneIDs.has(dep)))
+      .filter((f) => f.deps.every((dep) => satisfiedIDs.has(dep)))
       .map((f) => f.id)
     const done = doneIDs.size
     const blocked = byStatus("blocked")
@@ -864,6 +886,13 @@ export namespace Autopilot {
       ].join("\n")
     }
     if (input.manual) {
+      if (input.last?.ok) {
+        return [
+          "AUDIT ALREADY RAN AT THIS HEAD:",
+          "The last verdict was a SCOPED PASS (an early boundary signal). It verified the merged-since-last scope but did not promote anything; merged work still needs the full completion audit.",
+          "If nothing is ready, wait for the run to drain so the completion audit can promote the merged work; do not re-run the scoped audit unchanged.",
+        ].join("\n")
+      }
       return [
         "POST-MERGE AUDIT REQUIRED (audit #2 of 2):",
         "The last audit FAILED at this exact HEAD and done-count; the harness will not re-run it unchanged.",
@@ -894,6 +923,43 @@ export namespace Autopilot {
       `AUDIT #2 FAILED — the whole-roadmap verifier failed in the trunk (${input.done}/${input.total} done)${input.timedOut ? " (timeout)" : ""}.`,
       "Do NOT start new work. Fix the trunk, then run roadmap_audit(action=\"run\") again.",
       ...(tail ? ["", "--- last audit output ---", tail] : []),
+    ].join("\n")
+  }
+
+  /**
+   * A scoped (dependency-boundary) audit passed. It is an early signal, not a
+   * completion verdict: the text must never read as a full PASS, or merged work
+   * would look settled while the promotion gate is still closed.
+   */
+  export function auditScopedPassedText(input: {
+    scope: { features: string[]; mergedSinceLast: string[]; dependents: string[]; reason: string }
+    durationMs: number
+    directives: number
+  }): string {
+    return [
+      `SCOPED AUDIT PASSED — early signal only (${input.scope.features.length} feature(s), ${input.directives} directive(s), ${(input.durationMs / 1000).toFixed(1)}s).`,
+      `scope: ${input.scope.reason}`,
+      "This is NOT a completion audit: nothing was promoted to done and merged work is still pending the full sweep at the end of the run.",
+      "The dependency boundary is clear; continue with the next ready item.",
+    ].join("\n")
+  }
+
+  /** A scoped boundary audit failed: affected features were routed back. */
+  export function auditScopedFailedText(input: {
+    scope: { features: string[]; mergedSinceLast: string[]; dependents: string[]; reason: string }
+    returned: string[]
+    reopened: string[]
+    output?: string
+    timedOut?: boolean
+  }): string {
+    const tail = (input.output ?? "").trimEnd().split("\n").slice(-40).join("\n")
+    return [
+      `SCOPED AUDIT FAILED — the boundary check found a regression${input.timedOut ? " (timeout)" : ""}.`,
+      `scope: ${input.scope.reason}`,
+      ...(input.returned.length > 0 ? [`returned to in_progress: ${input.returned.join(", ")}`] : []),
+      ...(input.reopened.length > 0 ? [`re-opened done feature(s) for a fix: ${input.reopened.join(", ")}`] : []),
+      "Do NOT start new work. Fix the trunk, then let the harness re-run the audit.",
+      ...(tail ? ["", "--- last scoped audit output ---", tail] : []),
     ].join("\n")
   }
 
