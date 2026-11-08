@@ -46,7 +46,7 @@
   > Source: docs/backlog/working/1.26.0/audit-context-engine.md
   `verify:file docs/features/audit-context-engine.md`
   `verify:test packages/opencode/test/nocowboy/audit/context/context.test.ts`
-- ⬜ Audit deps vulns
+- 🔵 Audit deps vulns
   > > Релиз v1.26.0. Зависимости — это supply chain, а не только «есть ли CVE».
   >
   > ## Контекст

@@ -304,7 +304,7 @@
     {
       "id": "audit-deps-vulns",
       "title": "Audit deps vulns",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.26.0",
       "notes": "> Релиз v1.26.0. Зависимости — это supply chain, а не только «есть ли CVE».\n\n## Контекст\n\nАудита зависимостей нет. Нужны CVE, лицензии, SBOM, provenance/подписи, typosquatting, целостность lockfile,\nтранзитивные, неиспользуемые, peer, runtime vs dev, base images, pinned CI actions.\n\n## Что делает\n\n- Парсит lockfile/manifest: npm/bun, pip/uv, go.mod, Cargo, composer, gem, NuGet, Maven/Gradle.\n- Сверяет с advisory-снимком (offline) и опционально онлайн-базой; CVE/severity.\n- Лицензии (запрещённые/несовместимые), outdated, unused, дубликаты, peer-конфликты.\n- Supply chain: целостность lockfile, typosquatting, неподписанные/непроверенные источники, unpinned base images/actions.\n- SBOM (CycloneDX/SPDX) как артефакт; baseline и отчёт.\n\n## Точки кода\n\n- новый `packages/opencode/src/nocowboy/audit/deps/*`\n- парсеры lockfile, advisory snapshot, CLI, registry, baseline\n- тесты с фикстурными lockfile\n\n## AC\n\n- Известная уязвимая версия находится; чистый lockfile — без находок.\n- Offline работает; онлайн опционален.\n- Лицензии/SBOM/typosquatting/pinned actions проверяются.\n- Отчёт: deps-секция с CVE/severity/evidence; тесты на offline и clean.\n\n**Priority:** P1\n\n**Version при импорте:** v1.26.0\n\nSource: docs/backlog/working/1.26.0/audit-deps-vulns.md",
       "source": "docs/backlog/working/1.26.0/audit-deps-vulns.md",
@@ -329,7 +329,11 @@
           "type": "test",
           "path": "packages/opencode/test/nocowboy/audit/deps/report-baseline.test.ts"
         }
-      ]
+      ],
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-08T04:51:29.220Z"
+      }
     },
     {
       "id": "audit-domain-api-db",
