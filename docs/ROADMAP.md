@@ -55,7 +55,7 @@
   `verify:file docs/features/harness-feature-evidence-report.md`
   `verify:test packages/opencode/test/nocowboy/feature-evidence-report.test.ts`
   `verify:test packages/opencode/test/nocowboy/docs-gen.test.ts`
-- ⬜ Harness worker sandbox
+- 🔵 Harness worker sandbox
   > > Релиз v1.26.0. Worktree изолирует файлы, но не execution. Worker не должен видеть прод.
   >
   > ## Контекст
