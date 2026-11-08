@@ -10,6 +10,7 @@ import { Instance } from "@/nocowboy/instance"
 import { Config } from "@/config/config"
 import { parseFindings } from "@/nocowboy/audit/finding"
 import { runBaselineCommand, type BaselineCommandArgs } from "@/nocowboy/audit/baseline-command"
+import { parseLegalAttestationText } from "@/nocowboy/audit/legal/scanner"
 import type { AuditBaselineKind } from "@/nocowboy/audit/baseline"
 import {
   coreRegistry,
@@ -140,6 +141,8 @@ export interface ReleaseReportArgs {
   baselineRef?: string
   /** Independent verifier attestations JSON file. */
   attestations?: string
+  /** 152-FZ legal attestations JSON file (witness/date/reference per control). */
+  legalAttestations?: string
   /** Fail when a confirmed finding has no recorded verdict. */
   requireVerdicts?: boolean
   /** Artifact path; defaults to docs/releases/<version>-audit.md. */
@@ -171,6 +174,16 @@ export async function runReleaseReport(
       return 1
     }
   }
+  let legalAttestations: string | undefined
+  if (args.legalAttestations) {
+    const path = resolvePath(root, args.legalAttestations)
+    try {
+      legalAttestations = readFileSync(path, "utf-8")
+    } catch (error) {
+      io.err(`audit release-report: cannot read legal attestations: ${error instanceof Error ? error.message : String(error)}`)
+      return 1
+    }
+  }
   let result
   try {
     const version = args.version ?? readReleaseVersion(root)
@@ -180,6 +193,7 @@ export async function runReleaseReport(
       ...(args.date ? { date: args.date } : {}),
       ...(args.baselineRef ? { baselineRef: args.baselineRef } : {}),
       ...(attestations ? { attestations } : {}),
+      ...(legalAttestations ? { legalAttestations } : {}),
       ...(args.requireVerdicts ? { requireVerdicts: true } : {}),
       ...(args.output ? { output: args.output.startsWith("/") ? args.output : join(root, args.output) } : {}),
       write: args.json !== true,
@@ -310,6 +324,8 @@ export interface FullArgs {
   out?: string
   /** Independent verifier verdicts for the report's adversarial section. */
   attestations?: string
+  /** 152-FZ legal attestations JSON file (witness/date/reference per control). */
+  legalAttestations?: string
 }
 
 /**
@@ -344,6 +360,16 @@ function parseJsonFile(path: string): unknown {
 /** `nocowboy audit full` — full-scope run, ratcheted against the tracked baseline. */
 export async function runFull(args: FullArgs = {}, io: AuditIO = consoleIO): Promise<number> {
   const root = resolveRoot(args.root)
+  let legalAttestations: ReturnType<typeof parseLegalAttestationText> | undefined
+  if (args.legalAttestations) {
+    try {
+      legalAttestations = parseLegalAttestationText(readFileSync(resolvePath(root, args.legalAttestations), "utf-8"))
+    } catch (error) {
+      io.err(`audit: cannot read legal attestations: ${error instanceof Error ? error.message : String(error)}`)
+      return 1
+    }
+  }
+  const runsLegal = legalAttestations !== undefined || args.report === true || args.out !== undefined
   // A filtered run sees a subset of the tree; rendering the whole-tree
   // baselines against it would misreport every untouched entry as fixed.
   if ((args.report || args.out) && args.language) {
@@ -376,6 +402,8 @@ export async function runFull(args: FullArgs = {}, io: AuditIO = consoleIO): Pro
       ...(args.owner ? { updateOwner: args.owner } : {}),
       ...(args.expires ? { updateExpires: args.expires } : {}),
       ...(agent ? { semantic: { agent } } : {}),
+      ...(runsLegal ? { legal: true } : {}),
+      ...(legalAttestations ? { legalAttestations } : {}),
     })
   } catch (error) {
     if (error instanceof AuditWorkflowError) {
@@ -796,6 +824,10 @@ export const AuditCommand = cmd({
               type: "string",
               describe: "independent verifier verdicts JSON file (adversarial section)",
             })
+            .option("legal-attestations", {
+              type: "string",
+              describe: "152-FZ legal attestations JSON file (witness/date/reference per control)",
+            })
             .option("require-verdicts", {
               type: "boolean",
               default: false,
@@ -815,6 +847,7 @@ export const AuditCommand = cmd({
           date?: string
           baselineRef?: string
           attestations?: string
+          legalAttestations?: string
           requireVerdicts: boolean
           output?: string
           json: boolean
@@ -824,6 +857,7 @@ export const AuditCommand = cmd({
             ...(args.date ? { date: args.date } : {}),
             ...(args.baselineRef ? { baselineRef: args.baselineRef } : {}),
             ...(args.attestations ? { attestations: args.attestations } : {}),
+            ...(args.legalAttestations ? { legalAttestations: args.legalAttestations } : {}),
             ...(args.requireVerdicts ? { requireVerdicts: true } : {}),
             ...(args.output ? { output: args.output } : {}),
             json: args.json,
@@ -918,6 +952,10 @@ export const AuditCommand = cmd({
             .option("attestations", {
               type: "string",
               describe: "independent verifier verdicts JSON file (adversarial section)",
+            })
+            .option("legal-attestations", {
+              type: "string",
+              describe: "152-FZ legal attestations JSON file (witness/date/reference per control)",
             }),
         handler: async (args: {
           root?: string
@@ -935,6 +973,7 @@ export const AuditCommand = cmd({
           out?: string
           date?: string
           attestations?: string
+          legalAttestations?: string
         }) => {
           const code = await runFull({
             root: args.root,
@@ -952,6 +991,7 @@ export const AuditCommand = cmd({
             out: args.out,
             date: args.date,
             attestations: args.attestations,
+            legalAttestations: args.legalAttestations,
           })
           if (code !== 0) process.exitCode = code
         },

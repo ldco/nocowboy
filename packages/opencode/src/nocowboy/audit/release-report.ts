@@ -57,6 +57,8 @@ import { buildPrecisionReport, scanCleanCorpus, type PrecisionReport } from "./p
 import { BOUNDARY_ALLOWLIST_PATH, loadBoundaryAllowlist, scanBoundaryProject } from "./rules/boundary"
 import { groupFindingsByLanguage, toSarif } from "./report"
 import { renderCodeQualitySection, type CodeQualityReport } from "./rules/code-quality-report"
+import { renderLegalSection } from "./legal/report"
+import { parseLegalAttestationText, type LegalResult } from "./legal/scanner"
 import { renderDepsSection, type DepsAuditReport } from "./deps/report"
 import { renderDevopsSection, runDevopsAudit, type DevopsAuditResult } from "./rules/devops"
 import { buildShrinkReport, type ShrinkReport } from "./shrink-report"
@@ -97,6 +99,8 @@ interface AuditReportOptions {
   baselineRef?: string
   /** Independent verifier attestations (adversarial verdicts), as JSON text. */
   attestations?: string
+  /** 152-FZ legal attestations as JSON text (array or `{ "attestations": [...] }`). */
+  legalAttestations?: string
   /**
    * Fail the build instead of only marking a confirmed finding that has no
    * independent verdict. The release path leaves this off and relies on the
@@ -223,6 +227,8 @@ interface AuditReportData {
   detectors: DetectorSummary[]
   /** Code-quality domain section; absent when the workflow did not run it. */
   codeQuality?: CodeQualityReport
+  /** 152-ФЗ legal section; absent when the workflow did not run it. */
+  legal?: LegalResult
   precision: PrecisionReport
   adversarial: AdversarialSummary
   cost: CostSummary
@@ -528,6 +534,7 @@ function renderAuditReport(data: AuditReportData): string {
   lines.push(...renderCodeQualitySection(data.codeQuality))
   lines.push("")
   lines.push(...renderDevopsSection(data.devops))
+  lines.push(...renderLegalSection(data.legal))
   lines.push("")
   lines.push("## Self re-exports (namespace convention)")
   lines.push("")
@@ -822,7 +829,19 @@ export async function buildAuditReport(
   const git = deps.gitText ?? ((args: readonly string[], cwd: string) => defaultGitText(args, cwd))
   const commit = git(["rev-parse", "--short=12", "HEAD"], root) ?? "unknown"
 
-  const workflow = await (deps.runWorkflow ?? ((input) => runAuditWorkflow({ root: input.root, mode: "full", seenPath: null, codeQuality: true })))({
+  const legalAttestations = options.legalAttestations
+    ? parseLegalAttestationText(options.legalAttestations)
+    : undefined
+  const workflow = await (deps.runWorkflow ??
+    ((input) =>
+      runAuditWorkflow({
+        root: input.root,
+        mode: "full",
+        seenPath: null,
+        codeQuality: true,
+        legal: true,
+        ...(legalAttestations ? { legalAttestations } : {}),
+      })))({
     root,
   })
   const precision = await (deps.precision ?? (async () => buildPrecisionReport(await scanCleanCorpus())))()
@@ -875,6 +894,7 @@ export async function buildAuditReport(
       : {}),
     detectors,
     ...(workflow.codeQuality ? { codeQuality: workflow.codeQuality } : {}),
+    ...(workflow.legal ? { legal: workflow.legal } : {}),
     precision,
     adversarial,
     cost: {

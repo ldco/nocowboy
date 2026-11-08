@@ -26,6 +26,7 @@ import {
   type ReleaseReportDeps,
 } from "./release-report"
 import { runAuditWorkflow, type AuditWorkflowResult } from "./workflow"
+import { parseLegalAttestationText } from "./legal/scanner"
 
 export const FULL_AUDIT_DIR = join("docs", "audit")
 
@@ -49,6 +50,8 @@ export interface FullAuditReportOptions {
   baselineRef?: string
   /** Write the JSON and SARIF sidecars next to the markdown; defaults to true. */
   sidecars?: boolean
+  /** 152-FZ legal attestations JSON (array or `{ "attestations": [...] }`). */
+  legalAttestations?: string
   /** Cancels the write. A cancelled run leaves any previous report untouched. */
   signal?: AbortSignal
   /** Progress lines for the TUI tool part / CLI sink. */
@@ -239,8 +242,20 @@ export async function runFullAuditReport(
   }
   if (options.signal?.aborted) return { ...empty, cancelled: true }
 
+  const legalAttestations = options.legalAttestations
+    ? parseLegalAttestationText(options.legalAttestations)
+    : undefined
   const runWorkflow =
-    deps.runWorkflow ?? ((input: { root: string }) => runAuditWorkflow({ root: input.root, mode: "full", seenPath: null, codeQuality: true }))
+    deps.runWorkflow ??
+    ((input: { root: string }) =>
+      runAuditWorkflow({
+        root: input.root,
+        mode: "full",
+        seenPath: null,
+        codeQuality: true,
+        legal: true,
+        ...(legalAttestations ? { legalAttestations } : {}),
+      }))
   let workflow: AuditWorkflowResult
   try {
     options.onProgress?.(`▶ full audit: scanning ${options.root}\n`)

@@ -23,6 +23,7 @@ import type { LanguagePack } from "../languages/types"
 import { renderAuditContext, SOURCE_CONTEXT_SECTION } from "../context/render"
 import type { SemanticSlice, SliceEdge, SliceSymbol } from "./slice"
 import { renderSemanticCodeQualitySection } from "./code-quality"
+import { renderSemanticLegalSection } from "../legal/semantic"
 import { renderSemanticDevopsSection } from "./devops"
 
 export type SemanticPromptPack = Pick<LanguagePack, "language" | "title" | "idioms">
@@ -34,6 +35,7 @@ export const SEMANTIC_PROMPT_SECTIONS = {
   forbidden: "## Forbidden findings",
   codeQuality: "## Code-quality focus",
   devops: "## DevOps topology focus",
+  legal: "## Legal (152-ФЗ) focus",
   idioms: "## Idioms and typical defects",
   graph: "## Graph slice",
   context: SOURCE_CONTEXT_SECTION,
@@ -117,6 +119,8 @@ export function renderSemanticPrompt(input: SemanticPromptInput): string {
 
   lines.push(...renderSemanticCodeQualitySection())
   lines.push(...renderSemanticDevopsSection())
+
+  lines.push(...renderSemanticLegalSection())
 
   lines.push(...renderList(SEMANTIC_PROMPT_SECTIONS.idioms, input.pack.idioms))
   lines.push(

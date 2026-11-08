@@ -32,6 +32,7 @@ import { ASSET_RULES } from "./rules/assets/index"
 import { CODE_QUALITY_RULES } from "./rules/code-quality"
 import { API_RULES } from "./contract/api"
 import { DATABASE_RULES } from "./rules/database"
+import { LEGAL_RULE_DESCRIPTORS } from "./legal/catalog"
 import { DEVOPS_RULES } from "./rules/devops"
 import { RISE_RULES } from "./rules/architecture/catalog"
 import { registryDescriptor } from "./contract/domain/types"
@@ -341,6 +342,9 @@ export const CORE_RULES: readonly AuditRule[] = [
   // artifact profiles; append-only. Web/CLI/MCP checks are profile-scoped and
   // never presented as universal.
   ...RISE_RULES.map(registryDescriptor),
+  // 152-ФЗ legal compliance domain (consent, localisation, rights, retention);
+  // append-only. Hypothesis/manual posture: only clean-corpus rules may block.
+  ...LEGAL_RULE_DESCRIPTORS.map(registryDescriptor),
   // Dependency/supply-chain rules are language-independent; append-only.
   // They precede the language packs because the packs are the catalog tail by
   // contract (`language-packs.test.ts`).

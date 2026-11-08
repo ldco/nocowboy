@@ -162,6 +162,7 @@ describe("release report", () => {
       "## Findings by rule",
       "## Code quality",
       "## DevOps",
+      "## Legal (152-ФЗ)",
       "## Confirmed findings",
       "## Hypothesis findings",
       "## Unchecked zones",

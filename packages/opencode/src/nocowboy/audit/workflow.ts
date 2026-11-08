@@ -63,6 +63,7 @@ import { runGraphAudit, type GraphAuditResult, type SelfReexportCoverage } from 
 import { isAssetCandidatePath, renderAssetSummary, runAssetAudit, type AssetAuditResult } from "./rules/assets/index"
 import { buildCodeQualityReport, type CodeQualityReport } from "./rules/code-quality-report"
 import { scanCodeQualityProject } from "./rules/code-quality"
+import { runLegalAudit, type LegalAttestation, type LegalResult } from "./legal/scanner"
 import {
   runSemanticAudit,
   type SemanticAuditReport,
@@ -138,6 +139,17 @@ interface AuditWorkflowOptions {
    */
   codeQuality?: boolean
   /**
+   * Run the 152-ФЗ legal compliance pass (code/config checks plus lawyer/DPO
+   * attestations). Off by default for the same reason as `codeQuality`: it is
+   * a full-report pass, not a merge-gate cost.
+   */
+  legal?: boolean
+  /**
+   * Dated lawyer/DPO attestations for the legal manual controls. Without them
+   * every control is reported `unchecked`.
+   */
+  legalAttestations?: readonly LegalAttestation[]
+  /**
    * Persistent run cache. Omitted means no cache; `null` disables it
    * explicitly. The merge gate names the default path so repeated gate runs on
    * an unchanged tree skip the detector pass. A semantic pass and a baseline
@@ -172,6 +184,8 @@ export interface AuditWorkflowResult {
   precision: { ok: boolean; cases: number; false: number; downgraded: string[] }
   /** Code-quality categories and their findings (full reports only). */
   codeQuality?: CodeQualityReport
+  /** 152-ФЗ legal section: code/config findings plus manual controls (full reports only). */
+  legal?: LegalResult
   /** Report sections: proven findings, guesses, and zones that were not examined. */
   sections: ConfidenceSections
   /**
@@ -599,6 +613,9 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
   const precisionReport: PrecisionReport | undefined =
     options.precision === false ? undefined : buildPrecisionReport(await scanCleanCorpus())
   const contained = precisionReport ? containFindings(report.findings, precisionReport) : report.findings
+  const legal: LegalResult | undefined = options.legal
+    ? runLegalAudit(root, options.legalAttestations ? { attestations: options.legalAttestations } : {})
+    : undefined
   let codeQuality: CodeQualityReport | undefined
   if (options.codeQuality) {
     const qualityScan = await scanCodeQualityProject(root, { files: computed.targets })
@@ -734,6 +751,7 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
           precision: { ok: true, cases: 0, false: 0, downgraded: [] },
         }),
     ...(codeQuality ? { codeQuality } : {}),
+    ...(legal ? { legal } : {}),
     sections,
     uncoveredChanged,
     ratchet,
