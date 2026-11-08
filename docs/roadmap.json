@@ -282,7 +282,7 @@
     {
       "id": "audit-context-engine",
       "title": "Audit context engine",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.26.0",
       "notes": "> Релиз v1.26.0. Цель: дать семантическому агенту реальный контекст кода, а не только метаданные графа.\n\n## Контекст\n\nСейчас `semantic/prompt.ts` прямо запрещает исходный код: модель видит только символы/рёбра/находки.\nПо такому входу нельзя найти логические баги — можно только догадываться. Это главный разрыв с Codex-ревью.\n\n## Что делает\n\n- Собирает ограниченный контекст на подсистему: исходные сниппеты изменённой зоны, call chains, diff, релевантные тесты, типы, docs, конфиг.\n- Framework-aware: границы server/client, route conventions, data-fetching паттерны, server-only модули, env/private-public — из StackPack, а не догадками.\n- Бюджет токенов/байт на подсистему; детерминированный отбор (сначала изменённое, затем один hop, затем определения).\n- Редакция секретов; никаких бинарников/deps/build output.\n- Возвращает структуру, пригодную для промпта, и её хэш для кэша/воспроизводимости.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/semantic/slice.ts`, `prompt.ts`\n- `packages/opencode/src/nocowboy/knowledge-graph/*`\n- новый `packages/opencode/src/nocowboy/audit/context/*`\n- тесты `test/nocowboy/audit/semantic/`\n\n## AC\n\n- Для изменённой зоны контекст содержит реальные строки кода и call chain, не только символы.\n- Бюджет соблюдается; усечение явное (truncated), не молчаливое.\n- Секреты вырезаны; тест на это.\n- Промпт не содержит содержимого файлов вне зоны; тест на границы.\n\n**Priority:** P1\n\n**Version при импорте:** v1.26.0\n\nSource: docs/backlog/working/1.26.0/audit-context-engine.md",
       "source": "docs/backlog/working/1.26.0/audit-context-engine.md",
@@ -297,8 +297,10 @@
         }
       ],
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-08T04:51:29.077Z"
+        "started_at": "2026-11-08T04:51:29.077Z",
+        "merged_at": "2026-11-08T05:18:08.354Z",
+        "merged_sha": "b07f3eae3a1162788620a54bc4c010d38043529f",
+        "attempts": 1
       }
     },
     {

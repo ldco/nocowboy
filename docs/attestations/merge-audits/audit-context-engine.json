@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "audit-context-engine",
+  "branch": "task/audit-context-engine",
+  "merged_sha": "b07f3eae3a1162788620a54bc4c010d38043529f",
+  "head": "b07f3eae3a1162788620a54bc4c010d38043529f",
+  "tree": "04908615fd431c858af8ec3db750af74f5ad4584",
+  "at": "2026-11-08T05:18:08.351Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "b07f3eae3a11 vs b07f3eae3a11"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
