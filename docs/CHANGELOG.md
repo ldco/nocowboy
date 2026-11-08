@@ -1326,3 +1326,21 @@
   `verify:file docs/features/harness-merge-state-integrity.md`
   `verify:test packages/opencode/test/nocowboy/task-worktree.test.ts`
   `verify:test packages/opencode/test/nocowboy/archive.test.ts`
+
+## v1.26.0
+
+- **DONE** Audit context engine
+  `verify:file docs/features/audit-context-engine.md`
+  `verify:test packages/opencode/test/nocowboy/audit/context/context.test.ts`
+- **DONE** Audit deps vulns
+  `verify:file docs/features/audit-deps-vulns.md`
+  `verify:test packages/opencode/test/nocowboy/audit/deps/offline-clean.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/deps/parsers.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/deps/checks.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/deps/report-baseline.test.ts`
+- **DONE** Audit domain api db
+  `verify:file docs/features/audit-domain-api-db.md`
+  `verify:test packages/opencode/test/nocowboy/audit/api-db/api-db.test.ts`
+- **DONE** Audit domain code quality
+  `verify:file docs/features/audit-domain-code-quality.md`
+  `verify:test packages/opencode/test/nocowboy/audit/code-quality/code-quality.test.ts`
