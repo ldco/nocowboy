@@ -147,7 +147,7 @@
   > Source: docs/backlog/working/1.26.0/audit-semantic-corpus.md
   `verify:file docs/features/audit-semantic-corpus.md`
   `verify:test packages/opencode/test/nocowboy/audit/semantic/corpus.test.ts`
-- ⬜ Audit semantic live agent
+- 🔵 Audit semantic live agent
   > > Релиз v1.26.0. Цель: семантический пасс запускается сам, без внешнего файла вердиктов.
   >
   > ## Контекст
