@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "harness-review-quality-guard",
+  "branch": "task/harness-review-quality-guard",
+  "merged_sha": "f603513f980ab73746b0be39c96ee9d4d53c95de",
+  "head": "f603513f980ab73746b0be39c96ee9d4d53c95de",
+  "tree": "afe1161da9b2fe7ec3b9fb6ee37b22dc837c5dfd",
+  "at": "2026-11-08T18:39:34.175Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "f603513f980a vs f603513f980a"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
