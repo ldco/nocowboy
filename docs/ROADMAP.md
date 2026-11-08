@@ -207,6 +207,10 @@
   > - `docs/backlog/1.27.0/audit-batch-review.md` — семантический слой поверх стек-гейта.
   >
   > Source: docs/backlog/working/1.26.5/harness-merge-queue-default.md
+  `verify:test packages/opencode/test/nocowboy/roadmap-merge-queue.test.ts`
+  `verify:test packages/opencode/test/nocowboy/auto-merge-on-pass.test.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/merge-queue.ts`
+  `verify:file docs/features/harness-merge-queue-default.md`
 - ⬜ Harness multi runner
   > > Релиз v1.26.5 (P2). Многопроцессный режим — только как раннеры одной очереди с единственным писателем trunk, а не как N независимых кондукторов.
   >
@@ -295,6 +299,11 @@
   > - `harness-item-metrics.md` — ожидание как отдельная фаза.
   >
   > Source: docs/backlog/working/1.26.5/harness-resource-governor.md
+  `verify:test packages/opencode/test/nocowboy/governor/semaphore.test.ts`
+  `verify:test packages/opencode/test/nocowboy/governor/provider.test.ts`
+  `verify:test packages/opencode/test/nocowboy/governor/status.test.ts`
+  `verify:file packages/opencode/src/nocowboy/governor/heavy.ts`
+  `verify:file docs/features/harness-resource-governor.md`
 - 🔵 Harness review quality guard
   > > Релиз v1.26.5. Скорость не должна покупаться штампованным PASS: измеримая точность ревьюера и выборочная adversarial re-review.
   >
@@ -339,6 +348,10 @@
   > - `harness-item-metrics.md` — precision и escaped в сводке.
   >
   > Source: docs/backlog/working/1.26.5/harness-review-quality-guard.md
+  `verify:test packages/opencode/test/nocowboy/roadmap/review-quality.test.ts`
+  `verify:test packages/opencode/test/nocowboy/roadmap/review-quality-audit.test.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/review-quality.ts`
+  `verify:file docs/features/harness-review-quality-guard.md`
 - ⬜ Harness slot pool
   > > Релиз v1.26.5. Не волны «батч → merge всех → audit → следующий батч», а пул из W слотов: освободился слот — сразу берём следующий готовый item.
   >
@@ -430,6 +443,10 @@
   > - `harness-slot-pool.md` — пул, на котором меряется ширина.
   >
   > Source: docs/backlog/working/1.26.5/harness-width-8-benchmark.md
+  `verify:test packages/opencode/test/nocowboy/roadmap/width-benchmark.test.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/width-benchmark.ts`
+  `verify:file docs/analysis/harness-width-8-benchmark.md`
+  `verify:file docs/features/harness-width-8-benchmark.md`
 - 🔵 Harness workspace lease
   > > Релиз v1.26.5. Пока идёт roadmap-прогон, trunk принадлежит ему: второй инстанс и его субагенты не могут писать в основную рабочую копию.
   >
@@ -485,5 +502,8 @@
   > - `harness-audit-scope.md` — запись roadmap под общим trunk-мьютексом.
   >
   > Source: docs/backlog/working/1.26.5/harness-workspace-lease.md
+  `verify:test packages/opencode/test/nocowboy/workspace-lease.test.ts`
+  `verify:file packages/opencode/src/nocowboy/workspace/lease.ts`
+  `verify:file docs/features/harness-workspace-lease.md`
 
 ---
