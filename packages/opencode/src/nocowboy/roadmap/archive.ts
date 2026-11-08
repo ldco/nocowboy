@@ -207,6 +207,64 @@ function finishBacklogFile(root: string, feature: RoadmapFeature, warnings: stri
   }
 }
 
+/**
+ * Move a re-opened feature's backlog file back from `finished/` to `working/`;
+ * returns 1 when moved. This is the exact inverse of {@link finishBacklogFile}:
+ * a non-terminal status (`in_progress`/`planned`/`blocked`) must not leave the
+ * ticket in the archive, or the provenance gate rejects the roadmap
+ * (non-terminal features are required to point under `docs/backlog/working/`).
+ *
+ * The move preserves the file content byte-for-byte (rename, not copy) and
+ * never overwrites an existing working copy silently: a collision is renamed
+ * with `-2` and reported in `warnings`. A missing source is also a warning, not
+ * an error — the reopen itself is still valid, the caller just cannot restore
+ * the file.
+ *
+ * Exported because the audit re-open paths and the one-off trunk repair call
+ * the same code path: manual roadmap edits are not a second implementation.
+ */
+export function reopenBacklogFile(root: string, feature: RoadmapFeature, warnings: string[]): number {
+  const source = typeof feature.source === "string" ? feature.source.replace(/\\/g, "/") : undefined
+  if (!source || !source.startsWith("docs/backlog/finished/")) return 0
+  const from = path.join(root, source)
+  if (!existsSync(from)) {
+    warnings.push(`could not move ${source} back to docs/backlog/working/: the file is missing; the source is kept as-is`)
+    return 0
+  }
+  try {
+    // Keep the release folder: finished/1.8.6/x.md -> working/1.8.6/x.md.
+    const rel = path.posix.relative("docs/backlog/finished", source)
+    const releaseDir = path.posix.dirname(rel)
+    const targetDir = releaseDir === "."
+      ? path.join(root, "docs", "backlog", "working")
+      : path.join(root, "docs", "backlog", "working", releaseDir)
+    mkdirSync(targetDir, { recursive: true })
+    const name = path.posix.basename(rel)
+    if (existsSync(path.join(targetDir, name))) {
+      warnings.push(`docs/backlog/working/${releaseDir === "." ? "" : `${releaseDir}/`}${name} already exists; the finished copy was moved to a unique name instead of overwriting it`)
+    }
+    const to = uniqueTarget(targetDir, name)
+    renameSync(from, to)
+    // Symmetric to finishBacklogFile: do not leave an empty finished release
+    // folder behind when its last ticket goes back to work.
+    if (releaseDir !== ".") {
+      try {
+        if (readdirSync(path.dirname(from)).length === 0) rmdirSync(path.dirname(from))
+      } catch {
+        // A missing or non-empty folder is fine: another archived ticket lives there.
+      }
+    }
+    const moved = path.posix.basename(to)
+    feature.source = releaseDir === "."
+      ? `docs/backlog/working/${moved}`
+      : `docs/backlog/working/${releaseDir}/${moved}`
+    return 1
+  } catch (error: any) {
+    warnings.push(`could not move ${source} to docs/backlog/working/: ${error?.message ?? error}`)
+    return 0
+  }
+}
+
 export interface MarkDoneResult {
   ok: boolean
   /**
@@ -604,6 +662,7 @@ export function settleReviews(
 
   const promoted: string[] = []
   const returned: string[] = []
+  const warnings: string[] = []
   for (const feature of reviewed) {
     const previous = reviewOf(feature)
     const review: FeatureReview = {
@@ -618,6 +677,9 @@ export function settleReviews(
       promoted.push(feature.id)
     } else if (audit.ok || !options?.returnOnly || options.returnOnly.includes(feature.id)) {
       feature.status = "in_progress"
+      // A returned item is non-terminal again: its ticket must be back in
+      // working/ or the provenance gate rejects the whole roadmap.
+      reopenBacklogFile(root, feature, warnings)
       review.failed_at = audit.at
       returned.push(feature.id)
       if (audit.ok) {
@@ -638,7 +700,6 @@ export function settleReviews(
     return { ...empty, error: `could not update ${ACTIVE_ROADMAP_PATH}: ${error?.message ?? error}` }
   }
 
-  const warnings: string[] = []
   const archived = audit.ok ? archiveTerminalFeatures(root) : undefined
   if (archived && !archived.ok) warnings.push(`roadmap archive failed: ${archived.error ?? "unknown error"}`)
   if (archived) warnings.push(...archived.warnings)
@@ -719,6 +780,8 @@ export function reopenFeatures(
     }
     delete (feature as any).review
     feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${note}` : note
+    // The item leaves the archive, so its ticket leaves finished/ too.
+    reopenBacklogFile(root, feature, result.warnings)
     result.reopened.push(feature.id)
   }
 
@@ -765,18 +828,26 @@ export function attachRemediation(
   ids: string[],
   plans: Map<string, RemediationPlan>,
   at = new Date().toISOString(),
-): { ok: boolean; updated: string[]; error?: string } {
-  if (ids.length === 0) return { ok: true, updated: [] }
+): { ok: boolean; updated: string[]; warnings: string[]; error?: string } {
+  if (ids.length === 0) return { ok: true, updated: [], warnings: [] }
   const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
-  if (!existsSync(activePath)) return { ok: false, updated: [], error: `${ACTIVE_ROADMAP_PATH} not found` }
+  if (!existsSync(activePath)) {
+    return { ok: false, updated: [], warnings: [], error: `${ACTIVE_ROADMAP_PATH} not found` }
+  }
   let active: RoadmapFile
   try {
     active = read(activePath)
   } catch (error: any) {
-    return { ok: false, updated: [], error: `${ACTIVE_ROADMAP_PATH} is not valid JSON: ${error?.message ?? error}` }
+    return {
+      ok: false,
+      updated: [],
+      warnings: [],
+      error: `${ACTIVE_ROADMAP_PATH} is not valid JSON: ${error?.message ?? error}`,
+    }
   }
   const wanted = new Set(ids)
   const updated: string[] = []
+  const warnings: string[] = []
   for (const feature of active.features ?? []) {
     if (!feature?.id || !wanted.has(feature.id)) continue
     const plan = plans.get(feature.id)
@@ -791,15 +862,22 @@ export function attachRemediation(
     } else {
       feature.status = "in_progress"
     }
+    // The item is non-terminal again; keep its ticket in working/.
+    reopenBacklogFile(root, feature, warnings)
     updated.push(feature.id)
   }
-  if (updated.length === 0) return { ok: true, updated: [] }
+  if (updated.length === 0) return { ok: true, updated: [], warnings: [] }
   try {
     write(activePath, active)
   } catch (error: any) {
-    return { ok: false, updated: [], error: `could not update ${ACTIVE_ROADMAP_PATH}: ${error?.message ?? error}` }
+    return {
+      ok: false,
+      updated: [],
+      warnings,
+      error: `could not update ${ACTIVE_ROADMAP_PATH}: ${error?.message ?? error}`,
+    }
   }
-  return { ok: true, updated }
+  return { ok: true, updated, warnings }
 }
 
 /**

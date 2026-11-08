@@ -15,6 +15,7 @@ import {
   settleReviews,
 } from "@/nocowboy/roadmap/archive"
 import { MERGE_ARTIFACT_VERSION, writeMergeArtifact, type MergeArtifact } from "@/nocowboy/roadmap/merge-artifact"
+import { checkBacklogProvenance } from "../../../../scripts/backlog-provenance"
 
 const roots: string[] = []
 
@@ -423,5 +424,180 @@ describe("audit remediation", () => {
     expect(feature.remediation.attempts).toBe(3)
     expect(feature.status).toBe("blocked")
     expect(feature.notes).toContain("blocked for a human")
+  })
+})
+
+// The provenance gate requires a non-terminal feature to point under
+// `docs/backlog/working/`, but the audit's re-open paths only rewrote the
+// status. That left an archived ticket in `finished/` and made every commit in
+// the trunk fail its pre-commit hook. These tests pin the inverse move to the
+// same code path as the archive step, in every path that re-opens an item.
+describe("backlog file lifecycle on re-open", () => {
+  const ticket = "# A\n\n## AC\n- one\n"
+
+  function finishedTree(root: string, rel: string, content = ticket): void {
+    const file = path.join(root, rel)
+    mkdirSync(path.dirname(file), { recursive: true })
+    writeFileSync(file, content)
+  }
+
+  it("moves the ticket back to working/ and rewrites source when a done feature is re-opened", () => {
+    const root = tmpProject()
+    writeJSON(path.join(root, "docs", "roadmap.json"), {
+      versions: [{ tag: "v1.24.0" }],
+      features: [{ id: "b", title: "B", status: "planned" }],
+    })
+    writeJSON(path.join(root, "docs", "roadmap-finished.json"), {
+      versions: [{ tag: "v1.24.0" }],
+      features: [
+        {
+          id: "a",
+          title: "A",
+          status: "done",
+          version: "v1.24.0",
+          source: "docs/backlog/finished/1.24.0/a.md",
+        },
+      ],
+    })
+    finishedTree(root, "docs/backlog/finished/1.24.0/a.md")
+
+    const reopened = reopenFeatures(root, ["a"], "FAIL a", "2026-11-06T00:00:00.000Z")
+    expect(reopened.ok).toBe(true)
+    expect(reopened.reopened).toEqual(["a"])
+    expect(reopened.warnings).toEqual([])
+
+    const feature = readJSON(path.join(root, "docs", "roadmap.json")).features.find((item: any) => item.id === "a")
+    // No remediation plan for this id, so the re-open schedules a fresh fix.
+    expect(feature.status).toBe("planned")
+    expect(feature.source).toBe("docs/backlog/working/1.24.0/a.md")
+    // Content is preserved byte-for-byte and the finished copy is gone; the
+    // emptied release folder is pruned.
+    expect(readFileSync(path.join(root, "docs/backlog/working/1.24.0/a.md"), "utf8")).toBe(ticket)
+    expect(existsSync(path.join(root, "docs/backlog/finished/1.24.0/a.md"))).toBe(false)
+    expect(existsSync(path.join(root, "docs/backlog/finished/1.24.0"))).toBe(false)
+
+    // The gate that blocked every trunk commit now accepts the item.
+    expect(checkBacklogProvenance(root)).toEqual({ ok: true, checked: 1, issues: [] })
+  })
+
+  it("warns instead of crashing when the archived ticket is already missing", () => {
+    const root = tmpProject()
+    writeJSON(path.join(root, "docs", "roadmap.json"), {
+      versions: [{ tag: "v1.24.0" }],
+      features: [],
+    })
+    writeJSON(path.join(root, "docs", "roadmap-finished.json"), {
+      versions: [{ tag: "v1.24.0" }],
+      features: [
+        {
+          id: "ghost",
+          title: "Ghost",
+          status: "done",
+          version: "v1.24.0",
+          source: "docs/backlog/finished/1.24.0/ghost.md",
+        },
+      ],
+    })
+
+    const reopened = reopenFeatures(root, ["ghost"], "FAIL ghost", "2026-11-06T00:00:00.000Z")
+    expect(reopened.ok).toBe(true)
+    expect(reopened.reopened).toEqual(["ghost"])
+    expect(reopened.warnings.join("\n")).toContain("the file is missing")
+    const feature = readJSON(path.join(root, "docs", "roadmap.json")).features[0]
+    expect(feature.status).toBe("planned")
+    expect(feature.source).toBe("docs/backlog/finished/1.24.0/ghost.md")
+  })
+
+  it("returns a failed merged item's ticket to working/ through settleReviews", () => {
+    const root = tmpProject()
+    writeJSON(path.join(root, "docs", "roadmap.json"), {
+      versions: [{ tag: "v1.24.0" }],
+      features: [
+        {
+          id: "a",
+          title: "A",
+          status: "merged",
+          version: "v1.24.0",
+          source: "docs/backlog/finished/1.24.0/a.md",
+          review: { started_at: "2026-11-04T00:00:00.000Z" },
+        },
+      ],
+    })
+    finishedTree(root, "docs/backlog/finished/1.24.0/a.md")
+
+    const failed = settleReviews(root, { ok: false, at: "2026-11-04T01:00:00.000Z", head: "dead", error: "boom" })
+    expect(failed.returned).toEqual(["a"])
+    expect(failed.warnings).toEqual([])
+    const feature = readJSON(path.join(root, "docs", "roadmap.json")).features[0]
+    expect(feature.status).toBe("in_progress")
+    expect(feature.source).toBe("docs/backlog/working/1.24.0/a.md")
+    expect(existsSync(path.join(root, "docs/backlog/working/1.24.0/a.md"))).toBe(true)
+  })
+
+  it("returns the ticket to working/ when attachRemediation re-opens a merged item", () => {
+    const plan: import("@/nocowboy/roadmap/remediation").RemediationPlan = {
+      reason: "FAIL a",
+      why: "test-failure",
+      failed: [{ type: "cmd", target: "pnpm test" }],
+      agents: ["worker", "reviewer"],
+      epic: false,
+    }
+    const root = tmpProject()
+    writeJSON(path.join(root, "docs", "roadmap.json"), {
+      versions: [{ tag: "v1.24.0" }],
+      features: [
+        {
+          id: "a",
+          title: "A",
+          status: "merged",
+          version: "v1.24.0",
+          source: "docs/backlog/finished/1.24.0/a.md",
+        },
+      ],
+    })
+    finishedTree(root, "docs/backlog/finished/1.24.0/a.md")
+
+    const attached = attachRemediation(root, ["a"], new Map([["a", plan]]), "2026-11-06T00:00:00.000Z")
+    expect(attached.updated).toEqual(["a"])
+    expect(attached.warnings).toEqual([])
+    const feature = readJSON(path.join(root, "docs", "roadmap.json")).features[0]
+    expect(feature.status).toBe("in_progress")
+    expect(feature.source).toBe("docs/backlog/working/1.24.0/a.md")
+    expect(readFileSync(path.join(root, "docs/backlog/working/1.24.0/a.md"), "utf8")).toBe(ticket)
+  })
+
+  it("still finishes the ticket again when the re-opened item becomes done", () => {
+    const root = tmpProject()
+    writeJSON(path.join(root, "docs", "roadmap.json"), {
+      versions: [{ tag: "v1.24.0" }],
+      features: [],
+    })
+    writeJSON(path.join(root, "docs", "roadmap-finished.json"), {
+      versions: [{ tag: "v1.24.0" }],
+      features: [
+        {
+          id: "a",
+          title: "A",
+          status: "done",
+          version: "v1.24.0",
+          source: "docs/backlog/finished/1.24.0/a.md",
+        },
+      ],
+    })
+    finishedTree(root, "docs/backlog/finished/1.24.0/a.md")
+    expect(reopenFeatures(root, ["a"], "FAIL a", "2026-11-06T00:00:00.000Z").warnings).toEqual([])
+
+    // The fix lands; the item is archived again.
+    const active = readJSON(path.join(root, "docs", "roadmap.json"))
+    active.features.find((item: any) => item.id === "a").status = "done"
+    writeJSON(path.join(root, "docs", "roadmap.json"), active)
+
+    const archived = archiveTerminalFeatures(root)
+    expect(archived.ok).toBe(true)
+    expect(archived.backlogFilesMoved).toBe(1)
+    const finished = readJSON(path.join(root, "docs", "roadmap-finished.json")).features.find((item: any) => item.id === "a")
+    expect(finished.source).toBe("docs/backlog/finished/1.24.0/a.md")
+    expect(readFileSync(path.join(root, "docs/backlog/finished/1.24.0/a.md"), "utf8")).toBe(ticket)
+    expect(existsSync(path.join(root, "docs/backlog/working/1.24.0/a.md"))).toBe(false)
   })
 })

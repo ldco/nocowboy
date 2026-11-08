@@ -1118,6 +1118,7 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
     const attached = attachRemediation(input.root, needsRemediation, remediationPlans)
     if (!attached.ok) warnings.push(`could not attach the repair plan: ${attached.error ?? "unknown error"}`)
     else if (attached.updated.length > 0) warnings.push(`repair plan attached to: ${attached.updated.join(", ")}`)
+    warnings.push(...attached.warnings)
   }
 
   // A PASS must move every item it claims to have verified. Silence here is
