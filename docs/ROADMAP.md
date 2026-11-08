@@ -9,7 +9,7 @@
 
 ## v1.23.0
 
-- ⬜ Правила unsafe-паттернов и утечек ресурсов
+- 🔵 Правила unsafe-паттернов и утечек ресурсов
   > ## Контекст
   >
   > `scripts/quality-ratchet.ts` уже охраняет два класса дефектов: необъяснённый
@@ -433,6 +433,9 @@
   > - 1.27.0 `audit-orchestrator.md` / `audit-terminology.md` — канон `completion-audit`; этот тикет — его scope-оптимизация, не дубль.
   >
   > Source: docs/backlog/working/1.26.5/harness-audit-scope.md
+  `verify:test packages/opencode/test/nocowboy/roadmap-audit-scope.test.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/audit-scope.ts`
+  `verify:file docs/features/harness-audit-scope.md`
 - 🔵 Harness auto merge on PASS
   > > Релиз v1.26.5. APPROVED-вердикт ревьюера сам ставит item в merge-queue: между «ревью прошло» и «merge пошёл» нет хода модели.
   >
@@ -474,6 +477,9 @@
   > - `harness-merge-queue-default.md` — очередь должна быть путём по умолчанию.
   >
   > Source: docs/backlog/working/1.26.5/harness-auto-merge-on-pass.md
+  `verify:test packages/opencode/test/nocowboy/auto-merge-on-pass.test.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/auto-merge.ts`
+  `verify:file docs/features/harness-auto-merge-on-pass.md`
 - 🔵 Harness batch touch map
   > > Релиз v1.26.5. Детерминированный precheck пересечений: два item'а, которые трогают одни файлы или one-hop соседей, не идут в параллель и не мержатся вслепую.
   >
@@ -522,6 +528,9 @@
   > - `docs/backlog/1.27.0/audit-batch-review.md` — семантический разбор той же зоны.
   >
   > Source: docs/backlog/working/1.26.5/harness-batch-touch-map.md
+  `verify:test packages/opencode/test/nocowboy/touch-map.test.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/touch-map.ts`
+  `verify:file docs/features/harness-batch-touch-map.md`
 - 🔵 Harness item metrics
   > > Релиз v1.26.5. Метрики по фазам каждого item'а: без них x5/x10 — вера, а не инженерия.
   >
@@ -567,6 +576,9 @@
   > - `harness-resource-governor.md` — метрики ожидания тяжёлых команд.
   >
   > Source: docs/backlog/working/1.26.5/harness-item-metrics.md
+  `verify:test packages/opencode/test/nocowboy/roadmap/item-metrics.test.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/metrics.ts`
+  `verify:file docs/features/harness-item-metrics.md`
 - ⬜ Harness item pipeline
   > > Релиз v1.26.5. Ревьюер стартует по тикету сразу после его воркера, а не после всего батча. Батч остаётся единицей планирования, но не барьером ревью.
   >
