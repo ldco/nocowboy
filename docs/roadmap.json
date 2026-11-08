@@ -333,7 +333,7 @@
     {
       "id": "prompt-eval-and-token-budget",
       "title": "Prompt eval and token budget",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.26.0",
       "notes": "> Релиз v1.26.0. Промпты влияют на качество кода и на токены; без eval это мнение, а не инженерия.\n\n## Контекст\n\nВ репозитории 16 model-specific промптов (`packages/opencode/src/session/prompt/*.txt`, 121 KB суммарно, включая\n`nocowboy-ru.txt`), плюс правила `.nocowboy/rules/*`, `AGENTS.md`, tool prompts, MCP tool descriptions, skills.\nЕсть бюджеты (`budget.ts`: `max_cost_usd`/`max_tokens`), compaction/pruning, лимиты tool output и учёт токенов\n(`session/llm.ts`). Но **нет eval-корпуса** (тесты промптов — контрактные/snapshot, не качество) и **нет явного\nprompt caching** (`cache_control` в коде не найден; работает только автоматический кэш провайдера, если есть).\n\n## Что делает\n\n- Инвентаризация промптов и карта композиции: system + rules + AGENTS + tool schemas + MCP descriptions + skills +\n  memory + retrieved context + conversation + tool outputs. Замер доли каждого в токенах.\n- Eval-корпус: задачи × модели × метрики (успех/тест, input/output токены, стоимость, wall time, ретраи,\n  вмешательства человека, качество результата).\n- Baseline текущих промптов; поиск token sinks; оптимизация: prompt caching (стабильный префикс), дедуп правил,\n  progressive disclosure (длинные reference — в skills), model-specific варианты, дисциплина вывода,\n  tool-output budgets, compaction.\n- Гейт: изменение промпта не ухудшает успех и не увеличивает токены на успешную задачу сверх порога; результаты\n  сохраняются.\n\n## Точки кода\n\n- `packages/opencode/src/session/prompt/*.txt`, `session/system.ts`\n- `.nocowboy/rules/*`, `AGENTS.md`, `packages/opencode/src/tool/*/prompt.ts`\n- `packages/opencode/src/session/llm.ts`, `compaction.ts`, `packages/opencode/src/nocowboy/budget.ts`\n- новый `scripts/prompt-eval/*`, corpus/fixtures\n\n## AC\n\n- Есть baseline: успех + токены/стоимость на успешную задачу для текущих промптов.\n- Явный prompt caching реализован/проверен (stable prefix); замер экономии.\n- Eval запускается одной командой; результаты сохраняются.\n- Изменение промпта проходит регресс-гейт (успех не хуже, токены не хуже порога).\n- Есть измеримое улучшение (качество или токены) без деградации второго.\n\n**Priority:** P1\n\n**Version при импорте:** v1.26.0\n\nSource: docs/backlog/working/1.26.0/prompt-eval-and-token-budget.md",
       "source": "docs/backlog/working/1.26.0/prompt-eval-and-token-budget.md",
@@ -352,8 +352,10 @@
         }
       ],
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-08T13:28:03.886Z"
+        "started_at": "2026-11-08T13:28:03.886Z",
+        "merged_at": "2026-11-08T13:37:49.281Z",
+        "merged_sha": "0879c4bcb1fabc7e7d124e007b6e42b83e52e1b8",
+        "attempts": 1
       }
     }
   ],

@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "prompt-eval-and-token-budget",
+  "branch": "task/prompt-eval-and-token-budget",
+  "merged_sha": "0879c4bcb1fabc7e7d124e007b6e42b83e52e1b8",
+  "head": "0879c4bcb1fabc7e7d124e007b6e42b83e52e1b8",
+  "tree": "09bb9f2f2469c55fa2ad2107cf0c6ade159e6f73",
+  "at": "2026-11-08T13:37:49.278Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "0879c4bcb1fa vs 0879c4bcb1fa"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
