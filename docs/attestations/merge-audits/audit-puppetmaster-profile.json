@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "audit-puppetmaster-profile",
+  "branch": "task/audit-puppetmaster-profile",
+  "merged_sha": "e160f1f100965cf17915ba0fc62de7b5e029ef5b",
+  "head": "e160f1f100965cf17915ba0fc62de7b5e029ef5b",
+  "tree": "003c479fdc55324efa6a27db61364bacbb759e24",
+  "at": "2026-11-08T09:42:29.836Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "e160f1f10096 vs e160f1f10096"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
