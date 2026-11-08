@@ -52,6 +52,9 @@
   > **Version при импорте:** v1.26.0
   >
   > Source: docs/backlog/working/1.26.0/harness-feature-evidence-report.md
+  `verify:file docs/features/harness-feature-evidence-report.md`
+  `verify:test packages/opencode/test/nocowboy/feature-evidence-report.test.ts`
+  `verify:test packages/opencode/test/nocowboy/docs-gen.test.ts`
 - ⬜ Harness worker sandbox
   > > Релиз v1.26.0. Worktree изолирует файлы, но не execution. Worker не должен видеть прод.
   >
@@ -96,6 +99,8 @@
   > **Version при импорте:** v1.26.0
   >
   > Source: docs/backlog/working/1.26.0/harness-worker-sandbox.md
+  `verify:file docs/features/harness-worker-sandbox.md`
+  `verify:test packages/opencode/test/nocowboy/worker-sandbox.test.ts`
 - ⬜ Prompt eval and token budget
   > > Релиз v1.26.0. Промпты влияют на качество кода и на токены; без eval это мнение, а не инженерия.
   >
@@ -139,5 +144,8 @@
   > **Version при импорте:** v1.26.0
   >
   > Source: docs/backlog/working/1.26.0/prompt-eval-and-token-budget.md
+  `verify:file docs/features/prompt-eval-and-token-budget.md`
+  `verify:test packages/opencode/test/nocowboy/prompt-eval/gate.test.ts`
+  `verify:test packages/opencode/test/nocowboy/prompt-eval/inventory.test.ts`
 
 ---
