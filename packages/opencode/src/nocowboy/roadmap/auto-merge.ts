@@ -389,7 +389,7 @@ function resultOf(root: string, id: string, result: DrainResult): AutoMergeResul
 }
 
 /** Audit #2 after the drain: it covers every merge landed since the last audit. */
-export const defaultDrainAudit: DrainAuditRunner = async (input) =>
+const defaultDrainAudit: DrainAuditRunner = async (input) =>
   runIfDue({ root: input.root, sessionID: input.sessionID, goal: GoalService.get(input.sessionID) })
 
 function auditAfterDrain(
