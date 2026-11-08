@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "harness-workspace-lease",
+  "branch": "task/harness-workspace-lease",
+  "merged_sha": "0d67e8d250802777bb7fc35f89a37ba6a6450089",
+  "head": "0d67e8d250802777bb7fc35f89a37ba6a6450089",
+  "tree": "1db30e75856af9f3b983fc69642720fc6e1b2ebc",
+  "at": "2026-11-08T18:46:56.605Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "0d67e8d25080 vs 0d67e8d25080"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
