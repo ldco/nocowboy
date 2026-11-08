@@ -326,7 +326,7 @@
     {
       "id": "audit-semantic-corpus",
       "title": "Audit semantic corpus",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.26.0",
       "notes": "> Релиз v1.26.0. Цель: измерить качество LLM-находок до того, как им доверять.\n\n## Контекст\n\nPrecision-корпус (31 кейс) существует только для детерминированных правил. LLM-находки идут в hypothesis\nи проверяются verifier'ом, но их FP/FN не измерены. Без корпуса «LLM-ревью» — вера, а не инженерия.\n\n## Что делает\n\n- Корпус по доменам: security (ASVS/CWE), legal (152-ФЗ: consent/retention/локализация/PII в логах), devops (infra-адаптеры), API/DB, code-quality, logic — clean-кейсы и defect-кейсы с известным багом.\n- Корпус по StackPack: JS/TS-фреймворки (Next.js, SvelteKit, Nuxt, React, Express/Fastify/Nest/Hono/Koa) и Python/Go/Rust (FastAPI, net/http, Gin, Axum).\n- Корпус по RISE/PM4: Reliable/Intuitive/Secure/Efficient/KISS + zero-BC кейсы; PM4-профиль проходит нативные гейты.\n- Корпус по NoCowboy: CLI/TUI, MCP service, library/SDK, web UI, indexing, telemetry; self-audit харнесса.\n- Прогоняет semantic-агент + verifier; считает FPSR/DER/ADR; сохраняет тренд.\n- Гейт: домен/правило с FP > 0 не становится blocking; promotion только с corpus-доказательством.\n- Регрессионный suite: новый промпт/модель не должен ухудшать метрики.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/precision/*`\n- `packages/opencode/src/nocowboy/audit/metrics/*`\n- фикстуры корпуса, `test/nocowboy/audit/precision/`\n\n## AC\n\n- Корпус прогоняется одной командой; метрики сохраняются.\n- Known FP fixture ловится; clean-кейсы не дают confirmed; legal/security/devops/API/DB корпуса присутствуют.\n- FP > 0 блокирует promotion; тренд доступен.\n- Тест на регресс метрик.\n\n**Priority:** P1\n\n**Version при импорте:** v1.26.0\n\nSource: docs/backlog/working/1.26.0/audit-semantic-corpus.md",
       "source": "docs/backlog/working/1.26.0/audit-semantic-corpus.md",
@@ -339,7 +339,11 @@
           "type": "test",
           "path": "packages/opencode/test/nocowboy/audit/semantic/corpus.test.ts"
         }
-      ]
+      ],
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-08T09:08:31.063Z"
+      }
     },
     {
       "id": "audit-semantic-live-agent",

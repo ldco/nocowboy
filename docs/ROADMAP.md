@@ -109,7 +109,7 @@
   > Source: docs/backlog/working/1.26.0/audit-puppetmaster-profile.md
   `verify:file docs/features/audit-puppetmaster-profile.md`
   `verify:test packages/opencode/test/nocowboy/audit/puppetmaster-profile.test.ts`
-- ⬜ Audit semantic corpus
+- 🔵 Audit semantic corpus
   > > Релиз v1.26.0. Цель: измерить качество LLM-находок до того, как им доверять.
   >
   > ## Контекст
