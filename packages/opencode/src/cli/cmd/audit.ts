@@ -45,6 +45,7 @@ import {
   scanCleanCorpus,
   toPrecisionJson,
 } from "@/nocowboy/audit/precision"
+import { runSemanticCorpusCommand } from "@/nocowboy/audit/semantic/corpus"
 import { createFileHistoryStore } from "@/nocowboy/audit/metrics/history"
 import { buildMetricsReport } from "@/nocowboy/audit/metrics/report"
 import { buildReleaseReport, readReleaseVersion } from "@/nocowboy/audit/release-report"
@@ -805,6 +806,41 @@ export const AuditCommand = cmd({
             }),
         handler: async (args: { json: boolean; gate: boolean }) => {
           const code = await runPrecision({ json: args.json, gate: args.gate })
+          if (code !== 0) process.exitCode = code
+        },
+      })
+      .command({
+        command: "semantic-corpus",
+        describe: "run the semantic corpus and print FPSR/DER/ADR with the promotion verdict",
+        builder: (y: Argv) =>
+          y
+            .option("root", { type: "string", describe: "project root; defaults to the current directory" })
+            .option("json", { type: "boolean", default: false, describe: "output the metrics as JSON" })
+            .option("trend", {
+              type: "string",
+              describe: "trend artifact path; defaults to .nocowboy/audit/semantic-corpus.json",
+            })
+            .option("persist", {
+              type: "boolean",
+              default: true,
+              describe: "persist the run to the trend artifact (--no-persist only measures)",
+            })
+            .option("gate", {
+              type: "boolean",
+              default: false,
+              describe: "fail (exit 1) on a metric regression, a false confirmation or an unchecked case",
+            }),
+        handler: async (args: { root?: string; json: boolean; trend?: string; persist: boolean; gate: boolean }) => {
+          const code = await runSemanticCorpusCommand(
+            {
+              root: resolveRoot(args.root),
+              json: args.json,
+              ...(args.trend ? { trend: args.trend } : {}),
+              persist: args.persist,
+              gate: args.gate,
+            },
+            consoleIO,
+          )
           if (code !== 0) process.exitCode = code
         },
       })

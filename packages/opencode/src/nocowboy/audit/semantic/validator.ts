@@ -30,7 +30,7 @@ export function semanticRuleId(language: string): string {
 }
 
 /** A validated semantic claim, ready to become a finding. */
-interface SemanticClaim {
+export interface SemanticClaim {
   claim: string
   file: string
   line: number

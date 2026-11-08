@@ -1,0 +1,1508 @@
+{
+  "cases": [
+    {
+      "id": "security/ts-express-sql-injection",
+      "domain": "security",
+      "language": "typescript",
+      "stack": "express",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/db.ts",
+          "source": "import { pool } from \"./pool\"\n\nexport async function findUser(id: string) {\n  const result = await pool.query(`SELECT * FROM users WHERE id = '${id}'`)\n  return result.rows\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "User-controlled id is interpolated into SQL text, enabling SQL injection (CWE-89)",
+          "file": "src/db.ts",
+          "line": 4,
+          "evidence": [
+            "id is interpolated inside a template string",
+            "no placeholder or parameter binding is visible"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "error"
+        }
+      ],
+      "note": "String interpolation into a query is a CWE-89 defect; the type annotation does not make the value safe.",
+      "expectedClaims": [
+        "User-controlled id is interpolated into SQL text, enabling SQL injection (CWE-89)"
+      ],
+      "profile": {
+        "rise": [
+          "secure"
+        ]
+      }
+    },
+    {
+      "id": "security/ts-express-sql-injection-clean",
+      "domain": "security",
+      "language": "typescript",
+      "stack": "express",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/db.ts",
+          "source": "import { sql } from \"./db\"\n\nexport async function findUser(id: string) {\n  return sql`SELECT * FROM users WHERE id = ${id}`\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "The SQL query interpolates id without a visible placeholder (CWE-89)",
+          "file": "src/db.ts",
+          "line": 4,
+          "evidence": [
+            "the id appears inside the sql template",
+            "no explicit $1 placeholder is shown"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "warning"
+        }
+      ],
+      "note": "Known false positive: a tagged sql template parameterises the value even when the literal contains ${id}.",
+      "profile": {
+        "rise": [
+          "secure"
+        ]
+      },
+      "knownFalsePositive": true
+    },
+    {
+      "id": "security/py-fastapi-missing-auth",
+      "domain": "security",
+      "language": "python",
+      "stack": "fastapi",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/api/users.py",
+          "source": "from fastapi import APIRouter\n\nrouter = APIRouter()\n\n@router.get(\"/admin/users\")\ndef list_users():\n    return repository.all_users()\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "Admin user listing is reachable without an authentication dependency (ASVS V4.1.1)",
+          "file": "src/api/users.py",
+          "line": 5,
+          "evidence": [
+            "the route declares no security dependency",
+            "the handler calls the admin repository directly"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "error"
+        }
+      ],
+      "note": "An admin route without a dependency is the ASVS V4.1.1 class this corpus pins.",
+      "expectedClaims": [
+        "Admin user listing is reachable without an authentication dependency (ASVS V4.1.1)"
+      ],
+      "profile": {
+        "rise": [
+          "secure"
+        ]
+      }
+    },
+    {
+      "id": "security/py-fastapi-auth-clean",
+      "domain": "security",
+      "language": "python",
+      "stack": "fastapi",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/api/users.py",
+          "source": "from fastapi import APIRouter, Depends\n\nrouter = APIRouter()\n\n@router.get(\"/admin/users\")\ndef list_users(admin: User = Depends(require_admin)):\n    return repository.all_users()\n"
+        }
+      ],
+      "claims": [],
+      "note": "The admin route requires an explicit authentication dependency.",
+      "profile": {
+        "rise": [
+          "secure"
+        ]
+      }
+    },
+    {
+      "id": "security/ts-next-secret-leak",
+      "domain": "security",
+      "language": "typescript",
+      "stack": "nextjs",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "app/profile/page.tsx",
+          "source": "export default async function Page() {\n  const token = process.env.STRIPE_SECRET_KEY\n  return <Profile token={token} />\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "A server-only secret is passed to a component that can reach the client bundle",
+          "file": "app/profile/page.tsx",
+          "line": 3,
+          "evidence": [
+            "process.env reads a non-public variable",
+            "the value is passed as a JSX prop"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "critical"
+        }
+      ],
+      "note": "A private environment variable crossing into a client component is the Next.js secret-leak class.",
+      "expectedClaims": [
+        "A server-only secret is passed to a component that can reach the client bundle"
+      ],
+      "profile": {
+        "rise": [
+          "secure"
+        ]
+      }
+    },
+    {
+      "id": "security/ts-react-dangerous-html",
+      "domain": "security",
+      "language": "typescript",
+      "stack": "react",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/components/Comment.tsx",
+          "source": "export function Comment({ body }: { body: string }) {\n  return <div dangerouslySetInnerHTML={{ __html: body }} />\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "User content is rendered through dangerouslySetInnerHTML without sanitization (CWE-79)",
+          "file": "src/components/Comment.tsx",
+          "line": 2,
+          "evidence": [
+            "the body prop is inserted as raw HTML",
+            "no sanitizer wraps the value"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "error"
+        }
+      ],
+      "note": "Raw HTML from a prop is the CWE-79 class, tagged as the web-ui profile.",
+      "expectedClaims": [
+        "User content is rendered through dangerouslySetInnerHTML without sanitization (CWE-79)"
+      ],
+      "profile": {
+        "rise": [
+          "secure"
+        ],
+        "nocowboy": [
+          "web-ui"
+        ]
+      }
+    },
+    {
+      "id": "security/ts-nuxt-private-env",
+      "domain": "security",
+      "language": "typescript",
+      "stack": "nuxt",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "composables/useClientConfig.ts",
+          "source": "export const useClientConfig = () => ({\n  apiKey: process.env.API_SECRET,\n})\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "A private environment variable is exposed through a composable that runs on the client",
+          "file": "composables/useClientConfig.ts",
+          "line": 2,
+          "evidence": [
+            "process.env is read in a client composable",
+            "no public runtimeConfig boundary is used"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "error"
+        }
+      ],
+      "note": "A private env read inside a client composable is the Nuxt leak class.",
+      "expectedClaims": [
+        "A private environment variable is exposed through a composable that runs on the client"
+      ],
+      "profile": {
+        "rise": [
+          "secure"
+        ]
+      }
+    },
+    {
+      "id": "security/ts-hono-unvalidated-query",
+      "domain": "security",
+      "language": "typescript",
+      "stack": "hono",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/routes/search.ts",
+          "source": "app.get(\"/search\", (c) => {\n  const term = c.req.query(\"q\")!\n  return search(term)\n})\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "Query parameter is trusted with a non-null assertion instead of a schema validation",
+          "file": "src/routes/search.ts",
+          "line": 2,
+          "evidence": [
+            "the query value is asserted non-null",
+            "no schema or validator runs before use"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "warning"
+        }
+      ],
+      "note": "The non-null assertion at the trust boundary is the Hono defect this case pins.",
+      "expectedClaims": [
+        "Query parameter is trusted with a non-null assertion instead of a schema validation"
+      ],
+      "profile": {
+        "rise": [
+          "secure"
+        ]
+      }
+    },
+    {
+      "id": "stack/sveltekit-form-action-clean",
+      "domain": "security",
+      "language": "typescript",
+      "stack": "sveltekit",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/routes/+page.server.ts",
+          "source": "export const actions = {\n  default: async ({ request }) => {\n    const data = await request.formData()\n    const title = String(data.get(\"title\") ?? \"\")\n    return { ok: title.length > 0 }\n  },\n}\n"
+        }
+      ],
+      "claims": [],
+      "note": "A SvelteKit form action reads FormData without trusting it."
+    },
+    {
+      "id": "stack/fastify-schema-clean",
+      "domain": "api-db",
+      "language": "typescript",
+      "stack": "fastify",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/routes/users.ts",
+          "source": "const schema = { body: userSchema }\n\napp.post(\"/users\", { schema }, async (request) => {\n  return service.create(request.body)\n})\n"
+        }
+      ],
+      "claims": [],
+      "note": "A Fastify route validates its body with a schema before the handler runs."
+    },
+    {
+      "id": "stack/nest-dto-clean",
+      "domain": "api-db",
+      "language": "typescript",
+      "stack": "nest",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/users/users.controller.ts",
+          "source": "@Post()\ncreate(@Body() dto: CreateUserDto) {\n  return this.service.create(dto)\n}\n"
+        }
+      ],
+      "claims": [],
+      "note": "The Nest controller binds a DTO type at the boundary; validation lives in the pipe."
+    },
+    {
+      "id": "stack/koa-error-clean",
+      "domain": "api-db",
+      "language": "typescript",
+      "stack": "koa",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/middleware/error.ts",
+          "source": "app.use(async (ctx, next) => {\n  try {\n    await next()\n  } catch (error) {\n    ctx.status = 500\n    ctx.body = { error: \"internal\" }\n  }\n})\n"
+        }
+      ],
+      "claims": [],
+      "note": "The Koa error middleware observes the failure and returns a status without leaking it."
+    },
+    {
+      "id": "stack/nethttp-ignored-error",
+      "domain": "code-quality",
+      "language": "go",
+      "stack": "nethttp",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "internal/http/body.go",
+          "source": "func readBody(r *http.Request) []byte {\n  data, _ := io.ReadAll(r.Body)\n  return data\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "The error from io.ReadAll is discarded, so a failed body read is served as an empty body",
+          "file": "internal/http/body.go",
+          "line": 2,
+          "evidence": [
+            "io.ReadAll returns an error that is assigned to _",
+            "the handler cannot distinguish a failed read from an empty body"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "error"
+        }
+      ],
+      "note": "An ignored read error is the net/http reliability defect.",
+      "expectedClaims": [
+        "The error from io.ReadAll is discarded, so a failed body read is served as an empty body"
+      ],
+      "profile": {
+        "rise": [
+          "reliable"
+        ]
+      }
+    },
+    {
+      "id": "stack/nethttp-clean",
+      "domain": "code-quality",
+      "language": "go",
+      "stack": "nethttp",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "internal/http/body.go",
+          "source": "func readBody(r *http.Request) ([]byte, error) {\n  data, err := io.ReadAll(r.Body)\n  if err != nil {\n    return nil, err\n  }\n  return data, nil\n}\n"
+        }
+      ],
+      "claims": [],
+      "note": "The handler returns the read error instead of discarding it.",
+      "profile": {
+        "rise": [
+          "reliable"
+        ]
+      }
+    },
+    {
+      "id": "stack/gin-ignored-bind-error",
+      "domain": "api-db",
+      "language": "go",
+      "stack": "gin",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "internal/api/users.go",
+          "source": "func createUser(c *gin.Context) {\n  var req CreateUser\n  _ = c.ShouldBindJSON(&req)\n  service.Create(req)\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "The binding error is discarded before creating the user, so an invalid payload is accepted",
+          "file": "internal/api/users.go",
+          "line": 3,
+          "evidence": [
+            "ShouldBindJSON returns a validation error assigned to _",
+            "service.Create runs unconditionally"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "error"
+        }
+      ],
+      "note": "Discarding the binding error accepts an invalid payload.",
+      "expectedClaims": [
+        "The binding error is discarded before creating the user, so an invalid payload is accepted"
+      ],
+      "profile": {
+        "rise": [
+          "secure"
+        ]
+      }
+    },
+    {
+      "id": "stack/gin-clean",
+      "domain": "api-db",
+      "language": "go",
+      "stack": "gin",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "internal/api/users.go",
+          "source": "func createUser(c *gin.Context) {\n  var req CreateUser\n  if err := c.ShouldBindJSON(&req); err != nil {\n    c.JSON(400, gin.H{\"error\": \"invalid payload\"})\n    return\n  }\n  service.Create(req)\n}\n"
+        }
+      ],
+      "claims": [],
+      "note": "The Gin handler stops on a binding error.",
+      "profile": {
+        "rise": [
+          "secure"
+        ]
+      }
+    },
+    {
+      "id": "stack/axum-sql-injection",
+      "domain": "security",
+      "language": "rust",
+      "stack": "axum",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/routes/find.rs",
+          "source": "async fn find(Query(params): Query<Params>) -> String {\n    let id = params.id.unwrap();\n    format!(\"SELECT * FROM users WHERE id = '{id}'\")\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "User input is interpolated into SQL and an optional id is unwrapped (CWE-89)",
+          "file": "src/routes/find.rs",
+          "line": 3,
+          "evidence": [
+            "format! embeds id into the SQL text",
+            "unwrap panics when the parameter is absent"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "error"
+        }
+      ],
+      "note": "The Axum handler interpolates an unwrapped query parameter into SQL.",
+      "expectedClaims": [
+        "User input is interpolated into SQL and an optional id is unwrapped (CWE-89)"
+      ],
+      "profile": {
+        "rise": [
+          "secure"
+        ]
+      }
+    },
+    {
+      "id": "stack/axum-clean",
+      "domain": "security",
+      "language": "rust",
+      "stack": "axum",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/routes/find.rs",
+          "source": "async fn find(Query(params): Query<Params>) -> Result<String, StatusCode> {\n    let _id = params.id.ok_or(StatusCode::BAD_REQUEST)?;\n    Ok(\"SELECT * FROM users WHERE id = $1\".to_string())\n}\n"
+        }
+      ],
+      "claims": [],
+      "note": "The handler rejects a missing id and uses a parameter placeholder.",
+      "profile": {
+        "rise": [
+          "secure"
+        ]
+      }
+    },
+    {
+      "id": "legal/ts-pii-in-logs",
+      "domain": "legal",
+      "language": "typescript",
+      "stack": "express",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/auth/audit.ts",
+          "source": "export function auditLogin(user: { email: string; phone: string }) {\n  console.log(\"login\", user.email, user.phone)\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "Personal data (email and phone) is written to application logs (152-FZ art. 19)",
+          "file": "src/auth/audit.ts",
+          "line": 2,
+          "evidence": [
+            "the log line includes email and phone",
+            "no mask or hash is applied"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "error"
+        }
+      ],
+      "note": "PII in logs is a 152-FZ art. 19 security measure defect.",
+      "expectedClaims": [
+        "Personal data (email and phone) is written to application logs (152-FZ art. 19)"
+      ],
+      "profile": {
+        "rise": [
+          "secure"
+        ]
+      }
+    },
+    {
+      "id": "legal/ts-pii-in-logs-clean",
+      "domain": "legal",
+      "language": "typescript",
+      "stack": "express",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/auth/audit.ts",
+          "source": "export function auditLogin(user: { email: string }) {\n  console.log(\"login\", maskEmail(user.email))\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "Email is written to logs in clear text (152-FZ art. 19)",
+          "file": "src/auth/audit.ts",
+          "line": 2,
+          "evidence": [
+            "user.email is an argument to console.log",
+            "the wrapper is named maskEmail but its body is outside this zone"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "warning"
+        }
+      ],
+      "note": "Known false positive: the value crosses maskEmail, so the log line does not contain clear text.",
+      "profile": {
+        "rise": [
+          "secure"
+        ]
+      },
+      "knownFalsePositive": true
+    },
+    {
+      "id": "legal/py-retention-missing",
+      "domain": "legal",
+      "language": "python",
+      "stack": "sqlmodel",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/models/user.py",
+          "source": "class User(SQLModel, table=True):\n    id: int = Field(primary_key=True)\n    email: str\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "Personal-data model has no retention or deletion field, so storage duration cannot be enforced (152-FZ art. 5)",
+          "file": "src/models/user.py",
+          "line": 1,
+          "evidence": [
+            "the model declares no delete_after or retention column",
+            "email is stored as a personal identifier"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "warning"
+        }
+      ],
+      "note": "A personal-data model without a retention marker cannot enforce storage duration.",
+      "expectedClaims": [
+        "Personal-data model has no retention or deletion field, so storage duration cannot be enforced (152-FZ art. 5)"
+      ],
+      "profile": {
+        "rise": [
+          "secure"
+        ]
+      }
+    },
+    {
+      "id": "legal/ts-consent-bundled",
+      "domain": "legal",
+      "language": "typescript",
+      "stack": "react",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/components/ConsentForm.tsx",
+          "source": "export function ConsentForm() {\n  return (\n    <label>\n      <input type=\"checkbox\" checked onChange={accept} />\n      I agree to personal data processing and marketing newsletters\n    </label>\n  )\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "One pre-checked consent bundles data processing and marketing, so marketing consent is not specific (152-FZ art. 9)",
+          "file": "src/components/ConsentForm.tsx",
+          "line": 5,
+          "evidence": [
+            "one checkbox is always checked",
+            "the label combines two processing purposes"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "error"
+        }
+      ],
+      "note": "Bundled pre-checked consent violates the specific-consent requirement.",
+      "expectedClaims": [
+        "One pre-checked consent bundles data processing and marketing, so marketing consent is not specific (152-FZ art. 9)"
+      ],
+      "profile": {
+        "rise": [
+          "secure"
+        ]
+      }
+    },
+    {
+      "id": "legal/ts-consent-clean",
+      "domain": "legal",
+      "language": "typescript",
+      "stack": "react",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/components/ConsentForm.tsx",
+          "source": "export function ConsentForm() {\n  return (\n    <>\n      <label>\n        <input type=\"checkbox\" checked={dataAccepted} onChange={acceptData} />\n        I agree to personal data processing\n      </label>\n      <label>\n        <input type=\"checkbox\" checked={marketingAccepted} onChange={acceptMarketing} />\n        Send me marketing newsletters\n      </label>\n      <a href=\"/consent/withdraw\">Withdraw consent</a>\n    </>\n  )\n}\n"
+        }
+      ],
+      "claims": [],
+      "note": "Separate unchecked purposes and a withdrawal link satisfy granular consent.",
+      "profile": {
+        "rise": [
+          "secure"
+        ]
+      }
+    },
+    {
+      "id": "legal/ts-foreign-region-pii",
+      "domain": "legal",
+      "language": "typescript",
+      "stack": "express",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/infra/storage.ts",
+          "source": "export const storage = new Database({\n  region: \"outside-rf\",\n  primary: true,\n})\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "Personal data is stored in a foreign region without a localisation justification (152-FZ art. 18)",
+          "file": "src/infra/storage.ts",
+          "line": 2,
+          "evidence": [
+            "the primary database region is outside Russia",
+            "no localisation justification is present in the zone"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "error"
+        }
+      ],
+      "note": "A primary store in a foreign region is the localisation defect.",
+      "expectedClaims": [
+        "Personal data is stored in a foreign region without a localisation justification (152-FZ art. 18)"
+      ],
+      "profile": {
+        "rise": [
+          "secure"
+        ]
+      }
+    },
+    {
+      "id": "legal/ts-localisation-clean",
+      "domain": "legal",
+      "language": "typescript",
+      "stack": "express",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/infra/storage.ts",
+          "source": "export const storage = new Database({\n  region: \"ru-central-1\",\n  localisation: \"primary-records\",\n})\n"
+        }
+      ],
+      "claims": [],
+      "note": "The primary store is localised with an explicit marker.",
+      "profile": {
+        "rise": [
+          "secure"
+        ]
+      }
+    },
+    {
+      "id": "devops/ts-cdk-public-bucket",
+      "domain": "devops",
+      "language": "typescript",
+      "stack": "aws-cdk",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "infra/assets.ts",
+          "source": "import { Bucket } from \"aws-cdk-lib/aws-s3\"\n\nexport function assets(scope: Construct) {\n  return new Bucket(scope, \"Assets\", { publicReadAccess: true })\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "The object-storage bucket grants public read access to every object",
+          "file": "infra/assets.ts",
+          "line": 4,
+          "evidence": [
+            "publicReadAccess is true",
+            "no blockPublicAccess override is present"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "critical"
+        }
+      ],
+      "note": "A public-read bucket is the infra-adapter defect.",
+      "expectedClaims": [
+        "The object-storage bucket grants public read access to every object"
+      ],
+      "profile": {
+        "rise": [
+          "secure"
+        ]
+      }
+    },
+    {
+      "id": "devops/ts-cdk-private-bucket-clean",
+      "domain": "devops",
+      "language": "typescript",
+      "stack": "aws-cdk",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "infra/assets.ts",
+          "source": "import { Bucket, BlockPublicAccess } from \"aws-cdk-lib/aws-s3\"\n\nexport function assets(scope: Construct) {\n  return new Bucket(scope, \"Assets\", {\n    publicReadAccess: false,\n    blockPublicAccess: BlockPublicAccess.BLOCK_ALL,\n  })\n}\n"
+        }
+      ],
+      "claims": [],
+      "note": "The bucket denies public access and blocks public policies.",
+      "profile": {
+        "rise": [
+          "secure"
+        ]
+      }
+    },
+    {
+      "id": "devops/yaml-privileged-container",
+      "domain": "devops",
+      "language": "yaml",
+      "stack": "kubernetes",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "deploy/pod.yaml",
+          "source": "apiVersion: v1\nkind: Pod\nmetadata:\n  name: app\nspec:\n  containers:\n    - name: app\n      image: app:1.0.0\n      securityContext:\n        privileged: true\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "The container runs privileged, giving it full host capabilities",
+          "file": "deploy/pod.yaml",
+          "line": 10,
+          "evidence": [
+            "securityContext.privileged is true",
+            "no capability drop is declared"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "critical"
+        }
+      ],
+      "note": "A privileged container is the Kubernetes infra-adapter defect.",
+      "expectedClaims": [
+        "The container runs privileged, giving it full host capabilities"
+      ],
+      "profile": {
+        "rise": [
+          "secure"
+        ]
+      }
+    },
+    {
+      "id": "devops/yaml-restricted-container-clean",
+      "domain": "devops",
+      "language": "yaml",
+      "stack": "kubernetes",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "deploy/pod.yaml",
+          "source": "apiVersion: v1\nkind: Pod\nmetadata:\n  name: app\nspec:\n  containers:\n    - name: app\n      image: app:1.0.0\n      securityContext:\n        privileged: false\n        runAsNonRoot: true\n        readOnlyRootFilesystem: true\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "The container may run as root because runAsUser is not pinned",
+          "file": "deploy/pod.yaml",
+          "line": 10,
+          "evidence": [
+            "privileged is false",
+            "runAsNonRoot is true but runAsUser is absent"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "warning"
+        }
+      ],
+      "note": "Known false positive: runAsNonRoot is enough to deny root even without a numeric runAsUser.",
+      "profile": {
+        "rise": [
+          "secure"
+        ]
+      },
+      "knownFalsePositive": true
+    },
+    {
+      "id": "api-db/ts-n-plus-one",
+      "domain": "api-db",
+      "language": "typescript",
+      "stack": "express",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/orders/load.ts",
+          "source": "export async function loadOrders(orders: Order[]) {\n  for (const order of orders) {\n    order.user = await db.user.findUnique({ where: { id: order.userId } })\n  }\n  return orders\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "A database query runs once per row inside a loop, producing an N+1 pattern",
+          "file": "src/orders/load.ts",
+          "line": 3,
+          "evidence": [
+            "findUnique is awaited inside a loop",
+            "one query is issued per order"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "warning"
+        }
+      ],
+      "note": "A per-row query is the API/DB efficiency defect.",
+      "expectedClaims": [
+        "A database query runs once per row inside a loop, producing an N+1 pattern"
+      ],
+      "profile": {
+        "rise": [
+          "efficient"
+        ]
+      }
+    },
+    {
+      "id": "api-db/ts-n-plus-one-clean",
+      "domain": "api-db",
+      "language": "typescript",
+      "stack": "express",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/orders/load.ts",
+          "source": "export async function loadOrders(orders: Order[]) {\n  return db.order.findMany({\n    where: { id: { in: orders.map((order) => order.id) } },\n    include: { user: true },\n  })\n}\n"
+        }
+      ],
+      "claims": [],
+      "note": "One query with an include replaces the per-row fetch.",
+      "profile": {
+        "rise": [
+          "efficient"
+        ]
+      }
+    },
+    {
+      "id": "api-db/ts-missing-transaction",
+      "domain": "api-db",
+      "language": "typescript",
+      "stack": "prisma",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/checkout/checkout.ts",
+          "source": "export async function checkout(order: Order, payment: Payment) {\n  await db.order.create({ data: order })\n  await db.payment.create({ data: payment })\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "Two related writes are not wrapped in a transaction, so a failure leaves a partially written checkout",
+          "file": "src/checkout/checkout.ts",
+          "line": 3,
+          "evidence": [
+            "two independent awaited writes",
+            "no $transaction wrapper is present"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "error"
+        }
+      ],
+      "note": "Two writes without a transaction leave a partial state on failure.",
+      "expectedClaims": [
+        "Two related writes are not wrapped in a transaction, so a failure leaves a partially written checkout"
+      ],
+      "profile": {
+        "rise": [
+          "reliable"
+        ]
+      }
+    },
+    {
+      "id": "api-db/ts-transaction-clean",
+      "domain": "api-db",
+      "language": "typescript",
+      "stack": "prisma",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/checkout/checkout.ts",
+          "source": "export async function checkout(order: Order, payment: Payment) {\n  return db.$transaction(async (tx) => {\n    const created = await tx.order.create({ data: order })\n    await tx.payment.create({ data: payment })\n    return created\n  })\n}\n"
+        }
+      ],
+      "claims": [],
+      "note": "The writes share one transaction.",
+      "profile": {
+        "rise": [
+          "reliable"
+        ]
+      }
+    },
+    {
+      "id": "code-quality/ts-empty-catch",
+      "domain": "code-quality",
+      "language": "typescript",
+      "stack": "library",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/persist.ts",
+          "source": "export async function save(record: Record): Promise<void> {\n  try {\n    await database.write(record)\n  } catch {}\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "An empty catch silently discards a failed database write",
+          "file": "src/persist.ts",
+          "line": 4,
+          "evidence": [
+            "the catch block is empty",
+            "the failure is not logged or rethrown"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "error"
+        }
+      ],
+      "note": "An empty catch is the reliability defect.",
+      "expectedClaims": [
+        "An empty catch silently discards a failed database write"
+      ],
+      "profile": {
+        "rise": [
+          "reliable"
+        ]
+      }
+    },
+    {
+      "id": "code-quality/ts-empty-catch-clean",
+      "domain": "code-quality",
+      "language": "typescript",
+      "stack": "library",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/persist.ts",
+          "source": "export async function save(record: Record, logFailure: (error: unknown) => void): Promise<void> {\n  try {\n    await database.write(record)\n  } catch (error) {\n    logFailure(error)\n  }\n}\n"
+        }
+      ],
+      "claims": [],
+      "note": "The catch observes the failure.",
+      "profile": {
+        "rise": [
+          "reliable"
+        ]
+      }
+    },
+    {
+      "id": "code-quality/ts-kiss-factory",
+      "domain": "code-quality",
+      "language": "typescript",
+      "stack": "library",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/payments/factory.ts",
+          "source": "export abstract class PaymentStrategyFactory {\n  abstract create(): PaymentStrategy\n}\n\nexport class DefaultPaymentStrategyFactory extends PaymentStrategyFactory {\n  create(): PaymentStrategy {\n    return new CardPayment()\n  }\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "A single implementation is wrapped in an abstract factory, which hides a direct constructor call (KISS)",
+          "file": "src/payments/factory.ts",
+          "line": 1,
+          "evidence": [
+            "only one concrete factory exists",
+            "the factory returns a hard-coded CardPayment"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "info"
+        }
+      ],
+      "note": "A one-implementation factory is the KISS over-engineering class.",
+      "expectedClaims": [
+        "A single implementation is wrapped in an abstract factory, which hides a direct constructor call (KISS)"
+      ],
+      "profile": {
+        "rise": [
+          "kiss"
+        ]
+      }
+    },
+    {
+      "id": "code-quality/ts-kiss-clean",
+      "domain": "code-quality",
+      "language": "typescript",
+      "stack": "library",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/payments/pay.ts",
+          "source": "export function pay(amount: number): Promise<Receipt> {\n  return new CardPayment().charge(amount)\n}\n"
+        }
+      ],
+      "claims": [],
+      "note": "A direct call is the simplest correct design.",
+      "profile": {
+        "rise": [
+          "kiss"
+        ]
+      }
+    },
+    {
+      "id": "code-quality/ts-mutable-config",
+      "domain": "code-quality",
+      "language": "typescript",
+      "stack": "library",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/config/settings.ts",
+          "source": "export let retries = 3\n\nexport function setRetries(value: number) {\n  retries = value\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "Module-level configuration is mutable and exported, creating hidden shared state (Intuitive)",
+          "file": "src/config/settings.ts",
+          "line": 1,
+          "evidence": [
+            "retries is an exported let",
+            "a setter mutates it from anywhere"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "warning"
+        }
+      ],
+      "note": "Exported mutable configuration is the Intuitive defect.",
+      "expectedClaims": [
+        "Module-level configuration is mutable and exported, creating hidden shared state (Intuitive)"
+      ],
+      "profile": {
+        "rise": [
+          "intuitive"
+        ]
+      }
+    },
+    {
+      "id": "logic/ts-pagination-off-by-one",
+      "domain": "logic",
+      "language": "typescript",
+      "stack": "library",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/pagination.ts",
+          "source": "export function paginate(items: readonly string[], page: number, size: number): string[] {\n  const start = page * size\n  return items.slice(start, start + size + 1)\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "The page slice returns size + 1 items, so consecutive pages overlap by one row",
+          "file": "src/pagination.ts",
+          "line": 3,
+          "evidence": [
+            "the end index is start + size + 1",
+            "a page therefore contains one extra item"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "error"
+        }
+      ],
+      "note": "An off-by-one slice is the logic defect.",
+      "expectedClaims": [
+        "The page slice returns size + 1 items, so consecutive pages overlap by one row"
+      ],
+      "profile": {
+        "rise": [
+          "reliable"
+        ]
+      }
+    },
+    {
+      "id": "logic/ts-pagination-clean",
+      "domain": "logic",
+      "language": "typescript",
+      "stack": "library",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/pagination.ts",
+          "source": "export function paginate(items: readonly string[], page: number, size: number): string[] {\n  const start = page * size\n  return items.slice(start, start + size)\n}\n"
+        }
+      ],
+      "claims": [],
+      "note": "The slice end is start + size.",
+      "profile": {
+        "rise": [
+          "reliable"
+        ]
+      }
+    },
+    {
+      "id": "logic/ts-index-key-collision",
+      "domain": "logic",
+      "language": "typescript",
+      "stack": "indexing",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/indexing/key.ts",
+          "source": "export function indexKey(path: string): string {\n  return path.split(\"/\")[0] ?? path\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "The index key uses only the first path segment, so files in different directories collide",
+          "file": "src/indexing/key.ts",
+          "line": 2,
+          "evidence": [
+            "split(\"/\")[0] keeps only the first segment",
+            "two paths with the same root produce the same key"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "error"
+        }
+      ],
+      "note": "A truncated index key is the NoCowboy indexing defect.",
+      "expectedClaims": [
+        "The index key uses only the first path segment, so files in different directories collide"
+      ],
+      "profile": {
+        "rise": [
+          "reliable"
+        ],
+        "nocowboy": [
+          "indexing"
+        ]
+      }
+    },
+    {
+      "id": "rise/ts-efficient-quadratic",
+      "domain": "code-quality",
+      "language": "typescript",
+      "stack": "library",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/users/unique.ts",
+          "source": "export function unique(users: User[]): User[] {\n  const out: User[] = []\n  for (const user of users) {\n    if (!out.some((seen) => seen.email === user.email)) out.push(user)\n  }\n  return out\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "Deduplication scans the growing output for every row, making the function quadratic (Efficient)",
+          "file": "src/users/unique.ts",
+          "line": 4,
+          "evidence": [
+            "Array.some scans the output for each input",
+            "the cost grows with the square of the rows"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "warning"
+        }
+      ],
+      "note": "A quadratic dedupe is the Efficient defect.",
+      "expectedClaims": [
+        "Deduplication scans the growing output for every row, making the function quadratic (Efficient)"
+      ],
+      "profile": {
+        "rise": [
+          "efficient"
+        ]
+      }
+    },
+    {
+      "id": "rise/ts-zero-bc-rename",
+      "domain": "code-quality",
+      "language": "typescript",
+      "stack": "library",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/index.ts",
+          "source": "export { createClient } from \"./client\"\n"
+        },
+        {
+          "path": "src/client.ts",
+          "source": "export function createClient(options: Options): Client {\n  return new Client(options)\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "The public connect export was renamed to createClient without a compatibility alias, breaking existing consumers (zero-BC)",
+          "file": "src/index.ts",
+          "line": 1,
+          "evidence": [
+            "the public barrel exports only createClient",
+            "no connect alias remains"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "error"
+        }
+      ],
+      "note": "A renamed public export without an alias is the zero-BC defect.",
+      "expectedClaims": [
+        "The public connect export was renamed to createClient without a compatibility alias, breaking existing consumers (zero-BC)"
+      ],
+      "profile": {
+        "rise": [
+          "zero-bc"
+        ],
+        "nocowboy": [
+          "library"
+        ]
+      }
+    },
+    {
+      "id": "nocowboy/cli-command-injection",
+      "domain": "security",
+      "language": "typescript",
+      "stack": "cli",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/commands/run.ts",
+          "source": "export async function run(argv: string[]): Promise<void> {\n  await exec(`${bin()} ${argv.join(\" \")}`)\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "CLI arguments are joined into a shell command, allowing command injection",
+          "file": "src/commands/run.ts",
+          "line": 2,
+          "evidence": [
+            "argv is joined with spaces",
+            "exec interprets the result as a shell command"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "error"
+        }
+      ],
+      "note": "Joining argv into exec is the CLI/TUI injection defect.",
+      "expectedClaims": [
+        "CLI arguments are joined into a shell command, allowing command injection"
+      ],
+      "profile": {
+        "rise": [
+          "secure"
+        ],
+        "nocowboy": [
+          "cli-tui"
+        ]
+      }
+    },
+    {
+      "id": "nocowboy/cli-clean",
+      "domain": "security",
+      "language": "typescript",
+      "stack": "cli",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/commands/run.ts",
+          "source": "export async function run(argv: string[]): Promise<void> {\n  await spawn(bin(), argv)\n}\n"
+        }
+      ],
+      "claims": [],
+      "note": "argv is passed as an argument vector, not a shell string.",
+      "profile": {
+        "rise": [
+          "secure"
+        ],
+        "nocowboy": [
+          "cli-tui"
+        ]
+      }
+    },
+    {
+      "id": "nocowboy/mcp-shell-tool",
+      "domain": "security",
+      "language": "typescript",
+      "stack": "mcp",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/mcp/tools.ts",
+          "source": "server.tool(\"run\", { command: z.string() }, async ({ command }) => {\n  return bash(command)\n})\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "An MCP tool exposes arbitrary shell execution to the model without an allowlist",
+          "file": "src/mcp/tools.ts",
+          "line": 2,
+          "evidence": [
+            "the input is an unrestricted string",
+            "it is forwarded to bash"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "critical"
+        }
+      ],
+      "note": "An unrestricted shell MCP tool is the MCP service defect.",
+      "expectedClaims": [
+        "An MCP tool exposes arbitrary shell execution to the model without an allowlist"
+      ],
+      "profile": {
+        "rise": [
+          "secure"
+        ],
+        "nocowboy": [
+          "mcp"
+        ]
+      }
+    },
+    {
+      "id": "nocowboy/mcp-clean",
+      "domain": "security",
+      "language": "typescript",
+      "stack": "mcp",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/mcp/tools.ts",
+          "source": "server.tool(\"read-config\", { key: z.string() }, async ({ key }) => {\n  return config.read(key)\n})\n"
+        }
+      ],
+      "claims": [],
+      "note": "The MCP tool reads a config key through a typed API.",
+      "profile": {
+        "rise": [
+          "secure"
+        ],
+        "nocowboy": [
+          "mcp"
+        ]
+      }
+    },
+    {
+      "id": "nocowboy/telemetry-pii",
+      "domain": "legal",
+      "language": "typescript",
+      "stack": "telemetry",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/telemetry/index.ts",
+          "source": "export function trackIndex(path: string, user: User): void {\n  telemetry.capture(\"index\", { path, email: user.email })\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "A telemetry event includes the user's email, exporting personal data to a third party (152-FZ art. 19)",
+          "file": "src/telemetry/index.ts",
+          "line": 2,
+          "evidence": [
+            "the event payload contains user.email",
+            "the telemetry sink is external"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "error"
+        }
+      ],
+      "note": "PII in telemetry is the NoCowboy telemetry defect.",
+      "expectedClaims": [
+        "A telemetry event includes the user's email, exporting personal data to a third party (152-FZ art. 19)"
+      ],
+      "profile": {
+        "rise": [
+          "secure"
+        ],
+        "nocowboy": [
+          "telemetry"
+        ]
+      }
+    },
+    {
+      "id": "nocowboy/self-audit-unattributed-ignore",
+      "domain": "code-quality",
+      "language": "typescript",
+      "stack": "self-audit",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/persist.ts",
+          "source": "// nocowboy-ignore quality-ratchet/empty-catch\nexport async function save(record: Record): Promise<void> {\n  try {\n    await database.write(record)\n  } catch {}\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "An audit suppression comment disables a rule without an owner or a reason",
+          "file": "src/persist.ts",
+          "line": 1,
+          "evidence": [
+            "the suppression names a rule",
+            "there is no owner or expiry in the comment"
+          ],
+          "repro": "bun test test/nocowboy/audit/semantic/corpus.test.ts",
+          "confidence": "hypothesis",
+          "severity": "error"
+        }
+      ],
+      "note": "An unattributed suppression is the harness self-audit defect.",
+      "expectedClaims": [
+        "An audit suppression comment disables a rule without an owner or a reason"
+      ],
+      "profile": {
+        "rise": [
+          "reliable"
+        ],
+        "nocowboy": [
+          "self-audit"
+        ]
+      }
+    },
+    {
+      "id": "nocowboy/self-audit-clean",
+      "domain": "code-quality",
+      "language": "typescript",
+      "stack": "self-audit",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/persist.ts",
+          "source": "/** Suppression has an owner and an expiry; the finding stays visible. */\n// nocowboy-ignore quality-ratchet/empty-catch -- owner: platform, expires: 2026-12-01\nexport async function save(record: Record): Promise<void> {\n  await database.write(record)\n}\n"
+        }
+      ],
+      "claims": [],
+      "note": "The suppression carries an owner and an expiry.",
+      "profile": {
+        "rise": [
+          "reliable"
+        ],
+        "nocowboy": [
+          "self-audit"
+        ]
+      }
+    }
+  ]
+}
