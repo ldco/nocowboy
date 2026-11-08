@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "feature": "harness-resource-governor",
+  "branch": "task/harness-resource-governor",
+  "merged_sha": "40aabf81c0aa708bed9c4a93e4040cc17f8f5267",
+  "head": "a92cf93850104a259dd0b17c8b1f1caa5b974750",
+  "tree": "d706dabf4d519904e936f80994d591248847eb53",
+  "at": "2026-11-08T17:46:36.310Z",
+  "source": "reconcile",
+  "checks": [
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "branch-carries-own-commits",
+      "ok": true
+    }
+  ]
+}
