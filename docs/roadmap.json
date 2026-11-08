@@ -313,13 +313,15 @@
     {
       "id": "harness-batch-touch-map",
       "title": "Harness batch touch map",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.26.5",
       "notes": "> Релиз v1.26.5. Детерминированный precheck пересечений: два item'а, которые трогают одни файлы или one-hop соседей, не идут в параллель и не мержатся вслепую.\n\n## Контекст\n\n`depends_on` гарантирует объявленную независимость, но не файловую. Два item'а без зависимости могут:\n- менять один файл;\n- менять один тип/route/schema/i18n-ключ/permission;\n- менять символ и его one-hop импортёра.\n\nPer-item reviewer этого не видит, merge-gate проверяет mechanics + changed files, а LLM `audit-batch-review` появится только в 1.27.0. Дешёвый детерминированный precheck закрывает большую часть риска без LLM.\n\n## Что делает\n\n1. **На выборе батча:** для готовых item'ов собрать заявленную зону (файлы/подсистема из тикета, прошлый touch map); при пересечении взять один item, второй отложить или сериализовать.\n2. **После воркеров:** вычислить фактические changed paths каждого item'а + one-hop graph-соседей. При пересечении:\n   - не мержить эти item'ы в одном параллельном окне;\n   - записать `interaction surface` для 1.27.0 batch-review;\n   - при необходимости переоткрыть один item с пометкой.\n3. **Причина всегда записана:** `no overlap`, `shared file`, `shared neighbor`, `declared dependency`.\n4. **Никакого LLM:** только git diff, graph и объявленные поля.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/session/autopilot.ts` — `batch()` / выбор item'ов\n- `packages/opencode/src/nocowboy/roadmap/merge-queue.ts` — порядок и группировка\n- `packages/opencode/src/nocowboy/roadmap/task-worktree.ts` — changed paths item'а\n- graph-слой аудита (one-hop соседи)\n\n## AC\n\n- [ ] Два item'а с общим changed file не мержатся конкурентно; они сериализуются или разводятся по разным окнам, причина записана.\n- [ ] Пересечение one-hop ловится так же, как прямое.\n- [ ] Disjoint item'ы сохраняют полную ширину W.\n- [ ] Touch map детерминирован: одинаковое дерево → одинаковый результат; LLM не участвует.\n- [ ] Результат отдаётся в 1.27.0 `batch-review` как interaction surface (единый источник, без дублирования эвристик).\n- [ ] Тесты: shared file, shared one-hop, disjoint, declared dependency.\n\n**Priority:** P1\n\n**Version при импорте:** v1.26.5\n\n## Связь\n\n- `harness-merge-queue-default.md` — очередь — второй рубеж.\n- `docs/backlog/1.27.0/audit-batch-review.md` — семантический разбор той же зоны.\n\nSource: docs/backlog/working/1.26.5/harness-batch-touch-map.md",
       "source": "docs/backlog/working/1.26.5/harness-batch-touch-map.md",
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-08T16:14:33.338Z"
+        "started_at": "2026-11-08T16:14:33.338Z",
+        "merged_at": "2026-11-08T16:22:19.144Z",
+        "merged_sha": "88b653416e3084ad658842d1583986ec99abcc90",
+        "attempts": 1
       }
     },
     {

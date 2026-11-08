@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "harness-batch-touch-map",
+  "branch": "task/harness-batch-touch-map",
+  "merged_sha": "88b653416e3084ad658842d1583986ec99abcc90",
+  "head": "88b653416e3084ad658842d1583986ec99abcc90",
+  "tree": "21d4a03ba3fe25880b91321524c0ee7aef00d1a4",
+  "at": "2026-11-08T16:22:19.141Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "88b653416e30 vs 88b653416e30"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
