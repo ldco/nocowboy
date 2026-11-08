@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "audit-no-cowboy-profile",
+  "branch": "task/audit-no-cowboy-profile",
+  "merged_sha": "eb49112b4bd1e87f2b749b8431fa320856e39314",
+  "head": "eb49112b4bd1e87f2b749b8431fa320856e39314",
+  "tree": "e828327f3de74b09158ae480ae13d921234f5a5c",
+  "at": "2026-11-08T09:36:31.746Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "eb49112b4bd1 vs eb49112b4bd1"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
