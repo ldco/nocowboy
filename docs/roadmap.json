@@ -285,20 +285,14 @@
     {
       "id": "harness-item-pipeline",
       "title": "Harness item pipeline",
-      "status": "merged",
+      "status": "planned",
       "version": "v1.26.5",
       "notes": "> Релиз v1.26.5. Ревьюер стартует по тикету сразу после его воркера, а не после всего батча. Батч остаётся единицей планирования, но не барьером ревью.\n\n## Контекст\n\nИстория решения:\n\n- `0173a50a21` (25 окт) — параллельные изолированные батчи: один worktree и один worker на item, все worker-вызовы в одном сообщении, merge'ы сериализованы, roadmap-метаданные остаются в trunk, ветка несёт код + `docs/features/<id>.md`.\n- `7b866770fd` (27 окт) — батч строится по `depends_on`; один item = один worker end to end.\n- `autopilot.txt:234` — «Review the whole batch in ONE message»: это **инструкция диспетчеризации** (запустить всех ревьюеров одним сообщением), а не совместное интеграционное ревью. Каждый reviewer работает в своём worktree и не видит соседние ветки; его контракт — AC, тесты, `docs/features/<id>.md`, ограниченность диффа. Статус roadmap он не судит.\n\nСледствие: текущий барьер «весь батч → review» заставляет быстрый тикет ждать самого медленного воркера и **не даёт** межтикетной гарантии. Межтикетная защита — это `depends_on`, сериализованный rebase/merge, merge-queue (стек-верификация + бисекция), merge-gate, level-A verify и audit #2. Семантический batch-review — отдельный тикет 1.27.0 (`audit-batch-review.md`).\n\n## Что делает\n\n1. **Конвейер на item.** Харнесс владеет стадиями item: worker завершился → сразу `in_review` → reviewer этого item → `review_verdict` → при PASS approve + постановка в merge-queue → при FAIL резюм того же worker'а.\n2. **Кондуктор — только исключения.** Модель не опрашивает батч и не ждёт всех; она получает компактное событие: merged / rejected с findings / conflict / blocked.\n3. **Батч остаётся для выбора и лимита конкурентности.** `depends_on` и ширина W по-прежнему определяют, какие item'ы можно держать в полёте.\n4. **Ревьюер не становится интеграционным.** Тикет явно фиксирует: per-item review не заменяет `audit-batch-review` (1.27.0) и не отменяет merge-queue.\n5. **Бюджет ревью сохраняется.** PASS или fix + re-review, максимум два цикла; дальше `blocked` с точной находкой.\n\n**Порядок включения.** Только после `harness-merge-queue-default` + `harness-auto-merge-on-pass`. Если включить per-item pipeline раньше, single-item `finish` после merge соседа объявит stale review: `reviewed_tree` = B0+B, rebased tree = B0+A+B, и `finish` считает code drift устаревшим (проверено git-симуляцией). Очередь re-anchor'ит стек после верификации; без неё ранний вердикт станет невалидным.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/session/autopilot.ts` — состояние item'а, события кондуктору\n- `packages/opencode/src/nocowboy/autopilot/autopilot.txt` — протокол: убрать барьер «весь батч → review», оставить per-item конвейер\n- `packages/opencode/src/nocowboy/roadmap/worker-session.ts` — резюм worker/reviewer по `task_id`\n- `packages/opencode/src/nocowboy/tool/worktree.ts` — `review`/`approve` в конвейере\n- `packages/opencode/src/tool/review_verdict.ts` — вердикт привязан к текущему tree\n\n## AC\n\n- [ ] Быстрый item A проходит review и merge, пока медленный item B ещё работает; A не ждёт B.\n- [ ] Ревьюер по-прежнему работает в worktree item'а; `review_verdict` пишется против того же tree; approve без актуального вердикта отказывает.\n- [ ] Тот же worker/reviewer резюмится по `task_id`; два цикла ревью сохранены.\n- [ ] Кондуктор не опрашивает статусы; он получает событие и вмешивается только на исключении.\n- [ ] В полёте не больше W item'ов; провайдер и локальные ресурсы ограничены.\n- [ ] Контрактные тесты EN/RU промптов фиксируют отсутствие барьера и отсутствие «joint review» как интеграционной гарантии.\n- [ ] Пайплайн не включается, пока merge-queue + auto-merge не зелёные; иначе тест на stale review падает.\n\n**Priority:** P0\n\n**Version при импорте:** v1.26.5\n\n## Связь\n\n- `harness-auto-merge-on-pass.md` — PASS сразу ставит item в merge-queue.\n- `harness-merge-queue-default.md` — настоящая межтикетная проверка стека.\n- `harness-batch-touch-map.md` — дешёвый детерминированный precheck пересечений.\n- `docs/backlog/1.27.0/audit-batch-review.md` — LLM-ревью объединённого диффа; не дублируется здесь.\n\nSource: docs/backlog/working/1.26.5/harness-item-pipeline.md",
       "source": "docs/backlog/working/1.26.5/harness-item-pipeline.md",
       "depends_on": [
         "harness-merge-queue-default",
         "harness-auto-merge-on-pass"
-      ],
-      "review": {
-        "started_at": "2026-11-08T17:46:36.258Z",
-        "merged_at": "2026-11-08T17:46:36.258Z",
-        "merged_sha": "40aabf81c0aa708bed9c4a93e4040cc17f8f5267",
-        "attempts": 1
-      }
+      ]
     },
     {
       "id": "harness-merge-queue-default",
@@ -317,33 +311,21 @@
     {
       "id": "harness-multi-runner",
       "title": "Harness multi runner",
-      "status": "merged",
+      "status": "planned",
       "version": "v1.26.5",
       "notes": "> Релиз v1.26.5 (P2). Многопроцессный режим — только как раннеры одной очереди с единственным писателем trunk, а не как N независимых кондукторов.\n\n## Контекст\n\nПять независимых инстансов по 4 item'а — это пять писателей в одну машину состояний: дубликат claim, потерянные обновления `roadmap.json`, откат чужого metadata-коммита, гонки merge-queue, общий кэш/БД, rate limit провайдера. Это уже разобрано и не повторяется здесь как «решение».\n\nМасштабирование по умолчанию — один координатор с W слотами (`harness-slot-pool.md`). Многопроцессность нужна только если W в одном процессе упирается в потолок; тогда процессы должны быть **взаимозаменяемыми раннерами**, а не хозяевами плана.\n\n## Что делает\n\n1. **Общая durable-очередь.** Item claim с lease/TTL и heartbeat; атомарный захват (можно переиспользовать паттерн `agent-teams/task-list.ts` или SQLite `UPDATE ... WHERE`).\n2. **Единственный писатель trunk.** Короткий мьютекс/lease только вокруг `finish`, `roadmap_audit`, metadata-записи; раннеры пишут только свои worktree.\n3. **Один глобальный merge-queue.** Порядок merge'ей общий; audit #2 покрывает merge'и всех раннеров.\n4. **Crash recovery.** Истёкший lease item'а возвращается в очередь; worktree сироты подбирается/абортится по политике.\n5. **UI/статус.** Видно, какой раннер какой item держит; попытка второго владельца отклоняется.\n6. **Opt-in.** Дефолт остаётся «один координатор»; multi-runner включается флагом.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/session/goal.ts`, `session/autopilot.ts` — состояние прогона/раннера\n- `packages/opencode/src/nocowboy/roadmap/worker-session.ts` — claim/lease\n- `packages/opencode/src/nocowboy/roadmap/task-worktree.ts` — finish/audit под мьютексом\n- `packages/opencode/src/nocowboy/agent-teams/task-list.ts` — атомарный claim как референс\n\n## AC\n\n- [ ] N процессов-раннеров берут разные item'ы; гонка не даёт дубликата claim.\n- [ ] Только один процесс пишет trunk; `roadmap.json` не теряет обновления.\n- [ ] Убитый раннер: lease истекает, item возвращается, сиротский worktree обрабатывается.\n- [ ] Merge-queue глобальная; audit #2 покрывает все merge'и.\n- [ ] Режим opt-in; дефолт — один координатор; без `harness-workspace-lease` не включается.\n\n**Priority:** P2\n\n**Version при импорте:** v1.26.5\n\n## Связь\n\n- `harness-workspace-lease.md` — предусловие.\n- `harness-slot-pool.md` — очередь слотов.\n- `harness-merge-queue-default.md` — глобальная очередь merge'ей.\n\nSource: docs/backlog/working/1.26.5/harness-multi-runner.md",
       "source": "docs/backlog/working/1.26.5/harness-multi-runner.md",
       "depends_on": [
         "harness-workspace-lease"
-      ],
-      "review": {
-        "started_at": "2026-11-08T17:46:36.292Z",
-        "merged_at": "2026-11-08T17:46:36.292Z",
-        "merged_sha": "40aabf81c0aa708bed9c4a93e4040cc17f8f5267",
-        "attempts": 1
-      }
+      ]
     },
     {
       "id": "harness-resource-governor",
       "title": "Harness resource governor",
-      "status": "merged",
+      "status": "in_progress",
       "version": "v1.26.5",
       "notes": "> Релиз v1.26.5. Ширина 8–20 не должна превращаться в трэшдинг: общий семафор на тяжёлые команды, token bucket на провайдера, изоляция портов/БД.\n\n## Контекст\n\nПоднять ширину легко, но на этой машине уже 76 °C и ~3 ядра средней нагрузки при одном audit-процессе на 186% CPU. Двадцать параллельных `test`/`typecheck`/`audit` на 20 потоках дадут троттлинг и **увеличат** время на item. Плюс:\n- провайдер моделей имеет общий rate limit на все сессии;\n- e2e/Playwright используют общие порты и БД — два прогона дают ложные FAIL;\n- дочерние процессы (серверы, MCP) могут осиротеть.\n\n## Что делает\n\n1. **Глобальный семафор тяжёлых команд.** `test`, `typecheck`, audit, build — не больше K одновременно (по умолчанию 4–6, конфигурируемо). Остальные ждут с записанным временем ожидания.\n2. **Общий token bucket провайдера.** Лимит одновременных/почасовых вызовов на все субагенты; 429 → backoff, а не retry storm.\n3. **Изоляция окружения.** Каждый item/раннер получает свои порты, temp DB, temp dirs; никаких общих e2e-артефактов.\n4. **Очистка.** При cancel/finish убивается дерево дочерних процессов; worktree удаляется; сироты не копятся.\n5. **Наблюдаемость.** В статусе прогона видны: занятые слоты, очередь тяжёлых команд, ожидание провайдера, load average.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/roadmap/worktree-runner.ts` — запуск команд\n- `packages/opencode/src/nocowboy/roadmap/worker-session.ts` / `tool/task.ts` — субагенты и провайдер\n- `packages/opencode/src/nocowboy/audit/*` — audit-процессы\n- конфиг `nocowboy.json` — лимиты\n\n## AC\n\n- [ ] При W=8 одновременно идёт не больше K тяжёлых команд; остальные ждут, ожидание записано.\n- [ ] E2E получает изолированные порты/БД; кросс-прогонных коллизий нет.\n- [ ] 429 вызывает backoff; retry storm невозможен; прогон фиксирует инцидент.\n- [ ] Cancel/finish не оставляет сиротских процессов и worktree.\n- [ ] Статус показывает слоты, очередь команд, провайдерское ожидание, load.\n\n**Priority:** P1\n\n**Version при импорте:** v1.26.5\n\n## Связь\n\n- `harness-slot-pool.md` — ширина пула.\n- `harness-width-8-benchmark.md` — замер под губернатором.\n- `harness-item-metrics.md` — ожидание как отдельная фаза.\n\nSource: docs/backlog/working/1.26.5/harness-resource-governor.md",
-      "source": "docs/backlog/working/1.26.5/harness-resource-governor.md",
-      "review": {
-        "started_at": "2026-11-08T17:46:36.310Z",
-        "merged_at": "2026-11-08T17:46:36.310Z",
-        "merged_sha": "40aabf81c0aa708bed9c4a93e4040cc17f8f5267",
-        "attempts": 1
-      }
+      "source": "docs/backlog/working/1.26.5/harness-resource-governor.md"
     },
     {
       "id": "harness-review-quality-guard",

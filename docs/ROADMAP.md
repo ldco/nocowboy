@@ -9,7 +9,7 @@
 
 ## v1.26.5
 
-- 🔵 Harness item pipeline
+- ⬜ Harness item pipeline
   > > Релиз v1.26.5. Ревьюер стартует по тикету сразу после его воркера, а не после всего батча. Батч остаётся единицей планирования, но не барьером ревью.
   >
   > ## Контекст
@@ -117,7 +117,7 @@
   > - `docs/backlog/1.27.0/audit-batch-review.md` — семантический слой поверх стек-гейта.
   >
   > Source: docs/backlog/working/1.26.5/harness-merge-queue-default.md
-- 🔵 Harness multi runner
+- ⬜ Harness multi runner
   > > Релиз v1.26.5 (P2). Многопроцессный режим — только как раннеры одной очереди с единственным писателем trunk, а не как N независимых кондукторов.
   >
   > ## Контекст
@@ -161,7 +161,7 @@
   > - `harness-merge-queue-default.md` — глобальная очередь merge'ей.
   >
   > Source: docs/backlog/working/1.26.5/harness-multi-runner.md
-- 🔵 Harness resource governor
+- ⬜ Harness resource governor
   > > Релиз v1.26.5. Ширина 8–20 не должна превращаться в трэшдинг: общий семафор на тяжёлые команды, token bucket на провайдера, изоляция портов/БД.
   >
   > ## Контекст
