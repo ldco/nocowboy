@@ -85,7 +85,7 @@
   `verify:test packages/opencode/test/nocowboy/audit/deps/parsers.test.ts`
   `verify:test packages/opencode/test/nocowboy/audit/deps/checks.test.ts`
   `verify:test packages/opencode/test/nocowboy/audit/deps/report-baseline.test.ts`
-- ⬜ Audit domain api db
+- 🔵 Audit domain api db
   > > Релиз v1.26.0. API и БД — не только «роут без схемы»: это весь контракт и весь слой данных.
   >
   > ## Контекст

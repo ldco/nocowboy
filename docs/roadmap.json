@@ -338,7 +338,7 @@
     {
       "id": "audit-domain-api-db",
       "title": "Audit domain api db",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.26.0",
       "notes": "> Релиз v1.26.0. API и БД — не только «роут без схемы»: это весь контракт и весь слой данных.\n\n## Контекст\n\nContract-правила частично покрывают routes/tools/schemas. Нет REST/gRPC/GraphQL/tRPC/WebSocket/webhooks,\nверсионирования, ошибок, пагинации, идемпотентности. Нет БД: миграции, индексы, N+1, транзакции, изоляция,\nschema drift, backup/restore, retention. Нет ORM-специфики (Prisma/Drizzle/SQLAlchemy/GORM/ActiveRecord/EF).\n\n## Что проверяем\n\n- **API-стили:** REST (статусы, ошибки, пагинация, фильтры, idempotency), gRPC (timeouts, retries, deadlines),\n  GraphQL (depth, introspection, N+1, auth per field), tRPC, WebSocket (auth, backpressure), webhooks (signature, replay).\n- **Контракт:** OpenAPI/схемы, backward compatibility, версионирование, content-type, CORS, лимиты, mass assignment.\n- **БД:** деструктивные миграции, отсутствующие индексы, N+1, границы транзакций, уровень изоляции, schema drift,\n  опасные запросы, raw SQL, connection pool, retention, backup/restore, soft delete.\n- **ORM:** Prisma/Drizzle/SQLAlchemy/GORM/ActiveRecord/EF — N+1, eager/lazy, транзакции, миграции, raw escape hatches.\n- **Совместимость:** breaking change в схеме/API, миграция без rollback, дрейф между кодом и БД.\n\n## Как проверяем\n\n- Детерминированно: схема/миграции/индексы/контракты/пагинация/лимиты.\n- Semantic: N+1 в реальных путях, границы транзакций, race, data flow, auth per field.\n- Вручную: backup/restore drill, миграционный план — attestation.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/contract/*`\n- новый `packages/opencode/src/nocowboy/audit/rules/database.ts`\n- парсеры SQL/OpenAPI/ORM, тесты и фикстуры\n\n## AC\n\n- Для каждого API-стиля и каждой поддерживаемой БД есть defect/clean кейсы.\n- Ловятся: destructive migration, missing index, N+1, schema drift, breaking API change, отсутствие auth на поле/роуте.\n- Blocking только при FP=0; отчёт с секциями api/db и evidence.\n- Тесты на каждый класс; неподдержанная БД/стиль — unchecked.\n\n**Priority:** P1\n\n**Version при импорте:** v1.26.0\n\nSource: docs/backlog/working/1.26.0/audit-domain-api-db.md",
       "source": "docs/backlog/working/1.26.0/audit-domain-api-db.md",
@@ -351,7 +351,11 @@
           "type": "test",
           "path": "packages/opencode/test/nocowboy/audit/api-db/api-db.test.ts"
         }
-      ]
+      ],
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-08T04:51:29.381Z"
+      }
     },
     {
       "id": "audit-domain-code-quality",
