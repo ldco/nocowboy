@@ -39,7 +39,8 @@ already had.
 a Django project is detected and reported `unchecked` with the framework name,
 never `clean`. `tauri` stays declared/unchecked. Rust GUI packs (egui, iced,
 slint, Dioxus, Leptos, gpui, relm4, winit) are explicitly out of scope for this
-item; their catalogue rows remain `implemented: false`.
+item; their catalogue rows are `kind: "framework"`, `implemented: false`, so a
+detected GUI application is reported `unchecked` with the framework name.
 
 ## Rules
 

@@ -135,7 +135,7 @@ module exists; a declared-but-absent **framework** is detected and reported
 | P1 | `spring-boot`, `laravel`, `symfony`, `rails`, `dotnet`, `phoenix` | framework | declared, absent |
 | P1 | `sqlalchemy`, `pydantic`, `gorm` | library | **implemented** (`audit-stack-python-go-rust`) |
 | P1 | `react`, `vue`, `trpc`, `prisma`, `sqlx` | library | recorded |
-| P1 | `egui`, `iced`, `slint`, `dioxus`, `leptos`, `gpui`, `relm4`, `winit` | library | recorded |
+| P1 | `egui`, `iced`, `slint`, `dioxus`, `leptos`, `gpui`, `relm4`, `winit` | framework | declared, absent (unchecked) |
 | P2 | any `.nocowboy/audit/stacks/<id>/stack.json` | developer | **loaded locally** |
 
 Declared-but-absent frameworks therefore appear in a run as

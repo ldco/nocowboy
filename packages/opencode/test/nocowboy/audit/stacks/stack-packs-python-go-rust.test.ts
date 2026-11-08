@@ -159,6 +159,11 @@ const RUST_CLEAN = [
   ),
 ]
 
+const EGUI_PROJECT = [
+  source("Cargo.toml", '[package]\nname = "ui"\nversion = "0.1.0"\n\n[dependencies]\negui = "0.29"\n'),
+  source("src/main.rs", "fn main() {}\n"),
+]
+
 const DJANGO_PROJECT = [
   source("pyproject.toml", '[project]\nname = "site"\ndependencies = [\n  "django>=5.0",\n]\n'),
   source("app/views.py", "from django.http import HttpResponse\n\ndef index(request):\n    return HttpResponse('ok')\n"),
@@ -226,6 +231,17 @@ describe("honesty: clean cases and unsupported frameworks", () => {
       const result = await runStackAudit({ registry, detection: detectionInput(project), files: project })
       expect(result.findings).toEqual([])
     }
+  })
+
+  test("a Rust GUI framework stays declared and unchecked", async () => {
+    const result = await runStackAudit({
+      registry,
+      detection: detectionInput(EGUI_PROJECT),
+      files: EGUI_PROJECT,
+    })
+    const row = result.coverage.find((entry) => entry.id === "egui")
+    expect(row?.status).toBe("unchecked")
+    expect(row?.reason).toContain("egui")
   })
 
   test("an unsupported Python framework is unchecked with its name", async () => {
