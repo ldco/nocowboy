@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import {
+  classifyHandoffTarget,
+  describeDroppedHandoff,
   hasRouteDirective,
   normalizeHandoff,
   parseHandoff,
@@ -87,5 +89,75 @@ describe("parseHandoffAny — one entry point for the session loop", () => {
 
   test("returns null when neither is present", () => {
     expect(parseHandoffAny("just a normal answer")).toBeNull()
+  })
+})
+
+describe("classifyHandoffTarget — a dropped handoff is never silent", () => {
+  test("a different user-facing agent is a hop", () => {
+    expect(
+      classifyHandoffTarget({
+        target: "worker",
+        currentAgent: "architect",
+        resolved: { name: "worker" },
+      }),
+    ).toEqual({ action: "hop", agent: "worker" })
+  })
+
+  test("routing to the agent that just finished is a self drop", () => {
+    expect(
+      classifyHandoffTarget({
+        target: "architect",
+        currentAgent: "architect",
+        resolved: { name: "architect" },
+      }),
+    ).toEqual({ action: "drop", reason: "self" })
+  })
+
+  test("a subagent target is dropped", () => {
+    expect(
+      classifyHandoffTarget({
+        target: "scout",
+        currentAgent: "worker",
+        resolved: { name: "scout", mode: "subagent" },
+      }),
+    ).toEqual({ action: "drop", reason: "subagent" })
+  })
+
+  test("a hidden internal agent is dropped", () => {
+    expect(
+      classifyHandoffTarget({
+        target: "title",
+        currentAgent: "worker",
+        resolved: { name: "title", hidden: true },
+      }),
+    ).toEqual({ action: "drop", reason: "hidden" })
+  })
+
+  test("an unresolved target is an unknown drop", () => {
+    expect(
+      classifyHandoffTarget({ target: "nobody", currentAgent: "worker", resolved: undefined }),
+    ).toEqual({ action: "drop", reason: "unknown" })
+  })
+
+  test("without a current agent only self is impossible — a real target hops", () => {
+    expect(
+      classifyHandoffTarget({ target: "worker", currentAgent: undefined, resolved: { name: "worker" } }),
+    ).toEqual({ action: "hop", agent: "worker" })
+  })
+})
+
+describe("describeDroppedHandoff — the toast text explains why", () => {
+  test("a self drop names the current agent and the valid roles", () => {
+    const toast = describeDroppedHandoff({ reason: "self", currentAgent: "architect", target: "architect" })
+    expect(toast.title).toBe("Handoff ignored")
+    expect(toast.message).toContain("architect")
+    for (const role of ["planner", "worker", "reviewer", "auto"]) {
+      expect(toast.message).toContain(role)
+    }
+  })
+
+  test("the hop limit is reported distinctly", () => {
+    const toast = describeDroppedHandoff({ reason: "hop-limit", currentAgent: "worker", target: "reviewer" })
+    expect(toast.message).toContain("8 hops")
   })
 })

@@ -31,7 +31,8 @@ import { StopHooks, STOP_HOOK_MAX } from "@/nocowboy/session/stop-hooks" // noco
 import { CommandTimeout } from "@/nocowboy/command-timeout"
 import { Suggestion } from "@/nocowboy/suggestion"
 import { Question } from "@/question"
-import { parseHandoffAny } from "./router" // nocowboy_change - structured Handoff (+ legacy #route adapter)
+import { parseHandoffAny, classifyHandoffTarget, describeDroppedHandoff } from "./router" // nocowboy_change - structured Handoff (+ legacy #route adapter)
+import { TuiEvent } from "@/cli/cmd/tui/event" // nocowboy_change - a dropped handoff is surfaced as a toast
 import { zod } from "@nocowboy/core/effect-zod"
 import { withStatics } from "@nocowboy/core/schema"
 import { SessionID, MessageID, PartID } from "./schema"
@@ -1907,12 +1908,21 @@ export const layer = Layer.effect(
         // (architect → planner → worker → reviewer → auto) is a CHAIN of
         // directives executed in this same session — never subagents.
         let result = loopResult
+        // nocowboy_change: the two silent exits of the handoff loop — a
+        // dropped target and the hop budget — are counted so the user is told
+        // the chain stopped instead of watching the turn just end.
+        let routedHops = 0
+        let handoffDropped = false
+        // nocowboy_change: text of the routed assistant turn, narrowed by a type
+        // predicate instead of a type escape so the quality ratchet stays honest.
+        const routeTextOf = (r: MessageV2.WithParts): string =>
+          r.parts
+            .filter((p): p is MessageV2.TextPart => p.type === "text")
+            .map((p) => p.text)
+            .join("\n")
         if (!session.parentID) {
           for (let hop = 0; hop < MAX_ROUTE_HOPS; hop++) {
-            const routeText = result.parts
-              .filter((p) => p.type === "text")
-              .map((p) => (p as any).text ?? "")
-              .join("\n")
+            const routeText = routeTextOf(result)
             const handoff = parseHandoffAny(routeText)
             if (!handoff) break
             // The agent that just finished, under its canonical name (the
@@ -1921,13 +1931,31 @@ export const layer = Layer.effect(
             const current = result.info.role === "assistant" ? result.info.agent : undefined
             const exit = yield* Effect.exit(agents.get(handoff.target))
             const nextAgent: Agent.Info | undefined = exit._tag === "Success" ? exit.value : undefined
-            // Only user-facing agents take over the session: subagents and
-            // hidden internal agents (title/summary/compaction) are never a
-            // valid `#route:` target.
-            if (!nextAgent || nextAgent.mode === "subagent" || nextAgent.hidden) break
-            // Routing back to the agent that just finished would only replay
-            // the same turn; a self-route is a loop, not a switch.
-            if (nextAgent.name === current) break
+            // Only user-facing agents take over the session: subagents,
+            // hidden internal agents (title/summary/compaction) and the agent
+            // that just finished are never a valid `#route:` target. The
+            // classifier owns those rules; the loop only acts on its verdict.
+            const verdict = classifyHandoffTarget({
+              target: handoff.target,
+              currentAgent: current,
+              resolved: nextAgent,
+            })
+            if (verdict.action === "drop") {
+              // nocowboy_change: a dropped handoff must never be silent.
+              yield* bus
+                .publish(TuiEvent.ToastShow, {
+                  ...describeDroppedHandoff({
+                    reason: verdict.reason,
+                    currentAgent: current,
+                    target: handoff.target,
+                  }),
+                  variant: "warning",
+                  duration: 8000,
+                })
+                .pipe(Effect.ignore)
+              handoffDropped = true
+              break
+            }
             const rebridge = yield* runner()
             // The queue scopes messages relative to a USER message: the routed
             // turn has no user message of its own, so it is scoped to the prompt
@@ -1940,12 +1968,34 @@ export const layer = Layer.effect(
               rebridge.run(
                 loop({
                   sessionID: input.sessionID,
-                  agentOverride: nextAgent.name,
+                  agentOverride: verdict.agent,
                   snapshotInitialization: undefined,
                 }).pipe(Effect.orDie),
               ),
               rebridge.run(lastAssistant(input.sessionID)),
             )
+            routedHops++
+          }
+          // nocowboy_change: the hop budget cut the chain — the last routed
+          // turn still asked to hand off and there is no iteration left to run
+          // it. Say so instead of ending silently.
+          if (!handoffDropped && routedHops === MAX_ROUTE_HOPS) {
+            const routeText = routeTextOf(result)
+            const handoff = parseHandoffAny(routeText)
+            if (handoff) {
+              const current = result.info.role === "assistant" ? result.info.agent : undefined
+              yield* bus
+                .publish(TuiEvent.ToastShow, {
+                  ...describeDroppedHandoff({
+                    reason: "hop-limit",
+                    currentAgent: current,
+                    target: handoff.target,
+                  }),
+                  variant: "warning",
+                  duration: 8000,
+                })
+                .pipe(Effect.ignore)
+            }
           }
         }
         return result

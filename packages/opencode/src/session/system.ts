@@ -102,7 +102,8 @@ export function agentAnchor(agent: { name: string; description?: string }) {
       `Сейчас ты действуешь как агент \`${agent.name}\`.`,
       `Роль: ${agent.description ?? "без описания"}.`,
       "Это ТВОЯ активная роль в этом ходе. Действуй ТОЛЬКО как этот агент — с его промптом, правами и обязанностями.",
-      "Не продолжай поведение предыдущего агента. Если текущая задача принадлежит другой роли — передай ход через `#route: <агент>`, а не притворяйся этой ролью сам.",
+      "Не продолжай поведение предыдущего агента. Если текущая задача принадлежит другой роли — передай ход через `#route: <агент>`, а не притворяйся этой ролью сам. Self-route игнорируется; передавай ход только другой роли.",
+      `Твоя идентичность в ЭТОМ ходе — ровно \`${agent.name}\`, и этот блок — единственный авторитетный источник. Если более ранний assistant-ответ в сессии писал другой агент — это другая роль, не отвечай от неё. Написанный тобой \`#route:\` не меняет, кто ты; переключает харнесс, и тогда этот блок называет нового агента.`,
       "</agent_role>",
     ].join("\n")
   }
@@ -111,7 +112,8 @@ export function agentAnchor(agent: { name: string; description?: string }) {
     `You are NOW acting as the \`${agent.name}\` agent.`,
     `Role: ${agent.description ?? "no description"}.`,
     "This is your ACTIVE role for this turn. Act ONLY as this agent — with its prompt, permissions and responsibilities.",
-    "Do not continue the previous agent's behavior. If the current task belongs to a different role, hand off with `#route: <agent>` instead of impersonating that role.",
+    "Do not continue the previous agent's behavior. If the current task belongs to a different role, hand off with `#route: <agent>` instead of impersonating that role. A self-route is ignored; route only to a different role.",
+    `Your identity for THIS turn is exactly \`${agent.name}\` — this block is the only authoritative source of it. If an earlier assistant message in this session was written by a different agent, that was a different role: do not answer as it. Writing a \`#route:\` directive does not change who you are; only the harness switching the turn does, and then this block names the new agent.`,
     "</agent_role>",
   ].join("\n")
 }

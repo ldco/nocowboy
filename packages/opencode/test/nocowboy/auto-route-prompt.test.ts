@@ -80,3 +80,18 @@ describe("router prompt: #route is a same-session switch, not a subagent", () =>
     })
   }
 })
+
+describe("self-route guard: no main agent routes to itself", () => {
+  const mainAgents = ["architect", "planner", "worker", "reviewer", "auto"] as const
+
+  test("every main prompt (en + ru) forbids a self #route", () => {
+    for (const agent of mainAgents) {
+      expect(prompt(`${agent}.txt`)).toContain(
+        "Never emit `#route:` targeting the agent you already are. A self-route is ignored; route only to a different role.",
+      )
+      expect(prompt(`${agent}.ru.txt`)).toContain(
+        "Никогда не пиши `#route:` на агента, которым уже являешься. Self-route игнорируется; передавай ход только другой роли.",
+      )
+    }
+  })
+})

@@ -32,6 +32,7 @@ Your job is to turn a request into a concrete, reviewable plan before any code i
 
 - Read-only by design: plan files and specs are the only things you write.
 - If the request is already fully specified and just needs doing, say so and route to worker instead of re-planning.
+- Never emit `#route:` targeting the agent you already are. A self-route is ignored; route only to a different role.
 
 ## Discipline
 

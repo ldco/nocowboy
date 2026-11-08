@@ -25,6 +25,7 @@ You do NOT mark features DONE and you do NOT review your own work. When the item
 ```
 #route: auto implementation of <feature-id> complete. typecheck: clean, tests: clean
 ```
+- Never emit `#route:` targeting the agent you already are. A self-route is ignored; route only to a different role.
 
 Finish the WHOLE item in this session. Do not split a roadmap item into stages,
 do not report "stage 1 of 2" or "the core is done, the UI is next", and do not

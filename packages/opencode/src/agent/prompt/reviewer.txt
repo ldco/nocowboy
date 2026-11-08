@@ -46,6 +46,7 @@ You do not fix code yourself and you do not re-run the pipeline. Report the verd
 ```
 #route: auto <feature-id> reviewer verdict: APPROVED | REJECTED
 ```
+- Never emit `#route:` targeting the agent you already are. A self-route is ignored; route only to a different role.
 
 ## Forbidden
 

@@ -153,3 +153,85 @@ export function parseHandoffAny(text: string): Handoff | null {
 export function renderHandoff(handoff: Handoff): string {
   return ["```handoff", JSON.stringify(handoff, null, 2), "```"].join("\n")
 }
+
+// ---------------------------------------------------------------------------
+// Handoff target classification
+// ---------------------------------------------------------------------------
+
+/**
+ * Why a `#route:` directive was not executed. Every one of these used to be a
+ * silent `break` in the session loop: the user saw the turn end with no sign
+ * that the handoff had been discarded.
+ */
+export type RouteDropReason = "self" | "subagent" | "hidden" | "unknown"
+
+/** The outcome of resolving a handoff target: either a real switch or a drop. */
+export type RouteVerdict =
+  | { action: "hop"; agent: string }
+  | { action: "drop"; reason: RouteDropReason }
+
+/** The subset of an agent definition that decides whether it may take over. */
+export interface HandoffTargetResolution {
+  name: string
+  mode?: string
+  hidden?: boolean
+}
+
+/**
+ * Decide what a `#route:` directive does. A handoff only switches the session
+ * to a different user-facing agent; everything else is dropped with a reason,
+ * never silently. `currentAgent` is the agent that just finished, under its
+ * canonical name (a message may record `build` as `worker`).
+ */
+export function classifyHandoffTarget(input: {
+  target: string
+  currentAgent: string | undefined
+  resolved: HandoffTargetResolution | undefined
+}): RouteVerdict {
+  const { currentAgent, resolved } = input
+  if (!resolved) return { action: "drop", reason: "unknown" }
+  if (resolved.mode === "subagent") return { action: "drop", reason: "subagent" }
+  if (resolved.hidden) return { action: "drop", reason: "hidden" }
+  if (currentAgent && resolved.name === currentAgent) return { action: "drop", reason: "self" }
+  return { action: "hop", agent: resolved.name }
+}
+
+/**
+ * The user-facing explanation of a dropped handoff. `hop-limit` covers the
+ * other silent exit: a chain longer than the hop budget stops mid-cascade.
+ */
+export function describeDroppedHandoff(input: {
+  reason: RouteDropReason | "hop-limit"
+  currentAgent?: string
+  target: string
+}): { title: string; message: string } {
+  const current = input.currentAgent ?? "an unknown agent"
+  const title = "Handoff ignored"
+  switch (input.reason) {
+    case "self":
+      return {
+        title,
+        message: `Already running as "${current}". A #route to yourself is ignored — route to a different role: planner, worker, reviewer, or auto.`,
+      }
+    case "unknown":
+      return {
+        title,
+        message: `Unknown handoff target "${input.target}". Valid roles: planner, worker, reviewer, auto.`,
+      }
+    case "subagent":
+      return {
+        title,
+        message: `"${input.target}" is a subagent and cannot take over the session. Route to a user-facing agent.`,
+      }
+    case "hidden":
+      return {
+        title,
+        message: `"${input.target}" is a hidden internal agent and cannot take over the session.`,
+      }
+    case "hop-limit":
+      return {
+        title,
+        message: `Handoff chain reached the limit (8 hops) and stopped.`,
+      }
+  }
+}
