@@ -33,7 +33,7 @@ import path from "node:path"
 import { readRoadmapMerged } from "./archive"
 import { releaseDirName, versionTag } from "./backlog-import"
 
-export const REVIEW_QUALITY_VERSION = 1
+const REVIEW_QUALITY_VERSION = 1
 
 /** Every Nth accepted item is sampled; the value is configurable per run. */
 export const DEFAULT_SAMPLE_EVERY = 5
@@ -47,11 +47,11 @@ export const DEFAULT_PRECISION_THRESHOLD = 0.8
  * contributes the `api` risk as well.
  */
 export const HIGH_RISK_DOMAINS = ["security", "data", "api", "infra", "deps"] as const
-export type HighRiskDomain = (typeof HIGH_RISK_DOMAINS)[number]
+type HighRiskDomain = (typeof HIGH_RISK_DOMAINS)[number]
 
-export type SampleReason = "every-n" | "high-risk"
-export type EscapedSource = "audit" | "batch-review" | "later-run"
-export type ReviewVerdict = "APPROVED" | "REJECTED"
+type SampleReason = "every-n" | "high-risk"
+type EscapedSource = "audit" | "batch-review" | "later-run"
+type ReviewVerdict = "APPROVED" | "REJECTED"
 
 export interface ReviewQualitySettings {
   sampleEvery: number
@@ -64,7 +64,7 @@ interface BaseEvent {
 }
 
 /** One recorded reviewer verdict. `sampled` is the durable sampling decision. */
-export interface ReviewVerdictEvent extends BaseEvent {
+interface ReviewVerdictEvent extends BaseEvent {
   kind: "verdict"
   item: string
   verdict: ReviewVerdict
@@ -80,7 +80,7 @@ export interface ReviewVerdictEvent extends BaseEvent {
 }
 
 /** One adversarial re-review by a model that differs from the first reviewer. */
-export interface AdversarialReviewEvent extends BaseEvent {
+interface AdversarialReviewEvent extends BaseEvent {
   kind: "adversarial"
   item: string
   reviewer_model: string
@@ -91,14 +91,14 @@ export interface AdversarialReviewEvent extends BaseEvent {
 }
 
 /** A defect audit #2 or a later run found in an item this run accepted. */
-export interface EscapedDefectEvent extends BaseEvent {
+interface EscapedDefectEvent extends BaseEvent {
   kind: "escaped"
   item: string
   source: EscapedSource
   finding: string
 }
 
-export type ReviewQualityEvent = ReviewVerdictEvent | AdversarialReviewEvent | EscapedDefectEvent
+type ReviewQualityEvent = ReviewVerdictEvent | AdversarialReviewEvent | EscapedDefectEvent
 
 export interface ReviewQualitySummary {
   run: string
@@ -135,12 +135,12 @@ export interface ReviewQualitySummary {
   invalidLines: number
 }
 
-export interface SampleDecision {
+interface SampleDecision {
   sampled: boolean
   reasons: SampleReason[]
 }
 
-export interface ReviewQualityLoad {
+interface ReviewQualityLoad {
   events: ReviewQualityEvent[]
   invalid: number
 }
@@ -361,7 +361,7 @@ function appendEvent(root: string, run: string, event: ReviewQualityEvent): Resu
 
 // ── Recording ──────────────────────────────────────────────────────────────
 
-export interface RecordVerdictInput {
+interface RecordVerdictInput {
   root: string
   run: string
   item: string
@@ -374,7 +374,7 @@ export interface RecordVerdictInput {
   at?: number
 }
 
-export interface RecordedVerdict {
+interface RecordedVerdict {
   event: ReviewVerdictEvent
   acceptedIndex: number
   sample: SampleDecision
@@ -428,7 +428,7 @@ export function recordReviewVerdict(input: RecordVerdictInput): Result<RecordedV
   return written.ok ? { ok: true, event, acceptedIndex, sample } : written
 }
 
-export interface RecordAdversarialInput {
+interface RecordAdversarialInput {
   root: string
   run: string
   item: string
@@ -495,7 +495,7 @@ export function recordAdversarialReview(input: RecordAdversarialInput): Result<{
   return written.ok ? { ok: true, event } : written
 }
 
-export interface RecordEscapedInput {
+interface RecordEscapedInput {
   root: string
   run: string
   item: string
