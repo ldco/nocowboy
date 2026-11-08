@@ -290,10 +290,13 @@
     {
       "id": "audit-stack-js-ts-frameworks",
       "title": "Audit stack js ts frameworks",
-      "status": "in_progress",
+      "status": "planned",
       "version": "v1.26.0",
       "notes": "> Релиз v1.26.0. JS/TS-экосистема — первый набор StackPack'ов, framework-специфичный.\n\n## Контекст\n\nJS/TS — самый вероятный стек в харнессе. Next.js, SvelteKit, Nuxt, React, Vue, Solid, Astro, Remix,\nExpress/Fastify/Nest/Hono/Koa, tRPC, Prisma/Drizzle, Vite/Bun — у каждого свои правила, которые нельзя\nвыразить общим language pack.\n\n## Что проверяем (примеры framework-правил)\n\n- **Next.js:** server/client boundaries (`\"use client\"`), data fetching в Server Components, caching/revalidation,\n  route handlers, middleware matcher, `NEXT_PUBLIC_` секреты, server actions без auth, `next/image`, metadata, ISR.\n- **SvelteKit:** `+page.server.ts` vs `+page.ts`, `load`, form actions, `+server.ts`, hooks, `$lib/server` в клиенте,\n  `$env/static/private`, prerender, адаптеры, CSRF.\n- **Nuxt:** `useAsyncData`/`useFetch` SSR, `server/` routes, `runtimeConfig` private/public, `useState`, middleware,\n  Nitro presets, route rules, islands, auth.\n- **React:** hooks rules, keys, effect deps, memoization, suspense/error boundaries, a11y.\n- **Vue:** reactivity, v-for keys, computed/watch, provide/inject, composition API.\n- **Solid:** reactivity, stores, effects, SSR hydration.\n- **Astro:** islands, client directives, zero-JS, content collections.\n- **Remix:** loaders/actions, server-only, forms, error boundaries.\n- **Servers:** Express/Fastify/Nest/Hono/Koa — middleware order, validation, error handler, auth guard, CORS, rate limit, DI.\n- **Koa:** onion middleware order (next() ровно один раз, без двойного вызова), `ctx`/`ctx.state`, async middleware, error handling (`ctx.throw`/`app.on(\"error\")`), koa-router, body limits, validation, auth, CORS, rate limit, context leakage.\n- **tRPC/Prisma/Drizzle:** input validation, auth per procedure, N+1, transactions, migrations.\n- **Vite/Bun:** env exposure, build config, SSR, bundling.\n\n## Что делает\n\n- Детектирует конкретный фреймворк и применяет его StackPack: правила + semantic prompt + контекст + corpus.\n- Framework-специфичный prompt спрашивает именно про эти границы/паттерны, а не общий «найди баги».\n- Один репозиторий может содержать несколько стеков; каждый обрабатывается своим паком.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/stacks/*`\n- `audit/rules/*` (framework rules), `audit/semantic/*` (prompts), `precision/*` (corpus)\n\n## AC\n\n- Минимум Next.js, SvelteKit, Nuxt, React, Express/Fastify/Nest/Hono/Koa детектируются и имеют bad/good кейсы.\n- Framework-правила ловят конкретные ошибки (напр. `NEXT_PUBLIC_` secret, `$lib/server` в клиенте, `runtimeConfig.public` secret).\n- Clean-кейсы без FP; неподдержанный фреймворк — unchecked.\n- Отчёт: framework-секция с правилом и evidence.\n\n**Priority:** P1\n\n**Version при импорте:** v1.26.0\n\nSource: docs/backlog/working/1.26.0/audit-stack-js-ts-frameworks.md",
-      "source": "docs/backlog/working/1.26.0/audit-stack-js-ts-frameworks.md"
+      "source": "docs/backlog/working/1.26.0/audit-stack-js-ts-frameworks.md",
+      "depends_on": [
+        "audit-stack-packs"
+      ]
     },
     {
       "id": "audit-stack-packs",
@@ -306,10 +309,13 @@
     {
       "id": "audit-stack-python-go-rust",
       "title": "Audit stack python go rust",
-      "status": "in_progress",
+      "status": "planned",
       "version": "v1.26.0",
       "notes": "> Релиз v1.26.0. Python/Go/Rust StackPack'и: framework- и language-специфичные правила.\n\n## Контекст\n\nПомимо JS/TS, харнесс и проекты используют Python, Go, Rust. У FastAPI, net/http/Gin/Echo/Fiber,\nAxum/Actix — разные best practices и типичные дефекты.\n\n## Что проверяем\n\n- **Python / FastAPI:** Pydantic response models, dependency injection, async vs sync, auth, status codes, OpenAPI, background tasks.\n- **Python / SQLAlchemy/Pydantic:** sessions, transactions, N+1, validation, serialization.\n- **Go / net/http:** context, timeouts, body limits, error handling, goroutine leaks, race, graceful shutdown.\n- **Go / Gin/Echo/Fiber:** middleware order, binding/validation, error handling, auth, CORS, rate limit.\n- **Go / GORM:** N+1, transactions, raw SQL, migrations.\n- **Rust / Axum/Actix:** extractors, state, error handling, blocking в async, SQLx compile-time queries, panics/unwrap.\n- **Rust GUI** — отдельный пак `audit-stack-rust-gui` (1.27): egui, iced, slint, Dioxus, Leptos, gpui, relm4/gtk-rs, winit/wgpu.\n- **Language best practices:** typing/errors/context/ownership/async/resource management для каждого языка.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/stacks/*`\n- `audit/rules/*`, `audit/semantic/*`, `precision/*`\n\n## AC\n\n- FastAPI, Go net/http/Gin, Rust Axum детектируются и имеют bad/good кейсы.\n- Ловятся: FastAPI без response model, Go без timeout/context, Rust unwrap/blocking.\n- Clean-кейсы без FP; неподдержанный фреймворк — unchecked.\n- Отчёт: stack-секция с evidence.\n\n**Priority:** P1\n\n**Version при импорте:** v1.26.0\n\nSource: docs/backlog/working/1.26.0/audit-stack-python-go-rust.md",
-      "source": "docs/backlog/working/1.26.0/audit-stack-python-go-rust.md"
+      "source": "docs/backlog/working/1.26.0/audit-stack-python-go-rust.md",
+      "depends_on": [
+        "audit-stack-packs"
+      ]
     },
     {
       "id": "harness-feature-evidence-report",
