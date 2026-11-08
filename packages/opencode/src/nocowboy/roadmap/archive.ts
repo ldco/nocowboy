@@ -676,7 +676,8 @@ export function settleReviews(
   const reviewed = (active.features ?? []).filter((feature) => normalizeStatus(feature?.status) === MERGED_STATUS)
   if (reviewed.length === 0) return { ok: true, promoted: [], returned: [], warnings: [] }
   const promote = options?.promote !== false
-  const candidates = options?.only ? reviewed.filter((feature) => options.only!.includes(feature.id)) : reviewed
+  const only = options?.only
+  const candidates = only ? reviewed.filter((feature) => only.includes(feature.id)) : reviewed
   if (candidates.length === 0) return { ok: true, promoted: [], returned: [], warnings: [] }
 
   const promoted: string[] = []

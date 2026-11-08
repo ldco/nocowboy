@@ -187,19 +187,18 @@ export function buildTouchMap(input: TouchMapInput): TouchMap {
     seen.add(item.id)
   }
 
-  const items: TouchItemMap[] = input.items.map((item) => {
+  const entries = input.items.map((item) => {
     const zone = uniqueSorted([...(item.declared ?? []), ...(item.changed ?? [])])
-    return { id: item.id, zone, expanded: expandedZone(zone, neighbors) }
+    return { id: item.id, zone, expanded: expandedZone(zone, neighbors), dependsOn: item.dependsOn ?? [] }
   })
+  const items: TouchItemMap[] = entries.map(({ id, zone, expanded }) => ({ id, zone, expanded }))
 
   const pairs: TouchOverlap[] = []
-  for (let i = 0; i < items.length; i++) {
-    for (let j = i + 1; j < items.length; j++) {
-      const left = items[i]!
-      const right = items[j]!
-      const a = input.items[i]!
-      const b = input.items[j]!
-      const depends = (a.dependsOn ?? []).includes(b.id) || (b.dependsOn ?? []).includes(a.id)
+  for (let i = 0; i < entries.length; i++) {
+    for (let j = i + 1; j < entries.length; j++) {
+      const left = entries[i]
+      const right = entries[j]
+      const depends = left.dependsOn.includes(right.id) || right.dependsOn.includes(left.id)
       if (depends) {
         pairs.push({ a: left.id, b: right.id, reason: "declared dependency", files: [] })
         continue
@@ -224,10 +223,12 @@ export function buildTouchMap(input: TouchMapInput): TouchMap {
   const conflicts = new Map<string, Set<string>>()
   for (const pair of pairs) {
     if (pair.reason === "no overlap") continue
-    if (!conflicts.has(pair.a)) conflicts.set(pair.a, new Set())
-    if (!conflicts.has(pair.b)) conflicts.set(pair.b, new Set())
-    conflicts.get(pair.a)!.add(pair.b)
-    conflicts.get(pair.b)!.add(pair.a)
+    const from = conflicts.get(pair.a) ?? new Set<string>()
+    const to = conflicts.get(pair.b) ?? new Set<string>()
+    from.add(pair.b)
+    to.add(pair.a)
+    conflicts.set(pair.a, from)
+    conflicts.set(pair.b, to)
   }
   const windows: string[][] = []
   for (const item of items) {
@@ -400,7 +401,9 @@ export function parseDeclaredZone(text: string): string[] {
   for (const line of lines) {
     const heading = /^(#{1,6})\s/.exec(line)
     if (heading) {
-      const level = heading[1]!.length
+      const hashes = heading[1]
+      if (!hashes) throw new Error(`declared zone: heading has no level: ${line.trim()}`)
+      const level = hashes.length
       if (inside && level <= sectionLevel) inside = false
       if (!inside && ZONE_SECTION.test(line)) {
         inside = true
@@ -450,8 +453,9 @@ export function importNeighbors(root: string, files: readonly string[]): Record<
     const key = normalizeTouchPath(from)
     const value = normalizeTouchPath(to)
     if (!key || !value) return
-    if (!adjacency.has(key)) adjacency.set(key, new Set())
-    adjacency.get(key)!.add(value)
+    const peers = adjacency.get(key) ?? new Set<string>()
+    peers.add(value)
+    adjacency.set(key, peers)
   }
   for (const edge of graph.edges) {
     if (edge.kind !== "import") continue
@@ -460,8 +464,8 @@ export function importNeighbors(root: string, files: readonly string[]): Record<
     add(edge.to, edge.from)
   }
   const out: Record<string, string[]> = {}
-  for (const key of [...adjacency.keys()].sort()) {
-    out[key] = [...adjacency.get(key)!].sort()
+  for (const [key, peers] of [...adjacency.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    out[key] = [...peers].sort()
   }
   return out
 }

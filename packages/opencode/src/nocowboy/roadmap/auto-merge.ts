@@ -143,6 +143,16 @@ function sleepSync(ms: number): void {
   Atomics.wait(sleepCell, 0, 0, ms)
 }
 
+/** Async poll delay; the timer is cleared as soon as it fires. */
+function pollDelay(ms: number): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      clearTimeout(timer)
+      resolve()
+    }, ms)
+  })
+}
+
 function pidAlive(pid: number): boolean {
   try {
     process.kill(pid, 0)
@@ -335,7 +345,7 @@ export async function drainPending(input: { root: string; waitMs?: number }): Pr
     if (Date.now() - start >= waitMs) {
       return { ok: false, merged: [], rejected: [], busy: true, error: "another merge owns the queue" }
     }
-    await new Promise((resolve) => setTimeout(resolve, LOCK_POLL_MS))
+    await pollDelay(LOCK_POLL_MS)
   }
 
   const merged: string[] = []

@@ -426,7 +426,7 @@ export function createMemoryItemMetricsStore(seed: readonly ItemMetrics[] = []):
       const id = validateRunId(run)
       const list = runs.get(id) ?? []
       const index = list.findIndex((entry) => entry.item === item)
-      const current = index >= 0 ? list[index]! : newItemMetrics(id, item, at)
+      const current = index >= 0 ? list[index] : newItemMetrics(id, item, at)
       const updated = change(current)
       if (index >= 0) list[index] = updated
       else list.push(updated)
@@ -588,7 +588,8 @@ export function createFileItemMetricsStore(directory: string): ItemMetricsStore 
         updated = change(current)
         writeAtomic(path, `${JSON.stringify(validateItemMetrics(updated), null, 2)}\n`)
       })
-      return updated!
+      if (!updated) throw new MetricsError(`item metrics update for "${item}" produced no record`)
+      return updated
     },
     listRuns: () => {
       if (!existsSync(directory)) return []
@@ -638,7 +639,7 @@ function mutateRun(
   // Fallback for stores without an atomic single-item update (tests only).
   const items = store.loadRun(run)
   const index = items.findIndex((entry) => entry.item === item)
-  if (index >= 0) items[index] = change(items[index]!)
+  if (index >= 0) items[index] = change(items[index])
   else items.push(change(newItemMetrics(run, item, at)))
   store.saveRun(run, items)
 }
@@ -776,10 +777,10 @@ export function percentile(values: readonly number[], p: number): number | null 
   if (values.length === 0) return null
   if (!Number.isFinite(p)) return null
   const sorted = [...values].sort((a, b) => a - b)
-  if (p <= 0) return sorted[0]!
-  if (p >= 100) return sorted[sorted.length - 1]!
+  if (p <= 0) return sorted[0]
+  if (p >= 100) return sorted[sorted.length - 1]
   const rank = Math.ceil((p / 100) * sorted.length)
-  return sorted[Math.min(sorted.length - 1, Math.max(0, rank - 1))]!
+  return sorted[Math.min(sorted.length - 1, Math.max(0, rank - 1))]
 }
 
 function phaseDuration(timing: PhaseTiming): number | null {
@@ -842,11 +843,15 @@ export function summarizeRun(items: readonly ItemMetrics[]): RunSummary {
   let bottleneck: RunSummary["bottleneck"] = null
   for (const stats of phases) {
     if (stats.p50Ms === null || stats.p50Ms <= 0) continue
+    const current: RunSummary["bottleneck"] = bottleneck
+    if (current === null) {
+      bottleneck = { phase: stats.phase, p50Ms: stats.p50Ms, share: p50Total > 0 ? stats.p50Ms / p50Total : 0 }
+      continue
+    }
     if (
-      !bottleneck ||
-      stats.p50Ms > bottleneck.p50Ms ||
-      (stats.p50Ms === bottleneck.p50Ms &&
-        (stats.p90Ms ?? 0) > (phases.find((entry) => entry.phase === bottleneck!.phase)?.p90Ms ?? 0))
+      stats.p50Ms > current.p50Ms ||
+      (stats.p50Ms === current.p50Ms &&
+        (stats.p90Ms ?? 0) > (phases.find((entry) => entry.phase === current.phase)?.p90Ms ?? 0))
     ) {
       bottleneck = { phase: stats.phase, p50Ms: stats.p50Ms, share: p50Total > 0 ? stats.p50Ms / p50Total : 0 }
     }
@@ -904,8 +909,15 @@ export function renderRunSummary(summary: RunSummary): string {
     formatDuration(stats.p90Ms),
     formatDuration(stats.totalMs),
   ])
-  const widths = header.map((cell, index) => Math.max(cell.length, ...rows.map((row) => row[index]!.length)))
-  const render = (row: string[]) => "    " + row.map((cell, index) => (index === 0 ? cell.padEnd(widths[index]!) : cell.padStart(widths[index]!))).join("  ")
+  const widths = header.map((cell, index) => Math.max(cell.length, ...rows.map((row) => row[index].length)))
+  const render = (row: string[]) =>
+    "    " +
+    row
+      .map((cell, index) => {
+        const width = widths[index]
+        return index === 0 ? cell.padEnd(width) : cell.padStart(width)
+      })
+      .join("  ")
   lines.push(render(header))
   for (const row of rows) lines.push(render(row))
   lines.push(
