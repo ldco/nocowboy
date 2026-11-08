@@ -282,7 +282,7 @@
     {
       "id": "audit-semantic-live-verifier",
       "title": "Audit semantic live verifier",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.26.0",
       "notes": "> Релиз v1.26.0. Цель: adversarial-проверка запускается сама, другой агент и другая модель.\n\n## Контекст\n\n`audit verify` требует `--attestations <file>` (`cli/cmd/audit.ts:571-575`); вердикты приходят извне.\nКонтракт verifier уже сильный: другой агент+модель, read-only, evidence + repro, откат при изменении дерева.\nНе хватает живого запуска.\n\n## Что делает\n\n- Verifier запускает отдельного агента (по умолчанию `reviewer` + другая модель) с read-only правами.\n- Прогоняет repro/tests; confirmed требует evidence + успешный repro (или manual attestation с witness/timestamp).\n- Rejected отделяется; precision считается.\n- Attestation-файл остаётся входом для ручных/офлайн-проверок.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/verify/verifier.ts`, `repro.ts`\n- `packages/opencode/src/cli/cmd/audit.ts`\n- конфиг `audit.verify` (agent/model/permissions)\n\n## AC\n\n- `audit verify` работает без `--attestations` и подтверждает/отклоняет hypothesis-находки.\n- Без evidence/repro — не confirmed; таймаут/изменение дерева — не proof.\n- Rejected не в основном отчёте; precision считается.\n- Модель/агент verifier отличаются от detector; тест на это.\n\n**Priority:** P1\n\n**Version при импорте:** v1.26.0\n\nSource: docs/backlog/working/1.26.0/audit-semantic-live-verifier.md",
       "source": "docs/backlog/working/1.26.0/audit-semantic-live-verifier.md",
@@ -301,8 +301,10 @@
         }
       ],
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-08T10:28:46.562Z"
+        "started_at": "2026-11-08T10:28:46.562Z",
+        "merged_at": "2026-11-08T10:34:57.013Z",
+        "merged_sha": "2253aa7e4c81a77ada8b553c2efd5fdb32d278aa",
+        "attempts": 1
       }
     },
     {

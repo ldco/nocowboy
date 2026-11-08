@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "audit-semantic-live-verifier",
+  "branch": "task/audit-semantic-live-verifier",
+  "merged_sha": "2253aa7e4c81a77ada8b553c2efd5fdb32d278aa",
+  "head": "2253aa7e4c81a77ada8b553c2efd5fdb32d278aa",
+  "tree": "7e8627bec5d1a6a1ec3e0faf8cfa299658a1cd94",
+  "at": "2026-11-08T10:34:57.010Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "2253aa7e4c81 vs 2253aa7e4c81"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
