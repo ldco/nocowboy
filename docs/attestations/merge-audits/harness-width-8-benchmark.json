@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "harness-width-8-benchmark",
+  "branch": "task/harness-width-8-benchmark",
+  "merged_sha": "daddfdf31130020fdf4aaa157ed6c6e38144b3d6",
+  "head": "daddfdf31130020fdf4aaa157ed6c6e38144b3d6",
+  "tree": "792555f58c2ffcf9a1b5fb7dcbbeaf4e23d13712",
+  "at": "2026-11-08T18:41:23.534Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "daddfdf31130 vs daddfdf31130"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}

@@ -361,13 +361,15 @@
     {
       "id": "harness-width-8-benchmark",
       "title": "Harness width 8 benchmark",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.26.5",
       "notes": "> Релиз v1.26.5. Прежде чем менять дефолт ширины, замерить 4 / 6 / 8 на одном и том же наборе item'ов и доказать выигрыш.\n\n## Контекст\n\n`DEFAULT_ROADMAP_PARALLEL = 4`, `ROADMAP_PARALLEL_MAX = 8` (`session/goal.ts`). Поднять до 8 — конфиг, но без метрик и губернатора это лотерея: провайдер может упереться в лимит, локальные тесты — в троттлинг. Цель x5 требует ширины; решение о дефолте должно быть основано на данных.\n\n## Что делает\n\n1. Стабильный набор из 20 готовых item'ов (реальные audit-тикеты или синтетические с фиксированным объёмом).\n2. Прогон на ширинах 4, 6, 8: одна машина, один профиль моделей, один HEAD.\n3. Замер: wall time, throughput, p50/p90 фаз, токены, 429, load average, audit pass rate, число ретраев.\n4. Отчёт в `docs/analysis/` (или `docs/audit/`), с выводом и рекомендацией дефолта.\n5. Если 8 не даёт целевого x5, замерить 10–12 и решить, поднимать ли `ROADMAP_PARALLEL_MAX` (сейчас жёсткий cap 8).\n6. Дефолт меняется только при подтверждённом выигрыше без роста false-PASS/escaped defects; иначе остаётся 4 и фиксируется причина.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/session/goal.ts` — константы и clamp\n- `packages/opencode/src/nocowboy/session/autopilot.ts` — batchWidth\n- `packages/opencode/src/nocowboy/roadmap/metrics.ts` (из `harness-item-metrics.md`)\n\n## AC\n\n- [ ] Есть отчёт по 4 / 6 / 8 на одном наборе; условия воспроизводимы.\n- [ ] Ширина 8 показывает измеренный выигрыш — или отчёт объясняет, почему нет.\n- [ ] Нет роста false-PASS / escaped defects; провалы маршрутизируются.\n- [ ] Дефолт изменён только по данным; `ROADMAP_PARALLEL_MAX` и обоснование задокументированы.\n- [ ] Если 8 насыщается, есть замер 10–12 и решение по cap, а не молчаливое «8 хватит».\n\n**Priority:** P1\n\n**Version при импорте:** v1.26.5\n\n## Связь\n\n- Не путать с 1.27.0 `docs-harness-benchmark.md` — там сравнение харнессов; здесь внутренний замер ширины.\n\n- `harness-item-metrics.md` — источник цифр.\n- `harness-resource-governor.md` — защита от трэшдинга.\n- `harness-slot-pool.md` — пул, на котором меряется ширина.\n\nSource: docs/backlog/working/1.26.5/harness-width-8-benchmark.md",
       "source": "docs/backlog/working/1.26.5/harness-width-8-benchmark.md",
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-08T18:28:32.714Z"
+        "started_at": "2026-11-08T18:28:32.714Z",
+        "merged_at": "2026-11-08T18:41:23.538Z",
+        "merged_sha": "daddfdf31130020fdf4aaa157ed6c6e38144b3d6",
+        "attempts": 1
       }
     },
     {
