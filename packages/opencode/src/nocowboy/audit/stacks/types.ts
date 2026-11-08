@@ -195,6 +195,14 @@ export interface StackDetectionResult {
 
 export type StackCoverageStatus = "checked" | "unchecked" | "empty"
 
+/** Per-rule finding count and the evidence that proves it, for the report. */
+export interface StackRuleHit {
+  ruleId: string
+  findings: number
+  /** One evidence line per hit, capped for the report. */
+  evidence: readonly string[]
+}
+
 /** Per-run coverage row for one detected stack or one unsupported framework. */
 export interface StackPackCoverage {
   id: string
@@ -211,6 +219,8 @@ export interface StackPackCoverage {
   rules: readonly string[]
   /** Rule ids that actually executed. Empty for a pack that did not load. */
   ranRules: readonly string[]
+  /** Findings per rule with their evidence; empty when nothing fired. */
+  ruleHits: readonly StackRuleHit[]
   evidence: readonly string[]
   /** Why a stack is `unchecked` or `empty`; absent when `checked`. */
   reason?: string

@@ -1,0 +1,127 @@
+{
+  "examples": {
+    "hook-in-condition": {
+      "path": "src/Profile.tsx",
+      "bad": "export function Profile({ user }: Props) {\n  if (user) {\n    const [name] = useState(user.name)\n  }\n  return <p>profile</p>\n}\n",
+      "good": "export function Profile({ user }: Props) {\n  const [name] = useState(user?.name ?? \"\")\n  return <p>{name}</p>\n}\n"
+    },
+    "list-key-missing": {
+      "path": "src/List.tsx",
+      "bad": "export function List({ items }: Props) {\n  return <ul>{items.map((item) => <li>{item}</li>)}</ul>\n}\n",
+      "good": "export function List({ items }: Props) {\n  return <ul>{items.map((item) => <li key={item.id}>{item.name}</li>)}</ul>\n}\n"
+    },
+    "effect-no-deps": {
+      "path": "src/Widget.tsx",
+      "bad": "import { useEffect } from \"react\"\nexport function Widget({ id }: Props) {\n  useEffect(() => {\n    subscribe(id)\n  })\n  return null\n}\n",
+      "good": "import { useEffect } from \"react\"\nexport function Widget({ id }: Props) {\n  useEffect(() => {\n    subscribe(id)\n  }, [id])\n  return null\n}\n"
+    },
+    "lazy-outside-suspense": {
+      "path": "src/App.tsx",
+      "bad": "import { lazy } from \"react\"\nconst Panel = lazy(() => import(\"./Panel\"))\nexport default function App() {\n  return <Panel />\n}\n",
+      "good": "import { lazy, Suspense } from \"react\"\nconst Panel = lazy(() => import(\"./Panel\"))\nexport default function App() {\n  return <Suspense fallback={null}><Panel /></Suspense>\n}\n"
+    },
+    "clickable-without-role": {
+      "path": "src/Button.tsx",
+      "bad": "export function Button({ onClick }: Props) {\n  return <div onClick={onClick}>Save</div>\n}\n",
+      "good": "export function Button({ onClick }: Props) {\n  return <div role=\"button\" tabIndex={0} onClick={onClick} onKeyDown={onEnter}>Save</div>\n}\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "react-components-clean",
+        "files": [
+          {
+            "path": "src/List.tsx",
+            "source": "import { useEffect, useState } from \"react\"\nexport function List({ items }: Props) {\n  const [name] = useState(\"\")\n  useEffect(() => {\n    subscribe(name)\n  }, [name])\n  return <ul>{items.map((item) => <li key={item.id} role=\"listitem\">{item.name}</li>)}</ul>\n}\n"
+          },
+          {
+            "path": "src/App.tsx",
+            "source": "import { lazy, Suspense } from \"react\"\nconst Panel = lazy(() => import(\"./Panel\"))\nexport default function App() {\n  return <Suspense fallback={null}><Panel /></Suspense>\n}\n"
+          },
+          {
+            "path": "src/Button.tsx",
+            "source": "export function Button({ onClick }: Props) {\n  return <div role=\"button\" tabIndex={0} onClick={onClick}>Save</div>\n}\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "hook-in-condition",
+        "files": [
+          {
+            "path": "src/Profile.tsx",
+            "source": "export function Profile({ user }: Props) {\n  if (user) {\n    const [name] = useState(user.name)\n  }\n  return <p>profile</p>\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "hook-in-condition",
+            "path": "src/Profile.tsx"
+          }
+        ]
+      },
+      {
+        "id": "list-key-missing",
+        "files": [
+          {
+            "path": "src/List.tsx",
+            "source": "export function List({ items }: Props) {\n  return <ul>{items.map((item) => <li>{item}</li>)}</ul>\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "list-key-missing",
+            "path": "src/List.tsx"
+          }
+        ]
+      },
+      {
+        "id": "effect-no-deps",
+        "files": [
+          {
+            "path": "src/Widget.tsx",
+            "source": "import { useEffect } from \"react\"\nexport function Widget({ id }: Props) {\n  useEffect(() => {\n    subscribe(id)\n  })\n  return null\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "effect-no-deps",
+            "path": "src/Widget.tsx"
+          }
+        ]
+      },
+      {
+        "id": "lazy-outside-suspense",
+        "files": [
+          {
+            "path": "src/App.tsx",
+            "source": "import { lazy } from \"react\"\nconst Panel = lazy(() => import(\"./Panel\"))\nexport default function App() {\n  return <Panel />\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "lazy-outside-suspense",
+            "path": "src/App.tsx"
+          }
+        ]
+      },
+      {
+        "id": "clickable-without-role",
+        "files": [
+          {
+            "path": "src/Button.tsx",
+            "source": "export function Button({ onClick }: Props) {\n  return <div onClick={onClick}>Save</div>\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "clickable-without-role",
+            "path": "src/Button.tsx"
+          }
+        ]
+      }
+    ]
+  }
+}

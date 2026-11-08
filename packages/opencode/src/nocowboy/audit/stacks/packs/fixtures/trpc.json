@@ -1,0 +1,59 @@
+{
+  "examples": {
+    "unvalidated-procedure": {
+      "path": "src/router.ts",
+      "bad": "export const appRouter = router({\n  create: publicProcedure.mutation(({ input }) => db.user.create({ data: input })),\n})\n",
+      "good": "export const appRouter = router({\n  create: publicProcedure.input(z.object({ name: z.string() })).mutation(({ input }) => db.user.create({ data: input })),\n})\n"
+    },
+    "destructive-public-procedure": {
+      "path": "src/router.ts",
+      "bad": "export const appRouter = router({\n  deleteUser: publicProcedure.input(z.object({ id: z.string() })).mutation(({ input }) => db.user.delete(input)),\n})\n",
+      "good": "export const appRouter = router({\n  deleteUser: protectedProcedure.input(z.object({ id: z.string() })).mutation(({ input }) => db.user.delete(input)),\n})\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "trpc-clean",
+        "files": [
+          {
+            "path": "src/router.ts",
+            "source": "export const appRouter = router({\n  create: publicProcedure.input(z.object({ name: z.string() })).mutation(({ input }) => db.user.create({ data: input })),\n  deleteUser: protectedProcedure.input(z.object({ id: z.string() })).mutation(({ input }) => db.user.delete(input)),\n})\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "unvalidated-procedure",
+        "files": [
+          {
+            "path": "src/router.ts",
+            "source": "export const appRouter = router({\n  create: publicProcedure.mutation(({ input }) => db.user.create({ data: input })),\n})\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "unvalidated-procedure",
+            "path": "src/router.ts"
+          }
+        ]
+      },
+      {
+        "id": "destructive-public-procedure",
+        "files": [
+          {
+            "path": "src/router.ts",
+            "source": "export const appRouter = router({\n  deleteUser: publicProcedure.input(z.object({ id: z.string() })).mutation(({ input }) => db.user.delete(input)),\n})\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "destructive-public-procedure",
+            "path": "src/router.ts"
+          }
+        ]
+      }
+    ]
+  }
+}

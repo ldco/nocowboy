@@ -1,0 +1,79 @@
+{
+  "examples": {
+    "unvalidated-body": {
+      "path": "src/routes/users.ts",
+      "bad": "import Fastify from \"fastify\"\nconst app = Fastify()\napp.post(\"/users\", async (request) => ({ ok: true, body: request.body }))\n",
+      "good": "import Fastify from \"fastify\"\nconst app = Fastify()\napp.post(\"/users\", { schema: { body: { type: \"object\" } } }, async (request) => ({ ok: true, body: request.body }))\n"
+    },
+    "admin-route-no-auth": {
+      "path": "src/routes/admin.ts",
+      "bad": "import Fastify from \"fastify\"\nconst app = Fastify()\napp.post(\"/admin/users\", async () => [])\n",
+      "good": "import Fastify from \"fastify\"\nconst app = Fastify()\napp.post(\"/admin/users\", { preHandler: [app.authenticate] }, async () => [])\n"
+    },
+    "cors-wildcard": {
+      "path": "src/app.ts",
+      "bad": "import cors from \"@fastify/cors\"\nconst app = Fastify()\napp.register(cors, { origin: true })\n",
+      "good": "import cors from \"@fastify/cors\"\nconst app = Fastify()\napp.register(cors, { origin: [\"https://app.example\"] })\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "fastify-clean",
+        "files": [
+          {
+            "path": "src/app.ts",
+            "source": "import Fastify from \"fastify\"\nimport cors from \"@fastify/cors\"\nconst app = Fastify()\nconst schema = { body: { type: \"object\" } }\napp.register(cors, { origin: [\"https://app.example\"] })\napp.post(\"/users\", { schema: schema }, async (request) => ({ body: request.body }))\napp.post(\"/admin/users\", { preHandler: [app.authenticate] }, async () => [])\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "unvalidated-body",
+        "files": [
+          {
+            "path": "src/routes/users.ts",
+            "source": "import Fastify from \"fastify\"\nconst app = Fastify()\napp.post(\"/users\", async (request) => ({ ok: true, body: request.body }))\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "unvalidated-body",
+            "path": "src/routes/users.ts"
+          }
+        ]
+      },
+      {
+        "id": "admin-route-no-auth",
+        "files": [
+          {
+            "path": "src/routes/admin.ts",
+            "source": "import Fastify from \"fastify\"\nconst app = Fastify()\napp.post(\"/admin/users\", async () => [])\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "admin-route-no-auth",
+            "path": "src/routes/admin.ts"
+          }
+        ]
+      },
+      {
+        "id": "cors-wildcard",
+        "files": [
+          {
+            "path": "src/app.ts",
+            "source": "import Fastify from \"fastify\"\nimport cors from \"@fastify/cors\"\nconst app = Fastify()\napp.register(cors, { origin: true })\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "cors-wildcard",
+            "path": "src/app.ts"
+          }
+        ]
+      }
+    ]
+  }
+}

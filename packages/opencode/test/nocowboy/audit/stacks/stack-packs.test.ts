@@ -27,6 +27,8 @@ import {
 import { NEXTJS_PACK } from "../../../../src/nocowboy/audit/stacks/packs/nextjs"
 import { SVELTEKIT_PACK } from "../../../../src/nocowboy/audit/stacks/packs/sveltekit"
 import { NUXT_PACK } from "../../../../src/nocowboy/audit/stacks/packs/nuxt"
+import { REACT_PACK } from "../../../../src/nocowboy/audit/stacks/packs/react"
+import { KOA_PACK } from "../../../../src/nocowboy/audit/stacks/packs/koa"
 import { isStackManifestPath } from "../../../../src/nocowboy/audit/stacks/manifest"
 import { renderSemanticPrompt } from "../../../../src/nocowboy/audit/semantic/prompt"
 import { buildSemanticSlice } from "../../../../src/nocowboy/audit/semantic/slice"
@@ -84,6 +86,22 @@ const NUXT_PROJECT = [
   source("server/api/users.ts", "export default defineEventHandler(() => ({ ok: true }))\n"),
 ]
 
+const REACT_PROJECT = [
+  source("package.json", json({ name: "ui", dependencies: { react: "19.0.0", "react-dom": "19.0.0" } })),
+  source(
+    "src/App.tsx",
+    'import { useEffect, useState } from "react"\nexport function App() {\n  const [n] = useState(0)\n  useEffect(() => {\n    subscribe(n)\n  }, [n])\n  return <ul>{[1].map((item) => <li key={item}>{item}</li>)}</ul>\n}\n',
+  ),
+]
+
+const SERVER_PROJECTS = [
+  { id: "express", dependency: "express" },
+  { id: "fastify", dependency: "fastify" },
+  { id: "nest", dependency: "@nestjs/core" },
+  { id: "hono", dependency: "hono" },
+  { id: "koa", dependency: "koa" },
+] as const
+
 const MONOREPO = [
   source("package.json", json({ name: "root", private: true, workspaces: ["apps/*"] })),
   source("apps/web/package.json", json({ name: "web", dependencies: { next: "15.0.0" } })),
@@ -138,14 +156,25 @@ describe("stack detection", () => {
 
   test("a detected framework with no pack is unsupported, never silently clean", () => {
     const detection = detectStacks(
-      detectionInput([
-        source("package.json", json({ name: "site", dependencies: { astro: "5.0.0" } })),
-        source("astro.config.mjs", "export default {}\n"),
-      ]),
+      detectionInput([source("pubspec.yaml", "name: app\n"), source("lib/main.dart", "void main() {}\n")]),
     )
     expect(detection.stacks).toEqual([])
-    expect(detection.unsupported.map((entry) => entry.framework)).toEqual(["astro"])
+    expect(detection.unsupported.map((entry) => entry.framework)).toEqual(["flutter"])
     expect(detection.unsupported[0]?.reason).toBe("unsupported-stack")
+  })
+
+  test("detects React and every server framework from its declared dependency", () => {
+    const react = detectStacks(detectionInput(REACT_PROJECT))
+    expect(react.stacks.map((stack) => stack.id)).toContain("react")
+    for (const server of SERVER_PROJECTS) {
+      const detection = detectStacks(
+        detectionInput([
+          source("package.json", json({ name: server.id, dependencies: { [server.dependency]: "1.0.0" } })),
+          source("src/index.ts", "export const ok = true\n"),
+        ]),
+      )
+      expect(detection.stacks.map((stack) => stack.id)).toContain(server.id)
+    }
   })
 
   test("non-JavaScript manifests feed detection (FastAPI from pyproject.toml)", () => {
@@ -224,18 +253,17 @@ describe("stack rules actually run", () => {
 
   test("an unsupported framework is an unchecked coverage row with its name", async () => {
     const files = [
-      source("package.json", json({ name: "site", dependencies: { astro: "5.0.0" } })),
-      source("astro.config.mjs", "export default {}\n"),
-      source("src/pages/index.astro", "<h1>hi</h1>\n"),
+      source("pubspec.yaml", "name: app\n"),
+      source("lib/main.dart", "void main() {}\n"),
     ]
     const result = await runStackAudit({
       registry: createStackPackRegistry(),
       detection: detectionInput(files),
       files,
     })
-    const row = result.coverage.find((entry) => entry.id === "astro")
+    const row = result.coverage.find((entry) => entry.id === "flutter")
     expect(row?.status).toBe("unchecked")
-    expect(row?.reason).toContain("astro")
+    expect(row?.reason).toContain("flutter")
   })
 
   test("rule findings use the registry id and carry evidence", () => {
@@ -246,24 +274,101 @@ describe("stack rules actually run", () => {
   })
 })
 
+describe("framework rules catch concrete defects", () => {
+  test("a $lib/server import in client code is reported", () => {
+    const findings = scanStack(SVELTEKIT_PACK, [
+      source("src/routes/+page.ts", 'import { db } from "$lib/server/db"\nexport const load = () => ({ count: 0 })\n'),
+    ])
+    expect(findings.map((finding) => finding.ruleId)).toEqual(["stack/sveltekit/server-lib-in-client"])
+  })
+
+  test("a Nuxt server route returning the runtime config is reported", () => {
+    const findings = scanStack(NUXT_PACK, [
+      source("server/api/config.ts", "export default defineEventHandler(() => {\n  return useRuntimeConfig()\n})\n"),
+    ])
+    expect(findings.map((finding) => finding.ruleId)).toEqual(["stack/nuxt/runtime-config-secret-leak"])
+    expect(findings[0]?.evidence[0]).toContain("useRuntimeConfig")
+  })
+
+  test("a secret in `runtimeConfig.public` is reported in the config and on a client read", () => {
+    const config = scanStack(NUXT_PACK, [
+      source(
+        "nuxt.config.ts",
+        'export default defineNuxtConfig({\n  runtimeConfig: { public: { apiSecret: "sk_live_123" } },\n})\n',
+      ),
+    ])
+    expect(config.map((finding) => finding.ruleId)).toEqual(["stack/nuxt/public-config-secret"])
+    const read = scanStack(NUXT_PACK, [
+      source("composables/useSecret.ts", "export const secret = useRuntimeConfig().public.apiSecret\n"),
+    ])
+    expect(read.map((finding) => finding.ruleId)).toEqual(["stack/nuxt/public-config-secret"])
+  })
+
+  test("a clean `runtimeConfig.public` value produces no finding", () => {
+    const findings = scanStack(NUXT_PACK, [
+      source(
+        "nuxt.config.ts",
+        'export default defineNuxtConfig({\n  runtimeConfig: { public: { apiBase: "https://api.example" } },\n})\n',
+      ),
+    ])
+    expect(findings).toEqual([])
+  })
+
+  test("double `next()` is caught with and without `await`", () => {
+    const awaited = scanStack(KOA_PACK, [
+      source("src/middleware.ts", "app.use(async (ctx, next) => {\n  await next()\n  await next()\n})\n"),
+    ])
+    expect(awaited.map((finding) => finding.ruleId)).toContain("stack/koa/double-next")
+    const bare = scanStack(KOA_PACK, [
+      source("src/middleware.ts", "app.use(async (ctx, next) => {\n  next()\n  next()\n})\n"),
+    ])
+    expect(bare.map((finding) => finding.ruleId)).toContain("stack/koa/double-next")
+  })
+
+  test("a clean React component produces no finding", () => {
+    const findings = scanStack(REACT_PACK, [
+      source(
+        "src/App.tsx",
+        'import { useEffect, useState } from "react"\nexport function App() {\n  const [n] = useState(0)\n  useEffect(() => {\n    subscribe(n)\n  }, [n])\n  return <ul>{items.map((item) => <li key={item.id}>{item.name}</li>)}</ul>\n}\n',
+      ),
+    ])
+    expect(findings).toEqual([])
+  })
+})
+
 describe("stack catalogue matrix", () => {
   test("implemented packs match the loader set and the registry rules", () => {
     const registry = createStackPackRegistry()
     expect(registry.ids()).toEqual(implementedStackIds())
     expect(implementedStackIds()).toEqual([
       "actix",
+      "astro",
       "axum",
+      "bun",
+      "drizzle",
       "echo",
+      "express",
       "fastapi",
+      "fastify",
       "fiber",
       "gin",
       "go-net-http",
       "gorm",
+      "hono",
+      "koa",
+      "nest",
       "nextjs",
       "nuxt",
+      "prisma",
       "pydantic",
+      "react",
+      "remix",
+      "solid",
       "sqlalchemy",
       "sveltekit",
+      "trpc",
+      "vite",
+      "vue",
     ])
     const core = coreRegistry()
     for (const rule of STACK_RULES) expect(core.get(rule.language, rule.id)?.id).toBe(rule.id)
@@ -273,9 +378,11 @@ describe("stack catalogue matrix", () => {
     const priorities = new Set(STACK_CATALOG.map((entry) => entry.priority))
     expect(priorities.has("P0")).toBe(true)
     expect(priorities.has("P1")).toBe(true)
+    const flutter = STACK_CATALOG.find((entry) => entry.id === "flutter")
+    expect(flutter?.implemented).toBe(false)
+    expect(flutter?.kind).toBe("framework")
     const astro = STACK_CATALOG.find((entry) => entry.id === "astro")
-    expect(astro?.implemented).toBe(false)
-    expect(astro?.kind).toBe("framework")
+    expect(astro?.implemented).toBe(true)
     const node = STACK_CATALOG.find((entry) => entry.id === "node")
     expect(node?.kind).toBe("runtime")
   })
@@ -292,6 +399,22 @@ describe("stack catalogue matrix", () => {
     expect(text).toContain("checked")
     expect(renderStackSummary(result.coverage)).toContain("1 checked")
   })
+
+  test("the report names the framework rule and its evidence", async () => {
+    const files = [
+      ...NEXT_PROJECT,
+      source("lib/keys.ts", "export const stripeKey = process.env.NEXT_PUBLIC_STRIPE_SECRET\n"),
+    ]
+    const result = await runStackAudit({
+      registry: createStackPackRegistry(),
+      detection: detectionInput(files),
+      files,
+    })
+    const text = renderStackSection(result.coverage).join("\n")
+    expect(text).toContain("### Framework rule evidence")
+    expect(text).toContain("stack/nextjs/public-secret")
+    expect(text).toContain("NEXT_PUBLIC_STRIPE_SECRET")
+  })
 })
 
 describe("workflow wiring", () => {
@@ -301,8 +424,8 @@ describe("workflow wiring", () => {
       "next.config.ts": "export default {}\n",
       "app/page.tsx": '"use client"\nexport default function Page() {\n  return <p>ok</p>\n}\n',
       "lib/keys.ts": "export const k = process.env.NEXT_PUBLIC_STRIPE_SECRET\n",
-      "astro.config.mjs": "export default {}\n",
-      "src/pages/index.astro": "<h1>hi</h1>\n",
+      "pubspec.yaml": "name: app\n",
+      "lib/main.dart": "void main() {}\n",
     })
     const result = await runAuditWorkflow({ root, mode: "full", seenPath: null, cachePath: null })
     const finding = result.findings.find((entry) => entry.ruleId === "stack/nextjs/public-secret")
@@ -310,8 +433,8 @@ describe("workflow wiring", () => {
     const next = result.stacks.coverage.find((entry) => entry.id === "nextjs")
     expect(next?.status).toBe("checked")
     expect(next?.ranRules).toContain("stack/nextjs/public-secret")
-    expect(result.sections.unchecked.some((zone) => zone.subsystem === "stack:astro")).toBe(true)
-    expect(result.sections.unchecked.find((zone) => zone.subsystem === "stack:astro")?.reason).toContain("astro")
+    expect(result.sections.unchecked.some((zone) => zone.subsystem === "stack:flutter")).toBe(true)
+    expect(result.sections.unchecked.find((zone) => zone.subsystem === "stack:flutter")?.reason).toContain("flutter")
   })
 })
 

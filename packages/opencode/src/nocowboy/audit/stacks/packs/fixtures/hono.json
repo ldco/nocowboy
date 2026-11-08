@@ -1,0 +1,79 @@
+{
+  "examples": {
+    "unvalidated-body": {
+      "path": "src/index.ts",
+      "bad": "import { Hono } from \"hono\"\nconst app = new Hono()\napp.post(\"/users\", async (c) => c.json(await c.req.json()))\n",
+      "good": "import { Hono } from \"hono\"\nimport { zValidator } from \"@hono/zod-validator\"\nimport { z } from \"zod\"\nconst app = new Hono()\napp.post(\"/users\", zValidator(\"json\", z.object({ name: z.string() })), async (c) => c.json(c.req.valid(\"json\")))\n"
+    },
+    "admin-route-no-auth": {
+      "path": "src/admin.ts",
+      "bad": "import { Hono } from \"hono\"\nconst app = new Hono()\napp.get(\"/admin/users\", (c) => c.json([]))\n",
+      "good": "import { Hono } from \"hono\"\nimport { authMiddleware } from \"./auth\"\nconst app = new Hono()\napp.use(\"/admin/*\", authMiddleware)\napp.get(\"/admin/users\", (c) => c.json([]))\n"
+    },
+    "cors-wildcard": {
+      "path": "src/index.ts",
+      "bad": "import { Hono } from \"hono\"\nimport { cors } from \"hono/cors\"\nconst app = new Hono()\napp.use(cors())\n",
+      "good": "import { Hono } from \"hono\"\nimport { cors } from \"hono/cors\"\nconst app = new Hono()\napp.use(cors({ origin: \"https://app.example\" }))\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "hono-clean",
+        "files": [
+          {
+            "path": "src/index.ts",
+            "source": "import { Hono } from \"hono\"\nimport { cors } from \"hono/cors\"\nimport { zValidator } from \"@hono/zod-validator\"\nimport { z } from \"zod\"\nimport { authMiddleware } from \"./auth\"\nconst app = new Hono()\napp.use(cors({ origin: \"https://app.example\" }))\napp.use(\"/admin/*\", authMiddleware)\napp.post(\"/users\", zValidator(\"json\", z.object({ name: z.string() })), async (c) => c.json(c.req.valid(\"json\")))\napp.get(\"/admin/users\", (c) => c.json([]))\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "unvalidated-body",
+        "files": [
+          {
+            "path": "src/index.ts",
+            "source": "import { Hono } from \"hono\"\nconst app = new Hono()\napp.post(\"/users\", async (c) => c.json(await c.req.json()))\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "unvalidated-body",
+            "path": "src/index.ts"
+          }
+        ]
+      },
+      {
+        "id": "admin-route-no-auth",
+        "files": [
+          {
+            "path": "src/admin.ts",
+            "source": "import { Hono } from \"hono\"\nconst app = new Hono()\napp.get(\"/admin/users\", (c) => c.json([]))\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "admin-route-no-auth",
+            "path": "src/admin.ts"
+          }
+        ]
+      },
+      {
+        "id": "cors-wildcard",
+        "files": [
+          {
+            "path": "src/index.ts",
+            "source": "import { Hono } from \"hono\"\nimport { cors } from \"hono/cors\"\nconst app = new Hono()\napp.use(cors())\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "cors-wildcard",
+            "path": "src/index.ts"
+          }
+        ]
+      }
+    ]
+  }
+}

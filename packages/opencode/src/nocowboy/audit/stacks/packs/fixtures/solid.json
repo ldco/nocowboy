@@ -1,0 +1,83 @@
+{
+  "examples": {
+    "async-create-effect": {
+      "path": "src/Widget.tsx",
+      "bad": "import { createEffect } from \"solid-js\"\ncreateEffect(async () => {\n  await load()\n})\n",
+      "good": "import { createEffect } from \"solid-js\"\ncreateEffect(() => {\n  void load()\n})\n"
+    },
+    "destructured-props": {
+      "path": "src/Counter.tsx",
+      "bad": "export function Counter({ count }: Props) {\n  return <p>{count}</p>\n}\n",
+      "good": "export function Counter(props: Props) {\n  return <p>{props.count}</p>\n}\n"
+    },
+    "ssr-module-dom": {
+      "path": "src/entry-client.tsx",
+      "bad": "import { hydrate } from \"solid-js/web\"\nconst root = document.getElementById(\"root\")\nhydrate(() => <App />, root!)\n",
+      "good": "import { render } from \"solid-js/web\"\nconst root = document.getElementById(\"root\")\nrender(() => <App />, root!)\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "solid-clean",
+        "files": [
+          {
+            "path": "src/Counter.tsx",
+            "source": "import { createEffect } from \"solid-js\"\nexport function Counter(props: Props) {\n  createEffect(() => {\n    void load(props.id)\n  })\n  return <p>{props.count}</p>\n}\n"
+          },
+          {
+            "path": "src/entry-client.tsx",
+            "source": "import { render } from \"solid-js/web\"\nconst root = document.getElementById(\"root\")\nrender(() => <App />, root!)\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "async-create-effect",
+        "files": [
+          {
+            "path": "src/Widget.tsx",
+            "source": "import { createEffect } from \"solid-js\"\ncreateEffect(async () => {\n  await load()\n})\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "async-create-effect",
+            "path": "src/Widget.tsx"
+          }
+        ]
+      },
+      {
+        "id": "destructured-props",
+        "files": [
+          {
+            "path": "src/Counter.tsx",
+            "source": "export function Counter({ count }: Props) {\n  return <p>{count}</p>\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "destructured-props",
+            "path": "src/Counter.tsx"
+          }
+        ]
+      },
+      {
+        "id": "ssr-module-dom",
+        "files": [
+          {
+            "path": "src/entry-client.tsx",
+            "source": "import { hydrate } from \"solid-js/web\"\nconst root = document.getElementById(\"root\")\nhydrate(() => <App />, root!)\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "ssr-module-dom",
+            "path": "src/entry-client.tsx"
+          }
+        ]
+      }
+    ]
+  }
+}

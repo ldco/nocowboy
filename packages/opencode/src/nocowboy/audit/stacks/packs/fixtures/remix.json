@@ -1,0 +1,99 @@
+{
+  "examples": {
+    "client-process-env-secret": {
+      "path": "app/routes/login.tsx",
+      "bad": "export default function Login() {\n  return <p>{process.env.SESSION_SECRET}</p>\n}\n",
+      "good": "export default function Login() {\n  return <p>login</p>\n}\n"
+    },
+    "module-scope-window": {
+      "path": "app/routes/dash.tsx",
+      "bad": "const width = window.innerWidth\nexport default function Dash() {\n  return <p>{width}</p>\n}\n",
+      "good": "export default function Dash() {\n  return <p>dash</p>\n}\n"
+    },
+    "action-unvalidated": {
+      "path": "app/routes/todo.tsx",
+      "bad": "export async function action({ request }) {\n  const data = await request.formData()\n  await db.todo.insert({ text: data.get(\"text\") })\n  return null\n}\n",
+      "good": "import { z } from \"zod\"\nexport async function action({ request }) {\n  const data = await request.formData()\n  const input = z.object({ text: z.string() }).safeParse(Object.fromEntries(data))\n  if (!input.success) return null\n  await db.todo.insert(input.data)\n  return null\n}\n"
+    },
+    "loader-secret-return": {
+      "path": "app/routes/config.tsx",
+      "bad": "export function loader() {\n  return json(process.env)\n}\n",
+      "good": "export function loader() {\n  return json({ ok: true })\n}\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "remix-clean",
+        "files": [
+          {
+            "path": "app/routes/todo.tsx",
+            "source": "import { z } from \"zod\"\nexport function loader() {\n  return json({ ok: true })\n}\nexport async function action({ request }) {\n  const data = await request.formData()\n  const input = z.object({ text: z.string() }).safeParse(Object.fromEntries(data))\n  if (!input.success) return null\n  await db.todo.insert(input.data)\n  return null\n}\nexport default function Todo() {\n  return <p>todo</p>\n}\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "client-process-env-secret",
+        "files": [
+          {
+            "path": "app/routes/login.tsx",
+            "source": "export default function Login() {\n  return <p>{process.env.SESSION_SECRET}</p>\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "client-process-env-secret",
+            "path": "app/routes/login.tsx"
+          }
+        ]
+      },
+      {
+        "id": "module-scope-window",
+        "files": [
+          {
+            "path": "app/routes/dash.tsx",
+            "source": "const width = window.innerWidth\nexport default function Dash() {\n  return <p>{width}</p>\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "module-scope-window",
+            "path": "app/routes/dash.tsx"
+          }
+        ]
+      },
+      {
+        "id": "action-unvalidated",
+        "files": [
+          {
+            "path": "app/routes/todo.tsx",
+            "source": "export async function action({ request }) {\n  const data = await request.formData()\n  await db.todo.insert({ text: data.get(\"text\") })\n  return null\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "action-unvalidated",
+            "path": "app/routes/todo.tsx"
+          }
+        ]
+      },
+      {
+        "id": "loader-secret-return",
+        "files": [
+          {
+            "path": "app/routes/config.tsx",
+            "source": "export function loader() {\n  return json(process.env)\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "loader-secret-return",
+            "path": "app/routes/config.tsx"
+          }
+        ]
+      }
+    ]
+  }
+}

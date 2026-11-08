@@ -1,0 +1,107 @@
+{
+  "examples": {
+    "v-for-no-key": {
+      "path": "src/components/List.vue",
+      "bad": "<template>\n  <li v-for=\"item in items\">{{ item.name }}</li>\n</template>\n",
+      "good": "<template>\n  <li v-for=\"item in items\" :key=\"item.id\">{{ item.name }}</li>\n</template>\n"
+    },
+    "v-html": {
+      "path": "src/components/Article.vue",
+      "bad": "<template>\n  <article v-html=\"post.body\" />\n</template>\n",
+      "good": "<template>\n  <article>{{ post.body }}</article>\n</template>\n"
+    },
+    "reactive-destructure": {
+      "path": "src/composables/useUser.ts",
+      "bad": "const state = reactive({ name: \"\" })\nconst { name } = state\n",
+      "good": "const state = reactive({ name: \"\" })\nconst name = computed(() => state.name)\n"
+    },
+    "computed-side-effect": {
+      "path": "src/composables/useTotal.ts",
+      "bad": "const total = computed(() => {\n  cache = items.value.length\n  return cache\n})\n",
+      "good": "const total = computed(() => {\n  return items.value.length\n})\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "vue-clean",
+        "files": [
+          {
+            "path": "src/components/List.vue",
+            "source": "<template>\n  <ul><li v-for=\"item in items\" :key=\"item.id\">{{ item.name }}</li></ul>\n</template>\n<script setup>\nimport { computed } from \"vue\"\nconst items = computed(() => store.items)\n</script>\n"
+          },
+          {
+            "path": "src/composables/useUser.ts",
+            "source": "const state = reactive({ name: \"\" })\nconst name = computed(() => state.name)\n"
+          },
+          {
+            "path": "src/composables/useTotal.ts",
+            "source": "const total = computed(() => {\n  return items.value.length\n})\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "v-for-no-key",
+        "files": [
+          {
+            "path": "src/components/List.vue",
+            "source": "<template>\n  <li v-for=\"item in items\">{{ item.name }}</li>\n</template>\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "v-for-no-key",
+            "path": "src/components/List.vue"
+          }
+        ]
+      },
+      {
+        "id": "v-html",
+        "files": [
+          {
+            "path": "src/components/Article.vue",
+            "source": "<template>\n  <article v-html=\"post.body\" />\n</template>\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "v-html",
+            "path": "src/components/Article.vue"
+          }
+        ]
+      },
+      {
+        "id": "reactive-destructure",
+        "files": [
+          {
+            "path": "src/composables/useUser.ts",
+            "source": "const state = reactive({ name: \"\" })\nconst { name } = state\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "reactive-destructure",
+            "path": "src/composables/useUser.ts"
+          }
+        ]
+      },
+      {
+        "id": "computed-side-effect",
+        "files": [
+          {
+            "path": "src/composables/useTotal.ts",
+            "source": "const total = computed(() => {\n  cache = items.value.length\n  return cache\n})\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "computed-side-effect",
+            "path": "src/composables/useTotal.ts"
+          }
+        ]
+      }
+    ]
+  }
+}

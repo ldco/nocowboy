@@ -41,6 +41,18 @@ export function renderStackSection(coverage: readonly StackPackCoverage[]): stri
       `| \`${entry.id}\` | ${entry.language} | ${entry.frameworks.map(md).join(", ")} | ${entry.priority} | \`${rootLabel(entry.packageRoot)}\` | ${entry.rules.length} | ${entry.files} | ${entry.findings} | ${entry.status} | ${entry.evidence.map(md).join("; ") || "—"} |`,
     )
   }
+  const withHits = coverage.filter((entry) => entry.ruleHits.length > 0)
+  if (withHits.length > 0) {
+    lines.push("")
+    lines.push("### Framework rule evidence")
+    lines.push("")
+    for (const entry of withHits) {
+      for (const hit of entry.ruleHits) {
+        const evidence = hit.evidence.length > 0 ? hit.evidence.map(md).join("; ") : "no evidence line"
+        lines.push(`- \`${hit.ruleId}\` (${entry.id}, ${hit.findings}): ${evidence}`)
+      }
+    }
+  }
   const notChecked = coverage.filter((entry) => entry.status !== "checked")
   if (notChecked.length > 0) {
     lines.push("")

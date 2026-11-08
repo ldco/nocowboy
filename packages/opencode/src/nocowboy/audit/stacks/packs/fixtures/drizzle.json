@@ -1,0 +1,79 @@
+{
+  "examples": {
+    "delete-without-where": {
+      "path": "src/users.ts",
+      "bad": "db.delete(users).run()\n",
+      "good": "db.delete(users).where(eq(users.id, id)).run()\n"
+    },
+    "sql-raw": {
+      "path": "src/search.ts",
+      "bad": "await db.execute(sql.raw(`SELECT * FROM users WHERE name = '${name}'`))\n",
+      "good": "await db.execute(sql`SELECT * FROM users WHERE name = ${name}`)\n"
+    },
+    "loop-query": {
+      "path": "src/users.ts",
+      "bad": "for (const id of ids) {\n  await db.select().from(users).where(eq(users.id, id))\n}\n",
+      "good": "await db.select().from(users).where(inArray(users.id, ids))\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "drizzle-clean",
+        "files": [
+          {
+            "path": "src/users.ts",
+            "source": "db.delete(users).where(eq(users.id, id)).run()\nawait db.execute(sql.raw(\"SELECT 1\"))\nawait db.select().from(users).where(inArray(users.id, ids))\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "delete-without-where",
+        "files": [
+          {
+            "path": "src/users.ts",
+            "source": "db.delete(users).run()\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "delete-without-where",
+            "path": "src/users.ts"
+          }
+        ]
+      },
+      {
+        "id": "sql-raw",
+        "files": [
+          {
+            "path": "src/search.ts",
+            "source": "await db.execute(sql.raw(`SELECT * FROM users WHERE name = '${name}'`))\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "sql-raw",
+            "path": "src/search.ts"
+          }
+        ]
+      },
+      {
+        "id": "loop-query",
+        "files": [
+          {
+            "path": "src/users.ts",
+            "source": "for (const id of ids) {\n  await db.select().from(users).where(eq(users.id, id))\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "loop-query",
+            "path": "src/users.ts"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,99 @@
+{
+  "examples": {
+    "error-handler-order": {
+      "path": "src/app.ts",
+      "bad": "import express from \"express\"\nconst app = express()\napp.use((err, req, res, next) => res.status(500).end())\napp.get(\"/health\", (req, res) => res.end())\n",
+      "good": "import express from \"express\"\nconst app = express()\napp.get(\"/health\", (req, res) => res.end())\napp.use((err, req, res, next) => res.status(500).end())\n"
+    },
+    "unvalidated-body": {
+      "path": "src/routes/users.ts",
+      "bad": "import express from \"express\"\nrouter.post(\"/users\", (req, res) => {\n  res.json(req.body)\n})\n",
+      "good": "import express from \"express\"\nimport { z } from \"zod\"\nrouter.post(\"/users\", validate(z.object({ name: z.string() })), (req, res) => {\n  res.json(req.body)\n})\n"
+    },
+    "admin-route-no-auth": {
+      "path": "src/routes/admin.ts",
+      "bad": "import express from \"express\"\nrouter.get(\"/admin/users\", (req, res) => res.json([]))\n",
+      "good": "import express from \"express\"\nrouter.get(\"/admin/users\", requireAuth, (req, res) => res.json([]))\n"
+    },
+    "cors-wildcard": {
+      "path": "src/app.ts",
+      "bad": "import express from \"express\"\nimport cors from \"cors\"\nconst app = express()\napp.use(cors())\n",
+      "good": "import express from \"express\"\nimport cors from \"cors\"\nconst app = express()\napp.use(cors({ origin: \"https://app.example\" }))\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "express-clean",
+        "files": [
+          {
+            "path": "src/app.ts",
+            "source": "import express from \"express\"\nimport cors from \"cors\"\nimport { z } from \"zod\"\nconst app = express()\napp.use(cors({ origin: \"https://app.example\" }))\napp.post(\"/users\", validate(z.object({ name: z.string() })), (req, res) => res.json(req.body))\napp.get(\"/admin/users\", requireAuth, (req, res) => res.json([]))\napp.use((err, req, res, next) => res.status(500).end())\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "error-handler-order",
+        "files": [
+          {
+            "path": "src/app.ts",
+            "source": "import express from \"express\"\nconst app = express()\napp.use((err, req, res, next) => res.status(500).end())\napp.get(\"/health\", (req, res) => res.end())\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "error-handler-order",
+            "path": "src/app.ts"
+          }
+        ]
+      },
+      {
+        "id": "unvalidated-body",
+        "files": [
+          {
+            "path": "src/routes/users.ts",
+            "source": "import express from \"express\"\nrouter.post(\"/users\", (req, res) => {\n  res.json(req.body)\n})\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "unvalidated-body",
+            "path": "src/routes/users.ts"
+          }
+        ]
+      },
+      {
+        "id": "admin-route-no-auth",
+        "files": [
+          {
+            "path": "src/routes/admin.ts",
+            "source": "import express from \"express\"\nrouter.get(\"/admin/users\", (req, res) => res.json([]))\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "admin-route-no-auth",
+            "path": "src/routes/admin.ts"
+          }
+        ]
+      },
+      {
+        "id": "cors-wildcard",
+        "files": [
+          {
+            "path": "src/app.ts",
+            "source": "import express from \"express\"\nimport cors from \"cors\"\nconst app = express()\napp.use(cors())\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "cors-wildcard",
+            "path": "src/app.ts"
+          }
+        ]
+      }
+    ]
+  }
+}

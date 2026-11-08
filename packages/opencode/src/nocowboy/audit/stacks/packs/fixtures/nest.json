@@ -1,0 +1,83 @@
+{
+  "examples": {
+    "body-any": {
+      "path": "src/users.controller.ts",
+      "bad": "@Post()\ncreate(@Body() body: any) {\n  return this.users.create(body)\n}\n",
+      "good": "@Post()\ncreate(@Body() body: CreateUserDto) {\n  return this.users.create(body)\n}\n"
+    },
+    "controller-no-guard": {
+      "path": "src/users.controller.ts",
+      "bad": "@Controller(\"users\")\nexport class UsersController {\n  @Post()\n  create() {\n    return []\n  }\n}\n",
+      "good": "@Controller(\"users\")\n@UseGuards(AuthGuard)\nexport class UsersController {\n  @Post()\n  create() {\n    return []\n  }\n}\n"
+    },
+    "manual-service-instantiation": {
+      "path": "src/users.service.ts",
+      "bad": "export class UsersService {\n  private auth = new AuthService()\n}\n",
+      "good": "export class UsersService {\n  constructor(private readonly auth: AuthService) {}\n}\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "nest-clean",
+        "files": [
+          {
+            "path": "src/users.controller.ts",
+            "source": "@Controller(\"users\")\n@UseGuards(AuthGuard)\nexport class UsersController {\n  constructor(private readonly users: UsersService) {}\n  @Post()\n  create(@Body() body: CreateUserDto) {\n    return this.users.create(body)\n  }\n}\n"
+          },
+          {
+            "path": "src/users.service.ts",
+            "source": "export class UsersService {\n  constructor(private readonly auth: AuthService) {}\n}\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "body-any",
+        "files": [
+          {
+            "path": "src/users.controller.ts",
+            "source": "@Controller(\"users\")\n@UseGuards(AuthGuard)\nexport class UsersController {\n  @Post()\n  create(@Body() body: any) {\n    return []\n  }\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "body-any",
+            "path": "src/users.controller.ts"
+          }
+        ]
+      },
+      {
+        "id": "controller-no-guard",
+        "files": [
+          {
+            "path": "src/users.controller.ts",
+            "source": "@Controller(\"users\")\nexport class UsersController {\n  @Post()\n  create(@Body() body: CreateUserDto) {\n    return []\n  }\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "controller-no-guard",
+            "path": "src/users.controller.ts"
+          }
+        ]
+      },
+      {
+        "id": "manual-service-instantiation",
+        "files": [
+          {
+            "path": "src/users.service.ts",
+            "source": "export class UsersService {\n  private auth = new AuthService()\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "manual-service-instantiation",
+            "path": "src/users.service.ts"
+          }
+        ]
+      }
+    ]
+  }
+}

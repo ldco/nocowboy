@@ -1,0 +1,174 @@
+{
+  "examples": {
+    "double-next": {
+      "path": "src/middleware.ts",
+      "bad": "app.use(async (ctx, next) => {\n  await next()\n  await next()\n})\n",
+      "good": "app.use(async (ctx, next) => {\n  await next()\n})\n"
+    },
+    "missing-await-next": {
+      "path": "src/middleware.ts",
+      "bad": "app.use((ctx, next) => {\n  next()\n  ctx.body = \"ok\"\n})\n",
+      "good": "app.use(async (ctx, next) => {\n  await next()\n  ctx.body = \"ok\"\n})\n"
+    },
+    "unvalidated-body": {
+      "path": "src/routes/users.ts",
+      "bad": "import Koa from \"koa\"\napp.use(async (ctx, next) => {\n  await db.user.create(ctx.request.body)\n  await next()\n})\n",
+      "good": "import { z } from \"zod\"\napp.use(async (ctx, next) => {\n  const input = z.object({ name: z.string() }).parse(ctx.request.body)\n  await db.user.create(input)\n  await next()\n})\n"
+    },
+    "admin-route-no-auth": {
+      "path": "src/routes/admin.ts",
+      "bad": "import Router from \"@koa/router\"\nconst router = new Router()\nrouter.get(\"/admin/users\", (ctx) => { ctx.body = [] })\n",
+      "good": "import Router from \"@koa/router\"\nconst router = new Router()\nrouter.get(\"/admin/users\", requireAuth, (ctx) => { ctx.body = [] })\n"
+    },
+    "cors-wildcard": {
+      "path": "src/app.ts",
+      "bad": "import cors from \"@koa/cors\"\napp.use(cors())\n",
+      "good": "import cors from \"@koa/cors\"\napp.use(cors({ origin: \"https://app.example\" }))\n"
+    },
+    "module-state-leak": {
+      "path": "src/middleware.ts",
+      "bad": "let currentUser\napp.use(async (ctx, next) => {\n  currentUser = ctx.state.user\n  await next()\n})\n",
+      "good": "app.use(async (ctx, next) => {\n  ctx.state.user = ctx.state.user\n  await next()\n})\n"
+    },
+    "error-handler-missing": {
+      "path": "src/app.ts",
+      "bad": "import Koa from \"koa\"\nconst app = new Koa()\napp.use(async (ctx, next) => { await next() })\n",
+      "good": "import Koa from \"koa\"\nconst app = new Koa()\napp.on(\"error\", (err) => console.error(err))\napp.use(async (ctx, next) => { await next() })\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "koa-clean",
+        "files": [
+          {
+            "path": "src/app.ts",
+            "source": "import Koa from \"koa\"\nimport Router from \"@koa/router\"\nimport cors from \"@koa/cors\"\nconst app = new Koa()\nconst router = new Router()\napp.on(\"error\", (err) => console.error(err))\napp.use(cors({ origin: \"https://app.example\" }))\napp.use(async (ctx, next) => {\n  ctx.state.user = \"ok\"\n  await next()\n})\nrouter.get(\"/admin/users\", requireAuth, (ctx) => { ctx.body = [] })\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "double-next",
+        "files": [
+          {
+            "path": "src/middleware.ts",
+            "source": "app.use(async (ctx, next) => {\n  await next()\n  await next()\n})\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "double-next",
+            "path": "src/middleware.ts"
+          }
+        ]
+      },
+      {
+        "id": "missing-await-next",
+        "files": [
+          {
+            "path": "src/middleware.ts",
+            "source": "app.use((ctx, next) => {\n  next()\n  ctx.body = \"ok\"\n})\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "missing-await-next",
+            "path": "src/middleware.ts"
+          }
+        ]
+      },
+      {
+        "id": "unvalidated-body",
+        "files": [
+          {
+            "path": "src/routes/users.ts",
+            "source": "import Koa from \"koa\"\napp.use(async (ctx, next) => {\n  await db.user.create(ctx.request.body)\n  await next()\n})\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "unvalidated-body",
+            "path": "src/routes/users.ts"
+          }
+        ]
+      },
+      {
+        "id": "admin-route-no-auth",
+        "files": [
+          {
+            "path": "src/routes/admin.ts",
+            "source": "import Router from \"@koa/router\"\nconst router = new Router()\nrouter.get(\"/admin/users\", (ctx) => { ctx.body = [] })\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "admin-route-no-auth",
+            "path": "src/routes/admin.ts"
+          }
+        ]
+      },
+      {
+        "id": "cors-wildcard",
+        "files": [
+          {
+            "path": "src/app.ts",
+            "source": "import cors from \"@koa/cors\"\napp.use(cors())\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "cors-wildcard",
+            "path": "src/app.ts"
+          }
+        ]
+      },
+      {
+        "id": "module-state-leak",
+        "files": [
+          {
+            "path": "src/middleware.ts",
+            "source": "let currentUser\napp.use(async (ctx, next) => {\n  currentUser = ctx.state.user\n  await next()\n})\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "module-state-leak",
+            "path": "src/middleware.ts"
+          }
+        ]
+      },
+      {
+        "id": "error-handler-missing",
+        "files": [
+          {
+            "path": "src/app.ts",
+            "source": "import Koa from \"koa\"\nconst app = new Koa()\napp.use(async (ctx, next) => { await next() })\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "error-handler-missing",
+            "path": "src/app.ts"
+          }
+        ]
+      },
+      {
+        "id": "double-next-unawaited",
+        "files": [
+          {
+            "path": "src/middleware.ts",
+            "source": "app.use(async (ctx, next) => {\n  next()\n  next()\n})\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "double-next",
+            "path": "src/middleware.ts"
+          }
+        ]
+      }
+    ]
+  }
+}

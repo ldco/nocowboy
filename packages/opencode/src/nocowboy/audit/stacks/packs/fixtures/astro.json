@@ -1,0 +1,79 @@
+{
+  "examples": {
+    "set-html": {
+      "path": "src/pages/post.astro",
+      "bad": "<article set:html={post.body} />\n",
+      "good": "<article>{post.body}</article>\n"
+    },
+    "prerender-request": {
+      "path": "src/pages/legal.astro",
+      "bad": "---\nexport const prerender = true\nconst token = Astro.cookies.get(\"session\")\n---\n<p>legal</p>\n",
+      "good": "---\nexport const prerender = true\nconst title = \"legal\"\n---\n<p>{title}</p>\n"
+    },
+    "island-client-directive-missing": {
+      "path": "src/pages/index.astro",
+      "bad": "---\nimport Counter from \"../components/Counter.tsx\"\n---\n<Counter />\n",
+      "good": "---\nimport Counter from \"../components/Counter.tsx\"\n---\n<Counter client:load />\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "astro-clean",
+        "files": [
+          {
+            "path": "src/pages/index.astro",
+            "source": "---\nimport Counter from \"../components/Counter.tsx\"\nexport const prerender = true\nconst title = \"home\"\n---\n<h1>{title}</h1>\n<Counter client:load />\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "set-html",
+        "files": [
+          {
+            "path": "src/pages/post.astro",
+            "source": "<article set:html={post.body} />\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "set-html",
+            "path": "src/pages/post.astro"
+          }
+        ]
+      },
+      {
+        "id": "prerender-request",
+        "files": [
+          {
+            "path": "src/pages/legal.astro",
+            "source": "---\nexport const prerender = true\nconst token = Astro.cookies.get(\"session\")\n---\n<p>legal</p>\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "prerender-request",
+            "path": "src/pages/legal.astro"
+          }
+        ]
+      },
+      {
+        "id": "island-client-directive-missing",
+        "files": [
+          {
+            "path": "src/pages/dash.astro",
+            "source": "---\nimport Counter from \"../components/Counter.tsx\"\n---\n<Counter />\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "island-client-directive-missing",
+            "path": "src/pages/dash.astro"
+          }
+        ]
+      }
+    ]
+  }
+}

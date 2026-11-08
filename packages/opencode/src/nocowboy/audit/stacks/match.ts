@@ -51,3 +51,150 @@ export function hasDirective(source: string, directive: string): boolean {
   const first = source.replace(/^\uFEFF/, "").trimStart()
   return new RegExp(`^["']${directive}["']\\s*;?`).test(first)
 }
+
+/** A call site: the identifier, its argument span and the 1-based line. */
+interface CallSite {
+  /** Index of the first character of the callee expression. */
+  start: number
+  /** Index of the opening delimiter. */
+  open: number
+  /** Index of the matching closing delimiter, or -1 when unbalanced. */
+  close: number
+  /** Text between the delimiters. */
+  args: string
+  /** 1-based line of the callee. */
+  line: number
+}
+
+function skipQuoted(source: string, start: number): number {
+  const quote = source[start]
+  for (let index = start + 1; index < source.length; index++) {
+    const char = source[index]
+    if (char === "\\") {
+      index++
+      continue
+    }
+    if (char === quote) return index
+  }
+  return source.length - 1
+}
+
+const CLOSERS: Readonly<Record<string, string>> = { "(": ")", "{": "}", "[": "]" }
+
+/**
+ * Index of the delimiter that closes the one at `open`, counting nesting and
+ * skipping quoted strings. Returns -1 when the source is unbalanced, so a rule
+ * never invents a span it cannot prove.
+ */
+export function matchingClose(source: string, open: number): number {
+  const opener = source[open]
+  const closer = opener ? CLOSERS[opener] : undefined
+  if (!closer) return -1
+  let depth = 0
+  for (let index = open; index < source.length; index++) {
+    const char = source[index]
+    if (char === '"' || char === "'" || char === "`") {
+      index = skipQuoted(source, index)
+      continue
+    }
+    if (char === opener) depth++
+    else if (char === closer) {
+      depth--
+      if (depth === 0) return index
+    }
+  }
+  return -1
+}
+
+/** Every `name(` call site in a file, with a balanced argument span. */
+export function callSites(source: string, name: string): CallSite[] {
+  const out: CallSite[] = []
+  const pattern = new RegExp(`\\b${name}\\s*\\(`, "g")
+  let match: RegExpExecArray | null
+  while ((match = pattern.exec(source)) !== null) {
+    const open = match.index + match[0].length - 1
+    const close = matchingClose(source, open)
+    if (close === -1) continue
+    out.push({
+      start: match.index,
+      open,
+      close,
+      args: source.slice(open + 1, close),
+      line: lineAt(source, match.index),
+    })
+    pattern.lastIndex = close + 1
+  }
+  return out
+}
+
+/** Every match of a pattern whose text ends at the opening `(`. */
+export function patternCalls(source: string, pattern: RegExp): CallSite[] {
+  const global = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`)
+  const out: CallSite[] = []
+  let match: RegExpExecArray | null
+  while ((match = global.exec(source)) !== null) {
+    if (match[0].length === 0) {
+      global.lastIndex++
+      continue
+    }
+    const open = match.index + match[0].length - 1
+    if (source[open] !== "(") continue
+    const close = matchingClose(source, open)
+    if (close === -1) continue
+    out.push({
+      start: match.index,
+      open,
+      close,
+      args: source.slice(open + 1, close),
+      line: lineAt(source, match.index),
+    })
+    global.lastIndex = close + 1
+  }
+  return out
+}
+
+/** Number of top-level arguments in a call's argument text. */
+export function argumentCount(args: string): number {
+  let depth = 0
+  let count = args.trim() === "" ? 0 : 1
+  for (let index = 0; index < args.length; index++) {
+    const char = args[index]
+    if (char === '"' || char === "'" || char === "`") {
+      index = skipQuoted(args, index)
+      continue
+    }
+    if (char === "(" || char === "{" || char === "[") depth++
+    else if (char === ")" || char === "}" || char === "]") depth--
+    else if (char === "," && depth === 0) count++
+  }
+  return count
+}
+
+/**
+ * Body text of every block whose opening brace matches `pattern`. The pattern
+ * must end at the `{`; a rule scans a loop or middleware body with balanced
+ * braces instead of a `[^}]*` guess.
+ */
+export function blockBodies(
+  source: string,
+  pattern: RegExp,
+): { body: string; start: number; open: number; close: number; line: number }[] {
+  const global = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`)
+  const out: { body: string; start: number; open: number; close: number; line: number }[] = []
+  let match: RegExpExecArray | null
+  while ((match = global.exec(source)) !== null) {
+    const open = match.index + match[0].length - 1
+    if (source[open] !== "{") continue
+    const close = matchingClose(source, open)
+    if (close === -1) continue
+    out.push({
+      body: source.slice(open + 1, close),
+      start: match.index,
+      open,
+      close,
+      line: lineAt(source, match.index),
+    })
+    global.lastIndex = close + 1
+  }
+  return out
+}

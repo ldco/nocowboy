@@ -122,19 +122,19 @@ module exists; a declared-but-absent **framework** is detected and reported
 
 | priority | pack | kind | state |
 |---|---|---|---|
-| P0 | `sveltekit` | framework | **implemented** (PuppetMaster web) |
+| P0 | `sveltekit`, `hono` | framework | **implemented** |
 | P0 | `capacitor` | framework | declared, absent |
-| P0 | `hono` | framework | declared, absent |
-| P0 | `drizzle`, `solid`, `effect`, `mcp-sdk`, `sqlite-libsql`, `opentelemetry`, `tree-sitter` | library | recorded |
-| P0 | `node`, `bun`, `docker`, `traefik`, `ansible` | runtime | recorded |
-| P1 | `nextjs` | framework | **implemented** |
-| P1 | `nuxt` | framework | **implemented** |
-| P1 | `astro`, `remix`, `express`, `fastify`, `nest`, `koa` | framework | declared, absent |
+| P0 | `drizzle`, `solid` | library | **implemented** |
+| P0 | `effect`, `mcp-sdk`, `sqlite-libsql`, `opentelemetry`, `tree-sitter` | library | recorded |
+| P0 | `bun` | runtime | **implemented** |
+| P0 | `node`, `docker`, `traefik`, `ansible` | runtime | recorded |
+| P1 | `nextjs`, `nuxt`, `astro`, `remix`, `express`, `fastify`, `nest`, `koa` | framework | **implemented** (`audit-stack-js-ts-frameworks`) |
 | P1 | `fastapi`, `gin`, `echo`, `fiber`, `go-net-http`, `axum`, `actix` | framework | **implemented** (`audit-stack-python-go-rust`) |
-| P1 | `django`, `tauri`, `react-native`, `flutter` | framework | declared, absent |
-| P1 | `spring-boot`, `laravel`, `symfony`, `rails`, `dotnet`, `phoenix` | framework | declared, absent |
-| P1 | `sqlalchemy`, `pydantic`, `gorm` | library | **implemented** (`audit-stack-python-go-rust`) |
-| P1 | `react`, `vue`, `trpc`, `prisma`, `sqlx` | library | recorded |
+| P1 | `django`, `tauri`, `react-native`, `flutter`, `spring-boot`, `laravel`, `symfony`, `rails`, `dotnet`, `phoenix` | framework | declared, absent |
+| P1 | `react`, `vue`, `trpc`, `prisma` | library | **implemented** |
+| P1 | `sqlalchemy`, `pydantic`, `gorm` | library | **implemented** |
+| P1 | `sqlx` | library | recorded |
+| P1 | `vite` | runtime | **implemented** |
 | P1 | `egui`, `iced`, `slint`, `dioxus`, `leptos`, `gpui`, `relm4`, `winit` | framework | declared, absent (unchecked) |
 | P2 | any `.nocowboy/audit/stacks/<id>/stack.json` | developer | **loaded locally** |
 
@@ -214,9 +214,11 @@ are reachable exports, and no finding was baselined away.
 
 ## Deliberate limits
 
-- The shipped rules are the three exemplar packs. The rest of the catalogue is
-  declared-but-absent and renders `unchecked`; the family items add the rule
-  bodies.
+- The shipped rules are the exemplar packs, the JS/TS framework set
+  (`docs/features/audit-stack-js-ts-frameworks.md`) and the Python/Go/Rust set
+  (`docs/features/audit-stack-python-go-rust.md`). The rest of the catalogue is
+  declared-but-absent and renders `unchecked`; the remaining family items add
+  the rule bodies for other ecosystems.
 - Detection reads dependencies and file names, never executes a project's build.
 - A pack is deterministic: no network, no model, no subprocess. The semantic
   recipe is text handed to the existing semantic pass, which remains an injected

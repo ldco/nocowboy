@@ -25,6 +25,7 @@ import {
   type StackPackCoverage,
   type StackPromptSection,
   type StackRule,
+  type StackRuleHit,
   type StackSource,
 } from "./types"
 
@@ -167,6 +168,20 @@ function sourceFiles(
   return out
 }
 
+function collectRuleHits(findings: readonly AuditFinding[]): StackRuleHit[] {
+  const byRule = new Map<string, { findings: number; evidence: string[] }>()
+  for (const finding of findings) {
+    const entry = byRule.get(finding.ruleId) ?? { findings: 0, evidence: [] }
+    entry.findings++
+    const evidence = finding.evidence[0]?.trim()
+    if (evidence && entry.evidence.length < 3) entry.evidence.push(evidence)
+    byRule.set(finding.ruleId, entry)
+  }
+  return [...byRule.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([ruleId, entry]) => ({ ruleId, findings: entry.findings, evidence: entry.evidence }))
+}
+
 /**
  * Detect, load and run every stack in the input. Declared-but-absent
  * frameworks become `unchecked` coverage rows with their framework name; a pack
@@ -197,6 +212,7 @@ export async function runStackAudit(options: StackAuditOptions): Promise<StackAu
         findings: 0,
         rules: [],
         ranRules: [],
+        ruleHits: [],
         evidence: stack.evidence,
         reason: `pack failed to load: ${error instanceof Error ? error.message : String(error)}`,
       })
@@ -215,6 +231,7 @@ export async function runStackAudit(options: StackAuditOptions): Promise<StackAu
         findings: 0,
         rules: [],
         ranRules: [],
+        ruleHits: [],
         evidence: stack.evidence,
         reason: "no pack registered for the detected stack",
       })
@@ -238,6 +255,7 @@ export async function runStackAudit(options: StackAuditOptions): Promise<StackAu
       findings: packFindings.length,
       rules: ranRules,
       ranRules: files.length === 0 ? [] : ranRules,
+      ruleHits: collectRuleHits(packFindings),
       evidence: stack.evidence,
       ...(files.length === 0
         ? { reason: "stack detected but no source file falls under its rules' scope" }
@@ -258,6 +276,7 @@ export async function runStackAudit(options: StackAuditOptions): Promise<StackAu
       findings: 0,
       rules: [],
       ranRules: [],
+      ruleHits: [],
       evidence: entry.evidence,
       reason: `unsupported framework: ${entry.framework} (no StackPack)`,
     })
@@ -276,6 +295,7 @@ export async function runStackAudit(options: StackAuditOptions): Promise<StackAu
       findings: 0,
       rules: [],
       ranRules: [],
+      ruleHits: [],
       evidence: [error.message],
       reason: `local stack pack failed to load: ${error.message}`,
     })

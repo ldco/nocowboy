@@ -1,0 +1,219 @@
+{
+  "examples": {
+    "universal-load-private-env": {
+      "path": "src/routes/+page.ts",
+      "bad": "import { API_SECRET } from \"$env/static/private\"\nexport const load = () => ({ secret: API_SECRET })\n",
+      "good": "import { PUBLIC_URL } from \"$env/static/public\"\nexport const load = () => ({ url: PUBLIC_URL })\n"
+    },
+    "server-load-secret-return": {
+      "path": "src/routes/+page.server.ts",
+      "bad": "export const load = () => {\n  return { token: process.env.API_TOKEN }\n}\n",
+      "good": "export const load = () => {\n  return { name: \"ok\" }\n}\n"
+    },
+    "client-private-env": {
+      "path": "src/lib/Widget.svelte",
+      "bad": "<script>\n  import { API_SECRET } from \"$env/static/private\"\n</script>\n",
+      "good": "<script>\n  import { PUBLIC_URL } from \"$env/static/public\"\n</script>\n"
+    },
+    "server-lib-in-client": {
+      "path": "src/routes/+page.ts",
+      "bad": "import { db } from \"$lib/server/db\"\nexport const load = () => ({ count: 0 })\n",
+      "good": "import { publicUrl } from \"$lib/public\"\nexport const load = () => ({ count: 0 })\n"
+    },
+    "form-action-unvalidated": {
+      "path": "src/routes/todo/+page.server.ts",
+      "bad": "export const actions = {\n  default: async ({ request }) => {\n    const data = await request.formData()\n    await db.todo.insert({ text: String(data.get(\"text\")) })\n  },\n}\n",
+      "good": "import { z } from \"zod\"\nexport const actions = {\n  default: async ({ request }) => {\n    const data = await request.formData()\n    const input = z.object({ text: z.string() }).safeParse(Object.fromEntries(data))\n    if (!input.success) return { ok: false }\n    await db.todo.insert(input.data)\n  },\n}\n"
+    },
+    "hooks-handle-no-resolve": {
+      "path": "src/hooks.server.ts",
+      "bad": "export async function handle({ event }) {\n  return new Response(\"forbidden\", { status: 403 })\n}\n",
+      "good": "export async function handle({ event, resolve }) {\n  return resolve(event)\n}\n"
+    },
+    "prerender-request": {
+      "path": "src/routes/legal/+page.server.ts",
+      "bad": "export const prerender = true\nexport const load = ({ cookies }) => ({ token: cookies.get(\"session\") })\n",
+      "good": "export const prerender = true\nexport const load = () => ({ text: \"legal\" })\n"
+    },
+    "csrf-disabled": {
+      "path": "svelte.config.js",
+      "bad": "export default { kit: { csrf: { checkOrigin: false } } }\n",
+      "good": "export default { kit: { adapter: adapter() } }\n"
+    },
+    "adapter-auto": {
+      "path": "svelte.config.js",
+      "bad": "import adapter from \"@sveltejs/adapter-auto\"\nexport default { kit: { adapter: adapter() } }\n",
+      "good": "import adapter from \"@sveltejs/adapter-node\"\nexport default { kit: { adapter: adapter() } }\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "server-boundary-clean",
+        "files": [
+          {
+            "path": "src/routes/+page.ts",
+            "source": "import { PUBLIC_URL } from \"$env/static/public\"\nexport const load = () => ({ url: PUBLIC_URL })\n"
+          },
+          {
+            "path": "src/routes/+page.server.ts",
+            "source": "export const load = () => {\n  return { name: \"ok\" }\n}\n"
+          },
+          {
+            "path": "src/lib/Widget.svelte",
+            "source": "<script>\n  import { PUBLIC_URL } from \"$env/static/public\"\n</script>\n"
+          },
+          {
+            "path": "src/hooks.server.ts",
+            "source": "export async function handle({ event, resolve }) {\n  return resolve(event)\n}\n"
+          },
+          {
+            "path": "src/routes/todo/+page.server.ts",
+            "source": "import { z } from \"zod\"\nexport const actions = {\n  default: async ({ request }) => {\n    const data = await request.formData()\n    const input = z.object({ text: z.string() }).safeParse(Object.fromEntries(data))\n    if (!input.success) return { ok: false }\n    await db.todo.insert(input.data)\n  },\n}\n"
+          },
+          {
+            "path": "svelte.config.js",
+            "source": "import adapter from \"@sveltejs/adapter-node\"\nexport default { kit: { adapter: adapter() } }\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "universal-load-private-env",
+        "files": [
+          {
+            "path": "src/routes/+page.ts",
+            "source": "import { API_SECRET } from \"$env/static/private\"\nexport const load = () => ({ secret: API_SECRET })\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "universal-load-private-env",
+            "path": "src/routes/+page.ts"
+          }
+        ]
+      },
+      {
+        "id": "server-load-secret-return",
+        "files": [
+          {
+            "path": "src/routes/+page.server.ts",
+            "source": "export const load = () => {\n  return { token: process.env.API_TOKEN }\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "server-load-secret-return",
+            "path": "src/routes/+page.server.ts"
+          }
+        ]
+      },
+      {
+        "id": "client-private-env",
+        "files": [
+          {
+            "path": "src/lib/Widget.svelte",
+            "source": "<script>\n  import { API_SECRET } from \"$env/static/private\"\n</script>\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "client-private-env",
+            "path": "src/lib/Widget.svelte"
+          }
+        ]
+      },
+      {
+        "id": "server-lib-in-client",
+        "files": [
+          {
+            "path": "src/routes/+page.ts",
+            "source": "import { db } from \"$lib/server/db\"\nexport const load = () => ({ count: 0 })\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "server-lib-in-client",
+            "path": "src/routes/+page.ts"
+          }
+        ]
+      },
+      {
+        "id": "form-action-unvalidated",
+        "files": [
+          {
+            "path": "src/routes/todo/+page.server.ts",
+            "source": "export const actions = {\n  default: async ({ request }) => {\n    const data = await request.formData()\n    await db.todo.insert({ text: String(data.get(\"text\")) })\n  },\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "form-action-unvalidated",
+            "path": "src/routes/todo/+page.server.ts"
+          }
+        ]
+      },
+      {
+        "id": "hooks-handle-no-resolve",
+        "files": [
+          {
+            "path": "src/hooks.server.ts",
+            "source": "export async function handle({ event }) {\n  return new Response(\"forbidden\", { status: 403 })\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "hooks-handle-no-resolve",
+            "path": "src/hooks.server.ts"
+          }
+        ]
+      },
+      {
+        "id": "prerender-request",
+        "files": [
+          {
+            "path": "src/routes/legal/+page.server.ts",
+            "source": "export const prerender = true\nexport const load = ({ cookies }) => ({ token: cookies.get(\"session\") })\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "prerender-request",
+            "path": "src/routes/legal/+page.server.ts"
+          }
+        ]
+      },
+      {
+        "id": "csrf-disabled",
+        "files": [
+          {
+            "path": "svelte.config.js",
+            "source": "import adapter from \"@sveltejs/adapter-node\"\nexport default { kit: { csrf: { checkOrigin: false }, adapter: adapter() } }\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "csrf-disabled",
+            "path": "svelte.config.js"
+          }
+        ]
+      },
+      {
+        "id": "adapter-auto",
+        "files": [
+          {
+            "path": "svelte.config.js",
+            "source": "import adapter from \"@sveltejs/adapter-auto\"\nexport default { kit: { adapter: adapter() } }\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "adapter-auto",
+            "path": "svelte.config.js"
+          }
+        ]
+      }
+    ]
+  }
+}

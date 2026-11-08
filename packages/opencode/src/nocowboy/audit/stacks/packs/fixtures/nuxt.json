@@ -1,0 +1,218 @@
+{
+  "examples": {
+    "runtime-config-secret-leak": {
+      "path": "server/api/config.ts",
+      "bad": "export default defineEventHandler(() => {\n  return useRuntimeConfig()\n})\n",
+      "good": "export default defineEventHandler(() => {\n  const config = useRuntimeConfig()\n  return { url: config.public.apiBase }\n})\n"
+    },
+    "client-process-env": {
+      "path": "composables/useStripe.ts",
+      "bad": "export const key = process.env.STRIPE_SECRET_KEY\n",
+      "good": "export const key = useRuntimeConfig().public.stripeKey\n"
+    },
+    "client-nonpublic-config": {
+      "path": "composables/useApi.ts",
+      "bad": "export const token = useRuntimeConfig().apiSecret\n",
+      "good": "export const url = useRuntimeConfig().public.apiBase\n"
+    },
+    "async-data-in-mounted": {
+      "path": "pages/users.vue",
+      "bad": "<script setup>\nonMounted(() => {\n  useFetch('/api/users')\n})\n</script>\n",
+      "good": "<script setup>\nconst { data } = await useFetch('/api/users')\n</script>\n"
+    },
+    "server-route-unvalidated-body": {
+      "path": "server/api/todo.post.ts",
+      "bad": "export default defineEventHandler(async (event) => {\n  const body = await readBody(event)\n  await db.todo.insert(body)\n})\n",
+      "good": "import { z } from \"zod\"\nexport default defineEventHandler(async (event) => {\n  const body = await readBody(event)\n  const input = z.object({ text: z.string() }).safeParse(body)\n  if (!input.success) throw createError({ statusCode: 400 })\n  await db.todo.insert(input.data)\n})\n"
+    },
+    "server-route-no-auth": {
+      "path": "server/api/todo.delete.ts",
+      "bad": "export default defineEventHandler(async (event) => {\n  await db.todo.delete({ id: getQuery(event).id })\n})\n",
+      "good": "export default defineEventHandler(async (event) => {\n  await requireUser(event)\n  await db.todo.delete({ id: getQuery(event).id })\n})\n"
+    },
+    "use-state-module-scope": {
+      "path": "composables/useCart.ts",
+      "bad": "const cart = useState('cart', () => [])\nexport function useCart() {\n  return cart\n}\n",
+      "good": "export function useCart() {\n  return useState('cart', () => [])\n}\n"
+    },
+    "public-config-secret": {
+      "path": "nuxt.config.ts",
+      "bad": "export default defineNuxtConfig({\n  runtimeConfig: { public: { apiSecret: \"sk_live_123\" } },\n})\n",
+      "good": "export default defineNuxtConfig({\n  runtimeConfig: { public: { apiBase: \"https://api.example\", mapboxToken: \"pk.eyJ1IjoiYWNtZSIsImEiOiJjbHh5\" } },\n})\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "runtime-config-clean",
+        "files": [
+          {
+            "path": "server/api/config.ts",
+            "source": "export default defineEventHandler(() => {\n  const config = useRuntimeConfig()\n  return { url: config.public.apiBase }\n})\n"
+          },
+          {
+            "path": "composables/useStripe.ts",
+            "source": "export const key = useRuntimeConfig().public.stripeKey\n"
+          },
+          {
+            "path": "pages/users.vue",
+            "source": "<script setup>\nconst { data } = await useFetch('/api/users')\n</script>\n"
+          },
+          {
+            "path": "composables/useCart.ts",
+            "source": "export function useCart() {\n  return useState('cart', () => [])\n}\n"
+          },
+          {
+            "path": "server/api/todo.post.ts",
+            "source": "import { z } from \"zod\"\nexport default defineEventHandler(async (event) => {\n  await requireUser(event)\n  const body = await readBody(event)\n  const input = z.object({ text: z.string() }).safeParse(body)\n  if (!input.success) throw createError({ statusCode: 400 })\n  await db.todo.insert(input.data)\n})\n"
+          },
+          {
+            "path": "nuxt.config.ts",
+            "source": "export default defineNuxtConfig({\n  runtimeConfig: { public: { apiBase: \"https://api.example\", mapboxToken: \"pk.eyJ1IjoiYWNtZSIsImEiOiJjbHh5\" } },\n})\n"
+          },
+          {
+            "path": "composables/useMapbox.ts",
+            "source": "export const token = useRuntimeConfig().public.mapboxToken\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "runtime-config-secret-leak",
+        "files": [
+          {
+            "path": "server/api/config.ts",
+            "source": "export default defineEventHandler(() => {\n  return useRuntimeConfig()\n})\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "runtime-config-secret-leak",
+            "path": "server/api/config.ts"
+          }
+        ]
+      },
+      {
+        "id": "client-process-env",
+        "files": [
+          {
+            "path": "composables/useStripe.ts",
+            "source": "export const key = process.env.STRIPE_SECRET_KEY\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "client-process-env",
+            "path": "composables/useStripe.ts"
+          }
+        ]
+      },
+      {
+        "id": "client-nonpublic-config",
+        "files": [
+          {
+            "path": "composables/useApi.ts",
+            "source": "export const token = useRuntimeConfig().apiSecret\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "client-nonpublic-config",
+            "path": "composables/useApi.ts"
+          }
+        ]
+      },
+      {
+        "id": "async-data-in-mounted",
+        "files": [
+          {
+            "path": "pages/users.vue",
+            "source": "<script setup>\nonMounted(() => {\n  useFetch('/api/users')\n})\n</script>\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "async-data-in-mounted",
+            "path": "pages/users.vue"
+          }
+        ]
+      },
+      {
+        "id": "server-route-unvalidated-body",
+        "files": [
+          {
+            "path": "server/api/todo.post.ts",
+            "source": "export default defineEventHandler(async (event) => {\n  await requireUser(event)\n  const body = await readBody(event)\n  await db.todo.insert(body)\n})\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "server-route-unvalidated-body",
+            "path": "server/api/todo.post.ts"
+          }
+        ]
+      },
+      {
+        "id": "server-route-no-auth",
+        "files": [
+          {
+            "path": "server/api/todo.delete.ts",
+            "source": "import { z } from \"zod\"\nexport default defineEventHandler(async (event) => {\n  const body = z.object({ id: z.string() }).safeParse(await readBody(event))\n  await db.todo.delete(body.data)\n})\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "server-route-no-auth",
+            "path": "server/api/todo.delete.ts"
+          }
+        ]
+      },
+      {
+        "id": "use-state-module-scope",
+        "files": [
+          {
+            "path": "composables/useCart.ts",
+            "source": "const cart = useState('cart', () => [])\nexport function useCart() {\n  return cart\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "use-state-module-scope",
+            "path": "composables/useCart.ts"
+          }
+        ]
+      },
+      {
+        "id": "public-config-secret",
+        "files": [
+          {
+            "path": "nuxt.config.ts",
+            "source": "export default defineNuxtConfig({\n  runtimeConfig: { public: { apiSecret: \"sk_live_123\" } },\n})\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "public-config-secret",
+            "path": "nuxt.config.ts"
+          }
+        ]
+      },
+      {
+        "id": "public-config-secret-read",
+        "files": [
+          {
+            "path": "composables/useSecret.ts",
+            "source": "export const secret = useRuntimeConfig().public.apiSecret\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "public-config-secret",
+            "path": "composables/useSecret.ts"
+          }
+        ]
+      }
+    ]
+  }
+}

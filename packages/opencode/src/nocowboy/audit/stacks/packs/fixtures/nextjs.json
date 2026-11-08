@@ -1,0 +1,219 @@
+{
+  "examples": {
+    "public-secret": {
+      "path": "lib/keys.ts",
+      "bad": "export const stripeKey = process.env.NEXT_PUBLIC_STRIPE_SECRET\n",
+      "good": "export const siteUrl = process.env.NEXT_PUBLIC_SITE_URL\n"
+    },
+    "server-component-hook": {
+      "path": "app/dashboard/page.tsx",
+      "bad": "import { useState } from \"react\"\nexport default function Page() {\n  const [n] = useState(0)\n  return <p>{n}</p>\n}\n",
+      "good": "\"use client\"\nimport { useState } from \"react\"\nexport default function Page() {\n  const [n] = useState(0)\n  return <p>{n}</p>\n}\n"
+    },
+    "route-handler-no-method": {
+      "path": "app/api/health/route.ts",
+      "bad": "export const runtime = \"nodejs\"\n",
+      "good": "export async function GET() {\n  return Response.json({ ok: true })\n}\n"
+    },
+    "client-async-component": {
+      "path": "app/feed/page.tsx",
+      "bad": "\"use client\"\nexport default async function Page() {\n  return <p>feed</p>\n}\n",
+      "good": "\"use client\"\nexport default function Page() {\n  return <p>feed</p>\n}\n"
+    },
+    "server-action-no-auth": {
+      "path": "app/actions.ts",
+      "bad": "\"use server\"\nimport { db } from \"@/db\"\nexport async function remove(id: string) {\n  await db.post.delete({ where: { id } })\n}\n",
+      "good": "\"use server\"\nimport { auth } from \"@/auth\"\nimport { db } from \"@/db\"\nexport async function remove(id: string) {\n  await auth()\n  await db.post.delete({ where: { id } })\n}\n"
+    },
+    "segment-config-conflict": {
+      "path": "app/profile/page.tsx",
+      "bad": "export const dynamic = \"force-static\"\nimport { cookies } from \"next/headers\"\nexport default async function Page() {\n  await cookies()\n  return <p>profile</p>\n}\n",
+      "good": "export const dynamic = \"force-dynamic\"\nimport { cookies } from \"next/headers\"\nexport default async function Page() {\n  await cookies()\n  return <p>profile</p>\n}\n"
+    },
+    "middleware-no-matcher": {
+      "path": "middleware.ts",
+      "bad": "export function middleware(request: Request) {\n  return Response.next()\n}\n",
+      "good": "export function middleware(request: Request) {\n  return Response.next()\n}\nexport const config = { matcher: [\"/dashboard/:path*\"] }\n"
+    },
+    "client-metadata": {
+      "path": "app/about/page.tsx",
+      "bad": "\"use client\"\nexport const metadata = { title: \"About\" }\nexport default function Page() {\n  return <p>about</p>\n}\n",
+      "good": "export const metadata = { title: \"About\" }\nexport default function Page() {\n  return <p>about</p>\n}\n"
+    },
+    "image-raw-tag": {
+      "path": "app/hero/page.tsx",
+      "bad": "export default function Page() {\n  return <img src=\"/hero.png\" alt=\"hero\" />\n}\n",
+      "good": "import Image from \"next/image\"\nexport default function Page() {\n  return <Image src=\"/hero.png\" alt=\"hero\" width={640} height={480} />\n}\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "app-router-clean",
+        "files": [
+          {
+            "path": "app/page.tsx",
+            "source": "\"use client\"\nimport { useState } from \"react\"\nexport default function Page() {\n  const [n] = useState(0)\n  return <p>{n}</p>\n}\n"
+          },
+          {
+            "path": "app/api/users/route.ts",
+            "source": "export async function GET() {\n  return Response.json([])\n}\n"
+          },
+          {
+            "path": "lib/config.ts",
+            "source": "export const siteUrl = process.env.NEXT_PUBLIC_SITE_URL\n"
+          },
+          {
+            "path": "app/actions.ts",
+            "source": "\"use server\"\nimport { auth } from \"@/auth\"\nimport { db } from \"@/db\"\nexport async function remove(id: string) {\n  await auth()\n  await db.post.delete({ where: { id } })\n}\n"
+          },
+          {
+            "path": "middleware.ts",
+            "source": "export function middleware(request: Request) {\n  return Response.next()\n}\nexport const config = { matcher: [\"/dashboard/:path*\"] }\n"
+          },
+          {
+            "path": "app/about/page.tsx",
+            "source": "export const metadata = { title: \"About\" }\nimport Image from \"next/image\"\nexport default function Page() {\n  return <Image src=\"/i.png\" alt=\"i\" width={1} height={1} />\n}\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "public-secret",
+        "files": [
+          {
+            "path": "lib/keys.ts",
+            "source": "export const stripeKey = process.env.NEXT_PUBLIC_STRIPE_SECRET\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "public-secret",
+            "path": "lib/keys.ts"
+          }
+        ]
+      },
+      {
+        "id": "server-component-hook",
+        "files": [
+          {
+            "path": "app/dashboard/page.tsx",
+            "source": "import { useState } from \"react\"\nexport default function Page() {\n  const [n] = useState(0)\n  return <p>{n}</p>\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "server-component-hook",
+            "path": "app/dashboard/page.tsx"
+          }
+        ]
+      },
+      {
+        "id": "route-handler-no-method",
+        "files": [
+          {
+            "path": "app/api/health/route.ts",
+            "source": "export const runtime = \"nodejs\"\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "route-handler-no-method",
+            "path": "app/api/health/route.ts"
+          }
+        ]
+      },
+      {
+        "id": "client-async-component",
+        "files": [
+          {
+            "path": "app/feed/page.tsx",
+            "source": "\"use client\"\nexport default async function Page() {\n  return <p>feed</p>\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "client-async-component",
+            "path": "app/feed/page.tsx"
+          }
+        ]
+      },
+      {
+        "id": "server-action-no-auth",
+        "files": [
+          {
+            "path": "app/actions.ts",
+            "source": "\"use server\"\nimport { db } from \"@/db\"\nexport async function remove(id: string) {\n  await db.post.delete({ where: { id } })\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "server-action-no-auth",
+            "path": "app/actions.ts"
+          }
+        ]
+      },
+      {
+        "id": "segment-config-conflict",
+        "files": [
+          {
+            "path": "app/profile/page.tsx",
+            "source": "export const dynamic = \"force-static\"\nimport { cookies } from \"next/headers\"\nexport default async function Page() {\n  await cookies()\n  return <p>profile</p>\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "segment-config-conflict",
+            "path": "app/profile/page.tsx"
+          }
+        ]
+      },
+      {
+        "id": "middleware-no-matcher",
+        "files": [
+          {
+            "path": "middleware.ts",
+            "source": "export function middleware(request: Request) {\n  return Response.next()\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "middleware-no-matcher",
+            "path": "middleware.ts"
+          }
+        ]
+      },
+      {
+        "id": "client-metadata",
+        "files": [
+          {
+            "path": "app/about/page.tsx",
+            "source": "\"use client\"\nexport const metadata = { title: \"About\" }\nexport default function Page() {\n  return <p>about</p>\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "client-metadata",
+            "path": "app/about/page.tsx"
+          }
+        ]
+      },
+      {
+        "id": "image-raw-tag",
+        "files": [
+          {
+            "path": "app/hero/page.tsx",
+            "source": "export default function Page() {\n  return <img src=\"/hero.png\" alt=\"hero\" />\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "image-raw-tag",
+            "path": "app/hero/page.tsx"
+          }
+        ]
+      }
+    ]
+  }
+}

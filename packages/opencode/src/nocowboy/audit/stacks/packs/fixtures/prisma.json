@@ -1,0 +1,79 @@
+{
+  "examples": {
+    "loop-query": {
+      "path": "src/users.ts",
+      "bad": "for (const id of ids) {\n  await prisma.user.findUnique({ where: { id } })\n}\n",
+      "good": "await prisma.user.findMany({ where: { id: { in: ids } } })\n"
+    },
+    "query-raw-unsafe": {
+      "path": "src/search.ts",
+      "bad": "await prisma.$queryRawUnsafe(`SELECT * FROM users WHERE name = '${name}'`)\n",
+      "good": "await prisma.$queryRawUnsafe(\"SELECT * FROM users WHERE name = $1\", name)\n"
+    },
+    "delete-many-no-where": {
+      "path": "src/cleanup.ts",
+      "bad": "await prisma.session.deleteMany()\n",
+      "good": "await prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } })\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "prisma-clean",
+        "files": [
+          {
+            "path": "src/users.ts",
+            "source": "await prisma.user.findMany({ where: { id: { in: ids } } })\nawait prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } })\nawait prisma.$queryRawUnsafe(\"SELECT * FROM users WHERE name = $1\", name)\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "loop-query",
+        "files": [
+          {
+            "path": "src/users.ts",
+            "source": "for (const id of ids) {\n  await prisma.user.findUnique({ where: { id } })\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "loop-query",
+            "path": "src/users.ts"
+          }
+        ]
+      },
+      {
+        "id": "query-raw-unsafe",
+        "files": [
+          {
+            "path": "src/search.ts",
+            "source": "await prisma.$queryRawUnsafe(`SELECT * FROM users WHERE name = '${name}'`)\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "query-raw-unsafe",
+            "path": "src/search.ts"
+          }
+        ]
+      },
+      {
+        "id": "delete-many-no-where",
+        "files": [
+          {
+            "path": "src/cleanup.ts",
+            "source": "await prisma.session.deleteMany()\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "delete-many-no-where",
+            "path": "src/cleanup.ts"
+          }
+        ]
+      }
+    ]
+  }
+}

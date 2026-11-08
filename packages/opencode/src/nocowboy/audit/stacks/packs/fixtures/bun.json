@@ -1,0 +1,63 @@
+{
+  "examples": {
+    "public-secret": {
+      "path": "src/keys.ts",
+      "bad": "export const key = process.env.BUN_PUBLIC_STRIPE_SECRET\n",
+      "good": "export const url = process.env.BUN_PUBLIC_API_URL\n"
+    },
+    "build-define-env": {
+      "path": "build.ts",
+      "bad": "await Bun.build({\n  entrypoints: [\"./src/index.ts\"],\n  define: { ...process.env },\n})\n",
+      "good": "await Bun.build({\n  entrypoints: [\"./src/index.ts\"],\n  define: { __APP_VERSION__: JSON.stringify(\"1.0.0\") },\n})\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "bun-clean",
+        "files": [
+          {
+            "path": "src/config.ts",
+            "source": "export const url = process.env.BUN_PUBLIC_API_URL\n"
+          },
+          {
+            "path": "build.ts",
+            "source": "await Bun.build({\n  entrypoints: [\"./src/index.ts\"],\n  define: { __APP_VERSION__: JSON.stringify(\"1.0.0\") },\n})\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "public-secret",
+        "files": [
+          {
+            "path": "src/keys.ts",
+            "source": "export const key = process.env.BUN_PUBLIC_STRIPE_SECRET\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "public-secret",
+            "path": "src/keys.ts"
+          }
+        ]
+      },
+      {
+        "id": "build-define-env",
+        "files": [
+          {
+            "path": "build.ts",
+            "source": "await Bun.build({\n  entrypoints: [\"./src/index.ts\"],\n  define: { ...process.env },\n})\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "build-define-env",
+            "path": "build.ts"
+          }
+        ]
+      }
+    ]
+  }
+}
