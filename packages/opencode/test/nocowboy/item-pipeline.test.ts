@@ -455,6 +455,30 @@ describe("stale verdicts are the reason the pipeline must run on the merge queue
   })
 })
 
+describe("markFeatureBlocked", () => {
+  it("records the exact finding once and refuses to downgrade merged work", async () => {
+    const { markFeatureBlocked } = await import("@/nocowboy/roadmap/archive")
+    const root = tmpRepo({ features: [{ id: "a", status: "in_progress" }] })
+
+    const first = markFeatureBlocked(root, "a", "AC AC2: endpoint missing", "2026-01-02T00:00:00.000Z")
+    expect(first.ok).toBe(true)
+    expect(first.changed).toBe(true)
+    expect(readFeatureStatus(root, "a")).toBe("blocked")
+    const row = readRoadmapMerged(root).data?.features?.find((feature) => feature.id === "a")
+    expect(row?.notes).toContain("AC AC2: endpoint missing")
+
+    // Idempotent: the first finding is kept.
+    const second = markFeatureBlocked(root, "a", "a different reason")
+    expect(second).toEqual({ ok: true, changed: false, warnings: [] })
+
+    // A merged/done row cannot be blocked by a late verdict.
+    const mergedRoot = tmpRepo({ features: [{ id: "b", status: "merged" }] })
+    const refused = markFeatureBlocked(mergedRoot, "b", "late finding")
+    expect(refused.ok).toBe(false)
+    expect(readFeatureStatus(mergedRoot, "b")).toBe("merged")
+  })
+})
+
 describe("durable pipeline state", () => {
   it("round-trips and clears an item's state", () => {
     const root = tmpRepo()

@@ -76,7 +76,7 @@ bun test test/nocowboy/item-pipeline.test.ts test/nocowboy/item-pipeline-contrac
   test/nocowboy/auto-merge-on-pass.test.ts test/nocowboy/task-worktree.test.ts \
   test/nocowboy/worker-session.test.ts test/nocowboy/agent-prompts.test.ts \
   test/nocowboy/worktree-tool.test.ts test/nocowboy/worker-sandbox.test.ts
-# 250 pass, 0 fail, 1493 expect() calls
+# 251 pass, 0 fail, 1500 expect() calls
 
 bun run typecheck      # 14 successful, 14 total (root turbo)
 bun scripts/quality-ratchet.ts   # ✅ quality ratchet passed (empty catches 0; no metric grew)
@@ -94,3 +94,7 @@ bun scripts/graph-audit.ts       # ✅ graph audit passed: no new findings
   deduped until a new one is written.
 - Cross-item (semantic) review of the combined diff is not this stage. It is
   1.27.0, `audit-batch-review`; this pipeline neither replaces nor imitates it.
+- The two-cycle budget here is the fix + re-review loop. It is separate from
+  `review-quality.ts`, which samples APPROVED verdicts for an adversarial
+  re-review by a different model and records reviewer precision; the pipeline
+  does not duplicate that machinery.
