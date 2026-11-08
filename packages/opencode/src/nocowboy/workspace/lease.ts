@@ -1,0 +1,791 @@
+// Workspace lease — while a roadmap run owns the trunk, the trunk belongs to it.
+//
+// The prompt-level rule "do not touch the working tree while a run is active"
+// is not a concurrency control: goals are per session, `worktree start` is
+// idempotent, and a second process can arm its own run. This module is the
+// machine gate:
+//
+//   - `acquire` takes a cross-process `Flock` keyed by the shared git dir for
+//     the run's whole duration, with a heartbeat. A second process gets
+//     `WorkspaceLocked`, never a second writer.
+//   - mutating tools consult `assertToolAllowed` before they touch anything;
+//     read-only tools are untouched. A bash command from a non-owner must match
+//     a conservative read-only allowlist — an unknown command counts as a write.
+//   - subagents inherit the process's lease but are confined to the item
+//     worktree they were given; a worker without a directory is refused.
+//   - `forceUnlock` stops the run first and only then releases the lock.
+//   - `assertTrunkStable` fails a merge when the trunk drifted outside the
+//     roadmap metadata paths and names the files.
+//
+// Metadata next to the lock (owner session, pid, boot id, run id, worktree) is
+// for the UI and the error message. Authority is the flock directory: metadata
+// is re-read on every check and is never trusted to grant a write.
+
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { Flock } from "@nocowboy/core/util/flock"
+import * as Log from "@nocowboy/core/util/log"
+
+const log = Log.create({ service: "workspace.lease" })
+
+/** Namespace of the metadata file inside the shared git dir. */
+const META_REL = path.join("nocowboy", "workspace-lease.json")
+/** Directory (and branch prefix) of item worktrees, which a run may write. */
+export const WORKTREE_REL = path.join(".nocowboy", "worktrees")
+
+/** Paths a roadmap stage may legitimately change in the trunk. */
+export const ROADMAP_WRITE_PATHS = [
+  "docs/roadmap.json",
+  "docs/roadmap-finished.json",
+  "docs/ROADMAP.md",
+  "docs/CHANGELOG.md",
+  "docs/BACKLOG.md",
+  "docs/features",
+  "docs/attestations",
+  "docs/backlog",
+]
+
+export function isRoadmapWritePath(file: string): boolean {
+  const normalized = file.replace(/\\/g, "/").replace(/^\.\//, "")
+  return ROADMAP_WRITE_PATHS.some((allowed) => normalized === allowed || normalized.startsWith(allowed + "/"))
+}
+
+export interface WorkspaceOwner {
+  sessionID: string
+  pid: number
+  host: string
+  bootId: string
+  runId?: string
+  worktree?: string
+  since: string
+  heartbeatAt: string
+}
+
+/** Typed refusal: the trunk belongs to another roadmap run. */
+export class WorkspaceLocked extends Error {
+  readonly code = "workspace_locked"
+  constructor(
+    readonly owner: WorkspaceOwner | undefined,
+    readonly action: string,
+  ) {
+    super(
+      [
+        `Workspace lease: "${action}" rejected — the trunk belongs to an active roadmap run.`,
+        owner
+          ? `owner session ${owner.sessionID}${owner.runId ? ` · run ${owner.runId}` : ""} · pid ${owner.pid} · since ${owner.since}${owner.worktree ? ` · worktree ${owner.worktree}` : ""}`
+          : "owner metadata is unavailable; the lock is held by another process",
+        "Read-only tools keep working. Stop the run, or run /unlock --force to cancel it and release the lock.",
+      ].join("\n"),
+    )
+    this.name = "WorkspaceLocked"
+  }
+}
+
+export interface LeaseHandle {
+  owner: WorkspaceOwner
+  release: () => Promise<void>
+}
+
+type Held = {
+  root: string
+  key: string
+  owner: WorkspaceOwner
+  lease: { release: () => Promise<void> }
+  trunk: TrunkFingerprint
+  children: Map<string, string>
+}
+
+let current: Held | undefined
+
+const commonDirs = new Map<string, string | undefined>()
+
+function gitRaw(root: string, args: string[]): string | undefined {
+  // Bun.spawnSync is the allowed sync process seam here: the gate is called
+  // from a synchronous tool wrapper and must not become async just to read HEAD.
+  const result = Bun.spawnSync(["git", "-C", root, ...args], {
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: 10_000,
+  })
+  if (result.exitCode !== 0) return undefined
+  return result.stdout.toString()
+}
+
+function git(root: string, args: string[]): string | undefined {
+  const raw = gitRaw(root, args)
+  return raw === undefined ? undefined : raw.trim()
+}
+
+/** The git dir shared by every worktree of one repository. */
+export function commonDir(root: string): string | undefined {
+  const resolved = path.resolve(root)
+  if (commonDirs.has(resolved)) return commonDirs.get(resolved)
+  const raw = git(resolved, ["rev-parse", "--git-common-dir"])
+  const value = raw ? path.resolve(resolved, raw) : undefined
+  commonDirs.set(resolved, value)
+  return value
+}
+
+export function lockKey(root: string): string | undefined {
+  const dir = commonDir(root)
+  return dir ? `workspace:${dir}` : undefined
+}
+
+function metaPath(root: string): string | undefined {
+  const dir = commonDir(root)
+  return dir ? path.join(dir, META_REL) : undefined
+}
+
+function readOwner(root: string): WorkspaceOwner | undefined {
+  const file = metaPath(root)
+  if (!file) return undefined
+  try {
+    const raw = JSON.parse(fs.readFileSync(file, "utf8")) as Partial<WorkspaceOwner>
+    if (typeof raw.sessionID !== "string" || typeof raw.pid !== "number") return undefined
+    return {
+      sessionID: raw.sessionID,
+      pid: raw.pid,
+      host: typeof raw.host === "string" ? raw.host : "",
+      bootId: typeof raw.bootId === "string" ? raw.bootId : "",
+      ...(typeof raw.runId === "string" ? { runId: raw.runId } : {}),
+      ...(typeof raw.worktree === "string" ? { worktree: raw.worktree } : {}),
+      since: typeof raw.since === "string" ? raw.since : "",
+      heartbeatAt: typeof raw.heartbeatAt === "string" ? raw.heartbeatAt : "",
+    }
+  } catch {
+    return undefined
+  }
+}
+
+function writeOwner(root: string, owner: WorkspaceOwner): void {
+  const file = metaPath(root)
+  if (!file) return
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    const tmp = `${file}.${process.pid}.tmp`
+    fs.writeFileSync(tmp, JSON.stringify(owner, null, 2))
+    fs.renameSync(tmp, file)
+  } catch (error) {
+    // Informational only: losing it degrades the UI/error text, never the lock.
+    log.warn("failed to write workspace lease metadata", { error })
+  }
+}
+
+function clearOwner(root: string, owner?: WorkspaceOwner): void {
+  const file = metaPath(root)
+  if (!file) return
+  if (owner) {
+    const existing = readOwner(root)
+    if (existing && (existing.pid !== owner.pid || existing.sessionID !== owner.sessionID)) return
+  }
+  try {
+    fs.rmSync(file, { force: true })
+  } catch (error) {
+    log.warn("failed to remove workspace lease metadata", { error })
+  }
+}
+
+function bootId(): string {
+  try {
+    return fs.readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim()
+  } catch {
+    return ""
+  }
+}
+
+function pidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : ""
+    return code === "EPERM"
+  }
+}
+
+/** True when the recorded owner cannot still be running. */
+export function ownerAlive(owner: WorkspaceOwner | undefined): boolean | undefined {
+  if (!owner || typeof owner.pid !== "number" || owner.pid <= 0) return undefined
+  if (owner.host && owner.host !== os.hostname()) return undefined
+  const now = bootId()
+  if (owner.bootId && now && owner.bootId !== now) return false
+  return pidAlive(owner.pid)
+}
+
+export interface LeaseStatus {
+  held: boolean
+  ours: boolean
+  stale: boolean
+  owner?: WorkspaceOwner
+}
+
+/** Async view used by commands (a foreign live owner wins over metadata). */
+export async function status(root: string): Promise<LeaseStatus> {
+  const key = lockKey(root)
+  if (!key) return { held: false, ours: false, stale: false }
+  if (current && current.key === key) return { held: true, ours: true, stale: false, owner: current.owner }
+  const inspected = Flock.inspectSync(key)
+  if (!inspected.held) return { held: false, ours: false, stale: inspected.stale }
+  const owner = readOwner(root)
+  if (owner && ownerAlive(owner) === false) return { held: false, ours: false, stale: true, owner }
+  return { held: true, ours: false, stale: false, ...(owner ? { owner } : {}) }
+}
+
+/** Synchronous view for the TUI; same rule, no waiting. */
+export function peek(root: string): LeaseStatus {
+  const key = lockKey(root)
+  if (!key) return { held: false, ours: false, stale: false }
+  if (current && current.key === key) return { held: true, ours: true, stale: false, owner: current.owner }
+  const inspected = Flock.inspectSync(key)
+  if (!inspected.held) return { held: false, ours: false, stale: inspected.stale }
+  const owner = readOwner(root)
+  if (owner && ownerAlive(owner) === false) return { held: false, ours: false, stale: true, ...(owner ? { owner } : {}) }
+  return { held: true, ours: false, stale: false, ...(owner ? { owner } : {}) }
+}
+
+function staleMs(): number {
+  const raw = Number(process.env.NOCOWBOY_WORKSPACE_LEASE_STALE_MS)
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 60_000
+}
+
+/**
+ * Take the trunk lease for a run. Idempotent for the same run session; a
+ * different session in this process, or any other process, gets
+ * `WorkspaceLocked`.
+ */
+export async function acquire(input: {
+  root: string
+  sessionID: string
+  runId?: string
+  worktree?: string
+  staleMs?: number
+  heartbeatMs?: number
+}): Promise<LeaseHandle> {
+  const key = lockKey(input.root)
+  if (!key) throw new Error("Workspace lease needs a git repository (git rev-parse --git-common-dir failed).")
+  if (current && current.key === key) {
+    if (current.owner.sessionID === input.sessionID) {
+      return { owner: current.owner, release: () => release(input.root) }
+    }
+    throw new WorkspaceLocked(current.owner, "workspace lease acquisition")
+  }
+  const timing = input.staleMs ?? staleMs()
+  const lease = await Flock.tryAcquire(key, {
+    staleMs: timing,
+    heartbeatMs: input.heartbeatMs ?? Math.max(100, Math.floor(timing / 3)),
+  })
+  if (!lease) {
+    const owner = readOwner(input.root)
+    if (owner && ownerAlive(owner) === false) clearOwner(input.root, owner)
+    throw new WorkspaceLocked(owner, "workspace lease acquisition")
+  }
+  const now = new Date().toISOString()
+  const owner: WorkspaceOwner = {
+    sessionID: input.sessionID,
+    pid: process.pid,
+    host: os.hostname(),
+    bootId: bootId(),
+    ...(input.runId ? { runId: input.runId } : {}),
+    ...(input.worktree ? { worktree: input.worktree } : {}),
+    since: now,
+    heartbeatAt: now,
+  }
+  current = {
+    root: path.resolve(input.root),
+    key,
+    owner,
+    lease,
+    trunk: captureTrunk(input.root),
+    children: new Map(),
+  }
+  writeOwner(input.root, owner)
+  log.info("workspace lease acquired", { owner: owner.sessionID, runId: owner.runId, pid: owner.pid })
+  return { owner, release: () => release(input.root) }
+}
+
+/** Release this process's lease, if it holds one for `root`. */
+export async function release(root: string): Promise<void> {
+  if (!current) return
+  const key = lockKey(root)
+  if (!key || current.key !== key) return
+  const held = current
+  current = undefined
+  try {
+    await held.lease.release()
+  } finally {
+    clearOwner(root, held.owner)
+    log.info("workspace lease released", { owner: held.owner.sessionID })
+  }
+}
+
+export function owner(): WorkspaceOwner | undefined {
+  return current?.owner
+}
+
+export function heldByThisProcess(root: string): boolean {
+  const key = lockKey(root)
+  return !!key && current?.key === key
+}
+
+/** Register a subagent session and the one directory it may write. */
+export function registerSubagent(sessionID: string, directory: string): void {
+  if (!current) return
+  current.children.set(sessionID, path.resolve(directory))
+}
+
+export function clearSubagent(sessionID: string): void {
+  current?.children.delete(sessionID)
+}
+
+function inside(parent: string, child: string): boolean {
+  const rel = path.relative(path.resolve(parent), path.resolve(child))
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel))
+}
+
+function isWorktreeDirectory(root: string, directory: string): boolean {
+  return inside(path.join(root, WORKTREE_REL), directory)
+}
+
+// ── Bash classification ────────────────────────────────────────────────────
+
+/**
+ * Conservative read-only allowlist. An unknown command is a write: rejecting a
+ * legitimate read is a clear error the user can work around, silently allowing
+ * a write breaks the lease. Segments are split on shell control operators; any
+ * segment that is not recognized rejects the whole command.
+ */
+const READ_ONLY_COMMANDS = new Set([
+  "git",
+  "ls",
+  "cat",
+  "head",
+  "tail",
+  "grep",
+  "rg",
+  "find",
+  "wc",
+  "stat",
+  "file",
+  "pwd",
+  "echo",
+  "true",
+  "which",
+  "uname",
+  "whoami",
+  "id",
+  "date",
+  "sleep",
+  "printenv",
+  "jq",
+  "sort",
+  "uniq",
+  "cut",
+  "tr",
+  "diff",
+  "tree",
+  "du",
+  "df",
+  "ps",
+  "lsof",
+  "node",
+  "bun",
+  "tsc",
+  "readlink",
+  "realpath",
+  "basename",
+  "dirname",
+  "test",
+  "command",
+])
+
+const READ_ONLY_GIT = new Set([
+  "status",
+  "log",
+  "diff",
+  "show",
+  "rev-parse",
+  "branch",
+  "worktree",
+  "remote",
+  "config",
+  "blame",
+  "ls-files",
+  "cat-file",
+  "merge-base",
+  "describe",
+  "tag",
+  "stash",
+  "shortlog",
+  "reflog",
+  "check-ignore",
+  "ls-tree",
+  "show-ref",
+  "for-each-ref",
+  "rev-list",
+  "grep",
+])
+
+const READ_ONLY_BUN_SUBCOMMANDS = new Set(["test", "typecheck", "lint", "pm", "x", "run"])
+const READ_ONLY_BUN_SCRIPTS = new Set(["test", "typecheck", "lint", "typecheck:all"])
+const READ_ONLY_NODE_FLAGS = new Set(["--version", "-v", "--help", "-h"])
+
+function commandWords(segment: string): string[] {
+  return segment
+    .trim()
+    .split(/\s+/)
+    .map((word) => word.replace(/^['"]|['"]$/g, ""))
+    .filter(Boolean)
+}
+
+function segmentReadOnly(segment: string): boolean {
+  // A redirection writes a file unless it targets the null device.
+  const redirect = /(^|[^0-9&])>(?!&)/.exec(segment)
+  if (redirect) {
+    const target = segment.slice(redirect.index + redirect[0].length).trim().split(/\s+/)[0] ?? ""
+    if (!target.startsWith("/dev/null") && target !== "&1" && target !== "&2") return false
+  }
+  // Process substitution can hide a write.
+  if (/\$\(|`/.test(segment)) return false
+  const words = commandWords(segment)
+  const command = words[0]
+  if (!command) return true
+  if (!READ_ONLY_COMMANDS.has(command)) return false
+  if (command === "git") {
+    const sub = words[1]
+    if (!sub || !READ_ONLY_GIT.has(sub)) return false
+    // `git branch -d/-D/-m`, `git worktree add/remove/prune`, `git config --set`
+    if (sub === "branch" && words.some((word) => /^-[dDmMcC]$/.test(word))) return false
+    if (sub === "worktree" && words[2] !== "list") return false
+    if (sub === "tag" && words.some((word) => /^-[dDaAsf]$/.test(word))) return false
+    if (sub === "stash" && !["list", "show"].includes(words[2] ?? "")) return false
+    if (sub === "config" && !words.some((word) => word === "--get" || word === "--list" || word === "-l")) return false
+    return true
+  }
+  if (command === "bun") {
+    const sub = words[1]
+    if (!sub) return false
+    if (!READ_ONLY_BUN_SUBCOMMANDS.has(sub)) return false
+    // `bun run <script>` is only read-only for the verifier scripts; any other
+    // script may build, publish or write.
+    if (sub === "run") return READ_ONLY_BUN_SCRIPTS.has(words[2] ?? "")
+    return true
+  }
+  if (command === "node") {
+    return words.slice(1).every((word) => READ_ONLY_NODE_FLAGS.has(word) || word.startsWith("--version"))
+  }
+  return true
+}
+
+/** True when every segment of the command only reads. */
+export function isReadOnlyCommand(command: string): boolean {
+  const text = command.trim()
+  if (!text) return true
+  const segments = text
+    .split(/&&|\|\||[;|\n]/)
+    .map((segment) => segment.trim())
+    .filter(Boolean)
+  if (segments.length === 0) return true
+  return segments.every(segmentReadOnly)
+}
+
+// ── Drift ──────────────────────────────────────────────────────────────────
+
+export interface TrunkFingerprint {
+  head: string
+  tree: string
+  status: string
+}
+
+export function captureTrunk(root: string): TrunkFingerprint {
+  return {
+    head: git(root, ["rev-parse", "HEAD"]) ?? "",
+    tree: git(root, ["rev-parse", "HEAD^{tree}"]) ?? "",
+    // Not trimmed: porcelain keeps a leading space for an unstaged change, and
+    // trimming it would shift every path by one character.
+    status: gitRaw(root, ["status", "--porcelain", "--untracked-files=all"])?.trimEnd() ?? "",
+  }
+}
+
+export type DriftResult = { ok: true } | { ok: false; files: string[]; head: string; since: string }
+
+function statusPaths(status: string): string[] {
+  const out: string[] = []
+  for (const raw of status.split("\n")) {
+    const line = raw.trimEnd()
+    if (!line.trim()) continue
+    let file = line.slice(3).trim()
+    const arrow = file.indexOf(" -> ")
+    if (arrow >= 0) {
+      out.push(unquote(file.slice(0, arrow).trim()))
+      file = file.slice(arrow + 4).trim()
+    }
+    if (file) out.push(unquote(file))
+  }
+  return out
+}
+
+function unquote(value: string): string {
+  const text = value.trim()
+  if (text.startsWith('"') && text.endsWith('"')) {
+    try {
+      return JSON.parse(text) as string
+    } catch {
+      return text.slice(1, -1)
+    }
+  }
+  return text
+}
+
+/**
+ * Fail a merge when the trunk changed since the last observed point outside
+ * the roadmap metadata paths. Own merges are observed with `noteTrunk`, so a
+ * false positive means a foreign process wrote the trunk.
+ */
+export function assertTrunkStable(root: string, allowed: (file: string) => boolean = isRoadmapWritePath): DriftResult {
+  if (!current || current.key !== lockKey(root)) return { ok: true }
+  const now = captureTrunk(root)
+  const files = new Set<string>()
+  if (current.trunk.head && now.head && current.trunk.head !== now.head) {
+    const diff = git(root, ["diff", "--name-only", current.trunk.head, now.head])
+    for (const file of diff ? diff.split("\n") : []) if (file.trim()) files.add(file.trim())
+    // A HEAD rewrite that did not produce a normal diff still counts as drift.
+    if (files.size === 0 && !git(root, ["merge-base", current.trunk.head, now.head])) {
+      files.add(`HEAD ${current.trunk.head.slice(0, 12)} -> ${now.head.slice(0, 12)}`)
+    }
+  }
+  for (const file of statusPaths(now.status)) files.add(file)
+  const blocked = [...files].filter((file) => !allowed(file))
+  if (blocked.length === 0) return { ok: true }
+  return { ok: false, files: blocked.sort(), head: now.head, since: current.trunk.head }
+}
+
+/** Record the trunk as observed after a legitimate merge/metadata commit. */
+export function noteTrunk(root: string): void {
+  if (!current || current.key !== lockKey(root)) return
+  current.trunk = captureTrunk(root)
+}
+
+// ── Tool gate ──────────────────────────────────────────────────────────────
+
+const PATCH_PATHS = /^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm
+
+function argPaths(args: Record<string, unknown>, directory: string): string[] {
+  const out: string[] = []
+  const add = (value: unknown) => {
+    if (typeof value !== "string" || !value.trim()) return
+    out.push(path.resolve(directory, value))
+  }
+  add(args.filePath)
+  add(args.file_path)
+  add(args.path)
+  for (const field of ["patchText", "patch"]) {
+    if (typeof args[field] !== "string") continue
+    for (const match of (args[field] as string).matchAll(PATCH_PATHS)) add(match[1])
+  }
+  // Aider-style SEARCH/REPLACE blocks carry the path on the line before the
+  // marker, not in a structured field.
+  if (typeof args.blocks === "string") {
+    const lines = (args.blocks as string).split("\n")
+    for (let i = 1; i < lines.length; i++) {
+      if (/^\s*<<<<<<< SEARCH/.test(lines[i])) add(lines[i - 1]?.trim())
+    }
+  }
+  return out
+}
+
+const WRITE_TOOLS = new Set(["write", "edit", "apply_patch", "search_replace"])
+const READ_ONLY_AGENTS = new Set(["architect", "planner", "reviewer"])
+
+export interface ToolGateInput {
+  root: string
+  sessionID: string
+  tool: string
+  args: Record<string, unknown>
+  /** The instance directory the tool will run in (trunk or an item worktree). */
+  directory: string
+}
+
+function requireLease(input: ToolGateInput, action: string, paths: string[]): void {
+  const key = lockKey(input.root)
+  if (!key) return
+  // An isolated item worktree is not the trunk: a writer confined to it cannot
+  // touch the run's working tree. This is the legal exit for a second instance
+  // (and for the run's own subagents).
+  if (paths.length > 0 && isWorktreeDirectory(input.root, input.directory) && paths.every((file) => inside(input.directory, file))) {
+    return
+  }
+  const held = current && current.key === key ? current : undefined
+  if (!held) {
+    const live = peek(input.root)
+    if (!live.held) return
+    throw new WorkspaceLocked(live.owner, action)
+  }
+  if (input.sessionID === held.owner.sessionID) return
+  const childDir = held.children.get(input.sessionID)
+  if (childDir) {
+    const outside = paths.filter((file) => !inside(childDir, file))
+    if (outside.length > 0) {
+      throw new WorkspaceLocked(
+        held.owner,
+        `${action} outside the item worktree (${held.owner.sessionID}): ${outside.join(", ")}`,
+      )
+    }
+    return
+  }
+  throw new WorkspaceLocked(held.owner, action)
+}
+
+/** The machine gate every mutating tool goes through. */
+export function assertToolAllowed(input: ToolGateInput): void {
+  const tool = input.tool
+  if (tool === "bash") {
+    const command = typeof input.args.command === "string" ? input.args.command : ""
+    if (isReadOnlyCommand(command)) return
+    requireLease(input, "bash command", [])
+    return
+  }
+  if (tool === "task") {
+    // Without a lease there is no run to confine: a task directory keeps its
+    // ordinary meaning.
+    const live = peek(input.root)
+    if (!heldByThisProcess(input.root) && !live.held) return
+    const directory = typeof input.args.directory === "string" ? input.args.directory : undefined
+    const agentName = typeof input.args.subagent_type === "string" ? input.args.subagent_type : ""
+    const absolute = directory ? path.resolve(input.directory, directory) : undefined
+    if (absolute && !isWorktreeDirectory(input.root, absolute)) {
+      throw new WorkspaceLocked(
+        current?.owner ?? live.owner,
+        `subagent directory is not a task worktree: ${absolute} (expected under ${path.join(input.root, WORKTREE_REL)})`,
+      )
+    }
+    if (absolute) {
+      requireLease(input, "subagent spawn", [absolute])
+      return
+    }
+    if (READ_ONLY_AGENTS.has(agentName)) return
+    // A writing subagent without a directory would land in the trunk the run
+    // owns. Refuse the spawn instead of silently writing where the conductor
+    // did not put it.
+    throw new WorkspaceLocked(
+      current?.owner ?? live.owner,
+      `worker "${agentName}" spawned without a directory (a leased run must place it in an item worktree)`,
+    )
+  }
+  if (tool === "worktree") {
+    if (input.args.action === "status") return
+    requireLease(input, `worktree ${String(input.args.action ?? "")}`, [])
+    return
+  }
+  if (tool === "roadmap_audit") {
+    requireLease(input, "roadmap_audit", [])
+    return
+  }
+  if (WRITE_TOOLS.has(tool)) {
+    requireLease(input, tool, argPaths(input.args, input.directory))
+  }
+}
+
+/** Human/CLI entry point for the agent-facing backlog import. */
+export function assertCommandAllowed(root: string, action: string): void {
+  // The holder may import through its own process (the toolbar RPC); only a
+  // foreign lease refuses.
+  if (heldByThisProcess(root)) return
+  const live = peek(root)
+  if (!live.held) return
+  throw new WorkspaceLocked(live.owner, action)
+}
+
+// ── Force unlock ───────────────────────────────────────────────────────────
+
+export type ForceUnlockResult =
+  | { ok: true; stopped: "local" | "signal" | "none"; owner?: WorkspaceOwner }
+  | { ok: false; error: string; owner?: WorkspaceOwner }
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      clearTimeout(timer)
+      resolve()
+    }, ms)
+  })
+}
+
+async function waitForExit(pid: number, timeoutMs: number): Promise<boolean> {
+  const stop = Date.now() + timeoutMs
+  while (Date.now() <= stop) {
+    if (!pidAlive(pid)) return true
+    await delay(50)
+  }
+  return !pidAlive(pid)
+}
+
+/**
+ * Stop the run first, then release the lock. Two writers stay impossible: the
+ * lock is only removed after its owner is gone (or after this process stopped
+ * its own run). A live foreign owner is signalled, never silently evicted.
+ */
+export async function forceUnlock(
+  root: string,
+  stopLocal?: (owner: WorkspaceOwner) => void | Promise<void>,
+): Promise<ForceUnlockResult> {
+  const live = await status(root)
+  if (!live.held) {
+    clearOwner(root)
+    return { ok: true, stopped: "none" }
+  }
+  if (live.ours) {
+    const owner = current?.owner ?? live.owner
+    if (owner) await stopLocal?.(owner)
+    await release(root)
+    return { ok: true, stopped: "local", ...(owner ? { owner } : {}) }
+  }
+  const owner = live.owner
+  if (!owner) {
+    return { ok: false, error: "The lock is held but its owner metadata is unreadable; restart the harness rather than guessing." }
+  }
+  if (owner.host && owner.host !== os.hostname()) {
+    return {
+      ok: false,
+      owner,
+      error: `The run is owned by pid ${owner.pid} on another host (${owner.host}); force unlock there.`,
+    }
+  }
+  if (pidAlive(owner.pid)) {
+    // Stopping the run IS the unlock precondition: the signal terminates the
+    // owner, its flock heartbeat stops, and only then is the lock reclaimed.
+    try {
+      process.kill(owner.pid, "SIGTERM")
+    } catch (error) {
+      return { ok: false, owner, error: `failed to signal the run owner (pid ${owner.pid}): ${String(error)}` }
+    }
+    const gone = await waitForExit(owner.pid, 5_000)
+    if (!gone) {
+      return { ok: false, owner, error: `the run owner (pid ${owner.pid}) is still alive after SIGTERM; refusing to release a live lease.` }
+    }
+    const key = lockKey(root)
+    if (!key) return { ok: false, owner, error: "not a git repository" }
+    const lease = await Flock.tryAcquire(key, { staleMs: staleMs() })
+    if (!lease) {
+      return { ok: false, owner, error: "the owner process exited but the lock is still held by another contender." }
+    }
+    await lease.release()
+    clearOwner(root)
+    log.info("workspace lease force-unlocked after signalling the owner", { pid: owner.pid })
+    return { ok: true, stopped: "signal", owner }
+  }
+  // The owner is already dead: reclaim the stale lock and drop its metadata.
+  const key = lockKey(root)
+  if (!key) return { ok: false, owner, error: "not a git repository" }
+  const lease = await Flock.tryAcquire(key, { staleMs: staleMs() })
+  if (!lease) return { ok: false, owner, error: "the lock was re-acquired by another process while unlocking." }
+  await lease.release()
+  clearOwner(root)
+  return { ok: true, stopped: "none", owner }
+}
+
+/** Test seam: forget in-process state without touching the filesystem. */
+export function resetForTests(): void {
+  current = undefined
+  commonDirs.clear()
+}

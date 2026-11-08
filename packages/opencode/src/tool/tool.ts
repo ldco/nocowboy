@@ -1,5 +1,8 @@
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import type { JSONSchema7 } from "@ai-sdk/provider"
+import { InstanceRef } from "@/effect/instance-ref"
+import { capture as captureInstance } from "@/nocowboy/instance"
+import * as WorkspaceLease from "@/nocowboy/workspace/lease"
 import type { MessageV2 } from "../session/message-v2"
 import type { Permission } from "../permission"
 import type { SessionID, MessageID } from "../session/schema"
@@ -108,6 +111,26 @@ function wrap<Parameters extends Schema.Decoder<unknown>, Result extends Metadat
                   ),
             ),
           )
+          // The workspace lease gate: the trunk belongs to an active roadmap
+          // run. It runs before the tool body, so it does not depend on the
+          // model having read its prompt — a second process cannot edit, write,
+          // patch, run a mutating command or move a worktree.
+          const ref = yield* Effect.serviceOption(InstanceRef)
+          const instance = Option.isSome(ref) ? ref.value : captureInstance()
+          if (instance) {
+            const root = instance.worktree && instance.worktree !== "/" ? instance.worktree : instance.directory
+            yield* Effect.try({
+              try: () =>
+                WorkspaceLease.assertToolAllowed({
+                  root,
+                  sessionID: ctx.sessionID,
+                  tool: id,
+                  args: decoded as Record<string, unknown>,
+                  directory: instance.directory,
+                }),
+              catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+            })
+          }
           const result = yield* execute(decoded as Schema.Schema.Type<Parameters>, ctx)
           if (result.metadata.truncated !== undefined) {
             return result

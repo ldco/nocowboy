@@ -94,6 +94,7 @@ import {
 } from "./worktree-runner"
 
 import { TASK_BRANCH_PREFIX, normalizeID, taskBranch } from "./id"
+import * as WorkspaceLease from "@/nocowboy/workspace/lease"
 import { cleanupEnvironmentForItem } from "@/nocowboy/governor/environment"
 import { governorLimits } from "@/nocowboy/governor/runtime"
 import type { GovernorLimits } from "@/nocowboy/governor/limits"
@@ -1075,6 +1076,9 @@ async function commitTrunkDocs(
   if (!commit.ok) {
     return { ok: false, error: failure(commit, "failed to commit roadmap metadata"), cancelled: commit.cancelled, timedOut: commit.timedOut }
   }
+  // This commit is the run's own trunk movement: rebase the drift baseline so
+  // the next stage does not mistake it for a foreign writer.
+  WorkspaceLease.noteTrunk(root)
   return { ok: true, committed: true, warnings }
 }
 
@@ -2002,6 +2006,24 @@ async function finishInternal(input: FinishInput): Promise<FinishResult> {
   // not merge again (HEAD may have moved on) and audit by history, not by
   // `HEAD == branch tip`.
   if (alreadyMerged) emitStep(ctx, "merge", `→ Ветка ${branch} уже влита в trunk`)
+  // Trunk drift: the run owns the working tree, so a commit or edit that landed
+  // outside the roadmap metadata since the last observed point means a foreign
+  // writer. Stop BEFORE the merge and name every file, instead of discovering
+  // it hours later. `noteTrunk` bounds "since" to the run's own movements.
+  const drift = WorkspaceLease.assertTrunkStable(root)
+  if (!drift.ok) {
+    return {
+      ok: false,
+      error: [
+        "trunk drift outside the roadmap paths; the merge was not attempted:",
+        ...drift.files.map((file) => `  ${file}`),
+        `trunk HEAD moved from ${drift.since.slice(0, 12) || "(unknown)"} to ${drift.head.slice(0, 12) || "(unknown)"}.`,
+        "The worktree and branch were kept; commit, stash or revert the foreign change, then finish again.",
+      ].join("\n"),
+      logPath,
+      worktreeKept: true,
+    }
+  }
   const merged = alreadyMerged
     ? ({ ok: true } as GitResult)
     : await git(ctx, root, ["merge", "--ff-only", branch], "Слияние с trunk")
@@ -2032,6 +2054,10 @@ async function finishInternal(input: FinishInput): Promise<FinishResult> {
       worktreeKept: true,
     }
   }
+
+  // The merge is the run's own trunk movement: observe it before the next
+  // stage's drift check.
+  if (!alreadyMerged) WorkspaceLease.noteTrunk(root)
 
   // Audit #1 — did the merge actually land the branch? This is cheap and
   // deterministic, so it runs on every finish. A failure rolls the trunk back
@@ -2105,6 +2131,7 @@ async function finishInternal(input: FinishInput): Promise<FinishResult> {
 
     const reset = await git(ctx, root, ["reset", "--hard", onto], "Откат trunk", { quiet: true })
     if (!reset.ok) warnings.push(`trunk rollback failed: ${failure(reset, "unknown error")}`)
+    else WorkspaceLease.noteTrunk(root)
     const uncommit =
       reset.ok && docs.committed && preDocsHead
         ? await git(ctx, root, ["reset", "--mixed", preDocsHead], "Откат метаданных", { quiet: true })

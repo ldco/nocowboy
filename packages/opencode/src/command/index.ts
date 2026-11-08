@@ -125,6 +125,18 @@ export const layer = Layer.effect(
       commands.roadmap = roadmapCommand()
       commands["commit-clean"] = commitCleanCommand()
       commands["roadmap-audit"] = roadmapAuditCommand()
+      // nocowboy_change — break a stuck workspace lease. The handler stops the
+      // run first, then releases the lock (see /unlock in the command handler).
+      commands.unlock = {
+        name: "unlock",
+        description: "Cancel the active roadmap run and release the workspace lease (--force)",
+        when: "When a second instance reports the trunk is locked by a run you want to cancel.",
+        source: "command",
+        get template() {
+          return "Force unlock the workspace lease."
+        },
+        hints: ["$ARGUMENTS"],
+      }
       commands.audit = auditCommand() // full deterministic audit -> docs/audit/<date>-audit.md
       // nocowboy_change — unattended scheduled goals/commands (deterministic handler).
       commands.schedule = scheduleCommand()

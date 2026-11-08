@@ -1,0 +1,364 @@
+// Workspace lease: the trunk belongs to an active roadmap run.
+//
+// The second-instance cases are real child processes: the lease is a
+// cross-process flock, so a test that shares one process could not prove the
+// guarantee. Waits poll with a short deadline instead of sleeping on a fixed
+// clock; the stale window is minutes long, so a passing acquire after a kill
+// proves the dead-owner path (pid + boot id), not the timeout.
+
+import { afterEach, describe, expect, it } from "bun:test"
+import { execFileSync, spawn, type ChildProcess } from "node:child_process"
+import fs from "node:fs"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import path from "node:path"
+import { Flock } from "@nocowboy/core/util/flock"
+import * as WorkspaceLease from "@/nocowboy/workspace/lease"
+
+const pkgRoot = path.resolve(import.meta.dir, "../..")
+const worker = path.join(import.meta.dir, "../fixture/workspace-lease-worker.ts")
+const stateDir = mkdtempSync(path.join(tmpdir(), "workspace-lease-state-"))
+Flock.setGlobal({ state: stateDir })
+
+const roots: string[] = []
+const children: ChildProcess[] = []
+
+afterEach(async () => {
+  for (const proc of children.splice(0)) {
+    if (proc.exitCode === null && proc.signalCode === null) proc.kill("SIGKILL")
+  }
+  for (const root of roots.splice(0)) {
+    await WorkspaceLease.release(root).catch(() => undefined)
+    rmSync(root, { recursive: true, force: true })
+  }
+  WorkspaceLease.resetForTests()
+})
+
+function git(root: string, ...args: string[]) {
+  return execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim()
+}
+
+function repo(): string {
+  const root = mkdtempSync(path.join(tmpdir(), "workspace-lease-"))
+  roots.push(root)
+  execFileSync("git", ["init", "-q", "-b", "main", root])
+  git(root, "config", "user.email", "test@example.com")
+  git(root, "config", "user.name", "Test")
+  fs.mkdirSync(path.join(root, "src"), { recursive: true })
+  fs.mkdirSync(path.join(root, "docs"), { recursive: true })
+  fs.writeFileSync(path.join(root, "src", "a.ts"), "export const a = 1\n")
+  fs.writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[]}\n')
+  git(root, "add", "-A")
+  git(root, "commit", "-qm", "init")
+  return root
+}
+
+function launch(msg: {
+  mode: "hold" | "try" | "peek"
+  root: string
+  sessionID: string
+  runId?: string
+}): { proc: ChildProcess; ready: Promise<any> } {
+  const proc = spawn(process.execPath, [worker, JSON.stringify(msg)], {
+    cwd: pkgRoot,
+    env: { ...process.env, FLOCK_STATE: stateDir },
+    stdio: ["ignore", "pipe", "pipe"],
+  })
+  children.push(proc)
+  let buffer = ""
+  let stderr = ""
+  proc.stderr?.on("data", (data) => (stderr += String(data)))
+  const ready = new Promise<any>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`worker did not answer in 10s: ${buffer}${stderr}`)), 10_000)
+    proc.stdout?.on("data", (data) => {
+      buffer += String(data)
+      const line = buffer.indexOf("\n")
+      if (line < 0) return
+      clearTimeout(timer)
+      try {
+        resolve(JSON.parse(buffer.slice(0, line)))
+      } catch (error) {
+        reject(error)
+      }
+    })
+    proc.once("exit", (code) => {
+      clearTimeout(timer)
+      reject(new Error(`worker exited before answering (code ${code}): ${stderr}`))
+    })
+  })
+  return { proc, ready }
+}
+
+async function stop(proc: ChildProcess): Promise<void> {
+  if (proc.exitCode !== null || proc.signalCode !== null) return
+  const closed = new Promise<void>((resolve) => proc.once("close", () => resolve()))
+  proc.kill("SIGKILL")
+  await closed
+}
+
+async function caught(fn: () => Promise<unknown> | unknown): Promise<any> {
+  try {
+    await fn()
+  } catch (error) {
+    return error
+  }
+  throw new Error("expected the call to be refused, but it succeeded")
+}
+
+function gate(
+  root: string,
+  tool: string,
+  args: Record<string, unknown>,
+  sessionID = "contender",
+  directory = root,
+) {
+  WorkspaceLease.assertToolAllowed({ root, sessionID, tool, args, directory })
+}
+
+async function pollAcquire(root: string, sessionID: string, deadlineMs = 3_000) {
+  const stopAt = Date.now() + deadlineMs
+  let last: unknown
+  while (Date.now() < stopAt) {
+    try {
+      const lease = await WorkspaceLease.acquire({ root, sessionID })
+      return lease
+    } catch (error) {
+      last = error
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+  }
+  throw last instanceof Error ? last : new Error("acquire never succeeded")
+}
+
+describe("workspace lease", () => {
+  it("refuses a second process with a typed WorkspaceLocked and keeps read-only working", async () => {
+    const root = repo()
+    const holder = launch({ mode: "hold", root, sessionID: "holder-session", runId: "run-1" })
+    const ready = await holder.ready
+    expect(ready.ok).toBe(true)
+
+    const error = await caught(() =>
+      WorkspaceLease.acquire({ root, sessionID: "second-process", runId: "run-2" }),
+    )
+    expect(error.code).toBe("workspace_locked")
+    expect(error.owner.sessionID).toBe("holder-session")
+    expect(error.owner.runId).toBe("run-1")
+    expect(error.message).toContain("owner session holder-session")
+
+    const view = WorkspaceLease.peek(root)
+    expect(view.held).toBe(true)
+    expect(view.ours).toBe(false)
+    expect(view.owner?.sessionID).toBe("holder-session")
+
+    // A second instance reads the same owner/read-only state for its UI.
+    const peeker = launch({ mode: "peek", root, sessionID: "viewer" })
+    const seen = await peeker.ready
+    expect(seen.held).toBe(true)
+    expect(seen.ours).toBe(false)
+    expect(seen.owner.sessionID).toBe("holder-session")
+    await stop(peeker.proc)
+
+    // The mutation matrix: every write is refused, reads and read-only commands pass.
+    for (const tool of ["write", "edit", "apply_patch", "search_replace", "roadmap_audit"]) {
+      const refused = await caught(() => gate(root, tool, { filePath: path.join(root, "src", "a.ts") }))
+      expect(refused.code).toBe("workspace_locked")
+    }
+    for (const action of ["start", "finish", "abort", "queue"]) {
+      const refused = await caught(() => gate(root, "worktree", { action, id: "item" }))
+      expect(refused.code).toBe("workspace_locked")
+    }
+    expect(await caught(() => gate(root, "bash", { command: "rm -rf src" }))).toMatchObject({
+      code: "workspace_locked",
+    })
+    // Unknown commands count as writes.
+    expect(await caught(() => gate(root, "bash", { command: "pnpm install" }))).toMatchObject({
+      code: "workspace_locked",
+    })
+    // A worker without a directory would write the trunk.
+    expect(await caught(() => gate(root, "task", { subagent_type: "worker" }))).toMatchObject({
+      code: "workspace_locked",
+    })
+
+    // Read-only tools are not gated at all.
+    for (const tool of ["read", "grep", "glob"]) gate(root, tool, { filePath: path.join(root, "src", "a.ts") })
+    // Read-only bash and worktree status pass.
+    gate(root, "bash", { command: "git status --short" })
+    gate(root, "bash", { command: "bun run typecheck" })
+    gate(root, "worktree", { action: "status" })
+    // A read-only agent may be spawned without a directory.
+    gate(root, "task", { subagent_type: "architect" })
+
+    await stop(holder.proc)
+    const lease = await pollAcquire(root, "after-crash")
+    expect(lease.owner.sessionID).toBe("after-crash")
+  }, 30_000)
+
+  it("releases the flock when the owner dies and ignores stale metadata", async () => {
+    const root = repo()
+    const holder = launch({ mode: "hold", root, sessionID: "crashed-owner", runId: "run-crash" })
+    await holder.ready
+
+    // Stale metadata that must never block a new run or allow two owners.
+    const meta = path.join(root, ".git", "nocowboy", "workspace-lease.json")
+    fs.mkdirSync(path.dirname(meta), { recursive: true })
+    fs.writeFileSync(meta, JSON.stringify({ sessionID: "ghost", pid: 999_999, host: "", since: "old" }))
+
+    await stop(holder.proc)
+    const lease = await pollAcquire(root, "new-owner")
+    expect(lease.owner.sessionID).toBe("new-owner")
+
+    // The recovered lease is exclusive: a second process is still refused.
+    const second = launch({ mode: "try", root, sessionID: "other" })
+    const result = await second.ready
+    expect(result.ok).toBe(false)
+    expect(result.code).toBe("workspace_locked")
+    await lease.release()
+  }, 30_000)
+
+  it("confines a subagent to its item worktree and refuses a worker without one", async () => {
+    const root = repo()
+    const lease = await WorkspaceLease.acquire({ root, sessionID: "owner" })
+    const worktree = path.join(root, ".nocowboy", "worktrees", "item-1")
+    fs.mkdirSync(worktree, { recursive: true })
+
+    // The owner writes the trunk.
+    gate(root, "edit", { filePath: path.join(root, "src", "a.ts") }, "owner")
+    // A session that is not part of the run does not.
+    expect(await caught(() => gate(root, "write", { filePath: path.join(root, "src", "a.ts") }, "stranger"))).toMatchObject({
+      code: "workspace_locked",
+    })
+
+    WorkspaceLease.registerSubagent("child-1", worktree)
+    // Inside its worktree: allowed.
+    gate(root, "edit", { filePath: path.join(worktree, "src", "a.ts") }, "child-1", worktree)
+    gate(
+      root,
+      "apply_patch",
+      { patchText: "*** Begin Patch\n*** Update File: src/a.ts\n*** End Patch" },
+      "child-1",
+      worktree,
+    )
+    // Outside it, including the trunk: refused.
+    expect(await caught(() => gate(root, "edit", { filePath: path.join(root, "src", "a.ts") }, "child-1"))).toMatchObject({
+      code: "workspace_locked",
+    })
+    expect(await caught(() => gate(root, "apply_patch", { patchText: "*** Begin Patch\n*** Update File: /etc/passwd\n*** End Patch" }, "child-1", worktree))).toMatchObject({
+      code: "workspace_locked",
+    })
+    // A second process confined to its own item worktree may write there: the
+    // trunk is what the lease protects.
+    const otherWorktree = path.join(root, ".nocowboy", "worktrees", "item-2")
+    fs.mkdirSync(otherWorktree, { recursive: true })
+    gate(root, "edit", { filePath: path.join(otherWorktree, "src", "b.ts") }, "second-instance", otherWorktree)
+    // A worker without a directory is refused even for the owner; a directory
+    // outside the task-worktree root is refused too.
+    expect(await caught(() => gate(root, "task", { subagent_type: "worker" }, "owner"))).toMatchObject({
+      code: "workspace_locked",
+    })
+    expect(await caught(() => gate(root, "task", { subagent_type: "worker", directory: root }, "owner"))).toMatchObject({
+      code: "workspace_locked",
+    })
+    gate(root, "task", { subagent_type: "worker", directory: worktree }, "owner")
+    await lease.release()
+  })
+
+  it("stops the run before releasing the lease on force unlock", async () => {
+    const root = repo()
+    const lease = await WorkspaceLease.acquire({ root, sessionID: "owner" })
+    expect(WorkspaceLease.heldByThisProcess(root)).toBe(true)
+
+    let stoppedWhileHeld = false
+    const result = await WorkspaceLease.forceUnlock(root, () => {
+      stoppedWhileHeld = WorkspaceLease.heldByThisProcess(root)
+    })
+    expect(result).toMatchObject({ ok: true, stopped: "local" })
+    expect(stoppedWhileHeld).toBe(true)
+    expect(WorkspaceLease.heldByThisProcess(root)).toBe(false)
+    expect(WorkspaceLease.peek(root).held).toBe(false)
+    await lease.release()
+  })
+
+  it("force unlock stops a live foreign owner first, then releases the lock", async () => {
+    const root = repo()
+    const holder = launch({ mode: "hold", root, sessionID: "foreign-owner", runId: "run-live" })
+    const ready = await holder.ready
+    expect(ready.ok).toBe(true)
+
+    const result = await WorkspaceLease.forceUnlock(root)
+    expect(result).toMatchObject({ ok: true, stopped: "signal" })
+    expect(holder.proc.exitCode !== null || holder.proc.signalCode !== null).toBe(true)
+    expect(WorkspaceLease.peek(root).held).toBe(false)
+
+    // Exactly one writer after the unlock: the next acquire succeeds.
+    const lease = await WorkspaceLease.acquire({ root, sessionID: "next-owner" })
+    expect(lease.owner.sessionID).toBe("next-owner")
+    await lease.release()
+  }, 30_000)
+
+  it("stops a merge when the trunk drifted outside the roadmap paths", async () => {
+    const root = repo()
+    const lease = await WorkspaceLease.acquire({ root, sessionID: "owner" })
+
+    fs.writeFileSync(path.join(root, "src", "a.ts"), "export const a = 2\n")
+    const drift = WorkspaceLease.assertTrunkStable(root)
+    expect(drift.ok).toBe(false)
+    if (drift.ok) throw new Error("expected drift")
+    expect(drift.files).toContain("src/a.ts")
+
+    // Roadmap metadata is not drift.
+    git(root, "checkout", "--", "src/a.ts")
+    fs.writeFileSync(path.join(root, "docs", "roadmap.json"), '{"features":[{"id":"x"}]}\n')
+    expect(WorkspaceLease.assertTrunkStable(root).ok).toBe(true)
+
+    // A foreign commit is drift too, until the run observes its own movement.
+    fs.writeFileSync(path.join(root, "src", "b.ts"), "export const b = 1\n")
+    git(root, "add", "src/b.ts")
+    git(root, "commit", "-qm", "foreign commit")
+    const committed = WorkspaceLease.assertTrunkStable(root)
+    expect(committed.ok).toBe(false)
+    if (committed.ok) throw new Error("expected drift")
+    expect(committed.files).toContain("src/b.ts")
+
+    WorkspaceLease.noteTrunk(root)
+    expect(WorkspaceLease.assertTrunkStable(root).ok).toBe(true)
+    await lease.release()
+  })
+
+  it("keeps the bash allowlist conservative", () => {
+    for (const command of [
+      "git status",
+      "git log --oneline -5",
+      "git diff --stat",
+      "git rev-parse HEAD",
+      "git worktree list",
+      "ls -la",
+      "rg foo src",
+      "bun test test/a.test.ts",
+      "bun run typecheck",
+      "bun run lint",
+      "cat package.json",
+      "grep -n foo bar.ts",
+      "echo hi > /dev/null",
+    ]) {
+      expect(WorkspaceLease.isReadOnlyCommand(command)).toBe(true)
+    }
+    for (const command of [
+      "rm -rf src",
+      "git commit -m x",
+      "git checkout main",
+      "git reset --hard",
+      "git branch -D main",
+      "git worktree add x",
+      "git stash",
+      "bun run build",
+      "bun install",
+      "pnpm add left-pad",
+      "node -e 'require(\"fs\").writeFileSync(\"x\",\"y\")'",
+      "echo hi > src/a.ts",
+      "ls && rm -rf src",
+      "unsafe-command --write",
+    ]) {
+      expect(WorkspaceLease.isReadOnlyCommand(command)).toBe(false)
+    }
+  })
+})

@@ -29,6 +29,7 @@ import * as Log from "@nocowboy/core/util/log"
 import { errorMessage } from "@/util/error"
 import { LanguageRow } from "@/nocowboy/cli/cmd/tui/component/language-row"
 import { EscalationRow } from "@/nocowboy/cli/cmd/tui/component/escalation-row"
+import { WorkspaceLeaseRow } from "@/nocowboy/cli/cmd/tui/component/workspace-lease-row"
 import { SettingsFieldRow } from "@/nocowboy/cli/cmd/tui/component/settings-field-row"
 import {
   applySettingsPatch,
@@ -1046,7 +1047,7 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
       {/* Info Tab — original sidebar content */}
       <Show when={tab() === "info"}>
         <Show when={session()} fallback={<text fg={theme.textMuted}>{t("sidebar.noActiveSession")}</text>}>
-          <scrollbox flexGrow={1}><box flexShrink={0} gap={1} paddingRight={1}><TuiPluginRuntime.Slot name="sidebar_title" mode="single_winner" session_id={props.sessionID} title={session()!.title} share_url={session()!.share?.url}><box paddingRight={1}><text fg={theme.text}><b>{session()!.title}</b></text><Show when={session()!.workspaceID}><text fg={theme.textMuted}><Show when={workspace()} fallback={<WorkspaceLabel type="unknown" name={session()!.workspaceID!} status="error" icon />}>{(item: any) => <WorkspaceLabel type={item().type} name={item().name} status={project.workspace.status(item().id) ?? "error"} icon />}</Show></text></Show><Show when={session()!.share?.url}><text fg={theme.textMuted}>{session()!.share!.url}</text></Show></box></TuiPluginRuntime.Slot><TuiPluginRuntime.Slot name="sidebar_content" session_id={props.sessionID} /></box></scrollbox><box flexShrink={0} gap={1} paddingTop={1}><text fg={theme.textMuted} wrapMode="word">{project.data.instance.path.directory}{sync.data.vcs?.branch ? ":" + sync.data.vcs.branch : ""}</text><text fg={theme.textMuted} wrapMode="none"><span style={{ fg: theme.success }}>{icons.bullet}</span> <b>NoCowboy</b> <span>{InstallationVersion}</span></text><EscalationRow /></box>
+          <scrollbox flexGrow={1}><box flexShrink={0} gap={1} paddingRight={1}><TuiPluginRuntime.Slot name="sidebar_title" mode="single_winner" session_id={props.sessionID} title={session()!.title} share_url={session()!.share?.url}><box paddingRight={1}><text fg={theme.text}><b>{session()!.title}</b></text><Show when={session()!.workspaceID}><text fg={theme.textMuted}><Show when={workspace()} fallback={<WorkspaceLabel type="unknown" name={session()!.workspaceID!} status="error" icon />}>{(item: any) => <WorkspaceLabel type={item().type} name={item().name} status={project.workspace.status(item().id) ?? "error"} icon />}</Show></text></Show><Show when={session()!.share?.url}><text fg={theme.textMuted}>{session()!.share!.url}</text></Show></box></TuiPluginRuntime.Slot><TuiPluginRuntime.Slot name="sidebar_content" session_id={props.sessionID} /></box></scrollbox><box flexShrink={0} gap={1} paddingTop={1}><text fg={theme.textMuted} wrapMode="word">{project.data.instance.path.directory}{sync.data.vcs?.branch ? ":" + sync.data.vcs.branch : ""}</text><text fg={theme.textMuted} wrapMode="none"><span style={{ fg: theme.success }}>{icons.bullet}</span> <b>NoCowboy</b> <span>{InstallationVersion}</span></text><WorkspaceLeaseRow /><EscalationRow /></box>
         </Show>
       </Show>
 

@@ -2,6 +2,7 @@ import path from "path"
 import os from "os"
 import fs from "fs/promises"
 import { NoCowboySessionPrompt } from "@/nocowboy/session/prompt"
+import * as WorkspaceLease from "@/nocowboy/workspace/lease"
 import { NoCowboySessionMessageOrder } from "@/nocowboy/session/message-order"
 import { NoCowboySessionPromptQueue } from "@/nocowboy/session/prompt-queue"
 import { NoCowboySession } from "@/nocowboy/session"
@@ -2071,10 +2072,44 @@ export const layer = Layer.effect(
       // nocowboy_change - throttled self-heal of merged-but-unrecorded stages
       const roadmapReconcileAt = new Map<string, number>()
       const ctx = yield* InstanceState.context
+      const leaseRoot = ctx.worktree !== "/" ? ctx.worktree : ctx.directory
+      // Releasing is scoped to the run this session owns: a pause or a finish
+      // must never drop a lease that belongs to another session's run.
+      const releaseRunLease = Effect.fnUntraced(function* () {
+        const held = WorkspaceLease.owner()
+        if (!held || held.sessionID !== sessionID) return
+        yield* Effect.promise(() => WorkspaceLease.release(leaseRoot))
+      })
       const slog = elog.with({ sessionID })
       let structured: unknown
       let step = 0
       const session = yield* sessions.get(sessionID).pipe(Effect.orDie)
+
+      // Workspace lease: an active roadmap run owns the trunk. Acquiring here
+      // (not only in the command handler) covers a run restored after a
+      // restart, and a foreign lease pauses this run instead of letting two
+      // conductors write the same working tree.
+      const runGoal = GoalService.get(sessionID)
+      if (runGoal?.roadmap && runGoal.auto) {
+        const leaseRoot = ctx.worktree !== "/" ? ctx.worktree : ctx.directory
+        const acquired = yield* Effect.exit(
+          Effect.promise(() =>
+            WorkspaceLease.acquire({
+              root: leaseRoot,
+              sessionID,
+              ...(runGoal.runId ? { runId: runGoal.runId } : {}),
+              worktree: ctx.directory,
+            }),
+          ),
+        )
+        if (Exit.isFailure(acquired)) {
+          const error = Cause.squash(acquired.cause)
+          const text = error instanceof Error ? error.message : String(error)
+          const paused = GoalService.setAuto(sessionID, false)
+          yield* bus.publish(NoCowboySession.Event.Goal, { sessionID, goal: paused ?? null })
+          yield* Effect.logWarning("roadmap run paused: workspace lease is held by another run", { error: text })
+        }
+      }
 
       // nocowboy_change: resolve the routed agent ONCE, before the loop. The
       // recorded assistant agent is the canonical name (`build` resolves to
@@ -2632,6 +2667,7 @@ export const layer = Layer.effect(
               const health = readRoadmapHealth(roadmapRootForRun)
               if (!health.ok) {
                 const paused = GoalService.setAuto(sessionID, false)
+                yield* releaseRunLease()
                 yield* bus.publish(NoCowboySession.Event.Goal, { sessionID, goal: paused ?? null })
                 yield* sessions.updatePart({
                   id: PartID.ascending(),
@@ -2684,6 +2720,7 @@ export const layer = Layer.effect(
             if (Autopilot.runShouldEnd(goal, summary, auditDue)) {
               yield* Effect.logInfo("roadmap complete and audited, stopping autopilot")
               GoalService.clear(sessionID)
+              yield* releaseRunLease()
               yield* bus.publish(NoCowboySession.Event.Goal, { sessionID, goal: null })
               return "break" as const
             }
@@ -2724,12 +2761,14 @@ export const layer = Layer.effect(
             if (goalMet?.ok || goalMet?.impossible) {
               yield* Effect.logInfo(goalMet?.ok ? "goal met, stopping" : "goal impossible, stopping")
               GoalService.clear(sessionID)
+              yield* releaseRunLease()
               yield* bus.publish(NoCowboySession.Event.Goal, { sessionID, goal: null })
               return "break" as const
             }
             if (GoalService.exhausted(sessionID)) {
               yield* Effect.logInfo("goal turn budget exhausted, stopping")
               GoalService.clear(sessionID)
+              yield* releaseRunLease()
               yield* bus.publish(NoCowboySession.Event.Goal, { sessionID, goal: null })
               return "break" as const
             }
@@ -3162,6 +3201,37 @@ export const layer = Layer.effect(
       // nocowboy_change: /goal and /autopilot record their goal synchronously
       // (status/clear answer immediately). A "run" result falls through to the
       // command template so the agent executes the actual work.
+      if (input.command === "unlock") {
+        const force = input.arguments.trim().split(/\s+/).includes("--force")
+        if (!force) {
+          return yield* emitLocalMessage({
+            sessionID: input.sessionID,
+            messageID: input.messageID,
+            agent: "auto",
+            text: "Usage: /unlock --force — cancels the active roadmap run and then releases the workspace lease. Without --force nothing is changed.",
+          })
+        }
+        const result = yield* Effect.promise(() =>
+          WorkspaceLease.forceUnlock(roadmapRoot, (owner) => {
+            GoalService.setAuto(owner.sessionID, false)
+          }),
+        )
+        yield* publishGoalState()
+        return yield* emitLocalMessage({
+          sessionID: input.sessionID,
+          messageID: input.messageID,
+          agent: "auto",
+          text: result.ok
+            ? `Workspace lease released (${
+                result.stopped === "local"
+                  ? "the run was stopped first"
+                  : result.stopped === "signal"
+                    ? "the owner process was stopped first"
+                    : "a stale lock was cleared"
+              }).`
+            : `Force unlock failed: ${result.error}`,
+        })
+      }
       if (input.command === "goal") {
         const handled = NoCowboySessionPrompt.handleGoalCommand({
           sessionID: input.sessionID,
@@ -3183,6 +3253,13 @@ export const layer = Layer.effect(
           arguments: input.arguments,
         })
         yield* publishGoalState()
+        {
+          const held = WorkspaceLease.owner()
+          const heldGoal = held ? GoalService.get(held.sessionID) : undefined
+          if (held && (!heldGoal?.roadmap || !heldGoal.auto)) {
+            yield* Effect.promise(() => WorkspaceLease.release(roadmapRoot))
+          }
+        }
         if (handled.kind === "handled") {
           return yield* emitLocalMessage({
             sessionID: input.sessionID,
@@ -3256,6 +3333,9 @@ export const layer = Layer.effect(
             // repair: pause it instead of letting the next synthetic turn run.
             const existing = GoalService.get(input.sessionID)
             if (existing?.roadmap) GoalService.setAuto(input.sessionID, false)
+            if (WorkspaceLease.owner()?.sessionID === input.sessionID) {
+              yield* Effect.promise(() => WorkspaceLease.release(roadmapRoot))
+            }
             yield* publishGoalState()
             return yield* emitLocalMessage({
               sessionID: input.sessionID,
@@ -3305,6 +3385,42 @@ export const layer = Layer.effect(
           ...(archived.ok ? { archived: { moved: archived.moved } } : {}),
         })
         yield* publishGoalState()
+        {
+          // Take the trunk lease before the first conductor turn: from the
+          // moment a run is armed the working tree belongs to it.
+          const leaseGoal = GoalService.get(input.sessionID)
+          if (leaseGoal?.roadmap && leaseGoal.auto) {
+            const acquired = yield* Effect.exit(
+              Effect.promise(() =>
+                WorkspaceLease.acquire({
+                  root: roadmapRoot,
+                  sessionID: input.sessionID,
+                  ...(leaseGoal.runId ? { runId: leaseGoal.runId } : {}),
+                  worktree: directory,
+                }),
+              ),
+            )
+            if (Exit.isFailure(acquired)) {
+              const error = Cause.squash(acquired.cause)
+              const paused = GoalService.setAuto(input.sessionID, false)
+              yield* publishGoalState()
+              return yield* emitLocalMessage({
+                sessionID: input.sessionID,
+                messageID: input.messageID,
+                agent: "autopilot",
+                text: `${error instanceof Error ? error.message : String(error)}\n\nThe run was not started (goal paused). Read-only tools still work.`,
+              })
+            }
+          } else {
+            const held = WorkspaceLease.owner()
+            if (held) {
+              const ownerGoal = GoalService.get(held.sessionID)
+              if (!ownerGoal?.roadmap || !ownerGoal.auto) {
+                yield* Effect.promise(() => WorkspaceLease.release(roadmapRoot))
+              }
+            }
+          }
+        }
         if (handled.kind === "handled") {
           return yield* emitLocalMessage({
             sessionID: input.sessionID,
@@ -3855,6 +3971,22 @@ export const layer = Layer.effect(
         })
       }
       if (input.command === "workspace.import-backlog") {
+        const lease = WorkspaceLease.peek(roadmapRoot)
+        if (lease.held && !WorkspaceLease.heldByThisProcess(roadmapRoot)) {
+          const owner = lease.owner
+          return yield* emitLocalMessage({
+            sessionID: input.sessionID,
+            messageID: input.messageID,
+            agent: "auto",
+            text: [
+              "Backlog ingestion rejected: the trunk belongs to an active roadmap run.",
+              owner ? `owner session ${owner.sessionID}${owner.runId ? ` · run ${owner.runId}` : ""} · pid ${owner.pid}` : "",
+              "Stop the run, or run /unlock --force to cancel it and release the lease.",
+            ]
+              .filter(Boolean)
+              .join("\n"),
+          })
+        }
         // Internal RPC for the import button — deliberately NOT a registered
         // slash command: the toolbar is its only entry point (the CLI keeps
         // `nocowboy roadmap import`). The import must work without explaining
@@ -3868,7 +4000,7 @@ export const layer = Layer.effect(
           const regenerated = regenerateRoadmapDocs(roadmapRoot)
           if (!regenerated.ok) text.push("", `Warning: roadmap docs were not regenerated: ${regenerated.error}`)
           const commit = commitBacklogImport(roadmapRoot, result.movedSources)
-          if (commit.error) text.push("", `Warning: the import was not committed: ${commit.error}`)
+          if (commit.error) text.push("", `Warning: the ingestion was not committed: ${commit.error}`)
         }
         return yield* emitLocalMessage({
           sessionID: input.sessionID,

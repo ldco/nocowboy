@@ -1,5 +1,6 @@
 import path from "path"
 import os from "os"
+import { readFileSync, statSync } from "fs"
 import { randomBytes, randomUUID } from "crypto"
 import { mkdir, readFile, rm, stat, utimes, writeFile } from "fs/promises"
 import { Hash } from "./hash"
@@ -45,7 +46,14 @@ export namespace Flock {
     timeoutMs?: number
     baseDelayMs?: number
     maxDelayMs?: number
+    /** Heartbeat cadence; defaults to a third of `staleMs`. */
+    heartbeatMs?: number
     onWait?: Wait
+  }
+
+  /** The lock directory for a key (also useful to inspect it without waiting). */
+  export function lockPath(key: string, dir?: string) {
+    return path.join(dir ?? root(), Hash.fast(key) + ".lock")
   }
 
   type Opts = {
@@ -64,6 +72,48 @@ export namespace Flock {
   export interface Lease {
     release: () => Promise<void>
     [Symbol.asyncDispose]: () => Promise<void>
+  }
+
+  /**
+   * Boot id of this machine, when the platform exposes one. Combined with the
+   * pid it distinguishes a crashed owner from a live one across reboots: a
+   * recycled pid in a new boot is not the owner that wrote the metadata.
+   */
+  function bootId() {
+    try {
+      return readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim()
+    } catch {
+      return ""
+    }
+  }
+
+  /** True when the metadata names a process that cannot still be running. */
+  function ownerDead(meta: unknown): boolean {
+    if (typeof meta !== "object" || meta === null) return false
+    const row = meta as { pid?: unknown; hostname?: unknown; bootId?: unknown }
+    if (typeof row.pid !== "number" || row.pid <= 0) return false
+    if (typeof row.hostname !== "string" || row.hostname !== os.hostname()) return false
+    const current = bootId()
+    if (typeof row.bootId === "string" && row.bootId.length > 0 && current.length > 0 && row.bootId !== current) {
+      return true
+    }
+    try {
+      process.kill(row.pid, 0)
+      return false
+    } catch (err) {
+      // EPERM means the process exists but belongs to someone else.
+      return code(err) !== "EPERM"
+    }
+  }
+
+  async function ownerMetadata(metaPath: string) {
+    const raw = await readFile(metaPath, "utf8").catch(() => undefined)
+    if (!raw) return undefined
+    try {
+      return JSON.parse(raw) as unknown
+    } catch {
+      return undefined
+    }
   }
 
   function code(err: unknown) {
@@ -125,7 +175,13 @@ export namespace Flock {
   }
 
   async function stale(lockDir: string, heartbeatPath: string, metaPath: string, staleMs: number) {
-    // Stale detection allows automatic recovery after crashed owners.
+    // Stale detection allows automatic recovery after crashed owners. A pid
+    // and boot id in the metadata make a crash detectable immediately instead
+    // of waiting for the full stale window: a SIGKILLed owner stops bumping
+    // the heartbeat, but its process is gone right away.
+    const ownerMeta = await ownerMetadata(metaPath)
+    if (ownerDead(ownerMeta)) return true
+
     const now = wall()
     const heartbeat = await stats(heartbeatPath)
     if (heartbeat) {
@@ -207,6 +263,7 @@ export namespace Flock {
       token,
       pid: process.pid,
       hostname: os.hostname(),
+      bootId: bootId(),
       createdAt: new Date().toISOString(),
     }
 
@@ -318,7 +375,7 @@ export namespace Flock {
     const dir = input.dir ?? root()
 
     await mkdir(dir, { recursive: true })
-    const lockfile = path.join(dir, Hash.fast(key) + ".lock")
+    const lockfile = lockPath(key, dir)
     const lock = await acquireLockDir(
       lockfile,
       {
@@ -328,7 +385,7 @@ export namespace Flock {
       },
       cfg,
     )
-    lock.startHeartbeat()
+    lock.startHeartbeat(input.heartbeatMs)
 
     const release = () => lock.release()
     return {
@@ -337,6 +394,77 @@ export namespace Flock {
         return release()
       },
     }
+  }
+
+  /**
+   * One non-blocking acquisition attempt. A second process gets `undefined`
+   * immediately instead of waiting out a timeout — that is the distinction a
+   * workspace lease needs: "someone else owns the trunk" is an answer, not a
+   * wait.
+   */
+  export async function tryAcquire(key: string, input: Options = {}): Promise<Lease | undefined> {
+    input.signal?.throwIfAborted()
+    const cfg: Opts = {
+      staleMs: input.staleMs ?? defaultOpts.staleMs,
+      timeoutMs: input.timeoutMs ?? defaultOpts.timeoutMs,
+      baseDelayMs: input.baseDelayMs ?? defaultOpts.baseDelayMs,
+      maxDelayMs: input.maxDelayMs ?? defaultOpts.maxDelayMs,
+    }
+    const dir = input.dir ?? root()
+    await mkdir(dir, { recursive: true })
+    const lock = await tryAcquireLockDir(lockPath(key, dir), cfg)
+    if (!lock.acquired) return undefined
+    lock.startHeartbeat(input.heartbeatMs)
+    const release = () => lock.release()
+    return {
+      release,
+      [Symbol.asyncDispose]() {
+        return release()
+      },
+    }
+  }
+
+  export interface Inspection {
+    /** A live owner holds the lock right now. */
+    held: boolean
+    /** The directory exists but its owner is dead or its heartbeat expired. */
+    stale: boolean
+    path: string
+  }
+
+  /**
+   * Synchronous read-only view of a lock for UI and error messages. It never
+   * claims or clears anything: the authority stays the lock directory and the
+   * atomic acquisition in `tryAcquire`.
+   */
+  export function inspectSync(key: string, input: { dir?: string; staleMs?: number } = {}): Inspection {
+    const lockDir = lockPath(key, input.dir)
+    const staleMs = input.staleMs ?? defaultOpts.staleMs
+    const now = Date.now()
+    try {
+      const metaRaw = readFileSync(path.join(lockDir, "meta.json"), "utf8")
+      try {
+        if (ownerDead(JSON.parse(metaRaw) as unknown)) return { held: false, stale: true, path: lockDir }
+      } catch {
+        // Unreadable metadata is not authoritative; the heartbeat below still is.
+      }
+    } catch {
+      // No metadata yet: fresh acquisition writes it right after the lock dir.
+    }
+    const age = (file: string) => {
+      try {
+        return now - statSync(file).mtimeMs
+      } catch {
+        return undefined
+      }
+    }
+    const heartbeat = age(path.join(lockDir, "heartbeat"))
+    if (heartbeat !== undefined) return { held: heartbeat <= staleMs, stale: heartbeat > staleMs, path: lockDir }
+    const meta = age(path.join(lockDir, "meta.json"))
+    if (meta !== undefined) return { held: meta <= staleMs, stale: meta > staleMs, path: lockDir }
+    const dir = age(lockDir)
+    if (dir === undefined) return { held: false, stale: false, path: lockDir }
+    return { held: dir <= staleMs, stale: dir > staleMs, path: lockDir }
   }
 
   export async function withLock<T>(key: string, fn: () => Promise<T>, input: Options = {}) {

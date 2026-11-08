@@ -20,6 +20,7 @@ import { recordPhase } from "../nocowboy/phase-cost-store"
 import { NoCowboySessionProcessor } from "../nocowboy/session/processor"
 import * as SpecContract from "../nocowboy/spec/contract" // nocowboy_change - delegation contract warning
 import { NoCowboySession } from "../nocowboy/session"
+import * as WorkspaceLease from "../nocowboy/workspace/lease"
 import { Activity } from "../nocowboy/session/activity" // nocowboy_change
 import {
   attemptBudgetText,
@@ -344,6 +345,10 @@ export const TaskTool = Tool.define(
         }))
       if (workerItem && isolation) recordWorkerSession(isolation.parent.directory, workerItem, params.subagent_type, nextSession.id)
       NoCowboySession.register({ id: nextSession.id, parentID: ctx.sessionID, platform })
+      // The subagent inherits this process's workspace lease but may write only
+      // in the item worktree it was given. Registering the session is what lets
+      // the tool gate accept its edits there and refuse them anywhere else.
+      if (isolation) WorkspaceLease.registerSubagent(nextSession.id, isolation.worktree.directory)
 
       const msg = yield* MessageV2.get({ sessionID: ctx.sessionID, messageID: ctx.messageID }).pipe(Effect.orDie)
       if (msg.info.role !== "assistant") return yield* Effect.fail(new Error("Not an assistant message"))

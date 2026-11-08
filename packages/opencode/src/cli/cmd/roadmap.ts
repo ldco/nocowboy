@@ -10,6 +10,7 @@ import { archiveTerminalFeatures, readRoadmapMerged, readRoadmapPair } from "@/n
 import { roadmapWork } from "@/nocowboy/roadmap/work"
 import { runMetricsCli } from "@/nocowboy/roadmap/metrics"
 import { runWidthBenchmarkCli } from "@/nocowboy/roadmap/width-benchmark"
+import * as WorkspaceLease from "@/nocowboy/workspace/lease"
 import { cmd } from "./cmd"
 import { UI } from "../ui"
 
@@ -499,6 +500,14 @@ export const RoadmapCommand = cmd({
         command: "import",
         describe: "add new items from docs/backlog/ to docs/roadmap.json and move them to backlog/working/",
         handler: () => {
+          // The agent-facing import mutates the trunk. While a roadmap run owns
+          // it, a second process must not append to the same roadmap.
+          try {
+            WorkspaceLease.assertCommandAllowed(PROJECT_ROOT, "roadmap import")
+          } catch (error) {
+            process.stderr.write(`${error instanceof Error ? error.message : String(error)}${EOL}`)
+            process.exit(1)
+          }
           const result = importBacklog(PROJECT_ROOT)
           process.stdout.write(formatImportResult(result) + EOL)
           if (!result.ok) process.exit(1)
