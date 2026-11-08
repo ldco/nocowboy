@@ -9,7 +9,7 @@
 
 ## v1.23.0
 
-- ⬜ Contract drift: tools, events, permissions, roadmap verify
+- 🔵 Contract drift: tools, events, permissions, roadmap verify
   > ## Контекст
   >
   > RENAR Rule 2: код не является источником истины — при расхождении выигрывает
