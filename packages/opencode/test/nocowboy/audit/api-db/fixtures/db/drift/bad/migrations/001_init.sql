@@ -1,0 +1,3 @@
+CREATE TABLE "User" (
+  "id" TEXT PRIMARY KEY
+);

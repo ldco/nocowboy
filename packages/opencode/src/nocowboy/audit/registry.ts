@@ -29,6 +29,9 @@ import { CONTRACT_RULES } from "./rules/contract"
 import { DEPS_RULES } from "./deps/registry"
 import { BOUNDARY_RULES } from "./rules/boundary"
 import { ASSET_RULES } from "./rules/assets/index"
+import { API_RULES } from "./contract/api"
+import { DATABASE_RULES } from "./rules/database"
+import { registryDescriptor } from "./contract/domain/types"
 import { blockingPolicyFor, type BlockingRuleSpec } from "./precision/policy"
 
 export interface AuditRule {
@@ -320,6 +323,11 @@ export const CORE_RULES: readonly AuditRule[] = [
   // Non-code asset scope (css, html, config, infra, sql, manifests); append-only.
   // These rules emit hypothesis/info findings: scope, not hard gates.
   ...ASSET_RULES,
+  // API and database domains (OpenAPI/REST/gRPC/GraphQL/tRPC/WebSocket/webhooks,
+  // SQL/migrations/ORM). Hypothesis findings: scope, not hard gates until a
+  // shared clean-corpus case proves zero false positives.
+  ...API_RULES.map(registryDescriptor),
+  ...DATABASE_RULES.map(registryDescriptor),
   // Dependency/supply-chain rules are language-independent; append-only.
   // They precede the language packs because the packs are the catalog tail by
   // contract (`language-packs.test.ts`).

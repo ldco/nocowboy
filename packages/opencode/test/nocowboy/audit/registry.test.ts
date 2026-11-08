@@ -67,6 +67,7 @@ describe("AuditRuleRegistry", () => {
     expect(keys).toEqual([...keys].sort())
     expect([...new Set(rules.map((item) => item.language))]).toEqual([
       "any",
+      "csharp",
       "css",
       "dependency",
       "go",
@@ -76,6 +77,7 @@ describe("AuditRuleRegistry", () => {
       "manifest",
       "markdown",
       "python",
+      "ruby",
       "sql",
       "toml",
       "typescript",

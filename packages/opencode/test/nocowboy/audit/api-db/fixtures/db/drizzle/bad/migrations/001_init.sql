@@ -1,0 +1,7 @@
+CREATE TABLE orgs (
+  id TEXT PRIMARY KEY
+);
+CREATE TABLE users (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id)
+);

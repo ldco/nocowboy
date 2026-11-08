@@ -8,7 +8,6 @@
  * Pure: no filesystem, no engine.
  */
 
-import type { AuditCoverage } from "./registry"
 import type { AuditFinding, FindingSeverity } from "./finding"
 import { renderMetrics } from "./metrics/report"
 import type { MetricsReport } from "./metrics/types"
@@ -174,8 +173,13 @@ export function toSarif(findings: readonly AuditFinding[], options: SarifOptions
   }
 }
 
+/** Structural coverage shape: the report needs the language rows only. */
+interface TextCoverage {
+  languages: Array<{ language: string; findings: number; sources: string[] }>
+}
+
 export interface TextOptions {
-  coverage?: AuditCoverage
+  coverage?: TextCoverage
   /** Audit-quality metrics and their comparison baseline. */
   metrics?: MetricsReport
 }
@@ -250,6 +254,79 @@ export interface GroupedTextOptions extends TextOptions {
 /** Detail lines for one finding, without a surrounding report header. */
 export function renderFindingDetail(finding: AuditFinding): string[] {
   return findingLines(finding)
+}
+
+/** One API style or database engine row in a domain report section. */
+interface DomainSectionCoverage {
+  id: string
+  title: string
+  status: "checked" | "empty" | "unchecked" | "manual"
+  files: number
+  findings: number
+  reason?: string
+}
+
+export interface DomainSectionInput {
+  /** Section heading, e.g. `api` or `db`. */
+  heading: string
+  /** One-line summary printed under the heading. */
+  summary: string
+  coverage: readonly DomainSectionCoverage[]
+  findings: readonly AuditFinding[]
+  /** Detected technologies with no adapter; never rendered as a pass. */
+  unsupported: readonly { id: string; reason: string; files: number }[]
+  /** Human-only checks (backup/restore drill); attestation, never auto-pass. */
+  manual: readonly { id: string; title: string }[]
+  /** Rules proven silent on their clean fixtures; only these may block. */
+  blocking?: readonly string[]
+  /** Cap on fully rendered findings; the remainder is counted. */
+  maxFindings?: number
+}
+
+/**
+ * Render one API/database domain section.
+ *
+ * Every finding carries its evidence lines, every unsupported technology is
+ * named with its file count, and every human-only check is marked `attestation`
+ * rather than omitted. The section is therefore self-contained: a reader never
+ * has to know which checks the audit can perform to understand what it did not.
+ */
+export function renderDomainSection(input: DomainSectionInput): string[] {
+  const lines: string[] = []
+  lines.push(`${input.heading}: ${input.summary}`)
+  lines.push("  coverage:")
+  for (const entry of input.coverage) {
+    const detail = entry.status === "unchecked" || entry.status === "manual" ? ` (${entry.reason ?? entry.status})` : ""
+    lines.push(`    ${entry.id} [${entry.status}] ${entry.files} file(s), ${entry.findings} finding(s)${detail}`)
+  }
+  const visible = input.findings.slice(0, input.maxFindings ?? 40)
+  lines.push(`  findings (${input.findings.length}):`)
+  if (visible.length === 0) {
+    lines.push("    none")
+  } else {
+    for (const finding of visible) {
+      for (const line of findingLines(finding)) lines.push(`    ${line}`)
+    }
+    if (input.findings.length > visible.length) {
+      lines.push(`    … ${input.findings.length - visible.length} more finding(s)`)
+    }
+  }
+  if (input.unsupported.length > 0) {
+    lines.push("  unchecked (detected, no adapter):")
+    for (const entry of input.unsupported) {
+      lines.push(`    ${entry.id} (${entry.files} file(s)): ${entry.reason}`)
+    }
+  }
+  if (input.manual.length > 0) {
+    lines.push("  attestation required (manual, not auto-checked):")
+    for (const entry of input.manual) lines.push(`    ${entry.id}: ${entry.title}`)
+  }
+  if (input.blocking && input.blocking.length > 0) {
+    lines.push(`  blocking (clean-fixture FP=0, proven by tests): ${[...new Set(input.blocking)].join(", ")}`)
+  } else {
+    lines.push("  blocking: none (no rule has proven zero false positives)")
+  }
+  return lines
 }
 
 /**

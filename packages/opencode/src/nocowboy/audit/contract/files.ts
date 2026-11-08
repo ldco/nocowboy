@@ -71,7 +71,7 @@ const EXTRA_TEXT_BASENAMES: ReadonlySet<string> = new Set(["roadmap.json", "road
 
 const MAX_TEXT_BYTES = 4 * 1024 * 1024
 
-interface ContractFile {
+export interface ContractFile {
   /** Repository-relative path with forward slashes. */
   path: string
   source: string
@@ -107,16 +107,24 @@ export function extensionOf(path: string): string {
 }
 
 /** Whether the adapters can parse this file's text. */
-function isContractTextFile(path: string): boolean {
+function isContractTextFile(path: string, extraExtensions: ReadonlySet<string>): boolean {
   const base = baseName(path)
   if (base.endsWith(".csproj")) return true
   if (MANIFEST_BASENAMES.has(base)) return true
   if (EXTRA_TEXT_BASENAMES.has(base)) return true
-  return SOURCE_EXTENSIONS.has(extensionOf(path))
+  const extension = extensionOf(path)
+  return SOURCE_EXTENSIONS.has(extension) || extraExtensions.has(extension)
 }
 
-/** Walk `root`, collecting every file path and reading the parseable ones. */
-export function loadContractTree(root: string): ContractTree {
+/**
+ * Walk `root`, collecting every file path and reading the parseable ones.
+ *
+ * `extraExtensions` widens the read set for a domain adapter (SQL migrations,
+ * GraphQL SDL, proto, Prisma schemas, Ruby/C# sources) without changing what
+ * the contract-drift adapters see when the option is omitted.
+ */
+export function loadContractTree(root: string, options: { extraExtensions?: readonly string[] } = {}): ContractTree {
+  const extraExtensions = new Set((options.extraExtensions ?? []).map((entry) => entry.toLowerCase()))
   const paths: string[] = []
   const files: ContractFile[] = []
 
@@ -142,7 +150,7 @@ export function loadContractTree(root: string): ContractTree {
       if (!stat.isFile()) continue
       const path = toPosix(relative(root, full))
       paths.push(path)
-      if (!isContractTextFile(path) || stat.size > MAX_TEXT_BYTES) continue
+      if (!isContractTextFile(path, extraExtensions) || stat.size > MAX_TEXT_BYTES) continue
       try {
         files.push({ path, source: readFileSync(full, "utf-8") })
       } catch {
