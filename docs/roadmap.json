@@ -305,7 +305,25 @@
           "command": "bun run scripts/verify-roadmap.ts --all",
           "error": "FAIL audit-contract-drift\n    ✅ file docs/features/harness-review-quality-guard.md\n  📌 Harness width 8 benchmark [v1.26.5]\n    ✅ test packages/opencode/test/nocowboy/roadmap/width-benchmark.test.ts\n    ✅ file packages/opencode/src/nocowboy/roadmap/width-benchmark.ts\n    ✅ file docs/analysis/harness-width-8-benchmark.md\n    ✅ file docs/features/harness-width-8-benchmark.md\n  📌 Harness workspace lease [v1.26.5]\n    ✅ test packages/opencode/test/nocowboy/workspace-lease.test.ts\n    ✅ file packages/opencode/src/nocowboy/workspace/lease.ts\n    ✅ file docs/features/harness-workspace-lease.md\n  📌 Contract drift: tools, events, permissions, roadmap verify [v1.23.0]\n    ✅ file packages/opencode/src/nocowboy/audit/rules/contract.ts\n    ✅ file packages/opencode/src/nocowboy/audit/contract/typescript.ts\n    ✅ file packages/opencode/src/nocowboy/audit/contract/roadmap.ts\n    ✅ file packages/opencode/src/nocowboy/audit/contract/python.ts\n    ✅ file packages/opencode/src/nocowboy/audit/contract/go.ts\n    ✅ file scripts/contract-audit.ts\n    ✅ file docs/features/audit-contract-drift.md\n\n📊 317/318 features passed (913/914 directives)"
         }
-      }
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/item-pipeline.test.ts"
+        },
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/item-pipeline-contract.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/roadmap/item-pipeline.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/harness-item-pipeline.md"
+        }
+      ]
     },
     {
       "id": "harness-multi-runner",
@@ -329,7 +347,25 @@
           "command": "bun run scripts/verify-roadmap.ts --all",
           "error": "FAIL audit-contract-drift\n    ✅ file docs/features/harness-review-quality-guard.md\n  📌 Harness width 8 benchmark [v1.26.5]\n    ✅ test packages/opencode/test/nocowboy/roadmap/width-benchmark.test.ts\n    ✅ file packages/opencode/src/nocowboy/roadmap/width-benchmark.ts\n    ✅ file docs/analysis/harness-width-8-benchmark.md\n    ✅ file docs/features/harness-width-8-benchmark.md\n  📌 Harness workspace lease [v1.26.5]\n    ✅ test packages/opencode/test/nocowboy/workspace-lease.test.ts\n    ✅ file packages/opencode/src/nocowboy/workspace/lease.ts\n    ✅ file docs/features/harness-workspace-lease.md\n  📌 Contract drift: tools, events, permissions, roadmap verify [v1.23.0]\n    ✅ file packages/opencode/src/nocowboy/audit/rules/contract.ts\n    ✅ file packages/opencode/src/nocowboy/audit/contract/typescript.ts\n    ✅ file packages/opencode/src/nocowboy/audit/contract/roadmap.ts\n    ✅ file packages/opencode/src/nocowboy/audit/contract/python.ts\n    ✅ file packages/opencode/src/nocowboy/audit/contract/go.ts\n    ✅ file scripts/contract-audit.ts\n    ✅ file docs/features/audit-contract-drift.md\n\n📊 317/318 features passed (913/914 directives)"
         }
-      }
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/multi-runner.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/roadmap/runner-queue.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/roadmap/multi-runner.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/harness-multi-runner.md"
+        }
+      ]
     },
     {
       "id": "harness-slot-pool",
@@ -353,7 +389,21 @@
           "command": "bun run scripts/verify-roadmap.ts --all",
           "error": "FAIL audit-contract-drift\n    ✅ file docs/features/harness-review-quality-guard.md\n  📌 Harness width 8 benchmark [v1.26.5]\n    ✅ test packages/opencode/test/nocowboy/roadmap/width-benchmark.test.ts\n    ✅ file packages/opencode/src/nocowboy/roadmap/width-benchmark.ts\n    ✅ file docs/analysis/harness-width-8-benchmark.md\n    ✅ file docs/features/harness-width-8-benchmark.md\n  📌 Harness workspace lease [v1.26.5]\n    ✅ test packages/opencode/test/nocowboy/workspace-lease.test.ts\n    ✅ file packages/opencode/src/nocowboy/workspace/lease.ts\n    ✅ file docs/features/harness-workspace-lease.md\n  📌 Contract drift: tools, events, permissions, roadmap verify [v1.23.0]\n    ✅ file packages/opencode/src/nocowboy/audit/rules/contract.ts\n    ✅ file packages/opencode/src/nocowboy/audit/contract/typescript.ts\n    ✅ file packages/opencode/src/nocowboy/audit/contract/roadmap.ts\n    ✅ file packages/opencode/src/nocowboy/audit/contract/python.ts\n    ✅ file packages/opencode/src/nocowboy/audit/contract/go.ts\n    ✅ file scripts/contract-audit.ts\n    ✅ file docs/features/audit-contract-drift.md\n\n📊 317/318 features passed (913/914 directives)"
         }
-      }
+      },
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/slot-pool.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/roadmap/slot-pool.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/harness-slot-pool.md"
+        }
+      ]
     },
     {
       "id": "audit-contract-drift",

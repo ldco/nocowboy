@@ -158,6 +158,10 @@
   > - `docs/backlog/1.27.0/audit-batch-review.md` — LLM-ревью объединённого диффа; не дублируется здесь.
   >
   > Source: docs/backlog/working/1.26.5/harness-item-pipeline.md
+  `verify:test packages/opencode/test/nocowboy/item-pipeline.test.ts`
+  `verify:test packages/opencode/test/nocowboy/item-pipeline-contract.test.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/item-pipeline.ts`
+  `verify:file docs/features/harness-item-pipeline.md`
 - 🔵 Harness multi runner
   > > Релиз v1.26.5 (P2). Многопроцессный режим — только как раннеры одной очереди с единственным писателем trunk, а не как N независимых кондукторов.
   >
@@ -202,6 +206,10 @@
   > - `harness-merge-queue-default.md` — глобальная очередь merge'ей.
   >
   > Source: docs/backlog/working/1.26.5/harness-multi-runner.md
+  `verify:test packages/opencode/test/nocowboy/multi-runner.test.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/runner-queue.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/multi-runner.ts`
+  `verify:file docs/features/harness-multi-runner.md`
 - 🔵 Harness slot pool
   > > Релиз v1.26.5. Не волны «батч → merge всех → audit → следующий батч», а пул из W слотов: освободился слот — сразу берём следующий готовый item.
   >
@@ -250,5 +258,8 @@
   > - `harness-item-metrics.md` — доказательство ускорения.
   >
   > Source: docs/backlog/working/1.26.5/harness-slot-pool.md
+  `verify:test packages/opencode/test/nocowboy/slot-pool.test.ts`
+  `verify:file packages/opencode/src/nocowboy/roadmap/slot-pool.ts`
+  `verify:file docs/features/harness-slot-pool.md`
 
 ---
