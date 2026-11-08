@@ -583,7 +583,7 @@
     {
       "id": "audit-graph-core-rules",
       "title": "Детерминированные правила на knowledge-graph: циклы, слои, мёртвый код",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.23.0",
       "notes": "## Контекст\n\n`packages/opencode/src/nocowboy/knowledge-graph/` уже строит AST-граф:\n`file`/`symbol` узлы, import-рёбра, call-рёбра с честной confidence\n(`exact`/`heuristic`, ambiguous отбрасывается) и layer-правила. Это готовый\nмеханизм видеть кодовую базу целиком без чтения в контекст, но сейчас на нём\nработает только dashboard/impact, а не аудит.\n\nТикет добавляет первый слой бесплатных детерминированных находок: они дают\nполное покрытие репозитория и ноль токенов, LLM остаётся только семантика.\n\nВажно: tree-sitter в `@nocowboy/indexing` поддерживает ~40 расширений, но\nструктурированные definitions/call edges (`tree-sitter/ast.ts`) сейчас только\nTS/JS/TSX. Языко-независимый аудит обязан признавать это явно, а не молча\nпропускать файлы.\n\n## Что делает\n\n- Правило `import-cycles`: циклы импортов по `buildImportGraph`.\n- Правило `layer-violations`: импорт из UI в Data/API по\n  `DEFAULT_LAYER_RULES` (`knowledge-graph/layers.ts`).\n- Правило `dead-exports`: экспорт без входящих рёбер вне entrypoints allowlist.\n- Правило `unreachable-symbols`: символ без достижимого пути от entrypoints;\n  учитываются только call-рёбра `confidence=exact`, heuristic не является\n  доказательством.\n- AST-адаптер по языкам: `language → parse | definitions | calls`; для языка\n  без structured AST аудит выдаёт `unsupported-language` и учитывает его в\n  покрытии.\n- Capability matrix языков (`language`, `parse`, `definitions`, `calls`,\n  `confidence`) — единый источник для правил и отчёта.\n- Baseline-файл для legacy-нарушений и сравнение «новых нет».\n- Полный прогон по текущему репозиторию ≤ 60 секунд.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/knowledge-graph/ast.ts` — AST и call-рёбра.\n- `packages/opencode/src/nocowboy/knowledge-graph/importer.ts` — import-граф.\n- `packages/opencode/src/nocowboy/knowledge-graph/layers.ts` — layer-правила.\n- `packages/opencode/src/nocowboy/knowledge-graph/provider.ts` — контракт графа.\n- `packages/opencode/src/nocowboy/audit/rules/graph.ts` — новые правила.\n- `packages/opencode/src/nocowboy/audit/baseline.ts` — baseline.\n- `packages/nocowboy-indexing/src/tree-sitter/index.ts` — список расширений.\n- `packages/nocowboy-indexing/src/tree-sitter/languageParser.ts` — карта\n  языков/парсеров.\n- `packages/nocowboy-indexing/src/tree-sitter/ast.ts` — definitions/calls\n  (сейчас TS/JS/TSX).\n- `packages/opencode/test/nocowboy/audit/graph/` — фикстуры и тесты.\n\n## AC\n\n- Фикстура `A→B→A` даёт cycle-находку; на текущем дереве новых циклов сверх\n  baseline нет (critical).\n- Layer violation ловится на фикстуре `UI→Data`; реальные нарушения только из\n  baseline (тест).\n- Dead export: экспорт без входящих рёбер вне allowlist даёт находку,\n  использованный экспорт не флагается (тест).\n- Unreachable symbol: heuristic-ребро не создаёт находку, exact — создаёт\n  (тест).\n- Повторный прогон на неизменённом дереве даёт 0 новых находок; ratchet-тест.\n- Capability matrix покрыта тестом: `ts`/`py`/`go`/`rs`/`c` присутствуют,\n  `calls` отмечен только для TS/JS/TSX.\n- Файл неподдержанного языка даёт находку `unsupported-language` или явную\n  запись покрытия, а не молча пропускается (critical).\n- Полный прогон ≤ 60s на текущем репозитории (замер в тесте).\n- `bun run typecheck` и целевые тесты зелёные.\n\n**Priority:** P0\n**Version при импорте:** v1.23.0\n\nSource: docs/backlog/working/1.23.0/audit-graph-core-rules.md\nAudit #2 FAILED at 2026-11-06T22:20:53.453Z: 📊 263/264 features passed (678/679 directives)\nAudit #2 FAILED — re-opened for a fix: FAIL audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n    ✅ test packages/opencode/test/nocowboy/audit/semantic/live.test.ts\n  📌 Audit semantic live verifier [v1.26.0]\n    ✅ file docs/features/audit-semantic-live-ve\nAudit #2 FAILED — re-opened for a fix: FAIL audit-unsafe-leaks, audit-contract-drift, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n  📌 Self-application: аудит на самом NoCowboy как release-артефакт [v1.24.0]\n    ✅ test packages/opencode/test/nocowboy",
       "source": "docs/backlog/finished/1.23.0/audit-graph-core-rules.md",
@@ -628,24 +628,13 @@
           "path": "docs/features/audit-graph-core-rules.md"
         }
       ],
-      "remediation": {
-        "reason": "FAIL audit-unsafe-leaks, audit-contract-drift, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n  📌 Self-application: аудит на самом NoCowboy как release-артефакт [v1.24.0]\n    ✅ test packages/opencode/test/nocowboy/audit/release-report.test.ts\n    ✅ test packages/opencode/test/nocowboy/audit/languages/matcher.test.ts\n    ✅ file packages/opencode/src/nocowboy/audit/release-report.ts\n    ✅ file scripts/audit-rele",
-        "why": "the verifier named no failed directive; diagnose before choosing a fix",
-        "failed": [],
-        "agents": [
-          "architect",
-          "planner",
-          "worker",
-          "reviewer"
-        ],
-        "epic": true,
-        "at": "2026-11-08T16:35:21.820Z",
+      "review": {
+        "started_at": "2026-11-08T16:56:41.787Z",
+        "merged_at": "2026-11-08T17:17:57.835Z",
+        "merged_sha": "d0597432a9f9fa471a67ce346e032fbe68519897",
         "attempts": 1
       },
-      "review": {
-        "attempts": 1,
-        "started_at": "2026-11-08T16:56:41.787Z"
-      }
+      "remediation_attempts": 1
     },
     {
       "id": "audit-self-application-report",
