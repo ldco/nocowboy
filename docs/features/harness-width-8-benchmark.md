@@ -13,7 +13,7 @@ Implementation commit: `142febf267` (branch `task/harness-width-8-benchmark`).
 | `packages/opencode/src/nocowboy/session/goal.ts` | `DEFAULT_ROADMAP_PARALLEL` raised 4 → 8 on the measured 39.3% wall-time gain; `ROADMAP_PARALLEL_MAX` stays 8 with the 10/12 measurement and rationale in the comment. |
 | `packages/opencode/src/cli/cmd/roadmap.ts` | New route `roadmap benchmark-width [--widths 4,6,8,10,12] [--base 4] [--max 8] [--json] [--markdown]`. |
 | `scripts/benchmark-width.ts` | Root reproducer: `bun run scripts/benchmark-width.ts`. |
-| `packages/opencode/test/nocowboy/roadmap/width-benchmark.test.ts` | 17 tests: determinism, exact slot accounting, provider/heavy waits, scheduler order, seeded verify failure routing, injected audit failure routing, saturation, recommendation, cap guards, CLI. |
+| `packages/opencode/test/nocowboy/roadmap/width-benchmark.test.ts` | 18 tests: determinism, exact slot accounting, provider/heavy waits, scheduler order, seeded verify failure routing, injected audit failure routing, item-metrics `{run, summary, items}` contract, saturation, recommendation, cap guards, CLI. |
 | `docs/analysis/harness-width-8-benchmark.md` | Committed report with all numbers, method, reproducer, decision, cap rationale, limitations and AC evidence. |
 | `docs/features/harness-item-metrics.md` | The stale "width stays 4" sentence now points at the measured decision. |
 
@@ -29,6 +29,10 @@ Implementation commit: `142febf267` (branch `task/harness-width-8-benchmark`).
   merge (`harness-slot-pool` semantics). Widths above the cap repeat the
   production window instead of bypassing the selector, which is how 10/12 are
   measured without changing the cap.
+- **Contract:** each width run exposes the exact `{ run, summary, items }`
+  payload of `roadmap metrics --json`; `summary` is `summarizeRun(items)` from
+  `roadmap/metrics.ts`, so the comparison consumes the item-metrics contract
+  instead of defining a second measurement shape.
 - **Governor:** effective limits from `resolveGovernorLimits({}, {})` with the
   environment ignored, so a developer's `NOCOWBOY_*` variables cannot change the
   committed report. Provider 6, heavy 4, 240 calls/h, 3 retries.
@@ -137,10 +141,12 @@ ROADMAP_PARALLEL_MAX: 8 (keep)
 | AC | Evidence |
 |---|---|
 | 1. Reproducible 4/6/8 report over one item set, committed in `docs/analysis/` | `docs/analysis/harness-width-8-benchmark.md`; item-set hash `4298dc4d5095e2a1`; fixed seed/epoch; determinism test compares two full runs byte-for-byte; `bun run scripts/benchmark-width.ts`. |
+| Goal 5. Benchmark consumes the item-metrics JSON contract | Every `runs[]` entry is `{ run, summary, items }`; test asserts `run.summary` equals `summarizeRun(run.items)` and every item carries all six phases, so the report numbers are the metrics module's own derivation. |
 | 2. Width 8 measured gain, or an explanation | 22m 8s vs 36m 27s (39.3% less wall time), 54.22 vs 32.92 items/h, 17.0% over width 6; table in the report. |
 | 3. No rise in false-PASS/escaped defects; failures routed | Seeded verify failure caught and routed at all widths (`verification.failures = 1`, `retries = 1`, `escaped = 0`); audit-failure test (2 attempts, 1 fail, 6 routed, all done only after PASS, false-PASS 0); all widths report `falsePass = 0`, `escapedDefects = 0`. |
 | 4. Default changed only on data; `ROADMAP_PARALLEL_MAX` and rationale documented | `recommendWidth` guard applied; `DEFAULT_ROADMAP_PARALLEL = 8`; `ROADMAP_PARALLEL_MAX = 8` comment cites the 10/12 wait figures; report has a dedicated "Why the cap stays 8" section. |
 | 5. If 8 saturates, a 10–12 measurement and a cap decision are recorded | Widths 10/12 measured in the same run; saturation detector reports no wall-time plateau through 12, but the cap decision records the provider-wait explosion (16.8% / 25.3%) and keeps 8 explicitly. |
+| 6. Tests cover the harness itself | 18 tests: fixed-width determinism (byte-identical full runs), item-metrics contract equality, exact slot accounting, waits/429s, scheduler order, failure routing, audit routing, saturation detection, recommendation guards, cap decision, CLI text/JSON/markdown and invalid input. |
 
 ## Limitations (honest)
 

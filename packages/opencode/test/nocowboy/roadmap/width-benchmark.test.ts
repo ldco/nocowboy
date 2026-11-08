@@ -24,6 +24,7 @@ import {
 } from "../../../src/nocowboy/roadmap/width-benchmark"
 import { Autopilot } from "../../../src/nocowboy/session/autopilot"
 import { DEFAULT_ROADMAP_PARALLEL, ROADMAP_PARALLEL_MAX } from "../../../src/nocowboy/session/goal"
+import { PHASES, summarizeRun } from "../../../src/nocowboy/roadmap/metrics"
 
 function summaryFor(ids: readonly string[]): Autopilot.RoadmapSummary {
   return {
@@ -85,6 +86,25 @@ describe("simulation determinism", () => {
     expect(run.wallMs).toBeGreaterThan(0)
     expect(run.throughputPerHour).toBeGreaterThan(0)
     expect(run.bottleneck).not.toBeNull()
+  })
+})
+
+describe("item-metrics contract", () => {
+  it("exposes the same {run, summary, items} payload as roadmap metrics --json", () => {
+    const result = runWidthBenchmark({ widths: [4, 8] })
+    for (const run of result.runs) {
+      expect(run.run).toBe(`width-bench-${run.width}`)
+      expect(run.items).toHaveLength(WIDTH_BENCHMARK_ITEM_COUNT)
+      // The report reads summary.wallMs/throughput/phases, so the summary must
+      // be the metrics module's own derivation of the recorded items — not a
+      // parallel calculation with a different shape.
+      expect(run.summary).toEqual(summarizeRun(run.items))
+      expect(run.summary.wallMs).toBe(run.wallMs)
+      expect(run.summary.throughputPerHour).toBe(run.throughputPerHour)
+      for (const item of run.items) {
+        for (const phase of PHASES) expect(item.phases[phase]).toBeDefined()
+      }
+    }
   })
 })
 

@@ -49,7 +49,9 @@ The model goes through the **real** scheduling and metrics code:
 - phase records and summary: `newItemMetrics`, `applyPhaseUpdate`, `appendWait`,
   `completeItem`, `summarizeRun` (`roadmap/metrics.ts`), i.e. the p50/p90,
   wall-time and throughput numbers have exactly the semantics the operator sees
-  in `nocowboy roadmap metrics`.
+  in `nocowboy roadmap metrics`. Each width run is exposed as the same
+  `{ run, summary, items }` payload that `roadmap metrics --json` emits; a test
+  asserts `summary` equals `summarizeRun(items)` instead of a parallel shape.
 
 The fake clock is a discrete-event loop: every task has a duration; slots are
 granted FIFO; a queue wait is recorded on the item with `kind: "provider"` or
@@ -218,6 +220,6 @@ plateau.
   cap documented against the 10/12 measurement.
 - `packages/opencode/src/cli/cmd/roadmap.ts` — `roadmap benchmark-width`.
 - `scripts/benchmark-width.ts` — root reproducer.
-- `packages/opencode/test/nocowboy/roadmap/width-benchmark.test.ts` — 17 tests:
+- `packages/opencode/test/nocowboy/roadmap/width-benchmark.test.ts` — 18 tests:
   determinism, slot accounting, waits/429s, scheduler order, failure routing,
   audit routing, saturation, recommendation, cap, CLI.
