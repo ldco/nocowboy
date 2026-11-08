@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "feature": "audit-unsafe-leaks",
+  "branch": "task/audit-unsafe-leaks",
+  "merged_sha": "9d15ccc2a8e28664feace0d39ddd094b6c7a3f9e",
+  "head": "9d15ccc2a8e28664feace0d39ddd094b6c7a3f9e",
+  "tree": "ea4c73566c4779b868cdcb6b41c913bc005f6001",
+  "at": "2026-11-08T17:15:47.448Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}

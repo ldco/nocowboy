@@ -489,7 +489,7 @@
     {
       "id": "audit-unsafe-leaks",
       "title": "Правила unsafe-паттернов и утечек ресурсов",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.23.0",
       "notes": "## Контекст\n\n`scripts/quality-ratchet.ts` уже охраняет два класса дефектов: необъяснённый\nпустой `catch` и рост `as any`. Это правильная модель (baseline, «только\nвниз»), но два правила не покрывают реальные аварии: orphan MCP proxy жил\n1d10h, потому что spawn не имел idle exit; такие утечки и незавершённые\nпромисы детерминированно ловятся по AST.\n\n## Что делает\n\nРасширяет ratchet до восьми правил:\n\n- non-null assertion (`value!`);\n- floating promise (промис без `await`/`void`/`.catch`);\n- unawaited async call;\n- `process.exit` вне entrypoint;\n- raw `child_process` вместо разрешённого seam;\n- `spawn` без cleanup/kill;\n- listener без `off`/`removeListener`;\n- timer без `clearTimeout`/`clearInterval`.\n\nКаждое правило — отдельный matcher, baseline и запрет роста.\n\n## Точки кода\n\n- `scripts/quality-ratchet.ts` — движок и реестр правил.\n- `scripts/quality-baseline.json` — baseline.\n- `packages/opencode/src/nocowboy/audit/rules/unsafe.ts` — AST-правила.\n- `packages/opencode/src/nocowboy/mcp/lifecycle.ts` — эталон класса\n  orphan-процесса.\n- `packages/opencode/test/nocowboy/audit/unsafe/` — fail/pass фикстуры.\n\n## AC\n\n- Каждое из восьми правил имеет fail- и pass-фикстуру (critical).\n- Класс orphan MCP proxy: фикстура `spawn` без cleanup даёт находку с\n  `file:line`, версия с cleanup — нет.\n- Ratchet: рост baseline блокирует `exit 1`, уменьшение обновляет baseline.\n- Существующие `empty catch` и `as any` сохраняют поведение (регрессионный\n  тест).\n- На текущем дереве нет новых находок сверх baseline.\n- `bun run typecheck` и целевые тесты зелёные.\n\n**Priority:** P1\n**Version при импорте:** v1.23.0\n\nSource: docs/backlog/working/1.23.0/audit-unsafe-leaks.md\nAudit #2 FAILED — re-opened for a fix: FAIL audit-unsafe-leaks, audit-contract-drift, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n  📌 Self-application: аудит на самом NoCowboy как release-артефакт [v1.24.0]\n    ✅ test packages/opencode/test/nocowboy",
       "source": "docs/backlog/finished/1.23.0/audit-unsafe-leaks.md",
@@ -518,24 +518,13 @@
           "path": "docs/features/audit-unsafe-leaks.md"
         }
       ],
-      "remediation": {
-        "reason": "FAIL audit-unsafe-leaks, audit-contract-drift, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n  📌 Self-application: аудит на самом NoCowboy как release-артефакт [v1.24.0]\n    ✅ test packages/opencode/test/nocowboy/audit/release-report.test.ts\n    ✅ test packages/opencode/test/nocowboy/audit/languages/matcher.test.ts\n    ✅ file packages/opencode/src/nocowboy/audit/release-report.ts\n    ✅ file scripts/audit-rele",
-        "why": "the verifier named no failed directive; diagnose before choosing a fix",
-        "failed": [],
-        "agents": [
-          "architect",
-          "planner",
-          "worker",
-          "reviewer"
-        ],
-        "epic": false,
-        "at": "2026-11-08T16:35:21.820Z",
+      "review": {
+        "started_at": "2026-11-08T16:56:40.593Z",
+        "merged_at": "2026-11-08T17:15:47.449Z",
+        "merged_sha": "9d15ccc2a8e28664feace0d39ddd094b6c7a3f9e",
         "attempts": 1
       },
-      "review": {
-        "attempts": 1,
-        "started_at": "2026-11-08T16:56:40.593Z"
-      }
+      "remediation_attempts": 1
     },
     {
       "id": "audit-contract-drift",
