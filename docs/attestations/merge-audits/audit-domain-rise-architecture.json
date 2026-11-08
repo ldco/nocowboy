@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "audit-domain-rise-architecture",
+  "branch": "task/audit-domain-rise-architecture",
+  "merged_sha": "b4bcaac8a7a1f6d477ff122dbe0eb9869dd35d5c",
+  "head": "b4bcaac8a7a1f6d477ff122dbe0eb9869dd35d5c",
+  "tree": "50b7f00983b7697c16330b86db941579a9784d06",
+  "at": "2026-11-08T06:57:21.374Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "b4bcaac8a7a1 vs b4bcaac8a7a1"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
