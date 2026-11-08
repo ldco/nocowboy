@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "feature": "audit-graph-core-rules",
+  "branch": "task/audit-graph-core-rules",
+  "merged_sha": "cbc23939933d1aa71fe6adc254571c7f0042886e",
+  "head": "cbc23939933d1aa71fe6adc254571c7f0042886e",
+  "tree": "225d745e72e6af65c722f7458ee35f164bec198f",
+  "at": "2026-11-08T14:33:59.672Z",
+  "source": "finish",
+  "checks": [
+    {
+      "name": "head-is-branch-tip",
+      "ok": true,
+      "detail": "cbc23939933d vs cbc23939933d"
+    },
+    {
+      "name": "branch-in-trunk-history",
+      "ok": true
+    },
+    {
+      "name": "tree-matches-branch",
+      "ok": true
+    },
+    {
+      "name": "trunk-clean-after-merge",
+      "ok": true
+    }
+  ]
+}
