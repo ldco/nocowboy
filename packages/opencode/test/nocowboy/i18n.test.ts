@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { I18n, phrases, translatePhrase } from "@tui/context/i18n-catalog"
+import { resetI18n, tData } from "@tui/context/i18n"
 import { resolveLanguage } from "@tui/context/language"
 import { cacheKey as agentCacheKey } from "../../src/nocowboy/agent/index"
 import type { Config } from "../../src/config/config"
@@ -22,10 +23,10 @@ describe("i18n dictionary", () => {
   })
 
   test("selects the locale from the lang code", () => {
-    expect(I18n.getStrings("ru")["sidebar.settings"]).toBe("Настройки")
-    expect(I18n.getStrings("ru-RU")["sidebar.settings"]).toBe("Настройки")
-    expect(I18n.getStrings("en")["sidebar.settings"]).toBe("Settings")
-    expect(I18n.getStrings("de")["sidebar.settings"]).toBe("Settings")
+    expect(I18n.getStrings("ru")["settings.title"]).toBe("Настройки")
+    expect(I18n.getStrings("ru-RU")["settings.title"]).toBe("Настройки")
+    expect(I18n.getStrings("en")["settings.title"]).toBe("Settings")
+    expect(I18n.getStrings("de")["settings.title"]).toBe("Settings")
   })
 
   test("the newer sidebar and session keys are translated", () => {
@@ -110,6 +111,43 @@ describe("i18n dictionary", () => {
   })
 })
 
+// Question requests carry their labels as data (`questionKey`, `headerKey`,
+// `labelKey`, `descriptionKey`) because the server does not know the client's
+// language. Those keys are untyped string data, so the typecheck cannot guard
+// them; the coverage detector guards the ones we ship, and `tData` degrades an
+// unknown tool-supplied key to the source text instead of a `[MISSING: …]` mark.
+describe("data-carried keys", () => {
+  test("tData translates a known key and keeps the server text for unknown ones", () => {
+    resetI18n()
+    expect(tData("plan.followup.header", "Implement")).toBe("Implement")
+    expect(tData("snapshot.slowRepo.answer.disable", "Disable for this project")).toBe("Disable for this project")
+    expect(tData("never.added", "Source text")).toBe("Source text")
+    expect(tData(undefined, "Source text")).toBe("Source text")
+    expect(tData("", "Source text")).toBe("Source text")
+  })
+
+  test("tData does not reach into Object.prototype for a crafted key", () => {
+    resetI18n()
+    for (const key of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
+      expect(tData(key, "fallback")).toBe("fallback")
+    }
+  })
+
+  test("the blocking question dialog renders data-carried keys, not raw English", () => {
+    const src = readFileSync(
+      path.join(import.meta.dir, "../../src/nocowboy/cli/cmd/tui/routes/session/question.tsx"),
+      "utf-8",
+    )
+    expect(src).toContain("tData(q.headerKey, q.header)")
+    expect(src).toContain('tData(question()?.questionKey, question()?.question ?? "")')
+    expect(src).toContain("tData(opt.labelKey, opt.label)")
+    expect(src).toContain("tData(opt.descriptionKey, opt.description)")
+    for (const literal of ["(not answered)", "select all that apply", "Type your own answer"]) {
+      expect(src, `question.tsx still has the literal ${literal}`).not.toContain(literal)
+    }
+  })
+})
+
 describe("locale in the agent cache key and cross-project consistency", () => {
   test("the agent cache key includes lang, so a language switch rebuilds agents", () => {
     expect(agentCacheKey({ lang: "ru" } as Config.Info)).not.toBe(agentCacheKey({ lang: "en" } as Config.Info))
@@ -117,9 +155,9 @@ describe("locale in the agent cache key and cross-project consistency", () => {
   })
 
   test("RU→EN→RU returns to the same strings", () => {
-    const ru1 = I18n.getStrings("ru")["sidebar.settings"]
-    const en = I18n.getStrings("en")["sidebar.settings"]
-    const ru2 = I18n.getStrings("ru")["sidebar.settings"]
+    const ru1 = I18n.getStrings("ru")["settings.title"]
+    const en = I18n.getStrings("en")["settings.title"]
+    const ru2 = I18n.getStrings("ru")["settings.title"]
     expect(ru1).toBe(ru2)
     expect(ru1).not.toBe(en)
   })

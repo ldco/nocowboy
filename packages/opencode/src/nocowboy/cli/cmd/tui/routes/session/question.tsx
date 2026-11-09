@@ -9,7 +9,7 @@ import { SplitBorder } from "@tui/component/border"
 import { useDialog } from "@tui/ui/dialog"
 import { useTuiConfig } from "@tui/context/tui-config"
 import { useBindings } from "@tui/keymap"
-import { t } from "@tui/context/i18n"
+import { t, tData } from "@tui/context/i18n"
 import { icons } from "@/nocowboy/icons"
 
 export function QuestionPrompt(props: {
@@ -324,7 +324,7 @@ export function QuestionPrompt(props: {
                             : theme.textMuted
                       }
                     >
-                      {q.header}
+                      {tData(q.headerKey, q.header)}
                     </text>
                   </box>
                 )
@@ -352,8 +352,8 @@ export function QuestionPrompt(props: {
           <box paddingLeft={1} gap={1}>
             <box>
               <text fg={theme.text}>
-                {question()?.question}
-                {multi() ? " (select all that apply)" : ""}
+                {tData(question()?.questionKey, question()?.question ?? "")}
+                {multi() ? ` ${t("question.selectAll")}` : ""}
               </text>
             </box>
             <box>
@@ -361,6 +361,9 @@ export function QuestionPrompt(props: {
                 {(opt, i) => {
                   const active = () => i() === store.selected
                   const picked = () => store.answers[store.tab]?.includes(opt.label) ?? false
+                  // Display the translated label; the reply stays the canonical
+                  // English `opt.label` the server matches on.
+                  const label = () => tData(opt.labelKey, opt.label)
                   return (
                     <box
                       onMouseOver={() => moveTo(i())}
@@ -378,7 +381,7 @@ export function QuestionPrompt(props: {
                         </box>
                         <box backgroundColor={active() ? theme.backgroundElement : undefined}>
                           <text fg={active() ? theme.secondary : picked() ? theme.success : theme.text}>
-                            {multi() ? `[${picked() ? icons.check : " "}] ${opt.label}` : opt.label}
+                            {multi() ? `[${picked() ? icons.check : " "}] ${label()}` : label()}
                           </text>
                         </box>
                         <Show when={!multi()}>
@@ -387,7 +390,7 @@ export function QuestionPrompt(props: {
                       </box>
 
                       <box paddingLeft={3}>
-                        <text fg={theme.textMuted}>{opt.description}</text>
+                        <text fg={theme.textMuted}>{tData(opt.descriptionKey, opt.description)}</text>
                       </box>
                     </box>
                   )
@@ -410,7 +413,7 @@ export function QuestionPrompt(props: {
                     </box>
                     <box backgroundColor={other() ? theme.backgroundElement : undefined}>
                       <text fg={other() ? theme.secondary : customPicked() ? theme.success : theme.text}>
-                        {multi() ? `[${customPicked() ? icons.check : " "}] Type your own answer` : "Type your own answer"}
+                        {multi() ? `[${customPicked() ? icons.check : " "}] ${t("question.ownAnswer")}` : t("question.ownAnswer")}
                       </text>
                     </box>
 
@@ -462,9 +465,9 @@ export function QuestionPrompt(props: {
               return (
                 <box paddingLeft={1}>
                   <text>
-                    <span style={{ fg: theme.textMuted }}>{q.header}:</span>{" "}
+                    <span style={{ fg: theme.textMuted }}>{tData(q.headerKey, q.header)}:</span>{" "}
                     <span style={{ fg: answered() ? theme.text : theme.error }}>
-                      {answered() ? value() : "(not answered)"}
+                      {answered() ? value() : t("question.notAnswered")}
                     </span>
                   </text>
                 </box>

@@ -6,14 +6,7 @@ import { Effect, Context, Layer } from "effect"
 
 export namespace I18n {
   export type Key =
-    | "sidebar.sessions"
-    | "sidebar.settings"
     | "sidebar.newSession"
-    | "sidebar.search"
-    | "sidebar.today"
-    | "sidebar.yesterday"
-    | "sidebar.earlier"
-    | "sidebar.pinned"
     | "sidebar.info"
     | "sidebar.history"
     | "sidebar.templates"
@@ -119,18 +112,14 @@ export namespace I18n {
     | "roadmap.unknown"
     | "roadmap.unknownHint"
     | "roadmap.mismatch"
-    | "roadmap.auditWaiting"
     | "roadmap.auditAutoRun"
     | "roadmap.auditAutoNextRun"
     | "roadmap.auditLastFailed"
-    | "roadmap.auditPassed"
-    | "roadmap.auditFailed"
     | "roadmap.auditBlockedByRunning"
     | "roadmap.ticketStatus"
     | "roadmap.ticketAgent"
     | "roadmap.ticketCreated"
     | "roadmap.ticketChanged"
-    | "roadmap.ticketLoading"
     | "roadmap.ticketNotFound"
     | "roadmap.ticketEmpty"
     | "roadmap.ticketCreate"
@@ -143,24 +132,11 @@ export namespace I18n {
     | "roadmap.ticketInvalidID"
     | "roadmap.ticketUnknownStatus"
     | "roadmap.ticketArchived"
-    | "roadmap.ticketReadFailed"
     | "sessions.allWorktrees"
     | "sessions.currentWorktree"
-    | "dialog.ok"
-    | "dialog.cancel"
-    | "dialog.close"
-    | "dialog.save"
-    | "dialog.confirm"
-    | "dialog.discard"
     | "settings.title"
     | "settings.language"
     | "settings.languagePinned"
-    | "settings.model"
-    | "settings.theme"
-    | "settings.provider"
-    | "settings.instructions"
-    | "settings.about"
-    | "settings.restart"
     | "settings.section.providers"
     | "settings.section.model"
     | "settings.section.agent"
@@ -175,7 +151,6 @@ export namespace I18n {
     | "settings.defaultAgentDesc"
     | "settings.agentModel"
     | "settings.agentModelDesc"
-    | "settings.inheritDefault"
     | "settings.inheritValue"
     | "settings.automaticFirst"
     | "settings.automaticSmall"
@@ -193,8 +168,6 @@ export namespace I18n {
     | "settings.sourceDefault"
     | "settings.selectValue"
     | "settings.providersHint"
-    | "settings.providerConnected"
-    | "settings.providerNotConnected"
     | "settings.permission.bash"
     | "settings.permission.bashDesc"
     | "settings.permission.edit"
@@ -252,31 +225,13 @@ export namespace I18n {
     | "indexing.errorTitle"
     | "settings.field.mcp"
     | "settings.field.mcpDesc"
-    | "error.generic"
-    | "error.timeout"
-    | "error.notFound"
-    | "error.permissionDenied"
-    | "status.ready"
     | "status.thinking"
     | "status.writing"
     | "status.agentWorking"
     | "status.agentsWorking"
-    | "status.error"
-    | "status.toolCall"
-    | "session.empty"
-    | "session.agent"
-    | "session.context"
-    | "search.placeholder"
     | "search.noResults"
-    | "settings.providers"
-    | "settings.codeIndexing"
-    | "settings.agentModels"
-    | "settings.agentModelsCta"
-    | "settings.lsp"
-    | "settings.mcpServers"
     | "status.enabled"
     | "status.disabled"
-    | "status.unknown"
     | "permission.title"
     | "permission.allow"
     | "permission.allowAlways"
@@ -374,14 +329,11 @@ export namespace I18n {
     | "whichKey.noBindings"
     | "mcp.needsAuth"
     | "sidebar.todo"
-    | "sidebar.modifiedFiles"
     | "sidebar.changedFilesSummary"
     | "sidebar.context"
     | "mcp.connected"
     | "mcp.disabled"
     | "mcp.needsClientId"
-    | "home.welcome"
-    | "chat.inputPlaceholder"
     | "sidebar.usage"
     | "sidebar.backgroundProcesses"
     | "sidebar.mcp"
@@ -393,30 +345,12 @@ export namespace I18n {
     | "sidebar.usage.completion"
     | "sidebar.usage.costPerAttempt"
     | "sidebar.share"
-    | "common.loading"
-    | "common.notSet"
-    | "common.automatic"
-    | "common.inherit"
-    | "common.edit"
-    | "common.save"
-    | "common.cancel"
-    | "common.close"
-    | "common.search"
-    | "common.configured"
     | "common.on"
     | "common.off"
     | "common.default"
-    | "common.current"
-    | "common.none"
-    | "common.allow"
     | "common.ask"
     | "common.deny"
-    | "common.connect"
-    | "common.provider"
-    | "common.model"
     | "common.agent"
-    | "common.context"
-    | "common.price"
     | "common.failed"
     | "common.copiedClipboard"
     | "model.selectDefault"
@@ -424,24 +358,19 @@ export namespace I18n {
     | "model.selectForAgent"
     | "model.noProviders"
     | "model.noProvidersDesc"
-    | "model.noModels"
     | "model.inheritDefaultOption"
     | "model.inheritDefaultOptionDesc"
     | "model.automaticOption"
     | "model.automaticOptionDesc"
-    | "model.idLabel"
     | "model.contextLabel"
     | "model.costLabel"
     | "model.connectProvider"
-    | "model.current"
     | "model.invalidFormat"
     | "model.notValid"
     | "model.favoriteRequired"
     | "agent.selectDefault"
     | "agent.automaticOption"
     | "agent.automaticOptionDesc"
-    | "agent.modelInherited"
-    | "agent.modelCustom"
     | "agent.notFound"
     | "agent.role.auto"
     | "agent.role.worker"
@@ -497,7 +426,6 @@ export namespace I18n {
     | "backlog.optionFiles"
     | "backlog.optionFolder"
     | "autopilot.armed"
-    | "autopilot.toggled"
     | "autopilot.autoApproveFailed"
     | "audit.runStarted"
     | "app.openSessionAutopilot"
@@ -703,18 +631,29 @@ export namespace I18n {
     | "permission.queryPrefix"
     | "session.createFailedMessage"
     | "session.chdirFailed"
+    | "question.selectAll"
+    | "question.notAnswered"
+    // Keys carried as data by the server (`questionKey`, `labelKey`,
+    // `descriptionKey`) for the blocking plan-followup and slow-snapshot prompts.
+    | "plan.followup.question"
+    | "plan.followup.header"
+    | "plan.followup.answer.newSession"
+    | "plan.followup.answer.newSession.description"
+    | "plan.followup.answer.continue"
+    | "plan.followup.answer.continue.description"
+    | "plan.followup.answer.refine"
+    | "plan.followup.answer.refine.description"
+    | "snapshot.slowRepo.header"
+    | "snapshot.slowRepo.question"
+    | "snapshot.slowRepo.answer.continue"
+    | "snapshot.slowRepo.answer.continue.description"
+    | "snapshot.slowRepo.answer.disable"
+    | "snapshot.slowRepo.answer.disable.description"
 
   export type Strings = Record<Key, string>
 
   const ru: Strings = {
-    "sidebar.sessions": "Сессии",
-    "sidebar.settings": "Настройки",
     "sidebar.newSession": "Новая сессия",
-    "sidebar.search": "Поиск",
-    "sidebar.today": "Сегодня",
-    "sidebar.yesterday": "Вчера",
-    "sidebar.earlier": "Ранее",
-    "sidebar.pinned": "Закреплённые",
     "sidebar.info": "Инфо",
     "sidebar.history": "История",
     "sidebar.templates": "Шаблоны",
@@ -812,18 +751,14 @@ export namespace I18n {
     "roadmap.unknown": "Неизвестные",
     "roadmap.unknownHint": "Записи без id, с повторяющимся id или с неизвестным статусом не входят в план и игнорируются прогоном.",
     "roadmap.mismatch": "Счёт роадмапа не сходится: учтено {accounted} из {total}",
-    "roadmap.auditWaiting": "Ожидает аудита #2",
     "roadmap.auditAutoRun": "Аудит #2 запустится сам в конце прогона.",
     "roadmap.auditAutoNextRun": "Аудит #2 запустится в начале следующего прогона.",
     "roadmap.auditLastFailed": "Аудит #2: FAIL · {reason}",
-    "roadmap.auditPassed": "Аудит #2 пройден",
-    "roadmap.auditFailed": "Аудит #2 не пройден",
     "roadmap.auditBlockedByRunning": "Аудит после завершения работ в процессе",
     "roadmap.ticketStatus": "Статус",
     "roadmap.ticketAgent": "Агент",
     "roadmap.ticketCreated": "Создан",
     "roadmap.ticketChanged": "Изменён",
-    "roadmap.ticketLoading": "Загрузка…",
     "roadmap.ticketNotFound": "Файл тикета не найден",
     "roadmap.ticketEmpty": "Тикет пуст",
     "roadmap.ticketCreate": "Создать файл",
@@ -836,23 +771,10 @@ export namespace I18n {
     "roadmap.ticketInvalidID": "Некорректный id — файл нельзя создать",
     "roadmap.ticketUnknownStatus": "Неизвестно",
     "roadmap.ticketArchived": "В архиве",
-    "roadmap.ticketReadFailed": "Не удалось прочитать файл",
     "sessions.allWorktrees": "Сессии (все worktree)",
     "sessions.currentWorktree": "Сессии (текущий worktree)",
-    "dialog.ok": "OK",
-    "dialog.cancel": "Отмена",
-    "dialog.close": "Закрыть",
-    "dialog.save": "Сохранить",
-    "dialog.confirm": "Подтвердить",
-    "dialog.discard": "Отменить",
     "settings.title": "Настройки",
     "settings.language": "Язык",
-    "settings.model": "Модель",
-    "settings.theme": "Тема",
-    "settings.provider": "Провайдер",
-    "settings.instructions": "Инструкции",
-    "settings.about": "О программе",
-    "settings.restart": "Перезапустить",
     "settings.languagePinned": "Язык закреплён в tui.json",
     "settings.section.providers": "Провайдеры",
     "settings.section.model": "Модели по умолчанию",
@@ -868,7 +790,6 @@ export namespace I18n {
     "settings.defaultAgentDesc": "Кто начинает новую сессию, если агент не выбран вручную.",
     "settings.agentModel": "{agent} — модель",
     "settings.agentModelDesc": "Своя модель для этого агента. Иначе берётся модель по умолчанию.",
-    "settings.inheritDefault": "Наследовать значение по умолчанию",
     "settings.inheritValue": "наследует: {model}",
     "settings.automaticFirst": "автоматически (первая доступная)",
     "settings.automaticSmall": "автоматически (быстрая модель провайдера)",
@@ -886,8 +807,6 @@ export namespace I18n {
     "settings.sourceDefault": "по умолчанию",
     "settings.selectValue": "Выберите значение",
     "settings.providersHint": "Модели доступны только у подключённых провайдеров.",
-    "settings.providerConnected": "Подключён",
-    "settings.providerNotConnected": "Не подключён",
     "settings.permission.bash": "Команды оболочки",
     "settings.permission.bashDesc": "Запуск bash-команд и их аргументов.",
     "settings.permission.edit": "Изменение файлов",
@@ -954,31 +873,13 @@ export namespace I18n {
     "indexing.errorTitle": "Ошибка индексации кода",
     "settings.field.mcp": "MCP · {server}",
     "settings.field.mcpDesc": "Подключение MCP-сервера {server}.",
-    "error.generic": "Произошла ошибка",
-    "error.timeout": "Время ожидания истекло",
-    "error.notFound": "Не найдено",
-    "error.permissionDenied": "Доступ запрещён",
-    "status.ready": "Готов",
     "status.thinking": "Думаю…",
     "status.writing": "Пишу…",
     "status.agentWorking": "Агент работает…",
     "status.agentsWorking": "Работают агенты…",
-    "status.error": "Ошибка",
-    "status.toolCall": "Вызов инструмента",
-    "session.empty": "Нет активных сессий",
-    "session.agent": "Агент",
-    "session.context": "Контекст",
-    "search.placeholder": "Поиск сессий…",
     "search.noResults": "Ничего не найдено",
-    "settings.providers": "Провайдеры",
-    "settings.codeIndexing": "Индексация кода",
-    "settings.agentModels": "Модели агентов",
-    "settings.agentModelsCta": "Назначить модель агенту →",
-    "settings.lsp": "LSP",
-    "settings.mcpServers": "MCP-серверы",
     "status.enabled": "Включено",
     "status.disabled": "Выключено",
-    "status.unknown": "Неизвестно",
     "permission.title": "Требуется подтверждение",
     "permission.allow": "Разрешить",
     "permission.allowAlways": "Разрешить всегда",
@@ -1076,14 +977,11 @@ export namespace I18n {
     "whichKey.noBindings": "Нет доступных привязок",
     "mcp.needsAuth": "Требуется авторизация",
     "sidebar.todo": "Задачи",
-    "sidebar.modifiedFiles": "Изменённые файлы",
     "sidebar.changedFilesSummary": "файлов: {count} (+{added}/-{removed})",
     "sidebar.context": "Контекст",
     "mcp.connected": "Подключено",
     "mcp.disabled": "Отключено",
     "mcp.needsClientId": "Нужен client ID",
-    "home.welcome": "Добро пожаловать в NoCowboy",
-    "chat.inputPlaceholder": "Введите сообщение…",
     "sidebar.usage": "Использование токенов",
     "sidebar.backgroundProcesses": "Фоновые процессы",
     "sidebar.mcp": "MCP",
@@ -1095,30 +993,12 @@ export namespace I18n {
     "sidebar.usage.completion": "Выполнение",
     "sidebar.usage.costPerAttempt": "Стоимость / попытка",
     "sidebar.share": "Поделиться",
-    "common.loading": "Загрузка…",
-    "common.notSet": "не задано",
-    "common.automatic": "автоматически",
-    "common.inherit": "наследовать",
-    "common.edit": "Изменить",
-    "common.save": "Сохранить",
-    "common.cancel": "Отмена",
-    "common.close": "Закрыть",
-    "common.search": "Поиск",
-    "common.configured": "настроено",
     "common.on": "вкл",
     "common.off": "выкл",
     "common.default": "по умолчанию",
-    "common.current": "текущее",
-    "common.none": "нет",
-    "common.allow": "разрешить",
     "common.ask": "спрашивать",
     "common.deny": "запретить",
-    "common.connect": "Подключить",
-    "common.provider": "Провайдер",
-    "common.model": "Модель",
     "common.agent": "Агент",
-    "common.context": "Контекст",
-    "common.price": "Цена",
     "common.failed": "Ошибка",
     "common.copiedClipboard": "Скопировано в буфер обмена",
     "model.selectDefault": "Модель по умолчанию",
@@ -1126,24 +1006,19 @@ export namespace I18n {
     "model.selectForAgent": "Модель для агента «{agent}»",
     "model.noProviders": "Нет подключённых провайдеров",
     "model.noProvidersDesc": "Сначала подключите провайдера — без него список моделей пуст.",
-    "model.noModels": "У провайдера нет доступных моделей",
     "model.inheritDefaultOption": "Наследовать модель по умолчанию",
     "model.inheritDefaultOptionDesc": "Убрать явную модель у агента.",
     "model.automaticOption": "Автоматически",
     "model.automaticOptionDesc": "Выбирать первую доступную модель или быструю модель провайдера.",
-    "model.idLabel": "ID",
     "model.contextLabel": "Контекст",
     "model.costLabel": "Стоимость",
     "model.connectProvider": "Подключить провайдера",
-    "model.current": "текущая",
     "model.invalidFormat": "Неверный формат модели: {model}",
     "model.notValid": "Модель {model} недоступна",
     "model.favoriteRequired": "Сначала добавьте модель в избранное",
     "agent.selectDefault": "Агент по умолчанию",
     "agent.automaticOption": "Автоматически",
     "agent.automaticOptionDesc": "Первый доступный основной агент.",
-    "agent.modelInherited": "наследует модель по умолчанию",
-    "agent.modelCustom": "своя модель",
     "agent.notFound": "Агент не найден: {agent}",
     "agent.role.auto": "Диспетчер — выбирает, кто выполняет задачу.",
     "agent.role.worker": "Инженер — реализует, рефакторит, тестирует и отлаживает.",
@@ -1199,7 +1074,6 @@ export namespace I18n {
     "backlog.optionFiles": "Только файлы из корня — {files}",
     "backlog.optionFolder": "Папка {name} — {files} файл(ов)",
     "autopilot.armed": "Автопилот взведён",
-    "autopilot.toggled": "Автопилот переключён",
     "autopilot.autoApproveFailed": "Не удалось {action} режим авто-подтверждения",
     "audit.runStarted": "Полный аудит запущен",
     "app.openSessionAutopilot": "Сначала откройте сессию, чтобы включить автопилот",
@@ -1405,17 +1279,29 @@ export namespace I18n {
     "permission.queryPrefix": "Запрос: ",
     "session.createFailedMessage": "Не удалось создать сессию. Подробности в консоли.",
     "session.chdirFailed": "Не удалось сменить каталог на ",
+    "question.selectAll": "выберите всё подходящее",
+    "question.notAnswered": "(нет ответа)",
+    "plan.followup.question": "Готовы реализовать?",
+    "plan.followup.header": "Реализация",
+    "plan.followup.answer.newSession": "Начать новую сессию",
+    "plan.followup.answer.newSession.description": "Реализовать в новой сессии с чистым контекстом",
+    "plan.followup.answer.continue": "Продолжить здесь",
+    "plan.followup.answer.continue.description": "Реализовать план в этой сессии",
+    "plan.followup.answer.refine": "Доработать план",
+    "plan.followup.answer.refine.description": "Вернуться и доработать план перед реализацией",
+    "snapshot.slowRepo.header": "Снапшот медленный",
+    "snapshot.slowRepo.question":
+      "Инициализация системы снапшотов занимает много времени — вероятно, из-за размера репозитория.\n\nОтключить снапшоты для этого репозитория?",
+    "snapshot.slowRepo.answer.continue": "Продолжить со снапшотами",
+    "snapshot.slowRepo.answer.continue.description":
+      "Дождаться завершения снапшота. Последующие ходы будут быстрыми после создания первого снапшота.",
+    "snapshot.slowRepo.answer.disable": "Отключить для этого проекта",
+    "snapshot.slowRepo.answer.disable.description":
+      "Отключить снапшоты для этого проекта. Отмена и повтор изменений файлов станут недоступны, но git всё равно всё отслеживает.",
   }
 
   const en: Strings = {
-    "sidebar.sessions": "Sessions",
-    "sidebar.settings": "Settings",
     "sidebar.newSession": "New Session",
-    "sidebar.search": "Search",
-    "sidebar.today": "Today",
-    "sidebar.yesterday": "Yesterday",
-    "sidebar.earlier": "Earlier",
-    "sidebar.pinned": "Pinned",
     "sidebar.info": "Info",
     "sidebar.history": "History",
     "sidebar.templates": "Templates",
@@ -1513,18 +1399,14 @@ export namespace I18n {
     "roadmap.unknown": "Unknown",
     "roadmap.unknownHint": "Entries without an id, with a duplicate id, or with an unknown status are not part of the plan and are ignored by the run.",
     "roadmap.mismatch": "Roadmap accounting mismatch: {accounted} of {total} accounted",
-    "roadmap.auditWaiting": "Waiting for audit #2",
     "roadmap.auditAutoRun": "Audit #2 runs automatically at the end of the run.",
     "roadmap.auditAutoNextRun": "Audit #2 runs at the start of the next run.",
     "roadmap.auditLastFailed": "Audit #2: FAIL · {reason}",
-    "roadmap.auditPassed": "Audit #2 passed",
-    "roadmap.auditFailed": "Audit #2 failed",
     "roadmap.auditBlockedByRunning": "Audit after in-progress work finishes",
     "roadmap.ticketStatus": "Status",
     "roadmap.ticketAgent": "Agent",
     "roadmap.ticketCreated": "Created",
     "roadmap.ticketChanged": "Changed",
-    "roadmap.ticketLoading": "Loading…",
     "roadmap.ticketNotFound": "Ticket file not found",
     "roadmap.ticketEmpty": "Ticket is empty",
     "roadmap.ticketCreate": "Create file",
@@ -1537,23 +1419,10 @@ export namespace I18n {
     "roadmap.ticketInvalidID": "Invalid id — the file cannot be created",
     "roadmap.ticketUnknownStatus": "Unknown",
     "roadmap.ticketArchived": "Archived",
-    "roadmap.ticketReadFailed": "Could not read the file",
     "sessions.allWorktrees": "Sessions (all worktrees)",
     "sessions.currentWorktree": "Sessions (current worktree)",
-    "dialog.ok": "OK",
-    "dialog.cancel": "Cancel",
-    "dialog.close": "Close",
-    "dialog.save": "Save",
-    "dialog.confirm": "Confirm",
-    "dialog.discard": "Discard",
     "settings.title": "Settings",
     "settings.language": "Language",
-    "settings.model": "Model",
-    "settings.theme": "Theme",
-    "settings.provider": "Provider",
-    "settings.instructions": "Instructions",
-    "settings.about": "About",
-    "settings.restart": "Restart",
     "settings.languagePinned": "Language is pinned in tui.json",
     "settings.section.providers": "Providers",
     "settings.section.model": "Default models",
@@ -1569,7 +1438,6 @@ export namespace I18n {
     "settings.defaultAgentDesc": "Starts a new session when no agent is selected.",
     "settings.agentModel": "{agent} — model",
     "settings.agentModelDesc": "A custom model for this agent. Otherwise the default model applies.",
-    "settings.inheritDefault": "Inherit the default",
     "settings.inheritValue": "inherits: {model}",
     "settings.automaticFirst": "automatic (first available)",
     "settings.automaticSmall": "automatic (provider's small model)",
@@ -1587,8 +1455,6 @@ export namespace I18n {
     "settings.sourceDefault": "default",
     "settings.selectValue": "Select a value",
     "settings.providersHint": "Models come only from connected providers.",
-    "settings.providerConnected": "Connected",
-    "settings.providerNotConnected": "Not connected",
     "settings.permission.bash": "Shell commands",
     "settings.permission.bashDesc": "Running bash commands and their arguments.",
     "settings.permission.edit": "File edits",
@@ -1655,21 +1521,10 @@ export namespace I18n {
     "indexing.errorTitle": "Code Indexing Error",
     "settings.field.mcp": "MCP · {server}",
     "settings.field.mcpDesc": "Connection for the {server} MCP server.",
-    "error.generic": "An error occurred",
-    "error.timeout": "Request timed out",
-    "error.notFound": "Not found",
-    "error.permissionDenied": "Permission denied",
-    "status.ready": "Ready",
     "status.thinking": "Thinking…",
     "status.writing": "Writing…",
     "status.agentWorking": "Agent working…",
     "status.agentsWorking": "Agents working…",
-    "status.error": "Error",
-    "status.toolCall": "Tool call",
-    "session.empty": "No active sessions",
-    "session.agent": "Agent",
-    "session.context": "Context",
-    "search.placeholder": "Search sessions…",
     "search.noResults": "No results found",
     "permission.title": "Confirmation required",
     "permission.allow": "Allow",
@@ -1768,23 +1623,13 @@ export namespace I18n {
     "whichKey.noBindings": "No reachable bindings",
     "mcp.needsAuth": "Needs auth",
     "sidebar.todo": "Todo",
-    "sidebar.modifiedFiles": "Modified Files",
     "sidebar.changedFilesSummary": "{count} files (+{added}/-{removed})",
     "sidebar.context": "Context",
     "mcp.connected": "Connected",
     "mcp.disabled": "Disabled",
     "mcp.needsClientId": "Needs client ID",
-    "home.welcome": "Welcome to NoCowboy",
-    "settings.providers": "Providers",
-    "settings.codeIndexing": "Code Indexing",
-    "settings.agentModels": "Agent Models",
-    "settings.agentModelsCta": "Assign a model to an agent →",
-    "settings.lsp": "LSP",
-    "settings.mcpServers": "MCP Servers",
     "status.enabled": "Enabled",
     "status.disabled": "Disabled",
-    "status.unknown": "Unknown",
-    "chat.inputPlaceholder": "Type a message…",
     "sidebar.usage": "Token Usage",
     "sidebar.backgroundProcesses": "Background Processes",
     "sidebar.mcp": "MCP",
@@ -1796,30 +1641,12 @@ export namespace I18n {
     "sidebar.usage.completion": "Completion",
     "sidebar.usage.costPerAttempt": "Cost / attempt",
     "sidebar.share": "Share",
-    "common.loading": "Loading…",
-    "common.notSet": "not set",
-    "common.automatic": "automatic",
-    "common.inherit": "inherit",
-    "common.edit": "Edit",
-    "common.save": "Save",
-    "common.cancel": "Cancel",
-    "common.close": "Close",
-    "common.search": "Search",
-    "common.configured": "configured",
     "common.on": "on",
     "common.off": "off",
     "common.default": "default",
-    "common.current": "current",
-    "common.none": "none",
-    "common.allow": "allow",
     "common.ask": "ask",
     "common.deny": "deny",
-    "common.connect": "Connect",
-    "common.provider": "Provider",
-    "common.model": "Model",
     "common.agent": "Agent",
-    "common.context": "Context",
-    "common.price": "Price",
     "common.failed": "Failed",
     "common.copiedClipboard": "Copied to clipboard",
     "model.selectDefault": "Default model",
@@ -1827,24 +1654,19 @@ export namespace I18n {
     "model.selectForAgent": "Model for {agent}",
     "model.noProviders": "No providers connected",
     "model.noProvidersDesc": "Connect a provider first — otherwise the model list is empty.",
-    "model.noModels": "This provider has no available models",
     "model.inheritDefaultOption": "Inherit the default model",
     "model.inheritDefaultOptionDesc": "Remove the explicit model from this agent.",
     "model.automaticOption": "Automatic",
     "model.automaticOptionDesc": "Use the first available model or the provider's small model.",
-    "model.idLabel": "ID",
     "model.contextLabel": "Context",
     "model.costLabel": "Cost",
     "model.connectProvider": "Connect a provider",
-    "model.current": "current",
     "model.invalidFormat": "Invalid model format: {model}",
     "model.notValid": "Model {model} is not available",
     "model.favoriteRequired": "Add a favorite model first",
     "agent.selectDefault": "Default agent",
     "agent.automaticOption": "Automatic",
     "agent.automaticOptionDesc": "The first available primary agent.",
-    "agent.modelInherited": "inherits the default model",
-    "agent.modelCustom": "custom model",
     "agent.notFound": "Agent not found: {agent}",
     "agent.role.auto": "Dispatcher — decides which agent runs the task.",
     "agent.role.worker": "Engineer — implements, refactors, tests and debugs.",
@@ -1900,7 +1722,6 @@ export namespace I18n {
     "backlog.optionFiles": "Root files only — {files}",
     "backlog.optionFolder": "Folder {name} — {files} file(s)",
     "autopilot.armed": "Autopilot armed",
-    "autopilot.toggled": "Autopilot toggled",
     "autopilot.autoApproveFailed": "Failed to {action} auto-approve mode",
     "audit.runStarted": "Full audit started",
     "app.openSessionAutopilot": "Open a session first to arm autopilot",
@@ -2106,6 +1927,25 @@ export namespace I18n {
     "permission.queryPrefix": "Query: ",
     "session.createFailedMessage": "Creating a session failed. Open console for more details.",
     "session.chdirFailed": "Failed to change directory to ",
+    "question.selectAll": "select all that apply",
+    "question.notAnswered": "(not answered)",
+    "plan.followup.question": "Ready to implement?",
+    "plan.followup.header": "Implement",
+    "plan.followup.answer.newSession": "Start new session",
+    "plan.followup.answer.newSession.description": "Implement in a fresh session with a clean context",
+    "plan.followup.answer.continue": "Continue here",
+    "plan.followup.answer.continue.description": "Implement the plan in this session",
+    "plan.followup.answer.refine": "Continue refining",
+    "plan.followup.answer.refine.description": "Go back and refine the plan before implementing",
+    "snapshot.slowRepo.header": "Snapshot is slow",
+    "snapshot.slowRepo.question":
+      "It is taking a long time to initialize the snapshot system, likely due to the size of the repository.\n\nDo you want to disable Snapshots for this repository?",
+    "snapshot.slowRepo.answer.continue": "Continue with snapshots",
+    "snapshot.slowRepo.answer.continue.description":
+      "Keep waiting for the snapshot to complete. Subsequent turns are fast once the initial snapshot is built.",
+    "snapshot.slowRepo.answer.disable": "Disable for this project",
+    "snapshot.slowRepo.answer.disable.description":
+      "Turn off Kilo's snapshots for this project. You will lose undo/redo of Kilo file changes, but git still tracks everything.",
   }
 
   export function getStrings(lang: string): Strings {

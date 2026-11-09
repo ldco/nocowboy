@@ -27,6 +27,24 @@ export const t: T = (key, params) => {
 }
 
 /**
+ * Translate a key that arrived as data — `questionKey`, `headerKey`,
+ * `labelKey`, `descriptionKey` from a question request (a tool or a prompt
+ * fixture provides them). The key is untyped string data, so it cannot be
+ * checked by the compiler or by the source scan; an unknown or absent key
+ * degrades to the server's source text instead of rendering a `[MISSING: …]`
+ * marker. Keys we ship ourselves are literals in `src` and are enforced by the
+ * coverage detector.
+ */
+export function tData(key: string | undefined, fallback: string): string {
+  if (!key) return fallback
+  const strings = I18n.getStrings(currentLang()) as Record<string, string>
+  // Own-property check: a tool-supplied key such as "constructor" must fall back,
+  // not reach into Object.prototype and render a function.
+  if (!Object.prototype.hasOwnProperty.call(strings, key)) return fallback
+  return strings[key] ?? fallback
+}
+
+/**
  * Translate a phrase that is registered as data (palette title, key-binding
  * description, group, category). Unknown phrases pass through unchanged.
  */
