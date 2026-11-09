@@ -143,3 +143,71 @@ The public gates are `bun run --cwd packages/nutausik test`,
 `bun run --cwd packages/opencode test nocowboy/audit/contract`,
 `bun run typecheck`, `bun scripts/contract-audit.ts` and
 `bun scripts/graph-audit.ts` (no new dead exports).
+
+## Re-verification after audit #2
+
+Date: 2026-11-09. Worktree `unify-roadmap-nutausik-task-link`, branch
+`task/unify-roadmap-nutausik-task-link`.
+
+### Root cause of the failed audit
+
+The item was returned to `in_progress` by audit #2 because its first `cmd`
+directive was written as
+
+```
+bun test 'packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts'
+```
+
+and ran with the repository root as cwd. At that cwd bun's `[test] root` guard
+refuses to scan (`Failed to scan non-existent root directory …/do-not-run-tests-from-root`),
+so the directive failed before a single test was collected. Nothing in the
+implementation was broken: the tests were never executed. The directive in
+`docs/roadmap.json` is now the package-scoped form
+`cd packages/opencode && bun test test/nocowboy/roadmap/roadmap-task-link.test.ts`,
+which is the form re-run below.
+
+### Environment prerequisites (no tracked change)
+
+This worktree started with no installed dependencies and no `packages/nutausik/dist`,
+both gitignored:
+
+- `bun install --frozen-lockfile` → `2694 packages installed`, exit 0
+  (lockfile is unchanged relative to the trunk; needed so the tests resolve the
+  worktree's own workspace packages instead of the main checkout's).
+- `cd packages/nutausik && bun run build` → exit 0, because
+  `packages/opencode/src/index.ts:56` imports `@nocowboy/nutausik/mcp`, which
+  resolves through the package's built `dist`.
+
+Neither command produces a tracked file: `git status --short` is empty after
+both.
+
+### Directives — executed exactly as written, from the worktree root
+
+| directive | result |
+|---|---|
+| `cd packages/opencode && bun test test/nocowboy/roadmap/roadmap-task-link.test.ts` | **6 pass, 0 fail**, 31 `expect()` calls, 1 file, exit **0** |
+| `bun run --cwd packages/nutausik test --run tests/unit/backend/task-link.test.ts` | **1 file passed, 10 tests passed (10)**, vitest 3.2.7, exit **0** |
+| `cd packages/opencode && bun run typecheck` (`tsgo --noEmit`) | exit **0**, no output |
+
+Every `file` directive exists (`test -f` all true):
+`packages/nutausik/src/service/task-link.ts`,
+`packages/nutausik/src/backend/migrations/index.ts`,
+`packages/opencode/src/nocowboy/roadmap/task-link.ts`,
+`packages/opencode/src/nocowboy/audit/contract/task-drift.ts`,
+`docs/features/unify-roadmap-nutausik-task-link.md`.
+
+### AC → assertion map
+
+| AC | source anchor | proving assertion (file:line) |
+|---|---|---|
+| 1. `feature_id`/`kind` in the schema; idempotent, lossless migration | `packages/nutausik/src/backend/migrations/index.ts:145-157` — both `ALTER TABLE`s are guarded by `if (!hasColumn(db, 'tasks', …))`, `CREATE INDEX IF NOT EXISTS` | `packages/nutausik/tests/unit/backend/task-link.test.ts:49-51` `expect(names).toContain('feature_id')` / `toContain('kind')`; `:79-81` columns exist after `initSchema`; `:83-86` legacy row keeps `title`/`goal`; `:89` `expect(() => runMigrations(db, 38, 39)).not.toThrow()`; `:90` `COUNT(*) … ).n).toBe(1)` |
+| 2. QG-0: `product` without a real `feature_id` is refused; `internal` allowed | `packages/nutausik/src/service/task.ts:137-157` — `if (task.kind === 'product')`, then missing-`feature_id` and not-in-roadmap `ServiceError`s | `task-link.test.ts:110-112` throws `/QG-0 BLOCKED: product task 'ghost' links to roadmap feature 'missing-feature'/`; `:116-118` throws `/… 'unlinked' has no feature_id/`; `:122-124` a linked product task starts; `:128-130` an `internal` task starts |
+| 3. Starting an item creates exactly one linked task; a repeat call reuses it | `packages/nutausik/src/service/task-link.ts:62-66` deterministic slug + canonical/oldest reuse, `:106-122` the single `crud.taskAdd` | `task-link.test.ts:155-158` `first.created` true, `second.created` false, same slug, `taskListByFeature(be,'item-1')` length 1; end-to-end `roadmap-task-link.test.ts:91` and `:101` `expect(linkedRows(root,'item-1')).toHaveLength(1)` (`:102` `kind === "product"`) |
+| 4. `task_done` does not promote the roadmap | `packages/nutausik/src/service/task.ts:281-290` projection block, warning text at `:287`, `:312` `roadmap_promoted: false`, `:313` `roadmap_status` | `task-link.test.ts:202-204` `roadmap_promoted` false, `roadmap_status` `'in_progress'`, warnings contain `'does not promote it'`; `:207` roadmap file still `in_progress`; `:208` task itself is `done` |
+| 5. Drift detector catches all three classes | `packages/opencode/src/nocowboy/audit/contract/task-drift.ts:142-166` `roadmap-without-task`, `:168-190` `task-done-without-merge`, `:192-204` `duplicate-tasks` | `roadmap-task-link.test.ts:191-193` `expect(kinds).toContain("roadmap-without-task" / "task-done-without-merge" / "duplicate-tasks")`, `:194` `findings` length 4; fixtures `test/nocowboy/audit/contract/fixtures/roadmap/task-drift{,-clean}` (dir at `:19`); clean case `:199` `toEqual([])` |
+| 6. Old tasks become `internal`; no record deleted | `migrations/index.ts:152-155` `ADD COLUMN kind … DEFAULT 'internal'` | `task-link.test.ts:85-86` legacy `kind === 'internal'`, `feature_id === null`; `:90` row count still 1 after the second migration run; `:91-92` row unchanged (`{ kind: 'internal', feature_id: null }`) |
+| 7. `nocowboy roadmap work <id>` and `task_start(feature=)` are idempotent | `packages/opencode/src/nocowboy/roadmap/work.ts:11-13` (`roadmapWork` → `start`), `packages/nutausik/src/mcp/handlers.ts:116-131` (`task_start` with `feature` → `linkFeatureTask`) | `roadmap-task-link.test.ts:112-116` two `roadmapWork` calls: both ok, `second.created` false, same slug, one row; `:141-148` two MCP `task_start(feature='item-1')` calls: `first.created`/`first.started` true, `first.status` `'active'`, `first.featureId` `'item-1'`, `second.created`/`second.started` false, same slug, one row |
+| 8. `bun run typecheck` and target tests green | — | typecheck exit 0; both directives above exit 0 with 6/6 and 10/10 |
+
+No source file was changed for this re-verification: every AC is already proven
+by an existing assertion, and both directives pass unmodified.
