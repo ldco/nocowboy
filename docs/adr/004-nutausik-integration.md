@@ -68,3 +68,39 @@ records the decision to keep it and why, rather than re-architecting.
 - A hard requirement to ship the harness as a single self-contained binary with
   no external service. (Currently the harness already auto-starts the server, so
   this is a packaging question, not an architectural one.)
+
+## Addendum (2026-11-09): certification when the memory server is unavailable
+
+The decision above stands: NUTAUSIK is a separate process reached over MCP, and
+the harness degrades softly when it is down. This addendum closes the hole that
+soft degradation had opened: because the QG-0/QG-2 gates live on that server, a
+server that is down meant **no gate ran** — and the harness could still report a
+task as completed. "The gate did not run" must never be read as "the gate
+passed".
+
+**Decision.** Soft degradation is kept, but it is observable and not
+certifiable:
+
+1. The observed status (`available | degraded | unavailable`) is rendered into
+   the system prompt. `available` adds nothing (the prompt is unchanged);
+   `degraded` and `unavailable` add a `<memory_status>` block that names what
+   did not run.
+2. `done`/`DONE` is blocked at `unavailable`. The only override is an explicit
+   manual `ac_verified: true` together with recorded AC evidence; the outcome is
+   then reported as `manual`/`unchecked`, never as a passed gate. A failed
+   forward to `nutausik_task_done` is reported as "not recorded".
+   The server enforces the same state: it accepts the observed `memory_status`, refuses
+   `unavailable` without an override or without a recorded AC evidence log, and marks the
+   allowed override as manual.
+3. The MCP memory tool schemas are declared in
+   `packages/nutausik/src/mcp/contract.ts` and covered by a unit test, so client
+   and server cannot drift apart silently.
+
+What did not change: no embedding, no in-process server, no new dependency of
+the harness on NUTAUSIK internals. The process boundary and the soft-degradation
+path (completion against a live or degraded server) are exactly as before.
+
+**Consequences.** A run against a dead endpoint that must still be closed is
+closed manually and audited through its recorded evidence. It is never presented
+as a gated completion.
+

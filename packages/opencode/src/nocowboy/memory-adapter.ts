@@ -23,6 +23,17 @@ const log = Log.create({ service: "nutausik.memory-adapter" })
 
 export type MemoryStatus = "available" | "degraded" | "unavailable"
 
+/**
+ * Whether the certification gates can have run against this status.
+ *
+ * `degraded` still answers (the server is alive, though a call failed) and
+ * must be reported as degraded; `unavailable` means no gate ran at all, and
+ * reading that as a pass is exactly the failure this helper prevents.
+ */
+export function gatesRunnable(status: MemoryStatus): boolean {
+  return status !== "unavailable"
+}
+
 export type MemoryErrorCode = "transport" | "timeout" | "http" | "rpc" | "invalid-response" | "bad-request"
 
 export interface MemoryError {

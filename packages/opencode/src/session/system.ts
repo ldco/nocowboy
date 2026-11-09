@@ -31,7 +31,8 @@ import type { EditorContext } from "../nocowboy/editor-context"
 import { NoCowboySystemPrompt } from "../nocowboy/system-prompt"
 import { isLing } from "../nocowboy/model-match"
 import { SvelteRunes } from "../nocowboy/svelte-runes"
-import { fetchContext, fetchCoherenceCheck, fetchHandoff, hasNutausik } from "../nocowboy/nutausik-client"
+import { fetchContext, fetchCoherenceCheck, fetchHandoff, memoryStatus, refreshMemoryStatus } from "../nocowboy/nutausik-client"
+import { Certification } from "../nocowboy/certification"
 import { PuppetMaster } from "../nocowboy/puppetmaster"
 import { MCP } from "../mcp"
 
@@ -188,7 +189,12 @@ export const layer = Layer.effect(
         const cacheKey = ctx.directory || process.cwd()
         const now = Date.now()
         const cached = _envCache.get(cacheKey)
-        if (cached && now - cached.timestamp < _ENV_CACHE_TTL) return cached.lines
+        // The memory status is never cached: a cached "available" after the server
+        // died is exactly the silent skip this block exists to make visible.
+        if (cached && now - cached.timestamp < _ENV_CACHE_TTL) {
+          const status = yield* Effect.promise(() => refreshMemoryStatus())
+          return [...cached.lines, Certification.promptBlock(status)]
+        }
 
         const envParts = NoCowboySystemPrompt.environment({ ctx, model: model as any, editor: editorContext as any })
 
@@ -204,8 +210,8 @@ export const layer = Layer.effect(
         if (svelteDirective) lines.push(svelteDirective)
 
         // 4. DYNAMIC BLOCK — varies per session/message, always at end
-        const nutausikAlive = yield* Effect.promise(() => hasNutausik()).pipe(Effect.catch(() => Effect.succeed(false)))
-        if (nutausikAlive) {
+        const status = yield* Effect.promise(() => refreshMemoryStatus())
+        if (status !== "unavailable") {
           const text = yield* Effect.promise(() => fetchContext(ctx.directory)).pipe(Effect.catch(() => Effect.succeed("")))
           if (text) lines.push(text)
 
@@ -241,7 +247,7 @@ export const layer = Layer.effect(
           if (oldest !== undefined) _envCache.delete(oldest)
         }
         _envCache.set(cacheKey, { lines, timestamp: now })
-        return lines
+        return [...lines, Certification.promptBlock(memoryStatus())]
       }),
 
       skills: Effect.fn("SystemPrompt.skills")(function* (agent: Agent.Info) {

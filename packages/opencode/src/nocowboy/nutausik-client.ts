@@ -44,6 +44,22 @@ export function memoryStatus() {
   return MemoryAdapter.status()
 }
 
+// A cached system prompt must never report a stale status. The probe is
+// throttled: at most one probe per window, so a dead endpoint costs one bounded
+// timeout per window instead of one per prompt build.
+const STATUS_REFRESH_MS = 15_000
+let _lastStatusRefresh = 0
+
+/** Refresh the observable memory status at most once per interval. */
+export async function refreshMemoryStatus(timeoutMs = 1500): Promise<ReturnType<typeof memoryStatus>> {
+  const now = Date.now()
+  if (now - _lastStatusRefresh >= STATUS_REFRESH_MS) {
+    _lastStatusRefresh = now
+    await MemoryAdapter.probe(timeoutMs)
+  }
+  return memoryStatus()
+}
+
 export { MemoryAdapter }
 
 /**
@@ -92,6 +108,20 @@ export async function fetchCoherenceCheck(directory: string): Promise<string> {
 export async function fetchHandoff(directory: string): Promise<string> {
   const result = await callTool("nutausik_handoff_load", {}, { projectDir: directory })
   return result.ok && !result.text.includes("No handoff") ? result.text : ""
+}
+
+// ---------------------------------------------------------------------------
+// Certification evidence — reads back what the AC evidence log wrote.
+// ---------------------------------------------------------------------------
+
+/**
+ * Recorded AC evidence for a task, or empty when none was recorded. The `done`
+ * certification gate uses it: an unavailable memory endpoint may only be
+ * overridden by an explicit ac_verified backed by evidence the server holds.
+ */
+export async function fetchAcEvidence(slug: string, directory: string): Promise<string> {
+  const result = await callTool("nutausik_ac_evidence_list", { slug }, { projectDir: directory })
+  return result.ok && result.text.includes("AC Evidence:") ? result.text : ""
 }
 
 // ---------------------------------------------------------------------------

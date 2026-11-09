@@ -57,3 +57,21 @@ export const STACK_GATES: Record<string, GateDefinition[]> = {
     { name: 'cargo_check', description: 'Cargo check', enabled: true, severity: 'block', trigger: ['verify'], command: 'cargo check', fileExtensions: ['.rs'] },
   ],
 }
+
+/**
+ * The certification gate for task_done. A gate that did not run is not a gate
+ * that passed: when the harness could not reach the memory endpoint, none of
+ * the gates above executed for that completion, so done may only be recorded
+ * through an explicit manual override backed by recorded AC evidence.
+ */
+export type CertificationState = 'gates' | 'degraded' | 'manual'
+
+export const CERTIFICATION_UNAVAILABLE_REFUSAL =
+  'CERTIFICATION BLOCKED: the memory endpoint is unavailable, so no certification gate ran. ' +
+  'A gate that did not run is not a gate that passed. Retry once the endpoint is reachable, or ' +
+  'override explicitly with ac_verified=true and recorded AC evidence (nutausik_ac_evidence_log).'
+
+export const CERTIFICATION_EVIDENCE_REFUSAL =
+  'CERTIFICATION BLOCKED: ac_verified=true is not enough while the memory endpoint is unavailable. ' +
+  'Record the evidence first with nutausik_ac_evidence_log; a manual override without evidence is unchecked.'
+

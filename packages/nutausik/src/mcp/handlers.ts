@@ -137,7 +137,13 @@ async function dispatch(name: string, args: Record<string, unknown>, be: SQLiteB
       ...(opt(args.goal) ? { goal: str(args.goal) } : {}),
       ...(opt(args.acceptance_criteria) ? { acceptanceCriteria: str(args.acceptance_criteria) } : {}),
     }))
-    case 'nutausik_task_done': return JSON.stringify(await serviceTask.taskDone(be, str(args.slug), !!args.ac_verified, { projectRoot: projectRootOf(be) }))
+    case 'nutausik_task_done': {
+      const memoryStatus = opt(args.memory_status)
+      return JSON.stringify(await serviceTask.taskDone(be, str(args.slug), !!args.ac_verified, {
+        projectRoot: projectRootOf(be),
+        ...(memoryStatus ? { memoryStatus } : {}),
+      }))
+    }
     case 'nutausik_task_done_with_concerns': return serviceTask.taskDoneWithConcerns(be, str(args.slug), opt(args.concerns) ?? undefined)
     case 'nutausik_task_show': { const t = crud.taskGet(be, str(args.slug)); return t ? JSON.stringify(t, null, 2) : 'Not found' }
     case 'nutausik_task_list': { const tasks = crud.taskList(be, args as { status?: string; story?: string; epic?: string; role?: string; stack?: string; feature?: string; kind?: string }); return tasks.map(t => `${t.slug} ${t.status} ${t.title}`).join('\n') || 'No tasks' }

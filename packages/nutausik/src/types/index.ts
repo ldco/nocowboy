@@ -484,6 +484,8 @@ export interface TaskDoneReport {
   blocking_failures: GateFailure[]
   warnings: string[]
   cache_status: string
+  certification_state: 'gates' | 'degraded' | 'manual'
+  memory_status?: 'available' | 'degraded' | 'unavailable'
   evidence_logged: boolean
 }
 

@@ -1,4 +1,5 @@
 import type { Tool } from './index.js'
+import { MEMORY_TYPES } from './contract.js'
 
 const T: Tool[] = []
 
@@ -52,6 +53,7 @@ add('nutausik_task_link', 'Create or reuse the one task linked to a roadmap feat
 add('nutausik_task_done', 'Complete a task (QG-2 enforced)', {
   slug: { type: 'string' },
   ac_verified: { type: 'boolean', description: 'Acceptance criteria verified' },
+  memory_status: { type: 'string', enum: ['available', 'degraded', 'unavailable'], description: 'Observed memory endpoint status at completion; a gate that did not run cannot pass' },
 }, ['slug'])
 add('nutausik_task_done_with_concerns', 'Complete a task with known concerns (escalation status)', {
   slug: { type: 'string' },
@@ -98,7 +100,7 @@ add('nutausik_story_update', 'Update story', { slug: { type: 'string' }, title: 
 add('nutausik_story_delete', 'Delete story', { slug: { type: 'string' } }, ['slug'])
 
 // ── Memory & decisions (12 tools) ──────────────────────────────
-add('nutausik_memory_add', 'Add memory', { type: { type: 'string', enum: ['pattern', 'gotcha', 'convention', 'context', 'dead_end'] }, title: { type: 'string' }, content: { type: 'string' }, tags: { type: 'string' }, task_slug: { type: 'string' } }, ['type', 'title', 'content'])
+add('nutausik_memory_add', 'Add memory', { type: { type: 'string', enum: [...MEMORY_TYPES] }, title: { type: 'string' }, content: { type: 'string' }, tags: { type: 'string' }, task_slug: { type: 'string' } }, ['type', 'title', 'content'])
 add('nutausik_memory_search', 'Search memory', { query: { type: 'string' }, limit: { type: 'number' } }, ['query'])
 add('nutausik_memory_get', 'Get memory', { id: { type: 'number' } }, ['id'])
 add('nutausik_memory_update', 'Update memory', { id: { type: 'number' }, title: { type: 'string' }, content: { type: 'string' }, tags: { type: 'string' } }, ['id'])

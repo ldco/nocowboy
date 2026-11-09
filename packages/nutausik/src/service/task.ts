@@ -6,6 +6,11 @@ import { validateSlug, validateTaskAddInputs, validateContent } from './validati
 import { runVerifyForTask } from './verification.js'
 import { readRoadmapFeatures } from './roadmap-features.js'
 import { VALID_TASK_KINDS, type VerificationResult } from '../types/index.js'
+import {
+  CERTIFICATION_EVIDENCE_REFUSAL,
+  CERTIFICATION_UNAVAILABLE_REFUSAL,
+  type CertificationState,
+} from '../gates/defaults.js'
 
 /** The project root that owns `.nutausik/nutausik.db`, for roadmap lookups. */
 function projectRootFor(be: SQLiteBackend, explicit?: string): string {
@@ -19,7 +24,10 @@ export interface TaskStartOptions {
   projectRoot?: string
 }
 
-export type TaskDoneOptions = TaskStartOptions
+export interface TaskDoneOptions extends TaskStartOptions {
+  /** Observed memory endpoint status at completion (available | degraded | unavailable). */
+  memoryStatus?: string
+}
 
 const LIFECYCLE_TRANSITIONS: Record<string, string[]> = {
   planning: ['active'],
@@ -29,6 +37,9 @@ const LIFECYCLE_TRANSITIONS: Record<string, string[]> = {
   done: [],
   done_with_concerns: [],
 }
+
+/** The observable memory endpoint statuses accepted by task_done. */
+const VALID_MEMORY_STATUSES = ['available', 'degraded', 'unavailable'] as const
 
 function requireStatusTransition(from: string, to: string): void {
   const allowed = LIFECYCLE_TRANSITIONS[from]
@@ -173,6 +184,23 @@ export async function taskDone(be: SQLiteBackend, slug: string, acVerified = fal
 
   requireStatusTransition(task.status, 'done')
 
+  // Certification contract: unavailable means no certification gate ran for this
+  // completion. A gate that did not run is not a gate that passed, so done
+  // requires an explicit manual override backed by recorded AC evidence.
+  const memoryStatus = options.memoryStatus
+  if (memoryStatus !== undefined && !(VALID_MEMORY_STATUSES as readonly string[]).includes(memoryStatus)) {
+    throw new ServiceError(`Invalid memory_status '${memoryStatus}'. Valid: ${VALID_MEMORY_STATUSES.join(', ')}`)
+  }
+  let certificationState: CertificationState = 'gates'
+  if (memoryStatus === 'unavailable') {
+    if (!acVerified) throw new ServiceError(CERTIFICATION_UNAVAILABLE_REFUSAL)
+    const evidence = crud.taskLogList(be, slug, 'done').some((row) => row.message.startsWith('AC Evidence:'))
+    if (!evidence) throw new ServiceError(CERTIFICATION_EVIDENCE_REFUSAL)
+    certificationState = 'manual'
+  } else if (memoryStatus === 'degraded') {
+    certificationState = 'degraded'
+  }
+
   // Phase 4: Auto-verification loop (QG-2)
   // QG-2 promises evidence for every acceptance criterion. A recent successful
   // verification run for this task is itself evidence (verificationResult stays
@@ -236,6 +264,11 @@ export async function taskDone(be: SQLiteBackend, slug: string, acVerified = fal
 
   const blockingFailures: string[] = verificationResult?.blocking_failures?.map(f => `${f.gate}: ${f.output}`) ?? []
   const warnings: string[] = verificationResult?.warnings ?? []
+  if (certificationState === 'manual') {
+    warnings.push('certification: manual/unchecked, the memory endpoint was unavailable, so no certification gate ran.')
+  } else if (certificationState === 'degraded') {
+    warnings.push('certification: degraded, at least one memory/gate call failed; report the outcome as degraded.')
+  }
 
   if (!task.acceptance_criteria) warnings.push('Task has no acceptance criteria defined.')
   if (!task.goal) warnings.push('Task has no goal defined.')
@@ -271,6 +304,7 @@ export async function taskDone(be: SQLiteBackend, slug: string, acVerified = fal
     plan_complete: !!task.plan,
     ac_verified: acVerified || !!verificationResult?.ok,
     gates_passed: blockingFailures.length === 0,
+    certification_state: certificationState,
     blocking_failures: blockingFailures,
     warnings,
     cache_status: verificationResult?.cache_status ?? 'manual',
