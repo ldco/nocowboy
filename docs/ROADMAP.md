@@ -87,6 +87,9 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/audit-agent-sandbox.md
+  `verify:cmd cd packages/opencode && bun run test test/nocowboy/audit/sandbox.test.ts`
+  `verify:file docs/features/audit-agent-sandbox.md`
+  `verify:typecheck`
 - ⬜ Batch integration review (LLM)
   > > Релиз v1.27.0. Параллельный батч (обычно 4 item'а) может дать семантический конфликт: каждый item прошёл свой review и детерминированный `merge-gate`, но вместе они ломают общий контракт. Нужен **LLM-review объединённого диффа батча** — не всего кода, а зоны взаимодействия.
   >
@@ -1036,6 +1039,9 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/audit-triage.md
+  `verify:cmd cd packages/opencode && bun run test test/nocowboy/audit/triage.test.ts`
+  `verify:file docs/features/audit-triage.md`
+  `verify:typecheck`
 - ⬜ Config single source of truth — models global by default
   > > Релиз v1.27.0. Настройки в TUI должны быть единственным источником правды. Сейчас эффективная модель — это merge из project config, global config, model-state и **hardcoded fallback в `agent/index.ts`**. Это не «дефолт», это скрытый четвёртый слой.
   >
@@ -1115,6 +1121,9 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/config-single-source-of-truth.md
+  `verify:cmd cd packages/opencode && bun run test test/nocowboy/config-single-source.test.ts`
+  `verify:file docs/features/config-single-source-of-truth.md`
+  `verify:typecheck`
 - ⬜ Docs final rewrite
   > > **Финальная задача релиза v1.27.0.** Выполняется строго последней: после всех implementation-тикетов
   > > и `docs-harness-benchmark`, когда код уже смержен. Документация описывает то, что реально сделано,
@@ -1206,6 +1215,9 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/docs-harness-benchmark.md
+  `verify:cmd cd packages/opencode && bun run test test/nocowboy/bench/harness-benchmark.test.ts`
+  `verify:file docs/analysis/harness-benchmark-2026-11-09.md`
+  `verify:file docs/features/docs-harness-benchmark.md`
 - ⬜ NUTAUSIK: углубить контракт, не процесс
   > ## Контекст
   >
@@ -1270,5 +1282,9 @@
   > **Version при импорте:** 1.27.0
   >
   > Source: docs/backlog/working/1.27.0/nutausik-углубить-контракт-не-процесс.md
+  `verify:cmd cd packages/opencode && bun run test test/nocowboy/nutausik-certification.test.ts`
+  `verify:cmd cd packages/nutausik && bun run test test/nutausik-certification.test.ts`
+  `verify:cmd cd packages/nutausik && bun run typecheck`
+  `verify:file docs/features/nutausik-углубить-контракт-не-процесс.md`
 
 ---
