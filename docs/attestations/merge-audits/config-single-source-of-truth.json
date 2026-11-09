@@ -1,0 +1,173 @@
+{
+  "version": 2,
+  "feature": "config-single-source-of-truth",
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "openrouter/qwen/qwen3.8-flash"
+    },
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "8e5825573ae3f7c10baeb8c191e540bd3589ee92",
+    "ac": [
+      {
+        "id": "ac-1-effective-source-no-hardcoded",
+        "status": "pass",
+        "evidence": "agent/index.ts resolveModel delegates to NoCowboyModelAuthority.resolve returning {providerID,modelID,source}; grep for deepseek-v4-flash|kimi|deepseek-v4-pro|openrouter/ in packages/opencode/src/nocowboy/agent → 0 matches; literals live only in model-authority.ts DEFAULTS (frozen table). Tests: config-single-source.test.ts 'precedence is agent model > top-level model > default', 'the defaults table is the only built-in table and it is frozen'."
+      },
+      {
+        "id": "ac-2-settings-and-agent-dialog-write-global",
+        "status": "pass",
+        "evidence": "dialog-settings-model.tsx persist() now calls saveSettingsModel → NoCowboyModelWrite.write({scope:'global'}) via overlay API (old config.update project call removed); dialog-agent-model.tsx and dialog-model.tsx persistAgentModel route through NoCowboyModelWrite.write global. saveSettingsField throws ScopeError on model rows. Tests 'model rows write the global config…', 'saveSettingsModel writes the global config through the overlay API', 'the project Settings save path refuses model rows'. Project nocowboy.json diff drops all model keys."
+      },
+      {
+        "id": "ac-3-project-override-explicit-only",
+        "status": "pass",
+        "evidence": "NoCowboyModelWrite.problem() refuses any project-scope patch containing model keys unless wire scope is project-override; server handler handlers/config-console.ts overlayUpdate returns HttpApiError.BadRequest on implicit project model writes. Test 'project writes of model keys are refused unless they are an override' + 'a project model write needs the explicit override marker'."
+      },
+      {
+        "id": "ac-4-one-api-mandatory-scope-ui-target",
+        "status": "pass",
+        "evidence": "Single API NoCowboyModelWrite.write; normalize(undefined) throws ScopeError (no implicit default) — test 'write() is the only sender and never defaults the scope'. UI shows target file: dialog titles append t('model.writesTo') from NoCowboyModelWrite.target(), backed by the real overlay GET response targets.global (groups/config-console.ts:87, config/overlay.ts:143-154). SDK forwards scope verbatim (sdk.gen.ts:901-914 body mapping)."
+      },
+      {
+        "id": "ac-5-resolveModel-returns-source-settings-shows-it",
+        "status": "pass",
+        "evidence": "resolve/resolvePath return source project|global|default; settings-field-row.tsx renders 'эффективная: {model} (источник: {source})' on focused model rows using sync.data.globalConfig (populated by sync.tsx from global.config.get). Tests 'model rows show the effective model and its source', 'reports project as the source when the project layer overrides'."
+      },
+      {
+        "id": "ac-6-model-state-not-a-resolution-layer",
+        "status": "pass",
+        "evidence": "model-authority.ts reads only config paths; model-state.ts untouched by the diff and not imported by the resolver. Test 'the UI model state is not a resolution layer' injects a modelState object into the config and asserts resolution is unchanged."
+      },
+      {
+        "id": "ac-7-zero-config-explicit-default",
+        "status": "pass",
+        "evidence": "Empty config resolves to DEFAULT_MODEL with source 'default' (test 'zero-config resolves to the one explicit default'). Audit branch provider.defaultModel() removed from live.ts; resolveCompletionModel falls to DEFAULT_MODEL — test 'an audit completion reads the model authority, never an unnamed provider default'."
+      },
+      {
+        "id": "ac-8-precedence-and-write-read-resolve-tests",
+        "status": "pass",
+        "evidence": "Precedence project>global>default covered per key; describe('write, read, resolve') chains payload→merge→resolve incl. unsetting an override. Real route→file chain stays green: test/nocowboy/server/config-overlay.test.ts PASS (8.1s) after the handler change. bun run test on 7 touched/relied files: 7 passed, 0 failed, 0 flaky."
+      },
+      {
+        "id": "ac-9-docs",
+        "status": "pass",
+        "evidence": "docs/features/config-single-source-of-truth.md exists: authority table (file→owns), precedence layers table with exact paths (~/.config/nocowboy/nocowboy.jsonc, <project>/nocowboy.jsonc, model.json UI-only), write-path table per surface, zero-config section, evidence section."
+      },
+      {
+        "id": "ac-10-project-config-cleaned-effective-unchanged",
+        "status": "pass",
+        "evidence": "nocowboy.json diff removes agent.*.model, model, small_model only; lang/default_agent/lsp/snapshot kept. Independent re-derivation: read /home/ldco/.config/nocowboy/nocowboy.jsonc — every removed key present with identical value (worker/planner/auto/nocowboy/compaction/summary/title=deepseek/deepseek-flash, architect=deepseek/deepseek-v4-pro, reviewer=openrouter/qwen/qwen3.8-flash, model/small_model=deepseek/deepseek-flash), so merged effective config is unchanged. Backup exists: nocowboy.jsonc.bak-1794188208295. Tests do not depend on the user's home; with no global file the resolver degrades to the explicit DEFAULTS table."
+      },
+      {
+        "id": "ac-11-audit-model-policy-references-authority",
+        "status": "pass",
+        "evidence": "docs/backlog/working/1.27.0/audit-model-policy.md:25 names config-single-source-of-truth as its Authority. Effective audit models read the authority: live.ts resolveCompletionModel (explicit → agent effective → DEFAULT_MODEL), verifier.ts DEFAULT_VERIFIER_MODEL = format(defaultFor('reviewer')); tests added in live.test.ts and verifier.test.ts, both PASS."
+      },
+      {
+        "id": "ac-12-typecheck-tests-green",
+        "status": "pass",
+        "evidence": "bun run typecheck at worktree root: 'Tasks: 14 successful, 14 total'. Isolated runner: config-single-source 1 passed; settings-config-model/live/verifier/config-single-source 4 passed; config-overlay/httpapi-public/dialog-agent-model 3 passed."
+      }
+    ],
+    "checks": [
+      {
+        "id": "ui",
+        "status": "pass",
+        "evidence": "TUI changes are confined to the model write path and effective-value display: one write API for Settings/agent/session dialogs, mandatory scope, target file in dialog titles, effective+source row (i18n keys added for both ru and en in i18n-catalog.ts). Rejection surfaces as a thrown error → toast, not silent success (test 'a rejected write surfaces as an error instead of a silent success')."
+      },
+      {
+        "id": "security",
+        "status": "n/a",
+        "evidence": "No auth, sanitization or trust-boundary change; the loopback config API only gains a refusal rule (implicit project model writes → 400), which tightens behavior."
+      },
+      {
+        "id": "data",
+        "status": "pass",
+        "evidence": "Config migration is a key move with backup verified on disk (nocowboy.jsonc.bak-1794188208295); unset semantics (null delete) preserved in the merge tests; no storage schema change. model.json state file untouched."
+      },
+      {
+        "id": "deps",
+        "status": "n/a",
+        "evidence": "No new dependencies; model-authority.ts is dependency-free by design."
+      },
+      {
+        "id": "architect_signoff",
+        "status": "pass",
+        "evidence": "API surface: additive wire extension of the internal loopback config.overlayUpdate (scope enum gains 'project-override', explicit 400). Alternatives considered and rejected: an extra boolean field — dropped by the generated SDK parameter builder for unknown siblings (documented in model-write.ts header); a separate endpoint — duplicates the overlay write path the item exists to unify. Rollback: revert commits 67f4df0618 and c420952ddd and restore ~/.config/nocowboy/nocowboy.jsonc from the backup; no data migration is irreversible. Known follow-up (not a blocker): packages/sdk/openapi.json not regenerated — verified the generated client forwards scope verbatim and no spec-drift test exists, so the external typed surface is unchanged."
+      }
+    ],
+    "at": "2026-11-09T02:04:54.405Z"
+  },
+  "verify": {
+    "tree": "8e5825573ae3f7c10baeb8c191e540bd3589ee92",
+    "commands": [
+      {
+        "cmd": "cd packages/opencode && bun run test test/nocowboy/config-single-source.test.ts",
+        "exit": 0,
+        "duration_ms": 1978
+      },
+      {
+        "cmd": "test -f 'docs/features/config-single-source-of-truth.md'",
+        "exit": 0,
+        "duration_ms": 9
+      },
+      {
+        "cmd": "bun run typecheck",
+        "exit": 0,
+        "duration_ms": 659
+      }
+    ],
+    "at": "2026-11-09T02:06:23.548Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/config-single-source-of-truth",
+    "merged_sha": "cbf99f8180fc71f5045874d73e03edb7927b057f",
+    "head": "cbf99f8180fc71f5045874d73e03edb7927b057f",
+    "tree": "8e5825573ae3f7c10baeb8c191e540bd3589ee92",
+    "at": "2026-11-09T02:06:23.777Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "cbf99f8180fc vs cbf99f8180fc"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-09T01:19:14.112Z"
+  }
+}
