@@ -296,7 +296,7 @@
     {
       "id": "audit-batch-review",
       "title": "Batch integration review (LLM)",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level",
@@ -329,7 +329,7 @@
     {
       "id": "audit-domain-design-styles",
       "title": "Audit domain design styles",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level",
@@ -337,12 +337,29 @@
         "audit-agent-sandbox"
       ],
       "notes": "> Релиз v1.27.0. Дизайн-система, стили и визуальные регрессии — полный домен.\n\n## Контекст\n\nCSS/HTML исключены из аудита. Нет проверок дизайн-токенов, хардкод-цветов/отступов, типографики,\nвариантов компонентов, адаптивных брейкпоинтов, тёмной темы, визуальных регрессий, CSS-архитектуры.\n\n## Что проверяем\n\n- **Токены:** colors, spacing, radii, shadows, typography; hardcoded values; дубли; неиспользуемые токены.\n- **Типографика:** шкала, line-height, читаемость, переносы, длинные строки.\n- **Цвет и темы:** контраст, dark mode, semantic colors, disabled/hover/active/focus.\n- **Компоненты:** варианты, размеры, состояния, консистентность между экранами.\n- **Layout:** сетка, брейкпоинты, адаптивность, overflow, z-index, stacking contexts.\n- **CSS-архитектура:** specificity, `!important`, дубли, dead CSS, unused selectors, cascade layers.\n- **Визуальные регрессии:** скриншоты ключевых экранов, diff, шрифты, изображения.\n- **Производительность CSS/шрифтов:** размер, критические стили, font-display, subsetting.\n\n## Точки кода\n\n- новый `packages/opencode/src/nocowboy/audit/design/*`\n- CSS-парсер, скриншоты\n- отчёт: design-секция\n\n## AC\n\n- Token drift, hardcoded values, dead CSS, `!important`, z-index ловятся.\n- Visual diff фиксирует изменение; dark mode и брейкпоинты проверяются.\n- Clean-корпус без FP; отчёт содержит design-секцию.\n- Тесты на токены/визуальный diff/CSS-архитектуру.\n\n**Priority:** P1\n\n**Version при импорте:** v1.27.0\n\nSource: docs/backlog/working/1.27.0/audit-domain-design-styles.md",
-      "source": "docs/backlog/working/1.27.0/audit-domain-design-styles.md"
+      "source": "docs/backlog/working/1.27.0/audit-domain-design-styles.md",
+      "verify": [
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/design/index.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-domain-design-styles.md"
+        },
+        {
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/design/design-styles.test.ts"
+        },
+        {
+          "type": "typecheck"
+        }
+      ]
     },
     {
       "id": "audit-domain-performance",
       "title": "Audit domain performance",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level",
@@ -350,12 +367,29 @@
         "audit-agent-sandbox"
       ],
       "notes": "> Релиз v1.27.0. Производительность — домен с измеримыми бюджетами и трендом.\n\n## Контекст\n\nАудит не измеряет производительность: Core Web Vitals, bundle, render, latency API, N+1, память, старт,\nфоновые задачи. Без бюджетов «полный аудит» пропускает целый класс регрессий.\n\n## Что проверяем\n\n- **Frontend:** Core Web Vitals (LCP/INP/CLS), bundle size, code splitting, tree shaking, images, fonts,\n  caching, hydration, SSR/ISR/CSR, streaming, prefetch.\n- **Backend/API:** latency p50/p95/p99, throughput, N+1, query count, connection pool, rate limits, timeouts.\n- **DB:** медленные запросы, отсутствующие индексы, full scans, блокировки, размер таблиц.\n- **Память/старт:** heap, утечки, startup time, cold start, background jobs, queue depth.\n- **Ресурсы:** CPU, I/O, сеть, размер контейнера, кэш-хиты.\n- **Бюджеты/тренд:** baseline, регресс, сравнение с прошлым прогоном.\n\n## Точки кода\n\n- новый `packages/opencode/src/nocowboy/audit/perf/*`\n- benchmark runner, baseline\n- отчёт: performance-секция\n\n## AC\n\n- Превышение бюджета флагается с числом/процентом.\n- Baseline и регресс-тренд работают; CWV/bundle/latency/N+1 покрыты.\n- Clean-кейс без находок; отчёт содержит performance-секцию.\n- Тесты на бюджет и на регресс.\n\n**Priority:** P1\n\n**Version при импорте:** v1.27.0\n\nSource: docs/backlog/working/1.27.0/audit-domain-performance.md",
-      "source": "docs/backlog/working/1.27.0/audit-domain-performance.md"
+      "source": "docs/backlog/working/1.27.0/audit-domain-performance.md",
+      "verify": [
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/perf/index.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-domain-performance.md"
+        },
+        {
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/perf/performance.test.ts"
+        },
+        {
+          "type": "typecheck"
+        }
+      ]
     },
     {
       "id": "audit-domain-ui-ux",
       "title": "Audit domain ui ux",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level",
@@ -363,7 +397,24 @@
         "audit-agent-sandbox"
       ],
       "notes": "> Релиз v1.27.0. UI/UX и доступность — полный домен, а не «alt у картинок».\n\n## Контекст\n\nАудит не покрывает UI/UX: нет рендера, скриншотов, a11y-замеров, клавиатурной навигации, контраста,\nадаптивности, текстов интерфейса, i18n/RTL. Это требует запуска приложения/компонентов.\n\n## Что проверяем\n\n- **Доступность (WCAG 2.2):** semantic HTML, alt, labels, aria, roles, контраст, фокус, порядок табуляции,\n  screen reader, reduced motion, zoom 200%, touch targets, error identification.\n- **Клавиатура:** всё доступно с клавиатуры, focus trap, escape, возврат фокуса, skip links.\n- **Состояния:** loading/empty/error/partial, skeleton, retry, offline, permission denied.\n- **Формы:** labels, validation, ошибки у поля, autocomplete, ввод с клавиатуры, сохранение.\n- **Опасные действия:** подтверждение, undo, destructive styling, защита от случайного удаления.\n- **Адаптивность:** mobile/tablet/desktop, touch, safe areas, orientation.\n- **i18n/RTL:** строки, плюрализация, даты/числа, RTL-зеркалирование, длинные переводы.\n- **Копирайтинг:** понятность, тон, ошибки, пустые состояния, микрокопи.\n- **Визуальная иерархия:** читаемость, плотность, консистентность взаимодействий.\n\n## Как проверяем\n\n- Детерминированно: axe-правила, контраст, touch targets, semantic HTML, i18n-ключи.\n- Semantic: UX-потоки, состояния, копирайт, опасные действия — с контекстом и скриншотами.\n- Ручное: экспертная UX-оценка, screen reader — attestation со witness.\n\n## Точки кода\n\n- новый `packages/opencode/src/nocowboy/audit/ui/*`\n- browser tooling, fixtures\n- отчёт: ui/ux-секция со скриншотами\n\n## AC\n\n- Ловятся a11y-нарушения (alt/aria/labels/контраст/фокус/клавиатура).\n- Скриншоты loading/empty/error приложены; touch targets и zoom проверяются.\n- i18n/RTL и опасные действия покрыты кейсами.\n- Clean-корпус без FP; отчёт содержит ui/ux-секцию.\n\n**Priority:** P1\n\n**Version при импорте:** v1.27.0\n\nSource: docs/backlog/working/1.27.0/audit-domain-ui-ux.md",
-      "source": "docs/backlog/working/1.27.0/audit-domain-ui-ux.md"
+      "source": "docs/backlog/working/1.27.0/audit-domain-ui-ux.md",
+      "verify": [
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/ui/index.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-domain-ui-ux.md"
+        },
+        {
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/ui/ui-ux.test.ts"
+        },
+        {
+          "type": "typecheck"
+        }
+      ]
     },
     {
       "id": "audit-market-report",
@@ -380,7 +431,7 @@
     {
       "id": "audit-model-policy",
       "title": "Audit model policy",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.27.0",
       "depends_on": [
         "config-single-source-of-truth",
@@ -414,7 +465,7 @@
     {
       "id": "audit-orchestrator",
       "title": "Audit orchestrator",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level",
@@ -428,7 +479,24 @@
         "audit-stack-tauri-elixir-phoenix"
       ],
       "notes": "> Релиз v1.27.0. Одна кнопка/команда, которая собирает все домены в один прогон.\n\n## Контекст\n\nДомены будут отдельными модулями. Без оркестратора нет «полного аудита»: нужен один запуск, бюджет,\nпрогресс, отмена, возобновление, параллельность и единый отчёт.\n\n## Что делает\n\n- **`project-audit`** (кнопка/`audit full --all`, LLM): детерминированные правила + semantic + verifier по всем доменам и StackPack'ам; on demand/release; отчёт `docs/audit/<date>-project-audit.md`; roadmap не меняет.\n- **`completion-audit`** (0 LLM): автозапуск после roadmap finish; `verify-roadmap --all` + full scan + агрегация `batch-review` verdicts; отчёт `docs/audit/<date>-completion-audit.md`; промоутит `merged → done`.\n- Параллельные домены с ограничением конкурентности; общий бюджет времени/токенов/денег.\n- Прогресс по доменам, отмена, resume после падения, инкрементальность.\n\n## Точки кода\n\n- новый `packages/opencode/src/nocowboy/audit/orchestrator.ts`\n- CLI/TUI, конфиг `audit.orchestrator`\n- тесты на бюджет/отмену/resume\n\n## AC\n\n- `project-audit` запускает все домены и пишет `-project-audit.md`; roadmap не меняет.\n- `completion-audit` — строго 0 LLM, запускается после roadmap-прогона, агрегирует `batch-review` и пишет `-completion-audit.md`; промоутит только он.\n- В `completion-audit` нет нового LLM-прохода; семантику дают `batch-review` (батч) и `project-audit` (release/on-demand).\n- Бюджет соблюдается; превышение — управляемая остановка, не зависание.\n- Отмена не оставляет битый отчёт; resume продолжает.\n- Автозапуск `completion-audit` после roadmap-прогона проверяем.\n\n**Priority:** P1\n\n**Version при импорте:** v1.27.0\n\nSource: docs/backlog/working/1.27.0/audit-orchestrator.md",
-      "source": "docs/backlog/working/1.27.0/audit-orchestrator.md"
+      "source": "docs/backlog/working/1.27.0/audit-orchestrator.md",
+      "verify": [
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/orchestrator.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-orchestrator.md"
+        },
+        {
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/orchestrator.test.ts"
+        },
+        {
+          "type": "typecheck"
+        }
+      ]
     },
     {
       "id": "audit-quality-gate",
@@ -451,7 +519,7 @@
     {
       "id": "audit-release-acceptance",
       "title": "Audit release acceptance",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.27.0",
       "depends_on": [
         "audit-agent-sandbox",
@@ -476,12 +544,29 @@
         "nutausik-memory-contract"
       ],
       "notes": "> Релиз v1.27.0. Приёмка полной функции, а не заявление о ней.\n\n## Контекст\n\n1.27.0 обязан закрыть исходную задачу: кнопка полного аудита любого проекта в харнессе, реальные находки\nпо всем фронтам, отчёт в `docs/audit/`. Без отдельной приёмки релиз расползётся на «почти готово».\n\n**Зависимость:** 1.27.0 не самодостаточен. Audit-substrate из 1.26.0 — `audit-context-engine`, `audit-semantic-live-agent`, `audit-semantic-live-verifier`, `audit-semantic-corpus` — должен быть в trunk до приёмки. Без него 1.27.0 даёт домены/паки/оркестратор поверх детерминированного скана, но **не** Codex/Claude-level аудит.\n\n## Что делает\n\n- Фиксирует release-level чеклист: все домены (ui/ux, design, security, legal/152-ФЗ, api, db, devops/infra, deps, perf, code-quality, docs/config) реализованы и имеют corpus/метрики.\n- Фиксирует модель ProjectProfile + StackPack: **профили** PuppetMaster (web + Capacitor + Node/SQLite/Postgres/Traefik/Docker/Ansible) и NoCowboy (Bun/TS + Solid/OpenTUI + Effect + MCP + SQLite/libSQL + tree-sitter/Qdrant + OTel); **каталог паков** (Web, Python, Go, Rust + Rust GUI (egui/iced/slint/Dioxus/Leptos/gpui/relm4), Desktop/Tauri, Mobile/Capacitor+Flutter+React Native, JVM, PHP (Laravel, Symfony, Laravel Octane, RoadRunner, FrankenPHP, Swoole), Ruby, .NET, Elixir/Phoenix); **расширение разработчиком**. Один проект использует много паков; один пак — многими. Неподдержанный пак — явно unchecked, не clean.\n- `project-audit` (кнопка/`/audit`) работает в любой момент и на release; `completion-audit` (строго 0 LLM) — автозапуск после roadmap finish. Отчёты раздельные: `-project-audit.md` и `-completion-audit.md` в `docs/audit/`.\n- Evidence-инвариант: confirmed без evidence/repro не существует; unchecked не выдаётся за clean.\n- Прогон на двух эталонных проектах (TS-приложение и Python/Go-сервис) + self-audit NoCowboy.\n- Формулировка «лучший» допускается только с приложенными метриками FPSR/DER/ADR и сравнением; иначе — «полный по покрытию, измеренный по качеству».\n\n## Точки кода\n\n- `docs/audit/` (артефакты)\n- тестовый harness эталонных проектов\n- release notes / `docs/features/`\n\n## AC\n\n- Чеклист всех доменов зелёный; ни один домен не «silent unchecked», включая legal/152-ФЗ, code-quality, RISE и infra (nginx/traefik/k8s/terraform).\n- PM4-профиль проходит нативные гейты; RISE-домен применяется ко всем проектам; мёртвых MCP нет.\n- NoCowboy self-audit: профиль харнесса (CLI/TUI, MCP, library/SDK, web UI) прогоняется на самом репозитории и входит в отчёт/приёмку.\n- Mobile-матрица пройдена: Capacitor/Flutter/React Native детектируются, имеют bad/good и corpus; нативная сборка без артефакта — unchecked.\n- Документация: **последняя задача** `docs-final-rewrite` выполнена после всех implementation-тикетов и `docs-harness-benchmark`; GitHub README с лого (`logo/logo.svg`); `WHY_NOCOWBOY` с code anchors и источниками; бенчмарк с raw-данными; `docs:check` зелёный; старых противоречий нет.\n- StackPack-матрица пройдена; каждый поддержанный фреймворк имеет detection + bad/good + corpus.\n- `project-audit` кнопка и `completion-audit` автозапуск (0 LLM) работают; отчёты раздельные в `docs/audit/`.\n- Два эталонных проекта + self-audit прогнаны; отчёты приложены.\n- Метрики качества приложены; «лучший» либо доказан, либо не заявляется.\n- Release notes честно перечисляют ограничения и unchecked-зоны.\n- README/WHY/бенчмарк не содержат непроверенных обещаний; каждая таблица имеет дату и источник.\n- `docs-final-rewrite` — строго последний тикет релиза: он документирует фактически смерженный код 1.27.0, а не план.\n- 1.26.0 audit substrate (context engine, live semantic agent, live verifier, semantic corpus) в trunk до приёмки 1.27.0; иначе релиз не принимается.\n- `DOC-01`/`H-DOC-01` (canonical docs) в trunk: иначе RequirementsContext недостоверен.\n- `audit-model-policy.md` и `audit-agent-sandbox.md` реализованы: модели/egress/бюджет и read-only/sandbox/prompt-injection.\n- `config-single-source-of-truth.md` реализован: audit-модели берутся из единого authority, hardcoded per-agent fallback'ов нет.\n- Заявление «Codex/Claude level» подтверждено corpus/benchmark-метриками; иначе формулировка — «полный по покрытию, измеренный по качеству».\n\n**Priority:** P1\n\n**Version при импорте:** v1.27.0\n\nSource: docs/backlog/working/1.27.0/audit-release-acceptance.md",
-      "source": "docs/backlog/working/1.27.0/audit-release-acceptance.md"
+      "source": "docs/backlog/working/1.27.0/audit-release-acceptance.md",
+      "verify": [
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/acceptance/index.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-release-acceptance.md"
+        },
+        {
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/acceptance/release-acceptance.test.ts"
+        },
+        {
+          "type": "typecheck"
+        }
+      ]
     },
     {
       "id": "audit-stack-jvm-php-ruby-dotnet",
       "title": "Audit stack jvm php ruby dotnet",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level"
@@ -525,7 +610,7 @@
     {
       "id": "audit-stack-mobile",
       "title": "Audit stack mobile",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level"
@@ -561,7 +646,7 @@
     {
       "id": "audit-stack-rust-gui",
       "title": "Audit stack rust gui",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level"
@@ -609,7 +694,7 @@
     {
       "id": "audit-stack-tauri-elixir-phoenix",
       "title": "Audit stack tauri elixir phoenix",
-      "status": "planned",
+      "status": "in_progress",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level"

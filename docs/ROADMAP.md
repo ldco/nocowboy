@@ -143,6 +143,10 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/audit-domain-design-styles.md
+  `verify:file packages/opencode/src/nocowboy/audit/design/index.ts`
+  `verify:file docs/features/audit-domain-design-styles.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/design/design-styles.test.ts`
+  `verify:typecheck`
 - ⬜ Audit domain performance
   > > Релиз v1.27.0. Производительность — домен с измеримыми бюджетами и трендом.
   >
@@ -179,6 +183,10 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/audit-domain-performance.md
+  `verify:file packages/opencode/src/nocowboy/audit/perf/index.ts`
+  `verify:file docs/features/audit-domain-performance.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/perf/performance.test.ts`
+  `verify:typecheck`
 - ⬜ Audit domain ui ux
   > > Релиз v1.27.0. UI/UX и доступность — полный домен, а не «alt у картинок».
   >
@@ -224,6 +232,10 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/audit-domain-ui-ux.md
+  `verify:file packages/opencode/src/nocowboy/audit/ui/index.ts`
+  `verify:file docs/features/audit-domain-ui-ux.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/ui/ui-ux.test.ts`
+  `verify:typecheck`
 - ⬜ Audit market report
   > > Релиз v1.27.0. Финальный отчёт, который не стыдно опубликовать.
   >
@@ -420,6 +432,10 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/audit-orchestrator.md
+  `verify:file packages/opencode/src/nocowboy/audit/orchestrator.ts`
+  `verify:file docs/features/audit-orchestrator.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/orchestrator.test.ts`
+  `verify:typecheck`
 - ⬜ Audit quality gate
   > > Релиз v1.27.0. «Лучший аудит» — это измеренное качество, а не маркетинг.
   >
@@ -507,6 +523,10 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/audit-release-acceptance.md
+  `verify:file packages/opencode/src/nocowboy/audit/acceptance/index.ts`
+  `verify:file docs/features/audit-release-acceptance.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/acceptance/release-acceptance.test.ts`
+  `verify:typecheck`
 - ⬜ Audit stack jvm php ruby dotnet
   > > Релиз v1.27.0. Остальные крупные стеки: JVM, PHP, Ruby, .NET.
   >
