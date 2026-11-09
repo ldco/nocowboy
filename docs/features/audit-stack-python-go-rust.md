@@ -37,7 +37,8 @@ already had.
 
 `django` is added to the catalogue as a declared-but-absent Python framework:
 a Django project is detected and reported `unchecked` with the framework name,
-never `clean`. `tauri` stays declared/unchecked. Rust GUI packs (egui, iced,
+never `clean`. `tauri` is now a shipped pack of its own (see
+`audit-stack-tauri-elixir-phoenix`). Rust GUI packs (egui, iced,
 slint, Dioxus, Leptos, gpui, relm4, winit) are explicitly out of scope for this
 item; their catalogue rows are `kind: "framework"`, `implemented: false`, so a
 detected GUI application is reported `unchecked` with the framework name.
@@ -178,7 +179,7 @@ also registers every stack rule fixture in the shared registry lint.
 
 `renderStackSection` now prints an `evidence` column next to status, so a
 `checked` row names what proved the stack (`pyproject.toml declares fastapi`).
-A detected framework without a pack (`django`, `tauri`, the Rust GUI family)
+A detected framework without a pack (`django`, the Rust GUI family)
 stays `unchecked` with its framework name and becomes a `stack:<id>` unchecked
 zone in the confidence report.
 

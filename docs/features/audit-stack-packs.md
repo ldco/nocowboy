@@ -62,8 +62,8 @@ The registry id is `stack/<pack>/<rule>`, e.g. `stack/nextjs/public-secret`.
 
 ## Detection
 
-Detection runs **per package root**, not per repository. A package root is a
-directory with one of the accepted manifests:
+Detection runs **per package root**, not per repository. A package root is the
+repository root or a directory with one of the accepted manifests:
 
 - `package.json`, `composer.json` (JSON dependency tables);
 - `pyproject.toml` (PEP 508 `dependencies` + Poetry table), `Cargo.toml`
@@ -83,6 +83,14 @@ Config and convention signals belong to the **most specific** package that
 contains the path. A workspace root with `workspaces: ["apps/*"]` therefore does
 not claim `apps/web/next.config.ts`, and a monorepo with a Next.js app and a
 SvelteKit docs site yields exactly two stacks with different package roots.
+
+The repository root is always considered even when the only manifest is nested:
+`mix.exs`, `tauri.conf.json` and root path conventions live there, and a Phoenix
+app with an `assets/package.json` (or a Tauri app with only
+`src-tauri/Cargo.toml`) must still be detected. A path still belongs to its most
+specific manifest root, so the root row never claims a nested app's config file
+or convention. When no accepted manifest exists at all, the repository root owns
+every path (the generated-source-tree fallback).
 
 A detected framework with no pack is an `UnsupportedStack`: the report renders
 it `unchecked` with the framework name. Libraries and runtimes recorded in the
@@ -130,7 +138,8 @@ module exists; a declared-but-absent **framework** is detected and reported
 | P0 | `node`, `docker`, `traefik`, `ansible` | runtime | recorded |
 | P1 | `nextjs`, `nuxt`, `astro`, `remix`, `express`, `fastify`, `nest`, `koa` | framework | **implemented** (`audit-stack-js-ts-frameworks`) |
 | P1 | `fastapi`, `gin`, `echo`, `fiber`, `go-net-http`, `axum`, `actix` | framework | **implemented** (`audit-stack-python-go-rust`) |
-| P1 | `django`, `tauri`, `react-native`, `flutter`, `spring-boot`, `laravel`, `symfony`, `rails`, `dotnet`, `phoenix` | framework | declared, absent |
+| P1 | `tauri`, `phoenix` | framework | **implemented** (`audit-stack-tauri-elixir-phoenix`) |
+| P1 | `django`, `react-native`, `flutter`, `spring-boot`, `laravel`, `symfony`, `rails`, `dotnet` | framework | declared, absent |
 | P1 | `react`, `vue`, `trpc`, `prisma` | library | **implemented** |
 | P1 | `sqlalchemy`, `pydantic`, `gorm` | library | **implemented** |
 | P1 | `sqlx` | library | recorded |

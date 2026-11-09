@@ -100,8 +100,9 @@ function signalsFor(
   for (const path of paths) {
     if (!inPackage(root, path)) continue
     // A path belongs to the most specific package that contains it; a workspace
-    // root must not claim a nested app's config file or `app/` convention.
-    if (roots.length > 1 && owningRoot(path, roots) !== root) continue
+    // root must not claim a nested app's config file or `app/` convention. With
+    // no manifest at all the repository root owns everything.
+    if (roots.length > 0 && owningRoot(path, roots) !== root) continue
     const relative = relativeToPackage(root, normalizePath(path))
     if (entry.detection.configFiles.includes(relative)) {
       signals.push({ kind: "config", detail: `config file ${path}` })
@@ -133,9 +134,11 @@ export function detectStacks(
   const stacks: DetectedStack[] = []
   const unsupported: UnsupportedStack[] = []
 
-  // A repository with no manifest is one root; detection from config and
-  // convention still applies, so a generated source tree is not invisible.
-  const scanRoots = roots.length > 0 ? roots : [""]
+  // The repository root is always a scan root: `mix.exs`, `tauri.conf.json` and
+  // a path convention live there even when the only manifest is a nested one
+  // (`assets/package.json`, a `src-tauri/Cargo.toml`). A path still belongs to
+  // its most specific package root, so the root row never claims a nested app.
+  const scanRoots = [...new Set(["", ...roots])].sort()
 
   for (const root of scanRoots) {
     for (const entry of catalog) {

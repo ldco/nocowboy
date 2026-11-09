@@ -171,6 +171,37 @@ export function argumentCount(args: string): number {
 }
 
 /**
+ * Top-level comma-separated parts of an argument list. Quoted strings and
+ * nested delimiters stay whole, so a rule can tell the collection argument of
+ * `Enum.map/2` from the function that runs per element.
+ */
+export function splitTopLevel(args: string): string[] {
+  const out: string[] = []
+  let depth = 0
+  let start = 0
+  for (let index = 0; index < args.length; index++) {
+    const char = args[index]
+    if (char === '"' || char === "'" || char === "`") {
+      index = skipQuoted(args, index)
+      continue
+    }
+    if (char === "(" || char === "{" || char === "[" || char === "<") depth++
+    else if (char === ")" || char === "}" || char === "]" || char === ">") {
+      // `->` and `=>` are arrows, not generic closers; a `>` that opens no
+      // bracket must not drive the depth negative and swallow later commas.
+      if ((char === ">" && (args[index - 1] === "-" || args[index - 1] === "=")) || depth === 0) continue
+      depth--
+    } else if (char === "," && depth === 0) {
+      out.push(args.slice(start, index).trim())
+      start = index + 1
+    }
+  }
+  const tail = args.slice(start).trim()
+  if (tail) out.push(tail)
+  return out
+}
+
+/**
  * Body text of every block whose opening brace matches `pattern`. The pattern
  * must end at the `{`; a rule scans a loop or middleware body with balanced
  * braces instead of a `[^}]*` guess.

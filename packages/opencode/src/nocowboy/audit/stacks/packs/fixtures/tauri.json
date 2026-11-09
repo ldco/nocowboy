@@ -1,0 +1,126 @@
+{
+  "examples": {
+    "capabilities-all": {
+      "path": "src-tauri/capabilities/default.json",
+      "bad": "{\n  \"identifier\": \"default\",\n  \"permissions\": [\"core:default\", \"*\"]\n}\n",
+      "good": "{\n  \"identifier\": \"default\",\n  \"permissions\": [\"core:default\", \"dialog:allow-open\"]\n}\n"
+    },
+    "csp-disabled": {
+      "path": "src-tauri/tauri.conf.json",
+      "bad": "{\n  \"app\": {\n    \"security\": {\n      \"csp\": null\n    }\n  }\n}\n",
+      "good": "{\n  \"app\": {\n    \"security\": {\n      \"csp\": \"default-src 'self'; script-src 'self'\"\n    }\n  }\n}\n"
+    },
+    "ipc-unvalidated": {
+      "path": "src-tauri/src/commands.rs",
+      "bad": "#[tauri::command]\npub fn save_note(note: String) {\n    let _ = note;\n}\n",
+      "good": "#[tauri::command]\npub fn save_note(input: SaveNoteInput, state: State<AppState>) -> Result<(), String> {\n    state.notes.save(input).map_err(|error| error.to_string())\n}\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "tauri-clean",
+        "files": [
+          {
+            "path": "src-tauri/tauri.conf.json",
+            "source": "{\n  \"app\": {\n    \"security\": {\n      \"csp\": \"default-src 'self'\"\n    }\n  }\n}\n"
+          },
+          {
+            "path": "src-tauri/capabilities/default.json",
+            "source": "{\n  \"identifier\": \"default\",\n  \"permissions\": [\"core:default\", \"dialog:allow-open\"]\n}\n"
+          },
+          {
+            "path": "src-tauri/src/commands.rs",
+            "source": "#[tauri::command]\npub fn save_note(input: SaveNoteInput, state: State<AppState>) -> Result<(), String> {\n    state.notes.save(input).map_err(|error| error.to_string())\n}\n"
+          }
+        ]
+      },
+      {
+        "id": "tauri-v1-allowlist-off",
+        "files": [
+          {
+            "path": "src-tauri/tauri.conf.json",
+            "source": "{\n  \"tauri\": {\n    \"allowlist\": {\n      \"all\": false,\n      \"dialog\": { \"open\": true }\n    },\n    \"security\": {\n      \"csp\": \"default-src 'self'\"\n    }\n  }\n}\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "capabilities-all-v1",
+        "files": [
+          {
+            "path": "src-tauri/tauri.conf.json",
+            "source": "{\n  \"tauri\": {\n    \"allowlist\": {\n      \"all\": true\n    }\n  }\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "capabilities-all",
+            "path": "src-tauri/tauri.conf.json"
+          }
+        ]
+      },
+      {
+        "id": "capabilities-all-v2",
+        "files": [
+          {
+            "path": "src-tauri/capabilities/default.json",
+            "source": "{\n  \"identifier\": \"default\",\n  \"permissions\": [\"*\"]\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "capabilities-all",
+            "path": "src-tauri/capabilities/default.json"
+          }
+        ]
+      },
+      {
+        "id": "csp-disabled",
+        "files": [
+          {
+            "path": "src-tauri/tauri.conf.json",
+            "source": "{\n  \"app\": {\n    \"security\": {\n      \"csp\": null\n    }\n  }\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "csp-disabled",
+            "path": "src-tauri/tauri.conf.json"
+          }
+        ]
+      },
+      {
+        "id": "ipc-unvalidated",
+        "files": [
+          {
+            "path": "src-tauri/src/commands.rs",
+            "source": "#[tauri::command]\npub fn save_note(note: String) {\n    let _ = note;\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "ipc-unvalidated",
+            "path": "src-tauri/src/commands.rs"
+          }
+        ]
+      },
+      {
+        "id": "capabilities-plugin-wildcard",
+        "files": [
+          {
+            "path": "src-tauri/capabilities/default.json",
+            "source": "{\n  \"identifier\": \"default\",\n  \"permissions\": [\"core:default\", \"dialog:*\"]\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "capabilities-all",
+            "path": "src-tauri/capabilities/default.json"
+          }
+        ]
+      }
+    ]
+  }
+}

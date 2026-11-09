@@ -273,6 +273,18 @@ const ACTIX_RULES = [
   rule("app-data-deprecated", "rust", "warning", "actix App::data registration"),
 ] as const
 
+const TAURI_RULES = [
+  rule("capabilities-all", "rust", "error", "Tauri capabilities and allowlist"),
+  rule("csp-disabled", "rust", "warning", "Tauri webview security configuration"),
+  rule("ipc-unvalidated", "rust", "warning", "Tauri IPC commands"),
+] as const
+
+const PHOENIX_RULES = [
+  rule("liveview-no-auth", "elixir", "error", "privileged Phoenix LiveView modules"),
+  rule("ecto-n-plus-one", "elixir", "warning", "Ecto queries inside an enumeration or comprehension"),
+  rule("migration-no-rollback", "elixir", "warning", "Ecto migrations"),
+] as const
+
 /** The default catalogue. Ordered by priority, then id, for stable output. */
 export const STACK_CATALOG: readonly StackCatalogEntry[] = [
   {
@@ -624,14 +636,14 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
       frameworks: ["@tauri-apps/api", "tauri"],
       priority: "P1",
       kind: "framework",
-      implemented: false,
+      implemented: true,
       detection: detection(
         ["@tauri-apps/api", "tauri"],
         ["tauri.conf.json", "tauri.conf.json5"],
         ["(?:^|/)src-tauri/"],
       ),
-      rules: [],
-      source: "default StackPack catalogue",
+      rules: TAURI_RULES,
+      source: "Tauri documentation: capabilities, CSP and IPC commands",
       version: V,
     },
   {
@@ -732,10 +744,10 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
       frameworks: ["phoenix"],
       priority: "P1",
       kind: "framework",
-      implemented: false,
-      detection: detection([], ["mix.exs"]),
-      rules: [],
-      source: "default StackPack catalogue",
+      implemented: true,
+      detection: detection([], ["mix.exs"], ["(?:^|/)lib/[^/]+_web/", "(?:^|/)config/runtime\\.exs$"]),
+      rules: PHOENIX_RULES,
+      source: "Phoenix documentation: LiveView, Ecto and migrations",
       version: V,
     },
   {

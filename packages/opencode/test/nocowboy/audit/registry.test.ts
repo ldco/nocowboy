@@ -70,6 +70,7 @@ describe("AuditRuleRegistry", () => {
       "csharp",
       "css",
       "dependency",
+      "elixir",
       "go",
       "html",
       "infra",

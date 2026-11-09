@@ -60,6 +60,11 @@ const CODE_EXTENSIONS: ReadonlySet<string> = new Set([
   "dart",
   "ex",
   "exs",
+  // Framework configuration is part of a stack rule's surface: Tauri
+  // capabilities and CSP live in JSON, and a rule that cannot read them
+  // cannot prove the boundary.
+  "json",
+  "json5",
 ])
 
 function extensionOf(path: string): string {
@@ -68,7 +73,7 @@ function extensionOf(path: string): string {
   return dot === -1 ? "" : base.slice(dot + 1).toLowerCase()
 }
 
-/** Whether a path is source a stack rule may read. */
+/** Whether a path is source (code or framework configuration) a stack rule may read. */
 export function isStackSourcePath(path: string): boolean {
   return CODE_EXTENSIONS.has(extensionOf(path))
 }

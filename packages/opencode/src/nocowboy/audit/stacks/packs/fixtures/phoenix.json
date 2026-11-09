@@ -1,0 +1,110 @@
+{
+  "examples": {
+    "liveview-no-auth": {
+      "path": "lib/app_web/live/admin/users_live.ex",
+      "bad": "defmodule AppWeb.Admin.UsersLive do\n  use AppWeb, :live_view\n\n  def mount(_params, _session, socket) do\n    {:ok, assign(socket, :users, Accounts.list_users())}\n  end\n\n  def handle_event(\"delete\", %{\"id\" => id}, socket) do\n    Accounts.delete_user(id)\n    {:noreply, socket}\n  end\nend\n",
+      "good": "defmodule AppWeb.Admin.UsersLive do\n  use AppWeb, :live_view\n\n  def mount(_params, _session, socket) do\n    with %{} = scope <- socket.assigns.current_scope do\n      {:ok, assign(socket, :users, Accounts.list_users(scope))}\n    else\n      _ -> {:ok, redirect(socket, to: \"/login\")}\n    end\n  end\nend\n"
+    },
+    "ecto-n-plus-one": {
+      "path": "lib/app_web/live/feed_live.ex",
+      "bad": "defmodule AppWeb.FeedLive do\n  use AppWeb, :live_view\n\n  defp with_authors(posts) do\n    Enum.map(posts, fn post ->\n      Repo.preload(post, :author)\n    end)\n  end\nend\n",
+      "good": "defmodule AppWeb.FeedLive do\n  use AppWeb, :live_view\n\n  defp with_authors(posts) do\n    Repo.preload(posts, :author)\n  end\nend\n"
+    },
+    "migration-no-rollback": {
+      "path": "priv/repo/migrations/20260101000000_backfill_status.exs",
+      "bad": "defmodule App.Repo.Migrations.BackfillStatus do\n  use Ecto.Migration\n\n  def change do\n    execute(\"UPDATE users SET status = 'active'\")\n  end\nend\n",
+      "good": "defmodule App.Repo.Migrations.AddStatus do\n  use Ecto.Migration\n\n  def change do\n    alter table(:users) do\n      add :status, :string, default: \"active\"\n    end\n  end\nend\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "phoenix-clean",
+        "files": [
+          {
+            "path": "mix.exs",
+            "source": "defmodule App.MixProject do\n  use Mix.Project\nend\n"
+          },
+          {
+            "path": "lib/app_web/live/home_live.ex",
+            "source": "defmodule AppWeb.HomeLive do\n  use AppWeb, :live_view\n\n  def mount(_params, _session, socket) do\n    {:ok, assign(socket, :posts, Blog.list_public_posts())}\n  end\nend\n"
+          },
+          {
+            "path": "lib/app_web/live/admin/dashboard_live.ex",
+            "source": "defmodule AppWeb.Admin.DashboardLive do\n  use AppWeb, :live_view\n\n  def mount(_params, _session, socket) do\n    {:ok, assign(socket, :current_scope, socket.assigns.current_scope)}\n  end\nend\n"
+          },
+          {
+            "path": "lib/app_web/live/posts_live.ex",
+            "source": "defmodule AppWeb.PostsLive do\n  use AppWeb, :live_view\n\n  defp with_authors(posts) do\n    Repo.preload(posts, :author)\n  end\nend\n"
+          },
+          {
+            "path": "priv/repo/migrations/20260101000000_add_status.exs",
+            "source": "defmodule App.Repo.Migrations.AddStatus do\n  use Ecto.Migration\n\n  def change do\n    alter table(:users) do\n      add :status, :string, default: \"active\"\n    end\n  end\nend\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "liveview-no-auth",
+        "files": [
+          {
+            "path": "lib/app_web/live/admin/users_live.ex",
+            "source": "defmodule AppWeb.Admin.UsersLive do\n  use AppWeb, :live_view\n\n  def mount(_params, _session, socket) do\n    {:ok, assign(socket, :users, Accounts.list_users())}\n  end\n\n  def handle_event(\"delete\", %{\"id\" => id}, socket) do\n    Accounts.delete_user(id)\n    {:noreply, socket}\n  end\nend\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "liveview-no-auth",
+            "path": "lib/app_web/live/admin/users_live.ex"
+          }
+        ]
+      },
+      {
+        "id": "ecto-n-plus-one",
+        "files": [
+          {
+            "path": "lib/app_web/live/feed_live.ex",
+            "source": "defmodule AppWeb.FeedLive do\n  use AppWeb, :live_view\n\n  defp with_authors(posts) do\n    Enum.map(posts, fn post ->\n      Repo.preload(post, :author)\n    end)\n  end\nend\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "ecto-n-plus-one",
+            "path": "lib/app_web/live/feed_live.ex"
+          }
+        ]
+      },
+      {
+        "id": "migration-no-rollback",
+        "files": [
+          {
+            "path": "priv/repo/migrations/20260101000000_backfill_status.exs",
+            "source": "defmodule App.Repo.Migrations.BackfillStatus do\n  use Ecto.Migration\n\n  def change do\n    execute(\"UPDATE users SET status = 'active'\")\n  end\nend\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "migration-no-rollback",
+            "path": "priv/repo/migrations/20260101000000_backfill_status.exs"
+          }
+        ]
+      },
+      {
+        "id": "ecto-n-plus-one-keyword",
+        "files": [
+          {
+            "path": "lib/app_web/live/feed_live.ex",
+            "source": "defmodule AppWeb.FeedLive do\n  use AppWeb, :live_view\n\n  defp with_authors(posts) do\n    for post <- posts,\n        do: Repo.preload(post, :author)\n  end\nend\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "ecto-n-plus-one",
+            "path": "lib/app_web/live/feed_live.ex"
+          }
+        ]
+      }
+    ]
+  }
+}
