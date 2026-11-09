@@ -1,20 +1,188 @@
 {
-  "version": 1,
+  "version": 2,
   "feature": "audit-graph-core-rules",
-  "branch": "task/audit-graph-core-rules",
-  "merged_sha": "d0597432a9f9fa471a67ce346e032fbe68519897",
-  "head": "d0597432a9f9fa471a67ce346e032fbe68519897",
-  "tree": "97cf72c9407dbbe73da32b4cf121aa8ba21e87bd",
-  "at": "2026-11-08T17:17:57.835Z",
-  "source": "finish",
-  "checks": [
-    {
-      "name": "branch-in-trunk-history",
-      "ok": true
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "openrouter/qwen/qwen3.8-flash"
     },
-    {
-      "name": "trunk-clean-after-merge",
-      "ok": true
-    }
-  ]
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "ced1064de1efb7dbd5eaab22c1756a136beec837",
+    "ac": [
+      {
+        "id": "ac1-graph-tests-green",
+        "status": "pass",
+        "evidence": "cd packages/opencode && bun test test/nocowboy/audit/graph/{graph,capability,baseline}.test.ts -> '44 pass / 0 fail / 299 expect() calls / Ran 44 tests across 3 files. [34.92s]'. Isolated runner too: 'bun run test <same 3 files>' -> '3 files | 3 passed | 0 failed | 0 flaky | 37.6s' (graph.test.ts 37.6s, capability 2.3s, baseline 2.7s)."
+      },
+      {
+        "id": "ac2-ratchet-60s-no-new-findings",
+        "status": "pass",
+        "evidence": "graph.test.ts:233 'expect(result.stats.durationMs).toBeLessThan(60_000)' is byte-identical to master (git diff master..HEAD -- packages/opencode/test/nocowboy/audit/graph/ is empty; git show master:...graph.test.ts:233 has the same 60_000), so the threshold was NOT weakened. The repository-run test also asserts newFindings==[] plus per-rule cycle/layer emptiness (lines 240-244) and it PASSES. Independent CLI proof: bun run scripts/graph-audit.ts -> 'new findings: 0', 'legacy findings (baseline): 870', 'fixed baseline entries: 19', 'absent: 7', '✅ graph audit passed: no new findings', wall time 35.0s; exit code re-checked separately -> 'graph-audit exit: 0'. scripts/audit-baseline.json is untouched by the branch (diffstat empty)."
+      },
+      {
+        "id": "ac3-each-rule-enforced-by-a-test",
+        "status": "pass",
+        "evidence": "Cycle A->B->A: graph.test.ts:35 'A -> B -> A yields exactly one cycle finding'. Layer UI->Data: graph.test.ts:115 'a UI file importing a Data file is caught'. Dead export flagged / used export not: graph.test.ts:127 'an unused export is a finding and a consumed export is not' (fixtures/dead-exports). Unreachable heuristic-vs-exact: graph.test.ts:168 'a heuristic edge is not proof of reachability; an exact edge is' (+ :181 value-reference case, fixtures/unreachable). Capability matrix: capability.test.ts:27 'ts, py, go, rs and c are present' and :33 'calls are marked only for TS/JS/TSX'. Unsupported language explicit coverage: capability.test.ts:63 'an unsupported-language file is an explicit coverage entry, never a silent skip' (+ :82 no-parser-route) and graph.test.ts:200 'a Ruby file yields an explicit unsupported-language entry'. Ratchet re-run: graph.test.ts:214. Fixtures present: cycle/dead-exports/esm-specifier/layer/unreachable/unsupported. All these tests ran green in ac1."
+      },
+      {
+        "id": "ac4-typecheck",
+        "status": "pass",
+        "evidence": "bun run --cwd packages/opencode typecheck -> 'tsgo --noEmit', exit 0. Project root gate forced fresh: bun turbo typecheck --force -> 'Tasks: 14 successful, 14 total / Cached: 0 cached' , exit 0 (covers the changed @nocowboy/indexing and nutausik packages)."
+      },
+      {
+        "id": "ac5-docs-match-shipped-code",
+        "status": "pass",
+        "evidence": "docs/features/audit-graph-core-rules.md exists and adds '## Ratchet cleanup (audit #2)' + the single-parse bullet under '## Performance and determinism'. Numbers verified: the cleanup table lists exactly 17 symbols (1+1+1+2+7 demoted + 5 deleted functions) = the residual after the first commit removed 5 (contract.ts MemoryToolSpec/HarnessClientCall, certification.ts Certification{State,Input,Decision}); '896 entries' baseline == len(scripts/audit-baseline.json findings)=896 == CLI 870 legacy + 19 stale + 7 absent; 'consumed surface is mark' verified - mark imported by 7 external files, while classifyFdTarget/emptyHistogram/histogramFromTargets/diffHistograms/readFdTargets/workerCounters/instrumentWorker each have an intra-file call site (fd-probe.ts:97,98,140,251,258,259,274). Tests section matches the real test names in graph/capability/baseline.test.ts."
+      },
+      {
+        "id": "ac6-indexer-parseFileStructure-correct",
+        "status": "pass",
+        "evidence": "ast.ts: parseFileStructure = withParsedFile(root,parsed,extracted) -> {definitions:[...extracted.list].sort(compareDefinitions), calls:usageEdges(root,byNodeId,callQuery(ext,lang)), references:usageEdges(...,referenceQuery(...))}. Equivalent to the three old paths: same comparator, same byNodeId from extractDefinitions, same extension derivation (extensionOf === path.extname().toLowerCase().slice(1)), same capture loop and edge shape, same source order for edges; empty-result fallback matches old []-on-error semantics via 'structure ?? {definitions:[],calls:[],references:[]}'. tree.delete() is in withParsedFile's finally (only leak-safe path). buildAstGraph now calls it once per file and reuses structure.definitions/calls/references; importedByFile Set-grouping equals the old per-file imports.edges.filter(). Single-parse regression test exists and passes: packages/nocowboy-indexing/test/nocowboy/tree-sitter/ast.test.ts 'parseFileStructure > one parse yields the same definitions, calls and references as the three single-purpose reads' (asserts equality against all three functions plus concrete contains assertions) and 'an unsupported file yields empty lists without throwing' (x.md + missing.ts). bun test on that file -> '8 pass / 0 fail / 35 expect() calls'."
+      },
+      {
+        "id": "ac7-scope-and-no-public-api-removal",
+        "status": "pass",
+        "evidence": "git diff --name-only master..HEAD = 12 files, all in scope (feature code, its docs, and the ratchet cleanup the item's own AC demands); docs/roadmap.json and docs/backlog untouched; scripts/audit-baseline.json untouched. merge-base master HEAD = e9ec9481ea = master tip, so diff master..HEAD is exactly the item's work. Every demoted symbol keeps its declaration (verified line-by-line in the patch). No consumer anywhere: rg over the whole tree for MemoryToolSpec, HarnessClientCall, CertificationState/Input/Decision, ChildRecord, ResumeState, DEFAULT_TRUNK_LOCK_TIMEOUT_MS, HandoffGuard, HopSettlement, fdHistogram, fdScreen, resetMarks, wrappedWorkerCount, workerCreations, MAX_CREATIONS returned only the defining module plus docs/features/audit-graph-core-rules.md (plus an unrelated same-named CertificationState declared in packages/nutausik/src/gates/defaults.ts, imported by service/task.ts from './gates/defaults.js' - a different symbol, untouched). Public API not narrowed: nutausik exports map is dist/index.js + dist/mcp/index.js and mcp/index.ts re-exports only TOOLS/toolHandler/PROMPTS/promptHandler/startMcpServer; mcp/contract.ts is imported solely by mcp/tools.ts for MEMORY_TYPES which stayed exported. @nocowboy/indexing only gained parseFileStructure + AstFileStructure; parseDefinitionsForFile/parseCallEdgesForFile/parseReferenceEdgesForFile remain exported and consumed (code-quality.ts:486, structure-scan.ts:173, knowledge-graph-ast.test.ts:34, indexing ast.test.ts)."
+      },
+      {
+        "id": "ac8-regression-suite-green",
+        "status": "pass",
+        "evidence": "Wider suites around every touched file: bun run --cwd packages/opencode test test/nocowboy/audit -> '68 files | 68 passed | 0 failed | 0 flaky | 72.7s'; knowledge-graph consumers (knowledge-graph-ast, audit/incremental, audit/semantic) -> '3 files | 3 passed | 0 failed | 0 flaky'; nutausik full suite -> 'Test Files 25 passed (25) / Tests 319 passed (319)'; opencode nutausik-certification.test.ts -> PASS (1.2s). Worktree clean (dirty 0) at b4bc7746a4. The i18n gate risk from the previous session is resolved on this base: i18n-catalog.ts:2147 carries '\"Audit triage\": \"Разбор аудита\"' on HEAD and the branch does not modify that file."
+      }
+    ],
+    "checks": [
+      {
+        "id": "deps",
+        "status": "pass",
+        "evidence": "No dependency added, removed or version-bumped: the 12-file diff touches no package.json, no lockfile. @nocowboy/indexing's public surface only gained parseFileStructure/AstFileStructure re-exported from the existing ./src/index.ts entry."
+      },
+      {
+        "id": "architect_signoff",
+        "status": "pass",
+        "evidence": "Public-API change is additive only (new parseFileStructure + AstFileStructure exported from @nocowboy/indexing), so no consumer breaks. Alternatives considered: (a) keep the three single-purpose parsers and memoize parses inside buildAstGraph - rejected, it leaves the WASM-heavy parse duplicated per call site and still parses 3x for other consumers; (b) delete the three single-purpose parsers after migrating buildAstGraph - rejected, parseDefinitionsForFile has live production consumers (code-quality.ts:486, structure-scan.ts:173) and the other two are the equivalence oracle for the regression test; (c) hand the caller the live tree instead of a structure object - rejected, it would leak tree lifetime (WASM memory) into every caller, whereas withParsedFile's finally is the single delete point. Rollback: revert b4bc7746a4 (indexer + buildAstGraph) and 3e0a146d4e independently; both are pure source edits with no schema, no baseline and no generated-artifact change, so a plain git revert restores the prior 3-parse behaviour and the previously exported symbols."
+      },
+      {
+        "id": "data",
+        "status": "n/a",
+        "evidence": "No schema, migration, storage layout or roadmap.json/backlog edit in the diff (git diff --name-only master..HEAD lists none); scripts/audit-baseline.json untouched, so no accepted-debt ledger was altered."
+      },
+      {
+        "id": "security",
+        "status": "n/a",
+        "evidence": "No trust-boundary, auth, input-parsing-from-external-source or filesystem-path-escaping code changed. fd-probe.ts deletions are internal diagnostics helpers with zero call sites; the demoted symbols are types/constants, not exposed surfaces."
+      },
+      {
+        "id": "ui",
+        "status": "n/a",
+        "evidence": "No TUI/React/Solid component changed by this branch; i18n-catalog.ts is not in the diff and the 'Audit triage' translation already present on the base is verified at line 2147."
+      },
+      {
+        "id": "infra",
+        "status": "pass",
+        "evidence": "trunk-lock.ts only demotes DEFAULT_TRUNK_LOCK_TIMEOUT_MS to module-private (declaration kept, no consumer found tree-wide; the explicit opt-in constant and every call site are unchanged), so lock behaviour is byte-identical. child-registry/resume-state/router/fd-probe changes are likewise visibility-only; process supervision semantics untouched."
+      }
+    ],
+    "at": "2026-11-09T16:13:25.461Z"
+  },
+  "verify": {
+    "tree": "ced1064de1efb7dbd5eaab22c1756a136beec837",
+    "commands": [
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/graph/graph.test.ts",
+        "exit": 0,
+        "duration_ms": 33887
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/graph/capability.test.ts",
+        "exit": 0,
+        "duration_ms": 1095
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/graph/baseline.test.ts",
+        "exit": 0,
+        "duration_ms": 1262
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/rules/graph.ts'",
+        "exit": 0,
+        "duration_ms": 9
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/capability.ts'",
+        "exit": 0,
+        "duration_ms": 15
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/baseline.ts'",
+        "exit": 0,
+        "duration_ms": 10
+      },
+      {
+        "cmd": "test -f 'scripts/audit-baseline.json'",
+        "exit": 0,
+        "duration_ms": 9
+      },
+      {
+        "cmd": "test -f 'scripts/graph-audit.ts'",
+        "exit": 0,
+        "duration_ms": 15
+      },
+      {
+        "cmd": "test -f 'docs/features/audit-graph-core-rules.md'",
+        "exit": 0,
+        "duration_ms": 14
+      }
+    ],
+    "at": "2026-11-09T16:19:42.689Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/audit-graph-core-rules",
+    "merged_sha": "84a835180c2a11c6016142c2d015392ce111b8f7",
+    "head": "84a835180c2a11c6016142c2d015392ce111b8f7",
+    "tree": "ced1064de1efb7dbd5eaab22c1756a136beec837",
+    "at": "2026-11-09T16:19:42.830Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "84a835180c2a vs 84a835180c2a"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-09T15:14:37.606Z"
+  }
 }
