@@ -73,6 +73,9 @@ const CODE_EXTENSIONS: ReadonlySet<string> = new Set([
   "xml",
   "plist",
   "gradle",
+  // Slint's DSL is a source file, not configuration: the accessibility rules
+  // read `TouchArea` directly.
+  "slint",
 ])
 
 function extensionOf(path: string): string {
@@ -151,17 +154,36 @@ export interface StackAuditResult {
 }
 
 /**
- * Whether a pack may read a file: a code or native-artifact source path, or a
- * config file the pack itself declares (`capacitor.config.json` is JSON, not
- * code, but it is exactly the file that pack's rules must read). A manifest is
- * detection input, never rule source.
+ * Whether a pack needs its manifest. A manifest is detection input, not source,
+ * so the run adds it only for a pack whose rules declare a manifest input —
+ * otherwise every pack would silently read `Cargo.toml` as if it were code.
+ */
+function readsManifests(pack: StackPack): boolean {
+  return pack.rules.some((rule) => (rule.inputs ?? []).includes("manifest"))
+}
+
+/**
+ * Whether a path is rule input for a pack, before any config-file exception: a
+ * build script is source even though detection also reads it as a manifest (a
+ * mobile rule checks release signing in `build.gradle`), a dependency manifest
+ * is input only for a pack that declares it, everything else must be a source
+ * or native-artifact path.
+ */
+function isPackInput(pack: StackPack, path: string): boolean {
+  if (isBuildScriptPath(path)) return true
+  if (isStackManifestPath(path)) return readsManifests(pack)
+  return isStackSourcePath(path)
+}
+
+/**
+ * Whether a pack may read a file: a code or native-artifact source path, a
+ * build script, a manifest the pack declares — or a config file the pack itself
+ * names in `detection.configFiles` (`capacitor.config.json` is JSON, not code,
+ * but it is exactly the file that pack's rules must read).
  */
 function packReads(pack: StackPack, packageRoot: string, path: string): boolean {
   if (pack.detection.configFiles.includes(relativeToPackage(packageRoot, path))) return true
-  // A dependency manifest is detection input, not rule source — except a build
-  // script, which a mobile rule reads for release signing.
-  if (isStackManifestPath(path) && !isBuildScriptPath(path)) return false
-  return isStackSourcePath(path)
+  return isPackInput(pack, path)
 }
 
 function candidates(packageRoot: string, detection: StackDetectionInput, pack: StackPack): string[] {

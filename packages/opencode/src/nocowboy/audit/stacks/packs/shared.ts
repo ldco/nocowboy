@@ -15,6 +15,7 @@
  */
 
 import { findBalanced, matchAt, matchRegex, scanRegex } from "../../languages/matcher"
+import { blockBodies, lineAt, lineText } from "../match"
 import type { StackRuleMatch } from "../types"
 
 /** Python source the framework packs read. */
@@ -103,4 +104,36 @@ export function blockingInAsync(source: string): StackRuleMatch[] {
   return matchRegex(source, RUST_BLOCKING).filter(
     (match) => !/\b(?:spawn_blocking|block_in_place|web::block)\b/.test(match.evidence),
   )
+}
+
+/**
+ * Calls that block the thread they run on. In a GUI they pin the frame loop —
+ * the window stops repainting and the platform reports the app as hung — and in
+ * an async runtime they pin a worker instead.
+ *
+ * Every entry is a call, not a type: naming `std::process::Command` or
+ * `std::net::TcpStream` in a signature blocks nothing, so only the forms that
+ * actually wait (`Command::new(..).output()`, `TcpStream::connect`) are here.
+ */
+const UI_BLOCKING_CALL =
+  /\b(?:std::thread::sleep|std::fs::(?:read|write|read_to_string|read_dir|copy|rename|remove_\w+|create_dir\w*|metadata)\s*\(|std::net::TcpStream::connect\s*\(|std::process::Command::new\s*\([^;\n]*\)\s*\.\s*(?:output|status)\s*\(|reqwest::blocking\b)/g
+
+/** Blocking calls inside one balanced block body, mapped back to the file. */
+export function blockingInBody(source: string, open: number, body: string): StackRuleMatch[] {
+  const matches: StackRuleMatch[] = []
+  for (const call of scanRegex(body, UI_BLOCKING_CALL)) {
+    const index = open + 1 + call.index
+    matches.push({ line: lineAt(source, index), evidence: lineText(source, index) })
+  }
+  return matches
+}
+
+/** Blocking calls inside every block whose header matches `header`. */
+export function blockingInBlocks(source: string, header: RegExp): StackRuleMatch[] {
+  return blockBodies(source, header).flatMap((block) => blockingInBody(source, block.open, block.body))
+}
+
+/** Whether a block is declared as `#[component]`-style, marker within `window` chars before it. */
+export function markedBlock(source: string, start: number, marker: RegExp, window = 240): boolean {
+  return marker.test(source.slice(Math.max(0, start - window), start))
 }

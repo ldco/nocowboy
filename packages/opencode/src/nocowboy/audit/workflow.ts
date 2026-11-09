@@ -91,6 +91,7 @@ import type { SemanticAgent } from "./semantic/runner"
 import { runPuppetMasterAudit } from "./stacks/profiles/puppetmaster"
 import { createStackPackRegistry, readStackDetectionInput, runStackAudit, type StackAuditResult } from "./stacks"
 import { renderStackSummary } from "./stacks/report"
+import { rustGuiDetected, rustGuiTargetMatrix, type RustGuiTargetRow } from "./stacks/packs/rust-gui"
 import { inPackage } from "./stacks/manifest"
 import type { StackPromptSection } from "./stacks/types"
 import type { PuppetMasterAuditResult } from "./stacks/profiles/puppetmaster-types"
@@ -261,6 +262,8 @@ export interface AuditWorkflowResult {
   nocowboy?: NoCowboyProfileResult
   /** Detected StackPacks, their executed rules and the unchecked framework holes. */
   stacks: StackAuditResult
+  /** Rust GUI packaging status per target; present only when a Rust GUI stack was detected. */
+  rustGui?: readonly RustGuiTargetRow[]
   /** Report sections: proven findings, guesses, and zones that were not examined. */
   sections: ConfidenceSections
   /**
@@ -567,6 +570,12 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     readFile: (path) => readSource(root, path),
     ...(options.mode === "diff" ? { scopePaths: changed } : {}),
   })
+
+  // A Rust GUI artifact is packaged per target; without a bundle, installer or
+  // signing step for a target the report says `unchecked`, never clean.
+  const rustGui = rustGuiDetected(stacks.coverage.map((entry) => entry.id))
+    ? rustGuiTargetMatrix({ paths: stackDetection.paths, read: (path) => readSource(root, path) })
+    : undefined
 
   // A semantic pass is non-deterministic and spends tokens, and a baseline
   // update is an explicit write: neither may be served from the cache. The
@@ -1007,6 +1016,7 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     ...(puppetMaster ? { puppetMaster } : {}),
     ...(nocowboy ? { nocowboy } : {}),
     stacks,
+    ...(rustGui ? { rustGui } : {}),
     sections,
     uncoveredChanged,
     ratchet,

@@ -78,7 +78,8 @@ import {
 } from "./stacks/profiles/nocowboy"
 import { GRAPH_RULE_IDS, type SelfReexportCoverage } from "./rules/graph"
 import { runAuditWorkflow, type AuditWorkflowResult } from "./workflow"
-import { renderStackSection } from "./stacks/report"
+import { renderRustGuiSection, renderStackSection } from "./stacks/report"
+import type { RustGuiTargetRow } from "./stacks/packs/rust-gui"
 import type { StackPackCoverage } from "./stacks/types"
 import type { AuditFinding } from "./finding"
 import {
@@ -358,6 +359,8 @@ interface AuditReportData {
   nocowboy?: NoCowboyProfileResult
   /** Detected StackPacks and the unchecked framework holes. */
   stacks?: readonly StackPackCoverage[]
+  /** Rust GUI packaging status per target; absent when no Rust GUI stack was detected. */
+  rustGui?: readonly RustGuiTargetRow[]
   /** Audit sandbox and trust-boundary proof, when supplied. */
   sandbox?: AuditProof
 }
@@ -773,6 +776,7 @@ function renderAuditReport(data: AuditReportData): string {
   lines.push(...renderDevopsSection(data.devops))
   lines.push(...renderNoCowboySection(data.nocowboy))
   if (data.stacks && data.stacks.length > 0) lines.push(...renderStackSection(data.stacks))
+  if (data.rustGui && data.rustGui.length > 0) lines.push(...renderRustGuiSection(data.rustGui))
   lines.push(...renderLegalSection(data.legal))
   lines.push(...renderDesignSection(data.design))
   lines.push(...renderSecuritySection(data.security))
@@ -1250,6 +1254,7 @@ export async function buildAuditReport(
     ...(workflow.design ? { design: workflow.design } : {}),
     ...(workflow.nocowboy ? { nocowboy: workflow.nocowboy } : {}),
     ...(workflow.stacks.coverage.length > 0 ? { stacks: workflow.stacks.coverage } : {}),
+    ...(workflow.rustGui ? { rustGui: workflow.rustGui } : {}),
     precision,
     adversarial,
     ...(agent ? { agent } : {}),

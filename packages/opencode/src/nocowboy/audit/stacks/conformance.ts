@@ -26,8 +26,10 @@ import { FINDING_DETECTORS, FINDING_SEVERITIES } from "../finding"
 import type { StackCatalogEntry } from "./catalog"
 import { scanStack } from "./scan"
 import { STACK_CATALOG } from "./catalog"
+import { isStackManifestPath } from "./manifest"
 import {
   STACK_PRIORITIES,
+  STACK_RULE_INPUTS,
   stackRuleId,
   type StackDetectionSpec,
   type StackPack,
@@ -181,7 +183,30 @@ function checkRules(pack: StackPack, issues: StackConformanceIssue[]): void {
     ] as const) {
       if (!value.trim()) push(issues, "rules", pack.id, `rule ${rule.id} has an empty ${field}`)
     }
+    checkInputs(pack, rule, issues)
     checkExamples(pack, rule, issues)
+  }
+}
+
+/**
+ * A rule that declares a manifest input must be exercised on a manifest: its
+ * fixture path is what the run selects the file by, so a source path here would
+ * prove the matcher on a file class the rule never receives.
+ */
+function checkInputs(pack: StackPack, rule: StackRule, issues: StackConformanceIssue[]): void {
+  const inputs = rule.inputs ?? []
+  for (const input of inputs) {
+    if (!(STACK_RULE_INPUTS as readonly string[]).includes(input)) {
+      push(issues, "rules", pack.id, `rule ${rule.id} declares unknown input: ${String(input)}`)
+    }
+  }
+  if (inputs.includes("manifest") && !isStackManifestPath(rule.examples.path)) {
+    push(
+      issues,
+      "rules",
+      pack.id,
+      `rule ${rule.id} reads a manifest but its fixture path ${rule.examples.path} is not one`,
+    )
   }
 }
 

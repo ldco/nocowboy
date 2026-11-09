@@ -55,4 +55,14 @@ export {
   type StackConformanceIssue,
   type StackConformanceSuite,
 } from "./conformance"
-export { renderMobileSection, renderStackSection, renderStackSummary } from "./report"
+export { renderMobileSection, renderRustGuiSection, renderStackSection, renderStackSummary } from "./report"
+export {
+  RUST_GUI_PACK,
+  RUST_GUI_TARGETS,
+  rustGuiDetected,
+  rustGuiTargetMatrix,
+  type RustGuiTarget,
+  type RustGuiTargetInput,
+  type RustGuiTargetRow,
+  type RustGuiTargetStatus,
+} from "./packs/rust-gui"

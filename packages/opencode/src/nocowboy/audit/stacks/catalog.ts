@@ -362,6 +362,45 @@ const REACT_NATIVE_RULES = [
   rule("arbitrary-loads", "typescript", "error", "React Native iOS App Transport Security"),
 ] as const
 
+const EGUI_RULES = [
+  rule("blocking-ui-thread", "rust", "error", "egui/eframe update and event handlers"),
+  rule("scale-factor-override", "rust", "warning", "egui viewport scale factor"),
+  rule("button-empty-label", "rust", "warning", "egui interactive widget labels"),
+  rule("thread-without-repaint", "rust", "warning", "egui background work and repaint"),
+] as const
+
+const ICED_RULES = [
+  rule("blocking-in-update", "rust", "error", "iced `update` function"),
+  rule("blocking-in-view", "rust", "error", "iced `view` function"),
+  rule("mouse-area-as-control", "rust", "warning", "iced interactive widget semantics"),
+] as const
+
+const SLINT_RULES = [
+  rule("license-undeclared", "rust", "error", "slint crate manifest license"),
+  rule("touch-area-no-accessible-role", "rust", "warning", "slint `TouchArea` components"),
+  rule("callback-blocking", "rust", "error", "slint Rust callbacks"),
+] as const
+
+const DIOXUS_RULES = [
+  rule("blocking-in-component", "rust", "error", "dioxus `#[component]` render"),
+  rule("div-click-no-role", "rust", "warning", "dioxus rsx interactive elements"),
+  rule("nondeterministic-in-rsx", "rust", "warning", "dioxus components under SSR and hydration"),
+] as const
+
+const LEPTOS_RULES = [
+  rule("blocking-in-server-fn", "rust", "error", "leptos `#[server]` functions"),
+  rule("div-click-no-role", "rust", "warning", "leptos `view!` interactive elements"),
+  rule("nondeterministic-in-view", "rust", "warning", "leptos `view!` under SSR and hydration"),
+] as const
+
+const RUST_GUI_RULES = [
+  rule("unsafe-without-safety", "rust", "warning", "Rust GUI `unsafe` blocks"),
+  rule("transmute", "rust", "warning", "Rust GUI `transmute` calls"),
+  rule("blocking-in-event-loop", "rust", "error", "winit/gtk event loop callbacks"),
+  rule("ime-bypassed", "rust", "warning", "winit keyboard text input"),
+  rule("physical-window-size", "rust", "warning", "Rust GUI window size"),
+] as const
+
 /** The default catalogue. Ordered by priority, then id, for stable output. */
 export const STACK_CATALOG: readonly StackCatalogEntry[] = [
   {
@@ -1024,10 +1063,10 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
       frameworks: ["egui", "eframe"],
       priority: "P1",
       kind: "framework",
-      implemented: false,
+      implemented: true,
       detection: detection(["egui", "eframe"]),
-      rules: [],
-      source: "default StackPack catalogue",
+      rules: EGUI_RULES,
+      source: "egui/eframe documentation and accesskit guidance: App::update, ViewportBuilder, widget labels, request_repaint",
       version: V,
     },
   {
@@ -1037,10 +1076,10 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
       frameworks: ["iced"],
       priority: "P1",
       kind: "framework",
-      implemented: false,
+      implemented: true,
       detection: detection(["iced"]),
-      rules: [],
-      source: "default StackPack catalogue",
+      rules: ICED_RULES,
+      source: "iced documentation and guide: Elm architecture (update/view), Task commands, widget accessibility",
       version: V,
     },
   {
@@ -1050,10 +1089,10 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
       frameworks: ["slint"],
       priority: "P1",
       kind: "framework",
-      implemented: false,
-      detection: detection(["slint"]),
-      rules: [],
-      source: "default StackPack catalogue",
+      implemented: true,
+      detection: detection(["slint"], [], ["(?:^|/)[^/]+\\.slint$"]),
+      rules: SLINT_RULES,
+      source: "Slint documentation: licensing (GPL/commercial/royalty-free), accessibility properties, UI-thread callbacks",
       version: V,
     },
   {
@@ -1063,10 +1102,10 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
       frameworks: ["dioxus"],
       priority: "P1",
       kind: "framework",
-      implemented: false,
+      implemented: true,
       detection: detection(["dioxus"]),
-      rules: [],
-      source: "default StackPack catalogue",
+      rules: DIOXUS_RULES,
+      source: "Dioxus documentation and guide: components and rsx!, SSR/hydration, event handlers, accessibility",
       version: V,
     },
   {
@@ -1076,10 +1115,23 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
       frameworks: ["leptos"],
       priority: "P1",
       kind: "framework",
-      implemented: false,
+      implemented: true,
       detection: detection(["leptos"]),
-      rules: [],
-      source: "default StackPack catalogue",
+      rules: LEPTOS_RULES,
+      source: "Leptos documentation and book: server functions, view! macros, SSR and hydration, accessibility",
+      version: V,
+    },
+  {
+      id: "rust-gui",
+      title: "Rust GUI",
+      language: "rust",
+      frameworks: ["egui", "iced", "slint", "dioxus", "leptos", "gpui", "relm4", "gtk-rs", "winit", "wgpu", "tauri"],
+      priority: "P1",
+      kind: "framework",
+      implemented: true,
+      detection: detection(["egui", "eframe", "iced", "slint", "dioxus", "leptos", "gpui", "relm4", "gtk4", "gtk", "winit", "wgpu", "tauri"]),
+      rules: RUST_GUI_RULES,
+      source: "winit, wgpu, gtk-rs and platform guidance: event-loop threading, IME input, HiDPI sizing, unsafe/FFI, packaging",
       version: V,
     },
   {

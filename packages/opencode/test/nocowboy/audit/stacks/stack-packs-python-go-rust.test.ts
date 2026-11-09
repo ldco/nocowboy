@@ -159,8 +159,8 @@ const RUST_CLEAN = [
   ),
 ]
 
-const EGUI_PROJECT = [
-  source("Cargo.toml", '[package]\nname = "ui"\nversion = "0.1.0"\n\n[dependencies]\negui = "0.29"\n'),
+const GPUI_PROJECT = [
+  source("Cargo.toml", '[package]\nname = "ui"\nversion = "0.1.0"\n\n[dependencies]\ngpui = "0.2"\n'),
   source("src/main.rs", "fn main() {}\n"),
 ]
 
@@ -233,15 +233,15 @@ describe("honesty: clean cases and unsupported frameworks", () => {
     }
   })
 
-  test("a Rust GUI framework stays declared and unchecked", async () => {
+  test("a Rust GUI framework without its own pack stays declared and unchecked", async () => {
     const result = await runStackAudit({
       registry,
-      detection: detectionInput(EGUI_PROJECT),
-      files: EGUI_PROJECT,
+      detection: detectionInput(GPUI_PROJECT),
+      files: GPUI_PROJECT,
     })
-    const row = result.coverage.find((entry) => entry.id === "egui")
+    const row = result.coverage.find((entry) => entry.id === "gpui")
     expect(row?.status).toBe("unchecked")
-    expect(row?.reason).toContain("egui")
+    expect(row?.reason).toContain("gpui")
   })
 
   test("an unsupported Python framework is unchecked with its name", async () => {

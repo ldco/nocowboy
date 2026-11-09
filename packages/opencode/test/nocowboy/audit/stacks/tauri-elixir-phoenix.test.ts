@@ -178,8 +178,8 @@ const PHOENIX_CLEAN = [
   ),
 ]
 
-const EGUI_PROJECT = [
-  source("Cargo.toml", '[package]\nname = "ui"\nversion = "0.1.0"\n\n[dependencies]\negui = "0.29"\n'),
+const GPUI_PROJECT = [
+  source("Cargo.toml", '[package]\nname = "ui"\nversion = "0.1.0"\n\n[dependencies]\ngpui = "0.2"\n'),
   source("src/main.rs", "fn main() {}\n"),
 ]
 
@@ -322,14 +322,16 @@ describe("honesty: clean cases and unsupported stacks", () => {
   })
 
   test("a Rust GUI framework without a pack stays unchecked, not clean", async () => {
+    // egui has its own pack now; gpui still does not, so it is the row that
+    // proves an absent pack is `unchecked` instead of a silent clean.
     const result = await runStackAudit({
       registry,
-      detection: detectionInput(EGUI_PROJECT),
-      files: EGUI_PROJECT,
+      detection: detectionInput(GPUI_PROJECT),
+      files: GPUI_PROJECT,
     })
-    const row = result.coverage.find((entry) => entry.id === "egui")
+    const row = result.coverage.find((entry) => entry.id === "gpui")
     expect(row?.status).toBe("unchecked")
-    expect(row?.reason).toContain("egui")
+    expect(row?.reason).toContain("gpui")
     expect(result.findings).toEqual([])
   })
 })

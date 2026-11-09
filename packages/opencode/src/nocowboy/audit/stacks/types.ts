@@ -46,6 +46,16 @@ export interface StackSource {
   source: string
 }
 
+/**
+ * Which file class a rule needs. A source rule reads code; a manifest rule
+ * reads the package manifest (`Cargo.toml`, `package.json`), which the audit
+ * otherwise treats as detection input only. A pack that declares no manifest
+ * input never receives one, so a licence rule cannot silently read a file the
+ * run did not select.
+ */
+export const STACK_RULE_INPUTS = ["source", "manifest"] as const
+export type StackRuleInput = (typeof STACK_RULE_INPUTS)[number]
+
 /** What detection looks for. At least one list must be non-empty. */
 export interface StackDetectionSpec {
   /** Dependency names (package.json, pyproject, go.mod, Cargo.toml, ...). */
@@ -86,6 +96,8 @@ export interface StackRule {
   message: string
   /** Runnable matcher over one file (path and source). */
   match: (file: StackSource) => StackRuleMatch[]
+  /** File classes the rule must be given; default `["source"]`. */
+  inputs?: readonly StackRuleInput[]
   examples: StackRuleExamples
   /** Why the pattern is a defect; pack-local, not copied framework prose. */
   rationale: string

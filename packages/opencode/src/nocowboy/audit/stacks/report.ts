@@ -10,6 +10,7 @@
  * Pure: formatting only.
  */
 
+import type { RustGuiTargetRow } from "./packs/rust-gui"
 import { MOBILE_STACK_IDS, type StackPackCoverage } from "./types"
 
 function statusCounts(coverage: readonly StackPackCoverage[]): string {
@@ -122,6 +123,31 @@ export function renderMobileSection(coverage: readonly StackPackCoverage[]): str
       lines.push(`- \`${entry.id}\` (${rootLabel(entry.packageRoot)}): ${entry.status} — ${entry.reason ?? "no reason recorded"}`)
     }
   }
+  lines.push("")
+  return lines
+}
+
+/**
+ * Render the `## Rust GUI` section: the detected framework rules are already in
+ * the stack section, so this section answers the question they cannot — is
+ * there a shipped artifact for each target? A target with no bundle, installer,
+ * CI target or signing step is `unchecked`, never clean.
+ */
+export function renderRustGuiSection(rows: readonly RustGuiTargetRow[]): string[] {
+  const checked = rows.filter((row) => row.status === "checked").length
+  const lines = ["## Rust GUI", ""]
+  lines.push(`targets: ${checked} checked, ${rows.length - checked} unchecked.`)
+  lines.push("")
+  lines.push("| target | status | evidence |")
+  lines.push("| --- | --- | --- |")
+  for (const row of rows) {
+    const evidence = row.evidence.map(md).join("; ") || row.reason || "—"
+    lines.push(`| ${row.target} | ${row.status} | ${evidence} |`)
+  }
+  lines.push("")
+  lines.push(
+    "A target is `checked` only when the repository holds its bundle, installer, CI target or signing step. A target without a native artifact is `unchecked`, never clean.",
+  )
   lines.push("")
   return lines
 }
