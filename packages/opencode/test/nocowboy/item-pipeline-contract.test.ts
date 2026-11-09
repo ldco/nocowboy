@@ -29,7 +29,7 @@ describe("conductor contract: the per-item pipeline replaces the batch review ba
     expect(text).toContain("Each reviewer only sees its own worktree")
   })
 
-  it("names the real cross-item guarantees and leaves semantic batch review to 1.27.0", () => {
+  it("names the real cross-item guarantees and the active batch-review gate", () => {
     const text = flat(conductor)
     expect(text).toContain("depends_on")
     expect(text).toContain("serialized rebase/merge")
@@ -37,8 +37,10 @@ describe("conductor contract: the per-item pipeline replaces the batch review ba
     expect(text).toContain("merge gate")
     expect(text).toContain("level-A verify")
     expect(text).toContain("audit #2")
-    expect(text).toContain("1.27.0")
-    expect(text).toContain("audit-batch-review")
+    expect(text).toContain("batch-review")
+    expect(text).toContain("combined diff")
+    // The semantic gate is implemented: it is no longer deferred to a release.
+    expect(text).not.toContain("1.27.0")
   })
 
   it("keeps the review budget and the exact-finding block", () => {
@@ -66,7 +68,9 @@ describe("dispatcher contract: EN prompt", () => {
     expect(text).toContain("merge gate")
     expect(text).toContain("level-A verify")
     expect(text).toContain("audit #2")
-    expect(text).toContain("1.27.0")
+    expect(text).toContain("batch-review")
+    expect(text).toContain("combined diff")
+    expect(text).not.toContain("1.27.0")
     expect(text).toContain("two cycles")
     expect(text).toContain("Never more than W items in flight")
   })
@@ -83,7 +87,9 @@ describe("dispatcher contract: RU prompt", () => {
     expect(text).toContain("merge gate")
     expect(text).toContain("level-A")
     expect(text).toContain("audit #2")
-    expect(text).toContain("1.27.0")
+    expect(text).toContain("batch-review")
+    expect(text).toContain("объединённый дифф")
+    expect(text).not.toContain("1.27.0")
     expect(text).toContain("двух циклов")
     expect(text).toContain("не больше W item'ов")
   })

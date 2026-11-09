@@ -73,8 +73,10 @@ approved batch ──► merge queue (one rebase stack)
 
 `checked[]` в verdict'е перечисляет реально проверенные сигналы: если граф не
 передан, `shared neighbor` помечен как непроверенный, а не как отсутствующий.
-Причина пропуска — строка `no interaction surface` (или `batch has a single
-item`) в `verdict.reason` и в ledger'е; молчаливого пропуска нет.
+Очередь считает `importNeighbors` для touch-map и **передаёт их в seam**, так
+что в production сосед проверяется на реальном импорт-графе, а не остаётся
+непроверенным. Причина пропуска — строка `no interaction surface` (или `batch
+has a single item`) в `verdict.reason` и в ledger'е; молчаливого пропуска нет.
 
 Контракты читаются из диффа, а не из файла: неизменённый импорт общего типа не
 создаёт взаимодействия. Для locale-JSON ключи извлекаются из содержимого и
@@ -86,9 +88,9 @@ item`) в `verdict.reason` и в ledger'е; молчаливого пропус�
 
 - `file` — repo-relative путь, обязательно из changed/contracts батча;
 - `line` — 1-based;
-- `quote` — точная одна строка; при наличии reader'а цитата сверяется с файлом
-  (trunk, затем worktree item'а — до merge файл часто существует только на
-  ветке);
+- `quote` — точная одна строка; при наличии reader'а цитата сверяется со всеми
+  состояниями файла в батче: trunk и каждый worktree (reviewer видел combined
+  diff, а изменённый файл в trunk и на ветке отличается);
 - `reasoning` — почему два item'а конфликтуют;
 - `affectedItems[]` — непустой список id из этого батча;
 - `severity` (`info|warning|error|critical`) и `confidence`

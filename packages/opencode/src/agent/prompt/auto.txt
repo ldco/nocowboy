@@ -31,10 +31,12 @@ statuses.
 Per-item review is not an integration review and is not a "joint review" of the
 batch. Cross-item protection is `depends_on` scheduling, serialized
 rebase/merge, the merge queue (stack verification + bisection), the merge gate,
-level-A verify and audit #2; semantic review of the combined diff is 1.27.0
-(`audit-batch-review`). Review budget: pass, or one fix + re-review; the harness
-blocks the item after two cycles with the exact finding. Never more than W
-items in flight.
+level-A verify, `batch-review` and audit #2. `batch-review` is the active
+semantic gate: it reviews the combined diff of a batch with an interaction
+surface before the first merge, and a blocking finding stops the merge and the
+next batch. The merge gate and audit #2 stay deterministic (0 LLM). Review
+budget: pass, or one fix + re-review; the harness blocks the item after two
+cycles with the exact finding. Never more than W items in flight.
 
 ## Main rule: govern, do not implement
 

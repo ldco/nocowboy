@@ -626,6 +626,92 @@ describe("finishQueue wiring", () => {
     expect(existsSync(path.join(root, "locales", "en.json"))).toBe(false)
   }, 120_000)
 
+  it("forwards the one-hop neighbours to the production gate (neighbour-only batch)", async () => {
+    const root = tmpRoot()
+    git(root, "init", "-b", "main")
+    git(root, "config", "user.email", "test@example.com")
+    git(root, "config", "user.name", "Test")
+    mkdirSync(path.join(root, "src"), { recursive: true })
+    // The import graph is the TRUNK graph: both files must exist before the
+    // batch so the edge is visible. The items only modify them.
+    writeFileSync(path.join(root, "src", "types.ts"), "export type User = { id: string }\n")
+    writeFileSync(
+      path.join(root, "src", "consumer.ts"),
+      'import { User } from "./types"\n\nexport const id = (u: User) => u.id\n',
+    )
+    writeFileSync(path.join(root, "README.md"), "initial\n")
+    writeFileSync(path.join(root, ".gitignore"), ".nocowboy/\n")
+    mkdirSync(path.join(root, "docs"), { recursive: true })
+    writeFileSync(
+      path.join(root, "docs", "roadmap.json"),
+      JSON.stringify({
+        features: [
+          { id: "a", title: "A", status: "in_review", verify: ["test -f src/types.ts"] },
+          { id: "b", title: "B", status: "in_review", verify: ["test -f src/consumer.ts"] },
+        ],
+      }),
+    )
+    writeFileSync(path.join(root, "docs", "ROADMAP.md"), "# Roadmap\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-m", "initial")
+
+    for (const id of ["a", "b"]) {
+      const started = await start({ root, id })
+      expect(started.ok).toBe(true)
+      if (!started.ok) throw new Error(started.error)
+      if (id === "a") {
+        // A type change in src/types.ts.
+        writeFileSync(
+          path.join(started.info.directory, "src", "types.ts"),
+          "export type User = { id: string; email: string }\n",
+        )
+      } else {
+        // Only a body change: no shared contract, no shared file.
+        writeFileSync(
+          path.join(started.info.directory, "src", "consumer.ts"),
+          'import { User } from "./types"\n\nexport const id = (u: User) => u.id.trim()\n',
+        )
+      }
+      recordReview(root, id)
+    }
+
+    const agent = fakeAgent({
+      findings: [
+        {
+          file: "src/types.ts",
+          line: 1,
+          quote: "export type User = { id: string; email: string }",
+          reasoning: "item a changed the shape of the type item b consumes",
+          claim: "the consumer contradicts the new type shape",
+          affectedItems: ["a", "b"],
+          severity: "error",
+          confidence: "confirmed",
+          contract: "type",
+        },
+      ],
+    })
+    const blocked = await finishQueue({
+      root,
+      ids: ["a", "b"],
+      batchReview: createBatchReviewGate({
+        root,
+        agent,
+        model: "fake/reviewer",
+        cache: createMemoryBatchReviewCache(),
+        budget: { maxSpecialists: 0 },
+      }),
+    })
+
+    expect(blocked.ok).toBe(false)
+    expect(blocked.batchReview?.interaction.present).toBe(true)
+    expect(blocked.batchReview?.interaction.reasons.some((reason) => reason.includes("shared neighbor"))).toBe(true)
+    // Neighbour-only: no shared file and no shared contract widened the surface.
+    expect(blocked.batchReview?.interaction.contracts).toEqual([])
+    // The agent ran: the seam forwarded neighbours instead of skipping the batch.
+    expect(agent.requests).toHaveLength(1)
+    expect(readFileSync(path.join(root, "src", "types.ts"), "utf8")).toContain("id: string }")
+  }, 120_000)
+
   it("blocks the merge on a cross-item finding, then merges the remediated batch", async () => {
     const root = tmpRepo()
     for (const id of ["a", "b"]) {

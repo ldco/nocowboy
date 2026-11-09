@@ -34,6 +34,7 @@ import {
   type BatchReviewVerdict,
   type ContractEntry,
 } from "@/nocowboy/audit/batch-review"
+import type { BatchReviewGate } from "@/nocowboy/audit/batch-review/production"
 import {
   buildTouchMap,
   importNeighbors,
@@ -2410,12 +2411,13 @@ export type FinishQueueInput = {
    */
   reanchor?: boolean
   /**
-   * Batch-review seam. The queue calls it with the items of a verified stack,
+   * Batch-review seam. The queue calls it with the items of a verified stack
+   * and the one-hop import neighbours it already computed for the touch map,
    * before the first branch merges. A refusal (blocking cross-item finding, or
    * an `unchecked` review) stops the queue with the trunk untouched. Omitted
    * means no semantic gate — the deterministic stack verifier still applies.
    */
-  batchReview?: (input: { items: readonly BatchReviewItem[]; batchId?: string }) => Promise<BatchReviewVerdict>
+  batchReview?: BatchReviewGate
 } & WorktreeRunOptions
 
 export interface QueueFailureReport {
@@ -2777,7 +2779,7 @@ async function queueTouchMap(
   ctx: Ctx,
   root: string,
   ids: string[],
-): Promise<{ ok: true; map: TouchMap } | { ok: false; error: string }> {
+): Promise<{ ok: true; map: TouchMap; neighbors: Record<string, string[]> } | { ok: false; error: string }> {
   const roadmap = readRoadmapMerged(root)
   const features = new Map<string, unknown>()
   for (const feature of roadmap.data?.features ?? []) {
@@ -2826,7 +2828,7 @@ async function queueTouchMap(
     allChanged.push(...changed)
   }
   const neighbors = importNeighbors(root, allChanged)
-  return { ok: true, map: buildTouchMap({ items, neighbors, width: ids.length }) }
+  return { ok: true, map: buildTouchMap({ items, neighbors, width: ids.length }), neighbors }
 }
 
 /** Finish with per-item merge metrics. The wrapper owns the merge span. */
@@ -3209,7 +3211,7 @@ async function finishQueueUnlocked(input: FinishQueueInput): Promise<FinishQueue
               }
               let verdict: BatchReviewVerdict
               try {
-                verdict = await batchReview({ items: batchReviewItems })
+                verdict = await batchReview({ items: batchReviewItems, neighbors: touch.neighbors })
               } catch (error) {
                 return {
                   ok: false,

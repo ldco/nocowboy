@@ -51,10 +51,13 @@ function readInside(base: string, relative: string): string | undefined {
 }
 
 /**
- * Read a file the reviewer cites. The trunk comes first; before a merge the
- * cited file often exists only on the item's branch, so the batch worktrees
- * (`.nocowboy/worktrees/<id>/<path>`) are the fallback. Without it every quote
- * in a new file would be unverifiable and the evidence gate would be toothless.
+ * Read a file the reviewer cites.
+ *
+ * The reviewer saw the COMBINED diff, so a quoted line may exist only in the
+ * post-image of one item's branch (before the merge) or only in the trunk (a
+ * line the diff removes). Every candidate is returned together: the trunk
+ * first, then each batch worktree. Checking only the first readable file would
+ * reject a true quote from the item that changed the path.
  */
 export function createBatchSourceReader(root: string, ids: readonly string[] = []): BatchSourceReader {
   const base = resolve(root)
@@ -62,13 +65,14 @@ export function createBatchSourceReader(root: string, ids: readonly string[] = [
   return (path: string) => {
     const relative = path.replace(/\\/g, "/").replace(/^\.\//, "")
     if (!relative || relative.startsWith("/") || relative.split("/").includes("..")) return undefined
+    const texts: string[] = []
     const inTrunk = readInside(base, relative)
-    if (inTrunk !== undefined) return inTrunk
+    if (inTrunk !== undefined) texts.push(inTrunk)
     for (const directory of worktrees) {
       const inBranch = readInside(directory, relative)
-      if (inBranch !== undefined) return inBranch
+      if (inBranch !== undefined) texts.push(inBranch)
     }
-    return undefined
+    return texts.length > 0 ? texts.join("\n") : undefined
   }
 }
 
