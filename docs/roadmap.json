@@ -1555,7 +1555,7 @@
     {
       "id": "audit-workflow",
       "title": "Findings → roadmap, ratchet и команда /audit",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.23.0",
       "notes": "## Контекст\n\nАудит бесполезен, если его находки не становятся работой и не мешают\nрегрессу. В проекте уже есть две сильные модели: `roadmap/backlog-import.ts`\n(тикет → roadmap) и `scripts/quality-ratchet.ts` (baseline, «только вниз»).\nНужно соединить их с аудитом: confirmed-находка создаёт тикет, а новая\nнаходка того же класса блокирует merge.\n\nОтдельно фиксируем проблему дублирования: roadmap — источник истины для\nпродуктовой работы; NUTAUSIK task — исполнение конкретного item, а не\nпараллельная доска.\n\n## Что делает\n\n- Confirmed-находки создают roadmap item / backlog-doc с repro и severity.\n- Ratchet: baseline, новые находки блокируют merge, старые не растут.\n- Команда `/audit` и CLI `nocowboy audit` с режимами `full | diff | rules |\n  report`; `--language <lang>` фильтрует прогон, отчёт группируется по языкам.\n- Findings дедуплицируются между прогонами по stable id.\n- E2E: дефект → находка → item → фикс → находка исчезла.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/roadmap/backlog-import.ts` — импорт тикетов.\n- `packages/opencode/src/nocowboy/roadmap/audit.ts` — аудит и remediation.\n- `packages/opencode/src/nocowboy/roadmap/remediation.ts` — план исправления.\n- `packages/opencode/src/nocowboy/audit/baseline.ts`, `ratchet.ts` — ratchet.\n- `packages/opencode/src/nocowboy/cli/cmd/audit.ts` — CLI.\n- `packages/opencode/src/nocowboy/commands.ts` — регистрация команды.\n- `.nocowboy/command/audit.md` — слэш-команда.\n- `packages/opencode/test/nocowboy/audit/workflow/` — E2E.\n\n## AC\n\n- Confirmed-находка создаёт roadmap item / backlog-doc с repro и severity\n  (тест на фикстуре) (critical).\n- Ratchet блокирует новые находки и не даёт расти старым (тест).\n- `/audit` и `nocowboy audit full|diff|rules|report` работают (CLI-тест).\n- `nocowboy audit report --language py` фильтрует; отчёт группирует находки по\n  языкам; языки без правил явно перечислены в покрытии.\n- Findings дедуплицируются между прогонами по stable id (тест).\n- E2E: дефект → находка → item → фикс → находка исчезла.\n- `bun run typecheck` и целевые тесты зелёные.\n\n**Priority:** P1\n**Version при импорте:** v1.23.0\n\nSource: docs/backlog/working/1.23.0/audit-workflow.md\nAudit #2 FAILED — re-opened for a fix: feature \"audit-incremental-budget\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/",
       "source": "docs/backlog/working/1.23.0/audit-workflow.md",
@@ -1618,30 +1618,13 @@
           "path": "docs/features/audit-workflow.md"
         }
       ],
-      "remediation": {
-        "reason": "feature \"audit-workflow\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/workflow/workflow.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"",
-        "why": "unknown (cmd bun test 'packages/opencode/test/nocowboy/audit/workflow/workflow.test.ts')",
-        "failed": [
-          {
-            "type": "cmd",
-            "target": "bun test 'packages/opencode/test/nocowboy/audit/workflow/workflow.test.ts'",
-            "kind": "unknown"
-          }
-        ],
-        "agents": [
-          "architect",
-          "planner",
-          "worker",
-          "reviewer"
-        ],
-        "epic": true,
-        "at": "2026-11-09T18:24:28.818Z",
-        "attempts": 2
-      },
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-09T18:51:26.443Z"
-      }
+        "started_at": "2026-11-09T18:51:26.443Z",
+        "merged_at": "2026-11-09T19:00:25.285Z",
+        "merged_sha": "de73edebc3205cd61a5347bf49358487a72b71cb",
+        "attempts": 1
+      },
+      "remediation_attempts": 2
     },
     {
       "id": "audit-contract-drift",

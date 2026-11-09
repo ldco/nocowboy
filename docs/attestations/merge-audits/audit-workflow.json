@@ -1,0 +1,198 @@
+{
+  "version": 2,
+  "feature": "audit-workflow",
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "openrouter/qwen/qwen3.8-flash"
+    },
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "cc5ba75d1104aba8cc8ae38b76e72922ba6f8983",
+    "ac": [
+      {
+        "id": "ac-1",
+        "status": "pass",
+        "evidence": "CRITICAL. Confirmed finding → backlog doc with repro+severity. packages/opencode/test/nocowboy/audit/workflow/workflow.test.ts:199-222 asserts exactly one created ticket, text contains '[audit]', '**Severity:** error', '**Repro:**', the stable id, that docs/backlog/working does NOT exist, that docs/roadmap.json is byte-identical to the pre-run snapshot, and that a second promote run creates 0 / skips 1. Implementation: audit/tickets.ts:120-148 (ticketMarkdown writes Severity/Repro/Rule/Location), :180 createBacklogTicket (only file-writing path, writes under docs/backlog/), :9-11 states no code path touches docs/backlog/working/** or docs/roadmap.json — grep confirms tickets.ts has no import/working call (only reads roadmap.json at :87 to scan the dedupe marker). Directive 'cd packages/opencode && bun test test/nocowboy/audit/workflow/workflow.test.ts' → 17 pass, 0 fail, 83 expect(), exit 0."
+      },
+      {
+        "id": "ac-2",
+        "status": "pass",
+        "evidence": "Ratchet blocks new ids and stops legacy growth. audit/ratchet.ts:81-120 evaluateRatchet (new gating finding → blockers → exitCode AUDIT_EXIT_FINDINGS at :104), :67-75 assertBaselineIntegrity throws on duplicate baseline id, :93-104 confidence gate (hypothesis reported, never ratcheted). Tests: workflow.test.ts:91-118 (new → ratchet.ok false, counts.new 1, exitCode 1; accept as baseline → ok true, legacy 1; remove defect → ok true, fixed 1, exit 0), :151-154 duplicate id throws /duplicate/, :342-374 workflow-baseline update accepted then fixed reported. Merge gate: merge-gate.test.ts 16 pass / 0 fail / 65 expect(). Real tree: graph-audit exit 0 — 0 new, 870 legacy, 7 absent; own 'audit full' run — ratchet.counts {baseline 949, current 2032, new 599 (all non-gating hypotheses), legacy 923, fixed 26}, blockers 0, ok true, exitCode 0."
+      },
+      {
+        "id": "ac-3",
+        "status": "pass",
+        "evidence": "cli.test.ts:74-103 drives the real yargs tree: 'audit rules' exit 0 and prints quality-ratchet/as-any; 'audit full --root … --language python --baseline' exit 1 with py-dynamic-eval and 'languages without rules: java'; 'audit diff --changed' exit 1 with the finding and the file. report/promote/semantic covered by :105-164 and :275-281 ('semantic coverage'). Slash command: cli.test.ts:284-293 reads .nocowboy/command/audit.md and asserts frontmatter plus every mode full|diff|rules|report|promote and the literal 'nocowboy audit full'/'nocowboy audit report'. Directive '…bun test test/nocowboy/audit/workflow/cli.test.ts' → 7 pass, 0 fail, 42 expect(), exit 0. CLI implementation packages/opencode/src/cli/cmd/audit.ts present (AuditCommand, plus 'audit baseline' prune subcommand at :1253)."
+      },
+      {
+        "id": "ac-4",
+        "status": "pass",
+        "evidence": "report --language py filters, groups by canonical language, names uncovered languages. cli.test.ts:105-164: with three findings (python/ts/java), '--language py' keeps '[python]', asserts NOT '[typescript]', prints 'languages without rules: java'; unfiltered run prints [python], [typescript], [java]. workflow.test.ts:282-317: buildReportCoverage groups sorted ['java','python'], withoutRules contains java, withRules contains python. Implementation audit/workflow.ts:275 canonicalizeLanguage, :302-357 buildReportCoverage (withRules :317, withoutRules :321/:332/:355). Real-tree run of the worktree's own CLI: withoutRules ['shell'], withRules 17 languages, coverage.languages 7, unknownLanguages 0, incomplete false."
+      },
+      {
+        "id": "ac-5",
+        "status": "pass",
+        "evidence": "Cross-run dedupe by stable id. workflow.test.ts:158-195: two runs over the same fixture produce identical id sequences, the id set size equals the findings count (no intra-run duplicates), dedupeFindings([one,two]) → 1 finding with merged evidence length 2. Seen state: workflow.test.ts:320-338 (first run new 1/known 0, re-run new 0/known 1, added defect → new 1/known 1), implementation audit/seen.ts record path and workflow.ts:842-849. Real run wrote /tmp/review-audit-seen.json and reported seen {new 2032, known 0} on a fresh path, i.e. the state file is the dedupe ledger, findings are rebuilt from source."
+      },
+      {
+        "id": "ac-6",
+        "status": "pass",
+        "evidence": "E2E loop asserted end-to-end in workflow.test.ts:224-239: fixture defect → full() findings > 0 → baseline written → promoteConfirmedFindings creates exactly 1 item → source replaced with SAFE_SOURCE → full() findings == [] , ratchet.ok true, ratchet.counts.fixed 1. Implementation audit/tickets.ts:231 promoteConfirmedFindings. Test is in the 17-pass green run above."
+      },
+      {
+        "id": "ac-7",
+        "status": "pass",
+        "evidence": "'cd packages/opencode && bun run typecheck' (tsgo --noEmit) → exit 0, zero diagnostics. Target tests green twice over: raw directives workflow.test.ts 17 pass/0 fail/83 expect exit 0, cli.test.ts 7 pass/0 fail/42 expect exit 0; isolated runner 'bun run test test/nocowboy/audit/workflow' → 4 files | 4 passed | 0 failed | 0 flaky (workflow, cli, merge-gate, workflow-cache), so the raw-runner flakiness caveat does not apply. All 9 {type:file} verify directives exist (workflow.ts, ratchet.ts, tickets.ts, seen.ts, semantic/pipeline.ts, cli/cmd/audit.ts, .nocowboy/command/audit.md, scripts/audit-workflow-baseline.json, docs/features/audit-workflow.md)."
+      },
+      {
+        "id": "ac-8-doc-claims",
+        "status": "pass",
+        "evidence": "The two corrected doc claims are true. (1) Promotion writes the human inbox only: docs/features/audit-workflow.md:13-19 and .nocowboy/command/audit.md (diff hunk at :29-33 and :54-58) now state nothing is imported; matches tickets.ts:9-11 and the test assertions at workflow.test.ts:214-216, and matches the standing rule .nocowboy/rules/backlog-human-import-only.md (agent may create the ticket, never import). (2) Baseline counts: scripts/audit-baseline.json has exactly 877 findings entries and scripts/audit-workflow-baseline.json exactly 949 (measured by parsing the JSON), graph-audit reports 0 new/870 legacy/7 absent = 877, and audit full exits 0 with 0 blockers against the 949-entry baseline. The '17 temporary audit/semantic entries removed' claim holds: 0 entries with a semantic path remain in the graph baseline. The cited trunk fix e50fc996fb 'fix(roadmap): run test directives with the package as cwd' exists and is an ancestor of master; the root bunfig.toml [test] root = './do-not-run-tests-from-root' is present, confirming the audit #2 root cause. New flag claims verified: --update-baseline at cli/cmd/audit.ts:1113 with --reason mandatory (:1120, wired at :450), 'audit baseline' trunk-only prune at :1253/:1283/:1319."
+      }
+    ],
+    "checks": [
+      {
+        "id": "security",
+        "status": "pass",
+        "evidence": "Diff is docs-only (2 files, no source). The governance claim it makes — promotion must never touch docs/backlog/working/** or docs/roadmap.json — was verified against the code (tickets.ts:9-11, :180-199, grep shows no import call) and against the standing rule .nocowboy/rules/backlog-human-import-only.md; the test asserts roadmap.json byte-identity. No credentials, egress, or trust-boundary code touched."
+      },
+      {
+        "id": "deps",
+        "status": "n/a",
+        "evidence": "No package.json, bun.lock, or dependency change in the diff (git diff --name-status: only .nocowboy/command/audit.md and docs/features/audit-workflow.md); no new dependency, so no architect_signoff required."
+      },
+      {
+        "id": "data",
+        "status": "n/a",
+        "evidence": "No schema, migration, or drizzle change; the only data files referenced (scripts/audit-baseline.json, scripts/audit-workflow-baseline.json) are unmodified by this branch and were only read to confirm the counts 877/949."
+      },
+      {
+        "id": "ui",
+        "status": "n/a",
+        "evidence": "No UI/TUI files in the diff; markdown documentation only."
+      },
+      {
+        "id": "infra",
+        "status": "n/a",
+        "evidence": "No CI, gate, or deploy change on this branch. The verify-directive cwd fix is already on trunk (e50fc996fb, ancestor of master) and is not part of this diff."
+      },
+      {
+        "id": "architect_signoff",
+        "status": "n/a",
+        "evidence": "No new dependency, no schema change, no public API change — the docs-only diff does not trigger the signoff requirement. Rollback is trivial: revert 1bcfa8d8d2 and 7c860ec8a2."
+      }
+    ],
+    "at": "2026-11-09T19:00:12.952Z"
+  },
+  "verify": {
+    "tree": "cc5ba75d1104aba8cc8ae38b76e72922ba6f8983",
+    "commands": [
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/workflow/workflow.test.ts",
+        "exit": 0,
+        "duration_ms": 1867
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/workflow/cli.test.ts",
+        "exit": 0,
+        "duration_ms": 2409
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/workflow.ts'",
+        "exit": 0,
+        "duration_ms": 8
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/ratchet.ts'",
+        "exit": 0,
+        "duration_ms": 8
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/tickets.ts'",
+        "exit": 0,
+        "duration_ms": 11
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/seen.ts'",
+        "exit": 0,
+        "duration_ms": 7
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/semantic/pipeline.ts'",
+        "exit": 0,
+        "duration_ms": 9
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/cli/cmd/audit.ts'",
+        "exit": 0,
+        "duration_ms": 15
+      },
+      {
+        "cmd": "test -f '.nocowboy/command/audit.md'",
+        "exit": 0,
+        "duration_ms": 8
+      },
+      {
+        "cmd": "test -f 'scripts/audit-workflow-baseline.json'",
+        "exit": 0,
+        "duration_ms": 8
+      },
+      {
+        "cmd": "test -f 'docs/features/audit-workflow.md'",
+        "exit": 0,
+        "duration_ms": 7
+      }
+    ],
+    "at": "2026-11-09T19:00:25.176Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/audit-workflow",
+    "merged_sha": "de73edebc3205cd61a5347bf49358487a72b71cb",
+    "head": "de73edebc3205cd61a5347bf49358487a72b71cb",
+    "tree": "cc5ba75d1104aba8cc8ae38b76e72922ba6f8983",
+    "at": "2026-11-09T19:00:25.284Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "de73edebc320 vs de73edebc320"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-09T18:38:09.040Z"
+  }
+}
