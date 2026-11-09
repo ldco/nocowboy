@@ -1,0 +1,178 @@
+{
+  "version": 2,
+  "feature": "audit-batch-review",
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "deepseek/deepseek-v4-pro"
+    },
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "8b6fa36b717b576ee4d379af950c4d2d4ace871b",
+    "ac": [
+      {
+        "id": "AC1",
+        "status": "pass",
+        "evidence": "runBatchReview returns skipped with recorded reason on !interaction.present; skip/single-item paths cost 0 LLM; covered by batch-review.test.ts durable-gate + interaction.test.ts skip cases."
+      },
+      {
+        "id": "AC2",
+        "status": "pass",
+        "evidence": "FIXED: FinishQueueInput.batchReview is now BatchReviewGate (task-worktree.ts:2420); queueTouchMap returns importNeighbors(root, allChanged) (task-worktree.ts:2830-2831); the seam forwards it: batchReview({ items, neighbors: touch.neighbors }) (task-worktree.ts:3214). New production-path test 'forwards the one-hop neighbours to the production gate (neighbour-only batch)' (batch-review.test.ts:629-714) builds a real git repo with a trunk import graph, modifies two files with no shared file/contract/depends_on, and asserts interaction.present===true, reasons contains 'shared neighbor', contracts===[] and agent.requests===1 (the review actually ran, not skipped)."
+      },
+      {
+        "id": "AC3",
+        "status": "pass",
+        "evidence": "scope.ts renders combined diff + AC/verify + item findings + contracts; reviewer.ts validateBatchClaim enforces file:line/quote/reasoning/affectedItems; live.ts uses audit.semantic model (different from worker/reviewer), read-only completion path."
+      },
+      {
+        "id": "AC4",
+        "status": "pass",
+        "evidence": "routeConsequence blocks merge+next batch and reopens affectedItems for blocked; auto-merge.ts drainPending recordRejection; priorBatchReviewGate refuses next batch; non-blocking confirmed findings become backlog tickets. Covered by batch-review.test.ts:435-483."
+      },
+      {
+        "id": "AC5",
+        "status": "pass",
+        "evidence": "routeConsequence returns item ids + ticket files only, never edits code."
+      },
+      {
+        "id": "AC6",
+        "status": "pass",
+        "evidence": "merge-queue.ts:240-243 runs review seam after green stack before first merge; refusal stops queue with trunk untouched; durable priorBatchReviewGate implements 'next batch waits'."
+      },
+      {
+        "id": "AC7",
+        "status": "pass",
+        "evidence": "DEFAULT_BATCH_REVIEW_BUDGET (scope.ts:55-60); cache keyed by scope hash + model (cache.ts:41-45); skipped/single-item path 0 LLM."
+      },
+      {
+        "id": "AC8",
+        "status": "pass",
+        "evidence": "interaction.test.ts extracts all seven contract kinds + removed lines + JSON locale; batch-review.test.ts covers disjoint skip, blocking re-open, budget truncation, neighbour-only production path; 24+31 batch-review tests green."
+      },
+      {
+        "id": "AC9",
+        "status": "pass",
+        "evidence": "FIXED: auto.txt and auto.ru.txt now describe batch-review as the active semantic gate before the first merge ('batch-review is the active semantic gate: it reviews the combined diff...'), matching autopilot.txt; no '1.27.0' deferral remains in any prompt. item-pipeline-contract.test.ts asserts batch-review/combined-diff and .not.toContain('1.27.0') in all three prompt languages; 8 pass 0 fail."
+      },
+      {
+        "id": "AC10",
+        "status": "pass",
+        "evidence": "audit.ts batchReviewPromotionGate blocks realMerge items (review.merged_sha present) lacking pass/skipped; no new LLM pass in completion; covered by batch-review.test.ts:479-516, 695."
+      }
+    ],
+    "checks": [
+      {
+        "id": "security",
+        "status": "pass",
+        "evidence": "Evidence gate rejects unverifiable claims; readInside (production.ts:41-51) blocks absolute/..-escape paths and caps each read at 512KB; unchecked is fail-closed. The widened reader (trunk + batch worktrees joined) preserves the path guard and per-file cap; join is bounded by (N+1)*512KB for a small batch and quote check is per-line includes, not regex."
+      },
+      {
+        "id": "data",
+        "status": "n/a",
+        "evidence": "No DB schema or migration change; schema contract extraction is read-only regex over diffs."
+      },
+      {
+        "id": "ui",
+        "status": "n/a",
+        "evidence": "No UI surface changed."
+      },
+      {
+        "id": "infra",
+        "status": "pass",
+        "evidence": "Neighbours now forwarded from importNeighbors to the batch-review seam (task-worktree.ts:3214); dispatcher/conductor prompts aligned; item-pipeline-contract and the 5 regression suites all green; typecheck exit 0."
+      },
+      {
+        "id": "deps",
+        "status": "n/a",
+        "evidence": "No new external dependency added (node:crypto, node:fs, node:path, node:perf_hooks only)."
+      },
+      {
+        "id": "architect_signoff",
+        "status": "pass",
+        "evidence": "Alternatives: (a) integration-branch review inside the verified stack before trunk — chosen; (b) 'after merge' fallback pass — rejected (documented in docs/features/audit-batch-review.md as not separately implemented; durable prior-gate covers 'next batch waits'); (c) a separate conductor step instead of the merge-queue seam — rejected, it would re-open the window between verdict and merge. Rollback: the batchReview seam on FinishQueueInput/drainPending/enqueueApproved/applyVerdict is optional — omitting it degrades to the deterministic verifier-only contract (pre-feature behavior); gate state resets by deleting .nocowboy/audit/batch-review.json (path named in the error text)."
+      }
+    ],
+    "at": "2026-11-09T23:24:15.838Z"
+  },
+  "verify": {
+    "tree": "8b6fa36b717b576ee4d379af950c4d2d4ace871b",
+    "commands": [
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/batch-review/index.ts'",
+        "exit": 0,
+        "duration_ms": 6
+      },
+      {
+        "cmd": "test -f 'docs/features/audit-batch-review.md'",
+        "exit": 0,
+        "duration_ms": 9
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/batch-review/batch-review.test.ts",
+        "exit": 0,
+        "duration_ms": 2080
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/batch-review/interaction.test.ts",
+        "exit": 0,
+        "duration_ms": 793
+      },
+      {
+        "cmd": "bun run typecheck",
+        "exit": 0,
+        "duration_ms": 280
+      }
+    ],
+    "at": "2026-11-09T23:25:09.712Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/audit-batch-review",
+    "merged_sha": "55c08b4bfee3052192744a306bb324232033557e",
+    "head": "55c08b4bfee3052192744a306bb324232033557e",
+    "tree": "8b6fa36b717b576ee4d379af950c4d2d4ace871b",
+    "at": "2026-11-09T23:25:09.802Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "55c08b4bfee3 vs 55c08b4bfee3"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-09T22:37:46.123Z"
+  }
+}

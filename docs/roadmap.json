@@ -296,7 +296,7 @@
     {
       "id": "audit-batch-review",
       "title": "Batch integration review (LLM)",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level",
@@ -326,8 +326,10 @@
         }
       ],
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-09T23:07:15.003Z"
+        "started_at": "2026-11-09T23:07:15.003Z",
+        "merged_at": "2026-11-09T23:25:09.803Z",
+        "merged_sha": "55c08b4bfee3052192744a306bb324232033557e",
+        "attempts": 1
       }
     },
     {
