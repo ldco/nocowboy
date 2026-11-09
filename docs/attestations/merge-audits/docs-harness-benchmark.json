@@ -1,0 +1,153 @@
+{
+  "version": 2,
+  "feature": "docs-harness-benchmark",
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "openrouter/qwen/qwen3.8-flash"
+    },
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "a2b4893cde0d20fde71555e94871690b4ba99c10",
+    "ac": [
+      {
+        "id": "ac1-one-command-reproduces-run-raw-data-stored",
+        "status": "pass",
+        "evidence": "bun run scripts/bench/cli.ts --dry-run --date 2026-11-09 exits 0 (measured via Bun.spawnSync: GEN_EXIT 0, wrote both artifacts, '9 harnesses in the matrix, 0 measured, 1 failed task(s) published'). Raw data is committed at docs/analysis/harness-benchmark-2026-11-09.json (446 lines). --check exits 0 on the committed pair (payload sha256 4bb37a2b...c1c21, md byte-identical to renderReport of the json). Tamper proof measured in the previous round on this exact tree: fabricated costUsd/tokensInput in the json => --check exit 1 ('fabricated measurement' + payloadSha256 mismatch); edited md => exit 1 (byte mismatch). Regeneration reproduces the committed report except timestamps/wall-ms and the hash covering them (diff: 13+/13-, all such lines)."
+      },
+      {
+        "id": "ac2-tasks-models-identical-or-marked-impossible",
+        "status": "pass",
+        "evidence": "tasks.ts pins one model (deepseek/deepseek-chat) and one sampling policy per task; the contract test asserts this for all 7 tasks and the task-set fingerprint is pinned. harnesses.ts lists all 9 required harnesses; the 8 that cannot run here are each explicitly marked unavailable with a concrete reason (accounts/credentials/network egress/GUI host absent). The snapshot placeholder resolve-at-run is documented as a placeholder, not a measurement."
+      },
+      {
+        "id": "ac3-metrics-limitations-documented-not-cherry-picked-failures-published",
+        "status": "pass",
+        "evidence": "Report has Methodology, Metrics (8 definitions), Environment, Limitations (8 bullets: no model measurement, single run, tiny fixtures, synthetic audit corpus, no variance claimed). Metric coverage prints 'not measured — reason' in all 72 cells; grep over the raw JSON finds zero non-zero tokensInput/tokensOutput/costUsd; both runs are provenance dry-run-mocked; no ranking is claimed anywhere. The spec's allowance for marking impossible comparisons is used exactly as intended: unmeasured cells state reasons, nothing is claimed as measured except the mocked runner validation."
+      },
+      {
+        "id": "ac4-failing-cases-published",
+        "status": "pass",
+        "evidence": "Report section 'Failed cases (published, not filtered)' line 128 publishes the negative-control failure (bugfix-inclusive-range 0/4 with full assertion diff); validateResultSet refuses a failures list that deviates from the runs; contract test 'publishes every failed task' passes."
+      },
+      {
+        "id": "ac5-why-table-links-benchmark-and-date",
+        "status": "pass",
+        "evidence": "docs/WHY_NOCOWBOY.md lines 13-14 name the report and raw JSON paths; line 20 and the table column header 'benchmark 2026-11-09' (line 23) link analysis/harness-benchmark-2026-11-09.md with its date; unmeasured rows state the reason, not a score."
+      },
+      {
+        "id": "ac6-documents-exist-and-match",
+        "status": "pass",
+        "evidence": "docs/analysis/harness-benchmark-2026-11-09.md (151 lines) and docs/features/docs-harness-benchmark.md (85 lines) both exist. The report is generated and byte-checked against its raw data. The feature doc's substantive claims all match the implementation (verified against tasks.ts, harnesses.ts, runner.ts, schema.ts, report.ts, command.ts); note: two sections ('One command' lines 42-43, 'Tests' lines 71-72) lack their fenced command blocks — a formatting omission, not a false claim; the commands themselves are documented in the report's Reproduce section, cli.ts header and --help. Recorded as residual risk, not an AC violation."
+      },
+      {
+        "id": "ac7-contract-test-green-in-worktree",
+        "status": "pass",
+        "evidence": "cd packages/opencode && bun run test test/nocowboy/bench/harness-benchmark.test.ts in this worktree: '1 files | 1 passed | 0 failed | 0 flaky | 1.9s' via the isolated runner. Root bun run typecheck: 14/14 successful, exit 0."
+      }
+    ],
+    "checks": [
+      {
+        "id": "security",
+        "status": "pass",
+        "evidence": "Runner is local-only: fixtures copied to mkdtemp under os.tmpdir(), graders are committed .mjs scripts run via Bun.spawn with SIGKILL timeout, no network path exists (live results enter only through schema-validated manual-recorded files with human attestation). No secrets in fixtures. Empirically: the schema refuses fabricated tokens/cost on mocked runs (tamper test exit 1)."
+      },
+      {
+        "id": "infra",
+        "status": "pass",
+        "evidence": "git diff master...HEAD: 74 files, all under scripts/bench, docs/analysis, docs/features, docs/WHY_NOCOWBOY.md, one test file; no CI workflow, Dockerfile, deploy config or package.json touched; docs/roadmap.json and docs/backlog untouched; git status --short clean; no probe/temp files in the diff."
+      },
+      {
+        "id": "deps",
+        "status": "n/a",
+        "evidence": "No dependency changes: no package.json or lockfile in the diff."
+      },
+      {
+        "id": "data",
+        "status": "n/a",
+        "evidence": "No database/schema changes; the raw JSON is a new static artifact validated by the schema and the contract test."
+      },
+      {
+        "id": "ui",
+        "status": "n/a",
+        "evidence": "No TUI/UI files touched."
+      },
+      {
+        "id": "architect_signoff",
+        "status": "pass",
+        "evidence": "Design: the runner ships no provider execution path; live results enter only as schema-validated manual-recorded files. Alternatives rejected: (a) live model calls in the runner/CI — no accounts/credentials/egress here and it would invite fabricated scores; (b) a hand-written comparison table — violates the honesty AC the item exists to enforce; (c) letting the mocked dry-run count as a NoCowboy score — schema refuses tokens/cost on mocked runs and buildMatrix keeps it 'dry-run'. Rollback: the whole change is additive; reverting the feat commit removes scripts/bench, the two docs/analysis artifacts, the new WHY doc and the test, with no remaining callers outside the test."
+      }
+    ],
+    "at": "2026-11-09T02:31:18.557Z"
+  },
+  "verify": {
+    "tree": "a2b4893cde0d20fde71555e94871690b4ba99c10",
+    "commands": [
+      {
+        "cmd": "cd packages/opencode && bun run test test/nocowboy/bench/harness-benchmark.test.ts",
+        "exit": 0,
+        "duration_ms": 1223
+      },
+      {
+        "cmd": "test -f 'docs/analysis/harness-benchmark-2026-11-09.md'",
+        "exit": 0,
+        "duration_ms": 8
+      },
+      {
+        "cmd": "test -f 'docs/features/docs-harness-benchmark.md'",
+        "exit": 0,
+        "duration_ms": 7
+      }
+    ],
+    "at": "2026-11-09T02:32:24.572Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/docs-harness-benchmark",
+    "merged_sha": "ac815a0e1c9d23d0b1ab55c7c83c7ed04ef4cffd",
+    "head": "ac815a0e1c9d23d0b1ab55c7c83c7ed04ef4cffd",
+    "tree": "a2b4893cde0d20fde71555e94871690b4ba99c10",
+    "at": "2026-11-09T02:32:24.699Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "ac815a0e1c9d vs ac815a0e1c9d"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-09T01:19:14.130Z"
+  }
+}

@@ -612,7 +612,7 @@
     {
       "id": "docs-harness-benchmark",
       "title": "Docs harness benchmark",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.27.0",
       "depends_on": [],
       "verify": [
@@ -632,8 +632,10 @@
       "notes": "> Релиз v1.27.0. Сравнительная таблица без измерений — маркетинг. Нужен воспроизводимый бенчмарк.\n> **Порядок:** выполняется до `docs-final-rewrite`; его результаты — вход для WHY-документа.\n\n## Контекст\n\n`WHY_NOCOWBOY` сравнивает харнессы по фичам и коду. Но «лучше» без измерений — утверждение, а не факт.\nНужен воспроизводимый прогон одинаковых задач на одинаковых моделях с публикацией сырых результатов.\n\n## Что делает\n\n- Набор задач: bugfix, feature, refactor, multi-file, test-writing, audit, codebase Q&A; фиксированные репозитории/фикстуры.\n- Одинаковые модели на задачу для всех харнессов (где возможно); фиксированные версии, температура, лимиты.\n- Метрики: успех/прохождение тестов, число вмешательств человека, токены, стоимость, wall time, сохранение контекста,\n  найденные дефекты, FP аудита.\n- Матрица: NoCowboy, Codex, Claude Code, Cursor, Cline, Aider, OpenHands, Traycer, Kilo Code (минимум).\n- Публикация: `docs/analysis/harness-benchmark-<date>.md` + raw JSON; methodology, environment, limitations.\n- Результаты питают `WHY_NOCOWBOY`; провалы публикуются, не вырезаются.\n\n## Точки кода\n\n- `scripts/bench/*` (runner, tasks, metrics)\n- `docs/analysis/harness-benchmark-*.md`, raw JSON\n- `docs/WHY_NOCOWBOY.md` (итоговая таблица)\n\n## AC\n\n- Одна команда воспроизводит прогон; raw-данные сохранены.\n- Задачи и модели одинаковы для сравниваемых харнессов (или явно отмечено, где невозможно).\n- Метрики и ограничения описаны; результаты не черри-пикнуты.\n- Таблица в WHY-доке ссылается на бенчмарк и дату.\n- Провальные кейсы опубликованы.\n\n**Priority:** P1\n\n**Version при импорте:** v1.27.0\n\nSource: docs/backlog/working/1.27.0/docs-harness-benchmark.md",
       "source": "docs/backlog/working/1.27.0/docs-harness-benchmark.md",
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-09T02:00:03.041Z"
+        "started_at": "2026-11-09T02:00:03.041Z",
+        "merged_at": "2026-11-09T02:32:24.700Z",
+        "merged_sha": "ac815a0e1c9d23d0b1ab55c7c83c7ed04ef4cffd",
+        "attempts": 1
       }
     },
     {
