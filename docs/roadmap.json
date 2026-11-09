@@ -403,7 +403,7 @@
     {
       "id": "audit-domain-ui-ux",
       "title": "Audit domain ui ux",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level",
@@ -428,7 +428,11 @@
         {
           "type": "typecheck"
         }
-      ]
+      ],
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-09T23:51:33.296Z"
+      }
     },
     {
       "id": "audit-market-report",

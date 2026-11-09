@@ -187,7 +187,7 @@
   `verify:file docs/features/audit-domain-performance.md`
   `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/perf/performance.test.ts`
   `verify:typecheck`
-- ⬜ Audit domain ui ux
+- 🔵 Audit domain ui ux
   > > Релиз v1.27.0. UI/UX и доступность — полный домен, а не «alt у картинок».
   >
   > ## Контекст
