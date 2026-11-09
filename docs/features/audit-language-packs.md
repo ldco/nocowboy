@@ -161,3 +161,62 @@ on-demand load counters, unsupported-language coverage and append-only
 `CORE_RULES` registration. `detect.test.ts` proves extension detection, manifest
 detection, multilingual selection, non-code exclusion, the explicit unsupported
 entry and `.nocowboy` exclusion during a project walk.
+
+## Re-verification after audit #2
+
+Re-checked on 2026-11-09. Audit #2 had reopened this feature on a
+verify-directive failure that turned out to be a harness bug, not a regression
+here.
+
+The failure was the *cwd*, not the code. Audit #2 executed the feature's
+`{ type: "test", path: "packages/opencode/test/nocowboy/audit/languages/detect.test.ts" }`
+directive as `bun test '<repo-root-relative path>'` with cwd = the repository
+root. The root `bunfig.toml` sets `[test] root = "./do-not-run-tests-from-root"`,
+so bun exits 1 before scanning any file:
+
+```
+Failed to scan non-existent root directory for tests: ".../do-not-run-tests-from-root"
+```
+
+`compileVerify` (`packages/opencode/src/nocowboy/roadmap/verify.ts`, fixed in
+`e50fc996fb`) now derives the owning workspace package from the path layout and
+compiles the directive into the package-root form; this feature's directives
+already carry that form (`cd packages/opencode && bun test <path>`). The
+compiler behaviour is pinned by `test/nocowboy/roadmap/verify.test.ts`.
+
+Evidence on this tree, every command run from the repository root exactly as
+the directive reads:
+
+| command (cwd = repo root) | result |
+|---|---|
+| `cd packages/opencode && bun test test/nocowboy/audit/languages/detect.test.ts` | exit 0 — 10 pass, 0 fail, 28 `expect()` calls |
+| `cd packages/opencode && bun test test/nocowboy/audit/languages/language-packs.test.ts` | exit 0 — 12 pass, 0 fail, 669 `expect()` calls |
+| `cd packages/opencode && bun run typecheck` | exit 0 (`tsgo --noEmit`) |
+| `bun run test test/nocowboy/audit/languages` (isolated runner) | exit 0 — 5 files, 5 passed, 0 failed, 0 flaky |
+
+The `test -f` directives resolve: `languages/registry.ts`, `languages/detect.ts`,
+`languages/typescript/pack.ts`, `languages/python/pack.ts`, `languages/go/pack.ts`
+and this document all exist.
+
+A fresh worktree checkout needs two gitignored bootstrap steps before the gates
+mean anything: `bun install --frozen-lockfile` (no `node_modules` in a new
+worktree) and `cd packages/nutausik && bun run build` (no `packages/nutausik/dist`;
+without it `tsgo` fails `src/index.ts` with TS2307 on `@nocowboy/nutausik/mcp`).
+Neither touches tracked code.
+
+Acceptance criteria, and the assertion that proves each one:
+
+| AC | assertion |
+|---|---|
+| ≥3 packs (TS, Python, Go), detection, ≥5 concrete rules | `language-packs.test.ts:73-78` — `packs.map(language)` is exactly `["go", "python", "rust", "typescript"]`, `rules.length >= 5`, extensions and manifests non-empty; measured: go 6 rules / 2061 tokens, python 6 / 2002, typescript 6 / 2223 |
+| every rule has a bad/good fixture (critical) | `language-packs.test.ts:134-145` — `findingsFor(pack, rule.id, rule.examples.bad)` ≥ 1 and `findingsFor(..., examples.good)` equals `[]` for every rule of every pack |
+| detection by manifest and by extension | `detect.test.ts:32-37` (`.ts`/`.tsx`), `:55-63` (`pyproject.toml`, `nested/go.mod`, `*.csproj`), `:88-93` (one language keeps both signals once) |
+| multilingual repository selects every pack | `detect.test.ts:77-86` — extension + manifest signals yield `["go", "python", "typescript"]`, each entry carrying its own manifests/extensions |
+| unknown language is explicit `unsupported-language` coverage, not "clean" | `detect.test.ts:65-73` (manifest), `:97-105` (extension; line 104 asserts coverage is non-empty), `:126-137` (real project walk); `language-packs.test.ts:200-210` proves no pack is loaded for it |
+| absent language is never loaded; 2–4k budget with a load counter | `language-packs.test.ts:179-190` — TS-only input yields `{ typescript: 1, python: 0, go: 0 }`, `loadCount("python") === 0`; `:192-198` — second request reuses the memoized pack (`counts.python === 1`); `:87-95` — `estimatePackTokens` within 2000–4000 for every pack |
+| every rule is a runnable matcher, proven on a fixture | `language-packs.test.ts:141` — `typeof rule.match` is `function`; `:137-139` runs it. `conformance.ts:310-314` refuses a pack whose matcher does not fire on its bad fixture, `:323-327` refuses one that fires on its good fixture |
+| no book prose copied; pack references a source and carries only rules/examples | `language-packs.test.ts:82` and `:142` — pack and rule `source` non-empty; `:87-95` caps the whole declarative payload at 4000 tokens (`types.ts:126-152` measures rules, examples, rationale, fix, idioms, conventions). The `LanguagePack` contract (`types.ts:99-114`) has no free-text body field: the only payload is `rules[].match`. The shipped references are lists, e.g. `typescript/pack.ts:86`, `python/pack.ts:91`, `go/pack.ts:79` |
+
+No source change was needed: every criterion is already enforced by code and by
+the suites above. The failure audit #2 reported is fully explained by the
+verify-directive cwd bug that the trunk fix removed.
