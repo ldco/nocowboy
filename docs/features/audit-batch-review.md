@@ -156,15 +156,18 @@ per-item ledger'ом. `priorBatchReviewGate` отказывает новому �
 
 - `test/nocowboy/audit/batch-review/interaction.test.ts` — извлечение всех семи
   видов контрактов, removed-строки, per-file разбор combined diff, JSON-locale,
-  общий файл, общий сосед, `depends_on`, skip с причиной;
+  общий файл, общий сосед, `depends_on`, pairing только затронутых item'ов,
+  skip с причиной, а также consequence wiring: blocking → `allowMerge:false`,
+  `allowNextBatch:false`, `reopen[]` из `affectedItems[]`; hypothesis не
+  re-open'ит; `unchecked` отказывает; merge-queue seam (порядок
+  verify → review → merge, отказ без merge, нет review на красном stack);
 - `test/nocowboy/audit/batch-review/batch-review.test.ts` — 0 LLM на skip и
   single-item, отказ broken factory, evidence gate, blocking/hypothesis/
-  non-blocking consequence, специалисты и их провал, бюджет и обрезка, кэш по
-  модели, durable prior-gate и remediation, ledger, completion-evidence,
-  merge-queue seam (порядок verify → review → merge, отказ без merge),
-  реальный `finishQueue`: блокировка батча, затем merge после remediation;
-  отдельный `finishQueue`-тест читает общий i18n-ключ из locale JSON в
-  worktree (diff JSON сам по себе не даёт `t(...)`-строк).
+  non-blocking consequence движка, специалисты и их провал, бюджет и обрезка,
+  кэш по модели, durable prior-gate и remediation, ledger,
+  completion-evidence, реальный `finishQueue`: блокировка батча, затем merge
+  после remediation; отдельный `finishQueue`-тест читает общий i18n-ключ из
+  locale JSON в worktree (diff JSON сам по себе не даёт `t(...)`-строк).
 
 ## Честные ограничения
 

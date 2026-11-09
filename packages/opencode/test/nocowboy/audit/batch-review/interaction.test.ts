@@ -1,11 +1,12 @@
 /**
- * The deterministic half of `batch-review`: contract extraction and the
- * interaction surface.
+ * The deterministic half of `batch-review`: contract extraction, the
+ * interaction surface, and the consequence that surface drives.
  *
  * These tests are the rule, not an example: every signal that may spend an LLM
- * call is asserted here, and the skip path is asserted to carry its recorded
- * reason. A contract is read from the item's diff (`+`/`-` lines) only, so an
- * unchanged shared import cannot inflate the surface.
+ * call is asserted here, the skip path carries its recorded reason, and a
+ * blocking finding routes only to the items the surface paired (never to the
+ * whole batch). A contract is read from the item's diff (`+`/`-` lines) only,
+ * so an unchanged shared import cannot inflate the surface.
  */
 
 import { describe, expect, it } from "bun:test"
@@ -14,10 +15,13 @@ import {
   contractOverlaps,
   extractContracts,
   extractContractsFromDiff,
+  routeConsequence,
   splitUnifiedDiff,
   NO_INTERACTION_REASON,
+  type BatchReviewFinding,
   type ContractKind,
 } from "../../../../src/nocowboy/audit/batch-review"
+import { runMergeQueue } from "../../../../src/nocowboy/roadmap/merge-queue"
 
 /** One hunk with added lines; the diff is what the extractor reads. */
 function addedDiff(path: string, lines: string[]): string {
@@ -193,6 +197,23 @@ describe("interaction surface", () => {
     expect(surface.pairs).toEqual([])
   })
 
+  it("pairs the two items that changed the same contract, not the whole batch", () => {
+    const line = "export type User = { id: string }"
+    const contractsA = extractContracts({ path: "src/a.ts", diff: addedDiff("src/a.ts", [line]) })
+    const contractsC = extractContracts({ path: "src/c.ts", diff: addedDiff("src/c.ts", [line]) })
+    const surface = analyzeInteraction({
+      items: [
+        { id: "a", changed: ["src/a.ts"], contracts: contractsA },
+        { id: "c", changed: ["src/c.ts"], contracts: contractsC },
+        { id: "disjoint", changed: ["src/d.ts"] },
+      ],
+    })
+    expect(surface.pairs).toHaveLength(1)
+    expect(surface.pairs[0]?.reasons.some((reason) => reason.includes("type:User"))).toBe(true)
+    expect(surface.pairs[0]?.a).toBe("a")
+    expect(surface.pairs[0]?.b).toBe("c")
+  })
+
   it("rejects a duplicate contract from ONE item as an interaction (contracts are about items)", () => {
     const contracts = extractContracts({
       path: "src/a.ts",
@@ -202,3 +223,116 @@ describe("interaction surface", () => {
     expect(overlaps).toEqual([])
   })
 })
+
+function blockingFinding(affectedItems: string[], overrides: Partial<BatchReviewFinding> = {}): BatchReviewFinding {
+  return {
+    id: `af_${"a".repeat(32)}`,
+    contract: "type",
+    severity: "error",
+    confidence: "confirmed",
+    path: "src/a.ts",
+    line: 1,
+    quote: "export type User = { id: string }",
+    reasoning: "the shared type changed twice in one batch",
+    repro: "run batch-review on the same stack",
+    evidence: ["src/a.ts:1: export type User = { id: string }"],
+    affectedItems,
+    blocking: true,
+    message: "the shared type has two shapes",
+    ...overrides,
+  }
+}
+
+describe("consequence wiring from the interaction surface", () => {
+  it("routes a blocking finding to exactly the affected items and refuses merge + next batch", () => {
+    const verdict = routeConsequence({
+      status: "blocked",
+      findings: [blockingFinding(["a", "c"])],
+    })
+    expect(verdict).toMatchObject({
+      allowMerge: false,
+      allowNextBatch: false,
+      reopen: ["a", "c"],
+      backlog: [],
+      hypothesis: [],
+    })
+  })
+
+  it("keeps a hypothesis visible without re-opening any item", () => {
+    const verdict = routeConsequence({
+      status: "pass",
+      findings: [blockingFinding(["a", "c"], { confidence: "hypothesis", blocking: false })],
+    })
+    expect(verdict.allowMerge).toBe(true)
+    expect(verdict.allowNextBatch).toBe(true)
+    expect(verdict.reopen).toEqual([])
+    expect(verdict.hypothesis).toHaveLength(1)
+  })
+
+  it("an unchecked review refuses both merge and next batch even with no findings", () => {
+    const verdict = routeConsequence({ status: "unchecked", findings: [] })
+    expect(verdict).toMatchObject({ allowMerge: false, allowNextBatch: false, reopen: [] })
+  })
+})
+
+describe("merge queue seam", () => {
+  it("reviews after the stack verifies and before the first merge", async () => {
+    const order: string[] = []
+    const result = await runMergeQueue({
+      ids: ["a", "b"],
+      prepare: async () => {
+        order.push("prepare")
+        return { ok: true }
+      },
+      verify: async () => {
+        order.push("verify")
+        return { ok: true }
+      },
+      review: async () => {
+        order.push("review")
+        return { ok: true }
+      },
+      merge: async (id) => {
+        order.push(`merge:${id}`)
+        return { ok: true }
+      },
+    })
+    expect(result.ok).toBe(true)
+    expect(order).toEqual(["prepare", "verify", "review", "merge:a", "merge:b"])
+  })
+
+  it("refuses the whole stack on a blocking verdict, with nothing merged", async () => {
+    const merged: string[] = []
+    const result = await runMergeQueue({
+      ids: ["a", "b"],
+      prepare: async () => ({ ok: true }),
+      verify: async () => ({ ok: true }),
+      review: async () => ({ ok: false, error: "batch-review BLOCKED: shared type has two shapes" }),
+      merge: async (id) => {
+        merged.push(id)
+        return { ok: true }
+      },
+    })
+    expect(result.ok).toBe(false)
+    expect(result.merged).toEqual([])
+    expect(merged).toEqual([])
+    expect(result.error).toContain("batch-review")
+  })
+
+  it("does not review a stack whose verification is red", async () => {
+    let reviews = 0
+    const result = await runMergeQueue({
+      ids: ["a", "b"],
+      prepare: async () => ({ ok: true }),
+      verify: async () => ({ ok: false, output: "boom" }),
+      review: async () => {
+        reviews += 1
+        return { ok: true }
+      },
+      merge: async () => ({ ok: true }),
+    })
+    expect(result.ok).toBe(false)
+    expect(reviews).toBe(0)
+  })
+})
+

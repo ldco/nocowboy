@@ -532,67 +532,6 @@ describe("batch-review durable gate and completion evidence", () => {
   })
 })
 
-describe("merge queue seam", () => {
-  it("reviews after the stack verifies and before the first merge", async () => {
-    const order: string[] = []
-    const result = await runMergeQueue({
-      ids: ["a", "b"],
-      prepare: async () => {
-        order.push("prepare")
-        return { ok: true }
-      },
-      verify: async () => {
-        order.push("verify")
-        return { ok: true }
-      },
-      review: async () => {
-        order.push("review")
-        return { ok: true }
-      },
-      merge: async (id) => {
-        order.push(`merge:${id}`)
-        return { ok: true }
-      },
-    })
-    expect(result.ok).toBe(true)
-    expect(order).toEqual(["prepare", "verify", "review", "merge:a", "merge:b"])
-  })
-
-  it("refuses the whole stack on a blocking verdict, with nothing merged", async () => {
-    const merged: string[] = []
-    const result = await runMergeQueue({
-      ids: ["a", "b"],
-      prepare: async () => ({ ok: true }),
-      verify: async () => ({ ok: true }),
-      review: async () => ({ ok: false, error: "batch-review BLOCKED: shared type has two shapes" }),
-      merge: async (id) => {
-        merged.push(id)
-        return { ok: true }
-      },
-    })
-    expect(result.ok).toBe(false)
-    expect(result.merged).toEqual([])
-    expect(merged).toEqual([])
-    expect(result.error).toContain("batch-review")
-  })
-
-  it("does not review a stack whose verification is red", async () => {
-    let reviews = 0
-    const result = await runMergeQueue({
-      ids: ["a", "b"],
-      prepare: async () => ({ ok: true }),
-      verify: async () => ({ ok: false, output: "boom" }),
-      review: async () => {
-        reviews += 1
-        return { ok: true }
-      },
-      merge: async () => ({ ok: true }),
-    })
-    expect(result.ok).toBe(false)
-    expect(reviews).toBe(0)
-  })
-})
-
 describe("finishQueue wiring", () => {
   function git(cwd: string, ...args: string[]): string {
     const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" })
