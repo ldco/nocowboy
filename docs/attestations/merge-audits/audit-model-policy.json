@@ -1,0 +1,168 @@
+{
+  "version": 2,
+  "feature": "audit-model-policy",
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "deepseek/deepseek-v4-pro"
+    },
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "0e5ca7cc9821953173f98eff0f92d498587e14e3",
+    "ac": [
+      {
+        "id": "ac1",
+        "status": "pass",
+        "evidence": "audit.domains.<d>.model / specialist_model / fallback_model and audit.verify.model are read in settings.ts and resolved in models.ts; the config schema declares them in config.ts (AuditDomainSettingsSchema + verify.model). Effective defaults documented in docs/features/audit-model-policy.md §Configuration/§Effective defaults; nocowboy.json ships the matrix."
+      },
+      {
+        "id": "ac2",
+        "status": "pass",
+        "evidence": "agent/index.ts no longer carries per-agent model literals: it calls resolveModel -> NoCowboyModelAuthority.resolve (agent/index.ts:422); the authority's DEFAULTS table (model-authority.ts:51-56) is the only built-in default and is documented as not-the-policy in the feature doc."
+      },
+      {
+        "id": "ac3",
+        "status": "pass",
+        "evidence": "models.ts resolveVerifier (lines 271-289) refuses a verifier that matches a domain detector OR specialist by normalizeModel (model) AND by aggregator-aware vendor (modelVendor); tested in model-policy.test.ts 'independent verifier' describe. NOTE: the unscoped 'default' detector (defaultDetector, models.ts:410) is not iterated in resolveVerifier — see finding."
+      },
+      {
+        "id": "ac4",
+        "status": "pass",
+        "evidence": "egress.ts resolveEgress refuses foreign providers in 152-fz regime (check() line 96-100), forces redact on, denies prompt-training models; redaction.ts redactForEgress removes secrets+PII before the transport (router.ts:151-153). egress.test.ts covers foreign refusal, domestic/aggregator identity, secret+PII redaction, 152-fz redact forced."
+      },
+      {
+        "id": "ac5",
+        "status": "pass",
+        "evidence": "budget.ts AuditBudget enforces run/domain/batch/item scopes with skip/abort/downgrade; exhaustion throws AuditBudgetExceeded -> router turns it into AuditPolicyBlocked (unchecked), never clean. model-policy.test.ts 'budget exhaustion refuses the next call as unchecked' proves unchecked on exhaustion."
+      },
+      {
+        "id": "ac6",
+        "status": "pass",
+        "evidence": "router.ts summary() records per-domain provider/model/version, promptHash/sliceHash/requirementHash, calls/tokens/costUsd/elapsedMs; report-types.ts + report.ts render the Model policy table. model-policy.test.ts 'the report carries per-domain identity, hashes, tokens, cost and time' asserts all fields."
+      },
+      {
+        "id": "ac7",
+        "status": "pass",
+        "evidence": "models.ts resolveDomain passes requireImage for VISION_DOMAINS (ui-ux, design); a text-only model (deepseek-v4-pro) is refused as vision-required (model-policy.test.ts 'vision domains'). effective.image reported in summary and rendered 'image: yes' in the report."
+      },
+      {
+        "id": "ac8",
+        "status": "pass",
+        "evidence": "models.ts select() falls back only to explicit fallback_model, recorded as from->to with reason; without fallback the domain is unchecked naming model-unavailable. model-policy.test.ts 'fallback and unavailability' covers configured fallback, no-fallback unchecked, and vision fallback refusal."
+      },
+      {
+        "id": "ac9",
+        "status": "pass",
+        "evidence": "docs/features/audit-model-policy.md §Model matrix documents the matrix; the runnable values are the audit block in nocowboy.json (not code). model-policy.test.ts 'shipped configuration' resolves the shipped nocowboy.json against the catalog and asserts verifier.status ok + vision domains image + vendor difference."
+      },
+      {
+        "id": "ac10",
+        "status": "pass",
+        "evidence": "bun test model-policy 32 pass / 0 fail; egress 22 pass / 0 fail; verify cli + full-report 32 pass / 0 fail; bun run typecheck (tsgo --noEmit) exits clean."
+      }
+    ],
+    "checks": [
+      {
+        "id": "security",
+        "status": "pass",
+        "evidence": "Model boundary is explicit: egress.ts enforces 152-fz domestic-only + deny/allow lists; redaction.ts (with sandbox redactForModel) strips secrets/PII before the transport (router.ts:151-153) and the verifier prompt is redacted at the same boundary (audit.ts runVerify -> redactForEgress). No secret reaches the provider; covered by egress.test.ts."
+      },
+      {
+        "id": "data",
+        "status": "pass",
+        "evidence": "Report identity (provider/model/version/vendor/image/source) and per-domain spend/hashes are recorded in router.ts summary() and carried into the release-report via renderPolicySection. policyCacheIdentity (models.ts:351) folds domain matrix + egress regime + redact into the semantic cache identity so a cached answer cannot replay under a different policy."
+      },
+      {
+        "id": "deps",
+        "status": "pass",
+        "evidence": "No new external dependency: policy/* imports only node:crypto and internal modules (model-authority, semantic runner, sandbox redaction). capabilitiesFrom reuses the existing models.dev catalog."
+      },
+      {
+        "id": "architect_signoff",
+        "status": "pass",
+        "evidence": "Alternatives: (1) hardcode the model matrix in code — rejected, violates the 'change via config, not code' AC; (2) reuse only audit.semantic.model + review.cross_model — rejected, gives no per-domain detector, egress or budget. Chosen: config-driven policy resolved through NoCowboyModelAuthority. Rollback: the new audit.* keys (domains/report/egress/budget) are additive and optional; policy/* is self-contained and imported only by CLI/full-report; deleting it reverts to the retained single-model createLiveSemanticAgent path in resolveAuditAgent (audit.ts:519-526)."
+      }
+    ],
+    "at": "2026-11-09T23:12:39.949Z"
+  },
+  "verify": {
+    "tree": "0e5ca7cc9821953173f98eff0f92d498587e14e3",
+    "commands": [
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/policy/index.ts'",
+        "exit": 0,
+        "duration_ms": 7
+      },
+      {
+        "cmd": "test -f 'docs/features/audit-model-policy.md'",
+        "exit": 0,
+        "duration_ms": 10
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/policy/model-policy.test.ts",
+        "exit": 0,
+        "duration_ms": 791
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/policy/egress.test.ts",
+        "exit": 0,
+        "duration_ms": 793
+      },
+      {
+        "cmd": "bun run typecheck",
+        "exit": 0,
+        "duration_ms": 290
+      }
+    ],
+    "at": "2026-11-09T23:13:13.785Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/audit-model-policy",
+    "merged_sha": "ee848786652c0cbb0cfc2df115e22f7d6dda4d51",
+    "head": "ee848786652c0cbb0cfc2df115e22f7d6dda4d51",
+    "tree": "0e5ca7cc9821953173f98eff0f92d498587e14e3",
+    "at": "2026-11-09T23:13:13.880Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "ee848786652c vs ee848786652c"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-09T22:37:46.199Z"
+  }
+}

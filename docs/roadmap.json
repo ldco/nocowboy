@@ -435,7 +435,7 @@
     {
       "id": "audit-model-policy",
       "title": "Audit model policy",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.27.0",
       "depends_on": [
         "config-single-source-of-truth",
@@ -466,8 +466,10 @@
         }
       ],
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-09T23:07:15.290Z"
+        "started_at": "2026-11-09T23:07:15.290Z",
+        "merged_at": "2026-11-09T23:13:13.881Z",
+        "merged_sha": "ee848786652c0cbb0cfc2df115e22f7d6dda4d51",
+        "attempts": 1
       }
     },
     {
