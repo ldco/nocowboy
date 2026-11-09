@@ -1,0 +1,183 @@
+{
+  "version": 2,
+  "feature": "audit-semantic-subsystems",
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "openrouter/qwen/qwen3.8-flash"
+    },
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "3ddb85e1f31ca1849c90ff47ca094a879642523f",
+    "ac": [
+      {
+        "id": "AC1",
+        "status": "pass",
+        "evidence": "Unchanged by this fix and re-verified on the rebased tree: slice.ts:116 buildSemanticSlice, :145 zone-only non-semantic findings, :117 isSemanticScopePath filter, context/types.ts:91-94 budget 24000/24/120 — all resolved by script against the current files. semantic.test.ts:139 real AST graph from a temp fixture, :168 not.toContain(SOURCE_SENTINEL), :169 toContain(SOURCE_LINE), :170 [REDACTED:credential], :172 zone finding present. Directive reran green: 21 pass / 0 fail / 105 expect(), exit 0."
+      },
+      {
+        "id": "AC2",
+        "status": "pass",
+        "evidence": "validator.ts:101/:110/:113/:116/:120 and semantic.test.ts:225/:231/:239/:253/:263/:269 all re-resolved by content match in this tree (\"line is missing or invalid\", \"evidence is missing or empty\", \"repro is missing\", confidence !== \"hypothesis\", and the six test titles). semantic.test.ts exit 0."
+      },
+      {
+        "id": "AC3",
+        "status": "pass",
+        "evidence": "The finding is closed. The doc now cites ledger.ts:89 renderSemanticCoverage (file is 115 lines), :94 lines.push(\"checked:\"), :105 lines.push(\"unchecked:\"), SemanticCoverageLedger.record at :74, coverage() at :79 — each printed and matched. Assertions: ledger.test.ts:47-56 totals with expects at :52-55 (coverage.checked/unchecked/findings/rejected) and :58-67 retry-replaces-entry with expects at :64-66; semantic.test.ts:372 checked:[\"src/core\"]/unchecked:[\"legacy\"]. ledger.test.ts exit 0, 4 pass / 11 expect()."
+      },
+      {
+        "id": "AC5",
+        "status": "pass",
+        "evidence": "prompt.ts:34 SEMANTIC_PROMPT_SECTIONS, :132 language line, :156 pack idioms resolved; prompt.test.ts:25 iterates every section, :31 language+idioms, :38 output fields + discard rule, :47 empty sections as none; semantic.test.ts:216 language: `typescript`. prompt.test.ts exit 0, 4 pass / 32 expect()."
+      },
+      {
+        "id": "AC4",
+        "status": "pass",
+        "evidence": "runner.ts:188 dedupeFindings([...valid, ...injection]), :192 status findings|clean; semantic.test.ts:292 clean (checked:true, reason:\"\"), :304 valid claim survives isAuditFinding as detector semantic/confidence hypothesis while the repro-less claim lands in rejected."
+      },
+      {
+        "id": "AC6",
+        "status": "pass",
+        "evidence": "runner.ts:147 unchecked before the agent call; semantic.test.ts:318 unchecked/checked:false/unknown-language/forbidden.state.called===false, :349 unsupported-language, :336 invalid-agent-output, :357 agent-error."
+      },
+      {
+        "id": "AC7",
+        "status": "pass",
+        "evidence": "Rerun on the current HEAD after the trunk moved: cd packages/opencode && bun run typecheck (tsgo --noEmit) exit 0; the three cmd directives exit 0 with 21/4/4 passes and 105/32/11 expect() calls, matching the doc's table; all six file directives test -f OK. Fix commit f672c55812 is byte-identical to the reviewed 15e2949db8 (git diff 15e2949db8 HEAD -- <doc> is empty)."
+      }
+    ],
+    "checks": [
+      {
+        "id": "security",
+        "status": "n/a",
+        "evidence": "Docs-only diff: git diff --name-only merge-base..HEAD = docs/features/audit-semantic-subsystems.md (76 insertions, 0 source lines); git status clean. No auth, secret or trust-boundary code touched."
+      },
+      {
+        "id": "data",
+        "status": "n/a",
+        "evidence": "No schema, migration or storage change; docs/roadmap.json is not modified by this branch's commits."
+      },
+      {
+        "id": "deps",
+        "status": "n/a",
+        "evidence": "No package.json/lockfile change in the branch."
+      },
+      {
+        "id": "architect_signoff",
+        "status": "n/a",
+        "evidence": "No new dependency, schema or public API in this branch; the gate cwd fix e50fc996fb is already on trunk and contained in history."
+      },
+      {
+        "id": "ui",
+        "status": "n/a",
+        "evidence": "No UI file changed."
+      },
+      {
+        "id": "infra",
+        "status": "n/a",
+        "evidence": "No CI/gate file changed by this branch."
+      }
+    ],
+    "at": "2026-11-09T19:05:06.362Z"
+  },
+  "verify": {
+    "tree": "3ddb85e1f31ca1849c90ff47ca094a879642523f",
+    "commands": [
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/semantic/semantic.test.ts",
+        "exit": 0,
+        "duration_ms": 1267
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/semantic/prompt.test.ts",
+        "exit": 0,
+        "duration_ms": 1240
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/semantic/ledger.test.ts",
+        "exit": 0,
+        "duration_ms": 1160
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/semantic/slice.ts'",
+        "exit": 0,
+        "duration_ms": 11
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/semantic/prompt.ts'",
+        "exit": 0,
+        "duration_ms": 9
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/semantic/runner.ts'",
+        "exit": 0,
+        "duration_ms": 9
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/semantic/validator.ts'",
+        "exit": 0,
+        "duration_ms": 8
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/semantic/ledger.ts'",
+        "exit": 0,
+        "duration_ms": 9
+      },
+      {
+        "cmd": "test -f 'docs/features/audit-semantic-subsystems.md'",
+        "exit": 0,
+        "duration_ms": 8
+      }
+    ],
+    "at": "2026-11-09T19:05:17.804Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/audit-semantic-subsystems",
+    "merged_sha": "f672c55812acec5d3e875736e0c36ce60a6496dc",
+    "head": "f672c55812acec5d3e875736e0c36ce60a6496dc",
+    "tree": "3ddb85e1f31ca1849c90ff47ca094a879642523f",
+    "at": "2026-11-09T19:05:17.907Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "f672c55812ac vs f672c55812ac"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-09T18:38:08.864Z"
+  }
+}

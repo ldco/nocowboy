@@ -1479,7 +1479,7 @@
     {
       "id": "audit-semantic-subsystems",
       "title": "Семантический LLM-аудит по подсистемам на срезах графа",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.23.0",
       "notes": "## Контекст\n\nTraycer и подобные инструменты запускают LLM-агентов, которые заново читают\nрепозиторий: отсюда «иногда хорошо, иногда нет» и большой расход токенов. Наш\nподход другой: детерминированное ядро уже знает структуру, LLM получает только\nсрез графа и ищет только то, что правилами не ловится — логику, гонки,\nневерные условия, нарушенные инварианты.\n\n## Что делает\n\n- Сборка входа агента: срез `knowledge-graph` (symbols/calls/imports) плюс\n  детерминированные находки его зоны; файлы целиком не отправляются.\n- Срез и промпт language-aware: язык, идиомы и типовые дефекты берутся из\n  language pack; для `unknown` semantic-прогон не стартует и фиксируется в\n  покрытии.\n- Промпт-контракт: только semantic-классы дефектов, стиль и форматирование\n  запрещены.\n- Выход строго по схеме находки: `claim`, `evidence`, `repro`, `confidence`.\n- Валидатор отбрасывает находки без evidence и `file:line`.\n- Coverage ledger: какие подсистемы проверены, какие нет.\n- Прогон по одной подсистеме даёт находки либо явный результат «чисто».\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/knowledge-graph/provider.ts` — срезы графа.\n- `packages/opencode/src/nocowboy/knowledge-graph/ast.ts` — символы и вызовы.\n- `packages/opencode/src/nocowboy/review/local-review.txt` — образец\n  review-промпта.\n- `packages/opencode/src/nocowboy/audit/semantic/prompt.ts` — промпт-контракт.\n- `packages/opencode/src/nocowboy/audit/semantic/runner.ts` — сборка среза и\n  запуск.\n- `packages/opencode/src/nocowboy/audit/semantic/ledger.ts` — coverage ledger.\n- `packages/opencode/src/nocowboy/audit/languages/` — language packs с\n  идиомами и типовыми дефектами.\n- `packages/opencode/test/nocowboy/audit/semantic/` — тесты.\n\n## AC\n\n- Вход агента — срез графа плюс детерминированные находки зоны; тест сборки\n  промпта не включает файлы целиком (critical).\n- Валидатор отбрасывает находку без evidence, `file:line` или repro (тест).\n- Coverage ledger перечисляет проверенные и непроверенные подсистемы.\n- Промпт содержит `language` и идиомы из пака; тест фиксирует ключевые секции.\n- Прогон на одной подсистеме даёт находки в схеме либо явный результат «чисто».\n- Для `unknown` языка semantic-прогон помечается непроверенным, а не выдаёт\n  «чисто» (тест).\n- `bun run typecheck` и целевые тесты зелёные.\n\n**Priority:** P1\n**Version при импорте:** v1.23.0\n\nSource: docs/backlog/working/1.23.0/audit-semantic-subsystems.md\nAudit #2 FAILED — re-opened for a fix: feature \"audit-incremental-budget\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/",
       "source": "docs/backlog/working/1.23.0/audit-semantic-subsystems.md",
@@ -1527,30 +1527,13 @@
           "path": "docs/features/audit-semantic-subsystems.md"
         }
       ],
-      "remediation": {
-        "reason": "feature \"audit-semantic-subsystems\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/semantic/semantic.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"",
-        "why": "unknown (cmd bun test 'packages/opencode/test/nocowboy/audit/semantic/semantic.test.ts')",
-        "failed": [
-          {
-            "type": "cmd",
-            "target": "bun test 'packages/opencode/test/nocowboy/audit/semantic/semantic.test.ts'",
-            "kind": "unknown"
-          }
-        ],
-        "agents": [
-          "architect",
-          "planner",
-          "worker",
-          "reviewer"
-        ],
-        "epic": false,
-        "at": "2026-11-09T18:24:28.818Z",
-        "attempts": 2
-      },
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-09T18:51:26.106Z"
-      }
+        "started_at": "2026-11-09T18:51:26.106Z",
+        "merged_at": "2026-11-09T19:05:17.908Z",
+        "merged_sha": "f672c55812acec5d3e875736e0c36ce60a6496dc",
+        "attempts": 1
+      },
+      "remediation_attempts": 2
     },
     {
       "id": "audit-workflow",
