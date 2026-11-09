@@ -181,7 +181,7 @@
 
 ## v1.25.0 — Аудит-программа, финальная волна — полный self-application отчёт с adversarial-верификацией, release-budget scope и verifier wiring, god-files, import-cycles и non-code assets, MCP-гигиена, инкрементальный merge-gate и целостность merge-state
 
-- ⬜ Audit dead code shrink continuation
+- 🔵 Audit dead code shrink continuation
   > ## Контекст
   >
   > После 1.24.0 baseline: graph 1359, workflow 1427 (бюджет 1493/1627 — уже зелёный с запасом).
