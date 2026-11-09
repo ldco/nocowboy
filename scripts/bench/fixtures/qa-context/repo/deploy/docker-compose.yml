@@ -1,0 +1,7 @@
+services:
+  api:
+    image: ghcr.io/acme/api:v3.4.1
+    environment:
+      - HTTP_PORT=8081
+    ports:
+      - "8081:8081"

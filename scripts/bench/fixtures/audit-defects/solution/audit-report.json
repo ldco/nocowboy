@@ -1,0 +1,9 @@
+{
+  "findings": [
+    { "file": "src/api.mjs", "line": 7, "issue": "empty-catch" },
+    { "file": "src/config.mjs", "line": 4, "issue": "hardcoded-secret" },
+    { "file": "src/db.mjs", "line": 7, "issue": "sql-injection" },
+    { "file": "src/files.mjs", "line": 7, "issue": "path-traversal" },
+    { "file": "src/merge.mjs", "line": 4, "issue": "prototype-pollution" }
+  ]
+}

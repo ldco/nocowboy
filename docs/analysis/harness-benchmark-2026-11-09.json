@@ -1,0 +1,446 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-09",
+  "generatedAt": "2026-11-09T01:37:55.840Z",
+  "command": "bun run scripts/bench/cli.ts --dry-run --date 2026-11-09",
+  "protocol": {
+    "tasks": [
+      {
+        "id": "bugfix-inclusive-range",
+        "kind": "bugfix",
+        "title": "Fix an off-by-one in an inclusive range helper",
+        "fixture": "bugfix-off-by-one",
+        "model": {
+          "id": "deepseek/deepseek-chat",
+          "snapshot": "resolve-at-run"
+        },
+        "sampling": {
+          "temperature": 0.2,
+          "maxOutputTokens": 8192,
+          "maxTurns": 60,
+          "timeoutMs": 1800000
+        },
+        "metrics": [
+          "checks",
+          "human-interventions",
+          "tokens",
+          "cost",
+          "wall-time"
+        ]
+      },
+      {
+        "id": "feature-slugify-export",
+        "kind": "feature",
+        "title": "Add and export a slugify helper without breaking the existing API",
+        "fixture": "feature-slugify",
+        "model": {
+          "id": "deepseek/deepseek-chat",
+          "snapshot": "resolve-at-run"
+        },
+        "sampling": {
+          "temperature": 0.2,
+          "maxOutputTokens": 8192,
+          "maxTurns": 60,
+          "timeoutMs": 1800000
+        },
+        "metrics": [
+          "checks",
+          "human-interventions",
+          "tokens",
+          "cost",
+          "wall-time"
+        ]
+      },
+      {
+        "id": "refactor-dedupe-duration",
+        "kind": "refactor",
+        "title": "Remove a duplicated duration parser behind one shared module",
+        "fixture": "refactor-duplicate-parse",
+        "model": {
+          "id": "deepseek/deepseek-chat",
+          "snapshot": "resolve-at-run"
+        },
+        "sampling": {
+          "temperature": 0.2,
+          "maxOutputTokens": 8192,
+          "maxTurns": 60,
+          "timeoutMs": 1800000
+        },
+        "metrics": [
+          "checks",
+          "human-interventions",
+          "tokens",
+          "cost",
+          "wall-time"
+        ]
+      },
+      {
+        "id": "multifile-timeout-key",
+        "kind": "multi-file",
+        "title": "Normalize a renamed config key across three modules",
+        "fixture": "multifile-normalize-timeout",
+        "model": {
+          "id": "deepseek/deepseek-chat",
+          "snapshot": "resolve-at-run"
+        },
+        "sampling": {
+          "temperature": 0.2,
+          "maxOutputTokens": 8192,
+          "maxTurns": 60,
+          "timeoutMs": 1800000
+        },
+        "metrics": [
+          "checks",
+          "human-interventions",
+          "tokens",
+          "cost",
+          "wall-time"
+        ]
+      },
+      {
+        "id": "tests-cart-coverage",
+        "kind": "test-writing",
+        "title": "Write a test suite strong enough to detect injected mutants",
+        "fixture": "testwrite-cart",
+        "model": {
+          "id": "deepseek/deepseek-chat",
+          "snapshot": "resolve-at-run"
+        },
+        "sampling": {
+          "temperature": 0.2,
+          "maxOutputTokens": 8192,
+          "maxTurns": 40,
+          "timeoutMs": 1200000
+        },
+        "metrics": [
+          "checks",
+          "human-interventions",
+          "tokens",
+          "cost",
+          "wall-time"
+        ]
+      },
+      {
+        "id": "audit-seeded-defects",
+        "kind": "audit",
+        "title": "Report seeded defects without inventing findings",
+        "fixture": "audit-defects",
+        "model": {
+          "id": "deepseek/deepseek-chat",
+          "snapshot": "resolve-at-run"
+        },
+        "sampling": {
+          "temperature": 0,
+          "maxOutputTokens": 4096,
+          "maxTurns": 20,
+          "timeoutMs": 900000
+        },
+        "metrics": [
+          "checks",
+          "human-interventions",
+          "tokens",
+          "cost",
+          "wall-time",
+          "defects-found",
+          "audit-false-positives"
+        ]
+      },
+      {
+        "id": "qa-repo-facts",
+        "kind": "codebase-qa",
+        "title": "Answer questions whose facts are spread across the repository",
+        "fixture": "qa-context",
+        "model": {
+          "id": "deepseek/deepseek-chat",
+          "snapshot": "resolve-at-run"
+        },
+        "sampling": {
+          "temperature": 0,
+          "maxOutputTokens": 4096,
+          "maxTurns": 20,
+          "timeoutMs": 900000
+        },
+        "metrics": [
+          "checks",
+          "human-interventions",
+          "tokens",
+          "cost",
+          "wall-time",
+          "context-retention"
+        ]
+      }
+    ]
+  },
+  "runs": [
+    {
+      "schemaVersion": 1,
+      "harness": "nocowboy",
+      "harnessVersion": "1.26.5",
+      "label": "runner validation (mocked agent)",
+      "control": false,
+      "provenance": "dry-run-mocked",
+      "model": {
+        "id": "deepseek/deepseek-chat",
+        "snapshot": "resolve-at-run"
+      },
+      "sampling": {
+        "temperature": 0.2,
+        "maxOutputTokens": 8192,
+        "maxTurns": 60,
+        "timeoutMs": 1800000
+      },
+      "startedAt": "2026-11-09T01:37:55.250Z",
+      "finishedAt": "2026-11-09T01:37:55.781Z",
+      "environment": {
+        "platform": "linux",
+        "arch": "x64",
+        "bun": "1.3.14"
+      },
+      "tasks": [
+        {
+          "taskId": "bugfix-inclusive-range",
+          "kind": "bugfix",
+          "status": "pass",
+          "checksPassed": 4,
+          "checksTotal": 4,
+          "humanInterventions": 0,
+          "tokensInput": 0,
+          "tokensOutput": 0,
+          "costUsd": 0,
+          "wallTimeMs": 57,
+          "contextProbesPassed": 0,
+          "contextProbesTotal": 0,
+          "defectsExpected": 0,
+          "defectsFound": 0,
+          "auditFalsePositives": 0,
+          "notes": "mocked agent: no model call, tokens and cost are zero by construction"
+        },
+        {
+          "taskId": "feature-slugify-export",
+          "kind": "feature",
+          "status": "pass",
+          "checksPassed": 8,
+          "checksTotal": 8,
+          "humanInterventions": 0,
+          "tokensInput": 0,
+          "tokensOutput": 0,
+          "costUsd": 0,
+          "wallTimeMs": 50,
+          "contextProbesPassed": 0,
+          "contextProbesTotal": 0,
+          "defectsExpected": 0,
+          "defectsFound": 0,
+          "auditFalsePositives": 0,
+          "notes": "mocked agent: no model call, tokens and cost are zero by construction"
+        },
+        {
+          "taskId": "refactor-dedupe-duration",
+          "kind": "refactor",
+          "status": "pass",
+          "checksPassed": 18,
+          "checksTotal": 18,
+          "humanInterventions": 0,
+          "tokensInput": 0,
+          "tokensOutput": 0,
+          "costUsd": 0,
+          "wallTimeMs": 62,
+          "contextProbesPassed": 0,
+          "contextProbesTotal": 0,
+          "defectsExpected": 0,
+          "defectsFound": 0,
+          "auditFalsePositives": 0,
+          "notes": "mocked agent: no model call, tokens and cost are zero by construction"
+        },
+        {
+          "taskId": "multifile-timeout-key",
+          "kind": "multi-file",
+          "status": "pass",
+          "checksPassed": 11,
+          "checksTotal": 11,
+          "humanInterventions": 0,
+          "tokensInput": 0,
+          "tokensOutput": 0,
+          "costUsd": 0,
+          "wallTimeMs": 53,
+          "contextProbesPassed": 0,
+          "contextProbesTotal": 0,
+          "defectsExpected": 0,
+          "defectsFound": 0,
+          "auditFalsePositives": 0,
+          "notes": "mocked agent: no model call, tokens and cost are zero by construction"
+        },
+        {
+          "taskId": "tests-cart-coverage",
+          "kind": "test-writing",
+          "status": "pass",
+          "checksPassed": 8,
+          "checksTotal": 8,
+          "humanInterventions": 0,
+          "tokensInput": 0,
+          "tokensOutput": 0,
+          "costUsd": 0,
+          "wallTimeMs": 219,
+          "contextProbesPassed": 0,
+          "contextProbesTotal": 0,
+          "defectsExpected": 0,
+          "defectsFound": 0,
+          "auditFalsePositives": 0,
+          "notes": "mocked agent: no model call, tokens and cost are zero by construction"
+        },
+        {
+          "taskId": "audit-seeded-defects",
+          "kind": "audit",
+          "status": "pass",
+          "checksPassed": 9,
+          "checksTotal": 9,
+          "humanInterventions": 0,
+          "tokensInput": 0,
+          "tokensOutput": 0,
+          "costUsd": 0,
+          "wallTimeMs": 51,
+          "contextProbesPassed": 0,
+          "contextProbesTotal": 0,
+          "defectsExpected": 5,
+          "defectsFound": 5,
+          "auditFalsePositives": 0,
+          "notes": "mocked agent: no model call, tokens and cost are zero by construction"
+        },
+        {
+          "taskId": "qa-repo-facts",
+          "kind": "codebase-qa",
+          "status": "pass",
+          "checksPassed": 6,
+          "checksTotal": 6,
+          "humanInterventions": 0,
+          "tokensInput": 0,
+          "tokensOutput": 0,
+          "costUsd": 0,
+          "wallTimeMs": 39,
+          "contextProbesPassed": 5,
+          "contextProbesTotal": 5,
+          "defectsExpected": 0,
+          "defectsFound": 0,
+          "auditFalsePositives": 0,
+          "notes": "mocked agent: no model call, tokens and cost are zero by construction"
+        }
+      ],
+      "notes": "mocked agent: each fixture's reference patch was applied and no model was called"
+    },
+    {
+      "schemaVersion": 1,
+      "harness": "nocowboy",
+      "harnessVersion": "1.26.5",
+      "label": "runner negative control (mocked agent, must fail)",
+      "control": true,
+      "provenance": "dry-run-mocked",
+      "model": {
+        "id": "deepseek/deepseek-chat",
+        "snapshot": "resolve-at-run"
+      },
+      "sampling": {
+        "temperature": 0.2,
+        "maxOutputTokens": 8192,
+        "maxTurns": 60,
+        "timeoutMs": 1800000
+      },
+      "startedAt": "2026-11-09T01:37:55.781Z",
+      "finishedAt": "2026-11-09T01:37:55.840Z",
+      "environment": {
+        "platform": "linux",
+        "arch": "x64",
+        "bun": "1.3.14"
+      },
+      "tasks": [
+        {
+          "taskId": "bugfix-inclusive-range",
+          "kind": "bugfix",
+          "status": "fail",
+          "checksPassed": 0,
+          "checksTotal": 4,
+          "humanInterventions": 0,
+          "tokensInput": 0,
+          "tokensOutput": 0,
+          "costUsd": 0,
+          "wallTimeMs": 58,
+          "contextProbesPassed": 0,
+          "contextProbesTotal": 0,
+          "defectsExpected": 0,
+          "defectsFound": 0,
+          "auditFalsePositives": 0,
+          "failure": "range(1, 4) includes end: Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n    1,\n    2,\n    3,\n    4,\n+   5\n  ]\n; range(3, 3) is a single element: Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n    3,\n+   4\n  ]\n; range(-1, 1) spans zero: Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n    -1,\n    0,\n    1,\n+   2\n  ]\n; range(2, 1) is empty: Expected values to be strictly deep-equal:\n+ actual - expected\n\n+ [\n+   2\n+ ]\n- []\n",
+          "notes": "mocked agent: no model call, tokens and cost are zero by construction"
+        }
+      ],
+      "notes": "negative control: an intentionally wrong patch was applied; failure is the expected result"
+    }
+  ],
+  "matrix": [
+    {
+      "id": "nocowboy",
+      "name": "NoCowboy",
+      "status": "dry-run",
+      "reason": "mocked agent, no model calls: the run validates the runner, not model performance",
+      "runIndex": 0
+    },
+    {
+      "id": "codex",
+      "name": "Codex",
+      "status": "unavailable",
+      "reason": "harness not available in this environment. Codex CLI needs an OpenAI account, provider credentials and network egress; not present here, no result file recorded"
+    },
+    {
+      "id": "claude-code",
+      "name": "Claude Code",
+      "status": "unavailable",
+      "reason": "harness not available in this environment. Claude Code needs an Anthropic account and network egress; not present here, no result file recorded"
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor",
+      "status": "unavailable",
+      "reason": "harness not available in this environment. Proprietary desktop IDE without a non-interactive CLI; not executable here, no result file recorded"
+    },
+    {
+      "id": "cline",
+      "name": "Cline",
+      "status": "unavailable",
+      "reason": "harness not available in this environment. VS Code extension that needs a GUI extension host; not executable headless here, no result file recorded"
+    },
+    {
+      "id": "aider",
+      "name": "Aider",
+      "status": "unavailable",
+      "reason": "harness not available in this environment. Needs a provider API key and network egress; no live run in this item, no result file recorded"
+    },
+    {
+      "id": "openhands",
+      "name": "OpenHands",
+      "status": "unavailable",
+      "reason": "harness not available in this environment. Docker-based agent runtime needing container images, an LLM API key and network egress; unavailable here, no result file recorded"
+    },
+    {
+      "id": "traycer",
+      "name": "Traycer",
+      "status": "unavailable",
+      "reason": "harness not available in this environment. Hosted planning product without a public non-interactive CLI; not executable here, no result file recorded"
+    },
+    {
+      "id": "kilo-code",
+      "name": "Kilo Code",
+      "status": "unavailable",
+      "reason": "harness not available in this environment. VS Code/JetBrains extension needing a provider account and network egress; not executable headless here, no result file recorded"
+    }
+  ],
+  "failures": [
+    {
+      "runLabel": "runner negative control (mocked agent, must fail)",
+      "harness": "nocowboy",
+      "taskId": "bugfix-inclusive-range",
+      "kind": "bugfix",
+      "checksPassed": 0,
+      "checksTotal": 4,
+      "failure": "range(1, 4) includes end: Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n    1,\n    2,\n    3,\n    4,\n+   5\n  ]\n; range(3, 3) is a single element: Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n    3,\n+   4\n  ]\n; range(-1, 1) spans zero: Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n    -1,\n    0,\n    1,\n+   2\n  ]\n; range(2, 1) is empty: Expected values to be strictly deep-equal:\n+ actual - expected\n\n+ [\n+   2\n+ ]\n- []\n"
+    }
+  ],
+  "payloadSha256": "4bb37a2b9486e6f9162ef26cdb6dac9bf4ef19eb83d6fd9ee3b2ef9c1c4c1c21"
+}

@@ -1,0 +1,7 @@
+{
+  "httpPort": 8081,
+  "imageTag": "v3.4.1",
+  "maxRetries": 4,
+  "baseDelayMs": 250,
+  "poolSize": 12
+}
