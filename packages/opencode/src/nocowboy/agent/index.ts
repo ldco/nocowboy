@@ -3,7 +3,7 @@ import { NamedError } from "@nocowboy/core/util/error"
 import { Glob } from "@nocowboy/core/util/glob"
 import * as Truncate from "../../tool/truncate"
 import { Config } from "../../config/config"
-import { Provider } from "../../provider/provider"
+import { NoCowboyModelAuthority } from "../config/model-authority"
 import type { Info as AgentInfo } from "../../agent/agent"
 import { Schema } from "effect"
 import path from "path"
@@ -403,6 +403,7 @@ export function patchAgents(
   defaults: Permission.Ruleset,
   user: Permission.Ruleset,
   cfg: Config.Info,
+  global: Config.Info,
   kilo: KiloData,
   worktree: string,
   whitelistedDirs: string[],
@@ -411,28 +412,14 @@ export function patchAgents(
   const routerPrompt = lang === "ru" ? PROMPT_ROUTER_RU : PROMPT_ROUTER
 
   // ── Agent model configuration ──────────────────────────────────────
-  // Each agent can have an explicit `model` field. If omitted, the agent
-  // uses the system default (cfg.model in nocowboy.json).
-  // Configured here: patchAgents() → agents.<name>.model
-  //
-  // Fallback chain:
-  //   1. Agent-specific model from config (nocowboy.json agent.<name>.model)
-  //   2. Default model from config (nocowboy.json model)
-  //   3. Hardcoded fallback per agent type
+  // The effective model and its source come from the one authority
+  // (nocowboy/config/model-authority.ts): agent.<name>.model first, then the
+  // top-level model, then the single table of built-in defaults. No agent
+  // names a model of its own here; the authority owns that table.
   // ────────────────────────────────────────────────────────────────────
 
-  function resolveModel(
-    agentName: string,
-    hardcoded: { providerID: string; modelID: string },
-  ): { providerID: string; modelID: string } {
-    const agentCfg = cfg.agent?.[agentName]
-    if (agentCfg?.model) {
-      return Provider.parseModel(agentCfg.model) as unknown as { providerID: string; modelID: string }
-    }
-    if (cfg.model) {
-      return Provider.parseModel(cfg.model) as unknown as { providerID: string; modelID: string }
-    }
-    return hardcoded
+  function resolveModel(agentName: string) {
+    return NoCowboyModelAuthority.resolve({ agent: agentName, effective: cfg, global })
   }
 
   // Upstream default coding agent "build" becomes NoCowboy's "worker".
@@ -443,7 +430,7 @@ export function patchAgents(
       description: "Primary engineering agent — implements, refactors, tests, debugs",
       color: "#5FD08A",
       prompt: (lang === "ru" ? PROMPT_WORKER_RU : PROMPT_WORKER) + routerPrompt,
-      model: resolveModel("worker", { providerID: "deepseek", modelID: "deepseek-v4-flash" }),
+      model: resolveModel("worker"),
       permission: Permission.merge(
         defaults,
         agents.build.permission,
@@ -467,7 +454,7 @@ export function patchAgents(
     description: "Companion — chat, brainstorming, questions, conversations. The soul of NoCowboy.",
     color: "#F07AA8",
     prompt: (lang === "ru" ? PROMPT_NOCOWBOY_RU : PROMPT_NOCOWBOY) + routerPrompt,
-    model: resolveModel("nocowboy", { providerID: "deepseek", modelID: "deepseek-v4-flash" }),
+    model: resolveModel("nocowboy"),
     options: {},
     permission: Permission.merge(defaults, Permission.fromConfig({ suggest: "allow" }), user, META_TOOLS),
     mode: "all",
@@ -480,7 +467,7 @@ export function patchAgents(
     description: "Reviews work against acceptance criteria. Cross-model, read-only.",
     color: "#39C5CF",
     prompt: (lang === "ru" ? PROMPT_REVIEWER_RU : PROMPT_REVIEWER) + routerPrompt,
-    model: resolveModel("reviewer", { providerID: "moonshotai", modelID: "kimi-k3" }),
+    model: resolveModel("reviewer"),
     options: {},
     // Read-only ceiling: no file mutation. The reviewer still runs read/verify
     // commands, so its bash policy is the mutation denylist rather than the
@@ -509,7 +496,7 @@ export function patchAgents(
     description: "Senior architect — system design, ADRs, trade-offs, NFR analysis. Read-only.",
     color: "#B18CFF",
     prompt: (lang === "ru" ? PROMPT_ARCHITECT_RU : PROMPT_ARCHITECT) + routerPrompt,
-    model: resolveModel("architect", { providerID: "deepseek", modelID: "deepseek-v4-pro" }),
+    model: resolveModel("architect"),
     options: {},
     // Restrictive rules go LAST (after defaults/user/META_TOOLS): Permission
     // .evaluate returns the LAST matching rule, so a global `permission.bash`
@@ -549,7 +536,7 @@ export function patchAgents(
     description: "Planning, specification, acceptance criteria — read-only",
     color: "#FFA94D",
     prompt: (lang === "ru" ? PROMPT_PLANNER_RU : PROMPT_PLANNER) + routerPrompt,
-    model: resolveModel("planner", { providerID: "deepseek", modelID: "deepseek-v4-pro" }),
+    model: resolveModel("planner"),
     options: {},
     // Read-only ceiling (see architect): mutations are denied by default.
     // Placed LAST so it wins over defaults/user (a global `permission.edit`
@@ -572,7 +559,7 @@ export function patchAgents(
     description: "Dispatcher — decides which agent to run for the current task",
     color: "#4C9AFF",
     prompt: (lang === "ru" ? PROMPT_AUTO_RU : PROMPT_AUTO),
-    model: resolveModel("auto", { providerID: "deepseek", modelID: "deepseek-v4-flash" }),
+    model: resolveModel("auto"),
     options: {},
     permission: Permission.merge(
       defaults,

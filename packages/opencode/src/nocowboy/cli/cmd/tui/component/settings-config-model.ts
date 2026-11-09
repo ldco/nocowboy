@@ -13,6 +13,8 @@
  */
 
 import type { I18n } from "@tui/context/i18n-catalog"
+import { NoCowboyModelAuthority } from "@/nocowboy/config/model-authority"
+import { NoCowboyModelWrite } from "@/nocowboy/config/model-write"
 
 export type SettingsSection =
   | "providers"
@@ -534,6 +536,64 @@ export function settingsModelTargetPatch(
   return nested(settingsModelTargetPath(target), model)
 }
 
+/**
+ * Where a Settings row writes.
+ *
+ * Models are a user setting: every model row writes the global config, and a
+ * project model override is an explicit, separate action. Every other row
+ * keeps the project scope it has always had.
+ */
+export function settingsFieldScope(field: SettingsField): "global" | "project" {
+  return field.kind === "model" ? "global" : "project"
+}
+
+/**
+ * Effective model and its source for a model row.
+ *
+ * globalConfig is the global layer alone; the authority uses it only to
+ * attribute the value, never to change it. A default-model row with no value
+ * anywhere reports the single built-in default as source "default".
+ */
+export function settingsModelEffective(input: {
+  field: SettingsField
+  config: Record<string, unknown>
+  globalConfig: Record<string, unknown>
+}): NoCowboyModelAuthority.Resolution | undefined {
+  const field = input.field
+  if (field.kind !== "model") return undefined
+  if (field.path[0] === "agent") {
+    const agent = field.path[1]
+    if (!agent) return undefined
+    return NoCowboyModelAuthority.resolve({ agent, effective: input.config, global: input.globalConfig })
+  }
+  const resolved = NoCowboyModelAuthority.resolvePath({
+    path: field.path,
+    effective: input.config,
+    global: input.globalConfig,
+  })
+  if (resolved) return resolved
+  if (field.path[0] === "model") return { ...NoCowboyModelAuthority.DEFAULT_MODEL, source: "default" }
+  return undefined
+}
+
+/**
+ * Persist one model row through the single model write path.
+ *
+ * The Settings picker and the agent dialog both call this; the scope is part
+ * of the API and is never defaulted.
+ */
+export async function saveSettingsModel(input: {
+  client: NoCowboyModelWrite.Client
+  target: SettingsModelTarget
+  value: string | null
+}): Promise<void> {
+  const response = await NoCowboyModelWrite.write(input.client, { scope: "global" }, {
+    set: settingsModelTargetPatch(input.target, input.value),
+  })
+  const failure = updateFailure(response)
+  if (failure) throw new Error(failure)
+}
+
 export type ParsedSettingsInput =
   | { ok: true; value: string | number | boolean | null }
   | { ok: false; error: string }
@@ -664,11 +724,16 @@ export type SettingsSaveInput = {
 }
 
 /**
- * Persist one field through `config.update` and return the patch that was sent.
- * The server writes the project config file and emits `global.config.updated`,
- * so the value applies immediately and is present after a restart.
+ * Persist one non-model field through `config.update` and return the patch
+ * that was sent. The server writes the project config file and emits
+ * `global.config.updated`, so the value applies immediately and survives a
+ * restart. Model rows are refused on purpose: they are global and go through
+ * saveSettingsModel(), the one model write path.
  */
 export async function saveSettingsField(input: SettingsSaveInput): Promise<Record<string, unknown>> {
+  if (settingsFieldScope(input.field) !== "project") {
+    throw new NoCowboyModelWrite.ScopeError("model settings are global; use saveSettingsModel()")
+  }
   const patch = fieldPatch(input.field, input.value, input.config)
   const result = await input.update({ directory: input.directory, config: patch })
   const failure = updateFailure(result)

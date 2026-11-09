@@ -16,6 +16,7 @@ import {
   formatFieldValue,
   labelColumnWidth,
   modelAssignment,
+  settingsModelEffective,
   truncateLabel,
   type SettingsField,
 } from "@/nocowboy/cli/cmd/tui/component/settings-config-model"
@@ -33,6 +34,8 @@ export function SettingsFieldRow(props: {
   field: SettingsField
   /** Full config, used to resolve inherited model values. */
   config?: Record<string, unknown>
+  /** Global config layer, used to attribute the effective model source. */
+  globalConfig?: Record<string, unknown>
   value: unknown
   locked?: boolean
   focused?: boolean
@@ -89,6 +92,20 @@ export function SettingsFieldRow(props: {
       return t("settings.inheritValue", { model: assignment.inherited! })
     }
     return t("settings.automaticFirst")
+  }
+
+  /** Effective model and source shown under a focused model row. */
+  const effective = () =>
+    settingsModelEffective({
+      field: props.field,
+      config: props.config ?? {},
+      globalConfig: props.globalConfig ?? {},
+    })
+
+  const sourceLabel = (source: string) => {
+    if (source === "global") return t("settings.sourceGlobal")
+    if (source === "project") return t("settings.sourceProject")
+    return t("settings.sourceDefault")
   }
 
   return (
@@ -205,6 +222,16 @@ export function SettingsFieldRow(props: {
         <text fg={theme.textMuted} wrapMode="word" paddingLeft={2}>
           {props.editing ? `${t("settings.enterSave")} · ${t("settings.escapeCancel")}` : description()}
         </text>
+      </Show>
+      <Show when={props.focused ? effective() : undefined} keyed>
+        {(resolution) => (
+          <text fg={theme.textMuted} wrapMode="word" paddingLeft={2}>
+            {t("settings.effectiveModel", {
+              model: resolution.providerID + "/" + resolution.modelID,
+              source: sourceLabel(resolution.source),
+            })}
+          </text>
+        )}
       </Show>
     </box>
   )

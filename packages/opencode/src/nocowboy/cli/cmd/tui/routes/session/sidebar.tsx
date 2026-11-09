@@ -206,6 +206,7 @@ function SettingsTab() {
   const [focusedKey, setFocusedKey] = createSignal<string | undefined>(undefined)
 
   const config = () => (sync.data.config ?? {}) as Record<string, unknown>
+  const globalConfig = () => (sync.data.globalConfig ?? {}) as Record<string, unknown>
   const agentNames = createMemo(() => (sync.data.agent ?? []).map((agent) => agent.name).filter(Boolean))
   const sections = createMemo(() => settingsSections({ config: config(), agentNames: agentNames() }))
   const rows = createMemo(() => sections().flatMap((section) => section.fields))
@@ -398,6 +399,7 @@ function SettingsTab() {
                 <SettingsFieldRow
                   field={field}
                   config={config()}
+                  globalConfig={globalConfig()}
                   value={fieldValue(config(), field)}
                   locked={isFieldLocked(field, readPath(config(), field.path))}
                   focused={focusedField()?.key === field.key}

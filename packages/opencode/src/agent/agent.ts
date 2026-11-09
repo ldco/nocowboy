@@ -99,6 +99,7 @@ export const layer = Layer.effect(
     const state = yield* InstanceState.make<State>(
       Effect.fn("Agent.state")(function* (ctx) {
         const cfg = yield* config.get()
+        const global = yield* config.getGlobal()
         const skillDirs = yield* skill.dirs()
         const whitelistedDirs = [
           Truncate.GLOB,
@@ -294,7 +295,7 @@ export const layer = Layer.effect(
           },
         }
 
-        NocowboyAgent.patchAgents(agents, defaults, user, cfg, ncAgent, ctx.worktree, whitelistedDirs)
+        NocowboyAgent.patchAgents(agents, defaults, user, cfg, global, ncAgent, ctx.worktree, whitelistedDirs)
 
         const agentConfigs = NocowboyAgent.preprocessConfig(cfg.agent ?? {})
         for (const [key, value] of Object.entries(agentConfigs)) {

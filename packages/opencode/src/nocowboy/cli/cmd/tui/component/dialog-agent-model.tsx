@@ -1,4 +1,4 @@
-import { createMemo } from "solid-js"
+import { createMemo, createResource } from "solid-js"
 import { useLocal } from "@tui/context/local"
 import { useSync } from "@tui/context/sync"
 import { useSDK } from "@tui/context/sdk"
@@ -16,6 +16,7 @@ import {
   type ProviderLike,
 } from "@/nocowboy/components/agent-model-dialog-state"
 import { icons } from "@/nocowboy/icons"
+import { NoCowboyModelWrite } from "@/nocowboy/config/model-write"
 
 export function DialogAgentModel() {
   const local = useLocal()
@@ -23,6 +24,8 @@ export function DialogAgentModel() {
   const sdk = useSDK()
   const dialog = useDialog()
   const toast = useToast()
+  const client = () => sdk.client as unknown as NoCowboyModelWrite.Client
+  const [targetFile] = createResource(() => NoCowboyModelWrite.target(client()))
   dialog.setSize("xlarge")
 
   const allModels = createMemo(() => listAssignableModels((sync.data.provider ?? []) as unknown as ProviderLike[]))
@@ -51,10 +54,8 @@ export function DialogAgentModel() {
           title: isCurrent ? `${icons.check} ${model.label}` : model.label,
           description: t("model.agentAssignHint", { agent: name }),
           onSelect: async () => {
-            const response = await sdk.client.config.overlayUpdate({
-              scope: "global",
+            const response = await NoCowboyModelWrite.write(client(), { scope: "global" }, {
               set: agentModelPatch(agent.name, { providerID: model.providerID, modelID: model.modelID }),
-              unset: undefined,
             })
             if (response.error) {
               toast.show({ message: t("model.agentAssignFailed", { agent: name }), variant: "error" })
@@ -74,5 +75,11 @@ export function DialogAgentModel() {
     return result
   })
 
-  return <DialogSelect title={t("model.agentTitle")} options={options()} />
+  const title = () => {
+    const file = targetFile()
+    if (!file) return t("model.agentTitle")
+    return t("model.agentTitle") + " · " + t("model.writesTo", { path: file })
+  }
+
+  return <DialogSelect title={title()} options={options()} />
 }

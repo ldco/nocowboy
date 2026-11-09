@@ -4,24 +4,24 @@
  * Settings must never ask the user to type an internal `provider/model`
  * identifier. This dialog lists only models exposed by the configured
  * providers, shows the useful metadata (provider, context window, price),
- * and writes the selection through the same `config.update` path as every
- * other Settings field. The technical identifier stays secondary.
+ * and writes the selection through the one model write path, which always
+ * targets the global config. The technical identifier stays secondary.
  */
-import { createMemo } from "solid-js"
+import { createMemo, createResource } from "solid-js"
 import { reconcile } from "solid-js/store"
 import { useDialog } from "@tui/ui/dialog"
 import { DialogSelect } from "@tui/ui/dialog-select"
 import { useSync } from "@tui/context/sync"
 import { useSDK } from "@tui/context/sdk"
-import { useProject } from "@tui/context/project"
 import { useToast } from "@tui/ui/toast"
 import { t } from "@tui/context/i18n"
 import { fmtContext, fmtPrice } from "@/nocowboy/components/model-info-panel-utils"
 import {
-  settingsModelTargetPatch,
+  saveSettingsModel,
   settingsModelTargetValue,
   type SettingsModelTarget,
 } from "@/nocowboy/cli/cmd/tui/component/settings-config-model"
+import { NoCowboyModelWrite } from "@/nocowboy/config/model-write"
 
 type ModelChoice = { providerID: string; modelID: string } | { clear: true }
 
@@ -39,8 +39,9 @@ export function DialogSettingsModel(props: { target: SettingsModelTarget; agentL
   const dialog = useDialog()
   const sync = useSync()
   const sdk = useSDK()
-  const project = useProject()
   const toast = useToast()
+  const client = () => sdk.client as unknown as NoCowboyModelWrite.Client
+  const [targetFile] = createResource(() => NoCowboyModelWrite.target(client()))
 
   dialog.setSize("xlarge")
 
@@ -56,6 +57,12 @@ export function DialogSettingsModel(props: { target: SettingsModelTarget; agentL
     if (props.target.kind === "small") return t("model.selectSmall")
     return t("model.selectForAgent", { agent: props.agentLabel ?? props.target.agent })
   })
+
+  const titleWithTarget = () => {
+    const file = targetFile()
+    if (!file) return title()
+    return title() + " · " + t("model.writesTo", { path: file })
+  }
 
   const clearOption = createMemo(() => {
     const isAgent = props.target.kind === "agent"
@@ -125,16 +132,10 @@ export function DialogSettingsModel(props: { target: SettingsModelTarget; agentL
   })
 
   async function persist(model: string | null) {
-    const directory = project.instance.directory() ?? ""
-    const patch = settingsModelTargetPatch(props.target, model)
-    const response = (await sdk.client.config.update({ directory, config: patch })) as {
-      error?: string | { data?: { message?: string } }
-    }
-    if (response.error) {
-      const message =
-        typeof response.error === "string"
-          ? response.error
-          : (response.error.data?.message ?? t("common.failed"))
+    try {
+      await saveSettingsModel({ client: client(), target: props.target, value: model })
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : t("common.failed")
       toast.show({ message, variant: "error" })
       return
     }
@@ -150,7 +151,7 @@ export function DialogSettingsModel(props: { target: SettingsModelTarget; agentL
 
   return (
     <DialogSelect<ModelChoice>
-      title={title()}
+      title={titleWithTarget()}
       options={options()}
       current={current()}
       onSelect={(option: { value: ModelChoice }) => {

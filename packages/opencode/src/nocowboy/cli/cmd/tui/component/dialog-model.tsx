@@ -15,6 +15,7 @@ import { useConnected } from "@/nocowboy/cli/cmd/tui/component/use-connected"
 import { ModelInfoPanel } from "@/nocowboy/components/model-info-panel"
 import { FreeModelDisclosure } from "@/nocowboy/components/free-model-disclosure"
 import { agentModelPatch } from "@/nocowboy/components/agent-model-dialog-state"
+import { NoCowboyModelWrite } from "@/nocowboy/config/model-write"
 import { t } from "@tui/context/i18n"
 
 export function DialogModel(props: { providerID?: string }) {
@@ -210,10 +211,10 @@ export function DialogModel(props: { providerID?: string }) {
   async function persistAgentModel(providerID: string, modelID: string) {
     const agent = local.agent.current()
     if (!agent) return
-    const response = await sdk.client.config.overlayUpdate({
+    const response = await NoCowboyModelWrite.write(sdk.client as unknown as NoCowboyModelWrite.Client, {
       scope: "global",
+    }, {
       set: agentModelPatch(agent.name, { providerID, modelID }),
-      unset: undefined,
     })
     if (response.error) return
     // Re-fetch agents (not just config) so `currentAgentModel` reflects the new

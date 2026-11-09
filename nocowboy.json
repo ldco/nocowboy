@@ -21,36 +21,5 @@
   "lsp": true,
   "snapshot": false,
   "default_agent": "auto",
-  "agent": {
-    "worker": {
-      "model": "deepseek/deepseek-flash"
-    },
-    "reviewer": {
-      "model": "openrouter/qwen/qwen3.8-flash"
-    },
-    "compaction": {
-      "model": "deepseek/deepseek-flash"
-    },
-    "nocowboy": {
-      "model": "deepseek/deepseek-flash"
-    },
-    "planner": {
-      "model": "deepseek/deepseek-flash"
-    },
-    "summary": {
-      "model": "deepseek/deepseek-flash"
-    },
-    "title": {
-      "model": "deepseek/deepseek-flash"
-    },
-    "auto": {
-      "model": "deepseek/deepseek-flash"
-    },
-    "architect": {
-      "model": "deepseek/deepseek-v4-pro"
-    }
-  },
-  "lang": "ru",
-  "model": "deepseek/deepseek-flash",
-  "small_model": "deepseek/deepseek-flash"
+  "lang": "ru"
 }

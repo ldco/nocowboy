@@ -314,8 +314,8 @@ describe("settings field model", () => {
   test("a rejected config.update throws so the caller can roll back", async () => {
     await expect(
       saveSettingsField({
-        field: field("model"),
-        value: "openai/gpt-5",
+        field: field("budget.max_tokens"),
+        value: 5,
         directory: "/tmp/project",
         update: () => ({ error: { data: { message: "invalid config" } } }),
       }),
@@ -324,12 +324,23 @@ describe("settings field model", () => {
     // A successful SDK result (data, no error) does not throw.
     await expect(
       saveSettingsField({
+        field: field("budget.max_tokens"),
+        value: 5,
+        directory: "/tmp/project",
+        update: () => ({ data: { budget: { max_tokens: 5 } } }),
+      }),
+    ).resolves.toEqual({ budget: { max_tokens: 5 } })
+  })
+
+  test("a model row is refused by the project save path", async () => {
+    await expect(
+      saveSettingsField({
         field: field("model"),
         value: "openai/gpt-5",
         directory: "/tmp/project",
-        update: () => ({ data: { model: "openai/gpt-5" } }),
+        update: () => ({ data: {} }),
       }),
-    ).resolves.toEqual({ model: "openai/gpt-5" })
+    ).rejects.toThrow("model settings are global")
   })
 
   test("optimistic local apply mirrors patch semantics and never mutates the source", () => {

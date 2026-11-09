@@ -15,6 +15,10 @@ import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, OpenApi } from "e
 
 const Scope = Schema.Literals(["global", "project"])
 const Scoped = Scope.annotate({ default: "project" })
+// Model writes carry one extra wire value: project-override is an explicit
+// project override (see nocowboy/config/model-write.ts). The server
+// normalizes it back to project after accepting the write.
+const WriteScope = Schema.Literals(["global", "project", "project-override"]).annotate({ default: "project" })
 const TuiScope = Schema.Literals(["project", "global"])
 const TuiScoped = TuiScope.annotate({ default: "project" })
 const ProjectScope = Schema.Literal("project").annotate({ default: "project" })
@@ -50,7 +54,7 @@ export const ConfigOverlayQuery = Schema.Struct({
   scope: Schema.optional(Scoped),
 })
 export const ConfigOverlayPatch = Schema.Struct({
-  scope: Schema.optional(Scoped),
+  scope: Schema.optional(WriteScope),
   set: Schema.optional(UnknownRecord),
   unset: Schema.optional(Schema.Array(Schema.Array(Schema.String))),
 })
@@ -179,6 +183,7 @@ export const ConfigConsoleApi = HttpApi.make("config-console")
           query: WorkspaceRoutingQuery,
           payload: ConfigOverlayPatch,
           success: described(Config.Info, "Effective configuration after patch"),
+          error: HttpApiError.BadRequest,
         }).annotateMerge(
           OpenApi.annotations({
             identifier: "config.overlayUpdate",

@@ -187,6 +187,10 @@ export namespace I18n {
     | "settings.escapeCancel"
     | "settings.saveFailed"
     | "settings.saved"
+    | "settings.effectiveModel"
+    | "settings.sourceGlobal"
+    | "settings.sourceProject"
+    | "settings.sourceDefault"
     | "settings.selectValue"
     | "settings.providersHint"
     | "settings.providerConnected"
@@ -289,6 +293,7 @@ export namespace I18n {
     | "model.agentAssignHint"
     | "model.agentAssignFailed"
     | "model.agentAssigned"
+    | "model.writesTo"
     | "variant.select"
     | "provider.connect"
     | "provider.authMethod"
@@ -875,6 +880,10 @@ export namespace I18n {
     "settings.escapeCancel": "Esc — отмена",
     "settings.saveFailed": "Не удалось сохранить: {field}",
     "settings.saved": "Сохранено",
+    "settings.effectiveModel": "эффективная: {model} (источник: {source})",
+    "settings.sourceGlobal": "глобальная",
+    "settings.sourceProject": "проект",
+    "settings.sourceDefault": "по умолчанию",
     "settings.selectValue": "Выберите значение",
     "settings.providersHint": "Модели доступны только у подключённых провайдеров.",
     "settings.providerConnected": "Подключён",
@@ -986,6 +995,7 @@ export namespace I18n {
     "model.agentAssignHint": "Назначить агенту {agent}",
     "model.agentAssignFailed": "Не удалось назначить модель агенту {agent}",
     "model.agentAssigned": "{agent} → {model}",
+    "model.writesTo": "пишет в {path}",
     "variant.select": "Выбор варианта",
     "provider.connect": "Подключить провайдера",
     "provider.authMethod": "Способ авторизации",
@@ -1571,6 +1581,10 @@ export namespace I18n {
     "settings.escapeCancel": "Esc to cancel",
     "settings.saveFailed": "Failed to save: {field}",
     "settings.saved": "Saved",
+    "settings.effectiveModel": "effective: {model} (source: {source})",
+    "settings.sourceGlobal": "global",
+    "settings.sourceProject": "project",
+    "settings.sourceDefault": "default",
     "settings.selectValue": "Select a value",
     "settings.providersHint": "Models come only from connected providers.",
     "settings.providerConnected": "Connected",
@@ -1673,6 +1687,7 @@ export namespace I18n {
     "model.agentAssignHint": "Assign to {agent}",
     "model.agentAssignFailed": "Failed to assign a model to {agent}",
     "model.agentAssigned": "{agent} → {model}",
+    "model.writesTo": "writes to {path}",
     "variant.select": "Select variant",
     "provider.connect": "Connect a provider",
     "provider.authMethod": "Select auth method",

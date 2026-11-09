@@ -5,6 +5,7 @@ import * as InstanceState from "@/effect/instance-state"
 import { NoCowboyConfigOverlay } from "@/nocowboy/config/overlay"
 import { NoCowboyConfigSources } from "@/nocowboy/config/sources"
 import { KilocodeModelState } from "@/nocowboy/config/model-state"
+import { NoCowboyModelWrite } from "@/nocowboy/config/model-write"
 import { ConfigRules } from "@/nocowboy/server/routes/config-rules"
 import { NoCowboyKeybinds } from "@/nocowboy/tui/keybinds"
 import { NoCowboyTuiConfig } from "@/nocowboy/tui/config"
@@ -12,7 +13,7 @@ import { disposeAllInstancesAndEmitGlobalDisposed } from "@/server/global-lifecy
 import { InstanceHttpApi } from "@/server/routes/instance/httpapi/api"
 import { markInstanceForDisposal } from "@/server/routes/instance/httpapi/lifecycle"
 import { Effect, Option } from "effect"
-import { HttpApiBuilder } from "effect/unstable/httpapi"
+import { HttpApiBuilder, HttpApiError } from "effect/unstable/httpapi"
 import {
   ConfigModelStatePatch,
   ConfigOverlayPatch,
@@ -67,9 +68,15 @@ export const configConsoleHandlers = HttpApiBuilder.group(InstanceHttpApi, "conf
     const overlayUpdate = Effect.fn("ConfigConsoleHttpApi.overlayUpdate")(function* (ctx: {
       payload: typeof ConfigOverlayPatch.Type
     }) {
+      const requested = ctx.payload.scope ?? "project"
+      // Models are global by default: a project write of a model key is
+      // refused unless the caller explicitly marked it as an override.
+      const blocked = NoCowboyModelWrite.problem({ scope: requested, patch: ctx.payload.set })
+      if (blocked) return yield* new HttpApiError.BadRequest({})
+      const scope = NoCowboyModelWrite.normalize(requested)
       const body = {
         ...ctx.payload,
-        scope: ctx.payload.scope ?? "project",
+        scope: scope.scope,
         set: ctx.payload.set ? { ...ctx.payload.set } : undefined,
         unset: ctx.payload.unset?.map((item) => [...item]),
       }
