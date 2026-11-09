@@ -190,3 +190,178 @@ audit baseline: OK (no new findings)
 | workflow baseline | 1427 | 1142 | −285 (−20.0%) |
 | graph rules in the blocking policy | 0 | 0 | 0 |
 | confirmed share in the release report | absent | printed | — |
+
+## Audit #2 re-verification (2026-11-09)
+
+The item was reopened by a failing roadmap audit #2 whose cause was a harness bug,
+not the audit itself: the merge queue compiled `{ "type": "test" }` directives to a
+root-cwd `bun test`, which the root `bunfig.toml` forbids. Directives are now
+`cd packages/<pkg> && bun test <path>`, and the sibling item
+`audit-graph-core-rules` merged the two prerequisites this item depends on:
+
+- `84a835180c` removed the 22 new `graph/dead-exports` findings at source (no
+  baseline acceptance), so the repository ratchet reports 0 new findings;
+- the same commit made the graph audit parse each file once
+  (`parseFileStructure` in `@nocowboy/indexing`), so the full scan stays inside
+  the ≤60 s budget instead of parsing every file three times.
+
+This section re-runs the acceptance evidence on that trunk (`master` 74749ead76).
+
+### Numbers
+
+Baseline entry counts, and the target computed as
+`ceil(start × (1 − shrink))` by `renderReleaseBudget`:
+
+| detector | 1.24.0 start | shrink | target | 1.25.0 after | current |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| graph | 1359 | 10% | **1224** | 1074 | **896** |
+| workflow | 1427 | 10% | **1285** | 1142 | **949** |
+| boundary | 4 | 0% | **4** | 4 | 4 |
+| structure | 1325 | 0% | **1325** | 1325 | 1325 |
+| assets | 547 | 0% | **547** | 545 | 545 |
+
+Graph and workflow kept shrinking after 1.25.0 through reviewed precision passes
+(the 1.26.x baseline refreshes). The 1.25.0 target is met early: 328 graph and 336 workflow entries of
+headroom, and no detector is over its target.
+
+### Evidence
+
+```
+$ bun run audit:budget -- --release-version 1.25.0
+release budget 1.25.0
+  owner nocowboy-core, expires 2026-12-31
+  reason: Next ratchet step after 1.24.0 (1359 graph / 1427 workflow): shrink each detector by 10%. …
+  plan:
+    - graph/dead-exports (707 of 881): …
+    - graph/import-cycles (14 after the self-reexport policy; 193 namespace re-exports moved to graph/self-reexport coverage, not to debt): …
+    - graph/unreachable-symbols (157): …
+    - language/typescript/ts-hardcoded-secret (58 of 1142 workflow): …
+    - packages/opencode leads the graph debt (767), then packages/core (92), packages/ui (55), packages/llm (52), packages/app (48).
+    - structure (1325): every entry is 1.25.0 code measured by a rule that shipped with it; …
+    - assets (547 baseline entries from 663 warning findings; 353 info observations stay report-only): …
+  graph       896 /  1224 (start 1359, -10%) OK
+  workflow    949 /  1285 (start 1427, -10%) OK
+  boundary      4 /     4 (start 4, -0%) OK
+  structure  1325 /  1325 (start 1325, -0%) OK
+  assets      545 /   547 (start 547, -0%) OK
+release budget: OK
+release budget: informational — version 1.25.0 is at or after the 1.25.0 release gate, but enforcement was not requested; pass --enforce on a release branch or release PR to make an over-target budget block
+```
+
+Repository ratchet (`runGraphAudit` over the worktree, compared with
+`scripts/audit-baseline.json` using the same `present(path)` scope the CLI uses):
+
+```
+scan findings 1072   baseline entries 896
+durationMs 37787     files 3069
+new 0   fixed(present) 19   unseen(absent file) 7   legacy 870
+fixed by rule: graph/dead-exports x19
+unseen by rule: graph/dead-exports x4, graph/unreachable-symbols x3 (all under packaging/mcp-servers/)
+```
+
+```
+$ cd packages/opencode && bun test test/nocowboy/audit/graph/graph.test.ts test/nocowboy/audit/graph/baseline-budget.test.ts
+ 47 pass
+ 0 fail
+ 205 expect() calls
+Ran 47 tests across 2 files. [42.12s]
+
+$ bun run --cwd packages/opencode typecheck
+$ tsgo --noEmit
+(exit 0)
+```
+
+### The 19 fixed entries, classified
+
+All 19 are `graph/dead-exports`; each id is absent from the current scan while its
+file exists in the tree, so the CLI would classify it as `fixed`, not `unseen`.
+They were not pruned in this pass: the baseline is already under the 1.25.0
+target, and pruning is a separate, reviewed operation (`audit baseline --prune`).
+The classification below is from grep evidence and re-derived from the finding-id
+identity (`sha256([language, ruleId, path, symbol])`), because the baseline file
+stores only `{id, ruleId, path}`.
+
+Three causes, in order of strength:
+
+1. **A production consumer appeared** (8) — the symbol is imported by a real
+   module, so the finding is genuinely gone:
+
+   | id | symbol | consumer |
+   | --- | --- | --- |
+   | `af_0f745a09eb24a8a3584ff1c13afebd49` | `AuditCacheEntry` | `audit/workflow-cache.ts:17` |
+   | `af_895e8cededdc00e4bedda2ec6690f0ac` | `AuditCacheKeyInput` | `audit/workflow-cache.ts:17` |
+   | `af_96d2e1beca265cf14c2e733aed98ed89` | `DEFAULT_ENTRYPOINT_PATTERNS` | `audit/workflow-cache-key.ts:30` |
+   | `af_c2cb05f359cf9f4ef2247fa742265a44` | `DEFAULT_IMPORT_ALIASES` | `audit/workflow-cache-key.ts:30` |
+   | `af_5ff178d8ec79dcb97f966b072156ace8` | `MemoryStatus` | `nocowboy/certification.ts:17` |
+   | `af_a0efcc6d5a25fe8c7d24cbc62c34d8f7` | `processStartTime` | `nocowboy/child-registry.ts:26` |
+   | `af_da8b26593905d6e4eb93786b8e32bb00` | `VerifierIdentity` | `audit/verify/loader.ts:17` (also `verify/live.ts`, `sandbox/proof.ts`, `cli/cmd/audit.ts`) |
+   | `af_f92a68af9b90e1b13f164c838bc757e4` | `VerificationError` | `audit/verify/loader.ts:17` |
+
+2. **The module is reached through a namespace access** (10) — the rule marks the
+   whole module namespace used, so no member is reported:
+
+   | id | symbol | namespace access |
+   | --- | --- | --- |
+   | `af_88a7d8559f6355836ab20884f852dc44` | `ACTIVE_ROADMAP_PATH` | `test/nocowboy/item-pipeline.test.ts:460` — `await import("@/nocowboy/roadmap/archive")` |
+   | `af_9f7f0769a81c9891fcb3fb2d4708a55b` | `ArchiveResult` | same |
+   | `af_5d533be5a4e80b619369afe03d0ad114` | `FeatureReview` | same |
+   | `af_61e3a18962c67ba1790f1dd525d2eb93` | `MarkReviewResult` | same |
+   | `af_338f9abd3c6a6a6a290f9d1b48553bcd` | `NormalizeReviewResult` | same |
+   | `af_cc6f05d6986e06b17c3260ca271e029a` | `ReopenResult` | same |
+   | `af_b71aeb03dd05e54e9ba0a4c4f32c36df` | `RoadmapVersion` | same |
+   | `af_9dd7e672584f560650e2dafda37e72b3` | `SettleReviewsResult` | same |
+   | `af_abfb76d4b14f400fc692f972ac265493` | `AuditFindingError` | `audit/rules/security/types.ts:480` — type-level `import("../../finding").AuditFinding[]` |
+   | `af_782474e044dfb82ebd58b29393bd40a9` | `FindingIdentity` | same |
+
+   This is honest about its strength: the archive symbols are consumed only by a
+   test's dynamic import, and the two `finding.ts` symbols are not individually
+   imported at all — the type-level `import(...)` is the module reference the rule
+   treats as a namespace access. These are rule false negatives (precision gap),
+   not source fixes. They are recorded here rather than accepted as clean; the
+   rule stays `hypothesis`, so the gap cannot gate a merge.
+
+3. **A test named-imports the symbol** (1):
+
+   | id | symbol | consumer |
+   | --- | --- | --- |
+   | `af_36ca080343ff5c968144c305f68bdfab` | `Parameters` (`tool/worktree.ts`) | `test/nocowboy/worker-sandbox.test.ts:31` — `import { Parameters as WorktreeParameters } from "@/nocowboy/tool/worktree"` |
+
+### The 7 absent-file entries (kept, not fixed)
+
+A linked worktree cannot see the ignored `packaging/mcp-servers/**` sources, so
+the CLI reports those entries as `unseen` and keeps them; they are not counted as
+fixed and are never pruned on absence:
+
+- `packaging/mcp-servers/constitution/src/modules/markdown/rules.ts` — 3 (`graph/dead-exports`)
+- `packaging/mcp-servers/constitution/src/modules/markdown/rules/no-false-positives.ts` — 3 (`graph/unreachable-symbols`)
+- `packaging/mcp-servers/git/src/prompts.ts` — 1 (`graph/dead-exports`)
+
+### Policy: dead code stays `hypothesis`, no graph rule blocks
+
+The merge-gate policy table `packages/opencode/src/nocowboy/audit/precision/policy.ts`
+(`BLOCKING_RULE_POLICY`) contains no `graph/*` rule. Measured on the current
+trunk:
+
+```
+graph/import-cycles       findings   14  confidence ["confirmed"]  blocking false
+graph/self-reexport       findings  202  confidence ["hypothesis"] blocking false
+graph/layer-violations    findings    3  confidence ["confirmed"]  blocking false
+graph/dead-exports        findings  687  confidence ["hypothesis"] blocking false
+graph/unreachable-symbols findings  166  confidence ["hypothesis"] blocking false
+```
+
+`import-cycles` and `layer-violations` are `confirmed` because they prove an exact
+edge; the dead-code rules (`dead-exports`, `self-reexport`,
+`unreachable-symbols`) are all `hypothesis`, and none of the five is blocking.
+The release report prints the confirmed share in its run summary
+(`release-report.ts`: `confirmed ${…} , hypothesis ${…}, confirmed share ${…}%`),
+pinned by `test/nocowboy/audit/release-report.test.ts`
+(`expect(result.markdown).toContain("confirmed share 100.0%")`).
+
+### Reachability unchanged
+
+`graph.test.ts` still runs its reachability cases unchanged — a heuristic call
+edge is not proof of reachability while an exact edge is, a value reference makes
+a symbol reachable, and a member of a used namespace is reachable through it — and
+the repository ratchet asserts `newFindings` is empty for the whole tree. Nothing
+in this pass weakened those assertions or promoted a rule.
