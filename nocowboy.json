@@ -21,5 +21,10 @@
   "lsp": true,
   "snapshot": false,
   "default_agent": "auto",
-  "lang": "ru"
+  "lang": "ru",
+  "agent": {
+    "reviewer": {
+      "model": "deepseek/deepseek-v4-pro"
+    }
+  }
 }
