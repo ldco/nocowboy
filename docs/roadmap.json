@@ -335,7 +335,7 @@
     {
       "id": "audit-domain-design-styles",
       "title": "Audit domain design styles",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level",
@@ -362,8 +362,10 @@
         }
       ],
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-09T23:51:32.867Z"
+        "started_at": "2026-11-09T23:51:32.867Z",
+        "merged_at": "2026-11-09T23:59:44.604Z",
+        "merged_sha": "e9bd592728716e29b8e8fb47cc00786a3cbaf957",
+        "attempts": 1
       }
     },
     {
