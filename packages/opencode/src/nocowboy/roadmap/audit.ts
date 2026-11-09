@@ -1362,6 +1362,15 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
   })
   if (!settled.ok) warnings.push(`could not settle reviews: ${settled.error ?? "unknown error"}`)
   warnings.push(...settled.warnings)
+  // A merged row with no directive was never audited: the sweep had nothing to
+  // run for it. Report it next to the directives that could not be executed, so
+  // "322 features verified" can never hide rows that were only counted.
+  for (const id of settled.skipped) {
+    skipped.push({ id, directive: "verify[]", reason: "merged without a verify directive — nothing to audit, not promoted" })
+  }
+  if (settled.skipped.length > 0) {
+    warnings.push(`${settled.skipped.length} merged feature(s) not audited (no verify directive): ${settled.skipped.join(", ")}`)
+  }
   // Merged items the audit returned to in_progress (their own directive failed,
   // or their merge proof is not in the trunk) get the same repair plan.
   const needsRemediation = [...settled.returned, ...unproven].filter((id) => remediationPlans.has(id))
@@ -1413,7 +1422,11 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
   // how the 2026-11-04 audit returned PASS with `promoted: []` and nothing moved.
   let ok = result.ok && settled.ok
   if (result.ok && settled.ok) {
-    const missing = expected.filter((id: string) => !settled.promoted.includes(id))
+    // Rows with no directive are reported as skipped, not as missing: there was
+    // nothing to verify, so a PASS cannot be blamed for not promoting them.
+    const missing = expected.filter(
+      (id: string) => !settled.promoted.includes(id) && !settled.skipped.includes(id),
+    )
     if (missing.length > 0) {
       ok = false
       warnings.push(
@@ -1580,7 +1593,7 @@ async function runScoped(args: {
   const settled =
     mergedInScope.length > 0
       ? settleReviews(input.root, verdict, { only: mergedInScope, promote: false, returnOnly })
-      : { ok: true, promoted: [] as string[], returned: [] as string[], warnings: [] as string[] }
+      : { ok: true, promoted: [] as string[], returned: [] as string[], skipped: [] as string[], warnings: [] as string[] }
   if (!settled.ok) warnings.push(`could not settle scoped reviews: ${settled.error ?? "unknown error"}`)
   warnings.push(...settled.warnings)
 

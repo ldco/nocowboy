@@ -335,6 +335,12 @@ export interface SettleReviewsResult {
   promoted: string[]
   /** Ids sent back to `in_progress` because the audit failed. */
   returned: string[]
+  /**
+   * Ids left `merged` because they carry no verify directive: there is nothing
+   * to run, so a PASS says nothing about them. They are reported instead of
+   * being promoted on a verdict that never touched them.
+   */
+  skipped: string[]
   archived?: ArchiveResult
   warnings: string[]
   error?: string
@@ -813,7 +819,7 @@ export function settleReviews(
   return locked(
     root,
     () => settleReviewsUnlocked(root, audit, options),
-    () => ({ ok: false, promoted: [], returned: [], warnings: [] }),
+    () => ({ ok: false, promoted: [], returned: [], skipped: [], warnings: [] }),
   )
 }
 
@@ -838,7 +844,7 @@ function settleReviewsUnlocked(
     promote?: boolean
   },
 ): SettleReviewsResult {
-  const empty: SettleReviewsResult = { ok: false, promoted: [], returned: [], warnings: [] }
+  const empty: SettleReviewsResult = { ok: false, promoted: [], returned: [], skipped: [], warnings: [] }
   const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
   if (!existsSync(activePath)) return { ...empty, error: `${ACTIVE_ROADMAP_PATH} not found` }
 
@@ -850,14 +856,15 @@ function settleReviewsUnlocked(
   }
 
   const reviewed = (active.features ?? []).filter((feature) => normalizeStatus(feature?.status) === MERGED_STATUS)
-  if (reviewed.length === 0) return { ok: true, promoted: [], returned: [], warnings: [] }
+  if (reviewed.length === 0) return { ok: true, promoted: [], returned: [], skipped: [], warnings: [] }
   const promote = options?.promote !== false
   const only = options?.only
   const candidates = only ? reviewed.filter((feature) => only.includes(feature.id)) : reviewed
-  if (candidates.length === 0) return { ok: true, promoted: [], returned: [], warnings: [] }
+  if (candidates.length === 0) return { ok: true, promoted: [], returned: [], skipped: [], warnings: [] }
 
   const promoted: string[] = []
   const returned: string[] = []
+  const skipped: string[] = []
   const warnings: string[] = []
   for (const feature of candidates) {
     const previous = reviewOf(feature)
@@ -866,11 +873,21 @@ function settleReviewsUnlocked(
       audit,
     }
     if (audit.ok && promote && !options?.reject?.includes(feature.id)) {
-      feature.status = "done"
-      clearRemediation(feature)
-      clearRemediationAttempts(feature)
-      review.completed_at = audit.at
-      promoted.push(feature.id)
+      // `done` claims the proof ran. A row with no directive has no proof to
+      // run, so a whole-sweep PASS must not promote it: that would turn "never
+      // checked" into "verified" — the hole that let 29 % of an archive ship
+      // with no gate at all. The row stays `merged` and is reported.
+      const directives = Array.isArray(feature.verify) ? feature.verify.length : 0
+      if (directives === 0) {
+        skipped.push(feature.id)
+        warnings.push(`${feature.id}: not promoted — merged without a verify directive (nothing was audited)`)
+      } else {
+        feature.status = "done"
+        clearRemediation(feature)
+        clearRemediationAttempts(feature)
+        review.completed_at = audit.at
+        promoted.push(feature.id)
+      }
     } else if (audit.ok && !promote) {
       // Scoped PASS: record the early signal on the in-scope rows only. The
       // status deliberately stays `merged` — `done` still requires a full sweep.
@@ -907,6 +924,7 @@ function settleReviewsUnlocked(
     ok: true,
     promoted,
     returned,
+    skipped,
     ...(archived ? { archived } : {}),
     warnings,
   }

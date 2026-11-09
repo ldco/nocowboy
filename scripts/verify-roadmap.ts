@@ -17,7 +17,7 @@ import { readFileSync, existsSync, statSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { cpus } from "node:os";
-import { type VerifyDef, type Feature, type AcceptanceCriterion, loadRoadmapPair, validateRoadmap, selectVerification } from "./lib/roadmap-types";
+import { type VerifyDef, type Feature, type AcceptanceCriterion, AUDITED_STATUSES, loadRoadmapPair, validateRoadmap, selectVerification } from "./lib/roadmap-types";
 
 // Project root detection: works for both NoCowboy and generic projects
 const SCRIPT_DIR = import.meta.dir;
@@ -458,10 +458,23 @@ async function main(): Promise<number> {
     }
   }
 
+  // A completed feature with no directive was never verified by anything. The
+  // selection drops it silently, so the report has to name it: otherwise the
+  // percentage reads as coverage of the plan while part of the plan has no gate.
+  const scopeFeatures = ((selection.mode === "all" ? pair.merged.features : pair.active.features) ?? []) as Feature[];
+  const withoutDirectives = scopeFeatures.filter(
+    (feature) =>
+      AUDITED_STATUSES.includes(feature.status as (typeof AUDITED_STATUSES)[number]) &&
+      !(Array.isArray(feature.verify) && feature.verify.length > 0),
+  );
   console.log(
     `\n📊 ${passed}/${runs.length} features passed (${passedDirs}/${totalDirs} directives)` +
       (skipped > 0 ? `, ${skipped} skipped` : ""),
   );
+  if (withoutDirectives.length > 0) {
+    console.log(`   ⚠ ${withoutDirectives.length} completed feature(s) carry no verify directive and were not covered by this run:`);
+    for (const feature of withoutDirectives) console.log(`     · ${feature.id}`);
+  }
 
   if (failed > 0) {
     console.error(

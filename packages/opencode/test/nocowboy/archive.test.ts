@@ -124,7 +124,7 @@ describe("mergeRoadmaps", () => {
 describe("review lifecycle", () => {
   it("moves an item to in_review idempotently and only the audit completes it", () => {
     const root = tmpGitProject([
-      { id: "a", title: "A", status: "planned" },
+      { id: "a", title: "A", status: "planned", verify: [{ type: "file", path: "docs/roadmap.json" }] },
       { id: "b", title: "B", status: "planned" },
     ])
 
@@ -154,6 +154,25 @@ describe("review lifecycle", () => {
     expect(feature.status).toBe("done")
     expect(feature.review.audit).toMatchObject({ ok: true, head: "abc" })
     expect(feature.review.completed_at).toBe("2026-11-04T01:00:00.000Z")
+  })
+
+  it("never promotes a merged item that has no verify directive", () => {
+    // `done` claims the proof ran. A row with an empty verify[] has no proof to
+    // run, so a whole-sweep PASS must report it as skipped instead of turning
+    // "never checked" into "verified".
+    const root = tmpGitProject([{ id: "unproven", title: "Unproven", status: "planned" }])
+    markFeatureInReview(root, "unproven", "2026-11-04T00:00:00.000Z")
+    recordProof(root, "unproven")
+    expect(markFeatureMerged(root, "unproven", "2026-11-04T00:30:00.000Z").ok).toBe(true)
+
+    const passed = settleReviews(root, { ok: true, at: "2026-11-04T01:00:00.000Z", head: "abc" })
+
+    expect(passed.ok).toBe(true)
+    expect(passed.promoted).toEqual([])
+    expect(passed.skipped).toEqual(["unproven"])
+    expect(passed.warnings.join("\n")).toContain("without a verify directive")
+    const feature = readJSON(path.join(root, "docs", "roadmap.json")).features.find((f: any) => f.id === "unproven")
+    expect(feature.status).toBe("merged")
   })
 
   it("refuses a direct done write without a merge-audit artifact", () => {
