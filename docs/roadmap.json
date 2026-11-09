@@ -529,7 +529,7 @@
     {
       "id": "audit-triage",
       "title": "Audit triage",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.27.0",
       "depends_on": [],
       "verify": [
@@ -546,7 +546,11 @@
         }
       ],
       "notes": "> Релиз v1.27.0. Находки должны превращаться в работу, но бэклог остаётся человеческим.\n\n## Контекст\n\n`promote` уже умеет создавать backlog-документ из confirmed-находки. Нет полноценного triage:\nдедупликация, severity/ownership, suppression с expiry, UI, и жёсткое правило «находка без evidence — не находка».\n\n## Что делает\n\n- Дедуп и группировка находок; severity/confidence/owner.\n- Suppression с owner/reason/expires; просроченный suppression снова флагается.\n- Finding → backlog ticket (файл в `docs/backlog/<release>/`), **без импорта**; импорт — только человек.\n- Triage UI: принять/отклонить/suppress/создать тикет.\n- «Нет evidence/repro — нет находки» на уровне triage.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/tickets.ts`\n- TUI, backlog (без import)\n- тесты\n\n## AC\n\n- Confirmed → backlog-файл, `working/` и roadmap не трогаются.\n- Suppression с expiry работает; просрочка флагается.\n- Дедуп не создаёт второй тикет на тот же stable id.\n- Triage UI работает; тест на отсутствие импорта.\n\n**Priority:** P1\n\n**Version при импорте:** v1.27.0\n\nSource: docs/backlog/working/1.27.0/audit-triage.md",
-      "source": "docs/backlog/working/1.27.0/audit-triage.md"
+      "source": "docs/backlog/working/1.27.0/audit-triage.md",
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-09T02:00:02.508Z"
+      }
     },
     {
       "id": "config-single-source-of-truth",

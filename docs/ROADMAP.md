@@ -1005,7 +1005,7 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/audit-terminology.md
-- ⬜ Audit triage
+- 🔵 Audit triage
   > > Релиз v1.27.0. Находки должны превращаться в работу, но бэклог остаётся человеческим.
   >
   > ## Контекст
