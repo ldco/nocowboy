@@ -326,7 +326,7 @@
   `verify:file scripts/audit-boundary-allowlist.json`
   `verify:file scripts/audit-boundary-baseline.json`
   `verify:file docs/features/audit-boundary-validation.md`
-- ⬜ Семантический LLM-аудит по подсистемам на срезах графа
+- 🔵 Семантический LLM-аудит по подсистемам на срезах графа
   > ## Контекст
   >
   > Traycer и подобные инструменты запускают LLM-агентов, которые заново читают
