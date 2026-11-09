@@ -1283,8 +1283,8 @@
   >
   > Source: docs/backlog/working/1.27.0/nutausik-углубить-контракт-не-процесс.md
   `verify:cmd cd packages/opencode && bun run test test/nocowboy/nutausik-certification.test.ts`
-  `verify:cmd cd packages/nutausik && bun run test test/nutausik-certification.test.ts`
+  `verify:cmd cd packages/nutausik && bun run test tests/unit/certification-contract.test.ts`
   `verify:cmd cd packages/nutausik && bun run typecheck`
-  `verify:file docs/features/nutausik-углубить-контракт-не-процесс.md`
+  `verify:file docs/features/nutausik-memory-contract.md`
 
 ---
