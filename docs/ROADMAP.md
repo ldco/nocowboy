@@ -147,7 +147,7 @@
   `verify:file docs/features/audit-domain-design-styles.md`
   `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/design/design-styles.test.ts`
   `verify:typecheck`
-- ⬜ Audit domain performance
+- 🔵 Audit domain performance
   > > Релиз v1.27.0. Производительность — домен с измеримыми бюджетами и трендом.
   >
   > ## Контекст
