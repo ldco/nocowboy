@@ -235,6 +235,28 @@ describe("workspace lease", () => {
     expect(fs.existsSync(meta)).toBe(false)
   })
 
+  it("names a dead recorded owner instead of claiming an active run", async () => {
+    const root = repo()
+    const meta = path.join(root, ".git", "nocowboy-state", "workspace-lease.json")
+    fs.mkdirSync(path.dirname(meta), { recursive: true })
+    fs.writeFileSync(meta, JSON.stringify({ sessionID: "dead-run", pid: 999_999, host: hostname(), since: "old" }))
+
+    // The flock itself is held (by this live test process) while the workspace
+    // metadata names a dead pid. The refusal must not send a human to stop a
+    // run that does not exist — that is what the field report hit.
+    const key = WorkspaceLease.lockKey(root)
+    expect(key).toBeDefined()
+    const flock = await Flock.tryAcquire(key as string, { staleMs: 60_000 })
+    expect(flock).toBeDefined()
+    try {
+      const error = await caught(() => gate(root, "edit", { filePath: path.join(root, "src", "a.ts") }, "stranger"))
+      expect(error.message).not.toContain("active roadmap run")
+      expect(error.message).toContain("recorded owner is gone")
+    } finally {
+      await flock?.release()
+    }
+  })
+
   it("releases the flock when the owner dies and ignores stale metadata", async () => {
     const root = repo()
     const holder = launch({ mode: "hold", root, sessionID: "crashed-owner", runId: "run-crash" })

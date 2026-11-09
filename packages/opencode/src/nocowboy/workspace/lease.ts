@@ -84,13 +84,21 @@ export class WorkspaceLocked extends Error {
     readonly owner: WorkspaceOwner | undefined,
     readonly action: string,
   ) {
+    // A lock can outlive the process named in its metadata (a crash, a signal,
+    // a stale file from an earlier owner). Saying "an active run" then sends a
+    // human to stop a run that does not exist; name the state instead.
+    const gone = owner !== undefined && ownerAlive(owner) === false
     super(
       [
-        `Workspace lease: "${action}" rejected — the trunk belongs to an active roadmap run.`,
+        gone
+          ? `Workspace lease: "${action}" rejected — the trunk lock is held, but its recorded owner is gone.`
+          : `Workspace lease: "${action}" rejected — the trunk belongs to an active roadmap run.`,
         owner
           ? `owner session ${owner.sessionID}${owner.runId ? ` · run ${owner.runId}` : ""} · pid ${owner.pid} · since ${owner.since}${owner.worktree ? ` · worktree ${owner.worktree}` : ""}`
           : "owner metadata is unavailable; the lock is held by another process",
-        "Read-only tools keep working. Stop the run, or run /unlock --force to cancel it and release the lock.",
+        gone
+          ? "The lock's heartbeat decides when it is reclaimable: retry shortly, or stop the process that holds it."
+          : "Read-only tools keep working. Stop the run, or run /unlock --force to cancel it and release the lock.",
       ].join("\n"),
     )
     this.name = "WorkspaceLocked"
