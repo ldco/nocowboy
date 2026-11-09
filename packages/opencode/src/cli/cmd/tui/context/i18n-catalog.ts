@@ -1723,7 +1723,7 @@ export namespace I18n {
     "backlog.optionFolder": "Folder {name} — {files} file(s)",
     "autopilot.armed": "Autopilot armed",
     "autopilot.autoApproveFailed": "Failed to {action} auto-approve mode",
-    "audit.runStarted": "Full audit started",
+    "audit.runStarted": "Project audit started",
     "app.openSessionAutopilot": "Open a session first to arm autopilot",
     "app.heapSnapshot": "Heap snapshot written to {files}",
     "app.updating": "Updating to v{version}...",
@@ -2193,6 +2193,7 @@ export const phrases: Record<string, string> = {
   // Palette titles, categories and footer hints that were still English.
   "Autopilot — arm/pause the current goal": "Автопилот — включить/пауза текущей цели",
   "Run the full audit": "Запустить полный аудит",
+  "Run the project audit": "Запустить аудит проекта",
   "Background processes": "Фоновые процессы",
   "Back": "Назад",
   "Choose from all workspaces": "Выбрать из всех рабочих пространств",

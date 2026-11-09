@@ -148,7 +148,7 @@ describe("the full audit artifact", () => {
     expect(result.ok).toBe(true)
     const markdown = readFileSync(result.path!, "utf-8")
     for (const heading of [
-      "full audit report",
+      "project audit report",
       "## Run summary",
       "## Findings by language",
       "## Findings by rule",
@@ -162,10 +162,10 @@ describe("the full audit artifact", () => {
     expect(markdown).toContain("`src/a.ts:3`")
   })
 
-  test("writes docs/audit/<date>-audit.md under the root", async () => {
+  test("writes docs/audit/<date>-project-audit.md under the root", async () => {
     const root = fixture()
     const result = await runFullAuditReport({ root, date: "2026-01-02" }, { runWorkflow: async () => workflow(), gitText })
-    expect(result.path).toBe(join(root, FULL_AUDIT_DIR, "2026-01-02-audit.md"))
+    expect(result.path).toBe(join(root, FULL_AUDIT_DIR, "2026-01-02-project-audit.md"))
     expect(result.path).toBe(fullAuditReportPath(root, "2026-01-02"))
     expect(existsSync(result.path!)).toBe(true)
   })
@@ -228,10 +228,10 @@ describe("cancellation", () => {
     const ok = await runFullAuditReport({ root, date: "2026-01-02" }, { runWorkflow: async () => workflow(), gitText })
     expect(ok.ok).toBe(true)
     const written = readdirSync(join(root, FULL_AUDIT_DIR))
-    expect(written).toContain("2026-01-02-audit.md")
+    expect(written).toContain("2026-01-02-project-audit.md")
     // The full report ships its machine-readable sidecars next to the markdown.
-    expect(written).toContain("2026-01-02-audit.json")
-    expect(written).toContain("2026-01-02-audit.sarif.json")
+    expect(written).toContain("2026-01-02-project-audit.json")
+    expect(written).toContain("2026-01-02-project-audit.sarif.json")
 
     const controller = new AbortController()
     let release!: () => void
@@ -299,14 +299,24 @@ describe("formatFullAuditReportResult", () => {
         confirmed: 2,
         hypothesis: 1,
         unchecked: 0,
-        path: "docs/audit/2026-01-02-audit.md",
+        layer: "project-audit",
+        path: "docs/audit/2026-01-02-project-audit.md",
       }),
-    ).toContain("report: docs/audit/2026-01-02-audit.md")
+    ).toContain("report: docs/audit/2026-01-02-project-audit.md")
   })
 
   test("a cancelled run never pretends a report exists", () => {
     expect(
-      formatFullAuditReportResult({ ok: false, cancelled: true, exitCode: 0, findings: 0, confirmed: 0, hypothesis: 0, unchecked: 0 }),
-    ).toBe("Full audit cancelled — no report was written.")
+      formatFullAuditReportResult({
+        ok: false,
+        cancelled: true,
+        exitCode: 0,
+        findings: 0,
+        confirmed: 0,
+        hypothesis: 0,
+        unchecked: 0,
+        layer: "project-audit",
+      }),
+    ).toBe("Audit cancelled — no report was written.")
   })
 })

@@ -77,6 +77,15 @@ export function renderSemanticCorpusText(
     )
   }
   lines.push("")
+  lines.push("stacks:")
+  for (const stack of report.stacks) {
+    lines.push(
+      `  ${stack.target.padEnd(22)} cases ${String(stack.cases).padStart(2)}  ` +
+        `findings ${String(stack.findings).padStart(2)}  false ${String(stack.falsePositives).padStart(2)}  ` +
+        `caught ${String(stack.caughtDefects).padStart(2)}/${stack.adversarialTotal}`,
+    )
+  }
+  lines.push("")
   lines.push("rules:")
   for (const rule of report.rules) {
     const decision = options.decisions?.find((entry) => entry.kind === "rule" && entry.target === rule.target)
@@ -123,6 +132,7 @@ export function toSemanticCorpusJson(
     metrics: report.metrics,
     domains: report.domains,
     rules: report.rules,
+    stacks: report.stacks,
     ...(options.comparison ? { comparison: options.comparison } : {}),
     ...(options.decisions ? { promotion: options.decisions } : {}),
   }

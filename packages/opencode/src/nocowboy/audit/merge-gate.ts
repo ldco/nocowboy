@@ -1,9 +1,10 @@
 /**
- * Audit merge gate.
+ * Scan merge gate (0 LLM).
  *
- * `audit full` and `audit diff` already exist, but an audit nobody is forced to
- * run is decorative. This module turns the same workflow into one callable gate
- * with a fixed contract, so every merge path runs *the same* check:
+ * The deterministic scan nobody is forced to run is decorative. This module
+ * turns it into one callable gate with a fixed contract, so every merge path
+ * runs *the same* check. It is a gate, not an audit: no agent is called and the
+ * artifact never claims semantic coverage.
  *
  *   0  clean      — every changed file was examined and no confirmed finding is new
  *   1  findings   — a new confirmed finding; the merge is blocked
@@ -210,7 +211,7 @@ function cleanResult(
     hypothesis: 0,
     nonBlocking: 0,
     baseline,
-    text: `audit merge gate (${mode}): PASS — ${input.reason}`,
+    text: `scan merge gate (${mode}): PASS — ${input.reason}`,
   }
 }
 
@@ -299,13 +300,13 @@ function verdictLine(result: MergeGateResult): string {
       result.mode === "full"
         ? `${result.audited} file(s)`
         : `${result.changed.length} changed file(s), ${result.audited} audited with their graph zone`
-    return `audit merge gate (${result.mode}): PASS — ${scope}, no new confirmed finding`
+    return `scan merge gate (${result.mode}): PASS — ${scope}, no new confirmed finding`
   }
   if (result.outcome === "findings") {
-    return `audit merge gate (${result.mode}): FAIL — ${result.blockers.length} new confirmed finding(s) block the merge`
+    return `scan merge gate (${result.mode}): FAIL — ${result.blockers.length} new confirmed finding(s) block the merge`
   }
   const files = result.uncoveredChanged.length
-  return `audit merge gate (${result.mode}): INCOMPLETE — ${files} changed file(s) could not be examined; a merge cannot proceed on a partial audit`
+  return `scan merge gate (${result.mode}): INCOMPLETE — ${files} changed file(s) could not be examined; a merge cannot proceed on a partial audit`
 }
 
 /** Actionable report: every blocker carries file:line, rule, severity and repro. */

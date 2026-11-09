@@ -100,7 +100,7 @@ const instance = (directory: string) =>
   ({ directory, worktree: directory, project: { id: "test", vcs: "git" } }) as never
 
 describe("the full audit report after a roadmap run", () => {
-  it.live("an explicit full audit runs the full audit report automatically", () =>
+  it.live("an explicit completion audit runs the completion report automatically", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
       setup(root, [{ id: "a", status: "merged", verify: ["true"] }])
@@ -118,15 +118,16 @@ describe("the full audit report after a roadmap run", () => {
               confirmed: 0,
               hypothesis: 0,
               unchecked: 0,
-              path: path.join(input.root, "docs", "audit", "2026-01-02-audit.md"),
+              layer: "completion-audit",
+              path: path.join(input.root, "docs", "audit", "2026-01-02-completion-audit.md"),
             }
           },
         }),
       )
       expect(result.ok).toBe(true)
       expect(calls).toEqual([root])
-      expect(result.fullReport).toEqual({ ok: true, path: path.join(root, "docs", "audit", "2026-01-02-audit.md") })
-      expect(formatResult(result, { root })).toContain("full audit report:")
+      expect(result.fullReport).toEqual({ ok: true, path: path.join(root, "docs", "audit", "2026-01-02-completion-audit.md") })
+      expect(formatResult(result, { root })).toContain("completion audit report:")
     }),
   )
 
@@ -149,7 +150,8 @@ describe("the full audit report after a roadmap run", () => {
               confirmed: 0,
               hypothesis: 0,
               unchecked: 0,
-              path: path.join(input.root, "docs", "audit", "2026-01-02-audit.md"),
+              layer: "completion-audit",
+              path: path.join(input.root, "docs", "audit", "2026-01-02-completion-audit.md"),
             }
           },
         }),
@@ -160,7 +162,7 @@ describe("the full audit report after a roadmap run", () => {
     }),
   )
 
-  it.live("writes docs/audit/<date>-audit.md with the real runner", () =>
+  it.live("writes docs/audit/<date>-completion-audit.md with the real runner", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
       setup(root, [{ id: "a", status: "merged", verify: ["true"] }])
@@ -170,7 +172,7 @@ describe("the full audit report after a roadmap run", () => {
       expect(result.fullReport?.path).toBeDefined()
       expect(existsSync(result.fullReport!.path!)).toBe(true)
       // Deterministic date: the file name matches the last commit date.
-      expect(result.fullReport!.path!).toMatch(/docs\/audit\/\d{4}-\d{2}-\d{2}-audit\.md$/)
+      expect(result.fullReport!.path!).toMatch(/docs\/audit\/\d{4}-\d{2}-\d{2}-completion-audit\.md$/)
     }),
   )
 })

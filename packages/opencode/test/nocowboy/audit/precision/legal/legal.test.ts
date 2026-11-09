@@ -272,11 +272,11 @@ describe("attestation trust boundary", () => {
     })
     const output: string[] = []
     const code = await runFull(
-      { root, report: true, date: "2026-11-07", legalAttestations: "legal-attestations.json" },
+      { root, report: true, date: "2026-11-07", legalAttestations: "legal-attestations.json", audit: false },
       { out: (text) => output.push(text), err: (text) => output.push(text) },
     )
     expect(code).toBe(0)
-    const markdown = readFileSync(join(root, "docs", "audit", "2026-11-07-audit.md"), "utf-8")
+    const markdown = readFileSync(join(root, "docs", "audit", "2026-11-07-project-audit.md"), "utf-8")
     expect(markdown).toContain("## Legal (152-ФЗ)")
     expect(markdown).toContain("`dpo-appointment` [checked]")
     expect(markdown).toContain("attestation: DPO / 2026-11-01 / order #42")
@@ -291,7 +291,7 @@ describe("attestation trust boundary", () => {
     })
     const output: string[] = []
     const code = await runFull(
-      { root, report: true, date: "2026-11-07", legalAttestations: "legal-attestations.json" },
+      { root, report: true, date: "2026-11-07", legalAttestations: "legal-attestations.json", audit: false },
       { out: (text) => output.push(text), err: (text) => output.push(text) },
     )
     expect(code).toBe(1)

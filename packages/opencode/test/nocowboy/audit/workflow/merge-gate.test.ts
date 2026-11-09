@@ -230,12 +230,12 @@ describe("scripts/audit-ci.ts", () => {
     const failing = runScript(root, DEFECT_FILE)
     expect(failing.code).toBe(1)
     expect(failing.out).toContain(`${DEFECT_FILE}:2`)
-    expect(failing.out).toContain("audit merge gate (diff): FAIL")
+    expect(failing.out).toContain("scan merge gate (diff): FAIL")
 
     writeFileSync(join(root, DEFECT_FILE), SAFE_SOURCE)
     const passing = runScript(root, DEFECT_FILE)
     expect(passing.code).toBe(0)
-    expect(passing.out).toContain("audit merge gate (diff): PASS")
+    expect(passing.out).toContain("scan merge gate (diff): PASS")
   })
 
   test("exits 2 when a changed file cannot be examined", () => {

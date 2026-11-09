@@ -16,6 +16,10 @@ type SemanticCoverageStatus = "checked" | "unchecked"
 interface SemanticCoverageEntry {
   subsystem: string
   language: string
+  /** Routing cell this entry belongs to, when the run was routed. */
+  cell?: string
+  /** Specialist domain, when the run was routed. */
+  domain?: string
   status: SemanticCoverageStatus
   /** Why an unchecked subsystem was skipped; empty when checked. */
   reason: string
@@ -37,6 +41,8 @@ export function coverageEntry(result: SemanticRunResult): SemanticCoverageEntry 
   return {
     subsystem: result.subsystem,
     language: result.language,
+    ...(result.cell ? { cell: result.cell } : {}),
+    ...(result.domain ? { domain: result.domain } : {}),
     status: result.checked ? "checked" : "unchecked",
     reason: result.reason,
     findings: result.findings.length,
@@ -47,8 +53,11 @@ export function coverageEntry(result: SemanticRunResult): SemanticCoverageEntry 
 /** Aggregate coverage entries. A later run of a subsystem replaces the earlier one. */
 function aggregate(entries: Iterable<SemanticCoverageEntry>): SemanticCoverage {
   const bySubsystem = new Map<string, SemanticCoverageEntry>()
-  for (const entry of entries) bySubsystem.set(entry.subsystem, entry)
-  const sorted = [...bySubsystem.values()].sort((left, right) => left.subsystem.localeCompare(right.subsystem))
+  for (const entry of entries) bySubsystem.set(entry.cell ?? entry.subsystem, entry)
+  const sorted = [...bySubsystem.values()].sort(
+    (left, right) =>
+      left.subsystem.localeCompare(right.subsystem) || (left.domain ?? "").localeCompare(right.domain ?? ""),
+  )
   return {
     entries: sorted,
     checked: sorted.filter((entry) => entry.status === "checked").map((entry) => entry.subsystem),

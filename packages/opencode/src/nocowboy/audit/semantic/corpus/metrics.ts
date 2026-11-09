@@ -54,7 +54,7 @@ export interface SemanticCaseCounts {
   defectCases: number
 }
 
-export type SemanticPromotionKind = "domain" | "rule"
+export type SemanticPromotionKind = "domain" | "rule" | "stack"
 
 export interface SemanticScopeStats extends SemanticCounters, SemanticCaseCounts {
   kind: SemanticPromotionKind
@@ -78,6 +78,8 @@ export interface SemanticCorpusReport extends SemanticCounters, SemanticCaseCoun
   domains: SemanticScopeStats[]
   /** One row per semantic rule id, sorted. */
   rules: SemanticScopeStats[]
+  /** One row per StackPack the corpus exercises, sorted. */
+  stacks: SemanticScopeStats[]
   /** Confirmed findings that landed on a clean case. Must be zero. */
   cleanConfirmations: number
   /** Every case produced a completed agent run. */

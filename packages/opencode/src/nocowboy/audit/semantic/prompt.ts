@@ -20,6 +20,9 @@
  */
 
 import type { LanguagePack } from "../languages/types"
+import type { Requirement } from "../requirements"
+import { renderRequirementsForZone, REQUIREMENTS_SECTION } from "../requirements"
+import { DOMAIN_REGISTRY, renderDomainPrompt, type AuditDomainId } from "../routing"
 import type { StackPromptSection } from "../stacks/types"
 import { renderAuditContext, SOURCE_CONTEXT_SECTION } from "../context/render"
 import type { SemanticSlice, SliceEdge, SliceSymbol } from "./slice"
@@ -33,6 +36,8 @@ export type SemanticPromptPack = Pick<LanguagePack, "language" | "title" | "idio
 /** Section headers, exported so tests pin the contract instead of prose. */
 export const SEMANTIC_PROMPT_SECTIONS = {
   language: "## Language",
+  domain: "## Domain focus",
+  requirements: REQUIREMENTS_SECTION,
   stacks: "## Stack pack focus",
   classes: "## Semantic defect classes",
   forbidden: "## Forbidden findings",
@@ -71,6 +76,10 @@ interface SemanticPromptInput {
   language: string
   pack: SemanticPromptPack
   slice: SemanticSlice
+  /** Specialist domain from the routing matrix. */
+  domain?: AuditDomainId
+  /** Requirements mapped to this zone; the finding contract cites one. */
+  requirements?: readonly Requirement[]
   /** Prompt recipes of the detected StackPacks for this zone. */
   stacks?: readonly StackPromptSection[]
 }
@@ -130,6 +139,18 @@ export function renderSemanticPrompt(input: SemanticPromptInput): string {
 
   lines.push(SEMANTIC_PROMPT_SECTIONS.language, "")
   lines.push(`language: ${code(input.language.trim().toLowerCase() || "unknown")} (${input.pack.title})`, "")
+
+  if (input.domain) {
+    lines.push(...renderDomainPrompt(DOMAIN_REGISTRY[input.domain]).split("\n"), "")
+  } else {
+    lines.push(SEMANTIC_PROMPT_SECTIONS.domain, "", "- no specialist domain was selected for this zone", "")
+  }
+
+  if (input.requirements) {
+    lines.push(renderRequirementsForZone(input.requirements))
+  } else {
+    lines.push(SEMANTIC_PROMPT_SECTIONS.requirements, "", "- the requirements context was not supplied for this zone", "")
+  }
 
   lines.push(...renderStackPrompt(input.stacks ?? []))
 
@@ -205,9 +226,10 @@ export function renderSemanticPrompt(input: SemanticPromptInput): string {
     "- `evidence` — non-empty array of strings; each item quotes graph metadata, a provided source snippet or a deterministic finding that supports the claim.",
     "- `repro` — non-empty steps or command that would expose the defect.",
     "- `confidence` — must be `\"hypothesis\"`; a semantic claim is unverified until the adversarial verifier proves it.",
+    "- `requirementId` — required when this zone lists requirements; cite the exact id the defect violates.",
     "- `symbol` — optional symbol id from the slice.",
     "",
-    "A finding missing `evidence`, `file:line` or `repro` is discarded by the validator and never reaches the report.",
+    "A finding missing `evidence`, `file:line`, `repro` or (when requirements are listed) `requirementId` is discarded by the validator and never reaches the report.",
   )
   return lines.join("\n")
 }

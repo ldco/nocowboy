@@ -300,7 +300,7 @@ function bumpScope(
   scopes.set(target, scope)
 }
 
-function scopeStats(scopes: Map<string, ScopeAccumulator>, kind: "domain" | "rule"): SemanticScopeStats[] {
+function scopeStats(scopes: Map<string, ScopeAccumulator>, kind: "domain" | "rule" | "stack"): SemanticScopeStats[] {
   return [...scopes.values()]
     .map((scope) => ({ ...scope, kind }))
     .sort((left, right) => left.target.localeCompare(right.target))
@@ -394,6 +394,7 @@ export async function runSemanticCorpus(
   const totals = emptyCounts()
   const domains = new Map<string, ScopeAccumulator>()
   const rules = new Map<string, ScopeAccumulator>()
+  const stacks = new Map<string, ScopeAccumulator>()
   let cleanConfirmations = 0
   let allChecked = true
   const gateSummary: SemanticNativeGateSummary = { run: 0, passed: 0, failed: 0, notRun: 0 }
@@ -416,6 +417,7 @@ export async function runSemanticCorpus(
     addCounts(totals, result.counters)
     bumpScope(domains, corpusCase.domain, corpusCase, result.counters, result.defectCases)
     bumpScope(rules, ruleTarget(corpusCase.language), corpusCase, result.counters, result.defectCases)
+    bumpScope(stacks, corpusCase.stack, corpusCase, result.counters, result.defectCases)
   }
 
   const cleanCases = cases.filter((entry) => entry.verdict === "clean").length
@@ -428,6 +430,7 @@ export async function runSemanticCorpus(
     metrics: deriveSemanticMetrics(totals),
     domains: scopeStats(domains, "domain"),
     rules: scopeStats(rules, "rule"),
+    stacks: scopeStats(stacks, "stack"),
     cleanConfirmations,
     allChecked,
     nativeGates: gateSummary,

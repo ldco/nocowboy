@@ -137,7 +137,7 @@ export const layer = Layer.effect(
         },
         hints: ["$ARGUMENTS"],
       }
-      commands.audit = auditCommand() // full deterministic audit -> docs/audit/<date>-audit.md
+      commands.audit = auditCommand() // project audit (agents + scan) -> docs/audit/<date>-project-audit.md
       // nocowboy_change — unattended scheduled goals/commands (deterministic handler).
       commands.schedule = scheduleCommand()
 

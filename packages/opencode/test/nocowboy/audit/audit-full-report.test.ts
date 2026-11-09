@@ -137,15 +137,15 @@ function deps(durationMs = 2): ReleaseReportDeps {
 }
 
 describe("full audit report", () => {
-  test("writes docs/audit/<date>-audit.md with every required section", async () => {
+  test("writes docs/audit/<date>-project-audit.md with every required section", async () => {
     const root = fixture()
     const result = await buildAuditReport({ root, variant: "full", version: "9.9.9", date: "2026-11-07" }, deps())
 
     expect(result.path).toBe(fullReportPath(root, "2026-11-07"))
-    expect(result.path).toBe(join(root, "docs", "audit", "2026-11-07-audit.md"))
+    expect(result.path).toBe(join(root, "docs", "audit", "2026-11-07-project-audit.md"))
     expect(readFileSync(result.path, "utf-8")).toBe(result.markdown)
     for (const section of [
-      "# NoCowboy 9.9.9 — full audit report",
+      "# NoCowboy 9.9.9 — project audit report",
       "## Run summary",
       "## Findings by language",
       "## Findings by rule",
@@ -224,8 +224,8 @@ describe("full audit report", () => {
     const result = await buildAuditReport({ root, variant: "full", version: "9.9.9", date: "2026-11-07" }, deps())
 
     expect(result.sidecars).toBeDefined()
-    expect(result.sidecars!.json).toBe(join(root, "docs", "audit", "2026-11-07-audit.json"))
-    expect(result.sidecars!.sarif).toBe(join(root, "docs", "audit", "2026-11-07-audit.sarif.json"))
+    expect(result.sidecars!.json).toBe(join(root, "docs", "audit", "2026-11-07-project-audit.json"))
+    expect(result.sidecars!.sarif).toBe(join(root, "docs", "audit", "2026-11-07-project-audit.sarif.json"))
 
     const data = JSON.parse(readFileSync(result.sidecars!.json, "utf-8")) as {
       variant: string

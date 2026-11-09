@@ -3957,10 +3957,11 @@ export const layer = Layer.effect(
         }
       }
       if (input.command === "audit") {
-        // Deterministic full-audit entry point shared by the TUI action and
-        // `/audit`. The audit writes docs/audit/<date>-audit.md itself; this
-        // branch never touches the roadmap or the backlog. Model it as a tool
-        // part so the chat row shows live progress and Esc cancels it.
+        // Project-audit entry point shared by the TUI action and `/audit`: the
+        // agent pass over the routed cells plus the deterministic scan. The
+        // audit writes docs/audit/<date>-project-audit.md itself; this branch
+        // never touches the roadmap or the backlog. Model it as a tool part so
+        // the chat row shows live progress and Esc cancels it.
         const startedAt = Date.now()
         const msg: MessageV2.Assistant = {
           id: MessageID.ascending(),
@@ -3977,7 +3978,7 @@ export const layer = Layer.effect(
           sessionID: input.sessionID,
         }
         yield* sessions.updateMessage(msg)
-        let live = "▶ Полный аудит: подготовка…\n"
+        let live = "▶ Аудит проекта: подготовка…\n"
         let part: MessageV2.ToolPart = yield* sessions.updatePart({
           id: PartID.ascending(),
           messageID: msg.id,
@@ -3988,7 +3989,7 @@ export const layer = Layer.effect(
           state: {
             status: "running",
             input: { action: "full" },
-            title: "Полный аудит",
+            title: "Аудит проекта",
             metadata: { progress: live, elapsedMs: 0, phase: "audit" },
             time: { start: startedAt },
           },
@@ -4036,6 +4037,7 @@ export const layer = Layer.effect(
               confirmed: 0,
               hypothesis: 0,
               unchecked: 0,
+              layer: "project-audit" as const,
               error: error instanceof Error ? error.message : String(error),
             }
           }
@@ -4051,7 +4053,7 @@ export const layer = Layer.effect(
                   state: {
                     status: "error",
                     input: part.state.input,
-                    error: "Полный аудит отменён пользователем.",
+                    error: "Аудит проекта отменён пользователем.",
                     metadata: { ...part.state.metadata, progress: live, ok: false, elapsedMs: Date.now() - startedAt },
                     time: { start: part.state.time.start, end: Date.now() },
                   },
@@ -4075,7 +4077,7 @@ export const layer = Layer.effect(
                   status: "completed",
                   input: current.input,
                   output,
-                  title: "Полный аудит",
+                  title: "Аудит проекта",
                   metadata: {
                     progress: finalText,
                     ok: true,

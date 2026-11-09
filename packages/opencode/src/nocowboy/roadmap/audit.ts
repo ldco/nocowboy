@@ -108,7 +108,7 @@ export interface AuditRun {
   busy?: boolean
   /** The full code audit (`audit full`) run as part of audit #2, when adopted. */
   codeAudit?: { command: string; ok: boolean; exitCode: number }
-  /** Automatic `docs/audit/<date>-audit.md` artifact written after the run. */
+  /** Automatic `docs/audit/<date>-completion-audit.md` artifact written after the run. */
   fullReport?: { ok: boolean; path?: string; error?: string }
 }
 
@@ -1128,8 +1128,10 @@ export interface AuditInput {
   /** Streams a visible line for the tool/chat row while the audit runs. */
   onProgress?: (line: string) => void
   /**
-   * Write the durable full-audit report after a completion ("all") audit. It
-   * runs alongside audit #2, never replaces it. Defaults to true.
+   * Write the durable completion report after a completion ("all") audit. It
+   * runs alongside the roadmap verifier, never replaces it, and is 0 LLM: it
+   * aggregates the recorded review verdicts and the deterministic scan. A code
+   * audit is a `project-audit`, not this. Defaults to true.
    */
   fullReport?: boolean
   /**
@@ -1138,11 +1140,18 @@ export interface AuditInput {
    * printed with the verdict.
    */
   run?: string
-  /** Injectable report runner (tests); defaults to the real full audit. */
+  /**
+   * Injectable report runner (tests); defaults to the scan-only completion
+   * artifact. `audit: false` and `completion: true` are always passed, so a
+   * completion audit cannot start an LLM pass even if the default changes.
+   */
   fullReportRunner?: (input: {
     root: string
     signal?: AbortSignal
     onProgress?: (line: string) => void
+    audit?: boolean
+    completion?: boolean
+    review?: FullAudit.AuditReportReview
   }) => Promise<FullAudit.FullAuditReportResult>
 }
 
@@ -1573,15 +1582,24 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
     else if (committed.warning) warnings.push(committed.warning)
   }
 
-  // The full audit report is the durable artifact the audit button and
-  // `/audit` produce. A completion audit ("all", i.e. the run is finishing)
-  // writes it automatically alongside audit #2; a pre-flight ("active") audit
-  // must stay cheap. A cancelled or errored audit writes nothing.
+  // The completion report is the durable artifact of a finished roadmap run.
+  // It is 0 LLM: the roadmap verifier plus the deterministic scan plus the
+  // review verdicts already recorded for the run. The code audit (agents) is
+  // the separate `project-audit` entry point; running it here would spend
+  // tokens on every completion and still not be the batch semantics.
+  // A cancelled or errored audit writes nothing.
   let fullReport: AuditRun["fullReport"]
   if ((input.scope ?? "all") === "all" && input.fullReport !== false && !interrupted) {
     const runner = input.fullReportRunner ?? FullAudit.runFullAuditReport
     try {
-      const report = await runner({ root: input.root, ...(input.signal ? { signal: input.signal } : {}), ...(input.onProgress ? { onProgress: input.onProgress } : {}) })
+      const report = await runner({
+        root: input.root,
+        audit: false,
+        completion: true,
+        ...(reviewQuality ? { review: reviewQuality } : {}),
+        ...(input.signal ? { signal: input.signal } : {}),
+        ...(input.onProgress ? { onProgress: input.onProgress } : {}),
+      })
       fullReport = report.ok
         ? { ok: true, ...(report.path ? { path: report.path } : {}) }
         : { ok: false, ...(report.error ? { error: report.error } : {}) }
@@ -1589,7 +1607,7 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
       fullReport = { ok: false, error: error instanceof Error ? error.message : String(error) }
     }
     if (fullReport && !fullReport.ok) {
-      warnings.push(`the full audit report was not written: ${fullReport.error ?? "unknown error"}`)
+      warnings.push(`the completion audit report was not written: ${fullReport.error ?? "unknown error"}`)
     }
   }
 
@@ -1883,7 +1901,11 @@ export function formatResult(
       ? [`code audit: ${result.codeAudit.command} (${result.codeAudit.ok ? "PASS" : `FAIL exit ${result.codeAudit.exitCode}`})`]
       : []),
     ...(result.fullReport
-      ? [result.fullReport.ok ? `full audit report: ${result.fullReport.path}` : `full audit report: FAIL — ${result.fullReport.error ?? "unknown error"}`]
+      ? [
+          result.fullReport.ok
+            ? `completion audit report: ${result.fullReport.path}`
+            : `completion audit report: FAIL — ${result.fullReport.error ?? "unknown error"}`,
+        ]
       : []),
     ...(input.root ? [`root: ${input.root}`] : []),
     ...(result.head ? [`head: ${result.head.slice(0, 12)}`] : []),

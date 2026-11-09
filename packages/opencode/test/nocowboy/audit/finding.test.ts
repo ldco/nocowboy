@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import {
   AUDIT_FINDING_FIELDS,
+  AUDIT_FINDING_OPTIONAL_FIELDS,
   FINDING_JSON_SCHEMA,
   createFinding,
   dedupeFindings,
@@ -29,7 +30,10 @@ describe("AuditFinding JSON schema", () => {
   })
 
   test("the schema property names are exactly the contract fields", () => {
-    expect(Object.keys(FINDING_JSON_SCHEMA.properties)).toEqual([...AUDIT_FINDING_FIELDS])
+    expect(Object.keys(FINDING_JSON_SCHEMA.properties)).toEqual([
+      ...AUDIT_FINDING_FIELDS,
+      ...AUDIT_FINDING_OPTIONAL_FIELDS,
+    ])
     expect(FINDING_JSON_SCHEMA.required).toEqual([...AUDIT_FINDING_FIELDS])
   })
 })

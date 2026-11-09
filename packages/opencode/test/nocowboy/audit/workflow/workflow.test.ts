@@ -252,13 +252,14 @@ describe("semantic pass", () => {
             evidence: ["load() passes `raw` straight to eval"],
             repro: "load('__import__(\"os\").system(\"id\")')",
             confidence: "hypothesis",
+            requirementId: "req.profile.module.root",
           },
         ]
       },
     }
     const result = await runAuditWorkflow({ root, mode: "full", semantic: { agent } })
-    expect(result.semantic?.coverage.checked).toContain("python")
-    expect(result.semantic?.coverage.unchecked).toContain("java")
+    expect(result.semantic?.coverage.checked.some((id) => id.endsWith(":python"))).toBe(true)
+    expect(result.semantic?.coverage.unchecked.some((id) => id.endsWith(":java"))).toBe(true)
     expect(result.semantic?.findings).toHaveLength(1)
     expect(result.semantic?.findings[0]?.detector).toBe("semantic")
     expect(result.semantic?.findings[0]?.confidence).toBe("hypothesis")
@@ -274,7 +275,10 @@ describe("semantic pass", () => {
     }
     const result = await runAuditWorkflow({ root, mode: "full", language: "python", semantic: { agent } })
     expect(result.semantic?.findings).toEqual([])
-    expect(result.semantic?.rejected.length).toBe(1)
+    // One rejected claim per routed cell: the same claim is judged by every
+    // specialist that owns the file.
+    expect(result.semantic?.rejected.length).toBeGreaterThanOrEqual(1)
+    expect(result.semantic?.rejected.every((entry) => entry.problems.some((problem) => problem.includes("evidence")))).toBe(true)
   })
 })
 

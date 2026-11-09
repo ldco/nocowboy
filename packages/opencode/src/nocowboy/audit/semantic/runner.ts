@@ -13,6 +13,8 @@
 
 import { dedupeFindings, type AuditFinding } from "../finding"
 import type { LanguagePack } from "../languages/types"
+import type { Requirement } from "../requirements"
+import type { AuditDomainId } from "../routing"
 import type { StackPromptSection } from "../stacks/types"
 import { EMPTY_GRAPH_SNAPSHOT, type GraphSnapshot } from "../../knowledge-graph/provider"
 import type { ContextBundle } from "../context/types"
@@ -24,6 +26,10 @@ import { toSemanticFinding, validateSemanticClaim } from "./validator"
 export interface SemanticAgentRequest {
   subsystem: string
   language: string
+  /** Specialist domain of this run, when the routing matrix selected one. */
+  domain?: AuditDomainId
+  /** Requirements mapped to this zone; every finding must cite one. */
+  requirements?: readonly Requirement[]
   prompt: string
   slice: SemanticSlice
 }
@@ -61,6 +67,12 @@ export type SemanticRunStatus = "clean" | "findings" | "unchecked"
 export interface SemanticRunResult {
   subsystem: string
   language: string
+  /** Routing cell this run belongs to; equal to `subsystem` for a cell run. */
+  cell?: string
+  /** Domain of the run, when routed. */
+  domain?: string
+  /** Requirement ids the agent was given; empty when the zone had no requirement. */
+  requirementIds: string[]
   status: SemanticRunStatus
   /** True only when a language-aware agent run completed. */
   checked: boolean
@@ -89,17 +101,26 @@ export interface RunSemanticSubsystemOptions extends SemanticSliceLimits {
   pack?: LanguagePack
   /** Prompt recipes of the StackPacks detected in this subsystem's files. */
   stacks?: readonly StackPromptSection[]
+  /** Specialist domain selected by the routing matrix. */
+  domain?: AuditDomainId
+  /** Requirements mapped to this zone; a run without them is unchecked. */
+  requirements?: readonly Requirement[]
+  /** Routing cell id; defaults to the subsystem name. */
+  cell?: string
   agent: SemanticAgent
 }
 
 function unchecked(
-  options: { subsystem: string; language: string },
+  options: { subsystem: string; language: string; cell?: string; domain?: string; requirementIds?: readonly string[] },
   slice: SemanticSlice,
   reason: string,
 ): SemanticRunResult {
   return {
     subsystem: options.subsystem,
     language: options.language,
+    ...(options.cell ? { cell: options.cell } : {}),
+    ...(options.domain ? { domain: options.domain } : {}),
+    requirementIds: [...(options.requirementIds ?? [])],
     status: "unchecked",
     checked: false,
     reason,
@@ -132,6 +153,13 @@ function normalizeLanguage(language: string): string {
  */
 export async function runSemanticSubsystem(options: RunSemanticSubsystemOptions): Promise<SemanticRunResult> {
   const language = normalizeLanguage(options.language)
+  const identity = {
+    subsystem: options.subsystem,
+    language,
+    ...(options.cell ? { cell: options.cell } : {}),
+    ...(options.domain ? { domain: options.domain } : {}),
+    requirementIds: (options.requirements ?? []).map((requirement) => requirement.id),
+  }
   const slice = buildSemanticSlice({
     subsystem: options.subsystem,
     language,
@@ -144,26 +172,41 @@ export async function runSemanticSubsystem(options: RunSemanticSubsystemOptions)
 
   const injection = scanContextForInjection(slice.context)
 
-  if (language === "unknown") return unchecked({ subsystem: options.subsystem, language }, slice, "unknown-language")
-  if (!options.pack) return unchecked({ subsystem: options.subsystem, language }, slice, "unsupported-language")
+  if (language === "unknown") return unchecked(identity, slice, "unknown-language")
+  if (!options.pack) return unchecked(identity, slice, "unsupported-language")
   if (normalizeLanguage(options.pack.language) !== language) {
-    return unchecked({ subsystem: options.subsystem, language }, slice, "language-pack-mismatch")
+    return unchecked(identity, slice, "language-pack-mismatch")
+  }
+  // A zone with explicit requirements and none mapped cannot be audited against
+  // a contract: the honest outcome is unchecked, not a judgement pass that
+  // cannot cite anything.
+  if (options.requirements !== undefined && options.requirements.length === 0) {
+    return unchecked(identity, slice, "no-mapped-requirement")
   }
 
   const prompt = renderSemanticPrompt({
     language,
     pack: options.pack,
     slice,
+    ...(options.domain ? { domain: options.domain } : {}),
+    ...(options.requirements ? { requirements: options.requirements } : {}),
     ...(options.stacks && options.stacks.length > 0 ? { stacks: options.stacks } : {}),
   })
   const started = performance.now()
   let output: unknown
   try {
-    output = await options.agent.analyze({ subsystem: options.subsystem, language, prompt, slice })
+    output = await options.agent.analyze({
+      subsystem: options.subsystem,
+      language,
+      ...(options.domain ? { domain: options.domain } : {}),
+      ...(options.requirements ? { requirements: options.requirements } : {}),
+      prompt,
+      slice,
+    })
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     return {
-      ...unchecked({ subsystem: options.subsystem, language }, slice, `agent-error: ${reason}`),
+      ...unchecked(identity, slice, `agent-error: ${reason}`),
       elapsedMs: performance.now() - started,
     }
   }
@@ -172,15 +215,19 @@ export async function runSemanticSubsystem(options: RunSemanticSubsystemOptions)
   const claims = extractClaims(output)
   if (!claims) {
     return {
-      ...unchecked({ subsystem: options.subsystem, language }, slice, "invalid-agent-output: expected an array or { findings: [...] }"),
+      ...unchecked(identity, slice, "invalid-agent-output: expected an array or { findings: [...] }"),
       elapsedMs,
     }
   }
 
   const valid: AuditFinding[] = []
   const rejected: SemanticRejection[] = []
+  const requirementIds = options.requirements?.map((requirement) => requirement.id)
   for (const raw of claims) {
-    const result = validateSemanticClaim(raw, { files: slice.files })
+    const result = validateSemanticClaim(raw, {
+      files: slice.files,
+      ...(requirementIds ? { requirementIds } : {}),
+    })
     if (result.ok) valid.push(toSemanticFinding(result.claim, language))
     else rejected.push({ claim: raw, problems: result.problems })
   }
@@ -189,6 +236,9 @@ export async function runSemanticSubsystem(options: RunSemanticSubsystemOptions)
   return {
     subsystem: options.subsystem,
     language,
+    ...(options.cell ? { cell: options.cell } : {}),
+    ...(options.domain ? { domain: options.domain } : {}),
+    requirementIds: [...(requirementIds ?? [])],
     status: findings.length > 0 ? "findings" : "clean",
     checked: true,
     reason: "",

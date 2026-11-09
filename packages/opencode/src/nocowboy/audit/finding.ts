@@ -42,6 +42,16 @@ export const AUDIT_FINDING_FIELDS = [
   "message",
 ] as const
 
+/**
+ * Optional contract fields. A finding may omit them; when present they are
+ * validated by the same schema and the runtime guard.
+ *
+ * `requirementId` links a finding to the requirement it violates
+ * (`req.csrf.all-mutations`). The audit layer requires it for agent findings
+ * whose zone declares applicable requirements; deterministic rules may omit it.
+ */
+export const AUDIT_FINDING_OPTIONAL_FIELDS = ["requirementId"] as const
+
 /** The contract. Exactly these fields; no per-detector extras. */
 export interface AuditFinding {
   /** Stable id: `language + ruleId + path + symbol`. Survives restarts and line shifts. */
@@ -66,7 +76,12 @@ export interface AuditFinding {
   repro: string
   /** Human-readable statement of the defect. */
   message: string
+  /** Requirement this finding violates; `req.*`, from the requirements context. */
+  requirementId?: string
 }
+
+/** `req.<source>.<slug>` — the stable id form the requirements extractor emits. */
+export const REQUIREMENT_ID_PATTERN = /^req\.[a-z0-9][a-z0-9._-]*$/
 
 /**
  * What a detector supplies. `symbol` participates in the stable id (function,
@@ -146,6 +161,10 @@ export function createFinding(input: FindingInput): AuditFinding {
   if (!path) throw new AuditFindingError("audit finding requires a non-empty path")
   if (!message) throw new AuditFindingError("audit finding requires a non-empty message")
   if (evidence.length === 0) throw new AuditFindingError("audit finding requires at least one evidence item")
+  const requirementId = input.requirementId?.trim()
+  if (requirementId !== undefined && !REQUIREMENT_ID_PATTERN.test(requirementId)) {
+    throw new AuditFindingError(`audit finding requirementId must match ${REQUIREMENT_ID_PATTERN}, got ${JSON.stringify(input.requirementId)}`)
+  }
   return {
     id: stableFindingId({ language, ruleId, path, symbol: input.symbol }),
     language,
@@ -159,6 +178,7 @@ export function createFinding(input: FindingInput): AuditFinding {
     evidence,
     repro: input.repro,
     message,
+    ...(requirementId ? { requirementId } : {}),
   }
 }
 
@@ -189,6 +209,9 @@ function mergeFindings(left: AuditFinding, right: AuditFinding): AuditFinding {
     evidence: uniqueEvidence([...left.evidence, ...right.evidence]),
     repro: left.repro.trim() ? left.repro : right.repro,
     message: mergeMessage(left.message, right.message),
+    ...(left.requirementId ?? right.requirementId
+      ? { requirementId: left.requirementId ?? right.requirementId }
+      : {}),
   }
 }
 
@@ -233,8 +256,15 @@ export function isAuditFinding(value: unknown): value is AuditFinding {
     "evidence",
     "repro",
     "message",
+    "requirementId",
   ])
   for (const key of Object.keys(finding)) if (!allowed.has(key)) return false
+  if (
+    finding.requirementId !== undefined &&
+    (typeof finding.requirementId !== "string" || !REQUIREMENT_ID_PATTERN.test(finding.requirementId))
+  ) {
+    return false
+  }
   return (
     typeof finding.id === "string" &&
     finding.id.startsWith(ID_PREFIX) &&
@@ -321,5 +351,6 @@ export const FINDING_JSON_SCHEMA = {
     },
     repro: { type: "string" },
     message: { type: "string", minLength: 1 },
+    requirementId: { type: "string", pattern: "^req\\.[a-z0-9][a-z0-9._-]*$" },
   },
 } as const

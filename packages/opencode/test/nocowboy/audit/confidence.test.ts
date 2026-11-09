@@ -52,6 +52,7 @@ const HYPOTHESIS_CLAIM = {
   evidence: ["the try/catch is missing around the parse call"],
   repro: "bun test load",
   confidence: "hypothesis",
+  requirementId: "req.profile.module.root",
 }
 
 describe("confidence policy", () => {
@@ -198,7 +199,10 @@ describe("end-to-end confidence gate", () => {
     expect(result.sections.confirmed[0]!.ruleId).toBe("language/python/py-dynamic-eval")
     // The semantic claim stays a hypothesis; the malformed claim is rejected.
     expect(result.sections.hypothesis).toHaveLength(1)
-    expect(result.semantic?.rejected).toHaveLength(1)
+    // Every routed cell judges the same malformed claim, so it is rejected once
+    // per cell; none of them may become a finding.
+    expect(result.semantic?.rejected.length).toBeGreaterThanOrEqual(1)
+    expect(result.semantic?.rejected.every((entry) => entry.problems.some((problem) => problem.includes("evidence")))).toBe(true)
     expect(result.findings.some((item) => item.message === "rejected claim")).toBe(false)
     expect(result.sections.unchecked.some((zone) => zone.language === "java")).toBe(true)
 

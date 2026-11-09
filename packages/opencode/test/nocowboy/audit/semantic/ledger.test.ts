@@ -12,6 +12,7 @@ function result(overrides: Partial<SemanticRunResult> = {}): SemanticRunResult {
   return {
     subsystem: "src/core",
     language: "typescript",
+    requirementIds: [],
     status: "clean",
     checked: true,
     reason: "",

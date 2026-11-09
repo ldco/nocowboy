@@ -432,16 +432,31 @@ interface AuditFindingsSource {
 }
 
 /**
- * Load the newest full-audit JSON sidecar (docs/audit/YYYY-MM-DD-audit.json).
- * Confirmed and hypothesis findings are both read; triage decides what each
- * one is allowed to become. A missing or malformed artifact is a warning, not
- * a crash: the UI must open on an empty queue instead of failing.
+ * Load the newest audit JSON sidecar under docs/audit.
+ *
+ * Accepted names are `YYYY-MM-DD-project-audit.json` (agent + scan),
+ * `YYYY-MM-DD-completion-audit.json` (scan + review verdicts) and the legacy
+ * `YYYY-MM-DD-audit.json`. A project artifact wins for the same date: it is the
+ * one that carries agent findings. Confirmed and hypothesis findings are both
+ * read; triage decides what each one is allowed to become. A missing or
+ * malformed artifact is a warning, not a crash: the UI must open on an empty
+ * queue instead of failing.
  */
 export function latestAuditFindings(root: string): AuditFindingsSource {
   const dir = join(root, AUDIT_REPORT_DIR)
   if (!existsSync(dir)) return { findings: [], warning: "no audit report directory (" + AUDIT_REPORT_DIR + ")" }
-  const names = readdirSync(dir).filter((name) => name.endsWith("-audit.json")).sort()
-  const name = names[names.length - 1]
+  // Higher rank wins for the same date: a project artifact carries agent
+  // findings, a completion artifact is scan-only, the legacy name is last.
+  const rank = (name: string): number =>
+    name.endsWith("-project-audit.json") ? 3 : name.endsWith("-completion-audit.json") ? 2 : 1
+  const names = readdirSync(dir)
+    .filter((name) => /-audit\.json$/.test(name))
+    .sort((left, right) => {
+      const leftDate = left.slice(0, 10)
+      const rightDate = right.slice(0, 10)
+      return leftDate.localeCompare(rightDate) || rank(left) - rank(right)
+    })
+  const name = names.at(-1)
   if (!name) return { findings: [], warning: "no audit sidecar in " + AUDIT_REPORT_DIR }
   const path = join(dir, name)
   try {

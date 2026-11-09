@@ -675,12 +675,12 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
               }),
           }),
       },
-      // The full audit button: same deterministic path as `/audit`, with live
-      // progress and Esc cancellation in the chat row. It never imports the
-      // backlog and never edits docs/roadmap.json.
+      // The project audit button: the same agent + scan path as `/audit`, with
+      // live progress and Esc cancellation in the chat row. It never imports
+      // the backlog and never edits docs/roadmap.json.
       {
         name: "audit.full",
-        title: "Run the full audit",
+        title: "Run the project audit",
         category: "System",
         run: () =>
           void launchAutopilot({

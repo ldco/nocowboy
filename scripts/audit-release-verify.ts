@@ -32,7 +32,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { runVerify } from "../packages/opencode/src/cli/cmd/audit"
+import { runQualityGate, runVerify } from "../packages/opencode/src/cli/cmd/audit"
 import type { AuditFinding } from "../packages/opencode/src/nocowboy/audit/finding"
 import { readReleaseVersion, releaseAttestationPath } from "../packages/opencode/src/nocowboy/audit/release-report"
 import { parseAttestationFile } from "../packages/opencode/src/nocowboy/audit/verify/verifier"
@@ -293,14 +293,26 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       [
         "usage: bun run audit:release-verify [--version <semver>] [--root <dir>] [--attestations <file>]",
         "                                      [--require-verdicts] [--check] [--print-template] [--json]",
+        "                                      [--no-quality-gate]",
         "",
-        "runs `audit verify` over the audit's confirmed findings before the release report",
+        "runs the release quality gate, then `audit verify` over the audit's confirmed findings",
         `attestation file: docs/attestations/<version>/audit-confirmed.json`,
       ].join("\n"),
     )
     return 0
   }
   const root = option(argv, "root") ?? join(import.meta.dir, "..")
+  // The quality gate blocks a release whose audit detectors are below target.
+  // `--check` is a structure/wiring probe and `--print-template` writes an
+  // attestation skeleton; neither is a release decision, so neither pays the
+  // corpus run.
+  if (!argv.includes("--check") && !argv.includes("--print-template") && !argv.includes("--no-quality-gate")) {
+    const gate = await runQualityGate({ root }, { out: console.log, err: console.error })
+    if (gate !== 0) {
+      process.stderr.write("audit release-verify: the audit quality gate blocked the release\n")
+      return gate
+    }
+  }
   const attestationsPath = option(argv, "attestations")
   const detector = detectorOption(argv)
   let result: Awaited<ReturnType<typeof releaseVerify>>

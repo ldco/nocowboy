@@ -549,6 +549,39 @@ export async function verifyFindings(options: VerifyFindingsOptions): Promise<Ve
   }
 }
 
+/**
+ * The three outcomes an audit report must distinguish.
+ *
+ * `confirmed` — the verifier proved the finding; `hypothesis` — the finding is
+ * still an unproven claim (including a rejected claim: a refuted hypothesis is
+ * not proof of a defect either); `unchecked` — no verdict was produced, so the
+ * zone is a gap, never clean.
+ */
+export interface VerificationClassification {
+  confirmed: string[]
+  hypothesis: string[]
+  unchecked: string[]
+}
+
+export function classifyVerification(input: {
+  /** Every finding in the report, including ones the verifier did not see. */
+  findings: readonly AuditFinding[]
+  /** The verifier's report over the subset it examined. */
+  report: VerificationReport
+}): VerificationClassification {
+  const confirmed = new Set(input.report.confirmed.map((finding) => finding.id))
+  const unchecked = new Set(input.report.unverified.map((entry) => entry.finding.id))
+  const rejected = new Set(input.report.rejected.map((entry) => entry.finding.id))
+  return {
+    confirmed: [...confirmed].sort(),
+    hypothesis: input.findings
+      .filter((finding) => !confirmed.has(finding.id) && !unchecked.has(finding.id) && !rejected.has(finding.id))
+      .map((finding) => finding.id)
+      .sort(),
+    unchecked: [...unchecked].sort(),
+  }
+}
+
 export function formatPrecision(report: VerificationReport): string {
   if (report.precision === null) return "n/a (no decided findings)"
   return `${report.precision.toFixed(2)} (${report.totals.confirmed} confirmed / ${report.totals.rejected} rejected)`

@@ -2,7 +2,7 @@
 /**
  * Full audit report entry point: the audit run on NoCowboy at any moment.
  *
- * Writes `docs/audit/<date>-audit.md` plus the JSON and SARIF sidecars. This is
+ * Writes `docs/audit/<date>-project-audit.md` plus the JSON and SARIF sidecars. This is
  * the script form of `nocowboy audit full --report`; both funnel into the same
  * builder and renderer as the release report, so the artifacts cannot drift.
  *
@@ -22,8 +22,9 @@
  *   --date <YYYY-MM-DD>     deterministic generation date
  *   --baseline-ref <ref>    git revision for the "before" baselines
  *   --attestations <file>   independent verifier verdicts (adversarial section)
- *   --output <file>         artifact path (default: docs/audit/<date>-audit.md)
+ *   --output <file>         artifact path (default: docs/audit/<date>-project-audit.md)
  *   --puppetmaster          opt-in: run the PuppetMaster 4 profile + native gates
+ *   --no-audit              scan-only debug run; the artifact says so
  */
 
 import { join } from "node:path"
@@ -48,8 +49,9 @@ async function main(): Promise<number> {
       [
         "usage: bun run audit:full-report [--root <dir>] [--date <YYYY-MM-DD>] [--baseline-ref <ref>]",
         "                                      [--attestations <file>] [--output <file>] [--puppetmaster]",
+        "                                      [--no-audit]",
         "",
-        "writes docs/audit/<date>-audit.md plus .json and .sarif.json sidecars",
+        "writes docs/audit/<date>-project-audit.md plus .json and .sarif.json sidecars",
         "(deterministic for the same inputs)",
       ].join("\n"),
     )
@@ -75,6 +77,7 @@ async function main(): Promise<number> {
     ...(attestations ? { attestations } : {}),
     ...(option(args, "output") ? { output: option(args, "output")! } : {}),
     ...(args.includes("--puppetmaster") ? { puppetmaster: true } : {}),
+    ...(args.includes("--no-audit") ? { audit: false } : {}),
   })
   if (!result.ok) {
     console.error(`audit full report: ${result.cancelled ? "cancelled" : (result.error ?? "unknown error")}`)

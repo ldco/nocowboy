@@ -129,16 +129,16 @@ describe("nocowboy audit report", () => {
 })
 
 describe("nocowboy audit full --report", () => {
-  test("writes docs/audit/<date>-audit.md and names it in the output", async () => {
+  test("writes docs/audit/<date>-project-audit.md and names it in the output", async () => {
     const root = mkdtempSync(join(tmpdir(), "nocowboy-audit-report-"))
     roots.push(root)
-    const { stdout, stderr } = await cli(["audit", "full", "--root", root, "--date", "2026-01-02", "--report"])
+    const { stdout, stderr } = await cli(["audit", "full", "--root", root, "--date", "2026-01-02", "--report", "--no-audit"])
     expect(stderr).toBe("")
-    expect(stdout).toContain("Full audit: PASS")
-    const path = join(root, "docs", "audit", "2026-01-02-audit.md")
+    expect(stdout).toContain("Project audit: PASS")
+    const path = join(root, "docs", "audit", "2026-01-02-project-audit.md")
     expect(existsSync(path)).toBe(true)
     const report = readFileSync(path, "utf-8")
-    expect(report).toContain("full audit report")
+    expect(report).toContain("project audit report")
     expect(report).toContain("## Run summary")
     expect(report).toContain("nocowboy audit full --report --date 2026-01-02")
   })
@@ -208,19 +208,20 @@ describe("nocowboy audit full --report artifact", () => {
       "--report",
       "--date",
       "2026-11-07",
+      "--no-audit",
     ])
     expect(stderr).toBe("")
-    const report = join(root, "docs", "audit", "2026-11-07-audit.md")
-    expect(stdout).toContain("Full audit: PASS")
+    const report = join(root, "docs", "audit", "2026-11-07-project-audit.md")
+    expect(stdout).toContain("Project audit: PASS")
     expect(stdout).toContain(`report: ${report}`)
     expect(stdout).toContain("sidecars:")
     const markdown = readFileSync(report, "utf-8")
-    expect(markdown).toContain("# NoCowboy 9.9.9 — full audit report")
+    expect(markdown).toContain("# NoCowboy 9.9.9 — project audit report")
     expect(markdown).toContain("## Findings by domain")
     expect(markdown).toContain("## Cost and latency")
     expect(markdown).toContain("## Reproduction")
-    expect(readFileSync(join(root, "docs", "audit", "2026-11-07-audit.json"), "utf-8")).toContain('"variant": "full"')
-    const sarif = JSON.parse(readFileSync(join(root, "docs", "audit", "2026-11-07-audit.sarif.json"), "utf-8"))
+    expect(readFileSync(join(root, "docs", "audit", "2026-11-07-project-audit.json"), "utf-8")).toContain('"variant": "full"')
+    const sarif = JSON.parse(readFileSync(join(root, "docs", "audit", "2026-11-07-project-audit.sarif.json"), "utf-8"))
     expect(validateSarif(sarif)).toEqual([])
   })
 })

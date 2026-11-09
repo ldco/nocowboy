@@ -39,6 +39,8 @@ export interface SemanticClaim {
   confidence: FindingConfidence
   symbol?: string
   severity?: FindingSeverity
+  /** Requirement the defect violates; mandatory when the zone declares requirements. */
+  requirementId?: string
 }
 
 type SemanticValidationResult =
@@ -48,6 +50,12 @@ type SemanticValidationResult =
 interface ValidateSemanticClaimOptions {
   /** Zone files. When supplied, a claim outside the zone is rejected. */
   files?: readonly string[]
+  /**
+   * Requirement ids applicable to this zone. When the list is non-empty every
+   * claim must cite one of them: a defect with no requirement cannot be
+   * triaged into work, so it is dropped instead of reaching the report.
+   */
+  requirementIds?: readonly string[]
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -129,6 +137,17 @@ export function validateSemanticClaim(
   const symbol = nonEmptyString(value.symbol)
   if (value.symbol !== undefined && !symbol) problems.push("symbol must be a non-empty string when present")
 
+  const requirementId = nonEmptyString(value.requirementId)
+  if (options.requirementIds && options.requirementIds.length > 0) {
+    if (!requirementId) {
+      problems.push("requirementId is missing (the zone declares requirements; a claim must cite one)")
+    } else if (!options.requirementIds.includes(requirementId)) {
+      problems.push(`requirementId ${requirementId} is not mapped to this zone`)
+    }
+  } else if (requirementId && /[^a-z0-9._-]/.test(requirementId)) {
+    problems.push("requirementId must match req.<source>.<slug>")
+  }
+
   // Required fields are reported above; this guard lets TypeScript narrow them
   // without a non-null assertion. A later guard still returns optional-field
   // problems (severity, symbol) when the required fields are present.
@@ -148,6 +167,7 @@ export function validateSemanticClaim(
       confidence,
       ...(symbol ? { symbol } : {}),
       ...(severity ? { severity } : {}),
+      ...(requirementId ? { requirementId } : {}),
     },
   }
 }
@@ -176,5 +196,6 @@ export function toSemanticFinding(claim: SemanticClaim, language: string): Audit
     repro: claim.repro,
     message: claim.claim,
     symbol: claim.symbol ?? claimSymbol(claim.claim),
+    ...(claim.requirementId ? { requirementId: claim.requirementId } : {}),
   })
 }

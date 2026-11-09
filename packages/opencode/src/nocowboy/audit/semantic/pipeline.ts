@@ -12,12 +12,15 @@
  * run as incomplete.
  */
 
-import type { AuditFinding } from "../finding"
+import { dedupeFindings, type AuditFinding } from "../finding"
 import type { GraphSnapshot } from "../../knowledge-graph/provider"
 import type { ContextBundle } from "../context/types"
 import type { StackPromptSection } from "../stacks/types"
 import type { LanguagePack } from "../languages/types"
+import type { Requirement } from "../requirements"
+import type { AuditDomainId } from "../routing"
 import { SemanticCoverageLedger, type SemanticCoverage } from "./ledger"
+import { semanticCacheIdentity, type SemanticCache, type SemanticCachedResult } from "./cache"
 import {
   DEFAULT_MAX_SLICE_EDGES,
   DEFAULT_MAX_SLICE_SYMBOLS,
@@ -45,6 +48,12 @@ export interface SemanticSubsystemInput {
   context?: ContextBundle
   /** Prompt recipes of the StackPacks detected in this subsystem's files. */
   stacks?: readonly StackPromptSection[]
+  /** Specialist domain selected by the routing matrix. */
+  domain?: AuditDomainId
+  /** Requirements mapped to this zone. */
+  requirements?: readonly Requirement[]
+  /** Routing cell id; defaults to the subsystem name. */
+  cell?: string
 }
 
 interface SemanticAuditLimits {
@@ -55,6 +64,11 @@ interface SemanticAuditLimits {
 interface SemanticAuditOptions {
   subsystems: readonly SemanticSubsystemInput[]
   agent: SemanticAgent
+  /**
+   * Lookup for an already-computed result, keyed by the caller's stable cell
+   * identity plus the context/requirements hash. A hit skips the agent call.
+   */
+  cache?: Pick<SemanticCache, "get" | "set">
   graph?: GraphSnapshot
   /** Deterministic findings from the same run; filtered to the zone per slice. */
   findings?: readonly AuditFinding[]
@@ -64,6 +78,8 @@ interface SemanticAuditOptions {
 interface SemanticSubsystemStatus {
   subsystem: string
   language: string
+  cell?: string
+  domain?: string
   status: SemanticRunStatus
 }
 
@@ -81,6 +97,8 @@ export interface SemanticAuditReport {
   elapsedMs: number
   /** Agent usage totals, when the agent reports them. */
   usage?: SemanticAgentUsage
+  /** Cells served from the cache; these spent no tokens. */
+  cacheHits: number
   /** Rendered coverage block (checked and unchecked zones both named). */
   text: string
 }
@@ -92,6 +110,7 @@ export async function runSemanticAudit(options: SemanticAuditOptions): Promise<S
   const results: SemanticRunResult[] = []
   const findings: AuditFinding[] = []
   const rejected: SemanticRejection[] = []
+  let cacheHits = 0
   const limits = {
     maxSymbols: options.limits?.maxSymbols ?? DEFAULT_MAX_SLICE_SYMBOLS,
     maxEdges: options.limits?.maxEdges ?? DEFAULT_MAX_SLICE_EDGES,
@@ -106,11 +125,25 @@ export async function runSemanticAudit(options: SemanticAuditOptions): Promise<S
       ...(subsystem.pack ? { pack: subsystem.pack } : {}),
       ...(subsystem.context ? { context: subsystem.context } : {}),
       ...(subsystem.stacks && subsystem.stacks.length > 0 ? { stacks: subsystem.stacks } : {}),
+      ...(subsystem.domain ? { domain: subsystem.domain } : {}),
+      ...(subsystem.requirements ? { requirements: subsystem.requirements } : {}),
+      ...(subsystem.cell ? { cell: subsystem.cell } : {}),
       ...(options.graph ? { graph: options.graph } : {}),
       ...(options.findings ? { findings: options.findings } : {}),
       ...limits,
     }
-    const result = await runSemanticSubsystem(input)
+    const cacheKey = semanticCacheIdentity(subsystem)
+    const cached = options.cache?.get(cacheKey)
+    if (cached) cacheHits += 1
+    const result = cached ? cachedResult(subsystem, cached) : await runSemanticSubsystem(input)
+    if (!cached && options.cache && result.checked) {
+      options.cache.set(cacheKey, {
+        status: result.status,
+        reason: result.reason,
+        findings: result.findings,
+        rejected: result.rejected,
+      })
+    }
     ledger.record(result)
     results.push(result)
     findings.push(...result.findings)
@@ -122,19 +155,51 @@ export async function runSemanticAudit(options: SemanticAuditOptions): Promise<S
   const coverage = ledger.coverage()
   return {
     results,
+    // Two specialists can report the same defect. The stable id makes it one
+    // finding with merged evidence; dedupe is part of the coverage contract,
+    // not a display concern.
+    findings: dedupeFindings(findings),
     statuses: results.map((result) => ({
       subsystem: result.subsystem,
       language: result.language,
+      ...(result.cell ? { cell: result.cell } : {}),
+      ...(result.domain ? { domain: result.domain } : {}),
       status: result.status,
     })),
-    findings,
     rejected,
     coverage,
     ruleVersion: SEMANTIC_RULE_VERSION,
     costUsd: usage?.costUsd ?? 0,
     elapsedMs,
     ...(usage ? { usage } : {}),
-    text: `${ledger.render()}\n${renderSemanticRunStats({ costUsd: usage?.costUsd ?? 0, elapsedMs, usage })}`,
+    cacheHits,
+    text: `${ledger.render()}\n${renderSemanticRunStats({ costUsd: usage?.costUsd ?? 0, elapsedMs, usage, cacheHits })}`,
+  }
+}
+
+function cachedResult(subsystem: SemanticSubsystemInput, cached: SemanticCachedResult): SemanticRunResult {
+  return {
+    subsystem: subsystem.name,
+    language: subsystem.language,
+    ...(subsystem.cell ? { cell: subsystem.cell } : {}),
+    ...(subsystem.domain ? { domain: subsystem.domain } : {}),
+    requirementIds: (subsystem.requirements ?? []).map((requirement) => requirement.id),
+    status: cached.status,
+    checked: cached.status !== "unchecked",
+    reason: cached.reason || (cached.status === "unchecked" ? "cached-unchecked" : "cached"),
+    findings: cached.findings,
+    rejected: cached.rejected,
+    slice: {
+      subsystem: subsystem.name,
+      language: subsystem.language,
+      files: [...subsystem.files],
+      symbols: [],
+      callEdges: [],
+      importEdges: [],
+      findings: [],
+      stats: { symbols: 0, callEdges: 0, importEdges: 0, findings: 0, truncated: false },
+    },
+    elapsedMs: 0,
   }
 }
 
@@ -143,13 +208,15 @@ export function renderSemanticRunStats(input: {
   costUsd: number
   elapsedMs: number
   usage?: SemanticAgentUsage
+  cacheHits?: number
 }): string {
   const seconds = (input.elapsedMs / 1000).toFixed(1)
   const model = input.usage?.model ? `, model ${input.usage.model}` : ""
   const calls = input.usage ? `, ${input.usage.calls} call(s)` : ""
   const tokens =
     input.usage?.tokens !== undefined && input.usage.tokens > 0 ? `, ${input.usage.tokens} token(s)` : ""
-  return `semantic run: ${seconds}s, $${input.costUsd.toFixed(4)}${calls}${tokens}${model}`
+  const cached = input.cacheHits ? `, ${input.cacheHits} cache hit(s)` : ""
+  return `semantic run: ${seconds}s, $${input.costUsd.toFixed(4)}${calls}${tokens}${model}${cached}`
 }
 
 /**

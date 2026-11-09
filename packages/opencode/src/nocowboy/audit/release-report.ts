@@ -78,10 +78,12 @@ import { renderStackSection } from "./stacks/report"
 import type { StackPackCoverage } from "./stacks/types"
 import type { AuditFinding } from "./finding"
 import {
+  classifyVerification,
   createAttestationRunner,
   defaultVerifierConfig,
   parseAttestationFile,
   verifyFindings,
+  type VerificationClassification,
   type VerificationReport,
 } from "./verify/verifier"
 import {
@@ -101,14 +103,25 @@ const RELEASES_DIR = "docs/releases"
 const AUDIT_DIR = "docs/audit"
 const KINDS: readonly AuditBaselineKind[] = ["graph", "workflow", "boundary"]
 
-/** Which artifact a report is: the release one or the on-demand full one. */
-type AuditReportVariant = "release" | "full"
+/**
+ * Which artifact a report is:
+ *   - `release` — the versioned release artifact;
+ *   - `full` — the on-demand project audit (agents + scan);
+ *   - `completion` — the 0-LLM completion artifact (scan + aggregated review
+ *     verdicts, never a new LLM pass).
+ */
+type AuditReportVariant = "release" | "full" | "completion"
+
+/** The reviewer-verdict aggregate a completion artifact carries. */
+export type AuditReportReview = NonNullable<AuditReportData["review"]>
 
 interface AuditReportOptions {
   /** Repository root to audit. */
   root: string
   /** Artifact variant; defaults to `release`. */
   variant?: AuditReportVariant
+  /** Aggregated reviewer verdicts for a completion artifact; never starts a review. */
+  review?: AuditReportReview
   /** Release version; defaults to `packages/opencode/package.json`. */
   version?: string
   /** Deterministic generation date (`YYYY-MM-DD`); defaults to the last commit date. */
@@ -198,6 +211,8 @@ interface AdversarialSummary {
   unverified: number
   precision: number | null
   rejectedFindings: Array<{ id: string; path: string; line: number; reason: string }>
+  /** confirmed / hypothesis / unchecked, the three outcomes the report must name. */
+  classification: VerificationClassification
   note: string
 }
 
@@ -221,6 +236,14 @@ interface CostSummary {
   precisionCases: number
   /** Findings in the report. */
   findings: number
+  /** Agent cells that ran; 0 on a scan-only run. */
+  agentCells: number
+  /** Agent spend in USD; 0 on a scan-only run. */
+  agentCostUsd: number
+  /** Agent tokens, when the transport could measure them. */
+  agentTokens?: number
+  /** Cells served from the cache; these spent no tokens. */
+  cacheHits: number
 }
 
 /** Paths of the machine-readable sidecars of a report. */
@@ -244,6 +267,8 @@ interface GraphReportSummary {
 
 interface AuditReportData {
   variant: AuditReportVariant
+  /** Human layer name; a 0-LLM completion artifact never calls itself an audit. */
+  layer: "release" | "project-audit" | "completion-audit"
   version: string
   date: string
   commit: string
@@ -263,6 +288,55 @@ interface AuditReportData {
   legal?: LegalResult
   precision: PrecisionReport
   adversarial: AdversarialSummary
+  /** Agent audit outcomes; absent on a scan-only completion artifact. */
+  agent?: {
+    model?: string
+    calls?: number
+    tokens?: number
+    costUsd: number
+    elapsedMs: number
+    cacheHits: number
+    checked: number
+    unchecked: number
+    findings: number
+    byDomain: Array<{ domain: string; findings: number; confirmed: number }>
+  }
+  /** Requirement coverage: mapped code, scan-only docs/config, unchecked anchors. */
+  requirements?: {
+    total: number
+    mapped: number
+    scan: number
+    unchecked: number
+    rows: Array<{
+      id: string
+      source: string
+      status: string
+      subsystems: string[]
+      files: string[]
+      reason: string
+    }>
+  }
+  /** Routing matrix and which cells actually ran. */
+  routing?: {
+    cells: number
+    checked: number
+    unchecked: number
+    rows: Array<{ cell: string; files: number; status: "checked" | "unchecked" }>
+  }
+  /**
+   * Recorded reviewer verdicts aggregated by a completion audit. A completion
+   * audit never starts a review; it only reads what the run already recorded.
+   */
+  review?: {
+    run: string
+    verdicts: number
+    approved: number
+    rejected: number
+    confirmed: number
+    escaped: number
+    precision: number | null
+    belowThreshold: boolean
+  }
   cost: CostSummary
   /** The command that reproduces this exact artifact. */
   command: string
@@ -394,6 +468,11 @@ async function verifyAttested(
       unverified: 0,
       precision: null,
       rejectedFindings: [],
+      classification: {
+        confirmed: [],
+        hypothesis: findings.filter((finding) => finding.confidence === "hypothesis").map((finding) => finding.id).sort(),
+        unchecked: confirmedFindings.map((finding) => finding.id).sort(),
+      },
       note:
         confirmedFindings.length === 0
           ? "not run: no independent verifier attestation was supplied; there are no confirmed findings to verify"
@@ -429,6 +508,7 @@ async function verifyAttested(
       line: entry.finding.line,
       reason: entry.verdict.reason,
     })),
+    classification: classifyVerification({ findings, report }),
     note:
       missing.length > 0
         ? `${missing.length} confirmed finding(s) have no independent verdict`
@@ -479,9 +559,117 @@ function findingLine(finding: AuditFinding): string {
 }
 
 function reportTitle(data: AuditReportData): string {
-  return data.variant === "release"
-    ? `# NoCowboy ${data.version} — self-application audit`
-    : `# NoCowboy ${data.version} — full audit report`
+  if (data.variant === "release") return `# NoCowboy ${data.version} — self-application audit`
+  if (data.variant === "completion") return `# NoCowboy ${data.version} — completion audit report`
+  return `# NoCowboy ${data.version} — project audit report`
+}
+
+function layerLabel(data: AuditReportData): string {
+  if (data.layer === "completion-audit") return "completion-audit — scan + aggregated review verdicts (0 LLM)"
+  if (data.layer === "release") return "release audit — scan + agent audit + verification"
+  return "project-audit — agent audit + scan"
+}
+
+function renderAgentSection(data: AuditReportData): string[] {
+  const lines = ["## Agent audit", ""]
+  if (!data.agent) {
+    if (data.layer === "completion-audit") {
+      lines.push(
+        "Not run. This artifact is a 0-LLM `completion-audit`: it verifies the roadmap and aggregates the",
+        "`item-review` verdicts already recorded for the run, then runs the deterministic scan. It is not a",
+        "code audit and claims no agent coverage. A full code audit is a `project-audit` (`nocowboy audit full`",
+        "or the Project audit button).",
+        "",
+      )
+    } else {
+      lines.push(
+        "Not run. This project-audit artifact contains scan findings only: the agent pass was opted out",
+        "(`--no-audit`) or did not run. Do not read it as a code audit; re-run without `--no-audit` to get",
+        "agent findings and requirement coverage.",
+        "",
+      )
+    }
+    return lines
+  }
+  const agent = data.agent
+  lines.push(`- Model: ${agent.model ? `\`${agent.model}\`` : "not reported by the transport"}`)
+  lines.push(`- Cells checked: **${agent.checked}**; unchecked: **${agent.unchecked}**`)
+  lines.push(`- Findings: **${agent.findings}**`)
+  lines.push(`- Spend: $${agent.costUsd.toFixed(4)}${agent.calls !== undefined ? `, ${agent.calls} call(s)` : ""}${agent.tokens !== undefined ? `, ${agent.tokens} token(s)` : ""}`)
+  lines.push(`- Cache hits: ${agent.cacheHits} unchanged cell(s) replayed without a model call`)
+  if (agent.byDomain.length > 0) {
+    lines.push("")
+    lines.push(
+      ...renderMarkdownTable(
+        ["domain", "findings", "confirmed"],
+        agent.byDomain.map((row) => [`\`${row.domain}\``, String(row.findings), String(row.confirmed)]),
+        ["left", "right", "right"],
+      ),
+    )
+  }
+  lines.push("")
+  return lines
+}
+
+function renderRequirementsSection(data: AuditReportData): string[] {
+  if (!data.requirements) return []
+  const requirements = data.requirements
+  const lines = ["## Requirement coverage", ""]
+  lines.push(
+    `Requirements: **${requirements.total}** — mapped to audited code **${requirements.mapped}**, scan-only (docs/config) **${requirements.scan}**, unchecked **${requirements.unchecked}**.`,
+  )
+  lines.push("")
+  if (requirements.rows.length === 0) {
+    lines.push("No requirement was extracted for this scope.")
+    lines.push("")
+    return lines
+  }
+  const rows = requirements.rows.slice(0, 60).map((row) => [
+    `\`${row.id}\``,
+    row.source,
+    row.status,
+    row.subsystems.slice(0, 3).join(", ") || "—",
+    row.files.slice(0, 3).join(", ") || "—",
+  ])
+  lines.push(...renderMarkdownTable(["requirement", "source", "status", "subsystems", "files"], rows, ["left", "left", "left", "left", "left"]))
+  if (requirements.rows.length > 60) lines.push(`- … ${requirements.rows.length - 60} more requirement(s)`)
+  const unchecked = requirements.rows.filter((row) => row.status === "unchecked")
+  if (unchecked.length > 0) {
+    lines.push("")
+    lines.push(`Unchecked requirements (${unchecked.length}) — the run is incomplete:`)
+    for (const row of unchecked) lines.push(`- \`${row.id}\` — ${markdownCell(row.reason)}`)
+  }
+  lines.push("")
+  return lines
+}
+
+function renderReviewSection(data: AuditReportData): string[] {
+  if (!data.review) return []
+  const review = data.review
+  const lines = ["## Review verdicts (aggregated, no new LLM pass)", ""]
+  lines.push(`- Run: \`${review.run}\``)
+  lines.push(`- Item-review verdicts: **${review.verdicts}** (approved ${review.approved}, rejected ${review.rejected})`)
+  lines.push(`- Adversarial re-reviews confirmed: **${review.confirmed}**; escaped defects: **${review.escaped}**`)
+  lines.push(
+    `- Reviewer precision: ${review.precision === null ? "n/a (no adversarial re-review recorded)" : `${(review.precision * 100).toFixed(1)}%`}${review.belowThreshold ? " — below threshold" : ""}`,
+  )
+  lines.push("")
+  return lines
+}
+
+function renderRoutingSection(data: AuditReportData): string[] {
+  if (!data.routing) return []
+  const lines = ["## Routing matrix", ""]
+  lines.push(
+    `Applicable \`domain × stack\` cells: **${data.routing.cells}**; checked **${data.routing.checked}**, unchecked **${data.routing.unchecked}**.`,
+  )
+  lines.push("")
+  for (const row of data.routing.rows.slice(0, 80)) {
+    lines.push(`- \`${row.cell}\` — ${row.files} file(s) — ${row.status}`)
+  }
+  if (data.routing.rows.length > 80) lines.push(`- … ${data.routing.rows.length - 80} more cell(s)`)
+  lines.push("")
+  return lines
 }
 
 /** Pure renderer: the same data always produces the same markdown. */
@@ -492,6 +680,7 @@ function renderAuditReport(data: AuditReportData): string {
   lines.push(`- **Version:** \`${data.version}\``)
   lines.push(`- **Generated:** ${data.date}`)
   lines.push(`- **Commit:** \`${data.commit}\``)
+  lines.push(`- **Layer:** ${layerLabel(data)}`)
   lines.push(`- **Mode:** \`${data.mode}\``)
   lines.push(`- **Report:** \`${data.variant}\``)
   lines.push(`- **Reference baseline:** ${data.baselineRef ? `\`${data.baselineRef}\`` : "working tree"}`)
@@ -513,7 +702,11 @@ function renderAuditReport(data: AuditReportData): string {
     )
   }
   if (data.nocowboy) lines.push(`- ${renderNoCowboySummary(data.nocowboy)}`)
+  if (data.agent) {
+    lines.push(`- Agent findings: **${data.agent.findings}**; model: ${data.agent.model ? `\`${data.agent.model}\`` : "not reported"}`)
+  }
   lines.push("")
+  lines.push(...renderAgentSection(data))
   if (data.deps) {
     lines.push(renderDepsSection(data.deps))
     lines.push("")
@@ -634,6 +827,9 @@ function renderAuditReport(data: AuditReportData): string {
     for (const zone of data.unchecked) lines.push(`- ${zone.subsystem} (${zone.language}): ${zone.reason}`)
   }
   lines.push("")
+  lines.push(...renderRequirementsSection(data))
+  lines.push(...renderRoutingSection(data))
+  lines.push(...renderReviewSection(data))
   lines.push("## Baseline and shrink")
   lines.push("")
   lines.push(
@@ -737,6 +933,9 @@ function renderAuditReport(data: AuditReportData): string {
   lines.push(`- Confirmed findings: ${adversarial.confirmedFindings}`)
   lines.push(`- Confirmed findings with a verdict: ${adversarial.attested}`)
   lines.push(`- Confirmed findings without a verdict: ${adversarial.unattested}`)
+  lines.push(
+    `- Classification: confirmed **${adversarial.classification.confirmed.length}**, hypothesis **${adversarial.classification.hypothesis.length}**, unchecked **${adversarial.classification.unchecked.length}**`,
+  )
   if (adversarial.supplied) {
     lines.push(
       `- Attested findings: ${adversarial.findings} (confirmed ${adversarial.confirmed}, rejected ${adversarial.rejected}, unverified ${adversarial.unverified})`,
@@ -772,6 +971,10 @@ function renderAuditReport(data: AuditReportData): string {
     ["baseline entries compared", String(data.cost.baselineEntries)],
     ["clean-corpus cases", String(data.cost.precisionCases)],
     ["findings", String(data.cost.findings)],
+    ["agent cells", String(data.cost.agentCells)],
+    ["agent spend (USD)", data.cost.agentCostUsd.toFixed(4)],
+    ["cache hits", String(data.cost.cacheHits)],
+    ...(data.cost.agentTokens !== undefined ? [["agent tokens", String(data.cost.agentTokens)]] : []),
   )
   lines.push(...renderMarkdownTable(["measure", "value"], costRows, ["left", "right"]))
   lines.push("")
@@ -810,8 +1013,14 @@ export function releaseAttestationPath(root: string, version: string): string {
 }
 
 /** Default artifact path for the on-demand full report. */
+/** Project audit artifact: `docs/audit/<date>-project-audit.md`. */
 export function fullReportPath(root: string, date: string): string {
-  return join(root, AUDIT_DIR, `${date}-audit.md`)
+  return join(root, AUDIT_DIR, `${date}-project-audit.md`)
+}
+
+/** Completion audit artifact: `docs/audit/<date>-completion-audit.md`. */
+export function completionReportPath(root: string, date: string): string {
+  return join(root, AUDIT_DIR, `${date}-completion-audit.md`)
 }
 
 /** Sidecar paths derived from the markdown artifact path. */
@@ -828,7 +1037,7 @@ function writeSidecars(data: AuditReportData, markdownPath: string): AuditReport
   const run = sarif.runs[0]
   if (run) {
     run.properties = {
-      audit: { variant: data.variant, version: data.version, date: data.date, commit: data.commit },
+      audit: { variant: data.variant, layer: data.layer, version: data.version, date: data.date, commit: data.commit },
     }
   }
   writeFileSync(paths.sarif, JSON.stringify(sarif, null, 2) + "\n", "utf-8")
@@ -855,7 +1064,9 @@ function reproductionCommand(
   const parts =
     variant === "release"
       ? ["bun run audit:release-report", `--version ${version}`, `--date ${date}`]
-      : ["bun run audit:full-report", `--date ${date}`]
+      : variant === "completion"
+        ? ["bun run scripts/verify-roadmap.ts --all", "# the completion artifact is written by the roadmap audit"]
+        : ["bun run audit:full-report", `--date ${date}`]
   if (options.baselineRef) parts.push(`--baseline-ref ${options.baselineRef}`)
   if (options.puppetmaster) parts.push("--puppetmaster")
   if (attestations) parts.push("--attestations <file>")
@@ -941,8 +1152,63 @@ export async function buildAuditReport(
     )
   }
 
+  const semantic = workflow.semantic
+  const semanticConfirmed = new Set(workflow.sections.confirmed.map((finding) => finding.id))
+  const semanticByDomain = new Map<string, { domain: string; findings: number; confirmed: number }>()
+  for (const result of semantic?.results ?? []) {
+    const domain = result.domain ?? "semantic"
+    const row = semanticByDomain.get(domain) ?? { domain, findings: 0, confirmed: 0 }
+    row.findings += result.findings.length
+    row.confirmed += result.findings.filter((finding) => semanticConfirmed.has(finding.id)).length
+    semanticByDomain.set(domain, row)
+  }
+  const agent = semantic
+    ? {
+        ...(semantic.usage?.model ? { model: semantic.usage.model } : {}),
+        ...(semantic.usage ? { calls: semantic.usage.calls } : {}),
+        ...(semantic.usage?.tokens !== undefined ? { tokens: semantic.usage.tokens } : {}),
+        costUsd: semantic.costUsd,
+        elapsedMs: semantic.elapsedMs,
+        cacheHits: semantic.cacheHits,
+        checked: semantic.coverage.checked.length,
+        unchecked: semantic.coverage.unchecked.length,
+        findings: semantic.findings.length,
+        byDomain: [...semanticByDomain.values()].sort((left, right) => right.findings - left.findings || left.domain.localeCompare(right.domain)),
+      }
+    : undefined
+  const requirements = workflow.requirements
+    ? {
+        total: workflow.requirements.coverage.total,
+        mapped: workflow.requirements.coverage.mapped,
+        scan: workflow.requirements.coverage.scan,
+        unchecked: workflow.requirements.coverage.unchecked,
+        rows: workflow.requirements.coverage.entries.map((entry) => ({
+          id: entry.id,
+          source: entry.source,
+          status: entry.status,
+          subsystems: entry.subsystems,
+          files: entry.files,
+          reason: entry.reason,
+        })),
+      }
+    : undefined
+  const routing = workflow.routing
+    ? {
+        cells: workflow.routing.cells.length,
+        checked: workflow.routing.ran.length,
+        unchecked: workflow.routing.unchecked.length,
+        rows: workflow.routing.cells.map((cell) => ({
+          cell: `${cell.domain}:${cell.stack}:${cell.module}:${cell.language}`,
+          files: cell.paths.length,
+          status: workflow.routing!.ran.includes(`${cell.domain}:${cell.stack}:${cell.module}:${cell.language}`)
+            ? ("checked" as const)
+            : ("unchecked" as const),
+        })),
+      }
+    : undefined
   const data: AuditReportData = {
     variant,
+    layer: variant === "completion" ? "completion-audit" : variant === "release" ? "release" : "project-audit",
     version,
     date,
     commit,
@@ -970,6 +1236,10 @@ export async function buildAuditReport(
     ...(workflow.stacks.coverage.length > 0 ? { stacks: workflow.stacks.coverage } : {}),
     precision,
     adversarial,
+    ...(agent ? { agent } : {}),
+    ...(requirements ? { requirements } : {}),
+    ...(routing ? { routing } : {}),
+    ...(options.review ? { review: options.review } : {}),
     cost: {
       targets: workflow.targets.length,
       ...(workflow.graph
@@ -979,6 +1249,10 @@ export async function buildAuditReport(
       baselineEntries: detectors.reduce((sum, detector) => sum + detector.after, 0),
       precisionCases: precision.cases,
       findings: workflow.findings.length,
+      agentCells: semantic?.coverage.checked.length ?? 0,
+      agentCostUsd: semantic?.costUsd ?? 0,
+      ...(semantic?.usage?.tokens !== undefined ? { agentTokens: semantic.usage.tokens } : {}),
+      cacheHits: semantic?.cacheHits ?? 0,
     },
     ...(options.sandbox ? { sandbox: options.sandbox } : {}),
     command: options.command?.trim() || reproductionCommand(variant, version, date, options, attestations !== undefined),
@@ -988,7 +1262,12 @@ export async function buildAuditReport(
   }
   const markdown = renderAuditReport(data)
   const path =
-    options.output ?? (variant === "release" ? releaseReportPath(root, version) : fullReportPath(root, date))
+    options.output ??
+    (variant === "release"
+      ? releaseReportPath(root, version)
+      : variant === "completion"
+        ? completionReportPath(root, date)
+        : fullReportPath(root, date))
   let sidecars: AuditReportSidecars | undefined
   if (options.write !== false) {
     mkdirSync(dirname(path), { recursive: true })

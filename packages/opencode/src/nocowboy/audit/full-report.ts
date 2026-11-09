@@ -20,6 +20,8 @@ import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import {
   buildAuditReport,
+  completionReportPath,
+  type AuditReportReview,
   readReleaseVersion,
   resolveReportDate,
   writeAuditSidecars,
@@ -27,12 +29,25 @@ import {
 } from "./release-report"
 import { runAuditWorkflow, type AuditWorkflowResult } from "./workflow"
 import { parseLegalAttestationText } from "./legal/scanner"
+import { createLiveSemanticAgent, createLiveSemanticTransport, resolveSemanticSettings } from "./semantic/live"
+import type { SemanticAgent } from "./semantic/runner"
+import { loadSemanticSettings } from "./semantic/settings"
 
 export const FULL_AUDIT_DIR = join("docs", "audit")
 
 export interface FullAuditReportOptions {
   /** Repository root to audit. */
   root: string
+  /**
+   * Run the agent audit. Defaults to true: `docs/audit/<date>-project-audit.md`
+   * is an audit, so it must contain agent findings. `false` is the scan-only
+   * completion artifact and is never called an audit.
+   */
+  audit?: boolean
+  /** Write the completion artifact (`-completion-audit.md`) instead of the project one. */
+  completion?: boolean
+  /** Recorded reviewer verdicts to aggregate into the completion artifact. */
+  review?: AuditReportReview
   /**
    * Deterministic date (`YYYY-MM-DD`). Defaults to the last commit date, then
    * `SOURCE_DATE_EPOCH`; the wall clock is never read.
@@ -65,12 +80,20 @@ export interface FullAuditReportOptions {
 
 export interface FullAuditReportDeps {
   runWorkflow?: (options: { root: string }) => Promise<AuditWorkflowResult>
+  /** Injected semantic agent (tests / embedding); skips the live model setup. */
+  semanticAgent?: SemanticAgent
+  /** Model identity for the semantic cache; required when `semanticAgent` is injected. */
+  semanticModel?: string
+  /** Pre-resolved `audit.semantic`; skips the config load. */
+  semanticSettings?: import("./semantic/live").SemanticSettings
   gitText?: ReleaseReportDeps["gitText"]
   /** Test/embedding seam for the PM4 profile; gates run only when `runGates` is true. */
   runPuppetMaster?: ReleaseReportDeps["runPuppetMaster"]
   /** Test/embedding seam for the PM4 gate runner inside the default workflow. */
   puppetMasterRunner?: import("./stacks/profiles/puppetmaster-gates").PuppetMasterGateRunner
 }
+
+export type { AuditReportReview }
 
 export interface FullAuditReportResult {
   ok: boolean
@@ -79,6 +102,21 @@ export interface FullAuditReportResult {
   path?: string
   markdown?: string
   date?: string
+  /** Layer the artifact claims: an audit has agent findings; completion is scan-only. */
+  layer: "project-audit" | "completion-audit"
+  /** Agent outcome, absent on the completion artifact. */
+  agent?: {
+    model?: string
+    checked: number
+    unchecked: number
+    findings: number
+    costUsd: number
+    tokens?: number
+    calls?: number
+    cacheHits: number
+  }
+  /** Requirement coverage counts, when the requirements layer ran. */
+  requirements?: { total: number; mapped: number; scan: number; unchecked: number }
   /** Audit exit code: 0 clean, 1 new confirmed finding, 2 incomplete. */
   exitCode: number
   findings: number
@@ -89,8 +127,14 @@ export interface FullAuditReportResult {
   sidecars?: { json: string; sarif: string }
 }
 
+/** Project audit artifact: `docs/audit/<date>-project-audit.md`. */
 export function fullAuditReportPath(root: string, date: string): string {
-  return join(root, FULL_AUDIT_DIR, `${date}-audit.md`)
+  return join(root, FULL_AUDIT_DIR, `${date}-project-audit.md`)
+}
+
+/** Completion artifact: `docs/audit/<date>-completion-audit.md`. */
+export function completionAuditReportPath(root: string, date: string): string {
+  return join(root, FULL_AUDIT_DIR, `${date}-completion-audit.md`)
 }
 
 /** The version label is explicit, then the manifest, then a deterministic "dev". */
@@ -126,10 +170,48 @@ function writeAtomic(path: string, markdown: string, signal?: AbortSignal): bool
   return true
 }
 
+/** Agent and requirement counts a result reports without re-reading the report. */
+function auditSummary(workflow: AuditWorkflowResult): Pick<
+  FullAuditReportResult,
+  "agent" | "requirements"
+> {
+  const semantic = workflow.semantic
+  return {
+    ...(semantic
+      ? {
+          agent: {
+            ...(semantic.usage?.model ? { model: semantic.usage.model } : {}),
+            checked: semantic.coverage.checked.length,
+            unchecked: semantic.coverage.unchecked.length,
+            findings: semantic.findings.length,
+            costUsd: semantic.costUsd,
+            ...(semantic.usage?.tokens !== undefined ? { tokens: semantic.usage.tokens } : {}),
+            ...(semantic.usage ? { calls: semantic.usage.calls } : {}),
+            cacheHits: semantic.cacheHits,
+          },
+        }
+      : {}),
+    ...(workflow.requirements
+      ? {
+          requirements: {
+            total: workflow.requirements.coverage.total,
+            mapped: workflow.requirements.coverage.mapped,
+            scan: workflow.requirements.coverage.scan,
+            unchecked: workflow.requirements.coverage.unchecked,
+          },
+        }
+      : {}),
+  }
+}
+
 export interface WriteFullAuditReportOptions {
   root: string
   /** Result of the full audit; already computed by the caller. */
   workflow: AuditWorkflowResult
+  /** Artifact kind; defaults to the project audit. */
+  variant?: "project" | "completion"
+  /** Recorded reviewer verdicts to aggregate into a completion artifact. */
+  review?: AuditReportReview
   /** Deterministic date (`YYYY-MM-DD`); defaults to the last commit date. */
   date?: string
   version?: string
@@ -160,6 +242,9 @@ export interface WriteFullAuditReportOptions {
 export async function writeFullAuditReport(
   options: WriteFullAuditReportOptions,
 ): Promise<FullAuditReportResult> {
+  const variant = options.variant ?? "project"
+  const layer: FullAuditReportResult["layer"] = variant === "completion" ? "completion-audit" : "project-audit"
+  const summary = auditSummary(options.workflow)
   const empty: FullAuditReportResult = {
     ok: false,
     cancelled: false,
@@ -168,6 +253,8 @@ export async function writeFullAuditReport(
     confirmed: 0,
     hypothesis: 0,
     unchecked: 0,
+    layer,
+    ...summary,
   }
   const cancelled = (): FullAuditReportResult => ({ ...empty, cancelled: true })
   if (options.signal?.aborted) return cancelled()
@@ -179,7 +266,9 @@ export async function writeFullAuditReport(
   } catch (error) {
     return { ...empty, error: error instanceof Error ? error.message : String(error) }
   }
-  const path = options.output ?? fullAuditReportPath(options.root, date)
+  const path =
+    options.output ??
+    (variant === "completion" ? completionAuditReportPath(options.root, date) : fullAuditReportPath(options.root, date))
 
   let report
   try {
@@ -187,14 +276,18 @@ export async function writeFullAuditReport(
     report = await buildAuditReport(
       {
         root: options.root,
-        variant: "full",
+        variant: variant === "completion" ? "completion" : "full",
         version: resolveVersion(options.root, options.version),
         date,
         output: path,
+        ...(options.review ? { review: options.review } : {}),
         // Render only; this module owns the atomic write so a cancel can never
         // leave a half-written artifact.
         write: false,
-        command: `nocowboy audit full --report --date ${date}`,
+        command:
+          variant === "completion"
+            ? "bun run scripts/verify-roadmap.ts --all"
+            : `nocowboy audit full --report --date ${date}`,
         ...(options.puppetmaster ? { puppetmaster: true } : {}),
         ...(options.attestations ? { attestations: options.attestations } : {}),
         ...(options.baselineRef ? { baselineRef: options.baselineRef } : {}),
@@ -216,6 +309,8 @@ export async function writeFullAuditReport(
     confirmed: report.confirmed.length,
     hypothesis: report.hypothesis.length,
     unchecked: report.unchecked.length,
+    layer,
+    ...summary,
   }
   if (options.write === false) {
     return { ...empty, ok: true, date, path, markdown: report.markdown, ...counts }
@@ -232,11 +327,17 @@ export async function writeFullAuditReport(
     return { ...empty, date, error: error instanceof Error ? error.message : String(error) }
   }
   options.onProgress?.(`report: ${path}\n`)
-  return { ok: true, cancelled: false, date, path, markdown: report.markdown, ...counts, ...(sidecars ? { sidecars } : {}) }
+  return { ...empty, ok: true, cancelled: false, date, path, markdown: report.markdown, ...counts, ...(sidecars ? { sidecars } : {}) }
 }
 
 /**
- * Run the deterministic full audit and write `docs/audit/<date>-audit.md`.
+ * Run the full audit and write its artifact.
+ *
+ * A project audit (`audit: true`, the default) runs the agent pass plus the
+ * scan and writes `docs/audit/<date>-project-audit.md`. A completion audit
+ * (`completion: true`) is 0 LLM: it runs the scan and writes
+ * `docs/audit/<date>-completion-audit.md`, which is explicitly labelled
+ * scan-only and never called an audit of the code.
  *
  * Never throws for an expected failure: a missing deterministic date, a
  * workflow error, or a cancelled run is returned as a result so the caller can
@@ -246,6 +347,8 @@ export async function runFullAuditReport(
   options: FullAuditReportOptions,
   deps: FullAuditReportDeps = {},
 ): Promise<FullAuditReportResult> {
+  const completion = options.completion === true
+  const audit = completion ? false : options.audit !== false
   const empty: FullAuditReportResult = {
     ok: false,
     cancelled: false,
@@ -254,12 +357,30 @@ export async function runFullAuditReport(
     confirmed: 0,
     hypothesis: 0,
     unchecked: 0,
+    layer: completion ? "completion-audit" : "project-audit",
   }
   if (options.signal?.aborted) return { ...empty, cancelled: true }
 
   const legalAttestations = options.legalAttestations
     ? parseLegalAttestationText(options.legalAttestations)
     : undefined
+
+  let agent = deps.semanticAgent
+  let cacheModel = deps.semanticModel
+  if (audit && !agent && !deps.runWorkflow) {
+    try {
+      const settings = deps.semanticSettings ?? (await loadSemanticSettings(options.root))
+      const resolved = resolveSemanticSettings(settings)
+      agent = createLiveSemanticAgent({
+        ...(settings ? { settings } : {}),
+        transport: createLiveSemanticTransport({ directory: options.root, ...(settings ? { settings } : {}) }),
+      })
+      cacheModel = resolved.model ?? `agent:${resolved.agent}`
+    } catch (error) {
+      return { ...empty, error: `cannot start the project audit agent: ${error instanceof Error ? error.message : String(error)}` }
+    }
+  }
+
   const runWorkflow =
     deps.runWorkflow ??
     ((input: { root: string }) =>
@@ -271,23 +392,37 @@ export async function runFullAuditReport(
         security: true,
         legal: true,
         nocowboy: true,
+        ...(agent
+          ? {
+              semantic: {
+                agent,
+                ...(cacheModel ? { cache: { model: cacheModel } } : {}),
+              },
+            }
+          : {}),
         ...(legalAttestations ? { legalAttestations } : {}),
         ...(options.puppetmaster ? { puppetmaster: true } : {}),
         ...(deps.puppetMasterRunner ? { puppetMasterRunner: deps.puppetMasterRunner } : {}),
       }))
   let workflow: AuditWorkflowResult
   try {
-    options.onProgress?.(`▶ full audit: scanning ${options.root}\n`)
+    options.onProgress?.(`▶ ${completion ? "completion" : "project"} audit: scanning ${options.root}\n`)
     workflow = await runWorkflow({ root: options.root })
   } catch (error) {
     return { ...empty, error: error instanceof Error ? error.message : String(error) }
   }
   if (options.signal?.aborted) return { ...empty, cancelled: true }
-  options.onProgress?.(`scan: ${workflow.targets.length} file(s), ${workflow.findings.length} finding(s)\n`)
+  options.onProgress?.(
+    `${audit ? "audit" : "scan"}: ${workflow.targets.length} file(s), ${workflow.findings.length} finding(s)${
+      workflow.semantic ? `, ${workflow.semantic.findings.length} agent finding(s)` : ""
+    }\n`,
+  )
 
   return writeFullAuditReport({
     root: options.root,
     workflow,
+    variant: completion ? "completion" : "project",
+    ...(options.review ? { review: options.review } : {}),
     ...(options.date !== undefined ? { date: options.date } : {}),
     ...(options.version !== undefined ? { version: options.version } : {}),
     ...(options.output !== undefined ? { output: options.output } : {}),
@@ -305,13 +440,28 @@ export async function runFullAuditReport(
 
 /** Human-readable one-liner for the CLI/TUI tool part. */
 export function formatFullAuditReportResult(result: FullAuditReportResult): string {
-  if (result.cancelled) return "Full audit cancelled — no report was written."
-  if (result.error) return `Full audit failed: ${result.error}`
+  if (result.cancelled) return "Audit cancelled — no report was written."
+  if (result.error) return `Audit failed: ${result.error}`
+  const label = result.layer === "completion-audit" ? "Completion audit" : "Project audit"
   const lines = [
-    `Full audit: ${result.exitCode === 0 ? "PASS" : result.exitCode === 2 ? "INCOMPLETE" : "FAIL"} (exit ${result.exitCode})`,
+    `${label}: ${result.exitCode === 0 ? "PASS" : result.exitCode === 2 ? "INCOMPLETE" : "FAIL"} (exit ${result.exitCode})`,
     `report: ${result.path}`,
     `findings: ${result.findings} (confirmed ${result.confirmed}, hypothesis ${result.hypothesis}, unchecked ${result.unchecked})`,
   ]
+  if (result.layer === "completion-audit") {
+    lines.push("layer: scan + aggregated review verdicts (0 LLM) — not a code audit")
+  } else if (result.agent) {
+    lines.push(
+      `agent: ${result.agent.checked} cell(s) checked, ${result.agent.unchecked} unchecked, ${result.agent.findings} finding(s)${result.agent.model ? `, model ${result.agent.model}` : ""}${result.agent.cacheHits > 0 ? `, ${result.agent.cacheHits} cache hit(s)` : ""}`,
+    )
+  } else {
+    lines.push("agent: not run — this artifact contains scan findings only")
+  }
+  if (result.requirements) {
+    lines.push(
+      `requirements: ${result.requirements.total} (mapped ${result.requirements.mapped}, scan ${result.requirements.scan}, unchecked ${result.requirements.unchecked})`,
+    )
+  }
   if (result.sidecars) lines.push(`sidecars: ${result.sidecars.json}, ${result.sidecars.sarif}`)
   return lines.join("\n")
 }

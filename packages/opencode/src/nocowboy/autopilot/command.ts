@@ -65,19 +65,20 @@ export function roadmapAuditCommand(): Command.Info {
 }
 
 /**
- * /audit — run the deterministic full audit and write docs/audit/<date>-audit.md.
+ * /audit — run the project audit (agent audit + scan) and write
+ * docs/audit/<date>-project-audit.md.
  *
  * The harness intercepts it deterministically, like `/roadmap-audit`: the
- * command is the user-facing entry point for the same full-scope audit run the
- * TUI action starts, and the template is only the fallback if that
+ * command is the user-facing entry point for the same full-scope project audit
+ * the TUI action starts, and the template is only the fallback if that
  * interception is unreachable. It never imports the backlog and never touches
  * docs/roadmap.json.
  */
 export function auditCommand(): Command.Info {
   return {
     name: "audit",
-    description: "Run the full audit and write docs/audit/<date>-audit.md",
-    when: "When you want the deterministic full code audit at the current HEAD, with a durable report.",
+    description: "Run the project audit (agents + scan) and write docs/audit/<date>-project-audit.md",
+    when: "When you want a Codex-level code audit at the current HEAD: agents read the code against requirements, the deterministic scan runs alongside them, and both land in a durable report.",
     agent: "auto",
     template: AUDIT,
     hints: [],

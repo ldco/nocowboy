@@ -15,7 +15,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { buildAstGraph } from "../knowledge-graph/ast"
 import { buildAuditContext } from "./context/build"
-import { createFileSourceReader } from "./context/reader"
+import { createFileSourceReader, listContextFiles } from "./context/reader"
 import type { GraphSnapshot } from "../knowledge-graph/provider"
 import {
   AUDIT_BASELINES,
@@ -75,6 +75,17 @@ import {
   type SemanticAuditReport,
   type SemanticSubsystemInput,
 } from "./semantic/pipeline"
+import { openSemanticCache, type SemanticCache } from "./semantic/cache"
+import { isSemanticScopePath } from "./semantic/slice"
+import { buildRequirementsContext, requirementsForZone, type RequirementsContext } from "./requirements"
+import {
+  buildProjectProfile,
+  cellId,
+  profileRequirementInputs,
+  routeAudit,
+  type ProjectProfile,
+  type RoutingCell,
+} from "./routing"
 import type { SemanticAgent } from "./semantic/runner"
 import { runPuppetMasterAudit } from "./stacks/profiles/puppetmaster"
 import { createStackPackRegistry, readStackDetectionInput, runStackAudit, type StackAuditResult } from "./stacks"
@@ -100,6 +111,14 @@ interface SemanticOptions {
   agent: SemanticAgent
   maxSymbols?: number
   maxEdges?: number
+  /** Hard cap on routed cells; cells past the cap are named unchecked. */
+  maxCells?: number
+  /**
+   * Answer cache. `model` is the identity the answers are attributable to; a
+   * cache without one is refused, because an unattributed answer cannot be
+   * safely replayed. Omitted means no cache.
+   */
+  cache?: { model: string; path?: string; store?: SemanticCache }
 }
 
 interface AuditWorkflowOptions {
@@ -210,6 +229,12 @@ export interface AuditWorkflowResult {
   changed: string[]
   graph?: { findings: number; stats: GraphAuditResult["stats"]; selfReexports: SelfReexportCoverage }
   semantic?: SemanticAuditReport
+  /** ProjectProfile the run detected: modules, stacks, frameworks, infra, domains. */
+  profile?: ProjectProfile
+  /** Requirements extracted, mapped and scoped for this run. */
+  requirements?: RequirementsContext
+  /** Routing matrix: every applicable cell and whether it ran. */
+  routing?: { cells: RoutingCell[]; ran: string[]; unchecked: string[] }
   /** Non-code asset scan: findings are already merged into `findings`. */
   assets?: AssetAuditResult
   /** Clean-corpus precision verdict; a contained rule cannot block. */
@@ -382,10 +407,6 @@ function readSource(root: string, path: string): string | undefined {
   }
 }
 
-function filesForLanguage(files: readonly string[], language: string): string[] {
-  return files.filter((file) => fileLanguage(file)?.language === language)
-}
-
 /** Prompt recipes of the detected stacks whose package contains the zone. */
 function stackPromptsFor(files: readonly string[], stacks: StackAuditResult): StackPromptSection[] {
   const ids = new Set<string>()
@@ -403,25 +424,59 @@ function stackPromptsFor(files: readonly string[], stacks: StackAuditResult): St
   return prompts
 }
 
-function semanticSubsystems(
-  detected: ReturnType<typeof detectProjectLanguages>,
-  files: readonly string[],
-  packs: ReadonlyMap<string, LanguagePack | undefined>,
-  filterLanguage: string | undefined,
-): SemanticSubsystemInput[] {
-  const subsystems: SemanticSubsystemInput[] = []
-  const seen = new Set<string>()
-  const add = (language: string, pack: SemanticSubsystemInput["pack"]): void => {
-    if (seen.has(language)) return
-    if (filterLanguage && language !== filterLanguage) return
-    const zone = filesForLanguage(files, language)
-    if (zone.length === 0) return
-    seen.add(language)
-    subsystems.push({ name: language, language, files: zone, ...(pack ? { pack } : {}) })
+/**
+ * Turn routed cells into agent inputs.
+ *
+ * One cell = one agent run. A cell carries its domain prompt, the StackPack
+ * recipes of its module, the requirements mapped to its files and a bounded
+ * source context. Context bundles are reused when two cells share a zone, so a
+ * second domain does not pay twice for the same bytes.
+ */
+function routedSubsystems(input: {
+  cells: readonly RoutingCell[]
+  profile: ProjectProfile
+  requirements: RequirementsContext
+  packs: ReadonlyMap<string, LanguagePack | undefined>
+  stacks: StackAuditResult
+  reader: ReturnType<typeof createFileSourceReader>
+  graph?: GraphSnapshot
+  changed: readonly string[]
+}): SemanticSubsystemInput[] {
+  const modules = input.profile.modules.map((module) => ({ name: module.name, root: module.root }))
+  const contexts = new Map<string, ReturnType<typeof buildAuditContext>>()
+  const contextFor = (zone: readonly string[]): ReturnType<typeof buildAuditContext> => {
+    const key = zone.join("\u0000")
+    const cached = contexts.get(key)
+    if (cached) return cached
+    const bundle = buildAuditContext({
+      subsystem: key.slice(0, 120),
+      language: "unknown",
+      zone,
+      // A full audit has no "changed" subset: the whole zone is the change.
+      // Passing an empty list would drop every source snippet and leave only
+      // related config, which is exactly the context gap this layer exists for.
+      ...(input.changed.length > 0 ? { changed: input.changed } : {}),
+      reader: input.reader,
+      ...(input.graph ? { graph: input.graph } : {}),
+    })
+    contexts.set(key, bundle)
+    return bundle
   }
-  for (const entry of detected.languages) add(entry.language, packs.get(entry.language))
-  for (const entry of detected.unsupported) add(entry.language, undefined)
-  return subsystems
+  return input.cells.map((cell) => {
+    const zone = cell.paths.filter(isSemanticScopePath)
+    const pack = input.packs.get(cell.language)
+    return {
+      name: cellId(cell),
+      cell: cellId(cell),
+      language: cell.language,
+      domain: cell.domain,
+      files: zone,
+      ...(pack ? { pack } : {}),
+      stacks: stackPromptsFor(zone, input.stacks),
+      requirements: requirementsForZone(input.requirements, zone, modules),
+      context: contextFor(zone),
+    }
+  })
 }
 
 /**
@@ -495,9 +550,10 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
   // file. Detection reads the full path list; rule execution is scoped to the
   // changed files in a diff run so the gate never reports a pre-existing issue.
   const stackRegistry = createStackPackRegistry({ root })
+  const stackDetection = readStackDetectionInput(root)
   const stacks = await runStackAudit({
     registry: stackRegistry,
-    detection: readStackDetectionInput(root),
+    detection: stackDetection,
     readFile: (path) => readSource(root, path),
     ...(options.mode === "diff" ? { scopePaths: changed } : {}),
   })
@@ -525,6 +581,11 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     : undefined
   const cachedEntry = cache?.entry()
   const cachedMeta = cachedEntry ? parseWorkflowCacheMeta(cachedEntry) : undefined
+
+  let profile: ProjectProfile | undefined
+  let requirements: RequirementsContext | undefined
+  let routingCells: RoutingCell[] | undefined
+  const routingZones: UncheckedZone[] = []
 
   let computed: {
     targets: string[]
@@ -593,21 +654,60 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     let semantic: SemanticAuditReport | undefined
     if (options.semantic) {
       const contextReader = createFileSourceReader(root)
-      const subsystems = semanticSubsystems(detected, allFiles, new Map(packs), filterLanguage).map((subsystem) => ({
-        ...subsystem,
-        stacks: stackPromptsFor(subsystem.files, stacks),
-        context: buildAuditContext({
-          subsystem: subsystem.name,
-          language: subsystem.language,
-          zone: subsystem.files,
-          changed,
-          reader: contextReader,
-          ...(snapshot ? { graph: snapshot } : {}),
-        }),
-      }))
+      const projectPaths = listContextFiles(root)
+      profile = buildProjectProfile({
+        paths: projectPaths,
+        stacks: stacks.detection.stacks,
+        manifests: stackDetection.manifests,
+      })
+      const requirementInputs = profileRequirementInputs(profile)
+      requirements = buildRequirementsContext({
+        root,
+        modules: requirementInputs.modules,
+        stacks: requirementInputs.stacks,
+        paths: projectPaths,
+        audited: targets,
+        ...(options.mode === "diff"
+          ? { scope: [...new Set([...targets, ...changed])], includeDangling: false }
+          : { includeDangling: true }),
+      })
+      const allCells = routeAudit(profile, targets)
+      const maxCells =
+        options.semantic.maxCells !== undefined && options.semantic.maxCells > 0
+          ? options.semantic.maxCells
+          : allCells.length
+      const cells = allCells.slice(0, maxCells)
+      const dropped = allCells.slice(maxCells)
+      routingCells = allCells
+      for (const cell of dropped) {
+        routingZones.push({
+          subsystem: cellId(cell),
+          language: cell.language,
+          reason: "cell budget exhausted; raise audit.semantic.max_cells or narrow the scope",
+        })
+      }
+      const cache = options.semantic.cache
+        ? (options.semantic.cache.store ??
+          openSemanticCache({
+            root,
+            model: options.semantic.cache.model,
+            ...(options.semantic.cache.path ? { path: options.semantic.cache.path } : {}),
+          }))
+        : undefined
+      const subsystems = routedSubsystems({
+        cells,
+        profile,
+        requirements,
+        packs: new Map(packs),
+        stacks,
+        reader: contextReader,
+        ...(snapshot ? { graph: snapshot } : {}),
+        changed: options.mode === "diff" ? changed : [],
+      })
       semantic = await runSemanticAudit({
         subsystems,
         agent: options.semantic.agent,
+        ...(cache ? { cache } : {}),
         ...(snapshot ? { graph: snapshot } : {}),
         findings: dedupeFindings(findings),
         ...(options.semantic.maxSymbols !== undefined || options.semantic.maxEdges !== undefined
@@ -761,7 +861,9 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
         )
       : []
   const semanticIncomplete = computed.semantic ? computed.semantic.coverage.unchecked.length > 0 : false
-  const incomplete = semanticIncomplete || uncoveredChanged.length > 0
+  const requirementIncomplete = requirements ? requirements.coverage.unchecked > 0 : false
+  const incomplete =
+    semanticIncomplete || requirementIncomplete || routingZones.length > 0 || uncoveredChanged.length > 0
   if (options.updateBaseline && (filterLanguage || options.mode === "diff")) {
     throw new AuditWorkflowError("--update-baseline requires an unfiltered full run")
   }
@@ -817,7 +919,7 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
 
   const sections = confidenceSections(
     contained,
-    uncheckedZones(report.withoutRules, computed.semantic, [...assetZones, ...stackZones]),
+    uncheckedZones(report.withoutRules, computed.semantic, [...assetZones, ...stackZones, ...routingZones]),
   )
   let shrink: ShrinkReport | undefined
   if (options.mode === "full") {
@@ -860,6 +962,17 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     changed,
     ...(computed.graph ? { graph: computed.graph } : {}),
     ...(computed.semantic ? { semantic: computed.semantic } : {}),
+    ...(profile ? { profile } : {}),
+    ...(requirements ? { requirements } : {}),
+    ...(computed.semantic && routingCells
+      ? {
+          routing: {
+            cells: routingCells,
+            ran: computed.semantic.coverage.checked,
+            unchecked: [...computed.semantic.coverage.unchecked, ...routingZones.map((zone) => zone.subsystem)],
+          },
+        }
+      : {}),
     assets,
     ...(precisionReport
       ? {
