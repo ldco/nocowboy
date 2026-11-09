@@ -1218,7 +1218,7 @@
   `verify:cmd cd packages/opencode && bun run test test/nocowboy/bench/harness-benchmark.test.ts`
   `verify:file docs/analysis/harness-benchmark-2026-11-09.md`
   `verify:file docs/features/docs-harness-benchmark.md`
-- ⬜ NUTAUSIK: углубить контракт, не процесс
+- 🔵 NUTAUSIK: углубить контракт, не процесс
   > ## Контекст
   >
   > NUTAUSIK — опциональная зависимость харнесса. Когда `hasNutausik() === false`,
