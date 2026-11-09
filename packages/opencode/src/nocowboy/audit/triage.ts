@@ -41,7 +41,7 @@ const TRIAGE_VERSION = 1
 // ---------------------------------------------------------------------------
 
 /** A suppression: the finding is deferred, not fixed, until the expiry passes. */
-export interface SuppressionDecision {
+interface SuppressionDecision {
   kind: "suppressed"
   id: string
   owner: string
@@ -52,32 +52,32 @@ export interface SuppressionDecision {
   at: string
 }
 
-export interface AcceptanceDecision {
+interface AcceptanceDecision {
   kind: "accepted"
   id: string
   at: string
 }
 
-export interface RejectionDecision {
+interface RejectionDecision {
   kind: "rejected"
   id: string
   reason: string
   at: string
 }
 
-export type TriageDecision = SuppressionDecision | AcceptanceDecision | RejectionDecision
+type TriageDecision = SuppressionDecision | AcceptanceDecision | RejectionDecision
 
 /** What the triage state file persists. One decision per stable finding id. */
-export interface TriageState {
+interface TriageState {
   version: number
   owners: Record<string, string>
   decisions: TriageDecision[]
 }
 
-export type TriageStatus = "open" | "accepted" | "rejected" | "suppressed"
+type TriageStatus = "open" | "accepted" | "rejected" | "suppressed"
 
 /** One finding as the triage UI sees it. */
-export interface TriageEntry {
+interface TriageEntry {
   id: string
   finding: AuditFinding
   severity: FindingSeverity
@@ -95,14 +95,14 @@ export interface TriageEntry {
 }
 
 /** A finding dropped before triage because it is not a finding yet. */
-export interface TriageDropped {
+interface TriageDropped {
   id: string
   ruleId: string
   path: string
   reason: string
 }
 
-export interface TriageSummary {
+interface TriageSummary {
   total: number
   open: number
   accepted: number
@@ -121,12 +121,12 @@ export interface TriageResult {
   duplicates: number
 }
 
-export interface TriageGroup {
+interface TriageGroup {
   owner: string
   entries: TriageEntry[]
 }
 
-export interface SuppressInput {
+interface SuppressInput {
   owner: string
   reason: string
   expires?: string
@@ -203,7 +203,7 @@ function summarize(entries: readonly TriageEntry[], dropped: number): TriageSumm
   return summary
 }
 
-export interface BuildTriageOptions {
+interface BuildTriageOptions {
   findings: readonly AuditFinding[]
   state?: Pick<TriageState, "owners" | "decisions">
   /** YYYY-MM-DD; defaults to today (UTC). */
@@ -321,116 +321,109 @@ export function parseTriageState(json: string): TriageState {
 
 /**
  * The triage decision store: one decision per stable finding id, plus explicit
- * owner assignments. Mirrors the seen store: load is forgiving, save is atomic,
- * and a malformed file degrades to an empty queue.
+ * owner assignments. Load is forgiving, save is atomic, and a malformed file
+ * degrades to an empty queue.
  */
-class TriageStore {
-  private readonly decisions = new Map<string, TriageDecision>()
-  private readonly owners = new Map<string, string>()
-  private changed = false
+interface TriageStore {
+  readonly file: string | undefined
+  readonly clock: () => Date
+  decisions: Map<string, TriageDecision>
+  owners: Map<string, string>
+  changed: boolean
+}
 
-  private constructor(
-    private readonly file: string | undefined,
-    private readonly clock: () => Date,
-  ) {}
-
-  static load(root: string, clock: () => Date = () => new Date()): TriageStore {
-    return TriageStore.loadFile(join(root, AUDIT_TRIAGE_PATH), clock)
+function loadStoreFile(file: string, clock: () => Date = () => new Date()): TriageStore {
+  const store: TriageStore = { file, clock, decisions: new Map(), owners: new Map(), changed: false }
+  if (!existsSync(file)) return store
+  try {
+    const state = parseTriageState(readFileSync(file, "utf-8"))
+    for (const decision of state.decisions) store.decisions.set(decision.id, decision)
+    for (const [id, owner] of Object.entries(state.owners)) store.owners.set(id, owner)
+  } catch {
+    // Derived human state must never break a run: a torn file is an empty queue.
   }
+  return store
+}
 
-  static loadFile(file: string, clock: () => Date = () => new Date()): TriageStore {
-    const store = new TriageStore(file, clock)
-    if (!existsSync(file)) return store
-    try {
-      const state = parseTriageState(readFileSync(file, "utf-8"))
-      for (const decision of state.decisions) store.decisions.set(decision.id, decision)
-      for (const [id, owner] of Object.entries(state.owners)) store.owners.set(id, owner)
-    } catch {
-      // Derived human state must never break a run: a torn file is an empty queue.
-    }
-    return store
-  }
+function loadStore(root: string, clock: () => Date = () => new Date()): TriageStore {
+  return loadStoreFile(join(root, AUDIT_TRIAGE_PATH), clock)
+}
 
-  snapshot(): TriageState {
-    return {
-      version: TRIAGE_VERSION,
-      owners: Object.fromEntries(this.owners),
-      decisions: [...this.decisions.values()].sort((left, right) => left.id.localeCompare(right.id)),
-    }
+function storeSnapshot(store: TriageStore): TriageState {
+  return {
+    version: TRIAGE_VERSION,
+    owners: Object.fromEntries(store.owners),
+    decisions: [...store.decisions.values()].sort((left, right) => left.id.localeCompare(right.id)),
   }
+}
 
-  assign(id: string, owner: string): string | undefined {
-    const value = owner.trim()
-    if (value === "") return "an owner is required"
-    this.owners.set(id, value)
-    this.changed = true
-    return undefined
-  }
+function setDecision(store: TriageStore, decision: TriageDecision): void {
+  store.decisions.set(decision.id, decision)
+  store.changed = true
+}
 
-  accept(id: string): void {
-    this.set({ kind: "accepted", id, at: this.now() })
-  }
+function assignOwner(store: TriageStore, id: string, owner: string): string | undefined {
+  const value = owner.trim()
+  if (value === "") return "an owner is required"
+  store.owners.set(id, value)
+  store.changed = true
+  return undefined
+}
 
-  reject(id: string, reason: string): string | undefined {
-    const value = reason.trim()
-    if (value === "") return "a rejection reason is required"
-    this.set({ kind: "rejected", id, reason: value, at: this.now() })
-    return undefined
-  }
+function acceptFinding(store: TriageStore, id: string): void {
+  setDecision(store, { kind: "accepted", id, at: store.clock().toISOString() })
+}
 
-  suppress(id: string, input: SuppressInput): string | undefined {
-    const owner = input.owner.trim()
-    const reason = input.reason.trim()
-    if (owner === "") return "a suppression owner is required"
-    if (reason === "") return "a suppression reason is required"
-    const expires = input.expires?.trim()
-    if (expires !== undefined && expires !== "" && !isValidExpiry(expires)) {
-      return "suppression expiry must be a real YYYY-MM-DD date"
-    }
-    const decision: SuppressionDecision = { kind: "suppressed", id, owner, reason, at: this.now() }
-    if (expires !== undefined && expires !== "") decision.expires = expires
-    this.set(decision)
-    return undefined
-  }
+function rejectFinding(store: TriageStore, id: string, reason: string): string | undefined {
+  const value = reason.trim()
+  if (value === "") return "a rejection reason is required"
+  setDecision(store, { kind: "rejected", id, reason: value, at: store.clock().toISOString() })
+  return undefined
+}
 
-  /** Drop the decision for one finding; true when one existed. */
-  clear(id: string): boolean {
-    const removed = this.decisions.delete(id)
-    if (removed) this.changed = true
-    return removed
+function suppressFinding(store: TriageStore, id: string, input: SuppressInput): string | undefined {
+  const owner = input.owner.trim()
+  const reason = input.reason.trim()
+  if (owner === "") return "a suppression owner is required"
+  if (reason === "") return "a suppression reason is required"
+  const expires = input.expires?.trim()
+  if (expires !== undefined && expires !== "" && !isValidExpiry(expires)) {
+    return "suppression expiry must be a real YYYY-MM-DD date"
   }
+  const decision: SuppressionDecision = { kind: "suppressed", id, owner, reason, at: store.clock().toISOString() }
+  if (expires !== undefined && expires !== "") decision.expires = expires
+  setDecision(store, decision)
+  return undefined
+}
 
-  /** Persist atomically; a no-op session writes nothing. */
-  save(): void {
-    if (!this.file || !this.changed) return
-    const payload = JSON.stringify(this.snapshot(), null, 2) + "\n"
-    mkdirSync(dirname(this.file), { recursive: true })
-    const temporary = this.file + ".tmp-" + String(process.pid)
-    try {
-      writeFileSync(temporary, payload, "utf-8")
-      renameSync(temporary, this.file)
-    } catch (error) {
-      rmSync(temporary, { force: true })
-      throw error
-    }
-    this.changed = false
-  }
+/** Drop the decision for one finding; true when one existed. */
+function clearFindingDecision(store: TriageStore, id: string): boolean {
+  const removed = store.decisions.delete(id)
+  if (removed) store.changed = true
+  return removed
+}
 
-  private now(): string {
-    return this.clock().toISOString()
+/** Persist atomically; a no-op session writes nothing. */
+function saveStore(store: TriageStore): void {
+  if (!store.file || !store.changed) return
+  const payload = JSON.stringify(storeSnapshot(store), null, 2) + "\n"
+  mkdirSync(dirname(store.file), { recursive: true })
+  const temporary = store.file + ".tmp-" + String(process.pid)
+  try {
+    writeFileSync(temporary, payload, "utf-8")
+    renameSync(temporary, store.file)
+  } catch (error) {
+    rmSync(temporary, { force: true })
+    throw error
   }
-
-  private set(decision: TriageDecision): void {
-    this.decisions.set(decision.id, decision)
-    this.changed = true
-  }
+  store.changed = false
 }
 
 // ---------------------------------------------------------------------------
 // Findings source
 // ---------------------------------------------------------------------------
 
-export interface AuditFindingsSource {
+interface AuditFindingsSource {
   findings: AuditFinding[]
   /** Sidecar path the findings came from. */
   path?: string
@@ -495,7 +488,7 @@ export function groupTriage(entries: readonly TriageEntry[]): TriageGroup[] {
     })
 }
 
-export interface TriageRow {
+interface TriageRow {
   id: string
   title: string
   severity: FindingSeverity
@@ -599,14 +592,14 @@ export type TriageAction =
   | { kind: "assign"; owner: string }
   | { kind: "create-ticket"; owner?: string }
 
-export interface TriageActionOutcome {
+interface TriageActionOutcome {
   ok: boolean
   message: string
   /** Repository-relative ticket path on a successful create-ticket. */
   ticket?: string
 }
 
-export interface TriageSessionOptions {
+interface TriageSessionOptions {
   /** Repository root. */
   root: string
   /** Explicit findings; omitted reads the newest docs/audit sidecar. */
@@ -667,7 +660,7 @@ export class TriageSession {
     const loaded: AuditFindingsSource = options.findings
       ? { findings: [...options.findings] }
       : latestAuditFindings(options.root)
-    const store = options.stateFile ? TriageStore.loadFile(options.stateFile) : TriageStore.load(options.root)
+    const store = options.stateFile ? loadStoreFile(options.stateFile) : loadStore(options.root)
     const tickets = indexExistingTickets(options.root)
     return new TriageSession(options, loaded.findings, store, tickets, loaded.path, loaded.warning)
   }
@@ -706,22 +699,22 @@ export class TriageSession {
     if (!entry) return { ok: false, message: "unknown finding " + id }
     if (action.kind === "create-ticket") return this.ticket(entry, action.owner)
     if (action.kind === "accept") {
-      this.store.accept(id)
+      acceptFinding(this.store, id)
     } else if (action.kind === "clear") {
-      if (!this.store.clear(id)) return { ok: false, message: "no triage decision to clear" }
+      if (!clearFindingDecision(this.store, id)) return { ok: false, message: "no triage decision to clear" }
     } else if (action.kind === "reject") {
-      const error = this.store.reject(id, action.reason)
+      const error = rejectFinding(this.store, id, action.reason)
       if (error) return { ok: false, message: error }
     } else if (action.kind === "suppress") {
       const input: SuppressInput = { owner: action.owner, reason: action.reason }
       if (action.expires !== undefined) input.expires = action.expires
-      const error = this.store.suppress(id, input)
+      const error = suppressFinding(this.store, id, input)
       if (error) return { ok: false, message: error }
     } else if (action.kind === "assign") {
-      const error = this.store.assign(id, action.owner)
+      const error = assignOwner(this.store, id, action.owner)
       if (error) return { ok: false, message: error }
     }
-    this.store.save()
+    saveStore(this.store)
     this.queue = this.compute()
     return { ok: true, message: describeAction(action, id) }
   }
@@ -756,7 +749,7 @@ export class TriageSession {
   private compute(): TriageResult {
     return buildTriage({
       findings: this.findings,
-      state: this.store.snapshot(),
+      state: storeSnapshot(this.store),
       today: this.day,
       tickets: this.tickets,
     })

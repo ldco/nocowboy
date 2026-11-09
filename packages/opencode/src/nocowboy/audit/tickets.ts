@@ -97,11 +97,6 @@ export function indexExistingTickets(root: string): TicketIndex {
   return { ids, paths }
 }
 
-/** Repository-relative ticket path for a finding, or undefined when none exists. */
-export function findTicketForFinding(root: string, id: string): string | undefined {
-  return indexExistingTickets(root).paths.get(id)
-}
-
 function ticketSlug(finding: AuditFinding): string {
   const short = finding.id.replace(/^af_/, "").slice(0, 12)
   const base = slugifyTitle(finding.ruleId) || "audit-finding"
@@ -152,7 +147,7 @@ function ticketMarkdown(finding: AuditFinding, title: string, owner?: string): s
   return lines.join("\n") + "\n"
 }
 
-export interface CreateTicketOptions {
+interface CreateTicketOptions {
   root: string
   finding: AuditFinding
   /** Release tag or folder name (`v1.27.0`, `1.27.0`); omitted writes to the inbox root. */
@@ -163,7 +158,7 @@ export interface CreateTicketOptions {
   index?: TicketIndex
 }
 
-export interface TicketFileResult {
+interface TicketFileResult {
   /** True when this call wrote the ticket. */
   created: boolean
   /** True when the stable id already had a ticket somewhere. */

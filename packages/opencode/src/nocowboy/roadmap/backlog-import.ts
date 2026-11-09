@@ -67,7 +67,7 @@ export interface RoadmapData {
   [key: string]: unknown
 }
 
-export interface ImportResult {
+interface ImportResult {
   ok: boolean
   added: number
   skipped: number
