@@ -4,6 +4,7 @@ import { Effect, Fiber, Queue, Stream, Schema } from "effect"
 import path from "node:path"
 import { existsSync } from "node:fs"
 import { readRoadmapMerged } from "@/nocowboy/roadmap/archive"
+import { formatResumeState, resumeState } from "@/nocowboy/roadmap/resume-state"
 import { renderInteractionSurface } from "@/nocowboy/roadmap/touch-map"
 import * as MultiRunner from "@/nocowboy/roadmap/multi-runner"
 import { InstanceState } from "@/effect/instance-state"
@@ -754,6 +755,10 @@ export const WorktreeTool = Tool.define(
               ? `Worktree merged — ${roadmapAudit.startsWith("Roadmap-wide audit (audit #2) — PASS") ? "audit PASS" : "audit needs attention"}`
               : "Worktree merged",
             output: [
+              // First line: the merge changed the stop state, so say where the
+              // run stands now instead of making the conductor re-read it.
+              formatResumeState(resumeState(ctx.directory)),
+              "",
               `Merged "${id}" into the trunk${result.sha ? ` at ${result.sha.slice(0, 12)}` : ""}.`,
               `branch: ${result.info.branch}`,
               result.committed ? "committed: yes" : "committed: no (worktree was already committed)",

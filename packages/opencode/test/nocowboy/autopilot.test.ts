@@ -1083,6 +1083,77 @@ describe("Autopilot.preflightInstruction", () => {
     expect(text).toContain("</roadmap-preflight>")
   })
 
+  it("prints the runner-queue state and one deterministic next step", () => {
+    const text = Autopilot.preflightInstruction({
+      health: "Roadmap health: ok — 3 feature(s)",
+      inProgress: [],
+      inReview: [],
+      merged: ["c"],
+      worktrees: [],
+      queue: {
+        pendingMerges: ["d"],
+        claims: [{ item: "a", runnerId: "runner-1", worktree: "/tmp/wt/a" }],
+        liveRunners: 2,
+      },
+    })
+    expect(text).toContain("claimed by a live runner (do NOT start these again): a (runner-1 — /tmp/wt/a)")
+    expect(text).toContain("merge queued, not landed yet: d")
+    expect(text).toContain("live runner processes: 2")
+    // Resuming reads the state; it does not ask the conductor to rediscover it.
+    expect(text).toContain("NEXT STEP: run the completion audit")
+    expect(text).toContain("promotes the merged items to done without sweeping the archive")
+  })
+
+  it("prints every place a previous process stopped, before any audit runs", () => {
+    // The resume read model: in_progress, in_review, merged-not-done, queued
+    // merges, live claims and open worktrees, plus one deterministic next step.
+    // A resumed run reads this; it never rediscovers the state by scanning or
+    // verifying the whole roadmap first.
+    const text = Autopilot.preflightInstruction({
+      health: "Roadmap health: ok — 6 feature(s)",
+      inProgress: ["repair-c"],
+      inReview: ["review-b"],
+      merged: ["merged-a"],
+      worktrees: [
+        {
+          id: "repair-c",
+          branch: "task/repair-c",
+          directory: "/tmp/wt/repair-c",
+          dirty: ["src/a.ts"],
+          commits: 2,
+        } as never,
+      ],
+      queue: {
+        pendingMerges: ["queued-d"],
+        claims: [],
+        liveRunners: 1,
+      },
+    })
+    expect(text).toContain("Where the previous process stopped:")
+    expect(text).toContain("- in_progress in docs/roadmap.json: repair-c")
+    expect(text).toContain("- open task worktrees:")
+    expect(text).toContain("repair-c: 1 uncommitted file(s), 2 commit(s) on task/repair-c")
+    expect(text).toContain("- with the reviewer (in_review): review-b")
+    expect(text).toContain("- merged, awaiting audit #2: merged-a")
+    expect(text).toContain("- merge queued, not landed yet: queued-d")
+    expect(text).toContain("- live runner processes: 1")
+    expect(text).toContain("RESUME FIRST: continue repair-c")
+    expect(text).toContain("NEXT STEP: resume repair-c first")
+    // The state block is self-contained: it opens and closes the preflight.
+    expect(text.indexOf("Where the previous process stopped:")).toBeLessThan(text.indexOf("NEXT STEP:"))
+  })
+
+  it("names the open item as the next step while work is in flight", () => {
+    const text = Autopilot.preflightInstruction({
+      health: "Roadmap health: ok — 2 feature(s)",
+      inProgress: ["a"],
+      inReview: [],
+      merged: ["c"],
+      worktrees: [],
+    })
+    expect(text).toContain("NEXT STEP: resume a first")
+  })
+
   it("says the plan is clean when no worktree and no stage exist", () => {
     const text = Autopilot.preflightInstruction({
       health: "Roadmap health: ok — 2 feature(s)",

@@ -777,6 +777,16 @@ export namespace Autopilot {
     worktrees: TaskWorktreeInfo[]
     /** The session already runs inside an item worktree. */
     insideWorktree?: boolean
+    /**
+     * Durable runner-queue state (live claims, items waiting to merge). The
+     * roadmap statuses alone cannot show an item a runner holds or one whose
+     * merge is queued but not yet landed.
+     */
+    queue?: {
+      pendingMerges: string[]
+      claims: Array<{ item: string; runnerId: string; worktree?: string }>
+      liveRunners: number
+    }
   }): string {
     const lines = ["<roadmap-preflight>", input.health]
     const inFlight = new Set([...input.inProgress, ...input.worktrees.map((item) => item.id)])
@@ -796,6 +806,19 @@ export namespace Autopilot {
     }
     if (input.inReview.length > 0) lines.push(`- with the reviewer (in_review): ${input.inReview.join(", ")}`)
     if (input.merged.length > 0) lines.push(`- merged, awaiting audit #2: ${input.merged.join(", ")}`)
+    if (input.queue) {
+      if (input.queue.claims.length > 0) {
+        lines.push(
+          `- claimed by a live runner (do NOT start these again): ${input.queue.claims
+            .map((claim) => `${claim.item} (${claim.runnerId}${claim.worktree ? ` — ${claim.worktree}` : ""})`)
+            .join(", ")}`,
+        )
+      }
+      if (input.queue.pendingMerges.length > 0) {
+        lines.push(`- merge queued, not landed yet: ${input.queue.pendingMerges.join(", ")}`)
+      }
+      if (input.queue.liveRunners > 0) lines.push(`- live runner processes: ${input.queue.liveRunners}`)
+    }
 
     if (input.insideWorktree) {
       lines.push(
@@ -817,6 +840,18 @@ export namespace Autopilot {
         `Merged items await audit #2 (${input.merged.join(", ")}); the audit runs only after the in-flight items above are finished.`,
       )
     }
+    // One deterministic next step, computed from the same facts. Resuming a run
+    // must be a read, not a rediscovery: the conductor acts on this line.
+    lines.push(
+      "",
+      input.insideWorktree
+        ? "NEXT STEP: finish this item in its worktree (reviewer → worktree review → worktree finish); do not touch the trunk roadmap."
+        : inFlight.size > 0
+          ? `NEXT STEP: resume ${[...inFlight].join(", ")} first — merge those, then the completion audit promotes them to done.`
+          : input.merged.length > 0
+            ? "NEXT STEP: run the completion audit (roadmap_audit action=run) — it promotes the merged items to done without sweeping the archive."
+            : "NEXT STEP: start the next ready batch.",
+    )
     lines.push("</roadmap-preflight>")
     return lines.join("\n")
   }
@@ -1172,6 +1207,60 @@ export namespace Autopilot {
       `scope: ${input.scope.reason}`,
       "This is NOT a completion audit: nothing was promoted to done and merged work is still pending the full sweep at the end of the run.",
       "The dependency boundary is clear; continue with the next ready item.",
+    ].join("\n")
+  }
+
+  /**
+   * A completion audit passed: it verified the merged work in flight plus its
+   * one-hop dependents and promoted them. It is a real verdict (unlike the
+   * scoped early signal), but it is not the whole-archive sweep — say both.
+   */
+  export function auditCompletionPassedText(input: {
+    scope: { features: string[]; mergedSinceLast: string[]; dependents: string[]; reason: string }
+    promoted: string[]
+    returned: string[]
+    /** Merged rows that could not be promoted (no runnable proof). */
+    notPromoted?: string[]
+    done: number
+    total: number
+    durationMs: number
+    directives: number
+  }): string {
+    const skipped = input.notPromoted ?? []
+    return [
+      `AUDIT #2 PASSED — completion audit of the merged work in flight (${input.directives} directive(s), ${(input.durationMs / 1000).toFixed(1)}s).`,
+      `scope: ${input.scope.reason}`,
+      ...(input.promoted.length > 0
+        ? [`promoted to done: ${input.promoted.join(", ")} (roadmap: ${input.done}/${input.total} done).`]
+        : [
+            skipped.length > 0
+              ? `Nothing was promoted: ${skipped.join(", ")} have no verifiable proof (a merged row needs a runnable verify directive and a merge-audit artifact).`
+              : "Nothing was promoted: no merged row was verifiable in this scope.",
+          ]),
+      ...(input.promoted.length > 0 && skipped.length > 0
+        ? [`not promoted (no verifiable proof): ${skipped.join(", ")}`]
+        : []),
+      ...(input.returned.length > 0 ? [`returned to in_progress: ${input.returned.join(", ")}`] : []),
+      "The post-merge gate is clear; you may start the next roadmap item. The finished archive was not re-swept.",
+    ].join("\n")
+  }
+
+  /** A completion audit failed: the merged work in flight was routed back. */
+  export function auditCompletionFailedText(input: {
+    scope: { features: string[]; mergedSinceLast: string[]; dependents: string[]; reason: string }
+    returned: string[]
+    reopened: string[]
+    output?: string
+    timedOut?: boolean
+  }): string {
+    const tail = (input.output ?? "").trimEnd().split("\n").slice(-40).join("\n")
+    return [
+      `AUDIT #2 FAILED — the completion audit found a regression in the merged work in flight${input.timedOut ? " (timeout)" : ""}.`,
+      `scope: ${input.scope.reason}`,
+      ...(input.returned.length > 0 ? [`returned to in_progress: ${input.returned.join(", ")}`] : []),
+      ...(input.reopened.length > 0 ? [`re-opened done feature(s) for a fix: ${input.reopened.join(", ")}`] : []),
+      "Do NOT start new work and do not start a new batch. Fix the trunk, then let the harness re-run the audit.",
+      ...(tail ? ["", "--- last audit output ---", tail] : []),
     ].join("\n")
   }
 

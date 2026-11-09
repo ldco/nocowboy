@@ -58,6 +58,8 @@ export interface AuditMetricsSnapshot {
   runs: number
   fullRuns: number
   scopedRuns: number
+  /** Completion audits: scoped scope, but they promote. */
+  completionRuns: number
 }
 
 export interface AuditSkippedDirective {
@@ -332,7 +334,15 @@ function emptyRun(mode: AuditMode = "full"): AuditRun {
     ok: false,
     mode,
     scope: { mode, features: [], mergedSinceLast: [], dependents: [], reason: "the audit did not run" },
-    metrics: { scopeSize: 0, directives: 0, durationMs: 0, runs: 0, fullRuns: 0, scopedRuns: 0 },
+    metrics: {
+      scopeSize: 0,
+      directives: 0,
+      durationMs: 0,
+      runs: 0,
+      fullRuns: 0,
+      scopedRuns: 0,
+      completionRuns: 0,
+    },
     skipped: [],
     head: "",
     done: 0,
@@ -355,6 +365,7 @@ export interface AuditMetricTotals {
   runs: number
   fullRuns: number
   scopedRuns: number
+  completionRuns: number
   totalDurationMs: number
   updatedAt: string
 }
@@ -375,6 +386,7 @@ export function readAuditMetrics(root: string): AuditMetricTotals | undefined {
       runs: num(parsed.runs),
       fullRuns: num(parsed.fullRuns),
       scopedRuns: num(parsed.scopedRuns),
+      completionRuns: num(parsed.completionRuns),
       totalDurationMs: num(parsed.totalDurationMs),
       updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
     }
@@ -391,6 +403,7 @@ function recordAuditMetrics(
     runs: 0,
     fullRuns: 0,
     scopedRuns: 0,
+    completionRuns: 0,
     totalDurationMs: 0,
     updatedAt: "",
   }
@@ -398,6 +411,7 @@ function recordAuditMetrics(
     runs: previous.runs + 1,
     fullRuns: previous.fullRuns + (input.mode === "full" ? 1 : 0),
     scopedRuns: previous.scopedRuns + (input.mode === "scoped" ? 1 : 0),
+    completionRuns: previous.completionRuns + (input.mode === "completion" ? 1 : 0),
     totalDurationMs: previous.totalDurationMs + Math.max(0, input.durationMs),
     updatedAt: new Date().toISOString(),
   }
@@ -414,13 +428,22 @@ function recordAuditMetrics(
     runs: totals.runs,
     fullRuns: totals.fullRuns,
     scopedRuns: totals.scopedRuns,
+    completionRuns: totals.completionRuns,
   }
 }
 
-function timeoutFromEnv(): number {
+/**
+ * Hard ceiling for one verifier run. Ten minutes, not thirty: a verifier that
+ * has not reached a verdict in ten minutes is stuck (the whole active plan plus
+ * archive is 321 features / 925 directives on this repo, and that run was the
+ * one users watched for >4 minutes with no end in sight). A slower project can
+ * raise it explicitly with NOCOWBOY_ROADMAP_AUDIT_TIMEOUT_MS (max 60 min).
+ */
+export function auditTimeoutMs(): number {
   const raw = Number(process.env["NOCOWBOY_ROADMAP_AUDIT_TIMEOUT_MS"])
-  return Number.isFinite(raw) && raw >= 1000 ? Math.min(raw, 60 * 60 * 1000) : 30 * 60 * 1000
+  return Number.isFinite(raw) && raw >= 1000 ? Math.min(raw, 60 * 60 * 1000) : 10 * 60 * 1000
 }
+
 
 function killTree(proc: { pid: number; kill: () => void }) {
   if (process.platform !== "win32") {
@@ -968,6 +991,52 @@ function commitReviewMetadata(
   return { ok: true, committed: true, ...(warning ? { warning } : {}) }
 }
 
+export interface MergeProofCheck {
+  /** merge sha is not an ancestor of the audited HEAD */
+  unproven: string[]
+  /** the commit is in the trunk, but no merge-audit artifact certifies it */
+  missingArtifact: string[]
+  /** items merged with execution isolation disabled by a human waiver */
+  waivers: string[]
+}
+
+/**
+ * The merge SHA recorded by `finish`/`reconcile` is the only durable proof that
+ * the item's commit is in this trunk (the task branch is deleted after the
+ * merge). A merged row whose proof is not an ancestor of HEAD is a false merge:
+ * a passing verifier must not promote it to done. Shared by the full completion
+ * sweep and the scoped completion audit, so both gates stay identical.
+ */
+export function checkMergeProofs(root: string, features: any[]): MergeProofCheck {
+  const unproven: string[] = []
+  const missingArtifact: string[] = []
+  const waivers: string[] = []
+  for (const feature of features) {
+    const id = feature?.id
+    const sha = feature?.review?.merged_sha
+    if (typeof id !== "string" || typeof sha !== "string" || sha.length === 0) continue
+    if (!commitInTrunk(root, sha)) {
+      unproven.push(id)
+      continue
+    }
+    // The commit is in HEAD, but the writer's contract is an artifact: a row
+    // without one was not produced by a real finish. Audit #2 must not promote
+    // it, even if a hand edit managed to write a plausible merged_sha.
+    const proof = verifyMergeArtifact(root, id, { mode: "history", mergedSha: sha })
+    if (!proof.ok) {
+      missingArtifact.push(id)
+      continue
+    }
+    // A human waiver disables execution isolation. It is legal, but audit #2
+    // must report it: an invisible waiver is why the sandbox silently rotted.
+    if (proof.artifact.version !== 1 && proof.artifact.sandbox?.mode === "off") {
+      const waiver = proof.artifact.sandbox.waiver
+      waivers.push(`${id}${waiver ? ` (owner: ${waiver.owner}, expires: ${waiver.expires})` : ""}`)
+    }
+  }
+  return { unproven, missingArtifact, waivers }
+}
+
 export interface AuditInput {
   root: string
   command?: string
@@ -977,9 +1046,11 @@ export interface AuditInput {
    */
   scope?: "active" | "all"
   /**
-   * Audit mode. `full` is the completion sweep and the only mode that
-   * promotes `merged` to `done`; `scoped` is a dependency-boundary check of
-   * merged-since-last plus one-hop dependents. Defaults from `scope`:
+   * Audit mode. `full` is the explicit whole-roadmap sweep (`--all`, only from
+   * a requested release audit); `scoped` is the early dependency-boundary check
+   * of merged-since-last plus one-hop dependents; `completion` verifies every
+   * merged row plus its one-hop dependents and promotes the passing ones to
+   * `done` without ever running the whole archive. Defaults from `scope`:
    * "all" -> full, "active" -> scoped.
    */
   mode?: AuditMode
@@ -1081,9 +1152,17 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
     }
   }
 
-  const timeoutMs = input.timeoutMs ?? timeoutFromEnv()
-  if (mode === "scoped") {
-    return runScoped({ input, rows, scope, timeoutMs, warnings, summary })
+  const timeoutMs = input.timeoutMs ?? auditTimeoutMs()
+  if (mode !== "full") {
+    return runScoped({
+      input,
+      rows,
+      scope,
+      timeoutMs,
+      warnings,
+      summary,
+      promote: mode === "completion",
+    })
   }
   // The full path always needs a verifier; the branch above is unreachable
   // here, but this keeps the type honest.
@@ -1224,36 +1303,10 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
   }
 
   const auditHead = head(input.root)
-  // The merge SHA recorded by `finish`/`reconcile` is the only durable proof
-  // that the item's commit is in this trunk (the task branch is deleted after
-  // the merge). A merged row whose proof is not an ancestor of HEAD is a false
-  // merge: a passing verifier must not promote it to done.
-  const unprovenMerged: string[] = []
-  const missingMergeProof: string[] = []
-  const sandboxWaivers: string[] = []
-  for (const feature of reviewed as any[]) {
-    const id = feature?.id
-    const sha = feature?.review?.merged_sha
-    if (typeof id !== "string" || typeof sha !== "string" || sha.length === 0) continue
-    if (!commitInTrunk(input.root, sha)) {
-      unprovenMerged.push(id)
-      continue
-    }
-    // The commit is in HEAD, but the writer's contract is an artifact: a row
-    // without one was not produced by a real finish. Audit #2 must not promote
-    // it, even if a hand edit managed to write a plausible merged_sha.
-    const proof = verifyMergeArtifact(input.root, id, { mode: "history", mergedSha: sha })
-    if (!proof.ok) {
-      missingMergeProof.push(id)
-      continue
-    }
-    // A human waiver disables execution isolation. It is legal, but audit #2
-    // must report it: an invisible waiver is why the sandbox silently rotted.
-    if (proof.artifact.version !== 1 && proof.artifact.sandbox?.mode === "off") {
-      const waiver = proof.artifact.sandbox.waiver
-      sandboxWaivers.push(`${id}${waiver ? ` (owner: ${waiver.owner}, expires: ${waiver.expires})` : ""}`)
-    }
-  }
+  const { unproven: unprovenMerged, missingArtifact: missingMergeProof, waivers: sandboxWaivers } = checkMergeProofs(
+    input.root,
+    reviewed as any[],
+  )
   if (unprovenMerged.length > 0) {
     warnings.push(
       `merged item(s) have no commit in the audited trunk: ${unprovenMerged.join(", ")}; they cannot be promoted to done`,
@@ -1510,13 +1563,14 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
 }
 
 /**
- * Scoped dependency-boundary audit.
+ * Scoped audit: the dependency boundary and, in `completion` mode, the
+ * promotion gate.
  *
- * It verifies exactly the computed scope's own directives: the merged work that
- * no audit covers yet plus its one-hop dependents. It never runs the
- * whole-project verifier, never promotes, and never writes a `done` status — a
- * PASS only records the early signal (so the dependent can be scheduled) and a
- * FAIL routes the affected features back to work.
+ * It verifies exactly the computed scope's own directives and never runs the
+ * whole-project verifier. `scoped` records an early signal and promotes
+ * nothing; `completion` also checks each merged row's merge proof and promotes
+ * the passing ones to `done`. Neither reads the archive, so resuming or
+ * finishing a run costs the size of the work in flight, not the whole plan.
  */
 async function runScoped(args: {
   input: AuditInput
@@ -1525,8 +1579,11 @@ async function runScoped(args: {
   timeoutMs: number
   warnings: string[]
   summary: Autopilot.RoadmapSummary
+  /** `completion` promotes the passing merged rows; `scoped` never does. */
+  promote: boolean
 }): Promise<AuditRun> {
-  const { input, scope } = args
+  const { input, scope, promote } = args
+  const mode: AuditMode = promote ? "completion" : "scoped"
   const warnings = [...args.warnings]
   const started = Date.now()
   const byId = new Map<string, any>()
@@ -1549,12 +1606,35 @@ async function runScoped(args: {
   const ok = !interrupted && verified.failures.length === 0
   const auditHead = head(input.root)
   const reason = verified.failures.map((failure) => failure.text).join("\n")
+  // Promotion is a claim that the code is in this trunk. A merged row whose
+  // recorded commit is not an ancestor of HEAD (or that has no merge-audit
+  // artifact) must go back to work instead of being promoted, exactly as in the
+  // full sweep — the proof gate is not a property of the sweep's size.
+  const proof = promote
+    ? checkMergeProofs(input.root, selected.filter((feature) => statusOf(feature) === "merged"))
+    : { unproven: [] as string[], missingArtifact: [] as string[], waivers: [] as string[] }
+  if (promote && proof.unproven.length > 0) {
+    warnings.push(
+      `merged item(s) have no commit in the audited trunk: ${proof.unproven.join(", ")}; they cannot be promoted to done`,
+    )
+  }
+  if (promote && proof.missingArtifact.length > 0) {
+    warnings.push(
+      `merged item(s) have no merge-audit artifact for their recorded commit: ${proof.missingArtifact.join(", ")}; they cannot be promoted to done`,
+    )
+  }
+  if (promote && proof.waivers.length > 0) {
+    warnings.push(
+      `sandbox waiver(s) in effect: ${proof.waivers.join(", ")}; these items merged with execution isolation disabled by a human waiver`,
+    )
+  }
+  const rejected = [...proof.unproven, ...proof.missingArtifact]
   const verdict: ReviewAudit = {
     ok,
     at: new Date().toISOString(),
     ...(auditHead ? { head: auditHead } : {}),
-    command: `scoped verify (${scope.features.length} feature(s))`,
-    mode: "scoped",
+    command: `${mode} verify (${scope.features.length} feature(s))`,
+    mode,
     scope: {
       features: scope.features,
       mergedSinceLast: scope.mergedSinceLast,
@@ -1590,16 +1670,40 @@ async function runScoped(args: {
       }),
     )
   }
+  for (const id of rejected) {
+    if (plans.has(id)) continue
+    plans.set(
+      id,
+      planRemediation({
+        feature: byId.get(id),
+        failed: [{ type: "cmd", target: "git merge-base --is-ancestor <merged_sha> HEAD" }],
+        reason: proof.unproven.includes(id)
+          ? "merged_sha is not in the audited HEAD"
+          : "no merge-audit artifact proves the recorded merge",
+        dependents: byIdDependents.get(id) ?? 0,
+      }),
+    )
+  }
 
-  // Only the failing merged rows are returned; a sibling that passed stays
-  // merged (and a later full sweep promotes it).
+  // Only the failing merged rows are returned; a sibling that passed is
+  // promoted (completion) or keeps its early-signal verdict (scoped).
   const returnOnly = interrupted ? [] : [...failedIds].filter((id) => mergedInScope.includes(id))
   const settled =
     mergedInScope.length > 0
-      ? settleReviews(input.root, verdict, { only: mergedInScope, promote: false, returnOnly })
+      ? settleReviews(input.root, verdict, {
+          only: mergedInScope,
+          promote,
+          returnOnly,
+          ...(rejected.length > 0 ? { reject: rejected } : {}),
+        })
       : { ok: true, promoted: [] as string[], returned: [] as string[], skipped: [] as string[], warnings: [] as string[] }
   if (!settled.ok) warnings.push(`could not settle scoped reviews: ${settled.error ?? "unknown error"}`)
   warnings.push(...settled.warnings)
+  for (const id of settled.skipped) {
+    warnings.push(
+      `${id}: not promoted — merged without a verify directive (nothing was audited)`,
+    )
+  }
 
   const failedDone = interrupted ? [] : [...failedIds].filter((id) => doneInScope.includes(id))
   const reopen =
@@ -1617,39 +1721,49 @@ async function runScoped(args: {
     warnings.push(...attached.warnings)
   }
 
-  if (mergedInScope.length > 0 || settled.returned.length > 0 || reopen.reopened.length > 0) {
+  if (mergedInScope.length > 0 || settled.returned.length > 0 || reopen.reopened.length > 0 || settled.promoted.length > 0) {
     const message = ok
-      ? `docs(roadmap): scoped audit passed — record early signal for ${mergedInScope.length} merged feature(s)`
-      : `docs(roadmap): scoped audit failed — return ${settled.returned.length} to in_progress` +
+      ? promote
+        ? `docs(roadmap): completion audit passed — promote ${settled.promoted.length} merged feature(s) to done`
+        : `docs(roadmap): scoped audit passed — record early signal for ${mergedInScope.length} merged feature(s)`
+      : `docs(roadmap): ${mode} audit failed — return ${settled.returned.length} to in_progress` +
         (reopen.reopened.length > 0 ? `, re-open ${reopen.reopened.length} done feature(s)` : "")
     const committed = commitReviewMetadata(input.root, message)
-    if (!committed.ok) warnings.push(`could not commit the scoped audit result: ${committed.error ?? "unknown error"}`)
+    if (!committed.ok) warnings.push(`could not commit the ${mode} audit result: ${committed.error ?? "unknown error"}`)
     else if (committed.warning) warnings.push(committed.warning)
   }
 
-  if (settled.promoted.length > 0) {
-    // Invariant: a scoped audit must never promote. Reaching this is a harness
-    // bug, so report FAIL instead of a false promotion.
+  if (!promote && settled.promoted.length > 0) {
+    // Invariant: a boundary audit must never promote. Reaching this is a
+    // harness bug, so report FAIL instead of a false promotion.
     warnings.push("scoped audit promotion invariant violated: a scoped PASS must not promote merged work")
   }
-  warnings.push(
-    "scoped audit is an early boundary signal; merged work is still promoted only by the full completion audit",
-  )
+  if (promote) {
+    if (ok && mergedInScope.length > 0 && settled.promoted.length === 0 && settled.skipped.length === 0) {
+      warnings.push(
+        `the completion audit passed but promoted nothing: ${mergedInScope.join(", ")} stay merged (their merge proof or verify directive is missing)`,
+      )
+    }
+  } else {
+    warnings.push(
+      "scoped audit is an early boundary signal; merged work is promoted by the completion audit at the end of the run",
+    )
+  }
 
   const after = readRoadmapFile(input.root)
   const finalSummary = after.error ? args.summary : Autopilot.roadmapSummaryFrom(after.json)
   const durationMs = Date.now() - started
   const metrics = recordAuditMetrics(input.root, {
-    mode: "scoped",
+    mode,
     scopeSize: scope.features.length,
     directives: countDirectives(args.rows as ScopeFeature[], scope.features),
     durationMs,
   })
   return {
-    ok: ok && settled.ok && reopen.ok && settled.promoted.length === 0,
+    ok: ok && settled.ok && reopen.ok && (promote || settled.promoted.length === 0),
     command: verdict.command,
     head: auditHead,
-    mode: "scoped",
+    mode,
     scope,
     metrics,
     skipped: verified.skipped,
@@ -1661,9 +1775,9 @@ async function runScoped(args: {
     ...(interrupted ? { interrupted: true } : {}),
     output: reason,
     durationMs,
-    promoted: [],
+    promoted: settled.promoted,
     returned: settled.returned,
-    reopened: reopen.reopened,
+    ...(reopen.reopened.length > 0 ? { reopened: reopen.reopened } : {}),
     warnings,
   }
 }
@@ -1678,10 +1792,13 @@ export function formatResult(
   input: { root?: string; build?: string; forced?: string[]; forcedSkipped?: string[] } = {},
 ): string {
   const scoped = result.mode === "scoped"
+  const completion = result.mode === "completion"
   const lines = [
-    scoped
-      ? `Scoped roadmap audit (audit #2, dependency boundary) — ${result.ok ? "PASS (early signal only)" : "FAIL"}${result.timedOut ? " (timeout)" : ""}`
-      : `Roadmap-wide audit (audit #2) — ${result.ok ? "PASS" : "FAIL"}${result.timedOut ? " (timeout)" : ""}`,
+    completion
+      ? `Completion audit (audit #2, scoped promotion) — ${result.ok ? "PASS" : "FAIL"}${result.timedOut ? " (timeout)" : ""}`
+      : scoped
+        ? `Scoped roadmap audit (audit #2, dependency boundary) — ${result.ok ? "PASS (early signal only)" : "FAIL"}${result.timedOut ? " (timeout)" : ""}`
+        : `Roadmap-wide audit (audit #2) — ${result.ok ? "PASS" : "FAIL"}${result.timedOut ? " (timeout)" : ""}`,
     ...(result.command ? [`command: ${result.command}`] : []),
     ...(result.scope
       ? [
@@ -1691,7 +1808,7 @@ export function formatResult(
       : []),
     ...(result.metrics
       ? [
-          `directives: ${result.metrics.directives} (scope ${result.metrics.scopeSize}), runs: ${result.metrics.runs} (full ${result.metrics.fullRuns}, scoped ${result.metrics.scopedRuns})`,
+          `directives: ${result.metrics.directives} (scope ${result.metrics.scopeSize}), runs: ${result.metrics.runs} (full ${result.metrics.fullRuns}, scoped ${result.metrics.scopedRuns}, completion ${result.metrics.completionRuns})`,
         ]
       : []),
     ...(result.codeAudit
@@ -1726,11 +1843,19 @@ export function formatResult(
     lines.push(
       "",
       result.ok
-        ? "This scoped PASS is an early signal: nothing was promoted to done. Only the full completion audit at the end of the run promotes merged work."
+        ? "This scoped PASS is an early signal: nothing was promoted to done. The completion audit at the end of the run promotes merged work."
         : "The scoped boundary audit FAILED. Affected features were returned/re-opened for a fix; do not start new work.",
     )
   }
-  if (!result.ok && !scoped) {
+  if (completion) {
+    lines.push(
+      "",
+      result.ok
+        ? "This completion audit verified the merged work in flight and its one-hop dependents; it promoted them without sweeping the finished archive."
+        : "The completion audit FAILED. Affected merged features were returned to in_progress; do not start new work until it passes.",
+    )
+  }
+  if (!result.ok && !scoped && !completion) {
     lines.push(
       "",
       "The audit FAILED. Failing items were returned/re-opened for a fix; the harness will work them.",
@@ -1812,11 +1937,13 @@ export async function runIfDue(input: {
     summary = refreshed
   }
 
-  // Full completion sweep only when nothing is actionable (the run is
-  // finishing). While actionable work remains, a dependency boundary only needs
-  // the scoped check: merged-since-last + one-hop dependents. That is also what
-  // keeps a boundary from paying the full `--all` price on every drain.
-  const mode: AuditMode = summary.actionable.length > 0 ? "scoped" : "full"
+  // Resume and finish never run the whole archive: `--all` is an explicit
+  // request (the release audit), never an implicit consequence of "nothing is
+  // actionable". While work remains a boundary only needs the scoped check;
+  // when nothing is actionable the completion audit verifies every merged row
+  // plus its one-hop dependents and promotes the passing ones. Both are bounded
+  // by the work in flight, not by the 321-feature history.
+  const mode: AuditMode = summary.actionable.length > 0 ? "scoped" : "completion"
   const headNow = head(input.root)
   // One verdict per (HEAD, done, mode). `done` must be the PLAIN done count —
   // exactly what `setAudit` stores via `result.done` — otherwise a merged item
@@ -1894,8 +2021,9 @@ export async function runIfDue(input: {
     ...(result.durationMs !== undefined ? { durationMs: result.durationMs } : {}),
   })
   const text = (() => {
-    if ((result.mode ?? mode) === "scoped") {
-      const scope = result.scope ?? { features: [], mergedSinceLast: [], dependents: [], reason: "empty scope" }
+    const ranMode = result.mode ?? mode
+    const scope = result.scope ?? { features: [], mergedSinceLast: [], dependents: [], reason: "empty scope" }
+    if (ranMode === "scoped") {
       return result.ok
         ? Autopilot.auditScopedPassedText({
             scope,
@@ -1903,6 +2031,26 @@ export async function runIfDue(input: {
             directives: result.metrics?.directives ?? 0,
           })
         : Autopilot.auditScopedFailedText({
+            scope,
+            returned: result.returned,
+            reopened: result.reopened ?? [],
+            output: result.output,
+            timedOut: result.timedOut,
+          })
+    }
+    if (ranMode === "completion") {
+      return result.ok
+        ? Autopilot.auditCompletionPassedText({
+            scope,
+            promoted: result.promoted,
+            returned: result.returned,
+            notPromoted: scope.mergedSinceLast.filter((id) => !result.promoted.includes(id)),
+            done: result.done,
+            total: result.total,
+            durationMs: result.durationMs,
+            directives: result.metrics?.directives ?? 0,
+          })
+        : Autopilot.auditCompletionFailedText({
             scope,
             returned: result.returned,
             reopened: result.reopened ?? [],

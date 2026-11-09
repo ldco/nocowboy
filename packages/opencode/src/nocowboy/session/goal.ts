@@ -303,7 +303,9 @@ function read(sessionID: string): Goal | undefined {
               ok: parsed.audit.ok,
               at: typeof parsed.audit.at === "number" ? parsed.audit.at : Date.now(),
               ...(typeof parsed.audit.command === "string" ? { command: parsed.audit.command } : {}),
-              ...(parsed.audit.mode === "full" || parsed.audit.mode === "scoped" ? { mode: parsed.audit.mode } : {}),
+              ...(parsed.audit.mode === "full" || parsed.audit.mode === "scoped" || parsed.audit.mode === "completion"
+                ? { mode: parsed.audit.mode }
+                : {}),
               ...(parsed.audit.scope && typeof parsed.audit.scope === "object"
                 ? { scope: parsed.audit.scope as AuditScope }
                 : {}),
@@ -406,8 +408,9 @@ export namespace GoalService {
   }
 
   /**
-   * Store an audit verdict. Only a passing FULL completion audit clears the
-   * merge debt: a scoped boundary PASS is an early signal and explicitly does
+   * Store an audit verdict. A passing completion audit (`full` or the scoped
+   * `completion` mode, which promotes the merged work in flight) clears the
+   * merge debt. A `scoped` boundary PASS is an early signal and explicitly does
    * not mean the merged work has been promoted.
    */
   export function setAudit(
@@ -425,7 +428,7 @@ export namespace GoalService {
     const goal = read(sessionID)
     if (!goal?.roadmap) return
     goal.audit = { ...audit, at: Date.now() }
-    if (audit.ok && (audit.mode ?? "full") === "full") goal.mergedSinceAudit = 0
+    if (audit.ok && (audit.mode ?? "full") !== "scoped") goal.mergedSinceAudit = 0
     goal.preflight = false
     write(sessionID, goal)
   }

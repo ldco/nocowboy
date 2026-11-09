@@ -14,7 +14,7 @@
 import { normalizeStatus } from "@/nocowboy/roadmap/status"
 import { hasRunnableVerify, runnableVerifyCount } from "@/nocowboy/roadmap/verify"
 
-export type AuditMode = "full" | "scoped"
+export type AuditMode = "full" | "scoped" | "completion"
 
 /** The subset of a roadmap row the scope computation reads. */
 export interface ScopeFeature {
@@ -109,12 +109,18 @@ function orderedIds(features: readonly ScopeFeature[], wanted: Set<string>): str
 /**
  * Compute the audit scope for a roadmap.
  *
- * - `full`: every done and merged feature — the completion audit and the only
- *   mode that may promote `merged` to `done`.
+ * - `full`: every done and merged feature — the explicit whole-roadmap sweep
+ *   (`--all`). It is requested, never implicit: resuming a run must not pay for
+ *   the whole archive.
  * - `scoped`: merged features no passing audit covers yet, plus their declared
  *   one-hop dependents that are themselves done or merged. A dependent is
  *   pulled in because a new merge changed the surface under it: that is the
  *   regression a boundary check exists to catch.
+ * - `completion`: the same dependency boundary, but over EVERY merged row, not
+ *   only the unaudited ones — this run is the one that promotes them to `done`,
+ *   so each of them must have its own proof executed in this audit. Done
+ *   features that no merge touched are not re-run: that is what made finishing
+ *   a run cost as much as auditing the whole archive.
  */
 export function computeAuditScope(features: readonly ScopeFeature[], options: { mode: AuditMode }): AuditScope {
   if (options.mode === "full") {
@@ -140,11 +146,15 @@ export function computeAuditScope(features: readonly ScopeFeature[], options: { 
   }
 
   const rows = features.filter((feature): feature is ScopeFeature => !!feature && typeof feature === "object")
+  // A completion audit promotes, so it covers every merged row: an item whose
+  // earlier scoped PASS recorded an early signal was never promoted, and only
+  // this audit can move it to done.
+  const wantsPromotion = options.mode === "completion"
   const mergedSinceLast = orderedIds(
     rows,
     new Set(
       rows
-        .filter((feature) => statusOf(feature) === "merged" && !audited(feature))
+        .filter((feature) => statusOf(feature) === "merged" && (wantsPromotion || !audited(feature)))
         .map((feature) => idOf(feature))
         .filter((id): id is string => typeof id === "string"),
     ),
@@ -164,12 +174,14 @@ export function computeAuditScope(features: readonly ScopeFeature[], options: { 
   const all = orderedIds(rows, new Set([...mergedSinceLast, ...dependents]))
   const listed = (ids: string[]) => (ids.length > 0 ? ids.join(", ") : "none")
   return {
-    mode: "scoped",
+    mode: options.mode,
     features: all,
     mergedSinceLast,
     dependents,
-    reason:
-      `boundary audit: ${mergedSinceLast.length} merged since the last passing audit (${listed(mergedSinceLast)})` +
-      ` + ${dependents.length} one-hop dependent(s) (${listed(dependents)})`,
+    reason: wantsPromotion
+      ? `completion audit: ${mergedSinceLast.length} merged feature(s) awaiting promotion (${listed(mergedSinceLast)})` +
+        ` + ${dependents.length} one-hop dependent(s) (${listed(dependents)})`
+      : `boundary audit: ${mergedSinceLast.length} merged since the last passing audit (${listed(mergedSinceLast)})` +
+        ` + ${dependents.length} one-hop dependent(s) (${listed(dependents)})`,
   }
 }

@@ -56,8 +56,11 @@ export interface ReviewAudit {
    * Which audit produced the verdict. Absent on legacy rows means `full`.
    * A `scoped` verdict is an early boundary signal: it is durable evidence
    * that the feature's own proof passed, but it never promotes anything.
+   * A `completion` verdict verified the merged work in flight (merged rows plus
+   * one-hop dependents) and promoted the passing ones without sweeping the
+   * finished archive.
    */
-  mode?: "full" | "scoped"
+  mode?: "full" | "scoped" | "completion"
   /** The deterministic scope this verdict covered (see `computeAuditScope`). */
   scope?: { features: string[]; mergedSinceLast: string[]; dependents: string[]; reason: string }
 }

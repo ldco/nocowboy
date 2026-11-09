@@ -24,6 +24,7 @@ import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - s
 import { BackgroundProcess } from "@/nocowboy/background-process" // nocowboy_change - abort reaps background work
 import { clearApproval, hasApproval } from "@/nocowboy/roadmap/worker-session" // nocowboy_change - approved stage auto-finish
 import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
+import { resumeState } from "@/nocowboy/roadmap/resume-state"
 import * as AutoMerge from "@/nocowboy/roadmap/auto-merge" // nocowboy_change - APPROVED verdict auto-merges
 import * as ItemPipeline from "@/nocowboy/roadmap/item-pipeline" // nocowboy_change - per-item review/merge pipeline
 import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
@@ -3395,6 +3396,20 @@ export const layer = Layer.effect(
             inProgress: current.inProgress,
             existingWorktrees: items.map((item) => item.id),
           }).active
+          // Durable runner state, read once per resume: a claim held by a live
+          // runner or a merge still sitting in the queue is work in flight that
+          // the roadmap statuses alone cannot show.
+          const queue = (() => {
+            try {
+              // One durable read of where the previous process stopped, shared
+              // with the audit and finish paths so resume never re-derives it.
+              const state = resumeState(roadmapRoot)
+              return { pendingMerges: state.pendingMerges, claims: state.claims, liveRunners: state.liveRunners }
+            } catch {
+              // Queue state is an aid, never a reason to refuse a resume.
+              return undefined
+            }
+          })()
           const worktrees: TaskWorktree.TaskWorktreeInfo[] = []
           let worktreeError: string | undefined
           let dirty: string[] = []
@@ -3430,6 +3445,7 @@ export const layer = Layer.effect(
             isolation,
             remediation: Autopilot.remediationInstruction(current.remediations ?? []),
             insideWorktree,
+            ...(queue ? { queue } : {}),
           }
         })
       const publishGoalState = Effect.fnUntraced(function* () {
@@ -3539,6 +3555,7 @@ export const layer = Layer.effect(
             merged: prepared.roadmap.merged,
             worktrees: prepared.items,
             ...(prepared.insideWorktree ? { insideWorktree: true } : {}),
+            ...(prepared.queue ? { queue: prepared.queue } : {}),
           })}`
         }
       }
@@ -3734,6 +3751,7 @@ export const layer = Layer.effect(
               merged: prepared.roadmap.merged,
               worktrees: prepared.items,
               ...(prepared.insideWorktree ? { insideWorktree: true } : {}),
+              ...(prepared.queue ? { queue: prepared.queue } : {}),
             })
             const text = Autopilot.resumeHandoff({
               condition: goal.condition,
@@ -3774,6 +3792,7 @@ export const layer = Layer.effect(
             merged: prepared.roadmap.merged,
             worktrees: prepared.items,
             ...(prepared.insideWorktree ? { insideWorktree: true } : {}),
+            ...(prepared.queue ? { queue: prepared.queue } : {}),
           })
           // The first turn of a new run gets the same facts a resumed run does;
           // the conductor never has to rediscover the in-flight work itself.

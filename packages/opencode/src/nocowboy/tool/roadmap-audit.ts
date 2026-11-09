@@ -16,6 +16,7 @@ import {
 } from "@/nocowboy/roadmap/audit"
 import { Autopilot } from "@/nocowboy/session/autopilot"
 import { recordAuditOutcome } from "@/nocowboy/roadmap/metrics"
+import { formatResumeState, resumeState } from "@/nocowboy/roadmap/resume-state"
 
 export { resolveAuditCommand }
 
@@ -38,12 +39,20 @@ A pending audit blocks starting new work; items already in flight may finish
 and merge, and the next audit covers all their merges. Pass only when the
 verifier exits 0.
 
-The default run is the FULL completion sweep: it is the only audit that
-promotes merged work to done. scope="scoped" runs the cheap dependency-boundary
-check instead (merged-since-last + one-hop dependents); its PASS is an early
-signal and never promotes.
+The default run is the COMPLETION audit: it verifies the merged work in flight
+plus its one-hop dependents and promotes the passing ones to done. It never
+sweeps the finished archive, so resuming or finishing a run costs the size of
+the work in flight instead of the whole plan.
 
-Default command (override with command=...):
+scope="scoped" runs only the cheap dependency-boundary check (merged-since-last
++ one-hop dependents); its PASS is an early signal and never promotes.
+
+scope="full" is the explicit whole-roadmap sweep (--all): every done and
+merged feature, active plan and archive. Ask for it deliberately (a release
+audit) — it is minutes of work, and it is the only mode that re-checks the
+finished archive.
+
+Default command (override with command=...), used by scope="full" only:
 - bun run scripts/verify-roadmap.ts --all, when the project ships it (the full
   active + implemented audit; the no-flag run checks the active plan only);
 - otherwise the in-tree NoCowboy roadmap verifier;
@@ -65,9 +74,9 @@ export const Parameters = Schema.Struct({
     }),
   ),
   scope: Schema.optional(
-    Schema.Literals(["full", "scoped"]).annotate({
+    Schema.Literals(["full", "scoped", "completion"]).annotate({
       description:
-        "full (default): completion sweep, the only mode that promotes merged to done. scoped: dependency-boundary check of merged-since-last + one-hop dependents; PASS is an early signal and never promotes.",
+        "completion (default): verify the merged work in flight + one-hop dependents and promote the passing ones to done. scoped: dependency-boundary check only; PASS is an early signal and never promotes. full: the explicit whole-roadmap sweep (--all) over the active plan and the finished archive.",
     }),
   ),
 })
@@ -119,6 +128,9 @@ export const RoadmapAuditTool = Tool.define(
             return {
               title: due ? "Roadmap audit is due" : "Roadmap audit status",
               output: [
+                // First line: where the previous process stopped. A status
+                // check is also a resume read, and it must not require a scan.
+                formatResumeState(resumeState(root)),
                 `roadmap: ${summary.done}/${summary.total} done${summary.inReview.length ? `, in review: ${summary.inReview.join(", ")}` : ""}${summary.merged.length ? `, merged: ${summary.merged.join(", ")}` : ""}${summary.inProgress.length ? `, in progress: ${summary.inProgress.join(", ")}` : ""}`,
                 `pending: ${due ? "yes" : "no"}${goal?.mergedSinceAudit ? ` (${goal.mergedSinceAudit} merge(s) since the last audit)` : ""}`,
                 `build: ${BuildIdentity.id()}`,
@@ -126,7 +138,7 @@ export const RoadmapAuditTool = Tool.define(
                   ? `last audit: ${last.mode === "scoped" ? "SCOPED " : ""}${last.ok ? "PASS" : "FAIL"} at ${new Date(last.at).toISOString()} — ${last.done} done, head ${last.head.slice(0, 12)}${last.command ? ` — ${last.command}` : ""}${last.scope ? ` — scope ${last.scope.features.length} feature(s)` : ""}`
                   : "last audit: none recorded in this run",
                 ...(metrics
-                  ? [`audit runs recorded: ${metrics.runs} (full ${metrics.fullRuns}, scoped ${metrics.scopedRuns})`]
+                  ? [`audit runs recorded: ${metrics.runs} (full ${metrics.fullRuns}, scoped ${metrics.scopedRuns}, completion ${metrics.completionRuns})`]
                   : []),
               ].join("\n"),
               metadata: {
@@ -183,7 +195,7 @@ export const RoadmapAuditTool = Tool.define(
             run({
               root,
               command: params.command,
-              mode: params.scope ?? "full",
+              mode: params.scope ?? "completion",
               timeoutMs: params.timeout_ms,
               signal: ctx.abort,
               ...(metricsRun ? { run: metricsRun } : {}),
@@ -204,7 +216,7 @@ export const RoadmapAuditTool = Tool.define(
               ok: result.ok,
               ...(result.command ? { command: result.command } : {}),
               ...(result.interrupted ? { interrupted: true } : {}),
-              mode: result.mode ?? (params.scope ?? "full"),
+              mode: result.mode ?? (params.scope ?? "completion"),
               ...(result.scope ? { scope: result.scope } : {}),
             })
           }
@@ -218,19 +230,25 @@ export const RoadmapAuditTool = Tool.define(
 
           return {
             title: result.ok ? "Roadmap audit passed" : "Roadmap audit failed",
-            output: formatResult(result, {
-              root,
-              build: BuildIdentity.id(),
-              ...(params.force && summary.inProgress.length > 0
-                ? {
-                    forced: summary.inProgress,
-                    forcedSkipped: describeSkippedDirectives(
-                      (readRoadmapFile(root).json as { features?: unknown } | undefined)?.features,
-                      summary.inProgress,
-                    ),
-                  }
-                : {}),
-            }),
+            output: [
+              // The audit is a resume: print the stop state before the verdict,
+              // so a resumed run never has to rediscover it from the verdict.
+              formatResumeState(resumeState(root)),
+              "",
+              formatResult(result, {
+                root,
+                build: BuildIdentity.id(),
+                ...(params.force && summary.inProgress.length > 0
+                  ? {
+                      forced: summary.inProgress,
+                      forcedSkipped: describeSkippedDirectives(
+                        (readRoadmapFile(root).json as { features?: unknown } | undefined)?.features,
+                        summary.inProgress,
+                      ),
+                    }
+                  : {}),
+              }),
+            ].join("\n"),
             metadata: {
               ok: result.ok,
               command: result.command,

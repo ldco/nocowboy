@@ -100,7 +100,7 @@ const instance = (directory: string) =>
   ({ directory, worktree: directory, project: { id: "test", vcs: "git" } }) as never
 
 describe("the full audit report after a roadmap run", () => {
-  it.live("a completion audit runs the full audit report automatically", () =>
+  it.live("an explicit full audit runs the full audit report automatically", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
       setup(root, [{ id: "a", status: "merged", verify: ["true"] }])
@@ -321,14 +321,10 @@ describe("RoadmapAudit.runIfDue", () => {
     }),
   )
 
-  it.live("does not replay a FAILED audit at the same HEAD/done state", () =>
+  it.live("a failed completion audit returns the merged row to work instead of replaying itself", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
-      setup(root, [{ id: "a", status: "merged" }])
-      // The verifier fails without naming an item, so `a` stays in_review and
-      // the plain done count stays 0 — the exact state that used to replay the
-      // whole verifier on every turn.
-      writeFileSync(path.join(root, ".audit-exit"), "1")
+      setup(root, [{ id: "a", status: "merged", verify: ["exit 1"] }])
       const session = "audit-fail-replay"
       GoalService.clear(session)
       GoalService.set(session, "roadmap", 0, true, true)
@@ -339,21 +335,30 @@ describe("RoadmapAudit.runIfDue", () => {
       expect(first.ran).toBe(true)
       expect(first.pending).toBe(true)
       const failed = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
-      expect(failed.features[0].status).toBe("merged")
+      expect(failed.features.find((feature: any) => feature.id === "a").status).toBe("in_progress")
       expect(GoalService.get(session)?.audit).toMatchObject({ ok: false, done: 0 })
 
+      // The returned item is WORK now: no audit runs while it is in progress.
       const second = yield* Effect.promise(() =>
         runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
       )
       expect(second.ran).toBe(false)
-      expect(second.pending).toBe(true)
+      expect(second.pending).toBe(false)
 
-      // A fix commits: the new HEAD re-arms the audit.
-      execFileSync("git", ["commit", "--allow-empty", "-m", "fix"], { cwd: root })
+      // The worker fixed it and it was merged again at a new HEAD: the audit is
+      // re-armed and promotes it.
+      const active = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
+      const item = active.features.find((feature: any) => feature.id === "a")
+      item.status = "merged"
+      item.verify = ["true"]
+      writeFileSync(path.join(root, "docs", "roadmap.json"), JSON.stringify(active))
+      execFileSync("git", ["commit", "--allow-empty", "-m", "fix a"], { cwd: root })
       const third = yield* Effect.promise(() =>
         runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
       )
       expect(third.ran).toBe(true)
+      expect(third.pending).toBe(false)
+      expect(third.text).toContain("promoted to done: a")
     }),
   )
 
@@ -391,7 +396,7 @@ describe("RoadmapAudit.runIfDue", () => {
     }),
   )
 
-  it.live("completion audit uses the full scope when nothing is actionable", () =>
+  it.live("completion audit uses the scoped completion scope and never --all", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
       setup(root, [{ id: "a", status: "merged" }])
@@ -403,7 +408,12 @@ describe("RoadmapAudit.runIfDue", () => {
         runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
       )
       expect(result.ran).toBe(true)
-      expect(GoalService.get(session)?.audit?.command ?? "").toContain("--all")
+      expect(GoalService.get(session)?.audit?.mode).toBe("completion")
+      const command = GoalService.get(session)?.audit?.command ?? ""
+      expect(command).toContain("completion verify")
+      // Resuming/finishing must never fall back to the whole-archive sweep.
+      expect(command).not.toContain("--all")
+      expect(existsSync(path.join(root, "verifier-ran"))).toBe(false)
     }),
   )
 
@@ -477,12 +487,13 @@ describe("RoadmapAudit.runIfDue", () => {
     }),
   )
 
-  it.live("fails closed with an actionable instruction when no verifier resolves", () =>
+  it.live("resumes without a project verifier and refuses a merged row with no proof", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
-      // A roadmap with no scripts/verify-roadmap.ts and no in-tree CLI: the
-      // audit cannot even start. The run must stay blocked but told exactly
-      // how to unblock it (pass the project check command).
+      // A roadmap with no scripts/verify-roadmap.ts and no in-tree CLI. The
+      // completion audit runs the scope's own directives, so it does not need
+      // the whole-project verifier at all; a merged row with no directive still
+      // cannot be promoted.
       process.env.NOCOWBOY_GOALS_DIR = path.join(root, ".goals")
       mkdirSync(path.join(root, "docs"), { recursive: true })
       writeFileSync(path.join(root, "docs", "roadmap.json"), JSON.stringify({ features: [{ id: "a", status: "merged" }] }))
@@ -493,12 +504,14 @@ describe("RoadmapAudit.runIfDue", () => {
       const result = yield* Effect.promise(() =>
         runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
       )
-      expect(result.pending).toBe(true)
-      expect(result.ran).toBe(false)
-      expect(result.text).toContain("AUDIT #2 could not run")
-      expect(result.text).toContain("no roadmap verifier found")
-      expect(result.text).toContain('roadmap_audit(action="run", command=')
-      expect(result.text).toContain("Do not mark the stage done")
+      expect(result.ran).toBe(true)
+      // Nothing can be promoted without a proof, and nothing is blamed: the
+      // merged row stays merged and is reported as not audited. The project
+      // verifier is not needed to say that.
+      expect(result.text).toContain("AUDIT #2 PASSED")
+      expect(result.text).toContain("have no verifiable proof")
+      expect(result.text).toContain("a")
+      expect(result.text).not.toContain("could not run")
     }),
   )
 
@@ -675,7 +688,7 @@ describe("roadmap_audit tool", () => {
 
       const info = yield* RoadmapAuditTool
       const tool = yield* Tool.init(info)
-      const result = yield* tool.execute({ action: "run" }, context(session)).pipe(
+      const result = yield* tool.execute({ action: "run", scope: "full" }, context(session)).pipe(
         Effect.provideService(InstanceRef, instance(root)),
       )
 
@@ -687,6 +700,29 @@ describe("roadmap_audit tool", () => {
       const goal = GoalService.get(session)!
       expect(goal.audit?.ok).toBe(true)
       expect(goal.mergedSinceAudit).toBeUndefined()
+    }),
+  )
+
+  it.live("defaults to the completion audit and never shells out to --all", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "merged", verify: ["true"] }, { id: "b", status: "planned" }])
+      const session = "audit-default-completion"
+      GoalService.clear(session)
+      GoalService.set(session, "roadmap", 0, true, true)
+
+      const info = yield* RoadmapAuditTool
+      const tool = yield* Tool.init(info)
+      const result = yield* tool.execute({ action: "run" }, context(session)).pipe(
+        Effect.provideService(InstanceRef, instance(root)),
+      )
+
+      expect(result.metadata.ok).toBe(true)
+      expect(result.output).toContain("Completion audit")
+      // The whole-archive sweep is an explicit request only.
+      expect(result.output).not.toContain("--all")
+      expect(existsSync(path.join(root, "verifier-ran"))).toBe(false)
+      expect(GoalService.get(session)?.audit?.mode).toBe("completion")
     }),
   )
 
@@ -703,7 +739,7 @@ describe("roadmap_audit tool", () => {
 
       const info = yield* RoadmapAuditTool
       const tool = yield* Tool.init(info)
-      const result = yield* tool.execute({ action: "run" }, context(session)).pipe(
+      const result = yield* tool.execute({ action: "run", scope: "full" }, context(session)).pipe(
         Effect.provideService(InstanceRef, instance(root)),
       )
 
