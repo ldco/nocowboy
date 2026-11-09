@@ -527,7 +527,7 @@
   `verify:file docs/features/audit-release-acceptance.md`
   `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/acceptance/release-acceptance.test.ts`
   `verify:typecheck`
-- ⬜ Audit stack jvm php ruby dotnet
+- 🔵 Audit stack jvm php ruby dotnet
   > > Релиз v1.27.0. Остальные крупные стеки: JVM, PHP, Ruby, .NET.
   >
   > ## Контекст
