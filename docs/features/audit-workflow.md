@@ -11,11 +11,12 @@ and a language-pack registry. This feature closes the loop: a finding becomes
 work, and a regression becomes a failing run.
 
 - **Promotion.** Every `confirmed` finding becomes one backlog document with its
-  `repro`, `severity`, rule and location, then goes through the existing
-  backlog import (`roadmap/backlog-import.ts`), which appends the roadmap
-  feature and moves the file to `docs/backlog/working/`. The marker
+  `repro`, `severity`, rule and location. It lands in `docs/backlog/<release>/`
+  — the human inbox — and nothing imports it: importing into the roadmap is a
+  human decision (`.nocowboy/rules/backlog-human-import-only.md`). The marker
   `<!-- audit-finding: af_… -->` is scanned in the backlog tree and the roadmap,
-  so a re-run — even after the file moved — cannot create a second ticket.
+  so a re-run — even after the ticket was archived — cannot create a second
+  ticket.
 - **Unified ratchet.** `audit/ratchet.ts` compares the run against the tracked
   workflow baseline `scripts/audit-workflow-baseline.json` (graph rules plus
   language packs). A new stable id exits non-zero; legacy ids are accepted;
@@ -78,16 +79,16 @@ Exit codes: `0` clean, `1` new finding above the baseline, `2` incomplete run
 The 17 temporary `audit/semantic/*` entries (15 dead exports and 2 unreachable
 prompt helpers) were accepted only until this item wired the module. They were
 removed by hand from the graph baseline; every other entry is preserved. The
-graph baseline now has **1667** entries (1684 − 17), and
+graph baseline `scripts/audit-baseline.json` now has **877** entries
+(870 present in this tree + 7 whose files are absent), and
 `bun scripts/graph-audit.ts` reports **0 new findings**.
 
-The workflow baseline `scripts/audit-workflow-baseline.json` was seeded from
-the actual `nocowboy audit full` scan in this worktree with **1799** entries
-(graph rules plus language packs), so `audit full` exits 0 on the current tree. That worktree lacks the untracked
-`packaging/mcp-servers/**` sources; the trunk may find additional packaging
-findings, so the baseline must be regenerated there with
-`nocowboy audit full --update-baseline` after merge — the same rule as the
-graph and boundary baselines.
+The workflow baseline `scripts/audit-workflow-baseline.json` has **949** entries
+(graph rules plus language packs) and `nocowboy audit full` exits 0 on the
+current tree with 0 blockers. The baseline only ever grows through
+`nocowboy audit full --update-baseline` (unfiltered full run, `--reason`
+required) and is pruned by `audit baseline --prune` under the trunk authority
+guard — the same rule as the graph and boundary baselines.
 
 ## Tests
 
@@ -105,3 +106,99 @@ graph and boundary baselines.
 Verification run: `bun run typecheck`, `bun run --cwd packages/opencode test
 nocowboy/audit`, `bun scripts/graph-audit.ts`, `bun scripts/quality-ratchet.ts`,
 `bun scripts/contract-audit.ts`.
+
+## Re-verification after audit #2
+
+**Date:** 2026-11-09 · **Branch:** `task/audit-workflow` · **Verdict:** PASS — no code change.
+
+### Root cause
+
+Audit #2 did not find a defect in this feature. It reopened it because the
+`{type: "test"}` verify directive was executed from the repository root as
+`bun test 'packages/opencode/test/nocowboy/audit/workflow/workflow.test.ts'`.
+The root `bunfig.toml` sends bun's test scanner to a sentinel directory
+(`[test] root = "./do-not-run-tests-from-root"`), so the process exited 1
+before executing any test:
+
+```
+Failed to scan non-existent root directory for tests: "…/do-not-run-tests-from-root"
+```
+
+The gate bug is fixed on the trunk (`e50fc996fb fix(roadmap): run test
+directives with the package as cwd`): a test path under a workspace package is
+compiled to run from the package root, and this feature's directives now use
+the explicit `cd packages/opencode && bun test test/…` form. Nothing in the
+feature's source or tests changed for this re-verification.
+
+### Fresh-worktree preconditions
+
+A new worktree has no installed dependencies and no build artifacts. Before
+these checks, `bun install --frozen-lockfile` (repo root) and
+`bun --cwd packages/nutausik run build` were run. Without them the same
+commands fail for environmental reasons unrelated to the feature —
+`Cannot find package 'drizzle-orm'` while loading a test, and
+`src/index.ts(56,43): error TS2307: Cannot find module
+'@nocowboy/nutausik/mcp'` during typecheck (that package resolves `./mcp` from
+its built `dist/`).
+
+### Verify directives
+
+| Command (from the repository root) | Result |
+|---|---|
+| `cd packages/opencode && bun test test/nocowboy/audit/workflow/workflow.test.ts` | **17 pass, 0 fail**, 83 `expect()` calls, exit 0 |
+| `cd packages/opencode && bun test test/nocowboy/audit/workflow/cli.test.ts` | **7 pass, 0 fail**, 42 `expect()` calls, exit 0 |
+| `cd packages/opencode && bun run typecheck` (`tsgo --noEmit`) | exit **0**, no diagnostics |
+| `bun scripts/graph-audit.ts` | exit 0 — **0 new** findings, 870 legacy, 7 baseline entries whose files are absent |
+
+The two remaining workflow tests were also run:
+
+| Command | Result |
+|---|---|
+| `cd packages/opencode && bun test test/nocowboy/audit/workflow/merge-gate.test.ts` | 16 pass, 0 fail, 65 `expect()` calls |
+| `cd packages/opencode && bun test test/nocowboy/audit/workflow/workflow-cache.test.ts` | 8 pass, 0 fail, 47 `expect()` calls |
+
+Every `{type: "file"}` directive resolves: `audit/workflow.ts`,
+`audit/ratchet.ts`, `audit/tickets.ts`, `audit/seen.ts`,
+`audit/semantic/pipeline.ts`, `cli/cmd/audit.ts`,
+`.nocowboy/command/audit.md`, `scripts/audit-workflow-baseline.json`,
+`docs/features/audit-workflow.md`.
+
+### AC → assertion
+
+| AC | Implementation | Test assertion |
+|---|---|---|
+| Confirmed finding creates a backlog doc with repro and severity | `audit/tickets.ts:180-199` (`createBacklogTicket`), `:120-148` (ticket body writes `**Severity:**` and `**Repro:**`) | `workflow.test.ts:199-222` — exactly one file, `[audit]`, `**Severity:** error`, `**Repro:**`, no `docs/backlog/working`, roadmap byte-identical, second run skips |
+| Ratchet blocks new findings and reports fixed ones | `audit/ratchet.ts:81-120` (blockers/exit code), `:67-75` (duplicate baseline id rejected) | `workflow.test.ts:91-118` (new → exit 1, accepted legacy, fixed counted), `:151-154` (duplicate id throws), `:342-374` (accepted growth, then fix reported) |
+| `/audit` and `nocowboy audit full\|diff\|rules\|report` work | `cli/cmd/audit.ts:937` (`AuditCommand`), `:105` rules, `:263` report, `:387` full, `:580` diff, `:619` promote | `cli.test.ts:74-103` drives the real yargs tree for `rules`/`full`/`diff`; `:284-293` asserts the slash command file documents every mode |
+| `report --language py` filters, grouping by language, uncovered languages named | `audit/workflow.ts:275-285` (`canonicalizeLanguage`), `:302-357` (`buildReportCoverage`) | `workflow.test.ts:282-317` (groups sorted, `withRules`/`withoutRules`); `cli.test.ts:105-164` (`[python]` kept, `[typescript]` filtered out, `languages without rules: java`) |
+| Findings dedupe across runs by stable id | `audit/finding.ts` stable ids, `audit/seen.ts:117-142` (`record`), `audit/workflow.ts:842-849` | `workflow.test.ts:158-195` (same ids on re-run, dedupe merges evidence), `:320-338` (`new`/`known` deltas) |
+| E2E defect → finding → ticket → fix → finding gone | `audit/tickets.ts:231-259` (`promoteConfirmedFindings`), `audit/workflow.ts:481` | `workflow.test.ts:224-239` |
+| `bun run typecheck` and target tests green | — | table above |
+
+### Behaviour on the real tree
+
+`nocowboy audit full --root <worktree> --seen /tmp/… --json` (real CLI, exit 0):
+
+```
+findings 2032 · ratchet: 0 blockers, 923 legacy, 26 fixed, baseline 949
+new-but-non-gating hypotheses 599 · precision 46 clean-corpus cases, 0 false
+withoutRules ["shell"] · incomplete false
+```
+
+The 599 "new" entries are `hypothesis` findings: they are reported and never
+ratchet, which is the documented confidence gate (`ratchet.ts:93-104`). The 26
+fixed ids are removable baseline entries; pruning belongs to
+`audit baseline --prune`, not to this feature.
+
+### Documentation corrections
+
+Re-verification exposed two stale statements in this document, now fixed:
+
+- **Promotion.** The text claimed the ticket goes through backlog import and
+  moves to `docs/backlog/working/`. The code (`tickets.ts:9-11`, tests at
+  `workflow.test.ts:214-216`) writes the inbox file and never imports or
+  touches the roadmap — per `.nocowboy/rules/backlog-human-import-only.md`.
+- **Baseline counts.** The graph baseline has **877** entries (not 1667) and
+  the workflow baseline **949** (not 1799); both were regenerated on the trunk
+  after the earlier seeding. Counts above are measured, and
+  `bun scripts/graph-audit.ts` / `audit full` confirm 0 new gating findings.

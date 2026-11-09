@@ -29,7 +29,8 @@ mode that matches the question, run the real command, then report what it proved
   `nocowboy audit report --input findings.json`
   `nocowboy audit report --input findings.json --language py`
   `--json` emits SARIF 2.1.0.
-- **`promote`** — create one backlog/roadmap ticket per confirmed finding:
+- **`promote`** — create one backlog ticket per confirmed finding (the human
+  inbox; nothing is imported into the roadmap):
   `nocowboy audit promote --input findings.json --release 1.23.0`
   Deduplication is by stable finding id; running it twice must not create a
   second ticket. `--release` is the ticket folder; the global `--version` flag
@@ -53,7 +54,8 @@ unchecked zones instead of calling them clean.
      `coverage: languages without rules: …` — never treat an unaudited language
      as clean.
 3. A confirmed finding that should become work: save the findings JSON and run
-   `nocowboy audit promote`. Do not hand-write a roadmap item: the marker
+   `nocowboy audit promote`. The ticket stays in the backlog inbox — importing
+   it into the roadmap is a human decision. The marker
    `<!-- audit-finding: af_… -->` is the dedupe guard.
 4. A hypothesis (semantic claim or unverified graph finding) is not work yet:
    it needs the adversarial verifier before promotion.
