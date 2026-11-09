@@ -17,8 +17,16 @@ import { Effect } from "effect"
 import { disposeAllInstancesAndEmitGlobalDisposed } from "@/server/global-lifecycle"
 import { Sessions } from "@/nocowboy-sessions/sessions" // nocowboy_change - T0.7 shutdown drain
 import { MemoryBudget } from "@/nocowboy/budget"
+import { killOwnedChildren, reapOrphanedChildren } from "@/nocowboy/child-registry"
+import { stopOwnedVerifiers } from "@/nocowboy/roadmap/audit"
 
 ensureProcessMetadata("worker")
+
+// A previous TUI may have died without running any handler (SIGKILL, freeze,
+// power loss). Its detached children — verifiers, background commands, worktree
+// runner groups — are the only processes left pointing at nothing. Reap them at
+// boot; a live owner is never touched.
+void reapOrphanedChildren().catch(() => {})
 
 // nocowboy_change - fd probe (NOCOWBOY_FD_PROBE=1): descriptor boundaries in the server worker.
 fdMark("server:boot")
@@ -108,6 +116,15 @@ export const rpc = {
   },
   async shutdown() {
     Log.Default.info("worker shutting down")
+
+    // Stop the detached groups this process owns BEFORE the instances are
+    // disposed: session finalizers may be skipped on a hard exit, and a
+    // detached verifier/runner group would outlive the app. Both calls are
+    // bounded (SIGTERM, 2 s grace, SIGKILL) and never throw.
+    await Promise.all([
+      killOwnedChildren().catch(() => 0),
+      stopOwnedVerifiers().catch(() => 0),
+    ])
 
     // nocowboy_change - drain ingest before dispose so GlobalBus/remote stay live (T0.7)
     await Sessions.drainIngestForShutdown()

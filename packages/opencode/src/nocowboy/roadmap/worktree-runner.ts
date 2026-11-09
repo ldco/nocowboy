@@ -18,6 +18,7 @@ import { acquireEnvironmentLease, isE2ECommand } from "@/nocowboy/governor/envir
 import { governorLimits } from "@/nocowboy/governor/runtime"
 import { GovernorAbortError } from "@/nocowboy/governor/semaphore"
 import type { GovernorLimits } from "@/nocowboy/governor/limits"
+import { registerChild, unregisterChild } from "@/nocowboy/child-registry"
 
 const log = Log.create({ service: "worktree-runner" }) // nocowboy_change - child pid/exit trace
 
@@ -369,6 +370,9 @@ async function runCommandUngated(input: RunCommandInput): Promise<CommandResult>
     }
   }
 
+  // Detached group: record its owner so a crashed/frozen harness can be reaped
+  // at the next boot instead of leaving a runner group behind.
+  registerChild({ pgid: proc.pid, command, root: input.cwd, kind: "worktree" })
   log.info("worktree command start", {
     pid: proc.pid,
     step: input.step,
@@ -519,6 +523,7 @@ async function runCommandUngated(input: RunCommandInput): Promise<CommandResult>
   // kept the pipe open.
   await Promise.race([Promise.all([proc.exited, reads]), forced])
   settled = true
+  unregisterChild(proc.pid)
   for (const timer of timers) clearTimeout(timer)
   if (timeoutTimer) clearTimeout(timeoutTimer)
   if (stallTimer) clearInterval(stallTimer)

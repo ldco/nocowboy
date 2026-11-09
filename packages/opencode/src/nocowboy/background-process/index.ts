@@ -17,6 +17,7 @@ import path from "path"
 import z from "zod"
 import * as Ports from "./ports"
 import { killProcessTree } from "@/nocowboy/process-tree"
+import { registerChild, unregisterChild } from "@/nocowboy/child-registry"
 
 export namespace BackgroundProcess {
   const log = Log.create({ service: "background-process" })
@@ -483,10 +484,18 @@ export namespace BackgroundProcess {
       pattern: readyPattern,
     }
     state.processes.set(id, active)
+    // A detached group outlives this process if it dies without running a
+    // handler. Record its owner so the boot reaper can stop it later; the
+    // record is dropped the moment the process exits normally.
+    registerChild({ pgid: proc.pid ?? 0, command: input.command, root: cwd, kind: "background" })
     proc.stdout?.on("data", (chunk) => append(active, chunk.toString("utf-8")))
     proc.stderr?.on("data", (chunk) => append(active, chunk.toString("utf-8")))
-    proc.once("error", (err) => failed(active, err))
+    proc.once("error", (err) => {
+      unregisterChild(proc.pid)
+      failed(active, err)
+    })
     proc.once("exit", (code, signal) => {
+      unregisterChild(proc.pid)
       if (state.processes.get(id) !== active) return
       exited(active, code, signal)
       // A dead process must not stay in the in-memory registry (or the sidebar

@@ -649,6 +649,74 @@ export async function reapStaleVerifiers(): Promise<number> {
   return reaped
 }
 
+/**
+ * Shutdown path: stop the verifier groups THIS process still owns.
+ *
+ * `installVerifierReaper`'s signal handlers kill live in-process verifiers, but
+ * a clean shutdown request (RPC `shutdown` from the TUI thread) is not a signal:
+ * without this the detached groups outlive the app. Registry entries written by
+ * this pid cover the group even when the in-memory handle was lost.
+ */
+export async function stopOwnedVerifiers(): Promise<number> {
+  let stopped = 0
+  for (const proc of liveVerifiers) {
+    try {
+      killTree(proc)
+      stopped++
+    } catch {
+      // Already gone.
+    }
+  }
+  liveVerifiers.clear()
+  if (process.platform === "win32") return stopped
+  const dir = verifierRegistryDir()
+  let names: string[]
+  try {
+    names = readdirSync(dir)
+  } catch {
+    return stopped
+  }
+  const owned: Array<{ file: string; record: VerifierRecord }> = []
+  for (const name of names) {
+    if (!name.endsWith(".json")) continue
+    const file = path.join(dir, name)
+    const record = readVerifierRecord(file)
+    if (!record) {
+      removeRegistryFile(file)
+      continue
+    }
+    if (record.appPid !== process.pid) continue
+    // Only the exact group registered here may be signalled.
+    if (readProcStartTime(record.pgid) === record.starttime) owned.push({ file, record })
+    else removeRegistryFile(file)
+  }
+  if (owned.length === 0) return stopped
+  // One shared grace window, not one per verifier: the shutdown RPC is bounded,
+  // and N sequential 2 s waits would let the last group outlive the owner.
+  for (const { record } of owned) {
+    try {
+      process.kill(-record.pgid, "SIGTERM")
+    } catch {
+      // Already gone.
+    }
+  }
+  const deadline = Date.now() + 2000
+  let alive = owned.filter(({ record }) => procAlive(-record.pgid))
+  while (alive.length > 0 && Date.now() < deadline) {
+    await Bun.sleep(50)
+    alive = alive.filter(({ record }) => procAlive(-record.pgid))
+  }
+  for (const { record } of alive) {
+    try {
+      process.kill(-record.pgid, "SIGKILL")
+    } catch {
+      // Already gone.
+    }
+  }
+  for (const { file } of owned) removeRegistryFile(file)
+  return stopped + owned.length
+}
+
 function installVerifierReaper() {
   if (verifierReaperInstalled) return
   verifierReaperInstalled = true

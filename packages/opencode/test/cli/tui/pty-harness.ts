@@ -129,12 +129,21 @@ export type PtyRenderOptions = {
   timeoutMs?: number
   /** Extra output collected after readiness so later frames are complete. */
   settleMs?: number
+  /**
+   * Resolve at readiness WITHOUT sending the shutdown Ctrl-C. The caller owns
+   * the process: it drives the signal under test and calls `stop()` when done.
+   * Used by the SIGINT shutdown test, which must observe the app's own cleanup
+   * instead of the harness's group kill.
+   */
+  hold?: boolean
 }
 
 export type PtyRender = {
   output: string
   /** Output at the settle deadline, BEFORE the shutdown Ctrl-C. Render this. */
   settledOutput: string
+  /** The spawned process pid (`hold` mode needs it to signal the app). */
+  pid?: number
   stop: () => Promise<void>
 }
 
@@ -284,6 +293,12 @@ export async function captureTui(options: PtyRenderOptions): Promise<PtyRender> 
     }
     if (!stopped && options.ready(plain(output))) {
       clearTimeout(deadline)
+      if (options.hold) {
+        // The caller owns the shutdown: no Ctrl-C, no automatic stop. `stopped`
+        // stays false so `stop()` remains usable for cleanup.
+        resolveReady({ output, settledOutput: output, pid: childPid(), stop })
+        return
+      }
       // Let the final frames flush, then resolve with the captured output and
       // tear the process down (graceful Ctrl-C, group kill as fallback).
       setTimeout(() => {

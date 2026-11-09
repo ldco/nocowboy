@@ -72,6 +72,23 @@ export function proxyArgvMatches(argv: string[], port: number): boolean {
 }
 
 /**
+ * True when `argv` is a proxy for a DIFFERENT port than `port`.
+ *
+ * The pid file is keyed by server name, not by port, so a port change (a port
+ * collision handled elsewhere, a manual edit of ports.json) makes the old proxy
+ * invisible to `status()`: it is "not running for this port", a new proxy is
+ * spawned, and the old one keeps the MCP child alive forever. Every restart
+ * added one more. Detecting the old proxy by its own argv is what lets the next
+ * start replace it instead of accumulating it.
+ */
+export function proxyArgvForOtherPort(argv: string[], port: number): boolean {
+  const index = argv.findIndex((arg) => arg.endsWith("proxy-standalone.mjs"))
+  if (index < 0) return false
+  const argvPort = Number(argv[index + 1])
+  return Number.isInteger(argvPort) && argvPort > 0 && argvPort !== port
+}
+
+/**
  * Wait until something accepts TCP connections on `port`.
  *
  * `startOne` returns as soon as the detached proxy process is spawned; the
@@ -159,6 +176,10 @@ export namespace McpLifecycle {
     }
 
     await ensureDir()
+    // Replace a proxy recorded for the same name but a different port: it can
+    // never serve this start, and leaving it alive accumulates one MCP child per
+    // changed port.
+    await stopRecordedProxy(name, port)
     const logPath = logFile(name)
     const logFd = fs.openSync(logPath, "a")
     const cmd = command
@@ -173,6 +194,32 @@ export namespace McpLifecycle {
     await fsp.writeFile(pidFile(name), String(child.pid ?? ""))
     await savePort(name, port)
     return { name, pid: child.pid ?? null, running: true, port, url: `http://127.0.0.1:${port}/mcp` }
+  }
+
+  async function stopRecordedProxy(name: string, keepPort: number): Promise<void> {
+    const pidStr = await fsp.readFile(pidFile(name), "utf-8").catch(() => "")
+    const pid = Number(pidStr.trim())
+    if (!Number.isInteger(pid) || pid <= 0) return
+    const cmdline = await fsp.readFile(`/proc/${pid}/cmdline`, "utf-8").catch(() => "")
+    if (!cmdline) return
+    if (!proxyArgvForOtherPort(cmdline.split("\0").filter(Boolean), keepPort)) return
+    const signal = (sig: NodeJS.Signals) => {
+      try {
+        process.kill(-pid, sig)
+      } catch {
+        try {
+          process.kill(pid, sig)
+        } catch {
+          /* already gone */
+        }
+      }
+    }
+    signal("SIGTERM")
+    // Stored and unref'd: the SIGKILL is a fallback, not a reason to keep the
+    // process alive; an untracked timer is also a ratchet finding.
+    const force = setTimeout(() => signal("SIGKILL"), 3000)
+    force.unref()
+    await fsp.unlink(pidFile(name)).catch(() => {})
   }
 
   export async function stopOne(name: string): Promise<void> {

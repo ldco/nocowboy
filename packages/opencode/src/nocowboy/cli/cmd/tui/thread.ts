@@ -342,6 +342,12 @@ export const TuiThreadCommand = cmd({
       }
       process.once("SIGHUP", () => shutdownAndExit({ reason: "signal", signal: "SIGHUP", code: 129 }))
       process.once("SIGTERM", () => shutdownAndExit({ reason: "signal", signal: "SIGTERM", code: 143 }))
+      // Ctrl-C outside the TUI's raw mode (a frozen harness, a non-interactive
+      // pty, `kill -INT`) must take the same shutdown path as SIGTERM. Without
+      // this handler the default disposition killed the process before the
+      // worker's `shutdown` RPC ran, and every detached child it owned — audit
+      // verifiers, background commands, worktree runner groups — stayed alive.
+      process.once("SIGINT", () => shutdownAndExit({ reason: "signal", signal: "SIGINT", code: 130 }))
       // In some terminal/tab-close paths the parent shell is terminated without
       // forwarding a signal to this process, leaving the TUI orphaned. Detect
       // parent PID re-parenting and exit explicitly.
