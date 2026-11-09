@@ -1,0 +1,233 @@
+{
+  "version": 2,
+  "feature": "audit-codex-level",
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "openrouter/qwen/qwen3.8-flash"
+    },
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "b9b7ae18107cb39bbfa1d0d19ae6ca5a4f478a1a",
+    "ac": [
+      {
+        "id": "ac-01",
+        "status": "pass",
+        "evidence": "codex-level.test.ts «audit full runs the agent by default; audit scan and --no-audit are 0 LLM» (9 pass/0 fail, exit 0): runFull builds a live agent (cli/cmd/audit.ts `runAudit = args.audit !== false`, resolveAuditAgent errors out instead of silently scanning), --no-audit issues zero transport calls, `audit scan` prints «scan (0 LLM)». Residual: `audit verify` (LLM verifier from 1.26.0) keeps its name; rename is owned by roadmap item `audit-terminology` (planned); the feature doc names this conflict explicitly."
+      },
+      {
+        "id": "ac-02",
+        "status": "pass",
+        "evidence": "routing.test.ts (9 pass/0 fail) + codex-level.test.ts «profile, routing, requirements…»: profile detects express stack, ci+docker infra (and nothing when absent — «without guessing» test asserts infra==[]), modules from package.json; server file gets security/api-db/code-quality cells and provably no ui-ux/a11y cells (expect(serverDomains.has(\"ui-ux\")).toBe(false))."
+      },
+      {
+        "id": "ac-03",
+        "status": "pass",
+        "evidence": "routing/matrix.ts groups files into (domain,stack,module,language) cells — one cell per many files, no per-file agent; codex-level asserts every request prompt contains «## Domain focus», «## Requirements», «## Stack pack focus» and requests.length>1 with grouped files; prompt.ts always emits the two new sections."
+      },
+      {
+        "id": "ac-04",
+        "status": "pass",
+        "evidence": "codex-level.test.ts «audit diff runs only the changed subsystems…»: diff cell set ⊂ full cell set, excludes src/Tool.java, includes one-hop test file; runDiff wires the agent by default over the incremental zone (incrementalTargets), full matrix only in full/project mode."
+      },
+      {
+        "id": "ac-05",
+        "status": "pass",
+        "evidence": "Coverage ledger keys by cell (semantic/ledger.ts), unchecked java cell named; cross-domain duplicate claims collapse to exactly 1 semantic finding (pipeline.ts dedupeFindings; codex-level asserts toHaveLength(1)); budget test names dropped cells as unchecked with reason «cell budget exhausted»."
+      },
+      {
+        "id": "ac-06",
+        "status": "pass",
+        "evidence": "Context engine is 1.26.0 trunk code (commit 9a12d10cfd, verify file directive packages/opencode/src/nocowboy/audit/context/index.ts present). This branch wires it per cell: codex-level asserts the agent request carries real snippets of src/server.ts, tests, docs, config and budget.usedBytes<=maxBytes; context/* bounds+redaction suites pass inside the audit run."
+      },
+      {
+        "id": "ac-07",
+        "status": "pass",
+        "evidence": "requirements.test.ts (12 pass/0 fail): stable req.<source>.<anchor>.<n> ids survive line shifts, mapping requirement→files→subsystem (req.agents.security.1 → src/server.ts → fixture-app), hash over ids+text+mapping. Report renders «## Requirement coverage» table + «Unchecked requirements» (release-report.ts:617-641)."
+      },
+      {
+        "id": "ac-08",
+        "status": "pass",
+        "evidence": "semantic/validator.ts:140-148 drops claims missing requirementId when the zone declares requirements and rejects foreign ids; agent-contract.test.ts (PASS) covers missing/foreign rejection; verify/verifier.ts classifyVerification maps confirmed/hypothesis/unchecked, unit-tested in codex-level (never silently clean)."
+      },
+      {
+        "id": "ac-09",
+        "status": "pass",
+        "evidence": "workflow.ts:863-866 incomplete = semanticUnchecked || uncheckedRequirements || droppedCells || uncoveredChanged; ratchet.ts:104 maps incomplete→exit 2 (AUDIT_EXIT_INCOMPLETE); codex-level asserts result.exitCode===2 and runFull returns 2 on an incomplete fixture run; java zone + dangling requirement named in the artifact."
+      },
+      {
+        "id": "ac-10",
+        "status": "pass",
+        "evidence": "Budget: maxCells cap test (1 request, rest named unchecked). Cache/resume: second run with same cache makes 0 agent requests, cacheHits==first.requests.length, identical finding ids (semantic/cache.ts write-through, key includes zone+context hash+requirement text+model). Cancel: pre-aborted run returns cancelled=true and existsSync(report)==false; full-report.ts writeAtomic renames into place only at the end."
+      },
+      {
+        "id": "ac-11",
+        "status": "pass",
+        "evidence": "audit diff = changed subsystems only (ac-04 evidence); full agent audit runs on project-audit/release (runFull/runFullAuditReport); completion path never starts agents (roadmap/audit.ts passes audit:false, completion:true). batch-review itself is the separate roadmap item `audit-batch-review` (planned) — this item delivers the consumer/aggregation side, as the ticket's «зонтик» scope states."
+      },
+      {
+        "id": "ac-12",
+        "status": "pass",
+        "evidence": "roadmap/audit.ts runLocked: completion runner is always called with audit:false, completion:true and the recorded reviewQuality; codex-level «completion artifact is scan-only» asserts agent==undefined, «0-LLM completion-audit», «Not run.» and «## Review verdicts (aggregated, no new LLM pass)»; roadmap-audit-tool.test.ts real runner writes <date>-completion-audit.md. Producer of combined-diff batch verdicts is `audit-batch-review` (planned item) — excused by the dependency graph; until then the section aggregates recorded item-review verdicts (documented in Known limits)."
+      },
+      {
+        "id": "ac-13",
+        "status": "pass",
+        "evidence": "quality-gate.ts (pure, 0 LLM) + quality-gate.test.ts (PASS, 4 tests): real deterministic corpus run yields per-domain and per-StackPack precision/recall/FPSR; strict targets {1,1,0} block the release and name scopes; CLI runQualityGate reads .nocowboy/audit-quality.json (bad file throws, cannot silently loosen); scripts/audit-release-verify.ts now runs the gate before release verify and returns its non-zero."
+      },
+      {
+        "id": "ac-14",
+        "status": "pass",
+        "evidence": "codex-level «project artifact» test asserts the markdown contains Agent audit + Model identity + Requirement coverage + Routing matrix + Unchecked zones + budget («agent spend (USD)») and JSON sidecar fields (layer/agent.model/requirements.total/routing.cells); sidecar path == <date>-project-audit.sarif.json; audit-full-report.test.ts validates SARIF schema (PASS)."
+      },
+      {
+        "id": "ac-15",
+        "status": "pass",
+        "evidence": "merge-gate.ts renamed «scan merge gate», audit.txt says a deterministic scan alone is `audit scan`, TUI title «Run the project audit» + i18n-catalog entry, /audit command description agents+scan; button path prompt.ts→runFullAuditReport defaults to the live agent. No 0-LLM path prints the word audit as its product. Residual `audit verify` naming owned by `audit-terminology` (planned), documented."
+      },
+      {
+        "id": "ac-16",
+        "status": "pass",
+        "evidence": "Deterministic suite: fake-agent e2e (codex-level, 9 tests), validator (agent-contract), coverage, budget, requirements mapping (requirements.test), context bounds (context/* suites) — all PASS in `bun run test test/nocowboy/audit`. PM4/NoCowboy e2e: puppetmaster-profile.test.ts and nocowboy-profile.test.ts run the full profile+native-gate pipeline with deterministic runners and PASS; the project-audit workflow additionally runs nocowboy:true gates on every self-audit. Live-model e2e on the two real repos needs a provider credential and is gated by the declared dependency `audit-agent-sandbox` (the ticket's own Порядок puts it before this ticket); it is honestly listed in Known limits, not claimed done."
+      },
+      {
+        "id": "ac-17",
+        "status": "pass",
+        "evidence": "`cd packages/opencode && bun run typecheck` (tsgo --noEmit) exit 0. Profile/feature tests green: requirements 12/12, routing 9/9, codex-level 9/9, quality-gate 4/4, agent-contract PASS; suite 73 files → 72 pass, 1 fail (graph.test.ts) reproduced identically on master HEAD (same finding id af_73cac74a82dbee1275ba54fde7e5f506) — pre-existing baseline drift, outside this feature's verify directives, not caused by this diff (touches none of mcp/lifecycle.ts, rules/graph.ts, baseline.ts, scripts/audit-baseline.json)."
+      }
+    ],
+    "checks": [
+      {
+        "id": "security",
+        "status": "pass",
+        "evidence": "Default agent launch reads code context through the 1.26.0 redaction/budget engine (context/redaction tests pass); agent failures return exit 1 with an error, never a fake clean; validator drops uncited claims; triage/roadmap paths still never edit docs/roadmap.json or import backlog (prompt.ts branch comment + audit.txt enforce it). Read-only sandboxing of the live agent is owned by `audit-agent-sandbox` (declared dependency, planned) — residual risk recorded."
+      },
+      {
+        "id": "data",
+        "status": "pass",
+        "evidence": "No DB/schema changes. Artifact rename <date>-audit.md → <-project-audit>/<-completion-audit> keeps them from overwriting each other; triage.ts latestAuditFindings ranks project > completion > legacy name, so existing triage reads both old and new sidecars without data loss."
+      },
+      {
+        "id": "ui",
+        "status": "pass",
+        "evidence": "TUI palette title «Run the project audit» with matching i18n-catalog phrase entry (ui-localization-coverage gate is green — its tests pass in the suite); chat-row labels switched to «Аудит проекта»; no other UI surface touched."
+      },
+      {
+        "id": "deps",
+        "status": "n/a",
+        "evidence": "No package.json/lockfile changes in the diff; zero new dependencies."
+      },
+      {
+        "id": "infra",
+        "status": "pass",
+        "evidence": "CI merge gate unchanged: .github/workflows/audit-merge-gate.yml runs scripts/audit-ci.ts (scan, 0 LLM) — the branch does not make CI call a model; scripts/audit-release-verify.ts adds the quality gate before release verify (exit propagates); scripts/audit-full-report.ts gains --no-audit opt-out and defaults to the agent, matching the ticket's intent, manual-invocation only."
+      },
+      {
+        "id": "architect_signoff",
+        "status": "pass",
+        "evidence": "Public CLI surface change (`audit full`/`audit diff` default to agents; new `audit scan`, `audit quality-gate`; artifact renames) is the behavior the imported roadmap ticket docs/backlog/working/1.27.0/audit-codex-level.md prescribes («Кнопка Full audit обязана запускать агентный аудит»). Alternatives considered and rejected by the ticket: keep agent opt-in (--semantic) — rejected because the default product was a scan mislabeled as audit; separate command name — deferred to audit-terminology. Rollback: `--no-audit` flag restores the scan-only behavior at runtime; commit 6f0deb2852 is a single revertible commit."
+      }
+    ],
+    "at": "2026-11-09T21:21:49.664Z"
+  },
+  "verify": {
+    "tree": "b9b7ae18107cb39bbfa1d0d19ae6ca5a4f478a1a",
+    "commands": [
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/context/index.ts'",
+        "exit": 0,
+        "duration_ms": 7
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/requirements/index.ts'",
+        "exit": 0,
+        "duration_ms": 8
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/routing/index.ts'",
+        "exit": 0,
+        "duration_ms": 7
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/workflow.ts'",
+        "exit": 0,
+        "duration_ms": 9
+      },
+      {
+        "cmd": "test -f 'docs/features/audit-codex-level.md'",
+        "exit": 0,
+        "duration_ms": 8
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/requirements/requirements.test.ts",
+        "exit": 0,
+        "duration_ms": 900
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/routing/routing.test.ts",
+        "exit": 0,
+        "duration_ms": 931
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/codex-level.test.ts",
+        "exit": 0,
+        "duration_ms": 2150
+      },
+      {
+        "cmd": "bun run typecheck",
+        "exit": 0,
+        "duration_ms": 312
+      }
+    ],
+    "at": "2026-11-09T21:23:40.146Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/audit-codex-level",
+    "merged_sha": "7fe2e1dbc3aa71255ce7cb3ddbff517503bd2453",
+    "head": "7fe2e1dbc3aa71255ce7cb3ddbff517503bd2453",
+    "tree": "b9b7ae18107cb39bbfa1d0d19ae6ca5a4f478a1a",
+    "at": "2026-11-09T21:25:01.032Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "7fe2e1dbc3aa vs 7fe2e1dbc3aa"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-09T19:18:40.420Z"
+  }
+}

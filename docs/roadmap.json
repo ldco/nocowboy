@@ -308,7 +308,7 @@
     {
       "id": "audit-codex-level",
       "title": "Codex-level audit",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.27.0",
       "depends_on": [
         "audit-agent-sandbox"
@@ -353,8 +353,10 @@
         }
       ],
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-09T20:45:04.301Z"
+        "started_at": "2026-11-09T20:45:04.301Z",
+        "merged_at": "2026-11-09T21:25:01.033Z",
+        "merged_sha": "7fe2e1dbc3aa71255ce7cb3ddbff517503bd2453",
+        "attempts": 1
       }
     },
     {
