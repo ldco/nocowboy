@@ -265,7 +265,7 @@
   `verify:file packages/opencode/src/nocowboy/audit/languages/python/pack.ts`
   `verify:file packages/opencode/src/nocowboy/audit/languages/go/pack.ts`
   `verify:file docs/features/audit-language-packs.md`
-- ⬜ Проверка валидации на границах доверия
+- 🔵 Проверка валидации на границах доверия
   > ## Контекст
   >
   > Входы HTTP, IPC, tool args и MCP приходят из недоверенной зоны. Схемы
