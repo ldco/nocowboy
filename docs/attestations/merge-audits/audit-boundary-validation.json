@@ -1,0 +1,173 @@
+{
+  "version": 2,
+  "feature": "audit-boundary-validation",
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "openrouter/qwen/qwen3.8-flash"
+    },
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "566411f07451b1d95db3e9a33331a1d99a7da7eb",
+    "ac": [
+      {
+        "id": "ac1",
+        "status": "pass",
+        "evidence": "HTTP/IPC/tool/MCP fixtures without validation yield exactly one critical, confirmed, deterministic file:line finding: boundary.test.ts:49-74 (5 cases :50-56, assertions :61-72 incl. evidence contains path:line, sites[0].validated===false). Verified by the suite run: 37 pass / 0 fail."
+      },
+      {
+        "id": "ac2",
+        "status": "pass",
+        "evidence": "TS(zod)/Python(pydantic) symmetry asserted at boundary.test.ts:78-88 (same ruleId, same critical severity, express-like vs fastapi frameworks) and the validated pair is clean and names the schema at :125-134; extra python yield/no-yield cases :90-123 (imported model clean, dict body finding, scalars clean, unannotated finding)."
+      },
+      {
+        "id": "ac3",
+        "status": "pass",
+        "evidence": "Same boundary with a schema is clean: :153-160 (zod, Effect HttpApi, IPC, tool, MCP fixtures). Allowlist excludes only with justification: :166-180 suppresses exactly the match; :182-191 wrong kind/symbol does not suppress; :193-200 missing/blank/<12-char reason throws BoundaryAllowlistError in parseBoundaryAllowlist; :202-211 repo allowlist loads, every reason >=12 chars, every path exists."
+      },
+      {
+        "id": "ac4",
+        "status": "pass",
+        "evidence": "baseline test :214-229 runs scanBoundaryProject(ROOT) over the real repo, asserts compareBoundaryBaseline gives newFindings===[] and ok===true; passes in this worktree (37/0). Caveat is honest and verified: packaging/mcp-servers is gitignored (.gitignore:94) and absent here, so the worktree sees fewer pre-existing boundaries; trunk run reported the same 37/0."
+      },
+      {
+        "id": "ac5",
+        "status": "pass",
+        "evidence": "Framework without an adapter becomes coverage, never a silent pass: Spring fixture :233-241 (no finding, coverage.unsupported reason 'unsupported-framework', frameworks entry supported:false); NestJS controller through scanBoundaryProject :346-371. Catalogue registers both patterns (languages/boundary/catalog.ts:94-159, spring+nестjs entries)."
+      },
+      {
+        "id": "ac6",
+        "status": "pass",
+        "evidence": "Nested and partial schemas understood: :432-464 — nested zod field 'profile' detected and boundary clean (:438-441), valid partial zod not flagged (:444-452), nested pydantic 'Address' detected (:454-463); implementation citations typescript.ts:216-271 and python.ts:329-332 (nested/partial derivation) confirmed present."
+      },
+      {
+        "id": "ac7",
+        "status": "pass",
+        "evidence": "cd packages/opencode && bun test test/nocowboy/audit/boundary/boundary.test.ts → exit 0, 37 pass, 0 fail, 191 expect() calls (143 static expect sites, rest loop-expanded). cd packages/opencode && bun run typecheck (tsgo --noEmit) → exit 0, no output."
+      }
+    ],
+    "checks": [
+      {
+        "id": "security",
+        "status": "pass",
+        "evidence": "The rule enforces trust-boundary validation: unvalidated HTTP/IPC/tool/MCP input is a critical confirmed finding (ac1), declared-but-unparsed schema is still a finding (:137-151), allowlist requires a >=12-char justification and is parse-validated (:193-200), unsupported frameworks surface as coverage rather than silent pass (ac5)."
+      },
+      {
+        "id": "deps",
+        "status": "n/a",
+        "evidence": "Diff is docs/features/audit-boundary-validation.md only (+45 lines); no package.json/lockfile change, no new dependency."
+      },
+      {
+        "id": "data",
+        "status": "n/a",
+        "evidence": "No schema/storage change in this diff; allowlist/baseline JSON files already existed at merge-base and are unchanged here."
+      },
+      {
+        "id": "ui",
+        "status": "n/a",
+        "evidence": "No UI files touched."
+      },
+      {
+        "id": "infra",
+        "status": "n/a",
+        "evidence": "No infra/CI change; the cwd fix for verify directives lives in trunk verify.ts (compileVerify/packageTarget, src/nocowboy/roadmap/verify.ts:15-22,88-106,159-166) and is only documented by this diff."
+      }
+    ],
+    "at": "2026-11-09T18:57:01.781Z"
+  },
+  "verify": {
+    "tree": "566411f07451b1d95db3e9a33331a1d99a7da7eb",
+    "commands": [
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/boundary/boundary.test.ts",
+        "exit": 0,
+        "duration_ms": 2453
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/rules/boundary.ts'",
+        "exit": 0,
+        "duration_ms": 8
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/languages/boundary/catalog.ts'",
+        "exit": 0,
+        "duration_ms": 9
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/languages/boundary/typescript.ts'",
+        "exit": 0,
+        "duration_ms": 15
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/languages/boundary/python.ts'",
+        "exit": 0,
+        "duration_ms": 8
+      },
+      {
+        "cmd": "test -f 'scripts/audit-boundary-allowlist.json'",
+        "exit": 0,
+        "duration_ms": 10
+      },
+      {
+        "cmd": "test -f 'scripts/audit-boundary-baseline.json'",
+        "exit": 0,
+        "duration_ms": 13
+      },
+      {
+        "cmd": "test -f 'docs/features/audit-boundary-validation.md'",
+        "exit": 0,
+        "duration_ms": 9
+      }
+    ],
+    "at": "2026-11-09T18:57:10.166Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/audit-boundary-validation",
+    "merged_sha": "4498732a5b0f1a6ccf49ba3e61cfcebec03523cb",
+    "head": "4498732a5b0f1a6ccf49ba3e61cfcebec03523cb",
+    "tree": "566411f07451b1d95db3e9a33331a1d99a7da7eb",
+    "at": "2026-11-09T18:57:10.311Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "4498732a5b0f vs 4498732a5b0f"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-09T18:38:08.719Z"
+  }
+}
