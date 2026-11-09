@@ -44,6 +44,7 @@ import { GoalService, auditAttemptNeeded, auditPending, type Goal } from "@/noco
 import { emptyTokens } from "@/nocowboy/phase-cost"
 import { recordPhase } from "@/nocowboy/phase-cost-store"
 import * as FullAudit from "@/nocowboy/audit/full-report" // nocowboy_change - full audit report after the run
+import { batchReviewPromotionGate } from "@/nocowboy/audit/batch-review/production"
 
 /**
  * Cost counters for one audit. Scope size / directives / duration / the
@@ -924,6 +925,8 @@ async function verifyFeatureDirectives(input: {
   timeoutMs: number
   signal?: AbortSignal
   onProgress?: (line: string) => void
+  /** Merged items without a passing `batch-review` record, with the reason. */
+  batchReviewBlocked?: ReadonlyMap<string, string>
 }): Promise<{
   failures: InReviewFailure[]
   timedOut: boolean
@@ -960,6 +963,24 @@ async function verifyFeatureDirectives(input: {
         ].join("\n"),
       })
       continue
+    }
+    // Completion-audit is 0 LLM: the semantic verdict was recorded by
+    // `batch-review` at merge time. A merged item with no passing verdict (or
+    // with a recorded skip) has no cross-item evidence and cannot become done.
+    if (realMerge) {
+      const blocked = input.batchReviewBlocked?.get(id)
+      if (blocked) {
+        directives += 1
+        failures.push({
+          id,
+          text: [
+            `FAIL ${id}`,
+            `merged feature "${id}" has no passing batch-review record (${blocked}) — ` +
+              "re-run its review so the combined-diff verdict is recorded (or delete .nocowboy/audit/batch-review.json to reset the ledger)",
+          ].join("\n"),
+        })
+        continue
+      }
     }
     const verify = Array.isArray((feature as { verify?: unknown })?.verify)
       ? ((feature as { verify: unknown[] }).verify)
@@ -1319,12 +1340,25 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
   let skipped: AuditSkippedDirective[] = []
   let directivesRun = 0
   if (shouldVerifyReviewed) {
+    // The batch-review ledger is read once, not per feature. A project that
+    // never ran the gate has no file and is not blocked by it; once the ledger
+    // exists, every merged item must carry its own proven verdict.
+    const batchReviewEvidence = batchReviewPromotionGate(input.root, expected)
+    const batchReviewBlocked = batchReviewEvidence.ok
+      ? undefined
+      : new Map(batchReviewEvidence.unproven.map((item) => [item.id, item.reason]))
+    if (!batchReviewEvidence.ok) {
+      warnings.push(
+        `merged item(s) have no passing batch-review record: ${batchReviewEvidence.reason}; they cannot be promoted to done`,
+      )
+    }
     const verified = await verifyFeatureDirectives({
       root: input.root,
       features: reviewed,
       timeoutMs,
       signal: input.signal,
       onProgress: input.onProgress,
+      ...(batchReviewBlocked ? { batchReviewBlocked } : {}),
     })
     directiveFailures = verified.failures
     directivesCancelled = verified.cancelled

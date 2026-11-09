@@ -16,6 +16,9 @@ import { createFileMetricsSink } from "@/nocowboy/roadmap/metrics"
 import { configureGovernor } from "@/nocowboy/governor/runtime"
 import { renderGovernorStatus } from "@/nocowboy/governor/status"
 import { Config } from "@/config/config"
+import { createProjectBatchReviewGate } from "@/nocowboy/audit/batch-review/wiring"
+import { renderBatchReviewVerdict } from "@/nocowboy/audit/batch-review"
+import { semanticSettingsFromConfig } from "@/nocowboy/audit/semantic/live"
 import { Global } from "@nocowboy/core/global"
 import type { WorktreeProgress, WorktreeRunOptions } from "@/nocowboy/roadmap/worktree-runner"
 import type { SandboxConfig, SandboxModeInput } from "@/nocowboy/sandbox/policy"
@@ -421,6 +424,15 @@ export const WorktreeTool = Tool.define(
             if (runnerMode.mode === "refused") {
               return { title: "Multi-runner refused", output: runnerMode.error, metadata: { ok: false, code: runnerMode.code } }
             }
+            // The same project gate for both runner modes: the batch review is
+            // a property of the merge, not of who asked for it.
+            const projectConfig = yield* config.get()
+            const batchReview = yield* Effect.promise(() =>
+              createProjectBatchReviewGate({
+                root: ctx.directory,
+                settings: semanticSettingsFromConfig(projectConfig),
+              }),
+            )
             if (runnerMode.mode === "multi") {
               const opened = yield* Effect.promise(() =>
                 MultiRunner.open({ root: ctx.directory, runnerId: _ctx.sessionID, settings: runnerMode.settings }),
@@ -442,6 +454,7 @@ export const WorktreeTool = Tool.define(
                       ids: queued,
                       message: params.message,
                       verify: params.verify ? [...params.verify] : undefined,
+                      batchReview,
                     }),
                 }),
               )
@@ -488,6 +501,7 @@ export const WorktreeTool = Tool.define(
                 ids,
                 message: params.message,
                 verify: params.verify ? [...params.verify] : undefined,
+                batchReview,
                 ...options,
               }),
             )
@@ -515,6 +529,7 @@ export const WorktreeTool = Tool.define(
                 ...(result.interaction
                   ? ["", "touch map (deterministic precheck, also the 1.27.0 batch-review surface):", ...renderInteractionSurface(result.interaction)]
                   : []),
+                ...(result.batchReview ? ["", renderBatchReviewVerdict(result.batchReview)] : []),
                 ...(result.worktreeKept ? ["", "Worktree и ветка сохранены (не удалены)."] : []),
                 ...(roadmapAudit ? ["", "AUDIT #2 ran now, because nothing is left to start:", "", roadmapAudit] : []),
                 ...(result.failed.length > 0

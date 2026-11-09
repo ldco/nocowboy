@@ -32,9 +32,14 @@ own worktree and judges only that item's acceptance criteria, tests,
 `docs/features/<id>.md` and diff scope. It does not see the other branches and
 does not judge the batch. Cross-item protection is exactly: `depends_on`
 scheduling, serialized rebase/merge, the merge queue (stack verification +
-bisection), the merge gate, level-A verify and audit #2. A semantic review of
-the combined diff is a separate ticket — 1.27.0, `audit-batch-review` — and this
-pipeline neither replaces nor imitates it.
+bisection), the merge gate, level-A verify, `batch-review` and audit #2.
+`batch-review` is the LLM pass over the COMBINED diff of a batch with an
+interaction surface. It runs inside the verified stack before the first merge:
+a confirmed blocking finding refuses the merge and the next batch, and the
+affected items lose their approval for remediation. A batch of one, or a batch
+whose items share no file, neighbour, contract or `depends_on` edge, is skipped
+with the reason recorded and costs 0 LLM. It never edits code and never replaces
+the per-item reviewer or the deterministic verifier.
 
 If the target names the whole roadmap (it mentions `docs/roadmap.json` — the
 target `/roadmap` records), work is the **whole roadmap**: every planned and
@@ -283,8 +288,10 @@ and merged serially.
    The reviewer does not judge the roadmap status or the other branches: the
    trunk is the source of truth, and this item is not merged into it yet.
    Per-item review is NOT an integration review (see the contract above): the
-   reviewer never sees the batch and the merge queue + audit #2 are the
-   cross-item guarantees. Semantic batch review is 1.27.0, not this stage.
+   reviewer never sees the batch. The cross-item guarantee is `batch-review`
+   after the stack verifies: it sees the combined diff and the shared
+   contracts, and a blocking finding stops the merge. A batch with no
+   interaction surface is skipped with the reason recorded (0 LLM).
    Do not mark `done` — an APPROVED `review_verdict` enqueues and merges the
    item inside that same tool call; the audit is the only thing that may
    promote it.
@@ -308,16 +315,25 @@ and merged serially.
 7. **Merges are serial, in roadmap order, as one verified stack.** The global
    merge queue merges the whole approved batch in roadmap order (approval
    timing does not decide the order); two items never merge concurrently, and
-   the batch is verified once as a stack instead of once per item. On success
-   each item becomes `merged` (never `done`) and its metadata is committed. A
+   the batch is verified once as a stack instead of once per item. Before the
+   first merge of a green stack, `batch-review` reads the batch's combined diff
+   and shared contracts: a blocking finding stops the queue with the trunk
+   untouched, the affected items lose APPROVED and leave the queue for
+   remediation, and the next batch is refused until they are re-reviewed. An
+   `unchecked` review (no model, provider failure) also refuses to merge —
+   silence is never a pass. A batch of one or a disjoint batch is recorded as
+   `skipped` with its reason and spends 0 LLM. On success each item becomes
+   `merged` (never `done`) and its metadata is committed. A
    conflict, an audit failure, a `FAIL <id>` isolated by the stack verifier or a
    blocked item reaches you as an event. Run
    `bun run scripts/generate-docs.ts`, confirm `docs/features/<id>.md` arrived
    with the merge (never create it in the trunk afterwards — that leaves the
    trunk dirty), and finish the NUTAUSIK task. Never merge two items
    concurrently: each merge rebases on the previous one. The harness then runs audit #2 (the whole
-   roadmap) as a final gate; PASS promotes every reviewed item to `done`, FAIL
-   returns them to `in_progress` with the failure recorded. If a continuation
+   roadmap) as a final gate; PASS promotes every reviewed item to `done` (a
+   merged item also needs a recorded `pass`/`skipped` `batch-review` verdict —
+   completion audit adds no LLM pass of its own), FAIL returns them to
+   `in_progress` with the failure recorded. If a continuation
    reports `AUDIT #2 FAILED`, the items are already back in `in_progress`:
    reopen the NUTAUSIK task, fix the trunk, and re-finish/re-audit — never mark a
    failed audit done and never edit an item to `done` by hand.

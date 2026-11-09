@@ -20,6 +20,8 @@ import {
   type ReviewSection,
 } from "@/nocowboy/roadmap/merge-artifact"
 import { applyVerdict } from "@/nocowboy/roadmap/auto-merge"
+import { createProjectBatchReviewGate } from "@/nocowboy/audit/batch-review/wiring"
+import { semanticSettingsFromConfig } from "@/nocowboy/audit/semantic/live"
 import {
   loadReviewQuality,
   openReviewQualityTicket,
@@ -324,6 +326,18 @@ export const ReviewVerdictTool = Tool.define(
           // merge queue and the drain runs here, inside the reviewer's tool
           // call: no conductor turn separates "review passed" from "merge
           // started". REJECTED records the findings and queues nothing.
+          // A batch of two or more approved items gets the LLM integration
+          // review inside the merge queue. A single item (or a batch with no
+          // interaction surface) records a skip and spends nothing.
+          const batchReview =
+            params.verdict === "APPROVED"
+              ? yield* Effect.promise(() =>
+                  createProjectBatchReviewGate({
+                    root,
+                    settings: semanticSettingsFromConfig(cfg),
+                  }),
+                )
+              : undefined
           const applied = yield* Effect.promise(() =>
             applyVerdict({
               root,
@@ -331,6 +345,7 @@ export const ReviewVerdictTool = Tool.define(
               verdict: params.verdict,
               findings: failedEvidence,
               sessionID: ctx.sessionID,
+              ...(batchReview ? { batchReview } : {}),
             }),
           )
 

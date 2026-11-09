@@ -41,6 +41,7 @@ import { MERGED_STATUS } from "./status"
 import { GoalService } from "@/nocowboy/session/goal"
 import { clearApproval } from "./worker-session"
 import { currentReview, finishQueue, worktreePath } from "./task-worktree"
+import type { BatchReviewGate } from "@/nocowboy/audit/batch-review/production"
 
 /** The directory the harness owns for worktree state; git-excluded. */
 const STATE_DIR = path.join(".nocowboy", "worktrees", ".sessions")
@@ -428,6 +429,12 @@ export async function drainPending(input: {
   sessionID?: string
   /** Test seam for the audit; production uses `runIfDue`. */
   audit?: DrainAuditRunner
+  /**
+   * `batch-review` seam, run inside the verified stack before the first merge.
+   * Production passes the project gate; tests omit it and keep the
+   * deterministic verifier as the only contract.
+   */
+  batchReview?: BatchReviewGate
 }): Promise<DrainResult> {
   const root = input.root
   const lock = path.join(stateDir(root), DRAIN_LOCK)
@@ -492,8 +499,34 @@ export async function drainPending(input: {
       if (ready.length === 0) continue
 
       // One call, one stack, one verification: the default merge path.
-      const result = await finishQueue({ root, ids: ready, reanchor: true })
+      const result = await finishQueue({
+        root,
+        ids: ready,
+        reanchor: true,
+        ...(input.batchReview ? { batchReview: input.batchReview } : {}),
+      })
       land(result.merged)
+
+      // A blocking cross-item finding is remediation work, not a report. The
+      // affected items leave the queue and lose their APPROVED verdict, so the
+      // conductor resumes their workers with the finding instead of re-merging
+      // the same broken batch. Items that already landed in this drain are not
+      // rejected here: they are terminal and the verdict text still names them.
+      const review = result.batchReview
+      if (review && review.consequence.reopen.length > 0) {
+        for (const id of review.consequence.reopen) {
+          if (result.merged.includes(id)) continue
+          const findings = review.findings
+            .filter((finding) => finding.blocking && finding.affectedItems.includes(id))
+            .map((finding) => `${finding.path}:${finding.line} [${finding.severity}] ${finding.message}`)
+          recordRejection({
+            root,
+            id,
+            findings: findings.length > 0 ? findings : [review.reason],
+            error: `batch-review BLOCKED the batch: ${review.reason}`,
+          })
+        }
+      }
       if (result.merged.length > 0) sha = trunkHead(root) ?? sha
 
       const isolated = result.failed.map((item) => ({ id: item.id, output: item.output, report: item.report }))
@@ -577,6 +610,8 @@ export async function enqueueApproved(input: {
   sessionID?: string
   /** Test seam for the audit; production uses `runIfDue`. */
   audit?: DrainAuditRunner
+  /** `batch-review` seam; production passes the project gate. */
+  batchReview?: BatchReviewGate
 }): Promise<AutoMergeResult> {
   const id = normalizeID(input.id)
   if (!id) return { ok: false, outcome: "rejected", merged: [], error: `invalid feature id: ${JSON.stringify(input.id)}` }
@@ -602,6 +637,7 @@ export async function enqueueApproved(input: {
     ...(input.waitMs !== undefined ? { waitMs: input.waitMs } : {}),
     ...(input.sessionID ? { sessionID: input.sessionID } : {}),
     ...(input.audit ? { audit: input.audit } : {}),
+    ...(input.batchReview ? { batchReview: input.batchReview } : {}),
   })
   return resultOf(input.root, id, drained)
 }
@@ -648,6 +684,8 @@ export async function applyVerdict(input: {
   sessionID?: string
   /** Test seam for the audit; production uses `runIfDue`. */
   audit?: DrainAuditRunner
+  /** `batch-review` seam; production passes the project gate. */
+  batchReview?: BatchReviewGate
 }): Promise<AutoMergeResult> {
   if (input.verdict === "REJECTED") {
     return recordRejection({ root: input.root, id: input.id, findings: input.findings ?? [] })
@@ -658,6 +696,7 @@ export async function applyVerdict(input: {
     ...(input.waitMs !== undefined ? { waitMs: input.waitMs } : {}),
     ...(input.sessionID ? { sessionID: input.sessionID } : {}),
     ...(input.audit ? { audit: input.audit } : {}),
+    ...(input.batchReview ? { batchReview: input.batchReview } : {}),
   })
 }
 

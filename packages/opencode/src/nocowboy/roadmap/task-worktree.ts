@@ -25,6 +25,16 @@ import { AUDIT_BASELINES } from "@/nocowboy/audit/baseline"
 import { parseRenameMap, rewriteRoadmapVerify, rewriteVerifyPath } from "./verify-drift"
 import { runMergeQueue, stackCommandsFor, stackVerifyCommands, type QueueStepOutcome } from "./merge-queue"
 import {
+  dedupeContracts,
+  extractContracts,
+  extractContractsFromDiff,
+  renderBatchReviewVerdict,
+  splitUnifiedDiff,
+  type BatchReviewItem,
+  type BatchReviewVerdict,
+  type ContractEntry,
+} from "@/nocowboy/audit/batch-review"
+import {
   buildTouchMap,
   importNeighbors,
   interactionSurface,
@@ -2399,6 +2409,13 @@ export type FinishQueueInput = {
    * landed.
    */
   reanchor?: boolean
+  /**
+   * Batch-review seam. The queue calls it with the items of a verified stack,
+   * before the first branch merges. A refusal (blocking cross-item finding, or
+   * an `unchecked` review) stops the queue with the trunk untouched. Omitted
+   * means no semantic gate — the deterministic stack verifier still applies.
+   */
+  batchReview?: (input: { items: readonly BatchReviewItem[]; batchId?: string }) => Promise<BatchReviewVerdict>
 } & WorktreeRunOptions
 
 export interface QueueFailureReport {
@@ -2436,6 +2453,8 @@ export interface FinishQueueResult {
    * `batch-review` interaction surface (single source, no second heuristic).
    */
   interaction?: InteractionSurface
+  /** The last batch-review verdict of this queue run, when a seam was supplied. */
+  batchReview?: BatchReviewVerdict
   error?: string
   cancelled?: boolean
   timedOut?: boolean
@@ -2598,6 +2617,151 @@ function declaredDependencies(feature: unknown): string[] {
   return raw.filter((dep): dep is string => typeof dep === "string" && dep.length > 0)
 }
 
+/** One item's reviewed state: its patch, changed paths and touched contracts. */
+interface QueueItemChanges {
+  /** Repository-relative changed paths (both sides of a rename). */
+  changed: string[]
+  /** Unified diff against the recorded base; the combined-diff input. */
+  diff: string
+  /** Contracts the item's diff adds or removes, locale JSON included. */
+  contracts: ContractEntry[]
+}
+
+/**
+ * Per-item changed paths and diff text against the branch's recorded base.
+ * This is the combined-diff input for `batch-review`: the diff is the item's
+ * own patch, never the whole tree, and the base is the commit the branch was
+ * created from (not the moving trunk tip).
+ */
+async function queueItemChanges(
+  ctx: Ctx,
+  root: string,
+  ids: string[],
+): Promise<{ ok: true; changes: Map<string, QueueItemChanges> } | { ok: false; error: string }> {
+  const changes = new Map<string, QueueItemChanges>()
+  for (const id of ids) {
+    const branch = taskBranch(id)
+    const directory = worktreePath(root, id)
+    // The reviewer approved the WORKTREE content, which may not be committed
+    // yet: `finish` commits it after this point. Diffing the branch tip would
+    // drop exactly that work from the batch review. The temporary-index tree is
+    // the same object `recordReview` stamps, so the review sees what was
+    // approved.
+    const tree = worktreeTree(directory)
+    if (!tree.ok) {
+      return { ok: false, error: `cannot build the batch-review diff for "${id}": ${tree.error}` }
+    }
+    let base = await baseShaFor(ctx, root, branch)
+    if (!base) {
+      const mergeBase = await git(ctx, root, ["merge-base", "HEAD", branch], "batch-review merge-base", { quiet: true })
+      if (!mergeBase.ok) {
+        return { ok: false, error: `cannot build the batch-review diff for "${id}": ${failure(mergeBase, "merge-base failed")}` }
+      }
+      base = mergeBase.stdout.trim()
+      if (!base) return { ok: false, error: `cannot build the batch-review diff for "${id}": the branch has no merge base` }
+    }
+    const nameStatus = await git(
+      ctx,
+      root,
+      ["diff", "--find-renames=40%", "--name-status", base, tree.tree],
+      "batch-review name-status",
+      { quiet: true },
+    )
+    if (!nameStatus.ok) {
+      return { ok: false, error: `cannot build the batch-review diff for "${id}": ${failure(nameStatus, "git diff failed")}` }
+    }
+    const changed = new Set<string>()
+    for (const entry of parseNameStatus(nameStatus.stdout)) {
+      changed.add(entry.path)
+      if (entry.from) changed.add(entry.from)
+    }
+    const diff = await git(
+      ctx,
+      root,
+      ["diff", "--find-renames=40%", "--unified=3", base, tree.tree],
+      "batch-review diff",
+      { quiet: true },
+    )
+    if (!diff.ok) {
+      return { ok: false, error: `cannot build the batch-review diff for "${id}": ${failure(diff, "git diff failed")}` }
+    }
+    // Locale JSON keys are data, not code: a changed `en.json` line is not a
+    // `t("…")` call, so the post-image key list is the only reliable surface.
+    // The file comes from the reviewed worktree, never the moving trunk.
+    const contracts = extractContractsFromDiff(diff.stdout)
+    for (const file of splitUnifiedDiff(diff.stdout)) {
+      if (!file.path.toLowerCase().endsWith(".json")) continue
+      let content: string | undefined
+      try {
+        content = readFileSync(path.join(directory, file.path), "utf8")
+      } catch {
+        content = undefined
+      }
+      if (content === undefined) continue
+      contracts.push(...extractContracts({ path: file.path, diff: file.text, content }))
+    }
+    changes.set(id, { changed: [...changed].sort(), diff: diff.stdout, contracts: dedupeContracts(contracts) })
+  }
+  return { ok: true, changes }
+}
+
+/**
+ * Assemble the batch-review items: the item's diff and changed files, its
+ * declared zone/dependencies, its AC and verify directives, the findings its
+ * own review recorded, and the contracts its diff touches. No model runs here;
+ * this is the deterministic half of `batch-review`.
+ */
+function queueBatchItems(
+  root: string,
+  ids: string[],
+  changes: Map<string, QueueItemChanges>,
+): { ok: true; items: BatchReviewItem[] } | { ok: false; error: string } {
+  const roadmap = readRoadmapMerged(root)
+  const features = new Map<string, unknown>()
+  for (const feature of roadmap.data?.features ?? []) {
+    if (typeof feature?.id === "string") features.set(feature.id, feature)
+  }
+  const items: BatchReviewItem[] = []
+  for (const id of ids) {
+    const change = changes.get(id)
+    if (!change) return { ok: false, error: `no diff was collected for "${id}"` }
+    const feature = features.get(id)
+    const record = feature && typeof feature === "object" ? (feature as Record<string, unknown>) : undefined
+    const source = typeof record?.source === "string" ? record.source : undefined
+    const acceptance = Array.isArray(record?.acceptance_criteria)
+      ? (record.acceptance_criteria as unknown[]).filter((entry): entry is string => typeof entry === "string" && entry.trim() !== "")
+      : []
+    const compiled = compileVerify(feature)
+    const verify = compiled.ok ? compiled.commands.map((command) => command.cmd) : []
+    const review = readReviewSection(root, id)
+    const firstPath = change.changed[0]
+    const findings =
+      review.ok && firstPath
+        ? [
+            ...review.section.ac
+              .filter((entry) => entry.status !== "pass")
+              .map((entry) => ({ path: firstPath, line: 1, message: `AC ${entry.id} (${entry.status}): ${entry.evidence}` })),
+            ...review.section.checks
+              .filter((entry) => entry.status !== "pass")
+              .map((entry) => ({ path: firstPath, line: 1, message: `check ${entry.id} (${entry.status}): ${entry.evidence}` })),
+          ]
+        : []
+    items.push({
+      id,
+      ...(typeof record?.title === "string" ? { title: record.title } : {}),
+      changed: change.changed,
+      declared: readDeclaredZone(root, source),
+      dependsOn: declaredDependencies(feature),
+      acceptanceCriteria: acceptance,
+      verify,
+      findings,
+      diff: change.diff,
+      contracts: change.contracts,
+    })
+  }
+  return { ok: true, items }
+}
+
 /**
  * The batch's actual touch map: each branch's changed paths from `git diff`
  * against its recorded base, the ticket's declared zone, declared `depends_on`,
@@ -2734,7 +2898,7 @@ export async function finishQueue(input: FinishQueueInput): Promise<FinishQueueR
 }
 
 async function finishQueueUnlocked(input: FinishQueueInput): Promise<FinishQueueResult> {
-  const { root: inputRoot, ids: rawIds, message, verify: commands, reanchor, ...options } = input
+  const { root: inputRoot, ids: rawIds, message, verify: commands, reanchor, batchReview, ...options } = input
   const ids: string[] = []
   for (const raw of rawIds ?? []) {
     const id = normalizeID(raw)
@@ -2751,6 +2915,46 @@ async function finishQueueUnlocked(input: FinishQueueInput): Promise<FinishQueue
   }
 
   if (ids.length === 1 && !reanchor) {
+    // A batch of one has no cross-item surface, so this costs 0 LLM: the
+    // interaction analysis records the skip ("batch has a single item"). It
+    // still runs because completion-audit requires a recorded verdict for every
+    // real merge, and because a blocked previous batch must stop this one too.
+    const solo = ids[0]
+    if (!solo) {
+      return { ok: false, merged: [], failed: [], conflicts: [], runs: 0, bisectionRuns: 0, single: true, error: "the merge queue lost its only item" }
+    }
+    let soloReview: BatchReviewVerdict | undefined
+    if (batchReview) {
+      try {
+        const verdict = await batchReview({ items: [{ id: solo, changed: [] }], batchId: solo })
+        soloReview = verdict
+        if (!verdict.consequence.allowMerge) {
+          return {
+            ok: false,
+            merged: [],
+            failed: [],
+            conflicts: [],
+            runs: 0,
+            bisectionRuns: 0,
+            single: true,
+            error: renderBatchReviewVerdict(verdict),
+            worktreeKept: true,
+          }
+        }
+      } catch (error) {
+        return {
+          ok: false,
+          merged: [],
+          failed: [],
+          conflicts: [],
+          runs: 0,
+          bisectionRuns: 0,
+          single: true,
+          error: `batch-review failed before the merge: ${error instanceof Error ? error.message : String(error)}`,
+          worktreeKept: true,
+        }
+      }
+    }
     const result = await finish({ root: inputRoot, id: ids[0], message, ...options })
     if (result.ok) {
       return {
@@ -2763,6 +2967,7 @@ async function finishQueueUnlocked(input: FinishQueueInput): Promise<FinishQueue
         single: true,
         sha: result.sha,
         audit: result.audit,
+        ...(soloReview ? { batchReview: soloReview } : {}),
         logPath: result.logPath,
       }
     }
@@ -2778,6 +2983,7 @@ async function finishQueueUnlocked(input: FinishQueueInput): Promise<FinishQueue
       cancelled: result.cancelled,
       timedOut: result.timedOut,
       worktreeKept: result.worktreeKept,
+      ...(soloReview ? { batchReview: soloReview } : {}),
       logPath: result.logPath,
     }
   }
@@ -2884,6 +3090,46 @@ async function finishQueueUnlocked(input: FinishQueueInput): Promise<FinishQueue
     emitStep(ctx, "touch-map", `→ Очередь разведена по ${interaction.windows.length} окнам (пересечение файлов/соседей)`)
   }
 
+  // The combined-diff input for batch-review is assembled before any merge: a
+  // diff that cannot be read is a hard error here, not a silently unreviewed
+  // stack. The review itself runs inside the queue, after the stack verified
+  // green and before the first branch reaches the trunk.
+  let batchReviewItems: BatchReviewItem[] = []
+  let batchReviewVerdict: BatchReviewVerdict | undefined
+  if (batchReview) {
+    const collected = await queueItemChanges(ctx, root, ids)
+    if (!collected.ok) {
+      return {
+        ok: false,
+        merged: [],
+        failed: [],
+        conflicts: [],
+        runs: 0,
+        bisectionRuns: 0,
+        single: false,
+        error: collected.error,
+        worktreeKept: true,
+        logPath,
+      }
+    }
+    const assembled = queueBatchItems(root, ids, collected.changes)
+    if (!assembled.ok) {
+      return {
+        ok: false,
+        merged: [],
+        failed: [],
+        conflicts: [],
+        runs: 0,
+        bisectionRuns: 0,
+        single: false,
+        error: assembled.error,
+        worktreeKept: true,
+        logPath,
+      }
+    }
+    batchReviewItems = assembled.items
+  }
+
   const originalTips = new Map<string, string>()
   let directories = new Map<string, string>()
   let stackedTrees = new Map<string, string>()
@@ -2948,6 +3194,41 @@ async function finishQueueUnlocked(input: FinishQueueInput): Promise<FinishQueue
           timedOut: result.timedOut,
         }
       },
+      ...(batchReview
+        ? {
+            review: async (): Promise<QueueStepOutcome> => {
+              // The queue runs one window at a time (shared-file items are
+              // serialized), but batch-review is about the WHOLE batch: an item
+              // in another window can still rename a contract this window uses.
+              // So the first verified window reviews every item's diff once, and
+              // later windows reuse that verdict instead of paying twice.
+              if (batchReviewVerdict) {
+                return batchReviewVerdict.consequence.allowMerge
+                  ? { ok: true }
+                  : { ok: false, error: renderBatchReviewVerdict(batchReviewVerdict) }
+              }
+              let verdict: BatchReviewVerdict
+              try {
+                verdict = await batchReview({ items: batchReviewItems })
+              } catch (error) {
+                return {
+                  ok: false,
+                  error: `batch-review failed before the merge: ${error instanceof Error ? error.message : String(error)}`,
+                }
+              }
+              batchReviewVerdict = verdict
+              emitStep(
+                ctx,
+                "batch-review",
+                `→ batch-review ${verdict.status.toUpperCase()} for ${batchReviewItems.length} item(s): ${verdict.reason}`,
+              )
+              if (!verdict.consequence.allowMerge) {
+                return { ok: false, error: renderBatchReviewVerdict(verdict) }
+              }
+              return { ok: true }
+            },
+          }
+        : {}),
     })
 
   const merged: string[] = []
@@ -2993,6 +3274,7 @@ async function finishQueueUnlocked(input: FinishQueueInput): Promise<FinishQueue
     stackVerify: resolved.commands,
     single: false,
     interaction,
+    ...(batchReviewVerdict ? { batchReview: batchReviewVerdict } : {}),
     ...(hardStop ? { error: hardStop.error } : {}),
     cancelled: hardStop?.cancelled ?? false,
     timedOut: hardStop?.timedOut ?? false,

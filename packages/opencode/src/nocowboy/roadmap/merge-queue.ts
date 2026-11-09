@@ -19,6 +19,10 @@
 // A merge that conflicts stops the queue. Nothing is force-merged: the conflict
 // files are returned and the worktree is left for the operator.
 //
+// Between the green verifier verdict and the first merge there is one optional
+// gate: `review`, the batch-review seam. It sees the verified stack and may
+// refuse, which stops the queue with nothing merged.
+//
 // The verifier itself is not trusted to be non-empty: `stackVerifyCommands`
 // resolves the real commands from the items' own roadmap `verify` directives
 // (plus an optional project verifier from the caller). An empty resolved list is
@@ -54,6 +58,14 @@ export interface MergeQueueInput {
   verify: (prefix: string[]) => Promise<PrefixVerdict>
   /** Merge one branch. Called in queue order, only after it verified green. */
   merge: (id: string) => Promise<QueueStepOutcome>
+  /**
+   * Batch-review gate. The stack is already verified, but the branches have not
+   * merged yet: this is where the LLM review of the combined batch runs. A
+   * refusal stops the queue before anything reaches the trunk, so a batch that
+   * breaks a shared contract cannot land. Omitted means no semantic gate (the
+   * deterministic verifier is still the contract).
+   */
+  review?: (input: { ids: string[]; merged: string[] }) => Promise<QueueStepOutcome>
 }
 
 export interface MergeQueueFailure {
@@ -220,6 +232,14 @@ export async function runMergeQueue(input: MergeQueueInput): Promise<MergeQueueR
       const id = remaining[found.index]
       const output = found.verdict.output ?? verdict.output ?? ""
       failure = { id, output, report: formatQueueFailure(id, output) }
+    }
+
+    // Semantics before mechanics: the stack is green, so the combined diff is
+    // now reviewable. A blocking finding stops the queue here, with the trunk
+    // untouched; a `review` that cannot complete is a refusal, never a pass.
+    if (input.review && green > 0) {
+      const review = await input.review({ ids: remaining.slice(0, green), merged: [...merged] })
+      if (!review.ok) return stopped(review, merged, failed, runs, bisectionRuns)
     }
 
     for (const id of remaining.slice(0, green)) {
