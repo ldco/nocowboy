@@ -15382,6 +15382,34 @@
         "af_4c17a0c89ec539b90dbf32275aba16c5",
         "af_c4917a0d5c6cf3f3210620fb653b34d0"
       ]
+    },
+    {
+      "at": "2026-11-09T16:52:21.340Z",
+      "kind": "graph",
+      "reason": "1.25.0 audit #2: the scan no longer reports these 19 graph/dead-exports records — 8 gained a production consumer, 10 are covered by a module namespace access, 1 by a named test import; no live finding and no public API removed",
+      "owner": "nocowboy-core",
+      "expires": "2026-12-31",
+      "removed": [
+        "af_0f745a09eb24a8a3584ff1c13afebd49",
+        "af_338f9abd3c6a6a6a290f9d1b48553bcd",
+        "af_36ca080343ff5c968144c305f68bdfab",
+        "af_5d533be5a4e80b619369afe03d0ad114",
+        "af_5ff178d8ec79dcb97f966b072156ace8",
+        "af_61e3a18962c67ba1790f1dd525d2eb93",
+        "af_782474e044dfb82ebd58b29393bd40a9",
+        "af_88a7d8559f6355836ab20884f852dc44",
+        "af_895e8cededdc00e4bedda2ec6690f0ac",
+        "af_96d2e1beca265cf14c2e733aed98ed89",
+        "af_9dd7e672584f560650e2dafda37e72b3",
+        "af_9f7f0769a81c9891fcb3fb2d4708a55b",
+        "af_a0efcc6d5a25fe8c7d24cbc62c34d8f7",
+        "af_abfb76d4b14f400fc692f972ac265493",
+        "af_b71aeb03dd05e54e9ba0a4c4f32c36df",
+        "af_c2cb05f359cf9f4ef2247fa742265a44",
+        "af_cc6f05d6986e06b17c3260ca271e029a",
+        "af_da8b26593905d6e4eb93786b8e32bb00",
+        "af_f92a68af9b90e1b13f164c838bc757e4"
+      ]
     }
   ]
 }

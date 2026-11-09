@@ -214,20 +214,21 @@ Baseline entry counts, and the target computed as
 
 | detector | 1.24.0 start | shrink | target | 1.25.0 after | current |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| graph | 1359 | 10% | **1224** | 1074 | **896** |
+| graph | 1359 | 10% | **1224** | 1074 | **877** |
 | workflow | 1427 | 10% | **1285** | 1142 | **949** |
 | boundary | 4 | 0% | **4** | 4 | 4 |
 | structure | 1325 | 0% | **1325** | 1325 | 1325 |
 | assets | 547 | 0% | **547** | 545 | 545 |
 
 Graph and workflow kept shrinking after 1.25.0 through reviewed precision passes
-(the 1.26.x baseline refreshes). The 1.25.0 target is met early: 328 graph and 336 workflow entries of
-headroom, and no detector is over its target.
+(the 1.26.x baseline refreshes). The 1.25.0 target is met early: 347 graph and 336 workflow entries of
+headroom, and no detector is over its target. The graph count is `896 → 877`
+because this pass pruned 19 entries the scan no longer reports (see below).
 
 ### Evidence
 
 ```
-$ bun run audit:budget -- --release-version 1.25.0
+$ bun run audit:budget -- --release-version 1.25.0   # post-prune
 release budget 1.25.0
   owner nocowboy-core, expires 2026-12-31
   reason: Next ratchet step after 1.24.0 (1359 graph / 1427 workflow): shrink each detector by 10%. …
@@ -239,7 +240,7 @@ release budget 1.25.0
     - packages/opencode leads the graph debt (767), then packages/core (92), packages/ui (55), packages/llm (52), packages/app (48).
     - structure (1325): every entry is 1.25.0 code measured by a rule that shipped with it; …
     - assets (547 baseline entries from 663 warning findings; 353 info observations stay report-only): …
-  graph       896 /  1224 (start 1359, -10%) OK
+  graph       877 /  1224 (start 1359, -10%) OK
   workflow    949 /  1285 (start 1427, -10%) OK
   boundary      4 /     4 (start 4, -0%) OK
   structure  1325 /  1325 (start 1325, -0%) OK
@@ -248,8 +249,8 @@ release budget: OK
 release budget: informational — version 1.25.0 is at or after the 1.25.0 release gate, but enforcement was not requested; pass --enforce on a release branch or release PR to make an over-target budget block
 ```
 
-Repository ratchet (`runGraphAudit` over the worktree, compared with
-`scripts/audit-baseline.json` using the same `present(path)` scope the CLI uses):
+Repository ratchet, **before the prune** (`audit baseline --graph --check`; same
+`present(path)` scope as the prune):
 
 ```
 scan findings 1072   baseline entries 896
@@ -273,11 +274,10 @@ $ tsgo --noEmit
 
 ### The 19 fixed entries, classified
 
-All 19 are `graph/dead-exports`; each id is absent from the current scan while its
-file exists in the tree, so the CLI would classify it as `fixed`, not `unseen`.
-They were not pruned in this pass: the baseline is already under the 1.25.0
-target, and pruning is a separate, reviewed operation (`audit baseline --prune`).
-The classification below is from grep evidence and re-derived from the finding-id
+All 19 are `graph/dead-exports`; each id was absent from the current scan while
+its file exists in the tree, so the CLI classified it as `fixed`, not `unseen`,
+and all 19 were pruned (see "Honest prune" below). The classification is from
+grep evidence and re-derived from the finding-id
 identity (`sha256([language, ruleId, path, symbol])`), because the baseline file
 stores only `{id, ruleId, path}`.
 
@@ -317,14 +317,75 @@ Three causes, in order of strength:
    test's dynamic import, and the two `finding.ts` symbols are not individually
    imported at all — the type-level `import(...)` is the module reference the rule
    treats as a namespace access. These are rule false negatives (precision gap),
-   not source fixes. They are recorded here rather than accepted as clean; the
-   rule stays `hypothesis`, so the gap cannot gate a merge.
+   not source fixes. Pruning them only records that the rule no longer reports
+   them; the gap itself stays documented here, and the rule stays `hypothesis`,
+   so it cannot gate a merge.
 
 3. **A test named-imports the symbol** (1):
 
    | id | symbol | consumer |
    | --- | --- | --- |
    | `af_36ca080343ff5c968144c305f68bdfab` | `Parameters` (`tool/worktree.ts`) | `test/nocowboy/worker-sandbox.test.ts:31` — `import { Parameters as WorktreeParameters } from "@/nocowboy/tool/worktree"` |
+
+### Honest prune: graph 896 → 877
+
+Only ids the current scan no longer reports were removed, through the single
+documented path. Pre-prune check on this worktree:
+
+```
+$ bun run --cwd packages/opencode --conditions=browser src/index.ts audit baseline --graph --check --json
+{ "kind": "graph", "scanned": 1072, "before": 896, "after": 896,
+  "new": 0, "fixed": 19, "unseen": 7, "added": [], "removed": [], "ok": true }
+```
+
+```
+$ bun run --cwd packages/opencode --conditions=browser src/index.ts audit baseline --graph --prune \
+    --reason "1.25.0 audit #2: the scan no longer reports these 19 graph/dead-exports records — 8 gained a production consumer, 10 are covered by a module namespace access, 1 by a named test import; no live finding and no public API removed" \
+    --owner nocowboy-core --expires 2026-12-31
+{ "kind": "graph", "scanned": 1072, "before": 896, "after": 877,
+  "new": 0, "fixed": 19, "unseen": 7, "removed": [19 entries], "ok": true }
+```
+
+The prune is recorded in `scripts/audit-baseline-notes.json → prunes[last]` with
+`at: 2026-11-09T16:52:21.340Z`, `kind: "graph"`, `owner: "nocowboy-core"`,
+`expires: "2026-12-31"`, the reason above, and all 19 removed ids. No `--update`
+ran: no new debt was unioned into the baseline.
+
+Post-prune check — the ratchet that must stay green:
+
+```
+$ … audit baseline --graph --check --json
+{ "kind": "graph", "scanned": 1072, "before": 877, "after": 877,
+  "new": 0, "fixed": 0, "unseen": 7, "added": [], "removed": [], "ok": true }
+```
+
+`fixed: 0` is the proof that no live record was removed: an id the scan still
+reported would have stayed in the baseline and reappeared here as `fixed`. The 7
+`unseen` ids are the absent `packaging/mcp-servers/**` entries below; they are
+kept, never pruned on absence.
+
+Removed ids (19, all `graph/dead-exports`), grouped by the cause established in
+the classification above:
+
+- production consumer appeared (8): `af_0f745a09eb24a8a3584ff1c13afebd49`,
+  `af_895e8cededdc00e4bedda2ec6690f0ac`, `af_96d2e1beca265cf14c2e733aed98ed89`,
+  `af_c2cb05f359cf9f4ef2247fa742265a44`, `af_5ff178d8ec79dcb97f966b072156ace8`,
+  `af_a0efcc6d5a25fe8c7d24cbc62c34d8f7`, `af_da8b26593905d6e4eb93786b8e32bb00`,
+  `af_f92a68af9b90e1b13f164c838bc757e4`
+- module reached through a namespace access (10):
+  `af_88a7d8559f6355836ab20884f852dc44`, `af_9f7f0769a81c9891fcb3fb2d4708a55b`,
+  `af_5d533be5a4e80b619369afe03d0ad114`, `af_61e3a18962c67ba1790f1dd525d2eb93`,
+  `af_338f9abd3c6a6a6a290f9d1b48553bcd`, `af_cc6f05d6986e06b17c3260ca271e029a`,
+  `af_b71aeb03dd05e54e9ba0a4c4f32c36df`, `af_9dd7e672584f560650e2dafda37e72b3`,
+  `af_abfb76d4b14f400fc692f972ac265493`, `af_782474e044dfb82ebd58b29393bd40a9`
+- named test import (1): `af_36ca080343ff5c968144c305f68bdfab`
+
+Budget after the prune (`bun run audit:budget -- --release-version 1.25.0`):
+
+```
+  graph       877 /  1224 (start 1359, -10%) OK
+release budget: OK
+```
 
 ### The 7 absent-file entries (kept, not fixed)
 
