@@ -13,6 +13,7 @@ import {
   renderRoutedTask,
   routeToHandoff,
   routedTurnRan,
+  settleHop,
   stripRouteDirective,
 } from "@/session/router"
 
@@ -273,5 +274,48 @@ describe("describeDroppedHandoff — the toast text explains why", () => {
   test("the hop limit is reported distinctly", () => {
     const toast = describeDroppedHandoff({ reason: "hop-limit", currentAgent: "worker", target: "reviewer" })
     expect(toast.message).toContain("8 hops")
+  })
+
+  test("a cancelled hop says the task was not executed", () => {
+    const toast = describeDroppedHandoff({ reason: "cancelled", currentAgent: "auto", target: "worker" })
+    expect(toast.title).toBe("Handoff cancelled")
+    expect(toast.message).toContain("worker")
+    expect(toast.message).toContain("not executed")
+  })
+
+  test("a preempted hop says it is re-queued", () => {
+    const toast = describeDroppedHandoff({ reason: "preempted", currentAgent: "auto", target: "worker" })
+    expect(toast.title).toBe("Handoff interrupted")
+    expect(toast.message).toContain("worker")
+    expect(toast.message).toContain("Re-queuing")
+  })
+})
+
+describe("settleHop — an empty hop is retried unless the user aborted", () => {
+  test("a hop that produced work ran", () => {
+    expect(settleHop({ produced: true, cancelled: false, retried: false })).toEqual({ action: "ran" })
+    expect(settleHop({ produced: true, cancelled: true, retried: true })).toEqual({ action: "ran" })
+  })
+
+  test("an empty hop with an unchanged queue was preempted and is retried", () => {
+    expect(settleHop({ produced: false, cancelled: false, retried: false })).toEqual({ action: "retry" })
+  })
+
+  test("an empty hop after a user abort stops as cancelled — never re-run", () => {
+    expect(settleHop({ produced: false, cancelled: true, retried: false })).toEqual({
+      action: "stop",
+      reason: "cancelled",
+    })
+    expect(settleHop({ produced: false, cancelled: true, retried: true })).toEqual({
+      action: "stop",
+      reason: "cancelled",
+    })
+  })
+
+  test("a retried hop that is still empty stops as no-work", () => {
+    expect(settleHop({ produced: false, cancelled: false, retried: true })).toEqual({
+      action: "stop",
+      reason: "no-work",
+    })
   })
 })

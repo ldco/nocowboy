@@ -443,6 +443,121 @@ describe("session prompt queue", () => {
     expect(events).toEqual(["first:start=false", "first:end=true", "second:start=false", "third:start=false"])
   })
 
+  test("a handoff chain owns the turn: a queued prompt is pending but does not preempt it", async () => {
+    // P0 regression seam: while a routed hop runs, a user prompt enqueued behind
+    // it must NOT make runLoop yield (yielding between steps cut the routed task
+    // off and it never reached the target). The prompt is still visible as
+    // pending USER input through hasFollowup, which autopilot, questions and
+    // suggestions consult, so nothing blocks in front of it.
+    const sessionID = SessionID.make("session_handoff_section")
+    const hopStarted = Promise.withResolvers<void>()
+    const promptQueued = Promise.withResolvers<void>()
+    const hopReleased = Promise.withResolvers<void>()
+
+    const hop = Effect.runPromise(
+      NoCowboySessionPromptQueue.enqueue(
+        sessionID,
+        MessageID.make("msg_handoff_hop"),
+        NoCowboySessionPromptQueue.handoffScope(
+          sessionID,
+          Effect.gen(function* () {
+            hopStarted.resolve()
+            yield* Effect.promise(() => promptQueued.promise)
+            const observed = {
+              followup: NoCowboySessionPromptQueue.hasFollowup(sessionID),
+              chain: NoCowboySessionPromptQueue.handoffActive(sessionID),
+            }
+            yield* Effect.promise(() => hopReleased.promise)
+            return observed
+          }),
+        ),
+        Effect.succeed({ followup: false, chain: false }),
+      ),
+    )
+    await hopStarted.promise
+    const user = Effect.runPromise(
+      NoCowboySessionPromptQueue.enqueue(
+        sessionID,
+        MessageID.make("msg_handoff_user"),
+        Effect.succeed("user prompt"),
+        Effect.succeed("user cancelled"),
+      ),
+    )
+    await Bun.sleep(10)
+    promptQueued.resolve()
+    await Bun.sleep(10)
+    // The queued prompt exists and is visible, but the hop owns the turn.
+    expect(NoCowboySessionPromptQueue.hasFollowup(sessionID)).toBe(true)
+    expect(NoCowboySessionPromptQueue.handoffActive(sessionID)).toBe(true)
+
+    hopReleased.resolve()
+    expect(await hop).toEqual({ followup: true, chain: true })
+    // The chain released the turn: nothing is active any more, and the queued
+    // prompt runs as the next slot.
+    expect(NoCowboySessionPromptQueue.handoffActive(sessionID)).toBe(false)
+    expect(await user).toBe("user prompt")
+  })
+
+  test("handoffActive is false outside a chain, even with a prompt queued", async () => {
+    const sessionID = SessionID.make("session_no_chain")
+    const ready = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const first = Effect.runPromise(
+      NoCowboySessionPromptQueue.enqueue(
+        sessionID,
+        MessageID.make("msg_plain_first"),
+        Effect.gen(function* () {
+          ready.resolve()
+          yield* Effect.promise(() => release.promise)
+          return NoCowboySessionPromptQueue.handoffActive(sessionID)
+        }),
+        Effect.succeed(true),
+      ),
+    )
+    await ready.promise
+    const second = Effect.runPromise(
+      NoCowboySessionPromptQueue.enqueue(
+        sessionID,
+        MessageID.make("msg_plain_second"),
+        Effect.succeed("second"),
+        Effect.succeed("cancelled"),
+      ),
+    )
+    await Bun.sleep(10)
+    // A plain turn yields to a queued prompt — that is the preemption contract
+    // the chain is exempt from, not a global "never yield".
+    expect(NoCowboySessionPromptQueue.hasFollowup(sessionID)).toBe(true)
+    expect(NoCowboySessionPromptQueue.handoffActive(sessionID)).toBe(false)
+    release.resolve()
+    expect(await first).toBe(false)
+    expect(await second).toBe("second")
+  })
+
+  test("cancelledSince distinguishes a user abort from a preemption", async () => {
+    const sessionID = SessionID.make("session_handoff_generation")
+    const observed = await Effect.runPromise(
+      NoCowboySessionPromptQueue.enqueue(
+        sessionID,
+        MessageID.make("msg_generation"),
+        Effect.gen(function* () {
+          const generation = NoCowboySessionPromptQueue.generation(sessionID)
+          const untouched = NoCowboySessionPromptQueue.cancelledSince(sessionID, generation)
+          yield* NoCowboySessionPromptQueue.cancel(sessionID)
+          return {
+            untouched,
+            cancelled: NoCowboySessionPromptQueue.cancelledSince(sessionID, generation),
+            after: NoCowboySessionPromptQueue.cancelledSince(
+              sessionID,
+              NoCowboySessionPromptQueue.generation(sessionID),
+            ),
+          }
+        }),
+        Effect.succeed({ untouched: true, cancelled: false, after: true }),
+      ),
+    )
+    expect(observed).toEqual({ untouched: false, cancelled: true, after: false })
+  })
+
   test("processes queued prompts without aborting the in-flight stream", async () => {
     const ready = Promise.withResolvers<void>()
     const injected = Promise.withResolvers<void>()

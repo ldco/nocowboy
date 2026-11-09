@@ -383,6 +383,18 @@ function routedCfg(url: string) {
   }
 }
 
+// A custom subagent for the handoff-drop test: `#route:` only switches the
+// session to a user-facing agent, so a subagent target must be refused.
+function subagentCfg(url: string) {
+  const base = providerCfg(url)
+  return {
+    ...base,
+    agent: {
+      helper: { mode: "subagent" as const, description: "helper subagent", model: "test/test-model" },
+    },
+  }
+}
+
 const user = Effect.fn("test.user")(function* (sessionID: SessionID, text: string) {
   const session = yield* Session.Service
   const msg = yield* session.updateMessage({
@@ -813,6 +825,309 @@ it.live("a directive in an earlier step of the turn still hands off", () =>
   ),
   30_000,
 )
+// nocowboy_change: P0 regression — the routed task must reach its target even
+// when the user types while the hop runs. The user's prompt used to be NEWER
+// than the hop's queue slot, `hasFollowup` broke the hop between steps and the
+// queued prompt took the turn: the routed work was cut off after its first step
+// (or never started at all). The chain now owns the turn, so the hop finishes
+// and the user's prompt runs right after it.
+it.live("a user prompt queued while a routed hop runs does not preempt the hop", () =>
+  provideTmpdirServer(
+    Effect.fnUntraced(function* ({ llm }) {
+      const prompt = yield* SessionPrompt.Service
+      const sessions = yield* Session.Service
+      const chat = yield* sessions.create({
+        title: "Routed hop vs queued prompt",
+        permission: [{ permission: "*", pattern: "*", action: "allow" }],
+      })
+      const hold = defer<void>()
+      yield* llm.push(reply().text("#route: worker implement it\nImplement the follow-up.").stop())
+      // A tool call keeps the routed turn mid-work after its first step, so a
+      // hop cut between steps is observable as a missing second request.
+      yield* llm.push(reply().tool("write", { filePath: "route-step-one.txt", content: "x" }))
+      yield* llm.hold("worker finished the work", hold.promise)
+      yield* llm.push(reply().text("follow-up answered").stop())
+      const decisions = spyOn(Log.create({ service: "handoff" }), "info")
+
+      const routed = yield* prompt
+        .prompt({ sessionID: chat.id, agent: "auto", parts: [{ type: "text", text: "build it" }] })
+        .pipe(Effect.forkChild)
+      // The routed turn's first step is in flight: type a new message NOW. This
+      // is the incident — the user's prompt must wait, not take the turn.
+      yield* llm.wait(2)
+      const followup = yield* prompt
+        .prompt({ sessionID: chat.id, agent: "auto", parts: [{ type: "text", text: "user follow-up" }] })
+        .pipe(Effect.forkChild)
+      // The routed turn asks for its SECOND step: the hop survived the queued
+      // prompt (before the fix this request never happened).
+      yield* llm.wait(3)
+      hold.resolve()
+      yield* Fiber.join(routed)
+      yield* Fiber.join(followup)
+      yield* llm.wait(4)
+
+      const inputs = yield* llm.inputs
+      expect(inputs).toHaveLength(4)
+      // The second worker step is still the routed turn, not the user's prompt.
+      expect(capturedRequest(inputs[2]).last?.role).toBe("user")
+      expect(JSON.stringify(capturedRequest(inputs[2]).last)).toContain("<routed_task>")
+      // ...and the user's prompt ran last, as its own normal turn.
+      expect(capturedRequest(inputs[3]).last?.role).toBe("user")
+      expect(JSON.stringify(inputs[3])).toContain("user follow-up")
+      expect(JSON.stringify(inputs[3])).not.toContain("<routed_task>")
+
+      const msgs = yield* MessageV2.filterCompactedEffect(chat.id)
+      const assistants = msgs.filter((m) => m.info.role === "assistant")
+      expect(assistants.map((m) => (m.info.role === "assistant" ? m.info.agent : ""))).toEqual([
+        "auto",
+        "worker",
+        "worker",
+        "auto",
+      ])
+      expect(
+        assistants.some((m) => m.parts.some((p) => p.type === "text" && p.text.includes("worker finished the work"))),
+      ).toBe(true)
+      expect(
+        assistants.some((m) => m.parts.some((p) => p.type === "text" && p.text.includes("follow-up answered"))),
+      ).toBe(true)
+
+      // Every hop decision is logged: accepted, then ran to completion.
+      const lines = decisions.mock.calls.map(([message, fields]) => `${String(message)} ${JSON.stringify(fields)}`)
+      expect(lines.some((line) => line.includes("handoff accepted") && line.includes('"target":"worker"'))).toBe(true)
+      expect(lines.some((line) => line.includes("handoff ran") && line.includes('"target":"worker"'))).toBe(true)
+      expect(lines.filter((line) => line.includes("preempted") || line.includes("stop:no-work"))).toEqual([])
+    }),
+    { git: true, config: providerCfg },
+  ),
+  40_000,
+)
+
+// nocowboy_change: a handoff that is not executed must be visible. Routing to
+// the agent that just finished, or to a subagent, is dropped (never a hop), and
+// the drop is a toast plus an INFO verdict — not a silent turn end.
+it.live("a self-route and a subagent route are visible drops with a logged verdict", () =>
+  provideTmpdirServer(
+    Effect.fnUntraced(function* ({ llm }) {
+      const prompt = yield* SessionPrompt.Service
+      const sessions = yield* Session.Service
+      const bus = yield* Bus.Service
+      const toasts: string[] = []
+      yield* Effect.acquireRelease(
+        bus.subscribeCallback(TuiEvent.ToastShow, (event) => {
+          toasts.push(event.properties.message)
+        }),
+        (off) => Effect.sync(off),
+      )
+      const decisions = spyOn(Log.create({ service: "handoff" }), "info")
+      const permission = [{ permission: "*", pattern: "*", action: "allow" as const }]
+
+      const self = yield* sessions.create({ title: "Self route", permission })
+      yield* llm.push(reply().text("#route: auto keep going\nTry again.").stop())
+      const selfResult = yield* prompt.prompt({
+        sessionID: self.id,
+        agent: "auto",
+        parts: [{ type: "text", text: "do it" }],
+      })
+      // No hop: the turn ends with the auto message that wrote the directive.
+      expect(yield* llm.calls).toBe(1)
+      expect(selfResult.info.role).toBe("assistant")
+      if (selfResult.info.role === "assistant") expect(selfResult.info.agent).toBe("auto")
+
+      const sub = yield* sessions.create({ title: "Subagent route", permission })
+      yield* llm.push(reply().text("#route: helper do it\nDo the work.").stop())
+      const subResult = yield* prompt.prompt({
+        sessionID: sub.id,
+        agent: "auto",
+        parts: [{ type: "text", text: "do it" }],
+      })
+      expect(yield* llm.calls).toBe(2)
+      expect(subResult.info.role).toBe("assistant")
+      if (subResult.info.role === "assistant") expect(subResult.info.agent).toBe("auto")
+
+      yield* waitFor(
+        "self drop toast",
+        Effect.sync(() => toasts.find((message) => message.includes('Already running as "auto"'))),
+      )
+      expect(toasts.some((message) => message.includes('"helper" is a subagent'))).toBe(true)
+
+      const lines = decisions.mock.calls.map(([message, fields]) => `${String(message)} ${JSON.stringify(fields)}`)
+      expect(lines.some((line) => line.includes("handoff dropped") && line.includes("drop:self"))).toBe(true)
+      expect(lines.some((line) => line.includes("handoff dropped") && line.includes("drop:subagent"))).toBe(true)
+      expect(lines.filter((line) => line.includes("handoff accepted"))).toEqual([])
+    }),
+    { git: true, config: subagentCfg },
+  ),
+  40_000,
+)
+
+// nocowboy_change: a user abort of a running hop is an explicit, visible event.
+// The hop is not re-queued behind the user's back (they cancelled it), and the
+// log says which stop reason ended the chain.
+it.live("a hop cancelled by the user is logged as cancelled and not re-run", () =>
+  provideTmpdirServer(
+    Effect.fnUntraced(function* ({ llm }) {
+      const prompt = yield* SessionPrompt.Service
+      const sessions = yield* Session.Service
+      const bus = yield* Bus.Service
+      const toasts: string[] = []
+      yield* Effect.acquireRelease(
+        bus.subscribeCallback(TuiEvent.ToastShow, (event) => {
+          toasts.push(event.properties.message)
+        }),
+        (off) => Effect.sync(off),
+      )
+      const decisions = spyOn(Log.create({ service: "handoff" }), "info")
+      const chat = yield* sessions.create({
+        title: "Cancelled hop",
+        permission: [{ permission: "*", pattern: "*", action: "allow" }],
+      })
+      yield* llm.push(reply().text("#route: worker implement it\nImplement the follow-up.").stop())
+      // The hop never answers: it stays in flight until the user aborts.
+      yield* llm.hold("worker was interrupted", new Promise(() => {}))
+
+      const routed = yield* prompt
+        .prompt({ sessionID: chat.id, agent: "auto", parts: [{ type: "text", text: "build it" }] })
+        .pipe(Effect.forkChild)
+      yield* llm.wait(2)
+      yield* prompt.cancel(chat.id)
+      yield* Fiber.join(routed)
+
+      // No retry: a user abort must not put the hop back.
+      expect(yield* llm.calls).toBe(2)
+      yield* waitFor(
+        "cancelled hop toast",
+        Effect.sync(() => toasts.find((message) => message.includes("was cancelled before it did the work"))),
+      )
+      const lines = decisions.mock.calls.map(([message, fields]) => `${String(message)} ${JSON.stringify(fields)}`)
+      expect(
+        lines.some((line) => line.includes("handoff chain ended") && line.includes('"stop":"cancelled"')),
+      ).toBe(true)
+      expect(lines.filter((line) => line.includes("preempted"))).toEqual([])
+    }),
+    { git: true, config: providerCfg },
+  ),
+  40_000,
+)
+
+// nocowboy_change: P0 regression — the turn ended BEFORE the routed turn ran
+// (the user aborted the auto turn after it had already written `#route:`). The
+// handoff must not start behind the user's back just because the turn's last
+// message came back from the runner; the stop is a toast plus an INFO verdict.
+it.live("a user abort during the auto turn stops the handoff before it starts, visibly", () =>
+  provideTmpdirServer(
+    Effect.fnUntraced(function* ({ llm }) {
+      const prompt = yield* SessionPrompt.Service
+      const sessions = yield* Session.Service
+      const bus = yield* Bus.Service
+      const toasts: string[] = []
+      yield* Effect.acquireRelease(
+        bus.subscribeCallback(TuiEvent.ToastShow, (event) => {
+          toasts.push(event.properties.message)
+        }),
+        (off) => Effect.sync(off),
+      )
+      const decisions = spyOn(Log.create({ service: "handoff" }), "info")
+      const chat = yield* sessions.create({
+        title: "Aborted before the hop",
+        permission: [{ permission: "*", pattern: "*", action: "allow" }],
+      })
+      // The auto turn writes the directive in its FIRST step and keeps going
+      // through a tool call, so the abort lands while the turn is still open and
+      // the directive sits in an earlier step of it.
+      yield* llm.push(
+        reply().text("#route: worker implement it\nImplement the follow-up.").tool("write", {
+          filePath: "route-aborted.txt",
+          content: "x",
+        }),
+      )
+      // The second auto step never answers: the user aborts the turn there.
+      yield* llm.hold("auto turn interrupted", new Promise(() => {}))
+
+      const routed = yield* prompt
+        .prompt({ sessionID: chat.id, agent: "auto", parts: [{ type: "text", text: "build it" }] })
+        .pipe(Effect.forkChild)
+      yield* llm.wait(2)
+      yield* prompt.cancel(chat.id)
+      yield* Fiber.join(routed)
+
+      // No routed turn: the auto turn was aborted before the hop started.
+      expect(yield* llm.calls).toBe(2)
+      yield* waitFor(
+        "aborted-before-hop toast",
+        Effect.sync(() => toasts.find((message) => message.includes("was cancelled before it did the work"))),
+      )
+      const lines = decisions.mock.calls.map(([message, fields]) => `${String(message)} ${JSON.stringify(fields)}`)
+      expect(
+        lines.some(
+          (line) =>
+            line.includes("handoff chain ended") && line.includes('"stop":"cancelled"') && line.includes('"target":"worker"'),
+        ),
+      ).toBe(true)
+      expect(lines.filter((line) => line.includes("handoff accepted"))).toEqual([])
+    }),
+    { git: true, config: providerCfg },
+  ),
+  40_000,
+)
+
+// nocowboy_change: a hop that produced nothing while the user did NOT cancel is
+// a preemption — something else interrupted the run before the target worked.
+// Nothing was written, so the hop is put back instead of being lost, and the
+// re-queue is logged and visible.
+it.live("a preempted hop is re-queued, logged and then runs", () =>
+  provideTmpdirServer(
+    Effect.fnUntraced(function* ({ llm }) {
+      const prompt = yield* SessionPrompt.Service
+      const sessions = yield* Session.Service
+      const run = yield* SessionRunState.Service
+      const bus = yield* Bus.Service
+      const toasts: string[] = []
+      yield* Effect.acquireRelease(
+        bus.subscribeCallback(TuiEvent.ToastShow, (event) => {
+          toasts.push(event.properties.message)
+        }),
+        (off) => Effect.sync(off),
+      )
+      const decisions = spyOn(Log.create({ service: "handoff" }), "info")
+      const chat = yield* sessions.create({
+        title: "Preempted hop",
+        permission: [{ permission: "*", pattern: "*", action: "allow" }],
+      })
+      yield* llm.push(reply().text("#route: worker implement it\nImplement the follow-up.").stop())
+      // First attempt hangs, then is interrupted WITHOUT a prompt.cancel — that
+      // is a preemption, not a user abort.
+      yield* llm.hold("first attempt", new Promise(() => {}))
+      yield* llm.push(reply().text("worker did the work after the retry").stop())
+
+      const routed = yield* prompt
+        .prompt({ sessionID: chat.id, agent: "auto", parts: [{ type: "text", text: "build it" }] })
+        .pipe(Effect.forkChild)
+      yield* llm.wait(2)
+      yield* run.cancel(chat.id)
+      const result = yield* Fiber.join(routed)
+
+      expect(yield* llm.calls).toBe(3)
+      const inputs = yield* llm.inputs
+      expect(JSON.stringify(capturedRequest(inputs[2]).last)).toContain("<routed_task>")
+      expect(result.info.role).toBe("assistant")
+      if (result.info.role === "assistant") expect(result.info.agent).toBe("worker")
+
+      yield* waitFor(
+        "preempted hop toast",
+        Effect.sync(() => toasts.find((message) => message.includes("was interrupted before it did any work"))),
+      )
+      const lines = decisions.mock.calls.map(([message, fields]) => `${String(message)} ${JSON.stringify(fields)}`)
+      expect(lines.some((line) => line.includes("handoff preempted, re-queuing"))).toBe(true)
+      expect(lines.some((line) => line.includes("handoff ran"))).toBe(true)
+      expect(
+        lines.some((line) => line.includes("handoff chain ended") && line.includes('"stop":"cancelled"')),
+      ).toBe(false)
+    }),
+    { git: true, config: providerCfg },
+  ),
+  40_000,
+)
+
 // kilocode_change start - replacement prompts unblock pending Question service requests
 it.live("new prompt dismisses a pending question", () =>
   provideTmpdirServer(

@@ -44,6 +44,7 @@ import {
   guardHandoff,
   renderRoutedTask,
   routedTurnRan,
+  settleHop,
   stripRouteDirective,
   type HandoffStopReason,
 } from "./router" // nocowboy_change - structured Handoff (+ legacy #route adapter, echo/identity guard)
@@ -194,6 +195,11 @@ function handoffSourceOf(msgs: MessageV2.WithParts[], anchor: MessageID): Messag
 }
 
 const log = Log.create({ service: "session.prompt" })
+// Every handoff decision gets its own INFO line: a routed task that never
+// reached its target used to leave no trace at all, so the incident was
+// undiagnosable. Verdicts (accept / drop:<why> / ran) and stop reasons (echo,
+// consumed, no-work, cancelled, preempted, hop-limit) are recorded here.
+const handoffLog = Log.create({ service: "handoff" })
 const toolLog = Log.create({ service: "tool-runtime" }) // nocowboy_change - tool lifecycle trace
 const elog = EffectLogger.create({ service: "session.prompt" })
 
@@ -1960,221 +1966,365 @@ export const layer = Layer.effect(
         // Queue tails and runner fibers can resume outside the HTTP request's
         // ambient instance context; bridge both Effect refs and legacy ALS.
         const bridge = yield* runner()
-        const loopResult = yield* NoCowboySessionPromptQueue.enqueue(
-          input.sessionID,
-          message.info.id,
-          bridge.run(
-            loop({ sessionID: input.sessionID, snapshotInitialization: input.snapshotInitialization }).pipe(
-              Effect.orDie,
-            ),
-          ),
-          bridge.run(lastAssistant(input.sessionID)),
-        )
+        // The queue generation is snapshotted BEFORE the turn runs: a user
+        // abort (ESC) bumps it at any point — during the auto turn, between two
+        // hops, or inside a hop — and the chain must see that as an explicit
+        // cancellation instead of a preemption to retry.
+        const generation = NoCowboySessionPromptQueue.generation(input.sessionID)
         // nocowboy_change: the internal handoff is a structured Handoff; the
         // textual `#route:` directive is supported through a compatibility
         // adapter. A routed turn may itself hand off, so the cascade
         // (architect → planner → worker → reviewer → auto) is a CHAIN of
         // directives executed in this same session — never subagents.
-        let result = loopResult
-        // nocowboy_change: every way the handoff loop can stop — a dropped
-        // target, an echo, a routed turn that produced no work, and the hop
-        // budget — is tracked so the user is told the chain stopped instead of
-        // watching the turn just end.
-        let routedHops = 0
-        let handoffStopped = false
-        // nocowboy_change: the chain guard is keyed by message IDENTITY, not by
-        // text. `consumedMessageID` is the message already used as a handoff
-        // source — it can never be used again — and `handedText` is what the
-        // current target was handed, so a verbatim echo ends the chain instead
-        // of being re-parsed into a self-route. This is what makes an
-        // auto → worker → auto echo loop impossible.
-        let consumedMessageID: string | undefined
-        let handedText: string | undefined
-        // nocowboy_change: one user-visible toast per stopped chain. The
-        // handoff loop used to end silently in every case but `hop-limit`.
-        const stopChain = (reason: HandoffStopReason, target: string) =>
-          bus
-            .publish(TuiEvent.ToastShow, {
-              ...describeDroppedHandoff({
-                reason,
-                currentAgent: result.info.role === "assistant" ? result.info.agent : undefined,
-                target,
-              }),
-              variant: "warning",
-              duration: 8000,
-            })
-            .pipe(Effect.ignore)
-        if (!session.parentID) {
+        //
+        // The chain runs INSIDE the queue slot that started this turn: a routed
+        // turn is the same turn continuing under another agent, not a second
+        // queued prompt. That placement is the fix for the routed task that
+        // never reached the target: when the chain was enqueued from outside the
+        // slot, a user prompt typed while the hop ran was newer than the hop's
+        // slot, `hasFollowup` broke the hop between steps and the queued prompt
+        // took the turn — the routed work was cut off (or never started). Inside
+        // the slot the chain owns the turn, the queued prompt waits behind it
+        // and runs right after, in the order the user sees in the UI.
+        const handoffs = Effect.fn("SessionPrompt.handoffs")(function* (first: MessageV2.WithParts) {
+          let result = first
+          // nocowboy_change: every way the handoff loop can stop — a dropped
+          // target, an echo, a routed turn that produced no work, a user abort
+          // and the hop budget — is tracked so the user is told the chain
+          // stopped instead of watching the turn just end.
+          let routedHops = 0
+          let handoffStopped = false
+          // nocowboy_change: the chain guard is keyed by message IDENTITY, not
+          // by text. `consumedMessageID` is the message already used as a
+          // handoff source — it can never be used again — and `handedText` is
+          // what the current target was handed, so a verbatim echo ends the
+          // chain instead of being re-parsed into a self-route. This is what
+          // makes an auto → worker → auto echo loop impossible.
+          let consumedMessageID: string | undefined
+          let handedText: string | undefined
+          // nocowboy_change: one user-visible toast per stopped chain. The
+          // handoff loop used to end silently in every case but `hop-limit`.
+          const stopChain = (reason: HandoffStopReason, target: string) =>
+            bus
+              .publish(TuiEvent.ToastShow, {
+                ...describeDroppedHandoff({
+                  reason,
+                  currentAgent: result.info.role === "assistant" ? result.info.agent : undefined,
+                  target,
+                }),
+                variant: "warning",
+                duration: 8000,
+              })
+              .pipe(Effect.ignore)
+          // A child (subagent) session never routes the user's session.
+          if (session.parentID) return result
           // The turn's anchor: every assistant step created for the prompt that
           // started this chain shares its `parentID`, so `anchor` is what
           // separates the CURRENT turn from older directives in the history.
           const anchor = result.info.role === "assistant" ? result.info.parentID : result.info.id
-          for (let hop = 0; hop < MAX_ROUTE_HOPS; hop++) {
-            // A directive may sit in an earlier assistant step than the last
-            // one (the final step is often the text after a tool result), so
-            // read the whole turn — not just the message the loop returned.
-            const turnMessages = yield* MessageV2.filterCompactedEffect(input.sessionID)
-            const source = handoffSourceOf(turnMessages, anchor) ?? result
-            const routeText = assistantText(source)
-            const guard = guardHandoff({
-              messageID: source.info.id,
-              text: routeText,
-              consumedMessageID,
-              handedText,
-            })
-            // Already consumed (or older than the consumed message): the same
-            // directive is never executed twice.
-            if (guard === "consumed") break
-            if (guard === "echo") {
-              // The routed agent repeated its assignment instead of doing it.
-              // End the chain gracefully — never classify the echo as a
-              // self-route and never spin on it.
-              const echoed = parseHandoffAny(handedText ?? routeText)
-              yield* stopChain("echo", echoed?.target ?? "")
-              handoffStopped = true
-              break
-            }
-            const handoff = parseHandoffAny(routeText)
-            if (!handoff) break
-            // The agent that wrote the directive, under its canonical name (the
-            // message records `build` as `worker`, so comparing raw tokens
-            // would miss a self-route and spin the chain).
-            const current = source.info.role === "assistant" ? source.info.agent : undefined
-            const exit = yield* Effect.exit(agents.get(handoff.target))
-            const nextAgent: Agent.Info | undefined = exit._tag === "Success" ? exit.value : undefined
-            // Only user-facing agents take over the session: subagents,
-            // hidden internal agents (title/summary/compaction) and the agent
-            // that just finished are never a valid `#route:` target. The
-            // classifier owns those rules; the loop only acts on its verdict.
-            const verdict = classifyHandoffTarget({
-              target: handoff.target,
-              currentAgent: current,
-              resolved: nextAgent,
-            })
-            if (verdict.action === "drop") {
-              // nocowboy_change: a dropped handoff must never be silent.
-              yield* bus
-                .publish(TuiEvent.ToastShow, {
-                  ...describeDroppedHandoff({
-                    reason: verdict.reason,
-                    currentAgent: current,
-                    target: handoff.target,
-                  }),
-                  variant: "warning",
-                  duration: 8000,
+          // A user abort bumps the queue generation (snapshotted before this
+          // turn began); a hop that produced nothing after a bump was cancelled
+          // on purpose and must not be silently re-run, while an unchanged
+          // generation means the hop was preempted (something else interrupted
+          // the run) and is put back.
+          const chain = Effect.fnUntraced(function* () {
+            for (let hop = 0; hop < MAX_ROUTE_HOPS; hop++) {
+              const hopNumber = hop + 1
+              // A directive may sit in an earlier assistant step than the last
+              // one (the final step is often the text after a tool result), so
+              // read the whole turn — not just the message the loop returned.
+              const turnMessages = yield* MessageV2.filterCompactedEffect(input.sessionID)
+              const source = handoffSourceOf(turnMessages, anchor) ?? result
+              const routeText = assistantText(source)
+              const sourceMessageID = source.info.id
+              const guard = guardHandoff({
+                messageID: sourceMessageID,
+                text: routeText,
+                consumedMessageID,
+                handedText,
+              })
+              // Already consumed (or older than the consumed message): the same
+              // directive is never executed twice.
+              if (guard === "consumed") {
+                handoffLog.info("handoff chain ended", {
+                  sessionID: input.sessionID,
+                  hop: hopNumber,
+                  sourceMessageID,
+                  verdict: "none",
+                  stop: "consumed",
                 })
-                .pipe(Effect.ignore)
-              handoffStopped = true
-              break
-            }
-            const rebridge = yield* runner()
-            // The queue scopes messages relative to a USER message: the routed
-            // turn has no user message of its own, so it is scoped to the prompt
-            // that started the chain. Passing the assistant id here would hide
-            // nothing meaningful and could swallow a prompt queued mid-turn.
-            // nocowboy_change: a routed turn has no user message of its own, so
-            // the handoff context must be carried explicitly. Without it the
-            // target agent only sees the previous agent's text as the last
-            // assistant message and can echo it instead of doing the task.
-            // A structured handoff may carry no reason, context or artifacts;
-            // the routed turn still needs an imperative to answer, never an
-            // empty message it can mirror.
-            const routedTask =
-              [
-                handoff.reason ? `Reason: ${handoff.reason}` : "",
-                handoff.context,
-                handoff.artifacts.length > 0
-                  ? `Artifacts:\n${handoff.artifacts.map((a) => `- ${a}`).join("\n")}`
-                  : "",
-              ]
-                .filter((x) => x.trim().length > 0)
-                .join("\n\n") || `Handoff to ${verdict.agent}: continue the task in the conversation above.`
-            // The message that is about to drive this hop is consumed exactly
-            // once, and its text is remembered for echo detection.
-            const sourceID = source.info.id
-            consumedMessageID = sourceID
-            handedText = routeText
-            const next = yield* NoCowboySessionPromptQueue.enqueue(
-              input.sessionID,
-              anchor,
-              rebridge.run(
+                break
+              }
+              if (guard === "echo") {
+                // The routed agent repeated its assignment instead of doing it.
+                // End the chain gracefully — never classify the echo as a
+                // self-route and never spin on it.
+                const echoed = parseHandoffAny(handedText ?? routeText)
+                handoffLog.info("handoff chain ended", {
+                  sessionID: input.sessionID,
+                  hop: hopNumber,
+                  sourceMessageID,
+                  target: echoed?.target ?? "",
+                  verdict: "none",
+                  stop: "echo",
+                })
+                yield* stopChain("echo", echoed?.target ?? "")
+                handoffStopped = true
+                break
+              }
+              const handoff = parseHandoffAny(routeText)
+              if (!handoff) {
+                handoffLog.info("handoff chain ended", {
+                  sessionID: input.sessionID,
+                  hop: hopNumber,
+                  sourceMessageID,
+                  verdict: "none",
+                  stop: "no-directive",
+                })
+                break
+              }
+              // The agent that wrote the directive, under its canonical name
+              // (the message records `build` as `worker`, so comparing raw
+              // tokens would miss a self-route and spin the chain).
+              const current = source.info.role === "assistant" ? source.info.agent : undefined
+              const exit = yield* Effect.exit(agents.get(handoff.target))
+              const nextAgent: Agent.Info | undefined = exit._tag === "Success" ? exit.value : undefined
+              // Only user-facing agents take over the session: subagents,
+              // hidden internal agents (title/summary/compaction) and the agent
+              // that just finished are never a valid `#route:` target. The
+              // classifier owns those rules; the loop only acts on its verdict.
+              const verdict = classifyHandoffTarget({
+                target: handoff.target,
+                currentAgent: current,
+                resolved: nextAgent,
+              })
+              if (verdict.action === "drop") {
+                handoffLog.info("handoff dropped", {
+                  sessionID: input.sessionID,
+                  hop: hopNumber,
+                  sourceMessageID,
+                  target: handoff.target,
+                  verdict: `drop:${verdict.reason}`,
+                  stop: verdict.reason,
+                })
+                // nocowboy_change: a dropped handoff must never be silent.
+                yield* bus
+                  .publish(TuiEvent.ToastShow, {
+                    ...describeDroppedHandoff({
+                      reason: verdict.reason,
+                      currentAgent: current,
+                      target: handoff.target,
+                    }),
+                    variant: "warning",
+                    duration: 8000,
+                  })
+                  .pipe(Effect.ignore)
+                handoffStopped = true
+                break
+              }
+              // A user abort (ESC) that arrived after this chain started — during the
+              // auto turn or between two hops — stops the chain here. The routed
+              // task is never executed behind the user's back, and the stop is
+              // visible: an INFO verdict plus a toast, never a silent turn end.
+              if (NoCowboySessionPromptQueue.cancelledSince(input.sessionID, generation)) {
+                handoffLog.info("handoff chain ended", {
+                  sessionID: input.sessionID,
+                  hop: hopNumber,
+                  sourceMessageID,
+                  target: verdict.agent,
+                  verdict: "stop",
+                  stop: "cancelled",
+                })
+                yield* stopChain("cancelled", verdict.agent)
+                handoffStopped = true
+                break
+              }
+              handoffLog.info("handoff accepted", {
+                sessionID: input.sessionID,
+                hop: hopNumber,
+                sourceMessageID,
+                target: verdict.agent,
+                verdict: "accept",
+              })
+              // nocowboy_change: a routed turn has no user message of its own,
+              // so the handoff context must be carried explicitly. Without it
+              // the target agent only sees the previous agent's text as the
+              // last assistant message and can echo it instead of doing the
+              // task. A structured handoff may carry no reason, context or
+              // artifacts; the routed turn still needs an imperative to answer,
+              // never an empty message it can mirror.
+              const routedTask =
+                [
+                  handoff.reason ? `Reason: ${handoff.reason}` : "",
+                  handoff.context,
+                  handoff.artifacts.length > 0
+                    ? `Artifacts:\n${handoff.artifacts.map((a) => `- ${a}`).join("\n")}`
+                    : "",
+                ]
+                  .filter((x) => x.trim().length > 0)
+                  .join("\n\n") || `Handoff to ${verdict.agent}: continue the task in the conversation above.`
+              // The message that is about to drive this hop is consumed exactly
+              // once, and its text is remembered for echo detection.
+              consumedMessageID = sourceMessageID
+              handedText = routeText
+              const runHop = () =>
                 loop({
                   sessionID: input.sessionID,
                   agentOverride: verdict.agent,
                   ...(routedTask ? { routedTask } : {}),
                   snapshotInitialization: undefined,
-                }).pipe(Effect.orDie),
-              ),
-              rebridge.run(lastAssistant(input.sessionID)),
-            )
-            // nocowboy_change: a hop counts only when the routed turn actually
-            // ran as the target — a NEW assistant message with parts under it.
-            // Otherwise the switch was cosmetic and the chain stops with one
-            // explanation instead of silently ending as if the work happened.
-            const produced = routedTurnRan({
-              sourceMessageID: sourceID,
-              targetAgent: verdict.agent,
-              messageID: next.info.id,
-              role: next.info.role,
-              agent: next.info.role === "assistant" ? next.info.agent : undefined,
-              parts: next.parts.length,
-            })
-            result = next
-            if (!produced) {
-              yield* stopChain("no-work", verdict.agent)
-              handoffStopped = true
-              break
-            }
-            // nocowboy_change: a routed turn that made no tool call did no
-            // work — the production echo was exactly this (166 output tokens,
-            // zero tools). Say it in the log instead of letting the chain look
-            // like a completed handoff; the user-facing toast is `echo`/`no-work`
-            // above when the turn is an echo.
-            if (!next.parts.some((part) => part.type === "tool")) {
-              log.error("routed turn produced no work", {
-                sessionID: input.sessionID,
-                target: verdict.agent,
-                sourceMessageID: sourceID,
-                messageID: next.info.id,
-                chars: assistantText(next).length,
+                })
+              // nocowboy_change: a hop counts only when the routed turn actually
+              // ran as the target — a NEW assistant message with parts under it.
+              // Otherwise the switch was cosmetic (or the hop never started) and
+              // the chain must say so instead of silently ending as if the work
+              // happened.
+              //
+              // A hop interrupted mid-stream also leaves an assistant message
+              // behind (housekeeping parts such as step-start, an aborted error,
+              // no finish reason). That is not work: without the finish check an
+              // aborted hop looked like a completed one and its cancellation was
+              // silent — exactly the invisible stop this fix exists to remove.
+              const producedBy = (message: MessageV2.WithParts) =>
+                routedTurnRan({
+                  sourceMessageID,
+                  targetAgent: verdict.agent,
+                  messageID: message.info.id,
+                  role: message.info.role,
+                  agent: message.info.role === "assistant" ? message.info.agent : undefined,
+                  parts: message.parts.length,
+                }) &&
+                message.info.role === "assistant" &&
+                message.info.finish !== undefined &&
+                message.info.error === undefined
+              let retried = false
+              let next = yield* runHop()
+              let settlement = settleHop({
+                produced: producedBy(next),
+                cancelled: NoCowboySessionPromptQueue.cancelledSince(input.sessionID, generation),
+                retried,
               })
-            }
-            routedHops++
-          }
-          // nocowboy_change: the hop budget cut the chain — the last routed
-          // turn still asked to hand off, its directive was not consumed yet,
-          // and there is no iteration left to run it. Say so instead of ending
-          // silently.
-          if (!handoffStopped && routedHops === MAX_ROUTE_HOPS) {
-            const turnMessages = yield* MessageV2.filterCompactedEffect(input.sessionID)
-            const source = handoffSourceOf(turnMessages, anchor)
-            const routeText = source ? assistantText(source) : ""
-            const guard = source
-              ? guardHandoff({
-                  messageID: source.info.id,
-                  text: routeText,
-                  consumedMessageID,
-                  handedText,
+              if (settlement.action === "retry") {
+                // The hop produced nothing while the queue was NOT cancelled:
+                // something interrupted the run before the target could work.
+                // Nothing was written, so putting the hop back is safe — and it
+                // is the only way a preempted routed task is not lost.
+                retried = true
+                handoffLog.info("handoff preempted, re-queuing", {
+                  sessionID: input.sessionID,
+                  hop: hopNumber,
+                  sourceMessageID,
+                  target: verdict.agent,
+                  verdict: "retry",
+                  stop: "preempted",
                 })
-              : "consumed"
-            const handoff = guard === "new" ? parseHandoffAny(routeText) : null
-            if (handoff && source) {
-              const current = source.info.role === "assistant" ? source.info.agent : undefined
-              yield* bus
-                .publish(TuiEvent.ToastShow, {
-                  ...describeDroppedHandoff({
-                    reason: "hop-limit",
-                    currentAgent: current,
-                    target: handoff.target,
-                  }),
-                  variant: "warning",
-                  duration: 8000,
+                yield* stopChain("preempted", verdict.agent)
+                next = yield* runHop()
+                settlement = settleHop({
+                  produced: producedBy(next),
+                  cancelled: NoCowboySessionPromptQueue.cancelledSince(input.sessionID, generation),
+                  retried,
                 })
-                .pipe(Effect.ignore)
+              }
+              result = next
+              if (settlement.action === "stop") {
+                handoffLog.info("handoff chain ended", {
+                  sessionID: input.sessionID,
+                  hop: hopNumber,
+                  sourceMessageID,
+                  target: verdict.agent,
+                  verdict: "stop",
+                  stop: settlement.reason,
+                })
+                yield* stopChain(settlement.reason, verdict.agent)
+                handoffStopped = true
+                break
+              }
+              handoffLog.info("handoff ran", {
+                sessionID: input.sessionID,
+                hop: hopNumber,
+                sourceMessageID,
+                target: verdict.agent,
+                messageID: next.info.id,
+                verdict: "ran",
+              })
+              // nocowboy_change: a routed turn that made no tool call did no
+              // work — the production echo was exactly this (166 output tokens,
+              // zero tools). Say it in the log instead of letting the chain look
+              // like a completed handoff; the user-facing toast is `echo`/`no-work`
+              // above when the turn is an echo.
+              if (!next.parts.some((part) => part.type === "tool")) {
+                log.error("routed turn produced no work", {
+                  sessionID: input.sessionID,
+                  target: verdict.agent,
+                  sourceMessageID,
+                  messageID: next.info.id,
+                  chars: assistantText(next).length,
+                })
+              }
+              routedHops++
             }
-          }
-        }
-        return result
+            // nocowboy_change: the hop budget cut the chain — the last routed
+            // turn still asked to hand off, its directive was not consumed yet,
+            // and there is no iteration left to run it. Say so instead of ending
+            // silently.
+            if (!handoffStopped && routedHops === MAX_ROUTE_HOPS) {
+              const turnMessages = yield* MessageV2.filterCompactedEffect(input.sessionID)
+              const source = handoffSourceOf(turnMessages, anchor)
+              const routeText = source ? assistantText(source) : ""
+              const guard = source
+                ? guardHandoff({
+                    messageID: source.info.id,
+                    text: routeText,
+                    consumedMessageID,
+                    handedText,
+                  })
+                : "consumed"
+              const handoff = guard === "new" ? parseHandoffAny(routeText) : null
+              if (handoff && source) {
+                const current = source.info.role === "assistant" ? source.info.agent : undefined
+                handoffLog.info("handoff chain ended", {
+                  sessionID: input.sessionID,
+                  hop: MAX_ROUTE_HOPS,
+                  sourceMessageID: source.info.id,
+                  target: handoff.target,
+                  verdict: "stop",
+                  stop: "hop-limit",
+                })
+                yield* bus
+                  .publish(TuiEvent.ToastShow, {
+                    ...describeDroppedHandoff({
+                      reason: "hop-limit",
+                      currentAgent: current,
+                      target: handoff.target,
+                    }),
+                    variant: "warning",
+                    duration: 8000,
+                  })
+                  .pipe(Effect.ignore)
+              }
+            }
+          })
+          // While the chain is active the session turn belongs to the routed
+          // agent: a prompt queued mid-hop waits for it (runLoop checks
+          // `handoffActive`) instead of breaking the hop between steps.
+          yield* NoCowboySessionPromptQueue.handoffScope(input.sessionID, chain())
+          return result
+        })
+        return yield* NoCowboySessionPromptQueue.enqueue(
+          input.sessionID,
+          message.info.id,
+          bridge.run(
+            Effect.gen(function* () {
+              const first = yield* loop({
+                sessionID: input.sessionID,
+                snapshotInitialization: input.snapshotInitialization,
+              })
+              return yield* handoffs(first)
+            }).pipe(Effect.orDie),
+          ),
+          bridge.run(lastAssistant(input.sessionID)),
+        )
       },
       Effect.catchTag("NotFoundError", Effect.die),
     )
@@ -3070,6 +3220,8 @@ export const layer = Layer.effect(
                 // roadmap goal without a readable roadmap falls back to the
                 // per-turn cap so it cannot spin forever.
                 max: goal.roadmap && !summary.hasFeatures ? AUTO_CONTINUE_MAX : goal.maxTurns,
+                // A prompt queued behind the turn — including behind a handoff
+                // chain — is pending USER input: the autopilot must not inject.
                 followupPending: NoCowboySessionPromptQueue.hasFollowup(sessionID),
               })
             ) {
@@ -3251,7 +3403,12 @@ export const layer = Layer.effect(
           // instead of starting another LLM step for the now-superseded turn. The
           // current handle.process has fully drained (tokens + inline tool calls) by
           // the time we get here, so nothing is cut off.
-          if (NoCowboySessionPromptQueue.hasFollowup(sessionID)) {
+          // A queued prompt breaks the step loop so it can take over — but a
+          // routed hop chain owns the turn: breaking there cut the routed task
+          // off between steps and the handoff was lost. While `handoffActive`
+          // the hop keeps its steps; the queued prompt runs right after the
+          // chain releases the slot.
+          if (NoCowboySessionPromptQueue.hasFollowup(sessionID) && !NoCowboySessionPromptQueue.handoffActive(sessionID)) {
             closeReasons.set(sessionID, "interrupted")
             return "break" as const
           }

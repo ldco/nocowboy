@@ -302,7 +302,43 @@ export function classifyHandoffTarget(input: {
 }
 
 /** Every way a hop chain can end without a further handoff. */
-export type HandoffStopReason = RouteDropReason | "hop-limit" | "echo" | "no-work"
+export type HandoffStopReason =
+  | RouteDropReason
+  | "hop-limit"
+  | "echo"
+  | "no-work"
+  /** The user aborted the session while the hop was queued or running. */
+  | "cancelled"
+  /** The hop was interrupted by something other than a user abort; it is re-queued. */
+  | "preempted"
+
+/**
+ * How a routed turn ended.
+ *
+ * A hop that produced nothing is not always a failure: when something
+ * interrupted the run without the user cancelling the session, the routed task
+ * never got its turn and the chain puts it back instead of reporting a handoff
+ * that silently did nothing. A user abort is explicit — the hop stops, and the
+ * user is told it was cancelled rather than re-queued behind their back.
+ */
+export type HopSettlement =
+  | { action: "ran" }
+  | { action: "retry" }
+  | { action: "stop"; reason: "cancelled" | "no-work" }
+
+export function settleHop(input: {
+  /** The target produced a new assistant message with content. */
+  produced: boolean
+  /** The prompt queue was cancelled (user abort) after the hop started. */
+  cancelled: boolean
+  /** This hop has already been retried once. */
+  retried: boolean
+}): HopSettlement {
+  if (input.produced) return { action: "ran" }
+  if (input.cancelled) return { action: "stop", reason: "cancelled" }
+  if (!input.retried) return { action: "retry" }
+  return { action: "stop", reason: "no-work" }
+}
 
 /**
  * The user-facing explanation of a stopped handoff. Besides the dropped
@@ -352,6 +388,16 @@ export function describeDroppedHandoff(input: {
       return {
         title,
         message: `The handoff to "${input.target}" produced no new assistant message. The chain stopped.`,
+      }
+    case "cancelled":
+      return {
+        title: "Handoff cancelled",
+        message: `The handoff to "${input.target}" was cancelled before it did the work. The routed task was not executed.`,
+      }
+    case "preempted":
+      return {
+        title: "Handoff interrupted",
+        message: `The handoff to "${input.target}" was interrupted before it did any work. Re-queuing it.`,
       }
   }
 }
