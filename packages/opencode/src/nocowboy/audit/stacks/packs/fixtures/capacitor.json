@@ -1,0 +1,143 @@
+{
+  "examples": {
+    "android-scheme-insecure": {
+      "path": "capacitor.config.ts",
+      "bad": "const config = {\n  appId: \"shop.example\",\n  server: { androidScheme: \"http\" },\n}\n\nexport default config\n",
+      "good": "const config = {\n  appId: \"shop.example\",\n  server: { androidScheme: \"https\" },\n}\n\nexport default config\n"
+    },
+    "mixed-content": {
+      "path": "capacitor.config.ts",
+      "bad": "const config = {\n  appId: \"shop.example\",\n  android: { allowMixedContent: true },\n}\n\nexport default config\n",
+      "good": "const config = {\n  appId: \"shop.example\",\n  android: { allowMixedContent: false },\n}\n\nexport default config\n"
+    },
+    "excess-permission": {
+      "path": "android/app/src/main/AndroidManifest.xml",
+      "bad": "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n  <uses-permission android:name=\"android.permission.INTERNET\" />\n  <uses-permission android:name=\"android.permission.READ_SMS\" />\n  <application android:label=\"Shop\" />\n</manifest>\n",
+      "good": "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n  <uses-permission android:name=\"android.permission.INTERNET\" />\n  <application android:label=\"Shop\" />\n</manifest>\n"
+    },
+    "cleartext-server": {
+      "path": "capacitor.config.ts",
+      "bad": "const config = {\n  appId: \"shop.example\",\n  server: { cleartext: true },\n}\n\nexport default config\n",
+      "good": "const config = {\n  appId: \"shop.example\",\n  server: { cleartext: false },\n}\n\nexport default config\n"
+    },
+    "wildcard-allow-navigation": {
+      "path": "capacitor.config.ts",
+      "bad": "const config = {\n  appId: \"shop.example\",\n  server: { allowNavigation: [\"*\"] },\n}\n\nexport default config\n",
+      "good": "const config = {\n  appId: \"shop.example\",\n  server: { allowNavigation: [\"shop.example\"] },\n}\n\nexport default config\n"
+    },
+    "missing-app-id": {
+      "path": "capacitor.config.ts",
+      "bad": "const config = {\n  server: { androidScheme: \"https\" },\n}\n\nexport default config\n",
+      "good": "const config = {\n  appId: \"shop.example\",\n  server: { androidScheme: \"https\" },\n}\n\nexport default config\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "capacitor-clean",
+        "files": [
+          {
+            "path": "capacitor.config.ts",
+            "source": "const config = {\n  appId: \"shop.example\",\n  android: { allowMixedContent: false },\n  server: { androidScheme: \"https\", cleartext: false, allowNavigation: [\"shop.example\"] },\n}\n\nexport default config\n"
+          },
+          {
+            "path": "android/app/src/main/AndroidManifest.xml",
+            "source": "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n  <uses-permission android:name=\"android.permission.INTERNET\" />\n  <application android:label=\"Shop\" />\n</manifest>\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "android-scheme",
+        "files": [
+          {
+            "path": "capacitor.config.ts",
+            "source": "const config = {\n  appId: \"shop.example\",\n  server: { androidScheme: \"capacitor\" },\n}\n\nexport default config\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "android-scheme-insecure",
+            "path": "capacitor.config.ts"
+          }
+        ]
+      },
+      {
+        "id": "mixed-content",
+        "files": [
+          {
+            "path": "capacitor.config.ts",
+            "source": "const config = {\n  appId: \"shop.example\",\n  android: { allowMixedContent: true },\n}\n\nexport default config\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "mixed-content",
+            "path": "capacitor.config.ts"
+          }
+        ]
+      },
+      {
+        "id": "excess-permission",
+        "files": [
+          {
+            "path": "android/app/src/main/AndroidManifest.xml",
+            "source": "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n  <uses-permission android:name=\"android.permission.INTERNET\" />\n  <uses-permission android:name=\"android.permission.READ_SMS\" />\n  <application android:label=\"Shop\" />\n</manifest>\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "excess-permission",
+            "path": "android/app/src/main/AndroidManifest.xml"
+          }
+        ]
+      },
+      {
+        "id": "cleartext-server",
+        "files": [
+          {
+            "path": "capacitor.config.ts",
+            "source": "const config = {\n  appId: \"shop.example\",\n  server: { cleartext: true },\n}\n\nexport default config\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "cleartext-server",
+            "path": "capacitor.config.ts"
+          }
+        ]
+      },
+      {
+        "id": "wildcard-navigation",
+        "files": [
+          {
+            "path": "capacitor.config.ts",
+            "source": "const config = {\n  appId: \"shop.example\",\n  server: { allowNavigation: [\"*\"] },\n}\n\nexport default config\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "wildcard-allow-navigation",
+            "path": "capacitor.config.ts"
+          }
+        ]
+      },
+      {
+        "id": "missing-app-id",
+        "files": [
+          {
+            "path": "capacitor.config.ts",
+            "source": "const config = {\n  server: { androidScheme: \"https\" },\n}\n\nexport default config\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "missing-app-id",
+            "path": "capacitor.config.ts"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -55,4 +55,4 @@ export {
   type StackConformanceIssue,
   type StackConformanceSuite,
 } from "./conformance"
-export { renderStackSection, renderStackSummary } from "./report"
+export { renderMobileSection, renderStackSection, renderStackSummary } from "./report"

@@ -1,0 +1,159 @@
+{
+  "examples": {
+    "insecure-token-storage": {
+      "path": "lib/src/session.dart",
+      "bad": "import 'package:shared_preferences/shared_preferences.dart'\n\nFuture<void> saveSession(String token) async {\n  final prefs = await SharedPreferences.getInstance()\n  await prefs.setString('auth_token', token)\n}\n",
+      "good": "import 'package:flutter_secure_storage/flutter_secure_storage.dart'\n\nFuture<void> saveSession(String token) async {\n  const storage = FlutterSecureStorage()\n  await storage.write(key: 'auth_token', value: token)\n}\n"
+    },
+    "cleartext-http": {
+      "path": "lib/src/api.dart",
+      "bad": "class ApiClient {\n  static const baseUrl = \"http://api.shop.example\"\n}\n",
+      "good": "class ApiClient {\n  static const baseUrl = \"https://api.shop.example\"\n}\n"
+    },
+    "excess-permission": {
+      "path": "android/app/src/main/AndroidManifest.xml",
+      "bad": "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n  <uses-permission android:name=\"android.permission.INTERNET\" />\n  <uses-permission android:name=\"android.permission.READ_SMS\" />\n  <application android:label=\"Shop\">\n    <activity android:name=\".MainActivity\" android:exported=\"true\">\n      <intent-filter android:autoVerify=\"true\">\n        <action android:name=\"android.intent.action.VIEW\" />\n        <category android:name=\"android.intent.category.DEFAULT\" />\n        <data android:scheme=\"https\" android:host=\"shop.example\" />\n      </intent-filter>\n    </activity>\n  </application>\n</manifest>\n",
+      "good": "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n  <uses-permission android:name=\"android.permission.INTERNET\" />\n  <application android:label=\"Shop\">\n    <activity android:name=\".MainActivity\" android:exported=\"true\">\n      <intent-filter android:autoVerify=\"true\">\n        <action android:name=\"android.intent.action.VIEW\" />\n        <category android:name=\"android.intent.category.DEFAULT\" />\n        <data android:scheme=\"https\" android:host=\"shop.example\" />\n      </intent-filter>\n    </activity>\n  </application>\n</manifest>\n"
+    },
+    "unverified-app-link": {
+      "path": "android/app/src/main/AndroidManifest.xml",
+      "bad": "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n  <uses-permission android:name=\"android.permission.INTERNET\" />\n  <application android:label=\"Shop\">\n    <activity android:name=\".MainActivity\" android:exported=\"true\">\n      <intent-filter>\n        <action android:name=\"android.intent.action.VIEW\" />\n        <category android:name=\"android.intent.category.DEFAULT\" />\n        <data android:scheme=\"https\" android:host=\"shop.example\" />\n      </intent-filter>\n    </activity>\n  </application>\n</manifest>\n",
+      "good": "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n  <uses-permission android:name=\"android.permission.INTERNET\" />\n  <application android:label=\"Shop\">\n    <activity android:name=\".MainActivity\" android:exported=\"true\">\n      <intent-filter android:autoVerify=\"true\">\n        <action android:name=\"android.intent.action.VIEW\" />\n        <category android:name=\"android.intent.category.DEFAULT\" />\n        <data android:scheme=\"https\" android:host=\"shop.example\" />\n      </intent-filter>\n    </activity>\n  </application>\n</manifest>\n"
+    },
+    "release-debug-signing": {
+      "path": "android/app/build.gradle",
+      "bad": "android {\n    buildTypes {\n        debug {\n            signingConfig signingConfigs.debug\n        }\n        release {\n            signingConfig signingConfigs.debug\n        }\n    }\n}\n",
+      "good": "android {\n    buildTypes {\n        debug {\n            signingConfig signingConfigs.debug\n        }\n        release {\n            signingConfig signingConfigs.release\n        }\n    }\n}\n"
+    },
+    "arbitrary-loads": {
+      "path": "ios/Runner/Info.plist",
+      "bad": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\">\n<dict>\n  <key>CFBundleIdentifier</key>\n  <string>shop.example</string>\n  <key>NSAppTransportSecurity</key>\n  <dict>\n    <key>NSAllowsArbitraryLoads</key>\n    <true/>\n  </dict>\n</dict>\n</plist>\n",
+      "good": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\">\n<dict>\n  <key>CFBundleIdentifier</key>\n  <string>shop.example</string>\n  <key>NSAppTransportSecurity</key>\n  <dict>\n    <key>NSAllowsArbitraryLoads</key>\n    <false/>\n  </dict>\n</dict>\n</plist>\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "flutter-clean",
+        "files": [
+          {
+            "path": "lib/src/session.dart",
+            "source": "import 'package:flutter_secure_storage/flutter_secure_storage.dart'\n\nFuture<void> saveSession(String token) async {\n  const storage = FlutterSecureStorage()\n  await storage.write(key: 'auth_token', value: token)\n}\n"
+          },
+          {
+            "path": "lib/src/api.dart",
+            "source": "class ApiClient {\n  static const baseUrl = \"https://api.shop.example\"\n}\n"
+          },
+          {
+            "path": "android/app/src/main/AndroidManifest.xml",
+            "source": "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n  <uses-permission android:name=\"android.permission.INTERNET\" />\n  <application android:label=\"Shop\">\n    <activity android:name=\".MainActivity\" android:exported=\"true\">\n      <intent-filter android:autoVerify=\"true\">\n        <action android:name=\"android.intent.action.VIEW\" />\n        <category android:name=\"android.intent.category.DEFAULT\" />\n        <data android:scheme=\"https\" android:host=\"shop.example\" />\n      </intent-filter>\n    </activity>\n  </application>\n</manifest>\n"
+          },
+          {
+            "path": "android/app/build.gradle",
+            "source": "android {\n    buildTypes {\n        debug {\n            signingConfig signingConfigs.debug\n        }\n        release {\n            signingConfig signingConfigs.release\n        }\n    }\n}\n"
+          },
+          {
+            "path": "ios/Runner/Info.plist",
+            "source": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\">\n<dict>\n  <key>CFBundleIdentifier</key>\n  <string>shop.example</string>\n  <key>NSAppTransportSecurity</key>\n  <dict>\n    <key>NSAllowsArbitraryLoads</key>\n    <false/>\n  </dict>\n</dict>\n</plist>\n"
+          },
+          {
+            "path": "lib/src/prefs.dart",
+            "source": "import 'package:shared_preferences/shared_preferences.dart'\n\nFuture<void> rememberScreen(String page) async {\n  final prefs = await SharedPreferences.getInstance()\n  await prefs.setString('last_screen', page)\n}\n\nconst resetRoute = '/reset-password'\n\nUri resolveRequest(Uri request) => Uri.parse('http://localhost').resolve(request.path)\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "insecure-token-storage",
+        "files": [
+          {
+            "path": "lib/src/session.dart",
+            "source": "import 'package:shared_preferences/shared_preferences.dart'\n\nFuture<void> saveSession(String token) async {\n  final prefs = await SharedPreferences.getInstance()\n  await prefs.setString('auth_token', token)\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "insecure-token-storage",
+            "path": "lib/src/session.dart"
+          }
+        ]
+      },
+      {
+        "id": "cleartext-http",
+        "files": [
+          {
+            "path": "lib/src/api.dart",
+            "source": "class ApiClient {\n  static const baseUrl = \"http://api.shop.example\"\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "cleartext-http",
+            "path": "lib/src/api.dart"
+          }
+        ]
+      },
+      {
+        "id": "excess-permission",
+        "files": [
+          {
+            "path": "android/app/src/main/AndroidManifest.xml",
+            "source": "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n  <uses-permission android:name=\"android.permission.INTERNET\" />\n  <uses-permission android:name=\"android.permission.READ_SMS\" />\n  <application android:label=\"Shop\">\n    <activity android:name=\".MainActivity\" android:exported=\"true\">\n      <intent-filter android:autoVerify=\"true\">\n        <action android:name=\"android.intent.action.VIEW\" />\n        <category android:name=\"android.intent.category.DEFAULT\" />\n        <data android:scheme=\"https\" android:host=\"shop.example\" />\n      </intent-filter>\n    </activity>\n  </application>\n</manifest>\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "excess-permission",
+            "path": "android/app/src/main/AndroidManifest.xml"
+          }
+        ]
+      },
+      {
+        "id": "unverified-app-link",
+        "files": [
+          {
+            "path": "android/app/src/main/AndroidManifest.xml",
+            "source": "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n  <uses-permission android:name=\"android.permission.INTERNET\" />\n  <application android:label=\"Shop\">\n    <activity android:name=\".MainActivity\" android:exported=\"true\">\n      <intent-filter>\n        <action android:name=\"android.intent.action.VIEW\" />\n        <category android:name=\"android.intent.category.DEFAULT\" />\n        <data android:scheme=\"https\" android:host=\"shop.example\" />\n      </intent-filter>\n    </activity>\n  </application>\n</manifest>\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "unverified-app-link",
+            "path": "android/app/src/main/AndroidManifest.xml"
+          }
+        ]
+      },
+      {
+        "id": "release-debug-signing",
+        "files": [
+          {
+            "path": "android/app/build.gradle",
+            "source": "android {\n    buildTypes {\n        debug {\n            signingConfig signingConfigs.debug\n        }\n        release {\n            signingConfig signingConfigs.debug\n        }\n    }\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "release-debug-signing",
+            "path": "android/app/build.gradle"
+          }
+        ]
+      },
+      {
+        "id": "arbitrary-loads",
+        "files": [
+          {
+            "path": "ios/Runner/Info.plist",
+            "source": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\">\n<dict>\n  <key>CFBundleIdentifier</key>\n  <string>shop.example</string>\n  <key>NSAppTransportSecurity</key>\n  <dict>\n    <key>NSAllowsArbitraryLoads</key>\n    <true/>\n  </dict>\n</dict>\n</plist>\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "arbitrary-loads",
+            "path": "ios/Runner/Info.plist"
+          }
+        ]
+      }
+    ]
+  }
+}

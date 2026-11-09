@@ -26,12 +26,23 @@ export interface PackageManifest {
 
 const PACKAGE_JSON_FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"] as const
 
+/**
+ * Whether a path is a build script the audit also reads as a dependency
+ * manifest: Gradle declares a JVM project's dependencies in `build.gradle`, so
+ * detection reads it — and a stack rule may still read it as source, because
+ * release signing is configured there.
+ */
+export function isBuildScriptPath(path: string): boolean {
+  const base = baseName(normalizePath(path))
+  return base === "build.gradle" || base === "build.gradle.kts"
+}
+
 /** Whether a path is a manifest this module can read. */
 export function isStackManifestPath(path: string): boolean {
   const base = baseName(normalizePath(path))
   if (base === "package.json" || base === "pyproject.toml" || base === "Cargo.toml") return true
   if (base === "go.mod" || base === "pom.xml" || base === "composer.json" || base === "Gemfile") return true
-  if (base === "build.gradle" || base === "build.gradle.kts") return true
+  if (isBuildScriptPath(path)) return true
   return base.toLowerCase().endsWith(".csproj")
 }
 

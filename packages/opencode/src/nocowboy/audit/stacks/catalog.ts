@@ -335,6 +335,33 @@ const PHOENIX_RULES = [
   rule("migration-no-rollback", "elixir", "warning", "Ecto migrations"),
 ] as const
 
+const CAPACITOR_RULES = [
+  rule("android-scheme-insecure", "typescript", "error", "Capacitor `server.androidScheme`"),
+  rule("mixed-content", "typescript", "error", "Capacitor `android.allowMixedContent`"),
+  rule("excess-permission", "typescript", "warning", "Capacitor Android manifest permissions"),
+  rule("cleartext-server", "typescript", "error", "Capacitor `server.cleartext` and `server.url`"),
+  rule("wildcard-allow-navigation", "typescript", "warning", "Capacitor `server.allowNavigation`"),
+  rule("missing-app-id", "typescript", "warning", "Capacitor config identity"),
+] as const
+
+const FLUTTER_RULES = [
+  rule("insecure-token-storage", "dart", "error", "Flutter credential storage on `SharedPreferences`"),
+  rule("cleartext-http", "dart", "error", "Flutter HTTP client base URL"),
+  rule("excess-permission", "dart", "warning", "Flutter Android manifest permissions"),
+  rule("unverified-app-link", "dart", "warning", "Flutter Android app links"),
+  rule("release-debug-signing", "dart", "error", "Flutter release signing in `android/app/build.gradle`"),
+  rule("arbitrary-loads", "dart", "error", "Flutter iOS App Transport Security"),
+] as const
+
+const REACT_NATIVE_RULES = [
+  rule("insecure-token-storage", "typescript", "error", "React Native credential storage on `AsyncStorage`"),
+  rule("cleartext-http", "typescript", "error", "React Native API base URL"),
+  rule("excess-permission", "typescript", "warning", "React Native Android manifest permissions"),
+  rule("unverified-app-link", "typescript", "warning", "React Native Android app links"),
+  rule("release-debug-signing", "typescript", "error", "React Native release signing in `android/app/build.gradle`"),
+  rule("arbitrary-loads", "typescript", "error", "React Native iOS App Transport Security"),
+] as const
+
 /** The default catalogue. Ordered by priority, then id, for stable output. */
 export const STACK_CATALOG: readonly StackCatalogEntry[] = [
   {
@@ -357,14 +384,14 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
       frameworks: ["@capacitor/core"],
       priority: "P0",
       kind: "framework",
-      implemented: false,
-      detection: detection(
-        ["@capacitor/core"],
-        ["capacitor.config.ts", "capacitor.config.js", "capacitor.config.json"],
-        ["(?:^|/)android/app/src/main/AndroidManifest\\.xml$"],
-      ),
-      rules: [],
-      source: "PuppetMaster ProjectProfile stack list",
+      implemented: true,
+      detection: detection(["@capacitor/core"], [
+        "capacitor.config.ts",
+        "capacitor.config.js",
+        "capacitor.config.json",
+      ]),
+      rules: CAPACITOR_RULES,
+      source: "Capacitor documentation: config, Android platform, security",
       version: V,
     },
   {
@@ -700,13 +727,17 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
       id: "react-native",
       title: "React Native",
       language: "typescript",
-      frameworks: ["react-native"],
+      frameworks: ["react-native", "expo"],
       priority: "P1",
       kind: "framework",
-      implemented: false,
-      detection: detection(["react-native"]),
-      rules: [],
-      source: "default StackPack catalogue",
+      implemented: true,
+      detection: detection(
+        ["react-native", "expo"],
+        ["metro.config.js", "metro.config.ts", "metro.config.cjs", "app.config.ts", "app.config.js"],
+        [],
+      ),
+      rules: REACT_NATIVE_RULES,
+      source: "React Native documentation: security, linking, publishing",
       version: V,
     },
   {
@@ -716,10 +747,10 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
       frameworks: ["flutter"],
       priority: "P1",
       kind: "framework",
-      implemented: false,
+      implemented: true,
       detection: detection([], ["pubspec.yaml"]),
-      rules: [],
-      source: "default StackPack catalogue",
+      rules: FLUTTER_RULES,
+      source: "Flutter documentation: security, app links, Android signing",
       version: V,
     },
   {

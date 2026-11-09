@@ -17,9 +17,10 @@
 import { createFinding, dedupeFindings, type AuditFinding } from "../finding"
 import type { AuditRule } from "../registry"
 import type { StackCatalogEntry } from "./catalog"
-import { inPackage, isStackManifestPath } from "./manifest"
+import { inPackage, isBuildScriptPath, isStackManifestPath, relativeToPackage } from "./manifest"
 import { detectStacks, type StackDetectionInput } from "./detect"
 import {
+  MOBILE_STACK_IDS,
   stackRuleId,
   type StackPack,
   type StackPackCoverage,
@@ -61,10 +62,17 @@ const CODE_EXTENSIONS: ReadonlySet<string> = new Set([
   "ex",
   "exs",
   // Framework configuration is part of a stack rule's surface: Tauri
-  // capabilities and CSP live in JSON, and a rule that cannot read them
-  // cannot prove the boundary.
+  // capabilities and CSP live in JSON, so a rule that cannot read them cannot
+  // prove the boundary.
   "json",
   "json5",
+  // Mobile stacks keep their defects in native artifacts, not only in code: an
+  // Android manifest, a Gradle build and an iOS Info.plist are the files a
+  // mobile rule must read. A config file a pack declares in
+  // `detection.configFiles` is admitted even when its extension is not code.
+  "xml",
+  "plist",
+  "gradle",
 ])
 
 function extensionOf(path: string): string {
@@ -142,10 +150,22 @@ export interface StackAuditResult {
   prompts: StackPromptSection[]
 }
 
-function candidates(packageRoot: string, detection: StackDetectionInput): string[] {
-  return detection.paths.filter(
-    (path) => inPackage(packageRoot, path) && isStackSourcePath(path) && !isStackManifestPath(path),
-  )
+/**
+ * Whether a pack may read a file: a code or native-artifact source path, or a
+ * config file the pack itself declares (`capacitor.config.json` is JSON, not
+ * code, but it is exactly the file that pack's rules must read). A manifest is
+ * detection input, never rule source.
+ */
+function packReads(pack: StackPack, packageRoot: string, path: string): boolean {
+  if (pack.detection.configFiles.includes(relativeToPackage(packageRoot, path))) return true
+  // A dependency manifest is detection input, not rule source — except a build
+  // script, which a mobile rule reads for release signing.
+  if (isStackManifestPath(path) && !isBuildScriptPath(path)) return false
+  return isStackSourcePath(path)
+}
+
+function candidates(packageRoot: string, detection: StackDetectionInput, pack: StackPack): string[] {
+  return detection.paths.filter((path) => inPackage(packageRoot, path) && packReads(pack, packageRoot, path))
 }
 
 function inScope(path: string, scope: ReadonlySet<string> | undefined): boolean {
@@ -155,17 +175,18 @@ function inScope(path: string, scope: ReadonlySet<string> | undefined): boolean 
 function sourceFiles(
   packageRoot: string,
   options: StackAuditOptions,
+  pack: StackPack,
 ): StackSource[] {
   const scope = options.scopePaths ? new Set(options.scopePaths) : undefined
   if (options.files) {
     return options.files.filter(
-      (file) => inPackage(packageRoot, file.path) && isStackSourcePath(file.path) && inScope(file.path, scope),
+      (file) => inPackage(packageRoot, file.path) && packReads(pack, packageRoot, file.path) && inScope(file.path, scope),
     )
   }
   const read = options.readFile
   if (!read) return []
   const out: StackSource[] = []
-  for (const path of candidates(packageRoot, options.detection)) {
+  for (const path of candidates(packageRoot, options.detection, pack)) {
     if (!inScope(path, scope)) continue
     const source = read(path)
     if (source !== undefined) out.push({ path, source })
@@ -185,6 +206,44 @@ function collectRuleHits(findings: readonly AuditFinding[]): StackRuleHit[] {
   return [...byRule.entries()]
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([ruleId, entry]) => ({ ruleId, findings: entry.findings, evidence: entry.evidence }))
+}
+
+const NATIVE_ARTIFACT = /\.(?:apk|aab|ipa)$/i
+
+/** The first native build artifact under a package root, if the tree has one. */
+function nativeArtifact(packageRoot: string, paths: readonly string[]): string | undefined {
+  return paths.find((path) => inPackage(packageRoot, path) && NATIVE_ARTIFACT.test(path))
+}
+
+/**
+ * Cover a mobile stack's native build honestly. A source audit cannot prove an
+ * APK/AAB/IPA exists, let alone that it is signed with a release key, so an
+ * absent artifact is an `unchecked` row — never silence that reads as clean.
+ */
+function nativeBuildCoverage(
+  pack: StackPack,
+  packageRoot: string,
+  artifact: string | undefined,
+): StackPackCoverage | undefined {
+  if (!MOBILE_STACK_IDS.has(pack.id)) return undefined
+  if (artifact) return undefined
+  return {
+    id: `${pack.id}-native-build`,
+    title: `${pack.title} native build`,
+    language: pack.language,
+    frameworks: pack.frameworks,
+    priority: pack.priority,
+    packageRoot,
+    status: "unchecked",
+    files: 0,
+    findings: 0,
+    rules: [],
+    ranRules: [],
+    ruleHits: [],
+    evidence: [],
+    reason:
+      "native build and store signing are manual attestation; no .apk/.aab/.ipa artifact is present in the tree",
+  }
 }
 
 /**
@@ -242,12 +301,15 @@ export async function runStackAudit(options: StackAuditOptions): Promise<StackAu
       })
       continue
     }
-    const files = sourceFiles(stack.packageRoot, options)
+    const files = sourceFiles(stack.packageRoot, options, pack)
     const packFindings = scanStack(pack, files)
     findings.push(...packFindings)
     rules.push(...stackRuleDescriptors(pack))
     prompts.push({ id: pack.id, title: pack.title, ...pack.semantic })
     const ranRules = pack.rules.map((rule) => stackRuleId(pack.id, rule.id))
+    const artifact = MOBILE_STACK_IDS.has(pack.id)
+      ? nativeArtifact(stack.packageRoot, options.detection.paths)
+      : undefined
     coverage.push({
       id: stack.id,
       title: stack.title,
@@ -261,11 +323,13 @@ export async function runStackAudit(options: StackAuditOptions): Promise<StackAu
       rules: ranRules,
       ranRules: files.length === 0 ? [] : ranRules,
       ruleHits: collectRuleHits(packFindings),
-      evidence: stack.evidence,
+      evidence: artifact ? [...stack.evidence, `native artifact ${artifact}`] : stack.evidence,
       ...(files.length === 0
         ? { reason: "stack detected but no source file falls under its rules' scope" }
         : {}),
     })
+    const nativeBuild = nativeBuildCoverage(pack, stack.packageRoot, artifact)
+    if (nativeBuild) coverage.push(nativeBuild)
   }
 
   for (const entry of detection.unsupported) {

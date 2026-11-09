@@ -156,10 +156,13 @@ describe("stack detection", () => {
 
   test("a detected framework with no pack is unsupported, never silently clean", () => {
     const detection = detectStacks(
-      detectionInput([source("pubspec.yaml", "name: app\n"), source("lib/main.dart", "void main() {}\n")]),
+      detectionInput([
+        source("manage.py", "#!/usr/bin/env python\n"),
+        source("app/views.py", "def index(request):\n    return None\n"),
+      ]),
     )
     expect(detection.stacks).toEqual([])
-    expect(detection.unsupported.map((entry) => entry.framework)).toEqual(["flutter"])
+    expect(detection.unsupported.map((entry) => entry.framework)).toEqual(["django"])
     expect(detection.unsupported[0]?.reason).toBe("unsupported-stack")
   })
 
@@ -252,18 +255,15 @@ describe("stack rules actually run", () => {
   })
 
   test("an unsupported framework is an unchecked coverage row with its name", async () => {
-    const files = [
-      source("pubspec.yaml", "name: app\n"),
-      source("lib/main.dart", "void main() {}\n"),
-    ]
+    const files = [source("manage.py", "#!/usr/bin/env python\n")]
     const result = await runStackAudit({
       registry: createStackPackRegistry(),
       detection: detectionInput(files),
       files,
     })
-    const row = result.coverage.find((entry) => entry.id === "flutter")
+    const row = result.coverage.find((entry) => entry.id === "django")
     expect(row?.status).toBe("unchecked")
-    expect(row?.reason).toContain("flutter")
+    expect(row?.reason).toContain("django")
   })
 
   test("rule findings use the registry id and carry evidence", () => {
@@ -345,6 +345,7 @@ describe("stack catalogue matrix", () => {
       "astro",
       "axum",
       "bun",
+      "capacitor",
       "dotnet",
       "drizzle",
       "echo",
@@ -352,6 +353,7 @@ describe("stack catalogue matrix", () => {
       "fastapi",
       "fastify",
       "fiber",
+      "flutter",
       "frankenphp",
       "gin",
       "go-net-http",
@@ -368,6 +370,7 @@ describe("stack catalogue matrix", () => {
       "pydantic",
       "rails",
       "react",
+      "react-native",
       "remix",
       "roadrunner",
       "solid",
@@ -388,9 +391,9 @@ describe("stack catalogue matrix", () => {
     const priorities = new Set(STACK_CATALOG.map((entry) => entry.priority))
     expect(priorities.has("P0")).toBe(true)
     expect(priorities.has("P1")).toBe(true)
-    const flutter = STACK_CATALOG.find((entry) => entry.id === "flutter")
-    expect(flutter?.implemented).toBe(false)
-    expect(flutter?.kind).toBe("framework")
+    const django = STACK_CATALOG.find((entry) => entry.id === "django")
+    expect(django?.implemented).toBe(false)
+    expect(django?.kind).toBe("framework")
     const astro = STACK_CATALOG.find((entry) => entry.id === "astro")
     expect(astro?.implemented).toBe(true)
     const node = STACK_CATALOG.find((entry) => entry.id === "node")
@@ -434,8 +437,7 @@ describe("workflow wiring", () => {
       "next.config.ts": "export default {}\n",
       "app/page.tsx": '"use client"\nexport default function Page() {\n  return <p>ok</p>\n}\n',
       "lib/keys.ts": "export const k = process.env.NEXT_PUBLIC_STRIPE_SECRET\n",
-      "pubspec.yaml": "name: app\n",
-      "lib/main.dart": "void main() {}\n",
+      "manage.py": "#!/usr/bin/env python\n",
     })
     const result = await runAuditWorkflow({ root, mode: "full", seenPath: null, cachePath: null })
     const finding = result.findings.find((entry) => entry.ruleId === "stack/nextjs/public-secret")
@@ -443,8 +445,8 @@ describe("workflow wiring", () => {
     const next = result.stacks.coverage.find((entry) => entry.id === "nextjs")
     expect(next?.status).toBe("checked")
     expect(next?.ranRules).toContain("stack/nextjs/public-secret")
-    expect(result.sections.unchecked.some((zone) => zone.subsystem === "stack:flutter")).toBe(true)
-    expect(result.sections.unchecked.find((zone) => zone.subsystem === "stack:flutter")?.reason).toContain("flutter")
+    expect(result.sections.unchecked.some((zone) => zone.subsystem === "stack:django")).toBe(true)
+    expect(result.sections.unchecked.find((zone) => zone.subsystem === "stack:django")?.reason).toContain("django")
   })
 })
 

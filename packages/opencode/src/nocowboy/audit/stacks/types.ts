@@ -30,6 +30,15 @@ export type StackPriority = (typeof STACK_PRIORITIES)[number]
 export const STACK_KINDS = ["framework", "library", "runtime"] as const
 export type StackKind = (typeof STACK_KINDS)[number]
 
+/**
+ * Packs whose distributable is a native artifact (`.apk`/`.aab`/`.ipa`).
+ *
+ * A source audit proves their config, manifests and signing declarations, but
+ * a native build and store signing are attestation: without an artifact the
+ * report records them `unchecked`, never `clean`.
+ */
+export const MOBILE_STACK_IDS: ReadonlySet<string> = new Set(["capacitor", "flutter", "react-native"])
+
 /** One file a stack rule reads. Rules are path-aware: `app/` means Next.js. */
 export interface StackSource {
   /** Repository-relative, forward slashes. */

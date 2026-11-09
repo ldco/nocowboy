@@ -10,7 +10,7 @@
  * Pure: formatting only.
  */
 
-import type { StackPackCoverage } from "./types"
+import { MOBILE_STACK_IDS, type StackPackCoverage } from "./types"
 
 function statusCounts(coverage: readonly StackPackCoverage[]): string {
   const checked = coverage.filter((entry) => entry.status === "checked").length
@@ -41,7 +41,9 @@ export function renderStackSection(coverage: readonly StackPackCoverage[]): stri
       `| \`${entry.id}\` | ${entry.language} | ${entry.frameworks.map(md).join(", ")} | ${entry.priority} | \`${rootLabel(entry.packageRoot)}\` | ${entry.rules.length} | ${entry.files} | ${entry.findings} | ${entry.status} | ${entry.evidence.map(md).join("; ") || "—"} |`,
     )
   }
-  const withHits = coverage.filter((entry) => entry.ruleHits.length > 0)
+  // Mobile evidence is rendered once, under "### Mobile"; repeating it here
+  // would print every mobile finding twice.
+  const withHits = coverage.filter((entry) => entry.ruleHits.length > 0 && !MOBILE_STACK_IDS.has(entry.id))
   if (withHits.length > 0) {
     lines.push("")
     lines.push("### Framework rule evidence")
@@ -53,7 +55,10 @@ export function renderStackSection(coverage: readonly StackPackCoverage[]): stri
       }
     }
   }
-  const notChecked = coverage.filter((entry) => entry.status !== "checked")
+  lines.push(...renderMobileSection(coverage))
+  // A mobile native-build hole is already rendered under "### Mobile"; this
+  // list names stacks, and repeating the same row twice is noise.
+  const notChecked = coverage.filter((entry) => entry.status !== "checked" && !isNativeBuildRow(entry))
   if (notChecked.length > 0) {
     lines.push("")
     lines.push("Stacks that are not checked:")
@@ -65,6 +70,58 @@ export function renderStackSection(coverage: readonly StackPackCoverage[]): stri
   lines.push(
     "A StackPack is a reusable language + framework package; a ProjectProfile composes packs for one repository. A detected framework with no pack is `unchecked`, never a silent clean.",
   )
+  lines.push("")
+  return lines
+}
+
+const NATIVE_BUILD_SUFFIX = "-native-build"
+
+/** Whether a coverage row is the native-build hole of a mobile stack. */
+function isNativeBuildRow(entry: StackPackCoverage): boolean {
+  return entry.id.endsWith(NATIVE_BUILD_SUFFIX)
+}
+
+/**
+ * Render the mobile subsection: one row per detected Capacitor/Flutter/React
+ * Native platform, the rule evidence that fired, and the native-build hole.
+ *
+ * Mobile is a separate artifact class, so it gets its own section instead of
+ * being buried in the framework table: a reader must see, in one place, which
+ * platform was inspected, what proved a defect, and that a native build without
+ * an artifact is `unchecked` rather than clean.
+ */
+export function renderMobileSection(coverage: readonly StackPackCoverage[]): string[] {
+  const mobile = coverage.filter((entry) => MOBILE_STACK_IDS.has(entry.id))
+  if (mobile.length === 0) return []
+  const lines = ["### Mobile", ""]
+  lines.push(`mobile platforms: ${mobile.map((entry) => `\`${entry.id}\``).join(", ")}.`)
+  lines.push("")
+  lines.push("| platform | package | status | findings | evidence |")
+  lines.push("| --- | --- | --- | ---: | --- |")
+  for (const entry of mobile) {
+    lines.push(
+      `| \`${entry.id}\` | \`${rootLabel(entry.packageRoot)}\` | ${entry.status} | ${entry.findings} | ${entry.evidence.map(md).join("; ") || "—"} |`,
+    )
+  }
+  const withHits = mobile.filter((entry) => entry.ruleHits.length > 0)
+  if (withHits.length > 0) {
+    lines.push("")
+    lines.push("Mobile rule evidence:")
+    for (const entry of withHits) {
+      for (const hit of entry.ruleHits) {
+        const evidence = hit.evidence.length > 0 ? hit.evidence.map(md).join("; ") : "no evidence line"
+        lines.push(`- \`${hit.ruleId}\` (${entry.id}, ${hit.findings}): ${evidence}`)
+      }
+    }
+  }
+  const native = coverage.filter(isNativeBuildRow)
+  if (native.length > 0) {
+    lines.push("")
+    lines.push("Native builds:")
+    for (const entry of native) {
+      lines.push(`- \`${entry.id}\` (${rootLabel(entry.packageRoot)}): ${entry.status} — ${entry.reason ?? "no reason recorded"}`)
+    }
+  }
   lines.push("")
   return lines
 }
