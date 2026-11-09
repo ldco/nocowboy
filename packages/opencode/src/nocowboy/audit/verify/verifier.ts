@@ -27,6 +27,7 @@ import { mutatingBash } from "@/nocowboy/agent"
 import { NoCowboyModelAuthority } from "@/nocowboy/config/model-authority"
 import type { AuditFinding } from "../finding"
 import { renderText, type TextOptions } from "../report"
+import { redactForLog } from "../sandbox/redaction"
 import {
   DEFAULT_MAX_OUTPUT_CHARS,
   DEFAULT_REPRO_TIMEOUT_MS,
@@ -174,6 +175,26 @@ function normalizeModel(model: string): string {
   return model.trim().toLowerCase()
 }
 
+/** Providers that resell another vendor model behind their own name. */
+const AGGREGATOR_PROVIDERS = new Set(["openrouter", "requesty", "vercel", "litellm", "together", "fireworks", "groq"])
+
+/**
+ * Model family/vendor. provider/model is the normal form; an aggregator
+ * (openrouter/qwen/qwen3.8-flash) names the real vendor in the next segment.
+ * A verifier from the same family as the detector is not independent.
+ */
+export function modelVendor(model: string): string {
+  const parts = model
+    .trim()
+    .toLowerCase()
+    .split("/")
+    .map((part) => part.trim())
+    .filter(Boolean)
+  const provider = parts[0] ?? ""
+  if (AGGREGATOR_PROVIDERS.has(provider) && parts.length >= 2) return parts[1] ?? ""
+  return provider
+}
+
 /** The structural independence and read-only checks. Pure. */
 export function validateVerifierConfig(config: VerifierConfig): string[] {
   const problems: string[] = []
@@ -191,6 +212,12 @@ export function validateVerifierConfig(config: VerifierConfig): string[] {
     normalizeModel(config.verifier.model) === normalizeModel(config.detector.model)
   ) {
     problems.push(`verifier model ${config.verifier.model} matches the detector model; verification is not independent`)
+  }
+
+  const verifierVendor = modelVendor(config.verifier.model)
+  const detectorVendor = modelVendor(config.detector.model)
+  if (verifierVendor && detectorVendor && verifierVendor === detectorVendor) {
+    problems.push("verifier vendor " + verifierVendor + " matches the detector vendor; verification needs a different model family")
   }
 
   if (!config.allowRepro) problems.push("the verifier must be allowed to run a repro command")
@@ -568,7 +595,7 @@ export function renderVerificationText(report: VerificationReport, options: Veri
     }
   }
 
-  return lines.join("\n")
+  return redactForLog(lines.join("\n")).text
 }
 
 /** JSON payload for `audit verify --json` and machine consumers. */

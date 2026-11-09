@@ -16,6 +16,7 @@ import type { LanguagePack } from "../languages/types"
 import type { StackPromptSection } from "../stacks/types"
 import { EMPTY_GRAPH_SNAPSHOT, type GraphSnapshot } from "../../knowledge-graph/provider"
 import type { ContextBundle } from "../context/types"
+import { scanContextForInjection } from "../sandbox/injection"
 import { renderSemanticPrompt } from "./prompt"
 import { buildSemanticSlice, type SemanticSlice, type SemanticSliceLimits } from "./slice"
 import { toSemanticFinding, validateSemanticClaim } from "./validator"
@@ -102,7 +103,7 @@ function unchecked(
     status: "unchecked",
     checked: false,
     reason,
-    findings: [],
+    findings: [...scanContextForInjection(slice.context)],
     rejected: [],
     slice,
     elapsedMs: 0,
@@ -140,6 +141,8 @@ export async function runSemanticSubsystem(options: RunSemanticSubsystemOptions)
     ...(options.context ? { context: options.context } : {}),
     limits: { maxSymbols: options.maxSymbols, maxEdges: options.maxEdges },
   })
+
+  const injection = scanContextForInjection(slice.context)
 
   if (language === "unknown") return unchecked({ subsystem: options.subsystem, language }, slice, "unknown-language")
   if (!options.pack) return unchecked({ subsystem: options.subsystem, language }, slice, "unsupported-language")
@@ -182,7 +185,7 @@ export async function runSemanticSubsystem(options: RunSemanticSubsystemOptions)
     else rejected.push({ claim: raw, problems: result.problems })
   }
 
-  const findings = dedupeFindings(valid)
+  const findings = dedupeFindings([...valid, ...injection])
   return {
     subsystem: options.subsystem,
     language,

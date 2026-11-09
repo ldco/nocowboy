@@ -8,6 +8,7 @@
  * metadata is sorted.
  */
 
+import { neutralizeUntrusted, TRUST_BOUNDARY_HEADING, TRUST_BOUNDARY_NOTICE } from "../sandbox/injection"
 import { describeStackBoundary } from "./stackpack"
 import type { ContextBundle, ContextDiff, ContextSnippet, StackPackBoundary } from "./types"
 
@@ -60,14 +61,14 @@ export function renderContextSnippet(snippet: ContextSnippet): string {
   const lines: string[] = []
   lines.push(`### \`${snippet.path}\` lines ${snippet.startLine}-${snippet.endLine} [${snippet.reason}]`)
   if (snippet.lines.length === 0) lines.push("- empty")
-  else lines.push(...fence(snippet.path, snippet.lines))
+  else lines.push(...fence(snippet.path, snippet.lines.map(neutralizeUntrusted)))
   if (snippet.truncated) lines.push(`[snippet truncated at line ${snippet.endLine}]`)
   return lines.join("\n")
 }
 
 /** Render one diff block. */
 export function renderContextDiff(diff: ContextDiff): string {
-  const lines = diff.text.split("\n")
+  const lines = diff.text.split("\n").map(neutralizeUntrusted)
   const rendered = [`### diff \`${diff.path}\``, ...fence(`${diff.path}.diff`, lines)]
   if (diff.truncated) rendered.push("[diff truncated by the context budget]")
   return rendered.join("\n")
@@ -81,6 +82,8 @@ function renderBoundaries(boundaries: readonly StackPackBoundary[]): string[] {
 /** Render the full context section, including every explicit truncation marker. */
 export function renderAuditContext(bundle: ContextBundle | undefined): string {
   const lines: string[] = [SOURCE_CONTEXT_SECTION, ""]
+  lines.push(TRUST_BOUNDARY_HEADING, "")
+  lines.push(TRUST_BOUNDARY_NOTICE, "")
   if (!bundle) {
     lines.push("No source context was assembled for this subsystem.", "")
     return lines.join("\n")

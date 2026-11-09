@@ -26,6 +26,7 @@
 import { provide } from "@/nocowboy/instance"
 import { extractSemanticJson, runPromptCompletion } from "../semantic/live"
 import type { AuditFinding } from "../finding"
+import { redactForModel } from "../sandbox/redaction"
 import type { ReproResult } from "./repro"
 import {
   type VerifierConfig,
@@ -112,8 +113,8 @@ export function renderVerifierPrompt(input: VerifierPromptInput): string {
         confidence: input.finding.confidence,
         path: input.finding.path,
         line: input.finding.line,
-        message: input.finding.message,
-        repro: input.finding.repro,
+        message: redactForModel(input.finding.message).text,
+        repro: redactForModel(input.finding.repro).text,
       },
       null,
       2,
@@ -133,11 +134,11 @@ export function renderVerifierPrompt(input: VerifierPromptInput): string {
     if (input.repro.blockedReason) lines.push(`  blockedReason: ${input.repro.blockedReason}`)
     if (input.repro.stdout.trim()) {
       lines.push("  stdout:")
-      lines.push(indent(clip(input.repro.stdout)))
+      lines.push(indent(clip(redactForModel(input.repro.stdout).text)))
     }
     if (input.repro.stderr.trim()) {
       lines.push("  stderr:")
-      lines.push(indent(clip(input.repro.stderr)))
+      lines.push(indent(clip(redactForModel(input.repro.stderr).text)))
     }
   } else {
     lines.push("No automated repro was run for this finding.")

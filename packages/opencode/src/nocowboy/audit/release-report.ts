@@ -39,6 +39,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { renderAuditProof, type AuditProof } from "./sandbox/proof"
 import {
   AUDIT_BASELINES,
   compareFindings,
@@ -150,6 +151,8 @@ interface AuditReportOptions {
   devops?: DevopsAuditResult
   /** Pre-computed PuppetMaster audit; omitted means the builder runs the static profile. */
   puppetMaster?: PuppetMasterAuditResult
+  /** Audit sandbox/trust-boundary proof; its section renders when supplied. */
+  sandbox?: AuditProof
   /** Opt-in: run the PM4 profile (static + native gates) and render its section. */
   puppetmaster?: boolean
 }
@@ -273,6 +276,8 @@ interface AuditReportData {
   nocowboy?: NoCowboyProfileResult
   /** Detected StackPacks and the unchecked framework holes. */
   stacks?: readonly StackPackCoverage[]
+  /** Audit sandbox and trust-boundary proof, when supplied. */
+  sandbox?: AuditProof
 }
 
 interface AuditReportResult extends AuditReportData {
@@ -511,6 +516,10 @@ function renderAuditReport(data: AuditReportData): string {
   lines.push("")
   if (data.deps) {
     lines.push(renderDepsSection(data.deps))
+    lines.push("")
+  }
+  if (data.sandbox) {
+    lines.push(renderAuditProof(data.sandbox))
     lines.push("")
   }
   lines.push("## Findings by language")
@@ -971,6 +980,7 @@ export async function buildAuditReport(
       precisionCases: precision.cases,
       findings: workflow.findings.length,
     },
+    ...(options.sandbox ? { sandbox: options.sandbox } : {}),
     command: options.command?.trim() || reproductionCommand(variant, version, date, options, attestations !== undefined),
     ...(options.deps ? { deps: options.deps } : {}),
     devops: options.devops ?? runDevopsAudit(root),

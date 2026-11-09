@@ -159,6 +159,24 @@ const Percent = Schema.Number.check(Schema.isGreaterThan(0), Schema.isLessThanOr
 
 const IndexingRef = NoCowboyIndexingSchema.annotate({ [ZodOverride]: NoCowboyIndexingConfig })
 
+/** Audit sandbox settings: the worker policy plus audit-only bounds. */
+const AuditSandboxSettingsSchema = Schema.Struct({
+  mode: Schema.optional(Schema.Literals(["auto", "git", "docker", "off"])),
+  network: Schema.optional(Schema.Struct({ allow: Schema.optional(Schema.mutable(Schema.Array(Schema.String))) })),
+  docker: Schema.optional(Schema.Struct({ image: Schema.optional(Schema.String) })),
+  waiver: Schema.optional(
+    Schema.Struct({
+      owner: Schema.String,
+      reason: Schema.String,
+      expires: Schema.String,
+    }),
+  ),
+  command_timeout_ms: Schema.optional(Schema.Finite),
+  repro_timeout_ms: Schema.optional(Schema.Finite),
+  max_output_chars: Schema.optional(Schema.Finite),
+  temp_dir: Schema.optional(Schema.String),
+})
+
 export const Info = Schema.Struct({
   $schema: Schema.optional(Schema.String).annotate({
     description: "JSON schema reference for configuration validation",
@@ -304,6 +322,7 @@ export const Info = Schema.Struct({
   }),
   audit: Schema.optional(
     Schema.Struct({
+      sandbox: Schema.optional(AuditSandboxSettingsSchema),
       verify: Schema.optional(
         Schema.Struct({
           agent: Schema.optional(Schema.String),
