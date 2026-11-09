@@ -24,8 +24,8 @@
   >
   > Возвращено в planned 2026-11-09: контракт contract/roadmap-task-drift — in_progress без живой NUTAUSIK-задачи.
   `verify:file docs/features/ui-localization-coverage.md`
-  `verify:test packages/opencode/test/nocowboy/i18n.test.ts`
-  `verify:test packages/opencode/test/nocowboy/i18n-coverage.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/i18n.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/i18n-coverage.test.ts`
 
 ---
 
@@ -114,9 +114,9 @@
   >   📌 Harness multi runner [v1.26.5]
   >     ✅ test packages/opencode/test/nocowboy/multi-runner.test.ts
   >     ✅ file packages/opencode/src/noc
-  `verify:test packages/opencode/test/nocowboy/audit/graph/graph.test.ts`
-  `verify:test packages/opencode/test/nocowboy/audit/graph/capability.test.ts`
-  `verify:test packages/opencode/test/nocowboy/audit/graph/baseline.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/graph/graph.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/graph/capability.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/graph/baseline.test.ts`
   `verify:file packages/opencode/src/nocowboy/audit/rules/graph.ts`
   `verify:file packages/opencode/src/nocowboy/audit/capability.ts`
   `verify:file packages/opencode/src/nocowboy/audit/baseline.ts`
@@ -166,9 +166,9 @@
   >   📌 Harness multi runner [v1.26.5]
   >     ✅ test packages/opencode/test/nocowboy/multi-runner.test.ts
   >     ✅ file packages/opencode/src/noc
-  `verify:test packages/opencode/test/nocowboy/audit/release-report.test.ts`
-  `verify:test packages/opencode/test/nocowboy/audit/graph/graph.test.ts`
-  `verify:test packages/opencode/test/nocowboy/audit/languages/matcher.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/release-report.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/graph/graph.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/languages/matcher.test.ts`
   `verify:file packages/opencode/src/nocowboy/audit/release-report.ts`
   `verify:file scripts/audit-release-report.ts`
   `verify:file docs/releases/1.24.0-audit.md`
@@ -231,8 +231,8 @@
   >     ✅ test packages/opencode/test/nocowboy/multi-runner.test.ts
   >     ✅ file packages/opencode/src/noc
   `verify:file docs/features/audit-dead-code-shrink-continuation.md`
-  `verify:test packages/opencode/test/nocowboy/audit/graph/graph.test.ts`
-  `verify:test packages/opencode/test/nocowboy/audit/graph/baseline-budget.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/graph/graph.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/graph/baseline-budget.test.ts`
   `verify:cmd bun run audit:budget -- --release-version 1.25.0`
 - ⬜ Audit import cycles self-reexport policy
   > ## Контекст
@@ -279,9 +279,9 @@
   >     ✅ test packages/opencode/test/nocowboy/multi-runner.test.ts
   >     ✅ file packages/opencode/src/noc
   `verify:file docs/features/audit-import-cycles-self-reexport-policy.md`
-  `verify:test packages/opencode/test/nocowboy/audit/graph/graph.test.ts`
-  `verify:test packages/opencode/test/nocowboy/audit/graph/baseline.test.ts`
-  `verify:test packages/opencode/test/nocowboy/audit/release-report.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/graph/graph.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/graph/baseline.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/release-report.test.ts`
 
 ---
 

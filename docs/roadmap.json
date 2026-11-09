@@ -2405,12 +2405,12 @@
           "path": "docs/features/ui-localization-coverage.md"
         },
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/i18n.test.ts"
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/i18n.test.ts"
         },
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/i18n-coverage.test.ts"
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/i18n-coverage.test.ts"
         }
       ],
       "remediation": {
@@ -2440,16 +2440,16 @@
       ],
       "verify": [
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/graph/graph.test.ts"
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/graph/graph.test.ts"
         },
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/graph/capability.test.ts"
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/graph/capability.test.ts"
         },
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/graph/baseline.test.ts"
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/graph/baseline.test.ts"
         },
         {
           "type": "file",
@@ -2507,16 +2507,16 @@
       ],
       "verify": [
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/release-report.test.ts"
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/release-report.test.ts"
         },
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/graph/graph.test.ts"
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/graph/graph.test.ts"
         },
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/languages/matcher.test.ts"
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/languages/matcher.test.ts"
         },
         {
           "type": "file",
@@ -2575,12 +2575,12 @@
           "path": "docs/features/audit-dead-code-shrink-continuation.md"
         },
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/graph/graph.test.ts"
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/graph/graph.test.ts"
         },
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/graph/baseline-budget.test.ts"
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/graph/baseline-budget.test.ts"
         },
         {
           "type": "cmd",
@@ -2615,16 +2615,16 @@
           "path": "docs/features/audit-import-cycles-self-reexport-policy.md"
         },
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/graph/graph.test.ts"
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/graph/graph.test.ts"
         },
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/graph/baseline.test.ts"
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/graph/baseline.test.ts"
         },
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/release-report.test.ts"
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/release-report.test.ts"
         }
       ],
       "remediation": {
