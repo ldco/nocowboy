@@ -17,6 +17,7 @@
 
 import path from "node:path"
 import { harnessStateDir, lockKey } from "@/nocowboy/workspace/lease"
+import * as Log from "@nocowboy/core/util/log"
 import {
   inspectDirLock,
   withDirLock,
@@ -24,6 +25,8 @@ import {
   type LockOwner,
   type LockStatus,
 } from "@/nocowboy/workspace/file-lock"
+
+const log = Log.create({ service: "roadmap.trunk-lock" })
 
 interface TrunkLockOptions {
   /** Names the owner for status and error text; never grants authority. */
@@ -64,7 +67,22 @@ export function withTrunkLock<T>(
   fn: () => Promise<T>,
   input: TrunkLockOptions = {},
 ): Promise<T> {
-  return withDirLock(trunkLockDir(root), fn, { ...options(root, input), timeoutMs: input.timeoutMs ?? 30 * 60_000 })
+  return withDirLock(trunkLockDir(root), fn, {
+    ...options(root, input),
+    timeoutMs: input.timeoutMs ?? 30 * 60_000,
+    // A long section belongs to another run, and "finish roadmap" must not look
+    // like a hang: report the holder once the wait stops being momentary. The
+    // acquire itself reclaims a stale lock on every poll, so a dead owner never
+    // reaches this message.
+    onWait: (event) => {
+      log.warn("waiting for the trunk lock", {
+        lock: event.lockDir,
+        waitedMs: Math.round(event.waited),
+        holderPid: event.owner?.pid,
+        holderSince: event.owner?.at,
+      })
+    },
+  })
 }
 
 /** One short trunk metadata write; nested inside an async section for free. */

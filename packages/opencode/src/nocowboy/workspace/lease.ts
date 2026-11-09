@@ -244,7 +244,9 @@ export async function status(root: string): Promise<LeaseStatus> {
   if (!inspected.held) return { held: false, ours: false, stale: inspected.stale }
   // The lock directory is the authority. Workspace metadata may be stale (a
   // ghost file from an earlier owner) and must never turn a live lease into
-  // "not held": it only names the owner for the UI and the error text.
+  // "not held": it only names the owner for the UI and the error text. A
+  // crashed owner needs no check here — the flock's own meta.json and heartbeat
+  // already make `inspectSync` report the lock as stale.
   const owner = readOwner(root)
   return { held: true, ours: false, stale: false, ...(owner ? { owner } : {}) }
 }

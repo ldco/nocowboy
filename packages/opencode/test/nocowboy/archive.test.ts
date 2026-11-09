@@ -8,6 +8,7 @@ import {
   markFeatureInReview,
   markFeatureMerged,
   mergeRoadmaps,
+  migrateStatusModel,
   normalizeUnreviewedDone,
   readRoadmapMerged,
   reopenFeatures,
@@ -15,6 +16,7 @@ import {
   settleReviews,
 } from "@/nocowboy/roadmap/archive"
 import { MERGE_ARTIFACT_VERSION, writeMergeArtifact, type MergeArtifact } from "@/nocowboy/roadmap/merge-artifact"
+import { currentBootId } from "@/nocowboy/workspace/file-lock"
 import { checkBacklogProvenance } from "../../../../scripts/backlog-provenance"
 
 const roots: string[] = []
@@ -599,5 +601,53 @@ describe("backlog file lifecycle on re-open", () => {
     expect(finished.source).toBe("docs/backlog/finished/1.24.0/a.md")
     expect(readFileSync(path.join(root, "docs/backlog/finished/1.24.0/a.md"), "utf8")).toBe(ticket)
     expect(existsSync(path.join(root, "docs/backlog/working/1.24.0/a.md"))).toBe(false)
+  })
+})
+
+// A roadmap write is synchronous, so it runs on the event loop and gives up
+// after the lock's sync timeout. Callers of these functions have always handled
+// the `{ok:false, error}` contract and nothing else — the conductor's item
+// pipeline, `roadmap archive`, the startup migration — so a trunk held by
+// another live process must arrive as that result, never as a throw.
+describe("busy trunk", () => {
+  /** A trunk lock owned by a live pid: the "another run owns it" state. */
+  function holdTrunk(root: string): string {
+    const common = path.resolve(root, git(root, "rev-parse", "--git-common-dir"))
+    const dir = path.join(common, "nocowboy-state", "locks", "trunk.lock")
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(
+      path.join(dir, "owner.json"),
+      JSON.stringify({
+        token: "test-holder",
+        pid: process.ppid,
+        host: os.hostname(),
+        bootId: currentBootId(),
+        at: new Date().toISOString(),
+      }) + "\n",
+    )
+    return dir
+  }
+
+  it("a write reports a busy trunk as a failed result and leaves the roadmap untouched", () => {
+    const root = tmpGitProject([{ id: "item", status: "planned" }])
+    holdTrunk(root)
+
+    const result = markFeatureInReview(root, "item")
+
+    expect(result.ok).toBe(false)
+    expect(result.changed).toBe(false)
+    expect(result.error).toContain("busy")
+    expect(readJSON(path.join(root, "docs", "roadmap.json")).features[0].status).toBe("planned")
+  }, 15_000)
+
+  it("the startup migration is a single attempt, not a wait", () => {
+    const root = tmpGitProject([{ id: "item", status: "planned" }])
+    holdTrunk(root)
+    const started = Date.now()
+
+    const result = migrateStatusModel(root, undefined, { timeoutMs: 0 })
+
+    expect(result.ok).toBe(false)
+    expect(Date.now() - started).toBeLessThan(500)
   })
 })

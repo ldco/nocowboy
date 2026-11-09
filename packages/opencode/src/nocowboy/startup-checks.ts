@@ -59,7 +59,13 @@ export async function roadmapSpecCheck(projectRoot: string): Promise<void> {
 
 export async function roadmapStatusMigration(projectRoot: string): Promise<void> {
   try {
-    const result = migrateStatusModel(projectRoot)
+    // This runs on every session create (subagent sessions included) from a
+    // fire-and-forget startup task, and the write is synchronous — so it must
+    // not wait for the trunk at all. A migration is best-effort and idempotent:
+    // if another live process owns the trunk right now, skip it and try again
+    // on the next session instead of stalling the event loop for the lock's
+    // sync timeout on each new session.
+    const result = migrateStatusModel(projectRoot, undefined, { timeoutMs: 0 })
     if (result.migrated.length > 0) log.info("roadmap status migration: in_review -> merged", { count: result.migrated.length })
     if (!result.ok) log.warn("roadmap status migration failed", { error: result.error })
   } catch {

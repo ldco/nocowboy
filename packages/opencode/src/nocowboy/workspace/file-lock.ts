@@ -8,15 +8,17 @@
 // The lock is a directory (`mkdir` is atomic on every POSIX filesystem and on
 // Windows) with an `owner.json` inside it. The directory is the authority;
 // metadata only names the owner for status and errors. A lock is reclaimable
-// when its owner process is dead (same host and boot id) or when its heartbeat
-// is older than `staleMs`. A `*.reclaim` breaker directory makes sure only one
-// contender performs the stale cleanup, so two reapers can never delete the
-// fresh lock the other one just created.
+// when its owner process is dead (a different boot id proves it) or when its
+// heartbeat is older than `staleMs`. A `*.reclaim` breaker directory makes sure
+// only one contender performs the stale cleanup, so two reapers can never
+// delete the fresh lock the other one just created.
 //
 // Reentrancy is per process: a sync metadata write inside an async finish does
 // not deadlock on the same directory. The depth counter is the only state that
 // is not durable — a crash leaves the directory, whose owner pid is then dead
-// and whose next acquire reclaims it.
+// and whose next acquire reclaims it. Reclaiming returns the token of the lock
+// it created: an acquire never re-creates a lock it already holds, or it would
+// poll its own fresh lock until the timeout.
 
 import { randomUUID } from "node:crypto"
 import {
@@ -48,12 +50,25 @@ export interface LockStatus {
 interface LockOptions {
   /** A lock whose heartbeat is older than this is reclaimable (default 60 s). */
   staleMs?: number
-  /** How long an acquire waits before throwing (default 120 s). */
+  /**
+   * How long an acquire waits before throwing. Defaults to 120 s for the async
+   * path and to `SYNC_TIMEOUT_MS` for the sync path: a sync acquire spins on
+   * the event loop, so its wait must stay short enough not to freeze the
+   * process (see `SYNC_TIMEOUT_MS`).
+   */
   timeoutMs?: number
   /** Poll cadence (default 25 ms). */
   pollMs?: number
   /** Heartbeat cadence while async-held (default staleMs / 3). */
   heartbeatMs?: number
+  /**
+   * Called once, when an acquire has waited longer than `waitNoticeMs` — a long
+   * trunk section must not look like a hang. The owner is re-read at that
+   * moment, so the caller can say who holds the lock and since when.
+   */
+  onWait?: (event: { lockDir: string; waited: number; owner: LockOwner | undefined }) => void
+  /** Threshold for `onWait` (default 2 s). */
+  waitNoticeMs?: number
   /** Extra owner metadata for status; never used for authority. */
   detail?: Record<string, string>
   /** Injectable clock; tests only. */
@@ -77,6 +92,24 @@ export class LockTimeout extends Error {
 
 const DEFAULT_STALE_MS = 60_000
 const DEFAULT_TIMEOUT_MS = 120_000
+/**
+ * Sync acquires spin with `Atomics.wait`, which blocks the event loop, so they
+ * must never wait for a foreign owner for minutes: the server stops answering
+ * HTTP and every session in the project hangs with it. A real sync section is
+ * reentrant (immediate) or free (immediate); genuine cross-process contention
+ * on a metadata write is milliseconds. A foreign owner that survives a couple
+ * of seconds is not going to release on this schedule, so the caller gets a
+ * typed `LockTimeout` instead of a frozen process.
+ */
+export const SYNC_TIMEOUT_MS = 2_000
+/**
+ * Age bound for a breaker that carries no owner metadata (written by a build
+ * that predates attribution, or left half-created). New breakers name their
+ * reaper, so a crashed one is reclaimed by pid and boot id instead of waiting.
+ */
+const LEGACY_BREAKER_STALE_MS = 60_000
+/** How long an acquire may wait before it reports who it is waiting for. */
+const DEFAULT_WAIT_NOTICE_MS = 2_000
 const DEFAULT_POLL_MS = 25
 
 /** Directory a caller holds, with its reentrancy depth. */
@@ -107,7 +140,12 @@ function ownerDead(owner: LockOwner): boolean | undefined {
   if (typeof owner.pid !== "number" || owner.pid <= 0) return undefined
   if (owner.host && owner.host !== os.hostname()) return undefined
   const boot = currentBootId()
-  if (owner.bootId && boot && owner.bootId !== boot) return false
+  // A different boot id proves the recorded owner is gone: the pid, if it is
+  // reused at all, belongs to an unrelated process of a later boot. This is the
+  // same rule as `Flock.ownerDead` in @nocowboy/core, and the two lock
+  // implementations must agree — the trunk lock is documented as that primitive
+  // with a shorter section.
+  if (owner.bootId && boot && owner.bootId !== boot) return true
   return !processAlive(owner.pid)
 }
 
@@ -184,41 +222,65 @@ function tryCreate(lockDir: string, options: LockOptions): string | undefined {
   }
 }
 
-/** Reclaim a stale lock; one contender wins through the breaker directory. */
-function reclaim(lockDir: string, options: LockOptions): boolean {
-  const staleMs = options.staleMs ?? DEFAULT_STALE_MS
+/**
+ * Reclaim a stale lock; one contender wins through the breaker directory.
+ *
+ * Returns the token of the lock this call created — `undefined` when the lock
+ * was not reclaimed (another contender won the breaker, the owner came back, or
+ * the parent directory vanished). The caller MUST use the returned token
+ * instead of re-creating the lock: reclaiming already creates it, and a second
+ * `mkdir` would always fail `EEXIST` against our own fresh, live lock, leaving
+ * us polling ourselves until the timeout.
+ */
+function reclaim(lockDir: string, options: LockOptions): string | undefined {
   const breaker = `${lockDir}.reclaim`
   try {
     mkdirSync(breaker, { recursive: false, mode: 0o700 })
   } catch (error) {
     const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : ""
-    if (code === "ENOENT") return false
+    if (code === "ENOENT") return undefined
     if (code !== "EEXIST") throw error
+    // Another contender is reclaiming. Respect a live reaper: its section is a
+    // few filesystem calls, so stealing the breaker from it would let two
+    // reapers delete each other's fresh lock. A reaper that died mid-section
+    // names itself, so it is detected by pid/boot instead of by waiting out the
+    // whole stale window — a sync acquire cannot afford that wait.
+    const owner = readOwner(breaker)
     const age = mtimeMs(breaker)
     const now = options.now?.() ?? Date.now()
-    if (age !== undefined && now - age > staleMs) rmSync(breaker, { recursive: true, force: true })
-    return false
+    const legacy = !owner && age !== undefined && now - age > LEGACY_BREAKER_STALE_MS
+    if (owner ? ownerDead(owner) === true : legacy) rmSync(breaker, { recursive: true, force: true })
+    return undefined
   }
   try {
+    // Name the reaper before it touches anything, so a crash inside the section
+    // leaves an attributable breaker. Metadata here is informational: a failure
+    // to write it must not fail the section.
+    try {
+      writeOwner(breaker, randomUUID(), options)
+    } catch {
+      /* the breaker directory itself is what excludes other reapers */
+    }
     // Re-check under the breaker: the owner may have released or a previous
     // reaper may have already replaced it.
-    if (inspectDirLock(lockDir, options).held) return false
+    if (inspectDirLock(lockDir, options).held) return undefined
     rmSync(lockDir, { recursive: true, force: true })
-    return tryCreate(lockDir, options) !== undefined
+    return tryCreate(lockDir, options)
   } finally {
     rmSync(breaker, { recursive: true, force: true })
   }
 }
 
 function acquireSync(lockDir: string, options: LockOptions): string {
-  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const timeoutMs = options.timeoutMs ?? SYNC_TIMEOUT_MS
   const pollMs = options.pollMs ?? DEFAULT_POLL_MS
   const deadline = (options.now?.() ?? Date.now()) + timeoutMs
   while (true) {
     const token = tryCreate(lockDir, options)
     if (token) return token
-    if (inspectDirLock(lockDir, options).stale && reclaim(lockDir, options)) {
-      const reclaimed = tryCreate(lockDir, options)
+    if (inspectDirLock(lockDir, options).stale) {
+      // The reclaimed lock is already ours: use its token, never tryCreate again.
+      const reclaimed = reclaim(lockDir, options)
       if (reclaimed) return reclaimed
     }
     const now = options.now?.() ?? Date.now()
@@ -240,15 +302,23 @@ function delay(ms: number): Promise<void> {
 async function acquire(lockDir: string, options: LockOptions): Promise<string> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const pollMs = options.pollMs ?? DEFAULT_POLL_MS
-  const deadline = (options.now?.() ?? Date.now()) + timeoutMs
+  const noticeMs = options.waitNoticeMs ?? DEFAULT_WAIT_NOTICE_MS
+  const started = options.now?.() ?? Date.now()
+  const deadline = started + timeoutMs
+  let noticed = false
   while (true) {
     const token = tryCreate(lockDir, options)
     if (token) return token
-    if (inspectDirLock(lockDir, options).stale && reclaim(lockDir, options)) {
-      const reclaimed = tryCreate(lockDir, options)
+    if (inspectDirLock(lockDir, options).stale) {
+      // The reclaimed lock is already ours: use its token, never tryCreate again.
+      const reclaimed = reclaim(lockDir, options)
       if (reclaimed) return reclaimed
     }
     const now = options.now?.() ?? Date.now()
+    if (!noticed && options.onWait && now - started >= noticeMs) {
+      noticed = true
+      options.onWait({ lockDir, waited: now - started, owner: readOwner(lockDir) })
+    }
     if (now >= deadline) throw new LockTimeout(lockDir, timeoutMs, readOwner(lockDir))
     await delay(Math.min(pollMs, deadline - now))
   }

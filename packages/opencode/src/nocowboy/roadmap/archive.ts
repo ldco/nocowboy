@@ -20,6 +20,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync
 import path from "node:path"
 import { MERGED_STATUS, REVIEW_STATUS, TERMINAL_STATUSES, normalizeStatus } from "./status"
 import { withTrunkLockSync } from "./trunk-lock"
+import { LockTimeout } from "@/nocowboy/workspace/file-lock"
 import { verifyMergeArtifact } from "./merge-artifact"
 import { clearRemediation, clearRemediationAttempts, remediationAttempts, remediationExhausted, remediationOf, remediationRecord, setRemediation, setRemediationAttempts, type RemediationPlan } from "./remediation"
 
@@ -110,9 +111,32 @@ function read(file: string): RoadmapFile {
  * single transaction across processes: two runners that both read before either
  * writes would otherwise drop one status on the floor. Reentrant, so an audit
  * or finish holding the async trunk section does not deadlock here.
+ *
+ * The section is synchronous, so it runs on the event loop and gives up after
+ * the lock's sync timeout instead of blocking the caller. A trunk held by
+ * another live process is therefore an ordinary failure of this mutation, not
+ * an exception: it is reported through the same `{ok:false, error}` result the
+ * other failure modes use (missing file, invalid JSON, failed write), which
+ * every caller already handles. Throwing here would escape the call sites that
+ * only check `result.ok` — the conductor's item pipeline among them.
  */
-function locked<T>(root: string, fn: () => T): T {
-  return withTrunkLockSync(root, fn)
+function locked<T extends { ok: boolean; error?: string }>(
+  root: string,
+  fn: () => T,
+  busy: () => T,
+  options: { timeoutMs?: number } = {},
+): T {
+  try {
+    return withTrunkLockSync(root, fn, options)
+  } catch (error) {
+    if (!(error instanceof LockTimeout)) throw error
+    const result = busy()
+    result.ok = false
+    result.error =
+      `trunk is busy (${error.owner ? `held by pid ${error.owner.pid}` : "held by another process"}); ` +
+      "retry when the active run releases it"
+    return result
+  }
 }
 
 /** Write via a temp file so a crash cannot leave half a roadmap behind. */
@@ -347,7 +371,11 @@ function appendFailNote(feature: RoadmapFeature, audit: ReviewAudit): void {
  * again while already in review preserves the original start time and trail.
  */
 export function markFeatureInReview(root: string, id: string, at = new Date().toISOString()): MarkReviewResult {
-  return locked(root, () => markFeatureInReviewUnlocked(root, id, at))
+  return locked(
+    root,
+    () => markFeatureInReviewUnlocked(root, id, at),
+    () => ({ ok: false, changed: false, warnings: [] }),
+  )
 }
 
 function markFeatureInReviewUnlocked(root: string, id: string, at: string): MarkReviewResult {
@@ -397,7 +425,11 @@ export function markFeatureMerged(
   at = new Date().toISOString(),
   mergedSha?: string,
 ): MarkReviewResult {
-  return locked(root, () => markFeatureMergedUnlocked(root, id, at, mergedSha))
+  return locked(
+    root,
+    () => markFeatureMergedUnlocked(root, id, at, mergedSha),
+    () => ({ ok: false, changed: false, warnings: [] }),
+  )
 }
 
 function markFeatureMergedUnlocked(
@@ -508,7 +540,11 @@ export function markFeatureInProgress(
   reason: string,
   at = new Date().toISOString(),
 ): MarkReviewResult {
-  return locked(root, () => markFeatureInProgressUnlocked(root, id, reason, at))
+  return locked(
+    root,
+    () => markFeatureInProgressUnlocked(root, id, reason, at),
+    () => ({ ok: false, changed: false, warnings: [] }),
+  )
 }
 
 function markFeatureInProgressUnlocked(
@@ -568,7 +604,11 @@ export function markFeatureBlocked(
   finding: string,
   at = new Date().toISOString(),
 ): MarkReviewResult {
-  return locked(root, () => markFeatureBlockedUnlocked(root, id, finding, at))
+  return locked(
+    root,
+    () => markFeatureBlockedUnlocked(root, id, finding, at),
+    () => ({ ok: false, changed: false, warnings: [] }),
+  )
 }
 
 function markFeatureBlockedUnlocked(
@@ -636,13 +676,22 @@ export function readFeatureStatus(root: string, id: string): string | undefined 
  * legacy roadmap is converted once. A roadmap that already carries the marker
  * is untouched.
  */
-export function migrateStatusModel(root: string, at = new Date().toISOString()): {
+export function migrateStatusModel(
+  root: string,
+  at = new Date().toISOString(),
+  options: { timeoutMs?: number } = {},
+): {
   ok: boolean
   migrated: string[]
   warnings: string[]
   error?: string
 } {
-  return locked(root, () => migrateStatusModelUnlocked(root, at))
+  return locked(
+    root,
+    () => migrateStatusModelUnlocked(root, at),
+    () => ({ ok: false, migrated: [], warnings: [] }),
+    options,
+  )
 }
 
 function migrateStatusModelUnlocked(root: string, at: string): {
@@ -702,7 +751,11 @@ export interface NormalizeReviewResult {
  * touched — it was completed before the review trail existed.
  */
 export function normalizeUnreviewedDone(root: string, at = new Date().toISOString()): NormalizeReviewResult {
-  return locked(root, () => normalizeUnreviewedDoneUnlocked(root, at))
+  return locked(
+    root,
+    () => normalizeUnreviewedDoneUnlocked(root, at),
+    () => ({ ok: false, corrected: [], warnings: [] }),
+  )
 }
 
 function normalizeUnreviewedDoneUnlocked(root: string, at: string): NormalizeReviewResult {
@@ -757,7 +810,11 @@ export function settleReviews(
   audit: ReviewAudit,
   options?: Parameters<typeof settleReviewsUnlocked>[2],
 ): SettleReviewsResult {
-  return locked(root, () => settleReviewsUnlocked(root, audit, options))
+  return locked(
+    root,
+    () => settleReviewsUnlocked(root, audit, options),
+    () => ({ ok: false, promoted: [], returned: [], warnings: [] }),
+  )
 }
 
 function settleReviewsUnlocked(
@@ -878,7 +935,11 @@ export function reopenFeatures(
   at = new Date().toISOString(),
   plans?: Map<string, RemediationPlan>,
 ): ReopenResult {
-  return locked(root, () => reopenFeaturesUnlocked(root, ids, reason, at, plans))
+  return locked(
+    root,
+    () => reopenFeaturesUnlocked(root, ids, reason, at, plans),
+    () => ({ ok: false, reopened: [], warnings: [] }),
+  )
 }
 
 function reopenFeaturesUnlocked(
@@ -983,7 +1044,11 @@ export function attachRemediation(
   at = new Date().toISOString(),
 ): { ok: boolean; updated: string[]; warnings: string[]; error?: string } {
   if (ids.length === 0) return { ok: true, updated: [], warnings: [] }
-  return locked(root, () => attachRemediationUnlocked(root, ids, plans, at))
+  return locked(
+    root,
+    () => attachRemediationUnlocked(root, ids, plans, at),
+    () => ({ ok: false, updated: [], warnings: [] }),
+  )
 }
 
 function attachRemediationUnlocked(
@@ -1053,7 +1118,11 @@ function attachRemediationUnlocked(
  * is handled by `archiveTerminalFeatures` (drop the active copy with a warning).
  */
 export function markFeatureDone(root: string, id: string): MarkDoneResult {
-  return locked(root, () => markFeatureDoneUnlocked(root, id))
+  return locked(
+    root,
+    () => markFeatureDoneUnlocked(root, id),
+    () => ({ ok: false, warnings: [] }),
+  )
 }
 
 function markFeatureDoneUnlocked(root: string, id: string): MarkDoneResult {
@@ -1115,7 +1184,11 @@ function markFeatureDoneUnlocked(root: string, id: string): MarkDoneResult {
  * finished work in the active file forever.
  */
 export function archiveTerminalFeatures(root: string, options: { create?: boolean } = {}): ArchiveResult {
-  return locked(root, () => archiveTerminalFeaturesUnlocked(root, options))
+  return locked(
+    root,
+    () => archiveTerminalFeaturesUnlocked(root, options),
+    () => ({ ok: false, moved: 0, backlogFilesMoved: 0, warnings: [] }),
+  )
 }
 
 function archiveTerminalFeaturesUnlocked(root: string, options: { create?: boolean } = {}): ArchiveResult {

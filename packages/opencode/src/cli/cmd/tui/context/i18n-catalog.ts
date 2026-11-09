@@ -2144,6 +2144,7 @@ export const phrases: Record<string, string> = {
   "Agent cycle reverse": "Цикл агентов назад",
   "Agent models": "Модели агентов",
   "Attach file": "Прикрепить файл",
+  "Audit triage": "Разбор аудита",
   "Autocomplete": "Автодополнение",
   "Automatically show which-key for pending key sequences in overlay mode": "Автопоказ привязок для незавершённых последовательностей",
   "Cancel answer edit": "Отменить правку ответа",

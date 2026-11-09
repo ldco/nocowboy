@@ -14,6 +14,7 @@ import path from "node:path"
 import { Flock } from "@nocowboy/core/util/flock"
 import * as MultiRunner from "@/nocowboy/roadmap/multi-runner"
 import * as RunnerQueue from "@/nocowboy/roadmap/runner-queue"
+import * as WorkspaceLease from "@/nocowboy/workspace/lease"
 import { withTrunkLock } from "@/nocowboy/roadmap/trunk-lock"
 
 const pkgRoot = path.resolve(import.meta.dir, "../..")
@@ -155,6 +156,27 @@ describe("multi-runner mode gate", () => {
     await stop(holder.proc)
     const retry = await MultiRunner.open({ root, runnerId: "runner-1", settings: settings() })
     expect(retry.ok).toBe(true)
+    MultiRunner.close(root, "runner-1")
+  })
+
+  it("does not refuse on a lease whose owner was killed", async () => {
+    // A crash leaves the lease directory behind. Refusing there tells the user
+    // to stop a run that no longer exists — the trunk lock is the thing that
+    // must decide, and it reclaims a dead owner.
+    const root = repo(["a"])
+    const holder = launch(leaseWorker, { mode: "hold", root, sessionID: "coordinator" })
+    expect((await holder.ready).ok).toBe(true)
+    holder.proc.kill("SIGKILL")
+    await new Promise((resolve) => {
+      holder.proc.once("exit", () => resolve(undefined))
+    })
+
+    const view = await WorkspaceLease.status(root)
+    expect(view.held).toBe(false)
+    expect(view.stale).toBe(true)
+
+    const opened = await MultiRunner.open({ root, runnerId: "runner-1", settings: settings() })
+    expect(opened.ok).toBe(true)
     MultiRunner.close(root, "runner-1")
   })
 })
