@@ -195,29 +195,30 @@ describe("stable ids and dedupe", () => {
   })
 })
 
-describe("findings → roadmap tickets", () => {
-  test("a confirmed finding creates exactly one roadmap item with repro and severity", async () => {
+describe("findings to backlog tickets", () => {
+  test("a confirmed finding creates exactly one backlog file and leaves the roadmap alone", async () => {
     const root = fixture("repo-defect")
+    const roadmapBefore = readFileSync(join(root, "docs/roadmap.json"), "utf-8")
     const result = await full(root)
     const promoted = promoteConfirmedFindings({ root, findings: result.findings, version: "1.23.0" })
 
     expect(promoted.created).toHaveLength(1)
-    const roadmap = JSON.parse(readFileSync(join(root, "docs/roadmap.json"), "utf-8")) as {
-      features: Array<{ title: string; notes: string; source: string }>
-    }
-    expect(roadmap.features).toHaveLength(1)
-    const feature = roadmap.features[0]
-    expect(feature?.title).toContain("[audit]")
-    expect(feature?.notes).toContain("**Severity:** error")
-    expect(feature?.notes).toContain("**Repro:**")
-    expect(feature?.notes).toContain(promoted.created[0]?.id ?? "missing-id")
-    expect(existsSync(join(root, feature?.source ?? ""))).toBe(true)
+    const ticket = promoted.created[0]!
+    const file = join(root, ticket.path)
+    expect(existsSync(file)).toBe(true)
+    const text = readFileSync(file, "utf-8")
+    expect(text).toContain("[audit]")
+    expect(text).toContain("**Severity:** error")
+    expect(text).toContain("**Repro:**")
+    expect(text).toContain(ticket.id)
+    // The file is the human inbox entry: no import, no working directory.
+    expect(existsSync(join(root, "docs/backlog/working"))).toBe(false)
+    expect(readFileSync(join(root, "docs/roadmap.json"), "utf-8")).toBe(roadmapBefore)
 
     const again = promoteConfirmedFindings({ root, findings: result.findings, version: "1.23.0" })
     expect(again.created).toHaveLength(0)
     expect(again.skipped).toHaveLength(1)
-    const after = JSON.parse(readFileSync(join(root, "docs/roadmap.json"), "utf-8")) as { features: unknown[] }
-    expect(after.features).toHaveLength(1)
+    expect(readFileSync(join(root, "docs/roadmap.json"), "utf-8")).toBe(roadmapBefore)
   })
 
   test("E2E: defect → finding → item → fix → finding gone", async () => {

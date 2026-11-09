@@ -55,6 +55,7 @@ import { DialogModel } from "@/nocowboy/cli/cmd/tui/component/dialog-model"
 import { useConnected } from "@/nocowboy/cli/cmd/tui/component/use-connected"
 import { DialogMcp } from "@/nocowboy/cli/cmd/tui/component/dialog-mcp"
 import { DialogStatus } from "@/nocowboy/cli/cmd/tui/component/dialog-status"
+import { DialogAuditTriage } from "@/nocowboy/cli/cmd/tui/component/dialog-audit-triage"
 import { DialogThemeList } from "@/nocowboy/cli/cmd/tui/component/dialog-theme-list"
 import { DialogHelp } from "@tui/ui/dialog-help"
 import { DialogAgent } from "@/nocowboy/cli/cmd/tui/component/dialog-agent"
@@ -864,6 +865,15 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
             },
           ]
         : []),
+      {
+        name: "audit.triage",
+        title: "Audit triage",
+        slashName: "audit-triage",
+        run: () => {
+          dialog.replace(() => <DialogAuditTriage />)
+        },
+        category: "System",
+      },
       {
         name: "opencode.status",
         title: "View status",
