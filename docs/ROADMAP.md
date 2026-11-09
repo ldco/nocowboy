@@ -123,7 +123,7 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/audit-batch-review.md
-- ⬜ Codex-level audit
+- 🔵 Codex-level audit
   > > Релиз v1.27.0. **Аудит — это анализ агентами. 0-LLM прогон — это verify/scan, а не аудит.** Зависит от `docs/backlog/1.26.0/audit-context-engine.md`: без реального контекста кода агент не может найти логические баги, только догадываться.
   >
   > ## Терминология (обязательна)
