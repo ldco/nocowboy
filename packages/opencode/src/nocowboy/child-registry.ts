@@ -25,7 +25,7 @@ import { Global } from "@nocowboy/core/global"
 import { currentBootId } from "@/nocowboy/workspace/file-lock"
 import { processAlive, processStartTime, signalProcessTree } from "@/nocowboy/process-tree"
 
-export interface ChildRecord {
+interface ChildRecord {
   /** Process-group id; the group leader's pid because the child is detached. */
   pgid: number
   /** Leader's kernel start time — the identity that survives pgid reuse. */

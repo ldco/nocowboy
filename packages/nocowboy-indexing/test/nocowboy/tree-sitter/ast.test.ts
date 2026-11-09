@@ -2,7 +2,13 @@ import { describe, expect, test } from "bun:test"
 import { mkdtemp, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { MODULE_SCOPE, parseCallEdgesForFile, parseDefinitionsForFile } from "../../../src/tree-sitter/ast"
+import {
+  MODULE_SCOPE,
+  parseCallEdgesForFile,
+  parseDefinitionsForFile,
+  parseFileStructure,
+  parseReferenceEdgesForFile,
+} from "../../../src/tree-sitter/ast"
 
 async function fixture(files: Record<string, string>): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "ast-extract-"))
@@ -75,5 +81,33 @@ describe("parseCallEdgesForFile", () => {
     const dir = await fixture({ "m.ts": "export function a() {\n  return service.run()\n}\n", "x.md": "# hi\n" })
     expect(await parseCallEdgesForFile(join(dir, "m.ts"))).toContainEqual({ from: "a", to: "run", line: 2 })
     expect(await parseCallEdgesForFile(join(dir, "x.md"))).toEqual([])
+  })
+})
+
+describe("parseFileStructure", () => {
+  test("one parse yields the same definitions, calls and references as the three single-purpose reads", async () => {
+    const dir = await fixture({
+      "sample.ts": `${TS}export function used() {
+  return greet("y")
+}
+
+export const handler = used
+`,
+    })
+    const path = join(dir, "sample.ts")
+    const structure = await parseFileStructure(path)
+
+    expect(structure.definitions).toEqual(await parseDefinitionsForFile(path))
+    expect(structure.calls).toEqual(await parseCallEdgesForFile(path))
+    expect(structure.references).toEqual(await parseReferenceEdgesForFile(path))
+    expect(structure.definitions).toContainEqual({ name: "used", kind: "function", line: 10 })
+    expect(structure.calls).toContainEqual({ from: "used", to: "greet", line: 11 })
+    expect(structure.references).toContainEqual({ from: "greet", to: "name", line: 2 })
+  })
+
+  test("an unsupported file yields empty lists without throwing", async () => {
+    const dir = await fixture({ "x.md": "# hi\n" })
+    expect(await parseFileStructure(join(dir, "x.md"))).toEqual({ definitions: [], calls: [], references: [] })
+    expect(await parseFileStructure(join(dir, "missing.ts"))).toEqual({ definitions: [], calls: [], references: [] })
   })
 })

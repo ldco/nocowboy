@@ -235,26 +235,37 @@ function compareDefinitions(a: AstDefinition, b: AstDefinition): number {
   return a.line - b.line || a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name)
 }
 
+/** Everything one parse of a file yields: definitions, call edges, references. */
+export interface AstFileStructure {
+  definitions: AstDefinition[]
+  calls: AstCallEdge[]
+  references: AstCallEdge[]
+}
+
 /**
- * Structured definitions for a TS/JS/TSX file, sorted by line. `[]` for anything
- * unsupported/unreadable/unparseable — never throws.
+ * Read and parse a file once, then hand the live tree to `build`.
+ *
+ * A tree holds WASM memory and must be deleted, so the callback runs inside a
+ * `finally` that always deletes it. `undefined` means the file is unsupported,
+ * unreadable or unparseable — callers supply their own empty result.
  */
-export async function parseDefinitionsForFile(filePath: string): Promise<AstDefinition[]> {
+async function withParsedFile<T>(
+  filePath: string,
+  build: (root: NodeT, parsed: FileParser, extracted: { list: AstDefinition[]; byNodeId: Map<number, string> }) => T,
+): Promise<T | undefined> {
   try {
     const source = await fs.readFile(filePath, "utf8")
     const parsed = await loadFileParser(filePath)
-    if (!parsed) return []
+    if (!parsed) return undefined
     const tree = parsed.parser.parse(source)
-    if (!tree) return []
+    if (!tree) return undefined
     try {
-      return extractDefinitions(tree.rootNode, parsed.query).list.sort(compareDefinitions)
+      return build(tree.rootNode, parsed, extractDefinitions(tree.rootNode, parsed.query))
     } finally {
-      // Tree-sitter trees hold WASM memory; leaking one per file exhausts the
-      // heap and silently turns later parses into empty results.
       tree.delete()
     }
   } catch {
-    return []
+    return undefined
   }
 }
 
@@ -269,50 +280,63 @@ function enclosingDefinition(node: NodeT, byNodeId: Map<number, string>): string
   return MODULE_SCOPE
 }
 
-/**
- * Usage edges for a TS/JS/TSX file: which enclosing definition uses which name,
- * in source order. `[]` for anything unsupported/unreadable/unparseable — never
- * throws.
- */
-async function parseUsageEdgesForFile(
-  filePath: string,
-  kind: "call" | "reference",
-): Promise<AstCallEdge[]> {
-  try {
-    const source = await fs.readFile(filePath, "utf8")
-    const parsed = await loadFileParser(filePath)
-    if (!parsed) return []
-    const tree = parsed.parser.parse(source)
-    if (!tree) return []
-    try {
-      const { byNodeId } = extractDefinitions(tree.rootNode, parsed.query)
-      const ext = path.extname(filePath).toLowerCase().slice(1)
-      const query = kind === "call" ? callQuery(ext, parsed.language) : referenceQuery(ext, parsed.language)
-      const edges: AstCallEdge[] = []
-      for (const capture of query.captures(tree.rootNode)) {
-        const callee = capture.node.text
-        if (!callee) continue
-        edges.push({
-          from: enclosingDefinition(capture.node, byNodeId),
-          to: callee,
-          line: capture.node.startPosition.row + 1,
-        })
-      }
-      return edges
-    } finally {
-      tree.delete()
-    }
-  } catch {
-    return []
+/** Usage edges of one kind (`call` or `reference`) from an already parsed tree. */
+function usageEdges(root: NodeT, byNodeId: Map<number, string>, query: QueryT): AstCallEdge[] {
+  const edges: AstCallEdge[] = []
+  for (const capture of query.captures(root)) {
+    const callee = capture.node.text
+    if (!callee) continue
+    edges.push({
+      from: enclosingDefinition(capture.node, byNodeId),
+      to: callee,
+      line: capture.node.startPosition.row + 1,
+    })
   }
+  return edges
+}
+
+function extensionOf(filePath: string): string {
+  return path.extname(filePath).toLowerCase().slice(1)
+}
+
+/**
+ * Structured definitions, call edges and reference edges for one file from a
+ * single parse. Empty lists for anything unsupported/unreadable/unparseable —
+ * never throws. Graph builders use this so a file is read and parsed once
+ * instead of three times (definitions, calls, references).
+ */
+export async function parseFileStructure(filePath: string): Promise<AstFileStructure> {
+  const structure = await withParsedFile(filePath, (root, parsed, extracted) => {
+    const ext = extensionOf(filePath)
+    return {
+      definitions: [...extracted.list].sort(compareDefinitions),
+      calls: usageEdges(root, extracted.byNodeId, callQuery(ext, parsed.language)),
+      references: usageEdges(root, extracted.byNodeId, referenceQuery(ext, parsed.language)),
+    }
+  })
+  return structure ?? { definitions: [], calls: [], references: [] }
+}
+
+/**
+ * Structured definitions for a TS/JS/TSX file, sorted by line. `[]` for anything
+ * unsupported/unreadable/unparseable — never throws.
+ */
+export async function parseDefinitionsForFile(filePath: string): Promise<AstDefinition[]> {
+  const definitions = await withParsedFile(filePath, (_root, parsed, extracted) =>
+    [...extracted.list].sort(compareDefinitions),
+  )
+  return definitions ?? []
 }
 
 /**
  * Call edges for a TS/JS/TSX file. JSX elements count as calls: rendering a
  * component is invoking it.
  */
-export function parseCallEdgesForFile(filePath: string): Promise<AstCallEdge[]> {
-  return parseUsageEdgesForFile(filePath, "call")
+export async function parseCallEdgesForFile(filePath: string): Promise<AstCallEdge[]> {
+  const edges = await withParsedFile(filePath, (root, parsed, extracted) =>
+    usageEdges(root, extracted.byNodeId, callQuery(extensionOf(filePath), parsed.language)),
+  )
+  return edges ?? []
 }
 
 /**
@@ -320,6 +344,9 @@ export function parseCallEdgesForFile(filePath: string): Promise<AstCallEdge[]> 
  * props, array members, return values). A referenced function is reachable even
  * when it is never written with `()`.
  */
-export function parseReferenceEdgesForFile(filePath: string): Promise<AstCallEdge[]> {
-  return parseUsageEdgesForFile(filePath, "reference")
+export async function parseReferenceEdgesForFile(filePath: string): Promise<AstCallEdge[]> {
+  const edges = await withParsedFile(filePath, (root, parsed, extracted) =>
+    usageEdges(root, extracted.byNodeId, referenceQuery(extensionOf(filePath), parsed.language)),
+  )
+  return edges ?? []
 }

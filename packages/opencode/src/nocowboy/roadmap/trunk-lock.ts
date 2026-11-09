@@ -67,7 +67,7 @@ function options(root: string, input: TrunkLockOptions) {
  * minutes asks for more at its own call site (`FOREIGN_SECTION_WAIT_MS`). A
  * 30-minute default turned every stray lock into a silent hang.
  */
-export const DEFAULT_TRUNK_LOCK_TIMEOUT_MS = 10_000
+const DEFAULT_TRUNK_LOCK_TIMEOUT_MS = 10_000
 
 /**
  * Explicit opt-in for a call site that may legitimately wait through another

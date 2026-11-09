@@ -135,6 +135,40 @@ Current baseline on this tree: 896 entries — 710 `graph/dead-exports`, 169
 self-reexport policy described above: self re-exports no longer live in the
 baseline, they are non-blocking `graph/self-reexport` coverage.
 
+## Ratchet cleanup (audit #2)
+
+The certification/memory-contract item and the audit #2 gate surfaced 17 new
+`graph/dead-exports` findings: an `export` keyword on a name that nothing outside
+its own file consumes. `scripts/audit-baseline.json` was **not** touched — a
+baseline is accepted debt, not a place to hide a new export. `rg` over the whole
+repository (imports, re-exports, call sites, tests, scripts, docs) found no
+consumer for any of them, so:
+
+| file | symbol | action |
+|---|---|---|
+| `packages/opencode/src/nocowboy/child-registry.ts` | `ChildRecord` | `export` dropped |
+| `packages/opencode/src/nocowboy/roadmap/resume-state.ts` | `ResumeState` | `export` dropped |
+| `packages/opencode/src/nocowboy/roadmap/trunk-lock.ts` | `DEFAULT_TRUNK_LOCK_TIMEOUT_MS` | `export` dropped |
+| `packages/opencode/src/session/router.ts` | `HandoffGuard`, `HopSettlement` | `export` dropped |
+| `packages/opencode/src/nocowboy/diagnostics/fd-probe.ts` | `FdKind`, `FD_KINDS`, `FdHistogram`, `WorkerCounters`, `WorkerCreation`, `FdSnapshot`, `enabled` | `export` dropped (internal types/constants) |
+| `packages/opencode/src/nocowboy/diagnostics/fd-probe.ts` | `fdHistogram`, `fdScreen`, `resetMarks`, `wrappedWorkerCount`, `workerCreations` | deleted (no caller, no test, no script) |
+
+`fd-probe`'s consumed surface is `mark` (imported by every process entrypoint);
+the deleted helpers had no caller at all, and the creation-history buffer existed
+only for `workerCreations()`, so it went with it. After the change the same scan
+reports **0 new findings** and the CLI exits 0 (`scripts/graph-audit.ts`: 1072
+findings, 870 legacy, 0 new, 19 baseline entries that no longer occur, 7 whose
+files are absent). Those 19 are stale rows from earlier trunk commits — an
+export the ratchet never reported is not a baseline entry, so this cleanup adds
+nothing to the baseline in either direction.
+
+Exports that the rule does not report stay untouched: `classifyFdTarget`,
+`emptyHistogram`, `histogramFromTargets`, `diffHistograms`, `readFdTargets`,
+`workerCounters` and `instrumentWorker` are called inside `fd-probe.ts`, and an
+intra-file call is an incoming use by the rule's definition. They are not
+reported, so they are not part of this cleanup — the same holds for any symbol
+with a real consumer anywhere in the tree.
+
 ## Scope
 
 The scan covers production source under the repository and skips:
@@ -149,13 +183,26 @@ The scan covers production source under the repository and skips:
 ## Performance and determinism
 
 The full repository run is measured in `graph.test.ts` and must stay under 60
-seconds (typically ~24s). Two things keep it there and keep it deterministic:
+seconds. Three things keep it there and keep it deterministic:
 
+- **one parse per file.** `buildAstGraph` calls `parseFileStructure`
+  (`@nocowboy/indexing`) once per file and gets definitions, call edges and
+  reference edges from the same tree. It used to call the three single-purpose
+  parsers, which read and parsed every source file three times — the parse was
+  ~99% of the run (81.3s of 81.7s profiled), so the audit ran 81s in a worktree
+  and exceeded the 60s budget. After the change the same worktree scan measured
+  34.8s and 39.2s (two runs, 3069 files, 0 new findings), and the
+  `graph.test.ts` full-scan test completes in 39.7s under the isolated runner;
 - language WASM and parser/query pairs are cached per extension in
   `tree-sitter/languageParser.ts`; loading a language per file exhausted the
   WASM heap;
 - every parsed tree is deleted after use in `tree-sitter/ast.ts`; a leaked tree
   per file silently made later parses return empty results.
+
+The single-parse API is regression-tested: `parseFileStructure` must return
+exactly what `parseDefinitionsForFile`, `parseCallEdgesForFile` and
+`parseReferenceEdgesForFile` return for the same file
+(`packages/nocowboy-indexing/test/nocowboy/tree-sitter/ast.test.ts`).
 
 ## Tests
 

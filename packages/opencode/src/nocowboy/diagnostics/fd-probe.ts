@@ -29,14 +29,14 @@
 import { readdirSync, readlinkSync } from "node:fs"
 import * as Log from "@nocowboy/core/util/log"
 
-export type FdKind = "eventpoll" | "eventfd" | "timerfd" | "socket" | "pipe" | "file" | "other"
+type FdKind = "eventpoll" | "eventfd" | "timerfd" | "socket" | "pipe" | "file" | "other"
 
 /** Stable key order, so two histograms can be diffed and compared literally. */
-export const FD_KINDS: readonly FdKind[] = ["eventpoll", "eventfd", "timerfd", "socket", "pipe", "file", "other"]
+const FD_KINDS: readonly FdKind[] = ["eventpoll", "eventfd", "timerfd", "socket", "pipe", "file", "other"]
 
-export type FdHistogram = Record<FdKind, number>
+type FdHistogram = Record<FdKind, number>
 
-export type WorkerCounters = {
+type WorkerCounters = {
   /** Worker instances constructed through an instrumented constructor. */
   created: number
   /** Constructed and not terminated yet. */
@@ -45,7 +45,7 @@ export type WorkerCounters = {
   terminated: number
 }
 
-export type WorkerCreation = {
+type WorkerCreation = {
   id: number
   /** `web` for `globalThis.Worker`, `thread` for `node:worker_threads`. */
   kind: "web" | "thread"
@@ -54,7 +54,7 @@ export type WorkerCreation = {
   stack: string
 }
 
-export type FdSnapshot = {
+type FdSnapshot = {
   label: string
   at: number
   pid: number
@@ -64,16 +64,12 @@ export type FdSnapshot = {
 }
 
 /** One check at import time; the whole module is a no-op when this is false. */
-export const enabled = process.env.NOCOWBOY_FD_PROBE === "1"
+const enabled = process.env.NOCOWBOY_FD_PROBE === "1"
 
 const log = Log.create({ service: "fd-probe" })
 const FD_DIR = "/proc/self/fd"
-/** Enough history to see a burst without pinning a whole session in memory. */
-const MAX_CREATIONS = 64
-
 const counters: WorkerCounters = { created: 0, alive: 0, terminated: 0 }
 const terminatedWorkers = new WeakSet<object>()
-const creations: WorkerCreation[] = []
 let installed = 0
 let last: FdSnapshot | undefined
 
@@ -132,19 +128,6 @@ export function readFdTargets(dir = FD_DIR): string[] | undefined {
   return targets
 }
 
-/** Current descriptor histogram. Returns `undefined` when the probe is off. */
-export function fdHistogram(dir = FD_DIR): FdHistogram | undefined {
-  if (!enabled) return undefined
-  const targets = readFdTargets(dir)
-  return targets ? histogramFromTargets(targets) : undefined
-}
-
-/** Full snapshot with counters. Returns `undefined` when the probe is off. */
-export function fdScreen(label = "screen"): FdSnapshot | undefined {
-  if (!enabled) return undefined
-  return capture(label)
-}
-
 /**
  * Sampling point. Logs the delta since the previous mark (and always the
  * snapshot at `debug`), so a growing boundary is one line of evidence.
@@ -172,23 +155,8 @@ export function mark(label: string): FdSnapshot | undefined {
   return snapshot
 }
 
-/** Forget the previous mark, so the next one reports an absolute snapshot. */
-export function resetMarks(): void {
-  last = undefined
-}
-
-/** Worker instances created through an instrumented constructor. */
-export function wrappedWorkerCount(): number {
-  return counters.created
-}
-
 export function workerCounters(): WorkerCounters {
   return { ...counters }
-}
-
-/** Recent worker creations, newest last. Oldest entries are dropped. */
-export function workerCreations(): WorkerCreation[] {
-  return creations.map((item) => ({ ...item }))
 }
 
 /**
@@ -270,8 +238,6 @@ function wrap(kind: "web" | "thread", Original: WorkerCtor): WorkerCtor {
 }
 
 function record(creation: WorkerCreation): void {
-  creations.push(creation)
-  if (creations.length > MAX_CREATIONS) creations.shift()
   log.info("worker created", {
     id: creation.id,
     kind: creation.kind,

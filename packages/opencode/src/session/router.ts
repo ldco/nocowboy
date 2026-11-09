@@ -137,7 +137,7 @@ export function renderRoutedTask(task: string): string {
 }
 
 /** Why a finished message may not drive another hop. */
-export type HandoffGuard = "new" | "consumed" | "echo"
+type HandoffGuard = "new" | "consumed" | "echo"
 
 /**
  * Decide whether a finished assistant message may drive another hop. The
@@ -321,7 +321,7 @@ export type HandoffStopReason =
  * that silently did nothing. A user abort is explicit — the hop stops, and the
  * user is told it was cancelled rather than re-queued behind their back.
  */
-export type HopSettlement =
+type HopSettlement =
   | { action: "ran" }
   | { action: "retry" }
   | { action: "stop"; reason: "cancelled" | "no-work" }

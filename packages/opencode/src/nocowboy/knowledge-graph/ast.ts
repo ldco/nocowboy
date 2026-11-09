@@ -18,13 +18,7 @@
  */
 
 import { join } from "node:path"
-import {
-  parseCallEdgesForFile,
-  parseDefinitionsForFile,
-  parseReferenceEdgesForFile,
-  MODULE_SCOPE,
-  type AstDefinition,
-} from "@nocowboy/indexing"
+import { parseFileStructure, MODULE_SCOPE, type AstDefinition, type AstFileStructure } from "@nocowboy/indexing"
 import { buildImportGraph, listSourceFiles } from "./importer"
 import { DEFAULT_LAYER_RULES } from "./layers"
 import { InMemoryGraphProvider } from "./memory"
@@ -107,17 +101,19 @@ export async function buildAstGraph(root: string, options: AstGraphOptions = {})
 
   for (const file of files) nodes.push({ id: file, kind: "file", path: file })
 
-  const definitions = new Map<string, AstDefinition[]>()
+  const structures = new Map<string, AstFileStructure>()
   const symbolIdsByName = new Map<string, string[]>()
   // A name can appear under several captures (e.g. `function` and
   // `async_function`), but a symbol node is keyed by `path#name` — emit it once,
   // otherwise the same name would look like an ambiguous declaration.
   const seenSymbols = new Set<string>()
+  // One read and one parse per file: definitions, call edges and reference
+  // edges come from the same tree, instead of parsing the file three times.
   for (const file of files) {
-    const found = await parseDefinitionsForFile(join(root, file))
-    definitions.set(file, found)
-    options.onDefinitions?.(file, found)
-    for (const def of found) {
+    const structure = await parseFileStructure(join(root, file))
+    structures.set(file, structure)
+    options.onDefinitions?.(file, structure.definitions)
+    for (const def of structure.definitions) {
       const id = `${file}#${def.name}`
       if (seenSymbols.has(id)) continue
       seenSymbols.add(id)
@@ -133,16 +129,27 @@ export async function buildAstGraph(root: string, options: AstGraphOptions = {})
   const imports = buildImportGraph(root, files)
   for (const edge of imports.edges) addEdge(edge)
 
+  // Import targets per file, built in one pass: resolving a call asked for the
+  // same filtered list once per file, which is quadratic on the edge count.
+  const importedByFile = new Map<string, Set<string>>()
+  for (const edge of imports.edges) {
+    const targets = importedByFile.get(edge.from)
+    if (targets) targets.add(edge.to)
+    else importedByFile.set(edge.from, new Set([edge.to]))
+  }
+
   for (const file of files) {
-    const declared = new Set((definitions.get(file) ?? []).map((def) => def.name))
-    const importedFiles = new Set(imports.edges.filter((edge) => edge.from === file).map((edge) => edge.to))
-    for (const call of await parseCallEdgesForFile(join(root, file))) {
+    const structure = structures.get(file)
+    if (!structure) continue
+    const declared = new Set(structure.definitions.map((def) => def.name))
+    const importedFiles = importedByFile.get(file) ?? new Set<string>()
+    for (const call of structure.calls) {
       const target = resolveCall(call.to, file, importedFiles, symbolIdsByName)
       if (!target) continue
       const from = call.from === MODULE_SCOPE || !declared.has(call.from) ? file : `${file}#${call.from}`
       addEdge({ from, to: target.id, kind: "call", confidence: target.confidence })
     }
-    for (const reference of await parseReferenceEdgesForFile(join(root, file))) {
+    for (const reference of structure.references) {
       const target = resolveCall(reference.to, file, importedFiles, symbolIdsByName)
       if (!target) continue
       const from = reference.from === MODULE_SCOPE || !declared.has(reference.from) ? file : `${file}#${reference.from}`

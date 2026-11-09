@@ -15,7 +15,7 @@ import { readRoadmapMerged } from "./archive"
 import * as RunnerQueue from "./runner-queue"
 import { normalizeStatus } from "./status"
 
-export interface ResumeState {
+interface ResumeState {
   /** Roadmap rows the previous process left in progress. */
   inProgress: string[]
   /** Rows waiting for the reviewer. */
