@@ -1042,7 +1042,7 @@
   `verify:cmd cd packages/opencode && bun run test test/nocowboy/audit/triage.test.ts`
   `verify:file docs/features/audit-triage.md`
   `verify:typecheck`
-- ⬜ Config single source of truth — models global by default
+- 🔵 Config single source of truth — models global by default
   > > Релиз v1.27.0. Настройки в TUI должны быть единственным источником правды. Сейчас эффективная модель — это merge из project config, global config, model-state и **hardcoded fallback в `agent/index.ts`**. Это не «дефолт», это скрытый четвёртый слой.
   >
   > ## Контекст
