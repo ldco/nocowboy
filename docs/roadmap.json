@@ -633,7 +633,7 @@
     {
       "id": "ui-localization-coverage",
       "title": "UI localization — complete RU/EN coverage and missing-key detection",
-      "status": "planned",
+      "status": "in_review",
       "version": "v1.10.0",
       "changelog": "Localization",
       "notes": "Переключение RU/EN локализует Settings и TUI, а не только слово Language.\n\n## Что делает\n- Все section titles, field labels, descriptions, selectors, permission values, session actions, dialogs, toasts, errors и indexing notifications идут через typed catalog.\n- Sidebar tabs хранят ключи и переводятся при рендере, поэтому смена языка перерисовывает их сразу.\n- Language row пишет lang через config.update, применяет оптимистично, откатывается при ошибке и сообщает, если язык закреплён в tui.json.\n- Новый тест сканирует TUI-исходники на t(\"key\") и падает, если ключа нет в ru или en.\nAudit #2 FAILED — re-opened for a fix: FAIL ui-localization-coverage, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n  📌 Harness multi runner [v1.26.5]\n    ✅ test packages/opencode/test/nocowboy/multi-runner.test.ts\n    ✅ file packages/opencode/src/noc\n\nВозвращено в planned 2026-11-09: контракт contract/roadmap-task-drift — in_progress без живой NUTAUSIK-задачи.",
@@ -665,7 +665,11 @@
         "at": "2026-11-09T03:08:41.030Z",
         "attempts": 1
       },
-      "depends_on": []
+      "depends_on": [],
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-09T20:45:04.436Z"
+      }
     }
   ],
   "status_model": 2

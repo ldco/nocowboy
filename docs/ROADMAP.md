@@ -9,7 +9,7 @@
 
 ## v1.10.0 — Product-quality TUI pass — model/agent configuration hierarchy with real selectors, readable permissions, complete RU/EN localization, and independent resumable indexing memory budget
 
-- ⬜ UI localization — complete RU/EN coverage and missing-key detection
+- 🔵 UI localization — complete RU/EN coverage and missing-key detection
   > Переключение RU/EN локализует Settings и TUI, а не только слово Language.
   >
   > ## Что делает
