@@ -175,7 +175,7 @@
   `verify:file packages/opencode/src/nocowboy/audit/incremental.ts`
   `verify:file packages/opencode/src/nocowboy/audit/incremental-run.ts`
   `verify:file docs/features/audit-incremental-budget.md`
-- ⬜ Language packs — правила аудита по языкам
+- 🔵 Language packs — правила аудита по языкам
   > ## Контекст
   >
   > NoCowboy — харнесс: его собственный код на TypeScript, но код пользователей
