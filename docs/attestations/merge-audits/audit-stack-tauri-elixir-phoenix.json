@@ -1,0 +1,148 @@
+{
+  "version": 2,
+  "feature": "audit-stack-tauri-elixir-phoenix",
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "deepseek/deepseek-v4-pro"
+    },
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "12a5c076006ae92090e5c4471a701584c739b1e9",
+    "ac": [
+      {
+        "id": "ac1",
+        "status": "pass",
+        "evidence": "Tauri and Phoenix are both detected with bad/good cases. test/nocowboy/audit/stacks/tauri-elixir-phoenix.test.ts:189-215 (Tauri from Cargo dep + config file; Phoenix from mix.exs + lib/*_web convention; Phoenix detected at repository root with nested assets/package.json), :234-277 (on-disk tree read through the real reader). stack-packs.test.ts conformance (33 pass) additionally proves each pack's bad/good fixtures + corpus."
+      },
+      {
+        "id": "ac2",
+        "status": "pass",
+        "evidence": "All six required defect classes fire: tauri-elixir-phoenix.test.ts:281-313 asserts rules tauri/capabilities-all, tauri/csp-disabled, tauri/ipc-unvalidated, phoenix/liveview-no-auth, phoenix/ecto-n-plus-one, phoenix/migration-no-rollback each produce a finding with the expected path and evidence."
+      },
+      {
+        "id": "ac3",
+        "status": "pass",
+        "evidence": "Clean cases produce zero findings (tauri-elixir-phoenix.test.ts:317-322, TAURI_CLEAN + PHOENIX_CLEAN -> []); an unsupported Rust GUI stack (egui) stays status 'unchecked' with reason, never 'clean' (:324-334)."
+      },
+      {
+        "id": "ac4",
+        "status": "pass",
+        "evidence": "Report carries a stack section with evidence: tauri-elixir-phoenix.test.ts:416-428 asserts renderStackSection output contains '## Stack packs', the evidence column ('Cargo.toml declares tauri') and '### Framework rule evidence' with stack/tauri/* rule ids."
+      }
+    ],
+    "checks": [
+      {
+        "id": "security",
+        "status": "pass",
+        "evidence": "The change adds read-only static-analysis rules (regex/pattern matching over already-read source text under packages/opencode/src/nocowboy/audit/stacks/). No new trust-boundary, no code execution, no injection surface, no dependency added; the rules themselves encode security checks but introduce no runtime attack surface."
+      },
+      {
+        "id": "data",
+        "status": "n/a",
+        "evidence": "No database, schema, or persistent state change."
+      },
+      {
+        "id": "ui",
+        "status": "n/a",
+        "evidence": "No UI or frontend change."
+      },
+      {
+        "id": "infra",
+        "status": "n/a",
+        "evidence": "No infra/adapter change; conformance still reports 20 devops adapters."
+      },
+      {
+        "id": "deps",
+        "status": "pass",
+        "evidence": "No new dependency: package.json / bun.lock untouched; git show --stat lists only src/test/docs files."
+      },
+      {
+        "id": "architect_signoff",
+        "status": "n/a",
+        "evidence": "No new dependency, no schema change, no public API change: tauri/phoenix are additive internal modules loaded by the existing defaultStackPackLoaders(); detect.ts root-scan-root behavior is covered by the existing conformance + stack-packs suite (33 pass)."
+      }
+    ],
+    "at": "2026-11-09T23:11:12.355Z"
+  },
+  "verify": {
+    "tree": "12a5c076006ae92090e5c4471a701584c739b1e9",
+    "commands": [
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/stacks/packs/tauri.ts'",
+        "exit": 0,
+        "duration_ms": 7
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/stacks/packs/phoenix.ts'",
+        "exit": 0,
+        "duration_ms": 9
+      },
+      {
+        "cmd": "test -f 'docs/features/audit-stack-tauri-elixir-phoenix.md'",
+        "exit": 0,
+        "duration_ms": 8
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/stacks/tauri-elixir-phoenix.test.ts",
+        "exit": 0,
+        "duration_ms": 993
+      },
+      {
+        "cmd": "bun run typecheck",
+        "exit": 0,
+        "duration_ms": 344
+      }
+    ],
+    "at": "2026-11-09T23:11:20.319Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/audit-stack-tauri-elixir-phoenix",
+    "merged_sha": "7c60394bfd668cbbb8d9dccc31f8c0dcfecc0f92",
+    "head": "7c60394bfd668cbbb8d9dccc31f8c0dcfecc0f92",
+    "tree": "12a5c076006ae92090e5c4471a701584c739b1e9",
+    "at": "2026-11-09T23:11:20.428Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "7c60394bfd66 vs 7c60394bfd66"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-09T22:37:46.311Z"
+  }
+}

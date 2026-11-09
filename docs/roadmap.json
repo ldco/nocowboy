@@ -714,7 +714,7 @@
     {
       "id": "audit-stack-tauri-elixir-phoenix",
       "title": "Audit stack tauri elixir phoenix",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level"
@@ -743,8 +743,10 @@
         }
       ],
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-09T23:07:21.489Z"
+        "started_at": "2026-11-09T23:07:21.489Z",
+        "merged_at": "2026-11-09T23:11:20.429Z",
+        "merged_sha": "7c60394bfd668cbbb8d9dccc31f8c0dcfecc0f92",
+        "attempts": 1
       }
     },
     {
