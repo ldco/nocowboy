@@ -35,6 +35,7 @@ tail because the packs are the catalog tail by contract).
 | `contract/event-subscriber` | warning | event published with no in-repo subscriber; subscriber for an event nothing publishes |
 | `contract/command-registry` | error / warning | command/skill registry entry whose file is missing; file the registry never imports |
 | `contract/roadmap-verify` | critical / error | done/merged item with no runnable verify; verify directive naming a missing path or command |
+| `contract/roadmap-task-drift` | error / warning | in_progress item with no live task; task done before a merge (only a completion newer than the roadmap's own reopen counts); two tasks for one item |
 | `contract/python-route-without-schema` | warning | FastAPI POST/PUT/PATCH handler with no body model |
 | `contract/go-handler-not-registered` | warning | `http.ResponseWriter` handler no routing call names |
 | `contract/manifest-missing-local-target` | error | manifest local reference that resolves to nothing |
@@ -141,3 +142,90 @@ the single resolved-unresolved entry (`ShellID.ToolID`), and the absence of the
 tool/command false positives: `write`, `bash`, `todowrite`, `question`,
 `repo_clone`, `repo_overview`, `agent_manager`, `TuiThreadCommand`,
 `AttachCommand`.
+
+## Re-verification after audit #2 (2026-11-09)
+
+Audit #2 re-opened this item for two independent reasons.
+
+### (a) the command directive ran from the repo root
+
+The directive was `bun test packages/opencode/test/…` executed with the
+repository root as cwd, where bun's `[test] root` guard refuses to scan
+(`Failed to scan non-existent root directory for tests: …/do-not-run-tests-from-root`).
+Nothing about the rule was involved. The compiler now runs `{type:"cmd"}` verify
+directives with the package as cwd and the roadmap carries
+`cd packages/opencode && bun test test/nocowboy/audit/contract/contract.test.ts`.
+
+### (b) the drift rule flagged the items the audit itself had returned
+
+`contract/roadmap-task-drift` read `<root>/.nutausik/nutausik.db`, kept rows with
+`archived_at IS NULL`, and considered a linked task "live" only when its status
+was one of `planning | active | blocked | review`. An `in_progress` roadmap item
+whose linked task sat in `done` was therefore reported as
+"in_progress with no live NUTAUSIK task" — and the same pair also produced
+"task is done, but roadmap item is not merged".
+
+The state that produced the finding is created by the harness, not by drift:
+`settleReviews()` returns a `merged` item that failed verification to
+`in_progress` and attaches the repair plan (`remediation.at`, or
+`review.failed_at`), but the task keeps the `done` stamp of the attempt that
+failed. Nothing restarts it automatically — a restart would have to invent
+goals nobody wrote (QG-0), so the audit cannot do it. Every later audit then
+re-read the returned items as drift: verification could never pass again, which
+is a deadlock, not a contract defect. Widening the allowlist is not the answer
+either: the entries are per-target and per-rule, they carry written
+justifications, the regression asserts one finding per entry, and suppressing
+87 live roadmap items would have hidden real drift instead of modelling the
+state the roadmap already records.
+
+A second defect made the regression silent instead of red: `REPO` is the
+worktree root, but `.nutausik/` is gitignored, so a linked worktree starts a
+fresh database (0 tasks) while the project's task history stays in the main
+checkout. The regression was green because it read no tasks at all.
+
+### Fix
+
+- `audit/contract/roadmap.ts` — `TrackedRoadmapFeature` now carries
+  `reopenedAt`: the latest `remediation.at` / `review.failed_at` that no later
+  `review.completed_at` superseded. That is the roadmap's own record that the
+  item was returned by a failed verification.
+- `audit/contract/task-drift.ts` — a reopened item is a work queue, not a claim
+  of execution, so rule 1 skips it. Rule 2 keeps its teeth: a task completion
+  *after* the reopen is still a second "done" board and is reported; a
+  completion at or before the reopen is the attempt the verifier rejected.
+  Task facts now carry `completed_at` for that comparison.
+- `audit/rules/contract.ts` — `taskRoot` option names where the project board
+  lives (default: the audited root). The regression passes the main checkout
+  resolved via `git rev-parse --git-common-dir`, and asserts that a board which
+  exists but reads as empty fails the test instead of passing vacuously.
+- Fixture `fixtures/roadmap/task-drift-reopened` pins the three cases: the
+  rejected attempt, the queued item with no task, the re-completion after the
+  reopen, and an item nobody returned. Only the last two are findings.
+
+### Evidence
+
+Run from `packages/opencode`:
+
+```
+$ bun test test/nocowboy/audit/contract/contract.test.ts
+ 37 pass
+ 0 fail
+ 122 expect() calls
+Ran 37 tests across 1 file. [4.72s]
+
+$ bun run typecheck      # tsgo --noEmit
+EXIT: 0
+```
+
+Before/after on a deterministic reproduction of the audit-#2-FAIL state (the
+ten `merged` items that carry a live linked task in the project board, returned
+to `in_progress` with `remediation.at = 2026-11-09T18:24:28.818Z` while their
+tasks keep `status = done`):
+
+| state | old rule | new rule |
+|---|---|---|
+| completions stamped before the reopen | 20 findings (10 × "no live task" + "done, but not merged") | 0 |
+| completions stamped after the reopen | 20 findings | 10 findings ("done, but not merged" — the genuine second board) |
+
+The real repository audit reads 259 tasks and reports no findings; the reported
+35 pass / 1 fail run is reproduced by the table's first row.
