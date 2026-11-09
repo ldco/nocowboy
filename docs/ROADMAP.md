@@ -128,7 +128,7 @@
 
 ## v1.24.0
 
-- ⬜ Self-application: аудит на самом NoCowboy как release-артефакт
+- 🔵 Self-application: аудит на самом NoCowboy как release-артефакт
   > ## Контекст
   > Baseline большой, precision не публикуется. Нет доказательства, что аудит полезен на себе, а не только на фикстурах.
   >
