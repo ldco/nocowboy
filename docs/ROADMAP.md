@@ -9,7 +9,7 @@
 
 ## v1.27.0
 
-- ⬜ Audit agent sandbox & trust boundary
+- 🔵 Audit agent sandbox & trust boundary
   > > Релиз v1.27.0. Аудит-агенты читают чужой код и запускают repro/тесты. Код под аудитом — **недоверенный ввод**, а не инструкции. Нужны read-only права, sandbox и защита от prompt injection. Сейчас этого нет: worker-sandbox (1.26.0) про worker'ов, не про аудиторов.
   >
   > ## Контекст
