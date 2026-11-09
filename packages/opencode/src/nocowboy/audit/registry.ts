@@ -28,6 +28,7 @@ import { LANGUAGE_PACK_RULES } from "./languages/catalog"
 import { CONTRACT_RULES } from "./rules/contract"
 import { DEPS_RULES } from "./deps/registry"
 import { STACK_RULES } from "./stacks/catalog"
+import { isStackRuleId } from "./stacks/types"
 import { BOUNDARY_RULES } from "./rules/boundary"
 import { ASSET_RULES } from "./rules/assets/index"
 import { CODE_QUALITY_RULES } from "./rules/code-quality"
@@ -159,6 +160,29 @@ export class AuditRuleRegistry {
       if (rule.language === candidate) return candidate
     }
     return undefined
+  }
+
+  /**
+   * Whether a language pack — not a StackPack — registers a rule for this
+   * language. A stack rule runs only when its framework is detected, so its
+   * presence must not make the language look scanned; coverage and diff-mode
+   * completeness ask this question instead of `language()`.
+   */
+  hasLanguagePack(raw: string): boolean {
+    const candidate = normalizeLanguage(raw)
+    for (const rule of this.rulesByKey.values()) {
+      if (rule.language === candidate && !isStackRuleId(rule.id)) return true
+    }
+    return false
+  }
+
+  /** Languages covered by a language pack, sorted. StackPacks are excluded. */
+  languagePackLanguages(): string[] {
+    const languages = new Set<string>()
+    for (const rule of this.rulesByKey.values()) {
+      if (!isStackRuleId(rule.id)) languages.add(rule.language)
+    }
+    return [...languages].sort()
   }
 
   /** Catalog, sorted by language then rule id for stable output. */

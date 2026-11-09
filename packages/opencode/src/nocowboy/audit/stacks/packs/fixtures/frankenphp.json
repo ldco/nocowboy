@@ -1,0 +1,87 @@
+{
+  "examples": {
+    "worker-state-leak": {
+      "path": "public/index.php",
+      "bad": "<?php\n\n$tenant = $request->getAttribute('tenant');\n$GLOBALS['tenant'] = $request->getAttribute('tenant');\n",
+      "good": "<?php\n\n$tenant = $request->getAttribute('tenant');\n$response->setHeader('X-Tenant', $tenant);\n"
+    },
+    "blocking-in-worker": {
+      "path": "src/Http/SlowEndpoint.php",
+      "bad": "<?php\n\nnamespace App\\Http;\n\nfinal class SlowEndpoint\n{\n    public function wait(): void\n    {\n        usleep(250000);\n    }\n}\n",
+      "good": "<?php\n\nnamespace App\\Http;\n\nfinal class SlowEndpoint\n{\n    public function wait(): int\n    {\n        return $this->clock->now();\n    }\n}\n"
+    },
+    "missing-graceful-shutdown": {
+      "path": "frankenphp-worker.php",
+      "bad": "<?php\n\nrequire_once __DIR__ . '/vendor/autoload.php';\n\n$handler = require __DIR__ . '/public/index.php';\n\nwhile (true) {\n    frankenphp_handle_request($handler);\n}\n",
+      "good": "<?php\n\nrequire_once __DIR__ . '/vendor/autoload.php';\n\n$handler = require __DIR__ . '/public/index.php';\n\nwhile (frankenphp_handle_request($handler)) {\n    $handler->reset();\n}\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "frankenphp-clean",
+        "files": [
+          {
+            "path": "public/index.php",
+            "source": "<?php\n\n$tenant = $request->getAttribute('tenant');\n$response->setHeader('X-Tenant', $tenant);\n"
+          },
+          {
+            "path": "src/Http/SlowEndpoint.php",
+            "source": "<?php\n\nnamespace App\\Http;\n\nfinal class SlowEndpoint\n{\n    public function wait(): int\n    {\n        return $this->clock->now();\n    }\n}\n"
+          },
+          {
+            "path": "frankenphp-worker.php",
+            "source": "<?php\n\nrequire_once __DIR__ . '/vendor/autoload.php';\n\n$handler = require __DIR__ . '/public/index.php';\n\nwhile (frankenphp_handle_request($handler)) {\n    $handler->reset();\n}\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "worker-state-leak",
+        "files": [
+          {
+            "path": "public/index.php",
+            "source": "<?php\n\n$tenant = $request->getAttribute('tenant');\n$GLOBALS['tenant'] = $request->getAttribute('tenant');\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "worker-state-leak",
+            "path": "public/index.php"
+          }
+        ]
+      },
+      {
+        "id": "blocking-in-worker",
+        "files": [
+          {
+            "path": "src/Http/SlowEndpoint.php",
+            "source": "<?php\n\nnamespace App\\Http;\n\nfinal class SlowEndpoint\n{\n    public function wait(): void\n    {\n        usleep(250000);\n    }\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "blocking-in-worker",
+            "path": "src/Http/SlowEndpoint.php"
+          }
+        ]
+      },
+      {
+        "id": "missing-graceful-shutdown",
+        "files": [
+          {
+            "path": "frankenphp-worker.php",
+            "source": "<?php\n\nrequire_once __DIR__ . '/vendor/autoload.php';\n\n$handler = require __DIR__ . '/public/index.php';\n\nwhile (true) {\n    frankenphp_handle_request($handler);\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "missing-graceful-shutdown",
+            "path": "frankenphp-worker.php"
+          }
+        ]
+      }
+    ]
+  }
+}

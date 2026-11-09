@@ -1,0 +1,87 @@
+{
+  "examples": {
+    "n-plus-one": {
+      "path": "app/controllers/posts_controller.rb",
+      "bad": "class PostsController < ApplicationController\n  def index\n    @posts = Post.all\n    @titles = []\n    @posts.each do |post|\n      @titles << post.comments.count\n    end\n  end\nend\n",
+      "good": "class PostsController < ApplicationController\n  def index\n    @posts = Post.includes(:comments).all\n    @titles = []\n    @posts.each do |post|\n      @titles << post.comments.size\n    end\n  end\nend\n"
+    },
+    "strong-params": {
+      "path": "app/controllers/users_controller.rb",
+      "bad": "class UsersController < ApplicationController\n  def create\n    User.create(params[:user])\n  end\nend\n",
+      "good": "class UsersController < ApplicationController\n  def create\n    User.create(params.require(:user).permit(:name, :email))\n  end\nend\n"
+    },
+    "csrf-skip": {
+      "path": "app/controllers/orders_controller.rb",
+      "bad": "class OrdersController < ApplicationController\n  skip_before_action :verify_authenticity_token, only: [:create]\n\n  def create\n    Order.create(status: \"new\")\n  end\nend\n",
+      "good": "class OrdersController < ApplicationController\n  protect_from_forgery with: :exception\n\n  def create\n    Order.create(status: \"new\")\n  end\nend\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "rails-clean",
+        "files": [
+          {
+            "path": "app/controllers/posts_controller.rb",
+            "source": "class PostsController < ApplicationController\n  def index\n    @posts = Post.includes(:comments).all\n    @titles = []\n    @posts.each do |post|\n      @titles << post.comments.size\n    end\n  end\nend\n"
+          },
+          {
+            "path": "app/controllers/users_controller.rb",
+            "source": "class UsersController < ApplicationController\n  def create\n    User.create(params.require(:user).permit(:name, :email))\n  end\nend\n"
+          },
+          {
+            "path": "app/controllers/orders_controller.rb",
+            "source": "class OrdersController < ApplicationController\n  protect_from_forgery with: :exception\n\n  def create\n    Order.create(status: \"new\")\n  end\nend\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "n-plus-one",
+        "files": [
+          {
+            "path": "app/controllers/posts_controller.rb",
+            "source": "class PostsController < ApplicationController\n  def index\n    @posts = Post.all\n    @titles = []\n    @posts.each do |post|\n      @titles << post.comments.count\n    end\n  end\nend\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "n-plus-one",
+            "path": "app/controllers/posts_controller.rb"
+          }
+        ]
+      },
+      {
+        "id": "strong-params",
+        "files": [
+          {
+            "path": "app/controllers/users_controller.rb",
+            "source": "class UsersController < ApplicationController\n  def create\n    User.create(params[:user])\n  end\nend\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "strong-params",
+            "path": "app/controllers/users_controller.rb"
+          }
+        ]
+      },
+      {
+        "id": "csrf-skip",
+        "files": [
+          {
+            "path": "app/controllers/orders_controller.rb",
+            "source": "class OrdersController < ApplicationController\n  skip_before_action :verify_authenticity_token, only: [:create]\n\n  def create\n    Order.create(status: \"new\")\n  end\nend\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "csrf-skip",
+            "path": "app/controllers/orders_controller.rb"
+          }
+        ]
+      }
+    ]
+  }
+}

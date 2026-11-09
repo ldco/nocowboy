@@ -1,0 +1,87 @@
+{
+  "examples": {
+    "worker-state-leak": {
+      "path": "src/CurrentUser.php",
+      "bad": "<?php\n\nnamespace App\\Swoole;\n\nfinal class CurrentUser\n{\n    public static $user;\n\n    public function bind($request): void\n    {\n        self::$user = $request->getData();\n    }\n}\n",
+      "good": "<?php\n\nnamespace App\\Swoole;\n\nfinal class CurrentUser\n{\n    public function bind($request): array\n    {\n        return ['id' => $request->getData()['id']];\n    }\n}\n"
+    },
+    "blocking-in-worker": {
+      "path": "src/Fetch.php",
+      "bad": "<?php\n\nnamespace App\\Swoole;\n\nuse Swoole\\Coroutine;\n\nfinal class Fetch\n{\n    public function run(): void\n    {\n        Coroutine::create(function (): void {\n            sleep(1);\n        });\n    }\n}\n",
+      "good": "<?php\n\nnamespace App\\Swoole;\n\nuse Swoole\\Coroutine;\n\nfinal class Fetch\n{\n    public function run(): void\n    {\n        Coroutine::create(function (): void {\n            Coroutine::sleep(1);\n        });\n    }\n}\n"
+    },
+    "missing-graceful-shutdown": {
+      "path": "server.php",
+      "bad": "<?php\n\n$server = new Swoole\\Http\\Server('0.0.0.0', 9501);\n\n$server->on('request', function ($request, $response): void {\n    $response->end('ok');\n});\n\n$server->start();\n",
+      "good": "<?php\n\n$server = new Swoole\\Http\\Server('0.0.0.0', 9501);\n\n$server->on('request', function ($request, $response): void {\n    $response->end('ok');\n});\n\n$server->on('Shutdown', function (): void {\n    cleanup();\n});\n\n$server->start();\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "swoole-clean",
+        "files": [
+          {
+            "path": "src/CurrentUser.php",
+            "source": "<?php\n\nnamespace App\\Swoole;\n\nfinal class CurrentUser\n{\n    public function bind($request): array\n    {\n        return ['id' => $request->getData()['id']];\n    }\n}\n"
+          },
+          {
+            "path": "src/Fetch.php",
+            "source": "<?php\n\nnamespace App\\Swoole;\n\nuse Swoole\\Coroutine;\n\nfinal class Fetch\n{\n    public function run(): void\n    {\n        Coroutine::create(function (): void {\n            Coroutine::sleep(1);\n        });\n    }\n}\n"
+          },
+          {
+            "path": "server.php",
+            "source": "<?php\n\n$server = new Swoole\\Http\\Server('0.0.0.0', 9501);\n\n$server->on('request', function ($request, $response): void {\n    $response->end('ok');\n});\n\n$server->on('Shutdown', function (): void {\n    cleanup();\n});\n\n$server->start();\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "worker-state-leak",
+        "files": [
+          {
+            "path": "src/CurrentUser.php",
+            "source": "<?php\n\nnamespace App\\Swoole;\n\nfinal class CurrentUser\n{\n    public static $user;\n\n    public function bind($request): void\n    {\n        self::$user = $request->getData();\n    }\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "worker-state-leak",
+            "path": "src/CurrentUser.php"
+          }
+        ]
+      },
+      {
+        "id": "blocking-in-worker",
+        "files": [
+          {
+            "path": "src/Fetch.php",
+            "source": "<?php\n\nnamespace App\\Swoole;\n\nuse Swoole\\Coroutine;\n\nfinal class Fetch\n{\n    public function run(): void\n    {\n        Coroutine::create(function (): void {\n            sleep(1);\n        });\n    }\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "blocking-in-worker",
+            "path": "src/Fetch.php"
+          }
+        ]
+      },
+      {
+        "id": "missing-graceful-shutdown",
+        "files": [
+          {
+            "path": "server.php",
+            "source": "<?php\n\n$server = new Swoole\\Http\\Server('0.0.0.0', 9501);\n\n$server->on('request', function ($request, $response): void {\n    $response->end('ok');\n});\n\n$server->start();\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "missing-graceful-shutdown",
+            "path": "server.php"
+          }
+        ]
+      }
+    ]
+  }
+}

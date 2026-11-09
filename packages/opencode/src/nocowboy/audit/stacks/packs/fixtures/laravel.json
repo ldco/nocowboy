@@ -1,0 +1,119 @@
+{
+  "examples": {
+    "mass-assignment": {
+      "path": "app/Http/Controllers/UserController.php",
+      "bad": "<?php\n\nnamespace App\\Http\\Controllers;\n\nuse App\\Models\\User;\nuse Illuminate\\Http\\Request;\n\nclass UserController extends Controller\n{\n    public function store(Request $request)\n    {\n        return User::create($request->all());\n    }\n}\n",
+      "good": "<?php\n\nnamespace App\\Http\\Controllers;\n\nuse App\\Http\\Requests\\StoreUserRequest;\nuse App\\Models\\User;\n\nclass UserController extends Controller\n{\n    public function store(StoreUserRequest $request)\n    {\n        return User::create($request->validated());\n    }\n}\n"
+    },
+    "env-outside-config": {
+      "path": "app/Services/Billing.php",
+      "bad": "<?php\n\nnamespace App\\Services;\n\nclass Billing\n{\n    public function key(): string\n    {\n        return env('STRIPE_SECRET');\n    }\n}\n",
+      "good": "<?php\n\nnamespace App\\Services;\n\nclass Billing\n{\n    public function key(): string\n    {\n        return config('services.stripe.secret');\n    }\n}\n"
+    },
+    "csrf-except-wildcard": {
+      "path": "app/Http/Middleware/VerifyCsrfToken.php",
+      "bad": "<?php\n\nnamespace App\\Http\\Middleware;\n\nuse Illuminate\\Foundation\\Http\\Middleware\\VerifyCsrfToken as Middleware;\n\nclass VerifyCsrfToken extends Middleware\n{\n    protected $except = ['*'];\n}\n",
+      "good": "<?php\n\nnamespace App\\Http\\Middleware;\n\nuse Illuminate\\Foundation\\Http\\Middleware\\VerifyCsrfToken as Middleware;\n\nclass VerifyCsrfToken extends Middleware\n{\n    protected $except = [];\n}\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "laravel-clean",
+        "files": [
+          {
+            "path": "app/Http/Controllers/UserController.php",
+            "source": "<?php\n\nnamespace App\\Http\\Controllers;\n\nuse App\\Http\\Requests\\StoreUserRequest;\nuse App\\Models\\User;\n\nclass UserController extends Controller\n{\n    public function store(StoreUserRequest $request)\n    {\n        return User::create($request->validated());\n    }\n}\n"
+          },
+          {
+            "path": "app/Services/Billing.php",
+            "source": "<?php\n\nnamespace App\\Services;\n\nclass Billing\n{\n    public function key(): string\n    {\n        return config('services.stripe.secret');\n    }\n}\n"
+          },
+          {
+            "path": "app/Http/Middleware/VerifyCsrfToken.php",
+            "source": "<?php\n\nnamespace App\\Http\\Middleware;\n\nuse Illuminate\\Foundation\\Http\\Middleware\\VerifyCsrfToken as Middleware;\n\nclass VerifyCsrfToken extends Middleware\n{\n    protected $except = [];\n}\n"
+          },
+          {
+            "path": "config/services.php",
+            "source": "<?php\n\nreturn ['stripe' => ['secret' => env('STRIPE_SECRET')]];\n"
+          }
+        ]
+      },
+      {
+        "id": "laravel-named-csrf-exception",
+        "files": [
+          {
+            "path": "app/Http/Middleware/VerifyCsrfToken.php",
+            "source": "<?php\n\nnamespace App\\Http\\Middleware;\n\nclass VerifyCsrfToken extends Middleware\n{\n    protected $except = ['stripe/webhook'];\n}\n"
+          },
+          {
+            "path": "bootstrap/app.php",
+            "source": "<?php\n\nreturn Application::configure(basePath: dirname(__DIR__))->create();\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "mass-assignment",
+        "files": [
+          {
+            "path": "app/Http/Controllers/UserController.php",
+            "source": "<?php\n\nnamespace App\\Http\\Controllers;\n\nuse App\\Models\\User;\nuse Illuminate\\Http\\Request;\n\nclass UserController extends Controller\n{\n    public function store(Request $request)\n    {\n        return User::create($request->all());\n    }\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "mass-assignment",
+            "path": "app/Http/Controllers/UserController.php"
+          }
+        ]
+      },
+      {
+        "id": "env-outside-config",
+        "files": [
+          {
+            "path": "app/Services/Billing.php",
+            "source": "<?php\n\nnamespace App\\Services;\n\nclass Billing\n{\n    public function key(): string\n    {\n        return env('STRIPE_SECRET');\n    }\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "env-outside-config",
+            "path": "app/Services/Billing.php"
+          }
+        ]
+      },
+      {
+        "id": "csrf-except-wildcard",
+        "files": [
+          {
+            "path": "app/Http/Middleware/VerifyCsrfToken.php",
+            "source": "<?php\n\nnamespace App\\Http\\Middleware;\n\nuse Illuminate\\Foundation\\Http\\Middleware\\VerifyCsrfToken as Middleware;\n\nclass VerifyCsrfToken extends Middleware\n{\n    protected $except = ['*'];\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "csrf-except-wildcard",
+            "path": "app/Http/Middleware/VerifyCsrfToken.php"
+          }
+        ]
+      },
+      {
+        "id": "env-outside-config-bootstrap",
+        "files": [
+          {
+            "path": "bootstrap/app.php",
+            "source": "<?php\n\n$key = env('APP_KEY');\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "env-outside-config",
+            "path": "bootstrap/app.php"
+          }
+        ]
+      }
+    ]
+  }
+}

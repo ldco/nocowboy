@@ -144,8 +144,20 @@ export interface StackPack {
 }
 
 /** Registry id prefix for stack-pack rules. */
+export const STACK_RULE_PREFIX = "stack/"
+
+/** Registry id for one stack-pack rule, e.g. `stack/nextjs/public-secret`. */
 export function stackRuleId(packId: string, id: string): string {
-  return `stack/${packId}/${id}`
+  return `${STACK_RULE_PREFIX}${packId}/${id}`
+}
+
+/**
+ * Whether a registry rule id belongs to a StackPack. A stack rule runs only
+ * inside a detected stack, so it never proves that the language as a whole is
+ * scanned — language coverage asks `AuditRuleRegistry.hasLanguagePack`.
+ */
+export function isStackRuleId(id: string): boolean {
+  return id.startsWith(STACK_RULE_PREFIX)
 }
 
 /** Registry descriptor kept in the lightweight catalogue (no matchers). */

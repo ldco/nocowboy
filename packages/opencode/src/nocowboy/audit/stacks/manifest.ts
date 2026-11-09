@@ -5,9 +5,9 @@
  * config or a file convention: the dependency is the strongest signal and the
  * one that survives a renamed directory. This module reads the manifests the
  * audit accepts (`package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml`,
- * `pom.xml`, `composer.json`, `Gemfile`, `*.csproj`) into a flat dependency set
- * per package root. A manifest that cannot be parsed contributes no
- * dependencies — detection never invents one.
+ * `pom.xml`, `build.gradle(.kts)`, `composer.json`, `Gemfile`, `*.csproj`) into a
+ * flat dependency set per package root. A manifest that cannot be parsed
+ * contributes no dependencies — detection never invents one.
  *
  * Pure: parses the in-memory file set.
  */
@@ -31,6 +31,7 @@ export function isStackManifestPath(path: string): boolean {
   const base = baseName(normalizePath(path))
   if (base === "package.json" || base === "pyproject.toml" || base === "Cargo.toml") return true
   if (base === "go.mod" || base === "pom.xml" || base === "composer.json" || base === "Gemfile") return true
+  if (base === "build.gradle" || base === "build.gradle.kts") return true
   return base.toLowerCase().endsWith(".csproj")
 }
 
@@ -123,9 +124,36 @@ function gemfileDependencies(source: string): Set<string> {
   return names
 }
 
+/**
+ * A Gradle coordinate (`group:artifact:version`) is declared as a string
+ * literal; the artifact is the name the catalogue keys on, exactly as with a
+ * Maven `artifactId`. A plugin id has no colon and is kept whole.
+ */
+function gradleDependencies(source: string): Set<string> {
+  const names = new Set<string>()
+  const declaration =
+    /\b(?:implementation|api|compileOnly|runtimeOnly|kapt|ksp|annotationProcessor|testImplementation|classpath)\s*\(?\s*["']([^"']+)["']/g
+  for (const match of source.matchAll(declaration)) {
+    const coordinate = match[1]
+    if (!coordinate) continue
+    const parts = coordinate.split(":")
+    const name = parts.length >= 2 ? parts[1] : coordinate
+    if (name) names.add(name)
+  }
+  return names
+}
+
+/**
+ * `*.csproj` declares its framework two ways: a `PackageReference` /
+ * `FrameworkReference` item, or the project SDK (`Microsoft.NET.Sdk.Web` for an
+ * ASP.NET Core app). Both are declarations the audit can see, so both are read.
+ */
 function csprojDependencies(source: string): Set<string> {
   const names = new Set<string>()
-  for (const match of source.matchAll(/<PackageReference\s+Include\s*=\s*["']([^"']+)["']/g)) {
+  for (const match of source.matchAll(/<(?:PackageReference|FrameworkReference)\s+Include\s*=\s*["']([^"']+)["']/g)) {
+    if (match[1]) names.add(match[1])
+  }
+  for (const match of source.matchAll(/<Project\b[^>]*\bSdk\s*=\s*["']([^"']+)["']/gi)) {
     if (match[1]) names.add(match[1])
   }
   return names
@@ -148,6 +176,7 @@ export function manifestDependencies(path: string, source: string): Set<string> 
   }
   if (base === "go.mod") return goModDependencies(source)
   if (base === "pom.xml") return pomDependencies(source)
+  if (base === "build.gradle" || base === "build.gradle.kts") return gradleDependencies(source)
   if (base === "gemfile") return gemfileDependencies(source)
   if (base.endsWith(".csproj")) return csprojDependencies(source)
   return new Set<string>()

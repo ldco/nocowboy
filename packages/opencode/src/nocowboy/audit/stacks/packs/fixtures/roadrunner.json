@@ -1,0 +1,87 @@
+{
+  "examples": {
+    "worker-state-leak": {
+      "path": "src/Worker/RequestState.php",
+      "bad": "<?php\n\nnamespace App\\Worker;\n\nfinal class RequestState\n{\n    public static $request;\n\n    public function remember($request): void\n    {\n        self::$request = $request;\n    }\n}\n",
+      "good": "<?php\n\nnamespace App\\Worker;\n\nfinal class RequestState\n{\n    public function remember($request): array\n    {\n        return ['id' => $request->getId()];\n    }\n}\n"
+    },
+    "blocking-in-worker": {
+      "path": "src/Worker/Retry.php",
+      "bad": "<?php\n\nnamespace App\\Worker;\n\nfinal class Retry\n{\n    public function backoff(int $attempt): void\n    {\n        sleep(min($attempt, 5));\n    }\n}\n",
+      "good": "<?php\n\nnamespace App\\Worker;\n\nfinal class Retry\n{\n    public function backoff(int $attempt): int\n    {\n        return min($attempt, 5);\n    }\n}\n"
+    },
+    "missing-graceful-shutdown": {
+      "path": "worker.php",
+      "bad": "<?php\n\nuse Spiral\\RoadRunner\\Worker;\n\n$worker = Worker::create();\n\nwhile (true) {\n    $payload = $worker->waitPayload();\n    $worker->respond('ok');\n}\n",
+      "good": "<?php\n\nuse Spiral\\RoadRunner\\Worker;\n\n$worker = Worker::create();\n\nwhile ($payload = $worker->waitPayload()) {\n    $worker->respond('ok');\n}\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "roadrunner-clean",
+        "files": [
+          {
+            "path": "src/Worker/RequestState.php",
+            "source": "<?php\n\nnamespace App\\Worker;\n\nfinal class RequestState\n{\n    public function remember($request): array\n    {\n        return ['id' => $request->getId()];\n    }\n}\n"
+          },
+          {
+            "path": "src/Worker/Retry.php",
+            "source": "<?php\n\nnamespace App\\Worker;\n\nfinal class Retry\n{\n    public function backoff(int $attempt): int\n    {\n        return min($attempt, 5);\n    }\n}\n"
+          },
+          {
+            "path": "worker.php",
+            "source": "<?php\n\nuse Spiral\\RoadRunner\\Worker;\n\n$worker = Worker::create();\n\nwhile ($payload = $worker->waitPayload()) {\n    $worker->respond('ok');\n}\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "worker-state-leak",
+        "files": [
+          {
+            "path": "src/Worker/RequestState.php",
+            "source": "<?php\n\nnamespace App\\Worker;\n\nfinal class RequestState\n{\n    public static $request;\n\n    public function remember($request): void\n    {\n        self::$request = $request;\n    }\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "worker-state-leak",
+            "path": "src/Worker/RequestState.php"
+          }
+        ]
+      },
+      {
+        "id": "blocking-in-worker",
+        "files": [
+          {
+            "path": "src/Worker/Retry.php",
+            "source": "<?php\n\nnamespace App\\Worker;\n\nfinal class Retry\n{\n    public function backoff(int $attempt): void\n    {\n        sleep(min($attempt, 5));\n    }\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "blocking-in-worker",
+            "path": "src/Worker/Retry.php"
+          }
+        ]
+      },
+      {
+        "id": "missing-graceful-shutdown",
+        "files": [
+          {
+            "path": "worker.php",
+            "source": "<?php\n\nuse Spiral\\RoadRunner\\Worker;\n\n$worker = Worker::create();\n\nwhile (true) {\n    $payload = $worker->waitPayload();\n    $worker->respond('ok');\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "missing-graceful-shutdown",
+            "path": "worker.php"
+          }
+        ]
+      }
+    ]
+  }
+}

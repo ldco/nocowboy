@@ -78,6 +78,56 @@ function detection(
   return { dependencies, configFiles, conventions }
 }
 
+const SPRING_RULES: readonly StackRuleDescriptor[] = [
+  rule("jpa-n-plus-one", "java", "error", "Spring Data repository call inside a loop in a service or controller"),
+  rule("admin-route-no-auth", "java", "error", "Spring MVC mapping whose path contains `/admin`"),
+  rule("field-injection", "java", "warning", "Spring component with `@Autowired` on a field"),
+  rule("unvalidated-request-body", "java", "warning", "Spring MVC handler parameter annotated `@RequestBody`"),
+]
+
+const LARAVEL_RULES: readonly StackRuleDescriptor[] = [
+  rule("mass-assignment", "php", "error", "Laravel Eloquent write call or `$guarded` declaration"),
+  rule("env-outside-config", "php", "warning", "Laravel application code outside `config/`"),
+  rule("csrf-except-wildcard", "php", "error", "Laravel `app/Http/Middleware/VerifyCsrfToken.php`"),
+]
+
+const RAILS_RULES: readonly StackRuleDescriptor[] = [
+  rule("n-plus-one", "ruby", "error", "Rails controller or model iterating an association inside a loop"),
+  rule("strong-params", "ruby", "error", "Rails controller action"),
+  rule("csrf-skip", "ruby", "error", "Rails controller skipping the authenticity check"),
+]
+
+const DOTNET_RULES: readonly StackRuleDescriptor[] = [
+  rule("ef-n-plus-one", "csharp", "error", ".NET service or controller looping over entities"),
+  rule("admin-route-no-auth", "csharp", "error", ".NET controller action with an `/admin` route"),
+  rule("async-void", "csharp", "error", ".NET asynchronous method declaration"),
+  rule("sync-over-async", "csharp", "warning", ".NET source consuming a Task without await"),
+]
+
+const ROADRUNNER_RULES: readonly StackRuleDescriptor[] = [
+  rule("worker-state-leak", "php", "error", "RoadRunner worker source storing request state in static/global storage"),
+  rule("blocking-in-worker", "php", "warning", "RoadRunner worker source calling a blocking sleep"),
+  rule("missing-graceful-shutdown", "php", "error", "RoadRunner worker entry point"),
+]
+
+const FRANKENPHP_RULES: readonly StackRuleDescriptor[] = [
+  rule("worker-state-leak", "php", "error", "FrankenPHP worker source storing request state in static/global storage"),
+  rule("blocking-in-worker", "php", "warning", "FrankenPHP worker source calling a blocking sleep"),
+  rule("missing-graceful-shutdown", "php", "error", "FrankenPHP worker entry point"),
+]
+
+const SWOOLE_RULES: readonly StackRuleDescriptor[] = [
+  rule("worker-state-leak", "php", "error", "Swoole worker source storing request state in static/global storage"),
+  rule("blocking-in-worker", "php", "warning", "Swoole worker source calling a blocking sleep"),
+  rule("missing-graceful-shutdown", "php", "error", "Swoole server bootstrap"),
+]
+
+const OCTANE_RULES: readonly StackRuleDescriptor[] = [
+  rule("worker-state-leak", "php", "error", "Laravel Octane worker source storing request state in static/global storage"),
+  rule("blocking-in-worker", "php", "warning", "Laravel Octane worker source calling a blocking sleep"),
+  rule("missing-graceful-shutdown", "php", "error", "Laravel Octane worker entry point"),
+]
+
 const NEXTJS_RULES: readonly StackRuleDescriptor[] = [
   rule("public-secret", "typescript", "error", "next.js source reading `process.env.NEXT_PUBLIC_*`"),
   rule("server-component-hook", "typescript", "error", "next.js app/** module without the client directive"),
@@ -679,8 +729,27 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
       frameworks: ["spring-boot-starter-web", "spring-boot-starter-webflux"],
       priority: "P1",
       kind: "framework",
-      implemented: false,
+      implemented: true,
       detection: detection(["spring-boot-starter-web", "spring-boot-starter-webflux"]),
+      rules: SPRING_RULES,
+      source: "Spring Framework and Spring Boot documentation: Data JPA, method security, dependency injection, validation",
+      version: V,
+    },
+  {
+      id: "ktor",
+      title: "Ktor",
+      language: "kotlin",
+      frameworks: ["ktor-server-core"],
+      priority: "P1",
+      kind: "framework",
+      implemented: false,
+      detection: detection([
+        "ktor-server-core",
+        "ktor-server-core-jvm",
+        "ktor-server-netty",
+        "ktor-server-netty-jvm",
+        "ktor-server-cio",
+      ]),
       rules: [],
       source: "default StackPack catalogue",
       version: V,
@@ -692,10 +761,10 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
       frameworks: ["laravel/framework"],
       priority: "P1",
       kind: "framework",
-      implemented: false,
+      implemented: true,
       detection: detection(["laravel/framework"], ["artisan"]),
-      rules: [],
-      source: "default StackPack catalogue",
+      rules: LARAVEL_RULES,
+      source: "Laravel documentation: Eloquent mass assignment, configuration caching, CSRF middleware",
       version: V,
     },
   {
@@ -718,10 +787,10 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
       frameworks: ["rails"],
       priority: "P1",
       kind: "framework",
-      implemented: false,
+      implemented: true,
       detection: detection(["rails"], ["config/application.rb"]),
-      rules: [],
-      source: "default StackPack catalogue",
+      rules: RAILS_RULES,
+      source: "Rails documentation: Active Record associations, strong parameters, request forgery protection",
       version: V,
     },
   {
@@ -731,10 +800,73 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
       frameworks: ["Microsoft.AspNetCore.App"],
       priority: "P1",
       kind: "framework",
-      implemented: false,
-      detection: detection(["Microsoft.AspNetCore.App"]),
-      rules: [],
-      source: "default StackPack catalogue",
+      implemented: true,
+      detection: detection(["Microsoft.AspNetCore.App", "Microsoft.NET.Sdk.Web"]),
+      rules: DOTNET_RULES,
+      source: "ASP.NET Core and EF Core documentation: authorization, async guidance, efficient querying",
+      version: V,
+    },
+  {
+      id: "roadrunner",
+      title: "RoadRunner",
+      language: "php",
+      frameworks: ["spiral/roadrunner-worker", "spiral/roadrunner-http"],
+      priority: "P1",
+      kind: "runtime",
+      implemented: true,
+      detection: detection(
+        ["spiral/roadrunner-worker", "spiral/roadrunner-http", "spiral/roadrunner", "spiral/roadrunner-cli"],
+        [".rr.yaml", "rr.yaml"],
+      ),
+      rules: ROADRUNNER_RULES,
+      source: "RoadRunner documentation: worker lifecycle, HTTP workers, graceful shutdown",
+      version: V,
+    },
+  {
+      id: "frankenphp",
+      title: "FrankenPHP",
+      language: "php",
+      frameworks: ["dunglas/frankenphp"],
+      priority: "P1",
+      kind: "runtime",
+      implemented: true,
+      detection: detection(
+        ["dunglas/frankenphp", "dunglas/frankenphp-symfony"],
+        ["Caddyfile.frankenphp"],
+        ["(?:^|/)frankenphp-worker\\.php$"],
+      ),
+      rules: FRANKENPHP_RULES,
+      source: "FrankenPHP documentation: worker mode, Caddy auto-HTTPS, graceful reload",
+      version: V,
+    },
+  {
+      id: "swoole",
+      title: "Swoole",
+      language: "php",
+      frameworks: ["ext-swoole", "openswoole/core"],
+      priority: "P1",
+      kind: "runtime",
+      implemented: true,
+      detection: detection(
+        ["ext-swoole", "openswoole/core", "swoole/swoole"],
+        [],
+        ["(?:^|/)swoole[^/]*\\.php$"],
+      ),
+      rules: SWOOLE_RULES,
+      source: "Swoole documentation: coroutine servers, worker lifecycle, signals",
+      version: V,
+    },
+  {
+      id: "laravel-octane",
+      title: "Laravel Octane",
+      language: "php",
+      frameworks: ["laravel/octane"],
+      priority: "P1",
+      kind: "framework",
+      implemented: true,
+      detection: detection(["laravel/octane"], ["config/octane.php"], ["(?:^|/)octane-worker\\.php$"]),
+      rules: OCTANE_RULES,
+      source: "Laravel Octane documentation: worker lifecycle, request isolation, state leakage",
       version: V,
     },
   {

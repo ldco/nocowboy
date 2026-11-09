@@ -339,11 +339,11 @@ export function buildReportCoverage(
 
   const canonical = canonicalizeFindings(findings, registry)
   const groups = groupFindingsByLanguage(canonical)
-  const withRules = [...new Set(registry.rules().map((rule) => rule.language))].sort()
+  const withRules = registry.languagePackLanguages()
   const withoutRules = new Set<string>()
   for (const label of detectedWithoutRules) {
     const language = canonicalizeLanguage(label, registry)
-    if (language !== "unknown" && !registry.language(language)) withoutRules.add(language)
+    if (language !== "unknown" && !registry.hasLanguagePack(language)) withoutRules.add(language)
   }
 
   const languages: RegistryLanguageCoverage[] = []
@@ -353,7 +353,7 @@ export function buildReportCoverage(
       unknownCount = group.findings.length
       continue
     }
-    const known = registry.language(group.language) !== undefined
+    const known = registry.hasLanguagePack(group.language)
     if (!known) withoutRules.add(group.language)
     languages.push({
       language: group.language,
@@ -525,7 +525,7 @@ function examined(path: string, targets: readonly string[], registry: AuditRuleR
   if (!targets.includes(path)) return false
   const language = fileLanguage(path)?.language
   if (!language) return false
-  return registry.language(canonicalizeLanguage(language, registry)) !== undefined
+  return registry.hasLanguagePack(canonicalizeLanguage(language, registry))
 }
 
 /**

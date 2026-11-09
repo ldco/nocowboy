@@ -1,0 +1,122 @@
+{
+  "examples": {
+    "jpa-n-plus-one": {
+      "path": "src/main/java/com/example/order/OrderService.java",
+      "bad": "public List<ItemView> items(List<Order> orders) {\n  List<ItemView> out = new ArrayList<>();\n  for (Order order : orders) {\n    for (Item item : itemRepository.findByOrderId(order.getId())) {\n      out.add(new ItemView(item));\n    }\n  }\n  return out;\n}\n",
+      "good": "public List<ItemView> items(List<Order> orders) {\n  List<Long> ids = orders.stream().map(Order::getId).toList();\n  List<Item> items = itemRepository.findAllByOrderIdIn(ids);\n  List<ItemView> out = new ArrayList<>();\n  for (Item item : items) {\n    out.add(new ItemView(item));\n  }\n  return out;\n}\n"
+    },
+    "admin-route-no-auth": {
+      "path": "src/main/java/com/example/admin/AdminUserController.java",
+      "bad": "@RestController\n@RequestMapping(\"/api/admin\")\npublic class AdminUserController {\n  @GetMapping(\"/users\")\n  public List<User> users() {\n    return userRepository.findAll();\n  }\n}\n",
+      "good": "@RestController\n@RequestMapping(\"/api/admin\")\n@PreAuthorize(\"hasRole('ADMIN')\")\npublic class AdminUserController {\n  @GetMapping(\"/users\")\n  public List<User> users() {\n    return userRepository.findAll();\n  }\n}\n"
+    },
+    "field-injection": {
+      "path": "src/main/java/com/example/order/OrderService.java",
+      "bad": "@Service\npublic class OrderService {\n  @Autowired\n  private OrderRepository orders;\n\n  public Order load(Long id) {\n    return orders.findById(id).orElseThrow();\n  }\n}\n",
+      "good": "@Service\npublic class OrderService {\n  private final OrderRepository orders;\n\n  public OrderService(OrderRepository orders) {\n    this.orders = orders;\n  }\n\n  public Order load(Long id) {\n    return orders.findById(id).orElseThrow();\n  }\n}\n"
+    },
+    "unvalidated-request-body": {
+      "path": "src/main/java/com/example/user/UserController.java",
+      "bad": "@RestController\npublic class UserController {\n  @PostMapping(\"/users\")\n  public User create(@RequestBody CreateUserRequest request) {\n    return userService.create(request);\n  }\n}\n",
+      "good": "@RestController\npublic class UserController {\n  @PostMapping(\"/users\")\n  public User create(@Valid @RequestBody CreateUserRequest request) {\n    return userService.create(request);\n  }\n}\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "spring-clean",
+        "files": [
+          {
+            "path": "src/main/java/com/example/order/OrderService.java",
+            "source": "public List<ItemView> items(List<Order> orders) {\n  List<Long> ids = orders.stream().map(Order::getId).toList();\n  List<Item> items = itemRepository.findAllByOrderIdIn(ids);\n  List<ItemView> out = new ArrayList<>();\n  for (Item item : items) {\n    out.add(new ItemView(item));\n  }\n  return out;\n}\n\n@Service\npublic class OrderService {\n  private final OrderRepository orders;\n\n  public OrderService(OrderRepository orders) {\n    this.orders = orders;\n  }\n\n  public Order load(Long id) {\n    return orders.findById(id).orElseThrow();\n  }\n}\n"
+          },
+          {
+            "path": "src/main/java/com/example/admin/AdminUserController.java",
+            "source": "@RestController\n@RequestMapping(\"/api/admin\")\n@PreAuthorize(\"hasRole('ADMIN')\")\npublic class AdminUserController {\n  @GetMapping(\"/users\")\n  public List<User> users() {\n    return userRepository.findAll();\n  }\n}\n"
+          },
+          {
+            "path": "src/main/java/com/example/user/UserController.java",
+            "source": "@RestController\npublic class UserController {\n  @PostMapping(\"/users\")\n  public User create(@Valid @RequestBody CreateUserRequest request) {\n    return userService.create(request);\n  }\n}\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "jpa-n-plus-one",
+        "files": [
+          {
+            "path": "src/main/java/com/example/order/OrderService.java",
+            "source": "public List<ItemView> items(List<Order> orders) {\n  List<ItemView> out = new ArrayList<>();\n  for (Order order : orders) {\n    for (Item item : itemRepository.findByOrderId(order.getId())) {\n      out.add(new ItemView(item));\n    }\n  }\n  return out;\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "jpa-n-plus-one",
+            "path": "src/main/java/com/example/order/OrderService.java"
+          }
+        ]
+      },
+      {
+        "id": "admin-route-no-auth",
+        "files": [
+          {
+            "path": "src/main/java/com/example/admin/AdminUserController.java",
+            "source": "@RestController\n@RequestMapping(\"/api/admin\")\npublic class AdminUserController {\n  @GetMapping(\"/users\")\n  public List<User> users() {\n    return userRepository.findAll();\n  }\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "admin-route-no-auth",
+            "path": "src/main/java/com/example/admin/AdminUserController.java"
+          }
+        ]
+      },
+      {
+        "id": "field-injection",
+        "files": [
+          {
+            "path": "src/main/java/com/example/order/OrderService.java",
+            "source": "@Service\npublic class OrderService {\n  @Autowired\n  private OrderRepository orders;\n\n  public Order load(Long id) {\n    return orders.findById(id).orElseThrow();\n  }\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "field-injection",
+            "path": "src/main/java/com/example/order/OrderService.java"
+          }
+        ]
+      },
+      {
+        "id": "unvalidated-request-body",
+        "files": [
+          {
+            "path": "src/main/java/com/example/user/UserController.java",
+            "source": "@RestController\npublic class UserController {\n  @PostMapping(\"/users\")\n  public User create(@RequestBody CreateUserRequest request) {\n    return userService.create(request);\n  }\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "unvalidated-request-body",
+            "path": "src/main/java/com/example/user/UserController.java"
+          }
+        ]
+      },
+      {
+        "id": "jpa-n-plus-one-kotlin-forEach",
+        "files": [
+          {
+            "path": "src/main/kotlin/com/example/OrderFacade.kt",
+            "source": "class OrderFacade(private val items: ItemRepository) {\n    fun load(orders: List<Order>) {\n        orders.forEach { order ->\n            items.findByOrderId(order.id)\n        }\n    }\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "jpa-n-plus-one",
+            "path": "src/main/kotlin/com/example/OrderFacade.kt"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -74,9 +74,11 @@ describe("AuditRuleRegistry", () => {
       "go",
       "html",
       "infra",
+      "java",
       "json",
       "manifest",
       "markdown",
+      "php",
       "python",
       "ruby",
       "rust",
@@ -85,6 +87,19 @@ describe("AuditRuleRegistry", () => {
       "typescript",
       "yaml",
     ])
+  })
+
+  test("a StackPack rule labels a finding but does not cover its language", () => {
+    const registry = coreRegistry()
+    // The Spring pack registers rules under `java`; they only run when the
+    // stack is detected, so Java as a language still has no pack.
+    expect(registry.get("java", "stack/spring-boot/jpa-n-plus-one")?.language).toBe("java")
+    expect(registry.language("java")).toBe("java")
+    expect(registry.hasLanguagePack("java")).toBe(false)
+    expect(registry.hasLanguagePack("php")).toBe(false)
+    expect(registry.hasLanguagePack("csharp")).toBe(true)
+    expect(registry.languagePackLanguages()).not.toContain("java")
+    expect(registry.languagePackLanguages()).toContain("python")
   })
 })
 

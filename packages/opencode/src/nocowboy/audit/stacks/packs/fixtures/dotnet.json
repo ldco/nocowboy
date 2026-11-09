@@ -1,0 +1,139 @@
+{
+  "examples": {
+    "ef-n-plus-one": {
+      "path": "src/Api/Services/OrderService.cs",
+      "bad": "public async Task<List<ItemView>> ItemsAsync(List<Order> orders)\n{\n    var list = new List<ItemView>();\n    foreach (var order in orders)\n    {\n        var items = await _db.Items.Where(i => i.OrderId == order.Id).ToListAsync();\n        list.AddRange(items.Select(i => new ItemView(i)));\n    }\n    return list;\n}\n",
+      "good": "public async Task<List<ItemView>> ItemsAsync(List<Order> orders)\n{\n    var ids = orders.Select(o => o.Id).ToList();\n    var items = await _db.Items.Include(i => i.Order).Where(i => ids.Contains(i.OrderId)).ToListAsync();\n    return items.Select(i => new ItemView(i)).ToList();\n}\n"
+    },
+    "admin-route-no-auth": {
+      "path": "src/Api/Controllers/AdminUsersController.cs",
+      "bad": "[ApiController]\n[Route(\"api/[controller]\")]\npublic class AdminUsersController : ControllerBase\n{\n    [HttpGet(\"admin/users\")]\n    public IActionResult List() => Ok(_db.Users.ToList());\n}\n",
+      "good": "[ApiController]\n[Authorize(Roles = \"Admin\")]\n[Route(\"api/[controller]\")]\npublic class AdminUsersController : ControllerBase\n{\n    [HttpGet(\"admin/users\")]\n    public IActionResult List() => Ok(_db.Users.ToList());\n}\n"
+    },
+    "async-void": {
+      "path": "src/Api/Services/OrderNotifier.cs",
+      "bad": "public class OrderNotifier\n{\n    public async void Send(Order order)\n    {\n        await _mailer.SendAsync(order);\n    }\n}\n",
+      "good": "public class OrderNotifier\n{\n    public async Task SendAsync(Order order)\n    {\n        await _mailer.SendAsync(order);\n    }\n}\n"
+    },
+    "sync-over-async": {
+      "path": "src/Api/Services/OrderCount.cs",
+      "bad": "public class OrderCount\n{\n    public int Count()\n    {\n        return _db.Orders.CountAsync().Result;\n    }\n}\n",
+      "good": "public class OrderCount\n{\n    public async Task<int> CountAsync()\n    {\n        return await _db.Orders.CountAsync();\n    }\n}\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "dotnet-clean",
+        "files": [
+          {
+            "path": "src/Api/Services/OrderService.cs",
+            "source": "public async Task<List<ItemView>> ItemsAsync(List<Order> orders)\n{\n    var ids = orders.Select(o => o.Id).ToList();\n    var items = await _db.Items.Include(i => i.Order).Where(i => ids.Contains(i.OrderId)).ToListAsync();\n    return items.Select(i => new ItemView(i)).ToList();\n}\n"
+          },
+          {
+            "path": "src/Api/Controllers/AdminUsersController.cs",
+            "source": "[ApiController]\n[Authorize(Roles = \"Admin\")]\n[Route(\"api/[controller]\")]\npublic class AdminUsersController : ControllerBase\n{\n    [HttpGet(\"admin/users\")]\n    public IActionResult List() => Ok(_db.Users.ToList());\n}\n"
+          },
+          {
+            "path": "src/Api/Services/OrderNotifier.cs",
+            "source": "public class OrderNotifier\n{\n    public async Task SendAsync(Order order)\n    {\n        await _mailer.SendAsync(order);\n    }\n}\n"
+          },
+          {
+            "path": "src/Api/Services/OrderCount.cs",
+            "source": "public class OrderCount\n{\n    public async Task<int> CountAsync()\n    {\n        return await _db.Orders.CountAsync();\n    }\n}\n"
+          }
+        ]
+      },
+      {
+        "id": "dotnet-linq-and-result-property",
+        "files": [
+          {
+            "path": "src/Api/Services/OrderReport.cs",
+            "source": "public sealed class OrderReport\n{\n    public List<Item> Build(List<Order> orders)\n    {\n        var result = new List<Item>();\n        foreach (var order in orders)\n        {\n            var active = order.Items.Where(i => i.Active).ToList();\n            result.AddRange(active);\n        }\n        return result;\n    }\n}\n"
+          },
+          {
+            "path": "src/Api/Services/PaymentReader.cs",
+            "source": "public sealed class PaymentResponse\n{\n    public PaymentResult Result { get; init; } = new();\n}\n\npublic sealed class PaymentReader\n{\n    public PaymentResult Read(PaymentResponse response)\n    {\n        return response.Result;\n    }\n}\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "ef-n-plus-one",
+        "files": [
+          {
+            "path": "src/Api/Services/OrderService.cs",
+            "source": "public async Task<List<ItemView>> ItemsAsync(List<Order> orders)\n{\n    var list = new List<ItemView>();\n    foreach (var order in orders)\n    {\n        var items = await _db.Items.Where(i => i.OrderId == order.Id).ToListAsync();\n        list.AddRange(items.Select(i => new ItemView(i)));\n    }\n    return list;\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "ef-n-plus-one",
+            "path": "src/Api/Services/OrderService.cs"
+          }
+        ]
+      },
+      {
+        "id": "admin-route-no-auth",
+        "files": [
+          {
+            "path": "src/Api/Controllers/AdminUsersController.cs",
+            "source": "[ApiController]\n[Route(\"api/[controller]\")]\npublic class AdminUsersController : ControllerBase\n{\n    [HttpGet(\"admin/users\")]\n    public IActionResult List() => Ok(_db.Users.ToList());\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "admin-route-no-auth",
+            "path": "src/Api/Controllers/AdminUsersController.cs"
+          }
+        ]
+      },
+      {
+        "id": "async-void",
+        "files": [
+          {
+            "path": "src/Api/Services/OrderNotifier.cs",
+            "source": "public class OrderNotifier\n{\n    public async void Send(Order order)\n    {\n        await _mailer.SendAsync(order);\n    }\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "async-void",
+            "path": "src/Api/Services/OrderNotifier.cs"
+          }
+        ]
+      },
+      {
+        "id": "sync-over-async",
+        "files": [
+          {
+            "path": "src/Api/Services/OrderCount.cs",
+            "source": "public class OrderCount\n{\n    public int Count()\n    {\n        return _db.Orders.CountAsync().Result;\n    }\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "sync-over-async",
+            "path": "src/Api/Services/OrderCount.cs"
+          }
+        ]
+      },
+      {
+        "id": "ef-n-plus-one-for-loop",
+        "files": [
+          {
+            "path": "src/Api/Services/OrderBatch.cs",
+            "source": "public async Task<List<ItemView>> ItemsAsync(int[] orderIds)\n{\n    var list = new List<ItemView>();\n    for (var index = 0; index < orderIds.Length; index++)\n    {\n        var order = await _db.Orders.FirstOrDefaultAsync(o => o.Id == orderIds[index]);\n        list.Add(new ItemView(order));\n    }\n    return list;\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "ef-n-plus-one",
+            "path": "src/Api/Services/OrderBatch.cs"
+          }
+        ]
+      }
+    ]
+  }
+}

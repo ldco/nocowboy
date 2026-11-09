@@ -1,0 +1,87 @@
+{
+  "examples": {
+    "worker-state-leak": {
+      "path": "app/Services/TenantState.php",
+      "bad": "<?php\n\nnamespace App\\Services;\n\nfinal class TenantState\n{\n    private static $tenant;\n\n    public function capture($request): void\n    {\n        self::$tenant = $request->user()->tenant;\n    }\n}\n",
+      "good": "<?php\n\nnamespace App\\Services;\n\nfinal class TenantState\n{\n    public function capture($request): array\n    {\n        return ['tenant' => $request->user()->tenant];\n    }\n}\n"
+    },
+    "blocking-in-worker": {
+      "path": "app/Jobs/Report.php",
+      "bad": "<?php\n\nnamespace App\\Jobs;\n\nfinal class Report\n{\n    public function build(): void\n    {\n        sleep(3);\n    }\n}\n",
+      "good": "<?php\n\nnamespace App\\Jobs;\n\nfinal class Report\n{\n    public function build(): string\n    {\n        return $this->renderer->render();\n    }\n}\n"
+    },
+    "missing-graceful-shutdown": {
+      "path": "octane-worker.php",
+      "bad": "<?php\n\nrequire __DIR__ . '/vendor/autoload.php';\n\n$app = require_once __DIR__ . '/bootstrap/app.php';\n\nwhile (true) {\n    $app->handle(request());\n}\n",
+      "good": "<?php\n\nrequire __DIR__ . '/vendor/autoload.php';\n\n$app = require_once __DIR__ . '/bootstrap/app.php';\n$running = true;\n\npcntl_signal(SIGTERM, function () use (&$running): void {\n    $running = false;\n});\n\nwhile ($running) {\n    $app->handle(request());\n}\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "octane-clean",
+        "files": [
+          {
+            "path": "app/Services/TenantState.php",
+            "source": "<?php\n\nnamespace App\\Services;\n\nfinal class TenantState\n{\n    public function capture($request): array\n    {\n        return ['tenant' => $request->user()->tenant];\n    }\n}\n"
+          },
+          {
+            "path": "app/Jobs/Report.php",
+            "source": "<?php\n\nnamespace App\\Jobs;\n\nfinal class Report\n{\n    public function build(): string\n    {\n        return $this->renderer->render();\n    }\n}\n"
+          },
+          {
+            "path": "octane-worker.php",
+            "source": "<?php\n\nrequire __DIR__ . '/vendor/autoload.php';\n\n$app = require_once __DIR__ . '/bootstrap/app.php';\n$running = true;\n\npcntl_signal(SIGTERM, function () use (&$running): void {\n    $running = false;\n});\n\nwhile ($running) {\n    $app->handle(request());\n}\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "worker-state-leak",
+        "files": [
+          {
+            "path": "app/Services/TenantState.php",
+            "source": "<?php\n\nnamespace App\\Services;\n\nfinal class TenantState\n{\n    private static $tenant;\n\n    public function capture($request): void\n    {\n        self::$tenant = $request->user()->tenant;\n    }\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "worker-state-leak",
+            "path": "app/Services/TenantState.php"
+          }
+        ]
+      },
+      {
+        "id": "blocking-in-worker",
+        "files": [
+          {
+            "path": "app/Jobs/Report.php",
+            "source": "<?php\n\nnamespace App\\Jobs;\n\nfinal class Report\n{\n    public function build(): void\n    {\n        sleep(3);\n    }\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "blocking-in-worker",
+            "path": "app/Jobs/Report.php"
+          }
+        ]
+      },
+      {
+        "id": "missing-graceful-shutdown",
+        "files": [
+          {
+            "path": "octane-worker.php",
+            "source": "<?php\n\nrequire __DIR__ . '/vendor/autoload.php';\n\n$app = require_once __DIR__ . '/bootstrap/app.php';\n\nwhile (true) {\n    $app->handle(request());\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "missing-graceful-shutdown",
+            "path": "octane-worker.php"
+          }
+        ]
+      }
+    ]
+  }
+}
