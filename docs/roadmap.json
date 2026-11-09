@@ -321,9 +321,9 @@
         "attempts": 1,
         "audit": {
           "ok": false,
-          "at": "2026-11-09T18:24:28.803Z",
-          "head": "d397eb4e011f0984fe6a9ccf5d14ad1fdb310fef",
-          "command": "completion verify (15 feature(s))",
+          "at": "2026-11-09T19:08:48.665Z",
+          "head": "c8d3d2a1f0fd14dce1383817becfa4aaba2bbf22",
+          "command": "completion verify (16 feature(s))",
           "mode": "completion",
           "scope": {
             "features": [
@@ -341,7 +341,8 @@
               "audit-boundary-validation",
               "audit-semantic-subsystems",
               "audit-workflow",
-              "audit-contract-drift"
+              "audit-contract-drift",
+              "unify-roadmap-nutausik-task-link"
             ],
             "mergedSinceLast": [
               "audit-agent-sandbox",
@@ -352,9 +353,7 @@
               "audit-graph-core-rules",
               "audit-self-application-report",
               "audit-dead-code-shrink-continuation",
-              "audit-import-cycles-self-reexport-policy"
-            ],
-            "dependents": [
+              "audit-import-cycles-self-reexport-policy",
               "audit-incremental-budget",
               "audit-language-packs",
               "audit-boundary-validation",
@@ -362,9 +361,12 @@
               "audit-workflow",
               "audit-contract-drift"
             ],
-            "reason": "completion audit: 9 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy) + 6 one-hop dependent(s) (audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift)"
+            "dependents": [
+              "unify-roadmap-nutausik-task-link"
+            ],
+            "reason": "completion audit: 15 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy, audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift) + 1 one-hop dependent(s) (unify-roadmap-nutausik-task-link)"
           },
-          "error": "feature \"audit-incremental-budget\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-language-packs\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/languages/detect.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-boundary-validation\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/boundary/boundary.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-semantic-subsystems\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/semantic/semantic.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-workflow\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/workflow/workflow.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-contract-drift\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/contract/contract.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
+          "error": "feature \"unify-roadmap-nutausik-task-link\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
         }
       }
     },
@@ -607,9 +609,9 @@
         "attempts": 1,
         "audit": {
           "ok": false,
-          "at": "2026-11-09T18:24:28.803Z",
-          "head": "d397eb4e011f0984fe6a9ccf5d14ad1fdb310fef",
-          "command": "completion verify (15 feature(s))",
+          "at": "2026-11-09T19:08:48.665Z",
+          "head": "c8d3d2a1f0fd14dce1383817becfa4aaba2bbf22",
+          "command": "completion verify (16 feature(s))",
           "mode": "completion",
           "scope": {
             "features": [
@@ -627,7 +629,8 @@
               "audit-boundary-validation",
               "audit-semantic-subsystems",
               "audit-workflow",
-              "audit-contract-drift"
+              "audit-contract-drift",
+              "unify-roadmap-nutausik-task-link"
             ],
             "mergedSinceLast": [
               "audit-agent-sandbox",
@@ -638,9 +641,7 @@
               "audit-graph-core-rules",
               "audit-self-application-report",
               "audit-dead-code-shrink-continuation",
-              "audit-import-cycles-self-reexport-policy"
-            ],
-            "dependents": [
+              "audit-import-cycles-self-reexport-policy",
               "audit-incremental-budget",
               "audit-language-packs",
               "audit-boundary-validation",
@@ -648,9 +649,12 @@
               "audit-workflow",
               "audit-contract-drift"
             ],
-            "reason": "completion audit: 9 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy) + 6 one-hop dependent(s) (audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift)"
+            "dependents": [
+              "unify-roadmap-nutausik-task-link"
+            ],
+            "reason": "completion audit: 15 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy, audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift) + 1 one-hop dependent(s) (unify-roadmap-nutausik-task-link)"
           },
-          "error": "feature \"audit-incremental-budget\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-language-packs\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/languages/detect.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-boundary-validation\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/boundary/boundary.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-semantic-subsystems\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/semantic/semantic.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-workflow\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/workflow/workflow.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-contract-drift\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/contract/contract.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
+          "error": "feature \"unify-roadmap-nutausik-task-link\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
         }
       }
     },
@@ -682,9 +686,9 @@
         "attempts": 1,
         "audit": {
           "ok": false,
-          "at": "2026-11-09T18:24:28.803Z",
-          "head": "d397eb4e011f0984fe6a9ccf5d14ad1fdb310fef",
-          "command": "completion verify (15 feature(s))",
+          "at": "2026-11-09T19:08:48.665Z",
+          "head": "c8d3d2a1f0fd14dce1383817becfa4aaba2bbf22",
+          "command": "completion verify (16 feature(s))",
           "mode": "completion",
           "scope": {
             "features": [
@@ -702,7 +706,8 @@
               "audit-boundary-validation",
               "audit-semantic-subsystems",
               "audit-workflow",
-              "audit-contract-drift"
+              "audit-contract-drift",
+              "unify-roadmap-nutausik-task-link"
             ],
             "mergedSinceLast": [
               "audit-agent-sandbox",
@@ -713,9 +718,7 @@
               "audit-graph-core-rules",
               "audit-self-application-report",
               "audit-dead-code-shrink-continuation",
-              "audit-import-cycles-self-reexport-policy"
-            ],
-            "dependents": [
+              "audit-import-cycles-self-reexport-policy",
               "audit-incremental-budget",
               "audit-language-packs",
               "audit-boundary-validation",
@@ -723,9 +726,12 @@
               "audit-workflow",
               "audit-contract-drift"
             ],
-            "reason": "completion audit: 9 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy) + 6 one-hop dependent(s) (audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift)"
+            "dependents": [
+              "unify-roadmap-nutausik-task-link"
+            ],
+            "reason": "completion audit: 15 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy, audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift) + 1 one-hop dependent(s) (unify-roadmap-nutausik-task-link)"
           },
-          "error": "feature \"audit-incremental-budget\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-language-packs\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/languages/detect.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-boundary-validation\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/boundary/boundary.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-semantic-subsystems\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/semantic/semantic.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-workflow\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/workflow/workflow.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-contract-drift\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/contract/contract.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
+          "error": "feature \"unify-roadmap-nutausik-task-link\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
         }
       }
     },
@@ -787,9 +793,9 @@
         "attempts": 1,
         "audit": {
           "ok": false,
-          "at": "2026-11-09T18:24:28.803Z",
-          "head": "d397eb4e011f0984fe6a9ccf5d14ad1fdb310fef",
-          "command": "completion verify (15 feature(s))",
+          "at": "2026-11-09T19:08:48.665Z",
+          "head": "c8d3d2a1f0fd14dce1383817becfa4aaba2bbf22",
+          "command": "completion verify (16 feature(s))",
           "mode": "completion",
           "scope": {
             "features": [
@@ -807,7 +813,8 @@
               "audit-boundary-validation",
               "audit-semantic-subsystems",
               "audit-workflow",
-              "audit-contract-drift"
+              "audit-contract-drift",
+              "unify-roadmap-nutausik-task-link"
             ],
             "mergedSinceLast": [
               "audit-agent-sandbox",
@@ -818,9 +825,7 @@
               "audit-graph-core-rules",
               "audit-self-application-report",
               "audit-dead-code-shrink-continuation",
-              "audit-import-cycles-self-reexport-policy"
-            ],
-            "dependents": [
+              "audit-import-cycles-self-reexport-policy",
               "audit-incremental-budget",
               "audit-language-packs",
               "audit-boundary-validation",
@@ -828,9 +833,12 @@
               "audit-workflow",
               "audit-contract-drift"
             ],
-            "reason": "completion audit: 9 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy) + 6 one-hop dependent(s) (audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift)"
+            "dependents": [
+              "unify-roadmap-nutausik-task-link"
+            ],
+            "reason": "completion audit: 15 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy, audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift) + 1 one-hop dependent(s) (unify-roadmap-nutausik-task-link)"
           },
-          "error": "feature \"audit-incremental-budget\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-language-packs\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/languages/detect.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-boundary-validation\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/boundary/boundary.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-semantic-subsystems\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/semantic/semantic.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-workflow\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/workflow/workflow.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-contract-drift\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/contract/contract.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
+          "error": "feature \"unify-roadmap-nutausik-task-link\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
         }
       }
     },
@@ -867,9 +875,9 @@
         "attempts": 1,
         "audit": {
           "ok": false,
-          "at": "2026-11-09T18:24:28.803Z",
-          "head": "d397eb4e011f0984fe6a9ccf5d14ad1fdb310fef",
-          "command": "completion verify (15 feature(s))",
+          "at": "2026-11-09T19:08:48.665Z",
+          "head": "c8d3d2a1f0fd14dce1383817becfa4aaba2bbf22",
+          "command": "completion verify (16 feature(s))",
           "mode": "completion",
           "scope": {
             "features": [
@@ -887,7 +895,8 @@
               "audit-boundary-validation",
               "audit-semantic-subsystems",
               "audit-workflow",
-              "audit-contract-drift"
+              "audit-contract-drift",
+              "unify-roadmap-nutausik-task-link"
             ],
             "mergedSinceLast": [
               "audit-agent-sandbox",
@@ -898,9 +907,7 @@
               "audit-graph-core-rules",
               "audit-self-application-report",
               "audit-dead-code-shrink-continuation",
-              "audit-import-cycles-self-reexport-policy"
-            ],
-            "dependents": [
+              "audit-import-cycles-self-reexport-policy",
               "audit-incremental-budget",
               "audit-language-packs",
               "audit-boundary-validation",
@@ -908,9 +915,12 @@
               "audit-workflow",
               "audit-contract-drift"
             ],
-            "reason": "completion audit: 9 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy) + 6 one-hop dependent(s) (audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift)"
+            "dependents": [
+              "unify-roadmap-nutausik-task-link"
+            ],
+            "reason": "completion audit: 15 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy, audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift) + 1 one-hop dependent(s) (unify-roadmap-nutausik-task-link)"
           },
-          "error": "feature \"audit-incremental-budget\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-language-packs\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/languages/detect.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-boundary-validation\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/boundary/boundary.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-semantic-subsystems\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/semantic/semantic.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-workflow\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/workflow/workflow.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-contract-drift\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/contract/contract.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
+          "error": "feature \"unify-roadmap-nutausik-task-link\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
         }
       }
     },
@@ -1013,9 +1023,9 @@
         "attempts": 1,
         "audit": {
           "ok": false,
-          "at": "2026-11-09T18:24:28.803Z",
-          "head": "d397eb4e011f0984fe6a9ccf5d14ad1fdb310fef",
-          "command": "completion verify (15 feature(s))",
+          "at": "2026-11-09T19:08:48.665Z",
+          "head": "c8d3d2a1f0fd14dce1383817becfa4aaba2bbf22",
+          "command": "completion verify (16 feature(s))",
           "mode": "completion",
           "scope": {
             "features": [
@@ -1033,7 +1043,8 @@
               "audit-boundary-validation",
               "audit-semantic-subsystems",
               "audit-workflow",
-              "audit-contract-drift"
+              "audit-contract-drift",
+              "unify-roadmap-nutausik-task-link"
             ],
             "mergedSinceLast": [
               "audit-agent-sandbox",
@@ -1044,9 +1055,7 @@
               "audit-graph-core-rules",
               "audit-self-application-report",
               "audit-dead-code-shrink-continuation",
-              "audit-import-cycles-self-reexport-policy"
-            ],
-            "dependents": [
+              "audit-import-cycles-self-reexport-policy",
               "audit-incremental-budget",
               "audit-language-packs",
               "audit-boundary-validation",
@@ -1054,9 +1063,12 @@
               "audit-workflow",
               "audit-contract-drift"
             ],
-            "reason": "completion audit: 9 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy) + 6 one-hop dependent(s) (audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift)"
+            "dependents": [
+              "unify-roadmap-nutausik-task-link"
+            ],
+            "reason": "completion audit: 15 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy, audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift) + 1 one-hop dependent(s) (unify-roadmap-nutausik-task-link)"
           },
-          "error": "feature \"audit-incremental-budget\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-language-packs\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/languages/detect.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-boundary-validation\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/boundary/boundary.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-semantic-subsystems\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/semantic/semantic.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-workflow\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/workflow/workflow.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-contract-drift\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/contract/contract.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
+          "error": "feature \"unify-roadmap-nutausik-task-link\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
         }
       },
       "remediation_attempts": 1
@@ -1120,9 +1132,9 @@
         "attempts": 1,
         "audit": {
           "ok": false,
-          "at": "2026-11-09T18:24:28.803Z",
-          "head": "d397eb4e011f0984fe6a9ccf5d14ad1fdb310fef",
-          "command": "completion verify (15 feature(s))",
+          "at": "2026-11-09T19:08:48.665Z",
+          "head": "c8d3d2a1f0fd14dce1383817becfa4aaba2bbf22",
+          "command": "completion verify (16 feature(s))",
           "mode": "completion",
           "scope": {
             "features": [
@@ -1140,7 +1152,8 @@
               "audit-boundary-validation",
               "audit-semantic-subsystems",
               "audit-workflow",
-              "audit-contract-drift"
+              "audit-contract-drift",
+              "unify-roadmap-nutausik-task-link"
             ],
             "mergedSinceLast": [
               "audit-agent-sandbox",
@@ -1151,9 +1164,7 @@
               "audit-graph-core-rules",
               "audit-self-application-report",
               "audit-dead-code-shrink-continuation",
-              "audit-import-cycles-self-reexport-policy"
-            ],
-            "dependents": [
+              "audit-import-cycles-self-reexport-policy",
               "audit-incremental-budget",
               "audit-language-packs",
               "audit-boundary-validation",
@@ -1161,9 +1172,12 @@
               "audit-workflow",
               "audit-contract-drift"
             ],
-            "reason": "completion audit: 9 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy) + 6 one-hop dependent(s) (audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift)"
+            "dependents": [
+              "unify-roadmap-nutausik-task-link"
+            ],
+            "reason": "completion audit: 15 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy, audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift) + 1 one-hop dependent(s) (unify-roadmap-nutausik-task-link)"
           },
-          "error": "feature \"audit-incremental-budget\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-language-packs\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/languages/detect.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-boundary-validation\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/boundary/boundary.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-semantic-subsystems\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/semantic/semantic.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-workflow\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/workflow/workflow.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-contract-drift\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/contract/contract.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
+          "error": "feature \"unify-roadmap-nutausik-task-link\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
         }
       },
       "remediation_attempts": 1
@@ -1200,9 +1214,9 @@
         "attempts": 1,
         "audit": {
           "ok": false,
-          "at": "2026-11-09T18:24:28.803Z",
-          "head": "d397eb4e011f0984fe6a9ccf5d14ad1fdb310fef",
-          "command": "completion verify (15 feature(s))",
+          "at": "2026-11-09T19:08:48.665Z",
+          "head": "c8d3d2a1f0fd14dce1383817becfa4aaba2bbf22",
+          "command": "completion verify (16 feature(s))",
           "mode": "completion",
           "scope": {
             "features": [
@@ -1220,7 +1234,8 @@
               "audit-boundary-validation",
               "audit-semantic-subsystems",
               "audit-workflow",
-              "audit-contract-drift"
+              "audit-contract-drift",
+              "unify-roadmap-nutausik-task-link"
             ],
             "mergedSinceLast": [
               "audit-agent-sandbox",
@@ -1231,9 +1246,7 @@
               "audit-graph-core-rules",
               "audit-self-application-report",
               "audit-dead-code-shrink-continuation",
-              "audit-import-cycles-self-reexport-policy"
-            ],
-            "dependents": [
+              "audit-import-cycles-self-reexport-policy",
               "audit-incremental-budget",
               "audit-language-packs",
               "audit-boundary-validation",
@@ -1241,9 +1254,12 @@
               "audit-workflow",
               "audit-contract-drift"
             ],
-            "reason": "completion audit: 9 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy) + 6 one-hop dependent(s) (audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift)"
+            "dependents": [
+              "unify-roadmap-nutausik-task-link"
+            ],
+            "reason": "completion audit: 15 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy, audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift) + 1 one-hop dependent(s) (unify-roadmap-nutausik-task-link)"
           },
-          "error": "feature \"audit-incremental-budget\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-language-packs\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/languages/detect.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-boundary-validation\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/boundary/boundary.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-semantic-subsystems\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/semantic/semantic.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-workflow\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/workflow/workflow.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-contract-drift\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/contract/contract.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
+          "error": "feature \"unify-roadmap-nutausik-task-link\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
         }
       },
       "remediation_attempts": 1
@@ -1280,9 +1296,9 @@
         "attempts": 1,
         "audit": {
           "ok": false,
-          "at": "2026-11-09T18:24:28.803Z",
-          "head": "d397eb4e011f0984fe6a9ccf5d14ad1fdb310fef",
-          "command": "completion verify (15 feature(s))",
+          "at": "2026-11-09T19:08:48.665Z",
+          "head": "c8d3d2a1f0fd14dce1383817becfa4aaba2bbf22",
+          "command": "completion verify (16 feature(s))",
           "mode": "completion",
           "scope": {
             "features": [
@@ -1300,7 +1316,8 @@
               "audit-boundary-validation",
               "audit-semantic-subsystems",
               "audit-workflow",
-              "audit-contract-drift"
+              "audit-contract-drift",
+              "unify-roadmap-nutausik-task-link"
             ],
             "mergedSinceLast": [
               "audit-agent-sandbox",
@@ -1311,9 +1328,7 @@
               "audit-graph-core-rules",
               "audit-self-application-report",
               "audit-dead-code-shrink-continuation",
-              "audit-import-cycles-self-reexport-policy"
-            ],
-            "dependents": [
+              "audit-import-cycles-self-reexport-policy",
               "audit-incremental-budget",
               "audit-language-packs",
               "audit-boundary-validation",
@@ -1321,9 +1336,12 @@
               "audit-workflow",
               "audit-contract-drift"
             ],
-            "reason": "completion audit: 9 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy) + 6 one-hop dependent(s) (audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift)"
+            "dependents": [
+              "unify-roadmap-nutausik-task-link"
+            ],
+            "reason": "completion audit: 15 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy, audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift) + 1 one-hop dependent(s) (unify-roadmap-nutausik-task-link)"
           },
-          "error": "feature \"audit-incremental-budget\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-language-packs\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/languages/detect.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-boundary-validation\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/boundary/boundary.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-semantic-subsystems\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/semantic/semantic.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-workflow\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/workflow/workflow.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"\nfeature \"audit-contract-drift\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/contract/contract.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
+          "error": "feature \"unify-roadmap-nutausik-task-link\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
         }
       },
       "remediation_attempts": 1
@@ -1365,7 +1383,56 @@
         "started_at": "2026-11-09T18:31:10.834Z",
         "merged_at": "2026-11-09T18:37:58.179Z",
         "merged_sha": "e67c4f2b49b8b51648116c62c5134c659616500f",
-        "attempts": 1
+        "attempts": 1,
+        "audit": {
+          "ok": false,
+          "at": "2026-11-09T19:08:48.665Z",
+          "head": "c8d3d2a1f0fd14dce1383817becfa4aaba2bbf22",
+          "command": "completion verify (16 feature(s))",
+          "mode": "completion",
+          "scope": {
+            "features": [
+              "audit-agent-sandbox",
+              "audit-triage",
+              "config-single-source-of-truth",
+              "docs-harness-benchmark",
+              "nutausik-memory-contract",
+              "audit-graph-core-rules",
+              "audit-self-application-report",
+              "audit-dead-code-shrink-continuation",
+              "audit-import-cycles-self-reexport-policy",
+              "audit-incremental-budget",
+              "audit-language-packs",
+              "audit-boundary-validation",
+              "audit-semantic-subsystems",
+              "audit-workflow",
+              "audit-contract-drift",
+              "unify-roadmap-nutausik-task-link"
+            ],
+            "mergedSinceLast": [
+              "audit-agent-sandbox",
+              "audit-triage",
+              "config-single-source-of-truth",
+              "docs-harness-benchmark",
+              "nutausik-memory-contract",
+              "audit-graph-core-rules",
+              "audit-self-application-report",
+              "audit-dead-code-shrink-continuation",
+              "audit-import-cycles-self-reexport-policy",
+              "audit-incremental-budget",
+              "audit-language-packs",
+              "audit-boundary-validation",
+              "audit-semantic-subsystems",
+              "audit-workflow",
+              "audit-contract-drift"
+            ],
+            "dependents": [
+              "unify-roadmap-nutausik-task-link"
+            ],
+            "reason": "completion audit: 15 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy, audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift) + 1 one-hop dependent(s) (unify-roadmap-nutausik-task-link)"
+          },
+          "error": "feature \"unify-roadmap-nutausik-task-link\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
+        }
       },
       "remediation_attempts": 2
     },
@@ -1418,7 +1485,56 @@
         "started_at": "2026-11-09T18:51:25.455Z",
         "merged_at": "2026-11-09T18:58:13.050Z",
         "merged_sha": "e732382f96625d34584b0b48d1336c75bc11f912",
-        "attempts": 1
+        "attempts": 1,
+        "audit": {
+          "ok": false,
+          "at": "2026-11-09T19:08:48.665Z",
+          "head": "c8d3d2a1f0fd14dce1383817becfa4aaba2bbf22",
+          "command": "completion verify (16 feature(s))",
+          "mode": "completion",
+          "scope": {
+            "features": [
+              "audit-agent-sandbox",
+              "audit-triage",
+              "config-single-source-of-truth",
+              "docs-harness-benchmark",
+              "nutausik-memory-contract",
+              "audit-graph-core-rules",
+              "audit-self-application-report",
+              "audit-dead-code-shrink-continuation",
+              "audit-import-cycles-self-reexport-policy",
+              "audit-incremental-budget",
+              "audit-language-packs",
+              "audit-boundary-validation",
+              "audit-semantic-subsystems",
+              "audit-workflow",
+              "audit-contract-drift",
+              "unify-roadmap-nutausik-task-link"
+            ],
+            "mergedSinceLast": [
+              "audit-agent-sandbox",
+              "audit-triage",
+              "config-single-source-of-truth",
+              "docs-harness-benchmark",
+              "nutausik-memory-contract",
+              "audit-graph-core-rules",
+              "audit-self-application-report",
+              "audit-dead-code-shrink-continuation",
+              "audit-import-cycles-self-reexport-policy",
+              "audit-incremental-budget",
+              "audit-language-packs",
+              "audit-boundary-validation",
+              "audit-semantic-subsystems",
+              "audit-workflow",
+              "audit-contract-drift"
+            ],
+            "dependents": [
+              "unify-roadmap-nutausik-task-link"
+            ],
+            "reason": "completion audit: 15 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy, audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift) + 1 one-hop dependent(s) (unify-roadmap-nutausik-task-link)"
+          },
+          "error": "feature \"unify-roadmap-nutausik-task-link\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
+        }
       },
       "remediation_attempts": 2
     },
@@ -1472,7 +1588,56 @@
         "started_at": "2026-11-09T18:51:25.810Z",
         "merged_at": "2026-11-09T18:57:10.313Z",
         "merged_sha": "4498732a5b0f1a6ccf49ba3e61cfcebec03523cb",
-        "attempts": 1
+        "attempts": 1,
+        "audit": {
+          "ok": false,
+          "at": "2026-11-09T19:08:48.665Z",
+          "head": "c8d3d2a1f0fd14dce1383817becfa4aaba2bbf22",
+          "command": "completion verify (16 feature(s))",
+          "mode": "completion",
+          "scope": {
+            "features": [
+              "audit-agent-sandbox",
+              "audit-triage",
+              "config-single-source-of-truth",
+              "docs-harness-benchmark",
+              "nutausik-memory-contract",
+              "audit-graph-core-rules",
+              "audit-self-application-report",
+              "audit-dead-code-shrink-continuation",
+              "audit-import-cycles-self-reexport-policy",
+              "audit-incremental-budget",
+              "audit-language-packs",
+              "audit-boundary-validation",
+              "audit-semantic-subsystems",
+              "audit-workflow",
+              "audit-contract-drift",
+              "unify-roadmap-nutausik-task-link"
+            ],
+            "mergedSinceLast": [
+              "audit-agent-sandbox",
+              "audit-triage",
+              "config-single-source-of-truth",
+              "docs-harness-benchmark",
+              "nutausik-memory-contract",
+              "audit-graph-core-rules",
+              "audit-self-application-report",
+              "audit-dead-code-shrink-continuation",
+              "audit-import-cycles-self-reexport-policy",
+              "audit-incremental-budget",
+              "audit-language-packs",
+              "audit-boundary-validation",
+              "audit-semantic-subsystems",
+              "audit-workflow",
+              "audit-contract-drift"
+            ],
+            "dependents": [
+              "unify-roadmap-nutausik-task-link"
+            ],
+            "reason": "completion audit: 15 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy, audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift) + 1 one-hop dependent(s) (unify-roadmap-nutausik-task-link)"
+          },
+          "error": "feature \"unify-roadmap-nutausik-task-link\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
+        }
       },
       "remediation_attempts": 2
     },
@@ -1531,7 +1696,56 @@
         "started_at": "2026-11-09T18:51:26.106Z",
         "merged_at": "2026-11-09T19:05:17.908Z",
         "merged_sha": "f672c55812acec5d3e875736e0c36ce60a6496dc",
-        "attempts": 1
+        "attempts": 1,
+        "audit": {
+          "ok": false,
+          "at": "2026-11-09T19:08:48.665Z",
+          "head": "c8d3d2a1f0fd14dce1383817becfa4aaba2bbf22",
+          "command": "completion verify (16 feature(s))",
+          "mode": "completion",
+          "scope": {
+            "features": [
+              "audit-agent-sandbox",
+              "audit-triage",
+              "config-single-source-of-truth",
+              "docs-harness-benchmark",
+              "nutausik-memory-contract",
+              "audit-graph-core-rules",
+              "audit-self-application-report",
+              "audit-dead-code-shrink-continuation",
+              "audit-import-cycles-self-reexport-policy",
+              "audit-incremental-budget",
+              "audit-language-packs",
+              "audit-boundary-validation",
+              "audit-semantic-subsystems",
+              "audit-workflow",
+              "audit-contract-drift",
+              "unify-roadmap-nutausik-task-link"
+            ],
+            "mergedSinceLast": [
+              "audit-agent-sandbox",
+              "audit-triage",
+              "config-single-source-of-truth",
+              "docs-harness-benchmark",
+              "nutausik-memory-contract",
+              "audit-graph-core-rules",
+              "audit-self-application-report",
+              "audit-dead-code-shrink-continuation",
+              "audit-import-cycles-self-reexport-policy",
+              "audit-incremental-budget",
+              "audit-language-packs",
+              "audit-boundary-validation",
+              "audit-semantic-subsystems",
+              "audit-workflow",
+              "audit-contract-drift"
+            ],
+            "dependents": [
+              "unify-roadmap-nutausik-task-link"
+            ],
+            "reason": "completion audit: 15 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy, audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift) + 1 one-hop dependent(s) (unify-roadmap-nutausik-task-link)"
+          },
+          "error": "feature \"unify-roadmap-nutausik-task-link\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
+        }
       },
       "remediation_attempts": 2
     },
@@ -1605,7 +1819,56 @@
         "started_at": "2026-11-09T18:51:26.443Z",
         "merged_at": "2026-11-09T19:00:25.285Z",
         "merged_sha": "de73edebc3205cd61a5347bf49358487a72b71cb",
-        "attempts": 1
+        "attempts": 1,
+        "audit": {
+          "ok": false,
+          "at": "2026-11-09T19:08:48.665Z",
+          "head": "c8d3d2a1f0fd14dce1383817becfa4aaba2bbf22",
+          "command": "completion verify (16 feature(s))",
+          "mode": "completion",
+          "scope": {
+            "features": [
+              "audit-agent-sandbox",
+              "audit-triage",
+              "config-single-source-of-truth",
+              "docs-harness-benchmark",
+              "nutausik-memory-contract",
+              "audit-graph-core-rules",
+              "audit-self-application-report",
+              "audit-dead-code-shrink-continuation",
+              "audit-import-cycles-self-reexport-policy",
+              "audit-incremental-budget",
+              "audit-language-packs",
+              "audit-boundary-validation",
+              "audit-semantic-subsystems",
+              "audit-workflow",
+              "audit-contract-drift",
+              "unify-roadmap-nutausik-task-link"
+            ],
+            "mergedSinceLast": [
+              "audit-agent-sandbox",
+              "audit-triage",
+              "config-single-source-of-truth",
+              "docs-harness-benchmark",
+              "nutausik-memory-contract",
+              "audit-graph-core-rules",
+              "audit-self-application-report",
+              "audit-dead-code-shrink-continuation",
+              "audit-import-cycles-self-reexport-policy",
+              "audit-incremental-budget",
+              "audit-language-packs",
+              "audit-boundary-validation",
+              "audit-semantic-subsystems",
+              "audit-workflow",
+              "audit-contract-drift"
+            ],
+            "dependents": [
+              "unify-roadmap-nutausik-task-link"
+            ],
+            "reason": "completion audit: 15 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy, audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift) + 1 one-hop dependent(s) (unify-roadmap-nutausik-task-link)"
+          },
+          "error": "feature \"unify-roadmap-nutausik-task-link\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
+        }
       },
       "remediation_attempts": 2
     },
@@ -1659,9 +1922,120 @@
         "started_at": "2026-11-09T18:55:01.271Z",
         "merged_at": "2026-11-09T19:01:48.707Z",
         "merged_sha": "6e00c40606de5d70fd8869b7b3c561811a63fc57",
-        "attempts": 1
+        "attempts": 1,
+        "audit": {
+          "ok": false,
+          "at": "2026-11-09T19:08:48.665Z",
+          "head": "c8d3d2a1f0fd14dce1383817becfa4aaba2bbf22",
+          "command": "completion verify (16 feature(s))",
+          "mode": "completion",
+          "scope": {
+            "features": [
+              "audit-agent-sandbox",
+              "audit-triage",
+              "config-single-source-of-truth",
+              "docs-harness-benchmark",
+              "nutausik-memory-contract",
+              "audit-graph-core-rules",
+              "audit-self-application-report",
+              "audit-dead-code-shrink-continuation",
+              "audit-import-cycles-self-reexport-policy",
+              "audit-incremental-budget",
+              "audit-language-packs",
+              "audit-boundary-validation",
+              "audit-semantic-subsystems",
+              "audit-workflow",
+              "audit-contract-drift",
+              "unify-roadmap-nutausik-task-link"
+            ],
+            "mergedSinceLast": [
+              "audit-agent-sandbox",
+              "audit-triage",
+              "config-single-source-of-truth",
+              "docs-harness-benchmark",
+              "nutausik-memory-contract",
+              "audit-graph-core-rules",
+              "audit-self-application-report",
+              "audit-dead-code-shrink-continuation",
+              "audit-import-cycles-self-reexport-policy",
+              "audit-incremental-budget",
+              "audit-language-packs",
+              "audit-boundary-validation",
+              "audit-semantic-subsystems",
+              "audit-workflow",
+              "audit-contract-drift"
+            ],
+            "dependents": [
+              "unify-roadmap-nutausik-task-link"
+            ],
+            "reason": "completion audit: 15 merged feature(s) awaiting promotion (audit-agent-sandbox, audit-triage, config-single-source-of-truth, docs-harness-benchmark, nutausik-memory-contract, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy, audit-incremental-budget, audit-language-packs, audit-boundary-validation, audit-semantic-subsystems, audit-workflow, audit-contract-drift) + 1 one-hop dependent(s) (unify-roadmap-nutausik-task-link)"
+          },
+          "error": "feature \"unify-roadmap-nutausik-task-link\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\""
+        }
       },
       "remediation_attempts": 2
+    },
+    {
+      "id": "unify-roadmap-nutausik-task-link",
+      "title": "Единый источник истины: roadmap item ↔ NUTAUSIK task, без второй доски",
+      "status": "in_progress",
+      "version": "v1.23.0",
+      "notes": "## Контекст\n\nВ проекте две системы описывают одну и ту же работу и не связаны машинно:\n\n- `docs/backlog/<release>/*.md` → `docs/roadmap.json` → worktree → `worktree\n  finish` → `roadmap_audit` → `done`;\n- NUTAUSIK task: `task_start` (QG-0), `task_done` (QG-2), plan, logs, cost,\n  память.\n\nИз-за отсутствия связи появились: ручное создание 11 NUTAUSIK-задач вместо\nтикетов бэклога (инцидент 2026-11-06), два параллельных статуса «сделано»,\nневозможность QG-0 отказать задаче без roadmap-контекста и невидимость\ntask-evidence для `roadmap_audit`. Зафиксировано в NUTAUSIK memory #571.\n\nЭто не косметика: пока связь не машинная, дублирование вернётся при каждом\nрелизе и будет обходить аудит.\n\n## Что делает\n\n- `feature_id` у NUTAUSIK task — slug roadmap-фичи; `kind`:\n  `product` | `internal` | `research`.\n- QG-0: `task_start` для `product` без существующего `feature_id` в\n  `docs/roadmap.json` отказывает с внятной ошибкой. `internal`/`research`\n  разрешены без версии и не участвуют в roadmap-промоушене.\n- Автосоздание: старт roadmap item (`worktree start`, autopilot dispatch)\n  создаёт ровно один связанный task; повторный вызов идемпотентен и возвращает\n  существующий.\n- Проекция статусов: roadmap — источник истины, task — исполнение.\n  `task_done` не переводит фичу в `done`; это делают только merge и audit #2.\n- Детектор дрейфа: roadmap `in_progress` без активного task; task `done` без\n  merge; два task на одну фичу — находки, связаны с `audit-contract-drift`.\n- Миграция: существующие task без `feature_id` получают `kind: internal`\n  (без потери данных и без ретро-привязки).\n- CLI/MCP: `nocowboy roadmap work <id>` и `task_start(feature=<slug>)` создают\n  или переиспользуют связь.\n\n## Точки кода\n\n- `packages/nutausik/src/types/index.ts` — поля task.\n- `packages/nutausik/src/backend/migrations/index.ts`, `backend/crud.ts` —\n  схема, миграции и `task_start`/`task_done`.\n- `packages/nutausik/src/mcp/tools.ts` — MCP-схема `task_start`.\n- `packages/opencode/src/nocowboy/roadmap/task-worktree.ts` — старт item.\n- `packages/opencode/src/nocowboy/roadmap/worktree-runner.ts` — dispatch.\n- `packages/opencode/src/nocowboy/roadmap/audit.ts` — авторитет `done`.\n- `packages/opencode/src/nocowboy/roadmap/backlog-import.ts` — вход тикетов.\n- `packages/opencode/src/nocowboy/nutausik-client.ts`,\n  `nutausik-auto-wire.ts` — мост.\n- `packages/opencode/src/nocowboy/cli/cmd/roadmap.ts` — `roadmap work`.\n- `packages/opencode/src/nocowboy/audit/rules/contract.ts` — детектор дрейфа.\n- `packages/opencode/test/nocowboy/roadmap/`, `packages/nutausik/test/` — тесты.\n\n## AC\n\n- `feature_id` и `kind` есть в схеме NUTAUSIK, миграция идемпотентна и не теряет\n  данные (critical).\n- `task_start` отказывает `product`-задаче без существующего `feature_id` в\n  `docs/roadmap.json`; `internal` разрешён (тест QG-0).\n- Старт roadmap item создаёт ровно один связанный task; повторный вызов\n  возвращает существующий, дубликата нет (critical).\n- `task_done` не переводит roadmap item в `done`; финальный статус даёт только\n  merge + audit #2 (тест проекции).\n- Детектор дрейфа ловит: `in_progress` без активного task, task `done` без\n  merge, два task на одну фичу (фикстуры).\n- Старые task без `feature_id` становятся `internal`; ни одна запись не\n  удалена (миграционный тест).\n- `nocowboy roadmap work <id>` и `task_start(feature=<slug>)` идемпотентны\n  (CLI/MCP-тест).\n- `bun run typecheck` и целевые тесты зелёные.\n\n**Priority:** P0\n**Version при импорте:** v1.23.0\n\nSource: docs/backlog/working/1.23.0/unify-roadmap-nutausik-task-link.md\nAudit #2 FAILED — re-opened for a fix: feature \"unify-roadmap-nutausik-task-link\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_OR",
+      "source": "docs/backlog/working/1.23.0/unify-roadmap-nutausik-task-link.md",
+      "depends_on": [
+        "audit-finding-model",
+        "audit-contract-drift"
+      ],
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts"
+        },
+        {
+          "type": "cmd",
+          "command": "bun run --cwd packages/nutausik test --run tests/unit/backend/task-link.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/nutausik/src/service/task-link.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/nutausik/src/backend/migrations/index.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/roadmap/task-link.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/contract/task-drift.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/unify-roadmap-nutausik-task-link.md"
+        }
+      ],
+      "remediation": {
+        "reason": "feature \"unify-roadmap-nutausik-task-link\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"",
+        "why": "unknown (cmd bun test 'packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts')",
+        "failed": [
+          {
+            "type": "cmd",
+            "target": "bun test 'packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts'",
+            "kind": "unknown"
+          }
+        ],
+        "agents": [
+          "architect",
+          "planner",
+          "worker",
+          "reviewer"
+        ],
+        "epic": false,
+        "at": "2026-11-09T19:08:48.677Z",
+        "attempts": 2
+      }
     }
   ],
   "status_model": 2
