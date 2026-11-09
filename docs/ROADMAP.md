@@ -627,7 +627,7 @@
   `verify:file docs/features/audit-stack-mobile.md`
   `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/stacks/mobile.test.ts`
   `verify:typecheck`
-- ⬜ Audit stack rust gui
+- 🔵 Audit stack rust gui
   > > Релиз v1.27.0. Rust — не только сервер: GUI-фреймворки — отдельный класс артефактов с своими правилами.
   >
   > ## Контекст

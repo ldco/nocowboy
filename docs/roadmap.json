@@ -662,7 +662,7 @@
     {
       "id": "audit-stack-rust-gui",
       "title": "Audit stack rust gui",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level"
@@ -705,7 +705,11 @@
         {
           "type": "typecheck"
         }
-      ]
+      ],
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-09T23:07:21.348Z"
+      }
     },
     {
       "id": "audit-stack-tauri-elixir-phoenix",
