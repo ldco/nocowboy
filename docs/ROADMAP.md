@@ -686,7 +686,7 @@
   `verify:file docs/features/audit-stack-rust-gui.md`
   `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/stacks/rust-gui.test.ts`
   `verify:typecheck`
-- ⬜ Audit stack tauri elixir phoenix
+- 🔵 Audit stack tauri elixir phoenix
   > > Релиз v1.27.0. Rust/Tauri и Elixir/Phoenix — в базовой матрице, значит нужны StackPack'и.
   >
   > ## Контекст

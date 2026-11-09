@@ -714,7 +714,7 @@
     {
       "id": "audit-stack-tauri-elixir-phoenix",
       "title": "Audit stack tauri elixir phoenix",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level"
@@ -741,7 +741,11 @@
         {
           "type": "typecheck"
         }
-      ]
+      ],
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-09T23:07:21.489Z"
+      }
     },
     {
       "id": "audit-terminology",
