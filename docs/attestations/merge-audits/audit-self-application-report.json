@@ -1,20 +1,168 @@
 {
-  "version": 1,
+  "version": 2,
   "feature": "audit-self-application-report",
-  "branch": "task/audit-self-application-report",
-  "merged_sha": "22398c99a62632a57b911f4cae38a8e78d31fca6",
-  "head": "22398c99a62632a57b911f4cae38a8e78d31fca6",
-  "tree": "6f2e64f28ceb80ccedc870580f8b6de995213645",
-  "at": "2026-11-08T17:18:06.400Z",
-  "source": "finish",
-  "checks": [
-    {
-      "name": "branch-in-trunk-history",
-      "ok": true
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "openrouter/qwen/qwen3.8-flash"
     },
-    {
-      "name": "trunk-clean-after-merge",
-      "ok": true
-    }
-  ]
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "d0ae5cafa39ea6a8137d1af67b350b0b41b0a43c",
+    "ac": [
+      {
+        "id": "1. Отчёт генерируется и входит в релиз",
+        "status": "pass",
+        "evidence": "packaging/publish.sh runs `bun run --cwd ../.. audit:release-report --version \"$VERSION\"` as the release step (verified in file, section '=== Self-application audit report ==='); docs/releases/1.24.0-audit.md is a committed 264-line artifact whose header (generated 2026-11-07, commit 84ee0b6edad3, baseline-ref master) matches the feature doc's claim; 84ee0b6edad3 exists (git log -1 confirms)."
+      },
+      {
+        "id": "2. Baseline сокращён на целевой процент",
+        "status": "pass",
+        "evidence": "Ran `bun run audit:budget -- --release-version 1.25.0` in the worktree: graph 877/1224 (start 1359, −10%), workflow 949/1285 (start 1427, −10%), boundary 4/4, structure 1325/1325, assets 545/547 — `release budget: OK`, exit 0. Start values match scripts/audit-baseline-notes.json (graph.start=1359, workflow.start=1427). Report's 'before' column (1658/1807) matches baselines committed at 72b6a9aa83 exactly."
+      },
+      {
+        "id": "3. Минимум N реальных дефектов исправлено (не baseline)",
+        "status": "pass",
+        "evidence": "Cited commits exist with matching subjects: 84a835180c 'clear new dead exports and parse each audited file once' (touches fd-probe.ts, child-registry.ts, resume-state.ts, trunk-lock.ts — the names the doc enumerates), f84d54d866 'drop dead exports introduced by the certification contract', 11d55d5a14 'run test directives with the package as cwd' (13 such directives counted in docs/roadmap.json — matches). `bun scripts/graph-audit.ts` → new findings: 0, legacy 870, fixed 0, 7 absent-file entries, ✅ passed — exactly the doc's stated post-prune truth (877−7=870)."
+      },
+      {
+        "id": "4. Отчёт воспроизводим одной командой",
+        "status": "pass",
+        "evidence": "scripts/audit-release-report.ts implements the documented CLI: --version/--date/--baseline-ref/--attestations/--output/--json/--require-verdicts parsed via option(); output line format `audit release-report: wrote <path> (N finding(s), M confirmed)` is byte-identical to the proof-run quote in the doc; root package.json wires `audit:release-report`. release-report.test.ts: 13 pass, 0 fail (62 expect)."
+      }
+    ],
+    "checks": [
+      {
+        "id": "infra",
+        "status": "pass",
+        "evidence": "Release-path wiring verified in packaging/publish.sh (report generated after the enforced budget step); budget and graph ratchet commands run green in this worktree; typecheck `bun run --cwd packages/opencode typecheck` exit 0 after the documented nutausik build precondition."
+      },
+      {
+        "id": "deps",
+        "status": "n/a",
+        "evidence": "Branch diff adds no dependency; `git diff --stat master...HEAD` = docs/features/audit-self-application-report.md only (+182), working tree clean."
+      },
+      {
+        "id": "security",
+        "status": "n/a",
+        "evidence": "Docs-only diff on this branch; the report generator additionally masks string/template/comment bodies in the matcher (matcher.test.ts 7 pass, 0 fail)."
+      },
+      {
+        "id": "data",
+        "status": "n/a",
+        "evidence": "No schema touched; baseline JSONs unchanged by this branch (doc states and diff confirms: numbers are the trunk's)."
+      },
+      {
+        "id": "ui",
+        "status": "n/a",
+        "evidence": "No UI files in the diff."
+      }
+    ],
+    "at": "2026-11-09T18:21:15.046Z"
+  },
+  "verify": {
+    "tree": "d0ae5cafa39ea6a8137d1af67b350b0b41b0a43c",
+    "commands": [
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/release-report.test.ts",
+        "exit": 0,
+        "duration_ms": 1149
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/graph/graph.test.ts",
+        "exit": 0,
+        "duration_ms": 22731
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/languages/matcher.test.ts",
+        "exit": 0,
+        "duration_ms": 998
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/release-report.ts'",
+        "exit": 0,
+        "duration_ms": 10
+      },
+      {
+        "cmd": "test -f 'scripts/audit-release-report.ts'",
+        "exit": 0,
+        "duration_ms": 12
+      },
+      {
+        "cmd": "test -f 'docs/releases/1.24.0-audit.md'",
+        "exit": 0,
+        "duration_ms": 7
+      },
+      {
+        "cmd": "test -f 'docs/features/audit-self-application-report.md'",
+        "exit": 0,
+        "duration_ms": 7
+      },
+      {
+        "cmd": "test -f 'scripts/audit-baseline.json'",
+        "exit": 0,
+        "duration_ms": 8
+      },
+      {
+        "cmd": "test -f 'scripts/audit-workflow-baseline.json'",
+        "exit": 0,
+        "duration_ms": 7
+      },
+      {
+        "cmd": "test -f 'scripts/audit-baseline-notes.json'",
+        "exit": 0,
+        "duration_ms": 7
+      }
+    ],
+    "at": "2026-11-09T18:22:05.261Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/audit-self-application-report",
+    "merged_sha": "a5fd5231c729f1c7f43e4ea252751456eccbcb9a",
+    "head": "a5fd5231c729f1c7f43e4ea252751456eccbcb9a",
+    "tree": "d0ae5cafa39ea6a8137d1af67b350b0b41b0a43c",
+    "at": "2026-11-09T18:22:05.361Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "a5fd5231c729 vs a5fd5231c729"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-09T18:04:24.590Z"
+  }
 }
