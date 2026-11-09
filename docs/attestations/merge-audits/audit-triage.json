@@ -1,0 +1,138 @@
+{
+  "version": 2,
+  "feature": "audit-triage",
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "openrouter/qwen/qwen3.8-flash"
+    },
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "83e5e3627db5957bf2df17b60e5e755db1bcf328",
+    "ac": [
+      {
+        "id": "confirmed-backlog-no-import",
+        "status": "pass",
+        "evidence": "Fresh run @f27b623922: `cd packages/opencode && bun run test test/nocowboy/audit/triage.test.ts` → `1 files | 1 passed | 0 failed | 0 flaky | 1.0s`; also green inside the full audit subtree run (68/68). Test drives real TriageSession in a tmp repo: ticket written at docs/backlog/1.27.0/audit-quality-ratchet-as-any-*, docs/roadmap.json byte-identical, docs/backlog/working absent, exactly 1 backlog file. Fix diff (git diff 613c7b56c0..HEAD) touched none of these code paths' semantics: createBacklogTicket unchanged except unexporting internal types."
+      },
+      {
+        "id": "suppression-expiry-reflag",
+        "status": "pass",
+        "evidence": "Suppression tests green: suppressed at 2026-06-15, inclusive boundary 2026-06-30 still suppressed, 2026-07-01 re-flagged open with expiredSuppression{owner,expires} and summary.expired=1; validation (owner/reason/real YYYY-MM-DD) unchanged. The store refactor (class→functions) is a pure mechanical rewiring: loadStoreFile/storeSnapshot/assignOwner/acceptFinding/rejectFinding/suppressFinding/clearFindingDecision/saveStore contain byte-identical logic to the old methods (verified line-by-line in the fix diff), state format unchanged (version:1, owners, decisions sorted by id) so existing .nocowboy/audit/triage.json files still load — round-trip and torn-file tests green."
+      },
+      {
+        "id": "dedupe-stable-id",
+        "status": "pass",
+        "evidence": "Dedupe tests green: two findings differing in line/evidence hash to one af_ id; second create-ticket returns 'already ticketed' with the same path; backlogFiles stays 1; re-run of real promoteConfirmedFindings skips (created 0, skipped 1). Dedupe machinery (indexExistingTickets, stable-id hashing) untouched by the fix."
+      },
+      {
+        "id": "triage-ui-no-import-test",
+        "status": "pass",
+        "evidence": "act() rewiring preserved every action and message (accept/reject/suppress/clear/assign/create-ticket), persistence across reopened sessions tested green. Dialog unchanged; command audit.triage / /audit-triage wiring unchanged. No-import still proven behaviorally (roadmap byte-compare, working/ absence) and statically (triage.test.ts:312-322 source scan) — tests were NOT modified by the fix commit (diff stat: only 3 source files), so no assertion was weakened."
+      },
+      {
+        "id": "repo-graph-ratchet-green",
+        "status": "pass",
+        "evidence": "THE BLOCKING FINDING IS RESOLVED: `cd packages/opencode && bun run test test/nocowboy/audit/graph/graph.test.ts` → isolated run `1 files | 1 passed | 0 failed | 1 flaky` (passed attempt 2 at 46.9s; attempt 1 could only fail the timing assertion since line 240 is deterministic on an unchanged tree), and inside the full audit subtree run graph passed FIRST attempt at 55.5s: `68 files | 68 passed | 0 failed | 0 flaky`. comparison.newFindings is now empty — the 21 item findings are gone."
+      },
+      {
+        "id": "typecheck-docs-scope",
+        "status": "pass",
+        "evidence": "`bun run typecheck` at worktree root → `Tasks: 14 successful, 14 total` (content-hashed turbo cache replayed for this exact tree). `git status --short` clean; `git diff master...HEAD --stat` = 8 files: the 7 item files plus packages/opencode/src/nocowboy/roadmap/backlog-import.ts (2-line unexport, in-scope per the finding); no docs/roadmap.json, no docs/backlog/**, no scratch files (no .store-block.ts anywhere)."
+      }
+    ],
+    "checks": [
+      {
+        "id": "ui",
+        "status": "pass",
+        "evidence": "Dialog and app.tsx untouched by the fix; TriageSession API surface (open/rows/groups/summary/act) unchanged — dialog-audit-triage.tsx still compiles against it (typecheck green)."
+      },
+      {
+        "id": "deps",
+        "status": "pass",
+        "evidence": "No new dependencies; no schema changes; no auth/network surface. The fix only reduced the exported API surface (16 types unexported in triage.ts, 2 in tickets.ts, ImportResult in backlog-import.ts) — remaining consumers verified by grep: prompt.ts/cli/cmd/roadmap.ts use importBacklog/formatImportResult functions, not the type name; backlog-import.test.ts green."
+      },
+      {
+        "id": "data",
+        "status": "pass",
+        "evidence": "docs/roadmap.json and docs/backlog/working/** remain provably untouched: byte-compare tests green, write paths audited unchanged (only docs/backlog/<release>/*.md and .nocowboy/audit/triage.json)."
+      },
+      {
+        "id": "security",
+        "status": "n/a",
+        "evidence": "No trust-boundary changes; state file handling identical (atomic tmp+rename, forgiving load, torn-file degradation tested)."
+      }
+    ],
+    "at": "2026-11-09T02:54:46.214Z"
+  },
+  "verify": {
+    "tree": "83e5e3627db5957bf2df17b60e5e755db1bcf328",
+    "commands": [
+      {
+        "cmd": "cd packages/opencode && bun run test test/nocowboy/audit/triage.test.ts",
+        "exit": 0,
+        "duration_ms": 919
+      },
+      {
+        "cmd": "test -f 'docs/features/audit-triage.md'",
+        "exit": 0,
+        "duration_ms": 6
+      },
+      {
+        "cmd": "bun run typecheck",
+        "exit": 0,
+        "duration_ms": 266
+      }
+    ],
+    "at": "2026-11-09T02:55:37.082Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/audit-triage",
+    "merged_sha": "75be28b22f4841f6cfeebb02f681fa73460a18fd",
+    "head": "75be28b22f4841f6cfeebb02f681fa73460a18fd",
+    "tree": "83e5e3627db5957bf2df17b60e5e755db1bcf328",
+    "at": "2026-11-09T02:55:37.164Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "75be28b22f48 vs 75be28b22f48"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-09T01:19:14.095Z"
+  }
+}
