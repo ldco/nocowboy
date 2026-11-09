@@ -424,6 +424,67 @@ describe("workspace lease", () => {
     await lease.release()
   })
 
+  it("classifies write-hiding command forms as mutating and confines them", async () => {
+    const root = repo()
+    const lease = await WorkspaceLease.acquire({ root, sessionID: "owner" })
+    const worktree = path.join(root, ".nocowboy", "worktrees", "item-1")
+    fs.mkdirSync(worktree, { recursive: true })
+    WorkspaceLease.registerSubagent("child-1", worktree)
+
+    // `find` that executes or deletes is a write with a read-only-looking name:
+    // classified mutating, refused for a session that is not part of the run.
+    for (const command of ["find . -exec rm {} \;", "find . -delete", "find . -execdir rm {} \;", "find . -ok rm {} \;"]) {
+      expect(WorkspaceLease.isReadOnlyCommand(command)).toBe(false)
+      expect(await caught(() => gate(root, "bash", { command }, "stranger", worktree))).toMatchObject({
+        code: "workspace_locked",
+      })
+    }
+    // Negative control: a plain walk is a read and passes for anyone.
+    for (const command of ["find . -name '*.ts' -print", "find . -type f -maxdepth 2"]) {
+      expect(WorkspaceLease.isReadOnlyCommand(command)).toBe(true)
+      gate(root, "bash", { command }, "stranger", worktree)
+    }
+
+    // A redirect through a descriptor prefix (`2>`) is a write whose target is
+    // judged like any other; attached to the word, it is the same redirect.
+    for (const command of ["echo hi 2>/tmp/outside", "echo hi>/tmp/outside", "echo hi 2>/tmp/outside.log"]) {
+      expect(WorkspaceLease.isReadOnlyCommand(command)).toBe(false)
+      expect(await caught(() => gate(root, "bash", { command }, "child-1", worktree))).toMatchObject({
+        code: "workspace_locked",
+      })
+    }
+    // Negative controls: descriptor duplication and a quoted `>` are not writes,
+    // and a redirect inside the worktree is allowed.
+    for (const command of ["echo hi 2>&1", "echo 'a > b'", "echo hi > /dev/null"]) {
+      expect(WorkspaceLease.isReadOnlyCommand(command)).toBe(true)
+      gate(root, "bash", { command }, "stranger", worktree)
+    }
+    gate(root, "bash", { command: `echo hi > ${path.join(worktree, "out")}` }, "child-1", worktree)
+
+    // A global git config lives outside every worktree and is refused; the
+    // read-only query and the repository-local write are not escapes.
+    expect(await caught(() => gate(root, "bash", { command: "git config --global user.name x" }, "child-1", worktree))).toMatchObject(
+      { code: "workspace_locked" },
+    )
+    expect(
+      await caught(() => gate(root, "bash", { command: "git config --system core.pager cat" }, "child-1", worktree)),
+    ).toMatchObject({ code: "workspace_locked" })
+    gate(root, "bash", { command: "git config --global --get user.name" }, "child-1", worktree)
+    gate(root, "bash", { command: "git config --local user.name x" }, "child-1", worktree)
+
+    // Device nodes are not workspace files: `dd` reading /dev/zero inside the
+    // worktree passes, writing a file outside does not.
+    gate(root, "bash", { command: "dd if=/dev/zero of=.tmp-zeros bs=1k count=1" }, "child-1", worktree)
+    expect(
+      await caught(() => gate(root, "bash", { command: "dd if=/dev/zero of=/tmp/zeros" }, "child-1", worktree)),
+    ).toMatchObject({ code: "workspace_locked" })
+
+    // The same mutating forms are allowed inside the worktree: the rule is the
+    // root and the targets, not the command name.
+    gate(root, "bash", { command: "find . -delete" }, "child-1", worktree)
+    await lease.release()
+  })
+
   it("proves only the command escapes it can read", () => {
     const worktree = path.join(path.sep, "repo", ".nocowboy", "worktrees", "item")
     const scope = { root: worktree, confinement: worktree }
@@ -448,10 +509,21 @@ describe("workspace lease", () => {
     expect(WorkspaceLease.commandEscapes(`git -C ${path.join(path.sep, "repo")} add -A`, scope)).toEqual([
       path.join(path.sep, "repo"),
     ])
-    // A redirect outside the worktree is a write.
+    // A redirect outside the worktree is a write, attached to the word or with
+    // a descriptor prefix.
     expect(WorkspaceLease.commandEscapes(`rm -rf x > ${path.join(path.sep, "tmp", "log")}`, scope)).toEqual([
       path.join(path.sep, "tmp", "log"),
     ])
+    expect(WorkspaceLease.commandEscapes("echo hi>/tmp/outside", scope)).toEqual(["/tmp/outside"])
+    expect(WorkspaceLease.commandEscapes("echo hi 2>/tmp/outside", scope)).toEqual(["/tmp/outside"])
+    expect(WorkspaceLease.commandEscapes("echo hi 2>&1", scope)).toEqual([])
+    // A global/system git config is outside every worktree.
+    expect(WorkspaceLease.commandEscapes("git config --global user.name x", scope)).toEqual(["git config --global"])
+    expect(WorkspaceLease.commandEscapes("git config --local user.name x", scope)).toEqual([])
+    // Device nodes are read-only inputs, not escapes; a device outside the
+    // allowlist is still refused.
+    expect(WorkspaceLease.commandEscapes("dd if=/dev/zero of=.tmp-zeros", scope)).toEqual([])
+    expect(WorkspaceLease.commandEscapes("dd if=/dev/zero of=/tmp/zeros", scope)).toEqual(["/tmp/zeros"])
   })
 
   it("stops the run before releasing the lease on force unlock", async () => {
@@ -531,6 +603,12 @@ describe("workspace lease", () => {
       "cat package.json",
       "grep -n foo bar.ts",
       "echo hi > /dev/null",
+      "echo hi 2>&1",
+      "echo 'a > b'",
+      "find . -name '*.ts' -print",
+      "git remote -v",
+      "git reflog show",
+      "git config --global --get user.name",
     ]) {
       expect(WorkspaceLease.isReadOnlyCommand(command)).toBe(true)
     }
@@ -549,6 +627,13 @@ describe("workspace lease", () => {
       "pnpm add left-pad",
       "node -e 'require(\"fs\").writeFileSync(\"x\",\"y\")'",
       "echo hi > src/a.ts",
+      "echo hi 2>/tmp/outside",
+      "echo hi>/tmp/outside",
+      "find . -exec rm {} \\;",
+      "find . -delete",
+      "git remote add origin /x",
+      "git reflog expire --all",
+      "git config --global user.name x",
       "ls && rm -rf src",
       "unsafe-command --write",
     ]) {

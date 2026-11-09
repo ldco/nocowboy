@@ -5,9 +5,12 @@ import * as fs from "node:fs"
 import { spawn } from "node:child_process"
 import * as net from "node:net"
 import { fileURLToPath } from "node:url"
+import * as Log from "@nocowboy/core/util/log"
 import { Launcher } from "./launcher"
 import { MemoryBudget } from "../budget"
 import { BuildIdentity } from "../build-identity"
+
+const log = Log.create({ service: "mcp.lifecycle" })
 
 const LIFECYCLE_DIR = path.dirname(fileURLToPath(import.meta.url))
 
@@ -74,11 +77,27 @@ export async function readBuild(name: string): Promise<string | undefined> {
 }
 
 /**
- * True when the recorded build is not this process's build (or is missing — a
- * proxy started before the sidecar existed cannot be proven current).
+ * What `startOne` should do with a running proxy started by `recorded`.
+ *
+ * The direction matters: replacing whenever the ids differ lets an older harness
+ * kill a newer daemon (a downgrade) and lets two live builds replace each
+ * other's daemon forever. A proxy is replaced only when it is provably older:
+ *
+ *   - no sidecar — the daemon predates this mechanism, so it was built before
+ *     any build that writes one (provably older, one-time migration);
+ *   - `older` — a release build with a lower version/earlier build time, or a
+ *     source build whose commit is an ancestor of ours;
+ *   - `newer` — keep it, never downgrade;
+ *   - `unknown` — keep the running daemon and log it; an unprovable direction
+ *     is not a reason to replace (that is the oscillation).
  */
-export function buildMismatch(recorded: string | undefined, current = BuildIdentity.id()): boolean {
-  return recorded !== current
+export type Replacement = "replace" | "keep" | "keep-unordered"
+
+export function replacement(recorded: string | undefined, current = BuildIdentity.id()): Replacement {
+  if (!recorded) return "replace"
+  const order = BuildIdentity.order(recorded, current)
+  if (order === "older") return "replace"
+  return order === "unknown" ? "keep-unordered" : "keep"
 }
 
 /** True while `pid` can still be signalled (a zombie is reaped by its parent). */
@@ -201,12 +220,29 @@ export namespace McpLifecycle {
 
   export async function startOne(name: string, command: string, port: number): Promise<McpProcessInfo> {
     const existing = await status(name)
-    // A live pid is not a current daemon. When the recorded build differs from
-    // this process's build id, the proxy survived an upgrade and is serving
-    // stale code: replace it here, before returning "running", so no caller has
-    // to know about the stale inode and no human has to run `mcp stop`.
-    const stale = existing.running && buildMismatch(await readBuild(name))
-    if (existing.running && !stale) return existing
+    // A live pid is not a current daemon. When the recorded build is provably
+    // older, the proxy survived an upgrade and is serving stale code: replace
+    // it here, before returning "running", so no caller has to know about the
+    // stale inode and no human has to run `mcp stop`. A newer or unorderable
+    // build is kept — replacing it would downgrade a daemon (and two live
+    // builds would fight over one port).
+    const recorded = existing.running ? await readBuild(name) : undefined
+    const decision = replacement(recorded)
+    if (existing.running && decision !== "replace") {
+      const current = BuildIdentity.id()
+      if (decision === "keep-unordered") {
+        log.warn("keeping a running MCP daemon whose build cannot be ordered", {
+          name,
+          runningBuild: recorded ?? "",
+          currentBuild: current,
+        })
+      } else if (recorded && recorded !== current) {
+        // Never downgrade: this caller is older than the daemon it found.
+        log.info("keeping a newer MCP daemon", { name, runningBuild: recorded, currentBuild: current })
+      }
+      return existing
+    }
+    const stale = existing.running && decision === "replace"
 
     const prior = starting.get(name)
     if (prior) return prior

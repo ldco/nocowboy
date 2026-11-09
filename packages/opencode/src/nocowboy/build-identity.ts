@@ -141,6 +141,110 @@ export function mismatch(
   }
 }
 
+// ── Ordering two builds ────────────────────────────────────────────────────
+
+/**
+ * Order of a peer's build against this process's build.
+ *
+ * `older` — the peer was built before this process and may be replaced.
+ * `newer` — replacing it would downgrade a daemon that is ahead of us; keep it.
+ * `same`  — identical id.
+ * `unknown` — the two ids cannot be ordered (different id shapes, a build id
+ *             that carries no version/timestamp, a checkout this repository
+ *             does not know). The caller must decide, and the MCP lifecycle
+ *             keeps the running process: replacing on an unprovable ordering
+ *             is how two live builds oscillate.
+ */
+export type BuildOrder = "same" | "older" | "newer" | "unknown"
+
+interface ParsedBuild {
+  kind: "embedded" | "source"
+  version: string
+  sha: string
+  timestamp?: string
+}
+
+// `resolveBuildId` shape: `<version>+<sha>.<ISO timestamp>`.
+const EMBEDDED_BUILD = /^(.+?)\+([^+]+)\.(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)$/
+// `id()` shape for a source run: `source:<version>:<sha>`.
+const SOURCE_BUILD = /^source:([^:]+):(.+)$/
+
+export function parseBuildId(value: string): ParsedBuild | undefined {
+  const embedded = EMBEDDED_BUILD.exec(value)
+  if (embedded) return { kind: "embedded", version: embedded[1], sha: embedded[2], timestamp: embedded[3] }
+  const source = SOURCE_BUILD.exec(value)
+  if (source) return { kind: "source", version: source[1], sha: source[2] }
+  return undefined
+}
+
+/** Numeric dotted version comparison; a prerelease suffix sorts before its release. */
+export function compareVersion(left: string, right: string): number {
+  const parts = (value: string) => value.split(/[.+-]/).map((part) => (/^\d+$/.test(part) ? Number(part) : part))
+  const a = parts(left)
+  const b = parts(right)
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i]
+    const y = b[i]
+    if (x === y) continue
+    if (x === undefined) return y !== undefined && typeof y === "string" ? 1 : -1
+    if (y === undefined) return typeof x === "string" ? -1 : 1
+    if (typeof x === "number" && typeof y === "number") return x < y ? -1 : 1
+    return String(x) < String(y) ? -1 : 1
+  }
+  return 0
+}
+
+/**
+ * Commit ancestry as git sees it. `true`/`false` only when both shas resolve in
+ * the current repository; a shallow clone or a foreign checkout answers
+ * `undefined` (unknown) instead of guessing.
+ */
+function isAncestor(ancestor: string, descendant: string, cwd: string): boolean | undefined {
+  const hex = /^[0-9a-f]{7,40}$/
+  if (!hex.test(ancestor) || !hex.test(descendant)) return undefined
+  const result = Bun.spawnSync(["git", "merge-base", "--is-ancestor", ancestor, descendant], {
+    cwd,
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: 5_000,
+  })
+  if (result.exitCode === 0) return true
+  if (result.exitCode === 1) return false
+  return undefined
+}
+
+/**
+ * Compare the build a peer reports with this process's build.
+ *
+ * Release builds order by version, then by embedded build time. Source builds
+ * order by version, then by commit ancestry in the current repository. Anything
+ * else — a release against a source build of the same version, an id that does
+ * not parse, a commit this checkout does not contain — is `unknown`, never a
+ * guessed direction.
+ */
+export function order(peer: string | undefined, current = id(), cwd = process.cwd()): BuildOrder {
+  if (!peer) return "unknown"
+  if (peer === current) return "same"
+  const a = parseBuildId(peer)
+  const b = parseBuildId(current)
+  if (!a || !b) return "unknown"
+  const version = compareVersion(a.version, b.version)
+  if (version !== 0) return version < 0 ? "older" : "newer"
+  if (a.kind === "embedded" && b.kind === "embedded") {
+    if (a.sha === b.sha) return "same"
+    const time = (a.timestamp ?? "").localeCompare(b.timestamp ?? "")
+    if (time === 0) return "unknown"
+    return time < 0 ? "older" : "newer"
+  }
+  if (a.kind === "source" && b.kind === "source") {
+    if (a.sha === b.sha) return "same"
+    if (isAncestor(a.sha, b.sha, cwd) === true) return "older"
+    if (isAncestor(b.sha, a.sha, cwd) === true) return "newer"
+    return "unknown"
+  }
+  return "unknown"
+}
+
 /** Refusal text for a state-machine tool that is about to mutate a stale tree. */
 export function staleReason(): string | undefined {
   if (!executableReplaced()) return undefined

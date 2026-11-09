@@ -5,19 +5,24 @@
 // human ran `nocowboy mcp stop`.
 //
 // The build sidecar written at doStart is the only evidence of WHICH build the
-// live proxy serves, so startOne must compare it with this process's build id
-// and replace the daemon itself.
+// live proxy serves. The direction of the comparison is part of the contract:
+// replace only a provably OLDER daemon. Replacing on every difference would let
+// an old harness downgrade a newer daemon and let two live builds fight over
+// one port (the skew class of 2026-11-04).
 
 import { afterEach, describe, expect, test } from "bun:test"
 import fs from "node:fs/promises"
-import { tmpdir } from "node:os"
 import net from "node:net"
 import path from "node:path"
-import { McpLifecycle, buildMismatch, mcpDir, readBuild } from "@/nocowboy/mcp/lifecycle"
+import { McpLifecycle, mcpDir, readBuild, replacement } from "@/nocowboy/mcp/lifecycle"
 import { tmpdir as tmpdirFixture } from "../fixture/fixture"
 
 const savedDir = process.env.NOCOWBOY_MCP_DIR
 const savedBuild = process.env.NOCOWBOY_BUILD_ID
+
+// Release ids in the `resolveBuildId` shape: version + sha + build time.
+const OLD = "1.26.6+aaaaaaa.2026-11-08T18:57:00.000Z"
+const NEW = "1.27.1+bbbbbbb.2026-11-09T03:21:00.000Z"
 
 afterEach(async () => {
   if (savedDir === undefined) delete process.env.NOCOWBOY_MCP_DIR
@@ -58,17 +63,24 @@ function buildSidecar(name: string): string {
 }
 
 describe("MCP daemon build identity", () => {
-  test("a missing or different recorded build is a mismatch", () => {
-    expect(buildMismatch("build-a", "build-a")).toBe(false)
-    expect(buildMismatch("build-a", "build-b")).toBe(true)
-    // A proxy that predates the sidecar cannot be proven current.
-    expect(buildMismatch(undefined, "build-a")).toBe(true)
+  test("replacements are one-directional: only a provably older build is replaced", () => {
+    // No sidecar: the daemon predates this mechanism, so it is provably older.
+    expect(replacement(undefined, OLD)).toBe("replace")
+    // Version ordering.
+    expect(replacement(OLD, NEW)).toBe("replace")
+    expect(replacement(NEW, OLD)).toBe("keep")
+    // Same version, embedded build time decides.
+    expect(replacement("1.27.1+aaaaaaa.2026-11-08T18:57:00.000Z", NEW)).toBe("replace")
+    expect(replacement("1.27.1+bbbbbbb.2026-11-09T03:21:00.000Z", NEW)).toBe("keep")
+    expect(replacement(NEW, NEW)).toBe("keep")
+    // An id that carries no orderable shape is never a replacement reason.
+    expect(replacement("custom-build", NEW)).toBe("keep-unordered")
+    expect(replacement(NEW, "custom-build")).toBe("keep-unordered")
   })
 
-  test("startOne replaces a daemon from another build without a manual kill", async () => {
+  test("startOne replaces an older daemon, never a newer one, and does not oscillate", async () => {
     await using tmp = await tmpdirFixture()
     process.env.NOCOWBOY_MCP_DIR = path.join(tmp.path, "mcp")
-    delete process.env.NOCOWBOY_BUILD_ID
 
     // A stand-in server only has to stay alive; the proxy itself binds the port.
     const fake = path.join(tmp.path, "fake-mcp.mjs")
@@ -78,32 +90,48 @@ describe("MCP daemon build identity", () => {
     const name = "stale-build"
 
     try {
-      process.env.NOCOWBOY_BUILD_ID = "build-one"
+      process.env.NOCOWBOY_BUILD_ID = OLD
       const first = await McpLifecycle.startOne(name, command, port)
       expect(first.running).toBe(true)
-      expect(await readBuild(name)).toBe("build-one")
+      expect(await readBuild(name)).toBe(OLD)
       expect((await McpLifecycle.status(name)).pid).toBe(first.pid)
 
       // Back-to-back from the same build reuses the daemon.
-      const reused = await McpLifecycle.startOne(name, command, port)
-      expect(reused.pid).toBe(first.pid)
+      expect((await McpLifecycle.startOne(name, command, port)).pid).toBe(first.pid)
 
-      // The upgrade: this process is build-two, the live proxy is build-one.
-      process.env.NOCOWBOY_BUILD_ID = "build-two"
+      // The upgrade: the running proxy is older, this process is newer.
+      process.env.NOCOWBOY_BUILD_ID = NEW
       const replaced = await McpLifecycle.startOne(name, command, port)
       expect(replaced.running).toBe(true)
       expect(replaced.pid).not.toBe(first.pid)
-      expect(await readBuild(name)).toBe("build-two")
+      expect(await readBuild(name)).toBe(NEW)
       expect((await McpLifecycle.status(name)).pid).toBe(replaced.pid)
       // The old process is gone — startOne stopped it, no `mcp stop` involved.
       expect(pidAlive(first.pid)).toBe(false)
 
-      // A daemon from before the sidecar existed is also replaced: it cannot be
-      // proven current, and guessing is what the incident punished.
+      // A downgrade attempt (an older harness calling startOne) keeps the newer
+      // daemon instead of rolling it back.
+      process.env.NOCOWBOY_BUILD_ID = OLD
+      const kept = await McpLifecycle.startOne(name, command, port)
+      expect(kept.pid).toBe(replaced.pid)
+      expect(await readBuild(name)).toBe(NEW)
+      expect(pidAlive(replaced.pid)).toBe(true)
+
+      // Two builds whose ids cannot be ordered do not replace each other: the
+      // running daemon stays and the skew is logged.
+      process.env.NOCOWBOY_BUILD_ID = "custom-build"
+      const unordered = await McpLifecycle.startOne(name, command, port)
+      expect(unordered.pid).toBe(replaced.pid)
+      expect((await McpLifecycle.startOne(name, command, port)).pid).toBe(replaced.pid)
+
+      // A daemon from before the sidecar existed is replaced once: the sidecar
+      // ships with every build that can write it, so its absence proves the
+      // daemon was built earlier.
       await fs.rm(buildSidecar(name), { force: true })
+      process.env.NOCOWBOY_BUILD_ID = NEW
       const migrated = await McpLifecycle.startOne(name, command, port)
       expect(migrated.pid).not.toBe(replaced.pid)
-      expect(await readBuild(name)).toBe("build-two")
+      expect(await readBuild(name)).toBe(NEW)
       expect(pidAlive(replaced.pid)).toBe(false)
     } finally {
       await McpLifecycle.stopOne(name).catch(() => undefined)

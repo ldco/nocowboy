@@ -1,14 +1,15 @@
-# ADR-012: The MCP daemon identifies its build in-band and startOne replaces a stale one
+# ADR-012: The MCP daemon records its build and is replaced only by a newer one
 
 **Status:** Accepted
 **Date:** 2026-11-09
 **Author:** NoCowboy Worker
 **Related:** `packages/opencode/src/index.ts` (`__nutausik` branch),
 `packages/opencode/src/nocowboy/mcp/lifecycle.ts` (`doStart`, `startOne`,
-`stopOne`, `readBuild`, `buildMismatch`), `packages/opencode/src/nocowboy/mcp/launcher.ts`,
-`packages/opencode/src/nocowboy/build-identity.ts`,
-`packages/nutausik/src/mcp/index.ts` (`startMcpServer`, `serverInfo`),
-`packages/nutausik/src/version.ts`. Release v1.27.1.
+`stopOne`, `readBuild`, `replacement`),
+`packages/opencode/src/nocowboy/mcp/launcher.ts`,
+`packages/opencode/src/nocowboy/build-identity.ts` (`order`, `parseBuildId`,
+`compareVersion`), `packages/nutausik/src/mcp/index.ts` (`startMcpServer`,
+`serverInfo`), `packages/nutausik/src/version.ts`. Release v1.27.1.
 
 ## Context
 
@@ -34,43 +35,88 @@ repeated after every upgrade.
 `BuildIdentity.id()` into `startMcpServer({ version })` in the hidden
 `__nutausik` branch. `startMcpServer` accepts an optional version and defaults to
 `NUTAUSIK_VERSION`, so the standalone npm package keeps its package version. The
-daemon reports the id as `serverInfo.version` in the MCP `initialize` result: any
-client that reads the handshake sees which harness build is actually answering.
+daemon reports the id as `serverInfo.version` in the MCP `initialize` result.
 
 **2. The lifecycle records the build out-of-band.** `McpLifecycle.doStart` writes
 a sidecar `<name>.build` in `mcpDir()` containing `BuildIdentity.id()` at the
-moment the proxy was spawned. The sidecar is the only evidence that exists
-independently of the live process; `stopOne` removes it with the pid file.
+moment the proxy was spawned; `stopOne` removes it with the pid file. The sidecar
+is the only evidence that exists independently of the live process.
 
-**3. `startOne` refuses to return a stale daemon.** Before returning "running",
-`startOne` compares the sidecar with the current `BuildIdentity.id()`. On a
-mismatch — or when the sidecar is missing, which means the proxy predates this
-mechanism and cannot be proven current — it runs `stopOne` + `doStart` under the
+**3. `startOne` replaces only a provably older daemon.** Before returning
+"running", `startOne` compares the sidecar with this process's build through
+`BuildIdentity.order(recorded, current)`:
+
+| Recorded vs current | Order | `startOne` |
+|---|---|---|
+| no sidecar | — | **replace** (see below) |
+| different version | `older` / `newer` | replace only when older |
+| same version, release builds | build time decides | replace only when older |
+| same version, source builds | commit ancestry decides | replace only when the recorded commit is an ancestor |
+| same id | `same` | keep |
+| unorderable (foreign id shape, unknown commit, release vs source of the same version) | `unknown` | **keep**, log both ids |
+
+Release builds order by version, then by the embedded ISO build time. Source
+builds order by version, then by commit ancestry as this repository sees it
+(`git merge-base --is-ancestor`); a checkout that does not contain the recorded
+commit answers `unknown` rather than guessing. The replacement runs under the
 existing single-flight guard, so concurrent callers still spawn one process.
 
-**4. A restart is safe because the daemon is stateless.** The proxy is a thin
-HTTP front end: one POST per call, no session state that a restart loses. The
-port is kept in `ports.json`, so the URL does not change across the restart.
-`startOne` waits for the old pid to disappear before spawning the replacement
-(otherwise the new proxy races the dying listener for the port) and then waits
-for the new process to accept connections. The check itself never talks to the
-old process — it is a file comparison plus a process liveness signal — so a
-process whose binary is deleted cannot answer with its own verdict and cannot
-keep itself alive.
+**4. Direction is a safety property, not a convenience.** Replacing on every
+difference would let an older harness kill a newer daemon and roll it back, and
+two live builds would replace each other's daemon on every call. The rule is
+therefore *never downgrade*: a newer daemon is kept even though the caller's
+code is older, and an unorderable daemon is kept with the skew logged. The manual
+escape hatch (`nocowboy mcp stop <name>`) remains for the case the ordering
+cannot decide.
+
+**5. A missing sidecar is provably older.** The sidecar ships with every build
+that can write it; a running proxy without one was started by a build that
+predates this mechanism. Its absence is therefore evidence, not ignorance, and
+it is replaced once.
+
+**6. A restart is safe because the daemon is stateless.** The proxy is a thin
+HTTP front end: one POST per call, no session state a restart loses. The port is
+kept in `ports.json`, so the URL does not change. `startOne` waits for the old
+pid to disappear before spawning the replacement (otherwise the new proxy races
+the dying listener for the port) and waits for the new process to accept
+connections; if it does not, the error names the server and the port instead of
+returning a false "running".
+
+## Residual risk — what this does not guarantee
+
+1. **An older daemon can survive when the ordering is unknown.** A source build
+   whose commit this checkout cannot resolve (a different clone, a shallow
+   history), a release and a source build of the same version, or a build id that
+   does not parse all yield `unknown`, and the daemon is kept. That is
+   deliberate — replacing on an unprovable direction is the downgrade and the
+   oscillation — but it means the incident is not impossible, only detected for
+   provable cases. The manual `mcp stop` remains the escape hatch.
+2. **Two live harnesses converge only through the ordering.** The daemon serves
+   the build that started it until a provably newer harness replaces it, and a
+   client that reads `serverInfo.version`, sees a different id and keeps calling
+   anyway is not stopped by this mechanism. A first-time replacement (a daemon
+   without a sidecar) is not serialized across processes: two harnesses starting
+   at the same moment can each replace the daemon once. From the next call on
+   every side sees a recorded build and the ordering is one-directional, so the
+   daemon settles on the newest provable build instead of alternating.
+3. **The sidecar is a local file.** It records what *this* `mcpDir()` wrote. A
+   shared home across two machines, or a manually edited sidecar, is trusted as
+   evidence; the pid and argv checks remain the liveness signal.
+4. **`serverInfo.version` is advisory.** It makes the build visible in-band, but
+   nothing forces a client to reject a mismatch; it is the input for that
+   decision, not the enforcement of it.
 
 ## Consequences
 
-- After any upgrade the first `startOne` replaces the stale daemon; no human
-  runs `mcp stop` and no manual `kill` is needed.
-- Two harness builds still share one port and one daemon: the last `startOne`
-  wins, and both sides agree because they read the same sidecar. A stale binary
-  restarts the daemon into the newer build instead of continuing to serve old
-  code.
-- The check is cheap (one small file read) and happens on every `startOne`, not
-  on every tool call.
-- A daemon started before this change has no sidecar and is replaced once.
+- After an upgrade, the first `startOne` replaces the provably older daemon; no
+  human runs `mcp stop` and no manual `kill` is needed.
+- A downgrade is refused: an older harness keeps a newer daemon and logs the
+  skew, and the daemon settles on the newest provable build instead of
+  alternating between two live builds.
 - `test/nocowboy/mcp-build-id.test.ts` reproduces the incident against a real
-  proxy: build one starts, the sidecar is rewritten by build two, `startOne`
-  replaces the process, the old pid is gone and the sidecar names the new build.
+  proxy (older → replaced, older caller → keeps the newer daemon, unorderable →
+  no replacement, missing sidecar → replaced once).
   `test/nocowboy/nutausik-mcp-inband.test.ts` proves the in-band signal by
   spawning `__nutausik` and reading `serverInfo.version` from the handshake.
+  `test/nocowboy/build-identity.test.ts` pins the ordering rules, including the
+  source-build ancestry case against a real temporary repository.

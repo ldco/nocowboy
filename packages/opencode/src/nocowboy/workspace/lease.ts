@@ -473,6 +473,37 @@ const READ_ONLY_GIT = new Set([
 
 // `bun x` runs an arbitrary package and `bun pm` mutates the package state:
 // neither is a read, so an unknown command from a non-owner is refused.
+/**
+ * Device nodes a command may name outside its worktree. The gate cannot tell a
+ * read from a write target, so it names the devices that are not workspace
+ * files: `/dev/zero` as `dd`'s input must not be refused, and `/dev/null` as a
+ * sink writes nothing. Every other absolute path — including another `/dev`
+ * node — is judged as an escape.
+ */
+const DEVICE_SINKS = new Set([
+  "/dev/null",
+  "/dev/zero",
+  "/dev/urandom",
+  "/dev/random",
+  "/dev/stdin",
+  "/dev/stdout",
+  "/dev/stderr",
+  "/dev/tty",
+])
+
+/** `find` actions that execute a command or write a file. */
+const FIND_WRITE_ACTIONS = new Set([
+  "-exec",
+  "-execdir",
+  "-ok",
+  "-okdir",
+  "-delete",
+  "-fprint",
+  "-fprint0",
+  "-fprintf",
+  "-fls",
+])
+
 const READ_ONLY_BUN_SUBCOMMANDS = new Set(["test", "typecheck", "lint", "run"])
 const READ_ONLY_BUN_SCRIPTS = new Set(["test", "typecheck", "lint", "typecheck:all"])
 const READ_ONLY_NODE_FLAGS = new Set(["--version", "-v", "--help", "-h"])
@@ -485,12 +516,67 @@ function commandWords(segment: string): string[] {
     .filter(Boolean)
 }
 
+const REDIRECT_OPERATORS = ["&>>", "&>", ">>", ">"] as const
+
+/**
+ * File targets of the redirects in one shell segment.
+ *
+ * Covers `>`/`>>` with an optional descriptor prefix (`2>`), the `&>`/`&>>`
+ * forms, and an operator attached to the previous word (`hi>/tmp/x`). A pure
+ * descriptor duplication (`2>&1`, `>&2`, `>&-`) writes no file and is skipped.
+ * An operator inside quotes is literal text, not a redirect.
+ */
+function redirectTargets(segment: string): string[] {
+  const targets: string[] = []
+  let quote: "'" | '"' | undefined
+  let i = 0
+  while (i < segment.length) {
+    const char = segment[i] ?? ""
+    if (quote) {
+      if (char === quote) quote = undefined
+      i += 1
+      continue
+    }
+    if (char === "'" || char === '"') {
+      quote = char
+      i += 1
+      continue
+    }
+    const operator = REDIRECT_OPERATORS.find((op) => segment.startsWith(op, i))
+    if (!operator) {
+      i += 1
+      continue
+    }
+    i += operator.length
+    if (segment[i] === "&") {
+      const next = segment[i + 1] ?? ""
+      if (next === "-" || /[0-9]/.test(next)) continue
+      i += 1
+    }
+    while (segment[i] === " " || segment[i] === "\t") i += 1
+    let target = ""
+    while (i < segment.length) {
+      const value = segment[i] ?? ""
+      if (value === " " || value === "\t") break
+      if (value === "'" || value === '"') {
+        const end = segment.indexOf(value, i + 1)
+        target += end < 0 ? segment.slice(i + 1) : segment.slice(i + 1, end)
+        i = end < 0 ? segment.length : end + 1
+        continue
+      }
+      target += value
+      i += 1
+    }
+    if (target) targets.push(target)
+  }
+  return targets
+}
+
 function segmentReadOnly(segment: string): boolean {
-  // A redirection writes a file unless it targets the null device.
-  const redirect = /(^|[^0-9&])>(?!&)/.exec(segment)
-  if (redirect) {
-    const target = segment.slice(redirect.index + redirect[0].length).trim().split(/\s+/)[0] ?? ""
-    if (!target.startsWith("/dev/null") && target !== "&1" && target !== "&2") return false
+  // A redirection writes a file unless it targets a device the gate treats as
+  // read-only.
+  for (const target of redirectTargets(segment)) {
+    if (!DEVICE_SINKS.has(target) && target !== "&1" && target !== "&2") return false
   }
   // Process substitution can hide a write.
   if (/\$\(|`/.test(segment)) return false
@@ -498,6 +584,9 @@ function segmentReadOnly(segment: string): boolean {
   const command = words[0]
   if (!command) return true
   if (!READ_ONLY_COMMANDS.has(command)) return false
+  // `find` itself only walks, but these actions execute a command or write a
+  // file: `find . -exec rm {} \;` is a delete with a read-only-looking name.
+  if (command === "find" && words.some((word) => FIND_WRITE_ACTIONS.has(word))) return false
   if (command === "git") {
     const sub = words[1]
     if (!sub || !READ_ONLY_GIT.has(sub)) return false
@@ -507,6 +596,10 @@ function segmentReadOnly(segment: string): boolean {
     if (sub === "tag" && words.some((word) => /^-[dDaAsf]$/.test(word))) return false
     if (sub === "stash" && !["list", "show"].includes(words[2] ?? "")) return false
     if (sub === "config" && !words.some((word) => word === "--get" || word === "--list" || word === "-l")) return false
+    // `git remote add/set-url/remove` and `git reflog expire/delete` write the
+    // shared repository metadata; only the query forms are non-writing.
+    if (sub === "remote" && words[2] !== undefined && !["-v", "show", "get-url"].includes(words[2])) return false
+    if (sub === "reflog" && words[2] !== undefined && words[2] !== "show") return false
     return true
   }
   if (command === "bun") {
@@ -543,9 +636,6 @@ export function isReadOnlyCommand(command: string): boolean {
 // ── Command confinement ────────────────────────────────────────────────────
 
 const CD_COMMANDS = new Set(["cd", "pushd"])
-// A redirect into the null device writes nothing; every other absolute target
-// is a file the command may change.
-const DEVICE_SINKS = new Set(["/dev/null"])
 
 export interface CommandScope {
   /** The working directory the command runs in. */
@@ -569,16 +659,26 @@ function absoluteTargets(words: string[]): string[] {
  * Provable escapes of a mutating command out of its confinement.
  *
  * Only what this parser can prove is returned: a `cd` whose target resolves
- * outside, or an absolute path argument outside. `..` segments, `$VAR`,
- * command substitution, subshells and symlinks stay residual risk — the gate
- * refuses what it can read, and `assertTrunkStable` catches the effect on the
- * trunk at merge time rather than the gate guessing at a command it cannot
- * parse. The cwd is tracked across `cd` segments so `cd sub && cd ..` inside
- * the confinement is not a false positive.
+ * outside, an absolute path argument outside (including a `--flag=/abs` value
+ * and a `git -C <abs>`), an absolute redirect target outside (`>`, `>>`, `&>`,
+ * `&>>`, with or without a descriptor prefix, attached or not), and a
+ * `git config` scope that lives outside the repository (`--global`,
+ * `--system`). Device nodes in `DEVICE_SINKS` are not workspace files and are
+ * not judged.
+ *
+ * `..` segments, `$VAR`, command substitution, subshells, symlinks and a tool
+ * that writes its own config home without naming an absolute path stay residual
+ * risk — the gate refuses what it can read, and `assertTrunkStable` catches the
+ * effect on the trunk at merge time rather than the gate guessing at a command
+ * it cannot parse. The cwd is tracked across `cd` segments so `cd sub && cd ..`
+ * inside the confinement is not a false positive.
  */
 export function commandEscapes(command: string, scope: CommandScope): string[] {
   const confinement = path.resolve(scope.confinement)
   const escapes: string[] = []
+  const record = (value: string) => {
+    if (value && !escapes.includes(value)) escapes.push(value)
+  }
   let cwd = path.resolve(scope.root)
   for (const segment of commandSegments(command)) {
     const words = commandWords(segment)
@@ -589,21 +689,29 @@ export function commandEscapes(command: string, scope: CommandScope): string[] {
       // target is inside a worktree confinement.
       const target = words[1]
       if (!target || target === "-") {
-        escapes.push(target ? `${name} ${target}` : name)
+        record(target ? `${name} ${target}` : name)
         continue
       }
       const resolved = path.resolve(cwd, target)
       if (!inside(confinement, resolved)) {
-        escapes.push(target)
+        record(target)
         continue
       }
       cwd = resolved
       continue
     }
-    for (const target of absoluteTargets(words)) {
+    // A global git config lives outside the repository entirely (~/.gitconfig,
+    // /etc/gitconfig): no worktree contains it, so a subagent naming it is an
+    // escape even though no argument is an absolute path.
+    if (name === "git" && words[1] === "config") {
+      const flag = words.find((word) => word === "--global" || word === "--system")
+      if (flag) record(`git config ${flag}`)
+    }
+    for (const target of new Set([...absoluteTargets(words), ...redirectTargets(segment)])) {
       const expanded = target.startsWith("~/") ? path.join(os.homedir(), target.slice(2)) : target
+      if (!path.isAbsolute(expanded)) continue
       if (DEVICE_SINKS.has(expanded)) continue
-      if (!inside(confinement, path.resolve(cwd, expanded))) escapes.push(target)
+      if (!inside(confinement, path.resolve(cwd, expanded))) record(target)
     }
   }
   return escapes
