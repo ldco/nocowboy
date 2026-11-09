@@ -417,7 +417,7 @@ export function validateAuditPermission(rules: Ruleset = auditPermission()): str
     "pytest -q",
     "go test ./...",
     "cargo test",
-    "rg as any src",
+    "rg TODO src",
     "git log -1",
     "git diff HEAD~1",
     "cat src/index.ts",

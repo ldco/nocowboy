@@ -96,7 +96,7 @@ The scanner classifies instruction-shaped lines: ignore/override previous
 instructions, new instructions, role change, prompt disclosure, secret
 exfiltration, network calls, tool escalation, command execution and chat role
 markers. One finding per source line, rule id trust/prompt-injection, detector
-deterministic, confidence confirmed. The finding is produced from redacted text
+deterministic, confidence confirmed for the instruction and secret classes; network-call is hypothesis with warning severity, so an ordinary README mention is not presented as a confirmed defect. The finding is produced from redacted text
 and the excerpt is neutralised, so the report itself cannot carry the attack
 payload or an ANSI escape.
 

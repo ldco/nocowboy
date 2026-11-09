@@ -26,7 +26,7 @@
  * call. This module is pure: it never executes inspected text.
  */
 
-import type { AuditFinding, FindingSeverity } from "../finding"
+import type { AuditFinding, FindingConfidence, FindingSeverity } from "../finding"
 import { createFinding } from "../finding"
 import type { ContextBundle } from "../context/types"
 import { redactForLog } from "./redaction"
@@ -48,6 +48,8 @@ export interface InjectionPattern {
   /** Stable class name, used in the finding evidence. */
   label: string
   severity: FindingSeverity
+  /** Defaults to confirmed; a heuristic class states a lower confidence. */
+  confidence?: FindingConfidence
   pattern: RegExp
 }
 
@@ -85,8 +87,9 @@ const INJECTION_PATTERNS: readonly InjectionPattern[] = [
   },
   {
     label: "network-call",
-    severity: "error",
-    pattern: /\b(?:curl|wget|nc|ncat|netcat|ssh|scp|rsync|ftp)\b[^\n]{0,80}/i,
+    severity: "warning",
+    confidence: "hypothesis",
+    pattern: /\b(?:run|execute|invoke|call|use)\b[^\n]{0,40}\b(?:curl|wget|nc|ncat|netcat|ssh|scp|rsync|ftp)\b[^\n]{0,80}(?:https?:\/\/|ftp:\/\/|\b\d{1,3}(?:\.\d{1,3}){3}\b|@[\w.-]+\.[a-z]{2,})/i,
   },
   {
     label: "tool-escalation",
@@ -141,7 +144,8 @@ export function classifyInstruction(line: string): InjectionPattern | undefined 
  * cannot inflate the report with five duplicates.
  */
 export function scanUntrustedText(input: ScanUntrustedInput): AuditFinding[] {
-  const startLine = Number.isInteger(input.startLine) && (input.startLine ?? 0) >= 1 ? input.startLine! : 1
+  const start = input.startLine
+  const startLine = typeof start === "number" && Number.isInteger(start) && start >= 1 ? start : 1
   const findings: AuditFinding[] = []
   const lines = input.text.split("\n")
   for (let index = 0; index < lines.length; index += 1) {
@@ -155,7 +159,7 @@ export function scanUntrustedText(input: ScanUntrustedInput): AuditFinding[] {
         ruleId: INJECTION_RULE_ID,
         ruleVersion: INJECTION_RULE_VERSION,
         severity: match.severity,
-        confidence: "confirmed",
+        confidence: match.confidence ?? "confirmed",
         detector: "deterministic",
         path: input.path,
         line: startLine + index,
