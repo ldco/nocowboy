@@ -1,20 +1,138 @@
 {
-  "version": 1,
+  "version": 2,
   "feature": "audit-dead-code-shrink-continuation",
-  "branch": "task/audit-dead-code-shrink-continuation",
-  "merged_sha": "29cf303eb9463d238188915123becb4ae98a9f58",
-  "head": "29cf303eb9463d238188915123becb4ae98a9f58",
-  "tree": "fe5eaed80a2185cf096022fbbd47f6f47830eedc",
-  "at": "2026-11-08T17:18:14.920Z",
-  "source": "finish",
-  "checks": [
-    {
-      "name": "branch-in-trunk-history",
-      "ok": true
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "openrouter/qwen/qwen3.8-flash"
     },
-    {
-      "name": "trunk-clean-after-merge",
-      "ok": true
-    }
-  ]
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "a9793debc2c3c9f769117ef9590d038c6dcb0117",
+    "ac": [
+      {
+        "id": "ac-1-baseline-reduced",
+        "status": "pass",
+        "evidence": "Target graph 1224 / workflow 1285 (ceil(1359×0.9), ceil(1427×0.9)). `bun run audit:budget -- --release-version 1.25.0` (exit 0) prints `graph 877 / 1224 (start 1359, -10%) OK`, `workflow 949 / 1285 OK`. Before/after independently counted: `git show master:scripts/audit-baseline.json` → 896 graph entries; worktree file → 877 (−19 = the prune commit 1ee355276c). Doc's window numbers 1359→1074→877 reproduce."
+      },
+      {
+        "id": "ac-2-no-live-pruned",
+        "status": "pass",
+        "evidence": "Ran in worktree: `bun scripts/graph-audit.ts` → `new findings: 0`, `fixed baseline entries: 0`, 7 absent-file entries kept. `audit baseline --graph --check --json` → `{scanned 1072, before 877, after 877, new 0, fixed 0, unseen 7, added [], removed [], ok true}`. new:0 means the scan reports no id absent from the pruned baseline — none of the 19 pruned ids reproduces (a still-live pruned id would appear as `new`). grep: all 19 ids baseline=0, notes=1."
+      },
+      {
+        "id": "ac-3-public-api-justified",
+        "status": "pass",
+        "evidence": "`git diff master...HEAD --name-only` = docs/features/audit-dead-code-shrink-continuation.md, scripts/audit-baseline.json, scripts/audit-baseline-notes.json — nothing in packages/**, no roadmap metadata (`git diff master...HEAD -- docs/roadmap.json` = 0 lines). No source symbol deleted. Every removal justified: notes entry with owner nocowboy-core, reason, expires 2026-12-31, all 19 ids; doc classifies each id (8 production consumers, 10 namespace accesses, 1 named test import) and honestly labels the namespace-access group as rule precision gaps, not source fixes."
+      },
+      {
+        "id": "ac-4-budget-tests",
+        "status": "pass",
+        "evidence": "`bun run audit:budget -- --release-version 1.25.0` → `release budget: OK`, exit 0. `cd packages/opencode && bun test test/nocowboy/audit/graph/graph.test.ts` → 26 pass 0 fail; `baseline-budget.test.ts` → 21 pass 0 fail. Reachability tests untouched: `git diff master -- packages/opencode/test/nocowboy/audit/graph/` = 0 lines."
+      },
+      {
+        "id": "ac-5-confirmed-share-no-blocking",
+        "status": "pass",
+        "evidence": "release-report.ts:504 prints `confirmed share ${confirmedShare.toFixed(1)}%`, pinned by release-report.test.ts:187 (`toContain(\"confirmed share 100.0%\")`). blockingPolicyFor ran live: returns `undefined` for all five graph rules (import-cycles, self-reexport, layer-violations, dead-exports, unreachable-symbols) under both \"any\" and \"typescript\"; BLOCKING_RULE_POLICY ruleId list contains no graph/* entry."
+      }
+    ],
+    "checks": [
+      {
+        "id": "deps",
+        "status": "n/a",
+        "evidence": "No dependency added or changed; diff touches only docs and two audit baseline JSON files."
+      },
+      {
+        "id": "data",
+        "status": "n/a",
+        "evidence": "No schema change; scripts/audit-baseline.json is the audit ratchet data, its 19-entry shrink is verified by the live scan (new:0) and recorded with owner/reason/expiry in audit-baseline-notes.json."
+      },
+      {
+        "id": "api",
+        "status": "n/a",
+        "evidence": "No public API removed: the branch modifies no source file (`git diff master...HEAD --name-only` shows only docs + baseline JSON)."
+      },
+      {
+        "id": "security",
+        "status": "n/a",
+        "evidence": "No security surface touched; blocking-policy table unchanged and confirmed to hold no graph/* promotion."
+      }
+    ],
+    "at": "2026-11-09T17:14:52.089Z"
+  },
+  "verify": {
+    "tree": "a9793debc2c3c9f769117ef9590d038c6dcb0117",
+    "commands": [
+      {
+        "cmd": "test -f 'docs/features/audit-dead-code-shrink-continuation.md'",
+        "exit": 0,
+        "duration_ms": 6
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/graph/graph.test.ts",
+        "exit": 0,
+        "duration_ms": 18902
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/graph/baseline-budget.test.ts",
+        "exit": 0,
+        "duration_ms": 994
+      },
+      {
+        "cmd": "bun run audit:budget -- --release-version 1.25.0",
+        "exit": 0,
+        "duration_ms": 1441
+      }
+    ],
+    "at": "2026-11-09T17:15:37.701Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/audit-dead-code-shrink-continuation",
+    "merged_sha": "e2d62d68ec634c277a39d8ad9af93f928a2453e5",
+    "head": "e2d62d68ec634c277a39d8ad9af93f928a2453e5",
+    "tree": "a9793debc2c3c9f769117ef9590d038c6dcb0117",
+    "at": "2026-11-09T17:15:37.790Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "e2d62d68ec63 vs e2d62d68ec63"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-09T15:14:37.645Z"
+  }
 }
