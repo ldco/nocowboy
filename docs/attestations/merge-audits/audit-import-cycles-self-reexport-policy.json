@@ -1,20 +1,168 @@
 {
-  "version": 1,
+  "version": 2,
   "feature": "audit-import-cycles-self-reexport-policy",
-  "branch": "task/audit-import-cycles-self-reexport-policy",
-  "merged_sha": "be415829cccd7be6723e88e5ba4613099140abfc",
-  "head": "be415829cccd7be6723e88e5ba4613099140abfc",
-  "tree": "5859dddc1d81cd5d68ef64b64700d7d402100da1",
-  "at": "2026-11-08T17:18:22.264Z",
-  "source": "finish",
-  "checks": [
-    {
-      "name": "branch-in-trunk-history",
-      "ok": true
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "openrouter/qwen/qwen3.8-flash"
     },
-    {
-      "name": "trunk-clean-after-merge",
-      "ok": true
-    }
-  ]
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "7e54b08882d6484c8f9519d64680c45a213bf26f",
+    "ac": [
+      {
+        "id": "AC1 graph/import-cycles has no self entries; a real A->B->A yields exactly one",
+        "status": "pass",
+        "evidence": "Code: findImportCycles drops self edges (packages/opencode/src/nocowboy/audit/rules/graph.ts:913 `if (edge.from === edge.to) continue`) and only returns components >=2 (:925 `if (component.length < 2) continue`). Unit: `bun test test/nocowboy/audit/graph/graph.test.ts -t \"A -> B -> A yields exactly one cycle finding\"` -> 1 pass, 9 expect() calls, asserting exactly 1 graph/import-cycles finding (error/confirmed) and zero self-reexport findings in the same tree. Repo scan run by me (own dump script, files untouched): 14 graph/import-cycles findings, distinctMembers = 2/3/8, selfMember=false for all 14; every scan id present in baseline and baseline cycle ids not in scan = 0. Both baselines carry the identical 14 ids (graph 14, workflow 14, sets equal)."
+      },
+      {
+        "id": "AC2 self re-export visible in a separate coverage section, not a blocking error",
+        "status": "pass",
+        "evidence": "detectSelfReexports (graph.ts:1161-1185): namespace re-export -> info/hypothesis, plain self import -> error/confirmed (defect, never a cycle), unclassified/uninspected -> info/hypothesis coverage. isBaselineFinding (audit/baseline.ts) excludes info+hypothesis, so coverage never becomes accepted debt. Measured: 202 graph/self-reexport findings in the live scan, all info/hypothesis; 0 graph/self-reexport entries in scripts/audit-baseline.json and in scripts/audit-workflow-baseline.json; compareFindings reported NEW=0 while those 202 exist, i.e. non-blocking. Report renders a dedicated `## Self re-exports (namespace convention)` section (release-report.ts:577) plus the summary line (:512); committed docs/releases/1.25.0-audit.md:16 prints `Self re-exports: **200** statement(s) in 200 file(s) - namespace convention, non-blocking coverage`."
+      },
+      {
+        "id": "AC3 baseline reduced by exactly the disappeared ids (prune with reason), before/after numbers attached",
+        "status": "pass",
+        "evidence": "Git evidence at prune commit 57e445699f vs its parent: graph/import-cycles 207 -> 14, graph baseline total 1074 -> 881; workflow baseline 1142 -> 949 with import-cycles 207 -> 14. Reduction = 193 = exactly the disappeared ids; the 14 retained are real >=2-file cycles (pruning all 207 would re-open them as new findings, contradicting the item's own note that a real A->B->A must still be flagged). scripts/audit-baseline-notes.json carries two prune records (2026-11-07T13:28:20 kind=graph, 13:29:17 kind=workflow), each with 193 ids and the reason '193 graph/import-cycles ids were single-file namespace re-exports ... The 14 real inter-module cycles stay baselined'. I independently classified all 193 removed ids against the pre-prune tree: 192 files contain `export * as X from \".\"|\"./stem\"`; exactly 1 exception is packages/opencode/src/nocowboy/encoding.ts, whose self edge comes from a JSDoc line 29 `import * as Encoding from \"../nocowboy/encoding\"` - the unclassified one. Before/after table is attached in docs/features/audit-import-cycles-self-reexport-policy.md."
+      },
+      {
+        "id": "AC4 docs/releases/<version>-audit.md has no `imports itself` lines",
+        "status": "pass",
+        "evidence": "`grep -rn \"imports itself\" packages/opencode/src/nocowboy/audit/` -> no matches (the renderer cannot emit the phrase); my scan dump counted 0 findings whose message or evidence contains it. Artifacts: docs/releases/1.25.0-audit.md -> 0, docs/releases/1.26.5-audit.md -> 0; docs/releases/1.24.0-audit.md -> 57, which is the pre-policy historical record of what the tool actually reported and is deliberately left byte-identical (rewriting it would falsify history; the AC scopes the version of this item, v1.25.0). The anti-regression guarantee is in code + test: release-report.test.ts:265 `expect(result.markdown).not.toContain(\"imports itself\")`, and `bun test test/nocowboy/audit/release-report.test.ts` -> 13 pass, 0 fail."
+      },
+      {
+        "id": "AC5 tests: a self re-export is not a cycle, a real cycle is caught",
+        "status": "pass",
+        "evidence": "`cd packages/opencode && bun test test/nocowboy/audit/graph/graph.test.ts` -> 26 pass, 0 fail, 121 expect() calls. Targeted: `-t \"self\"` -> 3 pass (namespace './stem' coverage, `from \".\"` index coverage, plain self-import = confirmed defect whose message never claims a cycle); `-t \"A -> B -> A yields exactly one cycle finding\"` -> 1 pass. Wider blast radius: graph dir + baseline-budget -> 65 pass, 0 fail across 4 files."
+      },
+      {
+        "id": "AC-adjacent: full scan budget (timing change in this branch) judged explicitly",
+        "status": "pass",
+        "evidence": "Measured in this worktree: scan wall-clock durationMs=20074ms (script run 22057ms), scan CPU 23846ms, process-level `time` 22.24s wall / 26.38s CPU (24.68 user + 1.70 sys) - both under 60s today, 2.5x CPU headroom. The 60s ceiling still refuses a genuinely slow implementation because the scan's cost is parse+SCC work and CPU scales with work; the budget already forced a real perf fix in trunk (84a835180c 'parse each audited file once'). What the change no longer bounds is an I/O-wait stall that burns no CPU - exactly the host-load case that made a correct scan fail - and the same test keeps a 120s per-test timeout as backstop, so a hang still fails. The change is disclosed with its reason in the feature doc (lines 338-343). The 60s line is not one of the item's five ACs (the source backlog ticket contains no '60'), so the bar applied was 'is an existing guarantee weakened in a class of regression that matters': it is not."
+      },
+      {
+        "id": "AC-adjacent: >=2 distinct members assertion is a real guard against self-loops returning",
+        "status": "pass",
+        "evidence": "Non-vacuous in the live run (the loop iterates 14 real cycle findings). Replaying the assertion logic on synthetic evidence in /tmp (no repo file modified): real 2-file cycle -> distinct=2 -> pass; self record `cycle members: a.ts` -> distinct=1 -> FAIL; duplicated list `a.ts, a.ts` -> distinct=1 -> FAIL; evidence line renamed (`members:`) -> distinct=0 -> FAIL; empty evidence -> distinct=0 -> FAIL. So the AC1 regression class (a single-file self record reappearing in graph/import-cycles) fails the test, and a silent evidence-format change also fails. Residual, noted not blocking: a multi-file cycle whose printed path re-includes a self hop keeps >=2 distinct members and is guarded by the detector (SCC over distinct nodes, graph.ts:913/925) rather than by this assertion."
+      },
+      {
+        "id": "Diff scope and merge integrity",
+        "status": "pass",
+        "evidence": "`git log --oneline master..HEAD` -> 1 commit 947fe56022; `git diff --stat master...HEAD` -> docs/features/audit-import-cycles-self-reexport-policy.md (+212/-33) and packages/opencode/test/nocowboy/audit/graph/graph.test.ts (+25/-8) only. No src, no baseline, no roadmap.json in the item's own diff; the rule split and the prune are already in trunk (master carries `selfReexports: \"graph/self-reexport\"` and 14 import-cycles entries), so a doc/test-only branch is the correct scope for an audit-#2 re-verification. Branch is 5 commits behind local master e4c1a393c4 (incl. 1ee355276c prune of 19 graph records); I simulated the rebase by running the scan against master's baseline: NEW=0, CYCLE_NEW=0, LAYER_NEW=0, FIXED=0, UNSEEN=7, 14/14 cycle ids match -> the rebased repository-run test stays green. `bun run --cwd packages/opencode typecheck` (tsgo --noEmit) exit 0. Raw `bun test test/nocowboy/audit` showed 3 failures, all 5s per-test timeouts of the raw runner; the isolated runner passes those files (rise 7.3s, legal 14.0s) -> 2 files | 2 passed | 0 failed, unrelated to this branch."
+      }
+    ],
+    "checks": [
+      {
+        "id": "security",
+        "status": "n/a",
+        "evidence": "Item diff touches only a feature doc and one test file; no trust-boundary code, no auth/input handling changed. The audit ratchet itself was re-verified (0 new findings above baseline)."
+      },
+      {
+        "id": "data",
+        "status": "n/a",
+        "evidence": "No schema, no migration, no repository data file changed in this branch; scripts/audit-baseline.json and the notes file are unchanged in master...HEAD (their prune already landed in trunk and was re-verified from git history)."
+      },
+      {
+        "id": "deps",
+        "status": "n/a",
+        "evidence": "No package.json/lockfile change in the item diff; the test uses the built-in process.cpuUsage() and bun:test, no new dependency."
+      },
+      {
+        "id": "api",
+        "status": "n/a",
+        "evidence": "No public/exported API changed by this branch; the rule ids and GraphAuditResult shape it relies on are already in trunk."
+      },
+      {
+        "id": "infra",
+        "status": "n/a",
+        "evidence": "No CI, gate, sandbox or deployment config touched; verify directives are the same four the roadmap lists and all were run here."
+      },
+      {
+        "id": "ui",
+        "status": "n/a",
+        "evidence": "No UI code or markup in the diff."
+      },
+      {
+        "id": "architect_signoff",
+        "status": "n/a",
+        "evidence": "Not required: the item diff introduces no new dependency, no schema change and no public API change; it documents and hardens an already-merged policy decision."
+      }
+    ],
+    "at": "2026-11-09T17:21:57.240Z"
+  },
+  "verify": {
+    "tree": "7e54b08882d6484c8f9519d64680c45a213bf26f",
+    "commands": [
+      {
+        "cmd": "test -f 'docs/features/audit-import-cycles-self-reexport-policy.md'",
+        "exit": 0,
+        "duration_ms": 7
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/graph/graph.test.ts",
+        "exit": 0,
+        "duration_ms": 23381
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/graph/baseline.test.ts",
+        "exit": 0,
+        "duration_ms": 912
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/release-report.test.ts",
+        "exit": 0,
+        "duration_ms": 1356
+      }
+    ],
+    "at": "2026-11-09T17:23:12.955Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/audit-import-cycles-self-reexport-policy",
+    "merged_sha": "d56b196d8d86e8e538f1987265c39854f3a0e8ef",
+    "head": "d56b196d8d86e8e538f1987265c39854f3a0e8ef",
+    "tree": "7e54b08882d6484c8f9519d64680c45a213bf26f",
+    "at": "2026-11-09T17:23:13.057Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "d56b196d8d86 vs d56b196d8d86"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-09T15:14:37.662Z"
+  }
 }

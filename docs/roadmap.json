@@ -2587,7 +2587,7 @@
     {
       "id": "audit-import-cycles-self-reexport-policy",
       "title": "Audit import cycles self-reexport policy",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.25.0",
       "notes": "## Контекст\n\nВ baseline 207 записей `graph/import-cycles`; release-отчёт печатает их как confirmed `imports itself`.\nПроверка исходников: это **не** ложные срабатывания импортёра, а осознанный паттерн `export * as X from \".\"` / `from \"./stem\"` — 220 вхождений в src (`auth/index.ts`, `agent/agent.ts:572`, `bus/bus-event.ts:45`, `file/ripgrep.ts:481`). Правило `findImportCycles` (`rules/graph.ts:598-621`) честно видит self-loop и помечает его `confirmed/error`. Итог: 207 из 278 confirmed — шум, который топит реальный сигнал.\n\n## Что делает\n\n- Фиксирует политику: self re-export — это namespace-конвенция, а не межмодульный цикл.\n- Выносит self re-export в отдельное non-blocking правило `graph/self-reexport` (hypothesis/coverage), а `import-cycles` оставляет только циклам между модулями.\n- Честно prunes 207 записей baseline с reason; настоящий цикл `A → B → A` по-прежнему флагается.\n- Если решим убирать сам паттерн — это отдельный тикет; здесь только аудит.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/rules/graph.ts` (`findImportCycles`, `GRAPH_RULE_IDS`)\n- `packages/opencode/src/nocowboy/knowledge-graph/importer.ts`\n- `scripts/audit-baseline.json`, `scripts/audit-workflow-baseline.json`\n- `packages/opencode/test/nocowboy/audit/graph/graph.test.ts`\n\n## AC\n\n- В `graph/import-cycles` больше нет self-записей; реальный `A → B → A` даёт ровно одну.\n- Self re-export виден явно в отдельной секции/покрытии, не как blocking error.\n- Baseline сокращён ровно на исчезнувшие 207 id (prune с reason), числа до/после приложены.\n- В `docs/releases/<version>-audit.md` нет строк `imports itself`.\n- Тесты: self re-export не цикл; настоящий цикл ловится.\n\n**Priority:** P1\n\n**Version при импорте:** v1.25.0\n\nSource: docs/backlog/working/1.25.0/audit-import-cycles-self-reexport-policy.md\nAudit #2 FAILED — re-opened for a fix: FAIL audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n    ✅ test packages/opencode/test/nocowboy/audit/semantic/live.test.ts\n  📌 Audit semantic live verifier [v1.26.0]\n    ✅ file docs/features/audit-semantic-live-ve\nAudit #2 FAILED — re-opened for a fix: FAIL audit-unsafe-leaks, audit-contract-drift, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n  📌 Self-application: аудит на самом NoCowboy как release-артефакт [v1.24.0]\n    ✅ test packages/opencode/test/nocowboy\nAudit #2 FAILED — re-opened for a fix: FAIL ui-localization-coverage, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n  📌 Harness multi runner [v1.26.5]\n    ✅ test packages/opencode/test/nocowboy/multi-runner.test.ts\n    ✅ file packages/opencode/src/noc",
       "source": "docs/backlog/working/1.25.0/audit-import-cycles-self-reexport-policy.md",
@@ -2609,24 +2609,13 @@
           "command": "cd packages/opencode && bun test test/nocowboy/audit/release-report.test.ts"
         }
       ],
-      "remediation": {
-        "reason": "FAIL ui-localization-coverage, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy\n  📌 Harness multi runner [v1.26.5]\n    ✅ test packages/opencode/test/nocowboy/multi-runner.test.ts\n    ✅ file packages/opencode/src/nocowboy/roadmap/runner-queue.ts\n    ✅ file packages/opencode/src/nocowboy/roadmap/multi-runner.ts\n    ✅ file docs/features/harness-multi-runner.md\n  📌 Harness slot pool [v1.26.5]\n    ✅ test packages/op",
-        "why": "the verifier named no failed directive; diagnose before choosing a fix",
-        "failed": [],
-        "agents": [
-          "architect",
-          "planner",
-          "worker",
-          "reviewer"
-        ],
-        "epic": false,
-        "at": "2026-11-09T03:08:41.030Z",
+      "review": {
+        "started_at": "2026-11-09T17:10:11.889Z",
+        "merged_at": "2026-11-09T17:23:13.059Z",
+        "merged_sha": "d56b196d8d86e8e538f1987265c39854f3a0e8ef",
         "attempts": 1
       },
-      "review": {
-        "attempts": 1,
-        "started_at": "2026-11-09T17:10:11.889Z"
-      }
+      "remediation_attempts": 1
     }
   ],
   "status_model": 2
