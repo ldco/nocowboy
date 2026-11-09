@@ -29,6 +29,7 @@ import {
 } from "./release-report"
 import { runAuditWorkflow, type AuditWorkflowResult } from "./workflow"
 import { parseLegalAttestationText } from "./legal/scanner"
+import { parseUiAttestationText } from "./ui/scanner"
 import type { SemanticAgent } from "./semantic/runner"
 import { createLivePolicyAgent, loadAuditPolicy } from "./policy/live"
 import { policyCacheIdentity } from "./policy/models"
@@ -68,6 +69,8 @@ export interface FullAuditReportOptions {
   sidecars?: boolean
   /** 152-FZ legal attestations JSON (array or `{ "attestations": [...] }`). */
   legalAttestations?: string
+  /** UI/UX manual-control attestations JSON (witness/date/reference per control). */
+  uiAttestations?: string
   /**
    * Opt-in: run the PM4 profile (static + native gates) and render its section.
    * Defaults to false; the report has no PM4 section and spawns nothing.
@@ -371,6 +374,7 @@ export async function runFullAuditReport(
   const legalAttestations = options.legalAttestations
     ? parseLegalAttestationText(options.legalAttestations)
     : undefined
+  const uiAttestations = options.uiAttestations ? parseUiAttestationText(options.uiAttestations) : undefined
 
   let agent = deps.semanticAgent
   let cacheModel = deps.semanticModel
@@ -398,6 +402,7 @@ export async function runFullAuditReport(
         security: true,
         legal: true,
         design: true,
+        ui: true,
         nocowboy: true,
         ...(agent
           ? {
@@ -408,6 +413,7 @@ export async function runFullAuditReport(
             }
           : {}),
         ...(legalAttestations ? { legalAttestations } : {}),
+        ...(uiAttestations ? { uiAttestations } : {}),
         ...(options.puppetmaster ? { puppetmaster: true } : {}),
         ...(deps.puppetMasterRunner ? { puppetMasterRunner: deps.puppetMasterRunner } : {}),
       }))

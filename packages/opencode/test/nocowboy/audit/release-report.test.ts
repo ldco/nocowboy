@@ -12,6 +12,7 @@ import {
 } from "@/nocowboy/audit/release-report"
 import type { AuditWorkflowResult } from "@/nocowboy/audit/workflow"
 import type { PrecisionReport } from "@/nocowboy/audit/precision"
+import { analyzeUiFiles } from "@/nocowboy/audit/ui"
 import { auditPuppetMaster, loadPuppetMasterFiles } from "@/nocowboy/audit/stacks/profiles/puppetmaster"
 
 const FINDING = createFinding({
@@ -187,6 +188,24 @@ describe("release report", () => {
     // The run summary states what part of the findings is confirmed evidence.
     expect(result.markdown).toContain("confirmed share 100.0%")
     expect(result.markdown).toContain("not run: no independent verifier attestation")
+  })
+
+  test("renders the UI/UX section from the workflow result", async () => {
+    const root = fixture()
+    const ui = analyzeUiFiles([{ path: "src/Page.tsx", source: `<img src="x.png" />\n` }], {
+      attestations: [
+        { controlId: "screen-reader-walkthrough", witness: "QA", date: "2026-11-01", reference: "run #7" },
+      ],
+    })
+    const result = await buildReleaseReport(
+      { root, version: "9.9.9", date: "2026-11-07", write: false },
+      { ...deps(), runWorkflow: async () => ({ ...workflow(), ui }) },
+    )
+    expect(result.markdown).toContain("## UI/UX and accessibility (WCAG 2.2)")
+    expect(result.markdown).toContain("`a11y/img-alt-missing`")
+    expect(result.markdown).toContain("`screen-reader-walkthrough` [checked]")
+    expect(result.markdown).toContain("attestation: QA / 2026-11-01 / run #7")
+    expect(result.markdown).toContain("`loading`: [unchecked]")
   })
 
   test("renders the PM4 section only when the opt-in flag is on", async () => {

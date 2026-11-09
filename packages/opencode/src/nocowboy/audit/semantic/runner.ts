@@ -21,7 +21,9 @@ import type { ContextBundle } from "../context/types"
 import { scanContextForInjection } from "../sandbox/injection"
 import { renderSemanticPrompt } from "./prompt"
 import { buildSemanticSlice, type SemanticSlice, type SemanticSliceLimits } from "./slice"
-import { toSemanticFinding, validateSemanticClaim } from "./validator"
+import { toSemanticFinding, validateSemanticClaim, type SemanticRejection } from "./validator"
+
+export type { SemanticRejection } from "./validator"
 
 export interface SemanticAgentRequest {
   subsystem: string
@@ -59,12 +61,6 @@ export interface SemanticAgent {
    * into the report. A fake without a policy simply omits it.
    */
   policy?(): import("../policy/report-types").AuditPolicySummary
-}
-
-export interface SemanticRejection {
-  /** The raw claim that failed validation. */
-  claim: unknown
-  problems: string[]
 }
 
 export type SemanticRunStatus = "clean" | "findings" | "unchecked"

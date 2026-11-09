@@ -43,6 +43,17 @@ export interface SemanticClaim {
   requirementId?: string
 }
 
+/**
+ * A claim the validator discarded, with every problem found. It lives here, in
+ * the leaf validator module, so a consumer that only needs the rejection shape
+ * (the UI/UX domain) does not import the runner and create an import cycle.
+ */
+export interface SemanticRejection {
+  /** The raw claim that failed validation. */
+  claim: unknown
+  problems: string[]
+}
+
 type SemanticValidationResult =
   | { ok: true; claim: SemanticClaim }
   | { ok: false; problems: string[] }

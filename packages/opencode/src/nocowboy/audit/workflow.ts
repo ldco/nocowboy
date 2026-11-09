@@ -66,6 +66,9 @@ import { buildSecurityReport, renderSecuritySection, runSecurityAudit, type Secu
 import { scanCodeQualityProject } from "./rules/code-quality"
 import { runLegalAudit, type LegalAttestation, type LegalResult } from "./legal/scanner"
 import { runDesignAudit, type DesignResult } from "./design"
+import { runUiAudit, type UiAttestation, type UiResult } from "./ui/scanner"
+import type { UiScreenshotArtifact } from "./ui/screenshots"
+import type { UiSemanticAgent } from "./ui/semantic"
 import {
   runNoCowboyProjectProfile,
   type NoCowboyProfileResult,
@@ -197,6 +200,18 @@ interface AuditWorkflowOptions {
    */
   design?: boolean
   /**
+   * Run the UI/UX and accessibility pass (WCAG 2.2 deterministic checks, the
+   * injected semantic share, screenshots and manual attestations). Off by
+   * default for the same reason as `legal`: it is a full-report pass.
+   */
+  ui?: boolean
+  /** Attestations for the UI manual controls; every control is `unchecked` without them. */
+  uiAttestations?: readonly UiAttestation[]
+  /** Attached loading/empty/error screenshots; a missing artifact stays `unchecked`. */
+  uiScreenshots?: readonly UiScreenshotArtifact[]
+  /** Injected model seam for the UI semantic pass; omitted means `unchecked`. */
+  uiSemanticAgent?: UiSemanticAgent
+  /**
    * Persistent run cache. Omitted means no cache; `null` disables it
    * explicitly. The merge gate names the default path so repeated gate runs on
    * an unchanged tree skip the detector pass. A semantic pass and a baseline
@@ -256,6 +271,8 @@ export interface AuditWorkflowResult {
   legal?: LegalResult
   /** Design/styles section: findings plus the zone coverage ledger (full reports only). */
   design?: DesignResult
+  /** UI/UX and accessibility section: deterministic, semantic and screenshots (full reports only). */
+  ui?: UiResult
   /** PuppetMaster 4 profile result and findings, when the opt-in pass ran. */
   puppetMaster?: PuppetMasterAuditResult
   /** NoCowboy project profile: artifact composition and native gate outcomes. */
@@ -856,6 +873,13 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
   // the source cache and never enters the merge gate. Its findings are a
   // separate section, so a design hypothesis cannot change the ratchet.
   const design: DesignResult | undefined = options.design ? runDesignAudit(root) : undefined
+  const ui: UiResult | undefined = options.ui
+    ? await runUiAudit(root, {
+        ...(options.uiAttestations ? { attestations: options.uiAttestations } : {}),
+        ...(options.uiScreenshots ? { screenshots: options.uiScreenshots } : {}),
+        ...(options.uiSemanticAgent ? { semanticAgent: options.uiSemanticAgent } : {}),
+      })
+    : undefined
   let codeQuality: CodeQualityReport | undefined
   if (options.codeQuality) {
     const qualityScan = await scanCodeQualityProject(root, { files: computed.targets })
@@ -1013,6 +1037,7 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     ...(security ? { security } : {}),
     ...(legal ? { legal } : {}),
     ...(design ? { design } : {}),
+    ...(ui ? { ui } : {}),
     ...(puppetMaster ? { puppetMaster } : {}),
     ...(nocowboy ? { nocowboy } : {}),
     stacks,

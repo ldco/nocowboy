@@ -29,6 +29,7 @@ import type { SemanticSlice, SliceEdge, SliceSymbol } from "./slice"
 import { renderSemanticCodeQualitySection } from "./code-quality"
 import { renderSemanticSecuritySection } from "./security"
 import { renderSemanticLegalSection } from "../legal/semantic"
+import { renderUiSemanticSection } from "../ui/semantic"
 import { renderSemanticDevopsSection } from "./devops"
 
 export type SemanticPromptPack = Pick<LanguagePack, "language" | "title" | "idioms">
@@ -44,6 +45,7 @@ export const SEMANTIC_PROMPT_SECTIONS = {
   codeQuality: "## Code-quality focus",
   devops: "## DevOps topology focus",
   legal: "## Legal (152-ФЗ) focus",
+  ui: "## UI/UX focus",
   security: "## Security focus",
   idioms: "## Idioms and typical defects",
   graph: "## Graph slice",
@@ -171,6 +173,8 @@ export function renderSemanticPrompt(input: SemanticPromptInput): string {
   lines.push(...renderSemanticDevopsSection())
 
   lines.push(...renderSemanticLegalSection())
+
+  lines.push(...renderUiSemanticSection())
 
   lines.push(...renderSemanticSecuritySection())
 

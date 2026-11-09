@@ -37,6 +37,7 @@ import { API_RULES } from "./contract/api"
 import { DATABASE_RULES } from "./rules/database"
 import { LEGAL_RULE_DESCRIPTORS } from "./legal/catalog"
 import { DESIGN_RULES } from "./design"
+import { UI_RULE_DESCRIPTORS } from "./ui/catalog"
 import { DEVOPS_RULES } from "./rules/devops"
 import { PERF_RULES } from "./perf/index"
 import { RISE_RULES } from "./rules/architecture/catalog"
@@ -395,6 +396,11 @@ export const CORE_RULES: readonly AuditRule[] = [
   // CSS architecture, visual regressions); append-only. Hypothesis posture:
   // only a rule the design clean fixture proves silent may advertise blocking.
   ...DESIGN_RULES.map(registryDescriptor),
+  // UI/UX and accessibility domain (WCAG 2.2): semantic HTML, ARIA, labels,
+  // contrast, keyboard, states, forms, dangerous actions, responsive and
+  // i18n/RTL. Append-only; hypothesis posture until the clean corpus proves a
+  // rule silent, so only the evidence-backed rules are blocking-eligible.
+  ...UI_RULE_DESCRIPTORS.map(registryDescriptor),
   // StackPack rules (framework-specific: Next.js, SvelteKit, Nuxt); append-only.
   // The catalogue carries metadata only; the pack modules load on detection.
   ...STACK_RULES.map(

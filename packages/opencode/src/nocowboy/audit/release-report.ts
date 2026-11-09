@@ -64,7 +64,10 @@ import { renderSecuritySection, type SecurityReport } from "./rules/security"
 import { renderLegalSection } from "./legal/report"
 import { renderDesignSection } from "./design/report"
 import type { DesignResult } from "./design/types"
+import { renderUiSection } from "./ui/report"
+import type { UiResult } from "./ui/scanner"
 import { parseLegalAttestationText, type LegalResult } from "./legal/scanner"
+import { parseUiAttestationText } from "./ui/scanner"
 import { renderDepsSection, type DepsAuditReport } from "./deps/report"
 import { renderDevopsSection, runDevopsAudit, type DevopsAuditResult } from "./rules/devops"
 import { renderPerfSection, runPerfAudit, type PerfAuditResult } from "./perf/index"
@@ -142,6 +145,8 @@ interface AuditReportOptions {
   attestations?: string
   /** 152-FZ legal attestations as JSON text (array or `{ "attestations": [...] }`). */
   legalAttestations?: string
+  /** UI/UX manual-control attestations as JSON text (witness/date/reference per control). */
+  uiAttestations?: string
   /**
    * Fail the build instead of only marking a confirmed finding that has no
    * independent verdict. The release path leaves this off and relies on the
@@ -296,6 +301,8 @@ interface AuditReportData {
   legal?: LegalResult
   /** Design/styles section; absent when the workflow did not run it. */
   design?: DesignResult
+  /** UI/UX and accessibility section; absent when the workflow did not run it. */
+  ui?: UiResult
   precision: PrecisionReport
   adversarial: AdversarialSummary
   /** Agent audit outcomes; absent on a scan-only completion artifact. */
@@ -788,6 +795,7 @@ function renderAuditReport(data: AuditReportData): string {
   if (data.rustGui && data.rustGui.length > 0) lines.push(...renderRustGuiSection(data.rustGui))
   lines.push(...renderLegalSection(data.legal))
   lines.push(...renderDesignSection(data.design))
+  lines.push(...renderUiSection(data.ui))
   lines.push(...renderSecuritySection(data.security))
   if (data.puppetMaster) {
     lines.push(...renderPuppetMasterSection(data.puppetMaster))
@@ -1131,6 +1139,7 @@ export async function buildAuditReport(
   const legalAttestations = options.legalAttestations
     ? parseLegalAttestationText(options.legalAttestations)
     : undefined
+  const uiAttestations = options.uiAttestations ? parseUiAttestationText(options.uiAttestations) : undefined
   const workflow = await (deps.runWorkflow ??
     ((input) =>
       runAuditWorkflow({
@@ -1141,8 +1150,10 @@ export async function buildAuditReport(
         security: true,
         legal: true,
         design: true,
+        ui: true,
         nocowboy: true,
         ...(legalAttestations ? { legalAttestations } : {}),
+        ...(uiAttestations ? { uiAttestations } : {}),
         ...(options.puppetmaster ? { puppetmaster: true } : {}),
       })))({
     root,
@@ -1261,6 +1272,7 @@ export async function buildAuditReport(
     ...(workflow.security ? { security: workflow.security } : {}),
     ...(workflow.legal ? { legal: workflow.legal } : {}),
     ...(workflow.design ? { design: workflow.design } : {}),
+    ...(workflow.ui ? { ui: workflow.ui } : {}),
     ...(workflow.nocowboy ? { nocowboy: workflow.nocowboy } : {}),
     ...(workflow.stacks.coverage.length > 0 ? { stacks: workflow.stacks.coverage } : {}),
     ...(workflow.rustGui ? { rustGui: workflow.rustGui } : {}),

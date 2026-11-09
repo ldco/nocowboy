@@ -6,6 +6,7 @@ import { cmd } from "./cmd"
 import { parseFindings } from "@/nocowboy/audit/finding"
 import { runBaselineCommand, type BaselineCommandArgs } from "@/nocowboy/audit/baseline-command"
 import { parseLegalAttestationText } from "@/nocowboy/audit/legal/scanner"
+import { parseUiAttestationText } from "@/nocowboy/audit/ui/scanner"
 import type { AuditBaselineKind } from "@/nocowboy/audit/baseline"
 import {
   coreRegistry,
@@ -231,6 +232,8 @@ export interface ReleaseReportArgs {
   attestations?: string
   /** 152-FZ legal attestations JSON file (witness/date/reference per control). */
   legalAttestations?: string
+  /** UI/UX manual-control attestations JSON file (witness/date/reference per control). */
+  uiAttestations?: string
   /** Fail when a confirmed finding has no recorded verdict. */
   requireVerdicts?: boolean
   /** Artifact path; defaults to docs/releases/<version>-audit.md. */
@@ -272,6 +275,16 @@ export async function runReleaseReport(
       return 1
     }
   }
+  let uiAttestations: string | undefined
+  if (args.uiAttestations) {
+    const path = resolvePath(root, args.uiAttestations)
+    try {
+      uiAttestations = readFileSync(path, "utf-8")
+    } catch (error) {
+      io.err(`audit release-report: cannot read UI attestations: ${error instanceof Error ? error.message : String(error)}`)
+      return 1
+    }
+  }
   let result
   try {
     const version = args.version ?? readReleaseVersion(root)
@@ -282,6 +295,7 @@ export async function runReleaseReport(
       ...(args.baselineRef ? { baselineRef: args.baselineRef } : {}),
       ...(attestations ? { attestations } : {}),
       ...(legalAttestations ? { legalAttestations } : {}),
+      ...(uiAttestations ? { uiAttestations } : {}),
       ...(args.requireVerdicts ? { requireVerdicts: true } : {}),
       ...(args.output ? { output: args.output.startsWith("/") ? args.output : join(root, args.output) } : {}),
       write: args.json !== true,
@@ -420,6 +434,8 @@ export interface FullArgs {
   attestations?: string
   /** 152-FZ legal attestations JSON file (witness/date/reference per control). */
   legalAttestations?: string
+  /** UI/UX manual-control attestations JSON file (witness/date/reference per control). */
+  uiAttestations?: string
   /** Opt-in: run the PuppetMaster 4 profile (static + native gates). */
   puppetmaster?: boolean
   /** Orchestrator: run every domain (project and completion) in one budgeted run. */
@@ -624,6 +640,15 @@ export async function runFull(args: FullArgs = {}, io: AuditIO = consoleIO, deps
       return 1
     }
   }
+  let uiAttestations: ReturnType<typeof parseUiAttestationText> | undefined
+  if (args.uiAttestations) {
+    try {
+      uiAttestations = parseUiAttestationText(readFileSync(resolvePath(root, args.uiAttestations), "utf-8"))
+    } catch (error) {
+      io.err(`audit: cannot read UI attestations: ${error instanceof Error ? error.message : String(error)}`)
+      return 1
+    }
+  }
   const runsLegal = legalAttestations !== undefined || args.report === true || args.out !== undefined
   // A filtered run sees a subset of the tree; rendering the whole-tree
   // baselines against it would misreport every untouched entry as fixed.
@@ -658,10 +683,11 @@ export async function runFull(args: FullArgs = {}, io: AuditIO = consoleIO, deps
       ...(args.owner ? { updateOwner: args.owner } : {}),
       ...(args.expires ? { updateExpires: args.expires } : {}),
       ...(agent ? { semantic: { agent, ...(semanticLimits ?? {}), ...(semanticCache ? { cache: semanticCache } : {}) } } : {}),
-      ...(args.language ? {} : { security: true }),
+      ...(args.language ? {} : { security: true, ui: true }),
       ...(runsLegal ? { legal: true } : {}),
       ...(args.report || args.out ? { design: true } : {}),
       ...(legalAttestations ? { legalAttestations } : {}),
+      ...(uiAttestations ? { uiAttestations } : {}),
       ...(args.puppetmaster ? { puppetmaster: true } : {}),
     })
   } catch (error) {
@@ -1471,6 +1497,10 @@ export const AuditCommand = cmd({
               type: "string",
               describe: "152-FZ legal attestations JSON file (witness/date/reference per control)",
             })
+            .option("ui-attestations", {
+              type: "string",
+              describe: "UI/UX manual-control attestations JSON file (witness/date/reference per control)",
+            })
             .option("require-verdicts", {
               type: "boolean",
               default: false,
@@ -1491,6 +1521,7 @@ export const AuditCommand = cmd({
           baselineRef?: string
           attestations?: string
           legalAttestations?: string
+          uiAttestations?: string
           requireVerdicts: boolean
           output?: string
           json: boolean
@@ -1501,6 +1532,7 @@ export const AuditCommand = cmd({
             ...(args.baselineRef ? { baselineRef: args.baselineRef } : {}),
             ...(args.attestations ? { attestations: args.attestations } : {}),
             ...(args.legalAttestations ? { legalAttestations: args.legalAttestations } : {}),
+            ...(args.uiAttestations ? { uiAttestations: args.uiAttestations } : {}),
             ...(args.requireVerdicts ? { requireVerdicts: true } : {}),
             ...(args.output ? { output: args.output } : {}),
             json: args.json,
@@ -1636,6 +1668,10 @@ export const AuditCommand = cmd({
               type: "string",
               describe: "152-FZ legal attestations JSON file (witness/date/reference per control)",
             })
+            .option("ui-attestations", {
+              type: "string",
+              describe: "UI/UX manual-control attestations JSON file (witness/date/reference per control)",
+            })
             .option("puppetmaster", {
               type: "boolean",
               default: false,
@@ -1682,6 +1718,7 @@ export const AuditCommand = cmd({
           date?: string
           attestations?: string
           legalAttestations?: string
+          uiAttestations?: string
           puppetmaster?: boolean
           all?: boolean
           project?: boolean
@@ -1710,6 +1747,7 @@ export const AuditCommand = cmd({
             date: args.date,
             attestations: args.attestations,
             legalAttestations: args.legalAttestations,
+            uiAttestations: args.uiAttestations,
             puppetmaster: args.puppetmaster,
             all: args.all,
             project: args.project,
