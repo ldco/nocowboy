@@ -199,9 +199,10 @@ root-cwd `bun test`, which the root `bunfig.toml` forbids. Directives are now
 `cd packages/<pkg> && bun test <path>`, and the sibling item
 `audit-graph-core-rules` merged the two prerequisites this item depends on:
 
-- `84a835180c` removed the 22 new `graph/dead-exports` findings at source (no
-  baseline acceptance), so the repository ratchet reports 0 new findings;
-- the same commit made the graph audit parse each file once
+- `84a835180c` removed 17 of the 22 new `graph/dead-exports` findings at source
+  (no baseline acceptance), and its sibling `f84d54d866` removed the remaining 5
+  certification-contract types, so the repository ratchet reports 0 new findings;
+- `84a835180c` also made the graph audit parse each file once
   (`parseFileStructure` in `@nocowboy/indexing`), so the full scan stays inside
   the ≤60 s budget instead of parsing every file three times.
 
@@ -258,6 +259,23 @@ durationMs 37787     files 3069
 new 0   fixed(present) 19   unseen(absent file) 7   legacy 870
 fixed by rule: graph/dead-exports x19
 unseen by rule: graph/dead-exports x4, graph/unreachable-symbols x3 (all under packaging/mcp-servers/)
+```
+
+The two entry points the roadmap and the merge gate run agree on the post-prune
+state:
+
+```
+$ bun scripts/graph-audit.ts
+new findings: 0
+legacy findings (baseline): 870
+fixed baseline entries: 0
+baseline entries whose files are absent from this tree (kept, not fixed): 7
+✅ graph audit passed: no new findings
+
+$ bun run --cwd packages/opencode --conditions=browser src/index.ts audit baseline --graph --check
+audit baseline graph: 1072 scanned, baseline 877 -> 877 entries
+  new 0, fixed 0, unseen 7, added 0, removed 0, preserved 0
+audit baseline: OK (no new findings)
 ```
 
 ```
@@ -404,8 +422,18 @@ fixed and are never pruned on absence:
 ### Policy: dead code stays `hypothesis`, no graph rule blocks
 
 The merge-gate policy table `packages/opencode/src/nocowboy/audit/precision/policy.ts`
-(`BLOCKING_RULE_POLICY`) contains no `graph/*` rule. Measured on the current
-trunk:
+(`BLOCKING_RULE_POLICY`) contains no `graph/*` rule, so every graph rule resolves
+to `undefined`:
+
+```
+blockingPolicyFor("any", "graph/import-cycles") = undefined
+blockingPolicyFor("any", "graph/self-reexport") = undefined
+blockingPolicyFor("any", "graph/layer-violations") = undefined
+blockingPolicyFor("any", "graph/dead-exports") = undefined
+blockingPolicyFor("any", "graph/unreachable-symbols") = undefined
+```
+
+Measured on the current trunk:
 
 ```
 graph/import-cycles       findings   14  confidence ["confirmed"]  blocking false
