@@ -576,7 +576,7 @@
     {
       "id": "audit-stack-jvm-php-ruby-dotnet",
       "title": "Audit stack jvm php ruby dotnet",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level"
@@ -617,8 +617,10 @@
         }
       ],
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-09T23:07:15.535Z"
+        "started_at": "2026-11-09T23:07:15.535Z",
+        "merged_at": "2026-11-09T23:24:29.571Z",
+        "merged_sha": "e5f7cb3d0ce1512721bbf3e74407be677d8fde55",
+        "attempts": 1
       }
     },
     {

@@ -1,0 +1,163 @@
+{
+  "version": 2,
+  "feature": "audit-stack-jvm-php-ruby-dotnet",
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "deepseek/deepseek-v4-pro"
+    },
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "dd99bea55e99a0db566864dea78237e048e1e476",
+    "ac": [
+      {
+        "id": "ac-1-detect-all-eight",
+        "status": "pass",
+        "evidence": "stacks/ (4 files, incl. trunk's tauri-elixir-phoenix.test.ts): 80 pass / 0 fail. jvm-php-ruby-dotnet.test.ts 'detection' proves Spring (Maven pom.xml + Gradle build.gradle.kts), Laravel (composer), Rails (Gemfile), .NET (csproj SDK), four PHP runtimes. stack-packs.test.ts asserts registry.ids() === implementedStackIds() and the exact 38-id literal list, plus every STACK_RULES rule present in core registry. conformance: 38 stack pack(s), 494 rule(s)."
+      },
+      {
+        "id": "ac-2-required-defects",
+        "status": "pass",
+        "evidence": "'required defect classes' asserts exact ruleId sets (spring-boot 4, laravel 3, rails 2, dotnet 4) and 'long-lived PHP workers' asserts all three worker rules fire per runtime; Swoole WebSocket-without-shutdown pinned. Registry+workflow tests: 58 pass / 0 fail."
+      },
+      {
+        "id": "ac-3-clean-no-fp-unchecked",
+        "status": "pass",
+        "evidence": "'clean ... produce no finding' iterates 8 clean fixtures to []; LINQ-to-Objects/response.Result guards proven; Ktor and Symfony reported coverage.status==='unchecked' with findings===[]. Pack conformance runs bad/good corpus through scanStack at load."
+      },
+      {
+        "id": "ac-4-report-stack-evidence",
+        "status": "pass",
+        "evidence": "'the report has a stack section with the finding and its evidence' asserts renderStackSection contains '## Stack packs', 'checked', '### Framework rule evidence', 'stack/spring-boot/jpa-n-plus-one', 'findByOrderId', 'pom.xml declares spring-boot-starter-web'."
+      }
+    ],
+    "checks": [
+      {
+        "id": "security",
+        "status": "pass",
+        "evidence": "New rules are security detections (CSRF wildcard, mass assignment, admin-no-auth, strong-params, worker state leakage) each carrying bad/good fixtures; conformance refuses a pack whose clean case produces a finding. Precision guards deliberate and documented (EF N+1 DbContext receiver, sync-over-async call result, CSRF wildcard entry, env() bootstrap/database scope)."
+      },
+      {
+        "id": "data",
+        "status": "n/a",
+        "evidence": "No schema/migration/data-format change; pure in-memory source-text matchers."
+      },
+      {
+        "id": "ui",
+        "status": "n/a",
+        "evidence": "No UI/CLI surface change."
+      },
+      {
+        "id": "infra",
+        "status": "n/a",
+        "evidence": "No infra/deployment change."
+      },
+      {
+        "id": "deps",
+        "status": "n/a",
+        "evidence": "No new dependency; packs import only existing modules (languages/matcher, stacks/match, JSON fixtures). No package.json/lockfile change in this commit's diff."
+      },
+      {
+        "id": "architect_signoff",
+        "status": "pass",
+        "evidence": "Shared-core edits are the minimal semantic split and survive the rebase: (1) registry.ts hasLanguagePack()/languagePackLanguages() present at lines 171/180 and correctly exclude stack rules — hasLanguagePack('rust')=true (tauri has a real rust language pack), hasLanguagePack('elixir')=false (phoenix stack rules do not cover elixir), hasLanguagePack('java')=false/'php'=false; (2) workflow.ts call sites swapped to hasLanguagePack (covered by workflow/ tests, 58 pass). Conflict resolution is a genuine union: 38 loaders alphabetically sorted === implementedStackIds(), containing trunk's phoenix/tauri AND the 8 new packs, no duplicates; stack-packs.test.ts expectation is the full 38-id literal list, no side dropped, no assertion weakened. Alternative considered and rejected: registering stack rules outside the language-keyed registry (rejected — a finding must carry its language). Rollback: revert the two registry methods, three workflow call sites, and isStackRuleId/STACK_RULE_PREFIX in stacks/types.ts; isolated to registry.ts/workflow.ts/types.ts."
+      }
+    ],
+    "at": "2026-11-09T23:23:54.108Z"
+  },
+  "verify": {
+    "tree": "dd99bea55e99a0db566864dea78237e048e1e476",
+    "commands": [
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/stacks/packs/spring.ts'",
+        "exit": 0,
+        "duration_ms": 7
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/stacks/packs/laravel.ts'",
+        "exit": 0,
+        "duration_ms": 7
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/stacks/packs/rails.ts'",
+        "exit": 0,
+        "duration_ms": 7
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/stacks/packs/dotnet.ts'",
+        "exit": 0,
+        "duration_ms": 8
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/stacks/packs/php-runtime.ts'",
+        "exit": 0,
+        "duration_ms": 6
+      },
+      {
+        "cmd": "test -f 'docs/features/audit-stack-jvm-php-ruby-dotnet.md'",
+        "exit": 0,
+        "duration_ms": 9
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/stacks/jvm-php-ruby-dotnet.test.ts",
+        "exit": 0,
+        "duration_ms": 1008
+      },
+      {
+        "cmd": "bun run typecheck",
+        "exit": 0,
+        "duration_ms": 300
+      }
+    ],
+    "at": "2026-11-09T23:24:29.438Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/audit-stack-jvm-php-ruby-dotnet",
+    "merged_sha": "e5f7cb3d0ce1512721bbf3e74407be677d8fde55",
+    "head": "e5f7cb3d0ce1512721bbf3e74407be677d8fde55",
+    "tree": "dd99bea55e99a0db566864dea78237e048e1e476",
+    "at": "2026-11-09T23:24:29.570Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "e5f7cb3d0ce1 vs e5f7cb3d0ce1"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-09T22:37:46.255Z"
+  }
+}
