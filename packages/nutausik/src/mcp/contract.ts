@@ -9,7 +9,7 @@
 /** Memory entry types accepted by nutausik_memory_add. */
 export const MEMORY_TYPES = ["pattern", "gotcha", "convention", "context", "dead_end"] as const
 
-export interface MemoryToolSpec {
+interface MemoryToolSpec {
   name: string
   required: readonly string[]
   properties: readonly string[]
@@ -41,7 +41,7 @@ export const CERTIFICATION_TOOL_CONTRACT: readonly MemoryToolSpec[] = [
 ]
 
 /** One tool call the harness client makes; every argument must be declared. */
-export interface HarnessClientCall {
+interface HarnessClientCall {
   tool: string
   args: readonly string[]
 }

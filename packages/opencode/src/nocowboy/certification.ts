@@ -17,9 +17,9 @@
 import { gatesRunnable, type MemoryStatus } from "./memory-adapter"
 
 /** How a `done` was certified. `unchecked` means nothing ran — never a pass. */
-export type CertificationState = "gates" | "degraded" | "manual" | "blocked"
+type CertificationState = "gates" | "degraded" | "manual" | "blocked"
 
-export interface CertificationInput {
+interface CertificationInput {
   /** Last observed availability of the memory/gate endpoint. */
   memoryStatus: MemoryStatus
   /** The caller explicitly overrides the gate: `ac_verified: true`. */
@@ -28,7 +28,7 @@ export interface CertificationInput {
   evidence: boolean
 }
 
-export interface CertificationDecision {
+interface CertificationDecision {
   allowed: boolean
   state: CertificationState
   /** Present for every non-`gates` decision: states what did or did not run. */
