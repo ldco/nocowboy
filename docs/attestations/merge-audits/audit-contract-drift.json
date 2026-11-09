@@ -1,20 +1,173 @@
 {
-  "version": 1,
+  "version": 2,
   "feature": "audit-contract-drift",
-  "branch": "task/audit-contract-drift",
-  "merged_sha": "77241be07ec633c6217c2700b716d1251be8bb49",
-  "head": "77241be07ec633c6217c2700b716d1251be8bb49",
-  "tree": "ad7f2af1e961e2879b83c3e63284305e1f37c1b8",
-  "at": "2026-11-08T20:48:31.518Z",
-  "source": "reconcile",
-  "checks": [
-    {
-      "name": "branch-in-trunk-history",
-      "ok": true
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "openrouter/qwen/qwen3.8-flash"
     },
-    {
-      "name": "branch-carries-own-commits",
-      "ok": true
-    }
-  ]
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "ca65851f2f34413c4e1446ef00331338ef276bfe",
+    "ac": [
+      {
+        "id": "1",
+        "status": "pass",
+        "evidence": "contract.test.ts:145 (tool w/o permission, permission w/o tool, tool w/o handler → findings), :161 (complete registry clean), :469 (real repo registry clean, findings pinned to []). Suite green: 37 pass / 0 fail."
+      },
+      {
+        "id": "2",
+        "status": "pass",
+        "evidence": "contract.test.ts:170 emit-without-subscriber + subscriber-without-emit; :181 matched pair clean; :185 global sink; :191 allowlist suppresses exactly its target; :206 justification required."
+      },
+      {
+        "id": "3",
+        "status": "pass",
+        "evidence": "contract.test.ts:268 merged+verify:[] caught (incident fixture); :278 missing command/script findings, planned items not flagged; :288 runnable verify clean; :294-342 --cwd/cd resolution incl. missing-file still a finding. Critical AC verified."
+      },
+      {
+        "id": "4",
+        "status": "pass",
+        "evidence": "fixture(\"roadmap\",\"incident-2026-11-06\") loaded at :268 and in the drift-fixture coverage list :516; the 37/0 run proves the hole is caught."
+      },
+      {
+        "id": "5",
+        "status": "pass",
+        "evidence": "contract.test.ts:221 command entry↔file both directions; :251 skill entry↔file both directions; clean counterparts :233/:262; alias resolution :237/:241."
+      },
+      {
+        "id": "6",
+        "status": "pass",
+        "evidence": "contract.test.ts:417 FastAPI POST w/o schema → finding, :425 model param clean, :429 Go unregistered handler → finding, :437 registered clean; adapters run over the real repo (:469) with TS rules still clean. Fixture coverage test (:510) requires every rule id observed."
+      },
+      {
+        "id": "7",
+        "status": "pass",
+        "evidence": "contract.test.ts:510 every CONTRACT_RULES id exercised by a drift fixture — new withTaskDatabase(\"task-drift-reopened\") added to the list; :529 every clean fixture stays clean. Both pass."
+      },
+      {
+        "id": "8",
+        "status": "pass",
+        "evidence": "`bun test test/nocowboy/audit/contract/contract.test.ts` → 37 pass / 0 fail / 122 expect calls (4.68s); isolated runner `bun run test` → PASS 3.8s; roadmap-task-link.test.ts → 6 pass / 0 fail; `bun run typecheck` (tsgo --noEmit) exit 0."
+      }
+    ],
+    "checks": [
+      {
+        "id": "deps",
+        "status": "pass",
+        "evidence": "No dependency changes. Diff touches only src/nocowboy/audit/contract/{roadmap,task-drift}.ts, rules/contract.ts, two test files, one fixture pair, one doc. `git diff --stat 63f5c0072d...HEAD` = 8 files, +306/−12; nothing unrelated."
+      },
+      {
+        "id": "architect_signoff",
+        "status": "pass",
+        "evidence": "Public surface change is additive: TrackedRoadmapFeature gains `reopenedAt: string | null`, TaskLinkFact gains `completedAt: string | null`, ContractAuditOptions gains optional `taskRoot?: string` (default = audited root, so scripts/contract-audit.ts behavior is unchanged). Consumers are exactly task-drift.ts, rules/contract.ts and the two adapted tests (grep of detectTaskDrift/TrackedRoadmapFeature/loadTaskLinkFacts) — typecheck exit 0 proves no missed construction site. Rollback = revert two commits; no data migration, no stored-state change."
+      },
+      {
+        "id": "data",
+        "status": "pass",
+        "evidence": "Read-only SQLite access; query widened to select completed_at. Real board (main checkout .nutausik/nutausik.db) has the column (schema inspected); pre-adoption DBs without feature_id/kind still short-circuit to {tasks:[]}; a DB missing completed_at would land in the documented coverage-gap error path, not crash."
+      },
+      {
+        "id": "security",
+        "status": "pass",
+        "evidence": "No new input surface. taskRoot is an internal audit option, not user input; git rev-parse is spawned with an argument array, no shell interpolation."
+      }
+    ],
+    "at": "2026-11-09T19:01:09.644Z"
+  },
+  "verify": {
+    "tree": "ca65851f2f34413c4e1446ef00331338ef276bfe",
+    "commands": [
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/contract/contract.test.ts",
+        "exit": 0,
+        "duration_ms": 3590
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/rules/contract.ts'",
+        "exit": 0,
+        "duration_ms": 8
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/contract/typescript.ts'",
+        "exit": 0,
+        "duration_ms": 8
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/contract/roadmap.ts'",
+        "exit": 0,
+        "duration_ms": 7
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/contract/python.ts'",
+        "exit": 0,
+        "duration_ms": 7
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/contract/go.ts'",
+        "exit": 0,
+        "duration_ms": 8
+      },
+      {
+        "cmd": "test -f 'scripts/contract-audit.ts'",
+        "exit": 0,
+        "duration_ms": 7
+      },
+      {
+        "cmd": "test -f 'docs/features/audit-contract-drift.md'",
+        "exit": 0,
+        "duration_ms": 8
+      }
+    ],
+    "at": "2026-11-09T19:01:48.600Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/audit-contract-drift",
+    "merged_sha": "6e00c40606de5d70fd8869b7b3c561811a63fc57",
+    "head": "6e00c40606de5d70fd8869b7b3c561811a63fc57",
+    "tree": "ca65851f2f34413c4e1446ef00331338ef276bfe",
+    "at": "2026-11-09T19:01:48.706Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "6e00c40606de vs 6e00c40606de"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-09T18:38:09.156Z"
+  }
 }
