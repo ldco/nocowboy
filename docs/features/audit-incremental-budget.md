@@ -109,3 +109,53 @@ The runner's default scope is `listAuditSourceFiles(root)` filtered to files
 with a structured AST. The existing scope policy already excludes
 `.nocowboy/**` harness worktrees, test fixtures and generated code, so a
 worktree is never scanned as a second copy of the repository.
+
+## Re-verification after audit #2
+
+Re-checked on 2026-11-09 (audit #2 had reopened this feature, together with
+five others, on a verify-directive failure that turned out to be a harness bug,
+not a regression here).
+
+The failure was the *cwd*, not the code. Audit #2 compiled the feature's
+`{ type: "test", path: "packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts" }`
+directive into `bun test '<repo-root-relative path>'` and ran it with cwd = the
+repository root. The root `bunfig.toml` sets
+`[test] root = "./do-not-run-tests-from-root"`, so bun exits 1 before scanning:
+
+```
+Failed to scan non-existent root directory for tests: ".../do-not-run-tests-from-root"
+```
+
+`compileVerify` (`packages/opencode/src/nocowboy/roadmap/verify.ts`) now derives
+the owning workspace package from the path layout (`<workspaceDir>/<pkg>/...`,
+still pure — no `package.json` lookup) and compiles the directive to run from
+that package root:
+
+```
+cd 'packages/opencode' && bun test 'test/nocowboy/audit/incremental/incremental.test.ts'
+```
+
+A path outside every workspace package keeps the root-relative form. Pinned by
+`test/nocowboy/roadmap/verify.test.ts`. Run from the repository root, the
+compiled form passes (`7 pass` in that suite), while the pre-fix
+`bun test 'packages/opencode/test/nocowboy/roadmap/verify.test.ts'` still exits
+1 with the scan error above.
+
+Evidence on this tree:
+
+| command (cwd = `packages/opencode`) | result |
+|---|---|
+| `bun test test/nocowboy/audit/incremental/incremental.test.ts` | 19 pass, 0 fail, 105 `expect()` calls |
+| `bun test test/nocowboy/roadmap/verify.test.ts` | 7 pass, 0 fail, 14 `expect()` calls |
+| `bun run typecheck` | exit 0 |
+
+End to end through the fixed compiler: `compileVerify` produced the commands
+above for this feature, and all three of its directives (the incremental
+suite, the compiler suite, and `test -f` on this document) exit `0` when
+executed from the repository root.
+
+All six acceptance criteria are exercised by `incremental.test.ts`: the
+zero-LLM repeat run, one-hop diff-zone invalidation, diff-mode graph neighbours,
+budget exhaustion with coverage plus the unchecked list and exit code, and cache
+invalidation on a rule-version or graph-hash change. No source change under
+`src/nocowboy/audit/incremental` was needed.
