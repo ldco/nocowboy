@@ -278,7 +278,8 @@
       "tag": "v1.26.0"
     },
     {
-      "tag": "v1.26.5"
+      "tag": "v1.26.5",
+      "description": "Harness: multi-runner и durable slot pool, merge-queue по умолчанию, auto-merge по PASS, конвейер ревью на item, workspace lease, метрики item'ов, resource governor, review-quality guard, width-8 benchmark, batch touch map, audit scope"
     }
   ],
   "features": [],

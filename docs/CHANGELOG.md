@@ -1397,7 +1397,7 @@
   `verify:test packages/opencode/test/nocowboy/prompt-eval/gate.test.ts`
   `verify:test packages/opencode/test/nocowboy/prompt-eval/inventory.test.ts`
 
-## v1.26.5
+## v1.26.5 — Harness: multi-runner и durable slot pool, merge-queue по умолчанию, auto-merge по PASS, конвейер ревью на item, workspace lease, метрики item'ов, resource governor, review-quality guard, width-8 benchmark, batch touch map, audit scope
 
 - **DONE** Harness audit scope
   `verify:test packages/opencode/test/nocowboy/roadmap-audit-scope.test.ts`
