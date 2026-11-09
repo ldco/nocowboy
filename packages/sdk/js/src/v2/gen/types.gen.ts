@@ -6380,6 +6380,7 @@ export type ProviderListData = {
   query?: {
     directory?: string;
     workspace?: string;
+    models?: "full" | "none";
   };
   url: "/provider";
 };

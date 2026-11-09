@@ -3043,6 +3043,7 @@ export type ProviderListData = {
   path?: never;
   query?: {
     directory?: string;
+    models?: "full" | "none";
   };
   url: "/provider";
 };

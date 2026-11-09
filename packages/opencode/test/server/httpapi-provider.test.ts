@@ -385,6 +385,46 @@ describe("provider HttpApi", () => {
   )
 
   it.instance(
+    "serves a lean provider list without model details",
+    Effect.gen(function* () {
+      const instance = yield* TestInstance
+      const headers = { "x-nocowboy-directory": instance.directory }
+
+      const full = yield* Effect.promise(() => Promise.resolve(app().request("/provider", { headers })))
+      const lean = yield* Effect.promise(() => Promise.resolve(app().request("/provider?models=none", { headers })))
+      const rejects = yield* Effect.promise(() =>
+        Promise.resolve(app().request("/provider?models=everything", { headers })),
+      )
+
+      expect(full.status).toBe(200)
+      expect(lean.status).toBe(200)
+      // The query field is a closed literal set: a typo must not silently
+      // degrade into the expensive full payload.
+      expect(rejects.status).toBe(400)
+
+      const fullBody = (yield* Effect.promise(() => full.json())) as {
+        all: { id: string; name: string; models: Record<string, unknown> }[]
+        default: Record<string, string>
+        connected: string[]
+        failed: string[]
+      }
+      const leanBody = (yield* Effect.promise(() => lean.json())) as typeof fullBody
+
+      // Identity is preserved: same providers, same order, same names.
+      expect(leanBody.all.map((provider) => provider.id)).toEqual(fullBody.all.map((provider) => provider.id))
+      expect(leanBody.all.map((provider) => provider.name)).toEqual(fullBody.all.map((provider) => provider.name))
+      // Model details are the only thing dropped.
+      expect(leanBody.all.every((provider) => Object.keys(provider.models).length === 0)).toBe(true)
+      expect(fullBody.all.some((provider) => Object.keys(provider.models).length > 0)).toBe(true)
+      // Defaults are derived from the full catalog even when the payload is lean.
+      expect(leanBody.default).toEqual(fullBody.default)
+      expect(leanBody.connected).toEqual(fullBody.connected)
+      expect(leanBody.failed).toEqual(fullBody.failed)
+    }),
+    projectOptions,
+  )
+
+  it.instance(
     "keeps provider.models hook input mutations out of provider state",
     Effect.gen(function* () {
       const instance = yield* TestInstance

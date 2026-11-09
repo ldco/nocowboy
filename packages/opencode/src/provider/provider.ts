@@ -1012,6 +1012,12 @@ export type Error = ModelNotFoundError | InitError
 
 export interface Interface {
   readonly list: () => Effect.Effect<Record<ProviderID, Info>>
+  /**
+   * The models.dev catalog, projected once per instance. Callers that need
+   * every provider (the `/provider` list, model suggestions) share this
+   * instead of rebuilding the projection on each request.
+   */
+  readonly catalog: () => Effect.Effect<Record<ProviderID, Info>>
   readonly getProvider: (providerID: ProviderID) => Effect.Effect<Info>
   readonly getModel: (providerID: ProviderID, modelID: ModelID) => Effect.Effect<Model, ModelNotFoundError>
   readonly getLanguage: (model: Model) => Effect.Effect<LanguageModelV3, ModelNotFoundError>
@@ -1028,7 +1034,12 @@ interface State {
   models: Map<string, LanguageModelV3>
   transcriptions: Map<string, TranscriptionModelV3>
   providers: Record<ProviderID, Info>
-  catalog: Record<ProviderID, Info>
+  /** Read-only models.dev projection of one provider, built on demand. */
+  project: (providerID: ProviderID) => Info | undefined
+  /** The full models.dev projection, materialized on first use. */
+  catalog: () => Record<ProviderID, Info>
+  /** Provider ids shipped by models.dev (the catalog's key set). */
+  catalogIDs: ProviderID[]
   sdk: Map<string, BundledSDK>
   modelLoaders: Record<string, CustomModelLoader>
   varsLoaders: Record<string, CustomVarsLoader>
@@ -1202,13 +1213,57 @@ export const layer = Layer.effect(
     const state = yield* InstanceState.make<State>(() =>
       Effect.gen(function* () {
         using _ = log.time("state")
+        // Debug-only phase attribution: the first `/provider` and
+        // `/config/providers` of a cold start block on this instance build, so
+        // every step that can hold them is named instead of guessed.
+        const phases: Record<string, number> = {}
+        let phaseStarted = Date.now()
+        const mark = (name: string) => {
+          const now = Date.now()
+          phases[name] = now - phaseStarted
+          phaseStarted = now
+        }
         const bridge = yield* EffectBridge.make()
         const modelsDevStarted = Date.now()
         const cfg = yield* config.get()
         const modelsDev = yield* modelsDevSvc.get()
         log.debug("modelsDev", { duration: Date.now() - modelsDevStarted })
-        const catalog = mapValues(modelsDev, fromModelsDevProvider)
-        const database = mapValues(catalog, toPublicInfo)
+        mark("modelsDev")
+
+        // The models.dev catalog is projected lazily, one provider at a time.
+        // Building all 235 projections and deep-cloning them up front is the
+        // bulk of the instance build, and the first `/config/providers` of a
+        // cold start blocks on it while only ~6 providers are actually
+        // connected. `project` memoizes the read-only projection; `own` copies
+        // a provider out of it before config, plugins or custom loaders mutate
+        // it, so the shared catalog stays pristine.
+        const projected = new Map<ProviderID, Info>()
+        const project = (providerID: ProviderID): Info | undefined => {
+          const cached = projected.get(providerID)
+          if (cached) return cached
+          const source = modelsDev[providerID]
+          if (!source) return undefined
+          const info = fromModelsDevProvider(source)
+          projected.set(providerID, info)
+          return info
+        }
+        const owned = new Map<ProviderID, Info>()
+        const base = (providerID: ProviderID): Info | undefined =>
+          owned.get(providerID) ?? project(providerID)
+        const own = (providerID: ProviderID): Info | undefined => {
+          const existing = owned.get(providerID)
+          if (existing) return existing
+          const source = project(providerID)
+          if (!source) return undefined
+          const copy = toPublicInfo(source)
+          owned.set(providerID, copy)
+          return copy
+        }
+        const buildCatalog = (): Record<ProviderID, Info> => {
+          for (const id of Object.keys(modelsDev)) project(ProviderID.make(id))
+          return Object.fromEntries(projected) as Record<ProviderID, Info>
+        }
+        mark("projection")
 
         const providers: Record<ProviderID, Info> = {} as Record<ProviderID, Info>
         const languages = new Map<string, LanguageModelV3>()
@@ -1238,16 +1293,19 @@ export const layer = Layer.effect(
             providers[providerID] = mergeDeep(existing, provider)
             return
           }
-          const match = database[providerID]
+          const match = base(providerID)
           if (!match) return
+          // The merged provider is mutated later (model filtering, variants),
+          // so it must not share objects with the read-only projection.
           // @ts-expect-error
-          providers[providerID] = mergeDeep(match, provider)
+          providers[providerID] = mergeDeep(toPublicInfo(match), provider)
         }
 
         // load plugins first so config() hook runs before reading cfg.provider
         const pluginsStarted = Date.now()
         const plugins = yield* plugin.list()
         log.debug("plugins", { duration: Date.now() - pluginsStarted, count: plugins.length })
+        mark("plugins")
 
         // now read config providers - includes any modifications from plugin config() hook
         const configProviders = Object.entries(cfg.provider ?? {})
@@ -1268,14 +1326,14 @@ export const layer = Layer.effect(
           const providerID = ProviderID.make(p.id)
           if (disabled.has(providerID)) continue
 
-          const provider = database[providerID]
+          const provider = own(providerID)
           if (!provider) continue
           const pluginAuth = yield* auth.get(providerID).pipe(Effect.orDie)
 
-          provider.models = yield* Effect.promise(async () => {
-            const next = await models(toPublicInfo(provider) as never, { auth: pluginAuth })
+          const next = yield* Effect.promise(async () => {
+            const result = await models(toPublicInfo(provider) as never, { auth: pluginAuth })
             return Object.fromEntries(
-              Object.entries(next).map(([id, model]) => [
+              Object.entries(result).map(([id, model]) => [
                 id,
                 {
                   ...model,
@@ -1285,19 +1343,24 @@ export const layer = Layer.effect(
               ]),
             ) as typeof provider.models
           })
+          owned.set(providerID, { ...provider, models: next })
         }
 
-        // extend database from config
+        mark("pluginModels")
+
+        // extend the provider base from config
         for (const [providerID, provider] of configProviders) {
           if (!provider) continue
-          const existing = database[providerID]
+          const existing = base(ProviderID.make(providerID))
           const parsed: Info = {
             id: ProviderID.make(providerID),
             name: provider.name ?? existing?.name ?? providerID,
             env: provider.env ?? existing?.env ?? [],
             options: mergeDeep(existing?.options ?? {}, provider.options ?? {}),
             source: "config",
-            models: existing?.models ?? {},
+            // A fresh record: entries below are replaced from config and must
+            // not be written into the shared projection.
+            models: { ...(existing?.models ?? {}) },
           }
 
           for (const [modelID, model] of Object.entries(provider.models ?? {})) {
@@ -1381,14 +1444,22 @@ export const layer = Layer.effect(
             )
             parsed.models[modelID] = parsedModel
           }
-          database[providerID] = parsed
+          owned.set(ProviderID.make(providerID), parsed)
         }
+
+        mark("configProviders")
 
         const auths = yield* auth.all().pipe(Effect.orDie)
         // load env
         const envs = yield* env.all()
-        for (const [id, provider] of Object.entries(database)) {
-          const providerID = ProviderID.make(id)
+        mark("authAndEnv")
+        // Iterate the id set instead of the projection: only providers whose
+        // env vars are actually set are projected.
+        const providerIDs = new Set<ProviderID>([
+          ...Object.keys(modelsDev).map((id) => ProviderID.make(id)),
+          ...owned.keys(),
+        ])
+        for (const providerID of providerIDs) {
           if (disabled.has(providerID)) continue
           if (
             auths[providerID]?.type === "oauth" &&
@@ -1396,11 +1467,12 @@ export const layer = Layer.effect(
           ) {
             continue
           }
-          const apiKey = provider.env.map((item) => envs[item]).find(Boolean)
+          const envList = owned.get(providerID)?.env ?? modelsDev[providerID]?.env ?? []
+          const apiKey = envList.map((item) => envs[item]).find(Boolean)
           if (!apiKey) continue
           mergeProvider(providerID, {
             source: "env",
-            key: provider.env.length === 1 ? apiKey : undefined,
+            key: envList.length === 1 ? apiKey : undefined,
           })
         }
 
@@ -1426,10 +1498,12 @@ export const layer = Layer.effect(
           if (!stored) continue
           if (!plugin.auth.loader) continue
 
+          const loaderBase = base(providerID)
+          if (!loaderBase) continue
           const options = yield* Effect.promise(() =>
             plugin.auth!.loader!(
               () => bridge.promise(auth.get(providerID).pipe(Effect.orDie)) as any,
-              toPublicInfo(database[plugin.auth!.provider]),
+              toPublicInfo(loaderBase),
             ),
           )
           const opts = options ?? {}
@@ -1437,11 +1511,13 @@ export const layer = Layer.effect(
           mergeProvider(providerID, patch)
         }
 
+        mark("pluginAuthLoaders")
+
         const ncowboyEnv = yield* env.all()
         for (const [id, fn] of Object.entries({ ...custom(dep), ...ncowboyCustomLoaders(dep) })) {
           const providerID = ProviderID.make(id)
           if (disabled.has(providerID)) continue
-          const data = database[providerID]
+          const data = own(providerID)
           if (!data) {
             log.error("Provider does not exist in model list " + providerID)
             continue
@@ -1458,6 +1534,8 @@ export const layer = Layer.effect(
           }
         }
 
+        mark("customLoaders")
+
         // load config - re-apply with updated data
         for (const [id, provider] of configProviders) {
           if (!provider) continue
@@ -1470,6 +1548,8 @@ export const layer = Layer.effect(
           if (provider.options) partial.options = provider.options
           mergeProvider(providerID, partial)
         }
+
+        mark("configReapply")
 
         const gitlab = ProviderID.make("gitlab")
         if (discoveryLoaders[gitlab] && providers[gitlab] && isProviderAllowed(gitlab)) {
@@ -1538,11 +1618,20 @@ export const layer = Layer.effect(
           log.info("found", { providerID })
         }
 
+        mark("filterModels")
+        log.debug("init phases", {
+          ...phases,
+          providers: Object.keys(providers).length,
+          projected: projected.size,
+        })
+
         return {
           models: languages,
           transcriptions: new Map<string, TranscriptionModelV3>(),
           providers,
-          catalog,
+          project,
+          catalog: buildCatalog,
+          catalogIDs: Object.keys(modelsDev).map((id) => ProviderID.make(id)),
           sdk,
           modelLoaders,
           varsLoaders,
@@ -1552,6 +1641,7 @@ export const layer = Layer.effect(
     yield* ModelsRefresh.watch(state)
 
     const list = Effect.fn("Provider.list")(() => InstanceState.use(state, (s) => s.providers))
+    const catalog = Effect.fn("Provider.catalog")(() => InstanceState.use(state, (s) => s.catalog()))
 
     async function resolveSDK(model: Model, s: State, envs: Record<string, string | undefined>) {
       try {
@@ -1709,11 +1799,14 @@ export const layer = Layer.effect(
       const s = yield* InstanceState.get(state)
       const provider = s.providers[providerID]
       if (!provider) {
-        const catalogProvider = s.catalog[providerID]
+        const catalogProvider = s.project(providerID)
         const suggestions = catalogProvider
           ? modelSuggestions(catalogProvider, modelID, runtimeFlags.enableExperimentalModels)
           : fuzzysort
-              .go(providerID, Object.keys({ ...s.catalog, ...s.providers }), { limit: 3, threshold: -10000 })
+              .go(providerID, [...new Set([...s.catalogIDs, ...Object.keys(s.providers)])], {
+                limit: 3,
+                threshold: -10000,
+              })
               .map((m) => m.target)
         const empty = false
         return yield* new ModelNotFoundError({ providerID, modelID, suggestions, modelsEmpty: empty })
@@ -1724,7 +1817,7 @@ export const layer = Layer.effect(
         const current = modelSuggestions(provider, modelID, runtimeFlags.enableExperimentalModels)
         const suggestions = current.length
           ? current
-          : modelSuggestions(s.catalog[providerID], modelID, runtimeFlags.enableExperimentalModels)
+          : modelSuggestions(s.project(providerID), modelID, runtimeFlags.enableExperimentalModels)
         const empty = Object.keys(provider.models).length === 0
         return yield* new ModelNotFoundError({ providerID, modelID, suggestions, modelsEmpty: empty })
       }
@@ -1896,7 +1989,17 @@ export const layer = Layer.effect(
       }
     })
 
-    return Service.of({ list, getProvider, getModel, getLanguage, getTranscription, closest, getSmallModel, defaultModel })
+    return Service.of({
+      list,
+      catalog,
+      getProvider,
+      getModel,
+      getLanguage,
+      getTranscription,
+      closest,
+      getSmallModel,
+      defaultModel,
+    })
   }),
 )
 

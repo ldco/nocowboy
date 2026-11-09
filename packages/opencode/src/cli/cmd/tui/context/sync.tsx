@@ -652,7 +652,11 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
 
       // blocking - include session.list when continuing a session
       const providersPromise = sdk.client.config.providers({ workspace }, { throwOnError: true })
-      const providerListPromise = sdk.client.provider.list({ workspace }, { throwOnError: true })
+      // The startup list only needs provider identity (name, id, defaults,
+      // connected/failed). Model details come from config.providers for the
+      // providers that are actually usable; asking for them here made every
+      // cold start ship ~9k model records through the worker RPC.
+      const providerListPromise = sdk.client.provider.list({ workspace, models: "none" }, { throwOnError: true })
       const consoleStatePromise = sdk.client.experimental.console
         .get({ workspace }, { throwOnError: true })
         .then((x) => x.data)

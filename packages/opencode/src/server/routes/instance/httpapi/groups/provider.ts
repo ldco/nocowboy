@@ -5,10 +5,25 @@ import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, OpenApi } from "effect/unstable/httpapi"
 import { Authorization } from "../middleware/authorization"
 import { InstanceContextMiddleware } from "../middleware/instance-context"
-import { WorkspaceRoutingMiddleware, WorkspaceRoutingQuery } from "../middleware/workspace-routing"
+import {
+  WorkspaceRoutingMiddleware,
+  WorkspaceRoutingQuery,
+  WorkspaceRoutingQueryFields,
+} from "../middleware/workspace-routing"
 import { described } from "./metadata"
 
 const root = "/provider"
+
+/**
+ * `models=full` (default) keeps the historical payload: every provider with
+ * every model. `models=none` returns the same providers, defaults, connected
+ * and failed lists but empty `models` maps — a client that only needs provider
+ * names (the TUI picker) stops paying for ~9k model records on the startup path.
+ */
+export const ProviderListQuery = Schema.Struct({
+  ...WorkspaceRoutingQueryFields,
+  models: Schema.optional(Schema.Literals(["full", "none"])),
+})
 
 const ProviderAuthErrorName = Schema.Union([
   Schema.Literal("BadRequest"),
@@ -35,13 +50,15 @@ export const ProviderApi = HttpApi.make("provider")
     HttpApiGroup.make("provider")
       .add(
         HttpApiEndpoint.get("list", root, {
-          query: WorkspaceRoutingQuery,
+          query: ProviderListQuery,
           success: described(Provider.ListResult, "List of providers"),
         }).annotateMerge(
           OpenApi.annotations({
             identifier: "provider.list",
             summary: "List providers",
-            description: "Get a list of all available AI providers, including both available and connected ones.",
+            description:
+              "Get a list of all available AI providers, including both available and connected ones. " +
+              "Pass models=none to omit model details and keep only provider metadata.",
           }),
         ),
         HttpApiEndpoint.get("auth", `${root}/auth`, {

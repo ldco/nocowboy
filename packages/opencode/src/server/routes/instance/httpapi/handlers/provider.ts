@@ -1,9 +1,8 @@
 import { ProviderAuth } from "@/provider/auth"
 import { Config } from "@/config/config"
-import { ModelsDev } from "@nocowboy/core/models"
 import { Provider } from "@/provider/provider"
 import { ProviderID } from "@/provider/schema"
-import { mapValues, pickBy } from "remeda"
+import { pickBy } from "remeda"
 import { ModelCache } from "@/provider/model-cache"
 import { disposeAllInstancesAfterProviderAuthCallback } from "@/nocowboy/server/provider-auth-lifecycle"
 import { providerMetadata } from "@/nocowboy/provider/metadata"
@@ -15,7 +14,7 @@ const log = Log.create({ service: "provider.http" })
 import { HttpServerRequest, HttpServerResponse } from "effect/unstable/http"
 import { HttpApiBuilder } from "effect/unstable/httpapi"
 import { InstanceHttpApi } from "../api"
-import { ProviderAuthApiError } from "../groups/provider"
+import { ProviderAuthApiError, ProviderListQuery } from "../groups/provider"
 
 function mapProviderAuthError<A, R>(self: Effect.Effect<A, ProviderAuth.Error, R>) {
   return self.pipe(
@@ -44,29 +43,26 @@ export const providerHandlers = HttpApiBuilder.group(InstanceHttpApi, "provider"
     const svc = yield* ProviderAuth.Service
     const cache = yield* ModelCache.Service
 
-    const list = Effect.fn("ProviderHttpApi.list")(function* () {
+    const list = Effect.fn("ProviderHttpApi.list")(function* (ctx: { query: typeof ProviderListQuery.Type }) {
       const started = Date.now()
       // Temporary A/B probe: measures how much of the request is payload
       // production/encoding, independent of provider state construction.
       if (process.env.NOCOWBOY_BOOT_DIAG === "empty") return { all: [], default: {}, connected: [], failed: [] }
       const config = yield* cfg.get()
-      const all = yield* ModelsDev.Service.use((s) => s.get())
+      // The catalog is the models.dev projection the instance already built;
+      // rebuilding it here (one fromModelsDevProvider per provider) was a
+      // duplicate of the same work done at instance init.
+      const catalog = yield* provider.catalog()
       const catalogMs = Date.now() - started
       const disabled = new Set(config.disabled_providers ?? [])
       const enabled = config.enabled_providers ? new Set(config.enabled_providers) : undefined
-      const filtered: Record<string, (typeof all)[string]> = {}
-      for (const [key, value] of Object.entries(all)) {
+      const filtered: Record<string, Provider.Info> = {}
+      for (const [key, value] of Object.entries(catalog)) {
         if ((enabled ? enabled.has(key) : true) && !disabled.has(key)) filtered[key] = value
       }
       const connected = yield* provider.list()
       const listedMs = Date.now() - started
-      const merged = filterPromptTrainingModels(
-        Object.assign(
-          mapValues(filtered, (item) => Provider.fromModelsDevProvider(item)),
-          connected,
-        ),
-        config.hide_prompt_training_models === true,
-      )
+      const merged = filterPromptTrainingModels(Object.assign(filtered, connected), config.hide_prompt_training_models === true)
       const mergedMs = Date.now() - started
       const failed = yield* cache.failedProviders()
       // Note: connected only contains providers with non-empty models after Provider.Service.list(),
@@ -76,10 +72,18 @@ export const providerHandlers = HttpApiBuilder.group(InstanceHttpApi, "provider"
         merged,
         (item, id) => Object.keys(item.models).length > 0 || id in connected || failedSet.has(id),
       )
-      const allPublic = Object.values(validProviders).map((item) => ({
-        ...Provider.toPublicInfo(item),
-        metadata: providerMetadata(item.id),
-      }))
+      // Catalog entries are plain models.dev data; only the connected providers
+      // can carry runtime values (options.fetch and friends) that the wire must
+      // not see, so only those are cloned through toPublicInfo.
+      const includeModels = ctx.query.models !== "none"
+      const allPublic = Object.values(validProviders).map((item) => {
+        const publicItem = item.id in connected ? Provider.toPublicInfo(item) : item
+        return {
+          ...publicItem,
+          models: includeModels ? publicItem.models : {},
+          metadata: providerMetadata(item.id),
+        }
+      })
       const publicMs = Date.now() - started
       const result = {
         all: allPublic,
@@ -94,7 +98,8 @@ export const providerHandlers = HttpApiBuilder.group(InstanceHttpApi, "provider"
         mergedMs,
         publicMs,
         providers: allPublic.length,
-        emptyProviders: Object.keys(all).length,
+        catalogProviders: Object.keys(catalog).length,
+        models: includeModels ? "full" : "none",
       })
       return result
     })
