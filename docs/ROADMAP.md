@@ -634,7 +634,7 @@
   > bun test v1.3.14 (0d9b296a)
   >
   > Failed to scan non-existent root directory for tests: "/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_OR
-  `verify:test packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/roadmap/roadmap-task-link.test.ts`
   `verify:cmd bun run --cwd packages/nutausik test --run tests/unit/backend/task-link.test.ts`
   `verify:file packages/nutausik/src/service/task-link.ts`
   `verify:file packages/nutausik/src/backend/migrations/index.ts`
