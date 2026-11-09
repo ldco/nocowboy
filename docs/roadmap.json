@@ -582,7 +582,6 @@
         "audit-model-policy",
         "audit-orchestrator",
         "audit-quality-gate",
-        "audit-release-acceptance",
         "audit-stack-jvm-php-ruby-dotnet",
         "audit-stack-mobile",
         "audit-stack-rust-gui",
