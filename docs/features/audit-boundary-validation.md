@@ -217,3 +217,48 @@ cover:
 - a multiline `@app.post(...)` decorator produces one clean site;
 - nested zod/pydantic schemas and a valid partial zod schema are understood;
 - the rule is registered for `typescript` and `python` in `CORE_RULES`.
+
+## Re-verification after audit #2
+
+Re-checked on 2026-11-09. Audit #2 reopened this feature because its
+`{ type: "test" }` directive was compiled to
+`bun test '<repo-root-relative path>'` and executed with cwd = the repository
+root, where the root `bunfig.toml` sets
+`[test] root = "./do-not-run-tests-from-root"`; bun exits 1 before scanning:
+
+```
+Failed to scan non-existent root directory for tests: ".../do-not-run-tests-from-root"
+```
+
+The failure was the *cwd*, not the rule. `compileVerify`
+(`packages/opencode/src/nocowboy/roadmap/verify.ts`) now derives the owning
+workspace package and compiles the directive to run from there, so this
+feature's entry uses
+`cd packages/opencode && bun test test/nocowboy/audit/boundary/boundary.test.ts`.
+No source change under `src/nocowboy/audit/` was needed.
+
+Evidence on this tree (`packages/opencode` as cwd where applicable):
+
+| command (from the repository root) | result |
+|---|---|
+| `cd packages/opencode && bun test test/nocowboy/audit/boundary/boundary.test.ts` | exit 0 — 37 pass, 0 fail, 191 `expect()` calls |
+| `test -f` on `rules/boundary.ts`, `languages/boundary/{catalog,typescript,python}.ts`, `scripts/audit-boundary-{allowlist,baseline}.json`, this document | all 7 present |
+| `cd packages/opencode && bun run typecheck` | exit 0 (`tsgo --noEmit`, no output) |
+
+The same boundary suite also passes in the trunk checkout (`37 pass, 0 fail`),
+which is the only tree where the gitignored `packaging/mcp-servers/**` baseline
+entries are scannable; the worktree run still reports `comparison.newFindings`
+empty, it simply sees fewer pre-existing boundaries.
+
+Acceptance criteria → assertions:
+
+| AC | assertion |
+|---|---|
+| HTTP/IPC/tool-args/MCP without validation → one `critical`, `confirmed`, deterministic `file:line` finding | `test/nocowboy/audit/boundary/boundary.test.ts:49-74` (cases `:50-56`, assertions `:61-72`) |
+| TS zod and Python pydantic are symmetric | `:78-88` (same rule id and `critical` severity for both); validated pair clean and naming the schema `:125-134` |
+| A boundary with a schema is clean | `:153-160` (zod, Effect `HttpApi`, IPC, tool, MCP fixtures) |
+| The allowlist excludes only with a justification | `:166-180` suppresses exactly the match; `:182-191` wrong kind/symbol does not; `:193-200` missing or `<12`-char reason is rejected by `parseBoundaryAllowlist`; `:202-211` repo allowlist loads and every path exists |
+| No false positive above the tracked baseline | `:214-229` — `comparison.newFindings` is `[]` and `comparison.ok` is `true` over `scanBoundaryProject(ROOT)` |
+| A framework without an adapter yields `unsupported-framework`, not a silent pass | `:233-241` (Spring fixture, no finding, `supported: false`), `:346-371` (NestJS controller through `scanBoundaryProject`); catalogue `languages/boundary/catalog.ts:94-159` |
+| Nested and partial schemas are understood | `:432-464` — nested zod fields `:438-441`, valid partial zod not flagged `:444-452`, nested pydantic fields `:454-463`; implementation `languages/boundary/typescript.ts:216-271`, `python.ts:329-332` |
+| Declared schema is not validation by itself | `:137-151` — declared-but-unparsed is a finding, partial endpoint payload is clean |
