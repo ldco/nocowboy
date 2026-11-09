@@ -18,11 +18,23 @@ export { TOOLS } from './tools.js'
 export { toolHandler } from './handlers.js'
 export { PROMPTS, promptHandler } from './prompts.js'
 
-export async function startMcpServer(): Promise<void> {
-  const server = new Server(
-    { name: 'nutausik', version: NUTAUSIK_VERSION },
-    { capabilities: { tools: {}, prompts: {} } },
-  )
+export interface McpServerOptions {
+  /**
+   * Version reported in `serverInfo.version` during initialize. A bundled
+   * harness passes its build id here, so a client can tell which build the
+   * daemon is actually running — the static package version cannot.
+   */
+  version?: string
+}
+
+/** The identity this server announces during the MCP initialize handshake. */
+export function serverInfo(version?: string): { name: string; version: string } {
+  const reported = version?.trim()
+  return { name: 'nutausik', version: reported ? reported : NUTAUSIK_VERSION }
+}
+
+export async function startMcpServer(options: McpServerOptions = {}): Promise<void> {
+  const server = new Server(serverInfo(options.version), { capabilities: { tools: {}, prompts: {} } })
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     const { TOOLS } = await import('./tools.js')

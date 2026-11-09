@@ -524,16 +524,89 @@ function segmentReadOnly(segment: string): boolean {
   return true
 }
 
-/** True when every segment of the command only reads. */
-export function isReadOnlyCommand(command: string): boolean {
-  const text = command.trim()
-  if (!text) return true
-  const segments = text
+/** Shell segments split on control operators; the unit both classifiers see. */
+function commandSegments(command: string): string[] {
+  return command
+    .trim()
     .split(/&&|\|\||[;|\n]/)
     .map((segment) => segment.trim())
     .filter(Boolean)
+}
+
+/** True when every segment of the command only reads. */
+export function isReadOnlyCommand(command: string): boolean {
+  const segments = commandSegments(command)
   if (segments.length === 0) return true
   return segments.every(segmentReadOnly)
+}
+
+// ── Command confinement ────────────────────────────────────────────────────
+
+const CD_COMMANDS = new Set(["cd", "pushd"])
+// A redirect into the null device writes nothing; every other absolute target
+// is a file the command may change.
+const DEVICE_SINKS = new Set(["/dev/null"])
+
+export interface CommandScope {
+  /** The working directory the command runs in. */
+  root: string
+  /** The directory the command must not leave. */
+  confinement: string
+}
+
+/** Absolute path arguments of a segment; word 0 is the executable, not a target. */
+function absoluteTargets(words: string[]): string[] {
+  const out: string[] = []
+  for (const word of words.slice(1)) {
+    for (const value of word.split("=")) {
+      if (path.isAbsolute(value) || value.startsWith("~/")) out.push(value)
+    }
+  }
+  return out
+}
+
+/**
+ * Provable escapes of a mutating command out of its confinement.
+ *
+ * Only what this parser can prove is returned: a `cd` whose target resolves
+ * outside, or an absolute path argument outside. `..` segments, `$VAR`,
+ * command substitution, subshells and symlinks stay residual risk — the gate
+ * refuses what it can read, and `assertTrunkStable` catches the effect on the
+ * trunk at merge time rather than the gate guessing at a command it cannot
+ * parse. The cwd is tracked across `cd` segments so `cd sub && cd ..` inside
+ * the confinement is not a false positive.
+ */
+export function commandEscapes(command: string, scope: CommandScope): string[] {
+  const confinement = path.resolve(scope.confinement)
+  const escapes: string[] = []
+  let cwd = path.resolve(scope.root)
+  for (const segment of commandSegments(command)) {
+    const words = commandWords(segment)
+    const name = words[0]
+    if (!name) continue
+    if (CD_COMMANDS.has(name)) {
+      // A bare `cd` goes to $HOME and `cd -` to the previous directory; neither
+      // target is inside a worktree confinement.
+      const target = words[1]
+      if (!target || target === "-") {
+        escapes.push(target ? `${name} ${target}` : name)
+        continue
+      }
+      const resolved = path.resolve(cwd, target)
+      if (!inside(confinement, resolved)) {
+        escapes.push(target)
+        continue
+      }
+      cwd = resolved
+      continue
+    }
+    for (const target of absoluteTargets(words)) {
+      const expanded = target.startsWith("~/") ? path.join(os.homedir(), target.slice(2)) : target
+      if (DEVICE_SINKS.has(expanded)) continue
+      if (!inside(confinement, path.resolve(cwd, expanded))) escapes.push(target)
+    }
+  }
+  return escapes
 }
 
 // ── Drift ──────────────────────────────────────────────────────────────────
@@ -653,14 +726,20 @@ export interface ToolGateInput {
   directory: string
 }
 
-function requireLease(input: ToolGateInput, action: string, paths: string[]): void {
+export interface CommandProof {
+  /** The working directory the command will run in, already resolved. */
+  root: string
+  /** The command line, for the escape analysis. */
+  command: string
+}
+
+function requireLease(input: ToolGateInput, action: string, paths: string[], proof?: CommandProof): void {
   const key = lockKey(input.root)
   if (!key) return
   // An isolated item worktree is not the trunk: a writer confined to it cannot
   // touch the run's working tree. This is the legal exit for a second instance
-  // (and for the run's own subagents that prove their paths). A mutating `bash`
-  // command carries no paths to prove and is handled by the child branch below:
-  // it is allowed only for a registered subagent whose cwd is its own worktree.
+  // (and for the run's own subagents that prove their paths). A command tool
+  // carries no paths to prove and is handled by the child branch below.
   if (paths.length > 0 && isWorktreeDirectory(input.root, input.directory) && paths.every((file) => inside(input.directory, file))) {
     return
   }
@@ -674,31 +753,44 @@ function requireLease(input: ToolGateInput, action: string, paths: string[]): vo
   const childDir = held.children.get(input.sessionID)
   if (childDir) {
     // A subagent may only write what the gate can prove is inside its item
-    // worktree. A write tool carries paths; a mutating `bash` command cannot,
-    // so its confinement is the cwd the subagent was given: a command whose
-    // tool directory is inside that worktree runs there, and one outside it is
-    // refused. A shell can still reach past its cwd with an absolute path, and
-    // that is caught where it matters — `assertTrunkStable` compares the trunk
-    // at merge and fails on drift, naming the files. Refusing every mutating
-    // command instead would break the worktree protocol itself: tests, builds
-    // and commits all run through bash.
-    if (paths.length === 0) {
-      if (input.tool === "bash" && inside(childDir, input.directory)) return
+    // worktree. A write tool carries paths; a command tool carries a working
+    // directory and a command line instead, so both are proved: the isolation
+    // root must be inside the worktree, and no absolute argument (nor a `cd`)
+    // may resolve outside it. A command whose target cannot be read — `..`,
+    // `$VAR`, a subshell — stays residual risk caught by `assertTrunkStable`
+    // at merge. Refusing every mutating command instead would break the
+    // worktree protocol itself: tests, builds and commits all run through it.
+    if (!proof) {
       throw new WorkspaceLocked(
         held.owner,
         `${action} from a subagent without a provable path inside its item worktree (${childDir})`,
       )
     }
-    const outside = paths.filter((file) => !inside(childDir, file))
-    if (outside.length > 0) {
+    if (!inside(childDir, proof.root)) {
       throw new WorkspaceLocked(
         held.owner,
-        `${action} outside the item worktree (${held.owner.sessionID}): ${outside.join(", ")}`,
+        `${action} from a subagent outside its item worktree (${childDir}): ${proof.root}`,
+      )
+    }
+    const escapes = commandEscapes(proof.command, { root: proof.root, confinement: childDir })
+    if (escapes.length > 0) {
+      throw new WorkspaceLocked(
+        held.owner,
+        `${action} from a subagent escapes its item worktree (${childDir}): ${escapes.join(", ")}`,
       )
     }
     return
   }
   throw new WorkspaceLocked(held.owner, action)
+}
+
+/**
+ * The working directory a command tool will actually run in: the instance
+ * directory, or the `workdir` argument resolved against it.
+ */
+function commandRoot(input: ToolGateInput): string {
+  const workdir = typeof input.args.workdir === "string" ? input.args.workdir.trim() : ""
+  return workdir ? path.resolve(input.directory, workdir) : path.resolve(input.directory)
 }
 
 /** The machine gate every mutating tool goes through. */
@@ -707,7 +799,18 @@ export function assertToolAllowed(input: ToolGateInput): void {
   if (tool === "bash") {
     const command = typeof input.args.command === "string" ? input.args.command : ""
     if (isReadOnlyCommand(command)) return
-    requireLease(input, "bash command", [])
+    requireLease(input, "bash command", [], { root: commandRoot(input), command })
+    return
+  }
+  if (tool === "background_process") {
+    // `start` launches an arbitrary command that outlives the call, so it can
+    // never be proven read-only from its command line: it takes the same rule
+    // as a mutating bash command. The other actions only inspect or signal a
+    // process this session already owns.
+    if (input.args.action !== "start") return
+    const command = typeof input.args.command === "string" ? input.args.command : ""
+    if (!command.trim()) return
+    requireLease(input, "background_process start", [], { root: commandRoot(input), command })
     return
   }
   if (tool === "task") {

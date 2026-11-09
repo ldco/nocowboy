@@ -7,6 +7,7 @@ import * as net from "node:net"
 import { fileURLToPath } from "node:url"
 import { Launcher } from "./launcher"
 import { MemoryBudget } from "../budget"
+import { BuildIdentity } from "../build-identity"
 
 const LIFECYCLE_DIR = path.dirname(fileURLToPath(import.meta.url))
 
@@ -52,6 +53,62 @@ function logFile(name: string): string {
 
 function portMapFile(): string {
   return path.join(mcpDir(), "ports.json")
+}
+
+/**
+ * Sidecar recording which harness build started the proxy for `name`.
+ *
+ * A pid and its argv prove *a* process, not *which* build it runs: after an
+ * upgrade the old proxy keeps executing the deleted inode and answers every
+ * call with the old code (the 2026-11-09 incident). The sidecar is the only
+ * evidence of the build that exists independently of the live process.
+ */
+function buildFile(name: string): string {
+  return path.join(mcpDir(), `${name}.build`)
+}
+
+/** The build id recorded when the current proxy for `name` was started. */
+export async function readBuild(name: string): Promise<string | undefined> {
+  const text = await fsp.readFile(buildFile(name), "utf-8").catch(() => "")
+  return text.trim() || undefined
+}
+
+/**
+ * True when the recorded build is not this process's build (or is missing — a
+ * proxy started before the sidecar existed cannot be proven current).
+ */
+export function buildMismatch(recorded: string | undefined, current = BuildIdentity.id()): boolean {
+  return recorded !== current
+}
+
+/** True while `pid` can still be signalled (a zombie is reaped by its parent). */
+function pidAlive(pid: number | null): boolean {
+  if (pid === null || !Number.isInteger(pid) || pid <= 0) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      clearTimeout(timer)
+      resolve()
+    }, ms)
+  })
+}
+
+async function waitForGone(pid: number | null, timeoutMs: number): Promise<boolean> {
+  if (!pidAlive(pid)) return true
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    await sleep(50)
+    if (!pidAlive(pid)) return true
+  }
+  return !pidAlive(pid)
 }
 
 /**
@@ -144,12 +201,34 @@ export namespace McpLifecycle {
 
   export async function startOne(name: string, command: string, port: number): Promise<McpProcessInfo> {
     const existing = await status(name)
-    if (existing.running) return existing
+    // A live pid is not a current daemon. When the recorded build differs from
+    // this process's build id, the proxy survived an upgrade and is serving
+    // stale code: replace it here, before returning "running", so no caller has
+    // to know about the stale inode and no human has to run `mcp stop`.
+    const stale = existing.running && buildMismatch(await readBuild(name))
+    if (existing.running && !stale) return existing
 
     const prior = starting.get(name)
     if (prior) return prior
 
-    const task = doStart(name, command, port)
+    const task = (async () => {
+      if (stale) {
+        // Stateless HTTP on a preserved port: the old proxy only has to be gone
+        // before the new one binds. Waiting for its pid (not for a control
+        // channel) keeps a back-to-back restart from racing the old listener.
+        await stopOne(name)
+        await waitForGone(existing.pid, 5_000)
+      }
+      const info = await doStart(name, command, port)
+      // A replacement is proven only when the NEW process answers on the port:
+      // silently returning "running" is what let a stale daemon look healthy.
+      if (stale && !(await waitForPort(info.port))) {
+        throw new Error(
+          `MCP server "${name}" was replaced (its recorded build was stale), but the new proxy did not accept connections on port ${info.port}.`,
+        )
+      }
+      return info
+    })()
     starting.set(name, task)
     try {
       return await task
@@ -192,6 +271,7 @@ export namespace McpLifecycle {
     child.unref()
 
     await fsp.writeFile(pidFile(name), String(child.pid ?? ""))
+    await fsp.writeFile(buildFile(name), BuildIdentity.id())
     await savePort(name, port)
     return { name, pid: child.pid ?? null, running: true, port, url: `http://127.0.0.1:${port}/mcp` }
   }
@@ -242,6 +322,7 @@ export namespace McpLifecycle {
     signal("SIGTERM")
     setTimeout(() => signal("SIGKILL"), 3000)
     await fsp.unlink(pf).catch(() => {})
+    await fsp.unlink(buildFile(name)).catch(() => {})
     await removePort(name)
   }
 

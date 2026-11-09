@@ -54,7 +54,10 @@ const args = hideBin(process.argv)
 // launcher spawns the same binary with `__nutausik` in a release build.
 if (args[0] === "__nutausik") {
   const { startMcpServer } = await import("@nocowboy/nutausik/mcp")
-  await startMcpServer()
+  // The daemon reports the harness build id in-band (serverInfo.version), not
+  // the static package version: an upgraded binary must be distinguishable
+  // from the stale process it replaced.
+  await startMcpServer({ version: BuildIdentity.id() })
   // The stdio transport owns the process from here: keep the module from
   // falling through to yargs, and let stdin close terminate it naturally.
   await new Promise<never>(() => {})

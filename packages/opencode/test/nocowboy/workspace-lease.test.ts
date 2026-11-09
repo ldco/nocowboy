@@ -191,6 +191,14 @@ describe("workspace lease", () => {
     expect(await caught(() => gate(root, "task", { subagent_type: "worker" }))).toMatchObject({
       code: "workspace_locked",
     })
+    // background_process `start` is a mutating command; the other actions only
+    // inspect or signal this session's own processes.
+    expect(
+      await caught(() => gate(root, "background_process", { action: "start", command: "bun run dev" })),
+    ).toMatchObject({ code: "workspace_locked" })
+    for (const action of ["list", "status", "logs", "stop", "restart"]) {
+      gate(root, "background_process", { action, id: "bgp-1" })
+    }
 
     // Read-only tools are not gated at all.
     for (const tool of ["read", "grep", "glob"]) gate(root, tool, { filePath: path.join(root, "src", "a.ts") })
@@ -342,6 +350,108 @@ describe("workspace lease", () => {
     })
     gate(root, "task", { subagent_type: "worker", directory: worktree }, "owner")
     await lease.release()
+  })
+
+  it("confines command tools to the subagent worktree and refuses provable escapes", async () => {
+    const root = repo()
+    const lease = await WorkspaceLease.acquire({ root, sessionID: "owner" })
+    const worktree = path.join(root, ".nocowboy", "worktrees", "item-1")
+    const src = path.join(worktree, "src")
+    fs.mkdirSync(src, { recursive: true })
+    WorkspaceLease.registerSubagent("child-1", worktree)
+
+    // Inside its own worktree the worktree protocol itself runs through bash:
+    // `rm`/`mkdir`/`git add` must pass, or the worker cannot clean up, build or
+    // commit.
+    for (const command of ["rm -rf .tmp-*", "mkdir -p out", "git add -A", "git commit -m x", "bun run test"]) {
+      gate(root, "bash", { command }, "child-1", worktree)
+    }
+    gate(root, "bash", { command: "git add -A", workdir: "src" }, "child-1", worktree)
+    // An absolute path is allowed when it resolves inside the worktree.
+    gate(root, "bash", { command: `rm -rf ${path.join(worktree, ".tmp-x")}` }, "child-1", worktree)
+    gate(root, "bash", { command: `cd ${src} && git add -A` }, "child-1", worktree)
+
+    // The isolation root is `workdir` ?? the instance directory: a workdir in
+    // the trunk is refused even though the command itself looks local.
+    expect(
+      await caught(() => gate(root, "bash", { command: "rm -rf src", workdir: root }, "child-1", worktree)),
+    ).toMatchObject({ code: "workspace_locked" })
+    expect(
+      await caught(() => gate(root, "bash", { command: "rm -rf src", workdir: path.join(root, "src") }, "child-1", worktree)),
+    ).toMatchObject({ code: "workspace_locked" })
+    // An absolute argument outside the worktree is refused...
+    expect(
+      await caught(() => gate(root, "bash", { command: `rm -rf ${path.join(root, "src")}` }, "child-1", worktree)),
+    ).toMatchObject({ code: "workspace_locked" })
+    // ...and so is a `cd` that leaves it, absolute or relative.
+    expect(
+      await caught(() => gate(root, "bash", { command: `cd ${root} && rm -rf src` }, "child-1", worktree)),
+    ).toMatchObject({ code: "workspace_locked" })
+    expect(
+      await caught(() => gate(root, "bash", { command: "cd .. && rm -rf item-2" }, "child-1", worktree)),
+    ).toMatchObject({ code: "workspace_locked" })
+
+    // background_process `start` takes the same rule as a mutating command.
+    expect(
+      await caught(() =>
+        gate(root, "background_process", { action: "start", command: "bun run dev", workdir: root }, "child-1", worktree),
+      ),
+    ).toMatchObject({ code: "workspace_locked" })
+    expect(
+      await caught(() =>
+        gate(
+          root,
+          "background_process",
+          { action: "start", command: `rm -rf ${path.join(root, "src")}`, workdir: worktree },
+          "child-1",
+          worktree,
+        ),
+      ),
+    ).toMatchObject({ code: "workspace_locked" })
+    gate(root, "background_process", { action: "start", command: "bun run dev" }, "child-1", worktree)
+    gate(root, "background_process", { action: "start", command: "bun run dev", workdir: "src" }, "child-1", worktree)
+    for (const action of ["list", "status", "logs", "stop", "restart"]) {
+      gate(root, "background_process", { action, id: "bgp-1" }, "child-1", worktree)
+    }
+    // Started from the trunk directory, the same start is refused and the
+    // read-only actions still pass.
+    expect(
+      await caught(() => gate(root, "background_process", { action: "start", command: "bun run dev" }, "child-1", root)),
+    ).toMatchObject({ code: "workspace_locked" })
+    for (const action of ["list", "status", "logs", "stop", "restart"]) {
+      gate(root, "background_process", { action, id: "bgp-1" }, "child-1", root)
+    }
+    await lease.release()
+  })
+
+  it("proves only the command escapes it can read", () => {
+    const worktree = path.join(path.sep, "repo", ".nocowboy", "worktrees", "item")
+    const scope = { root: worktree, confinement: worktree }
+
+    // Local work, and absolute paths that resolve inside the worktree.
+    expect(WorkspaceLease.commandEscapes("rm -rf .tmp-*", scope)).toEqual([])
+    expect(WorkspaceLease.commandEscapes(`rm -rf ${path.join(worktree, "out")}`, scope)).toEqual([])
+    expect(WorkspaceLease.commandEscapes("cd src && git add -A", scope)).toEqual([])
+    expect(WorkspaceLease.commandEscapes("bun test 2>/dev/null && rm -rf x > /dev/null", scope)).toEqual([])
+    // Provable escapes.
+    expect(WorkspaceLease.commandEscapes("cd .. && rm -rf item-2", scope)).toEqual([".."])
+    expect(WorkspaceLease.commandEscapes(`cd ${path.join(path.sep, "repo")} && rm -rf src`, scope)).toEqual([
+      path.join(path.sep, "repo"),
+    ])
+    expect(WorkspaceLease.commandEscapes(`rm -rf ${path.join(path.sep, "repo", "src")}`, scope)).toEqual([
+      path.join(path.sep, "repo", "src"),
+    ])
+    // `--output=/abs` and `git -C <abs>` name targets too.
+    expect(WorkspaceLease.commandEscapes(`bun run build --outdir=${path.join(path.sep, "tmp", "x")}`, scope)).toEqual([
+      path.join(path.sep, "tmp", "x"),
+    ])
+    expect(WorkspaceLease.commandEscapes(`git -C ${path.join(path.sep, "repo")} add -A`, scope)).toEqual([
+      path.join(path.sep, "repo"),
+    ])
+    // A redirect outside the worktree is a write.
+    expect(WorkspaceLease.commandEscapes(`rm -rf x > ${path.join(path.sep, "tmp", "log")}`, scope)).toEqual([
+      path.join(path.sep, "tmp", "log"),
+    ])
   })
 
   it("stops the run before releasing the lease on force unlock", async () => {
