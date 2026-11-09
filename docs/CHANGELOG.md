@@ -1116,40 +1116,6 @@
   `verify:file packages/opencode/src/nocowboy/audit/rules/renar.ts`
   `verify:file packages/opencode/src/nocowboy/audit/metrics/compute.ts`
   `verify:file docs/features/audit-renar-metrics.md`
-- **DONE** Инкрементальность, кэш и бюджет токенов
-  `verify:test packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/cache.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/incremental.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/incremental-run.ts`
-  `verify:file docs/features/audit-incremental-budget.md`
-- **DONE** Language packs — правила аудита по языкам
-  `verify:test packages/opencode/test/nocowboy/audit/languages/detect.test.ts`
-  `verify:test packages/opencode/test/nocowboy/audit/languages/language-packs.test.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/languages/registry.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/languages/detect.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/languages/typescript/pack.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/languages/python/pack.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/languages/go/pack.ts`
-  `verify:file docs/features/audit-language-packs.md`
-- **DONE** Проверка валидации на границах доверия
-  `verify:test packages/opencode/test/nocowboy/audit/boundary/boundary.test.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/rules/boundary.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/languages/boundary/catalog.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/languages/boundary/typescript.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/languages/boundary/python.ts`
-  `verify:file scripts/audit-boundary-allowlist.json`
-  `verify:file scripts/audit-boundary-baseline.json`
-  `verify:file docs/features/audit-boundary-validation.md`
-- **DONE** Семантический LLM-аудит по подсистемам на срезах графа
-  `verify:test packages/opencode/test/nocowboy/audit/semantic/semantic.test.ts`
-  `verify:test packages/opencode/test/nocowboy/audit/semantic/prompt.test.ts`
-  `verify:test packages/opencode/test/nocowboy/audit/semantic/ledger.test.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/semantic/slice.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/semantic/prompt.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/semantic/runner.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/semantic/validator.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/semantic/ledger.ts`
-  `verify:file docs/features/audit-semantic-subsystems.md`
 - **DONE** Единый источник истины: roadmap item ↔ NUTAUSIK task, без второй доски
   `verify:test packages/opencode/test/nocowboy/roadmap/roadmap-task-link.test.ts`
   `verify:cmd bun run --cwd packages/nutausik test --run tests/unit/backend/task-link.test.ts`
@@ -1158,33 +1124,12 @@
   `verify:file packages/opencode/src/nocowboy/roadmap/task-link.ts`
   `verify:file packages/opencode/src/nocowboy/audit/contract/task-drift.ts`
   `verify:file docs/features/unify-roadmap-nutausik-task-link.md`
-- **DONE** Findings → roadmap, ratchet и команда /audit
-  `verify:test packages/opencode/test/nocowboy/audit/workflow/workflow.test.ts`
-  `verify:test packages/opencode/test/nocowboy/audit/workflow/cli.test.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/workflow.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/ratchet.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/tickets.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/seen.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/semantic/pipeline.ts`
-  `verify:file packages/opencode/src/cli/cmd/audit.ts`
-  `verify:file .nocowboy/command/audit.md`
-  `verify:file scripts/audit-workflow-baseline.json`
-  `verify:file docs/features/audit-workflow.md`
 - **DONE** Правила unsafe-паттернов и утечек ресурсов
   `verify:test packages/opencode/test/nocowboy/audit/unsafe/unsafe.test.ts`
   `verify:test packages/opencode/test/nocowboy/audit/unsafe/quality-ratchet.test.ts`
   `verify:file packages/opencode/src/nocowboy/audit/rules/unsafe.ts`
   `verify:file scripts/quality-ratchet.ts`
   `verify:file docs/features/audit-unsafe-leaks.md`
-- **DONE** Contract drift: tools, events, permissions, roadmap verify
-  `verify:test packages/opencode/test/nocowboy/audit/contract/contract.test.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/rules/contract.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/contract/typescript.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/contract/roadmap.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/contract/python.ts`
-  `verify:file packages/opencode/src/nocowboy/audit/contract/go.ts`
-  `verify:file scripts/contract-audit.ts`
-  `verify:file docs/features/audit-contract-drift.md`
 
 ## v1.24.0
 

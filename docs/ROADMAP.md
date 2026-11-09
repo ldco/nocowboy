@@ -123,6 +123,437 @@
   `verify:file scripts/audit-baseline.json`
   `verify:file scripts/graph-audit.ts`
   `verify:file docs/features/audit-graph-core-rules.md`
+- ⬜ Инкрементальность, кэш и бюджет токенов
+  > ## Контекст
+  >
+  > Главная причина, почему Traycer «ест много токенов»: каждый прогон заново
+  > читает репозиторий. Встроенный аудит не должен повторять эту ошибку. Граф и
+  > хэши файлов уже есть, значит повторный прогон без изменений может стоить ноль
+  > LLM-вызовов, а обычная проверка — ограничиваться diff-зоной.
+  >
+  > ## Что делает
+  >
+  > - Кэш по ключу `(file hash, rule version, graph hash)`.
+  > - Diff-mode: изменённые файлы плюс callers/callees из графа.
+  > - Жёсткий бюджет на токены и время; при исчерпании отчёт содержит покрытие и
+  >   список непроверенного, а не молчит.
+  > - Явный exit-код для «бюджет исчерпан, проверено частично».
+  > - Инвалидация только затронутой зоны при изменении одного файла.
+  >
+  > ## Точки кода
+  >
+  > - `packages/opencode/src/nocowboy/audit/cache.ts` — кэш и ключи.
+  > - `packages/opencode/src/nocowboy/audit/incremental.ts` — diff-mode и граф-соседи.
+  > - `packages/opencode/src/nocowboy/indexing.ts` — хэши и индекс.
+  > - `packages/opencode/src/nocowboy/budget.ts`, `phase-cost.ts` — бюджетная модель.
+  > - `packages/opencode/src/nocowboy/knowledge-graph/provider.ts` — callers/callees.
+  > - `packages/opencode/test/nocowboy/audit/incremental/` — тесты.
+  >
+  > ## AC
+  >
+  > - Повторный прогон без изменений делает 0 LLM-вызовов (счётчик в тесте)
+  >   (critical).
+  > - Изменение одного файла инвалидирует только его зону плюс callers/callees
+  >   (тест).
+  > - Diff-mode включает граф-соседей, а не только изменённые файлы.
+  > - При исчерпании бюджета отчёт содержит покрытие и список непроверенного,
+  >   exit-код определён.
+  > - Кэш-ключ включает rule version и graph hash (тест инвалидации).
+  > - `bun run typecheck` и целевые тесты зелёные.
+  >
+  > **Priority:** P1
+  > **Version при импорте:** v1.23.0
+  >
+  > Source: docs/backlog/working/1.23.0/audit-incremental-budget.md
+  > Audit #2 FAILED — re-opened for a fix: feature "audit-incremental-budget" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts'
+  > exit: 1
+  > bun test v1.3.14 (0d9b296a)
+  >
+  > Failed to scan non-existent root directory for tests: "/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/
+  `verify:test packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/cache.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/incremental.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/incremental-run.ts`
+  `verify:file docs/features/audit-incremental-budget.md`
+- ⬜ Language packs — правила аудита по языкам
+  > ## Контекст
+  >
+  > NoCowboy — харнесс: его собственный код на TypeScript, но код пользователей
+  > может быть на любом языке. Значит аудит обязан быть языко-независимым по
+  > контракту, а не по текущему стеку.
+  >
+  > Сейчас tree-sitter в `@nocowboy/indexing` поддерживает ~40 расширений
+  > (`packages/nocowboy-indexing/src/tree-sitter/index.ts`), но структурированные
+  > definitions/call edges (`tree-sitter/ast.ts`) — только TS/JS/TSX. Без языковых
+  > пакетов аудит любого другого языка деградирует либо в текстовый поиск, либо в
+  > LLM-перечитывание репозитория — то есть в Traycer с его ценой и
+  > нестабильностью.
+  >
+  > Конспекты в соседнем каталоге `books/` (K&R C, CSS, JS, Svelte, Flutter, C
+  > advanced, Rust, OWASP) — таксономия идиом, а не набор правил. Пакет берёт из
+  > них направление, но каждое правило обязано быть конкретным детектором.
+  >
+  > ## Что делает
+  >
+  > - Схема пакета: `language`, detection (расширения + манифесты), parser
+  >   capabilities (`parse | definitions | calls | confidence`), список правил,
+  >   идиомы и типовые дефекты, security-правила, test conventions, bad/good
+  >   примеры.
+  > - Приоритетные пакеты: TS/JS, Python, Go, Rust, C/C++, Java/Kotlin, C#, PHP,
+  >   Ruby, Swift.
+  > - Конкретные детекторы, а не проза. Примеры: Python — mutable default args,
+  >   bare `except`, `eval`, `pickle`, `subprocess(shell=True)`; Go —
+  >   проигнорированные ошибки, goroutine leaks, отмена контекста; Rust — `unwrap`
+  >   в библиотеке, `unsafe` без обоснования; C — UB, размеры буферов; Java —
+  >   `equals/hashCode`, утечки ресурсов; PHP — type juggling, SQLi; Ruby — mass
+  >   assignment.
+  > - Detection: расширения + манифесты (`package.json`, `pyproject.toml`,
+  >   `go.mod`, `Cargo.toml`, `pom.xml`/`build.gradle`, `composer.json`, `Gemfile`,
+  >   `*.csproj`). Мультиязычный репозиторий выбирает все релевантные пакеты.
+  > - Загрузка по требованию: 2–4k токенов на пакет, только для обнаруженных
+  >   языков; отсутствующий язык не грузится.
+  > - Неизвестный язык — явная запись в покрытии (`unsupported-language`), а не
+  >   «чисто».
+  > - Пакет ссылается на источник (`books/...`, спецификация, линтер), но не
+  >   копирует прозу книг.
+  >
+  > ## Точки кода
+  >
+  > - `packages/opencode/src/nocowboy/audit/languages/registry.ts` — реестр пакетов.
+  > - `packages/opencode/src/nocowboy/audit/languages/detect.ts` — язык по
+  >   расширениям и манифестам.
+  > - `packages/opencode/src/nocowboy/audit/languages/<lang>/pack.ts` — правила и
+  >   идиомы.
+  > - `packages/opencode/src/nocowboy/audit/languages/<lang>/rules.ts` — детекторы.
+  > - `packages/nocowboy-indexing/src/tree-sitter/index.ts` — поддерживаемые
+  >   расширения.
+  > - `packages/nocowboy-indexing/src/tree-sitter/languageParser.ts` — карта
+  >   языков/парсеров.
+  > - `packages/nocowboy-indexing/src/tree-sitter/ast.ts` — definitions/calls.
+  > - `packages/opencode/test/nocowboy/audit/languages/` — фикстуры.
+  >
+  > ## AC
+  >
+  > - Минимум три пакета — TS, Python, Go — с detection и ≥5 конкретными
+  >   правилами; у каждого правила есть bad/good фикстура (critical).
+  > - Detection работает по манифесту и расширению; мультиязычный репозиторий
+  >   выбирает все релевантные пакеты (тест).
+  > - Неизвестный язык даёт явную запись `unsupported-language` в покрытии, а не
+  >   «чисто» (критично).
+  > - Пакет не грузится, если языка нет в проекте; бюджет 2–4k токенов на пакет
+  >   (тест со счётчиком загрузок).
+  > - Каждое правило — runnable matcher, а не текст; тест проверяет срабатывание
+  >   на фикстуре.
+  > - Проза книг не копируется: пакет ссылается на источник и содержит только
+  >   правила/примеры.
+  > - `bun run typecheck` и целевые тесты зелёные.
+  >
+  > **Priority:** P0
+  > **Version при импорте:** v1.23.0
+  >
+  > Source: docs/backlog/working/1.23.0/audit-language-packs.md
+  > Audit #2 FAILED — re-opened for a fix: feature "audit-incremental-budget" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts'
+  > exit: 1
+  > bun test v1.3.14 (0d9b296a)
+  >
+  > Failed to scan non-existent root directory for tests: "/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/
+  `verify:test packages/opencode/test/nocowboy/audit/languages/detect.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/languages/language-packs.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/registry.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/detect.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/typescript/pack.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/python/pack.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/go/pack.ts`
+  `verify:file docs/features/audit-language-packs.md`
+- ⬜ Проверка валидации на границах доверия
+  > ## Контекст
+  >
+  > Входы HTTP, IPC, tool args и MCP приходят из недоверенной зоны. Схемы
+  > валидации зависят от языка: zod/valibot (TS), pydantic (Python), validator
+  > (Go), serde/validator (Rust), Spring Validation (Java), Laravel, Rails strong
+  > params, ASP.NET model validation. Нет правила, которое требует валидацию на
+  > каждой границе: новый handler легко добавить без проверки входа, и это не
+  > заметит ни typecheck, ни текущий ratchet.
+  >
+  > Правило дешёвое и детерминированное, поэтому идёт в детерминированное ядро, а
+  > не в LLM-слой.
+  >
+  > ## Что делает
+  >
+  > - Инвентаризация границ: HTTP routes, IPC, tool args, MCP input.
+  > - Per-framework adapters: для каждого языка/фреймворка — свой способ
+  >   обнаружить схему и точку валидации.
+  > - Правило: вход без schema validation → находка с `file:line`.
+  > - Понимание вложенных и частичных схем (не флагать валидный partial).
+  > - Allowlist для исключений с обязательным обоснованием.
+  > - Baseline, чтобы не падать на существующих границах.
+  >
+  > ## Точки кода
+  >
+  > - `packages/opencode/src/server/routes/` — HTTP-границы.
+  > - `packages/opencode/src/nocowboy/tool/registry.ts` — схемы tool args.
+  > - `packages/opencode/src/nocowboy/mcp/` — MCP-вход.
+  > - `packages/opencode/src/nocowboy/audit/rules/boundary.ts` — правило.
+  > - `packages/opencode/src/nocowboy/audit/languages/` — per-framework adapters.
+  > - `packages/opencode/test/nocowboy/audit/boundary/` — фикстуры.
+  >
+  > ## AC
+  >
+  > - Фикстура HTTP/IPC/tool args без валидации даёт находку (critical).
+  > - TS-фикстура (zod) и Python-фикстура (pydantic) дают/не дают находку
+  >   симметрично (critical).
+  > - Та же граница со схемой — чисто; allowlist исключает только с обоснованием.
+  > - На существующих границах нет false positive сверх baseline.
+  > - Фреймворк без адаптера даёт `unsupported-framework` в покрытии, а не тихий
+  >   pass.
+  > - Правило понимает вложенные и частичные схемы (тест).
+  > - `bun run typecheck` и целевые тесты зелёные.
+  >
+  > **Priority:** P1
+  > **Version при импорте:** v1.23.0
+  >
+  > Source: docs/backlog/working/1.23.0/audit-boundary-validation.md
+  > Audit #2 FAILED — re-opened for a fix: feature "audit-incremental-budget" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts'
+  > exit: 1
+  > bun test v1.3.14 (0d9b296a)
+  >
+  > Failed to scan non-existent root directory for tests: "/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/
+  `verify:test packages/opencode/test/nocowboy/audit/boundary/boundary.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/rules/boundary.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/boundary/catalog.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/boundary/typescript.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/languages/boundary/python.ts`
+  `verify:file scripts/audit-boundary-allowlist.json`
+  `verify:file scripts/audit-boundary-baseline.json`
+  `verify:file docs/features/audit-boundary-validation.md`
+- ⬜ Семантический LLM-аудит по подсистемам на срезах графа
+  > ## Контекст
+  >
+  > Traycer и подобные инструменты запускают LLM-агентов, которые заново читают
+  > репозиторий: отсюда «иногда хорошо, иногда нет» и большой расход токенов. Наш
+  > подход другой: детерминированное ядро уже знает структуру, LLM получает только
+  > срез графа и ищет только то, что правилами не ловится — логику, гонки,
+  > неверные условия, нарушенные инварианты.
+  >
+  > ## Что делает
+  >
+  > - Сборка входа агента: срез `knowledge-graph` (symbols/calls/imports) плюс
+  >   детерминированные находки его зоны; файлы целиком не отправляются.
+  > - Срез и промпт language-aware: язык, идиомы и типовые дефекты берутся из
+  >   language pack; для `unknown` semantic-прогон не стартует и фиксируется в
+  >   покрытии.
+  > - Промпт-контракт: только semantic-классы дефектов, стиль и форматирование
+  >   запрещены.
+  > - Выход строго по схеме находки: `claim`, `evidence`, `repro`, `confidence`.
+  > - Валидатор отбрасывает находки без evidence и `file:line`.
+  > - Coverage ledger: какие подсистемы проверены, какие нет.
+  > - Прогон по одной подсистеме даёт находки либо явный результат «чисто».
+  >
+  > ## Точки кода
+  >
+  > - `packages/opencode/src/nocowboy/knowledge-graph/provider.ts` — срезы графа.
+  > - `packages/opencode/src/nocowboy/knowledge-graph/ast.ts` — символы и вызовы.
+  > - `packages/opencode/src/nocowboy/review/local-review.txt` — образец
+  >   review-промпта.
+  > - `packages/opencode/src/nocowboy/audit/semantic/prompt.ts` — промпт-контракт.
+  > - `packages/opencode/src/nocowboy/audit/semantic/runner.ts` — сборка среза и
+  >   запуск.
+  > - `packages/opencode/src/nocowboy/audit/semantic/ledger.ts` — coverage ledger.
+  > - `packages/opencode/src/nocowboy/audit/languages/` — language packs с
+  >   идиомами и типовыми дефектами.
+  > - `packages/opencode/test/nocowboy/audit/semantic/` — тесты.
+  >
+  > ## AC
+  >
+  > - Вход агента — срез графа плюс детерминированные находки зоны; тест сборки
+  >   промпта не включает файлы целиком (critical).
+  > - Валидатор отбрасывает находку без evidence, `file:line` или repro (тест).
+  > - Coverage ledger перечисляет проверенные и непроверенные подсистемы.
+  > - Промпт содержит `language` и идиомы из пака; тест фиксирует ключевые секции.
+  > - Прогон на одной подсистеме даёт находки в схеме либо явный результат «чисто».
+  > - Для `unknown` языка semantic-прогон помечается непроверенным, а не выдаёт
+  >   «чисто» (тест).
+  > - `bun run typecheck` и целевые тесты зелёные.
+  >
+  > **Priority:** P1
+  > **Version при импорте:** v1.23.0
+  >
+  > Source: docs/backlog/working/1.23.0/audit-semantic-subsystems.md
+  > Audit #2 FAILED — re-opened for a fix: feature "audit-incremental-budget" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts'
+  > exit: 1
+  > bun test v1.3.14 (0d9b296a)
+  >
+  > Failed to scan non-existent root directory for tests: "/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/
+  `verify:test packages/opencode/test/nocowboy/audit/semantic/semantic.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/semantic/prompt.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/semantic/ledger.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/semantic/slice.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/semantic/prompt.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/semantic/runner.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/semantic/validator.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/semantic/ledger.ts`
+  `verify:file docs/features/audit-semantic-subsystems.md`
+- ⬜ Findings → roadmap, ratchet и команда /audit
+  > ## Контекст
+  >
+  > Аудит бесполезен, если его находки не становятся работой и не мешают
+  > регрессу. В проекте уже есть две сильные модели: `roadmap/backlog-import.ts`
+  > (тикет → roadmap) и `scripts/quality-ratchet.ts` (baseline, «только вниз»).
+  > Нужно соединить их с аудитом: confirmed-находка создаёт тикет, а новая
+  > находка того же класса блокирует merge.
+  >
+  > Отдельно фиксируем проблему дублирования: roadmap — источник истины для
+  > продуктовой работы; NUTAUSIK task — исполнение конкретного item, а не
+  > параллельная доска.
+  >
+  > ## Что делает
+  >
+  > - Confirmed-находки создают roadmap item / backlog-doc с repro и severity.
+  > - Ratchet: baseline, новые находки блокируют merge, старые не растут.
+  > - Команда `/audit` и CLI `nocowboy audit` с режимами `full | diff | rules |
+  >   report`; `--language <lang>` фильтрует прогон, отчёт группируется по языкам.
+  > - Findings дедуплицируются между прогонами по stable id.
+  > - E2E: дефект → находка → item → фикс → находка исчезла.
+  >
+  > ## Точки кода
+  >
+  > - `packages/opencode/src/nocowboy/roadmap/backlog-import.ts` — импорт тикетов.
+  > - `packages/opencode/src/nocowboy/roadmap/audit.ts` — аудит и remediation.
+  > - `packages/opencode/src/nocowboy/roadmap/remediation.ts` — план исправления.
+  > - `packages/opencode/src/nocowboy/audit/baseline.ts`, `ratchet.ts` — ratchet.
+  > - `packages/opencode/src/nocowboy/cli/cmd/audit.ts` — CLI.
+  > - `packages/opencode/src/nocowboy/commands.ts` — регистрация команды.
+  > - `.nocowboy/command/audit.md` — слэш-команда.
+  > - `packages/opencode/test/nocowboy/audit/workflow/` — E2E.
+  >
+  > ## AC
+  >
+  > - Confirmed-находка создаёт roadmap item / backlog-doc с repro и severity
+  >   (тест на фикстуре) (critical).
+  > - Ratchet блокирует новые находки и не даёт расти старым (тест).
+  > - `/audit` и `nocowboy audit full|diff|rules|report` работают (CLI-тест).
+  > - `nocowboy audit report --language py` фильтрует; отчёт группирует находки по
+  >   языкам; языки без правил явно перечислены в покрытии.
+  > - Findings дедуплицируются между прогонами по stable id (тест).
+  > - E2E: дефект → находка → item → фикс → находка исчезла.
+  > - `bun run typecheck` и целевые тесты зелёные.
+  >
+  > **Priority:** P1
+  > **Version при импорте:** v1.23.0
+  >
+  > Source: docs/backlog/working/1.23.0/audit-workflow.md
+  > Audit #2 FAILED — re-opened for a fix: feature "audit-incremental-budget" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts'
+  > exit: 1
+  > bun test v1.3.14 (0d9b296a)
+  >
+  > Failed to scan non-existent root directory for tests: "/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/
+  `verify:test packages/opencode/test/nocowboy/audit/workflow/workflow.test.ts`
+  `verify:test packages/opencode/test/nocowboy/audit/workflow/cli.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/workflow.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/ratchet.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/tickets.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/seen.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/semantic/pipeline.ts`
+  `verify:file packages/opencode/src/cli/cmd/audit.ts`
+  `verify:file .nocowboy/command/audit.md`
+  `verify:file scripts/audit-workflow-baseline.json`
+  `verify:file docs/features/audit-workflow.md`
+- ⬜ Contract drift: tools, events, permissions, roadmap verify
+  > ## Контекст
+  >
+  > RENAR Rule 2: код не является источником истины — при расхождении выигрывает
+  > контракт. Сейчас расхождения нигде не проверяются: tool может существовать без
+  > permission-записи, event — без подписчика, команда — без файла, а merged
+  > roadmap-item может иметь `verify: []` и всё равно стать `done` (инцидент
+  > 2026-11-06).
+  >
+  > Это самый дешёвый класс детерминированных находок с прямым влиянием на
+  > реальные баги, поэтому он входит в P0.
+  >
+  > Контракты есть в любом языке: package manifests, route/handler registries, DI
+  > и ORM. TS-реестры — один адаптер, а не модель.
+  >
+  > ## Что делает
+  >
+  > - `tool ↔ handler ↔ permission`: каждый зарегистрированный tool имеет
+  >   permission-запись и обработчик, и наоборот.
+  > - `event emit ↔ subscriber`: emit без подписчика и подписчик без emit — находки
+  >   с allowlist и обоснованием.
+  > - `command/skill registry`: запись без файла и файл без записи.
+  > - `roadmap verify runnable`: verify-директива обязана быть непустой и указывать
+  >   на существующую команду/скрипт; `verify: []` у merged item — находка.
+  > - Per-language adapters: manifests (`package.json`, `pyproject.toml`, `go.mod`,
+  >   `Cargo.toml`, `pom.xml`/`build.gradle`, `composer.json`, `Gemfile`,
+  >   `*.csproj`), route/handler registries, DI/ORM.
+  > - TS-правила `tool ↔ handler ↔ permission` остаются одним из адаптеров.
+  > - Allowlist только с обязательным обоснованием в файле.
+  >
+  > ## Точки кода
+  >
+  > - `packages/opencode/src/nocowboy/tool/registry.ts` — реестр инструментов.
+  > - `packages/opencode/src/nocowboy/permission/rule.ts` — permission-правила.
+  > - `packages/opencode/src/bus/bus-event.ts` — определения событий.
+  > - `packages/opencode/src/nocowboy/commands.ts`, `skills/builtin.ts` — реестры.
+  > - `packages/opencode/src/nocowboy/roadmap/verify.ts` — проверка verify.
+  > - `scripts/verify-roadmap.ts`, `scripts/lib/roadmap-types.ts` — формат и запуск.
+  > - `packages/opencode/src/nocowboy/audit/rules/contract.ts` — правила.
+  > - `packages/opencode/src/nocowboy/audit/languages/` — per-language adapters.
+  > - `packages/opencode/test/nocowboy/audit/contract/` — фикстуры.
+  >
+  > ## AC
+  >
+  > - Tool без permission и permission без tool дают находки; полный реестр — ноль
+  >   (critical).
+  > - Event emit без subscriber и subscriber без emit дают находки с allowlist.
+  > - Roadmap verify: merged item с `verify: []` — находка; verify с
+  >   несуществующей командой/скриптом — находка; runnable verify — чисто
+  >   (critical).
+  > - Дыра 2026-11-06 воспроизведена фикстурой (merged item + `verify: []`) и
+  >   ловится.
+  > - Command/skill registry: запись без файла и файл без записи — находки.
+  > - Python-фикстура (FastAPI route без схемы) и Go-фикстура (handler не
+  >   зарегистрирован) дают находки через adapter; TS-правила проходят прежние
+  >   тесты.
+  > - Каждое правило покрыто фикстурой drift/clean.
+  > - `bun run typecheck` и целевые тесты зелёные.
+  >
+  > **Priority:** P0
+  > **Version при импорте:** v1.23.0
+  >
+  > Source: docs/backlog/working/1.23.0/audit-contract-drift.md
+  > Audit #2 FAILED — re-opened for a fix: FAIL nutausik-purge, audit-contract-drift
+  >   📌 Contract drift: tools, events, permissions, roadmap verify [v1.23.0]
+  >     ✅ file packages/opencode/src/nocowboy/audit/rules/contract.ts
+  >     ✅ file packages/opencode/src/nocowboy/audit/contract/typescript.ts
+  >     ✅ file packages/opencode/src/nocowboy/audit
+  > Audit #2 FAILED — re-opened for a fix: FAIL audit-unsafe-leaks, audit-contract-drift, audit-graph-core-rules, audit-self-application-report, audit-dead-code-shrink-continuation, audit-import-cycles-self-reexport-policy
+  >   📌 Self-application: аудит на самом NoCowboy как release-артефакт [v1.24.0]
+  >     ✅ test packages/opencode/test/nocowboy
+  > Audit #2 FAILED — re-opened for a fix: FAIL audit-contract-drift
+  >     ✅ test packages/opencode/test/nocowboy/audit/languages/matcher.test.ts
+  >     ✅ file packages/opencode/src/nocowboy/audit/release-report.ts
+  >     ✅ file scripts/audit-release-report.ts
+  >     ✅ file docs/releases/1.24.0-audit.md
+  >     ✅ file docs/features/audit-self-application-r
+  > Audit #2 FAILED — re-opened for a fix: FAIL audit-contract-drift
+  >     ✅ file docs/features/harness-review-quality-guard.md
+  >   📌 Harness width 8 benchmark [v1.26.5]
+  >     ✅ test packages/opencode/test/nocowboy/roadmap/width-benchmark.test.ts
+  >     ✅ file packages/opencode/src/nocowboy/roadmap/width-benchmark.ts
+  >     ✅ file docs/analysis/harness
+  > Audit #2 FAILED — re-opened for a fix: feature "audit-incremental-budget" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts'
+  > exit: 1
+  > bun test v1.3.14 (0d9b296a)
+  >
+  > Failed to scan non-existent root directory for tests: "/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/
+  `verify:test packages/opencode/test/nocowboy/audit/contract/contract.test.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/rules/contract.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/typescript.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/roadmap.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/python.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/contract/go.ts`
+  `verify:file scripts/contract-audit.ts`
+  `verify:file docs/features/audit-contract-drift.md`
 
 ---
 
