@@ -38,6 +38,7 @@ import { DATABASE_RULES } from "./rules/database"
 import { LEGAL_RULE_DESCRIPTORS } from "./legal/catalog"
 import { DESIGN_RULES } from "./design"
 import { DEVOPS_RULES } from "./rules/devops"
+import { PERF_RULES } from "./perf/index"
 import { RISE_RULES } from "./rules/architecture/catalog"
 import { PM4_RULES } from "./stacks/profiles/puppetmaster-rules"
 import { NOCOWBOY_RULES } from "./stacks/profiles/nocowboy"
@@ -371,6 +372,11 @@ export const CORE_RULES: readonly AuditRule[] = [
   // Hypothesis findings: scope, not hard gates until a shared clean-corpus case
   // proves zero false positives.
   ...DEVOPS_RULES.map(registryDescriptor),
+  // Performance domain (budgets, regressions, artifact-proven slow queries,
+  // static markup/font checks); append-only. Measurements are
+  // environment-dependent and the static rules are hypothesis, so nothing is
+  // blocking until a shared clean-corpus case proves zero false positives.
+  ...PERF_RULES.map(registryDescriptor),
   // RISE architecture contract (R/I/S/E, KISS, zero-BC, honest SOLID) and its
   // artifact profiles; append-only. Web/CLI/MCP checks are profile-scoped and
   // never presented as universal.

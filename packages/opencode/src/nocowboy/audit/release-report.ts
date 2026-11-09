@@ -67,6 +67,7 @@ import type { DesignResult } from "./design/types"
 import { parseLegalAttestationText, type LegalResult } from "./legal/scanner"
 import { renderDepsSection, type DepsAuditReport } from "./deps/report"
 import { renderDevopsSection, runDevopsAudit, type DevopsAuditResult } from "./rules/devops"
+import { renderPerfSection, runPerfAudit, type PerfAuditResult } from "./perf/index"
 import { renderPuppetMasterSection } from "./stacks/profiles/puppetmaster-report"
 import { runPuppetMasterAudit } from "./stacks/profiles/puppetmaster"
 import type { PuppetMasterAuditResult } from "./stacks/profiles/puppetmaster-types"
@@ -167,6 +168,8 @@ interface AuditReportOptions {
   deps?: DepsAuditReport
   /** Pre-computed devops analysis; the full audit runs it by default. */
   devops?: DevopsAuditResult
+  /** Pre-computed performance analysis; the full audit runs it by default. */
+  performance?: PerfAuditResult
   /** Pre-computed PuppetMaster audit; omitted means the builder runs the static profile. */
   puppetMaster?: PuppetMasterAuditResult
   /** Audit sandbox/trust-boundary proof; its section renders when supplied. */
@@ -353,6 +356,8 @@ interface AuditReportData {
   deps?: DepsAuditReport
   /** Devops domain (tool detection + adapters); absent when the scan did not run. */
   devops?: DevopsAuditResult
+  /** Performance domain (budgets, trend, artifact-proven measurements). */
+  performance?: PerfAuditResult
   /** PuppetMaster 4 profile; absent for a non-PM4 tree. */
   puppetMaster?: PuppetMasterAuditResult
   /** NoCowboy project profile: the harness's own artifact composition and gates. */
@@ -774,6 +779,10 @@ function renderAuditReport(data: AuditReportData): string {
   lines.push(...renderCodeQualitySection(data.codeQuality))
   lines.push("")
   lines.push(...renderDevopsSection(data.devops))
+  if (data.performance) {
+    lines.push("")
+    lines.push(...renderPerfSection(data.performance))
+  }
   lines.push(...renderNoCowboySection(data.nocowboy))
   if (data.stacks && data.stacks.length > 0) lines.push(...renderStackSection(data.stacks))
   if (data.rustGui && data.rustGui.length > 0) lines.push(...renderRustGuiSection(data.rustGui))
@@ -1279,6 +1288,7 @@ export async function buildAuditReport(
     command: options.command?.trim() || reproductionCommand(variant, version, date, options, attestations !== undefined),
     ...(options.deps ? { deps: options.deps } : {}),
     devops: options.devops ?? runDevopsAudit(root),
+    performance: options.performance ?? runPerfAudit(root),
     ...(puppetMaster ? { puppetMaster } : {}),
   }
   const markdown = renderAuditReport(data)

@@ -156,6 +156,7 @@ describe("full audit report", () => {
       "## Baseline and shrink",
       "## Precision (clean corpus)",
       "## Adversarial verification",
+      "## Performance",
       "## Cost and latency",
       "## Reproduction",
     ]) {
