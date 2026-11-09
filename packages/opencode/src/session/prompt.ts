@@ -36,7 +36,16 @@ import { StopHooks, STOP_HOOK_MAX } from "@/nocowboy/session/stop-hooks" // noco
 import { CommandTimeout } from "@/nocowboy/command-timeout"
 import { Suggestion } from "@/nocowboy/suggestion"
 import { Question } from "@/question"
-import { parseHandoffAny, classifyHandoffTarget, describeDroppedHandoff } from "./router" // nocowboy_change - structured Handoff (+ legacy #route adapter)
+import {
+  parseHandoffAny,
+  classifyHandoffTarget,
+  describeDroppedHandoff,
+  guardHandoff,
+  renderRoutedTask,
+  routedTurnRan,
+  stripRouteDirective,
+  type HandoffStopReason,
+} from "./router" // nocowboy_change - structured Handoff (+ legacy #route adapter, echo/identity guard)
 import { TuiEvent } from "@/cli/cmd/tui/event" // nocowboy_change - a dropped handoff is surfaced as a toast
 import { zod } from "@nocowboy/core/effect-zod"
 import { withStatics } from "@nocowboy/core/schema"
@@ -49,7 +58,7 @@ import * as Session from "./session"
 import { Agent } from "../agent/agent"
 import { Provider } from "@/provider/provider"
 import { ModelID, ProviderID } from "../provider/schema"
-import { type Tool as AITool, tool, jsonSchema, type ToolExecutionOptions, asSchema } from "ai"
+import { type Tool as AITool, tool, jsonSchema, type ToolExecutionOptions, asSchema, type ModelMessage } from "ai"
 import type { JSONSchema7 } from "@ai-sdk/provider"
 import { SessionCompaction } from "./compaction"
 import { Bus } from "../bus"
@@ -136,6 +145,52 @@ const REQUEST_PRUNE_BYTES = 1_250_000
 // directives, so one user prompt may run several routed turns. The cap keeps a
 // routing loop (auto → worker → auto → …) from spinning forever.
 const MAX_ROUTE_HOPS = 8
+
+/**
+ * The history a routed turn sees. A handoff directive is a control line, not
+ * content: a target agent that receives it as history can copy it verbatim and
+ * the copy is then re-parsed as a new directive (the production echo bug).
+ * Strip the directive lines from assistant history, keep the body as context.
+ */
+function stripHandoffHistory(msgs: MessageV2.WithParts[]): MessageV2.WithParts[] {
+  return msgs.map((msg) => {
+    if (msg.info.role !== "assistant") return msg
+    const parts = msg.parts
+      .map((part) => (part.type === "text" ? { ...part, text: stripRouteDirective(part.text) } : part))
+      .filter((part) => part.type !== "text" || part.text.trim().length > 0)
+    return { ...msg, parts }
+  })
+}
+
+/**
+ * The text parts of one assistant message, joined the way the hop loop reads a
+ * directive out of it.
+ */
+function assistantText(msg: MessageV2.WithParts): string {
+  return msg.parts
+    .filter((p): p is MessageV2.TextPart => p.type === "text")
+    .map((p) => p.text)
+    .join("\n")
+}
+
+/**
+ * The assistant message of the CURRENT turn that carries a handoff directive.
+ *
+ * The loop returns only its LAST assistant message, but a directive may be
+ * written in an earlier step of the same turn — before the tool result that
+ * produced the final text. Reading only the last message lost that handoff
+ * silently. Every assistant step of a turn shares `parentID` with the user
+ * message that started it, so the turn is the set of assistant messages under
+ * `anchor`; scan it newest-first and take the first one that parses as a
+ * handoff.
+ */
+function handoffSourceOf(msgs: MessageV2.WithParts[], anchor: MessageID): MessageV2.WithParts | undefined {
+  const steps = msgs.filter((msg) => msg.info.role === "assistant" && msg.info.parentID === anchor)
+  for (let i = steps.length - 1; i >= 0; i--) {
+    if (parseHandoffAny(assistantText(steps[i]))) return steps[i]
+  }
+  return undefined
+}
 
 const log = Log.create({ service: "session.prompt" })
 const toolLog = Log.create({ service: "tool-runtime" }) // nocowboy_change - tool lifecycle trace
@@ -1920,27 +1975,70 @@ export const layer = Layer.effect(
         // (architect → planner → worker → reviewer → auto) is a CHAIN of
         // directives executed in this same session — never subagents.
         let result = loopResult
-        // nocowboy_change: the two silent exits of the handoff loop — a
-        // dropped target and the hop budget — are counted so the user is told
-        // the chain stopped instead of watching the turn just end.
+        // nocowboy_change: every way the handoff loop can stop — a dropped
+        // target, an echo, a routed turn that produced no work, and the hop
+        // budget — is tracked so the user is told the chain stopped instead of
+        // watching the turn just end.
         let routedHops = 0
-        let handoffDropped = false
-        // nocowboy_change: text of the routed assistant turn, narrowed by a type
-        // predicate instead of a type escape so the quality ratchet stays honest.
-        const routeTextOf = (r: MessageV2.WithParts): string =>
-          r.parts
-            .filter((p): p is MessageV2.TextPart => p.type === "text")
-            .map((p) => p.text)
-            .join("\n")
+        let handoffStopped = false
+        // nocowboy_change: the chain guard is keyed by message IDENTITY, not by
+        // text. `consumedMessageID` is the message already used as a handoff
+        // source — it can never be used again — and `handedText` is what the
+        // current target was handed, so a verbatim echo ends the chain instead
+        // of being re-parsed into a self-route. This is what makes an
+        // auto → worker → auto echo loop impossible.
+        let consumedMessageID: string | undefined
+        let handedText: string | undefined
+        // nocowboy_change: one user-visible toast per stopped chain. The
+        // handoff loop used to end silently in every case but `hop-limit`.
+        const stopChain = (reason: HandoffStopReason, target: string) =>
+          bus
+            .publish(TuiEvent.ToastShow, {
+              ...describeDroppedHandoff({
+                reason,
+                currentAgent: result.info.role === "assistant" ? result.info.agent : undefined,
+                target,
+              }),
+              variant: "warning",
+              duration: 8000,
+            })
+            .pipe(Effect.ignore)
         if (!session.parentID) {
+          // The turn's anchor: every assistant step created for the prompt that
+          // started this chain shares its `parentID`, so `anchor` is what
+          // separates the CURRENT turn from older directives in the history.
+          const anchor = result.info.role === "assistant" ? result.info.parentID : result.info.id
           for (let hop = 0; hop < MAX_ROUTE_HOPS; hop++) {
-            const routeText = routeTextOf(result)
+            // A directive may sit in an earlier assistant step than the last
+            // one (the final step is often the text after a tool result), so
+            // read the whole turn — not just the message the loop returned.
+            const turnMessages = yield* MessageV2.filterCompactedEffect(input.sessionID)
+            const source = handoffSourceOf(turnMessages, anchor) ?? result
+            const routeText = assistantText(source)
+            const guard = guardHandoff({
+              messageID: source.info.id,
+              text: routeText,
+              consumedMessageID,
+              handedText,
+            })
+            // Already consumed (or older than the consumed message): the same
+            // directive is never executed twice.
+            if (guard === "consumed") break
+            if (guard === "echo") {
+              // The routed agent repeated its assignment instead of doing it.
+              // End the chain gracefully — never classify the echo as a
+              // self-route and never spin on it.
+              const echoed = parseHandoffAny(handedText ?? routeText)
+              yield* stopChain("echo", echoed?.target ?? "")
+              handoffStopped = true
+              break
+            }
             const handoff = parseHandoffAny(routeText)
             if (!handoff) break
-            // The agent that just finished, under its canonical name (the
+            // The agent that wrote the directive, under its canonical name (the
             // message records `build` as `worker`, so comparing raw tokens
             // would miss a self-route and spin the chain).
-            const current = result.info.role === "assistant" ? result.info.agent : undefined
+            const current = source.info.role === "assistant" ? source.info.agent : undefined
             const exit = yield* Effect.exit(agents.get(handoff.target))
             const nextAgent: Agent.Info | undefined = exit._tag === "Success" ? exit.value : undefined
             // Only user-facing agents take over the session: subagents,
@@ -1965,7 +2063,7 @@ export const layer = Layer.effect(
                   duration: 8000,
                 })
                 .pipe(Effect.ignore)
-              handoffDropped = true
+              handoffStopped = true
               break
             }
             const rebridge = yield* runner()
@@ -1973,21 +2071,29 @@ export const layer = Layer.effect(
             // turn has no user message of its own, so it is scoped to the prompt
             // that started the chain. Passing the assistant id here would hide
             // nothing meaningful and could swallow a prompt queued mid-turn.
-            const anchor = result.info.role === "assistant" ? result.info.parentID : result.info.id
             // nocowboy_change: a routed turn has no user message of its own, so
             // the handoff context must be carried explicitly. Without it the
             // target agent only sees the previous agent's text as the last
             // assistant message and can echo it instead of doing the task.
-            const routedTask = [
-              handoff.reason ? `Reason: ${handoff.reason}` : "",
-              handoff.context,
-              handoff.artifacts.length > 0
-                ? `Artifacts:\n${handoff.artifacts.map((a) => `- ${a}`).join("\n")}`
-                : "",
-            ]
-              .filter((x) => x.trim().length > 0)
-              .join("\n\n")
-            result = yield* NoCowboySessionPromptQueue.enqueue(
+            // A structured handoff may carry no reason, context or artifacts;
+            // the routed turn still needs an imperative to answer, never an
+            // empty message it can mirror.
+            const routedTask =
+              [
+                handoff.reason ? `Reason: ${handoff.reason}` : "",
+                handoff.context,
+                handoff.artifacts.length > 0
+                  ? `Artifacts:\n${handoff.artifacts.map((a) => `- ${a}`).join("\n")}`
+                  : "",
+              ]
+                .filter((x) => x.trim().length > 0)
+                .join("\n\n") || `Handoff to ${verdict.agent}: continue the task in the conversation above.`
+            // The message that is about to drive this hop is consumed exactly
+            // once, and its text is remembered for echo detection.
+            const sourceID = source.info.id
+            consumedMessageID = sourceID
+            handedText = routeText
+            const next = yield* NoCowboySessionPromptQueue.enqueue(
               input.sessionID,
               anchor,
               rebridge.run(
@@ -2000,16 +2106,59 @@ export const layer = Layer.effect(
               ),
               rebridge.run(lastAssistant(input.sessionID)),
             )
+            // nocowboy_change: a hop counts only when the routed turn actually
+            // ran as the target — a NEW assistant message with parts under it.
+            // Otherwise the switch was cosmetic and the chain stops with one
+            // explanation instead of silently ending as if the work happened.
+            const produced = routedTurnRan({
+              sourceMessageID: sourceID,
+              targetAgent: verdict.agent,
+              messageID: next.info.id,
+              role: next.info.role,
+              agent: next.info.role === "assistant" ? next.info.agent : undefined,
+              parts: next.parts.length,
+            })
+            result = next
+            if (!produced) {
+              yield* stopChain("no-work", verdict.agent)
+              handoffStopped = true
+              break
+            }
+            // nocowboy_change: a routed turn that made no tool call did no
+            // work — the production echo was exactly this (166 output tokens,
+            // zero tools). Say it in the log instead of letting the chain look
+            // like a completed handoff; the user-facing toast is `echo`/`no-work`
+            // above when the turn is an echo.
+            if (!next.parts.some((part) => part.type === "tool")) {
+              log.error("routed turn produced no work", {
+                sessionID: input.sessionID,
+                target: verdict.agent,
+                sourceMessageID: sourceID,
+                messageID: next.info.id,
+                chars: assistantText(next).length,
+              })
+            }
             routedHops++
           }
           // nocowboy_change: the hop budget cut the chain — the last routed
-          // turn still asked to hand off and there is no iteration left to run
-          // it. Say so instead of ending silently.
-          if (!handoffDropped && routedHops === MAX_ROUTE_HOPS) {
-            const routeText = routeTextOf(result)
-            const handoff = parseHandoffAny(routeText)
-            if (handoff) {
-              const current = result.info.role === "assistant" ? result.info.agent : undefined
+          // turn still asked to hand off, its directive was not consumed yet,
+          // and there is no iteration left to run it. Say so instead of ending
+          // silently.
+          if (!handoffStopped && routedHops === MAX_ROUTE_HOPS) {
+            const turnMessages = yield* MessageV2.filterCompactedEffect(input.sessionID)
+            const source = handoffSourceOf(turnMessages, anchor)
+            const routeText = source ? assistantText(source) : ""
+            const guard = source
+              ? guardHandoff({
+                  messageID: source.info.id,
+                  text: routeText,
+                  consumedMessageID,
+                  handedText,
+                })
+              : "consumed"
+            const handoff = guard === "new" ? parseHandoffAny(routeText) : null
+            if (handoff && source) {
+              const current = source.info.role === "assistant" ? source.info.agent : undefined
               yield* bus
                 .publish(TuiEvent.ToastShow, {
                   ...describeDroppedHandoff({
@@ -2575,7 +2724,12 @@ export const layer = Layer.effect(
             sys.environment(model, lastUser.editorContext),
             instruction.system(agent.name).pipe(Effect.orDie),
           ])
-          let modelMsgs = yield* MessageV2.toModelMessagesEffect(msgs, model)
+          // nocowboy_change: a routed turn never sees the directive line as
+          // copyable history; the spec body stays as context.
+          let modelMsgs = yield* MessageV2.toModelMessagesEffect(
+            overrideAgent ? stripHandoffHistory(msgs) : msgs,
+            model,
+          )
           const size = Buffer.byteLength(JSON.stringify(modelMsgs))
           if (size > REQUEST_PRUNE_BYTES) {
             yield* compaction.prune({ sessionID, reason: "payload-limit" })
@@ -2585,7 +2739,10 @@ export const layer = Layer.effect(
             yield* plugin.trigger("experimental.chat.messages.transform", {}, { messages: msgs })
             NoCowboySessionPrompt.injectEditorContext({ msgs, lastUser, sessionID, cache: envCache })
             msgs = NoCowboySessionPrompt.maybeStripHistoricalMedia(msgs)
-            modelMsgs = yield* MessageV2.toModelMessagesEffect(msgs, model)
+            modelMsgs = yield* MessageV2.toModelMessagesEffect(
+              overrideAgent ? stripHandoffHistory(msgs) : msgs,
+              model,
+            )
             const nextSize = Buffer.byteLength(JSON.stringify(modelMsgs))
             if (nextSize > REQUEST_PRUNE_BYTES) log.warn("payload still large after pruning", { size: nextSize })
           }
@@ -2595,20 +2752,16 @@ export const layer = Layer.effect(
           const system = [...instructions, ...(skills ? [skills] : [])]
           const format = lastUser.format ?? { type: "text" as const }
           if (format.type === "json_schema") system.push(STRUCTURED_OUTPUT_SYSTEM_PROMPT)
-          // nocowboy_change: the routed turn's task. It is per-turn dynamic (never
-          // cached) and sent last, right before the messages, so the target agent
-          // reads it as its own assignment instead of continuing the previous
-          // agent's assistant text.
-          const routedTaskBlock = input.routedTask
-            ? [
-                "<routed_task>",
-                "The previous agent handed this turn to you. Execute the task below now as your own.",
-                "Do not restate or repeat the previous agent's message; start with a tool call when the task needs one.",
-                "",
-                input.routedTask,
-                "</routed_task>",
-              ].join("\n")
-            : undefined
+          // nocowboy_change: the routed turn's assignment is a synthetic USER
+          // message, appended last. As a system block it sat after a request
+          // whose final message was the previous agent's assistant text; a
+          // model continues that text instead of answering it and reproduced
+          // the task verbatim. The echo was then re-parsed as a new handoff and
+          // dropped as a self-route — no work, "Handoff ignored". A user turn is
+          // answered, not continued.
+          const routedMessages: ModelMessage[] = input.routedTask
+            ? [...modelMsgs, { role: "user", content: renderRoutedTask(input.routedTask) }]
+            : modelMsgs
           const result = yield* handle.process({
             user: lastUser,
             agent,
@@ -2616,8 +2769,8 @@ export const layer = Layer.effect(
             sessionID,
             parentSessionID: session.parentID,
             system,
-            dynamicSystem: routedTaskBlock ? [...env, routedTaskBlock] : env,
-            messages: [...modelMsgs, ...(isLastStep ? [{ role: "assistant" as const, content: MAX_STEPS }] : [])],
+            dynamicSystem: env,
+            messages: [...routedMessages, ...(isLastStep ? [{ role: "assistant" as const, content: MAX_STEPS }] : [])],
             tools,
             model,
             toolChoice: format.type === "json_schema" ? "required" : undefined,

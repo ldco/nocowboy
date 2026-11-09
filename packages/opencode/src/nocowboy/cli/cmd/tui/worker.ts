@@ -1,3 +1,5 @@
+// nocowboy_change - fd probe: install the worker guard first in the server thread.
+import { mark as fdMark } from "@/nocowboy/diagnostics/fd-probe"
 import { Installation } from "@/installation"
 import { Server } from "@/server/server"
 import * as Log from "@nocowboy/core/util/log"
@@ -17,6 +19,9 @@ import { Sessions } from "@/nocowboy-sessions/sessions" // nocowboy_change - T0.
 import { MemoryBudget } from "@/nocowboy/budget"
 
 ensureProcessMetadata("worker")
+
+// nocowboy_change - fd probe (NOCOWBOY_FD_PROBE=1): descriptor boundaries in the server worker.
+fdMark("server:boot")
 
 await Log.init({
   print: process.argv.includes("--print-logs"),
@@ -50,13 +55,16 @@ process.on("uncaughtException", (e) => {
 
 // Subscribe to global events and forward them via RPC
 GlobalBus.on("event", (event) => {
+  fdMark("server:event:enter")
   Rpc.emit("global.event", event)
+  fdMark("server:event:exit")
 })
 
 let server: Awaited<ReturnType<typeof Server.listen>> | undefined
 
 export const rpc = {
   async fetch(input: { url: string; method: string; headers: Record<string, string>; body?: string }) {
+    fdMark("server:rpc-fetch:enter")
     const headers = { ...input.headers }
     const auth = ServerAuth.header()
     if (auth && !headers["authorization"] && !headers["Authorization"]) {
@@ -69,6 +77,7 @@ export const rpc = {
     })
     const response = await Server.Default().app.fetch(request)
     const body = await response.text()
+    fdMark("server:rpc-fetch:exit")
     return {
       status: response.status,
       headers: Object.fromEntries(response.headers.entries()),
@@ -110,4 +119,5 @@ export const rpc = {
   },
 }
 
+fdMark("server:ready")
 Rpc.listen(rpc)

@@ -24,6 +24,7 @@ import type {
 import { createStore, produce, reconcile } from "solid-js/store"
 import { useProject } from "@tui/context/project"
 import { useEvent } from "@tui/context/event"
+import { mark as fdMark } from "@/nocowboy/diagnostics/fd-probe"
 import { useSDK } from "@tui/context/sdk"
 import { Binary } from "@nocowboy/core/util/binary"
 import { createSimpleContext } from "./helper"
@@ -211,7 +212,8 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
         .then((x) => (x.data ?? []).toSorted((a, b) => a.id.localeCompare(b.id)))
     }
 
-    event.subscribe((event, { workspace }) => {
+    type SyncHandler = Parameters<typeof event.subscribe>[0]
+    const applyEvent: SyncHandler = (event, { workspace }) => {
       // nocowboy_change: live autopilot/goal state. The bus event is emitted by
       // the server on every goal set/bump/clear, so the badge reflects the real
       // run instead of a client-side guess. (No generated SDK type yet — a full
@@ -487,6 +489,14 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
           setStore("indexing", reconcile(event.properties.status))
           break
         }
+      }
+    }
+    event.subscribe((event, metadata) => {
+      fdMark("sync:handler:enter")
+      try {
+        applyEvent(event, metadata)
+      } finally {
+        fdMark("sync:handler:exit")
       }
     })
 

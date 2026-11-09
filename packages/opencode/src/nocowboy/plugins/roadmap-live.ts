@@ -14,6 +14,7 @@
 import { existsSync, watch, type FSWatcher } from "node:fs"
 import path from "node:path"
 import { createEffect, createSignal, onCleanup, type Accessor } from "solid-js"
+import { mark as fdMark } from "@/nocowboy/diagnostics/fd-probe"
 
 /** File-read fallback cadence when no watch event arrives. */
 const REFRESH_MS = 2_000
@@ -45,7 +46,10 @@ export function createRoadmapRevision(input: {
   pollMs?: number
 }): RoadmapRevision {
   const [revision, setRevision] = createSignal(0)
-  const refresh = () => setRevision((value) => value + 1)
+  const refresh = () => {
+    fdMark("sidebar:roadmap-refresh")
+    setRevision((value) => value + 1)
+  }
 
   const watchers = new Map<string, FSWatcher>()
   let watchedRoot: string | undefined

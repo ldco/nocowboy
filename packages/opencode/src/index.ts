@@ -1,3 +1,7 @@
+// nocowboy_change - fd probe (NOCOWBOY_FD_PROBE=1). First import: libraries
+// capture worker constructors at module load, so the guard must be installed
+// before anything else is evaluated.
+import { mark as fdMark } from "@/nocowboy/diagnostics/fd-probe"
 import yargs from "yargs"
 import { hideBin } from "yargs/helpers"
 import * as Log from "@nocowboy/core/util/log"
@@ -10,9 +14,26 @@ import { errorMessage } from "./util/error"
 import { isRecord } from "./util/record"
 import { ensureProcessMetadata } from "@nocowboy/core/util/opencode-process"
 import { EOL } from "os"
+import { existsSync } from "fs"
+import { dirname, join } from "path"
 import * as Commands from "./cli/registry"
 
 const processMetadata = ensureProcessMetadata("main")
+
+// nocowboy_change: `@opentui/core` resolves its tree-sitter worker relative to
+// `import.meta.dirname`. In a compiled binary that is the embedded bundle path,
+// where `parser.worker.js` does not exist, so every code-block highlight spawned
+// a Worker that failed to load and was re-created on the next attempt. Bun 1.3.14
+// leaks 3 file descriptors (eventpoll + eventfd + timerfd) per terminated Worker,
+// which surfaced as an fd/RSS leak in long TUI sessions. Point the client at the
+// copy shipped next to the executable; dev runs keep the package resolution.
+if (!process.env.OTUI_TREE_SITTER_WORKER_PATH) {
+  const shipped = join(dirname(process.execPath), "parser.worker.js")
+  if (existsSync(shipped)) process.env.OTUI_TREE_SITTER_WORKER_PATH = shipped
+}
+
+// nocowboy_change - fd probe (NOCOWBOY_FD_PROBE=1): sample the descriptor table at boot.
+fdMark("main:boot")
 
 process.on("unhandledRejection", (e) => {
   Log.Default.error("rejection", {

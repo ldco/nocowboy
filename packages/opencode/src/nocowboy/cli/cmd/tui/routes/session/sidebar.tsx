@@ -9,6 +9,7 @@ import { DialogSelect } from "@tui/ui/dialog-select"
 import { DialogSettingsModel } from "@/nocowboy/cli/cmd/tui/component/dialog-settings-model"
 import { DialogSettingsAgent } from "@/nocowboy/cli/cmd/tui/component/dialog-settings-agent"
 import { createEffect, createMemo, createSignal, createResource, onCleanup, onMount, Show, For, type JSX } from "solid-js"
+import { mark as fdMark } from "@/nocowboy/diagnostics/fd-probe"
 import { useTheme } from "@tui/context/theme"
 import { useI18n } from "@tui/context/i18n"
 import { isTurnAbortTimeout, turnAbortSignal } from "@/nocowboy/cli/cmd/tui/abort-turn" // nocowboy_change - bounded ESC abort
@@ -856,6 +857,8 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
   // Restore the persisted width and keep it inside the terminal-safe range.
   useSidebarResize(() => dimensions().width)
   log.debug("sidebar.mount", { sessionID: props.sessionID, overlay: props.overlay })
+  fdMark("sidebar:mount")
+  onCleanup(() => fdMark("sidebar:unmount"))
   const session = createMemo(() => sync.session.get(props.sessionID))
   const workspace = () => {
     const workspaceID = session()?.workspaceID
@@ -868,6 +871,7 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
   // hidden rows and expanded done block survive switching tabs.
   const [roadmapMounted, setRoadmapMounted] = createSignal(false)
   createEffect(() => {
+    fdMark(`sidebar:tab:${tab()}`)
     if (tab() === "roadmap") setRoadmapMounted(true)
   })
   const [selectedIdx, setSelectedIdx] = createSignal(0)

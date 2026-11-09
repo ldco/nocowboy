@@ -13,6 +13,7 @@ type WireSyncEvent = {
 }
 import { useProject } from "./project"
 import { useSDK } from "./sdk"
+import { mark as fdMark } from "@/nocowboy/diagnostics/fd-probe"
 
 type EventMetadata = {
   workspace: string | undefined
@@ -61,7 +62,9 @@ export function useEvent() {
       const payload = normalizeSyncEvent(event.payload)
       if (!payload) return
       if (event.directory === "global" || event.project === project.project()) {
+        fdMark("sync:event:enter")
         handler(payload, { workspace: event.workspace })
+        fdMark("sync:event:exit")
       }
     })
   }

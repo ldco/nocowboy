@@ -355,6 +355,24 @@ for (const item of targets) {
     path.resolve(dir, `dist/${name}/bin/proxy-standalone.mjs`),
   )
   await copyTreeSitterWasms(path.resolve(dir, `dist/${name}/bin`)) // nocowboy_change
+  // nocowboy_change: @opentui/core spawns `parser.worker.js` relative to
+  // `import.meta.dirname`. A compiled binary has no such file next to it, so
+  // every code-block render started a Worker that failed to load; Bun 1.3.14
+  // leaks 3 fds (eventpoll + eventfd + timerfd) per terminated Worker, which is
+  // the TUI fd leak. Ship the worker next to the binary.
+  await fs.promises.copyFile(
+    Bun.resolveSync("@opentui/core/parser.worker.js", dir),
+    path.resolve(dir, `dist/${name}/bin/parser.worker.js`),
+  )
+  // The worker imports `web-tree-sitter` as a bare specifier; a compiled binary
+  // has no node_modules next to it, so the module would fail to resolve, the
+  // worker would die and be re-created on every highlight attempt. Ship the
+  // dependency closure so the worker loads once and stays alive.
+  await fs.promises.cp(
+    path.dirname(Bun.resolveSync("web-tree-sitter/package.json", dir)),
+    path.resolve(dir, `dist/${name}/bin/node_modules/web-tree-sitter`),
+    { recursive: true },
+  )
 
   // nocowboy_change start - fix Nix-specific ELF interpreter paths for Linux binaries
   if (item.os === "linux") {

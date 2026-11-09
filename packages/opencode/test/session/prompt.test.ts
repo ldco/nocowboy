@@ -13,6 +13,7 @@ import { GoalService } from "@/nocowboy/session/goal" // nocowboy_change - autop
 import { NamedError } from "@nocowboy/core/util/error"
 import { Agent as AgentSvc } from "../../src/agent/agent"
 import { Bus } from "../../src/bus"
+import { TuiEvent } from "@/cli/cmd/tui/event"
 import { Command } from "../../src/command"
 import { Config } from "@/config/config"
 import { LSP } from "@/lsp/lsp"
@@ -114,6 +115,45 @@ function withSh<A, E, R>(fx: () => Effect.Effect<A, E, R>) {
         Shell.preferred.reset()
       }),
   )
+}
+
+// nocowboy_change: every line of ASSISTANT history that reads as a handoff
+// directive. A routed turn must see none of them as copyable history — the
+// system prompts legitimately document the syntax, the conversation must not.
+function assistantDirectiveLines(messages: unknown): string[] {
+  if (!Array.isArray(messages)) return []
+  const found: string[] = []
+  const walk = (value: unknown): void => {
+    if (typeof value === "string") {
+      for (const line of value.split("\n")) if (line.trimStart().startsWith("#route:")) found.push(line.trim())
+      return
+    }
+    if (Array.isArray(value)) {
+      value.forEach(walk)
+      return
+    }
+    if (value && typeof value === "object") Object.values(value).forEach(walk)
+  }
+  for (const message of messages) {
+    if (!message || typeof message !== "object") continue
+    if ((message as { role?: string }).role !== "assistant") continue
+    walk(message)
+  }
+  return found
+}
+
+// nocowboy_change: read a captured LLM request the way the provider sees it.
+// The system blocks travel as leading `role: "system"` messages, so the last
+// message is the routed turn's assignment when a hop delivered one.
+type CapturedMessage = { role?: string; content?: unknown }
+
+function capturedRequest(body: Record<string, unknown> | undefined) {
+  const messages = Array.isArray(body?.messages) ? (body.messages as CapturedMessage[]) : []
+  return {
+    messages,
+    last: messages.at(-1),
+    system: JSON.stringify(messages.filter((message) => message.role === "system")),
+  }
 }
 
 function toolPart(parts: MessageV2.Part[]) {
@@ -623,18 +663,156 @@ it.live("prompt runs a #route cascade in the same session, without subagent sess
       // it the target agent sees only the previous agent's text and can echo it
       // instead of doing the task (observed with a flash model).
       const inputs = yield* llm.inputs
-      const hop1 = JSON.stringify(inputs[1]?.messages)
-      const hop2 = JSON.stringify(inputs[2]?.messages)
-      expect(hop1).toContain("<routed_task>")
-      expect(hop1).toContain("Design the cache.")
-      expect(hop2).toContain("<routed_task>")
-      expect(hop2).toContain("Implement per the design.")
+      // nocowboy_change: the handoff context reaches the target agent as a
+      // synthetic USER message, the channel a model answers. As a system block
+      // (the previous shape) the request still ended with the previous agent's
+      // assistant text and a weak model continued it verbatim instead of
+      // working — the production echo.
+      const hop1 = capturedRequest(inputs[1])
+      const hop2 = capturedRequest(inputs[2])
+      expect(hop1.last?.role).toBe("user")
+      expect(JSON.stringify(hop1.last)).toContain("<routed_task>")
+      expect(JSON.stringify(hop1.last)).toContain("Design the cache.")
+      expect(hop1.system).not.toContain("<routed_task>")
+      expect(hop2.last?.role).toBe("user")
+      expect(JSON.stringify(hop2.last)).toContain("<routed_task>")
+      expect(JSON.stringify(hop2.last)).toContain("Implement per the design.")
+      expect(hop2.system).not.toContain("<routed_task>")
+      // nocowboy_change: history hygiene — the target agent never receives the
+      // directive line as copyable history (it echoed it verbatim in
+      // production), while the spec body survives as context.
+      expect(assistantDirectiveLines(inputs[1]?.messages)).toEqual([])
+      expect(assistantDirectiveLines(inputs[2]?.messages)).toEqual([])
     }),
     { git: true, config: providerCfg },
   ),
   30_000,
 )
 
+// nocowboy_change: the production echo. A routed agent that repeats its
+// assignment instead of doing it must not be re-parsed as a handoff source: in
+// production the echoed `#route: worker` line was classified as a self-route,
+// the chain died with an "Already running as worker" toast, and the routed turn
+// did no work. Exactly two model calls must happen — the auto turn and the
+// routed turn — and the assignment must reach the worker as a USER message.
+it.live("a routed turn that echoes its assignment does not self-route or spin another hop", () =>
+  provideTmpdirServer(
+    Effect.fnUntraced(function* ({ llm }) {
+      const prompt = yield* SessionPrompt.Service
+      const sessions = yield* Session.Service
+      const chat = yield* sessions.create({
+        title: "Route echo",
+        permission: [{ permission: "*", pattern: "*", action: "allow" }],
+      })
+      const directive = "#route: worker implement the probe\nWrite the fd probe test."
+      yield* llm.push(reply().text(directive).stop(), reply().text(directive).stop())
+
+      const toasts: string[] = []
+      const bus = yield* Bus.Service
+      yield* Effect.acquireRelease(
+        bus.subscribeCallback(TuiEvent.ToastShow, (event) => {
+          toasts.push(event.properties.message)
+        }),
+        (off) => Effect.sync(off),
+      )
+      const result = yield* prompt.prompt({
+        sessionID: chat.id,
+        agent: "auto",
+        parts: [{ type: "text", text: "wire the probe" }],
+      })
+
+      // Bounded: one model call per hop, and the echo never becomes a hop of
+      // its own. This is the assertion that fails on the pre-fix tree (the
+      // echo was consumed again and drove a self-route).
+      const inputs = yield* llm.inputs
+      expect(inputs).toHaveLength(2)
+
+      // The routed assignment was delivered to the worker as the last message,
+      // with the user role — not as a system block it could mirror back.
+      const workerCall = capturedRequest(inputs[1])
+      expect(workerCall.last?.role).toBe("user")
+      expect(JSON.stringify(workerCall.last)).toContain("<routed_task>")
+      expect(JSON.stringify(workerCall.last)).toContain("Write the fd probe test.")
+      expect(workerCall.system).not.toContain("<routed_task>")
+      expect(assistantDirectiveLines(inputs[1]?.messages)).toEqual([])
+
+      // Two assistant messages, one per hop: auto then worker.
+      expect(result.info.role).toBe("assistant")
+      if (result.info.role === "assistant") expect(result.info.agent).toBe("worker")
+      const msgs = yield* MessageV2.filterCompactedEffect(chat.id)
+      const assistants = msgs.filter((m) => m.info.role === "assistant")
+      expect(assistants.map((m) => (m.info.role === "assistant" ? m.info.agent : ""))).toEqual(["auto", "worker"])
+      // One session and one user message: the routed hop is a turn of THIS
+      // session, never a child session of its own.
+      expect(msgs.filter((m) => m.info.role === "user")).toHaveLength(1)
+      expect(yield* sessions.children(chat.id)).toHaveLength(0)
+
+      // The chain stopped without work, and the user is told why.
+      yield* waitFor(
+        "echo toast",
+        Effect.sync(() => toasts.find((message) => message.includes("repeated the handoff"))),
+      )
+      // ...and the echo was never reported as a self-route: the copy is not a
+      // new handoff, so "Already running as worker" must not appear at all.
+      expect(toasts.filter((message) => message.includes("Already running as"))).toEqual([])
+    }),
+    { git: true, config: providerCfg },
+  ),
+  30_000,
+)
+
+// nocowboy_change: a directive is not necessarily in the LAST assistant step of
+// a turn. When the step that carries it also calls a tool, the turn's final
+// text is a later assistant message without a directive — the hop loop used to
+// read only that last message and lose the handoff silently. The whole current
+// turn must be scanned, and the hop-limit check must use the same selection.
+it.live("a directive in an earlier step of the turn still hands off", () =>
+  provideTmpdirServer(
+    Effect.fnUntraced(function* ({ llm }) {
+      const prompt = yield* SessionPrompt.Service
+      const sessions = yield* Session.Service
+      const chat = yield* sessions.create({
+        title: "Route earlier step",
+        permission: [{ permission: "*", pattern: "*", action: "allow" }],
+      })
+      yield* llm.push(
+        reply()
+          .text("#route: worker implement it\nImplement the earlier step.")
+          .tool("write", { filePath: "step-one.txt", content: "x" }),
+        reply().text("step two, no directive").stop(),
+        reply().text("worker did the work").stop(),
+      )
+
+      const result = yield* prompt.prompt({
+        sessionID: chat.id,
+        agent: "auto",
+        parts: [{ type: "text", text: "build it" }],
+      })
+
+      const inputs = yield* llm.inputs
+      expect(inputs).toHaveLength(3)
+      // The worker received the assignment written in the EARLIER step.
+      const workerCall = capturedRequest(inputs[2])
+      expect(workerCall.last?.role).toBe("user")
+      expect(JSON.stringify(workerCall.last)).toContain("<routed_task>")
+      expect(JSON.stringify(workerCall.last)).toContain("Implement the earlier step.")
+      expect(workerCall.system).not.toContain("<routed_task>")
+      expect(assistantDirectiveLines(inputs[2]?.messages)).toEqual([])
+
+      expect(result.info.role).toBe("assistant")
+      if (result.info.role === "assistant") expect(result.info.agent).toBe("worker")
+      const assistants = (yield* MessageV2.filterCompactedEffect(chat.id)).filter((m) => m.info.role === "assistant")
+      expect(assistants.map((m) => (m.info.role === "assistant" ? m.info.agent : ""))).toEqual([
+        "auto",
+        "auto",
+        "worker",
+      ])
+      expect(yield* sessions.children(chat.id)).toHaveLength(0)
+    }),
+    { git: true, config: providerCfg },
+  ),
+  30_000,
+)
 // kilocode_change start - replacement prompts unblock pending Question service requests
 it.live("new prompt dismisses a pending question", () =>
   provideTmpdirServer(

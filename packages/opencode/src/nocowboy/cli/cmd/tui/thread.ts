@@ -1,3 +1,6 @@
+// nocowboy_change - fd probe: install the worker guard before the TUI modules
+// capture the constructors.
+import { mark as fdMark } from "@/nocowboy/diagnostics/fd-probe"
 import { cmd } from "@/cli/cmd/cmd"
 import { Rpc } from "@/util/rpc"
 import { type rpc } from "@/nocowboy/cli/cmd/tui/worker"
@@ -121,6 +124,7 @@ async function start(input: TuiInput) {
 
 function createWorkerFetch(client: RpcClient): typeof fetch {
   const fn = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    fdMark("main:fetch:enter")
     const request = new Request(input, init)
     const body = request.body ? await request.text() : undefined
     const result = await client.call("fetch", {
@@ -129,10 +133,12 @@ function createWorkerFetch(client: RpcClient): typeof fetch {
       headers: Object.fromEntries(request.headers.entries()),
       body,
     })
-    return new Response(result.body, {
+    const response = new Response(result.body, {
       status: result.status,
       headers: result.headers,
     })
+    fdMark("main:fetch:exit")
+    return response
   }
   return fn as typeof fetch
 }
@@ -141,7 +147,9 @@ function createEventSource(client: RpcClient): EventSource {
   return {
     subscribe: async (handler) => {
       return client.on<GlobalEvent>("global.event", (e) => {
+        fdMark("main:event:enter")
         handler(e)
+        fdMark("main:event:exit")
       })
     },
   }
@@ -260,9 +268,11 @@ export const TuiThreadCommand = cmd({
         NOCOWBOY_BACKGROUND_PROCESS_PORTS: "true",
       })
 
+      fdMark("thread:before-worker")
       const worker = new Worker(file, {
         env,
       })
+      fdMark("thread:after-worker")
       worker.onerror = (e) => {
         Log.Default.error("thread error", {
           message: e.message,

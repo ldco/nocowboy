@@ -71,12 +71,120 @@ export function hasRouteDirective(text: string): boolean {
   return /^#route:\s+\S+/m.test(text)
 }
 
+const HANDOFF_BLOCK = /```handoff\s*\n([\s\S]*?)```/
+const HANDOFF_BLOCK_GLOBAL = /```handoff\s*\n[\s\S]*?```/g
+const HANDOFF_INLINE = /#handoff:\s*(\{[\s\S]*?\})\s*$/m
+
 /**
- * Remove the route directive from the text so the user only sees
- * the clean response after routing completes.
+ * Remove every handoff directive from assistant text: the legacy `#route:`
+ * line, the inline `#handoff: {...}` and the fenced ```handoff block. The
+ * remaining body is the part a routed turn may legitimately read as context.
+ *
+ * The directive is a control line, not content: a target agent that receives
+ * it as history can copy it verbatim, and the copy is then re-parsed as a new
+ * handoff (the production echo bug). Stripping it here is the root fix.
  */
 export function stripRouteDirective(text: string): string {
-  return text.replace(/^#route:\s+\S+.*(\n|$)/m, "").trim()
+  return text
+    .replace(HANDOFF_BLOCK_GLOBAL, "")
+    .replace(/^[ \t]*#handoff:\s*\{[\s\S]*?\}[ \t]*$/gm, "")
+    .replace(/^[ \t]*#route:[^\n]*$/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+}
+
+/**
+ * True when `received` is the handoff source repeated back instead of acted
+ * on. The directive line is ignored, so a copy with or without the `#route:`
+ * prefix still counts as an echo; whitespace never turns an echo into work.
+ */
+export function isRouteEcho(received: string, source: string): boolean {
+  // A body repeated under a DIFFERENT target is a real handoff, not an echo:
+  // only the same assignment copied back ends the chain.
+  const got = parseHandoffAny(received)
+  const sent = parseHandoffAny(source)
+  if (got && sent && got.target !== sent.target) return false
+  const body = stripRouteDirective(source)
+  if (body.length > 0) return stripRouteDirective(received) === body
+  // A directive with no body: only an identical raw line is an echo.
+  const collapse = (value: string) => value.replace(/\s+/g, " ").trim()
+  const raw = collapse(source)
+  return raw.length > 0 && collapse(received) === raw
+}
+
+/**
+ * The routed turn's assignment, rendered for delivery as a synthetic USER
+ * message.
+ *
+ * A handoff used to be appended to the system prompt as a `<routed_task>`
+ * block while the request still ended with the previous agent's assistant
+ * text. A model continues an assistant message instead of answering it, so it
+ * reproduced the task verbatim (production echo: 166 output tokens, zero tool
+ * calls); the copy was then re-parsed as a fresh directive and dropped as a
+ * self-route. A user turn is answered, not continued.
+ */
+export function renderRoutedTask(task: string): string {
+  return [
+    "<routed_task>",
+    "The previous agent handed this turn to you. Execute the task below now as your own assignment.",
+    "Do not restate, quote or repeat the previous agent's message: it is context, not your answer.",
+    "Start with a tool call when the task needs one.",
+    "Do not emit a `#route:` line unless you hand the turn to a DIFFERENT role; routing to yourself ends the chain.",
+    "",
+    task,
+    "</routed_task>",
+  ].join("\n")
+}
+
+/** Why a finished message may not drive another hop. */
+export type HandoffGuard = "new" | "consumed" | "echo"
+
+/**
+ * Decide whether a finished assistant message may drive another hop. The
+ * guard is by IDENTITY first (a message already consumed as a handoff source
+ * is never consumed twice, which is what makes an echo loop impossible) and
+ * by text second (a verbatim echo ends the chain gracefully).
+ */
+export function guardHandoff(input: {
+  messageID: string
+  text: string
+  consumedMessageID?: string | undefined
+  handedText?: string | undefined
+}): HandoffGuard {
+  if (input.consumedMessageID !== undefined && !isStrictlyNewer(input.messageID, input.consumedMessageID)) {
+    return "consumed"
+  }
+  if (input.handedText !== undefined && isRouteEcho(input.text, input.handedText)) return "echo"
+  return "new"
+}
+
+/**
+ * Whether a routed turn actually ran as its target: a NEW assistant message
+ * with parts recorded under that agent. Without this check a cosmetic agent
+ * switch (the loop returned the previous message) looks like a completed hop.
+ */
+export function routedTurnRan(input: {
+  sourceMessageID: string
+  targetAgent: string
+  messageID: string
+  role: string
+  agent?: string | undefined
+  parts: number
+}): boolean {
+  return (
+    input.messageID !== input.sourceMessageID &&
+    input.role === "assistant" &&
+    input.agent === input.targetAgent &&
+    input.parts > 0
+  )
+}
+
+/** Ascending message ids are ULIDs: same length, lexicographic order = time. */
+function isStrictlyNewer(candidate: string, consumed: string): boolean {
+  if (candidate.length === consumed.length && candidate.startsWith("msg_") && consumed.startsWith("msg_")) {
+    return candidate > consumed
+  }
+  return candidate !== consumed
 }
 
 // ---------------------------------------------------------------------------
@@ -94,9 +202,6 @@ export interface Handoff {
   /** Files/artifacts the next agent should look at. */
   artifacts: string[]
 }
-
-const HANDOFF_BLOCK = /```handoff\s*\n([\s\S]*?)```/
-const HANDOFF_INLINE = /#handoff:\s*(\{[\s\S]*?\})\s*$/m
 
 /** Coerce an unknown value into a Handoff, or null when it is not one. */
 export function normalizeHandoff(value: unknown): Handoff | null {
@@ -196,17 +301,22 @@ export function classifyHandoffTarget(input: {
   return { action: "hop", agent: resolved.name }
 }
 
+/** Every way a hop chain can end without a further handoff. */
+export type HandoffStopReason = RouteDropReason | "hop-limit" | "echo" | "no-work"
+
 /**
- * The user-facing explanation of a dropped handoff. `hop-limit` covers the
- * other silent exit: a chain longer than the hop budget stops mid-cascade.
+ * The user-facing explanation of a stopped handoff. Besides the dropped
+ * targets, this covers the other silent exits: a chain longer than the hop
+ * budget (`hop-limit`), a routed agent that echoed its assignment (`echo`) and
+ * one that produced no message at all (`no-work`).
  */
 export function describeDroppedHandoff(input: {
-  reason: RouteDropReason | "hop-limit"
+  reason: HandoffStopReason
   currentAgent?: string
   target: string
 }): { title: string; message: string } {
   const current = input.currentAgent ?? "an unknown agent"
-  const title = "Handoff ignored"
+  const title = input.reason === "echo" || input.reason === "no-work" ? "Handoff stopped" : "Handoff ignored"
   switch (input.reason) {
     case "self":
       return {
@@ -232,6 +342,16 @@ export function describeDroppedHandoff(input: {
       return {
         title,
         message: `Handoff chain reached the limit (8 hops) and stopped.`,
+      }
+    case "echo":
+      return {
+        title,
+        message: `The routed agent repeated the handoff instead of doing the work. The chain stopped — re-send the task or pick a stronger model.`,
+      }
+    case "no-work":
+      return {
+        title,
+        message: `The handoff to "${input.target}" produced no new assistant message. The chain stopped.`,
       }
   }
 }

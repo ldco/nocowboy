@@ -2,13 +2,17 @@ import { describe, expect, test } from "bun:test"
 import {
   classifyHandoffTarget,
   describeDroppedHandoff,
+  guardHandoff,
   hasRouteDirective,
+  isRouteEcho,
   normalizeHandoff,
   parseHandoff,
   parseHandoffAny,
   parseRoute,
   renderHandoff,
+  renderRoutedTask,
   routeToHandoff,
+  routedTurnRan,
   stripRouteDirective,
 } from "@/session/router"
 
@@ -74,6 +78,116 @@ describe("legacy #route: as a compatibility adapter", () => {
 
   test("stripRouteDirective removes the legacy directive", () => {
     expect(stripRouteDirective(text)).toBe("Look for regressions.")
+  })
+})
+
+describe("stripRouteDirective — the directive is a control line, not content", () => {
+  test("removes every directive line and keeps the body", () => {
+    const text = "#route: worker: implement it\nBody line.\n#route: reviewer check it"
+    expect(stripRouteDirective(text)).toBe("Body line.")
+  })
+
+  test("removes a fenced handoff block and an inline #handoff line", () => {
+    const fenced = `prose\n\`\`\`handoff\n${JSON.stringify(handoff)}\n\`\`\`\ntrailing`
+    expect(stripRouteDirective(fenced)).toBe("prose\n\ntrailing")
+    expect(stripRouteDirective(`prose\n#handoff: ${JSON.stringify(handoff)}`)).toBe("prose")
+  })
+})
+
+describe("isRouteEcho — an echo is not work", () => {
+  const source = "#route: worker implement it\nWrite the fd probe test."
+
+  test("a verbatim copy of the handoff is an echo", () => {
+    expect(isRouteEcho(source, source)).toBe(true)
+  })
+
+  test("a copy without the directive line is still an echo", () => {
+    expect(isRouteEcho("Write the fd probe test.", source)).toBe(true)
+  })
+
+  test("different output is not an echo", () => {
+    expect(isRouteEcho("Implemented the probe; tests pass.", source)).toBe(false)
+  })
+
+  test("the same body handed to a DIFFERENT agent is not an echo", () => {
+    expect(isRouteEcho("#route: reviewer do it\nWrite the test.", "#route: worker do it\nWrite the test.")).toBe(false)
+  })
+
+  test("a body-less directive is an echo only when identical", () => {
+    expect(isRouteEcho("#route: worker", "#route: worker")).toBe(true)
+    expect(isRouteEcho("#route: planner", "#route: worker")).toBe(false)
+  })
+})
+
+describe("renderRoutedTask — the assignment is a user turn, not a system block", () => {
+  test("carries the task and closes the tag", () => {
+    const text = renderRoutedTask("Write the fd probe test.")
+    expect(text.startsWith("<routed_task>")).toBe(true)
+    expect(text).toContain("Write the fd probe test.")
+    expect(text.trimEnd().endsWith("</routed_task>")).toBe(true)
+  })
+
+  test("forbids restating the handoff and self-routing", () => {
+    const text = renderRoutedTask("Write the fd probe test.")
+    expect(text).toContain("Do not restate")
+    expect(text).toContain("routing to yourself ends the chain")
+  })
+})
+
+describe("guardHandoff — identity first, text second", () => {
+  const source = "#route: worker implement it\nWrite the fd probe test."
+
+  test("a fresh message with new text may hop", () => {
+    expect(guardHandoff({ messageID: "msg_2", text: "did the work", consumedMessageID: "msg_1" })).toBe("new")
+  })
+
+  test("the consumed message is never parsed a second time", () => {
+    expect(
+      guardHandoff({ messageID: "msg_1", text: source, consumedMessageID: "msg_1", handedText: source }),
+    ).toBe("consumed")
+  })
+
+  test("an older message is never consumed again", () => {
+    expect(
+      guardHandoff({ messageID: "msg_01", text: source, consumedMessageID: "msg_02", handedText: source }),
+    ).toBe("consumed")
+  })
+
+  test("a newer message that repeats the handoff is an echo", () => {
+    expect(
+      guardHandoff({ messageID: "msg_2", text: source, consumedMessageID: "msg_1", handedText: source }),
+    ).toBe("echo")
+  })
+
+  test("without chain state every message is fresh", () => {
+    expect(guardHandoff({ messageID: "msg_1", text: source })).toBe("new")
+  })
+})
+
+describe("routedTurnRan — a cosmetic switch is not a hop", () => {
+  const base = {
+    sourceMessageID: "msg_1",
+    targetAgent: "worker",
+    messageID: "msg_2",
+    role: "assistant",
+    agent: "worker",
+    parts: 1,
+  }
+
+  test("a new message under the target counts", () => {
+    expect(routedTurnRan(base)).toBe(true)
+  })
+
+  test("the previous message does not", () => {
+    expect(routedTurnRan({ ...base, messageID: "msg_1" })).toBe(false)
+  })
+
+  test("a message under another agent does not", () => {
+    expect(routedTurnRan({ ...base, agent: "auto" })).toBe(false)
+  })
+
+  test("an empty message does not", () => {
+    expect(routedTurnRan({ ...base, parts: 0 })).toBe(false)
   })
 })
 
