@@ -1033,6 +1033,13 @@
   `verify:test packages/opencode/test/nocowboy/settings-config-model.test.ts`
   `verify:test packages/opencode/test/cli/tui/tui-structure.test.ts`
 
+### Localization
+
+- **DONE** UI localization — complete RU/EN coverage and missing-key detection
+  `verify:file docs/features/ui-localization-coverage.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/i18n.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/i18n-coverage.test.ts`
+
 ## v1.11.0 — Roadmap tab: dedicated live view, every pending item visible, blocked work separated from active, and a readable row layout (2026-11-03)
 
 ### Roadmap
@@ -1478,3 +1485,27 @@
   `verify:cmd cd packages/nutausik && bun run test tests/unit/certification-contract.test.ts`
   `verify:cmd cd packages/nutausik && bun run typecheck`
   `verify:file docs/features/nutausik-memory-contract.md`
+- **DONE** Codex-level audit
+  `verify:file packages/opencode/src/nocowboy/audit/context/index.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/requirements/index.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/routing/index.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/workflow.ts`
+  `verify:file docs/features/audit-codex-level.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/requirements/requirements.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/routing/routing.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/codex-level.test.ts`
+  `verify:typecheck`
+
+## v1.27.1
+
+- **DONE** Confinement командных инструментов и build-id демона MCP
+  `verify:file docs/adr/011-command-tool-confinement.md`
+  `verify:file docs/adr/012-mcp-daemon-build-identity.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/workspace-lease.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/background-process-tool.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/background-process.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/mcp-lifecycle.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/mcp-build-id.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/build-identity.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/nutausik-mcp-inband.test.ts`
+  `verify:typecheck`
