@@ -393,7 +393,7 @@
   `verify:file packages/opencode/src/nocowboy/audit/semantic/validator.ts`
   `verify:file packages/opencode/src/nocowboy/audit/semantic/ledger.ts`
   `verify:file docs/features/audit-semantic-subsystems.md`
-- ⬜ Findings → roadmap, ratchet и команда /audit
+- 🔵 Findings → roadmap, ratchet и команда /audit
   > ## Контекст
   >
   > Аудит бесполезен, если его находки не становятся работой и не мешают
