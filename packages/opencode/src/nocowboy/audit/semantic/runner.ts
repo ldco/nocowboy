@@ -54,6 +54,11 @@ export interface SemanticAgent {
   analyze(request: SemanticAgentRequest): Promise<unknown>
   /** Optional spend totals; a fake without pricing simply omits it. */
   usage?(): SemanticAgentUsage
+  /**
+   * Optional model policy summary (models, egress, per-domain spend) carried
+   * into the report. A fake without a policy simply omits it.
+   */
+  policy?(): import("../policy/report-types").AuditPolicySummary
 }
 
 export interface SemanticRejection {

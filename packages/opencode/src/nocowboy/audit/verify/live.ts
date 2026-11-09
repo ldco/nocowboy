@@ -264,6 +264,8 @@ export function createLiveVerifierTransport(input: {
   agent: string
   /** `provider/model`; omitted means the provider's default model. */
   model?: string
+  /** Final redaction applied to the rendered prompt before it leaves the process. */
+  redact?: (text: string) => string
 }): VerifierTransport {
   return {
     call: async (request, signal) => {
@@ -273,7 +275,7 @@ export function createLiveVerifierTransport(input: {
           runPromptCompletion({
             agent: input.agent,
             ...(input.model ? { model: input.model } : {}),
-            prompt: request.prompt,
+            prompt: input.redact ? input.redact(request.prompt) : request.prompt,
             signal,
           }),
       })

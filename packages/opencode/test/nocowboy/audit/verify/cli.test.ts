@@ -4,6 +4,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { runVerify } from "../../../../src/cli/cmd/audit"
 import type { VerifierTransport } from "../../../../src/nocowboy/audit/verify/live"
+import { resolveAuditPolicy } from "../../../../src/nocowboy/audit/policy/models"
+import { staticCapabilities } from "../../../../src/nocowboy/audit/policy/capability"
 import { finding } from "../fixtures"
 
 const roots: string[] = []
@@ -107,6 +109,25 @@ describe("nocowboy audit verify", () => {
     expect(payload.confirmed).toEqual([])
     expect(payload.unverified).toHaveLength(1)
     expect(payload.precision).toBeNull()
+  })
+
+  test("a policy whose verifier is not independent refuses the live run", async () => {
+    const input = writeJson([finding()])
+    const policy = resolveAuditPolicy({
+      effective: {
+        audit: { semantic: { model: "deepseek/deepseek-flash" }, verify: { model: "deepseek/deepseek-flash" } },
+      },
+      capabilities: staticCapabilities({ "deepseek/deepseek-flash": { image: true } }),
+    })
+    expect(policy.verifier.status).toBe("unavailable")
+    const s = sink()
+    const code = await runVerify({ input, repro: false }, s.io, {
+      settings: { agent: "reviewer" },
+      detector: { agent: "audit-semantic", model: "deepseek/deepseek-flash" },
+      policy,
+    })
+    expect(code).toBe(1)
+    expect(s.err.join("")).toContain("matches the detector")
   })
 
   test("without --attestations it needs a detector identity and rejects malformed attestation files", async () => {

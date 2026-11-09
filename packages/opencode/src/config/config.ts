@@ -177,6 +177,41 @@ const AuditSandboxSettingsSchema = Schema.Struct({
   temp_dir: Schema.optional(Schema.String),
 })
 
+/** One spend ceiling. Every bound is optional; an absent one is unbounded. */
+const AuditBudgetLimitsSchema = Schema.Struct({
+  max_cost_usd: Schema.optional(Schema.Finite),
+  max_tokens: Schema.optional(Schema.Finite),
+  max_calls: Schema.optional(Schema.Finite),
+  wall_ms: Schema.optional(Schema.Finite),
+})
+
+/** Audit spend budget per scope, plus the behaviour on exhaustion. */
+const AuditBudgetSettingsSchema = Schema.Struct({
+  run: Schema.optional(AuditBudgetLimitsSchema),
+  domain: Schema.optional(AuditBudgetLimitsSchema),
+  batch: Schema.optional(AuditBudgetLimitsSchema),
+  item: Schema.optional(AuditBudgetLimitsSchema),
+  on_exceed: Schema.optional(Schema.Literals(["downgrade", "abort", "skip"])),
+  downgrade_model: Schema.optional(ConfigModelID),
+})
+
+/** Detector/specialist models for one audit domain. */
+const AuditDomainSettingsSchema = Schema.Struct({
+  model: Schema.optional(ConfigModelID),
+  specialist_model: Schema.optional(ConfigModelID),
+  fallback_model: Schema.optional(ConfigModelID),
+  agent: Schema.optional(Schema.String),
+})
+
+/** Egress rule for code and evidence sent to an audit model. */
+const AuditEgressSettingsSchema = Schema.Struct({
+  regime: Schema.optional(Schema.Literals(["default", "152-fz"])),
+  allow_providers: Schema.optional(Schema.mutable(Schema.Array(Schema.String))),
+  deny_providers: Schema.optional(Schema.mutable(Schema.Array(Schema.String))),
+  domestic_providers: Schema.optional(Schema.mutable(Schema.Array(Schema.String))),
+  redact: Schema.optional(Schema.Boolean),
+})
+
 export const Info = Schema.Struct({
   $schema: Schema.optional(Schema.String).annotate({
     description: "JSON schema reference for configuration validation",
@@ -356,10 +391,28 @@ export const Info = Schema.Struct({
           max_edges: Schema.optional(Schema.Finite),
         }),
       ),
+      domains: Schema.optional(Schema.Record(Schema.String, AuditDomainSettingsSchema)).annotate({
+        description:
+          "Per-domain detector model and optional specialist. Keys are audit domains (security, ui-ux, design, …). When a domain names no model, audit.semantic.model and the model authority decide.",
+      }),
+      report: Schema.optional(
+        Schema.Struct({
+          agent: Schema.optional(Schema.String),
+          model: Schema.optional(ConfigModelID),
+        }),
+      ).annotate({ description: "Model used for audit synthesis/report; defaults to the detector." }),
+      egress: Schema.optional(AuditEgressSettingsSchema).annotate({
+        description:
+          "Egress rule for audit context. regime \"152-fz\" forbids foreign providers unless listed under domestic_providers; redaction runs before any prompt is sent (forced on in that regime).",
+      }),
+      budget: Schema.optional(AuditBudgetSettingsSchema).annotate({
+        description:
+          "Audit spend budget per run/domain/batch (a routed cell)/item (one model call). on_exceed is downgrade, abort or skip; an exhausted budget yields unchecked coverage, never clean.",
+      }),
     }),
   ).annotate({
     description:
-      "Adversarial finding verification and the live semantic pass. verify: the independent verifier agent/model, an optional read-only permission ruleset (validated; writes are always refused), whether it may run a repro, the repro hard timeout (default 120000ms), and the live verifier call timeout/retries. semantic: the model/agent that reviews graph slices, per-subsystem timeout and retries, the cumulative USD and token budgets, and the slice symbol/edge caps.",
+      "Adversarial finding verification, the live semantic pass and the audit model policy. verify: the independent verifier agent/model, an optional read-only permission ruleset (validated; writes are always refused), whether it may run a repro, the repro hard timeout (default 120000ms), and the live verifier call timeout/retries. semantic: the model/agent that reviews graph slices, per-subsystem timeout and retries, the cumulative USD and token budgets, and the slice symbol/edge caps. domains: per-domain detector/specialist models. report: the synthesis model. egress: provider allow/deny/domestic list and the 152-ФЗ regime. budget: per-run/domain/batch/item spend limits and the exhausted-budget behaviour.",
   }),
   budget: Schema.optional(
     Schema.Struct({

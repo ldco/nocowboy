@@ -10,6 +10,8 @@ import {
   runFullAuditReport,
 } from "../../../src/nocowboy/audit/full-report"
 import type { AuditWorkflowResult } from "../../../src/nocowboy/audit/workflow"
+import { resolveAuditPolicy } from "../../../src/nocowboy/audit/policy/models"
+import { staticCapabilities } from "../../../src/nocowboy/audit/policy/capability"
 import {
   auditPuppetMaster,
   loadPuppetMasterFiles,
@@ -90,6 +92,21 @@ function workflow(findings: readonly AuditFinding[] = [finding()], exitCode = 0)
     },
   }
 }
+
+describe("audit model policy", () => {
+  test("an invalid policy refuses the agent run before any provider is started", async () => {
+    const root = fixture()
+    const policy = resolveAuditPolicy({
+      effective: { audit: { budget: { on_exceed: "downgrade" } } },
+      capabilities: staticCapabilities({}),
+    })
+    expect(policy.problems.length).toBeGreaterThan(0)
+    const result = await runFullAuditReport({ root, write: false }, { policy })
+    expect(result.ok).toBe(false)
+    expect(result.error ?? "").toContain("audit model policy is invalid")
+    expect(result.path).toBeUndefined()
+  })
+})
 
 describe("the full audit artifact", () => {
   test("renders the PM4 section only when the opt-in flag is on", async () => {

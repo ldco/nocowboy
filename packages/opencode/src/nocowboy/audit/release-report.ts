@@ -57,6 +57,8 @@ import {
 import { buildPrecisionReport, scanCleanCorpus, type PrecisionReport } from "./precision"
 import { BOUNDARY_ALLOWLIST_PATH, loadBoundaryAllowlist, scanBoundaryProject } from "./rules/boundary"
 import { groupFindingsByLanguage, toSarif } from "./report"
+import { renderPolicySection } from "./policy/report"
+import type { AuditPolicySummary } from "./policy/report-types"
 import { renderCodeQualitySection, type CodeQualityReport } from "./rules/code-quality-report"
 import { renderSecuritySection, type SecurityReport } from "./rules/security"
 import { renderLegalSection } from "./legal/report"
@@ -300,6 +302,8 @@ interface AuditReportData {
     unchecked: number
     findings: number
     byDomain: Array<{ domain: string; findings: number; confirmed: number }>
+    /** Model policy identity and per-domain spend, when the agent reported it. */
+    policy?: AuditPolicySummary
   }
   /** Requirement coverage: mapped code, scan-only docs/config, unchecked anchors. */
   requirements?: {
@@ -606,6 +610,10 @@ function renderAgentSection(data: AuditReportData): string[] {
         ["left", "right", "right"],
       ),
     )
+  }
+  if (agent.policy) {
+    lines.push("")
+    lines.push(...renderPolicySection(agent.policy))
   }
   lines.push("")
   return lines
@@ -1174,6 +1182,7 @@ export async function buildAuditReport(
         unchecked: semantic.coverage.unchecked.length,
         findings: semantic.findings.length,
         byDomain: [...semanticByDomain.values()].sort((left, right) => right.findings - left.findings || left.domain.localeCompare(right.domain)),
+        ...(semantic.policy ? { policy: semantic.policy } : {}),
       }
     : undefined
   const requirements = workflow.requirements

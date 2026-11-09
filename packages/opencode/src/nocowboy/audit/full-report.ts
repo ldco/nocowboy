@@ -29,9 +29,10 @@ import {
 } from "./release-report"
 import { runAuditWorkflow, type AuditWorkflowResult } from "./workflow"
 import { parseLegalAttestationText } from "./legal/scanner"
-import { createLiveSemanticAgent, createLiveSemanticTransport, resolveSemanticSettings } from "./semantic/live"
 import type { SemanticAgent } from "./semantic/runner"
-import { loadSemanticSettings } from "./semantic/settings"
+import { createLivePolicyAgent, loadAuditPolicy } from "./policy/live"
+import { policyCacheIdentity } from "./policy/models"
+import type { AuditPolicy } from "./policy/types"
 
 export const FULL_AUDIT_DIR = join("docs", "audit")
 
@@ -86,6 +87,8 @@ export interface FullAuditReportDeps {
   semanticModel?: string
   /** Pre-resolved `audit.semantic`; skips the config load. */
   semanticSettings?: import("./semantic/live").SemanticSettings
+  /** Pre-resolved audit model policy; skips the config + catalog load. */
+  policy?: AuditPolicy
   gitText?: ReleaseReportDeps["gitText"]
   /** Test/embedding seam for the PM4 profile; gates run only when `runGates` is true. */
   runPuppetMaster?: ReleaseReportDeps["runPuppetMaster"]
@@ -369,13 +372,12 @@ export async function runFullAuditReport(
   let cacheModel = deps.semanticModel
   if (audit && !agent && !deps.runWorkflow) {
     try {
-      const settings = deps.semanticSettings ?? (await loadSemanticSettings(options.root))
-      const resolved = resolveSemanticSettings(settings)
-      agent = createLiveSemanticAgent({
-        ...(settings ? { settings } : {}),
-        transport: createLiveSemanticTransport({ directory: options.root, ...(settings ? { settings } : {}) }),
-      })
-      cacheModel = resolved.model ?? `agent:${resolved.agent}`
+      const policy = deps.policy ?? (await loadAuditPolicy(options.root))
+      if (policy.problems.length > 0) {
+        return { ...empty, error: `cannot start the project audit agent: audit model policy is invalid: ${policy.problems.join("; ")}` }
+      }
+      agent = createLivePolicyAgent({ directory: options.root, policy })
+      cacheModel = policyCacheIdentity(policy)
     } catch (error) {
       return { ...empty, error: `cannot start the project audit agent: ${error instanceof Error ? error.message : String(error)}` }
     }

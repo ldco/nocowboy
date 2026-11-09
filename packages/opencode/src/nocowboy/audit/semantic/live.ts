@@ -24,6 +24,11 @@ import * as Stream from "effect/Stream"
 import { Agent } from "@/agent/agent"
 import { Identifier } from "@/id/id"
 import { NoCowboyModelAuthority } from "@/nocowboy/config/model-authority"
+import {
+  DEFAULT_AUDIT_DETECTOR_AGENT,
+  DEFAULT_SEMANTIC_RETRIES,
+  DEFAULT_SEMANTIC_TIMEOUT_MS,
+} from "../policy/defaults"
 import { provide } from "@/nocowboy/instance"
 import { Provider } from "@/provider/provider"
 import { MessageID, SessionID } from "@/session/schema"
@@ -34,16 +39,12 @@ import { makeRuntime } from "@/effect/run-service"
 import { lazy } from "@/util/lazy"
 import type { SemanticAgent, SemanticAgentUsage } from "./runner"
 
-/** Default per-subsystem wall-clock deadline. */
-const DEFAULT_SEMANTIC_TIMEOUT_MS = 180_000
-/** Default retry count after the first attempt fails. */
-const DEFAULT_SEMANTIC_RETRIES = 1
 /** Hard ceiling for a configured timeout; a call is never unbounded. */
 const MAX_SEMANTIC_TIMEOUT_MS = 900_000
 /** Hard ceiling for configured retries; a failing provider cannot loop forever. */
 const MAX_SEMANTIC_RETRIES = 10
 /** Default agent whose model and options back the semantic pass. */
-const DEFAULT_SEMANTIC_AGENT = "reviewer"
+const DEFAULT_SEMANTIC_AGENT = DEFAULT_AUDIT_DETECTOR_AGENT
 
 /** `audit.semantic` settings from `nocowboy.json`. */
 export interface SemanticSettings {

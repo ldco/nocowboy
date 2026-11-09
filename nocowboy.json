@@ -26,5 +26,26 @@
     "reviewer": {
       "model": "deepseek/deepseek-v4-pro"
     }
+  },
+  "audit": {
+    "semantic": {
+      "model": "deepseek/deepseek-flash"
+    },
+    "domains": {
+      "ui-ux": {
+        "model": "deepseek/deepseek-flash",
+        "specialist_model": "moonshotai/kimi-k3"
+      },
+      "design": {
+        "model": "deepseek/deepseek-flash",
+        "specialist_model": "moonshotai/kimi-k3"
+      }
+    },
+    "verify": {
+      "model": "openrouter/qwen/qwen3.8-flash"
+    },
+    "report": {
+      "model": "deepseek/deepseek-flash"
+    }
   }
 }

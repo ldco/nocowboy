@@ -25,6 +25,8 @@
 import { evaluate } from "@/permission/evaluate"
 import { mutatingBash } from "@/nocowboy/agent"
 import { NoCowboyModelAuthority } from "@/nocowboy/config/model-authority"
+import { DEFAULT_AUDIT_VERIFIER_AGENT } from "../policy/defaults"
+import { modelVendor, normalizeModel } from "../policy/model-identity"
 import type { AuditFinding } from "../finding"
 import { renderText, type TextOptions } from "../report"
 import { redactForLog } from "../sandbox/redaction"
@@ -36,7 +38,7 @@ import {
   type ReproRunner,
 } from "./repro"
 
-export const DEFAULT_VERIFIER_AGENT = "reviewer"
+export const DEFAULT_VERIFIER_AGENT = DEFAULT_AUDIT_VERIFIER_AGENT
 /** The verifier default is the reviewer default; the model authority owns it. */
 export const DEFAULT_VERIFIER_MODEL = NoCowboyModelAuthority.format(
   NoCowboyModelAuthority.defaultFor(DEFAULT_VERIFIER_AGENT),
@@ -171,29 +173,7 @@ function modelLabel(model: VerifierAgentDescriptor["model"]): string {
   return typeof model === "string" ? model.trim() : `${model.providerID}/${model.modelID}`.trim()
 }
 
-function normalizeModel(model: string): string {
-  return model.trim().toLowerCase()
-}
-
-/** Providers that resell another vendor model behind their own name. */
-const AGGREGATOR_PROVIDERS = new Set(["openrouter", "requesty", "vercel", "litellm", "together", "fireworks", "groq"])
-
-/**
- * Model family/vendor. provider/model is the normal form; an aggregator
- * (openrouter/qwen/qwen3.8-flash) names the real vendor in the next segment.
- * A verifier from the same family as the detector is not independent.
- */
-export function modelVendor(model: string): string {
-  const parts = model
-    .trim()
-    .toLowerCase()
-    .split("/")
-    .map((part) => part.trim())
-    .filter(Boolean)
-  const provider = parts[0] ?? ""
-  if (AGGREGATOR_PROVIDERS.has(provider) && parts.length >= 2) return parts[1] ?? ""
-  return provider
-}
+export { modelVendor } from "../policy/model-identity"
 
 /** The structural independence and read-only checks. Pure. */
 export function validateVerifierConfig(config: VerifierConfig): string[] {

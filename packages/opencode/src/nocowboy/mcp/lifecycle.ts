@@ -91,7 +91,7 @@ export async function readBuild(name: string): Promise<string | undefined> {
  *   - `unknown` — keep the running daemon and log it; an unprovable direction
  *     is not a reason to replace (that is the oscillation).
  */
-export type Replacement = "replace" | "keep" | "keep-unordered"
+type Replacement = "replace" | "keep" | "keep-unordered"
 
 export function replacement(recorded: string | undefined, current = BuildIdentity.id()): Replacement {
   if (!recorded) return "replace"

@@ -74,6 +74,11 @@ import { buildMetricsReport } from "@/nocowboy/audit/metrics/report"
 import { buildReleaseReport, readReleaseVersion } from "@/nocowboy/audit/release-report"
 import type { MetricsReport } from "@/nocowboy/audit/metrics/types"
 import { formatFullAuditReportResult, writeFullAuditReport, type FullAuditReportResult } from "@/nocowboy/audit/full-report"
+import { createLivePolicyAgent, loadAuditPolicy } from "@/nocowboy/audit/policy/live"
+import { policyCacheIdentity } from "@/nocowboy/audit/policy/models"
+import { secretValuesFromEnv } from "@/nocowboy/audit/policy/egress"
+import { redactForEgress } from "@/nocowboy/audit/policy/redaction"
+import type { AuditPolicy } from "@/nocowboy/audit/policy/types"
 import { runDependencyAudit, hasParsingHoles } from "@/nocowboy/audit/deps"
 import { renderDepsJson, renderDepsText } from "@/nocowboy/audit/deps/report"
 
@@ -453,6 +458,8 @@ export interface FullDeps {
   semanticSettings?: SemanticSettings
   /** Project config loader; defaults to the real config stack. */
   loadSemanticSettings?: (directory: string) => Promise<SemanticSettings | undefined>
+  /** Pre-resolved audit model policy; skips the config + catalog load. */
+  policy?: AuditPolicy
 }
 
 interface ResolvedAuditAgent {
@@ -488,6 +495,27 @@ async function resolveAuditAgent(input: {
   }
   let settings: SemanticSettings | undefined
   try {
+    // A test/embedding transport is bound to one model; keep that single-agent
+    // path. Production runs the model policy, which owns the per-domain choice.
+    if (!input.deps.semanticTransport) {
+      const policy = input.deps.policy ?? (await loadAuditPolicy(input.root))
+      if (policy.problems.length > 0) {
+        return { error: `audit: the audit model policy is invalid: ${policy.problems.join("; ")}` }
+      }
+      const semantic = policy.settings.semantic
+      return {
+        agent: createLivePolicyAgent({ directory: input.root, policy }),
+        ...(semantic?.max_symbols !== undefined || semantic?.max_edges !== undefined
+          ? {
+              limits: {
+                ...(semantic.max_symbols !== undefined ? { maxSymbols: semantic.max_symbols } : {}),
+                ...(semantic.max_edges !== undefined ? { maxEdges: semantic.max_edges } : {}),
+              },
+            }
+          : {}),
+        cache: { model: policyCacheIdentity(policy) },
+      }
+    }
     settings = input.deps.semanticSettings ?? (await (input.deps.loadSemanticSettings ?? loadSemanticSettings)(input.root))
     const resolved = resolveSemanticSettings(settings)
     const agent = createLiveSemanticAgent({
@@ -861,6 +889,8 @@ export interface VerifyDeps {
   transport?: VerifierTransport
   /** Injectable live verifier runner; overrides the transport. */
   runner?: VerifierRunner
+  /** Pre-resolved audit model policy; skips the config + catalog load. */
+  policy?: AuditPolicy
   /** Injectable repro runner; defaults to the guarded git-snapshot runner. */
   repro?: ReturnType<typeof createReproRunner>
   cwd?: string
@@ -1014,6 +1044,28 @@ export async function runVerify(args: VerifyArgs = {}, io: AuditIO = consoleIO, 
       ? undefined
       : (deps.repro ?? createReproRunner({ snapshot: gitTreeFingerprint, defaultTimeoutMs: config.reproTimeoutMs }))
 
+  // The live path enforces the audit model policy: a policy that cannot name an
+  // independent verifier (same model/vendor as a detector, or a denied egress
+  // target) refuses the run instead of recording a non-independent verdict.
+  if (attestationFile === undefined && !deps.runner && !deps.transport) {
+    let policy: AuditPolicy
+    try {
+      policy = deps.policy ?? (await loadAuditPolicy(cwd))
+    } catch (error) {
+      io.err(`audit: cannot load the audit model policy: ${error instanceof Error ? error.message : String(error)}`)
+      return 1
+    }
+    if (policy.problems.length > 0) {
+      io.err(`audit: the audit model policy is invalid: ${policy.problems.join("; ")}`)
+      return 1
+    }
+    if (policy.verifier.status !== "ok") {
+      io.err(`audit: ${policy.verifier.reason ?? "the audit model policy has no independent verifier"}`)
+      return 1
+    }
+  }
+
+  const secrets = secretValuesFromEnv(process.env)
   const runner =
     attestationFile !== undefined
       ? createAttestationRunner(attestationFile.attestations)
@@ -1026,6 +1078,9 @@ export async function runVerify(args: VerifyArgs = {}, io: AuditIO = consoleIO, 
               directory: cwd,
               agent: config.verifier.agent,
               model: config.verifier.model,
+              // The verifier prompt is a model boundary too: a secret in the
+              // finding/repro text is removed before the provider sees it.
+              redact: (text) => redactForEgress(text, secrets).text,
             }),
         }))
 

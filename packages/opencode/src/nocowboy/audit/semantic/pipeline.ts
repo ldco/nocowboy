@@ -101,6 +101,8 @@ export interface SemanticAuditReport {
   cacheHits: number
   /** Rendered coverage block (checked and unchecked zones both named). */
   text: string
+  /** Model policy identity and per-domain spend, when the agent reports one. */
+  policy?: import("../policy/report-types").AuditPolicySummary
 }
 
 /** Run every supplied subsystem through the injected agent, collecting coverage. */
@@ -174,6 +176,7 @@ export async function runSemanticAudit(options: SemanticAuditOptions): Promise<S
     ...(usage ? { usage } : {}),
     cacheHits,
     text: `${ledger.render()}\n${renderSemanticRunStats({ costUsd: usage?.costUsd ?? 0, elapsedMs, usage, cacheHits })}`,
+    ...(options.agent.policy ? { policy: options.agent.policy() } : {}),
   }
 }
 
