@@ -554,7 +554,7 @@
   `verify:file packages/opencode/src/nocowboy/audit/contract/go.ts`
   `verify:file scripts/contract-audit.ts`
   `verify:file docs/features/audit-contract-drift.md`
-- ⬜ Единый источник истины: roadmap item ↔ NUTAUSIK task, без второй доски
+- 🔵 Единый источник истины: roadmap item ↔ NUTAUSIK task, без второй доски
   > ## Контекст
   >
   > В проекте две системы описывают одну и ту же работу и не связаны машинно:
