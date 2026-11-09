@@ -458,7 +458,7 @@
   `verify:file .nocowboy/command/audit.md`
   `verify:file scripts/audit-workflow-baseline.json`
   `verify:file docs/features/audit-workflow.md`
-- ⬜ Contract drift: tools, events, permissions, roadmap verify
+- 🔵 Contract drift: tools, events, permissions, roadmap verify
   > ## Контекст
   >
   > RENAR Rule 2: код не является источником истины — при расхождении выигрывает
