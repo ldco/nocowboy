@@ -1341,8 +1341,8 @@
       ],
       "verify": [
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts"
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/incremental/incremental.test.ts"
         },
         {
           "type": "file",
@@ -1399,12 +1399,12 @@
       ],
       "verify": [
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/languages/detect.test.ts"
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/languages/detect.test.ts"
         },
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/languages/language-packs.test.ts"
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/languages/language-packs.test.ts"
         },
         {
           "type": "file",
@@ -1466,8 +1466,8 @@
       ],
       "verify": [
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/boundary/boundary.test.ts"
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/boundary/boundary.test.ts"
         },
         {
           "type": "file",
@@ -1534,16 +1534,16 @@
       ],
       "verify": [
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/semantic/semantic.test.ts"
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/semantic/semantic.test.ts"
         },
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/semantic/prompt.test.ts"
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/semantic/prompt.test.ts"
         },
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/semantic/ledger.test.ts"
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/semantic/ledger.test.ts"
         },
         {
           "type": "file",
@@ -1613,12 +1613,12 @@
       ],
       "verify": [
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/workflow/workflow.test.ts"
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/workflow/workflow.test.ts"
         },
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/workflow/cli.test.ts"
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/workflow/cli.test.ts"
         },
         {
           "type": "file",
@@ -1692,8 +1692,8 @@
       ],
       "verify": [
         {
-          "type": "test",
-          "path": "packages/opencode/test/nocowboy/audit/contract/contract.test.ts"
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/contract/contract.test.ts"
         },
         {
           "type": "file",
