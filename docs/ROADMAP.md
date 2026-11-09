@@ -106,7 +106,7 @@
   `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/batch-review/batch-review.test.ts`
   `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/batch-review/interaction.test.ts`
   `verify:typecheck`
-- ⬜ Audit domain design styles
+- 🔵 Audit domain design styles
   > > Релиз v1.27.0. Дизайн-система, стили и визуальные регрессии — полный домен.
   >
   > ## Контекст

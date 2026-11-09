@@ -335,7 +335,7 @@
     {
       "id": "audit-domain-design-styles",
       "title": "Audit domain design styles",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level",
@@ -360,7 +360,11 @@
         {
           "type": "typecheck"
         }
-      ]
+      ],
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-09T23:51:32.867Z"
+      }
     },
     {
       "id": "audit-domain-performance",
