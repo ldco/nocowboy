@@ -343,10 +343,13 @@ $ bun run --cwd packages/opencode --conditions=browser src/index.ts audit baseli
     --reason "1.25.0 audit #2: the scan no longer reports these 19 graph/dead-exports records — 8 gained a production consumer, 10 are covered by a module namespace access, 1 by a named test import; no live finding and no public API removed" \
     --owner nocowboy-core --expires 2026-12-31
 { "kind": "graph", "scanned": 1072, "before": 896, "after": 877,
-  "new": 0, "fixed": 19, "unseen": 7, "removed": [19 entries], "ok": true }
+  "new": 0, "fixed": 0, "unseen": 7, "removed": [19 entries], "ok": true }
 ```
 
-The prune is recorded in `scripts/audit-baseline-notes.json → prunes[last]` with
+The report's `fixed` count is computed against the already-pruned baseline, so
+this run shows `fixed: 0` (the 19 are in `removed`); the pre-prune check above is
+where `fixed: 19` appears. The prune is recorded in
+`scripts/audit-baseline-notes.json → prunes[last]` with
 `at: 2026-11-09T16:52:21.340Z`, `kind: "graph"`, `owner: "nocowboy-core"`,
 `expires: "2026-12-31"`, the reason above, and all 19 removed ids. No `--update`
 ran: no new debt was unioned into the baseline.
@@ -359,10 +362,11 @@ $ … audit baseline --graph --check --json
   "new": 0, "fixed": 0, "unseen": 7, "added": [], "removed": [], "ok": true }
 ```
 
-`fixed: 0` is the proof that no live record was removed: an id the scan still
-reported would have stayed in the baseline and reappeared here as `fixed`. The 7
-`unseen` ids are the absent `packaging/mcp-servers/**` entries below; they are
-kept, never pruned on absence.
+`new: 0` with `ok: true` is the proof that no live record was removed: a pruned
+id the scan still reported would reappear as `new` and fail the check. `fixed: 0`
+additionally means no stale entry is left behind. The 7 `unseen` ids are the
+absent `packaging/mcp-servers/**` entries below; they are kept, never pruned on
+absence.
 
 Removed ids (19, all `graph/dead-exports`), grouped by the cause established in
 the classification above:
