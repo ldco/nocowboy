@@ -23,6 +23,7 @@ import { Effect } from "effect"
 import * as Stream from "effect/Stream"
 import { Agent } from "@/agent/agent"
 import { Identifier } from "@/id/id"
+import { NoCowboyModelAuthority } from "@/nocowboy/config/model-authority"
 import { provide } from "@/nocowboy/instance"
 import { Provider } from "@/provider/provider"
 import { MessageID, SessionID } from "@/session/schema"
@@ -305,17 +306,28 @@ const providers = lazy(() => makeRuntime(Provider.Service, Provider.defaultLayer
 const agents = lazy(() => makeRuntime(Agent.Service, Agent.defaultLayer))
 const llm = lazy(() => makeRuntime(LLM.Service, LLM.defaultLayer))
 
-function resolveModel(model: string | undefined) {
-  return providers().runPromise((provider) =>
-    Effect.gen(function* () {
-      if (model) {
-        const parsed = Provider.parseModel(model)
-        return yield* provider.getModel(parsed.providerID, parsed.modelID)
-      }
-      const fallback = yield* provider.defaultModel()
-      return yield* provider.getModel(fallback.providerID, fallback.modelID)
-    }),
+/**
+ * Which model a tool-less completion runs on, in the authority precedence:
+ * an explicit audit setting, then the agent effective model (already resolved
+ * from config by the model authority), then the one built-in default.
+ * There is no whatever-the-provider-picks branch: an audit call never runs on
+ * an unnamed model.
+ */
+export function resolveCompletionModel(
+  explicit: string | undefined,
+  agentModel: { providerID: string; modelID: string } | undefined,
+): NoCowboyModelAuthority.Ref {
+  return (
+    NoCowboyModelAuthority.parse(explicit) ??
+    (agentModel ? { providerID: agentModel.providerID, modelID: agentModel.modelID } : undefined) ??
+    NoCowboyModelAuthority.DEFAULT_MODEL
   )
+}
+
+function resolveModel(explicit: string | undefined, agentModel?: { providerID: string; modelID: string }) {
+  const ref = resolveCompletionModel(explicit, agentModel)
+  const parsed = Provider.parseModel(NoCowboyModelAuthority.format(ref))
+  return providers().runPromise((provider) => provider.getModel(parsed.providerID, parsed.modelID))
 }
 
 function resolveAgent(agent: string) {
@@ -361,7 +373,10 @@ interface PromptCompletionResult {
 interface PromptCompletionRequest {
   /** Agent whose model/options back the completion. */
   agent: string
-  /** `provider/model`; omitted means the provider's default model. */
+  /**
+   * `provider/model`; omitted means the agent effective model from the
+   * model authority, then the single built-in default.
+   */
   model?: string
   prompt: string
   signal: AbortSignal
@@ -374,8 +389,8 @@ interface PromptCompletionRequest {
  * model can only produce text — the caller is responsible for validating it.
  */
 export async function runPromptCompletion(request: PromptCompletionRequest): Promise<PromptCompletionResult> {
-  const model = await resolveModel(request.model)
   const agent = await resolveAgent(request.agent)
+  const model = await resolveModel(request.model, agent.model)
   const sessionID = SessionID.make(Identifier.ascending("session"))
   const user: MessageV2.User = {
     id: MessageID.ascending(),

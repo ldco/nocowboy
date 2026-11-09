@@ -75,6 +75,20 @@ source `default`: one explicit default, never a random available model. An
 agent without an entry of its own uses its row from the defaults table; a
 missing table entry falls back to `DEFAULT_MODEL`.
 
+## Audit models
+
+The audit reads this authority, not a private default:
+
+- `nocowboy/audit/semantic/live.ts` — `resolveCompletionModel` picks an explicit
+  `audit.semantic.model`, else the audit agent effective model (already resolved
+  here), else `DEFAULT_MODEL`; there is no provider-picks branch.
+- `nocowboy/audit/verify/verifier.ts` — `DEFAULT_VERIFIER_MODEL` is
+  `defaultFor("reviewer")` from the authority table, so the verifier preset can
+  never drift from the reviewer row.
+- The tracking ticket `docs/backlog/working/1.27.0/audit-model-policy.md` names
+  this item as its authority. That file is backlog-owned and is not edited here, so
+  the reference is recorded in this document and in the module headers.
+
 ## Project config cleanup
 
 The project `nocowboy.json` no longer duplicates model keys. Every value had to

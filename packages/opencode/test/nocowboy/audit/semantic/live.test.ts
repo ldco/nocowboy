@@ -4,6 +4,7 @@ import type { LanguagePack } from "../../../../src/nocowboy/audit/languages/type
 import {
   createLiveSemanticAgent,
   extractSemanticJson,
+  resolveCompletionModel,
   resolveSemanticSettings,
   semanticSettingsFromConfig,
   SemanticBudgetError,
@@ -15,6 +16,7 @@ import {
   type SemanticTransport,
   type SemanticTransportRequest,
 } from "../../../../src/nocowboy/audit/semantic/live"
+import { NoCowboyModelAuthority } from "../../../../src/nocowboy/config/model-authority"
 import { runSemanticAudit } from "../../../../src/nocowboy/audit/semantic/pipeline"
 import { runSemanticSubsystem, type SemanticAgentRequest } from "../../../../src/nocowboy/audit/semantic/runner"
 
@@ -102,6 +104,21 @@ describe("live semantic transport extraction", () => {
   test("returns raw text when no JSON exists so the runner can mark it unchecked", () => {
     expect(extractSemanticJson("I could not find anything.")).toBe("I could not find anything.")
     expect(extractSemanticJson("   ")).toBe("")
+  })
+})
+
+describe("live completion model selection", () => {
+  test("an audit completion reads the model authority, never an unnamed provider default", () => {
+    expect(
+      NoCowboyModelAuthority.format(resolveCompletionModel("openrouter/qwen/qwen3.8-flash", undefined)),
+    ).toBe("openrouter/qwen/qwen3.8-flash")
+    expect(
+      NoCowboyModelAuthority.format(
+        resolveCompletionModel(undefined, { providerID: "deepseek", modelID: "deepseek-flash" }),
+      ),
+    ).toBe("deepseek/deepseek-flash")
+    expect(resolveCompletionModel(undefined, undefined)).toEqual(NoCowboyModelAuthority.DEFAULT_MODEL)
+    expect(resolveCompletionModel("not-a-model", undefined)).toEqual(NoCowboyModelAuthority.DEFAULT_MODEL)
   })
 })
 

@@ -24,6 +24,7 @@
 
 import { evaluate } from "@/permission/evaluate"
 import { mutatingBash } from "@/nocowboy/agent"
+import { NoCowboyModelAuthority } from "@/nocowboy/config/model-authority"
 import type { AuditFinding } from "../finding"
 import { renderText, type TextOptions } from "../report"
 import {
@@ -35,7 +36,10 @@ import {
 } from "./repro"
 
 export const DEFAULT_VERIFIER_AGENT = "reviewer"
-export const DEFAULT_VERIFIER_MODEL = "moonshotai/kimi-k3"
+/** The verifier default is the reviewer default; the model authority owns it. */
+export const DEFAULT_VERIFIER_MODEL = NoCowboyModelAuthority.format(
+  NoCowboyModelAuthority.defaultFor(DEFAULT_VERIFIER_AGENT),
+)
 export const MAX_REPRO_TIMEOUT_MS = 600_000
 /** Default per-finding deadline for one live verifier model call. */
 const DEFAULT_VERIFIER_TIMEOUT_MS = 120_000

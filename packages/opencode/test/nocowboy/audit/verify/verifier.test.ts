@@ -2,7 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { Effect } from "effect"
 import { Agent } from "../../../../src/agent/agent"
 import { renderText } from "../../../../src/nocowboy/audit/report"
+import { NoCowboyModelAuthority } from "../../../../src/nocowboy/config/model-authority"
 import {
+  DEFAULT_VERIFIER_AGENT,
+  DEFAULT_VERIFIER_MODEL,
   MAX_REPRO_TIMEOUT_MS,
   VerifierConfigError,
   createAttestationRunner,
@@ -195,6 +198,14 @@ describe("verifier configuration (read-only, independent, may run repro)", () =>
     const res = defaultVerifierConfig(DETECTOR)
     expect(res.verifier.agent).toBe("reviewer")
     expect(validateVerifierConfig(res)).toEqual([])
+  })
+
+  test("the verifier default model comes from the model authority", () => {
+    const authorityDefault = NoCowboyModelAuthority.format(
+      NoCowboyModelAuthority.defaultFor(DEFAULT_VERIFIER_AGENT),
+    )
+    expect(DEFAULT_VERIFIER_MODEL).toBe(authorityDefault)
+    expect(defaultVerifierConfig(DETECTOR).verifier.model).toBe(DEFAULT_VERIFIER_MODEL)
   })
 
   test("the shipped reviewer agent satisfies the verifier configuration", async () => {
