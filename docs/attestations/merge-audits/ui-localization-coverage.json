@@ -1,0 +1,133 @@
+{
+  "version": 2,
+  "feature": "ui-localization-coverage",
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "openrouter/qwen/qwen3.8-flash"
+    },
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "c8ec6b5972cd38e7db4997becf76e95e6fb85a99",
+    "ac": [
+      {
+        "id": "ac1",
+        "status": "pass",
+        "evidence": "Independent recompute of checkCoverage over all 1334 *.ts/*.tsx under packages/opencode/src (minus catalog+detector) against both new dictionaries: missing=0, inconsistent=0, referenced=597 — matches the doc exactly. RU/EN key sets are identical (641 each; union↔ru↔en diffs all 0 by direct parse, and Record<Key,string> makes parity a compile error). Forward shrink proof: pre-change tree (git archive of merge-base ec724683 = current master tip) scanned against the NEW dictionaries → missing=0, so no key still requested by the old UI was dropped by the 72-key removal."
+      },
+      {
+        "id": "ac2",
+        "status": "pass",
+        "evidence": "Detector is a pure module (i18n-coverage.ts) with 8 negative-fixture tests in i18n-coverage.test.ts (key absent from both locales, present in one locale, data-field questionKey, single-quote/template keys with line numbers, plain literal NOT flagged). I additionally ran the detector myself on a temp fixture: t(\"totally.absent.key\") and {questionKey:\"also.absent.key\"} both reported with file/line/absentIn=[ru,en]. Real negatives, not a happy-path claim."
+      },
+      {
+        "id": "ac3",
+        "status": "pass",
+        "evidence": "Orphan detection exists (literal-anywhere + dynamic-family coverage) and is tested negatively (dead.key reported; dynamic-family key not a false orphan; literal-in-data marks used). Current tree orphans=0. Reverse shrink proof: all 72 removed keys verified unreferenced as key positions, quoted literals AND family prefixes in BOTH the pre-change tree (0 hits) and the current tree (0 hits), plus repo-wide grep for quoted removed keys outside the catalog: 0 hits; i18n-catalog importers outside packages/opencode: 0."
+      },
+      {
+        "id": "ac4",
+        "status": "pass",
+        "evidence": "bun test test/nocowboy/i18n.test.ts: 19 pass / 0 fail (3043 expects). bun test test/nocowboy/i18n-coverage.test.ts: 15 pass / 0 fail (1959 expects). Wider regression `bun run test i18n question settings-config`: 9 files | 9 passed | 0 failed | 0 flaky. typecheck exits 0 after regenerating the stale gitignored packages/nutausik/dist (see checks/security note — the initial TS2554 came from an ignored build artifact older than trunk commit e1ac89fb8f, present identically in trunk; tracked src is consistent: startMcpServer(options?: McpServerOptions) accepts the call; branch diff touches neither file)."
+      }
+    ],
+    "checks": [
+      {
+        "id": "ui",
+        "status": "pass",
+        "evidence": "question.tsx (fork-isolated src/nocowboy/... path) renders q.headerKey/questionKey/opt.labelKey/opt.descriptionKey through tData with server-text fallback; display-only — toggle(opt.label)/pick(opt.label) store the canonical label and submit() sends store.answers via sdk.client.query.reply, so the server still matches the English option. tData is prototype-safe (hasOwnProperty) with crafted-key tests (constructor/__proto__/toString/hasOwnProperty). Fixtures carrying the keys exist in src (plan-followup.ts, snapshot/track.ts); schema fields pre-existed in src/question/index.ts (untouched by this branch)."
+      },
+      {
+        "id": "security",
+        "status": "pass",
+        "evidence": "Prototype-pollution path in tData closed by own-property check and tested. Diff scope verified: git diff --name-only merge-base..HEAD = exactly 7 files (catalog, coverage detector, i18n.tsx, question route, 2 tests, feature doc) — confined to the allowed scope, nothing else. Note: initial typecheck red was a stale gitignored dist artifact (repo-wide, also in trunk), not a code defect; regenerating the ignored artifact restored exit 0 with a clean git status."
+      },
+      {
+        "id": "deps",
+        "status": "n/a",
+        "evidence": "No dependency added or changed; diff touches no package.json/lockfile."
+      },
+      {
+        "id": "data",
+        "status": "n/a",
+        "evidence": "No schema or storage change; question request schema fields (headerKey etc.) pre-existed at merge-base, untouched by this branch."
+      },
+      {
+        "id": "infra",
+        "status": "n/a",
+        "evidence": "No CI/build/infra files in the diff."
+      }
+    ],
+    "at": "2026-11-09T20:52:57.617Z"
+  },
+  "verify": {
+    "tree": "c8ec6b5972cd38e7db4997becf76e95e6fb85a99",
+    "commands": [
+      {
+        "cmd": "test -f 'docs/features/ui-localization-coverage.md'",
+        "exit": 0,
+        "duration_ms": 7
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/i18n.test.ts",
+        "exit": 0,
+        "duration_ms": 1081
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/i18n-coverage.test.ts",
+        "exit": 0,
+        "duration_ms": 1382
+      }
+    ],
+    "at": "2026-11-09T20:53:29.305Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/ui-localization-coverage",
+    "merged_sha": "dd2e2924a0afc3660a2f9baed10d295f41259fd3",
+    "head": "dd2e2924a0afc3660a2f9baed10d295f41259fd3",
+    "tree": "c8ec6b5972cd38e7db4997becf76e95e6fb85a99",
+    "at": "2026-11-09T20:53:29.423Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "dd2e2924a0af vs dd2e2924a0af"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-09T19:18:06.334Z"
+  }
+}
