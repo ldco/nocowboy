@@ -74,8 +74,29 @@ and the detector's own source (regex fragments and documented call shapes, not
 UI). At the time of this change: 1334 source files, 641 catalog keys, 597 keys
 requested through key positions, 0 missing, 0 inconsistent, 0 orphans. The
 44-key difference is the point of the second scan: those keys are reached through
-data literals rather than a direct call. Re-derive the numbers with the scan in
-`test/nocowboy/i18n-coverage.test.ts`.
+data literals rather than a direct call. Re-derive the numbers by running
+`checkCoverage` (`@tui/context/i18n-coverage`) over `src` with the two
+dictionaries and the same exclusions the test uses.
+
+### Catalogue shrink — how "unused" was proven
+
+Removing a key that some component still renders is the one silent regression
+this item could introduce, so the shrink was checked from both directions:
+
+1. The `Key` union and both dictionary bodies were compared for the pre-change
+   commit and the current tree: 697 → 641 keys, 72 removed, 16 added, and every
+   one of the 72 is referenced by **neither** the pre-change sources nor the
+   current sources (any quoted literal or dynamic family counts as a reference).
+2. Every key the pre-change sources requested with a key position still exists
+   in the current catalogue: `checkCoverage` over the old sources against the new
+   dictionaries reports 0 missing.
+3. No removed key appears anywhere else in the repository: outside
+   `packages/opencode` the TUI catalogue is imported by nothing, and
+   `packages/ui/src/i18n/*.ts` is a separate web-UI catalogue whose keys carry a
+   `ui.` prefix (`ui.common.cancel`, not `common.cancel`).
+
+The guard is permanent even though the one-off comparison is not: deleting a key
+that any source still references makes `missing` non-empty, so the suite fails.
 
 ## Acceptance criteria → evidence
 
