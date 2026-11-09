@@ -11,6 +11,17 @@
  *       "overseer" | "reviewer", ... }` (NoCowboy roadmap schema)
  *   - a plain command string (legacy / story schema).
  *
+ * Package-boundary rule for `{ type: "test" }`: verify directives are executed
+ * with the repository root as cwd, but the root `bunfig.toml` points bun's test
+ * scanner at a non-existent `do-not-run-tests-from-root` directory, so a raw
+ * `bun test <path>` exits 1 without running a single test (audit #2 reopened
+ * six features for exactly that). A test path under a workspace package is
+ * therefore compiled to run from the package root:
+ *   packages/opencode/test/x.test.ts
+ *     -> cd 'packages/opencode' && bun test 'test/x.test.ts'
+ * The package root is derived by layout alone (`<workspaceDir>/<pkg>/...`),
+ * not by looking for a package.json on disk.
+ *
  * Pure: no filesystem, no engine.
  */
 
@@ -59,6 +70,44 @@ function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`
 }
 
+/** Workspace directories whose one-segment children are packages. */
+const DEFAULT_WORKSPACE_DIRS = ["packages"] as const
+
+interface PackageTarget {
+  /** Repo-root-relative package root, e.g. `packages/opencode`. */
+  root: string
+  /** Test path relative to that root, e.g. `test/nocowboy/roadmap/verify.test.ts`. */
+  relative: string
+}
+
+function normalize(value: string): string {
+  return value.replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, "")
+}
+
+/**
+ * Locate the workspace package that owns `file` from the path layout alone:
+ * a file under `<workspaceDir>/<pkg>/...` belongs to `<workspaceDir>/<pkg>`.
+ * A repo-root file, an absolute path, or the workspace directory itself has no
+ * package boundary and returns `undefined` (the caller keeps the root-relative
+ * form). Purity is the contract — the nearest `package.json` is not read.
+ */
+function packageTarget(file: string, workspaceDirs: readonly string[]): PackageTarget | undefined {
+  const path = normalize(file)
+  let best: PackageTarget | undefined
+  for (const dir of workspaceDirs) {
+    const base = normalize(dir)
+    if (!base || !path.startsWith(`${base}/`)) continue
+    const rest = path.slice(base.length + 1)
+    const slash = rest.indexOf("/")
+    // `slash <= 0` means the path names the workspace dir or a bare package
+    // directory, not a file inside a package: no boundary to switch to.
+    if (slash <= 0) continue
+    const candidate = { root: `${base}/${rest.slice(0, slash)}`, relative: rest.slice(slash + 1) }
+    if (!best || candidate.root.length > best.root.length) best = candidate
+  }
+  return best
+}
+
 /**
  * Compile a feature's `verify` directives into shell commands that `finish` can
  * run on the rebased tree.
@@ -68,7 +117,10 @@ function shellQuote(value: string): string {
  * pass: a merge whose feature cannot be verified is exactly the false positive
  * this gate exists to stop.
  */
-export function compileVerify(feature: unknown): { ok: true; commands: CompiledVerify[] } | { ok: false; error: string } {
+export function compileVerify(
+  feature: unknown,
+  workspaceDirs: readonly string[] = DEFAULT_WORKSPACE_DIRS,
+): { ok: true; commands: CompiledVerify[] } | { ok: false; error: string } {
   if (!feature || typeof feature !== "object") {
     return { ok: false, error: "the feature has no verify directives" }
   }
@@ -104,7 +156,16 @@ export function compileVerify(feature: unknown): { ok: true; commands: CompiledV
       }
       case "test": {
         if (!file) return { ok: false, error: `${at} ("test") requires a path` }
-        commands.push({ source: `${type}:${file}`, cmd: `bun test ${shellQuote(file)}` })
+        const target = packageTarget(file, workspaceDirs)
+        commands.push({
+          source: `${type}:${file}`,
+          // From the package root the test path resolves and the package's own
+          // bunfig applies; from the repo root the root bunfig guard makes bun
+          // exit 1 without scanning (audit #2, 2026-11-09).
+          cmd: target
+            ? `cd ${shellQuote(target.root)} && bun test ${shellQuote(target.relative)}`
+            : `bun test ${shellQuote(file)}`,
+        })
         break
       }
       case "typecheck":
