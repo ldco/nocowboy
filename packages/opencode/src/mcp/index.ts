@@ -520,6 +520,7 @@ export const layer = Layer.effect(
       }
 
       log.info("found", { key, type: mcp.type })
+      const started = Date.now()
 
       const { client: mcpClient, status } =
         mcp.type === "remote"
@@ -537,6 +538,7 @@ export const layer = Layer.effect(
       }
 
       log.info("create() successfully created client", { key, toolCount: listed.length })
+      log.debug("create phases", { key, duration: Date.now() - started })
       return { mcpClient, status, defs: listed } satisfies CreateResult
     })
     const cfgSvc = yield* Config.Service
@@ -581,7 +583,10 @@ export const layer = Layer.effect(
 
     const state = yield* InstanceState.make<State>(
       Effect.fn("MCP.state")(function* () {
+        const started = Date.now()
+        const configStarted = Date.now()
         const cfg = yield* cfgSvc.get()
+        log.debug("config", { duration: Date.now() - configStarted })
         const bridge = yield* EffectBridge.make()
         const config = cfg.mcp ?? {}
         const s: State = {
@@ -604,7 +609,9 @@ export const layer = Layer.effect(
                 return
               }
 
+              const createStarted = Date.now()
               const result = yield* create(key, mcp).pipe(Effect.catch(() => Effect.void))
+              log.debug("create", { key, duration: Date.now() - createStarted })
               if (!result) return
 
               s.status[key] = result.status
@@ -616,6 +623,7 @@ export const layer = Layer.effect(
             }),
           { concurrency: "unbounded" },
         )
+        log.debug("state", { duration: Date.now() - started, servers: Object.keys(config).length })
 
         yield* Effect.addFinalizer(() =>
           Effect.gen(function* () {

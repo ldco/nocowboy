@@ -283,7 +283,8 @@ export const layer = Layer.effect(
     const flags = yield* RuntimeFlags.Service
     const discovered = yield* InstanceState.make(
       Effect.fn("Skill.discovery")(function* (ctx) {
-        return yield* discoverSkills(
+        const started = Date.now()
+        const result = yield* discoverSkills(
           config,
           discovery,
           fsys,
@@ -293,12 +294,16 @@ export const layer = Layer.effect(
           ctx.directory,
           ctx.project.worktree,
         )
+        log.debug("discovery", { duration: Date.now() - started, dirs: result.dirs.length })
+        return result
       }),
     )
     const state = yield* InstanceState.make(
       Effect.fn("Skill.state")(function* () {
+        const started = Date.now()
         const s: State = { skills: {}, dirs: new Set() }
         yield* loadSkills(s, yield* InstanceState.get(discovered), bus)
+        log.debug("state", { duration: Date.now() - started, skills: Object.keys(s.skills).length })
         return s
       }),
     )

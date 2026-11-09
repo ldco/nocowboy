@@ -25,6 +25,9 @@ import { type DeepMutable } from "@nocowboy/core/schema"
 import * as NocowboyAgent from "@/nocowboy/agent"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import { Reference } from "@/reference/reference"
+import * as Log from "@nocowboy/core/util/log"
+
+const log = Log.create({ service: "agent" })
 
 export const Info = Schema.Struct({
   name: Schema.String,
@@ -98,6 +101,7 @@ export const layer = Layer.effect(
 
     const state = yield* InstanceState.make<State>(
       Effect.fn("Agent.state")(function* (ctx) {
+        const started = Date.now()
         const cfg = yield* config.get()
         const global = yield* config.getGlobal()
         const skillDirs = yield* skill.dirs()
@@ -466,6 +470,7 @@ export const layer = Layer.effect(
           return (yield* defaultInfo()).name
         })
 
+        log.debug("state", { duration: Date.now() - started, agents: Object.keys(agents).length })
         return {
           version: NocowboyAgent.cacheKey(cfg),
           get,

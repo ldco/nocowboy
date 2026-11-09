@@ -105,10 +105,12 @@ export const layer = Layer.effect(
           })
 
           const subscribe = (dir: string, ignore: string[]) => {
+            const started = Date.now()
             const pending = w.subscribe(dir, cb, { ignore, backend })
             return Effect.gen(function* () {
               const sub = yield* Effect.promise(() => pending)
               subs.push(sub)
+              log.debug("subscribe", { dir, duration: Date.now() - started })
             }).pipe(
               Effect.timeout(SUBSCRIBE_TIMEOUT_MS),
               Effect.catchCause((cause) => {

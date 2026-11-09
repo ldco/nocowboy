@@ -30,60 +30,88 @@ export namespace NocowboyBootstrap {
       const background = Option.getOrUndefined(yield* Effect.serviceOption(BackgroundJob.Service))
 
       const init = Effect.fn("NocowboyBootstrap.init")(function* () {
-        yield* sessions.init()
+        // Debug-only phase timing: names every bootstrap step that can hold the
+        // instance, so a silent boot pause is attributed instead of guessed.
+        const phase = (name: string, started: number) => log.debug("phase", { name, duration: Date.now() - started })
+        {
+          const started = Date.now()
+          yield* sessions.init()
+          phase("sessions", started)
+        }
         // Scheduled goals/commands. Exactly-once is
         // enforced by the scheduler's cross-process lock, so every process may
         // run this loop. A missing scheduler module is reported, never ignored.
-        yield* Effect.promise(() => import("@/nocowboy/scheduler/loop")).pipe(
-          Effect.flatMap((scheduler) => scheduler.startOnce(background)),
-          Effect.catchCause((cause) =>
-            Effect.sync(() => log.warn("scheduler bootstrap failed", { err: Cause.squash(cause) })),
-          ),
-        )
+        {
+          const started = Date.now()
+          yield* Effect.promise(() => import("@/nocowboy/scheduler/loop")).pipe(
+            Effect.flatMap((scheduler) => scheduler.startOnce(background)),
+            Effect.catchCause((cause) =>
+              Effect.sync(() => log.warn("scheduler bootstrap failed", { err: Cause.squash(cause) })),
+            ),
+          )
+          phase("scheduler", started)
+        }
         // Web Push listens on the process-wide GlobalBus, so one subscriber per
         // server process covers every project and survives a client-less boot.
-        yield* Effect.sync(() => WebPush.init())
+        {
+          const started = Date.now()
+          yield* Effect.sync(() => WebPush.init())
+          phase("webpush", started)
+        }
         // Start the NUTAUSIK proxy before MCP state is built. MCP connects to
         // http://127.0.0.1:9210 at instance start; if the proxy is not listening
         // yet the client fails once and never retries, leaving the session
         // without nutausik_* tools ("Unable to connect. Is the computer able to
         // access the url?"). Awaited so the port answers before bootstrap ends.
-        yield* EffectBridge.fromPromise(() => ensureNutausikRunning()).pipe(
-          Effect.catchCause((cause) =>
-            Effect.sync(() => log.warn("nutausik bootstrap failed", { err: Cause.squash(cause) })),
-          ),
-        )
-        yield* Effect.gen(function* () {
-          const anon = yield* EffectBridge.fromPromise(() =>
-            Identity.getMachineId().catch((err) => {
-              log.warn("session export identity failed", { err })
-              return undefined
-            }),
+        {
+          const started = Date.now()
+          yield* EffectBridge.fromPromise(() => ensureNutausikRunning()).pipe(
+            Effect.catchCause((cause) =>
+              Effect.sync(() => log.warn("nutausik bootstrap failed", { err: Cause.squash(cause) })),
+            ),
           )
-          SessionExport.init({
-            agentVersion: InstallationVersion,
-            anonId: anon,
-            dbPath: path.join(Global.Path.data, "session-export.db"),
-            workspaceKey: Instance.directory,
-            subscribeAll: (cb) => Bus.subscribeAll(cb),
-            snapshotProvider: createWorkspaceProvider({
-              root: Instance.directory,
-              statePath: path.join(Global.Path.data, "session-export-workspace.json"),
-            }),
-          })
-        }).pipe(
-          Effect.catchCause((cause) =>
-            Effect.sync(() => log.warn("session export bootstrap failed", { err: Cause.squash(cause) })),
-          ),
-        )
-        yield* EffectBridge.fromPromise(() =>
-          import("@/nocowboy/indexing").then((mod) => mod.KiloIndexing.init()),
-        ).pipe(
-          Effect.catchCause((cause) =>
-            Effect.sync(() => log.warn("indexing bootstrap failed", { err: Cause.squash(cause) })),
-          ),
-          Effect.forkDetach,
-        )
+          phase("nutausik", started)
+        }
+        {
+          const started = Date.now()
+          yield* Effect.gen(function* () {
+            const anon = yield* EffectBridge.fromPromise(() =>
+              Identity.getMachineId().catch((err) => {
+                log.warn("session export identity failed", { err })
+                return undefined
+              }),
+            )
+            SessionExport.init({
+              agentVersion: InstallationVersion,
+              anonId: anon,
+              dbPath: path.join(Global.Path.data, "session-export.db"),
+              workspaceKey: Instance.directory,
+              subscribeAll: (cb) => Bus.subscribeAll(cb),
+              snapshotProvider: createWorkspaceProvider({
+                root: Instance.directory,
+                statePath: path.join(Global.Path.data, "session-export-workspace.json"),
+              }),
+            })
+          }).pipe(
+            Effect.catchCause((cause) =>
+              Effect.sync(() => log.warn("session export bootstrap failed", { err: Cause.squash(cause) })),
+            ),
+          )
+          phase("session-export", started)
+        }
+        {
+          const started = Date.now()
+          yield* EffectBridge.fromPromise(async () => {
+            const mod = await import("@/nocowboy/indexing")
+            await mod.KiloIndexing.init()
+            phase("indexing", started)
+          }).pipe(
+            Effect.catchCause((cause) =>
+              Effect.sync(() => log.warn("indexing bootstrap failed", { err: Cause.squash(cause) })),
+            ),
+            Effect.forkDetach,
+          )
+        }
       })
 
       return Service.of({ init })

@@ -7,6 +7,9 @@ import { Context, Deferred, Duration, Effect, Exit, Layer, Scope } from "effect"
 import { context as instanceContext, type InstanceContext } from "./instance-context"
 import { InstanceBootstrap } from "./bootstrap-service"
 import * as Project from "./project"
+import * as Log from "@nocowboy/core/util/log"
+
+const log = Log.create({ service: "instance" })
 
 export interface LoadInput {
   directory: string
@@ -38,6 +41,7 @@ export const layer: Layer.Layer<Service, never, Project.Service | InstanceBootst
 
     const boot = (input: LoadInput & { directory: string }) =>
       Effect.gen(function* () {
+        const started = Date.now()
         const ctx: InstanceContext =
           input.project && input.worktree
             ? {
@@ -52,9 +56,11 @@ export const layer: Layer.Layer<Service, never, Project.Service | InstanceBootst
                   project: result.project,
                 })),
               )
+        log.debug("project", { duration: Date.now() - started })
         // (and anything it forks via Effect.forkDetach) sees Instance.directory.
         const ready = bootstrap.run.pipe(Effect.provideService(InstanceRef, ctx)) as Effect.Effect<void>
         yield* Effect.promise(() => instanceContext.provide(ctx, () => Effect.runPromise(ready)))
+        log.debug("boot", { duration: Date.now() - started })
         return ctx
       }).pipe(Effect.withSpan("InstanceStore.boot"))
 

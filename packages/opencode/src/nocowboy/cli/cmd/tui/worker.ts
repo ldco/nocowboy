@@ -31,13 +31,21 @@ void reapOrphanedChildren().catch(() => {})
 // nocowboy_change - fd probe (NOCOWBOY_FD_PROBE=1): descriptor boundaries in the server worker.
 fdMark("server:boot")
 
+// The server thread is where boot phases are measured, so it must honour the
+// same log level as the process that spawned it. Relying on `isLocal` alone made
+// `--log-level DEBUG` silently apply to the TUI thread only.
+const requestedLogLevel = (() => {
+  const index = process.argv.indexOf("--log-level")
+  const value = (index >= 0 ? process.argv[index + 1] : undefined) ?? process.env.NOCOWBOY_LOG_LEVEL
+  const level = value?.toUpperCase()
+  if (level === "DEBUG" || level === "INFO" || level === "WARN" || level === "ERROR") return level as Log.Level
+  return undefined
+})()
+
 await Log.init({
   print: process.argv.includes("--print-logs"),
   dev: Installation.isLocal(),
-  level: (() => {
-    if (Installation.isLocal()) return "DEBUG"
-    return "INFO"
-  })(),
+  level: requestedLogLevel ?? (Installation.isLocal() ? "DEBUG" : "INFO"),
 })
 
 Heap.start()
@@ -73,6 +81,7 @@ let server: Awaited<ReturnType<typeof Server.listen>> | undefined
 export const rpc = {
   async fetch(input: { url: string; method: string; headers: Record<string, string>; body?: string }) {
     fdMark("server:rpc-fetch:enter")
+    const started = Date.now()
     const headers = { ...input.headers }
     const auth = ServerAuth.header()
     if (auth && !headers["authorization"] && !headers["Authorization"]) {
@@ -85,6 +94,17 @@ export const rpc = {
     })
     const response = await Server.Default().app.fetch(request)
     const body = await response.text()
+    // Boot attribution: an RPC that blocks startup long enough to be felt is
+    // named here. DEBUG-only; production logs stay unchanged.
+    const duration = Date.now() - started
+    if (duration >= 100) {
+      Log.Default.debug("rpc.slow", {
+        method: input.method,
+        path: new URL(input.url).pathname,
+        status: response.status,
+        duration,
+      })
+    }
     fdMark("server:rpc-fetch:exit")
     return {
       status: response.status,

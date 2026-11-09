@@ -1203,8 +1203,10 @@ export const layer = Layer.effect(
       Effect.gen(function* () {
         using _ = log.time("state")
         const bridge = yield* EffectBridge.make()
+        const modelsDevStarted = Date.now()
         const cfg = yield* config.get()
         const modelsDev = yield* modelsDevSvc.get()
+        log.debug("modelsDev", { duration: Date.now() - modelsDevStarted })
         const catalog = mapValues(modelsDev, fromModelsDevProvider)
         const database = mapValues(catalog, toPublicInfo)
 
@@ -1243,7 +1245,9 @@ export const layer = Layer.effect(
         }
 
         // load plugins first so config() hook runs before reading cfg.provider
+        const pluginsStarted = Date.now()
         const plugins = yield* plugin.list()
+        log.debug("plugins", { duration: Date.now() - pluginsStarted, count: plugins.length })
 
         // now read config providers - includes any modifications from plugin config() hook
         const configProviders = Object.entries(cfg.provider ?? {})

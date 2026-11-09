@@ -146,10 +146,13 @@ export const layer: Layer.Layer<
     const agent = yield* Agent.Service
     const suggesttool = yield* SuggestTool
     const reviewVerdict = yield* ReviewVerdictTool
+    const infosStarted = Date.now()
     const nocowboyToolInfos = yield* NocowboyToolRegistry.infos()
+    log.debug("infos", { duration: Date.now() - infosStarted })
 
     const state = yield* InstanceState.make<State>(
       Effect.fn("ToolRegistry.state")(function* (ctx) {
+        const started = Date.now()
         const custom: Tool.Def[] = []
 
         function fromPlugin(id: string, def: ToolDefinition): Tool.Def {
@@ -264,9 +267,7 @@ export const layer: Layer.Layer<
           indexing: indexing ?? false,
         })
 
-        return {
-          custom,
-          builtin: NocowboyToolRegistry.describe(
+        const builtin = NocowboyToolRegistry.describe(
             [
               tool.invalid,
               ...(questionEnabled ? [tool.question] : []),
@@ -293,7 +294,11 @@ export const layer: Layer.Layer<
               ...(flags.experimentalLspTool ? [tool.lsp] : []),
             ],
             nocowboy,
-          ),
+          )
+        log.debug("state", { duration: Date.now() - started, builtin: builtin.length, custom: custom.length })
+        return {
+          custom,
+          builtin,
           task: tool.task,
           read: tool.read,
         }

@@ -9,6 +9,9 @@ import { disposeAllInstancesAfterProviderAuthCallback } from "@/nocowboy/server/
 import { providerMetadata } from "@/nocowboy/provider/metadata"
 import { filterPromptTrainingModels } from "@/nocowboy/provider/model-filter"
 import { Effect, Schema } from "effect"
+import * as Log from "@nocowboy/core/util/log"
+
+const log = Log.create({ service: "provider.http" })
 import { HttpServerRequest, HttpServerResponse } from "effect/unstable/http"
 import { HttpApiBuilder } from "effect/unstable/httpapi"
 import { InstanceHttpApi } from "../api"
@@ -42,8 +45,13 @@ export const providerHandlers = HttpApiBuilder.group(InstanceHttpApi, "provider"
     const cache = yield* ModelCache.Service
 
     const list = Effect.fn("ProviderHttpApi.list")(function* () {
+      const started = Date.now()
+      // Temporary A/B probe: measures how much of the request is payload
+      // production/encoding, independent of provider state construction.
+      if (process.env.NOCOWBOY_BOOT_DIAG === "empty") return { all: [], default: {}, connected: [], failed: [] }
       const config = yield* cfg.get()
       const all = yield* ModelsDev.Service.use((s) => s.get())
+      const catalogMs = Date.now() - started
       const disabled = new Set(config.disabled_providers ?? [])
       const enabled = config.enabled_providers ? new Set(config.enabled_providers) : undefined
       const filtered: Record<string, (typeof all)[string]> = {}
@@ -51,30 +59,44 @@ export const providerHandlers = HttpApiBuilder.group(InstanceHttpApi, "provider"
         if ((enabled ? enabled.has(key) : true) && !disabled.has(key)) filtered[key] = value
       }
       const connected = yield* provider.list()
-      const providers = filterPromptTrainingModels(
+      const listedMs = Date.now() - started
+      const merged = filterPromptTrainingModels(
         Object.assign(
           mapValues(filtered, (item) => Provider.fromModelsDevProvider(item)),
           connected,
         ),
         config.hide_prompt_training_models === true,
       )
+      const mergedMs = Date.now() - started
       const failed = yield* cache.failedProviders()
       // Note: connected only contains providers with non-empty models after Provider.Service.list(),
       // so failed must be checked explicitly for providers whose fetch returned an error.
       const failedSet = new Set(failed)
       const validProviders = pickBy(
-        providers,
+        merged,
         (item, id) => Object.keys(item.models).length > 0 || id in connected || failedSet.has(id),
       )
-      return {
-        all: Object.values(validProviders).map((item) => ({
-          ...Provider.toPublicInfo(item),
-          metadata: providerMetadata(item.id),
-        })),
+      const allPublic = Object.values(validProviders).map((item) => ({
+        ...Provider.toPublicInfo(item),
+        metadata: providerMetadata(item.id),
+      }))
+      const publicMs = Date.now() - started
+      const result = {
+        all: allPublic,
         default: Provider.defaultModelIDs(pickBy(validProviders, (item) => Object.keys(item.models).length > 0)),
         connected: Object.keys(connected),
         failed,
       }
+      log.debug("list", {
+        duration: Date.now() - started,
+        catalogMs,
+        listedMs,
+        mergedMs,
+        publicMs,
+        providers: allPublic.length,
+        emptyProviders: Object.keys(all).length,
+      })
+      return result
     })
 
     const auth = Effect.fn("ProviderHttpApi.auth")(function* () {
