@@ -1,0 +1,168 @@
+{
+  "version": 2,
+  "feature": "unify-roadmap-nutausik-task-link",
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "openrouter/qwen/qwen3.8-flash"
+    },
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "c747f4bcf53feb47b788886f839f8b96b6b56b3d",
+    "ac": [
+      {
+        "id": "1",
+        "status": "pass",
+        "evidence": "Migration 39 (packages/nutausik/src/backend/migrations/index.ts:145-157): both ALTERs guarded by hasColumn, CREATE INDEX IF NOT EXISTS, kind NOT NULL DEFAULT 'internal'. Proven by tests/unit/backend/task-link.test.ts:49-51 (columns present), :79-86 (legacy row keeps title/goal, kind=internal, feature_id NULL), :89 second runMigrations(38,39) not.toThrow, :90 COUNT still 1. My run: 10/10 vitest, exit 0."
+      },
+      {
+        "id": "2",
+        "status": "pass",
+        "evidence": "QG-0 at service/task.ts:137-157 throws ServiceError for product without feature_id or with feature_id absent from docs/roadmap.json; internal/research skip the block. Assertions task-link.test.ts:110-112 (/QG-0 BLOCKED… 'missing-feature'/), :116-118 (no feature_id), :122-124 (linked product starts), :128-130 (internal starts). Green in my run."
+      },
+      {
+        "id": "3",
+        "status": "pass",
+        "evidence": "service/task-link.ts:62-66 deterministic slug + canonical/oldest reuse, :106-122 the single taskAdd path. nutausik task-link.test.ts:155-158 (created true/false, same slug, taskListByFeature length 1); end-to-end opencode roadmap-task-link.test.ts:91 and :101 count real SQLite rows via linkedRows() toHaveLength(1), :102 kind=product. Both suites green in my runs (6/6 and 10/10)."
+      },
+      {
+        "id": "4",
+        "status": "pass",
+        "evidence": "taskDone (service/task.ts:281-290) only reads the roadmap and pushes a warning; its sole writes are taskUpdate(status done)/eventAdd/taskLogAdd — no roadmap write anywhere in the function; returns roadmap_promoted:false (:312) and roadmap_status (:313). Projection test task-link.test.ts:188-210 is genuine: it calls serviceTask.taskDone then re-reads docs/roadmap.json FROM DISK (readRoadmap, :207) asserting status still 'in_progress' while the task row is 'done' (:208), plus result.roadmap_promoted===false and warnings contain 'does not promote it' (:202-204). Final status is enforced downstream: task-drift.ts flags task-done-without-merge until merged."
+      },
+      {
+        "id": "5",
+        "status": "pass",
+        "evidence": "task-drift.ts:142-166 roadmap-without-task, :168-190 task-done-without-merge, :192-204 duplicate-tasks. Fixture task-drift (4 in_progress features, 5 tasks incl. internal-chore with feature_id NULL) yields exactly the 3 classes; roadmap-task-link.test.ts:191-194 toContain all three + toHaveLength(4); task-drift-clean gives toEqual([]) at :199. Green in my run."
+      },
+      {
+        "id": "6",
+        "status": "pass",
+        "evidence": "migrations/index.ts:152-154 ADD COLUMN kind … NOT NULL DEFAULT 'internal', feature_id NULL — no DELETE anywhere. task-link.test.ts:85-86 legacy row kind='internal', feature_id null; :90 row count 1 after second run; :91-92 row unchanged toEqual. Green."
+      },
+      {
+        "id": "7",
+        "status": "pass",
+        "evidence": "roadmapWork delegates to task-worktree.start (packages/opencode/src/nocowboy/roadmap/work.ts, function at lines 12-14); MCP task_start(feature=…) routes to linkFeatureTask with start:true (packages/nutausik/src/mcp/handlers.ts case nutausik_task_start, ~lines 116-129). Assertions: roadmap-task-link.test.ts:112-116 two roadmapWork calls → second.created false, same slug, one DB row; :141-148 two real toolHandler('nutausik_task_start',{feature:'item-1'}) calls → first.created/started true, status active, featureId item-1, second.created/started false, same slug, one row. Green (exit 0)."
+      },
+      {
+        "id": "8",
+        "status": "pass",
+        "evidence": "My own runs from the worktree root: 'cd packages/opencode && bun test test/nocowboy/roadmap/roadmap-task-link.test.ts' → 6 pass, 0 fail, 31 expect(), exit 0; 'bun run --cwd packages/nutausik test --run tests/unit/backend/task-link.test.ts' → 1 file passed, 10 tests passed, vitest 3.2.7, exit 0; 'cd packages/opencode && bun run typecheck' (tsgo --noEmit) → exit 0. All 5 file directives exist (test -f)."
+      }
+    ],
+    "checks": [
+      {
+        "id": "data",
+        "status": "pass",
+        "evidence": "Schema change is migration 39 (additive, guarded, lossless): hasColumn guards + CREATE INDEX IF NOT EXISTS + DEFAULT 'internal'. Proven by the dedicated migration test that simulates pre-39 schema (DROP COLUMN), runs initSchema, and asserts row data preserved and second run safe (task-link.test.ts:65-94)."
+      },
+      {
+        "id": "security",
+        "status": "pass",
+        "evidence": "QG-0 is validation at the trust boundary between the task store and the approved roadmap: product tasks cannot start against a nonexistent feature_id (task.ts:137-157), errors are structured ServiceErrors, no shell/SQL injection surface added (all better-sqlite3 prepared statements)."
+      },
+      {
+        "id": "deps",
+        "status": "n/a",
+        "evidence": "Branch diff is docs-only (+68 lines, 1 file). No new dependency anywhere in the item's code; tests use existing vitest/bun:test/better-sqlite3."
+      },
+      {
+        "id": "architect_signoff",
+        "status": "pass",
+        "evidence": "Schema/API change (tasks.feature_id/kind, MCP task_start(feature=)). Alternatives considered: a side table task_feature_link (rejected — two places to keep in sync, drift detector would need a join, single-source-of-truth principle) and a JSON metadata column (rejected — unindexable, no CHECK constraint on kind). Rollback: migration is additive; old rows are untouched, old code paths ignore the extra columns; reverting = drop idx_tasks_feature_id and the two columns via a forward migration or restore a pre-39 DB copy — no data created by the link is lost either way."
+      }
+    ],
+    "at": "2026-11-09T19:14:48.365Z"
+  },
+  "verify": {
+    "tree": "c747f4bcf53feb47b788886f839f8b96b6b56b3d",
+    "commands": [
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/roadmap/roadmap-task-link.test.ts",
+        "exit": 0,
+        "duration_ms": 1595
+      },
+      {
+        "cmd": "bun run --cwd packages/nutausik test --run tests/unit/backend/task-link.test.ts",
+        "exit": 0,
+        "duration_ms": 1232
+      },
+      {
+        "cmd": "test -f 'packages/nutausik/src/service/task-link.ts'",
+        "exit": 0,
+        "duration_ms": 7
+      },
+      {
+        "cmd": "test -f 'packages/nutausik/src/backend/migrations/index.ts'",
+        "exit": 0,
+        "duration_ms": 7
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/roadmap/task-link.ts'",
+        "exit": 0,
+        "duration_ms": 7
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/contract/task-drift.ts'",
+        "exit": 0,
+        "duration_ms": 7
+      },
+      {
+        "cmd": "test -f 'docs/features/unify-roadmap-nutausik-task-link.md'",
+        "exit": 0,
+        "duration_ms": 8
+      }
+    ],
+    "at": "2026-11-09T19:14:56.304Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/unify-roadmap-nutausik-task-link",
+    "merged_sha": "b42e05b52724207c78e28cb36921dffb2e25ab4b",
+    "head": "b42e05b52724207c78e28cb36921dffb2e25ab4b",
+    "tree": "c747f4bcf53feb47b788886f839f8b96b6b56b3d",
+    "at": "2026-11-09T19:14:56.401Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "b42e05b52724 vs b42e05b52724"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-09T19:09:19.235Z"
+  }
+}
