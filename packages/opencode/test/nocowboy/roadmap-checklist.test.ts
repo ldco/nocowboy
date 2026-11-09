@@ -417,7 +417,7 @@ describe("buildChecklist", () => {
 describe("roadmap checklist source", () => {
   it("sends an item to review, and only a passing audit archives it as done", () => {
     const root = tmpGitProject([
-      { id: "A", title: "A", status: "planned" },
+      { id: "A", title: "A", status: "planned", verify: ["true"] },
       { id: "B", title: "B", status: "planned" },
     ])
     recordProof(root, "A")
@@ -450,7 +450,7 @@ describe("roadmap checklist source", () => {
 
   it("refreshes after completion instead of sticking to the stale goal payload", () => {
     const root = tmpGitProject([
-      { id: "A", title: "A", status: "planned" },
+      { id: "A", title: "A", status: "planned", verify: ["true"] },
       { id: "B", title: "B", status: "planned" },
     ])
     recordProof(root, "A")
