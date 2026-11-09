@@ -270,6 +270,15 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/audit-codex-level.md
+  `verify:file packages/opencode/src/nocowboy/audit/context/index.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/requirements/index.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/routing/index.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/workflow.ts`
+  `verify:file docs/features/audit-codex-level.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/requirements/requirements.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/routing/routing.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/codex-level.test.ts`
+  `verify:typecheck`
 - ⬜ Audit domain design styles
   > > Релиз v1.27.0. Дизайн-система, стили и визуальные регрессии — полный домен.
   >
