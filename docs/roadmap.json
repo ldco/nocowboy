@@ -628,7 +628,7 @@
     {
       "id": "audit-stack-mobile",
       "title": "Audit stack mobile",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level"
@@ -661,8 +661,10 @@
         }
       ],
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-09T23:07:21.163Z"
+        "started_at": "2026-11-09T23:07:21.163Z",
+        "merged_at": "2026-11-09T23:46:57.936Z",
+        "merged_sha": "e7effaef5dda7b4585ca1b4543223468734e0a0b",
+        "attempts": 1
       }
     },
     {
