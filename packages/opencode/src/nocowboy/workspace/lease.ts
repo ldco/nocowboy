@@ -201,6 +201,19 @@ function clearOwner(root: string, owner?: WorkspaceOwner): void {
   }
 }
 
+/**
+ * Drop lease metadata whose owner is provably gone. The metadata never grants
+ * authority, and the flock directory is the source of truth, so a leftover file
+ * only misleads the UI and the refusal text — the message told a human to stop
+ * a run whose process had already died. Called only when the flock is free.
+ */
+function clearDeadOwner(root: string): void {
+  const recorded = readOwner(root)
+  if (!recorded) return
+  if (ownerAlive(recorded) !== false) return
+  clearOwner(root, recorded)
+}
+
 function bootId(): string {
   try {
     return fs.readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim()
@@ -241,7 +254,10 @@ export async function status(root: string): Promise<LeaseStatus> {
   if (!key) return { held: false, ours: false, stale: false }
   if (current && current.key === key) return { held: true, ours: true, stale: false, owner: current.owner }
   const inspected = Flock.inspectSync(key)
-  if (!inspected.held) return { held: false, ours: false, stale: inspected.stale }
+  if (!inspected.held) {
+    clearDeadOwner(root)
+    return { held: false, ours: false, stale: inspected.stale }
+  }
   // The lock directory is the authority. Workspace metadata may be stale (a
   // ghost file from an earlier owner) and must never turn a live lease into
   // "not held": it only names the owner for the UI and the error text. A
@@ -257,7 +273,10 @@ export function peek(root: string): LeaseStatus {
   if (!key) return { held: false, ours: false, stale: false }
   if (current && current.key === key) return { held: true, ours: true, stale: false, owner: current.owner }
   const inspected = Flock.inspectSync(key)
-  if (!inspected.held) return { held: false, ours: false, stale: inspected.stale }
+  if (!inspected.held) {
+    clearDeadOwner(root)
+    return { held: false, ours: false, stale: inspected.stale }
+  }
   const owner = readOwner(root)
   return { held: true, ours: false, stale: false, ...(owner ? { owner } : {}) }
 }
@@ -631,7 +650,9 @@ function requireLease(input: ToolGateInput, action: string, paths: string[]): vo
   if (!key) return
   // An isolated item worktree is not the trunk: a writer confined to it cannot
   // touch the run's working tree. This is the legal exit for a second instance
-  // (and for the run's own subagents).
+  // (and for the run's own subagents that prove their paths). A mutating `bash`
+  // command carries no paths to prove and is handled by the child branch below:
+  // it is allowed only for a registered subagent whose cwd is its own worktree.
   if (paths.length > 0 && isWorktreeDirectory(input.root, input.directory) && paths.every((file) => inside(input.directory, file))) {
     return
   }
@@ -645,9 +666,16 @@ function requireLease(input: ToolGateInput, action: string, paths: string[]): vo
   const childDir = held.children.get(input.sessionID)
   if (childDir) {
     // A subagent may only write what the gate can prove is inside its item
-    // worktree. No provable paths (mutating bash, an unparsed patch, a
-    // worktree action) is a refusal, never a vacuous pass.
+    // worktree. A write tool carries paths; a mutating `bash` command cannot,
+    // so its confinement is the cwd the subagent was given: a command whose
+    // tool directory is inside that worktree runs there, and one outside it is
+    // refused. A shell can still reach past its cwd with an absolute path, and
+    // that is caught where it matters — `assertTrunkStable` compares the trunk
+    // at merge and fails on drift, naming the files. Refusing every mutating
+    // command instead would break the worktree protocol itself: tests, builds
+    // and commits all run through bash.
     if (paths.length === 0) {
+      if (input.tool === "bash" && inside(childDir, input.directory)) return
       throw new WorkspaceLocked(
         held.owner,
         `${action} from a subagent without a provable path inside its item worktree (${childDir})`,

@@ -25,7 +25,7 @@ import { clearPipelineState } from "./item-pipeline"
 import * as RunnerQueue from "./runner-queue"
 import { abort as abortTaskWorktree, finishQueue } from "./task-worktree"
 import * as RoadmapAudit from "./audit"
-import { trunkLockAvailable, trunkLockStatus, withTrunkLock } from "./trunk-lock"
+import { FOREIGN_SECTION_WAIT_MS, trunkLockAvailable, trunkLockStatus, withTrunkLock } from "./trunk-lock"
 import { clearWorkerSession } from "./worker-session"
 
 /** The roadmap feature this mode depends on; named in every refusal. */
@@ -448,7 +448,12 @@ export async function drainMerges(input: DrainInput): Promise<DrainResult> {
           audit,
         }
       },
-      input.settings ? { runnerId: input.settings.runnerId } : {},
+      {
+        // The drain runs the merge stack and the audit under the lock: a
+        // foreign caller may legitimately wait through that whole section.
+        timeoutMs: FOREIGN_SECTION_WAIT_MS,
+        ...(input.settings ? { runnerId: input.settings.runnerId } : {}),
+      },
     )
   } catch (error) {
     if (error instanceof LockTimeout) {

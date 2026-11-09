@@ -95,7 +95,7 @@ import {
 
 import { TASK_BRANCH_PREFIX, normalizeID, taskBranch } from "./id"
 import * as WorkspaceLease from "@/nocowboy/workspace/lease"
-import { withTrunkLock } from "./trunk-lock"
+import { FOREIGN_SECTION_WAIT_MS, withTrunkLock } from "./trunk-lock"
 import { LockTimeout } from "@/nocowboy/workspace/file-lock"
 import { cleanupEnvironmentForItem } from "@/nocowboy/governor/environment"
 import { governorLimits } from "@/nocowboy/governor/runtime"
@@ -2676,7 +2676,11 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
     // One trunk writer: the whole commit/rebase/merge/metadata transaction is
     // serialized across runner processes, so two finishes cannot interleave
     // their read-modify-write of docs/roadmap.json.
-    result = await withTrunkLock(input.root, () => finishInternal(input))
+    // A merge waits for a foreign merge/verify section, which can run for
+    // minutes: the long wait is this call site's decision, not the default.
+    result = await withTrunkLock(input.root, () => finishInternal(input), {
+      timeoutMs: FOREIGN_SECTION_WAIT_MS,
+    })
   } finally {
     // The e2e lease is scratch state: it must not survive a finish, merge,
     // conflict or cancellation and leak ports/temp databases into the next run.
@@ -2724,7 +2728,9 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
 export async function finishQueue(input: FinishQueueInput): Promise<FinishQueueResult> {
   // The stack and the single-branch delegation share one trunk section: a
   // second runner must not merge into the middle of this stack.
-  return withTrunkLock(input.root, () => finishQueueUnlocked(input))
+  return withTrunkLock(input.root, () => finishQueueUnlocked(input), {
+    timeoutMs: FOREIGN_SECTION_WAIT_MS,
+  })
 }
 
 async function finishQueueUnlocked(input: FinishQueueInput): Promise<FinishQueueResult> {

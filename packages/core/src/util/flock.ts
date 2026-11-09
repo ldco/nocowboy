@@ -23,9 +23,13 @@ export namespace Flock {
   }
 
   // Defaults for callers that do not provide timing options.
+  // A lock on a small state file is held for milliseconds; a waiter that is
+  // still blocked after this long needs the holder's name, not another four
+  // minutes of silence. Callers that legitimately wait for a long job (a repo
+  // clone) pass `timeoutMs` explicitly.
   const defaultOpts = {
     staleMs: 60_000,
-    timeoutMs: 5 * 60_000,
+    timeoutMs: 15_000,
     baseDelayMs: 100,
     maxDelayMs: 2_000,
   }

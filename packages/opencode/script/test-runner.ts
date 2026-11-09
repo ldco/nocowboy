@@ -27,8 +27,8 @@ if (argv.includes("--help") || argv.includes("-h")) {
       "Options:",
       "  --ci                 Enable JUnit XML output to .artifacts/unit/junit.xml",
       "  --concurrency <N>    Max parallel processes (default: min(4, CPU count))",
-      "  --timeout <ms>       Per-test timeout passed to bun test (default: 120000)",
-      "  --file-timeout <ms>  Per-file process timeout (default: 300000)",
+      "  --timeout <ms>       Per-test timeout passed to bun test (default: 60000)",
+      "  --file-timeout <ms>  Per-file process timeout (default: 120000)",
       "  --retries <N>        Extra attempts for failing files (default: 1)",
       "  --bail               Stop on first failure",
       "  --verbose            Show full output for every file",
@@ -58,8 +58,11 @@ const verbose = argv.includes("--verbose")
 // resources (ports, global filesystem like ~/.local/share/kilo), not CPU.
 // Eight parallel processes was triggering port/FS races, not going faster.
 const concurrency = opt("concurrency", Math.min(4, os.cpus().length))
-const timeout = opt("timeout", 120000)
-const deadline = opt("file-timeout", 300000)
+// These are safety ceilings for a stuck test, not a sleep budget: a healthy
+// file finishes in seconds. Overrides like `--timeout 180000` only hide a hang;
+// pass a pattern to narrow the run instead.
+const timeout = opt("timeout", 60_000)
+const deadline = opt("file-timeout", 120_000)
 const retries = opt("retries", 1)
 
 const valued = new Set(["--concurrency", "--timeout", "--file-timeout", "--retries"])

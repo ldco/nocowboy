@@ -3,7 +3,11 @@
 ## Build/Test
 
 - **Run**: `bun run --conditions=browser ./src/index.ts`
-- **Test**: `bun test` (all tests) or `bun test test/tool/tool.test.ts` (single test)
+- **Test**: `bun run test` (isolated runner, all files) or `bun run test test/tool/tool.test.ts`
+  (single file). Raw `bun test` shares workers and flakes across files.
+  The runner's defaults are the policy (60 s per test, 120 s per file): narrow the
+  run with a pattern, never with `--timeout 180000`-style overrides — a long
+  timeout only hides a hang and makes the whole run sleep.
 - **Typecheck**: `bun run typecheck` (runs `tsgo --noEmit`)
 
 ## Import Aliases

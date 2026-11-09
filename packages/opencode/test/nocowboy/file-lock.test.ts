@@ -2,8 +2,8 @@
 // wedge a whole project: a lock whose owner died is recreated by `reclaim()`, and
 // a second `mkdir` by the acquiring loop always lost against that fresh lock —
 // the caller then polled its own live lock until the timeout and reported itself
-// as the blocker. The trunk lock's async timeout is 30 minutes and the sync path
-// spins on the event loop, so the whole server froze.
+// as the blocker. The sync path spins on the event loop, so the whole server
+// froze; the async default is deliberately short and reports the holder.
 //
 // Every stale case below therefore asserts a bounded wall clock: the acquire must
 // return immediately, not "eventually".
@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, w
 import { hostname, tmpdir } from "node:os"
 import path from "node:path"
 import {
+  DEFAULT_LOCK_TIMEOUT_MS,
   SYNC_TIMEOUT_MS,
   LockTimeout,
   currentBootId,
@@ -198,22 +199,32 @@ describe("live owner still blocks", () => {
     expect(performance.now() - started).toBeLessThan(100)
   })
 
-  it("reports a long wait once, naming the holder", async () => {
-    // A trunk section held by another live run must not look like a hang: the
-    // waiter gets one notice past the threshold, with the holder's identity.
+  it("repeats the wait notice while the hold lasts, naming the holder", async () => {
+    // One line followed by silence is indistinguishable from a hang: a long
+    // foreign section must keep reporting progress and its holder. The clock is
+    // injected so the notice cadence is deterministic, not wall-clock flaky.
     const owner = livePid()
     const dir = leaveLock(tempRoot(), { pid: owner, ageMs: 0 })
     const waits: Array<{ owner?: LockOwner; waited: number }> = []
+    let clock = 0
     const error = await withDirLock(dir, async () => undefined, {
-      timeoutMs: 500,
+      timeoutMs: 400,
       waitNoticeMs: 100,
+      pollMs: 1,
+      now: () => (clock += 40),
       onWait: (event) => waits.push(event),
     }).catch((e: unknown) => e)
 
     expect(error).toBeInstanceOf(LockTimeout)
-    expect(waits).toHaveLength(1)
-    expect(waits[0]?.owner?.pid).toBe(owner)
-    expect(waits[0]?.waited).toBeGreaterThanOrEqual(100)
+    expect(waits.length).toBeGreaterThanOrEqual(2)
+    for (const event of waits) expect(event.owner?.pid).toBe(owner)
+    expect(waits[waits.length - 1]?.waited).toBeGreaterThan(waits[0]?.waited ?? 0)
+  })
+
+  it("keeps the default async wait short enough to surface a stuck holder", () => {
+    // A silent multi-minute default is how a stray lock turned into a hang. A
+    // caller that expects a long section opts in explicitly.
+    expect(DEFAULT_LOCK_TIMEOUT_MS).toBeLessThanOrEqual(15_000)
   })
 })
 

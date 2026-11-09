@@ -61,6 +61,21 @@ function options(root: string, input: TrunkLockOptions) {
   }
 }
 
+/**
+ * Default wait for a foreign trunk section. The trunk is only ever held by one
+ * writer, and a real section is milliseconds; a merge or an audit that may take
+ * minutes asks for more at its own call site (`FOREIGN_SECTION_WAIT_MS`). A
+ * 30-minute default turned every stray lock into a silent hang.
+ */
+export const DEFAULT_TRUNK_LOCK_TIMEOUT_MS = 10_000
+
+/**
+ * Explicit opt-in for a call site that may legitimately wait through another
+ * run's whole section: a merge stack, a verify/audit pass. It is never the
+ * default — a default this long turns a stray lock into a silent hang.
+ */
+export const FOREIGN_SECTION_WAIT_MS = 5 * 60_000
+
 /** One trunk critical section (finish, audit, merge queue drain). */
 export function withTrunkLock<T>(
   root: string,
@@ -69,11 +84,12 @@ export function withTrunkLock<T>(
 ): Promise<T> {
   return withDirLock(trunkLockDir(root), fn, {
     ...options(root, input),
-    timeoutMs: input.timeoutMs ?? 30 * 60_000,
+    timeoutMs: input.timeoutMs ?? DEFAULT_TRUNK_LOCK_TIMEOUT_MS,
     // A long section belongs to another run, and "finish roadmap" must not look
-    // like a hang: report the holder once the wait stops being momentary. The
-    // acquire itself reclaims a stale lock on every poll, so a dead owner never
-    // reaches this message.
+    // like a hang: name the holder as soon as the wait stops being momentary and
+    // repeat every second with the elapsed time. The acquire itself reclaims a
+    // stale lock on every poll, so a dead owner never reaches this message.
+    waitNoticeMs: 1_000,
     onWait: (event) => {
       log.warn("waiting for the trunk lock", {
         lock: event.lockDir,

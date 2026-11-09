@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from "bun:test"
 import { execFileSync, spawn, type ChildProcess } from "node:child_process"
 import fs from "node:fs"
 import { mkdtempSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { hostname, tmpdir } from "node:os"
 import path from "node:path"
 import { Flock } from "@nocowboy/core/util/flock"
 import * as WorkspaceLease from "@/nocowboy/workspace/lease"
@@ -206,6 +206,35 @@ describe("workspace lease", () => {
     expect(lease.owner.sessionID).toBe("after-crash")
   }, 30_000)
 
+  it("clears metadata left by a dead owner and lets a mutation through", async () => {
+    const root = repo()
+    const meta = path.join(root, ".git", "nocowboy-state", "workspace-lease.json")
+    fs.mkdirSync(path.dirname(meta), { recursive: true })
+    fs.writeFileSync(
+      meta,
+      JSON.stringify({
+        sessionID: "dead-run",
+        pid: 999_999,
+        host: hostname(),
+        bootId: "",
+        since: "2026-11-09T12:14:32.493Z",
+        heartbeatAt: "2026-11-09T12:14:32.493Z",
+      }),
+    )
+
+    // No flock is held, so the recorded owner is the only thing claiming a run.
+    expect(WorkspaceLease.peek(root)).toMatchObject({ held: false, ours: false })
+    expect(fs.existsSync(meta)).toBe(false)
+    // A dead owner's leftover metadata never blocks a write (it never granted
+    // authority either): the gate consults the lock directory, and it is free.
+    gate(root, "edit", { filePath: path.join(root, "src", "a.ts") }, "stranger")
+
+    // The async view takes the same path.
+    fs.writeFileSync(meta, JSON.stringify({ sessionID: "dead-run", pid: 999_999, host: hostname(), since: "old" }))
+    expect(await WorkspaceLease.status(root)).toMatchObject({ held: false, ours: false })
+    expect(fs.existsSync(meta)).toBe(false)
+  })
+
   it("releases the flock when the owner dies and ignores stale metadata", async () => {
     const root = repo()
     const holder = launch({ mode: "hold", root, sessionID: "crashed-owner", runId: "run-crash" })
@@ -258,9 +287,16 @@ describe("workspace lease", () => {
     expect(await caught(() => gate(root, "apply_patch", { patchText: "*** Begin Patch\n*** Update File: /etc/passwd\n*** End Patch" }, "child-1", worktree))).toMatchObject({
       code: "workspace_locked",
     })
-    // Mutating bash has no provable path: a registered child cannot run it even
-    // with its own worktree as the cwd (it could target the trunk).
-    expect(await caught(() => gate(root, "bash", { command: "rm -rf src" }, "child-1", worktree))).toMatchObject({
+    // A mutating bash command carries no paths to prove, so its confinement is
+    // the cwd the child was given: the worktree protocol runs tests, builds and
+    // commits through it. The same command from another directory is refused,
+    // and an unregistered session cannot use the worktree at all.
+    gate(root, "bash", { command: "bun run script/test-runner.ts" }, "child-1", worktree)
+    gate(root, "bash", { command: "git add -A && git commit -m x" }, "child-1", path.join(worktree, "src"))
+    expect(await caught(() => gate(root, "bash", { command: "rm -rf src" }, "child-1", root))).toMatchObject({
+      code: "workspace_locked",
+    })
+    expect(await caught(() => gate(root, "bash", { command: "bun install" }, "stranger", worktree))).toMatchObject({
       code: "workspace_locked",
     })
     // Read-only bash still passes for the child.

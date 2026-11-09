@@ -62,7 +62,11 @@ export const ensure = Effect.fn("RepositoryCache.ensure")(function* (
   const cloneTarget = parseRepositoryReference(remote) ?? input.reference
 
   return yield* Effect.acquireUseRelease(
-    Effect.promise((signal) => Flock.acquire(`repo-clone:${localPath}`, { signal })),
+    // A clone/fetch of a repository legitimately holds this lock for minutes:
+    // the long wait is explicit here, not a default every locker inherits.
+    Effect.promise((signal) =>
+      Flock.acquire(`repo-clone:${localPath}`, { signal, timeoutMs: 10 * 60_000 }),
+    ),
     () =>
       Effect.gen(function* () {
         yield* services.fs.ensureDir(path.dirname(localPath)).pipe(Effect.orDie)

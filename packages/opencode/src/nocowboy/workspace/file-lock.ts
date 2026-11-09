@@ -51,10 +51,12 @@ interface LockOptions {
   /** A lock whose heartbeat is older than this is reclaimable (default 60 s). */
   staleMs?: number
   /**
-   * How long an acquire waits before throwing. Defaults to 120 s for the async
-   * path and to `SYNC_TIMEOUT_MS` for the sync path: a sync acquire spins on
-   * the event loop, so its wait must stay short enough not to freeze the
-   * process (see `SYNC_TIMEOUT_MS`).
+   * How long an acquire waits before throwing. Defaults to
+   * `DEFAULT_LOCK_TIMEOUT_MS` (15 s) for the async path and to `SYNC_TIMEOUT_MS`
+   * for the sync path: a sync acquire spins on the event loop, so its wait must
+   * stay short enough not to freeze the process (see `SYNC_TIMEOUT_MS`). A
+   * caller that expects a genuinely long foreign section (a merge, an audit)
+   * passes a larger value deliberately.
    */
   timeoutMs?: number
   /** Poll cadence (default 25 ms). */
@@ -91,7 +93,13 @@ export class LockTimeout extends Error {
 }
 
 const DEFAULT_STALE_MS = 60_000
-const DEFAULT_TIMEOUT_MS = 120_000
+/**
+ * How long an async acquire may wait for a foreign section before it fails.
+ * A caller that legitimately expects a long section (a merge, an audit) asks
+ * for more explicitly; the default must surface the holder instead of sleeping
+ * silently for minutes.
+ */
+export const DEFAULT_LOCK_TIMEOUT_MS = 15_000
 /**
  * Sync acquires spin with `Atomics.wait`, which blocks the event loop, so they
  * must never wait for a foreign owner for minutes: the server stops answering
@@ -108,7 +116,11 @@ export const SYNC_TIMEOUT_MS = 2_000
  * reaper, so a crashed one is reclaimed by pid and boot id instead of waiting.
  */
 const LEGACY_BREAKER_STALE_MS = 60_000
-/** How long an acquire may wait before it reports who it is waiting for. */
+/**
+ * How long an acquire may wait before it reports who it is waiting for. The
+ * notice repeats every interval, so a long wait shows progress instead of a
+ * single line followed by silence.
+ */
 const DEFAULT_WAIT_NOTICE_MS = 2_000
 const DEFAULT_POLL_MS = 25
 
@@ -300,12 +312,12 @@ function delay(ms: number): Promise<void> {
 }
 
 async function acquire(lockDir: string, options: LockOptions): Promise<string> {
-  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const timeoutMs = options.timeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS
   const pollMs = options.pollMs ?? DEFAULT_POLL_MS
   const noticeMs = options.waitNoticeMs ?? DEFAULT_WAIT_NOTICE_MS
   const started = options.now?.() ?? Date.now()
   const deadline = started + timeoutMs
-  let noticed = false
+  let nextNotice = started + noticeMs
   while (true) {
     const token = tryCreate(lockDir, options)
     if (token) return token
@@ -315,9 +327,11 @@ async function acquire(lockDir: string, options: LockOptions): Promise<string> {
       if (reclaimed) return reclaimed
     }
     const now = options.now?.() ?? Date.now()
-    if (!noticed && options.onWait && now - started >= noticeMs) {
-      noticed = true
+    // Repeat the notice: one line followed by silence is indistinguishable from
+    // a hang, and a long section is exactly when the caller needs progress.
+    if (options.onWait && now >= nextNotice) {
       options.onWait({ lockDir, waited: now - started, owner: readOwner(lockDir) })
+      nextNotice = now + noticeMs
     }
     if (now >= deadline) throw new LockTimeout(lockDir, timeoutMs, readOwner(lockDir))
     await delay(Math.min(pollMs, deadline - now))

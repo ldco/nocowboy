@@ -39,7 +39,7 @@ import { regenerateRoadmapDocs } from "@/nocowboy/roadmap/docs-regen"
 import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
 import { MERGED_STATUS, normalizeStatus } from "@/nocowboy/roadmap/status"
 import { verifyMergeArtifact } from "@/nocowboy/roadmap/merge-artifact"
-import { withTrunkLock } from "@/nocowboy/roadmap/trunk-lock"
+import { FOREIGN_SECTION_WAIT_MS, withTrunkLock } from "@/nocowboy/roadmap/trunk-lock"
 import { GoalService, auditAttemptNeeded, auditPending, type Goal } from "@/nocowboy/session/goal"
 import { emptyTokens } from "@/nocowboy/phase-cost"
 import { recordPhase } from "@/nocowboy/phase-cost-store"
@@ -1035,7 +1035,11 @@ export async function run(input: AuditInput): Promise<AuditRun> {
     // The trunk writer lock serializes audit #2 with finish/merge across runner
     // processes: an item merged mid-audit would otherwise never be covered by
     // this verdict. Reentrant when the merge-queue drain already holds it.
-    return await withTrunkLock(input.root, () => runLocked(input))
+    // An audit may have to wait for a foreign finish/verify section: the long
+    // wait is explicit here, not the default every caller inherits.
+    return await withTrunkLock(input.root, () => runLocked(input), {
+      timeoutMs: FOREIGN_SECTION_WAIT_MS,
+    })
   } finally {
     rmSync(lock.path, { force: true })
   }
