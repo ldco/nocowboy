@@ -1177,7 +1177,7 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/docs-final-rewrite.md
-- ⬜ Docs harness benchmark
+- 🔵 Docs harness benchmark
   > > Релиз v1.27.0. Сравнительная таблица без измерений — маркетинг. Нужен воспроизводимый бенчмарк.
   > > **Порядок:** выполняется до `docs-final-rewrite`; его результаты — вход для WHY-документа.
   >
