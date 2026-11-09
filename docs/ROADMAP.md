@@ -1063,13 +1063,13 @@
   > Source: docs/backlog/working/1.27.1/confinement-командных-инструментов-и-build-id-демона-mcp.md
   `verify:file docs/adr/011-command-tool-confinement.md`
   `verify:file docs/adr/012-mcp-daemon-build-identity.md`
-  `verify:test packages/opencode/test/nocowboy/workspace-lease.test.ts`
-  `verify:test packages/opencode/test/nocowboy/background-process-tool.test.ts`
-  `verify:test packages/opencode/test/nocowboy/background-process.test.ts`
-  `verify:test packages/opencode/test/nocowboy/mcp-lifecycle.test.ts`
-  `verify:test packages/opencode/test/nocowboy/mcp-build-id.test.ts`
-  `verify:test packages/opencode/test/nocowboy/build-identity.test.ts`
-  `verify:test packages/opencode/test/nocowboy/nutausik-mcp-inband.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/workspace-lease.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/background-process-tool.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/background-process.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/mcp-lifecycle.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/mcp-build-id.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/build-identity.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/nutausik-mcp-inband.test.ts`
   `verify:typecheck`
 
 ---

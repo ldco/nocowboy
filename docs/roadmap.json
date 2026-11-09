@@ -588,32 +588,32 @@
             "path": "docs/adr/012-mcp-daemon-build-identity.md"
           },
         {
-            "type": "test",
-            "path": "packages/opencode/test/nocowboy/workspace-lease.test.ts"
+            "type": "cmd",
+            "command": "cd packages/opencode && bun test test/nocowboy/workspace-lease.test.ts"
           },
         {
-            "type": "test",
-            "path": "packages/opencode/test/nocowboy/background-process-tool.test.ts"
+            "type": "cmd",
+            "command": "cd packages/opencode && bun test test/nocowboy/background-process-tool.test.ts"
           },
         {
-            "type": "test",
-            "path": "packages/opencode/test/nocowboy/background-process.test.ts"
+            "type": "cmd",
+            "command": "cd packages/opencode && bun test test/nocowboy/background-process.test.ts"
           },
         {
-            "type": "test",
-            "path": "packages/opencode/test/nocowboy/mcp-lifecycle.test.ts"
+            "type": "cmd",
+            "command": "cd packages/opencode && bun test test/nocowboy/mcp-lifecycle.test.ts"
           },
         {
-            "type": "test",
-            "path": "packages/opencode/test/nocowboy/mcp-build-id.test.ts"
+            "type": "cmd",
+            "command": "cd packages/opencode && bun test test/nocowboy/mcp-build-id.test.ts"
           },
         {
-            "type": "test",
-            "path": "packages/opencode/test/nocowboy/build-identity.test.ts"
+            "type": "cmd",
+            "command": "cd packages/opencode && bun test test/nocowboy/build-identity.test.ts"
           },
         {
-            "type": "test",
-            "path": "packages/opencode/test/nocowboy/nutausik-mcp-inband.test.ts"
+            "type": "cmd",
+            "command": "cd packages/opencode && bun test test/nocowboy/nutausik-mcp-inband.test.ts"
           },
         {
             "type": "typecheck"
