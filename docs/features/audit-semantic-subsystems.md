@@ -127,7 +127,8 @@ OK docs/features/audit-semantic-subsystems.md
   passed, 0 failed, 0 flaky (includes the `corpus.test.ts` and `live.test.ts`
   that also consume this module).
 - `cd packages/opencode && bun run test nocowboy/audit` — 68 files, 68 passed, 0
-  failed, 0 flaky (87.6s).
+  failed, 0 flaky (the run is ~90 s here; wall-clock is environment-dependent,
+  the file/pass/fail counts are the evidence).
 
 ### AC → assertion
 
@@ -135,7 +136,7 @@ OK docs/features/audit-semantic-subsystems.md
 | --- | --- | --- |
 | Agent input is a graph slice plus zone findings; whole files are not sent (critical) | `slice.ts:116` builds symbols/calls/imports from `GraphSnapshot`; `slice.ts:145` keeps only non-semantic findings inside the zone; `slice.ts:117` drops ignored dirs. Source text arrives only as the bounded, redacted `ContextBundle` (`audit/context/types.ts:91` — 24000 bytes, 24 snippets, 120 lines/snippet). | `semantic.test.ts:139` builds a real AST graph from fixture files; `:168` `expect(prompt).not.toContain(SOURCE_SENTINEL)`; `:169` `expect(prompt).toContain(SOURCE_LINE)`; `:170` `expect(prompt).toContain("[REDACTED:credential]")`; `:172` the deterministic zone finding is present. |
 | Validator drops a finding without evidence, `file:line` or repro | `validator.ts:101` file, `:110` 1-based integer line, `:113` non-empty evidence, `:116` repro, `:120` confidence must be `hypothesis`. | `semantic.test.ts:225` (missing evidence), `:231` (`[]`, `[""]`, `["   "]`), `:239` (`0`, `-1`, `1.5`, `"7"`), `:253` (missing file *and* missing line both mention `file:line`), `:263` (blank repro), `:269` (outside zone). |
-| Coverage ledger lists checked and unchecked subsystems | `ledger.ts:269` renders both blocks, `ledger.ts:251` records incrementally. | `semantic.test.ts:372` asserts `checked: ["src/core"]`, `unchecked: ["legacy"]` and both rendered lines; `ledger.test.ts:101` totals; `ledger.test.ts:112` a retry replaces the entry instead of duplicating it. |
+| Coverage ledger lists checked and unchecked subsystems | `ledger.ts:89` `renderSemanticCoverage` renders both blocks — `:94` writes `checked:`, `:105` writes `unchecked:`; `SemanticCoverageLedger.record` at `ledger.ts:74` records incrementally, `coverage()` at `:79`. | `semantic.test.ts:372` asserts `checked: ["src/core"]`, `unchecked: ["legacy"]` and both rendered lines; `ledger.test.ts:47-56` aggregates checked/unchecked totals (assertions `:52-55`); `ledger.test.ts:58-67` a retry replaces the entry instead of duplicating it (assertions `:64-66`). |
 | Prompt carries `language` and pack idioms; key sections pinned | `prompt.ts:34` exported section table, `:132` language line, `:156` pack idioms. | `prompt.test.ts:25` iterates *every* section; `:31` ``language: `python` (Python)`` plus both idioms; `:38` output fields and the discard rule; `:47` empty slice sections render `none`; `semantic.test.ts:216` ``language: `typescript` ``. |
 | One subsystem run yields schema findings or an explicit clean | `runner.ts:188` dedupes valid findings plus injection findings, `:192` `status: findings \| clean`. | `semantic.test.ts:292` clean with `checked: true`, `reason: ""`; `:304` one valid claim survives `isAuditFinding` as `detector: "semantic"`, `confidence: "hypothesis"` while the repro-less claim lands in `rejected`. |
 | `unknown` language is unchecked, never clean | `runner.ts:147` returns `unchecked` before the agent call. | `semantic.test.ts:318` `status: "unchecked"`, `checked: false`, `reason: "unknown-language"`, and `forbidden.state.called === false`; `:349` covers a language without a pack (`unsupported-language`); `:336` malformed output and `:357` a thrown agent error are also `unchecked`. |
