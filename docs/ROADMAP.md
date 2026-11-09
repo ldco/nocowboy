@@ -101,6 +101,11 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/audit-batch-review.md
+  `verify:file packages/opencode/src/nocowboy/audit/batch-review/index.ts`
+  `verify:file docs/features/audit-batch-review.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/batch-review/batch-review.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/batch-review/interaction.test.ts`
+  `verify:typecheck`
 - ⬜ Audit domain design styles
   > > Релиз v1.27.0. Дизайн-система, стили и визуальные регрессии — полный домен.
   >
@@ -375,6 +380,11 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/audit-model-policy.md
+  `verify:file packages/opencode/src/nocowboy/audit/policy/index.ts`
+  `verify:file docs/features/audit-model-policy.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/policy/model-policy.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/policy/egress.test.ts`
+  `verify:typecheck`
 - ⬜ Audit orchestrator
   > > Релиз v1.27.0. Одна кнопка/команда, которая собирает все домены в один прогон.
   >
@@ -536,6 +546,14 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/audit-stack-jvm-php-ruby-dotnet.md
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/spring.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/laravel.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/rails.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/dotnet.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/php-runtime.ts`
+  `verify:file docs/features/audit-stack-jvm-php-ruby-dotnet.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/stacks/jvm-php-ruby-dotnet.test.ts`
+  `verify:typecheck`
 - ⬜ Audit stack mobile
   > > Релиз v1.27.0. Mobile — это отдельный класс артефактов: Capacitor, Flutter, React Native.
   >
@@ -583,6 +601,12 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/audit-stack-mobile.md
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/capacitor.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/flutter.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/react-native.ts`
+  `verify:file docs/features/audit-stack-mobile.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/stacks/mobile.test.ts`
+  `verify:typecheck`
 - ⬜ Audit stack rust gui
   > > Релиз v1.27.0. Rust — не только сервер: GUI-фреймворки — отдельный класс артефактов с своими правилами.
   >
@@ -633,6 +657,15 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/audit-stack-rust-gui.md
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/egui.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/iced.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/slint.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/dioxus.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/leptos.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/rust-gui.ts`
+  `verify:file docs/features/audit-stack-rust-gui.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/stacks/rust-gui.test.ts`
+  `verify:typecheck`
 - ⬜ Audit stack tauri elixir phoenix
   > > Релиз v1.27.0. Rust/Tauri и Elixir/Phoenix — в базовой матрице, значит нужны StackPack'и.
   >
@@ -669,6 +702,11 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/audit-stack-tauri-elixir-phoenix.md
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/tauri.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/phoenix.ts`
+  `verify:file docs/features/audit-stack-tauri-elixir-phoenix.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/stacks/tauri-elixir-phoenix.test.ts`
+  `verify:typecheck`
 - ⬜ Audit terminology
   > > Релиз v1.27.0. Устаканить словарь: `review`, `merge-gate`, `completion-audit`, `project-audit`, `scan`, `verify`. Сейчас одно слово «audit» означает и 0-LLM скан, и релизный гейт, и кнопку, а `in_review` исторически означал «смержено, ждёт audit #2».
   >
