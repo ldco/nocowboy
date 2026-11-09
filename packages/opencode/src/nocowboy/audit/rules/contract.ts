@@ -111,6 +111,14 @@ interface ContractAuditOptions {
    * has no task database and must not read the host project's.
    */
   taskLinks?: boolean
+  /**
+   * Where the project's NUTAUSIK board lives. Defaults to the audited root. A
+   * linked git worktree shares the project's board with the main checkout —
+   * its own `.nutausik/` is a fresh server database, not the project's task
+   * history — so the real-repository regression names the main root while
+   * auditing the worktree tree.
+   */
+  taskRoot?: string
 }
 
 interface ContractCoverage {
@@ -186,7 +194,8 @@ function build(tree: ContractTree, options: ContractAuditOptions): ContractAudit
   const go = analyzeGoHandlers(tree)
   const manifests = analyzeManifests(tree)
   const roadmap = analyzeRoadmap(tree)
-  const taskLinks = options.taskLinks === false ? { tasks: [] } : loadTaskLinkFacts(tree.root)
+  const taskLinks =
+    options.taskLinks === false ? { tasks: [] } : loadTaskLinkFacts(options.taskRoot ?? tree.root)
   unresolved.push(...typescript.events.unresolved, ...roadmap.parseErrors)
   // An unreadable task DB is a coverage gap, not an unresolved reference: a
   // pre-adoption schema simply has no link columns to audit.

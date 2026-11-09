@@ -150,16 +150,20 @@ describe("task_start(feature=<slug>) is idempotent (MCP)", () => {
 })
 
 describe("drift fixtures", () => {
-  function facts(name: string): { features: Array<{ id: string; status: string; path: string; line: number }>; tasks: TaskLinkFact[] } {
+  function facts(name: string): {
+    features: Array<{ id: string; status: string; path: string; line: number; reopenedAt: string | null }>
+    tasks: TaskLinkFact[]
+  } {
     const dir = join(FIXTURES, name)
     const roadmap = JSON.parse(readFileSync(join(dir, "docs", "roadmap.json"), "utf-8")) as {
-      features: Array<{ id: string; status: string }>
+      features: Array<{ id: string; status: string; remediation?: { at?: string }; review?: { failed_at?: string } }>
     }
     const tasks = JSON.parse(readFileSync(join(dir, "tasks.json"), "utf-8")) as Array<{
       slug: string
       feature_id: string | null
       kind: string
       status: string
+      completed_at?: string | null
     }>
     return {
       features: roadmap.features.map((feature, index) => ({
@@ -167,12 +171,14 @@ describe("drift fixtures", () => {
         status: feature.status,
         path: "docs/roadmap.json",
         line: index + 1,
+        reopenedAt: feature.remediation?.at ?? feature.review?.failed_at ?? null,
       })),
       tasks: tasks.map((task) => ({
         slug: task.slug,
         featureId: task.feature_id,
         kind: task.kind,
         status: task.status,
+        completedAt: task.completed_at ?? null,
       })),
     }
   }

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { Database } from "bun:sqlite"
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { isAuditFinding } from "@/nocowboy/audit/finding"
@@ -21,6 +21,25 @@ import { detectTaskDrift } from "@/nocowboy/audit/contract/task-drift"
 
 const FIXTURES = join(import.meta.dir, "fixtures")
 const REPO = join(import.meta.dir, "../../../../../..")
+
+/**
+ * The real project's NUTAUSIK board. `.nutausik/` is gitignored, so a linked
+ * worktree (where every roadmap verify directive runs) starts a fresh database
+ * while the project's task history stays in the main checkout. Reading the
+ * empty worktree database would make the drift rule vacuous — a green run that
+ * proves nothing. Resolve the main checkout through git; fall back to the
+ * audited root when git cannot answer or it is already the main checkout.
+ */
+function taskBoardRoot(root: string): string {
+  const result = Bun.spawnSync(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], {
+    cwd: root,
+    stdout: "pipe",
+    stderr: "ignore",
+  })
+  if (result.exitCode !== 0) return root
+  const common = result.stdout.toString().trim()
+  return common ? dirname(common) : root
+}
 
 function fixture(...parts: string[]) {
   return join(FIXTURES, ...parts)
@@ -66,6 +85,8 @@ interface FixtureTask {
   feature_id: string | null
   kind: string
   status: string
+  /** ISO completion moment; omitted for a task that was never completed. */
+  completed_at?: string | null
 }
 
 /**
@@ -88,14 +109,22 @@ function withTaskDatabase(name: string): string {
       kind TEXT NOT NULL DEFAULT 'internal',
       status TEXT NOT NULL,
       archived_at TEXT,
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      completed_at TEXT
     )`)
     const tasks = JSON.parse(readFileSync(join(source, "tasks.json"), "utf-8")) as FixtureTask[]
     const insert = db.prepare(
-      "INSERT INTO tasks (slug, feature_id, kind, status, created_at) VALUES (?, ?, ?, ?, ?)",
+      "INSERT INTO tasks (slug, feature_id, kind, status, created_at, completed_at) VALUES (?, ?, ?, ?, ?, ?)",
     )
     tasks.forEach((task, index) => {
-      insert.run(task.slug, task.feature_id, task.kind, task.status, `2026-01-01T00:00:${String(index).padStart(2, "0")}Z`)
+      insert.run(
+        task.slug,
+        task.feature_id,
+        task.kind,
+        task.status,
+        `2026-01-01T00:00:${String(index).padStart(2, "0")}Z`,
+        task.completed_at ?? null,
+      )
     })
   } finally {
     db.close()
@@ -344,8 +373,37 @@ describe("contract/roadmap-task-drift", () => {
   })
 
   test("a project that has not adopted task linking reports no drift", () => {
-    const feature = { id: "legacy-in-progress", status: "in_progress", path: "docs/roadmap.json", line: 1 }
-    expect(detectTaskDrift([feature], [{ slug: "chore", featureId: null, kind: "internal", status: "done" }])).toEqual([])
+    const feature = {
+      id: "legacy-in-progress",
+      status: "in_progress",
+      path: "docs/roadmap.json",
+      line: 1,
+      reopenedAt: null,
+    }
+    expect(
+      detectTaskDrift([feature], [
+        { slug: "chore", featureId: null, kind: "internal", status: "done", completedAt: null },
+      ]),
+    ).toEqual([])
+  })
+
+  test("items a failed verification returned to in_progress are a work queue, not drift", () => {
+    const root = withTaskDatabase("task-drift-reopened")
+    const findings = findingsFor(root, CONTRACT_RULE_IDS.roadmapTaskDrift)
+    const messages = findings.map((finding) => finding.message)
+
+    // Two findings only: the guard must keep working on genuine drift.
+    expect(findings).toHaveLength(2)
+    // The rejected attempt is history the roadmap already records, and a queued
+    // item claims no execution: neither is a contract defect.
+    expect(messages.some((message) => message.includes("reopened-failed-attempt"))).toBe(false)
+    expect(messages.some((message) => message.includes("reopened-queued"))).toBe(false)
+    // Completed again after the reopen and never merged: still the second board.
+    expect(messages.some((message) => message.includes("task `roadmap-reopened-recompleted` is done"))).toBe(true)
+    // An item nobody returned was never in the queue: still a claim with no executor.
+    expect(messages.some((message) => message.includes("`never-verified-in-progress` is in_progress with no live"))).toBe(
+      true,
+    )
   })
 
   test("a roadmap whose items have exactly one live task and no done-before-merge is clean", () => {
@@ -409,7 +467,12 @@ describe("per-language adapters", () => {
 
 describe("real repository regression", () => {
   test("the real repository has no contract-drift findings and a calibrated allowlist", () => {
-    const result = runContractAudit(REPO)
+    const board = taskBoardRoot(REPO)
+    const result = runContractAudit(REPO, { taskRoot: board })
+    // A board that exists but reads as empty is not a clean board: it means the
+    // scan never saw the project's tasks, which is how this regression passed
+    // vacuously in a worktree. A clone without `.nutausik/` has no board at all.
+    if (existsSync(join(board, ".nutausik", "nutausik.db"))) expect(result.coverage.tasks).toBeGreaterThan(0)
 
     // Pin the exact true finding set: nothing. A new finding must be a
     // deliberate contract decision, not a scanner false positive.
@@ -454,6 +517,7 @@ describe("fixture coverage", () => {
       fixture("roadmap", "incident-2026-11-06"),
       fixture("roadmap", "missing-target"),
       withTaskDatabase("task-drift"),
+      withTaskDatabase("task-drift-reopened"),
       fixture("python", "drift"),
       fixture("go", "drift"),
       fixture("manifests", "drift"),

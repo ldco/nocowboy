@@ -1,0 +1,16 @@
+[
+  {
+    "slug": "roadmap-reopened-failed-attempt",
+    "feature_id": "reopened-failed-attempt",
+    "kind": "product",
+    "status": "done",
+    "completed_at": "2026-01-01T12:00:00.000Z"
+  },
+  {
+    "slug": "roadmap-reopened-recompleted",
+    "feature_id": "reopened-recompleted",
+    "kind": "product",
+    "status": "done",
+    "completed_at": "2026-01-03T00:00:00.000Z"
+  }
+]

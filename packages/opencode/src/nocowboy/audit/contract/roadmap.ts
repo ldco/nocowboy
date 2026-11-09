@@ -80,6 +80,47 @@ export interface TrackedRoadmapFeature {
   status: string
   path: string
   line: number
+  /**
+   * ISO timestamp of the last recorded verification failure when no later
+   * promotion followed it. A non-null value means the roadmap itself put the
+   * item back in the work queue: `in_progress` there is "not done", not a claim
+   * that someone is executing it.
+   */
+  reopenedAt: string | null
+}
+
+/** Timestamp helpers for the roadmap's own reopen record. */
+function parseIso(value: unknown): number | null {
+  if (typeof value !== "string" || !value.trim()) return null
+  const parsed = Date.parse(value)
+  return Number.isNaN(parsed) ? null : parsed
+}
+
+/**
+ * When the roadmap records that a verification failure returned this item and
+ * no later promotion cleared it. `remediation.at` is written by the repair
+ * planner; `review.failed_at` by the audit settle step; `review.completed_at`
+ * marks a promotion that superseded the failure. A reset roadmap (no record)
+ * yields null — the item was never verified, so nothing reopened it.
+ */
+function reopenedAtOf(feature: unknown): string | null {
+  if (!feature || typeof feature !== "object") return null
+  const record = feature as { remediation?: unknown; review?: unknown }
+  const remediation =
+    record.remediation && typeof record.remediation === "object"
+      ? (record.remediation as { at?: unknown })
+      : undefined
+  const review =
+    record.review && typeof record.review === "object"
+      ? (record.review as { failed_at?: unknown; completed_at?: unknown })
+      : undefined
+  const failures = [remediation?.at, review?.failed_at]
+    .map((value) => ({ raw: value, ms: parseIso(value) }))
+    .filter((entry): entry is { raw: string; ms: number } => typeof entry.raw === "string" && entry.ms !== null)
+  if (failures.length === 0) return null
+  const latest = failures.reduce((left, right) => (right.ms > left.ms ? right : left))
+  const promoted = parseIso(review?.completed_at)
+  return promoted !== null && promoted >= latest.ms ? null : latest.raw
 }
 
 interface RoadmapFacts {
@@ -219,7 +260,15 @@ export function analyzeRoadmap(tree: ContractTree): RoadmapFacts {
       const line = lineAt(file.source, at === -1 ? 0 : at)
       // The active plan is the source of truth for the task-link drift rule;
       // finished history is audited by the roadmap verify rule above.
-      if (file.path === "docs/roadmap.json") tracked.push({ id: feature.id, status: feature.status, path: file.path, line })
+      if (file.path === "docs/roadmap.json") {
+        tracked.push({
+          id: feature.id,
+          status: feature.status,
+          path: file.path,
+          line,
+          reopenedAt: reopenedAtOf(feature),
+        })
+      }
       if (!AUDITED_STATUSES.has(feature.status)) continue
       const verify = Array.isArray(feature.verify) ? feature.verify : []
       features.push({

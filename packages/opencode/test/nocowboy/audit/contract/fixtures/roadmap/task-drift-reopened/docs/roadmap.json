@@ -1,0 +1,24 @@
+{
+  "versions": [{ "tag": "v1.23.0" }],
+  "features": [
+    {
+      "id": "reopened-failed-attempt",
+      "title": "Returned by a failed audit after its task completed",
+      "status": "in_progress",
+      "remediation": { "at": "2026-01-02T00:00:00.000Z" }
+    },
+    {
+      "id": "reopened-queued",
+      "title": "Returned by a failed audit with no task yet",
+      "status": "in_progress",
+      "review": { "started_at": "2026-01-01T00:00:00.000Z", "failed_at": "2026-01-02T00:00:00.000Z" }
+    },
+    {
+      "id": "reopened-recompleted",
+      "title": "Completed again after the reopen without a merge",
+      "status": "in_progress",
+      "review": { "started_at": "2026-01-01T00:00:00.000Z", "failed_at": "2026-01-02T00:00:00.000Z" }
+    },
+    { "id": "never-verified-in-progress", "title": "Moved to in_progress with no verification record", "status": "in_progress" }
+  ]
+}
