@@ -622,7 +622,7 @@
     {
       "id": "audit-stack-mobile",
       "title": "Audit stack mobile",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level"
@@ -653,7 +653,11 @@
         {
           "type": "typecheck"
         }
-      ]
+      ],
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-09T23:07:21.163Z"
+      }
     },
     {
       "id": "audit-stack-rust-gui",

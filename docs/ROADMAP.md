@@ -574,7 +574,7 @@
   `verify:file docs/features/audit-stack-jvm-php-ruby-dotnet.md`
   `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/stacks/jvm-php-ruby-dotnet.test.ts`
   `verify:typecheck`
-- ⬜ Audit stack mobile
+- 🔵 Audit stack mobile
   > > Релиз v1.27.0. Mobile — это отдельный класс артефактов: Capacitor, Flutter, React Native.
   >
   > ## Контекст
