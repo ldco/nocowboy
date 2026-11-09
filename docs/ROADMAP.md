@@ -123,7 +123,7 @@
   `verify:file scripts/audit-baseline.json`
   `verify:file scripts/graph-audit.ts`
   `verify:file docs/features/audit-graph-core-rules.md`
-- ⬜ Инкрементальность, кэш и бюджет токенов
+- 🔵 Инкрементальность, кэш и бюджет токенов
   > ## Контекст
   >
   > Главная причина, почему Traycer «ест много токенов»: каждый прогон заново

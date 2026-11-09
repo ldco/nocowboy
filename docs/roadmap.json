@@ -1331,7 +1331,7 @@
     {
       "id": "audit-incremental-budget",
       "title": "Инкрементальность, кэш и бюджет токенов",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.23.0",
       "notes": "## Контекст\n\nГлавная причина, почему Traycer «ест много токенов»: каждый прогон заново\nчитает репозиторий. Встроенный аудит не должен повторять эту ошибку. Граф и\nхэши файлов уже есть, значит повторный прогон без изменений может стоить ноль\nLLM-вызовов, а обычная проверка — ограничиваться diff-зоной.\n\n## Что делает\n\n- Кэш по ключу `(file hash, rule version, graph hash)`.\n- Diff-mode: изменённые файлы плюс callers/callees из графа.\n- Жёсткий бюджет на токены и время; при исчерпании отчёт содержит покрытие и\n  список непроверенного, а не молчит.\n- Явный exit-код для «бюджет исчерпан, проверено частично».\n- Инвалидация только затронутой зоны при изменении одного файла.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/cache.ts` — кэш и ключи.\n- `packages/opencode/src/nocowboy/audit/incremental.ts` — diff-mode и граф-соседи.\n- `packages/opencode/src/nocowboy/indexing.ts` — хэши и индекс.\n- `packages/opencode/src/nocowboy/budget.ts`, `phase-cost.ts` — бюджетная модель.\n- `packages/opencode/src/nocowboy/knowledge-graph/provider.ts` — callers/callees.\n- `packages/opencode/test/nocowboy/audit/incremental/` — тесты.\n\n## AC\n\n- Повторный прогон без изменений делает 0 LLM-вызовов (счётчик в тесте)\n  (critical).\n- Изменение одного файла инвалидирует только его зону плюс callers/callees\n  (тест).\n- Diff-mode включает граф-соседей, а не только изменённые файлы.\n- При исчерпании бюджета отчёт содержит покрытие и список непроверенного,\n  exit-код определён.\n- Кэш-ключ включает rule version и graph hash (тест инвалидации).\n- `bun run typecheck` и целевые тесты зелёные.\n\n**Priority:** P1\n**Version при импорте:** v1.23.0\n\nSource: docs/backlog/working/1.23.0/audit-incremental-budget.md\nAudit #2 FAILED — re-opened for a fix: feature \"audit-incremental-budget\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/",
       "source": "docs/backlog/working/1.23.0/audit-incremental-budget.md",
@@ -1380,6 +1380,10 @@
         "epic": false,
         "at": "2026-11-09T18:24:28.818Z",
         "attempts": 2
+      },
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-09T18:31:10.834Z"
       }
     },
     {
