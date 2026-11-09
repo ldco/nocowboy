@@ -1,0 +1,143 @@
+{
+  "version": 2,
+  "feature": "nutausik-memory-contract",
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "openrouter/qwen/qwen3.8-flash"
+    },
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "6d7f0ed4a3142de036533c242fb18db3b3f0ab65",
+    "ac": [
+      {
+        "id": "AC1",
+        "status": "pass",
+        "evidence": "unavailable: system.ts appends Certification.promptBlock(status) on both cached and fresh prompt paths (status never cached; refreshMemoryStatus throttles probe to 15s/1.5s). promptBlock('unavailable') contains 'NUTAUSIK memory: unavailable' + 'done certification is BLOCKED'. complete_task.ts probes at certification time and returns reject('Certification blocked') unless ac_verified=true AND (supplied evidence OR server-recorded AC Evidence). Server task.ts:187-201 independently refuses memoryStatus='unavailable' without ac_verified (CERTIFICATION_UNAVAILABLE_REFUSAL) and without a recorded 'AC Evidence:' task-log row (CERTIFICATION_EVIDENCE_REFUSAL). Proven by test/nocowboy/nutausik-certification.test.ts (allowed:false, state:'blocked') and tests/unit/certification-contract.test.ts ('refuses done when the endpoint is unavailable...', 'refuses a manual override without recorded AC evidence')."
+      },
+      {
+        "id": "AC2",
+        "status": "pass",
+        "evidence": "available: promptBlock('available') returns '' (test line 80 asserts exact prompt equality); dynamic injection path unchanged (status!=='unavailable' → fetchContext/handoff/coherence as before); decide returns state 'gates' and forwards exactly the old call plus memory_status='available' which server maps to certification_state 'gates'. Existing suites green: full nutausik tests/unit 232/232 passed; opencode nutausik-client.test.ts, memory-adapter.test.ts, contracts/06-memory.contract.test.ts, plugin-view-models.test.ts all PASS; typecheck clean in opencode, nutausik and root turbo (14/14)."
+      },
+      {
+        "id": "AC3",
+        "status": "pass",
+        "evidence": "Both branches proven with real observation: nutausik-certification.test.ts drives MemoryAdapter.probe against a mocked fetch — ECONNREFUSED → memoryStatus()==='unavailable' → blocked; ok response → 'available' → allowed 'gates'; plus explicit degraded case (allowed, state 'degraded', prompt reports degraded) and manual-with-evidence allowed as 'manual/unchecked'. Server half in certification-contract.test.ts: 8 cases incl. refusal without override, refusal without evidence, manual pass with evidence, gates pass at available, invalid memory_status rejected."
+      },
+      {
+        "id": "AC4",
+        "status": "pass",
+        "evidence": "docs/adr/004-nutausik-integration.md gained 'Addendum (2026-11-09): certification when the memory server is unavailable' stating degradation is observable and NOT certifiable, done blocked at unavailable, manual override reported as manual/unchecked, and explicitly that process boundary/no-embed/no-in-process-server decisions of ADR-004 stand unchanged. docs/features/nutausik-memory-contract.md documents decision table, files and verification commands."
+      }
+    ],
+    "checks": [
+      {
+        "id": "security",
+        "status": "pass",
+        "evidence": "Certification-integrity trust boundary closed: client cannot turn a silent server-down into a passed gate (decide blocks; server re-enforces and records manual state); a lying 'available' falls into the pre-existing QG-2 gated path, no new authority granted. complete_task former false positive (success printed on HTTP failure / JSON-RPC error text swallowed by ?? 'Task completed') is fixed: success is returned only when forwarded.ok, otherwise 'Task completion not recorded' with ok:false metadata."
+      },
+      {
+        "id": "data",
+        "status": "n/a",
+        "evidence": "No DB schema change. Evidence rows use the existing crud.taskLogAdd/be 'done' phase; TaskDoneReport gained optional additive fields only."
+      },
+      {
+        "id": "ui",
+        "status": "n/a",
+        "evidence": "No UI/TUI files touched."
+      },
+      {
+        "id": "infra",
+        "status": "n/a",
+        "evidence": "No deployment/infra changes; endpoint resolution identical (NUTAUSIK_MCP_URL ?? http://127.0.0.1:9210/mcp, now centralized in MemoryAdapter)."
+      },
+      {
+        "id": "deps",
+        "status": "n/a",
+        "evidence": "No dependency added or changed in either package; git diff master...HEAD shows 15 files, all source/test/docs of this item."
+      },
+      {
+        "id": "architect_signoff",
+        "status": "pass",
+        "evidence": "Public API change (MCP nutausik_task_done gains optional memory_status enum) reviewed: alternatives considered — (a) client-only enforcement: rejected, a lying/bypassing client would still get a silent pass; (b) embedding the server to keep gates always-on: rejected per ADR-004 process boundary; (c) chosen: dual enforcement, client decides + server independently refuses unavailable without override/evidence, backward compatible (memory_status omitted → previous behavior, verified by untouched QG-2 tests). Rollback: revert commit 3f02a1601d restores prior behavior exactly; the added optional parameter is ignored by older clients/servers, no migration needed. Soft degradation and no-embed boundary of ADR-004 confirmed intact in the diff (system.ts keeps degraded on the injection path; all traffic still via MemoryAdapter)."
+      }
+    ],
+    "at": "2026-11-09T02:04:28.786Z"
+  },
+  "verify": {
+    "tree": "6d7f0ed4a3142de036533c242fb18db3b3f0ab65",
+    "commands": [
+      {
+        "cmd": "cd packages/opencode && bun run test test/nocowboy/nutausik-certification.test.ts",
+        "exit": 0,
+        "duration_ms": 1631
+      },
+      {
+        "cmd": "cd packages/nutausik && bun run test tests/unit/certification-contract.test.ts",
+        "exit": 0,
+        "duration_ms": 1234
+      },
+      {
+        "cmd": "cd packages/nutausik && bun run typecheck",
+        "exit": 0,
+        "duration_ms": 1538
+      },
+      {
+        "cmd": "test -f 'docs/features/nutausik-memory-contract.md'",
+        "exit": 0,
+        "duration_ms": 7
+      }
+    ],
+    "at": "2026-11-09T02:04:45.475Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/nutausik-memory-contract",
+    "merged_sha": "3f02a1601d0b0e8b7aefa3cff8463520623a344f",
+    "head": "3f02a1601d0b0e8b7aefa3cff8463520623a344f",
+    "tree": "6d7f0ed4a3142de036533c242fb18db3b3f0ab65",
+    "at": "2026-11-09T02:04:45.625Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "3f02a1601d0b vs 3f02a1601d0b"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-09T01:19:14.148Z"
+  }
+}

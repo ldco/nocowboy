@@ -637,7 +637,7 @@
     {
       "id": "nutausik-memory-contract",
       "title": "NUTAUSIK: углубить контракт, не процесс",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.27.0",
       "depends_on": [],
       "verify": [
@@ -661,8 +661,10 @@
       "notes": "## Контекст\n\nNUTAUSIK — опциональная зависимость харнесса. Когда `hasNutausik() === false`,\nблок инъекции памяти в системный промпт (`packages/opencode/src/session/system.ts:204-214`)\nмолча пропускается: агент работает без памяти, handoff и coherence-контекста и\nне узнаёт об этом из промпта.\n\nХуже: гейты QG-0/QG-2 живут на сервере NUTAUSIK\n(`packages/nutausik/src/service/task.ts:122-273`). При недоступном сервере\nсертификация `done` теряет enforcement молча — задача помечается завершённой,\nхотя ни один гейт не запускался. «Гейт не запускался» ≠ «гейт пройден».\n\nADR-004 (`docs/adr/004-nutausik-integration.md`) уже запрещает embed —\nграница процессная. Эта задача НЕ меняет границу и НЕ откатывает мягкую\nдеградацию. Она делает деградацию наблюдаемой и запрещает выдавать её за\nуспешную сертификацию.\n\n## Что делает\n\n1. **Наблюдаемый статус.** Вывести `memoryStatus()`\n   (`available | degraded | unavailable`,\n   `packages/opencode/src/nocowboy/memory-adapter.ts:22`) в системный промпт,\n   чтобы агент и пользователь видели, работает ли память, до того как на неё\n   понадеются.\n2. **Контракт сертификации.** Запретить перевод задачи в `done`/`DONE` при\n   `unavailable`, кроме явного ручного `ac_verified` с записанным\n   доказательством. Отсутствие гейта не считается прохождением гейта.\n3. **Проверяемый контракт схем.** MCP tool-схемы памяти сделать явным,\n   тестируемым контрактом, а не неявным соглашением между клиентом и сервером.\n\nПроцесс-границу (`ADR-004`) и мягкую деградацию (completion при живом сервере)\nне трогать.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/memory-adapter.ts` — источник `memoryStatus()`\n  и `MemoryStatus`; статус уже наблюдается, его нужно протолкнуть наружу.\n- `packages/opencode/src/nocowboy/nutausik-client.ts` — транспорт/зонд\n  доступности, от которого зависит статус.\n- `packages/opencode/src/session/system.ts:204-214` — блок инъекции, который\n  сейчас молча пропускается при `hasNutausik() === false`.\n- `packages/nutausik/src/service/task.ts` — серверная QG-0/QG-2 проверка\n  `done`; сюда добавляется причина отказа при `unavailable`.\n- `packages/nutausik/src/gates/defaults.ts` — определения гейтов, источник\n  статуса «гейт не запускался» против «гейт пройден».\n\n## AC\n\n1. При `memoryStatus() === \"unavailable\"` системный промпт явно сообщает статус,\n   а сертификация `done` блокируется без ручного `ac_verified` с записанным\n   доказательством.\n2. При `memoryStatus() === \"available\"` поведение не меняется; существующий\n   набор тестов остаётся зелёным.\n3. Тест доказывает обе ветки: блокировку при `unavailable` и разрешение при\n   `available`.\n4. Решение зафиксировано в ADR (новом или ссылкой на ADR-004 с явным\n   дополнением про сертификацию при недоступном сервере).\n\n**Priority:** P1\n\n**Version при импорте:** 1.27.0\n\nSource: docs/backlog/working/1.27.0/nutausik-углубить-контракт-не-процесс.md",
       "source": "docs/backlog/working/1.27.0/nutausik-углубить-контракт-не-процесс.md",
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-09T02:00:03.319Z"
+        "started_at": "2026-11-09T02:00:03.319Z",
+        "merged_at": "2026-11-09T02:04:45.626Z",
+        "merged_sha": "3f02a1601d0b0e8b7aefa3cff8463520623a344f",
+        "attempts": 1
       }
     },
     {
