@@ -1372,7 +1372,7 @@
     {
       "id": "audit-language-packs",
       "title": "Language packs — правила аудита по языкам",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.23.0",
       "notes": "## Контекст\n\nNoCowboy — харнесс: его собственный код на TypeScript, но код пользователей\nможет быть на любом языке. Значит аудит обязан быть языко-независимым по\nконтракту, а не по текущему стеку.\n\nСейчас tree-sitter в `@nocowboy/indexing` поддерживает ~40 расширений\n(`packages/nocowboy-indexing/src/tree-sitter/index.ts`), но структурированные\ndefinitions/call edges (`tree-sitter/ast.ts`) — только TS/JS/TSX. Без языковых\nпакетов аудит любого другого языка деградирует либо в текстовый поиск, либо в\nLLM-перечитывание репозитория — то есть в Traycer с его ценой и\nнестабильностью.\n\nКонспекты в соседнем каталоге `books/` (K&R C, CSS, JS, Svelte, Flutter, C\nadvanced, Rust, OWASP) — таксономия идиом, а не набор правил. Пакет берёт из\nних направление, но каждое правило обязано быть конкретным детектором.\n\n## Что делает\n\n- Схема пакета: `language`, detection (расширения + манифесты), parser\n  capabilities (`parse | definitions | calls | confidence`), список правил,\n  идиомы и типовые дефекты, security-правила, test conventions, bad/good\n  примеры.\n- Приоритетные пакеты: TS/JS, Python, Go, Rust, C/C++, Java/Kotlin, C#, PHP,\n  Ruby, Swift.\n- Конкретные детекторы, а не проза. Примеры: Python — mutable default args,\n  bare `except`, `eval`, `pickle`, `subprocess(shell=True)`; Go —\n  проигнорированные ошибки, goroutine leaks, отмена контекста; Rust — `unwrap`\n  в библиотеке, `unsafe` без обоснования; C — UB, размеры буферов; Java —\n  `equals/hashCode`, утечки ресурсов; PHP — type juggling, SQLi; Ruby — mass\n  assignment.\n- Detection: расширения + манифесты (`package.json`, `pyproject.toml`,\n  `go.mod`, `Cargo.toml`, `pom.xml`/`build.gradle`, `composer.json`, `Gemfile`,\n  `*.csproj`). Мультиязычный репозиторий выбирает все релевантные пакеты.\n- Загрузка по требованию: 2–4k токенов на пакет, только для обнаруженных\n  языков; отсутствующий язык не грузится.\n- Неизвестный язык — явная запись в покрытии (`unsupported-language`), а не\n  «чисто».\n- Пакет ссылается на источник (`books/...`, спецификация, линтер), но не\n  копирует прозу книг.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/languages/registry.ts` — реестр пакетов.\n- `packages/opencode/src/nocowboy/audit/languages/detect.ts` — язык по\n  расширениям и манифестам.\n- `packages/opencode/src/nocowboy/audit/languages/<lang>/pack.ts` — правила и\n  идиомы.\n- `packages/opencode/src/nocowboy/audit/languages/<lang>/rules.ts` — детекторы.\n- `packages/nocowboy-indexing/src/tree-sitter/index.ts` — поддерживаемые\n  расширения.\n- `packages/nocowboy-indexing/src/tree-sitter/languageParser.ts` — карта\n  языков/парсеров.\n- `packages/nocowboy-indexing/src/tree-sitter/ast.ts` — definitions/calls.\n- `packages/opencode/test/nocowboy/audit/languages/` — фикстуры.\n\n## AC\n\n- Минимум три пакета — TS, Python, Go — с detection и ≥5 конкретными\n  правилами; у каждого правила есть bad/good фикстура (critical).\n- Detection работает по манифесту и расширению; мультиязычный репозиторий\n  выбирает все релевантные пакеты (тест).\n- Неизвестный язык даёт явную запись `unsupported-language` в покрытии, а не\n  «чисто» (критично).\n- Пакет не грузится, если языка нет в проекте; бюджет 2–4k токенов на пакет\n  (тест со счётчиком загрузок).\n- Каждое правило — runnable matcher, а не текст; тест проверяет срабатывание\n  на фикстуре.\n- Проза книг не копируется: пакет ссылается на источник и содержит только\n  правила/примеры.\n- `bun run typecheck` и целевые тесты зелёные.\n\n**Priority:** P0\n**Version при импорте:** v1.23.0\n\nSource: docs/backlog/working/1.23.0/audit-language-packs.md\nAudit #2 FAILED — re-opened for a fix: feature \"audit-incremental-budget\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/incremental/incremental.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/",
       "source": "docs/backlog/working/1.23.0/audit-language-packs.md",
@@ -1414,30 +1414,13 @@
           "path": "docs/features/audit-language-packs.md"
         }
       ],
-      "remediation": {
-        "reason": "feature \"audit-language-packs\" failed its verify directive: bun test 'packages/opencode/test/nocowboy/audit/languages/detect.test.ts'\nexit: 1\nbun test v1.3.14 (0d9b296a)\n\nFailed to scan non-existent root directory for tests: \"/run/media/ldco/3734114f-7123-41f5-8f63-7f43c94879eb/NEW_ORDER/PROJECTS/SOFT/NoCowboy/app/do-not-run-tests-from-root\"",
-        "why": "unknown (cmd bun test 'packages/opencode/test/nocowboy/audit/languages/detect.test.ts')",
-        "failed": [
-          {
-            "type": "cmd",
-            "target": "bun test 'packages/opencode/test/nocowboy/audit/languages/detect.test.ts'",
-            "kind": "unknown"
-          }
-        ],
-        "agents": [
-          "architect",
-          "planner",
-          "worker",
-          "reviewer"
-        ],
-        "epic": true,
-        "at": "2026-11-09T18:24:28.818Z",
-        "attempts": 2
-      },
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-09T18:51:25.455Z"
-      }
+        "started_at": "2026-11-09T18:51:25.455Z",
+        "merged_at": "2026-11-09T18:58:13.050Z",
+        "merged_sha": "e732382f96625d34584b0b48d1336c75bc11f912",
+        "attempts": 1
+      },
+      "remediation_attempts": 2
     },
     {
       "id": "audit-boundary-validation",

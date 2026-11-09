@@ -1,0 +1,183 @@
+{
+  "version": 2,
+  "feature": "audit-language-packs",
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "openrouter/qwen/qwen3.8-flash"
+    },
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "cc60fc78bb3b1a9f172b04bd2fd4093543ee42af",
+    "ac": [
+      {
+        "id": "1",
+        "status": "pass",
+        "evidence": "≥3 packs (TS, Python, Go) with detection and ≥5 concrete rules, every rule with bad/good fixtures (critical). Measured live on this tree (createLanguagePackRegistry + estimatePackTokens): go rules=6 tokens=2061, python rules=6 tokens=2002, typescript rules=6 tokens=2223, rust rules=8 tokens=2059; every rule's `match` is a function (6/6, 6/6, 6/6, 8/8). language-packs.test.ts:73 asserts packs.map(language) === [\"go\",\"python\",\"rust\",\"typescript\"]; :76 rules.length >= 5; :77-78 extensions/manifests non-empty; :83 unique rule ids. Fixtures: :137-139 runs findingsFor(pack, rule.id, rule.examples.bad) >= 1 and examples.good === [] for every rule of every pack. src/nocowboy/audit/languages/python/rules.ts:16-56 shows a real bracket-aware detector (`findBalanced` + signature regex) with real bad/good code, not prose."
+      },
+      {
+        "id": "2",
+        "status": "pass",
+        "evidence": "Detection by manifest and extension; multilingual repo selects every relevant pack. detect.test.ts:32-37 (`.ts`/`.tsx` -> typescript with extensions [\"ts\",\"tsx\"]), :55-63 (manifestLanguage pyproject.toml=python, nested/go.mod=go, src/Api/Service.csproj=csharp; manifests alone select a pack), :88-93 (one language keeps both signals without duplicating), :77-86 (files+manifests across web/services/tools -> [\"go\",\"python\",\"typescript\"], each entry carrying its own manifests/extensions). :45-51 proves non-code files do not prove a language. Ran: 10 pass / 0 fail / 28 expect(), exit 0."
+      },
+      {
+        "id": "3",
+        "status": "pass",
+        "evidence": "Unknown language yields an explicit `unsupported-language` coverage entry, never \"clean\" (critical). detect.test.ts:65-73 (build.gradle/pom.xml/*.csproj -> three entries with reason \"unsupported-language\", source \"manifest\", path); :97-105 (native/lib.c -> extension entry; line 104 asserts languages.length + unsupported.length > 0, i.e. not silently clean); :126-137 real project walk over a temp tree with pom.xml + src/Main.java -> two unsupported entries, languages []. language-packs.test.ts:200-210 proves the registry loads NO pack for it (result.packs === [], counts all zero) while keeping the explicit entries. conformance.ts:301-307 additionally refuses empty or identical bad/good fixture pairs."
+      },
+      {
+        "id": "4",
+        "status": "pass",
+        "evidence": "A pack is not loaded when its language is absent; 2-4k token budget, proven with a load counter. language-packs.test.ts:179-190 uses countingRegistry() and asserts counts === {typescript:1, python:0, go:0}, registry.loadCount(\"python\") === 0, loadCount(\"go\") === 0, loadedLanguages() === [\"typescript\"]; :192-198 proves memoization (second loadDetected([\"python\"]) leaves counts.python === 1). :87-95 bounds estimatePackTokens to >= 2000 and <= 4000 for every pack; measured 2002-2223, all inside."
+      },
+      {
+        "id": "5",
+        "status": "pass",
+        "evidence": "Every rule is a runnable matcher, not prose, and a test proves it fires on a fixture. language-packs.test.ts:141 asserts typeof rule.match === \"function\" and :137-139 executes it through scanSource -> findingsFor, requiring >= 1 finding on the bad fixture and exactly [] on the good one. The same gate is enforced outside the test suite: src/nocowboy/audit/languages/conformance.ts:310-314 reports `matcher does not fire on the bad fixture` (and refuses a throwing matcher), :323-327 reports `matcher fires on the good fixture`. conformance.test.ts and matcher.test.ts both pass in the isolated run."
+      },
+      {
+        "id": "6",
+        "status": "pass",
+        "evidence": "Book prose is not copied: the pack references its source and carries rules/examples only. types.ts:99-114 is the contract — `LanguagePack` has no free-text body field; the payload is rules[], security notes, idioms/testConventions as classification label lists, and a `source` reference string. language-packs.test.ts:82 requires pack.source non-empty, :142 requires rule.source non-empty. Shipped references verified at the cited lines: typescript/pack.ts:86, python/pack.ts:91, go/pack.ts:79 (e.g. \"books/25-black-hat-python.md; books/28-owasp-top-10.md; Python language reference; Bandit rule set\") — citation lists, not excerpts. types.ts:126-152 measures the whole declarative payload against the 4000-token ceiling, so prose bloat would fail the budget test too."
+      },
+      {
+        "id": "7",
+        "status": "pass",
+        "evidence": "bun run typecheck and target tests green, all run in THIS worktree from its root. `cd packages/opencode && bun test test/nocowboy/audit/languages/detect.test.ts` -> exit 0, 10 pass / 0 fail / 28 expect(). `cd packages/opencode && bun test test/nocowboy/audit/languages/language-packs.test.ts` -> exit 0, 12 pass / 0 fail / 669 expect(). `cd packages/opencode && bun run typecheck` -> exit 0 (tsgo --noEmit, no output). Isolated runner `cd packages/opencode && bun run test test/nocowboy/audit/languages` -> exit 0, 5 files | 5 passed | 0 failed | 0 flaky (detect, lint, language-packs, conformance, matcher). All 6 file directives resolve via test -f."
+      },
+      {
+        "id": "diff-scope",
+        "status": "pass",
+        "evidence": "git diff --stat $(git merge-base master HEAD)...HEAD -> `docs/features/audit-language-packs.md | 59 +`, 1 file changed, 59 insertions, 0 deletions. Pure append to the feature doc; zero source, test, or roadmap.json changes on this branch. HEAD f3632d0493 clean (git status --porcelain empty)."
+      },
+      {
+        "id": "doc-accuracy",
+        "status": "pass",
+        "evidence": "The re-verification section is truthful. Every number it cites matches what I ran: 10/0/28, 12/0/669, typecheck exit 0, isolated 5 files/5 passed/0 flaky, go 6/2061, python 6/2002, typescript 6/2223. The cwd diagnosis is reproduced, not asserted: root bunfig.toml does set `[test] root = \"./do-not-run-tests-from-root\"`, and `bun test 'packages/opencode/test/nocowboy/audit/languages/detect.test.ts'` with cwd = repo root exits 1 with exactly the quoted `Failed to scan non-existent root directory for tests` message. The trunk fix is real and pinned: verify.test.ts:18-26 asserts a {type:\"test\"} path under a workspace package compiles to `cd 'packages/opencode' && bun test 'test/...'`, and this feature's directives in docs/roadmap.json already carry the cmd form. Spot-checked ≥10 AC citations against the files: language-packs.test.ts:73/76/77/78/82/87-95/137-139/141/142/179-190/192-198/200-210, detect.test.ts:32-37/55-63/65-73/77-86/88-93/97-105 (line 104 as claimed)/126-137, conformance.ts:310-314/323-327, types.ts:99-114/126-152, pack source lines — all point at the assertions described."
+      }
+    ],
+    "checks": [
+      {
+        "id": "deps",
+        "status": "n/a",
+        "evidence": "No dependency change: diff touches only docs/features/audit-language-packs.md (+59 lines). package.json, bun.lock, bunfig.toml untouched on this branch."
+      },
+      {
+        "id": "data",
+        "status": "n/a",
+        "evidence": "No schema, migration, or storage code touched. docs/roadmap.json is unchanged by this branch (its cmd-form verify directives and the remediation record came from trunk, not from these commits)."
+      },
+      {
+        "id": "security",
+        "status": "n/a",
+        "evidence": "No trust-boundary, auth, or input-handling code changed. The security-relevant behaviour (pack rules as deterministic matchers, unsupported-language never reported as clean) is already shipped and is re-proved by the tests I ran, not by this diff."
+      },
+      {
+        "id": "ui",
+        "status": "n/a",
+        "evidence": "No UI/TUI files in the diff."
+      },
+      {
+        "id": "infra",
+        "status": "n/a",
+        "evidence": "No CI, deployment, or verify-compiler change on this branch; compileVerify lives in trunk commit e50fc996fb, which is an ancestor of the merge base c928b8b717 and is pinned by test/nocowboy/roadmap/verify.test.ts."
+      }
+    ],
+    "at": "2026-11-09T18:58:01.699Z"
+  },
+  "verify": {
+    "tree": "cc60fc78bb3b1a9f172b04bd2fd4093543ee42af",
+    "commands": [
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/languages/detect.test.ts",
+        "exit": 0,
+        "duration_ms": 1469
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/languages/language-packs.test.ts",
+        "exit": 0,
+        "duration_ms": 1724
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/languages/registry.ts'",
+        "exit": 0,
+        "duration_ms": 8
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/languages/detect.ts'",
+        "exit": 0,
+        "duration_ms": 9
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/languages/typescript/pack.ts'",
+        "exit": 0,
+        "duration_ms": 39
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/languages/python/pack.ts'",
+        "exit": 0,
+        "duration_ms": 12
+      },
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/languages/go/pack.ts'",
+        "exit": 0,
+        "duration_ms": 17
+      },
+      {
+        "cmd": "test -f 'docs/features/audit-language-packs.md'",
+        "exit": 0,
+        "duration_ms": 22
+      }
+    ],
+    "at": "2026-11-09T18:58:12.889Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/audit-language-packs",
+    "merged_sha": "e732382f96625d34584b0b48d1336c75bc11f912",
+    "head": "e732382f96625d34584b0b48d1336c75bc11f912",
+    "tree": "cc60fc78bb3b1a9f172b04bd2fd4093543ee42af",
+    "at": "2026-11-09T18:58:13.048Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "e732382f9662 vs e732382f9662"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-09T18:38:08.589Z"
+  }
+}
