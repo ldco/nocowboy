@@ -589,6 +589,7 @@ export async function runFull(args: FullArgs = {}, io: AuditIO = consoleIO, deps
       ...(agent ? { semantic: { agent, ...(semanticLimits ?? {}), ...(semanticCache ? { cache: semanticCache } : {}) } } : {}),
       ...(args.language ? {} : { security: true }),
       ...(runsLegal ? { legal: true } : {}),
+      ...(args.report || args.out ? { design: true } : {}),
       ...(legalAttestations ? { legalAttestations } : {}),
       ...(args.puppetmaster ? { puppetmaster: true } : {}),
     })

@@ -65,6 +65,7 @@ import { buildCodeQualityReport, type CodeQualityReport } from "./rules/code-qua
 import { buildSecurityReport, renderSecuritySection, runSecurityAudit, type SecurityReport } from "./rules/security"
 import { scanCodeQualityProject } from "./rules/code-quality"
 import { runLegalAudit, type LegalAttestation, type LegalResult } from "./legal/scanner"
+import { runDesignAudit, type DesignResult } from "./design"
 import {
   runNoCowboyProjectProfile,
   type NoCowboyProfileResult,
@@ -188,6 +189,13 @@ interface AuditWorkflowOptions {
    */
   legalAttestations?: readonly LegalAttestation[]
   /**
+   * Run the design/styles pass (tokens, typography, colour/theme, components,
+   * layout, CSS architecture, supplied screenshot artifacts). Off by default
+   * for the same reason as `codeQuality`: it is a full-report pass, not a
+   * merge-gate cost. A report that did not run it says so.
+   */
+  design?: boolean
+  /**
    * Persistent run cache. Omitted means no cache; `null` disables it
    * explicitly. The merge gate names the default path so repeated gate runs on
    * an unchanged tree skip the detector pass. A semantic pass and a baseline
@@ -245,6 +253,8 @@ export interface AuditWorkflowResult {
   security?: SecurityReport
   /** 152-ФЗ legal section: code/config findings plus manual controls (full reports only). */
   legal?: LegalResult
+  /** Design/styles section: findings plus the zone coverage ledger (full reports only). */
+  design?: DesignResult
   /** PuppetMaster 4 profile result and findings, when the opt-in pass ran. */
   puppetMaster?: PuppetMasterAuditResult
   /** NoCowboy project profile: artifact composition and native gate outcomes. */
@@ -833,6 +843,10 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
   const legal: LegalResult | undefined = options.legal
     ? runLegalAudit(root, options.legalAttestations ? { attestations: options.legalAttestations } : {})
     : undefined
+  // The design pass is a full-report pass like legal: it reads the tree outside
+  // the source cache and never enters the merge gate. Its findings are a
+  // separate section, so a design hypothesis cannot change the ratchet.
+  const design: DesignResult | undefined = options.design ? runDesignAudit(root) : undefined
   let codeQuality: CodeQualityReport | undefined
   if (options.codeQuality) {
     const qualityScan = await scanCodeQualityProject(root, { files: computed.targets })
@@ -989,6 +1003,7 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
     ...(codeQuality ? { codeQuality } : {}),
     ...(security ? { security } : {}),
     ...(legal ? { legal } : {}),
+    ...(design ? { design } : {}),
     ...(puppetMaster ? { puppetMaster } : {}),
     ...(nocowboy ? { nocowboy } : {}),
     stacks,

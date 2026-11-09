@@ -36,6 +36,7 @@ import { SECURITY_RULES } from "./rules/security"
 import { API_RULES } from "./contract/api"
 import { DATABASE_RULES } from "./rules/database"
 import { LEGAL_RULE_DESCRIPTORS } from "./legal/catalog"
+import { DESIGN_RULES } from "./design"
 import { DEVOPS_RULES } from "./rules/devops"
 import { RISE_RULES } from "./rules/architecture/catalog"
 import { PM4_RULES } from "./stacks/profiles/puppetmaster-rules"
@@ -384,6 +385,10 @@ export const CORE_RULES: readonly AuditRule[] = [
   // 152-ФЗ legal compliance domain (consent, localisation, rights, retention);
   // append-only. Hypothesis/manual posture: only clean-corpus rules may block.
   ...LEGAL_RULE_DESCRIPTORS.map(registryDescriptor),
+  // Design/styles domain (tokens, typography, colour/theme, components, layout,
+  // CSS architecture, visual regressions); append-only. Hypothesis posture:
+  // only a rule the design clean fixture proves silent may advertise blocking.
+  ...DESIGN_RULES.map(registryDescriptor),
   // StackPack rules (framework-specific: Next.js, SvelteKit, Nuxt); append-only.
   // The catalogue carries metadata only; the pack modules load on detection.
   ...STACK_RULES.map(

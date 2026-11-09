@@ -62,6 +62,8 @@ import type { AuditPolicySummary } from "./policy/report-types"
 import { renderCodeQualitySection, type CodeQualityReport } from "./rules/code-quality-report"
 import { renderSecuritySection, type SecurityReport } from "./rules/security"
 import { renderLegalSection } from "./legal/report"
+import { renderDesignSection } from "./design/report"
+import type { DesignResult } from "./design/types"
 import { parseLegalAttestationText, type LegalResult } from "./legal/scanner"
 import { renderDepsSection, type DepsAuditReport } from "./deps/report"
 import { renderDevopsSection, runDevopsAudit, type DevopsAuditResult } from "./rules/devops"
@@ -288,6 +290,8 @@ interface AuditReportData {
   security?: SecurityReport
   /** 152-ФЗ legal section; absent when the workflow did not run it. */
   legal?: LegalResult
+  /** Design/styles section; absent when the workflow did not run it. */
+  design?: DesignResult
   precision: PrecisionReport
   adversarial: AdversarialSummary
   /** Agent audit outcomes; absent on a scan-only completion artifact. */
@@ -770,6 +774,7 @@ function renderAuditReport(data: AuditReportData): string {
   lines.push(...renderNoCowboySection(data.nocowboy))
   if (data.stacks && data.stacks.length > 0) lines.push(...renderStackSection(data.stacks))
   lines.push(...renderLegalSection(data.legal))
+  lines.push(...renderDesignSection(data.design))
   lines.push(...renderSecuritySection(data.security))
   if (data.puppetMaster) {
     lines.push(...renderPuppetMasterSection(data.puppetMaster))
@@ -1122,6 +1127,7 @@ export async function buildAuditReport(
         codeQuality: true,
         security: true,
         legal: true,
+        design: true,
         nocowboy: true,
         ...(legalAttestations ? { legalAttestations } : {}),
         ...(options.puppetmaster ? { puppetmaster: true } : {}),
@@ -1241,6 +1247,7 @@ export async function buildAuditReport(
     ...(workflow.codeQuality ? { codeQuality: workflow.codeQuality } : {}),
     ...(workflow.security ? { security: workflow.security } : {}),
     ...(workflow.legal ? { legal: workflow.legal } : {}),
+    ...(workflow.design ? { design: workflow.design } : {}),
     ...(workflow.nocowboy ? { nocowboy: workflow.nocowboy } : {}),
     ...(workflow.stacks.coverage.length > 0 ? { stacks: workflow.stacks.coverage } : {}),
     precision,

@@ -393,6 +393,7 @@ export async function runFullAuditReport(
         codeQuality: true,
         security: true,
         legal: true,
+        design: true,
         nocowboy: true,
         ...(agent
           ? {
