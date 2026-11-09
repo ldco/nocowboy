@@ -284,6 +284,10 @@
       "tag": "v1.8.7",
       "date": "2026-11-02",
       "description": "Autonomous-run reliability — silent reasoning (think in tool calls, not in the response) and roadmap run scope/resume of interrupted work"
+    },
+    {
+      "tag": "v1.26.6",
+      "description": "Harness: самовосстанавливающиеся stale-локи, типизированный busy-транк, видимое ожидание trunk-лока"
     }
   ],
   "features": [
@@ -10187,6 +10191,28 @@
         },
         "completed_at": "2026-11-08T21:00:10.401Z"
       }
+    },
+    {
+      "id": "harness-stale-lock-recovery",
+      "title": "Harness: восстановление stale-локов, busy-транк как результат, видимое ожидание",
+      "status": "done",
+      "version": "v1.26.6",
+      "notes": "Машина упала ночью во время двух параллельных finish-roadmap прогонов; после ребута каждое создание сессии в проекте зависало. Причина — reclaim() в file-lock.ts создавал лок и выбрасывал свой токен, вызывающий пересоздавал лок и поллил сам себя; sync-захват крутится на Atomics.wait, поэтому event loop сервера стоял (HTTP=000, зомби-git, 45% CPU). Теперь reclaim отдаёт токен, sync-таймаут ограничен 2 с, брейкер именует реапера, чужой bootId считается мёртвым, busy-транк возвращается как {ok:false}, стартовая миграция не ждёт, а ожидание trunk-лока пишется в лог после 2 с.",
+      "source": "docs/backlog/finished/1.26.6/harness-stale-lock-recovery.md",
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/nocowboy/file-lock.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/workspace/file-lock.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/harness-stale-lock-recovery.md"
+        }
+      ]
     }
   ],
   "status_model": 2

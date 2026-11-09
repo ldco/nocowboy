@@ -15,7 +15,8 @@
 
 import { readFileSync, existsSync, statSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
-import { execSync, spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { cpus } from "node:os";
 import { type VerifyDef, type Feature, type AcceptanceCriterion, loadRoadmapPair, validateRoadmap, selectVerification } from "./lib/roadmap-types";
 
 // Project root detection: works for both NoCowboy and generic projects
@@ -66,21 +67,6 @@ function resolvePath(ref: string): string {
   return join(PROJECT_ROOT, ref);
 }
 
-/** Run a shell command (used when shell interpretation is needed). */
-function runCmd(cmd: string, cwd?: string): { ok: boolean; out: string } {
-  try {
-    const out = execSync(cmd, {
-      cwd: cwd ?? PROJECT_ROOT,
-      encoding: "utf-8",
-      stdio: ["ignore", "pipe", "pipe"],
-      timeout: 120_000,
-    });
-    return { ok: true, out: out.trim() };
-  } catch (e: any) {
-    return { ok: false, out: e.stderr?.trim() ?? e.message ?? String(e) };
-  }
-}
-
 /** Run a command with array arguments — NO shell interpretation, NO injection risk. */
 function runSpawn(bin: string, args: string[], cwd?: string): { ok: boolean; out: string } {
   try {
@@ -98,6 +84,48 @@ function runSpawn(bin: string, args: string[], cwd?: string): { ok: boolean; out
   } catch (e: any) {
     return { ok: false, out: e.message ?? String(e) };
   }
+}
+
+/**
+ * Async twin of `runSpawn`, so independent checks can overlap.
+ *
+ * Most of a full audit is process startup, not test time: 272 test directives
+ * were 272 sequential `bun test` launches, so the run was one process at a
+ * time for ten minutes. The pool below keeps the same work, the same timeouts
+ * and the same output contract — it just stops serialising it.
+ */
+function runSpawnAsync(bin: string, args: string[], cwd?: string): Promise<{ ok: boolean; out: string }> {
+  return new Promise((resolve) => {
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    const child = spawn(bin, args, {
+      cwd: cwd ?? PROJECT_ROOT,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const finish = (result: { ok: boolean; out: string }) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      finish({ ok: false, out: `timed out after 120000 ms: ${bin} ${args.join(" ")}` });
+    }, 120_000);
+    child.stdout?.on("data", (chunk) => (stdout += String(chunk)));
+    child.stderr?.on("data", (chunk) => (stderr += String(chunk)));
+    child.on("error", (error: Error) => finish({ ok: false, out: error.message }));
+    child.on("close", (code) => {
+      if (code === 0) finish({ ok: true, out: stdout.trim() });
+      else finish({ ok: false, out: stderr.trim() || `exit code ${code}` });
+    });
+  });
+}
+
+/** Async twin of `runCmd` (shell interpretation stays opt-in for `cmd` directives). */
+function runCmdAsync(cmd: string, cwd?: string): Promise<{ ok: boolean; out: string }> {
+  return runSpawnAsync("/bin/sh", ["-c", cmd], cwd);
 }
 
 function checkFile(path: string): string | null {
@@ -126,24 +154,24 @@ function checkGrep(path: string, pattern: string): string | null {
   return null;
 }
 
-function checkTest(args: string[]): string | null {
+async function checkTest(args: string[]): Promise<string | null> {
   const path = args[0] ?? "";
   const resolved = resolvePath(path);
   if (!existsSync(resolved)) return `test not found: ${resolved}`;
   const rel = relative(PACKAGES_OPENCODE, resolved);
-  // runSpawn (array args, no shell) — a `| tail` pipeline without pipefail would
-  // mask a failing test behind tail's exit 0 and report a false green.
-  const result = runSpawn("bun", ["test", rel], PACKAGES_OPENCODE);
+  // runSpawnAsync (array args, no shell) — a `| tail` pipeline without pipefail
+  // would mask a failing test behind tail's exit 0 and report a false green.
+  const result = await runSpawnAsync("bun", ["test", rel], PACKAGES_OPENCODE);
   return result.ok ? null : `test failed:\n${result.out}`;
 }
 
-function checkTypecheck(): string | null {
-  const result = runSpawn("bun", ["run", "typecheck"], PACKAGES_OPENCODE);
+async function checkTypecheck(): Promise<string | null> {
+  const result = await runSpawnAsync("bun", ["run", "typecheck"], PACKAGES_OPENCODE);
   return result.ok ? null : result.out;
 }
 
-function checkCmd(cmd: string): string | null {
-  const result = runCmd(cmd);
+async function checkCmd(cmd: string): Promise<string | null> {
+  const result = await runCmdAsync(cmd);
   return result.ok ? null : `command failed:\n${result.out}`;
 }
 
@@ -194,13 +222,13 @@ function checkOverseer(version: string, name: string, id: string, criteria: Acce
   return null;
 }
 
-function runVerify(v: VerifyDef, feat: Feature): string | null {
+async function runVerify(v: VerifyDef, feat: Feature): Promise<string | null> {
   switch (v.type) {
     case "file": return checkFile(v.path ?? "");
     case "grep": return checkGrep(v.path ?? "", v.pattern ?? "");
-    case "test": return checkTest([v.path ?? ""]);
-    case "typecheck": return checkTypecheck();
-    case "cmd": return checkCmd(v.command ?? v.path ?? "");
+    case "test": return await checkTest([v.path ?? ""]);
+    case "typecheck": return await checkTypecheck();
+    case "cmd": return await checkCmd(v.command ?? v.path ?? "");
     case "agent": return checkAgent(feat.version ?? "unknown", feat.title);
     case "overseer": return checkOverseer(feat.version ?? "unknown", feat.title, feat.id, feat.acceptance_criteria);
     case "reviewer": return checkOverseer(feat.version ?? "unknown", feat.title, feat.id, feat.acceptance_criteria);
@@ -208,7 +236,57 @@ function runVerify(v: VerifyDef, feat: Feature): string | null {
   }
 }
 
-function main(): number {
+/** Stable identity of a directive's expensive work, for cross-feature reuse. */
+function directiveKey(v: VerifyDef): string | undefined {
+  switch (v.type) {
+    case "test": return `test|${PACKAGES_OPENCODE}|${resolvePath(v.path ?? "")}`;
+    case "typecheck": return `typecheck|${PACKAGES_OPENCODE}`;
+    case "cmd": return `cmd|${PROJECT_ROOT}|${(v.command ?? v.path ?? "").trim()}`;
+    default: return undefined;
+  }
+}
+
+/**
+ * Run `jobs` with at most `width` async checks in flight, preserving the
+ * directive order in the returned results.
+ *
+ * `file`/`grep`/attestation checks are milliseconds and run inline. The pool
+ * exists for the three directive types that spawn a process: in this repo a
+ * full audit is 272 `bun test` launches, and one-at-a-time is why `--all` took
+ * ten minutes. Four concurrent tests is the project's own default isolation
+ * width (`packages/opencode/script/test-runner.ts`), so it does not introduce a
+ * cross-file race the suite was not already designed for.
+ */
+async function runJobs<T, R>(
+  jobs: T[],
+  width: number,
+  run: (job: T) => Promise<R>,
+  progress?: (done: number, total: number) => void,
+): Promise<R[]> {
+  const results = new Array<R>(jobs.length);
+  let next = 0;
+  let done = 0;
+  const worker = async () => {
+    while (true) {
+      const index = next++;
+      if (index >= jobs.length) return;
+      results[index] = await run(jobs[index]);
+      progress?.(++done, jobs.length);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(width, jobs.length)) }, worker));
+  return results;
+}
+
+/** `--jobs=N`, defaulting to the test suite's own isolation width (4). */
+function jobsWidth(args: string[]): number {
+  const flag = args.find((a) => a.startsWith("--jobs="));
+  const parsed = flag ? Number(flag.slice("--jobs=".length)) : NaN;
+  if (Number.isFinite(parsed) && parsed >= 1) return Math.floor(parsed);
+  return Math.max(1, Math.min(4, cpus().length));
+}
+
+async function main(): Promise<number> {
   const args = process.argv.slice(2);
   const dryRun = args.includes("--dry-run") || args.includes("-n");
 
@@ -300,22 +378,67 @@ function main(): number {
         : `active plan — ${runs.length} completed features (implemented history is not re-run; use --all for everything)`;
   console.log(`\n📋 ${scopeLabel}\n`);
 
+  const skipMarker = Symbol("skipped");
+  type Outcome = string | null | typeof skipMarker;
+
+  const jobs = runs.flatMap((run, featureIndex) =>
+    run.directives.map((directive, directiveIndex) => ({ run, featureIndex, directiveIndex, directive })),
+  );
+  const width = jobsWidth(args);
+  const failFast = args.includes("--fail-fast");
+  const cache = new Map<string, Promise<string | null>>();
+  const total = jobs.length;
+  const startedAt = Date.now();
+  let completed = 0;
+  let failures = 0;
+
+  const outcomes = await runJobs<{ directive: VerifyDef; run: { feature: Feature } }, Outcome>(
+    jobs,
+    width,
+    async (job) => {
+      if (failFast && failures > 0) return skipMarker;
+      const key = directiveKey(job.directive);
+      let pending = key ? cache.get(key) : undefined;
+      if (!pending) {
+        pending = runVerify(job.directive, job.run.feature);
+        if (key) cache.set(key, pending);
+      }
+      const err = await pending;
+      if (err) failures++;
+      return err;
+    },
+    () => {
+      completed++;
+      if (completed % 10 === 0 || completed === total) {
+        const seconds = ((Date.now() - startedAt) / 1000).toFixed(0);
+        process.stderr.write(`  ⏳ ${completed}/${total} checks · ${seconds}s${failures > 0 ? ` · ${failures} failed` : ""}\n`);
+      }
+    },
+  );
+
   let passed = 0;
   let failed = 0;
   let totalDirs = 0;
   let passedDirs = 0;
+  let skipped = 0;
+  let outcome = 0;
 
   for (const { feature, directives } of runs) {
     console.log(`  📌 ${feature.title} [${feature.version ?? "?"}]`);
     let featOk = true;
+    let featSkipped = false;
 
     for (const v of directives) {
+      const result: Outcome = outcomes[outcome++]!;
+      if (result === skipMarker) {
+        featSkipped = true;
+        continue;
+      }
       totalDirs++;
       const label = `${v.type} ${v.path ?? v.pattern ?? v.command ?? ""}`;
-      const err = runVerify(v, feature);
-      if (err) {
+      if (result) {
         console.error(`    ❌ ${label}`);
-        console.error(`       ${err}`);
+        console.error(`       ${result}`);
         featOk = false;
       } else {
         console.log(`    ✅ ${label}`);
@@ -323,15 +446,22 @@ function main(): number {
       }
     }
 
-    if (featOk) passed++;
-    else {
+    if (featSkipped && featOk) {
+      skipped++;
+      console.log(`    ⏭  skipped (fail-fast)`);
+    } else if (featOk) {
+      passed++;
+    } else {
       failed++;
       // Machine-readable: the roadmap audit re-opens this feature as work.
       console.error(`FAIL ${feature.id}`);
     }
   }
 
-  console.log(`\n📊 ${passed}/${runs.length} features passed (${passedDirs}/${totalDirs} directives)`);
+  console.log(
+    `\n📊 ${passed}/${runs.length} features passed (${passedDirs}/${totalDirs} directives)` +
+      (skipped > 0 ? `, ${skipped} skipped` : ""),
+  );
 
   if (failed > 0) {
     console.error(
@@ -350,4 +480,4 @@ function main(): number {
   return 0;
 }
 
-process.exit(main());
+process.exit(await main());

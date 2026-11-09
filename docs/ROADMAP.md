@@ -21,6 +21,8 @@
   >   📌 Harness multi runner [v1.26.5]
   >     ✅ test packages/opencode/test/nocowboy/multi-runner.test.ts
   >     ✅ file packages/opencode/src/noc
+  >
+  > Возвращено в planned 2026-11-09: контракт contract/roadmap-task-drift — in_progress без живой NUTAUSIK-задачи.
   `verify:file docs/features/ui-localization-coverage.md`
   `verify:test packages/opencode/test/nocowboy/i18n.test.ts`
   `verify:test packages/opencode/test/nocowboy/i18n-coverage.test.ts`

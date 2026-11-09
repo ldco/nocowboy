@@ -1416,3 +1416,10 @@
   `verify:test packages/opencode/test/nocowboy/slot-pool.test.ts`
   `verify:file packages/opencode/src/nocowboy/roadmap/slot-pool.ts`
   `verify:file docs/features/harness-slot-pool.md`
+
+## v1.26.6 — Harness: самовосстанавливающиеся stale-локи, типизированный busy-транк, видимое ожидание trunk-лока
+
+- **DONE** Harness: восстановление stale-локов, busy-транк как результат, видимое ожидание
+  `verify:test packages/opencode/test/nocowboy/file-lock.test.ts`
+  `verify:file packages/opencode/src/nocowboy/workspace/file-lock.ts`
+  `verify:file docs/features/harness-stale-lock-recovery.md`
