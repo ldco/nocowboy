@@ -435,7 +435,7 @@
     {
       "id": "audit-model-policy",
       "title": "Audit model policy",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.27.0",
       "depends_on": [
         "config-single-source-of-truth",
@@ -464,7 +464,11 @@
         {
           "type": "typecheck"
         }
-      ]
+      ],
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-09T23:07:15.290Z"
+      }
     },
     {
       "id": "audit-orchestrator",
