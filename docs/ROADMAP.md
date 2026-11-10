@@ -41,7 +41,7 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/audit-market-report.md
-- ⬜ Audit quality gate
+- 🔵 Audit quality gate
   > > Релиз v1.27.0. «Лучший аудит» — это измеренное качество, а не маркетинг.
   >
   > ## Контекст
