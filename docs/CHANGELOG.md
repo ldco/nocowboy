@@ -1495,6 +1495,70 @@
   `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/routing/routing.test.ts`
   `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/codex-level.test.ts`
   `verify:typecheck`
+- **DONE** Batch integration review (LLM)
+  `verify:file packages/opencode/src/nocowboy/audit/batch-review/index.ts`
+  `verify:file docs/features/audit-batch-review.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/batch-review/batch-review.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/batch-review/interaction.test.ts`
+  `verify:typecheck`
+- **DONE** Audit domain design styles
+  `verify:file packages/opencode/src/nocowboy/audit/design/index.ts`
+  `verify:file docs/features/audit-domain-design-styles.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/design/design-styles.test.ts`
+  `verify:typecheck`
+- **DONE** Audit domain performance
+  `verify:file packages/opencode/src/nocowboy/audit/perf/index.ts`
+  `verify:file docs/features/audit-domain-performance.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/perf/performance.test.ts`
+  `verify:typecheck`
+- **DONE** Audit domain ui ux
+  `verify:file packages/opencode/src/nocowboy/audit/ui/index.ts`
+  `verify:file docs/features/audit-domain-ui-ux.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/ui/ui-ux.test.ts`
+  `verify:typecheck`
+- **DONE** Audit model policy
+  `verify:file packages/opencode/src/nocowboy/audit/policy/index.ts`
+  `verify:file docs/features/audit-model-policy.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/policy/model-policy.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/policy/egress.test.ts`
+  `verify:typecheck`
+- **DONE** Audit orchestrator
+  `verify:file packages/opencode/src/nocowboy/audit/orchestrator.ts`
+  `verify:file docs/features/audit-orchestrator.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/orchestrator.test.ts`
+  `verify:typecheck`
+- **DONE** Audit stack jvm php ruby dotnet
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/spring.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/laravel.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/rails.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/dotnet.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/php-runtime.ts`
+  `verify:file docs/features/audit-stack-jvm-php-ruby-dotnet.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/stacks/jvm-php-ruby-dotnet.test.ts`
+  `verify:typecheck`
+- **DONE** Audit stack mobile
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/capacitor.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/flutter.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/react-native.ts`
+  `verify:file docs/features/audit-stack-mobile.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/stacks/mobile.test.ts`
+  `verify:typecheck`
+- **DONE** Audit stack rust gui
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/egui.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/iced.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/slint.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/dioxus.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/leptos.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/rust-gui.ts`
+  `verify:file docs/features/audit-stack-rust-gui.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/stacks/rust-gui.test.ts`
+  `verify:typecheck`
+- **DONE** Audit stack tauri elixir phoenix
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/tauri.ts`
+  `verify:file packages/opencode/src/nocowboy/audit/stacks/packs/phoenix.ts`
+  `verify:file docs/features/audit-stack-tauri-elixir-phoenix.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/stacks/tauri-elixir-phoenix.test.ts`
+  `verify:typecheck`
 
 ## v1.27.1
 
