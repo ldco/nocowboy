@@ -14,7 +14,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import fs from "node:fs/promises"
 import net from "node:net"
 import path from "node:path"
-import { McpLifecycle, mcpDir, readBuild, replacement } from "@/nocowboy/mcp/lifecycle"
+import { McpLifecycle, mcpDir, readBuild, replacement, shouldRestart } from "@/nocowboy/mcp/lifecycle"
 import { tmpdir as tmpdirFixture } from "../fixture/fixture"
 
 const savedDir = process.env.NOCOWBOY_MCP_DIR
@@ -61,6 +61,24 @@ function pidAlive(pid: number | null): boolean {
 function buildSidecar(name: string): string {
   return path.join(mcpDir(), `${name}.build`)
 }
+
+describe("shouldRestart", () => {
+  test("restarts a dead or absent daemon", () => {
+    expect(shouldRestart({ running: false, recorded: NEW })).toBe("restart")
+    expect(shouldRestart({ running: false })).toBe("restart")
+  })
+
+  test("restarts a live daemon only when its build is provably older", () => {
+    // One-time migration: a daemon from before the sidecar has no recorded build.
+    expect(shouldRestart({ running: true, recorded: undefined, current: NEW })).toBe("restart")
+    expect(shouldRestart({ running: true, recorded: OLD, current: NEW })).toBe("restart")
+    // Same build, or a newer daemon (this caller is the older one): reuse.
+    expect(shouldRestart({ running: true, recorded: NEW, current: NEW })).toBe("reuse")
+    expect(shouldRestart({ running: true, recorded: NEW, current: OLD })).toBe("reuse")
+    // An unorderable id is never a restart reason (that would oscillate).
+    expect(shouldRestart({ running: true, recorded: "custom-build", current: NEW })).toBe("reuse")
+  })
+})
 
 describe("MCP daemon build identity", () => {
   test("replacements are one-directional: only a provably older build is replaced", () => {

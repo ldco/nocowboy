@@ -100,6 +100,26 @@ export function replacement(recorded: string | undefined, current = BuildIdentit
   return order === "unknown" ? "keep-unordered" : "keep"
 }
 
+/**
+ * The single question `startOne` asks before reusing a daemon: restart or reuse?
+ *
+ * - no live process -> restart (a dead pid file proves nothing);
+ * - live but no recorded build -> restart (the one-time migration: it predates
+ *   the sidecar, so it is provably older than any build that writes one);
+ * - live and provably older -> restart;
+ * - live and newer / unorderable -> reuse (never downgrade, never oscillate).
+ *
+ * Named and pure so the reuse/restart contract is unit-tested without spawning.
+ */
+export function shouldRestart(input: {
+  running: boolean
+  recorded?: string
+  current?: string
+}): "restart" | "reuse" {
+  if (!input.running) return "restart"
+  return replacement(input.recorded, input.current) === "replace" ? "restart" : "reuse"
+}
+
 /** True while `pid` can still be signalled (a zombie is reaped by its parent). */
 function pidAlive(pid: number | null): boolean {
   if (pid === null || !Number.isInteger(pid) || pid <= 0) return false
@@ -227,9 +247,9 @@ export namespace McpLifecycle {
     // build is kept — replacing it would downgrade a daemon (and two live
     // builds would fight over one port).
     const recorded = existing.running ? await readBuild(name) : undefined
-    const decision = replacement(recorded)
-    if (existing.running && decision !== "replace") {
-      const current = BuildIdentity.id()
+    const current = BuildIdentity.id()
+    if (shouldRestart({ running: existing.running, recorded, current }) === "reuse") {
+      const decision = replacement(recorded, current)
       if (decision === "keep-unordered") {
         log.warn("keeping a running MCP daemon whose build cannot be ordered", {
           name,
@@ -242,7 +262,17 @@ export namespace McpLifecycle {
       }
       return existing
     }
-    const stale = existing.running && decision === "replace"
+    if (existing.running) {
+      // The reason for the restart is recorded: a stale daemon answering with
+      // old code is the incident this guard exists to end, and the log is how
+      // the next diagnosis sees that it fired.
+      log.info("replacing a stale MCP daemon", {
+        name,
+        runningBuild: recorded ?? "",
+        currentBuild: current,
+      })
+    }
+    const stale = existing.running
 
     const prior = starting.get(name)
     if (prior) return prior
