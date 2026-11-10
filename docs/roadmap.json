@@ -407,7 +407,7 @@
     {
       "id": "audit-domain-ui-ux",
       "title": "Audit domain ui ux",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level",
@@ -434,8 +434,10 @@
         }
       ],
       "review": {
-        "attempts": 2,
-        "started_at": "2026-11-10T00:44:45.173Z"
+        "started_at": "2026-11-10T00:44:45.173Z",
+        "merged_at": "2026-11-10T00:47:32.107Z",
+        "merged_sha": "9369e88119cbda427ba68fc979702bdbb225c576",
+        "attempts": 2
       }
     },
     {

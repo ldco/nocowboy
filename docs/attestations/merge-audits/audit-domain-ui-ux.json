@@ -1,0 +1,163 @@
+{
+  "version": 2,
+  "feature": "audit-domain-ui-ux",
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "openrouter/qwen/qwen3.8-flash"
+    },
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "64c323f8b2190b0b0833a11ad667e856599eb536",
+    "ac": [
+      {
+        "id": "a11y-violations-caught",
+        "status": "pass",
+        "evidence": "Detection proven by ui-ux.test.ts (76 pass / 0 fail / 412 expects). Comment masking now covers every raw reader, not just findTags: maskComments (text.ts) blanks HTML <!-- --> and block /* */ spans (CSS comments and JSX {/* */} including the spaced form) character-for-character, preserving length and newlines; masked() is applied by all 10 per-kind filters (accessibility markup/style, keyboard, states, forms, dangerous, i18n markup/styles, responsive documents/styles), so findTags, findAll and the declaration-block regex cannot match inside a comment. Reproduced on HEAD 9369e88119: `/* .low { color:#999999; background-color:#ffffff; } */` → no finding; `<!-- <input tabindex=\"5\"> -->` and `{/* <div tabindex=\"7\"> */}` → no finding; `{/* <img> */}`, `<!-- <img> -->`, `{ /* <img> */ }` → no finding. Positive controls still fire: live low-contrast → a11y/contrast-insufficient (confirmed) line 1; live `<input tabindex=\"5\">` → a11y/positive-tabindex (confirmed); `{/* c */}<img src=\"live.png\">` → img-alt-missing (confirmed) — no over-mask. A finding after a multi-line comment block keeps its real line: `/*\\n * header\\n * block\\n */\\n.low {...}` → reported at line 5 (contentOffset anchors on the first content character)."
+      },
+      {
+        "id": "screenshots-touch-zoom",
+        "status": "pass",
+        "evidence": "Round-2 anchor fix intact (viewportMeta returns the content= declaration line; regression test in suite). Touch/zoom rules fire on defects, silent on clean corpus. Screenshots layer unchanged: attached only when the file exists, missing → [unchecked] with reason."
+      },
+      {
+        "id": "i18n-rtl-dangerous",
+        "status": "pass",
+        "evidence": "i18n/RTL and dangerous suites green; their whole-file regex readers now receive masked sources (i18n markup/styles, dangerous markup), so commented copy no longer fires even the hypothesis rules — covered by the 'state, form and responsive markers inside comments do not count' test and the commented-component corpus case (`{/* <button onClick={() => deleteUser(id)}> */}`)."
+      },
+      {
+        "id": "clean-corpus-report",
+        "status": "pass",
+        "evidence": "Clean corpus is now nine cases, three of them commented-out corpora (HTML markup with commented tabindex/img, TSX component with commented img/tabindex/destructive-delete in both JSX dialects, stylesheet with commented low-contrast/outline:none/margin-left blocks) — the FP gate itself catches a regression of either round-2 repro. Report section renders end-to-end (report suite + release-report.test.ts 14 pass + CLI artifact test). Unterminated-comment contract consistent for both markup and styles: scan blanks the tail, the live region before it is still read, and the file is named as `comment:<path>` with the opening line — verified by probe (unterminated CSS: no finding + zone, never silent clean)."
+      }
+    ],
+    "checks": [
+      {
+        "id": "deps",
+        "status": "n/a",
+        "evidence": "git diff master --stat: 27 files, no package.json/bun.lock changes; pure TS on existing deps."
+      },
+      {
+        "id": "security",
+        "status": "pass",
+        "evidence": "Unchanged by this commit and still sound: parseUiAttestationText/parseUiAttestations throw on malformed JSON, missing witness/reference, impossible/future dates; CLI exits 1 (asserted); unknown ids and duplicates print as 'Rejected attestations (not counted as evidence)'; semantic claims go through validateSemanticClaim."
+      },
+      {
+        "id": "data",
+        "status": "n/a",
+        "evidence": "No schema/migration/storage changes."
+      },
+      {
+        "id": "ui",
+        "status": "n/a",
+        "evidence": "No TUI/web UI code changed; the diff is the audit domain."
+      },
+      {
+        "id": "architect_signoff",
+        "status": "pass",
+        "evidence": "Public API: ui/index.ts barrel (additive exports commentSpans/unterminatedComment/maskComments/contentOffset/masked/CommentSpan, consumed by the test suite) and the additive --ui-attestations CLI flag on audit full/release-report. Alternatives considered and rejected: (1) no barrel, direct module imports — rejected: every consumer would re-derive the domain surface and drift from the legal-domain precedent (legal/scanner imported by audit.ts); (2) reuse the generic/legal attestation parser — rejected: UI manual controls have a different vocabulary (UI_MANUAL_CONTROLS ids) and validation (calendar-date check); (3) per-detector comment skipping instead of one masked() filter — rejected: round 2 proved exactly this fails, readers bypassed the mask; the single per-kind filter is the invariant. Rollback path: all registry/report/workflow/CLI edits are append-only hunks (CORE_RULES spread, one workflow option, one report line, one prompt line, two CLI flag blocks); reverting them and deleting packages/opencode/src/nocowboy/audit/ui/* restores master behaviour — no persisted state, no data migration, no external consumers (the CLI flag is additive, default off)."
+      },
+      {
+        "id": "wiring",
+        "status": "pass",
+        "evidence": "registry.ts CORE_RULES spread, workflow.ts opt-in ui pass, release-report.ts renderUiSection, audit.ts flags, semantic/prompt.ts injection — all verified in rounds 1-2, untouched by 9369e88119 (diff limited to ui readers, tests, docs). UI findings remain out of workflow.findings by assert."
+      },
+      {
+        "id": "tests-here",
+        "status": "pass",
+        "evidence": "Ran in this worktree on HEAD 9369e88119: 'bun test test/nocowboy/audit/ui/ui-ux.test.ts' → 76 pass / 0 fail / 412 expect() [1.70s]; 'bun test test/nocowboy/audit/release-report.test.ts' → 14 pass / 0 fail / 68 expects [1.08s]; 'bun run typecheck' (tsgo --noEmit) → exit 0; 'bun run scripts/quality-ratchet.ts' → ✅ quality ratchet passed, exit 0. Raw probes for both round-2 repros, positive controls, multi-line anchor and unterminated markup/style all behaved as required."
+      },
+      {
+        "id": "docs",
+        "status": "pass",
+        "evidence": "docs/features/audit-domain-ui-ux.md: the line-77 claim is replaced with the true mechanism (masking before every lexical read, both dialects, non-nesting, length/newline-preserving blanking, contentOffset anchoring, unterminated → named zone); the false :250-253 'CSS comments are not stripped / reported as hypothesis' claim is removed; honest limitations now state the real residual — a marker inside a string/regex/URL/template literal opens a believed span, failure direction is a visible false negative (unterminated spans name the file). 76 tests / 18 suites / 9 corpus counts verified against the file. Residual nits, not false statements: dead condition at accessibility.ts:323 and contentOf prefix collision (miss-direction, text.ts:383-389) remain — cosmetic follow-ups, no behaviour or evidence impact."
+      },
+      {
+        "id": "shared-files",
+        "status": "pass",
+        "evidence": "semantic/validator.ts SemanticRejection move and runner re-export untouched by this commit (pure type move, no cycle; typecheck 0)."
+      },
+      {
+        "id": "diff-scope",
+        "status": "pass",
+        "evidence": "git log --oneline -3: 9369e88119 (fix r3) → 7261d0ee87 (fix r2) → 3c6510507f (feat) on current trunk; git status --short: clean. 0a1cf4028c is the pre-rebase hash of 9369e88119. Fix touched only ui readers, the test file and the feature doc — exactly the requested scope."
+      }
+    ],
+    "at": "2026-11-10T00:47:02.579Z"
+  },
+  "verify": {
+    "tree": "64c323f8b2190b0b0833a11ad667e856599eb536",
+    "commands": [
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/ui/index.ts'",
+        "exit": 0,
+        "duration_ms": 6
+      },
+      {
+        "cmd": "test -f 'docs/features/audit-domain-ui-ux.md'",
+        "exit": 0,
+        "duration_ms": 9
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/ui/ui-ux.test.ts",
+        "exit": 0,
+        "duration_ms": 1483
+      },
+      {
+        "cmd": "bun run typecheck",
+        "exit": 0,
+        "duration_ms": 282
+      }
+    ],
+    "at": "2026-11-10T00:47:32.017Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/audit-domain-ui-ux",
+    "merged_sha": "9369e88119cbda427ba68fc979702bdbb225c576",
+    "head": "9369e88119cbda427ba68fc979702bdbb225c576",
+    "tree": "64c323f8b2190b0b0833a11ad667e856599eb536",
+    "at": "2026-11-10T00:47:32.106Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "9369e88119cb vs 9369e88119cb"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-09T22:37:46.182Z"
+  }
+}
