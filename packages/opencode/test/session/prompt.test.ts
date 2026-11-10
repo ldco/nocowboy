@@ -879,9 +879,11 @@ it.live("a user prompt queued while a routed hop runs does not preempt the hop",
 
       const inputs = yield* llm.inputs
       expect(inputs).toHaveLength(4)
-      // The second worker step is still the routed turn, not the user's prompt.
-      expect(capturedRequest(inputs[2]).last?.role).toBe("user")
-      expect(JSON.stringify(capturedRequest(inputs[2]).last)).toContain("<routed_task>")
+      // The second worker step is still the routed turn, not the user's prompt
+      // — and it continues from its own tool result instead of re-reading the
+      // assignment as a brand-new task (that re-injection is the worker loop).
+      expect(capturedRequest(inputs[2]).last?.role).toBe("tool")
+      expect(JSON.stringify(inputs[2])).not.toContain("<routed_task>")
       // ...and the user's prompt ran last, as its own normal turn.
       expect(capturedRequest(inputs[3]).last?.role).toBe("user")
       expect(JSON.stringify(inputs[3])).toContain("user follow-up")
@@ -911,6 +913,68 @@ it.live("a user prompt queued while a routed hop runs does not preempt the hop",
     { git: true, config: providerCfg },
   ),
   40_000,
+)
+
+// nocowboy_change: the worker loop (2026-11-10). The routed assignment used to
+// be re-appended as the newest user message on EVERY ReAct step: the worker's
+// own tool result was followed by "Execute the task below now", so the model
+// re-read its assignment as a brand-new task and restarted the same tool call.
+// `agent.steps` is unset (Infinity), so there was no ceiling — the worker
+// repeated the same work forever inside one routed turn.
+//
+// The assignment is delivered exactly once, on the hop's first model call.
+// Later steps continue from their tool results, exactly like a normal turn,
+// where the user message is persisted once and never re-sent.
+it.live("a routed turn delivers its assignment once and then continues from the tool result", () =>
+  provideTmpdirServer(
+    Effect.fnUntraced(function* ({ llm }) {
+      const prompt = yield* SessionPrompt.Service
+      const sessions = yield* Session.Service
+      const chat = yield* sessions.create({
+        title: "Routed assignment once",
+        permission: [{ permission: "*", pattern: "*", action: "allow" }],
+      })
+      yield* llm.push(
+        reply().text("#route: worker implement it\nImplement the follow-up.").stop(),
+        // Worker step 1: a tool call keeps the routed turn mid-ReAct.
+        reply().tool("write", { filePath: "routed-once.txt", content: "x" }),
+        // Worker step 2: the model finishes the work instead of restarting it.
+        reply().text("worker finished the follow-up").stop(),
+      )
+
+      const result = yield* prompt.prompt({
+        sessionID: chat.id,
+        agent: "auto",
+        parts: [{ type: "text", text: "build it" }],
+      })
+
+      const inputs = yield* llm.inputs
+      expect(inputs).toHaveLength(3)
+
+      // Step 1 receives the assignment as the user turn it must answer.
+      const stepOne = capturedRequest(inputs[1])
+      expect(stepOne.last?.role).toBe("user")
+      expect(JSON.stringify(stepOne.last)).toContain("<routed_task>")
+      expect(JSON.stringify(stepOne.last)).toContain("Implement the follow-up.")
+
+      // Step 2 continues the SAME hop from the tool result. A re-appended
+      // assignment here is the loop: the model reads it as a new task and
+      // repeats the tool call instead of finishing.
+      const stepTwo = capturedRequest(inputs[2])
+      expect(stepTwo.last?.role).toBe("tool")
+      expect(JSON.stringify(stepTwo)).not.toContain("<routed_task>")
+
+      expect(result.info.role).toBe("assistant")
+      if (result.info.role === "assistant") {
+        expect(result.info.agent).toBe("worker")
+        expect(
+          result.parts.some((part) => part.type === "text" && part.text.includes("worker finished the follow-up")),
+        ).toBe(true)
+      }
+    }),
+    { git: true, config: providerCfg },
+  ),
+  30_000,
 )
 
 // nocowboy_change: a handoff that is not executed must be visible. Routing to
@@ -1683,12 +1747,32 @@ it.live("autopilot honours a goal budget larger than the per-turn default", () =
         noReply: true,
         parts: [{ type: "text", text: "start" }],
       })
-      yield* llm.text("turn one")
+      // Every turn must change the repository: the goal-liveness guard stops a
+      // run whose fingerprint never moves ("no work is not progress"), so a
+      // text-only fixture cannot exercise the TURN budget. Each of the ten turns
+      // writes a real file, then reports. The goal judge takes a model call of
+      // its own, so its request is matched separately — otherwise it consumes
+      // the turn's next reply and only some turns make progress.
+      const judge = (hit: { body: Record<string, unknown> }) =>
+        JSON.stringify(hit.body).includes("You are evaluating a stop-condition hook")
+      for (let turn = 0; turn < 10; turn++) {
+        yield* llm.pushMatch(judge, reply().text('{"ok":false,"reason":"still working"}').stop())
+        yield* llm.tool("write", { filePath: `progress-${turn}.txt`, content: `${turn}` })
+        // A distinct final per turn: three identical finals are a liveness stop
+        // of their own, and this test is about the TURN budget.
+        yield* llm.text(`turn ${turn + 1} complete`)
+      }
 
       yield* prompt.loop({ sessionID: session.id })
 
       const msgs = yield* MessageV2.filterCompactedEffect(session.id)
       const assistants = msgs.filter((m) => m.info.role === "assistant")
+      // The fixture did real work: a write per turn. Without it the liveness
+      // guard (correctly) stops the run for making no progress.
+      const writes = msgs.flatMap((m) => m.parts).filter((p) => p.type === "tool")
+      expect(writes.length).toBeGreaterThan(0)
+      expect(writes.every((p) => p.type === "tool" && p.state.status === "completed")).toBe(true)
+      expect(yield* Effect.promise(() => Bun.file(path.join(dir, "progress-0.txt")).exists())).toBe(true)
       // More turns than the per-turn default cap: the goal budget drove the run.
       expect(assistants.length).toBeGreaterThan(9)
     }),

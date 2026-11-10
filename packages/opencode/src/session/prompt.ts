@@ -2926,15 +2926,23 @@ export const layer = Layer.effect(
           const format = lastUser.format ?? { type: "text" as const }
           if (format.type === "json_schema") system.push(STRUCTURED_OUTPUT_SYSTEM_PROMPT)
           // nocowboy_change: the routed turn's assignment is a synthetic USER
-          // message, appended last. As a system block it sat after a request
-          // whose final message was the previous agent's assistant text; a
-          // model continues that text instead of answering it and reproduced
-          // the task verbatim. The echo was then re-parsed as a new handoff and
-          // dropped as a self-route — no work, "Handoff ignored". A user turn is
-          // answered, not continued.
-          const routedMessages: ModelMessage[] = input.routedTask
-            ? [...modelMsgs, { role: "user", content: renderRoutedTask(input.routedTask) }]
-            : modelMsgs
+          // message, delivered ONCE — on the hop's first model call. As a
+          // system block it sat after a request whose final message was the
+          // previous agent's assistant text; a model continues that text
+          // instead of answering it and reproduced the task verbatim (the echo
+          // bug). A user turn is answered, not continued.
+          //
+          // It must NOT be re-appended on later steps. The request would then
+          // end with the same imperative after the model's own tool result, the
+          // agent would read its assignment as brand new and restart the same
+          // work forever (`agent.steps` is unset). A normal turn keeps its user
+          // message because it is persisted; the routed one is model-only, so
+          // step 1 is the single delivery and later steps continue from their
+          // tool results exactly like a normal ReAct turn.
+          const routedMessages: ModelMessage[] =
+            input.routedTask && step === 1
+              ? [...modelMsgs, { role: "user", content: renderRoutedTask(input.routedTask) }]
+              : modelMsgs
           const result = yield* handle.process({
             user: lastUser,
             agent,
