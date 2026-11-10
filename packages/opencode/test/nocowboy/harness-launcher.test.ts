@@ -6,9 +6,10 @@ import {
   SCOPE_MEMORY_MAX,
   SCOPE_SLICE,
   SOFT_LIMIT_ENV,
-  SUPERVISOR_ENV,
+  SUPERVISOR_ARG,
   anonBytes,
   defaultSoftLimitBytes,
+  isCompiledMain,
   lastSessionFile,
   resumeArgs,
   scopeArgv,
@@ -104,30 +105,63 @@ describe("argv shapes", () => {
     ])
   })
 
-  it("strips only the binary when run as a compiled executable", () => {
-    expect(userArgv(["/usr/bin/harness", "nocowboy"], "/usr/bin/harness", "/usr/bin/harness")).toEqual(["nocowboy"])
+  it("strips the interpreter slot a compiled binary reports (Bun 1.3.14)", () => {
+    expect(
+      userArgv(["bun", "/$bunfs/root/harness-run", "nocowboy", "--help"], "/$bunfs/root/harness-run", "/usr/bin/harness"),
+    ).toEqual(["nocowboy", "--help"])
   })
 
-  it("re-invokes itself the same way it was started", () => {
-    expect(selfArgv("/bin/bun", "/bin/bun")).toEqual(["/bin/bun"])
-    expect(selfArgv("/repo/scripts/tools/harness-run.ts", "/bin/bun")).toEqual([
+  it("keeps a user command named like the interpreter", () => {
+    expect(
+      userArgv(["bun", "/$bunfs/root/harness-run", "bun", "script.ts"], "/$bunfs/root/harness-run", "/usr/bin/harness"),
+    ).toEqual(["bun", "script.ts"])
+  })
+
+  it("recognises a compiled entry by its bundle path, not by main !== exec", () => {
+    expect(isCompiledMain("/$bunfs/root/harness-run")).toBe(true)
+    expect(isCompiledMain("/repo/scripts/tools/harness-run.ts")).toBe(false)
+    // A compiled binary always reports main !== exec, so that comparison says
+    // nothing about the entry shape and must not be used as the discriminator.
+    expect(isCompiledMain("/home/ldco/.local/lib/no-cowboy/harness-run")).toBe(false)
+  })
+
+  it("re-invokes a source entry through the interpreter", () => {
+    expect(selfArgv("/repo/scripts/tools/harness-run.ts", "/bin/bun", false)).toEqual([
       "/bin/bun",
       "/repo/scripts/tools/harness-run.ts",
     ])
   })
 
-  it("carries the scope, the cap and the supervisor switch", () => {
+  it("re-invokes a compiled binary without repeating its bundle path", () => {
+    // The bundle path is already implicit in the executable argv; passing it
+    // again becomes a user argument that hides the supervisor marker.
+    expect(selfArgv("/$bunfs/root/harness-run", "/usr/bin/harness", true)).toEqual(["/usr/bin/harness"])
+  })
+
+  it("keeps the supervisor marker first for the compiled re-entry", () => {
+    expect(
+      userArgv(
+        ["bun", "/$bunfs/root/harness-run", SUPERVISOR_ARG, "/bin/echo", "HELLO"],
+        "/$bunfs/root/harness-run",
+        "/usr/bin/harness",
+      ),
+    ).toEqual([SUPERVISOR_ARG, "/bin/echo", "HELLO"])
+  })
+
+  it("carries the scope, the cap and the supervisor token for a source entry", () => {
     const argv = scopeArgv({
       command: ["nocowboy", "--session", "ses_1"],
       main: "/repo/scripts/tools/harness-run.ts",
       exec: "/bin/bun",
+      compiled: false,
       env: { [SOFT_LIMIT_ENV]: "777" },
     })
     expect(argv[0]).toBe("systemd-run")
     expect(argv).toContain(`--slice=${SCOPE_SLICE}`)
     expect(argv).toContain(`MemoryMax=${SCOPE_MEMORY_MAX}`)
-    expect(argv).toContain(`--setenv=${SUPERVISOR_ENV}=1`)
-    expect(argv).toContain(`--setenv=${SOFT_LIMIT_ENV}=777`)
+    // The per-scope soft limit is the only inherited variable; the supervisor
+    // marker is an argv token and must never travel as an env var.
+    expect(argv.filter((arg) => arg.startsWith("--setenv="))).toEqual([`--setenv=${SOFT_LIMIT_ENV}=777`])
     // Everything after `--` is the command systemd must run: the launcher
     // re-entry followed by the user's argv, unchanged.
     const tail = argv.slice(argv.indexOf("--"))
@@ -135,10 +169,63 @@ describe("argv shapes", () => {
       "--",
       "/bin/bun",
       "/repo/scripts/tools/harness-run.ts",
+      SUPERVISOR_ARG,
       "nocowboy",
       "--session",
       "ses_1",
     ])
+  })
+
+  it("re-enters a compiled binary as [exec, marker, ...command]", () => {
+    const argv = scopeArgv({
+      command: ["/bin/echo", "HELLO"],
+      main: "/$bunfs/root/harness-run",
+      exec: "/home/ldco/.local/lib/no-cowboy/harness-run",
+      compiled: true,
+      env: { [SOFT_LIMIT_ENV]: "777" },
+    })
+    const tail = argv.slice(argv.indexOf("--"))
+    expect(tail).toEqual(["--", "/home/ldco/.local/lib/no-cowboy/harness-run", SUPERVISOR_ARG, "/bin/echo", "HELLO"])
+  })
+})
+
+describe("scope re-entry", () => {
+  it("enters the scope once instead of recursing scope per level", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nc-harness-shim-"))
+    const countFile = path.join(dir, "calls")
+    const shim = path.join(dir, "systemd-run")
+    fs.writeFileSync(
+      shim,
+      [
+        "#!/bin/sh",
+        // Count invocations; a recursive launcher keeps calling back.
+        'count=0',
+        '[ -f "' + countFile + '" ] && count=$(cat "' + countFile + '")',
+        "count=$((count + 1))",
+        'echo "$count" > "' + countFile + '"',
+        // Fail loudly instead of hanging if the launcher still recurses.
+        'if [ "$count" -gt 3 ]; then echo "shim: recursive scope entry" >&2; exit 97; fi',
+        // Standing in for systemd: run the argv after the option terminator.
+        'while [ "$#" -gt 0 ]; do',
+        '  if [ "$1" = "--" ]; then shift; break; fi',
+        "  shift",
+        "done",
+        'exec "$@"',
+      ].join("\n") + "\n",
+      { mode: 0o755 },
+    )
+
+    const entry = path.resolve(import.meta.dir, "../../../../scripts/tools/harness-run.ts")
+    const proc = Bun.spawnSync([process.execPath, entry, "/bin/echo", "HELLO"], {
+      env: { ...process.env, PATH: `${dir}:${process.env.PATH ?? ""}` },
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+
+    expect(proc.stderr.toString()).not.toContain("recursive scope entry")
+    expect(proc.exitCode).toBe(0)
+    expect(proc.stdout.toString()).toContain("HELLO")
+    expect(fs.readFileSync(countFile, "utf8").trim()).toBe("1")
   })
 })
 

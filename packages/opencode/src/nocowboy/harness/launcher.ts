@@ -18,8 +18,9 @@
  * only used when no id was recorded.
  *
  * The supervisor and the launcher are one file: the scope re-invokes this same
- * entry with `NOCOWBOY_HARNESS_SUPERVISOR=1`, so systemd never has to expand a
- * variable inside an argv string.
+ * entry with `SUPERVISOR_ARG` as its first argument, so systemd never has to
+ * expand a variable inside an argv string, and a shell started by the contained
+ * command cannot inherit the marker.
  */
 import fs from "node:fs"
 import os from "node:os"
@@ -41,7 +42,16 @@ export function defaultSoftLimitBytes(): number {
 
 export const POLL_MS = 2_000
 export const RESPAWN_DELAY_MS = 2_000
-export const SUPERVISOR_ENV = "NOCOWBOY_HARNESS_SUPERVISOR"
+/**
+ * Explicit re-entry marker for the supervisor.
+ *
+ * The supervisor is the same file re-invoked inside the scope. Keying that on an
+ * environment variable alone is wrong: every shell started by the command inside
+ * the scope inherits it, so `harness <cmd>` typed in a running harness would
+ * believe it is the supervisor and skip the scope (measured 2026-11-10). An argv
+ * marker belongs to exactly one invocation.
+ */
+export const SUPERVISOR_ARG = "__harness_supervisor__"
 export const SOFT_LIMIT_ENV = "HARNESS_SOFT_LIMIT_BYTES"
 export const LAST_SESSION_ENV = "NOCOWBOY_LAST_SESSION_FILE"
 
@@ -118,13 +128,41 @@ export function selfScopeAnon(): number | undefined {
  * to run its own file as a command.
  */
 export function userArgv(argv: readonly string[], main: string, exec: string): string[] {
-  const start = argv[0] === exec && argv[1] === main ? 2 : 1
-  return argv.slice(start)
+  const args = [...argv]
+  const basename = (value: string) => value.slice(value.lastIndexOf("/") + 1)
+  // `bun script.ts a b` -> [/path/bun, script, a, b]; a compiled binary reports
+  // [bun, /$bunfs/root/<name>, a, b] on Bun 1.3.14 (argv[0] is the interpreter,
+  // not the executable). Strip the interpreter slot and the script/bundle path;
+  // a user command literally named `bun` survives because only the leading
+  // interpreter slot is removed.
+  if (args[0] !== undefined && (args[0] === exec || basename(args[0]) === "bun" || basename(args[0]) === "node")) {
+    args.shift()
+  }
+  if (args[0] === main) args.shift()
+  return args
+}
+
+/**
+ * True when this process is a compiled standalone binary.
+ *
+ * Measured on Bun 1.3.14: a compiled binary reports
+ * `Bun.argv = ["bun", "/$bunfs/root/<name>", ...userArgs]` with `Bun.main` set to
+ * that `$bunfs` path and `process.execPath` set to the real ELF path, so
+ * `main !== exec` is always true there and distinguishes nothing. Deriving the
+ * entry shape from it made the scope inject the bundle path as an extra argument,
+ * which hid the supervisor marker and recursed one scope per level
+ * (measured 2026-11-10). The bundle mount point is the observable that actually
+ * separates the two shapes.
+ */
+export function isCompiledMain(main: string): boolean {
+  return main.startsWith("/$bunfs/")
 }
 
 /** argv that re-invokes this launcher under `bun`/the compiled binary. */
-export function selfArgv(main: string, exec: string): string[] {
-  return main === exec ? [exec] : [exec, main]
+export function selfArgv(main: string, exec: string, compiled: boolean): string[] {
+  // A compiled binary already carries its bundle: the executable path is the
+  // whole invocation, and passing `main` again would become a user argument.
+  return compiled ? [exec] : [exec, main]
 }
 
 /** The systemd-run argv that enters the per-instance scope. */
@@ -132,6 +170,7 @@ export function scopeArgv(input: {
   command: readonly string[]
   main: string
   exec: string
+  compiled: boolean
   env?: NodeJS.ProcessEnv
 }): string[] {
   const env = input.env ?? process.env
@@ -147,10 +186,12 @@ export function scopeArgv(input: {
     `MemoryMax=${SCOPE_MEMORY_MAX}`,
     "-p",
     `MemorySwapMax=${SCOPE_MEMORY_SWAP_MAX}`,
-    `--setenv=${SUPERVISOR_ENV}=1`,
+    // The supervisor marker travels as argv, not as an inherited env var: a
+    // shell started by the contained command must not look like the supervisor.
     `--setenv=${SOFT_LIMIT_ENV}=${softLimitBytes(env)}`,
     "--",
-    ...selfArgv(input.main, input.exec),
+    ...selfArgv(input.main, input.exec, input.compiled),
+    SUPERVISOR_ARG,
     ...input.command,
   ]
 }
@@ -211,8 +252,8 @@ async function supervisor(command: readonly string[], env: NodeJS.ProcessEnv): P
   }
 }
 
-async function inScope(command: readonly string[], env: NodeJS.ProcessEnv): Promise<number> {
-  const argv = scopeArgv({ command, main: Bun.main, exec: process.execPath, env })
+async function inScope(command: readonly string[], env: NodeJS.ProcessEnv, compiled: boolean): Promise<number> {
+  const argv = scopeArgv({ command, main: Bun.main, exec: process.execPath, compiled, env })
   let child: Bun.Subprocess<"inherit", "inherit", "inherit">
   try {
     child = Bun.spawn(argv, { stdin: "inherit", stdout: "inherit", stderr: "inherit" })
@@ -235,9 +276,11 @@ export async function main(
   argv: readonly string[] = userArgv(Bun.argv, Bun.main, process.execPath),
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<number> {
-  const args = argv[0] === "--" ? argv.slice(1) : argv
+  const args = [...(argv[0] === "--" ? argv.slice(1) : argv)]
   if (args.length === 0) return printUsage(2)
-  if (env[SUPERVISOR_ENV] === "1") return supervisor(args, env)
   if (args[0] === "-h" || args[0] === "--help") return printUsage(0)
-  return inScope(args, env)
+  // Explicit re-entry only: a stale inherited env var must not turn a user's
+  // `harness` call into a supervisor that never enters the scope.
+  if (args[0] === SUPERVISOR_ARG) return supervisor(args.slice(1), env)
+  return inScope(args, env, isCompiledMain(Bun.main))
 }
