@@ -49,8 +49,11 @@ Legacy-формат (`meta.json` + `heartbeat`, пишет `Flock` в
 - `packages/opencode/src/nocowboy/roadmap/runner-queue.ts` — reaper перед локом очереди
 - `packages/opencode/test/nocowboy/file-lock.test.ts` — тесты
 
-Часть реализации уже лежит в `stash@{0}` (typecheck зелёный, тестов нет) — брать
-её как старт, не переписывать.
+Часть реализации уже лежит в ветке `wip/harness-lock-reaper` (коммит `3fd84f4d34`,
+база `703b61864f`; typecheck был зелёный, тестов нет) — брать её как старт, не
+переписывать. Ветка отстаёт от `master`, а `trunk-lock.ts` и `file-lock.ts`
+менялись после её базы: при взятии в работу сначала rebase и разбор конфликтов.
+Относительно списка ниже не реализованы reaper в `runner-queue.ts` и все тесты.
 
 ## AC
 
