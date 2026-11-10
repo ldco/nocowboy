@@ -78,6 +78,11 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/audit-quality-gate.md
+  `verify:file packages/opencode/src/nocowboy/audit/quality-gate/index.ts`
+  `verify:file docs/features/audit-quality-gate.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/quality-gate/`
+  `verify:cmd cd packages/opencode && bun run audit:quality-gate --no-gate`
+  `verify:typecheck`
 - ⬜ Audit release acceptance
   > > Релиз v1.27.0. Приёмка полной функции, а не заявление о ней.
   >

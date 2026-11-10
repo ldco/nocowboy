@@ -325,7 +325,28 @@
       "review": {
         "attempts": 1,
         "started_at": "2026-11-10T01:09:04.192Z"
-      }
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/quality-gate/index.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-quality-gate.md"
+        },
+        {
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/audit/quality-gate/"
+        },
+        {
+          "type": "cmd",
+          "command": "cd packages/opencode && bun run audit:quality-gate --no-gate"
+        },
+        {
+          "type": "typecheck"
+        }
+      ]
     },
     {
       "id": "audit-release-acceptance",
