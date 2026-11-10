@@ -767,13 +767,29 @@ function saveCheckpoint(path: string, checkpoint: OrchestratorCheckpoint): void 
 }
 
 /**
- * Identity of the audited tree: HEAD plus the working-tree state. A resume may
- * only skip a domain whose tree is byte-identical to the run that finished it;
- * a changed file, a new commit or a different date invalidates it.
+ * Paths the orchestrator writes itself. They are outputs of a run, not part of
+ * the tree it audited, so they must not enter the resume identity: without the
+ * exclusions a checkpoint saved before its artifact is written could never match
+ * on the next run (`git status` would show `?? docs/audit/<date>-…`), and every
+ * domain would restart — paying the agent pass twice. A genuine source edit
+ * still shows up and still invalidates the checkpoint.
+ */
+const FINGERPRINT_EXCLUDES = ["docs/audit", ".nocowboy/audit"] as const
+
+/**
+ * Identity of the audited tree: HEAD plus the working-tree state, minus the
+ * paths this module and the audit workflow write (`docs/audit`, the checkpoint
+ * and the workflow cache under `.nocowboy/audit`). A resume may only skip a
+ * domain whose tree is byte-identical to the run that finished it; a changed
+ * file, a new commit or a different date invalidates it.
  */
 export function treeFingerprint(root: string, date: string, git: GitText = defaultGitText): string {
   const head = git(["rev-parse", "HEAD"], root) ?? "no-head"
-  const status = git(["status", "--porcelain"], root) ?? ""
+  const status =
+    git(
+      ["status", "--porcelain", "--", ".", ...FINGERPRINT_EXCLUDES.map((path) => `:(exclude)${path}`)],
+      root,
+    ) ?? ""
   return createHash("sha256").update(JSON.stringify([root, date, head, status])).digest("hex")
 }
 

@@ -177,6 +177,24 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
   return { promise, resolve: () => box.resolve() }
 }
 
+
+/** A REAL git repository: the fingerprint must be proven against actual git. */
+function gitRepo(): string {
+  const root = tree()
+  const run = (...args: string[]) => {
+    const result = Bun.spawnSync(["git", ...args], { cwd: root, stdout: "pipe", stderr: "pipe" })
+    if (result.exitCode !== 0) {
+      throw new Error(`git ${args.join(" ")} failed: ${result.stderr.toString()}`)
+    }
+  }
+  run("init", "-q")
+  run("config", "user.email", "audit@example.com")
+  run("config", "user.name", "Audit")
+  run("add", "-A")
+  run("commit", "-q", "-m", "init")
+  return root
+}
+
 function options(root: string, overrides: Partial<Parameters<typeof runAuditOrchestrator>[0]> = {}) {
   return { root, date: DATE, resume: false, checkpointPath: null as string | null, ...overrides }
 }
@@ -581,6 +599,52 @@ describe("resumption", () => {
     const third = await run("head-2")
     expect(third.domains[0]!.status).toBe("completed")
     expect(calls).toBe(2)
+  })
+
+  test("resume survives the artifact the run itself wrote on a real git tree", async () => {
+    const root = gitRepo()
+    let calls = 0
+    const domain = fakeDomain("project", async () => {
+      calls += 1
+      return { status: "completed", ok: true, markdown: "# project\n" }
+    })
+    // No gitText seam: the real `git status` decides, which is the production path.
+    const run = () =>
+      runAuditOrchestrator({ root, date: DATE, domains: ["project"], resume: true }, { domains: { project: domain } })
+
+    const first = await run()
+    expect(first.domains[0]!.status).toBe("completed")
+    expect(calls).toBe(1)
+    expect(existsSync(orchestratorReportPath(root, DATE, "project"))).toBe(true)
+    // The write really is visible to git: `?? docs/audit/` is exactly what made
+    // a fingerprint captured before the write impossible to match afterwards.
+    const status = Bun.spawnSync(["git", "status", "--porcelain"], { cwd: root, stdout: "pipe" }).stdout.toString()
+    expect(status).toContain("docs/audit/")
+
+    const second = await run()
+    expect(second.domains[0]!.status).toBe("resumed")
+    expect(calls).toBe(1)
+    expect(second.exitCode).toBe(0)
+
+    // Sensitivity is not traded away: an unrelated source edit still invalidates.
+    mkdirSync(join(root, "src"), { recursive: true })
+    writeFileSync(join(root, "src", "a.ts"), "export const a = 1\n")
+    const third = await run()
+    expect(third.domains[0]!.status).toBe("completed")
+    expect(calls).toBe(2)
+  })
+
+  test("the status pathspec excludes the orchestrator's own outputs", () => {
+    const seen: string[][] = []
+    treeFingerprint(tree(), DATE, (args) => {
+      seen.push([...args])
+      return args[0] === "rev-parse" ? "head" : ""
+    })
+    const status = seen.find((args) => args[0] === "status")
+    expect(status).toBeDefined()
+    expect(status).toContain("--porcelain")
+    expect(status).toContain(":(exclude)docs/audit")
+    expect(status).toContain(":(exclude).nocowboy/audit")
   })
 
   test("a failed domain is not recorded, so the next run continues it", async () => {
