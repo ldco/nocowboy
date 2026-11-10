@@ -493,7 +493,7 @@
     {
       "id": "audit-orchestrator",
       "title": "Audit orchestrator",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level",
@@ -526,8 +526,10 @@
         }
       ],
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-10T00:24:47.446Z"
+        "started_at": "2026-11-10T00:24:47.446Z",
+        "merged_at": "2026-11-10T00:36:24.854Z",
+        "merged_sha": "288dcab962e089ec07e1f834375a4f1eae725352",
+        "attempts": 1
       }
     },
     {
