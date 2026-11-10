@@ -100,6 +100,12 @@ export function resolvePerfBudgets(
   }
   for (const declaration of declared) {
     for (const budget of declaration.budgets) {
+      const definition = perfMetric(budget.metric)
+      // A resolved budget is a ceiling. A higher-is-better metric has no
+      // ceiling: the artifact parser refuses such a declaration with a named
+      // failure, and this guard keeps a hand-built declaration from becoming a
+      // breach on an improvement. The metric then stays `unbudgeted`.
+      if (!definition || definition.direction !== "lower") continue
       budgets.set(budget.metric, {
         metric: budget.metric,
         max: budget.max,
@@ -126,6 +132,11 @@ export function evaluatePerfBudgets(
     const budget = byMetric.get(measurement.metric)
     const definition = perfMetric(measurement.metric)
     if (!budget || !definition) continue
+    // `max` is a ceiling, so only a lower-is-better metric can be evaluated:
+    // the trend path already honours direction, and the budget path must not
+    // disagree with it. `resolvePerfBudgets` never produces such a budget; this
+    // guard closes the exported-function path as well.
+    if (definition.direction !== "lower") continue
     const delta = roundTo(measurement.value - budget.max, definition.unit === "ratio" ? 3 : 2)
     outcomes.push({
       metric: measurement.metric,

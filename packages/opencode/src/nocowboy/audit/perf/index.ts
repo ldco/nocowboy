@@ -374,7 +374,21 @@ function buildCoverage(input: {
       }
       case "trend": {
         if (!input.read.baseline) {
-          entries.push({ id: row.id, title: row.title, status: "unchecked", files: 0, findings: 0, reason: row.needs })
+          // A trend that was not computed because two artifacts claimed the
+          // baseline is named as an ambiguity, not as "no baseline artifact":
+          // the reader would otherwise look for a file that is already there.
+          const baselines = input.read.artifacts.filter((artifact) => artifact.kind === "baseline")
+          const ambiguous = baselines.length > 1
+          entries.push({
+            id: row.id,
+            title: row.title,
+            status: "unchecked",
+            files: baselines.length,
+            findings: 0,
+            reason: ambiguous
+              ? `more than one baseline artifact (${baselines.map((artifact) => artifact.path).join(", ")}); the trend was not computed`
+              : row.needs,
+          })
           break
         }
         if (input.trend.length === 0) {

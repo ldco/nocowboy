@@ -150,7 +150,17 @@ export function parsePerfBudgetsValue(value: unknown, path: string): PerfBudgetD
     const budget = asRecord(entry)
     if (!budget) throw new Error(`${path}: budget ${index} must be an object`)
     const metric = requireString(budget.metric, `${path}: budget ${index} metric`)
-    if (!perfMetric(metric)) throw new Error(`${path}: budget ${index} names unknown metric "${metric}"`)
+    const definition = perfMetric(metric)
+    if (!definition) throw new Error(`${path}: budget ${index} names unknown metric "${metric}"`)
+    // A declared budget is a ceiling (`max`). A higher-is-better metric has no
+    // ceiling: a ceiling on throughput or a cache hit rate would report an
+    // improvement as a breach. The declaration is refused by name instead of
+    // being read backwards; the metric then stays `unbudgeted`.
+    if (definition.direction === "higher") {
+      throw new Error(
+        `${path}: budget ${index} (${metric}) declares a max, but ${metric} is higher-is-better; a ceiling would flag an improvement as a breach`,
+      )
+    }
     const max = requireNumber(budget.max, `${path}: budget ${index} (${metric}) max`)
     const tolerance =
       budget.maxRegressionPercent === undefined
@@ -548,18 +558,25 @@ export function readPerfArtifacts(files: readonly SourceFile[]): PerfArtifactRea
     })
   }
 
+  // One budget per metric, first declaration wins. The set is updated as each
+  // entry is accepted, so a duplicate *inside one artifact* is caught too — not
+  // only a duplicate between two artifacts. Every duplicate is named; the later
+  // value is never used.
   const seenBudgets = new Set<string>()
   const uniqueBudgets: PerfArtifactRead["declaredBudgets"] = []
   for (const declaration of declaredBudgets) {
-    const [duplicate] = declaration.budgets.filter((budget) => seenBudgets.has(budget.metric))
-    if (duplicate) {
-      failures.push({
-        path: declaration.path,
-        reason: `budget for "${duplicate.metric}" is declared more than once; the later declaration was not used`,
-      })
+    const fresh: PerfBudgetDeclaration[] = []
+    for (const budget of declaration.budgets) {
+      if (seenBudgets.has(budget.metric)) {
+        failures.push({
+          path: declaration.path,
+          reason: `budget for "${budget.metric}" is declared more than once; the later declaration was not used`,
+        })
+        continue
+      }
+      seenBudgets.add(budget.metric)
+      fresh.push(budget)
     }
-    const fresh = declaration.budgets.filter((budget) => !seenBudgets.has(budget.metric))
-    for (const budget of fresh) seenBudgets.add(budget.metric)
     if (fresh.length > 0) uniqueBudgets.push({ path: declaration.path, budgets: fresh })
   }
 

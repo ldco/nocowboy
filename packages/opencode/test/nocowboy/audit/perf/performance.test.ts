@@ -15,6 +15,7 @@ import {
   runPerfAudit,
 } from "@/nocowboy/audit/perf/index"
 import { PERF_METRICS } from "@/nocowboy/audit/perf/types"
+import { resolvePerfBudgets } from "@/nocowboy/audit/perf/budgets"
 
 function project(files: Record<string, string>): string {
   const root = mkdtempSync(join(tmpdir(), "nocowboy-perf-"))
@@ -120,6 +121,35 @@ describe("budgets: a breach carries the number and the percentage", () => {
     expect(result.unbudgeted.map((entry) => entry.metric)).toEqual(["web.bundle.initialKb"])
     expect(row(result, "budgets")?.status).toBe("unchecked")
     expect(row(result, "budgets")?.reason).toContain("web.bundle.initialKb")
+  })
+
+  test("a max budget on a higher-is-better metric is refused, never read as a ceiling", () => {
+    // cache.hitRate = 0.95 against max 0.9 is an improvement. A ceiling would
+    // report it as an error/confirmed breach; the declaration is refused by
+    // name instead and the metric stays unbudgeted.
+    const root = project({
+      "perf/report.json": report({ "cache.hitRate": 0.95 }),
+      "perf/budgets.json": budgets([{ metric: "cache.hitRate", max: 0.9 }]),
+    })
+    const result = runPerfAudit(root)
+    expect(result.findings).toEqual([])
+    expect(result.budgets).toEqual([])
+    expect(result.unbudgeted.map((entry) => entry.metric)).toEqual(["cache.hitRate"])
+    const failure = result.failures.find((entry) => entry.path === "perf/budgets.json")
+    expect(failure?.reason).toContain("higher-is-better")
+    expect(failure?.reason).toContain("cache.hitRate")
+    expect(row(result, "budgets")?.status).toBe("unchecked")
+    expect(row(result, "budgets")?.reason).toContain("cache.hitRate")
+  })
+
+  test("the resolver never turns a higher-is-better declaration into a ceiling", () => {
+    const resolved = resolvePerfBudgets([
+      { path: "perf/budgets.json", budgets: [{ metric: "api.throughput", max: 1000 }] },
+    ])
+    // The catalog thresholds are still resolved; the higher-is-better
+    // declaration is not one of them.
+    expect(resolved.some((budget) => budget.metric === "api.throughput")).toBe(false)
+    expect(resolved.find((budget) => budget.metric === "web.lcp")?.declared).toBe(false)
   })
 })
 
@@ -284,6 +314,44 @@ describe("artifacts: only real measurements are used", () => {
 
     const range = runPerfAudit(project({ "perf/report.json": report({ "web.cls": 12 }) }))
     expect(range.failures[0]?.reason).toContain("must be between 0 and 1")
+  })
+
+  test("a budget declared twice inside one artifact is a named failure and the first value wins", () => {
+    // The later duplicate used to be accepted silently, so a bogus 100 replaced
+    // a declared 2500 and a fast page was reported as a breach.
+    const root = project({
+      "perf/report.json": report({ "web.lcp": 900 }),
+      "perf/budgets.json": budgets([
+        { metric: "web.lcp", max: 2500 },
+        { metric: "web.lcp", max: 100 },
+      ]),
+    })
+    const result = runPerfAudit(root)
+    expect(result.findings).toEqual([])
+    expect(result.budgets).toEqual([expect.objectContaining({ metric: "web.lcp", max: 2500, status: "pass" })])
+    const failure = result.failures.find((entry) => entry.reason.includes('budget for "web.lcp" is declared more than once'))
+    expect(failure).toBeDefined()
+    expect(failure?.path).toBe("perf/budgets.json")
+    expect(failure?.reason).toContain("the later declaration was not used")
+  })
+
+  test("two baseline artifacts are a named failure and the trend is not computed", () => {
+    // Picking one baseline would invent which "before" is the truth; the trend
+    // is refused and the row names the ambiguity instead of a missing file.
+    const root = project({
+      "perf/report.json": report({ "web.lcp": 1200 }),
+      "perf/baseline.json": baseline({ "web.lcp": 1000 }),
+      "perf/baseline-old.json": baseline({ "web.lcp": 3000 }),
+    })
+    const result = runPerfAudit(root)
+    expect(result.trend).toEqual([])
+    expect(result.findings).toEqual([])
+    const failure = result.failures.find((entry) => entry.reason.includes("more than one baseline artifact"))
+    expect(failure).toBeDefined()
+    expect(failure?.reason).toContain("perf/baseline.json")
+    expect(failure?.reason).toContain("perf/baseline-old.json")
+    expect(row(result, "trend")?.status).toBe("unchecked")
+    expect(row(result, "trend")?.reason).toContain("more than one baseline")
   })
 
   test("the artifact catalog is the only source of unit and direction", () => {
