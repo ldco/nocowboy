@@ -407,14 +407,14 @@
     {
       "id": "audit-domain-ui-ux",
       "title": "Audit domain ui ux",
-      "status": "in_review",
+      "status": "blocked",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level",
         "audit-model-policy",
         "audit-agent-sandbox"
       ],
-      "notes": "> Релиз v1.27.0. UI/UX и доступность — полный домен, а не «alt у картинок».\n\n## Контекст\n\nАудит не покрывает UI/UX: нет рендера, скриншотов, a11y-замеров, клавиатурной навигации, контраста,\nадаптивности, текстов интерфейса, i18n/RTL. Это требует запуска приложения/компонентов.\n\n## Что проверяем\n\n- **Доступность (WCAG 2.2):** semantic HTML, alt, labels, aria, roles, контраст, фокус, порядок табуляции,\n  screen reader, reduced motion, zoom 200%, touch targets, error identification.\n- **Клавиатура:** всё доступно с клавиатуры, focus trap, escape, возврат фокуса, skip links.\n- **Состояния:** loading/empty/error/partial, skeleton, retry, offline, permission denied.\n- **Формы:** labels, validation, ошибки у поля, autocomplete, ввод с клавиатуры, сохранение.\n- **Опасные действия:** подтверждение, undo, destructive styling, защита от случайного удаления.\n- **Адаптивность:** mobile/tablet/desktop, touch, safe areas, orientation.\n- **i18n/RTL:** строки, плюрализация, даты/числа, RTL-зеркалирование, длинные переводы.\n- **Копирайтинг:** понятность, тон, ошибки, пустые состояния, микрокопи.\n- **Визуальная иерархия:** читаемость, плотность, консистентность взаимодействий.\n\n## Как проверяем\n\n- Детерминированно: axe-правила, контраст, touch targets, semantic HTML, i18n-ключи.\n- Semantic: UX-потоки, состояния, копирайт, опасные действия — с контекстом и скриншотами.\n- Ручное: экспертная UX-оценка, screen reader — attestation со witness.\n\n## Точки кода\n\n- новый `packages/opencode/src/nocowboy/audit/ui/*`\n- browser tooling, fixtures\n- отчёт: ui/ux-секция со скриншотами\n\n## AC\n\n- Ловятся a11y-нарушения (alt/aria/labels/контраст/фокус/клавиатура).\n- Скриншоты loading/empty/error приложены; touch targets и zoom проверяются.\n- i18n/RTL и опасные действия покрыты кейсами.\n- Clean-корпус без FP; отчёт содержит ui/ux-секцию.\n\n**Priority:** P1\n\n**Version при импорте:** v1.27.0\n\nSource: docs/backlog/working/1.27.0/audit-domain-ui-ux.md",
+      "notes": "> Релиз v1.27.0. UI/UX и доступность — полный домен, а не «alt у картинок».\n\n## Контекст\n\nАудит не покрывает UI/UX: нет рендера, скриншотов, a11y-замеров, клавиатурной навигации, контраста,\nадаптивности, текстов интерфейса, i18n/RTL. Это требует запуска приложения/компонентов.\n\n## Что проверяем\n\n- **Доступность (WCAG 2.2):** semantic HTML, alt, labels, aria, roles, контраст, фокус, порядок табуляции,\n  screen reader, reduced motion, zoom 200%, touch targets, error identification.\n- **Клавиатура:** всё доступно с клавиатуры, focus trap, escape, возврат фокуса, skip links.\n- **Состояния:** loading/empty/error/partial, skeleton, retry, offline, permission denied.\n- **Формы:** labels, validation, ошибки у поля, autocomplete, ввод с клавиатуры, сохранение.\n- **Опасные действия:** подтверждение, undo, destructive styling, защита от случайного удаления.\n- **Адаптивность:** mobile/tablet/desktop, touch, safe areas, orientation.\n- **i18n/RTL:** строки, плюрализация, даты/числа, RTL-зеркалирование, длинные переводы.\n- **Копирайтинг:** понятность, тон, ошибки, пустые состояния, микрокопи.\n- **Визуальная иерархия:** читаемость, плотность, консистентность взаимодействий.\n\n## Как проверяем\n\n- Детерминированно: axe-правила, контраст, touch targets, semantic HTML, i18n-ключи.\n- Semantic: UX-потоки, состояния, копирайт, опасные действия — с контекстом и скриншотами.\n- Ручное: экспертная UX-оценка, screen reader — attestation со witness.\n\n## Точки кода\n\n- новый `packages/opencode/src/nocowboy/audit/ui/*`\n- browser tooling, fixtures\n- отчёт: ui/ux-секция со скриншотами\n\n## AC\n\n- Ловятся a11y-нарушения (alt/aria/labels/контраст/фокус/клавиатура).\n- Скриншоты loading/empty/error приложены; touch targets и zoom проверяются.\n- i18n/RTL и опасные действия покрыты кейсами.\n- Clean-корпус без FP; отчёт содержит ui/ux-секцию.\n\n**Priority:** P1\n\n**Version при импорте:** v1.27.0\n\nSource: docs/backlog/working/1.27.0/audit-domain-ui-ux.md\nBLOCKED at 2026-11-10T00:24:47.398Z: AC clean-corpus-report: Report section renders end-to-end (65+14 tests green, CLI test writes the artifact). The curated clean corpus is FP=0 and now includes comment cases for findTags consumers, but the style/raw-regex side is NOT comment-aware: a11y/contrast-insufficient (confirmed, blocking-eligible, findings.ts HYPOTHESIS_RULES does not contain it) fires on a commented-out declaration block, and a11y/positive-tabindex (confirmed, blocking-eligible) fires on commented-out markup. The feature doc (docs/features/audit-domain-ui-ux.md:250-253) claims the commented CSS 'is read … and reported as a hypothesis' — the code reports it as `confirmed` (verified by probe output), so the doc contradicts the behaviour; and the doc line 'Comments are not live markup' (line 77) holds only for findTags consumers, not for the findAll-based scanners (keyboard.ts scanTabindex, contrast.ts/style scans, i18n.ts raw regexes).\ncheck docs: docs/features/audit-domain-ui-ux.md updated (65 tests / 17 suites counts verified) but contains two false claims: (1) line 250-253 says commented-out CSS 'is read as a rule by the style checks, which report it as a hypothesis' — the probe shows confidence `confirmed` on a blocking-eligible rule; (2) line 77 'Comments are not live markup. The scanner strips HTML comments and JSX comment expressions' — true only for findTags consumers; scanTabindex/scanContrast/scanHardcodedStrings and the whole-file regexes in states/forms/dangerous/i18n read comments as live. Docs must match the code after the masking fix.",
       "source": "docs/backlog/working/1.27.0/audit-domain-ui-ux.md",
       "verify": [
         {
@@ -434,8 +434,8 @@
         }
       ],
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-09T23:51:33.296Z"
+        "started_at": "2026-11-09T23:51:33.296Z",
+        "attempts": 1
       }
     },
     {
@@ -493,7 +493,7 @@
     {
       "id": "audit-orchestrator",
       "title": "Audit orchestrator",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level",
@@ -524,7 +524,11 @@
         {
           "type": "typecheck"
         }
-      ]
+      ],
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-10T00:24:47.446Z"
+      }
     },
     {
       "id": "audit-quality-gate",

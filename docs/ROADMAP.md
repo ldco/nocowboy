@@ -187,7 +187,7 @@
   `verify:file docs/features/audit-domain-performance.md`
   `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/perf/performance.test.ts`
   `verify:typecheck`
-- 🔵 Audit domain ui ux
+- 🚫 Audit domain ui ux
   > > Релиз v1.27.0. UI/UX и доступность — полный домен, а не «alt у картинок».
   >
   > ## Контекст
@@ -232,6 +232,8 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/audit-domain-ui-ux.md
+  > BLOCKED at 2026-11-10T00:24:47.398Z: AC clean-corpus-report: Report section renders end-to-end (65+14 tests green, CLI test writes the artifact). The curated clean corpus is FP=0 and now includes comment cases for findTags consumers, but the style/raw-regex side is NOT comment-aware: a11y/contrast-insufficient (confirmed, blocking-eligible, findings.ts HYPOTHESIS_RULES does not contain it) fires on a commented-out declaration block, and a11y/positive-tabindex (confirmed, blocking-eligible) fires on commented-out markup. The feature doc (docs/features/audit-domain-ui-ux.md:250-253) claims the commented CSS 'is read … and reported as a hypothesis' — the code reports it as `confirmed` (verified by probe output), so the doc contradicts the behaviour; and the doc line 'Comments are not live markup' (line 77) holds only for findTags consumers, not for the findAll-based scanners (keyboard.ts scanTabindex, contrast.ts/style scans, i18n.ts raw regexes).
+  > check docs: docs/features/audit-domain-ui-ux.md updated (65 tests / 17 suites counts verified) but contains two false claims: (1) line 250-253 says commented-out CSS 'is read as a rule by the style checks, which report it as a hypothesis' — the probe shows confidence `confirmed` on a blocking-eligible rule; (2) line 77 'Comments are not live markup. The scanner strips HTML comments and JSX comment expressions' — true only for findTags consumers; scanTabindex/scanContrast/scanHardcodedStrings and the whole-file regexes in states/forms/dangerous/i18n read comments as live. Docs must match the code after the masking fix.
   `verify:file packages/opencode/src/nocowboy/audit/ui/index.ts`
   `verify:file docs/features/audit-domain-ui-ux.md`
   `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/ui/ui-ux.test.ts`
@@ -397,7 +399,7 @@
   `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/policy/model-policy.test.ts`
   `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/policy/egress.test.ts`
   `verify:typecheck`
-- ⬜ Audit orchestrator
+- 🔵 Audit orchestrator
   > > Релиз v1.27.0. Одна кнопка/команда, которая собирает все домены в один прогон.
   >
   > ## Контекст
