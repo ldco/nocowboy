@@ -371,7 +371,7 @@
     {
       "id": "audit-domain-performance",
       "title": "Audit domain performance",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level",
@@ -398,8 +398,10 @@
         }
       ],
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-09T23:51:33.077Z"
+        "started_at": "2026-11-09T23:51:33.077Z",
+        "merged_at": "2026-11-10T00:15:55.267Z",
+        "merged_sha": "1858cf0bebd8e0b943e57fc0ab81fce12d16dc5a",
+        "attempts": 1
       }
     },
     {

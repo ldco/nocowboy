@@ -1,0 +1,148 @@
+{
+  "version": 2,
+  "feature": "audit-domain-performance",
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "openrouter/qwen/qwen3.8-flash"
+    },
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "48416e001ff4a8c496d122c47ef3ced2f9d4c611",
+    "ac": [
+      {
+        "id": "ac-1-budget-breach-number-percent",
+        "status": "pass",
+        "evidence": "Reproduced the round-1 probe on this tree: cache.hitRate=0.95 vs declared max=0.9 → findings: [], budgets: [], unbudgeted: [cache.hitRate], failure names metric and reason (artifacts.ts:157-163). Three-layer refusal: parser rejects by name, resolvePerfBudgets skips (budgets.ts:103-108), evaluatePerfBudgets guards hand-built paths (budgets.ts:135-139). Breach verdicts for lower-is-better still carry absolute + percent (tests 46-70, 104-115; zero-denominator percent null)."
+      },
+      {
+        "id": "ac-2-baseline-trend-cwv-bundle-latency-n1",
+        "status": "pass",
+        "evidence": "Trend direction correct for both kinds (budgets.ts:159-174; throughput-drop regression test 188-201, stable band, zero-baseline absolute path). CWV/bundle/latency/N+1 coverage unchanged and green: Lighthouse null-audit honesty, k6 percentiles, autocannon p95 deliberately unmeasured, build-stats unsupported signal, N+1/index reuse without second rule id. Two-baseline ambiguity now names both files in the trend row (probe: 'more than one baseline artifact (perf/baseline-old.json, perf/baseline.json)')."
+      },
+      {
+        "id": "ac-3-clean-case-and-performance-section",
+        "status": "pass",
+        "evidence": "Clean fully-measured project: zero findings, zero failures (test 456-470 equivalent still green among 35). renderPerfSection emits budgets/trend/coverage/failures/attestation/blocking:none; audit-full-report.test.ts asserts '## Performance' in the real buildAuditReport (6 pass). Unmeasured families stay unchecked naming the artifact needed."
+      },
+      {
+        "id": "ac-4-tests-budget-and-regression",
+        "status": "pass",
+        "evidence": "35 cases, all green on this tree (raw: 35 pass / 0 fail / 173 expect) — the 4 new tests pin exactly the round-1 gaps: higher-is-better refusal, resolver guard, duplicate budget inside one artifact (first wins + named failure), two baselines (failure naming both + unchecked trend row). Verified by reading each new assertion against the pre-fix behavior: all four fail on 14371cae80's source (old: error finding / throughput budget resolved / silent max 100 / trend reason 'no nocowboy.perf.baseline artifact'). Registry wiring of 8 PERF_RULES still asserted."
+      },
+      {
+        "id": "ac-5-trust-boundary-duplicates",
+        "status": "pass",
+        "evidence": "Reproduced round-1 probe: budgets [{web.lcp,max:2500},{web.lcp,max:100}] + measured 900 → outcome max:2500 status:pass, failure 'budget for \"web.lcp\" is declared more than once; the later declaration was not used', no finding. seenBudgets now updated per accepted entry (artifacts.ts:561-579), covering within-artifact and cross-artifact duplicates. Duplicate metric across artifacts → dropped ambiguous (still tested); multiple baselines → failure, trend not computed (now tested); unknown metric / out-of-range ratio → named failures; malformed default-path artifact → failure, other candidates → non-artifact."
+      }
+    ],
+    "checks": [
+      {
+        "id": "security",
+        "status": "pass",
+        "evidence": "Trust boundary stricter than round 1: discovery still bounded (artifacts.ts:396-426 — real tree: 17 candidate JSONs, 0 accepted, 0 unrelated reads), shape validation with range checks, and budget declarations now refused by name at the boundary instead of producing false error findings. No crash paths added; guards are continue/throw at parse, never silent acceptance."
+      },
+      {
+        "id": "architect_signoff",
+        "status": "pass",
+        "evidence": "The API decision from round 1 is now made, implemented and documented: max is a ceiling and exists only for lower-is-better metrics; a floor requires a separate min field (named future work, docs/features/audit-domain-performance.md limitations — 'Отдельное поле min (floor) — будущая работа, а не скрытая семантика max'). Alternatives considered: reading max backwards as a floor (rejected — contract ambiguity, the exact false-positive class this fix removes); silently ignoring higher-is-better declarations (rejected — hides user intent; refusal keeps the metric visible as unbudgeted with a named failure); extending the schema with min now (rejected as scope beyond the item, YAGNI, documented as future work). Rollback unchanged: domain is additive; reverting the two commits removes the section and 8 rule descriptors with no dangling consumers."
+      },
+      {
+        "id": "deps",
+        "status": "n/a",
+        "evidence": "No new dependencies; fix commit 99f7ff21cd touches only perf/{artifacts,budgets,index}.ts, the perf test file and the feature doc — 5 files, all item-scoped. Working tree clean."
+      },
+      {
+        "id": "data",
+        "status": "n/a",
+        "evidence": "No schema or storage changes."
+      },
+      {
+        "id": "ui",
+        "status": "n/a",
+        "evidence": "Report markdown only; no TUI surface."
+      },
+      {
+        "id": "infra",
+        "status": "n/a",
+        "evidence": "No CI/gate/merge changes; blocking list remains empty by design and stated in the section."
+      }
+    ],
+    "at": "2026-11-10T00:15:22.391Z"
+  },
+  "verify": {
+    "tree": "48416e001ff4a8c496d122c47ef3ced2f9d4c611",
+    "commands": [
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/perf/index.ts'",
+        "exit": 0,
+        "duration_ms": 8
+      },
+      {
+        "cmd": "test -f 'docs/features/audit-domain-performance.md'",
+        "exit": 0,
+        "duration_ms": 6
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/perf/performance.test.ts",
+        "exit": 0,
+        "duration_ms": 1047
+      },
+      {
+        "cmd": "bun run typecheck",
+        "exit": 0,
+        "duration_ms": 314
+      }
+    ],
+    "at": "2026-11-10T00:15:55.174Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/audit-domain-performance",
+    "merged_sha": "1858cf0bebd8e0b943e57fc0ab81fce12d16dc5a",
+    "head": "1858cf0bebd8e0b943e57fc0ab81fce12d16dc5a",
+    "tree": "48416e001ff4a8c496d122c47ef3ced2f9d4c611",
+    "at": "2026-11-10T00:15:55.266Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "1858cf0bebd8 vs 1858cf0bebd8"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-09T22:37:46.163Z"
+  }
+}
