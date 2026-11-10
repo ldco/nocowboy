@@ -13,14 +13,19 @@ import {
   analyzeScreenshots,
   analyzeUiFiles,
   analyzeUiSemantics,
+  commentSpans,
   contrastRatio,
   discoverUiScreenshots,
+  findTags,
+  lineOf,
+  parseAttributes,
   parseColor,
   parseUiAttestationText,
   parseUiAttestations,
   renderUiSection,
   renderUiSemanticSection,
   runUiAudit,
+  unterminatedComment,
   type UiFile,
   type UiResult,
 } from "../../../../src/nocowboy/audit/ui"
@@ -180,6 +185,90 @@ describe("clean corpus", () => {
       expect(dirty).toEqual([])
     })
   }
+})
+
+// ---------------------------------------------------------------------------
+// Tag scanner: the lexical base every detector rests on. A truncation here
+// would silently create false negatives in every rule, so it is tested alone.
+// ---------------------------------------------------------------------------
+
+describe("tag scanner", () => {
+  test("a `>` inside a quoted attribute does not end the tag", () => {
+    const source = `<div title="a > b">\n  <img src="x.png" />\n</div>\n`
+    const tags = findTags(source)
+    expect(tags.map((tag) => tag.name)).toEqual(["div", "img"])
+    expect(tags[0]?.text).toBe(`<div title="a > b">`)
+    expect(tags[1]?.line).toBe(2)
+  })
+
+  test("a `{}` expression containing `>` does not end the tag", () => {
+    const source = `<div onClick={() => (a > b)} className={styles.card}>\n<span />\n`
+    const tags = findTags(source)
+    expect(tags.map((tag) => tag.name)).toEqual(["div", "span"])
+    expect(tags[0]?.text).toBe(`<div onClick={() => (a > b)} className={styles.card}>`)
+    expect(parseAttributes(tags[0]!.text).attrs.get("classname")).toBe("styles.card")
+  })
+
+  test("self-closing tags are marked and a multi-line tag keeps its start line", () => {
+    const source = `<div\n  className="x"\n>\n<img src="x" />\n<br/>\n`
+    expect(findTags(source).map((tag) => [tag.name, tag.line, tag.selfClosing])).toEqual([
+      ["div", 1, false],
+      ["img", 4, true],
+      ["br", 5, true],
+    ])
+  })
+
+  test("an unclosed tag at the end of the file yields no tag instead of a truncated one", () => {
+    expect(findTags(`<div class="x"`)).toEqual([])
+  })
+
+  test("HTML comments are not live markup", () => {
+    const source = `<!-- <img src="a.png" /> -->\n<img src="b.png" />\n`
+    const tags = findTags(source)
+    expect(tags.map((tag) => tag.name)).toEqual(["img"])
+    expect(tags[0]?.line).toBe(2)
+  })
+
+  test("an HTML comment does not nest: the first terminator closes it", () => {
+    const tags = findTags(`<!-- <!-- inner --> <img src="d.png" />\n`)
+    expect(tags.map((tag) => tag.name)).toEqual(["img"])
+    expect(tags[0]?.line).toBe(1)
+  })
+
+  test("JSX comment expressions are not live markup, including a spaced brace", () => {
+    const source = `{/* <img src="a.png" /> */}\n{ /* <img src="b.png" /> */ }\n<img src="c.png" />\n`
+    const tags = findTags(source)
+    expect(tags.map((tag) => tag.name)).toEqual(["img"])
+    expect(tags[0]?.line).toBe(3)
+  })
+
+  test("comment spans are reported closed for both dialects", () => {
+    expect(commentSpans(`<a /><!-- x -->{/* y */}`).map((span) => span.closed)).toEqual([true, true])
+    expect(commentSpans(`<a /><!-- open`).map((span) => span.closed)).toEqual([false])
+  })
+
+  test("an unterminated comment stops the scan and is named, never swallowed silently", () => {
+    const source = `<!-- <img src="a.png" />\n<img src="b.png" />\n`
+    expect(findTags(source)).toEqual([])
+    const span = unterminatedComment(source)
+    expect(span?.closed).toBe(false)
+    expect(lineOf(source, span!.start)).toBe(1)
+
+    const result = analyzeUiFiles([{ path: "public/index.html", source }])
+    expect(result.findings).toEqual([])
+    const zone = result.unchecked.find((entry) => entry.id === "comment:public/index.html")
+    expect(zone?.reason).toContain("unterminated comment from line 1")
+  })
+
+  test("commented-out markup produces no detector finding", () => {
+    expect(ruleIds({ "public/commented.html": `<!-- <img src="a.png" /> -->\n` })).toEqual([])
+    expect(ruleIds({ "src/Commented.tsx": `{/* <img src="a.png" /> */}\n` })).toEqual([])
+  })
+
+  test("the names allow-list ignores a generic type parameter", () => {
+    expect(findTags(`<T>(value: T)`, new Set(["img"]))).toEqual([])
+    expect(findTags(`<img src="x" />`, new Set(["img"])).map((tag) => tag.name)).toEqual(["img"])
+  })
 })
 
 // ---------------------------------------------------------------------------
@@ -393,6 +482,27 @@ describe("responsive detectors", () => {
         "public/plain.html": `<html><head></head><body></body></html>\n`,
       }),
     ).toEqual([UI_RULE_IDS.viewportZoomDisabled, UI_RULE_IDS.viewportMissing, UI_RULE_IDS.rtlDirectionMissing])
+  })
+
+  test("the zoom finding anchors the viewport content line, not the first name= in the file", () => {
+    const source = [
+      "<!doctype html>",
+      "<html>",
+      "<head>",
+      `<meta name="description" content="app">`,
+      "<meta",
+      `  name="viewport"`,
+      `  content="width=device-width, user-scalable=no"`,
+      ">",
+      "</head>",
+      "</html>",
+    ].join("\n")
+    const findings = analyzeUiFiles([{ path: "public/zoom.html", source }]).findings.filter(
+      (finding) => finding.ruleId === UI_RULE_IDS.viewportZoomDisabled,
+    )
+    expect(findings).toHaveLength(1)
+    expect(findings[0]?.line).toBe(7)
+    expect(findings[0]?.evidence[0]).toMatch(/^public\/zoom\.html:7 /)
   })
 
   test("a locked orientation is a WCAG issue", () => {

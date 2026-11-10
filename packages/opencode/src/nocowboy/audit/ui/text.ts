@@ -112,16 +112,95 @@ export function findAll(source: string, pattern: RegExp): TextMatch[] {
 const TAG_NAME = /[A-Za-z][A-Za-z0-9:._-]*/y
 
 /**
+ * A comment region of a markup source.
+ *
+ * `start` is the offset of the opening marker, `end` is just past the closing
+ * marker (or the end of the source when the comment is unterminated). Neither
+ * HTML nor JSX comments nest, so the first terminator closes the region.
+ */
+export interface CommentSpan {
+  start: number
+  end: number
+  /** False when the source ends inside the comment. */
+  closed: boolean
+}
+
+const COMMENT_OPEN = /<!--|\{\s*\/\*/g
+
+/** End offset of an HTML comment: just past `-->`. */
+function htmlCommentEnd(source: string, from: number): number | undefined {
+  const close = source.indexOf("-->", from)
+  return close === -1 ? undefined : close + 3
+}
+
+/** End offset of a JSX comment expression: the comment terminator followed by `}`, whitespace allowed. */
+function jsxCommentEnd(source: string, from: number): number | undefined {
+  let close = source.indexOf("*/", from)
+  while (close !== -1) {
+    let after = close + 2
+    while (after < source.length && /\s/.test(source.charAt(after))) after++
+    if (source.charAt(after) === "}") return after + 1
+    close = source.indexOf("*/", close + 2)
+  }
+  return undefined
+}
+
+/**
+ * Comment regions of a markup source: HTML comments and JSX comment
+ * expressions. The scanner reads text, not a DOM, so a commented block (or
+ * a commented-out component in a TSX file) must not produce live findings.
+ *
+ * An unterminated comment runs to the end of the source and is reported with
+ * `closed: false`; `findTags` stops there instead of scanning the rest of a
+ * file that the renderer discards, and the UI runner names the file as an
+ * unchecked zone, so the region is never silently treated as clean.
+ *
+ * Known limitation: an opening marker inside a string literal is read as a
+ * comment, which can hide real markup after it. Markup is scanned lexically;
+ * the alternative (a real JSX parser) is out of scope for this domain.
+ */
+export function commentSpans(source: string): CommentSpan[] {
+  const spans: CommentSpan[] = []
+  COMMENT_OPEN.lastIndex = 0
+  let match: RegExpExecArray | null
+  while ((match = COMMENT_OPEN.exec(source)) !== null) {
+    const start = match.index
+    const from = start + match[0].length
+    const end = match[0] === "<!--" ? htmlCommentEnd(source, from) : jsxCommentEnd(source, from)
+    if (end === undefined) {
+      spans.push({ start, end: source.length, closed: false })
+      return spans
+    }
+    spans.push({ start, end, closed: true })
+    COMMENT_OPEN.lastIndex = end
+  }
+  return spans
+}
+
+/** The region of an unterminated comment, when the source ends inside one. */
+export function unterminatedComment(source: string): CommentSpan | undefined {
+  return commentSpans(source).find((span) => !span.closed)
+}
+
+/**
  * Find opening tags. `names` is a lowercase allow-list; a tag that is not a
  * markup tag (a generic `<T>` type parameter) is filtered by the require-name
  * check when `names` is supplied.
  */
 export function findTags(source: string, names?: ReadonlySet<string>): UiTag[] {
   const out: UiTag[] = []
+  const spans = commentSpans(source)
+  let span = 0
   let cursor = 0
   while (cursor < source.length) {
     const index = source.indexOf("<", cursor)
     if (index === -1) break
+    while (span < spans.length && (spans[span]?.end ?? 0) <= index) span++
+    const current = spans[span]
+    if (current && index >= current.start && index < current.end) {
+      cursor = current.end
+      continue
+    }
     const next = source[index + 1]
     if (next === "/" || next === "!" || next === "?" || next === undefined) {
       cursor = index + 1

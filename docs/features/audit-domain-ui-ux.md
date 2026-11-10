@@ -74,6 +74,15 @@ parent, a wrapper or a runtime value.
   expressions, so `onClick={() => a > b}` does not truncate it. `parseAttributes`
   reads `name="value"` and `name={expression}` and reports a spread, which
   suppresses "missing attribute" claims.
+* **Comments are not live markup.** The scanner strips HTML comments
+  (`<!-- ... -->`) and JSX comment expressions (`{/* ... */}`, whitespace before
+  the closing brace allowed). Comments do not nest, so the first terminator
+  closes the region. An **unterminated** comment runs to the end of the file
+  (that is what a renderer discards) and the file is reported as an `unchecked`
+  zone — `comment:<path>` with the opening line — so nothing after it is read as
+  clean. Comment markers inside a string literal are read as comments; that is
+  the one direction the lexical scanner cannot tell apart (see *Honest
+  limitations*).
 * **Styles** (`css`, `scss`, `sass`, `less`) are read as declaration blocks;
   contrast is computed from literal colour pairs only (`hex`, `rgb()`, named
   colours); `var(--x)`, `rgba()` with alpha below 1 and inherited colours return
@@ -177,11 +186,12 @@ The domain is not a parallel universe; it is reachable from the real audit:
 
 ## Tests
 
-`packages/opencode/test/nocowboy/audit/ui/ui-ux.test.ts` — 53 tests, 16 suites:
+`packages/opencode/test/nocowboy/audit/ui/ui-ux.test.ts` — 65 tests, 17 suites:
 
 | suite | what it proves |
 |---|---|
 | `catalog` | every category names a check or manual control; every rule resolves in `coreRegistry()`; descriptors match the catalog; semantic classes map to semantic rules; blocking rules are deterministic and WCAG-cited |
+| `tag scanner` | quotes inside attributes, a `{}` expression containing `>`, self-closing and multi-line tags, an unclosed tag at EOF, HTML and JSX comments (including a spaced `{ /* … */ }`), nested-comment semantics, an unterminated comment (`findTags` stops, `unterminatedComment` reports, the file becomes an `unchecked` zone), commented-out markup produces no finding, and the `names` allow-list ignores a generic type parameter |
 | `clean corpus` | six clean cases (component, states, dialog, stylesheet, HTML document, manifest) produce **zero** findings |
 | `accessibility detectors` | missing vs redundant alt, spread suppression, labelled vs unlabelled controls, ARIA name/role/focusability, heading rank/table header/skip link, icon-only buttons, focus/motion/contrast/touch/safe-area/fixed-width |
 | `contrast math` | 21:1 and 1:1 ratios; `rgb()`; `rgba()` alpha and `var()` are `undefined` (not a pass) |
@@ -189,7 +199,7 @@ The domain is not a parallel universe; it is reachable from the real audit:
 | `state detectors` | async data without states, blank loading, error without retry, permission and partial states |
 | `form detectors` | autocomplete, label target, error association, double submit |
 | `dangerous-action detectors` | delete without confirm/undo/destructive styling; a confirmation dialog is clean |
-| `responsive detectors` | disabled zoom, missing viewport, locked orientation |
+| `responsive detectors` | disabled zoom, missing viewport, locked orientation, and the zoom finding anchored on the viewport `content` declaration line (not the first `name=` in the file) |
 | `i18n and RTL detectors` | hardcoded copy/plurals/dates/numbers; physical properties and nowrap; missing `dir` |
 | `state screenshots` | missing artifacts are `unchecked` with a reason; an existing file is `attached`; a listed-but-missing file is `unchecked`; discovery reads the conventional directory |
 | `scanner coverage` | a kind with no file is `empty`/`unchecked` with a reason; one finding per rule/file with a stable id; attestations flip controls and reject malformed payloads; every finding is contract-valid with `path:line` evidence |
@@ -232,6 +242,15 @@ carrying `ui` into the release artifact.
   reported as `hypothesis` (never `confirmed`), and a spread suppresses the
   claim. The rules are tuned against the clean corpus in the test file, which is
   small by design; a new pattern that trips a rule needs a corpus case first.
+* **Comment stripping is lexical.** HTML and JSX comments are recognised by
+  their markers, so a marker inside a string literal (`const s = "{/* … */}"`)
+  opens a span the scanner believes; the markup after it is then not scanned.
+  The failure direction is a false negative, and it is visible: the file's rules
+  report `empty`/`unchecked` rather than a clean pass.
+* **CSS comments are not stripped.** A commented-out declaration block
+  (`/* .x { color: #999; background: #fff } */`) is still read as a rule by the
+  style checks, which report it as a hypothesis. This is a known false-positive
+  source, not a proven-clean path.
 * **No design-system consistency rule.** "Same interaction looks the same"
   needs the rendered component tree and a design token source; it is covered
   only by `expert-ux-review` (manual) and the semantic `hierarchy` class.
@@ -245,7 +264,7 @@ carrying `ui` into the release artifact.
 packages/opencode/src/nocowboy/audit/ui/
   index.ts            public surface of the domain
   catalog.ts          52 rules, 8 categories, 6 manual controls, descriptors
-  text.ts             tag/attribute/declaration primitives
+  text.ts             tag/attribute/declaration primitives, comment spans
   contrast.ts         colour parsing, relative luminance, ratio, large text
   accessibility.ts    alt, labels, ARIA, headings, tables, skip link, contrast, focus, motion
   keyboard.ts         non-native clickables, tabindex, dialog trap/Escape/return

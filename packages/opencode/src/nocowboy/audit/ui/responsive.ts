@@ -37,11 +37,21 @@ function manifests(files: readonly UiFile[]): UiFile[] {
   return files.filter((file) => isManifestPath(file.path))
 }
 
-function viewportContent(file: UiFile): string | undefined {
+interface ViewportMeta {
+  content: string | undefined
+  /** Line of the `content` declaration: that is where the offender sits. */
+  contentLine: number
+}
+
+function viewportMeta(file: UiFile): ViewportMeta | undefined {
   for (const tag of findTags(file.source, new Set(["meta"]))) {
     const attrs = parseAttributes(tag.text).attrs
     if (attrs.get("name")?.trim().toLowerCase() !== "viewport") continue
-    return attrs.get("content")
+    const declaration = /\bcontent\s*=/i.exec(tag.text)
+    return {
+      content: attrs.get("content"),
+      contentLine: declaration ? lineOf(file.source, tag.index + declaration.index) : tag.line,
+    }
   }
   return undefined
 }
@@ -49,8 +59,9 @@ function viewportContent(file: UiFile): string | undefined {
 export function scanViewportZoom(files: readonly UiFile[]): AuditFinding[] {
   const findings: AuditFinding[] = []
   for (const file of documents(files)) {
-    const content = viewportContent(file)
-    if (content === undefined || content.trim().startsWith("{")) continue
+    const meta = viewportMeta(file)
+    if (!meta || meta.content === undefined || meta.content.trim().startsWith("{")) continue
+    const content = meta.content
     const noScale = /user-scalable\s*=\s*(?:no|0)\b/i.test(content)
     const maxScale = /maximum-scale\s*=\s*([0-9.]+)/i.exec(content)
     const capped = maxScale !== null && Number(maxScale[1]) < 5
@@ -59,7 +70,7 @@ export function scanViewportZoom(files: readonly UiFile[]): AuditFinding[] {
       uiFinding({
         ruleId: UI_RULE_IDS.viewportZoomDisabled,
         file,
-        line: lineOf(file.source, file.source.indexOf("name=")),
+        line: meta.contentLine,
         message: `viewport disables zoom (${noScale ? "user-scalable=no" : `maximum-scale=${maxScale?.[1]}`})`,
         evidence: content,
       }),
@@ -71,7 +82,7 @@ export function scanViewportZoom(files: readonly UiFile[]): AuditFinding[] {
 export function scanViewportMissing(files: readonly UiFile[]): AuditFinding[] {
   const findings: AuditFinding[] = []
   for (const file of documents(files)) {
-    if (viewportContent(file) !== undefined) continue
+    if (viewportMeta(file)?.content !== undefined) continue
     const html = findTags(file.source, new Set(["html"]))[0] ?? findTags(file.source, new Set(["head"]))[0]
     if (!html) continue
     findings.push(

@@ -56,7 +56,16 @@ import {
 } from "./screenshots"
 import { analyzeUiSemantics, type UiSemanticAgent, type UiSemanticResult } from "./semantic"
 import { scanAsyncState, scanEmptyState, scanErrorRetry, scanLoadingBlank, scanOffline, scanPartialState, scanPermissionDenied } from "./states"
-import { isDocumentPath, isManifestPath, isMarkupPath, isStylePath, normalizePath, type UiFile } from "./text"
+import {
+  isDocumentPath,
+  isManifestPath,
+  isMarkupPath,
+  isStylePath,
+  lineOf,
+  normalizePath,
+  unterminatedComment,
+  type UiFile,
+} from "./text"
 
 /** Extra extensions the UI walker reads beside source and manifests. */
 const UI_EXTENSIONS: readonly string[] = [
@@ -427,6 +436,17 @@ export function analyzeUiFiles(files: readonly UiFile[], options: UiScanOptions 
         (check.status === "empty"
           ? `no ${rule?.kind ?? "matching"} file was found, so the rule had nothing to examine`
           : "not checked"),
+    })
+  }
+  for (const file of normalized) {
+    if (!isMarkupPath(file.path)) continue
+    const span = unterminatedComment(file.source)
+    if (!span) continue
+    // The renderer discards everything after an unterminated comment; the
+    // scanner stops there, so the file is named instead of read as clean.
+    unchecked.push({
+      id: `comment:${file.path}`,
+      reason: `unterminated comment from line ${lineOf(file.source, span.start)}: the markup after it is not scanned`,
     })
   }
   for (const shot of screenshots) {

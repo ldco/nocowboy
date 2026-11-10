@@ -114,6 +114,7 @@ export {
   scanPermissionDenied,
 } from "./states"
 export {
+  commentSpans,
   evidenceAt,
   excerpt,
   extensionOf,
@@ -127,7 +128,9 @@ export {
   normalizePath,
   parseAttributes,
   parseDeclarations,
+  unterminatedComment,
   visibleText,
+  type CommentSpan,
   type Declaration,
   type ParsedTag,
   type UiFile,
