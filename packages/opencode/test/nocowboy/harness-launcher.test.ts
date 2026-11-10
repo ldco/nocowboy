@@ -9,6 +9,7 @@ import {
   SUPERVISOR_ARG,
   anonBytes,
   defaultSoftLimitBytes,
+  insideHarnessScope,
   isCompiledMain,
   lastSessionFile,
   resumeArgs,
@@ -17,6 +18,7 @@ import {
   selfArgv,
   shouldRespawn,
   softLimitBytes,
+  supervisorEntry,
   userArgv,
 } from "@/nocowboy/harness/launcher"
 
@@ -189,43 +191,38 @@ describe("argv shapes", () => {
   })
 })
 
-describe("scope re-entry", () => {
-  it("enters the scope once instead of recursing scope per level", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nc-harness-shim-"))
-    const countFile = path.join(dir, "calls")
-    const shim = path.join(dir, "systemd-run")
-    fs.writeFileSync(
-      shim,
-      [
-        "#!/bin/sh",
-        // Count invocations; a recursive launcher keeps calling back.
-        'count=0',
-        '[ -f "' + countFile + '" ] && count=$(cat "' + countFile + '")',
-        "count=$((count + 1))",
-        'echo "$count" > "' + countFile + '"',
-        // Fail loudly instead of hanging if the launcher still recurses.
-        'if [ "$count" -gt 3 ]; then echo "shim: recursive scope entry" >&2; exit 97; fi',
-        // Standing in for systemd: run the argv after the option terminator.
-        'while [ "$#" -gt 0 ]; do',
-        '  if [ "$1" = "--" ]; then shift; break; fi',
-        "  shift",
-        "done",
-        'exec "$@"',
-      ].join("\n") + "\n",
-      { mode: 0o755 },
-    )
+describe("supervisor re-entry", () => {
+  const harnessScope = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/harness.slice/run-p123.scope\n"
+  const userSession = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-org.nocowboy.scope\n"
 
-    const entry = path.resolve(import.meta.dir, "../../../../scripts/tools/harness-run.ts")
-    const proc = Bun.spawnSync([process.execPath, entry, "/bin/echo", "HELLO"], {
-      env: { ...process.env, PATH: `${dir}:${process.env.PATH ?? ""}` },
-      stdout: "pipe",
-      stderr: "pipe",
-    })
+  it("accepts the internal token only where the kernel reports the harness slice", () => {
+    expect(supervisorEntry([SUPERVISOR_ARG, "nocowboy"], harnessScope)).toBe("supervisor")
+    // Nested scopes keep the slice segment in the path.
+    expect(supervisorEntry([SUPERVISOR_ARG], "0::/user.slice/harness.slice/run-p9.scope\n")).toBe("supervisor")
+    // cgroup v1 hosts report membership under a named hierarchy.
+    expect(supervisorEntry([SUPERVISOR_ARG], "5:memory:/user.slice/harness.slice/run-p7.scope\n")).toBe("supervisor")
+  })
 
-    expect(proc.stderr.toString()).not.toContain("recursive scope entry")
-    expect(proc.exitCode).toBe(0)
-    expect(proc.stdout.toString()).toContain("HELLO")
-    expect(fs.readFileSync(countFile, "utf8").trim()).toBe("1")
+  it("refuses a typed token outside the scope instead of skipping the cap", () => {
+    expect(supervisorEntry([SUPERVISOR_ARG, "/bin/echo", "FORGED"], userSession)).toBe("refused")
+    expect(supervisorEntry([SUPERVISOR_ARG], undefined)).toBe("refused")
+    expect(supervisorEntry([SUPERVISOR_ARG], "")).toBe("refused")
+    // A path that merely ends with the slice name is not membership.
+    expect(supervisorEntry([SUPERVISOR_ARG], "0::/user.slice/harness.slice\n")).toBe("refused")
+  })
+
+  it("treats every other argv as a fresh scope entry", () => {
+    expect(supervisorEntry([], harnessScope)).toBe("scope")
+    expect(supervisorEntry(["nocowboy"], harnessScope)).toBe("scope")
+    expect(supervisorEntry(["--help"], harnessScope)).toBe("scope")
+  })
+
+  it("derives scope membership from the kernel cgroup, not from argv", () => {
+    expect(insideHarnessScope(harnessScope)).toBe(true)
+    expect(insideHarnessScope(userSession)).toBe(false)
+    expect(insideHarnessScope(undefined)).toBe(false)
+    // Malformed lines must not create membership.
+    expect(insideHarnessScope("garbage\n0::\n")).toBe(false)
   })
 })
 

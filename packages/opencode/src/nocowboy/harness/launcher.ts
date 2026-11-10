@@ -21,6 +21,12 @@
  * entry with `SUPERVISOR_ARG` as its first argument, so systemd never has to
  * expand a variable inside an argv string, and a shell started by the contained
  * command cannot inherit the marker.
+ *
+ * The token alone is deliberately not trusted: it is ordinary user input, so
+ * `harness __harness_supervisor__ <cmd>` would otherwise run <cmd> outside the
+ * scope with no cap at all. Supervisor mode therefore also requires proof from
+ * the kernel that this process really is inside `harness.slice` — a fact the
+ * invocation cannot forge.
  */
 import fs from "node:fs"
 import os from "node:os"
@@ -118,6 +124,44 @@ export function selfScopeAnon(): number | undefined {
   } catch {
     return undefined
   }
+}
+
+/** This process's cgroup lines, or undefined when procfs is unavailable. */
+export function selfCgroup(): string | undefined {
+  try {
+    return fs.readFileSync("/proc/self/cgroup", "utf8")
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * True when the kernel says this process lives inside `harness.slice`.
+ *
+ * The check reads every hierarchy, not just the v2 `0::` line: on a cgroup v1
+ * host the membership is reported under `memory:`/`pids:`, and the answer is the
+ * same. An unreadable cgroup reads as "not inside", which is the safe side: the
+ * launcher then behaves as a normal invocation and still enters a scope.
+ */
+export function insideHarnessScope(cgroup: string | undefined): boolean {
+  if (cgroup === undefined) return false
+  const marker = `/${SCOPE_SLICE}/`
+  return cgroup.split("\n").some((line) => {
+    const fields = line.split(":")
+    if (fields.length < 3) return false
+    return fields.slice(2).join(":").includes(marker)
+  })
+}
+
+/**
+ * What this invocation is: the supervisor of an existing scope, a fresh scope
+ * entry, or a refused attempt to claim the internal token from outside.
+ */
+export type SupervisorEntry = "supervisor" | "scope" | "refused"
+
+export function supervisorEntry(args: readonly string[], cgroup: string | undefined): SupervisorEntry {
+  if (args[0] !== SUPERVISOR_ARG) return "scope"
+  return insideHarnessScope(cgroup) ? "supervisor" : "refused"
 }
 
 /**
@@ -279,8 +323,16 @@ export async function main(
   const args = [...(argv[0] === "--" ? argv.slice(1) : argv)]
   if (args.length === 0) return printUsage(2)
   if (args[0] === "-h" || args[0] === "--help") return printUsage(0)
-  // Explicit re-entry only: a stale inherited env var must not turn a user's
-  // `harness` call into a supervisor that never enters the scope.
-  if (args[0] === SUPERVISOR_ARG) return supervisor(args.slice(1), env)
+  // Explicit re-entry only, and only where the kernel confirms the scope: a
+  // stale inherited env var must not turn a user's `harness` call into a
+  // supervisor, and a typed `__harness_supervisor__` must not skip the cap.
+  const entry = supervisorEntry(args, selfCgroup())
+  if (entry === "supervisor") return supervisor(args.slice(1), env)
+  if (entry === "refused") {
+    console.error(
+      `harness: refusing ${SUPERVISOR_ARG} outside ${SCOPE_SLICE}: it is the internal re-entry token of the scope`,
+    )
+    return 2
+  }
   return inScope(args, env, isCompiledMain(Bun.main))
 }
