@@ -3,11 +3,6 @@ import { existsSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { Effect } from "effect"
 import { cmd } from "./cmd"
-import { AppRuntime } from "@/effect/app-runtime"
-import { InstanceStore } from "@/project/instance-store"
-import { InstanceRef } from "@/effect/instance-ref"
-import { Instance } from "@/nocowboy/instance"
-import { Config } from "@/config/config"
 import { parseFindings } from "@/nocowboy/audit/finding"
 import { runBaselineCommand, type BaselineCommandArgs } from "@/nocowboy/audit/baseline-command"
 import { parseLegalAttestationText } from "@/nocowboy/audit/legal/scanner"
@@ -23,7 +18,7 @@ import { AuditWorkflowError, buildReportCoverage, canonicalizeLanguage, renderWo
 import { promoteConfirmedFindings, renderPromoteResult } from "@/nocowboy/audit/tickets"
 import { createAttestedSemanticAgent } from "@/nocowboy/audit/semantic/pipeline"
 import type { SemanticAgent } from "@/nocowboy/audit/semantic/runner"
-import { loadSemanticSettings, loadVerifierSettings } from "@/nocowboy/audit/semantic/settings"
+import { loadSemanticSettings, loadVerifierSettings, withAuditConfig } from "@/nocowboy/audit/semantic/settings"
 import {
   createLiveSemanticAgent,
   createLiveSemanticTransport,
@@ -79,6 +74,14 @@ import { policyCacheIdentity } from "@/nocowboy/audit/policy/models"
 import { secretValuesFromEnv } from "@/nocowboy/audit/policy/egress"
 import { redactForEgress } from "@/nocowboy/audit/policy/redaction"
 import type { AuditPolicy } from "@/nocowboy/audit/policy/types"
+import {
+  ORCHESTRATOR_DOMAINS,
+  formatAuditOrchestratorResult,
+  orchestratorSettingsFromConfig,
+  runAuditOrchestrator,
+  type OrchestratorDomainId,
+  type OrchestratorSettings,
+} from "@/nocowboy/audit/orchestrator"
 import { runDependencyAudit, hasParsingHoles } from "@/nocowboy/audit/deps"
 import { renderDepsJson, renderDepsText } from "@/nocowboy/audit/deps/report"
 
@@ -419,6 +422,22 @@ export interface FullArgs {
   legalAttestations?: string
   /** Opt-in: run the PuppetMaster 4 profile (static + native gates). */
   puppetmaster?: boolean
+  /** Orchestrator: run every domain (project and completion) in one budgeted run. */
+  all?: boolean
+  /** Orchestrator: run only the project audit (LLM allowed, opt-in semantic). */
+  project?: boolean
+  /** Orchestrator: run only the completion audit (strictly 0 LLM; promotes merged work). */
+  completion?: boolean
+  /** Orchestrator: domains that may run at once. */
+  concurrency?: number
+  /** Orchestrator: wall-clock ceiling in milliseconds. */
+  maxDurationMs?: number
+  /** Orchestrator: token ceiling. */
+  maxTokens?: number
+  /** Orchestrator: USD ceiling. */
+  maxCostUsd?: number
+  /** Orchestrator: resume completed domains from the checkpoint (default true). */
+  resume?: boolean
 }
 
 /**
@@ -541,8 +560,60 @@ async function resolveAuditAgent(input: {
   }
 }
 
+interface SemanticPass {
+  agent: SemanticAgent
+  limits?: { maxSymbols?: number; maxEdges?: number }
+}
+
+/**
+ * Build the semantic pass `--semantic` asks for: either the offline verdict file
+ * or the live configured model. Shared by `audit full` and the orchestrator, so
+ * both entry points resolve the model the same way.
+ */
+async function createSemanticPass(
+  args: { semantic?: boolean; semanticOutput?: string },
+  root: string,
+  deps: FullDeps,
+): Promise<{ ok: true; pass?: SemanticPass } | { ok: false; error: string }> {
+  if (!args.semantic) return { ok: true }
+  if (args.semanticOutput) {
+    // Offline override: a verdict file written by an out-of-process agent.
+    try {
+      return { ok: true, pass: { agent: createAttestedSemanticAgent(parseJsonFile(args.semanticOutput)) } }
+    } catch (error) {
+      return { ok: false, error: `cannot read the semantic verdicts: ${error instanceof Error ? error.message : String(error)}` }
+    }
+  }
+  // Live pass: run the configured model ourselves.
+  try {
+    const settings: SemanticSettings | undefined =
+      deps.semanticSettings ?? (await (deps.loadSemanticSettings ?? loadSemanticSettings)(root))
+    const resolved = resolveSemanticSettings(settings)
+    const agent = createLiveSemanticAgent({
+      ...(settings ? { settings } : {}),
+      transport:
+        deps.semanticTransport ??
+        createLiveSemanticTransport({ directory: root, ...(settings ? { settings } : {}) }),
+    })
+    const limits =
+      resolved.maxSymbols !== undefined || resolved.maxEdges !== undefined
+        ? {
+            ...(resolved.maxSymbols !== undefined ? { maxSymbols: resolved.maxSymbols } : {}),
+            ...(resolved.maxEdges !== undefined ? { maxEdges: resolved.maxEdges } : {}),
+          }
+        : undefined
+    return { ok: true, pass: limits ? { agent, limits } : { agent } }
+  } catch (error) {
+    return { ok: false, error: `cannot start the semantic pass: ${error instanceof Error ? error.message : String(error)}` }
+  }
+}
+
 /** `nocowboy audit full` — full-scope run, ratcheted against the tracked baseline. */
 export async function runFull(args: FullArgs = {}, io: AuditIO = consoleIO, deps: FullDeps = {}): Promise<number> {
+  // `--all` / `--project` / `--completion` select the audit orchestrator: one
+  // run, one budget, one artifact per domain. Every other flag keeps its
+  // historical workflow behaviour, so the existing entry points cannot drift.
+  if (args.all || args.project || args.completion) return runOrchestratedAudit(args, io, deps)
   const root = resolveRoot(args.root)
   let legalAttestations: ReturnType<typeof parseLegalAttestationText> | undefined
   if (args.legalAttestations) {
@@ -685,6 +756,153 @@ export async function runScan(args: ScanArgs = {}, io: AuditIO = consoleIO): Pro
       ? JSON.stringify({ layer: "scan", llm: 0, ...result }, null, 2)
       : `scan (0 LLM) — ${mode}\n${renderWorkflowText(result)}`,
   )
+  return result.exitCode
+}
+
+/** Orchestrator seams (tests and embedding). */
+export interface OrchestratedDeps extends FullDeps {
+  /** Pre-resolved `audit.orchestrator`; skips the config load. */
+  orchestratorSettings?: OrchestratorSettings
+  /** Project config loader; defaults to the real config stack. */
+  loadOrchestratorSettings?: (directory: string) => Promise<OrchestratorSettings | undefined>
+}
+
+/** Domains selected by the flags; `--all` is both, and an explicit list wins. */
+function orchestratorDomains(args: FullArgs): OrchestratorDomainId[] {
+  const selected: OrchestratorDomainId[] = []
+  if (args.all) selected.push(...ORCHESTRATOR_DOMAINS)
+  if (args.project) selected.push("project")
+  if (args.completion) selected.push("completion")
+  return selected.filter((domain, index) => selected.indexOf(domain) === index)
+}
+
+/**
+ * `nocowboy audit full --all` (and `--project` / `--completion`).
+ *
+ * One run collects the selected domains under a shared budget. The completion
+ * domain is the only one that can promote `merged` to `done`, and it is strictly
+ * 0 LLM: asking for it together with an agent pass is refused instead of being
+ * silently downgraded.
+ */
+export async function runOrchestratedAudit(
+  args: FullArgs = {},
+  io: AuditIO = consoleIO,
+  deps: OrchestratedDeps = {},
+): Promise<number> {
+  const root = resolveRoot(args.root)
+  const domains = orchestratorDomains(args)
+  if (domains.length === 0) {
+    io.err("audit: --all, --project or --completion is required to run the orchestrator")
+    return 1
+  }
+  // The orchestrator owns the whole verdict: baseline growth, a language filter
+  // and an ad-hoc artifact path belong to the single-workflow command.
+  for (const [flag, set] of [
+    ["--update-baseline", args.updateBaseline === true],
+    ["--language", Boolean(args.language)],
+    ["--report/--out", args.report === true || args.out !== undefined],
+    ["--puppetmaster", args.puppetmaster === true],
+  ] as const) {
+    if (!set) continue
+    io.err(`audit: ${flag} is not supported with --all/--project/--completion; run \`audit full\` without them`)
+    return 1
+  }
+  if (args.semantic && !domains.includes("project")) {
+    io.err("audit: --semantic needs the project domain; a completion audit never runs a model pass")
+    return 1
+  }
+  if ((args.attestations || args.legalAttestations) && !domains.includes("project")) {
+    io.err("audit: --attestations/--legal-attestations need the project domain; the completion artifact is 0 LLM")
+    return 1
+  }
+  // Verifier verdicts and 152-FZ attestations are project-report inputs. Read
+  // them here so a missing file fails before any domain starts.
+  let attestations: string | undefined
+  if (args.attestations) {
+    try {
+      attestations = readFileSync(args.attestations.startsWith("/") ? args.attestations : join(root, args.attestations), "utf-8")
+    } catch (error) {
+      io.err(`audit: cannot read attestations: ${error instanceof Error ? error.message : String(error)}`)
+      return 1
+    }
+  }
+  let legalAttestations: string | undefined
+  if (args.legalAttestations) {
+    try {
+      legalAttestations = readFileSync(
+        args.legalAttestations.startsWith("/") ? args.legalAttestations : join(root, args.legalAttestations),
+        "utf-8",
+      )
+    } catch (error) {
+      io.err(`audit: cannot read legal attestations: ${error instanceof Error ? error.message : String(error)}`)
+      return 1
+    }
+  }
+
+  let settings: OrchestratorSettings | undefined
+  try {
+    settings = deps.orchestratorSettings ?? (await (deps.loadOrchestratorSettings ?? loadOrchestratorSettings)(root))
+  } catch (error) {
+    io.err(`audit: cannot load audit.orchestrator: ${error instanceof Error ? error.message : String(error)}`)
+    return 1
+  }
+
+  // The project domain is the only one that may start a model; the completion
+  // domain is 0 LLM by construction, so a completion-only run resolves no agent.
+  let agent: { agent: SemanticAgent; limits?: { maxSymbols?: number; maxEdges?: number }; cache: { model: string } } | undefined
+  if (domains.includes("project") && args.audit !== false) {
+    const resolved = await resolveAuditAgent({ root, args, deps })
+    if ("error" in resolved) {
+      io.err(resolved.error)
+      return 1
+    }
+    agent = resolved
+  }
+
+  const progress = args.json ? io.err : io.out
+  let result
+  try {
+    result = await runAuditOrchestrator(
+      {
+        root,
+        domains,
+        ...(args.date ? { date: args.date } : {}),
+        ...(args.concurrency !== undefined
+          ? { concurrency: args.concurrency }
+          : settings?.concurrency !== undefined
+            ? { concurrency: settings.concurrency }
+            : {}),
+        ...(args.maxDurationMs !== undefined
+          ? { budget: { maxDurationMs: args.maxDurationMs } }
+          : settings?.max_duration_ms !== undefined
+            ? { budget: { maxDurationMs: settings.max_duration_ms } }
+            : {}),
+        ...(args.maxTokens !== undefined
+          ? { budget: { maxTokens: args.maxTokens } }
+          : settings?.max_tokens !== undefined
+            ? { budget: { maxTokens: settings.max_tokens } }
+            : {}),
+        ...(args.maxCostUsd !== undefined
+          ? { budget: { maxCostUsd: args.maxCostUsd } }
+          : settings?.max_cost_usd !== undefined
+            ? { budget: { maxCostUsd: settings.max_cost_usd } }
+            : {}),
+        ...(args.resume !== undefined ? { resume: args.resume } : settings?.resume !== undefined ? { resume: settings.resume } : {}),
+        onProgress: (line: string) => progress(line.endsWith("\n") ? line : `${line}\n`),
+      },
+      {
+        ...(agent ? { semanticAgent: agent.agent, semanticModel: agent.cache.model } : {}),
+        ...(agent?.limits ? { semanticLimits: agent.limits } : {}),
+        ...(args.audit === false ? { audit: false } : {}),
+        ...(attestations ? { attestations } : {}),
+        ...(legalAttestations ? { legalAttestations } : {}),
+      },
+    )
+  } catch (error) {
+    io.err(`audit: the orchestrator could not start: ${error instanceof Error ? error.message : String(error)}`)
+    return 1
+  }
+  io.out(args.json ? JSON.stringify(result, null, 2) : formatAuditOrchestratorResult(result))
   return result.exitCode
 }
 
@@ -865,6 +1083,15 @@ export interface VerifyArgs {
   repro?: boolean
 }
 
+/**
+ * Load `audit.orchestrator` from the project config through the same seam as
+ * `audit.semantic`/`audit.verify`: the budget and the domain set are project
+ * policy, and a broken policy must fail loudly instead of silently running with
+ * defaults.
+ */
+export async function loadOrchestratorSettings(directory: string): Promise<OrchestratorSettings | undefined> {
+  return withAuditConfig(directory, (config) => orchestratorSettingsFromConfig(config))
+}
 /** Who verified: the attestation wins, then `audit.verify`, then the default. */
 export function resolveVerifierIdentity(input: {
   settings?: AuditVerifySettings
@@ -1413,6 +1640,29 @@ export const AuditCommand = cmd({
               type: "boolean",
               default: false,
               describe: "run the PuppetMaster 4 profile (static + native gates) in the report (opt-in)",
+            })
+            .option("all", {
+              type: "boolean",
+              default: false,
+              describe: "run every audit domain (project + completion) in one budgeted run",
+            })
+            .option("project", {
+              type: "boolean",
+              default: false,
+              describe: "orchestrator: run only the project audit (rules + StackPacks + optional semantic/verifier)",
+            })
+            .option("completion", {
+              type: "boolean",
+              default: false,
+              describe: "orchestrator: run only the completion audit (0 LLM; promotes merged work)",
+            })
+            .option("concurrency", { type: "number", describe: "orchestrator: domains that may run at once" })
+            .option("max-duration-ms", { type: "number", describe: "orchestrator: wall-clock budget in milliseconds" })
+            .option("max-tokens", { type: "number", describe: "orchestrator: token budget" })
+            .option("max-cost-usd", { type: "number", describe: "orchestrator: USD budget" })
+            .option("resume", {
+              type: "boolean",
+              describe: "orchestrator: resume completed domains from the checkpoint (default true)",
             }),
         handler: async (args: {
           root?: string
@@ -1433,6 +1683,14 @@ export const AuditCommand = cmd({
           attestations?: string
           legalAttestations?: string
           puppetmaster?: boolean
+          all?: boolean
+          project?: boolean
+          completion?: boolean
+          concurrency?: number
+          maxDurationMs?: number
+          maxTokens?: number
+          maxCostUsd?: number
+          resume?: boolean
         }) => {
           const code = await runFull({
             root: args.root,
@@ -1453,6 +1711,14 @@ export const AuditCommand = cmd({
             attestations: args.attestations,
             legalAttestations: args.legalAttestations,
             puppetmaster: args.puppetmaster,
+            all: args.all,
+            project: args.project,
+            completion: args.completion,
+            concurrency: args.concurrency,
+            maxDurationMs: args.maxDurationMs,
+            maxTokens: args.maxTokens,
+            maxCostUsd: args.maxCostUsd,
+            resume: args.resume,
           })
           if (code !== 0) process.exitCode = code
         },

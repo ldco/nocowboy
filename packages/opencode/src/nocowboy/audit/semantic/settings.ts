@@ -19,7 +19,12 @@ import { Config } from "@/config/config"
 import { semanticSettingsFromConfig, type SemanticSettings } from "./live"
 import { verifierSettingsFromConfig, type AuditVerifySettings } from "../verify/verifier"
 
-async function withConfig<R>(directory: string, fn: (config: Config.Info) => R): Promise<R> {
+/**
+ * Run `fn` with the project's resolved config. Exported because every audit
+ * entry point that owns a config section (`audit.semantic`, `audit.verify`,
+ * `audit.orchestrator`) must load it through this one seam, not a copy.
+ */
+export async function withAuditConfig<R>(directory: string, fn: (config: Config.Info) => R): Promise<R> {
   const { store, ctx } = await AppRuntime.runPromise(
     InstanceStore.Service.use((store) => store.load({ directory }).pipe(Effect.map((context) => ({ store, ctx: context })))),
   )
@@ -39,10 +44,10 @@ async function withConfig<R>(directory: string, fn: (config: Config.Info) => R):
 
 /** `audit.semantic` for a project; `undefined` when the section is absent. */
 export async function loadSemanticSettings(directory: string): Promise<SemanticSettings | undefined> {
-  return withConfig(directory, (config) => semanticSettingsFromConfig(config))
+  return withAuditConfig(directory, (config) => semanticSettingsFromConfig(config))
 }
 
 /** `audit.verify` for a project; `undefined` when the section is absent. */
 export async function loadVerifierSettings(directory: string): Promise<AuditVerifySettings | undefined> {
-  return withConfig(directory, (config) => verifierSettingsFromConfig(config))
+  return withAuditConfig(directory, (config) => verifierSettingsFromConfig(config))
 }

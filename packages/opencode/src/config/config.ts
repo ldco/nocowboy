@@ -409,10 +409,27 @@ export const Info = Schema.Struct({
         description:
           "Audit spend budget per run/domain/batch (a routed cell)/item (one model call). on_exceed is downgrade, abort or skip; an exhausted budget yields unchecked coverage, never clean.",
       }),
+      orchestrator: Schema.optional(
+        Schema.Struct({
+          domains: Schema.optional(
+            Schema.mutable(
+              Schema.Array(Schema.Union([Schema.Literal("project"), Schema.Literal("completion")])),
+            ),
+          ),
+          concurrency: Schema.optional(Schema.Finite),
+          max_duration_ms: Schema.optional(Schema.Finite),
+          max_tokens: Schema.optional(Schema.Finite),
+          max_cost_usd: Schema.optional(Schema.Finite),
+          resume: Schema.optional(Schema.Boolean),
+        }),
+      ).annotate({
+        description:
+          "Audit orchestrator: the domains a bare `audit full --all` runs, how many may run at once, the shared wall-clock/token/USD budget, and whether a completed domain resumes from the checkpoint.",
+      }),
     }),
   ).annotate({
     description:
-      "Adversarial finding verification, the live semantic pass and the audit model policy. verify: the independent verifier agent/model, an optional read-only permission ruleset (validated; writes are always refused), whether it may run a repro, the repro hard timeout (default 120000ms), and the live verifier call timeout/retries. semantic: the model/agent that reviews graph slices, per-subsystem timeout and retries, the cumulative USD and token budgets, and the slice symbol/edge caps. domains: per-domain detector/specialist models. report: the synthesis model. egress: provider allow/deny/domestic list and the 152-ФЗ regime. budget: per-run/domain/batch/item spend limits and the exhausted-budget behaviour.",
+      "Adversarial finding verification, the live semantic pass and the audit model policy. verify: the independent verifier agent/model, an optional read-only permission ruleset (validated; writes are always refused), whether it may run a repro, the repro hard timeout (default 120000ms), and the live verifier call timeout/retries. semantic: the model/agent that reviews graph slices, per-subsystem timeout and retries, the cumulative USD and token budgets, and the slice symbol/edge caps. domains: per-domain detector/specialist models. report: the synthesis model. egress: provider allow/deny/domestic list and the 152-ФЗ regime. budget: per-run/domain/batch/item spend limits and the exhausted-budget behaviour. orchestrator: the domains a bare `audit full --all` runs, how many may run at once, the shared wall-clock/token/USD budget, and whether a completed domain resumes from the checkpoint.",
   }),
   budget: Schema.optional(
     Schema.Struct({

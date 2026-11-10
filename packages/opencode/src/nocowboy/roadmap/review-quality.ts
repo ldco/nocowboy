@@ -28,7 +28,7 @@
 // the models it actually observed, which is what makes the cross-model rule
 // testable without a model registry.
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { readRoadmapMerged } from "./archive"
 import { releaseDirName, versionTag } from "./backlog-import"
@@ -318,6 +318,29 @@ export function reviewQualityPath(root: string, run: string): string {
   const safe = safeRunId(run)
   if (!safe) throw new Error(`invalid review-quality run id: ${JSON.stringify(run)}`)
   return path.join(root, QUALITY_DIR, `${safe}.jsonl`)
+}
+
+/**
+ * Every run id that has a log on disk, sorted. The completion audit aggregates
+ * batch-review verdicts across runs, so it needs the set of runs the storage
+ * knows about instead of guessing a run id. A file whose name is not a safe run
+ * id is skipped: it was not written by this module and cannot be trusted.
+ */
+export function listReviewQualityRuns(root: string): string[] {
+  const dir = path.join(root, QUALITY_DIR)
+  let names: string[]
+  try {
+    names = readdirSync(dir)
+  } catch {
+    return []
+  }
+  const runs: string[] = []
+  for (const name of names) {
+    if (!name.endsWith(".jsonl")) continue
+    const run = safeRunId(name.slice(0, -".jsonl".length))
+    if (run) runs.push(run)
+  }
+  return runs.sort()
 }
 
 /** Read a run's log. A missing file is an empty log; a bad line is counted. */

@@ -1174,6 +1174,13 @@ export interface AuditInput {
     completion?: boolean
     review?: FullAudit.AuditReportReview
   }) => Promise<FullAudit.FullAuditReportResult>
+  /**
+   * Run the in-process full code audit (`scripts/audit-ci.ts --full`) before the
+   * roadmap verifier. Defaults to true: a failing codebase must not promote.
+   * The audit orchestrator runs the full scan itself and passes `false`, so the
+   * completion audit pays for one scan instead of two.
+   */
+  codeAudit?: boolean
 }
 
 /** Run the whole-roadmap verifier in the trunk. Never throws. */
@@ -1277,7 +1284,7 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
   // The code audit runs first: it is the cheap half of audit #2 and a failing
   // codebase must not be promoted no matter what the roadmap verifier says.
   let codeAudit: { command: string; ok: boolean; exitCode: number; output: string; timedOut?: boolean } | undefined
-  const fullCommand = resolveFullAuditCommand(input.root)
+  const fullCommand = input.codeAudit === false ? undefined : resolveFullAuditCommand(input.root)
   if (fullCommand) {
     input.onProgress?.(`▶ ${fullCommand}\n`)
     const code = await runVerifier({

@@ -155,8 +155,12 @@ function resolveVersion(root: string, explicit?: string): string {
  * Write the report atomically: the document is rendered to memory first, then
  * written to a sibling temp file and renamed into place. A cancel before the
  * rename removes the temp file and leaves any previous report untouched.
+ *
+ * Exported because the audit orchestrator writes the per-domain artifacts and
+ * must give the same cancellation guarantee: one atomic-write implementation,
+ * so a cancelled run can never leave a half-written report behind.
  */
-function writeAtomic(path: string, markdown: string, signal?: AbortSignal): boolean {
+export function writeAtomic(path: string, markdown: string, signal?: AbortSignal): boolean {
   mkdirSync(dirname(path), { recursive: true })
   const temp = `${path}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
   writeFileSync(temp, markdown, "utf-8")
