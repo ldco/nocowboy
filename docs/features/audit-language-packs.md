@@ -3,8 +3,8 @@
 The audit is language-independent by contract: the harness is written in
 TypeScript, but a user's repository can be anything. A **language pack** is the
 audit's knowledge about one language — how to detect it, what the parser can
-prove about it, and a set of runnable detectors. Three packs ship today:
-TypeScript/JavaScript, Python and Go.
+prove about it, and a set of runnable detectors. Five packs ship today:
+TypeScript/JavaScript, Python, Go, Rust and Shell (bash/sh/zsh).
 
 ```
 packages/opencode/src/nocowboy/audit/languages/
@@ -16,7 +16,13 @@ packages/opencode/src/nocowboy/audit/languages/
   typescript/       pack.ts + rules.ts
   python/           pack.ts + rules.ts
   go/               pack.ts + rules.ts
+  rust/             pack.ts + rules.ts
+  shell/            pack.ts + rules.ts
 ```
+
+The Shell pack is documented in `docs/features/audit-shell-pack.md`; it exists
+so a release script (`.sh`) is examined by the merge gate instead of being
+reported "no audit rule covers this language".
 
 ## Pack schema
 
@@ -46,7 +52,7 @@ not fire). A test that only reads metadata cannot pass this check.
   the TypeScript pack because it shares the same tree-sitter structure.
 - **Manifests** — `package.json`/`tsconfig.json`, `pyproject.toml`/
   `requirements.txt`/`setup.py`/`Pipfile`, `go.mod`/`go.sum`/`go.work`,
-  plus the manifests of languages without a pack (`Cargo.toml`, `pom.xml`,
+  `.shellcheckrc` for shell, plus the manifests of languages without a pack (`Cargo.toml`, `pom.xml`,
   `build.gradle`, `composer.json`, `Gemfile`, `*.csproj`).
 
 A multilingual repository selects every matching pack. A language detected
@@ -67,9 +73,10 @@ actual imports, not cache hits. `loadProject(input)` detects first and then load
 only the detected languages. A TypeScript-only repository therefore costs zero
 Python and zero Go imports.
 
-Each pack is budgeted at **2–4k tokens** of declarative content (rules,
+Each pack is budgeted at **1–4k tokens** of declarative content (rules,
 rationale, fix, examples, idioms, conventions, security notes), measured by
-`estimatePackTokens`. The test asserts the range for every shipped pack.
+`estimatePackTokens`. The floor refuses a stub; the ceiling keeps the prompt
+lean. The test asserts the range for every shipped pack.
 
 ## Rules
 
@@ -112,6 +119,33 @@ quote-aware bracket scan rather than a single-line regex.
 | `go-context-todo` | `context.TODO` placeholder in production code |
 | `go-goroutine-without-context` | goroutine literal with no cancellation path |
 
+### Rust (`rust`)
+
+| rule | finding |
+|---|---|
+| `rust-todo` | `todo!`/`unimplemented!` in shipped code |
+| `rust-mem-forget` | `mem::forget` leaks the value deliberately |
+| `rust-unsafe-without-safety-comment` | `unsafe` block with no `SAFETY:` justification |
+| `rust-let-underscore` | `let _ =` discards a `Result` |
+| `rust-silent-error-arm` | error swallowed by a catch-all arm |
+| `rust-std-mutex-in-async` | `std::sync::Mutex` held across `.await` |
+| `rust-boxed-error` | `Box<dyn Error>` erases the error type at a boundary |
+| `rust-unbounded-channel` | unbounded channel with no backpressure |
+
+### Shell (`shell`)
+
+| rule | finding |
+|---|---|
+| `sh-rm-rf-unquoted-variable` | `rm -rf $VAR` with an unquoted expansion |
+| `sh-curl-pipe-shell` | `curl … | bash` download-and-execute |
+| `sh-chmod-777` | world-writable target |
+| `sh-eval-downloaded` | `eval "$(curl …)"` executes a downloaded string |
+| `sh-publish-without-errexit` | a publish/deploy script with no fail-fast |
+
+Every shell matcher masks quoted strings and comments before deciding, so an
+echoed example or a commented-out command is not a finding. The clean twin is
+`sh-pack-clean` in the precision corpus.
+
 `defer-in-loop` tracks brace depth per line (quote- and comment-aware);
 `goroutine-without-context` scans the function literal body for `ctx`,
 `context.` or `.Done()`.
@@ -130,9 +164,10 @@ loaded packs, which prevents drift between the two registries.
 
 ## Parser capabilities are honest
 
-Only TS/JS have structured definitions and call edges. Python and Go report
-`parse: true, definitions: false, calls: false, confidence: none`; their rules
-are text/structure detectors, and graph rules do not claim call edges for them.
+Only TS/JS have structured definitions and call edges. Python, Go, Rust and
+Shell report `parse: true, definitions: false, calls: false, confidence: none`;
+their rules are text/structure detectors, and graph rules do not claim call
+edges for them.
 The capability matrix in `audit/capability.ts` remains the single source for
 that boundary.
 

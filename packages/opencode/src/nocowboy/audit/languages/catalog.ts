@@ -71,6 +71,7 @@ export interface PackDescriptor {
 const TS_SCOPE = "**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"
 const PY_SCOPE = "**/*.{py,pyi}"
 const GO_SCOPE = "**/*.go"
+const SHELL_SCOPE = "**/*.{bash,sh,zsh}"
 
 const BOUNDARY_RULE = "boundary/unvalidated-input"
 const TS_BOUNDARY_EXTENSIONS = [...TYPESCRIPT_EXTENSIONS].sort()
@@ -89,6 +90,7 @@ function r(
 const TS_EXTENSIONS = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"] as const
 const PY_EXTENSIONS = ["py", "pyi"] as const
 const GO_EXTENSIONS = ["go"] as const
+const SHELL_EXTENSIONS = ["bash", "sh", "zsh"] as const
 
 export const PACK_CATALOG: readonly PackDescriptor[] = [
   {
@@ -166,6 +168,24 @@ export const PACK_CATALOG: readonly PackDescriptor[] = [
       r("rust-unbounded-channel", "**/*.rs", "warning", false),
     ],
     source: "The Rust Programming Language; Clippy lint groups; Tokio documentation",
+    version: "1.0.0",
+  },
+  {
+    language: "shell",
+    title: "Shell (bash, sh, zsh)",
+    detection: { extensions: SHELL_EXTENSIONS, manifests: [".shellcheckrc"] },
+    parser: { parse: true, definitions: false, calls: false, confidence: "none" as PackCallConfidence },
+    adapters: [
+      { id: "shell-rule-scanner", kind: "rule-scanner", extensions: SHELL_EXTENSIONS, fixtures: [] },
+    ],
+    rules: [
+      r("sh-rm-rf-unquoted-variable", SHELL_SCOPE, "error", true),
+      r("sh-curl-pipe-shell", SHELL_SCOPE, "critical", true),
+      r("sh-chmod-777", SHELL_SCOPE, "warning", true),
+      r("sh-eval-downloaded", SHELL_SCOPE, "error", true),
+      r("sh-publish-without-errexit", SHELL_SCOPE, "warning", false),
+    ],
+    source: "POSIX Shell Command Language; Bash Reference Manual; ShellCheck rule set (SC2086, SC2091, SC2164)",
     version: "1.0.0",
   },
   {

@@ -59,6 +59,12 @@
   ожидаемыми `(ruleId, path)`); `stack-corpus.ts` прогоняет его тем же `scanStack`,
   что и production, и считает счётчики. Conformance уже отказывает паку с пустым
   или противоречивым корпусом — гейт превращает тот же корпус в числа.
+- **Языковые паки (в т.ч. shell)** — не входят в quality gate как scope. Это не
+  домен и не StackPack: precision детерминированных правил измеряет
+  `audit/precision` (clean+defect корпус, blocking policy с `fpBudget: 0`), а
+  формальную корректность пака — `scripts/audit-conformance.ts`. Поэтому shell не
+  добавлен в модель ниже: у него уже есть строгое измерение, и вторая, менее
+  строгая копия была бы хуже. Подробности: `docs/features/audit-shell-pack.md`.
 - **Профили** — RISE (6 столпов), NoCowboy (7 профилей артефактов), агрегированная
   строка `harness:self-audit` (CLI/TUI + MCP + library/SDK + web UI), PM4,
   mobile (Capacitor/Flutter/React Native) и Rust GUI (egui/iced/slint/Dioxus/
@@ -180,6 +186,11 @@ bun run audit:full-report
 - **Корпус — фикстуры, не внешние проекты.** Precision измеряется на курируемых
   clean/defect кейсах; живой проект может дать другую картину. Это ограничение
   метода, а не скрытая допущение.
+- **Языковые правила измеряются не здесь.** Shell-пак (5 правил) и остальные
+  языковые паки имеют clean+defect кейсы в `audit/precision/corpus.json` и
+  blocking-постуру с `fpBudget: 0`; качество пака подтверждает
+  `bun run scripts/audit-conformance.ts`. Quality gate про них ничего не
+  утверждает — и не притворяется, что утверждает.
 
 ## Тесты
 
@@ -196,6 +207,9 @@ bun run audit:full-report
   CLI пишет baseline и блокируется засеянным худшим baseline.
 - `test/nocowboy/audit/quality-gate/report.test.ts` — секция self-audit в
   release-report и отображение `unchecked` как incomplete.
+- `test/nocowboy/audit/languages/shell.test.ts` — shell-пак: детекция, правила и
+  их clean-близнецы, отсутствие FP на комментариях/echo/quoted-аргументах,
+  чистый `packaging/publish.sh` и precision-постура.
 
 ## AC → evidence
 

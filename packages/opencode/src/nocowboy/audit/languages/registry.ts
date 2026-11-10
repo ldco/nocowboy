@@ -145,6 +145,10 @@ export function defaultLanguagePackLoaders(): LanguagePackLoader[] {
       language: "rust",
       load: async () => (await import("./rust/pack")).rustPack,
     },
+    {
+      language: "shell",
+      load: async () => (await import("./shell/pack")).shellPack,
+    },
   ]
 }
 

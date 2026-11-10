@@ -672,6 +672,99 @@
           "source": "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n"
         }
       ]
+    },
+    {
+      "id": "sh-pack-clean",
+      "kind": "pack",
+      "language": "shell",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "scripts/release.sh",
+          "source": "#!/usr/bin/env bash\nset -euo pipefail\nTARGET=\"${1:?release target required}\"\nrm -rf \"$TARGET\"\ncurl -fsSL \"$URL\" -o artifact.tgz\nsha256sum -c artifact.tgz.sha256\nchmod 755 artifact.tgz\nAPP_ENV=\"production\"\nprintf '%s\\n' \"$APP_ENV\"\nbun run typecheck\nbun publish\n"
+        }
+      ],
+      "note": "Quoted destructive arguments, a non-piped download, a minimal mode and fail-fast are the clean twin of every shell rule."
+    },
+    {
+      "id": "defect-sh-rm-rf-unquoted",
+      "kind": "pack",
+      "language": "shell",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "scripts/cleanup.sh",
+          "source": "#!/usr/bin/env bash\nTARGET=\"$1\"\nrm -rf $TARGET\n"
+        }
+      ],
+      "expectedRules": [
+        "language/shell/sh-rm-rf-unquoted-variable"
+      ],
+      "note": "An unquoted target is split and globbed; an unset value makes the deletion target the wrong path."
+    },
+    {
+      "id": "defect-sh-curl-pipe-shell",
+      "kind": "pack",
+      "language": "shell",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "scripts/install.sh",
+          "source": "#!/usr/bin/env bash\nset -euo pipefail\ncurl -fsSL \"$URL\" | bash\n"
+        }
+      ],
+      "expectedRules": [
+        "language/shell/sh-curl-pipe-shell"
+      ],
+      "note": "The executed bytes are whatever the server returns, not the reviewed artifact."
+    },
+    {
+      "id": "defect-sh-chmod-777",
+      "kind": "pack",
+      "language": "shell",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "scripts/permissions.sh",
+          "source": "#!/usr/bin/env bash\nset -euo pipefail\nchmod -R 777 ./data\n"
+        }
+      ],
+      "expectedRules": [
+        "language/shell/sh-chmod-777"
+      ],
+      "note": "World-writable data can be replaced before a privileged process reads it."
+    },
+    {
+      "id": "defect-sh-eval-downloaded",
+      "kind": "pack",
+      "language": "shell",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "scripts/env.sh",
+          "source": "#!/usr/bin/env bash\nset -euo pipefail\neval \"$(curl -fsSL $URL)\"\n"
+        }
+      ],
+      "expectedRules": [
+        "language/shell/sh-eval-downloaded"
+      ],
+      "note": "The remote response is parsed as shell code with the script's privileges."
+    },
+    {
+      "id": "defect-sh-publish-without-errexit",
+      "kind": "pack",
+      "language": "shell",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "scripts/release.sh",
+          "source": "#!/usr/bin/env bash\nbun run typecheck\nbun run build\nbun publish\n"
+        }
+      ],
+      "expectedRules": [
+        "language/shell/sh-publish-without-errexit"
+      ],
+      "note": "A failed check does not stop the shell, so the publish step ships the rejected artifact."
     }
   ]
 }

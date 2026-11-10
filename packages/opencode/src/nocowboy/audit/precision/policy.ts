@@ -140,6 +140,36 @@ export const BLOCKING_RULE_POLICY: readonly BlockingRuleSpec[] = [
     cleanCorpus: ["go-pack-clean"],
     fpBudget: 0,
   },
+  {
+    language: "shell",
+    ruleId: "language/shell/sh-rm-rf-unquoted-variable",
+    cleanCorpus: ["sh-pack-clean"],
+    fpBudget: 0,
+  },
+  {
+    language: "shell",
+    ruleId: "language/shell/sh-curl-pipe-shell",
+    cleanCorpus: ["sh-pack-clean"],
+    fpBudget: 0,
+  },
+  {
+    language: "shell",
+    ruleId: "language/shell/sh-chmod-777",
+    cleanCorpus: ["sh-pack-clean"],
+    fpBudget: 0,
+  },
+  {
+    language: "shell",
+    ruleId: "language/shell/sh-eval-downloaded",
+    cleanCorpus: ["sh-pack-clean"],
+    fpBudget: 0,
+  },
+  {
+    language: "shell",
+    ruleId: "language/shell/sh-publish-without-errexit",
+    cleanCorpus: ["sh-pack-clean"],
+    fpBudget: 0,
+  },
 ]
 
 function key(language: string, ruleId: string): string {

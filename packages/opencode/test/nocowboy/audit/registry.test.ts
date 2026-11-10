@@ -83,6 +83,7 @@ describe("AuditRuleRegistry", () => {
       "python",
       "ruby",
       "rust",
+      "shell",
       "sql",
       "toml",
       "typescript",
