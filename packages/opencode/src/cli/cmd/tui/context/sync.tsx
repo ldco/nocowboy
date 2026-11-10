@@ -31,7 +31,7 @@ import { createSimpleContext } from "./helper"
 import type { Snapshot } from "@/snapshot"
 import { useExit } from "./exit"
 import { useArgs } from "./args"
-import { batch, createEffect, on, onMount } from "solid-js"
+import { batch, createEffect, on, onCleanup, onMount } from "solid-js"
 import { handleSuggestionEvent } from "./suggestion-sync"
 import { useToast } from "@tui/ui/toast"
 import * as Log from "@nocowboy/core/util/log"
@@ -40,6 +40,8 @@ import type { IndexingStatus } from "@nocowboy/indexing/status"
 import path from "path"
 import { useKV } from "./kv"
 import { aggregateFailures } from "./aggregate-failures"
+import { PART_WINDOW_CHECK_BYTES, PART_WINDOW_MIN_MESSAGES, estimatePartBytes, isMessageTrimmed, planTrim, trimParts } from "./part-window"
+import { MemoryGuard } from "@/nocowboy/memory-guard"
 import { t } from "@tui/context/i18n"
 
 export const { use: useSync, provider: SyncProvider } = createSimpleContext({
@@ -86,6 +88,12 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
       }
       part: {
         [messageID: string]: Part[]
+      }
+      // Bodies dropped from `part` by the retention window. A set entry means
+      // "this message's history is on the server, not in memory"; the renderer
+      // shows a load affordance and `parts.ensure` refetches it.
+      trimmed: {
+        [messageID: string]: true
       }
       lsp: LspStatus[]
       mcp: {
@@ -144,6 +152,7 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
       background_process: {},
       message: {},
       part: {},
+      trimmed: {},
       lsp: [],
       mcp: {},
       mcp_resource: {},
@@ -159,6 +168,112 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
     const toast = useToast()
     const kv = useKV()
 
+    // ── Retention window ────────────────────────────────────────────────────
+    // The store keeps every part a session ever produced; a long session then
+    // holds thousands of live tool outputs and the harness scope has to kill
+    // the process. `part-window` decides what the client may keep; the server
+    // stays the source of truth and `parts.ensure` refetches a trimmed message.
+    const pendingBytes = new Map<string, number>()
+    const restoring = new Set<string>()
+
+    function noteBytes(sessionID: string | undefined, bytes: number) {
+      if (!sessionID || bytes <= 0) return
+      const next = (pendingBytes.get(sessionID) ?? 0) + bytes
+      if (next < PART_WINDOW_CHECK_BYTES) {
+        pendingBytes.set(sessionID, next)
+        return
+      }
+      pendingBytes.set(sessionID, 0)
+      enforceWindow(sessionID)
+    }
+
+    function enforceWindow(sessionID: string) {
+      const messages = store.message[sessionID]
+      if (!messages || messages.length <= PART_WINDOW_MIN_MESSAGES) return
+      const plan = planTrim({ messages, parts: store.part })
+      if (plan.messageIDs.length === 0) return
+      batch(() => {
+        for (const messageID of plan.messageIDs) {
+          const parts = store.part[messageID]
+          if (!parts || isMessageTrimmed(parts)) continue
+          setStore("part", messageID, reconcile(trimParts(parts)))
+          setStore("trimmed", messageID, true)
+        }
+      })
+      Log.Default.debug("trimmed message bodies", {
+        sessionID,
+        messages: plan.messageIDs.length,
+        before: plan.before,
+        after: plan.after,
+      })
+    }
+
+    /**
+     * Refetch one trimmed message from the server and put its bodies back.
+     * Called by the renderer's load affordance; concurrent calls are deduped so
+     * a row that is redrawn on every tick cannot stampede the server.
+     */
+    async function ensureParts(messageID: string) {
+      if (!store.trimmed[messageID] || restoring.has(messageID)) return
+      const sessionID = store.part[messageID]?.[0]?.sessionID
+      if (!sessionID) return
+      restoring.add(messageID)
+      try {
+        const result = await sdk.client.session.message({ sessionID, messageID })
+        const parts = result.data?.parts
+        if (!parts) return
+        batch(() => {
+          setStore("part", messageID, reconcile(parts))
+          setStore(
+            "trimmed",
+            produce((draft) => {
+              delete draft[messageID]
+            }),
+          )
+        })
+      } catch (error) {
+        Log.Default.warn("failed to refetch trimmed message", {
+          messageID,
+          error: error instanceof Error ? error.message : String(error),
+        })
+      } finally {
+        restoring.delete(messageID)
+      }
+    }
+
+    /**
+     * Pressure relief for the part store.
+     *
+     * Compaction already dropped these bodies on the server: a compacted tool
+     * part carries `time.compacted`, and `message-v2` hides its output from the
+     * model context. The copy in `store.part` is UI history that nothing reads,
+     * and it is frequently the largest thing the process holds after a long
+     * session. Dropping it is a projection like `enforceWindow`, not a deletion:
+     * the message keeps its rows and `trimmed` marker, so the transcript offers
+     * a refetch instead of rendering a silently empty body.
+     *
+     * Only messages that actually contain a compacted tool body are touched, so
+     * the live turn and uncompacted history keep their output under pressure.
+     */
+    function releaseCompacted(): number {
+      let released = 0
+      batch(() => {
+        for (const messageID of Object.keys(store.part)) {
+          const parts = store.part[messageID]
+          if (!parts || parts.length === 0) continue
+          if (isMessageTrimmed(parts)) continue
+          const compacted = parts.some(
+            (part) => part.type === "tool" && part.state.status === "completed" && part.state.time.compacted !== undefined,
+          )
+          if (!compacted) continue
+          setStore("part", messageID, reconcile(trimParts(parts)))
+          setStore("trimmed", messageID, true)
+          released++
+        }
+      })
+      return released
+    }
+
     function evict(sessionID: string) {
       // Collect child session IDs so we can evict them too.
       const children = store.session.filter((s) => s.parentID === sessionID).map((s) => s.id)
@@ -166,7 +281,10 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
         produce((draft) => {
           const messages = draft.message[sessionID]
           if (messages) {
-            for (const msg of messages) delete draft.part[msg.id]
+            for (const msg of messages) {
+              delete draft.part[msg.id]
+              delete draft.trimmed[msg.id]
+            }
           }
           delete draft.message[sessionID]
           delete draft.session_diff[sessionID]
@@ -459,6 +577,7 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
               ;(part[field] as string) = (existing ?? "") + event.properties.delta
             }),
           )
+          noteBytes(event.properties.sessionID, event.properties.delta.length * 2)
           break
         }
 
@@ -594,6 +713,12 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
               draft.splice(match.index, 1)
             }),
           )
+          setStore(
+            "trimmed",
+            produce((draft) => {
+              delete draft[event.data.messageID]
+            }),
+          )
           break
         }
         case "message.part.updated.1": {
@@ -601,11 +726,13 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
           const parts = store.part[part.messageID]
           if (!parts) {
             setStore("part", part.messageID, [part])
+            noteBytes(part.sessionID, estimatePartBytes(part))
             break
           }
           const match = Binary.search(parts, part.id, (p) => p.id)
           if (match.found) {
             setStore("part", part.messageID, match.index, reconcile(part))
+            noteBytes(part.sessionID, estimatePartBytes(part))
             break
           }
           setStore(
@@ -615,6 +742,7 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
               draft.splice(match.index, 0, part)
             }),
           )
+          noteBytes(part.sessionID, estimatePartBytes(part))
           break
         }
         case "message.part.removed.1": {
@@ -820,6 +948,14 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
     }
 
     onMount(() => {
+      // The guard reports process-wide pressure; this store is one of the
+      // owners of the bytes it is asking for. Subscribing once per Sync instance
+      // (and unsubscribing with it) keeps a remount from stacking listeners.
+      const stopPressure = MemoryGuard.subscribePressure(() => {
+        const released = releaseCompacted()
+        if (released > 0) Log.Default.warn("released compacted bodies under pressure", { messages: released })
+      })
+      onCleanup(stopPressure)
       void bootstrap()
     })
 
@@ -896,8 +1032,13 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
             }),
           )
           fullSyncedSessions.add(sessionID)
+          // A cold open can hydrate 100 messages of tool output at once.
+          enforceWindow(sessionID)
         },
         evict,
+      },
+      parts: {
+        ensure: ensureParts,
       },
       /**
        * Re-fetch agents + config. The agent list is otherwise a startup snapshot;

@@ -17,6 +17,10 @@ import { Effect } from "effect"
 import { disposeAllInstancesAndEmitGlobalDisposed } from "@/server/global-lifecycle"
 import { Sessions } from "@/nocowboy-sessions/sessions" // nocowboy_change - T0.7 shutdown drain
 import { MemoryBudget } from "@/nocowboy/budget"
+import { MemoryGuard } from "@/nocowboy/memory-guard"
+import { SessionCompaction } from "@/session/compaction"
+import { SessionID } from "@/session/schema"
+import { InstanceStore } from "@/project/instance-store"
 import { killOwnedChildren, reapOrphanedChildren } from "@/nocowboy/child-registry"
 import { stopOwnedVerifiers } from "@/nocowboy/roadmap/audit"
 
@@ -53,6 +57,60 @@ Heap.start()
 // The TUI worker is one NoCowboy instance: it owns the embedded server and every
 // session in this process. Start the RSS monitor before any session can grow.
 MemoryBudget.start()
+
+// Single flight: the guard fires at most once per cooldown, but a compaction can
+// outlive that window and must not be started twice for the same session.
+let pressureCompaction = false
+
+/**
+ * Server-side pressure relief.
+ *
+ * Compaction is what actually releases the prompt context — the largest block
+ * this process holds after a long session. `idle` is the safe entry point: it
+ * refuses a session whose last activity is inside the idle window, so a running
+ * turn is never interrupted, and it is idempotent per session while in flight.
+ * Targets are the sessions the TUI has focused/open, which is where the context
+ * being retained actually lives; the registry also carries the directory the
+ * instance must be re-entered through, since instances are not enumerable.
+ */
+async function compactViewedUnderPressure() {
+  if (pressureCompaction) return
+  const directory = Sessions.viewedDirectory()
+  const sessions = Sessions.viewedSessions()
+  if (!directory || sessions.length === 0) return
+  pressureCompaction = true
+  try {
+    for (const id of sessions) {
+      const result = await AppRuntime.runPromise(
+        InstanceStore.Service.use((store) =>
+          store.provide(
+            { directory },
+            SessionCompaction.Service.use((svc) => svc.idle({ sessionID: SessionID.make(id) })),
+          ),
+        ),
+      )
+      Log.Default.info("pressure idle compaction", { sessionID: id, result })
+    }
+  } catch (error) {
+    Log.Default.warn("pressure idle compaction failed", {
+      error: error instanceof Error ? error.message : String(error),
+    })
+  } finally {
+    pressureCompaction = false
+  }
+}
+
+// The RSS monitor enforces the configured admission ceiling. The guard watches
+// the *cgroup* anon figure the harness launcher watches (file cache excluded),
+// with its own relief path: collect garbage, run every registered relief hook
+// (idle caches, indexing buffers) and compact the viewed sessions. It rides the
+// heap timer, so it adds no timer.
+MemoryGuard.start({
+  onPressure: () => {
+    void MemoryBudget.relieve()
+    void compactViewedUnderPressure()
+  },
+})
 void MemoryBudget.loadConfig().then((config) => {
   if (config) MemoryBudget.start(config)
 })

@@ -53,6 +53,8 @@ export type ApiClient = {
   listPermissions(): Promise<PermissionRequest[]>
   listQuestions(): Promise<QuestionRequest[]>
   messages(sessionID: string): Promise<WithParts[]>
+  /** One message with all of its parts; used to refill a trimmed message. */
+  message(sessionID: string, messageID: string): Promise<WithParts>
   replyPermission(requestID: string, reply: PermissionReply): Promise<boolean>
   replyQuestion(requestID: string, answers: string[][]): Promise<boolean>
   rejectQuestion(requestID: string): Promise<boolean>
@@ -123,6 +125,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     listPermissions: () => json<PermissionRequest[]>("/permission"),
     listQuestions: () => json<QuestionRequest[]>("/question"),
     messages: (sessionID) => json<WithParts[]>(`/session/${encodeURIComponent(sessionID)}/message`),
+    message: (sessionID, messageID) =>
+      json<WithParts>(
+        `/session/${encodeURIComponent(sessionID)}/message/${encodeURIComponent(messageID)}`,
+      ),
     replyPermission: (requestID, reply) =>
       json<boolean>(`/permission/${encodeURIComponent(requestID)}/reply`, {
         method: "POST",

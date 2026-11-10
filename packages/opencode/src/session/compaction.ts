@@ -27,6 +27,8 @@ import { EventV2Bridge } from "@/event-v2-bridge"
 import { SessionEvent } from "@nocowboy/core/session-event"
 import { Activity } from "@/nocowboy/session/activity"
 import { IdleCompaction } from "@/nocowboy/session/idle-compaction"
+import { initialPruneScan, scanPrunePage } from "./prune-plan"
+import { projectHead } from "./compaction-head"
 
 const log = Log.create({ service: "session.compaction" })
 
@@ -336,44 +338,39 @@ export const layer = Layer.effect(
       if (reason === "normal" && cfg.compaction?.prune !== true) return
       log.info("pruning", { reason })
 
-      const msgs = yield* session
-        .messages({ sessionID: input.sessionID })
-        .pipe(Effect.catchIf(NotFoundError.isInstance, () => Effect.succeed(undefined)))
-      if (!msgs) return
-
-      let total = 0
-      let pruned = 0
-      const toPrune: MessageV2.ToolPart[] = []
-      let turns = 0
-
-      loop: for (let msgIndex = msgs.length - 1; msgIndex >= 0; msgIndex--) {
-        const msg = msgs[msgIndex]
-        if (msg.info.role === "user") turns++
-        if (turns < 2) continue
-        if (msg.info.role === "assistant" && msg.info.summary) break loop
-        for (let partIndex = msg.parts.length - 1; partIndex >= 0; partIndex--) {
-          const part = msg.parts[partIndex]
-          if (part.type !== "tool") continue
-          if (part.state.status !== "completed") continue
-          if (PRUNE_PROTECTED_TOOLS.includes(part.tool)) continue
-          if (part.state.time.compacted) break loop
-          const estimate = Token.estimate(part.state.output)
-          total += estimate
-          if (total <= PRUNE_PROTECT) continue
-          pruned += estimate
-          toPrune.push(part)
-        }
+      // Read the history backwards one page at a time. `session.messages()`
+      // materialises every message and part of the session into one array on
+      // every turn, which on a long session is the allocation that pushes the
+      // process into the harness scope's soft limit. The pure scan keeps the
+      // old semantics (two protected turns, protect window, summary and
+      // compacted boundaries) and adds a per-call work budget so one turn
+      // cannot walk an unbounded history.
+      const PRUNE_PAGE = 20
+      const targets: MessageV2.ToolPart[] = []
+      let scan = initialPruneScan()
+      let before: string | undefined
+      while (!scan.done && !scan.budget) {
+        const page = yield* MessageV2.page({ sessionID: input.sessionID, limit: PRUNE_PAGE, before }).pipe(
+          Effect.catchIf(NotFoundError.isInstance, () => Effect.succeed(undefined)),
+        )
+        if (!page) return
+        const result = scanPrunePage({ messages: page.items, scan, protect: PRUNE_PROTECT, estimate: Token.estimate })
+        targets.push(...result.targets)
+        scan = result.scan
+        if (!page.more || !page.cursor) break
+        before = page.cursor
       }
 
-      log.info("found", { pruned, total })
+      const pruned = scan.pruned
+      log.info("found", { pruned, total: scan.total })
       if (pruned > PRUNE_MINIMUM) {
-        for (const part of toPrune) {
+        for (const part of targets) {
           if (part.state.status === "completed") {
             part.state.time.compacted = Date.now()
             yield* session.updatePart(part)
           }
         }
-        log.info("pruned", { reason, count: toPrune.length })
+        log.info("pruned", { reason, count: targets.length })
       }
     })
 
@@ -437,7 +434,10 @@ export const layer = Layer.effect(
         { context: [], prompt: undefined },
       )
       const nextPrompt = compacting.prompt ?? buildPrompt({ previousSummary, context: compacting.context })
-      const msgs = structuredClone(selected.head)
+      // Shallow projection instead of a deep clone: the clone doubled the whole
+      // head (every text and tool output) at the moment the process is already
+      // near its memory ceiling. Bodies stay by reference; see compaction-head.
+      const msgs = projectHead(selected.head)
       yield* plugin.trigger("experimental.chat.messages.transform", {}, { messages: msgs })
       const modelMessages = yield* MessageV2.toModelMessagesEffect(msgs, model, {
         stripMedia: true,
@@ -662,7 +662,9 @@ export const layer = Layer.effect(
           workspaceKey: workspace.directory,
           input: {
             inputMessagesSnapshot: modelMessages,
-            selectedContext: selected.head,
+            // The export worker deletes `selectedContext` before storing the
+            // envelope (worker/handlers.ts), so sending the head only bought a
+            // deep clone of the entire history per compaction. Not sent.
             previousSummary,
             prompt: nextPrompt,
             tailStartId: selected.tail_start_id,

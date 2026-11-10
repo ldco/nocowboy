@@ -75,7 +75,23 @@ export default function SessionView() {
                   <span>${message.cost?.toFixed(4)}</span>
                 </Show>
               </header>
-              <For each={message.partIDs}>{(partID) => <Part part={timeline().parts[partID]} />}</For>
+              <Show
+                when={!timeline().trimmed[message.id]}
+                fallback={
+                  <p class="muted">
+                    This message history is not in memory.{" "}
+                    <button
+                      type="button"
+                      class="button"
+                      onClick={() => void control.loadTimelineMessage(message.id)}
+                    >
+                      Load history
+                    </button>
+                  </p>
+                }
+              >
+                <For each={message.partIDs}>{(partID) => <Part part={timeline().parts[partID]} />}</For>
+              </Show>
             </article>
           )}
         </For>

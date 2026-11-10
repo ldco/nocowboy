@@ -18,6 +18,7 @@ import type { EventSource } from "@tui/context/sdk"
 import { win32DisableProcessedInput, win32InstallCtrlCGuard } from "@tui/win32"
 import { t } from "@tui/context/i18n"
 import { importCloudSession, validateCloudFork } from "@/nocowboy/cloud-session"
+import { LastSession } from "./last-session"
 import { createNocowboyClient } from "@nocowboy/sdk/v2"
 import { writeHeapSnapshot } from "v8"
 import { TuiConfig } from "@tui/config/tui"
@@ -320,6 +321,10 @@ export const TuiThreadCommand = cmd({
       const shutdownAndExit = (input: { reason: string; code: number; signal?: NodeJS.Signals }) => {
         if (shutdown.exiting) return
         shutdown.exiting = true
+        // The launcher restarts this instance as `nocowboy --continue`; the
+        // signal is the last moment to record which session THIS tab owned, so
+        // two tabs cannot converge on one session after a restart.
+        LastSession.flush()
         Log.Default.info("shutting down tui thread", {
           reason: input.reason,
           signal: input.signal,

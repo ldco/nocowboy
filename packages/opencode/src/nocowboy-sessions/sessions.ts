@@ -279,6 +279,7 @@ export namespace Sessions {
   let gatewayInfo: Gateway.Resolved | undefined
   let lastRemoteError: string | undefined
   const focused = new Set<string>()
+  let lastViewedDirectory: string | undefined
   const opened = new Set<string>()
   const statusSyncs = new Map<string, { running: boolean; dirty: boolean }>()
   const STATUS_TIMEOUT_MS = 3_000
@@ -613,7 +614,31 @@ export namespace Sessions {
       return { ...current, lastError: current.lastError ?? errorMessage(error) }
     }
   }
-  export function setViewedSessions(input: { focused: readonly string[]; open?: readonly string[] }) {
+  /**
+   * Session ids the TUI currently has focused or open.
+   *
+   * Exposed for the memory guard: under pressure it compacts the sessions that
+   * are actually holding a prompt context, and those are exactly the viewed
+   * ones. Returns a copy so a caller cannot mutate the live set.
+   */
+  export function viewedSessions(): string[] {
+    return [...new Set([...focused, ...opened])]
+  }
+
+  /**
+   * Directory of the instance that last reported its viewed sessions. The
+   * registry is process-wide but instances are not enumerable, so pressure
+   * relief re-enters the last known instance — the one the TUI is looking at.
+   */
+  export function viewedDirectory(): string | undefined {
+    return lastViewedDirectory
+  }
+
+  export function setViewedSessions(input: {
+    focused: readonly string[]
+    open?: readonly string[]
+    directory?: string
+  }) {
     focused.clear()
     opened.clear()
     for (const id of input.focused) {
@@ -622,6 +647,7 @@ export namespace Sessions {
     for (const id of input.open ?? []) {
       opened.add(id)
     }
+    if (input.directory) lastViewedDirectory = input.directory
     if (remote) void remote.conn.heartbeat().catch((err) => log.warn("heartbeat failed", { error: String(err) }))
   }
 

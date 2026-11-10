@@ -1,39 +1,23 @@
 import type { Part, WireEvent, WithParts } from "../api/types"
-
-export type ToolView = {
-  name: string
-  status: "pending" | "running" | "completed" | "error"
-  title?: string
-  input?: Record<string, unknown>
-  output?: string
-  error?: string
-  metadata?: Record<string, unknown>
-}
-
-export type PartView = {
-  id: string
-  messageID: string
-  sessionID: string
-  type: string
-  text?: string
-  tool?: ToolView
-  files?: string[]
-  filename?: string
-  url?: string
-  mime?: string
-}
-
-export type TimelineMessage = {
-  id: string
-  role: string
-  model?: string
-  cost?: number
-  partIDs: string[]
-}
+import type { PartView, TimelineMessage, ToolView } from "./timeline-types"
+// Re-exported so the many existing importers of `state/timeline` keep working
+// after the shared model moved to a leaf module (breaks the window<->store cycle).
+export type { PartView, TimelineMessage, ToolView } from "./timeline-types"
+import {
+  MAX_SEEN_DELTAS,
+  TIMELINE_CHECK_BYTES,
+  estimateViewBytes,
+  isViewTrimmed,
+  planViewTrim,
+  trimView,
+  type ViewTrimPlan,
+} from "./timeline-window"
 
 export type TimelineSnapshot = {
   messages: TimelineMessage[]
   parts: Record<string, PartView>
+  /** Messages whose bodies left the retention window. */
+  trimmed: Record<string, true>
 }
 
 export function modelLabel(model: { id: string; providerID: string } | undefined): string | undefined {
@@ -91,19 +75,34 @@ export class SessionTimeline {
   // output) on each token.
   #partsView: Record<string, PartView> = {}
   #seenDeltas = new Set<string>()
+  // Insertion order of `#seenDeltas`, so the dedupe guard is bounded too: it
+  // is the same class of unbounded retention as the part store.
+  #deltaOrder: string[] = []
+  #trimmed = new Set<string>()
+  #pendingBytes = 0
 
   reset() {
     this.#messages = []
     this.#parts = new Map()
     this.#partsView = {}
     this.#seenDeltas = new Set()
+    this.#deltaOrder = []
+    this.#trimmed = new Set()
+    this.#pendingBytes = 0
   }
 
   snapshot(): TimelineSnapshot {
     return {
       messages: this.#messages.map((message) => ({ ...message, partIDs: [...message.partIDs] })),
       parts: this.#partsView,
+      trimmed: this.#trimmedRecord(),
     }
+  }
+
+  #trimmedRecord(): Record<string, true> {
+    const record: Record<string, true> = {}
+    for (const messageID of this.#trimmed) record[messageID] = true
+    return record
   }
 
   /** Server truth after open/refetch. Replaces text with the complete part, so
@@ -133,6 +132,8 @@ export class SessionTimeline {
     this.#messages = nextMessages
     this.#parts = nextParts
     this.#partsView = Object.fromEntries(nextParts)
+    this.#trimmed = new Set()
+    this.#pendingBytes = 0
   }
 
   apply(event: WireEvent): boolean {
@@ -161,6 +162,7 @@ export class SessionTimeline {
       this.#parts.set(view.id, view)
       this.#partsView[view.id] = view
       this.#ensureMessage(view.messageID, "assistant", view.id)
+      this.#noteBytes(view.messageID, estimateViewBytes(view))
       return true
     }
 
@@ -170,10 +172,16 @@ export class SessionTimeline {
       const key = event.id ?? `${event.type}:${properties.partID}:${properties.field}:${properties.delta}`
       if (this.#seenDeltas.has(key)) return false
       this.#seenDeltas.add(key)
+      this.#deltaOrder.push(key)
+      if (this.#deltaOrder.length > MAX_SEEN_DELTAS) {
+        const oldest = this.#deltaOrder.shift()
+        if (oldest !== undefined) this.#seenDeltas.delete(oldest)
+      }
 
       const existing = this.#parts.get(properties.partID)
       if (existing) {
         existing.text = (existing.text ?? "") + properties.delta
+        this.#noteBytes(existing.messageID, properties.delta.length * 2)
         return true
       }
       if (typeof properties.messageID !== "string" || typeof properties.sessionID !== "string") return false
@@ -215,6 +223,77 @@ export class SessionTimeline {
     }
 
     return false
+  }
+
+  /**
+   * Applies the retention window. Returns the plan (kept for the caller's
+   * logging and for tests); the store itself is updated in place so Solid sees
+   * the same objects it already holds for the retained parts.
+   */
+  trim(input: { budgetBytes?: number; minMessages?: number } = {}): ViewTrimPlan {
+    const plan = planViewTrim({ messages: this.#messages, parts: this.#partsView, ...input })
+    if (plan.messageIDs.length === 0) return plan
+    for (const messageID of plan.messageIDs) {
+      const message = this.#messages.find((item) => item.id === messageID)
+      if (!message) continue
+      for (const partID of message.partIDs) {
+        const view = this.#parts.get(partID)
+        if (!view || isViewTrimmed(view)) continue
+        const next = trimView(view)
+        this.#parts.set(partID, next)
+        this.#partsView[partID] = next
+      }
+      this.#trimmed.add(messageID)
+    }
+    return plan
+  }
+
+  /** Bytes the client currently retains for this session. */
+  retainedBytes(): number {
+    let total = 0
+    for (const message of this.#messages) {
+      for (const partID of message.partIDs) total += estimateViewBytes(this.#parts.get(partID))
+    }
+    return total
+  }
+
+  isTrimmed(messageID: string): boolean {
+    return this.#trimmed.has(messageID)
+  }
+
+  /** Test seam: the dedupe guard must stay bounded as well. */
+  seenDeltaCount(): number {
+    return this.#seenDeltas.size
+  }
+
+  /**
+   * Puts one refetched message back in full. The server is the source of truth,
+   * so the restored parts replace whatever the window left behind.
+   */
+  hydrateMessage(message: WithParts): boolean {
+    if (!message?.info?.id) return false
+    const parts = message.parts ?? []
+    const partIDs: string[] = []
+    for (const part of parts) {
+      if (!part?.id) continue
+      const view = toPartView(part)
+      this.#parts.set(view.id, view)
+      this.#partsView[view.id] = view
+      partIDs.push(view.id)
+    }
+    const existing = this.#messages.find((item) => item.id === message.info.id)
+    if (existing) existing.partIDs = partIDs
+    else this.#messages.push({ id: message.info.id, role: message.info.role, partIDs })
+    this.#trimmed.delete(message.info.id)
+    return true
+  }
+
+  #noteBytes(messageID: string, bytes: number): void {
+    if (bytes <= 0) return
+    this.#pendingBytes += bytes
+    if (this.#pendingBytes < TIMELINE_CHECK_BYTES) return
+    this.#pendingBytes = 0
+    this.trim()
   }
 
   #ensureMessage(messageID: string, role: string, partID: string) {

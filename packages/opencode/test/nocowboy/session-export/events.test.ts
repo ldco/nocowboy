@@ -127,7 +127,7 @@ describe("event types", () => {
       return ev.output.toolCalls?.[0]?.type
     }
     function compacted(ev: CompactionCaptured) {
-      return [ev.input.inputMessagesSnapshot[0]?.role, ev.input.selectedContext[0]?.info.sessionID]
+      return [ev.input.inputMessagesSnapshot[0]?.role, ev.input.selectedContext?.[0]?.info.sessionID]
     }
 
     expect(typeof completed).toBe("function")

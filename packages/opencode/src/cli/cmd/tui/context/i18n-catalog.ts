@@ -445,6 +445,8 @@ export namespace I18n {
     | "session.unshareFailed"
     | "session.messageCopied"
     | "session.noTextParts"
+    | "session.historyTrimmed"
+    | "session.historyLoad"
     | "session.noAssistantMessages"
     | "session.transcriptCopied"
     | "session.transcriptCopyFailed"
@@ -1093,6 +1095,8 @@ export namespace I18n {
     "session.unshareFailed": "Не удалось отменить доступ к сессии",
     "session.messageCopied": "Сообщение скопировано в буфер обмена",
     "session.noTextParts": "В последнем ответе нет текста",
+    "session.historyTrimmed": "История этого сообщения выгружена из памяти",
+    "session.historyLoad": "Загрузить историю сообщения",
     "session.noAssistantMessages": "Ответы ассистента не найдены",
     "session.transcriptCopied": "Транскрипт сессии скопирован",
     "session.transcriptCopyFailed": "Не удалось скопировать транскрипт",
@@ -1741,6 +1745,8 @@ export namespace I18n {
     "session.unshareFailed": "Failed to unshare session",
     "session.messageCopied": "Message copied to clipboard!",
     "session.noTextParts": "No text parts found in last assistant message",
+    "session.historyTrimmed": "This message history is not in memory",
+    "session.historyLoad": "Load this message history",
     "session.noAssistantMessages": "No assistant messages found",
     "session.transcriptCopied": "Session transcript copied to clipboard!",
     "session.transcriptCopyFailed": "Failed to copy session transcript",

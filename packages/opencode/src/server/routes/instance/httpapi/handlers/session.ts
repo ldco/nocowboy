@@ -390,7 +390,15 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session", 
 
     const viewed = Effect.fn("SessionHttpApi.viewed")(function* (ctx: { payload: typeof ViewedPayload.Type }) {
       const { Sessions } = yield* Effect.promise(() => import("@/nocowboy-sessions/sessions"))
-      Sessions.setViewedSessions({ focused: ctx.payload.focused ?? [], open: ctx.payload.open ?? [] })
+      const { Instance } = yield* Effect.promise(() => import("@/nocowboy/instance"))
+      // The directory lets the memory guard re-enter this instance under
+      // pressure (instances are not enumerable). This handler is instance-scoped,
+      // so the context is always present here.
+      Sessions.setViewedSessions({
+        focused: ctx.payload.focused ?? [],
+        open: ctx.payload.open ?? [],
+        directory: Instance.directory,
+      })
       return true
     })
 

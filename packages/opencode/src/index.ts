@@ -131,6 +131,11 @@ let cli = yargs(args)
     const { Heap } = await import("./cli/heap")
     Heap.start()
 
+    // Same cgroup-anon guard as the TUI worker: a long-lived server process is
+    // killed by the harness scope exactly like a TUI is.
+    const { MemoryGuard } = await import("./nocowboy/memory-guard")
+    MemoryGuard.start()
+
     process.env.AGENT = "1"
     process.env.OPENCODE = "1"
     process.env.NOCOWBOY_PID = String(process.pid)

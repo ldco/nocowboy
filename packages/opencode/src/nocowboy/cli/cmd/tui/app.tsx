@@ -19,6 +19,7 @@ import {
   type CliRendererConfig,
 } from "@opentui/core"
 import { RouteProvider, useRoute } from "@tui/context/route"
+import { LastSession } from "./last-session"
 import {
   Switch,
   Match,
@@ -563,9 +564,15 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
   createEffect(() => {
     // When using -c, session list is loaded in blocking phase, so we can navigate at "partial"
     if (continued || sync.status === "loading" || !args.continue) return
-    const match = sync.data.session
-      .toSorted((a, b) => b.time.updated - a.time.updated)
-      .find((x) => x.parentID === undefined)?.id
+    // The launcher restarts as `nocowboy --continue`; with two tabs the global
+    // "most recent root session" sends both restarts to the same session. The
+    // instance's own last-session file wins, and falls back to the old sort only
+    // when it is absent or names a session that no longer exists.
+    const match = LastSession.pickResumeSession({
+      sessions: sync.data.session,
+      lastSession: LastSession.read(),
+    })
+    if (match) LastSession.remember(match)
     if (match) {
       continued = true
       if (args.fork) {
@@ -581,6 +588,16 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
       }
     }
   })
+
+  // Every switch updates the instance's resume target. The signal handler
+  // flushes it again, so a SIGTERM during a switch cannot leave a stale id.
+  createEffect(
+    on(
+      () => (route.data.type === "session" ? route.data.sessionID : undefined),
+      (sessionID) => LastSession.remember(sessionID),
+      { defer: true },
+    ),
+  )
 
   // Handle --session with --fork: wait for sync to be fully complete before forking
   // (session list loads in non-blocking phase for --session, so we must wait for "complete"

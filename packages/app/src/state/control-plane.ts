@@ -409,6 +409,24 @@ export class ControlPlane {
     this.#emit()
   }
 
+  /**
+   * Refills one message whose bodies the retention window dropped. Called from
+   * the timeline's load affordance; a concurrent duplicate call is a no-op at
+   * the transport level and idempotent at the store level (`hydrateMessage`).
+   */
+  async loadTimelineMessage(messageID: string): Promise<void> {
+    const sessionID = this.#openSessionID
+    if (!sessionID) return
+    try {
+      const message = await this.api.message(sessionID, messageID)
+      if (this.#openSessionID !== sessionID) return
+      if (this.#timeline.hydrateMessage(message)) this.#emit()
+      this.#reachable()
+    } catch (error) {
+      this.#fail(error)
+    }
+  }
+
   async #refetchOpenSession(): Promise<void> {
     const sessionID = this.#openSessionID
     if (!sessionID) return

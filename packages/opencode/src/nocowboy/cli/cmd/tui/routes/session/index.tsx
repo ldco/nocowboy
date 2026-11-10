@@ -20,16 +20,17 @@ import path from "path"
 import { useRoute, useRouteData } from "@tui/context/route"
 import { useProject } from "@tui/context/project"
 import { useSync } from "@tui/context/sync"
+import { dueRefetches, visibleTrimmedIDs } from "@tui/context/part-window"
 import { useEvent } from "@tui/context/event"
 import { SplitBorder } from "@tui/component/border"
 import { MessageID, PartID } from "@/session/schema"
 import { Spinner } from "@tui/component/spinner"
 import { selectedForeground, useTheme } from "@tui/context/theme"
-import { BoxRenderable, ScrollBoxRenderable, addDefaultParsers, TextAttributes, RGBA } from "@opentui/core"
+import { BoxRenderable, CliRenderEvents, ScrollBoxRenderable, addDefaultParsers, TextAttributes, RGBA } from "@opentui/core"
 import type { KeyEvent } from "@opentui/core"
 import type { CommandContext } from "@opentui/keymap"
 import { Prompt, type PromptRef } from "@/nocowboy/cli/cmd/tui/component/prompt"
-import type { AssistantMessage, Part, Provider, ToolPart, UserMessage, TextPart, ReasoningPart } from "@nocowboy/sdk/v2"
+import type { AssistantMessage, Message, Part, Provider, ToolPart, UserMessage, TextPart, ReasoningPart } from "@nocowboy/sdk/v2"
 import * as Log from "@nocowboy/core/util/log"
 import { useLocal } from "@tui/context/local"
 import { Locale } from "@/util/locale"
@@ -520,10 +521,55 @@ export function Session() {
       return
     }
 
+    // Jumping to a message is exactly the "back into view" case: a trimmed
+    // message would otherwise scroll into an empty row.
+    void sync.parts.ensure(targetID)
     const child = scroll.getChildren().find((c) => c.id === targetID)
     if (child) scroll.scrollBy(child.y - scroll.y - 1)
     dialog.clear()
   }
+
+  // ── Scroll-into-view refetch ─────────────────────────────────────────────
+  // A trimmed row renders as a "load history" affordance. Scrolling it into
+  // view is an explicit request for that row, so it refetches itself instead of
+  // waiting for a click. The scan is pure (`visibleTrimmedIDs`), the frame
+  // listener costs one integer compare while the viewport does not move, and
+  // `dueRefetches` allows at most one request per id per retry window so a fast
+  // scroll cannot stampede the server.
+  const refetchAttempts = new Map<string, number>()
+  let lastViewportTop = Number.NaN
+
+  function refetchVisibleTrimmed() {
+    if (!scroll || scroll.isDestroyed) return
+    const ids = dueRefetches({
+      ids: visibleTrimmedIDs({
+        rows: scroll.getChildren(),
+        viewportTop: scroll.y,
+        viewportHeight: scroll.height,
+        trimmed: sync.data.trimmed,
+      }),
+      attempts: refetchAttempts,
+      now: Date.now(),
+    })
+    for (const id of ids) void sync.parts.ensure(id)
+  }
+
+  onMount(() => {
+    // A frame is emitted after each render, so every scroll (wheel, keys,
+    // scrollbar drag) is covered by one listener — opentui dispatches the wheel
+    // through `onMouseEvent`, which a row-level handler would miss. The listener
+    // does not force renders: the render loop stops when the view is static.
+    const onFrame = () => {
+      if (!scroll || scroll.isDestroyed) return
+      const top = scroll.y
+      if (top === lastViewportTop) return
+      lastViewportTop = top
+      refetchVisibleTrimmed()
+    }
+    renderer.on(CliRenderEvents.FRAME, onFrame)
+    onCleanup(() => renderer.off(CliRenderEvents.FRAME, onFrame))
+    onFrame()
+  })
 
   function toBottom() {
     setTimeout(() => {
@@ -1380,6 +1426,10 @@ export function Session() {
                         <></>
                       </Match>
                       <Match when={message.role === "user"}>
+                        <Show
+                          when={!sync.data.trimmed[message.id]}
+                          fallback={<TrimmedHistoryRow message={message} onLoad={() => void sync.parts.ensure(message.id)} />}
+                        >
                         <UserMessage
                           index={index()}
                           onMouseUp={() => {
@@ -1453,14 +1503,20 @@ export function Session() {
                             }
                           }}
                         />
+                        </Show>
                       </Match>
                       <Match when={message.role === "assistant"}>
+                        <Show
+                          when={!sync.data.trimmed[message.id]}
+                          fallback={<TrimmedHistoryRow message={message} onLoad={() => void sync.parts.ensure(message.id)} />}
+                        >
                         <Show when={!collapsed[message.id] || !('completed' in message.time && message.time.completed)}>{/* nocowboy_change - collapse, never collapse pending */}
                         <AssistantMessage
                           last={lastAssistant()?.id === message.id}
                           message={message as AssistantMessage}
                           parts={sync.data.part[message.id] ?? []}
                         />
+                        </Show>
                         </Show></Match>
                     </Switch>
                   )}
@@ -1568,6 +1624,29 @@ const MIME_BADGE: Record<string, string> = {
   "image/webp": "img",
   "application/pdf": "pdf",
   "application/x-directory": "dir",
+}
+
+/**
+ * A message whose bodies were dropped by the client retention window
+ * (`part-window`). The row is deliberately not blank: it says the history lives
+ * on the server and offers to load it, so the bounded store is never
+ * indistinguishable from lost data.
+ *
+ * Loading is explicit (click, keyboard jump, or the message dialog) rather than
+ * automatic on render: the scrollbox builds every row, so auto-loading would
+ * refill the store and undo the bound.
+ */
+function TrimmedHistoryRow(props: { message: Message; onLoad: () => void }) {
+  const { theme } = useTheme()
+  return (
+    <box paddingLeft={3} paddingRight={3} onMouseDown={() => props.onLoad()}>
+      <text fg={theme.textMuted}>
+        {t("session.historyTrimmed")}
+        {" · "}
+        <span style={{ fg: theme.primary }}>{t("session.historyLoad")}</span>
+      </text>
+    </box>
+  )
 }
 
 function UserMessage(props: {

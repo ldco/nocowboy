@@ -113,6 +113,7 @@ import { AgentAttachment, FileAttachment, ReferenceAttachment, Source } from "@n
 import { Reference } from "@/reference/reference"
 import * as DateTime from "effect/DateTime"
 import { eq } from "@/storage/db"
+import { MemoryGuard } from "@/nocowboy/memory-guard"
 import * as Database from "@/storage/db"
 import { SessionTable } from "./session.sql"
 
@@ -2354,14 +2355,20 @@ export const layer = Layer.effect(
      * re-arms it, so an idle session cannot poll forever. A `not-idle` result
      * (a touch raced the timer) loops back to waiting.
      */
+    const PRESSURE_IDLE_MS = 30_000
     const watchIdle = Effect.fnUntraced(function* (sessionID: SessionID) {
       if (idleWatching.has(sessionID)) return
       const settings = IdleCompaction.settings({ cfg: yield* config.get() })
       if (!settings.enabled || settings.idleMs <= 0) return
       idleWatching.add(sessionID)
+      // Under memory pressure a five-minute idle window keeps the context alive
+      // far longer than the process can afford; compact at the first quiet
+      // moment instead. The pressure flag is cleared by the guard once anon
+      // bytes fall below the relief threshold.
+      const window = () => (MemoryGuard.underPressure() ? Math.min(settings.idleMs, PRESSURE_IDLE_MS) : settings.idleMs)
       yield* Effect.gen(function* () {
         while (true) {
-          yield* activity.waitUntilIdle(sessionID, settings.idleMs)
+          yield* activity.waitUntilIdle(sessionID, window())
           const result = yield* compaction.idle({ sessionID })
           yield* elog.info("idle compaction tick", { sessionID, result })
           if (result.compacted) return

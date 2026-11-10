@@ -138,7 +138,13 @@ export type CompactionCaptured = ExportEnvelope & {
   type: "compaction_captured"
   input: {
     inputMessagesSnapshot: ModelMessage[]
-    selectedContext: MessageV2.WithParts[]
+    /**
+     * Optional: the head is no longer shipped. The export worker deleted this
+     * field on arrival, so the sender was paying a full deep clone per
+     * compaction for data that never reached storage. Kept optional so an
+     * envelope written by an older build still parses.
+     */
+    selectedContext?: MessageV2.WithParts[]
     previousSummary?: string
     prompt: string
     tailStartId?: string

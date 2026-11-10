@@ -1,4 +1,4 @@
-import { createMemo } from "solid-js"
+import { createMemo, onMount } from "solid-js"
 import { useSync } from "@tui/context/sync"
 import { DialogSelect } from "@tui/ui/dialog-select"
 import { useSDK } from "@tui/context/sdk"
@@ -17,6 +17,10 @@ export function DialogMessage(props: {
   const sdk = useSDK()
   const message = createMemo(() => sync.data.message[props.sessionID]?.find((x) => x.id === props.messageID))
   const route = useRoute()
+
+  // The retention window may have dropped this message's bodies; the actions
+  // below (revert, copy, re-prompt) all read them, so load before showing.
+  onMount(() => void sync.parts.ensure(props.messageID))
 
   return (
     <DialogSelect

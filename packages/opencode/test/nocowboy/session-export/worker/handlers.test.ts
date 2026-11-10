@@ -347,7 +347,7 @@ describe("handlers", () => {
               path: { cwd: "/tmp/work", root: "/tmp/work" },
             },
             parts: [],
-          } as unknown as CompactionCaptured["input"]["selectedContext"][number],
+          } as unknown as NonNullable<CompactionCaptured["input"]["selectedContext"]>[number],
         ],
         previousSummary: "before",
         prompt: "summarize",
