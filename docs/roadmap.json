@@ -407,7 +407,7 @@
     {
       "id": "audit-domain-ui-ux",
       "title": "Audit domain ui ux",
-      "status": "blocked",
+      "status": "in_review",
       "version": "v1.27.0",
       "depends_on": [
         "audit-codex-level",
@@ -434,8 +434,8 @@
         }
       ],
       "review": {
-        "started_at": "2026-11-09T23:51:33.296Z",
-        "attempts": 1
+        "attempts": 2,
+        "started_at": "2026-11-10T00:44:45.173Z"
       }
     },
     {
