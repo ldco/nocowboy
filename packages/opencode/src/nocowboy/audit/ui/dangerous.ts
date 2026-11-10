@@ -14,7 +14,7 @@
 import type { AuditFinding } from "../finding"
 import { UI_RULE_IDS } from "./catalog"
 import { uiFinding } from "./findings"
-import { findAll, findTags, isMarkupPath, parseAttributes, type UiFile } from "./text"
+import { findAll, findTags, isMarkupPath, masked, parseAttributes, type UiFile } from "./text"
 
 const DESTRUCTIVE_EVENT =
   /(?:onClick|onSubmit|@click|on:click|v-on:click)\s*=\s*\{?[^}\n]*\b(?:delete|remove|destroy|purge|wipe|truncate|revoke)\w*/i
@@ -25,7 +25,7 @@ const UNDO = /\bundo\b|\bUndo\b|\btoast\b|\bToast\b|\bsnackbar\b|\bSnackbar\b|\b
 const DESTRUCTIVE_STYLE = /\b(?:danger|destructive|critical|dangerous|delete|warning)\b|\bred\b|#(?:dc2626|ef4444|b91c1c)/i
 
 function markup(files: readonly UiFile[]): UiFile[] {
-  return files.filter((file) => isMarkupPath(file.path))
+  return masked(files.filter((file) => isMarkupPath(file.path)))
 }
 
 function destructiveLine(source: string): { line: number; text: string } | undefined {

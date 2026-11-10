@@ -18,6 +18,7 @@ import {
   discoverUiScreenshots,
   findTags,
   lineOf,
+  maskComments,
   parseAttributes,
   parseColor,
   parseUiAttestationText,
@@ -122,6 +123,20 @@ const CLEAN_HTML = `<!doctype html>
 
 const CLEAN_MANIFEST = `{"name":"App","orientation":"any","display":"standalone"}`
 
+// Commented-out source is not rendered: it must not reach any rule. These
+// cases are the FP gate for comment masking — a regression here means a
+// blocking-eligible rule fires on code nobody sees.
+const COMMENTED_MARKUP = `<!-- <input tabindex="5"> -->
+<!-- <img src="legacy.png" /> -->
+`
+const COMMENTED_COMPONENT = `{/* <img src="legacy.png" /> */}
+{ /* <input tabindex="5" /> */ }
+{/* <button onClick={() => deleteUser(id)}>Delete</button> */}
+`
+const COMMENTED_STYLES = `/* .legacy { color: #999999; background-color: #ffffff; outline: none; } */
+/* .legacy-bar { position: fixed; bottom: 0; margin-left: 8px; } */
+`
+
 const CLEAN_CORPUS: readonly { id: string; files: Record<string, string> }[] = [
   { id: "clean-component", files: { "src/ProfileForm.tsx": CLEAN_COMPONENT } },
   { id: "clean-states", files: { "src/ItemList.tsx": CLEAN_STATE_COMPONENT } },
@@ -129,6 +144,9 @@ const CLEAN_CORPUS: readonly { id: string; files: Record<string, string> }[] = [
   { id: "clean-styles", files: { "src/styles.css": CLEAN_STYLES } },
   { id: "clean-html", files: { "public/index.html": CLEAN_HTML } },
   { id: "clean-manifest", files: { "public/manifest.webmanifest": CLEAN_MANIFEST } },
+  { id: "clean-commented-markup", files: { "public/legacy.html": COMMENTED_MARKUP } },
+  { id: "clean-commented-component", files: { "src/Legacy.tsx": COMMENTED_COMPONENT } },
+  { id: "clean-commented-styles", files: { "src/legacy.css": COMMENTED_STYLES } },
 ]
 
 describe("catalog", () => {
@@ -268,6 +286,87 @@ describe("tag scanner", () => {
   test("the names allow-list ignores a generic type parameter", () => {
     expect(findTags(`<T>(value: T)`, new Set(["img"]))).toEqual([])
     expect(findTags(`<img src="x" />`, new Set(["img"])).map((tag) => tag.name)).toEqual(["img"])
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Comment masking: every lexical reader sees comment regions as spaces. A
+// raw-regex reader that skips this would fire a confirmed rule on code that is
+// not rendered (HTML/JSX) or not applied (CSS).
+// ---------------------------------------------------------------------------
+
+describe("comment masking", () => {
+  test("a commented-out CSS rule produces no contrast finding", () => {
+    expect(ruleIds({ "src/styles.css": `/* .low { color:#999999; background-color:#ffffff; } */\n` })).toEqual([])
+  })
+
+  test("commented-out markup produces no blocking-eligible finding", () => {
+    expect(ruleIds({ "src/Page.html": `<!-- <input tabindex="5"> -->\n` })).toEqual([])
+    expect(ruleIds({ "src/Widget.tsx": `{ /* <input tabindex="5" /> */ }\n` })).toEqual([])
+    expect(ruleIds({ "src/Delete.tsx": `{/* <button onClick={() => deleteUser(id)}>Delete</button> */}\n` })).toEqual([])
+  })
+
+  test("state, form and responsive markers inside comments do not count", () => {
+    expect(
+      ruleIds({
+        "src/List.tsx": `{/* const { data } = useQuery(key, fetchList); return <ul>{data.map((x) => <li key={x.id}>{x.name}</li>)}</ul> */}\n`,
+      }),
+    ).toEqual([])
+    expect(ruleIds({ "src/Legacy.html": `<!-- <input type="email" name="email"> -->\n` })).toEqual([])
+    expect(ruleIds({ "src/legacy.html": `<!-- <meta name="viewport" content="user-scalable=no"> -->\n` })).toEqual([])
+  })
+
+  test("the same rules fire on live markup and live styles (positive control)", () => {
+    expect(ruleIds({ "src/Page.html": `<input tabindex="5">\n` })).toContain(UI_RULE_IDS.positiveTabindex)
+    expect(ruleIds({ "src/styles.css": `.low { color:#999999; background-color:#ffffff; }\n` })).toContain(
+      UI_RULE_IDS.contrastInsufficient,
+    )
+  })
+
+  test("tag-level regex readers skip comments too", () => {
+    expect(ruleIds({ "src/Copy.tsx": `{/* <p>Save your changes</p> */}\n` })).toEqual([])
+    expect(ruleIds({ "src/Copy.tsx": `<p>Save your changes</p>\n` })).toContain(UI_RULE_IDS.hardcodedString)
+  })
+
+  test("masking keeps the source length and its newlines", () => {
+    const source = `/* a\n b */\n<img src="x.png" />`
+    const masked = maskComments(source)
+    expect(masked.length).toBe(source.length)
+    expect(masked.split("\n").length).toBe(source.split("\n").length)
+    expect(masked).not.toContain("/*")
+    expect(masked).toContain(`<img src="x.png" />`)
+  })
+
+  test("a finding after a multi-line comment block keeps its real line", () => {
+    const css = [
+      "/*",
+      " .a { color:#999; background:#fff }",
+      " .b { outline: none; }",
+      "*/",
+      ".low { color:#999999; background-color:#ffffff; }",
+      "",
+    ].join("\n")
+    const findings = analyzeUiFiles([{ path: "src/styles.css", source: css }]).findings.filter(
+      (finding) => finding.ruleId === UI_RULE_IDS.contrastInsufficient,
+    )
+    expect(findings).toHaveLength(1)
+    expect(findings[0]?.line).toBe(5)
+    expect(findings[0]?.evidence[0]).toMatch(/^src\/styles\.css:5 /)
+
+    const markup = ["<!--", ` <img src="a.png" />`, "-->", `<img src="b.png" />`, ""].join("\n")
+    const images = analyzeUiFiles([{ path: "src/Page.html", source: markup }]).findings.filter(
+      (finding) => finding.ruleId === UI_RULE_IDS.imgAltMissing,
+    )
+    expect(images).toHaveLength(1)
+    expect(images[0]?.line).toBe(4)
+  })
+
+  test("an unterminated CSS comment stops the scan and names the file", () => {
+    const source = `/* .low { color:#999999; background-color:#ffffff; }\n.later { color:#999999; background-color:#ffffff; }\n`
+    const result = analyzeUiFiles([{ path: "src/styles.css", source }])
+    expect(result.findings).toEqual([])
+    const zone = result.unchecked.find((entry) => entry.id === "comment:src/styles.css")
+    expect(zone?.reason).toContain("unterminated comment from line 1")
   })
 })
 

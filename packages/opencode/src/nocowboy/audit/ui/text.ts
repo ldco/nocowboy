@@ -125,7 +125,7 @@ export interface CommentSpan {
   closed: boolean
 }
 
-const COMMENT_OPEN = /<!--|\{\s*\/\*/g
+const COMMENT_OPEN = /<!--|\/\*/g
 
 /** End offset of an HTML comment: just past `-->`. */
 function htmlCommentEnd(source: string, from: number): number | undefined {
@@ -133,31 +133,30 @@ function htmlCommentEnd(source: string, from: number): number | undefined {
   return close === -1 ? undefined : close + 3
 }
 
-/** End offset of a JSX comment expression: the comment terminator followed by `}`, whitespace allowed. */
-function jsxCommentEnd(source: string, from: number): number | undefined {
-  let close = source.indexOf("*/", from)
-  while (close !== -1) {
-    let after = close + 2
-    while (after < source.length && /\s/.test(source.charAt(after))) after++
-    if (source.charAt(after) === "}") return after + 1
-    close = source.indexOf("*/", close + 2)
-  }
-  return undefined
+/**
+ * End offset of a block comment: the first closing marker. This is the CSS
+ * comment and, in a TSX/Svelte/Astro file, the JSX comment expression
+ * (`{/* ... *\/}`, whitespace before the closing brace allowed).
+ */
+function blockCommentEnd(source: string, from: number): number | undefined {
+  const close = source.indexOf("*/", from)
+  return close === -1 ? undefined : close + 2
 }
 
 /**
- * Comment regions of a markup source: HTML comments and JSX comment
- * expressions. The scanner reads text, not a DOM, so a commented block (or
- * a commented-out component in a TSX file) must not produce live findings.
+ * Comment regions of a source: HTML comments (`<!-- ... -->`) and block
+ * comments (`/* ... *\/`), which cover CSS comments and JSX comment
+ * expressions alike. The domain reads text, not a DOM or a CSS engine, so a
+ * commented-out block must not produce a live finding.
  *
- * An unterminated comment runs to the end of the source and is reported with
- * `closed: false`; `findTags` stops there instead of scanning the rest of a
- * file that the renderer discards, and the UI runner names the file as an
- * unchecked zone, so the region is never silently treated as clean.
+ * Neither dialect nests: the first terminator closes the region. An
+ * unterminated comment runs to the end of the source and is reported with
+ * `closed: false`; the scanners stop there and the runner names the file as an
+ * unchecked zone, so the discarded tail is never silently treated as clean.
  *
  * Known limitation: an opening marker inside a string literal is read as a
- * comment, which can hide real markup after it. Markup is scanned lexically;
- * the alternative (a real JSX parser) is out of scope for this domain.
+ * comment, which can hide real code after it. The scan is lexical; a real
+ * parser for every dialect is out of scope for this domain.
  */
 export function commentSpans(source: string): CommentSpan[] {
   const spans: CommentSpan[] = []
@@ -166,7 +165,7 @@ export function commentSpans(source: string): CommentSpan[] {
   while ((match = COMMENT_OPEN.exec(source)) !== null) {
     const start = match.index
     const from = start + match[0].length
-    const end = match[0] === "<!--" ? htmlCommentEnd(source, from) : jsxCommentEnd(source, from)
+    const end = match[0] === "<!--" ? htmlCommentEnd(source, from) : blockCommentEnd(source, from)
     if (end === undefined) {
       spans.push({ start, end: source.length, closed: false })
       return spans
@@ -177,9 +176,48 @@ export function commentSpans(source: string): CommentSpan[] {
   return spans
 }
 
+/**
+ * Offset of the first non-whitespace character in `text`, shifted by `offset`.
+ * A masked comment region is whitespace, so a `selector { ... }` match can
+ * start inside the blanked part; the selector itself starts at the first
+ * content character, and that is where the `path:line` evidence belongs.
+ */
+export function contentOffset(text: string, offset: number): number {
+  const found = /\S/.exec(text)
+  return offset + (found?.index ?? 0)
+}
+
 /** The region of an unterminated comment, when the source ends inside one. */
 export function unterminatedComment(source: string): CommentSpan | undefined {
   return commentSpans(source).find((span) => !span.closed)
+}
+
+/**
+ * Blank every comment region with spaces, one character per character, so the
+ * masked text has the same length and the same newlines as the original. A
+ * raw-regex reader then cannot match inside a comment, and `lineOf` and column
+ * arithmetic on the masked text still name the real line of the original file.
+ *
+ * An unterminated comment blanks the rest of the file. That is deliberate: the
+ * caller reports the file as an unchecked zone (see `unterminatedComment`), so
+ * a silent clean is impossible.
+ */
+export function maskComments(source: string): string {
+  const spans = commentSpans(source)
+  if (spans.length === 0) return source
+  const chars = source.split("")
+  for (const span of spans) {
+    for (let index = span.start; index < span.end; index++) {
+      if (chars[index] === "\n") continue
+      chars[index] = " "
+    }
+  }
+  return chars.join("")
+}
+
+/** Files of one kind with their comment regions blanked, ready for a lexical reader. */
+export function masked(files: readonly UiFile[]): UiFile[] {
+  return files.map((file) => ({ path: file.path, source: maskComments(file.source) }))
 }
 
 /**

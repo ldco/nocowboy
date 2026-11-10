@@ -74,15 +74,24 @@ parent, a wrapper or a runtime value.
   expressions, so `onClick={() => a > b}` does not truncate it. `parseAttributes`
   reads `name="value"` and `name={expression}` and reports a spread, which
   suppresses "missing attribute" claims.
-* **Comments are not live markup.** The scanner strips HTML comments
-  (`<!-- ... -->`) and JSX comment expressions (`{/* ... */}`, whitespace before
-  the closing brace allowed). Comments do not nest, so the first terminator
-  closes the region. An **unterminated** comment runs to the end of the file
-  (that is what a renderer discards) and the file is reported as an `unchecked`
-  zone — `comment:<path>` with the opening line — so nothing after it is read as
-  clean. Comment markers inside a string literal are read as comments; that is
-  the one direction the lexical scanner cannot tell apart (see *Honest
-  limitations*).
+* **Comments are masked before every lexical read.** `maskComments` replaces
+  each character of a comment region with a space, keeping the source length and
+  its newlines, so `lineOf` and column arithmetic on the masked text still name
+  the real line of the original file. Two dialects are recognised: HTML
+  `<!-- ... -->`, and block comments `/* ... */` — which is the CSS comment and,
+  in a TSX/Svelte/Astro file, the JSX comment expression `{/* ... */}` (the
+  spaced `{ /* ... */ }` form included). Neither nests: the first terminator
+  closes the region. All readers receive the masked source through the same
+  per-kind filter (`markup()`, `style()`/`styles()`, `documents()`), so
+  `findTags`, `findAll` and the declaration-block regex cannot match inside a
+  comment — a commented-out `<input tabindex="5">` or a commented-out
+  `color`/`background-color` pair produces no `confirmed` finding. A
+  **block-start** match that begins inside a blanked region is anchored on the
+  first content character (`contentOffset`), so a finding after a multi-line
+  comment still reports the rule's own line. An **unterminated** comment masks
+  the rest of the file (that is what a renderer discards) and the file is
+  reported as an `unchecked` zone — `comment:<path>` with the opening line — so
+  nothing after it is read as clean.
 * **Styles** (`css`, `scss`, `sass`, `less`) are read as declaration blocks;
   contrast is computed from literal colour pairs only (`hex`, `rgb()`, named
   colours); `var(--x)`, `rgba()` with alpha below 1 and inherited colours return
@@ -186,13 +195,14 @@ The domain is not a parallel universe; it is reachable from the real audit:
 
 ## Tests
 
-`packages/opencode/test/nocowboy/audit/ui/ui-ux.test.ts` — 65 tests, 17 suites:
+`packages/opencode/test/nocowboy/audit/ui/ui-ux.test.ts` — 76 tests, 18 suites:
 
 | suite | what it proves |
 |---|---|
 | `catalog` | every category names a check or manual control; every rule resolves in `coreRegistry()`; descriptors match the catalog; semantic classes map to semantic rules; blocking rules are deterministic and WCAG-cited |
-| `tag scanner` | quotes inside attributes, a `{}` expression containing `>`, self-closing and multi-line tags, an unclosed tag at EOF, HTML and JSX comments (including a spaced `{ /* … */ }`), nested-comment semantics, an unterminated comment (`findTags` stops, `unterminatedComment` reports, the file becomes an `unchecked` zone), commented-out markup produces no finding, and the `names` allow-list ignores a generic type parameter |
-| `clean corpus` | six clean cases (component, states, dialog, stylesheet, HTML document, manifest) produce **zero** findings |
+| `tag scanner` | quotes inside attributes, a `{}` expression containing `>`, self-closing and multi-line tags, an unclosed tag at EOF, HTML and block comments (CSS/JSX, including a spaced `{ /* … */ }`), nested-comment semantics, an unterminated comment (`findTags` stops, `unterminatedComment` reports, the file becomes an `unchecked` zone), commented-out markup produces no finding, and the `names` allow-list ignores a generic type parameter |
+| `comment masking` | the two reproduced false positives (commented CSS → no `contrast-insufficient`; commented `<input tabindex="5">` → no `positive-tabindex`), positive controls on the live equivalents, tag-level regex readers (`scanHardcodedStrings`), states/forms/responsive markers inside comments, length and newline preservation, a finding after a multi-line comment block keeping its real line (CSS and markup), and an unterminated CSS comment named as a `comment:<path>` unchecked zone |
+| `clean corpus` | nine clean cases (component, states, dialog, stylesheet, HTML document, manifest, and three commented-out corpora: HTML markup, a TSX component and a stylesheet) produce **zero** findings |
 | `accessibility detectors` | missing vs redundant alt, spread suppression, labelled vs unlabelled controls, ARIA name/role/focusability, heading rank/table header/skip link, icon-only buttons, focus/motion/contrast/touch/safe-area/fixed-width |
 | `contrast math` | 21:1 and 1:1 ratios; `rgb()`; `rgba()` alpha and `var()` are `undefined` (not a pass) |
 | `keyboard detectors` | clickable container without role/key handler; dialog without trap/Escape/focus return |
@@ -218,7 +228,7 @@ carrying `ui` into the release artifact.
 | A11y violations are caught (alt/aria/labels/contrast/focus/keyboard) | `accessibility detectors`, `keyboard detectors` and `contrast math` suites assert exact rule sets on defect snippets and silence on clean ones; `blocking` names the seven literal-fact rules. |
 | Loading/empty/error screenshots attached; touch targets and zoom checked | `state screenshots` (attached vs `unchecked` with reason), `responsive detectors` (zoom disabled, missing viewport, locked orientation), `accessibility detectors` (touch target below 24px). |
 | i18n/RTL and dangerous actions covered | `i18n and RTL detectors`, `dangerous-action detectors`. |
-| Clean corpus without FP; report has a UI/UX section | `clean corpus` (6 cases, zero findings); `report section` + `release-report.test.ts` render `## UI/UX and accessibility (WCAG 2.2)`; `CLI and full report wiring` writes the artifact end to end. |
+| Clean corpus without FP; report has a UI/UX section | `clean corpus` (9 cases, zero findings, including three commented-out corpora); `report section` + `release-report.test.ts` render `## UI/UX and accessibility (WCAG 2.2)`; `CLI and full report wiring` writes the artifact end to end. |
 
 ## Honest limitations
 
@@ -242,15 +252,13 @@ carrying `ui` into the release artifact.
   reported as `hypothesis` (never `confirmed`), and a spread suppresses the
   claim. The rules are tuned against the clean corpus in the test file, which is
   small by design; a new pattern that trips a rule needs a corpus case first.
-* **Comment stripping is lexical.** HTML and JSX comments are recognised by
-  their markers, so a marker inside a string literal (`const s = "{/* … */}"`)
-  opens a span the scanner believes; the markup after it is then not scanned.
-  The failure direction is a false negative, and it is visible: the file's rules
-  report `empty`/`unchecked` rather than a clean pass.
-* **CSS comments are not stripped.** A commented-out declaration block
-  (`/* .x { color: #999; background: #fff } */`) is still read as a rule by the
-  style checks, which report it as a hypothesis. This is a known false-positive
-  source, not a proven-clean path.
+* **Comment masking is lexical.** A comment marker inside a string literal
+  (`const s = "{/* … */}"`) or a `/*` inside a regex literal or a URL opens a
+  span the scanner believes; the code after it is masked. The failure direction
+  is a false negative, and it is visible: the affected rules report
+  `empty`/`unchecked` (an unterminated span names the file) rather than a clean
+  pass. Masking also cannot tell a comment from a marker inside a template
+  literal.
 * **No design-system consistency rule.** "Same interaction looks the same"
   needs the rendered component tree and a design token source; it is covered
   only by `expert-ux-review` (manual) and the semantic `hierarchy` class.
@@ -264,7 +272,7 @@ carrying `ui` into the release artifact.
 packages/opencode/src/nocowboy/audit/ui/
   index.ts            public surface of the domain
   catalog.ts          52 rules, 8 categories, 6 manual controls, descriptors
-  text.ts             tag/attribute/declaration primitives, comment spans
+  text.ts             tag/attribute/declaration primitives, comment spans and masking
   contrast.ts         colour parsing, relative luminance, ratio, large text
   accessibility.ts    alt, labels, ARIA, headings, tables, skip link, contrast, focus, motion
   keyboard.ts         non-native clickables, tabindex, dialog trap/Escape/return

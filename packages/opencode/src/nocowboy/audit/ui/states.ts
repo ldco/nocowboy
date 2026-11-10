@@ -12,7 +12,7 @@
 import type { AuditFinding } from "../finding"
 import { UI_RULE_IDS } from "./catalog"
 import { uiFinding } from "./findings"
-import { findAll, isMarkupPath, type UiFile } from "./text"
+import { findAll, isMarkupPath, masked, type UiFile } from "./text"
 
 const NETWORK = /\bfetch\s*\(|\baxios\b|\buseQuery\b|\buseSWR\b|\buseMutation\b|\buseInfiniteQuery\b|\buseLazyQuery\b|\bapi\.(?:get|post|put|patch|delete)\b|\btrpc\.|\bgraphql\b/i
 const LOADING = /\bloading\b|\bisLoading\b|\bisPending\b|\bpending\b|\bspinner\b|\bSpinner\b|\bskeleton\b|\bSkeleton\b/i
@@ -27,7 +27,7 @@ const PARTIAL_INDICATOR = /\bisFetching\b|\bloadingMore\b|\bisLoadingMore\b|\bpa
 const LISTING = /\.map\s*\(|<For\b|\bv-for\b|\b{#each\b/
 
 function markup(files: readonly UiFile[]): UiFile[] {
-  return files.filter((file) => isMarkupPath(file.path))
+  return masked(files.filter((file) => isMarkupPath(file.path)))
 }
 
 function firstMatch(source: string, pattern: RegExp): { line: number; text: string } | undefined {

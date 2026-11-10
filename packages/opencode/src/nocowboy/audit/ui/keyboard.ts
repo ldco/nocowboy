@@ -13,13 +13,13 @@
 import type { AuditFinding } from "../finding"
 import { UI_RULE_IDS } from "./catalog"
 import { uiFinding } from "./findings"
-import { findAll, findTags, isMarkupPath, parseAttributes, type UiFile } from "./text"
+import { findAll, findTags, isMarkupPath, masked, parseAttributes, type UiFile } from "./text"
 
 const CLICK_ATTRS = ["onclick", "@click", "v-on:click", "on:click"] as const
 const KEY_ATTRS = ["onkeydown", "onkeyup", "onkeypress", "@keydown", "@keyup", "v-on:keydown", "on:keydown"] as const
 
 function markup(files: readonly UiFile[]): UiFile[] {
-  return files.filter((file) => isMarkupPath(file.path))
+  return masked(files.filter((file) => isMarkupPath(file.path)))
 }
 
 function attr(attrs: Map<string, string>, names: readonly string[]): string | undefined {

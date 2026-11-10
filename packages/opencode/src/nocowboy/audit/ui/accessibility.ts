@@ -16,12 +16,14 @@ import { contrastRatio, formatRatio, isLargeText, parseColor } from "./contrast"
 import { uiFinding } from "./findings"
 import { parseDeclarations, type Declaration } from "./text"
 import {
+  contentOffset,
   contentOf,
   findAll,
   findTags,
   isMarkupPath,
   isStylePath,
   lineOf,
+  masked,
   parseAttributes,
   visibleText,
   type UiFile,
@@ -42,11 +44,11 @@ const ARIA_ROLES: ReadonlySet<string> = new Set([
 ])
 
 function markup(files: readonly UiFile[]): UiFile[] {
-  return files.filter((file) => isMarkupPath(file.path))
+  return masked(files.filter((file) => isMarkupPath(file.path)))
 }
 
 function style(files: readonly UiFile[]): UiFile[] {
-  return files.filter((file) => isStylePath(file.path))
+  return masked(files.filter((file) => isStylePath(file.path)))
 }
 
 function hasNonEmpty(attrs: Map<string, string>, name: string): boolean {
@@ -374,7 +376,7 @@ export function scanContrast(files: readonly UiFile[]): AuditFinding[] {
     while ((match = expression.exec(file.source)) !== null) {
       const selector = (match[1] ?? "").trim()
       if (!selector || selector.startsWith("@")) continue
-      const line = lineOf(file.source, match.index)
+      const line = lineOf(file.source, contentOffset(match[1] ?? "", match.index))
       const declarations = parseDeclarations(match[2] ?? "", line)
       const finding = contrastFinding(file, declarations, selector, line)
       if (finding) findings.push(finding)

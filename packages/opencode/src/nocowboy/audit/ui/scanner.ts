@@ -439,14 +439,14 @@ export function analyzeUiFiles(files: readonly UiFile[], options: UiScanOptions 
     })
   }
   for (const file of normalized) {
-    if (!isMarkupPath(file.path)) continue
+    if (!isMarkupPath(file.path) && !isStylePath(file.path)) continue
     const span = unterminatedComment(file.source)
     if (!span) continue
-    // The renderer discards everything after an unterminated comment; the
-    // scanner stops there, so the file is named instead of read as clean.
+    // Masking blanks everything after an unterminated comment; the file is
+    // named as an unchecked zone instead of being read as clean.
     unchecked.push({
       id: `comment:${file.path}`,
-      reason: `unterminated comment from line ${lineOf(file.source, span.start)}: the markup after it is not scanned`,
+      reason: `unterminated comment from line ${lineOf(file.source, span.start)}: the source after it is not scanned`,
     })
   }
   for (const shot of screenshots) {

@@ -115,6 +115,7 @@ export {
 } from "./states"
 export {
   commentSpans,
+  contentOffset,
   evidenceAt,
   excerpt,
   extensionOf,
@@ -125,6 +126,8 @@ export {
   isMarkupPath,
   isStylePath,
   lineOf,
+  maskComments,
+  masked,
   normalizePath,
   parseAttributes,
   parseDeclarations,

@@ -14,11 +14,13 @@ import type { AuditFinding } from "../finding"
 import { UI_RULE_IDS } from "./catalog"
 import { uiFinding } from "./findings"
 import {
+  contentOffset,
   findAll,
   findTags,
   isMarkupPath,
   isStylePath,
   lineOf,
+  masked,
   parseAttributes,
   parseDeclarations,
   type UiFile,
@@ -29,11 +31,11 @@ const LETTER = /[\p{L}]/u
 const WORD = /[\p{L}][\p{L}'’-]{1,}/gu
 
 function markup(files: readonly UiFile[]): UiFile[] {
-  return files.filter((file) => isMarkupPath(file.path))
+  return masked(files.filter((file) => isMarkupPath(file.path)))
 }
 
 function styles(files: readonly UiFile[]): UiFile[] {
-  return files.filter((file) => isStylePath(file.path))
+  return masked(files.filter((file) => isStylePath(file.path)))
 }
 
 const CODE_LIKE = /[(){};=]|\b(?:return|const|let|var|function|if|else|import|export|useRef|useEffect|=>|class|interface|type)\b/
@@ -207,7 +209,7 @@ export function scanTextOverflow(files: readonly UiFile[]): AuditFinding[] {
     while ((match = expression.exec(file.source)) !== null) {
       const selector = (match[1] ?? "").trim()
       if (!NOWRAP_SELECTOR.test(selector)) continue
-      const line = lineOf(file.source, match.index)
+      const line = lineOf(file.source, contentOffset(match[1] ?? "", match.index))
       const declarations = parseDeclarations(match[2] ?? "", line)
       const nowrap = declarations.find((entry) => entry.property === "white-space" && /nowrap/i.test(entry.value))
       if (!nowrap) continue

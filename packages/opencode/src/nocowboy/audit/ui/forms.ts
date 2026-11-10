@@ -13,7 +13,7 @@
 import type { AuditFinding } from "../finding"
 import { UI_RULE_IDS } from "./catalog"
 import { uiFinding } from "./findings"
-import { findAll, findTags, isMarkupPath, parseAttributes, type UiFile } from "./text"
+import { findAll, findTags, isMarkupPath, masked, parseAttributes, type UiFile } from "./text"
 
 const USER_INFO_NAME = /(?:^|[-_])(?:user|username|login|email|e-mail|phone|tel|mobile|first|last|given|family|name|street|address|city|region|state|postal|zip|country|cc-|card|password|new-password|current-password)(?:$|[-_])/i
 const PASSWORD_TYPES = new Set(["password"])
@@ -22,7 +22,7 @@ const ERROR_MARKER = /\berror\b|\binvalid\b|\bошибк/i
 const ERROR_ARIA = /\baria-invalid\b|\baria-describedby\b|\baria-errormessage\b|\brole\s*=\s*["']alert["']|\baria-live\b/i
 
 function markup(files: readonly UiFile[]): UiFile[] {
-  return files.filter((file) => isMarkupPath(file.path))
+  return masked(files.filter((file) => isMarkupPath(file.path)))
 }
 
 function firstLine(source: string, pattern: RegExp): { line: number; text: string } | undefined {

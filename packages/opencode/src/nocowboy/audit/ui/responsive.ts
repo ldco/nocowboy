@@ -14,23 +14,25 @@ import type { AuditFinding } from "../finding"
 import { UI_RULE_IDS } from "./catalog"
 import { uiFinding } from "./findings"
 import {
+  contentOffset,
   findAll,
   findTags,
   isDocumentPath,
   isManifestPath,
   isStylePath,
   lineOf,
+  masked,
   parseAttributes,
   parseDeclarations,
   type UiFile,
 } from "./text"
 
 function documents(files: readonly UiFile[]): UiFile[] {
-  return files.filter((file) => isDocumentPath(file.path))
+  return masked(files.filter((file) => isDocumentPath(file.path)))
 }
 
 function styles(files: readonly UiFile[]): UiFile[] {
-  return files.filter((file) => isStylePath(file.path))
+  return masked(files.filter((file) => isStylePath(file.path)))
 }
 
 function manifests(files: readonly UiFile[]): UiFile[] {
@@ -108,7 +110,7 @@ export function scanTouchTargets(files: readonly UiFile[]): AuditFinding[] {
     while ((match = expression.exec(file.source)) !== null) {
       const selector = (match[1] ?? "").trim()
       if (!TARGET_SELECTOR.test(selector) || /\bsvg\b/i.test(selector)) continue
-      const line = lineOf(file.source, match.index)
+      const line = lineOf(file.source, contentOffset(match[1] ?? "", match.index))
       const declarations = parseDeclarations(match[2] ?? "", line)
       for (const entry of declarations) {
         if (!/^(?:width|height|min-width|min-height)$/.test(entry.property)) continue
@@ -137,7 +139,7 @@ export function scanSafeArea(files: readonly UiFile[]): AuditFinding[] {
     let match: RegExpExecArray | null
     while ((match = expression.exec(file.source)) !== null) {
       const selector = (match[1] ?? "").trim()
-      const line = lineOf(file.source, match.index)
+      const line = lineOf(file.source, contentOffset(match[1] ?? "", match.index))
       const declarations = parseDeclarations(match[2] ?? "", line)
       const fixed = declarations.some((entry) => entry.property === "position" && /fixed|sticky/.test(entry.value))
       const bottom = declarations.some(
@@ -168,7 +170,7 @@ export function scanFixedWidth(files: readonly UiFile[]): AuditFinding[] {
     while ((match = expression.exec(file.source)) !== null) {
       const selector = (match[1] ?? "").trim()
       if (!LAYOUT_SELECTOR.test(selector)) continue
-      const line = lineOf(file.source, match.index)
+      const line = lineOf(file.source, contentOffset(match[1] ?? "", match.index))
       const declarations = parseDeclarations(match[2] ?? "", line)
       const width = declarations.find((entry) => entry.property === "width")
       if (!width) continue
