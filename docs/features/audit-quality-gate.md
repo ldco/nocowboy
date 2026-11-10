@@ -1,69 +1,218 @@
-# Audit Quality Gate
+# Audit quality gate
 
-> Status: in review (v1.27.0). Roadmap id: `audit-quality-gate`.
+**ID:** `audit-quality-gate`
+**Version:** `v1.27.0`
 
-## Description
-A release-blocking, zero-LLM measurement of the audit's own quality. Before this
-item the audit could report findings, but nothing proved that its detectors were
-*measured*: a domain could be declared ready without evidence that it is neither
-silent nor noisy. The gate turns the deterministic semantic corpus into a
-verdict per domain and per StackPack.
+## Зачем
 
-Metrics (all derived from `SemanticCorpusReport`, injected reference agent — no
-model call):
+«Лучший аудит» — это измеренное качество, а не маркетинг. До этого релиза метрики
+(FPSR/DER/ADR, precision) существовали, но не было релизного гейта качества самого
+аудита: домен или StackPack можно было объявить готовым, не доказав, что он не шумит.
 
-- `precision = 1 - FPSR` (higher is better),
-- `recall = caught / expected` (higher is better, `1 - DER`),
-- `FPSR = falsePositives / findings` (lower is better).
+Гейт отвечает на три вопроса одним прогоном:
 
-Floors in `DEFAULT_QUALITY_TARGETS`: precision ≥ 0.5, recall ≥ 0.8, FPSR ≤ 0.5.
-They are explicit floors, not an aspiration inferred from the current numbers — a
-target read from the run it gates would let any score pass. A project raises the
-bar with `.nocowboy/audit-quality.json`; `parseQualityTargets` is strict (object,
-numbers, each 0..1) and refuses a malformed file instead of silently loosening
-the gate.
+1. **Что измерено** — каждый домен, каждый реализованный StackPack и каждый профиль
+   (RISE, PM4, NoCowboy, mobile, Rust GUI) имеет clean+defect корпус? Если нет —
+   это `unchecked` с причиной, а не зелёная строка.
+2. **Насколько хорошо измерено** — precision/recall/FPSR выводятся из реального
+   прогона (`runSemanticCorpus` + `scanStack` по корпусу пака), а не из констант.
+3. **Не стало ли хуже** — сравнение с сохранённым трендом
+   `scripts/audit-quality-baseline.json`.
 
-Two verdicts are combined:
+## Что гейтит
 
-1. **Floors** — `evaluateQualityGate(report, targets)` returns `ok` plus the
-   per-scope results (`overall`, `domains`, `stacks`) and a named `problems`
-   list. A scope below a floor blocks the release and is named in the output.
-2. **Trend** — when the gate is armed, the run is recorded through
-   `SemanticCorpusTrend`; a drop against the persisted trend is reported as
-   `regressed` and blocks too. `--no-gate` skips the trend write and only
-   informs (exit 0), which is what a read-only report run uses.
+Цели по умолчанию (`DEFAULT_QUALITY_TARGETS`):
 
-Output: `renderQualityGate` for humans, `toQualityGateJson` for CI.
+| Метрика | Цель | Направление |
+|---|---:|---|
+| precision = 1 − FPSR | ≥ 0.5 | higher is better |
+| recall = 1 − DER | ≥ 0.8 | higher is better |
+| FPSR | ≤ 0.5 | lower is better |
 
-## Key files
-- `packages/opencode/src/nocowboy/audit/quality-gate.ts` — `evaluateQualityGate`, `parseQualityTargets`, `renderQualityGate`, `toQualityGateJson`, `DEFAULT_QUALITY_TARGETS`
-- `packages/opencode/src/nocowboy/audit/quality-gate/index.ts` — stable barrel (the path the roadmap verify directive addresses)
-- `packages/opencode/src/nocowboy/audit/semantic/corpus/metrics.ts` — the counter source (`deriveSemanticMetrics`)
-- `packages/opencode/src/cli/cmd/audit.ts` — `runQualityGate` and the `nocowboy audit quality-gate` command
-- `packages/opencode/test/nocowboy/audit/quality-gate/quality-gate.test.ts`
+Проект может поднять планку файлом `.nocowboy/audit-quality.json`
+(`{"precision":0.9,"recall":0.95,"fpsr":0.05}`); парсер строгий — значение вне
+`[0,1]`, неизвестное поле или не-число отклоняются, гейт падает. Тихо ослабить
+гейт нельзя.
 
-## Verification
-- `cd packages/opencode && bun run test test/nocowboy/audit/quality-gate/` — 1
-  file, 4 tests pass: per-domain and per-StackPack measurement, a below-target
-  scope blocks and is named, the CLI gates on the targets file and updates the
-  trend, threshold overrides are strict.
-- `cd packages/opencode && bun run audit:quality-gate --no-gate` — PASS:
-  overall 51 case(s), precision 90.3 %, recall 100.0 %, FPSR 9.7 %; six domain
-  scopes (api-db, code-quality, devops, legal, logic, security) and 24
-  StackPack/harness scopes. Exit 0 in inform mode.
-- `bun run typecheck` — clean.
-- File existence: `audit/quality-gate/index.ts`, `docs/features/audit-quality-gate.md`.
+Итог гейта — три состояния, не два:
 
-## Honest limitations
-- The gate measures whatever the semantic corpus covers. Today that is six
-  domains and the stack targets listed in the run above (server frameworks,
-  infra, library/SDK, MCP, CLI, self-audit). There is **no** dedicated
-  mobile corpus (Capacitor/Flutter/React Native) and **no** Rust-GUI corpus
-  (egui/iced/slint/Dioxus/Leptos); a scope without cases reports `n/a` and is
-  not silently counted as clean. That part of the item's acceptance criteria is
-  therefore not delivered here.
-- The gate quality itself is measured per scope; a scope with zero cases cannot
-  fail a floor. Treat `n/a` as "unchecked", never as "pass".
-- CI wiring is the CLI exit code (`nocowboy audit quality-gate`); the release
-  preflight calls the same `runQualityGate`, so a local run and CI cannot
-  disagree.
+| Exit | Статус | Значение |
+|---:|---|---|
+| 0 | `pass` | каждая измеренная область достигла цели, регрессий нет, каждое confirmed-находка доказана |
+| 1 | `fail` | метрика ниже цели, регрессия против тренда, неподтверждённая находка или нечитаемый тренд |
+| 2 | `incomplete` | у обязательной области нет корпуса; для неё ничего не проверено |
+
+`incomplete` — не «почти прошло». Именно поэтому он не 0: неизмеренная область не
+даёт права называть релиз проверенным.
+
+## Модель покрытия
+
+`src/nocowboy/audit/quality-gate/coverage.ts` — одно место, где перечислены все
+области.
+
+- **Домены** — объединение `AUDIT_DOMAINS` (routing) и `SEMANTIC_DOMAINS`:
+  security, api-db, devops, ui-ux, design, a11y, perf, deps, code-quality, legal,
+  docs-config, rise, mcp, logic. Новый домен в routing без корпуса автоматически
+  становится `unchecked`.
+- **StackPacks** — все `implemented: true` из `stacks/catalog.ts` (47 паков).
+  Каждый пак несёт собственный корпус (`StackPack.corpus`: clean + defect с
+  ожидаемыми `(ruleId, path)`); `stack-corpus.ts` прогоняет его тем же `scanStack`,
+  что и production, и считает счётчики. Conformance уже отказывает паку с пустым
+  или противоречивым корпусом — гейт превращает тот же корпус в числа.
+- **Профили** — RISE (6 столпов), NoCowboy (7 профилей артефактов), агрегированная
+  строка `harness:self-audit` (CLI/TUI + MCP + library/SDK + web UI), PM4,
+  mobile (Capacitor/Flutter/React Native) и Rust GUI (egui/iced/slint/Dioxus/
+  Leptos/Tauri/rust-gui). Mobile и Rust GUI агрегируют корпуса своих паков, поэтому
+  их метрики — это реальные прогоны правил, а не заявка.
+
+Строка покрытия:
+
+```ts
+{ kind: "domain" | "stack" | "profile", target, cases, cleanCases, defectCases,
+  status: "covered" | "unchecked", reason, metrics: { precision, recall, fpsr, der, adr } | null }
+```
+
+`covered` требует **и** clean, **и** defect кейс. Одна половина корпуса — уже
+`unchecked` с причиной (`no clean corpus case` / `no defect corpus case`). Метрики
+без корпуса не выводятся вообще: `metrics: null`.
+
+### Как добавить корпус домену
+
+1. Добавить домен в `SEMANTIC_DOMAINS` (если его ещё нет в `AUDIT_DOMAINS`) и в
+   `cases.json`: один `clean` кейс (без `claims` или с pinned known-FP) и один
+   `defect` кейс (`expectedClaims` обязателен).
+2. Прогнать `bun run audit semantic-corpus` — парсер строгий, битый кейс падает на
+   загрузке, а не измеряется как чистый.
+3. `bun run audit quality-gate` покажет домен как `covered`.
+
+### Как добавить корпус паку
+
+Пак уже обязан иметь `corpus.clean` и `corpus.defect` — иначе он не пройдёт
+`scripts/audit-conformance.ts` и не зарегистрируется. Ничего дополнительно
+регистрировать не нужно: `measureStackCorpus()` обходит все реализованные паки.
+
+## Тренд и регрессии
+
+Артефакт: `scripts/audit-quality-baseline.json` (`{ "version": 1, "runs": [...] }`,
+append-only). Формат намеренно без таймстемпов: одинаковый прогон даёт одинаковые
+байты, а повторная запись с тем же `id` идемпотентна — CI-перезапуск не растит файл.
+
+`id` — SHA-256 от сравниваемого payload (targets + overall + scopes + gaps).
+Запись содержит по строке на каждую измеренную область (`cases`, `cleanCases`,
+`defectCases`, `precision`, `recall`, `fpsr`).
+
+Правила сравнения (`compareQualityBaseline`):
+
+- precision или recall упали, FPSR вырос → `regression` → релиз блокируется;
+- область была `covered`, а стала `unchecked` → `coverage regression` → блок;
+- область впервые измерена → попадает в `newScopes` и **не** считается улучшением
+  (в отчёте: «scopes without a previous run: N (unchecked, not "improved")»);
+- нечитаемый/битый файл тренда → гейт падает (`trend: stored trend is unreadable`),
+  а не притворяется, что регрессий не было.
+
+Запись делает только гейт (`audit quality-gate`), отчёт только читает тренд:
+сгенерировать release-report дважды нельзя «сдвинуть» baseline.
+
+## Инвариант evidence
+
+`src/nocowboy/audit/quality-gate/evidence.ts` — второй замок поверх verifier'а.
+Confirmed-находка обязана иметь непустой `evidence` и непустой `repro` (команда,
+шаги или attestation, приложенная verifier'ом). Нарушения собираются списком,
+`assertEvidenceInvariant()` падает, а гейт добавляет каждое нарушение в
+`blocking`. Hypothesis-находки инвариантом не связаны: они ещё ничего не
+утверждают.
+
+Проверено на собственном корпусе: 37 confirmed-находок, 0 нарушений.
+
+## Self-audit в release-отчёте
+
+`release-report.ts` строит секцию `## Audit quality gate (self-audit)` для
+`release` и `full` вариантов. В секции:
+
+- статус, цели и overall-метрики;
+- таблицы доменов, StackPack-корпусов и профилей (cases / precision / recall /
+  FPSR / covered|unchecked);
+- нативные гейты: PM4 (7 объявлены) и NoCowboy (6 объявлены) — `declared/run/
+  failed/not run`;
+- `### Unchecked scopes (no corpus, never a pass)` — каждая неизмеренная область с
+  причиной;
+- `### Skipped measurements` — что объявлено, но не исполнялось;
+- `### Release blocking` — причины, по которым релиз не пройдёт.
+
+Отчёт не пишет тренд (детерминизм), поэтому байты отчёта не зависят от порядка
+запусков.
+
+## Точки входа
+
+```bash
+# гейт (0 pass / 1 fail / 2 incomplete), пишет тренд
+bun run audit:quality-gate
+
+# только отчёт, без записи
+bun run audit:quality-gate --no-gate --json
+
+# release-report с секцией self-audit
+bun run audit:release-report --version <v> --date <YYYY-MM-DD>
+
+# полный отчёт проекта — та же секция (buildAuditReport variant=full)
+bun run audit:full-report
+```
+
+`packaging/publish.sh` вызывает `audit:quality-gate` сразу после
+`audit:budget:enforce` и до сборки: метрика ниже цели, регрессия или неизмеренная
+область останавливают публикацию до дорогих шагов.
+
+## Честные границы
+
+- **Домены:** все 14 обязательных доменов имеют clean+defect корпус — после этой
+  работы `unchecked`-доменов нет.
+- **Паки:** все 47 реализованных паков измеряются своим корпусом. 16 записей
+  каталога объявлены, но не реализованы (нет пака — нет корпуса по определению;
+  stack-отчёт показывает их `unchecked`): ansible, django, docker, effect, gpui,
+  ktor, mcp-sdk, node, opentelemetry, relm4, sqlite-libsql, sqlx, symfony, traefik,
+  tree-sitter, winit.
+- **Нативные гейты** не исполняет корпус: PM4 объявляет 7 гейтов в кейсе, NoCowboy
+  — 6 в `NOCOWBOY_NATIVE_GATES`. Без runner'а они `not run` и попадают в
+  `Skipped measurements`; выдуманного «passed» нет. Их исполняет release-путь.
+- **Нативные артефакты** (APK/AAB/IPA, подписанные бандлы Rust GUI) входят в
+  метрики только если audit-прогон их увидел; иначе строка `mobile …` /
+  `rust-gui …` уходит в skipped с причиной.
+- **Корпус — фикстуры, не внешние проекты.** Precision измеряется на курируемых
+  clean/defect кейсах; живой проект может дать другую картину. Это ограничение
+  метода, а не скрытая допущение.
+
+## Тесты
+
+- `test/nocowboy/audit/quality-gate.test.ts` — цели, per-domain/per-pack метрики,
+  CLI-гейт и строгий парсер порогов.
+- `test/nocowboy/audit/quality-gate/coverage.test.ts` — каждый домен и пак
+  измерены; профили RISE/PM4/NoCowboy/mobile/Rust GUI; пак без корпуса →
+  `unchecked`, не clean.
+- `test/nocowboy/audit/quality-gate/gate.test.ts` — ниже цели → fail; регрессия
+  против тренда → fail; отсутствие корпуса → incomplete; инвариант evidence;
+  нечитаемый тренд → fail.
+- `test/nocowboy/audit/quality-gate/trend.test.ts` — запись/чтение файла,
+  идемпотентность, регрессия/улучшение, coverage regression, строгий парсер,
+  CLI пишет baseline и блокируется засеянным худшим baseline.
+- `test/nocowboy/audit/quality-gate/report.test.ts` — секция self-audit в
+  release-report и отображение `unchecked` как incomplete.
+
+## AC → evidence
+
+| AC | Доказательство |
+|---|---|
+| Каждый домен имеет корпус и целевые метрики | `coverage.test.ts` — 14/14 `covered`; `cases.json` 73 кейса (36 clean / 37 defect) |
+| Каждый реализованный StackPack измерен | `coverage.test.ts` — 47/47, `totals.caughtDefects === totals.adversarialTotal` |
+| Регресс блокирует релиз, тренд сохраняется | `gate.test.ts` (regression → fail), `trend.test.ts` (файл, идемпотентность, coverage regression, seeded worse baseline → exit 1) |
+| Self-audit включён в release-отчёт | `report.test.ts` — секция `## Audit quality gate (self-audit)`, профили и native gates |
+| Инвариант evidence | `gate.test.ts` — confirmed без evidence/repro → violation → fail |
+| Отсутствие корпуса — не pass | `coverage.test.ts` + `gate.test.ts` — `unchecked` → `incomplete`, exit 2 |
+
+## Файлы
+
+- `packages/opencode/src/nocowboy/audit/quality-gate/{core,coverage,stack-corpus,profiles,baseline,evidence,release,self-audit,index}.ts`
+- `packages/opencode/src/nocowboy/audit/semantic/corpus/{corpus.ts,cases.json}` — домены и кейсы
+- `packages/opencode/src/nocowboy/audit/release-report.ts` — секция self-audit
+- `packages/opencode/src/cli/cmd/audit.ts` — `audit quality-gate --baseline`
+- `scripts/audit-quality-baseline.json` — тренд
+- `packaging/publish.sh`, `package.json` — релизный шаг

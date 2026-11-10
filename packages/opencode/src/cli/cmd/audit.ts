@@ -58,13 +58,17 @@ import {
 } from "@/nocowboy/audit/precision"
 import { runSemanticCorpus, runSemanticCorpusCommand } from "@/nocowboy/audit/semantic/corpus"
 import { SemanticCorpusTrend, createFileSemanticTrendStore, semanticTrendPath } from "@/nocowboy/audit/semantic/corpus/trend"
+import { DEFAULT_QUALITY_TARGETS, parseQualityTargets } from "@/nocowboy/audit/quality-gate"
 import {
-  DEFAULT_QUALITY_TARGETS,
-  evaluateQualityGate,
-  parseQualityTargets,
-  renderQualityGate,
-  toQualityGateJson,
+  createFileQualityBaselineStore,
+  createQualityRecord,
+  evaluateReleaseQualityGate,
+  qualityBaselinePath,
+  recordQualityBaseline,
+  renderReleaseQualityGate,
+  toReleaseQualityGateJson,
 } from "@/nocowboy/audit/quality-gate"
+import { measureStackCorpus } from "@/nocowboy/audit/quality-gate/stack-corpus"
 import { createFileHistoryStore } from "@/nocowboy/audit/metrics/history"
 import { buildMetricsReport } from "@/nocowboy/audit/metrics/report"
 import { buildReleaseReport, readReleaseVersion } from "@/nocowboy/audit/release-report"
@@ -170,19 +174,28 @@ export async function runPrecision(
 export interface QualityGateArgs {
   root?: string
   json?: boolean
-  /** Block (exit 1) below target. Defaults to true; `--no-gate` only informs. */
+  /** Block below target or on a regression. Defaults to true; `--no-gate` only informs. */
   gate?: boolean
   /** Threshold overrides JSON; defaults to `.nocowboy/audit-quality.json` when present. */
   targets?: string
+  /** Trend artifact path; defaults to `scripts/audit-quality-baseline.json`. */
+  baseline?: string
 }
 
 /**
  * `nocowboy audit quality-gate` — the release-blocking quality measurement.
  *
  * Runs the deterministic semantic corpus (an injected reference agent, no
- * model), derives precision/recall/FPSR per domain and per StackPack, and
- * blocks below the targets. The release preflight calls the same function, so
- * CI and a local run cannot disagree.
+ * model) and every implemented StackPack corpus, derives precision/recall/FPSR
+ * per domain, per pack and per profile, and compares the result with the stored
+ * trend. Exit codes are the gate contract:
+ *
+ *   0  pass        every measured scope met its target and nothing regressed
+ *   1  fail        below target, a regression, or an unproven confirmation
+ *   2  incomplete  a required scope has no corpus; nothing was verified for it
+ *
+ * The release preflight and the packaging script call this same function, so CI
+ * and a local run cannot disagree. `--no-gate` reports without recording.
  */
 export async function runQualityGate(args: QualityGateArgs = {}, io: AuditIO = consoleIO): Promise<number> {
   const root = resolveRoot(args.root)
@@ -201,26 +214,41 @@ export async function runQualityGate(args: QualityGateArgs = {}, io: AuditIO = c
     }
   }
   const report = await runSemanticCorpus()
-  const result = evaluateQualityGate(report, targets)
-  // Regression ratchet: a run may pass the floors and still be worse than the
-  // recorded trend. Recording here keeps the release preflight the only writer.
-  let regressed: string[] = []
+  const stackCorpus = await measureStackCorpus()
+  const store = createFileQualityBaselineStore(
+    args.baseline ? resolvePath(root, args.baseline) : qualityBaselinePath(root),
+  )
+  let history = [] as ReturnType<typeof store.load>
+  let baselineError: string | undefined
+  try {
+    history = store.load()
+  } catch (error) {
+    baselineError = `stored trend is unreadable: ${error instanceof Error ? error.message : String(error)}`
+  }
+  const evaluated = evaluateReleaseQualityGate({
+    run: report,
+    stackCorpus,
+    targets,
+    history,
+    confirmedFindings: report.caseResults.flatMap((result) => result.confirmed),
+    ...(baselineError ? { baselineError } : {}),
+  })
+  let result = evaluated
   if (args.gate !== false) {
     try {
-      const trend = new SemanticCorpusTrend(createFileSemanticTrendStore(semanticTrendPath(root)))
-      const comparison = trend.record(report).comparison
-      if (comparison.regressed) regressed = comparison.degraded
+      recordQualityBaseline(store, createQualityRecord(evaluated))
+      // The semantic-corpus artifact stays current for callers that read it.
+      new SemanticCorpusTrend(createFileSemanticTrendStore(semanticTrendPath(root))).record(report)
+      result = { ...evaluated, trend: { ...evaluated.trend, recorded: true } }
     } catch (error) {
       io.err(`audit quality-gate: cannot record the trend: ${error instanceof Error ? error.message : String(error)}`)
       return 1
     }
   }
-  io.out(args.json ? JSON.stringify({ ...toQualityGateJson(result), regressed }, null, 2) : renderQualityGate(result))
-  if (regressed.length > 0) {
-    io.err(`audit quality-gate: metrics regressed: ${regressed.join(", ")}`)
-  }
+  io.out(args.json ? JSON.stringify(toReleaseQualityGateJson(result), null, 2) : renderReleaseQualityGate(result))
   if (args.gate === false) return 0
-  return result.ok && regressed.length === 0 ? 0 : 1
+  if (result.status === "pass") return 0
+  return result.status === "fail" ? 1 : 2
 }
 
 export interface ReleaseReportArgs {
@@ -1448,7 +1476,8 @@ export const AuditCommand = cmd({
       })
       .command({
         command: "quality-gate",
-        describe: "release quality gate: semantic corpus precision/recall/FPSR per domain and StackPack (0 LLM)",
+        describe:
+          "release quality gate: corpus precision/recall/FPSR per domain, StackPack and profile (0 LLM; exit 2 = unmeasured scope)",
         builder: (y: Argv) =>
           y
             .option("root", { type: "string", describe: "project root; defaults to the current directory" })
@@ -1456,18 +1485,23 @@ export const AuditCommand = cmd({
             .option("gate", {
               type: "boolean",
               default: true,
-              describe: "block (exit 1) below target; --no-gate only informs",
+              describe: "block (exit 1) below target or on a regression; --no-gate only informs",
             })
             .option("targets", {
               type: "string",
               describe: "threshold overrides JSON; defaults to .nocowboy/audit-quality.json",
+            })
+            .option("baseline", {
+              type: "string",
+              describe: "trend artifact path; defaults to scripts/audit-quality-baseline.json",
             }),
-        handler: async (args: { root?: string; json: boolean; gate: boolean; targets?: string }) => {
+        handler: async (args: { root?: string; json: boolean; gate: boolean; targets?: string; baseline?: string }) => {
           const code = await runQualityGate({
             ...(args.root ? { root: args.root } : {}),
             json: args.json,
             gate: args.gate,
             ...(args.targets ? { targets: args.targets } : {}),
+            ...(args.baseline ? { baseline: args.baseline } : {}),
           })
           if (code !== 0) process.exitCode = code
         },

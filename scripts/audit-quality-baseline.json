@@ -1,0 +1,806 @@
+{
+  "version": 1,
+  "runs": [
+    {
+      "id": "qg_483083d89e355068",
+      "targets": {
+        "precision": 0.5,
+        "recall": 0.8,
+        "fpsr": 0.5
+      },
+      "overall": {
+        "kind": "overall",
+        "target": "overall",
+        "cases": 73,
+        "cleanCases": 36,
+        "defectCases": 37,
+        "precision": 0.925,
+        "recall": 1,
+        "fpsr": 0.075
+      },
+      "scopes": [
+        {
+          "kind": "domain",
+          "target": "a11y",
+          "cases": 2,
+          "cleanCases": 1,
+          "defectCases": 1,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "domain",
+          "target": "api-db",
+          "cases": 9,
+          "cleanCases": 6,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "domain",
+          "target": "code-quality",
+          "cases": 15,
+          "cleanCases": 8,
+          "defectCases": 7,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "domain",
+          "target": "deps",
+          "cases": 2,
+          "cleanCases": 1,
+          "defectCases": 1,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "domain",
+          "target": "design",
+          "cases": 2,
+          "cleanCases": 1,
+          "defectCases": 1,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "domain",
+          "target": "devops",
+          "cases": 4,
+          "cleanCases": 2,
+          "defectCases": 2,
+          "precision": 0.6666666666666667,
+          "recall": 1,
+          "fpsr": 0.3333333333333333
+        },
+        {
+          "kind": "domain",
+          "target": "docs-config",
+          "cases": 2,
+          "cleanCases": 1,
+          "defectCases": 1,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "domain",
+          "target": "legal",
+          "cases": 9,
+          "cleanCases": 4,
+          "defectCases": 5,
+          "precision": 0.8333333333333334,
+          "recall": 1,
+          "fpsr": 0.16666666666666666
+        },
+        {
+          "kind": "domain",
+          "target": "logic",
+          "cases": 3,
+          "cleanCases": 1,
+          "defectCases": 2,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "domain",
+          "target": "mcp",
+          "cases": 2,
+          "cleanCases": 1,
+          "defectCases": 1,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "domain",
+          "target": "perf",
+          "cases": 2,
+          "cleanCases": 1,
+          "defectCases": 1,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "domain",
+          "target": "rise",
+          "cases": 3,
+          "cleanCases": 1,
+          "defectCases": 2,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "domain",
+          "target": "security",
+          "cases": 15,
+          "cleanCases": 6,
+          "defectCases": 9,
+          "precision": 0.9,
+          "recall": 1,
+          "fpsr": 0.1
+        },
+        {
+          "kind": "domain",
+          "target": "ui-ux",
+          "cases": 3,
+          "cleanCases": 2,
+          "defectCases": 1,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "profile",
+          "target": "harness:self-audit",
+          "cases": 12,
+          "cleanCases": 6,
+          "defectCases": 6,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "profile",
+          "target": "nocowboy:cli-tui",
+          "cases": 2,
+          "cleanCases": 1,
+          "defectCases": 1,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "profile",
+          "target": "nocowboy:indexing",
+          "cases": 2,
+          "cleanCases": 1,
+          "defectCases": 1,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "profile",
+          "target": "nocowboy:library",
+          "cases": 4,
+          "cleanCases": 2,
+          "defectCases": 2,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "profile",
+          "target": "nocowboy:mcp",
+          "cases": 4,
+          "cleanCases": 2,
+          "defectCases": 2,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "profile",
+          "target": "nocowboy:self-audit",
+          "cases": 2,
+          "cleanCases": 1,
+          "defectCases": 1,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "profile",
+          "target": "nocowboy:telemetry",
+          "cases": 2,
+          "cleanCases": 1,
+          "defectCases": 1,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "profile",
+          "target": "nocowboy:web-ui",
+          "cases": 2,
+          "cleanCases": 1,
+          "defectCases": 1,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "profile",
+          "target": "profile:mobile",
+          "cases": 21,
+          "cleanCases": 3,
+          "defectCases": 18,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "profile",
+          "target": "profile:pm4",
+          "cases": 2,
+          "cleanCases": 1,
+          "defectCases": 1,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "profile",
+          "target": "profile:rust-gui",
+          "cases": 34,
+          "cleanCases": 8,
+          "defectCases": 26,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "profile",
+          "target": "rise:efficient",
+          "cases": 5,
+          "cleanCases": 2,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "profile",
+          "target": "rise:intuitive",
+          "cases": 11,
+          "cleanCases": 6,
+          "defectCases": 5,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "profile",
+          "target": "rise:kiss",
+          "cases": 2,
+          "cleanCases": 1,
+          "defectCases": 1,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "profile",
+          "target": "rise:reliable",
+          "cases": 18,
+          "cleanCases": 9,
+          "defectCases": 9,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "profile",
+          "target": "rise:secure",
+          "cases": 33,
+          "cleanCases": 14,
+          "defectCases": 19,
+          "precision": 0.8636363636363636,
+          "recall": 1,
+          "fpsr": 0.13636363636363635
+        },
+        {
+          "kind": "profile",
+          "target": "rise:zero-bc",
+          "cases": 2,
+          "cleanCases": 1,
+          "defectCases": 1,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "actix",
+          "cases": 4,
+          "cleanCases": 1,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "astro",
+          "cases": 4,
+          "cleanCases": 1,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "axum",
+          "cases": 4,
+          "cleanCases": 1,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "bun",
+          "cases": 3,
+          "cleanCases": 1,
+          "defectCases": 2,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "capacitor",
+          "cases": 7,
+          "cleanCases": 1,
+          "defectCases": 6,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "dioxus",
+          "cases": 4,
+          "cleanCases": 1,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "dotnet",
+          "cases": 7,
+          "cleanCases": 2,
+          "defectCases": 5,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "drizzle",
+          "cases": 4,
+          "cleanCases": 1,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "echo",
+          "cases": 4,
+          "cleanCases": 1,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "egui",
+          "cases": 5,
+          "cleanCases": 1,
+          "defectCases": 4,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "express",
+          "cases": 5,
+          "cleanCases": 1,
+          "defectCases": 4,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "fastapi",
+          "cases": 5,
+          "cleanCases": 1,
+          "defectCases": 4,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "fastify",
+          "cases": 4,
+          "cleanCases": 1,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "fiber",
+          "cases": 4,
+          "cleanCases": 1,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "flutter",
+          "cases": 7,
+          "cleanCases": 1,
+          "defectCases": 6,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "frankenphp",
+          "cases": 4,
+          "cleanCases": 1,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "gin",
+          "cases": 5,
+          "cleanCases": 1,
+          "defectCases": 4,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "go-net-http",
+          "cases": 5,
+          "cleanCases": 1,
+          "defectCases": 4,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "gorm",
+          "cases": 4,
+          "cleanCases": 1,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "hono",
+          "cases": 4,
+          "cleanCases": 1,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "iced",
+          "cases": 4,
+          "cleanCases": 1,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "koa",
+          "cases": 9,
+          "cleanCases": 1,
+          "defectCases": 8,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "laravel",
+          "cases": 6,
+          "cleanCases": 2,
+          "defectCases": 4,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "laravel-octane",
+          "cases": 4,
+          "cleanCases": 1,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "leptos",
+          "cases": 4,
+          "cleanCases": 1,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "nest",
+          "cases": 4,
+          "cleanCases": 1,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "nextjs",
+          "cases": 10,
+          "cleanCases": 1,
+          "defectCases": 9,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "nuxt",
+          "cases": 10,
+          "cleanCases": 1,
+          "defectCases": 9,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "phoenix",
+          "cases": 5,
+          "cleanCases": 1,
+          "defectCases": 4,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "prisma",
+          "cases": 4,
+          "cleanCases": 1,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "pydantic",
+          "cases": 4,
+          "cleanCases": 1,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "rails",
+          "cases": 4,
+          "cleanCases": 1,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "react",
+          "cases": 6,
+          "cleanCases": 1,
+          "defectCases": 5,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "react-native",
+          "cases": 7,
+          "cleanCases": 1,
+          "defectCases": 6,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "remix",
+          "cases": 5,
+          "cleanCases": 1,
+          "defectCases": 4,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "roadrunner",
+          "cases": 4,
+          "cleanCases": 1,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "rust-gui",
+          "cases": 6,
+          "cleanCases": 1,
+          "defectCases": 5,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "slint",
+          "cases": 4,
+          "cleanCases": 1,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "solid",
+          "cases": 4,
+          "cleanCases": 1,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "spring-boot",
+          "cases": 6,
+          "cleanCases": 1,
+          "defectCases": 5,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "sqlalchemy",
+          "cases": 4,
+          "cleanCases": 1,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "sveltekit",
+          "cases": 10,
+          "cleanCases": 1,
+          "defectCases": 9,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "swoole",
+          "cases": 4,
+          "cleanCases": 1,
+          "defectCases": 3,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "tauri",
+          "cases": 7,
+          "cleanCases": 2,
+          "defectCases": 5,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "trpc",
+          "cases": 3,
+          "cleanCases": 1,
+          "defectCases": 2,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "vite",
+          "cases": 3,
+          "cleanCases": 1,
+          "defectCases": 2,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        },
+        {
+          "kind": "stack",
+          "target": "vue",
+          "cases": 5,
+          "cleanCases": 1,
+          "defectCases": 4,
+          "precision": 1,
+          "recall": 1,
+          "fpsr": 0
+        }
+      ],
+      "gaps": []
+    }
+  ]
+}

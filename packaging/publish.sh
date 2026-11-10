@@ -13,6 +13,15 @@ echo "=== Audit baseline budget (enforced) ==="
 bun run --cwd ../.. audit:budget:enforce -- --release-version "$VERSION"
 echo "Audit budget OK"
 
+# Release quality gate: the audit itself must be measured before it can gate a
+# release. Runs the deterministic semantic corpus and every implemented StackPack
+# corpus, compares the result with scripts/audit-quality-baseline.json and
+# aborts on a metric below target, a regression, or an unmeasured scope (exit 2).
+# No model call is made, so this step is deterministic and cheap.
+echo "=== Audit quality gate (enforced) ==="
+bun run --cwd ../.. audit:quality-gate
+echo "Audit quality gate OK"
+
 # The build stamps its own version from packages/opencode/package.json. That file
 # is the single source of truth: script/build.ts resolves the version itself and
 # never reads NOCOWBOY_VERSION from the environment, so a stale value inherited

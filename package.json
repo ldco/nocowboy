@@ -25,6 +25,7 @@
     "check:audit-baseline": "bun run scripts/audit-baseline-guard.ts --staged",
     "audit:budget": "bun run --cwd packages/opencode --conditions=browser src/index.ts audit baseline --release-check",
     "audit:budget:enforce": "bun run --cwd packages/opencode --conditions=browser src/index.ts audit baseline --release-check --enforce",
+    "audit:quality-gate": "bun run --cwd packages/opencode --conditions=browser src/index.ts audit quality-gate",
     "version:check": "bun run scripts/version-check.ts --check",
     "audit:release-verify": "bun --conditions=browser scripts/audit-release-verify.ts",
     "audit:release-report": "bun --conditions=browser scripts/audit-release-report.ts",

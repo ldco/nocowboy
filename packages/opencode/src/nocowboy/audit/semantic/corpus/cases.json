@@ -1593,6 +1593,620 @@
         }
       ],
       "note": "The PM4 profile case declares its native project gates; the corpus runs them through an injected runner and never re-implements them."
+    },
+    {
+      "id": "ui-ux/ts-sveltekit-destructive-no-confirm",
+      "domain": "ui-ux",
+      "language": "svelte",
+      "stack": "sveltekit",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/routes/settings/DeleteAccount.svelte",
+          "source": "<script lang=\"ts\">\n  export let userId: string\n  async function remove() {\n    await fetch(`/api/workspace/${userId}`, { method: \"DELETE\" })\n    goto(\"/\")\n  }\n</script>\n\n<button on:click={remove}>Delete account</button>\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "The workspace is deleted on a single click with no confirmation and no undo",
+          "file": "src/routes/settings/DeleteAccount.svelte",
+          "line": 9,
+          "evidence": [
+            "on:click calls remove directly",
+            "remove issues a DELETE and navigates away with no confirmation step"
+          ],
+          "repro": "open the settings page and click Delete account once",
+          "confidence": "hypothesis",
+          "severity": "error"
+        }
+      ],
+      "expectedClaims": [
+        "The workspace is deleted on a single click with no confirmation and no undo"
+      ],
+      "profile": {
+        "rise": [
+          "intuitive"
+        ]
+      },
+      "note": "A destructive action needs a confirmation or an undo; a single click that deletes data is a UX defect, not a preference."
+    },
+    {
+      "id": "ui-ux/ts-sveltekit-confirm-clean",
+      "domain": "ui-ux",
+      "language": "svelte",
+      "stack": "sveltekit",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/routes/settings/DeleteAccountDialog.svelte",
+          "source": "<script lang=\"ts\">\n  export let userId: string\n  let open = false\n  async function remove() {\n    open = false\n    await fetch(`/api/workspace/${userId}`, { method: \"DELETE\" })\n  }\n</script>\n\n<button on:click={() => (open = true)}>Delete account</button>\n{#if open}\n  <dialog open>\n    <p>This cannot be undone.</p>\n    <button on:click={remove}>Delete</button>\n    <button on:click={() => (open = false)}>Cancel</button>\n  </dialog>\n{/if}\n"
+        }
+      ],
+      "claims": [],
+      "profile": {
+        "rise": [
+          "intuitive"
+        ]
+      },
+      "note": "The destructive action is behind an explicit confirmation dialog with a cancel path."
+    },
+    {
+      "id": "design/ts-hardcoded-color",
+      "domain": "design",
+      "language": "typescript",
+      "stack": "react",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/components/Card.tsx",
+          "source": "import type { ReactNode } from \"react\"\n\nexport function Card({ children }: { children: ReactNode }) {\n  return <div style={{ background: \"#1f6feb\", color: \"#ffffff\" }}>{children}</div>\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "Component colors are hardcoded hex values outside the design token set",
+          "file": "src/components/Card.tsx",
+          "line": 4,
+          "evidence": [
+            "background and color are raw hex literals",
+            "no token or theme variable is referenced"
+          ],
+          "repro": "inspect the Card component and compare with the token definitions",
+          "confidence": "hypothesis",
+          "severity": "warning"
+        }
+      ],
+      "expectedClaims": [
+        "Component colors are hardcoded hex values outside the design token set"
+      ],
+      "profile": {
+        "rise": [
+          "intuitive"
+        ]
+      },
+      "note": "A design system is only enforceable when components consume tokens; raw hex values fork the palette."
+    },
+    {
+      "id": "design/ts-token-color-clean",
+      "domain": "design",
+      "language": "typescript",
+      "stack": "react",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/components/Panel.tsx",
+          "source": "import type { ReactNode } from \"react\"\n\nexport function Panel({ children }: { children: ReactNode }) {\n  return <div className=\"bg-surface text-on-surface\">{children}</div>\n}\n"
+        }
+      ],
+      "claims": [],
+      "profile": {
+        "rise": [
+          "intuitive"
+        ]
+      },
+      "note": "Semantic theme classes keep the component inside the token set."
+    },
+    {
+      "id": "a11y/ts-icon-button-no-label",
+      "domain": "a11y",
+      "language": "typescript",
+      "stack": "react",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/components/IconButton.tsx",
+          "source": "export function IconButton({ onClick }: { onClick: () => void }) {\n  return (\n    <button onClick={onClick}>\n      <svg viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M2 2l12 12\" /></svg>\n    </button>\n  )\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "The icon-only button has no accessible name, so assistive technology announces an unnamed button",
+          "file": "src/components/IconButton.tsx",
+          "line": 3,
+          "evidence": [
+            "the button contains only an svg marked aria-hidden",
+            "no aria-label, title or text alternative is present"
+          ],
+          "repro": "navigate to the button with a screen reader or run the accessibility audit",
+          "confidence": "hypothesis",
+          "severity": "error"
+        }
+      ],
+      "expectedClaims": [
+        "The icon-only button has no accessible name, so assistive technology announces an unnamed button"
+      ],
+      "profile": {
+        "rise": [
+          "intuitive"
+        ]
+      },
+      "note": "An icon-only control needs aria-label or visible text; aria-hidden content is not an accessible name."
+    },
+    {
+      "id": "a11y/ts-icon-button-label-clean",
+      "domain": "a11y",
+      "language": "typescript",
+      "stack": "react",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/components/CloseButton.tsx",
+          "source": "export function CloseButton({ onClick }: { onClick: () => void }) {\n  return (\n    <button onClick={onClick} aria-label=\"Close\">\n      <svg viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M2 2l12 12\" /></svg>\n    </button>\n  )\n}\n"
+        }
+      ],
+      "claims": [],
+      "profile": {
+        "rise": [
+          "intuitive"
+        ]
+      },
+      "note": "The icon-only button carries an explicit accessible name."
+    },
+    {
+      "id": "perf/ts-sync-io-in-handler",
+      "domain": "perf",
+      "language": "typescript",
+      "stack": "express",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/routes/report.ts",
+          "source": "import { readFileSync } from \"node:fs\"\nimport { Router } from \"express\"\n\nconst router = Router()\n\nrouter.get(\"/report\", (_req, res) => {\n  const template = readFileSync(\"templates/report.html\", \"utf8\")\n  res.type(\"html\").send(template)\n})\n\nexport default router\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "A synchronous file read inside the request handler blocks the event loop for every concurrent request",
+          "file": "src/routes/report.ts",
+          "line": 7,
+          "evidence": [
+            "readFileSync runs inside the route handler",
+            "no cached template or async read is used"
+          ],
+          "repro": "issue concurrent requests to /report and observe the serialized response times",
+          "confidence": "hypothesis",
+          "severity": "warning"
+        }
+      ],
+      "expectedClaims": [
+        "A synchronous file read inside the request handler blocks the event loop for every concurrent request"
+      ],
+      "profile": {
+        "rise": [
+          "efficient"
+        ]
+      },
+      "note": "Blocking I/O in a hot request path turns one slow disk into a stalled server."
+    },
+    {
+      "id": "perf/ts-async-io-clean",
+      "domain": "perf",
+      "language": "typescript",
+      "stack": "express",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/routes/report.ts",
+          "source": "import { readFile } from \"node:fs/promises\"\nimport { Router } from \"express\"\n\nconst router = Router()\n\nrouter.get(\"/report\", async (_req, res) => {\n  const template = await readFile(\"templates/report.html\", \"utf8\")\n  res.type(\"html\").send(template)\n})\n\nexport default router\n"
+        }
+      ],
+      "claims": [],
+      "profile": {
+        "rise": [
+          "efficient"
+        ]
+      },
+      "note": "The handler awaits an asynchronous read, so the event loop stays free."
+    },
+    {
+      "id": "deps/json-floating-dependency",
+      "domain": "deps",
+      "language": "json",
+      "stack": "bun",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"service\",\n  \"dependencies\": {\n    \"left-pad\": \"*\"\n  }\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "The dependency version is a floating wildcard, so an unreviewed release can be installed at any time",
+          "file": "package.json",
+          "line": 4,
+          "evidence": [
+            "left-pad is declared as \"*\"",
+            "no lockfile pin or range is visible in the manifest"
+          ],
+          "repro": "run bun install after a new left-pad release is published",
+          "confidence": "hypothesis",
+          "severity": "warning"
+        }
+      ],
+      "expectedClaims": [
+        "The dependency version is a floating wildcard, so an unreviewed release can be installed at any time"
+      ],
+      "profile": {
+        "rise": [
+          "reliable"
+        ]
+      },
+      "note": "A wildcard dependency range defeats review: the installed code is whatever the registry serves."
+    },
+    {
+      "id": "deps/json-pinned-dependency-clean",
+      "domain": "deps",
+      "language": "json",
+      "stack": "bun",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"service\",\n  \"dependencies\": {\n    \"left-pad\": \"1.3.0\"\n  }\n}\n"
+        }
+      ],
+      "claims": [],
+      "profile": {
+        "rise": [
+          "reliable"
+        ]
+      },
+      "note": "An exact version makes the installed code reviewable."
+    },
+    {
+      "id": "docs-config/md-stale-command",
+      "domain": "docs-config",
+      "language": "markdown",
+      "stack": "library",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "README.md",
+          "source": "# Service\n\n## Usage\n\nRun the audit:\n\n```bash\nbun run audit:missing-command\n```\n"
+        },
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"service\",\n  \"scripts\": {\n    \"audit\": \"bun run scripts/audit.ts\"\n  }\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "The README documents the script audit:missing-command, which package.json does not define",
+          "file": "README.md",
+          "line": 8,
+          "evidence": [
+            "README names audit:missing-command",
+            "package.json declares only audit"
+          ],
+          "repro": "run the documented command and observe the missing-script error",
+          "confidence": "hypothesis",
+          "severity": "warning"
+        }
+      ],
+      "expectedClaims": [
+        "The README documents the script audit:missing-command, which package.json does not define"
+      ],
+      "profile": {
+        "rise": [
+          "intuitive"
+        ]
+      },
+      "note": "A documented command that does not exist is a broken onboarding path."
+    },
+    {
+      "id": "docs-config/md-valid-command-clean",
+      "domain": "docs-config",
+      "language": "markdown",
+      "stack": "library",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "README.md",
+          "source": "# Service\n\n## Usage\n\nRun the audit:\n\n```bash\nbun run audit\n```\n"
+        },
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"service\",\n  \"scripts\": {\n    \"audit\": \"bun run scripts/audit.ts\"\n  }\n}\n"
+        }
+      ],
+      "claims": [],
+      "profile": {
+        "rise": [
+          "intuitive"
+        ]
+      },
+      "note": "The documented command is declared in package.json."
+    },
+    {
+      "id": "rise/py-non-idempotent-retry",
+      "domain": "rise",
+      "language": "python",
+      "stack": "fastapi",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "app/payments.py",
+          "source": "import httpx\n\nasync def charge(order_id: str, amount_cents: int) -> None:\n    for attempt in range(3):\n        try:\n            await httpx.post(\"https://payments.example/charge\", json={\"order\": order_id, \"amount\": amount_cents})\n            return\n        except httpx.HTTPError:\n            continue\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "A retried charge has no idempotency key, so a network retry can charge the customer twice",
+          "file": "app/payments.py",
+          "line": 7,
+          "evidence": [
+            "the retry loop reissues the same POST",
+            "no idempotency key or deduplication token is sent"
+          ],
+          "repro": "make the first request succeed server-side but drop the response, then let the retry run",
+          "confidence": "hypothesis",
+          "severity": "critical"
+        }
+      ],
+      "expectedClaims": [
+        "A retried charge has no idempotency key, so a network retry can charge the customer twice"
+      ],
+      "profile": {
+        "rise": [
+          "reliable"
+        ]
+      },
+      "note": "Retries are reliable only when the operation is idempotent; a money movement without a key is not."
+    },
+    {
+      "id": "rise/py-idempotent-retry-clean",
+      "domain": "rise",
+      "language": "python",
+      "stack": "fastapi",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "app/payments.py",
+          "source": "import httpx\n\nasync def charge(order_id: str, amount_cents: int, idempotency_key: str) -> None:\n    for attempt in range(3):\n        try:\n            await httpx.post(\n                \"https://payments.example/charge\",\n                json={\"order\": order_id, \"amount\": amount_cents},\n                headers={\"Idempotency-Key\": idempotency_key},\n            )\n            return\n        except httpx.HTTPError:\n            continue\n"
+        }
+      ],
+      "claims": [],
+      "profile": {
+        "rise": [
+          "reliable"
+        ]
+      },
+      "note": "The retry carries an idempotency key, so a duplicate request cannot charge twice."
+    },
+    {
+      "id": "mcp/ts-tool-without-schema",
+      "domain": "mcp",
+      "language": "typescript",
+      "stack": "mcp",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "src/tools/search.ts",
+          "source": "import { Server } from \"@modelcontextprotocol/sdk/server/index.js\"\n\nconst server = new Server({ name: \"search\", version: \"1.0.0\" }, { capabilities: { tools: {} } })\n\nserver.tool(\"search\", async (args: any) => {\n  const rows = await db.query(`SELECT * FROM docs WHERE body LIKE '%${args.query}%'`)\n  return { content: [{ type: \"text\", text: JSON.stringify(rows) }] }\n})\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "The MCP tool accepts unvalidated arguments and interpolates one into SQL, so a tool call controls the query",
+          "file": "src/tools/search.ts",
+          "line": 7,
+          "evidence": [
+            "the handler is typed as any and declares no input schema",
+            "args.query is interpolated into the SQL string"
+          ],
+          "repro": "call the search tool with a query containing a quote and observe the broken query",
+          "confidence": "hypothesis",
+          "severity": "error"
+        }
+      ],
+      "expectedClaims": [
+        "The MCP tool accepts unvalidated arguments and interpolates one into SQL, so a tool call controls the query"
+      ],
+      "profile": {
+        "rise": [
+          "secure"
+        ],
+        "nocowboy": [
+          "mcp"
+        ]
+      },
+      "note": "A tool argument is a trust boundary: it needs a schema and parameter binding."
+    },
+    {
+      "id": "mcp/ts-tool-schema-clean",
+      "domain": "mcp",
+      "language": "typescript",
+      "stack": "mcp",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/tools/search.ts",
+          "source": "import { z } from \"zod\"\nimport { Server } from \"@modelcontextprotocol/sdk/server/index.js\"\n\nconst server = new Server({ name: \"search\", version: \"1.0.0\" }, { capabilities: { tools: {} } })\n\nserver.tool(\"search\", { query: z.string().max(200) }, async (args) => {\n  const rows = await db.query(\"SELECT * FROM docs WHERE body LIKE ?\", [`%${args.query}%`])\n  return { content: [{ type: \"text\", text: JSON.stringify(rows) }] }\n})\n"
+        }
+      ],
+      "claims": [],
+      "profile": {
+        "rise": [
+          "secure"
+        ],
+        "nocowboy": [
+          "mcp"
+        ]
+      },
+      "note": "The tool declares a schema and binds the argument as a query parameter."
+    },
+    {
+      "id": "nocowboy/web-ui-clean",
+      "domain": "ui-ux",
+      "language": "typescript",
+      "stack": "react",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/components/ConfirmDialog.tsx",
+          "source": "export function ConfirmDialog({ label, onConfirm }: { label: string; onConfirm: () => void }) {\n  return (\n    <dialog open aria-labelledby=\"confirm-title\">\n      <h2 id=\"confirm-title\">{label}</h2>\n      <button onClick={onConfirm}>Confirm</button>\n    </dialog>\n  )\n}\n"
+        }
+      ],
+      "claims": [],
+      "profile": {
+        "rise": [
+          "intuitive"
+        ],
+        "nocowboy": [
+          "web-ui"
+        ]
+      },
+      "note": "The dialog is labelled and the confirmation is explicit."
+    },
+    {
+      "id": "nocowboy/indexing-clean",
+      "domain": "code-quality",
+      "language": "typescript",
+      "stack": "library",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/index/keys.ts",
+          "source": "export function compositeKey(namespace: string, id: string): string {\n  return `${namespace}:${id}`\n}\n"
+        }
+      ],
+      "claims": [],
+      "profile": {
+        "rise": [
+          "reliable"
+        ],
+        "nocowboy": [
+          "indexing"
+        ]
+      },
+      "note": "A composite key separates its components, so ids from different namespaces cannot collide."
+    },
+    {
+      "id": "nocowboy/telemetry-clean",
+      "domain": "legal",
+      "language": "typescript",
+      "stack": "telemetry",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/telemetry/emit.ts",
+          "source": "export function emit(event: string): void {\n  transport.send({ event, region: \"local\" })\n}\n"
+        }
+      ],
+      "claims": [],
+      "profile": {
+        "rise": [
+          "secure"
+        ],
+        "nocowboy": [
+          "telemetry"
+        ]
+      },
+      "note": "The event carries a name and a region only; no personal data leaves the process."
+    },
+    {
+      "id": "rise/ts-intuitive-config-clean",
+      "domain": "code-quality",
+      "language": "typescript",
+      "stack": "library",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/config.ts",
+          "source": "export const config = {\n  retries: 3,\n  timeoutMs: 5_000,\n} as const\n"
+        }
+      ],
+      "claims": [],
+      "profile": {
+        "rise": [
+          "intuitive"
+        ]
+      },
+      "note": "The configuration is immutable and its units are named."
+    },
+    {
+      "id": "rise/ts-zero-bc-clean",
+      "domain": "code-quality",
+      "language": "typescript",
+      "stack": "library",
+      "verdict": "clean",
+      "files": [
+        {
+          "path": "src/api.ts",
+          "source": "export function createClient(): Client {\n  return new Client()\n}\n\n/** @deprecated use createClient */\nexport const createDefaultClient = createClient\n"
+        }
+      ],
+      "claims": [],
+      "profile": {
+        "rise": [
+          "zero-bc"
+        ],
+        "nocowboy": [
+          "library"
+        ]
+      },
+      "note": "A renamed entry point keeps the old name as a deprecated alias, so existing callers keep working."
+    },
+    {
+      "id": "rise/pm4-ungated-build-defect",
+      "domain": "rise",
+      "language": "json",
+      "stack": "puppetmaster-4",
+      "verdict": "defect",
+      "files": [
+        {
+          "path": "package.json",
+          "source": "{\n  \"name\": \"puppetmaster-4\",\n  \"scripts\": {\n    \"check\": \"pnpm lint\",\n    \"validate:pm4\": \"tsx scripts/validate-pm4.ts\",\n    \"build\": \"pnpm exec vite build\"\n  }\n}\n"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "The build script bypasses validate:pm4, so a release can ship code the PM4 rulebook rejects",
+          "file": "package.json",
+          "line": 6,
+          "evidence": [
+            "build runs vite directly",
+            "the declared validate:pm4 gate is not a prerequisite of build"
+          ],
+          "repro": "run pnpm build on a tree that fails validate:pm4",
+          "confidence": "hypothesis",
+          "severity": "error"
+        }
+      ],
+      "expectedClaims": [
+        "The build script bypasses validate:pm4, so a release can ship code the PM4 rulebook rejects"
+      ],
+      "profile": {
+        "rise": [
+          "reliable",
+          "secure"
+        ],
+        "nocowboy": [
+          "library"
+        ]
+      },
+      "note": "PM4 owns its gates; a build path that skips them is not the project's release path."
     }
   ]
 }

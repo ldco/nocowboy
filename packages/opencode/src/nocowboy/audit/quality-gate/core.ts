@@ -22,9 +22,9 @@ import {
   deriveSemanticMetrics,
   type SemanticCorpusReport,
   type SemanticScopeStats,
-} from "./semantic/corpus/metrics"
+} from "../semantic/corpus/metrics"
 
-interface QualityTargets {
+export interface QualityTargets {
   /** Minimum precision (1 - FPSR) per scope and overall. */
   precision: number
   /** Minimum recall (caught / expected) per scope and overall. */
@@ -41,8 +41,9 @@ interface QualityTargets {
  * defects must be caught, and no more than half of its findings may be false.
  * They are deliberately floors, not an aspiration: the semantic corpus measures
  * detector precision before the adversarial verifier, and a rejected false
- * claim is still noise. The real regression bar is the persisted trend
- * (`semantic-corpus --gate`), which refuses any drop below the recorded run.
+ * claim is still noise. The real regression bar is the persisted quality trend
+ * (`scripts/audit-quality-baseline.json`, written by `audit quality-gate`),
+ * which refuses any drop below the recorded run.
  *
  * A project raises the bar with `.nocowboy/audit-quality.json`; it never
  * lowers it silently — the file is explicit and reviewable.

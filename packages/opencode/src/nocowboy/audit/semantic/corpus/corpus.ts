@@ -24,6 +24,11 @@
 import payload from "./cases.json"
 import { validateSemanticClaim, type SemanticClaim } from "../validator"
 
+/**
+ * Corpus domains. They mirror the routing domains (`audit/routing/domains.ts`)
+ * plus `logic`, which has no routing cell of its own. A domain added to the
+ * routing registry without a corpus case becomes an explicit quality-gate gap.
+ */
 export const SEMANTIC_DOMAINS = [
   "security",
   "legal",
@@ -31,6 +36,14 @@ export const SEMANTIC_DOMAINS = [
   "api-db",
   "code-quality",
   "logic",
+  "ui-ux",
+  "design",
+  "a11y",
+  "perf",
+  "deps",
+  "docs-config",
+  "rise",
+  "mcp",
 ] as const
 export type SemanticDomain = (typeof SEMANTIC_DOMAINS)[number]
 
