@@ -2,16 +2,16 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { runQualityGate } from "../../../src/cli/cmd/audit"
+import { runQualityGate } from "../../../../src/cli/cmd/audit"
 import {
   DEFAULT_QUALITY_TARGETS,
   evaluateQualityGate,
   parseQualityTargets,
   renderQualityGate,
   toQualityGateJson,
-} from "../../../src/nocowboy/audit/quality-gate"
-import { runSemanticCorpus } from "../../../src/nocowboy/audit/semantic/corpus"
-import { SEMANTIC_DOMAINS } from "../../../src/nocowboy/audit/semantic/corpus/corpus"
+} from "../../../../src/nocowboy/audit/quality-gate"
+import { runSemanticCorpus } from "../../../../src/nocowboy/audit/semantic/corpus"
+import { SEMANTIC_DOMAINS } from "../../../../src/nocowboy/audit/semantic/corpus/corpus"
 
 const roots: string[] = []
 afterEach(() => {
