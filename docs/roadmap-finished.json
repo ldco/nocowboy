@@ -286,6 +286,10 @@
       "description": "Harness: самовосстанавливающиеся stale-локи, типизированный busy-транк, видимое ожидание trunk-лока"
     },
     {
+      "tag": "v1.26.8",
+      "description": "Harness: routed-ход доставляет задание один раз — бесконечный повтор worker'а устранён"
+    },
+    {
       "tag": "v1.27.0"
     },
     {
@@ -12241,6 +12245,29 @@
         },
         "completed_at": "2026-11-10T00:48:42.616Z"
       }
+    },
+    {
+      "id": "session-routed-turn-once",
+      "title": "Harness: routed-ход доставляет задание один раз — бесконечный повтор worker'а",
+      "status": "done",
+      "version": "v1.26.8",
+      "changelog": "Fixes",
+      "notes": "После `#route: worker` воркер повторял одно и то же действие бесконечно. `packages/opencode/src/session/prompt.ts` пересобирал `routedMessages` как `[...modelMsgs, user(renderRoutedTask)]` на КАЖДОМ шаге runLoop: после собственного tool-результата запрос снова заканчивался «Execute the task below now», модель читала задание как новое и повторяла tool call, а `agent.steps` не задан (Infinity) — потолка не было. Теперь задание доставляется ровно один раз, на первом вызове модели hop'а (`step === 1`); поздние шаги продолжают ReAct от tool-результата. Анти-echo сохранён: synthetic user-сообщение, не system block, без строки `#route:`. Регрессионный тест красный до фикса (Expected: tool, Received: user) и зелёный после; `prompt.test.ts` + `session-router.test.ts` зелёные, `tsgo --noEmit` exit 0.",
+      "source": "docs/backlog/finished/1.26.8/session-routed-turn-once.md",
+      "verify": [
+        {
+          "type": "test",
+          "path": "packages/opencode/test/session/prompt.test.ts"
+        },
+        {
+          "type": "file",
+          "path": "packages/opencode/src/session/prompt.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/session-routed-turn-once.md"
+        }
+      ]
     }
   ],
   "status_model": 2

@@ -1462,6 +1462,15 @@
   `verify:file packages/opencode/src/nocowboy/workspace/file-lock.ts`
   `verify:file docs/features/harness-stale-lock-recovery.md`
 
+## v1.26.8 — Harness: routed-ход доставляет задание один раз — бесконечный повтор worker'а устранён
+
+### Fixes
+
+- **DONE** Harness: routed-ход доставляет задание один раз — бесконечный повтор worker'а
+  `verify:test packages/opencode/test/session/prompt.test.ts`
+  `verify:file packages/opencode/src/session/prompt.ts`
+  `verify:file docs/features/session-routed-turn-once.md`
+
 ## v1.27.0
 
 - **DONE** Audit agent sandbox & trust boundary

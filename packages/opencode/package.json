@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
-  "version": "1.26.6",
+  "version": "1.26.8",
   "name": "nocowboy-tui",
   "type": "module",
   "license": "MIT",
