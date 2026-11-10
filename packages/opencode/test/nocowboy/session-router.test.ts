@@ -319,3 +319,21 @@ describe("settleHop — an empty hop is retried unless the user aborted", () => 
     })
   })
 })
+
+describe("renderRoutedTask — not a directive", () => {
+  // A routed task is delivered as a model-only user message and is never
+  // persisted; it must also never parse back as a new handoff, or a restarted
+  // turn could consume it a second time (the 2026-11-10 replay).
+  test("the rendered task is not a handoff directive", () => {
+    const rendered = renderRoutedTask("close both defects: fix A and B")
+    expect(parseHandoffAny(rendered)).toBeNull()
+    expect(hasRouteDirective(rendered)).toBe(false)
+  })
+
+  test("it instructs a tool call and forbids self-routing", () => {
+    const rendered = renderRoutedTask("do the work")
+    expect(rendered).toContain("Start with a tool call")
+    expect(rendered).toContain("Do not emit a `#route:` line")
+    expect(rendered).toContain("do the work")
+  })
+})

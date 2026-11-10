@@ -19,6 +19,15 @@ import { subagentStallTimeoutMs, toolHeartbeatIntervalMs } from "@/nocowboy/sess
 import { KiloCostPropagation } from "@/nocowboy/session/cost-propagation"
 import { GoalService, isRestoredFromPreviousRun, restoredGoalNotice, roadmapParallel, type Goal } from "@/nocowboy/session/goal"
 import { Autopilot, AUTO_CONTINUE_MAX } from "@/nocowboy/session/autopilot" // nocowboy_change - unattended autopilot continuation
+import {
+  REPEATED_FINAL_LIMIT,
+  collectProgress,
+  evidenceText,
+  repeatedFinals,
+  sameProgress,
+  wallClockExhausted,
+  type ProgressSnapshot,
+} from "@/nocowboy/session/goal-liveness" // nocowboy_change - measured liveness for an autonomous goal
 import { createFileMetricsSink } from "@/nocowboy/roadmap/metrics"
 import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - stale-process hard stop
 import { BackgroundProcess } from "@/nocowboy/background-process" // nocowboy_change - abort reaps background work
@@ -2390,6 +2399,12 @@ export const layer = Layer.effect(
       let compactionAttempts = 0
       let stopHookContinues = 0
       let autoContinues = 0 // nocowboy_change - autopilot per-turn continuation budget
+      // nocowboy_change - liveness of a judged goal: the repository fingerprint
+      // and the last assistant finals. A goal that keeps "verifying" the same
+      // state is stopped instead of re-injected forever (2026-11-10 loop).
+      let progress: ProgressSnapshot | undefined
+      let progressCount = 0
+      const recentFinals: string[] = []
       // nocowboy_change - track consecutive continuations on an unchanged stage
       const autoStages = new Map<string, { key: string; count: number }>()
       // nocowboy_change - throttled self-heal of merged-but-unrecorded stages
@@ -3149,7 +3164,12 @@ export const layer = Layer.effect(
             }
             const goalMet = useJudge && judgeModel
               ? yield* Effect.promise(() =>
-                  GoalService.evaluate({ condition: goal.condition, messages: judgeModelMsgs, model: judgeModel }),
+                  GoalService.evaluate({
+                    condition: goal.condition,
+                    messages: judgeModelMsgs,
+                    model: judgeModel,
+                    evidence: evidenceText(progress),
+                  }),
                 )
               : null
             if (goalMet?.ok || goalMet?.impossible) {
@@ -3208,6 +3228,65 @@ export const layer = Layer.effect(
             // user already queued something newer. A stalled stage (with no
             // progress across many turns) stops the injection instead of burning
             // tokens forever.
+            // nocowboy_change - liveness guard for a judged goal. The repository
+            // is the only proof that a turn did work: a continuation repeating
+            // the same fingerprint is the 2026-11-10 loop (a goal re-sending a
+            // task a routed turn had already completed). Roadmap runs are
+            // excluded — the roadmap itself bounds and changes them.
+            if (goal.auto && goal.roadmap !== true) {
+              const measured = collectProgress(leaseRoot)
+              const stopGoal = (reason: string, message: string) =>
+                Effect.gen(function* () {
+                  yield* Effect.logInfo("autopilot liveness stop", { sessionID, reason, head: measured?.head })
+                  yield* bus
+                    .publish(TuiEvent.ToastShow, { message, variant: "warning", duration: 8000 })
+                    .pipe(Effect.ignore)
+                  GoalService.clear(sessionID)
+                  yield* releaseRunLease()
+                  yield* bus.publish(NoCowboySession.Event.Goal, { sessionID, goal: null })
+                  return "break" as const
+                })
+              if (measured) {
+                const state = sameProgress(
+                  progress ? { fingerprint: progress.fingerprint, count: progressCount } : undefined,
+                  measured.fingerprint,
+                )
+                progress = measured
+                progressCount = state.count
+                if (state.stalled) {
+                  return yield* stopGoal(
+                    "stalled: no repo change",
+                    `Autopilot stopped: no repository change across ${state.count} turns (HEAD ${measured.head}). The goal is cleared — report the blocker or re-arm it explicitly.`,
+                  )
+                }
+              }
+              // The final text lives on the persisted message, not on the
+              // processor handle (which carries the info only).
+              const persisted = yield* sessions.findMessage(sessionID, (m) => m.info.id === handle.message.id)
+              if (Option.isSome(persisted)) recentFinals.push(assistantText(persisted.value))
+              if (recentFinals.length > REPEATED_FINAL_LIMIT) recentFinals.shift()
+              if (repeatedFinals(recentFinals)) {
+                return yield* stopGoal(
+                  "stalled: repeated report",
+                  "Autopilot stopped: the last turns reported the same state. The goal is cleared.",
+                )
+              }
+              if (
+                wallClockExhausted({
+                  createdAt: goal.createdAt,
+                  now: Date.now(),
+                  auto: goal.auto,
+                  // The surrounding branch already excluded roadmap goals.
+                  roadmap: false,
+                })
+              ) {
+                return yield* stopGoal(
+                  "wall clock exhausted",
+                  "Autopilot stopped: the goal exceeded its wall-clock budget. The goal is cleared; re-arm it if the work is still needed.",
+                )
+              }
+            }
+
             if (
               // A stop hook already injected this turn's continuation; do not
               // also inject the goal one, or the loop would start two turns.
@@ -3230,6 +3309,10 @@ export const layer = Layer.effect(
                 // A prompt queued behind the turn — including behind a handoff
                 // chain — is pending USER input: the autopilot must not inject.
                 followupPending: NoCowboySessionPromptQueue.hasFollowup(sessionID),
+                // A live handoff chain is its own driver for this turn. Injecting
+                // here would re-send the goal condition the chain is already
+                // executing (the 2026-11-10 loop).
+                handoffActive: NoCowboySessionPromptQueue.handoffActive(sessionID),
               })
             ) {
               autoContinues++
@@ -3351,6 +3434,7 @@ export const layer = Layer.effect(
               const continuation = Autopilot.buildContinuation({
                 sessionID,
                 goal: contGoal,
+                evidence: evidenceText(progress),
                 inProgress,
                 escalate: stall.action === "escalate",
                 parallel: width,

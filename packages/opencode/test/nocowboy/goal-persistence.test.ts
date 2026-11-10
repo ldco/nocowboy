@@ -206,3 +206,30 @@ describe("restored goal detection", () => {
     expect(notice).toContain("turn 3/∞")
   })
 })
+
+describe("turn budget survives a restart", () => {
+  test("react, maxTurns and createdAt are on disk, so a fresh process reads the same budget", () => {
+    GoalService.set("ses_budget", "keep going", 7)
+    expect(GoalService.bumpReact("ses_budget")).toBe(1)
+    expect(GoalService.bumpReact("ses_budget")).toBe(2)
+
+    // A restart is a fresh process reading the same file — the module reads the
+    // directory per call, so the on-disk value is exactly what it will see.
+    const onDisk = JSON.parse(readFileSync(join(dir, "ses_budget.json"), "utf-8"))
+    expect(onDisk.react).toBe(2)
+    expect(onDisk.maxTurns).toBe(7)
+    expect(onDisk.createdAt).toBeGreaterThan(0)
+    // Wall-clock liveness is measured from createdAt, which is also persisted.
+    expect(GoalService.get("ses_budget")?.react).toBe(2)
+  })
+
+  test("the budget is not reset by re-reading the goal", () => {
+    GoalService.set("ses_budget2", "keep going", 2)
+    GoalService.bumpReact("ses_budget2")
+    GoalService.bumpReact("ses_budget2")
+    expect(GoalService.exhausted("ses_budget2")).toBe(true)
+    // Reading again (what a new loop does) must not restart the counter.
+    expect(GoalService.get("ses_budget2")?.react).toBe(2)
+    expect(GoalService.exhausted("ses_budget2")).toBe(true)
+  })
+})

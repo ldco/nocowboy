@@ -117,12 +117,22 @@ export namespace Autopilot {
     continues: number
     max?: number
     followupPending: boolean
+    /**
+     * A routed handoff chain owns this turn. The chain is its own driver: a
+     * routed turn already continues the session under the target agent, so an
+     * autopilot continuation would be a SECOND driver for the same work and
+     * re-inject the goal condition the chain was handed. That is the
+     * 2026-11-10 loop: a goal kept re-sending a task a routed turn was already
+     * executing.
+     */
+    handoffActive?: boolean
   }): boolean {
     const max = input.max ?? AUTO_CONTINUE_MAX
     if (!input.auto) return false
     if (!input.stopped) return false
     if (input.blocked) return false
     if (input.followupPending) return false
+    if (input.handoffActive) return false
     return input.continues < max
   }
 
@@ -1288,6 +1298,13 @@ export namespace Autopilot {
     condition: string
     turn: number
     maxTurns: number
+    /**
+     * Measured repository state at the end of the previous turn. The text uses
+     * it to forbid re-running work that already happened: a continuation that
+     * only says "the goal is not met" invites the model to repeat the same
+     * verification, which is exactly what the 2026-11-10 loop did.
+     */
+    evidence?: string
     inProgress?: string[]
     escalate?: boolean
     parallel?: number
@@ -1312,10 +1329,12 @@ export namespace Autopilot {
     return [
       `<autopilot-continue turn="${input.turn}/${input.maxTurns}">`,
       `The session goal is not met yet: "${input.condition}".`,
+      ...(input.evidence ? [input.evidence] : []),
       "Continue working autonomously toward it. Do the next concrete step now.",
       "- Do not ask the user to continue and do not stop to confirm.",
       "- Start with a tool call: no preamble, no plan narration, no self-reflection on what you are about to do.",
-      "- Verify progress with real commands (tests, lint, build) when relevant.",
+      "- Do NOT re-run verification that already passed. If the work above is complete, report completion and stop; if blocked, name the exact blocker and stop.",
+      "- Verify progress with real commands (tests, lint, build) only for work this turn actually changes.",
       ...(input.roadmap
         ? input.full === false
           ? [
@@ -1377,6 +1396,8 @@ export namespace Autopilot {
   export function buildContinuation(input: {
     sessionID: SessionID
     goal: Goal
+    /** Measured repository state, rendered into the continuation (see continuationText). */
+    evidence?: string
     previous: Pick<MessageV2.User, "agent" | "model" | "tools">
     /** Roadmap items currently `in_progress` (see readRoadmap). */
     inProgress?: string[]
@@ -1412,6 +1433,7 @@ export namespace Autopilot {
         condition: input.goal.condition,
         turn: input.goal.react,
         maxTurns: input.goal.maxTurns,
+        evidence: input.evidence,
         inProgress: input.inProgress,
         escalate: input.escalate,
         parallel: input.parallel,

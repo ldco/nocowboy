@@ -580,6 +580,17 @@ it.live("loop runs a routed turn with the target agent's model and system prompt
       expect(inputs[0]?.model).toBe("routed-model")
       // ...and its own system prompt.
       expect(JSON.stringify(inputs[0]?.messages)).toContain("acting as the `architect` agent")
+      // The routed assignment is model-only: it must never be persisted as a
+      // user message. A persisted copy would be restored as "unanswered" after
+      // a failed run and re-executed — the 2026-11-10 replay loop.
+      const history = yield* sessions.messages({ sessionID: chat.id })
+      const userText = history
+        .filter((m) => m.info.role === "user")
+        .flatMap((m) => m.parts)
+        .filter((part): part is typeof part & { type: "text"; text: string } => part.type === "text")
+        .map((part) => part.text)
+        .join("\n")
+      expect(userText).not.toContain("<routed_task>")
     }),
     { git: true, config: routedCfg },
   ),

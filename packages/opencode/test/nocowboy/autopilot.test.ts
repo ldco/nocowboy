@@ -1235,3 +1235,54 @@ describe("Autopilot stale halt latch", () => {
     expect(Autopilot.isStaleHalted("ses_a")).toBe(false)
   })
 })
+
+describe("Autopilot.shouldContinue — handoff gate", () => {
+  // The 2026-11-10 loop: a live routed chain already drives the turn; an
+  // autopilot continuation would be a second driver re-sending the goal the
+  // chain is executing.
+  it("never injects while a handoff chain owns the turn", () => {
+    expect(
+      Autopilot.shouldContinue({
+        auto: true,
+        stopped: true,
+        blocked: false,
+        continues: 0,
+        followupPending: false,
+        handoffActive: true,
+      }),
+    ).toBe(false)
+  })
+
+  it("continues normally once the chain released the turn", () => {
+    expect(
+      Autopilot.shouldContinue({
+        auto: true,
+        stopped: true,
+        blocked: false,
+        continues: 0,
+        followupPending: false,
+        handoffActive: false,
+      }),
+    ).toBe(true)
+  })
+})
+
+describe("Autopilot.continuationText — no re-execution", () => {
+  it("carries the measured evidence and forbids repeating passed verification", () => {
+    const text = Autopilot.continuationText({
+      condition: "close both defects",
+      turn: 3,
+      maxTurns: 10,
+      evidence: "Repository evidence at the end of the previous turn: HEAD abc123, 2 changed path(s).",
+    })
+    expect(text).toContain("HEAD abc123")
+    expect(text).toContain("Do NOT re-run verification")
+    expect(text).toContain("report completion")
+  })
+
+  it("still states the goal and the turn budget", () => {
+    const text = Autopilot.continuationText({ condition: "all tests pass", turn: 1, maxTurns: 10 })
+    expect(text).toContain('<autopilot-continue turn="1/10">')
+    expect(text).toContain("all tests pass")
+  })
+})

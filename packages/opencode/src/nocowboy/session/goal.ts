@@ -255,8 +255,14 @@ Your response must be a JSON object with one of these shapes:
 
 Always include a "reason" field, quoting specific text from the transcript whenever possible.`
 
-const judgeUser = (condition: string) =>
-  `Based on the conversation transcript above, has the following stopping condition been satisfied? Answer based on transcript evidence only.\n\nCondition: ${condition}`
+const judgeUser = (condition: string, evidence?: string) =>
+  [
+    "Based on the conversation transcript above, has the following stopping condition been satisfied?",
+    "Answer based on transcript evidence only.",
+    "",
+    `Condition: ${condition}`,
+    ...(evidence ? ["", `Measured evidence: ${evidence}`, "A claim of verification that did not change the repository is not progress."] : []),
+  ].join("\n")
 
 // Per-session goal state, persisted so an autonomous run survives a restart.
 //
@@ -555,6 +561,12 @@ export namespace GoalService {
     condition: string
     messages: ModelMessage[]
     model: LanguageModel
+    /**
+     * Measured repository state (see goal-liveness `evidenceText`). Without it
+     * the judge only sees prose, so "I ran the tests again" reads as progress
+     * and a completed goal is never judged met — the 2026-11-10 loop.
+     */
+    evidence?: string
   }): Promise<Verdict | null> {
     try {
       const result = await generateObject({
@@ -562,7 +574,7 @@ export namespace GoalService {
         messages: [
           { role: "system", content: JUDGE_SYSTEM } satisfies ModelMessage,
           ...input.messages,
-          { role: "user", content: judgeUser(input.condition) } satisfies ModelMessage,
+          { role: "user", content: judgeUser(input.condition, input.evidence) } satisfies ModelMessage,
         ],
         model: input.model,
         schema: Verdict,
