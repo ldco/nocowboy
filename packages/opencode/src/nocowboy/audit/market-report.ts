@@ -30,7 +30,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import type { AuditFinding, FindingSeverity } from "./finding"
-import { markdownCell, renderMarkdownTable } from "./markdown"
+import { compareCodepoints, markdownCell, renderMarkdownTable } from "./markdown"
 import type { RiseProfileCoverage } from "./rules/architecture/types"
 import type { StackPackCoverage } from "./stacks/types"
 
@@ -277,7 +277,7 @@ export function stackRows(coverage: readonly StackPackCoverage[]): MarketStackRo
     id: entry.id,
     packageRoot: entry.packageRoot,
     language: entry.language,
-    frameworks: [...entry.frameworks].sort((left, right) => left.localeCompare(right)),
+    frameworks: [...entry.frameworks].sort((left, right) => compareCodepoints(left, right)),
     status: entry.status,
     findings: entry.findings,
     reason: entry.reason ?? null,
@@ -389,7 +389,7 @@ export function readPreviousRun(root: string, date: string): MarketPreviousRun |
   }
   const earlier = candidates
     .filter((candidate) => candidate.date !== "" && candidate.date < date)
-    .sort((left, right) => left.date.localeCompare(right.date) || left.name.localeCompare(right.name))
+    .sort((left, right) => compareCodepoints(left.date, right.date) || compareCodepoints(left.name, right.name))
   const chosen = earlier[earlier.length - 1]
   if (!chosen) return undefined
   const previousDate = chosen.date
@@ -429,7 +429,7 @@ export function readPreviousRun(root: string, date: string): MarketPreviousRun |
     domainStatus: domains
       .filter((row) => typeof row.id === "string" && typeof row.status === "string")
       .map((row) => ({ id: row.id as string, status: row.status as string }))
-      .sort((left, right) => left.id.localeCompare(right.id)),
+      .sort((left, right) => compareCodepoints(left.id, right.id)),
   }
 }
 
@@ -645,7 +645,7 @@ function topRules(findings: readonly AuditFinding[], limit: number): Array<{ rul
   for (const finding of findings) counts.set(finding.ruleId, (counts.get(finding.ruleId) ?? 0) + 1)
   return [...counts.entries()]
     .map(([ruleId, count]) => ({ ruleId, count }))
-    .sort((left, right) => right.count - left.count || left.ruleId.localeCompare(right.ruleId))
+    .sort((left, right) => right.count - left.count || compareCodepoints(left.ruleId, right.ruleId))
     .slice(0, limit)
 }
 

@@ -10,29 +10,29 @@
 
 ## Executive summary
 
-**Verdict: CRITICAL risk (98/100).** 230 confirmed and 2163 hypothesis finding(s) (confirmed: critical 58, error 22, warning 150, info 0; hypothesis: critical 4, error 35, warning 1612, info 512) over 3234 file(s) in scope.
+**Verdict: CRITICAL risk (98/100).** 230 confirmed and 2165 hypothesis finding(s) (confirmed: critical 58, error 22, warning 150, info 0; hypothesis: critical 4, error 35, warning 1614, info 512) over 3241 file(s) in scope.
 
 - Domains: **10/10** checked, **0** unchecked (each named in the coverage map).
 - Artifact profiles (RISE): **3** checked, **5** empty, **1** unchecked — a detected scaffold is never a pass.
 - StackPacks: **15** detected — 15 checked, 0 empty, 0 unchecked.
 - Holes: **3** named unchecked zone(s) and **0** unchecked requirement(s). They are reported, not counted as clean.
 - Evidence: **85** confirmed finding(s) have no independent verdict.
-- Findings: **2393** total = 2074 from the workflow scan + 319 from the deps, API, DB and profile adapters.
-- Top rules: `graph/dead-exports` (723), `asset/markdown-stale-reference` (315), `asset/css-magic-spacing` (303).
+- Findings: **2395** total = 2076 from the workflow scan + 319 from the deps, API, DB and profile adapters.
+- Top rules: `graph/dead-exports` (725), `asset/markdown-stale-reference` (315), `asset/css-magic-spacing` (303).
 - Agent pass: **not run** (scan-only artifact; the agent section says so). Cost: 0 cell(s), $0.0000, 0 cache hit(s).
-- Trend vs `2026-11-09`: findings 2006 → 2393 (+387 worse), risk not recorded in the previous artifact. Note: the previous run recorded no per-domain status (older artifact), so only the totals are compared.
+- Trend vs `2026-11-09`: findings 2006 → 2395 (+389 worse), risk not recorded in the previous artifact. Note: the previous run recorded no per-domain status (older artifact), so only the totals are compared.
 
 This report is generated from one run of the audit engine. A domain marked `unchecked` did not run: the absence of findings there is a gap in coverage, not evidence of quality.
 
 ## Risk score
 
-- Score: **98/100** — band **critical** (2944 raw point(s)).
+- Score: **98/100** — band **critical** (2946 raw point(s)).
 - Bands: low < 20, moderate < 40, elevated < 60, high < 80, critical ≥ 80.
 
 | driver | count | points |
 | --- | ---: | ---: |
 | confirmed findings | 230 | 1162 |
-| hypothesis findings | 2163 | 1694 |
+| hypothesis findings | 2165 | 1696 |
 | unchecked domains | 0 | 0 |
 | named unchecked zones | 3 | 3 |
 | confirmed findings without an independent verdict | 85 | 85 |
@@ -47,25 +47,25 @@ Domain counts are per-domain scope and may overlap: one finding can belong to se
 
 | domain | status | files | findings | confirmed | named holes | detail |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
-| `ui-ux` UI/UX | checked | 2307 | 284 | 23 | 17 | `## UI/UX and accessibility (WCAG 2.2)` |
+| `ui-ux` UI/UX | checked | 2309 | 285 | 23 | 17 | `## UI/UX and accessibility (WCAG 2.2)` |
 | `design` Design | checked | 65 | 973 | 187 | 1 | `## Design & Styles` |
-| `security` Security | checked | — | 20 | 8 | 6 | `## Security` |
-| `legal` Legal and 152-FZ | checked | 3277 | 2 | 0 | 34 | `## Legal (152-ФЗ)` |
-| `api` API | checked | 2468 | 126 | 0 | 2 | `## API` |
-| `db` Database | checked | 2468 | 24 | 0 | 6 | `## Database` |
+| `security` Security | checked | — | 21 | 8 | 6 | `## Security` |
+| `legal` Legal and 152-FZ | checked | 3280 | 2 | 0 | 34 | `## Legal (152-ФЗ)` |
+| `api` API | checked | 2470 | 126 | 0 | 2 | `## API` |
+| `db` Database | checked | 2470 | 24 | 0 | 6 | `## Database` |
 | `devops` DevOps and infrastructure | checked | 2 | 8 | 0 | 0 | `## DevOps` |
 | `deps` Dependencies | checked | — | 145 | 145 | 139 | `## Dependency audit (supply chain)` |
 | `perf` Performance | checked | 82 | 0 | 0 | 22 | `## Performance` |
-| `code-quality` Code quality | checked | — | 5560 | 5560 | 0 | `## Code quality` |
+| `code-quality` Code quality | checked | — | 5569 | 5569 | 0 | `## Code quality` |
 
 ### Artifact profiles (RISE applied per profile)
 
 | profile | status | files | findings | checks run | note |
 | --- | --- | ---: | ---: | --- | --- |
-| `web` Web application | checked | 463 | 0 | 4/4 | — |
+| `web` Web application | checked | 464 | 0 | 4/4 | — |
 | `puppetmaster` PuppetMaster 4 project | empty | 0 | 0 | 0/3 | not detected in this tree |
-| `cli` CLI / TUI | checked | 2217 | 35 | 3/3 | — |
-| `mcp` Service / MCP | checked | 2216 | 0 | 1/2 | — |
+| `cli` CLI / TUI | checked | 2219 | 35 | 3/3 | — |
+| `mcp` Service / MCP | checked | 2218 | 0 | 1/2 | — |
 | `library` Library / SDK | unchecked | 0 | 0 | 0/0 | scaffold: no API-surface/semver differ yet; intended checks are exported-symbol drift, semver on a breaking change, global mutable state, error-contract shape and supply chain |
 | `desktop` Desktop (webview or native GUI) | empty | 0 | 0 | 0/0 | not detected in this tree |
 | `mobile` Mobile | empty | 0 | 0 | 0/0 | not detected in this tree |
@@ -100,9 +100,9 @@ Every detected StackPack ran its rules. Rule evidence is in `## Stack packs`.
 
 | metric | previous | current | delta |
 | --- | ---: | ---: | ---: |
-| total findings | 2006 | 2393 | +387 worse |
+| total findings | 2006 | 2395 | +389 worse |
 | confirmed findings | 85 | 230 | +145 worse |
-| hypothesis findings | 1921 | 2163 | +242 worse |
+| hypothesis findings | 1921 | 2165 | +244 worse |
 | unchecked zones | 7 | 3 | -4 better |
 | unchecked domains | n/a | 0 | n/a |
 | risk score (higher is worse) | n/a | 98 (critical) | n/a |
@@ -115,9 +115,9 @@ A profile instantiates the RISE pillars for one artifact kind. A profile check i
 
 | profile | status | files | findings | checks run | note |
 | --- | --- | ---: | ---: | --- | --- |
-| `web` Web application | checked | 463 | 0 | 4/4 | — |
-| `cli` CLI / TUI | checked | 2217 | 35 | 3/3 | — |
-| `mcp` Service / MCP | checked | 2216 | 0 | 1/2 | — |
+| `web` Web application | checked | 464 | 0 | 4/4 | — |
+| `cli` CLI / TUI | checked | 2219 | 35 | 3/3 | — |
+| `mcp` Service / MCP | checked | 2218 | 0 | 1/2 | — |
 | `library` Library / SDK | unchecked | 0 | 0 | 0/0 | scaffold: no API-surface/semver differ yet; intended checks are exported-symbol drift, semver on a breaking change, global mutable state, error-contract shape and supply chain |
 
 - `cli` `rise/cli-escape-injection`: 35 finding(s) — untrusted output is written to the terminal without escaping
@@ -130,7 +130,7 @@ Servers: none declared.
 
 Declaration findings: none in the surfaces audited.
 
-Tool-level checks (RISE MCP profile): **checked** — 1/2 check(s) ran over 2216 file(s), 0 finding(s).
+Tool-level checks (RISE MCP profile): **checked** — 1/2 check(s) ran over 2218 file(s), 0 finding(s).
 
 ## Findings with evidence, repro and trend
 
@@ -374,7 +374,7 @@ Tool-level checks (RISE MCP profile): **checked** — 1/2 check(s) ran over 2216
   - trend: known
 - … 190 more finding(s) are listed in the JSON sidecar
 
-### Hypothesis (2163)
+### Hypothesis (2165)
 
 - `packages/app/src/api/client.ts:17` **warning** hypothesis `any/graph/dead-exports` — export `DIRECTORY_HEADER` has no consumer outside the entrypoint allowlist
   - evidence: exported as `DIRECTORY_HEADER`
@@ -616,13 +616,13 @@ Tool-level checks (RISE MCP profile): **checked** — 1/2 check(s) ran over 2216
   - repro: `bun scripts/graph-audit.ts`
   - cost: deterministic rule scan — 0 model calls
   - trend: known
-- … 2123 more finding(s) are listed in the JSON sidecar
+- … 2125 more finding(s) are listed in the JSON sidecar
 
 ## Run summary
 
-- Findings: **2393** (confirmed 230, hypothesis 2163, confirmed share 9.6%)
+- Findings: **2395** (confirmed 230, hypothesis 2165, confirmed share 9.6%)
 - Unchecked domains: **0** of 10; unchecked zones: **3**
-- Graph: 3221 source file(s), 3217 with structured AST, 1110 finding(s)
+- Graph: 3228 source file(s), 3224 with structured AST, 1112 finding(s)
 - Self re-exports: **201** statement(s) in 201 file(s) — namespace convention, non-blocking coverage
 - nocowboy profile: 6 artifact(s) checked, 0 unchecked, gates 0 passed, 0 failed, 22 unchecked, 19 finding(s)
 
@@ -1058,7 +1058,7 @@ SBOM: 1720 component(s), CycloneDX 1.5.
 
 | language | findings |
 | --- | ---: |
-| any | 1279 |
+| any | 1281 |
 | css | 518 |
 | dependency | 145 |
 | json | 11 |
@@ -1071,7 +1071,7 @@ SBOM: 1720 component(s), CycloneDX 1.5.
 
 | rule | findings | confirmed |
 | --- | ---: | ---: |
-| `graph/dead-exports` | 723 | 0 |
+| `graph/dead-exports` | 725 | 0 |
 | `asset/markdown-stale-reference` | 315 | 0 |
 | `asset/css-magic-spacing` | 303 | 0 |
 | `graph/self-reexport` | 202 | 0 |
@@ -1118,7 +1118,7 @@ SBOM: 1720 component(s), CycloneDX 1.5.
 
 | domain | findings | confirmed |
 | --- | ---: | ---: |
-| `graph` | 1110 | 17 |
+| `graph` | 1112 | 17 |
 | `asset` | 877 | 0 |
 | `deps` | 145 | 145 |
 | `api` | 126 | 0 |
@@ -1129,14 +1129,14 @@ SBOM: 1720 component(s), CycloneDX 1.5.
 
 ## Code quality
 
-5560 finding(s) across 7 categories; 0 unchecked language(s).
+5569 finding(s) across 7 categories; 0 unchecked language(s).
 
 | category | checks | corpus | findings | confirmed | gate |
 | --- | ---: | ---: | ---: | ---: | --- |
-| `structure` | 6 | 2 | 1749 | 1749 | advisory |
+| `structure` | 6 | 2 | 1752 | 1752 | advisory |
 | `reliability` | 7 | 3 | 578 | 578 | blocking |
 | `types` | 2 | 2 | 2584 | 2584 | advisory |
-| `tests` | 3 | 2 | 128 | 128 | blocking |
+| `tests` | 3 | 2 | 134 | 134 | blocking |
 | `documentation` | 3 | 2 | 48 | 48 | advisory |
 | `cleanliness` | 3 | 2 | 473 | 473 | advisory |
 | `language` | 4 | 4 | 0 | 0 | blocking |
@@ -1317,7 +1317,7 @@ blocking: none (measurements are environment-dependent and the static rules are 
 
 | artifact | packages | checks | files | findings | status |
 | --- | --- | ---: | ---: | ---: | --- |
-| `cli-tui` | `packages/opencode` | 5 | 1528 | 18 | checked |
+| `cli-tui` | `packages/opencode` | 5 | 1530 | 18 | checked |
 | `mcp-service` | `packages/nutausik` | 6 | 45 | 0 | checked |
 | `library-sdk` | `packages/plugin`, `packages/sdk` | 3 | 55 | 0 | checked |
 | `web-ui` | `packages/app`, `packages/ui` | 4 | 271 | 0 | checked |
@@ -1532,17 +1532,17 @@ stacks: 15 checked, 0 empty, 0 unchecked.
 
 | pack | language | frameworks | priority | package | rules | files | findings | status | evidence |
 | --- | --- | --- | --- | --- | ---: | ---: | ---: | --- | --- |
-| `bun` | typescript | bun | P0 | `.` | 2 | 3458 | 0 | checked | config file bunfig.toml; package.json declares @types/bun |
-| `solid` | typescript | solid-js | P0 | `.` | 3 | 3457 | 0 | checked | package.json declares solid-js |
+| `bun` | typescript | bun | P0 | `.` | 2 | 3465 | 0 | checked | config file bunfig.toml; package.json declares @types/bun |
+| `solid` | typescript | solid-js | P0 | `.` | 3 | 3464 | 0 | checked | package.json declares solid-js |
 | `bun` | typescript | bun | P0 | `packages/app` | 2 | 38 | 0 | checked | packages/app/package.json declares @types/bun |
 | `solid` | typescript | solid-js | P0 | `packages/app` | 3 | 38 | 0 | checked | packages/app/package.json declares solid-js |
 | `vite` | typescript | vite | P1 | `packages/app` | 2 | 38 | 0 | checked | config file packages/app/vite.config.ts; packages/app/package.json declares vite |
 | `bun` | typescript | bun | P0 | `packages/core` | 2 | 169 | 0 | checked | packages/core/package.json declares @types/bun |
 | `bun` | typescript | bun | P0 | `packages/llm` | 2 | 98 | 0 | checked | packages/llm/package.json declares @types/bun |
 | `hono` | typescript | hono | P0 | `packages/nocowboy-indexing` | 3 | 121 | 0 | checked | packages/nocowboy-indexing/package.json declares hono |
-| `bun` | typescript | bun | P0 | `packages/opencode` | 2 | 2397 | 0 | checked | config file packages/opencode/bunfig.toml; packages/opencode/package.json declares @types/bun |
-| `drizzle` | typescript | drizzle-orm | P0 | `packages/opencode` | 3 | 2396 | 0 | checked | config file packages/opencode/drizzle.config.ts; packages/opencode/package.json declares drizzle-orm |
-| `solid` | typescript | solid-js | P0 | `packages/opencode` | 3 | 2396 | 0 | checked | packages/opencode/package.json declares solid-js |
+| `bun` | typescript | bun | P0 | `packages/opencode` | 2 | 2404 | 0 | checked | config file packages/opencode/bunfig.toml; packages/opencode/package.json declares @types/bun |
+| `drizzle` | typescript | drizzle-orm | P0 | `packages/opencode` | 3 | 2403 | 0 | checked | config file packages/opencode/drizzle.config.ts; packages/opencode/package.json declares drizzle-orm |
+| `solid` | typescript | solid-js | P0 | `packages/opencode` | 3 | 2403 | 0 | checked | packages/opencode/package.json declares solid-js |
 | `bun` | typescript | bun | P0 | `packages/ui` | 2 | 236 | 0 | checked | packages/ui/package.json declares @types/bun |
 | `solid` | typescript | solid-js | P0 | `packages/ui` | 3 | 236 | 0 | checked | packages/ui/package.json declares solid-js |
 | `vite` | typescript | vite | P1 | `packages/ui` | 2 | 236 | 0 | checked | config file packages/ui/vite.config.ts; packages/ui/package.json declares vite |
@@ -1576,7 +1576,7 @@ A StackPack is a reusable language + framework package; a ProjectProfile compose
 
 ### Code/config (proved from code, config and docs)
 
-7/15 code check(s) found a file to examine in 3277 file(s).
+7/15 code check(s) found a file to examine in 3280 file(s).
 not exercised (no matching file): legal/consent-prechecked, legal/consent-not-granular, legal/consent-withdrawal-missing, legal/subject-delete-missing, legal/subject-export-missing, legal/cross-border-tracker, legal/cookie-consent-missing, legal/marketing-opt-out-missing
 
 - `PRIVACY.md:1` `legal/privacy-policy-incomplete` — article: 152-ФЗ ст. 18.1 ч. 2, ст. 22
@@ -1715,9 +1715,9 @@ Blocking (clean-corpus FP=0, proven by tests): `design/token/hardcoded-radius`, 
 
 > Deterministic checks prove a lexical fact; semantic claims stay `hypothesis` until the verifier confirms them. A manual control is `unchecked` without an attestation.
 
-284 finding(s) (284 deterministic, 0 semantic); 7/8 category(ies) checked; 17 unchecked zone(s).
+285 finding(s) (285 deterministic, 0 semantic); 7/8 category(ies) checked; 17 unchecked zone(s).
 
-Files: 2307 UI file(s) — markup 294, style 65, document 1, manifest 2.
+Files: 2309 UI file(s) — markup 295, style 65, document 1, manifest 2.
 
 | category | status | checks | manual | findings |
 | --- | --- | ---: | ---: | ---: |
@@ -1727,7 +1727,7 @@ Files: 2307 UI file(s) — markup 294, style 65, document 1, manifest 2.
 | `forms` | checked | 5 | 0 | 17 |
 | `dangerous` | checked | 3 | 0 | 48 |
 | `responsive` | checked | 6 | 2 | 0 |
-| `i18n` | checked | 7 | 0 | 508 |
+| `i18n` | checked | 7 | 0 | 511 |
 | `semantic` | unchecked | 5 | 1 | 0 |
 
 ### Deterministic findings (proof in source or styles)
@@ -1746,12 +1746,12 @@ Files: 2307 UI file(s) — markup 294, style 65, document 1, manifest 2.
     evidence:
       - packages/opencode/src/cli/cmd/run/footer.question.tsx:349 error
     repro: nocowboy audit full --report
-- `packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:337` `a11y/error-identification-missing` (hypothesis) — WCAG 2.2 3.3.1
-  packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:337  WARNING  hypothesis
+- `packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:340` `a11y/error-identification-missing` (hypothesis) — WCAG 2.2 3.3.1
+  packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:340  WARNING  hypothesis
     rule: typescript/a11y/error-identification-missing@1.0.0 (deterministic)
     message: [WCAG 2.2 3.3.1] validation error text is not associated with the field (no aria-invalid, aria-describedby, aria-errormessage or role=alert)
     evidence:
-      - packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:337 error
+      - packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:340 error
     repro: nocowboy audit full --report
 - `packages/opencode/src/nocowboy/cli/cmd/tui/routes/session/permission.tsx:116` `a11y/error-identification-missing` (hypothesis) — WCAG 2.2 3.3.1
   packages/opencode/src/nocowboy/cli/cmd/tui/routes/session/permission.tsx:116  WARNING  hypothesis
@@ -1851,12 +1851,12 @@ Files: 2307 UI file(s) — markup 294, style 65, document 1, manifest 2.
     evidence:
       - packages/opencode/src/cli/cmd/tui/ui/dialog-select.tsx:384 <input onInput={(e) => { batch(() => { setStore("filter", e) props.onFilter?.(e) }) }} focusedBackgroundColor={theme.backgroundPanel} cursorColor={theme.primar…
     repro: nocowboy audit full --report
-- `packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:1833` `a11y/form-control-label-missing` (confirmed) — WCAG 2.2 1.3.1, 4.1.2
-  packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:1833  ERROR  confirmed
+- `packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:1862` `a11y/form-control-label-missing` (confirmed) — WCAG 2.2 1.3.1, 4.1.2
+  packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:1862  ERROR  confirmed
     rule: typescript/a11y/form-control-label-missing@1.0.0 (deterministic)
     message: [WCAG 2.2 1.3.1, 4.1.2] <textarea> has no associated <label>, aria-label, aria-labelledby or title
     evidence:
-      - packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:1833 <textarea placeholder={placeholderText()} placeholderColor={theme.textMuted} textColor={leader() ? theme.textMuted : theme.text} focusedTextColor={leader() ? t…
+      - packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:1862 <textarea placeholder={placeholderText()} placeholderColor={theme.textMuted} textColor={leader() ? theme.textMuted : theme.text} focusedTextColor={leader() ? t…
     repro: nocowboy audit full --report
 - `packages/opencode/src/nocowboy/cli/cmd/tui/component/settings-field-row.tsx:127` `a11y/form-control-label-missing` (confirmed) — WCAG 2.2 1.3.1, 4.1.2
   packages/opencode/src/nocowboy/cli/cmd/tui/component/settings-field-row.tsx:127  ERROR  confirmed
@@ -2095,12 +2095,12 @@ Files: 2307 UI file(s) — markup 294, style 65, document 1, manifest 2.
     evidence:
       - packages/app/src/app.tsx:30 <main class="app-main">
     repro: nocowboy audit full --report
-- `packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:97` `i18n/hardcoded-date-locale` (hypothesis) — UX i18n
-  packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:97  INFO  hypothesis
+- `packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:100` `i18n/hardcoded-date-locale` (hypothesis) — UX i18n
+  packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:100  INFO  hypothesis
     rule: typescript/i18n/hardcoded-date-locale@1.0.0 (deterministic)
     message: date/number formatting hardcodes the "en-US" locale
     evidence:
-      - packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:97 Intl.NumberFormat("en-US"
+      - packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:100 Intl.NumberFormat("en-US"
     repro: nocowboy audit full --report
 - `packages/opencode/src/nocowboy/cli/cmd/tui/feature-plugins/sidebar/context.tsx:28` `i18n/hardcoded-date-locale` (hypothesis) — UX i18n
   packages/opencode/src/nocowboy/cli/cmd/tui/feature-plugins/sidebar/context.tsx:28  INFO  hypothesis
@@ -2139,14 +2139,14 @@ Files: 2307 UI file(s) — markup 294, style 65, document 1, manifest 2.
       - packages/opencode/src/nocowboy/cli/cmd/tui/component/dialog-model.tsx:76 .toFixed(4)
       - packages/opencode/src/nocowboy/cli/cmd/tui/component/dialog-model.tsx:76 .toFixed(2)
     repro: nocowboy audit full --report
-- `packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:121` `i18n/hardcoded-number-format` (hypothesis) — UX i18n
-  packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:121  INFO  hypothesis
+- `packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:124` `i18n/hardcoded-number-format` (hypothesis) — UX i18n
+  packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:124  INFO  hypothesis
     rule: typescript/i18n/hardcoded-number-format@1.0.0 (deterministic)
     message: number is formatted with toFixed() next to a literal currency symbol; use Intl.NumberFormat
     evidence:
-      - packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:121 .toFixed(1)
-      - packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:461 .toFixed(2)
-      - packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:461 .toFixed(1)
+      - packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:124 .toFixed(1)
+      - packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:464 .toFixed(2)
+      - packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx:464 .toFixed(1)
     repro: nocowboy audit full --report
 - `packages/ui/src/components/shell-submessage-motion.stories.tsx:280` `i18n/hardcoded-number-format` (hypothesis) — UX i18n
   packages/ui/src/components/shell-submessage-motion.stories.tsx:280  INFO  hypothesis
@@ -2380,7 +2380,7 @@ Files: 2307 UI file(s) — markup 294, style 65, document 1, manifest 2.
     evidence:
       - packages/opencode/src/cli/cmd/tui/context/theme.tsx:83 > theme: Omit<
     repro: nocowboy audit full --report
-- … 204 more deterministic finding(s)
+- … 205 more deterministic finding(s)
 
 ### Semantic findings (hypothesis until verified)
 
@@ -2433,7 +2433,7 @@ Blocking (clean-corpus FP=0, proven by tests): a11y/img-alt-missing, a11y/form-c
 
 ## Security
 
-20 finding(s) across 14 categories (13 checked, 0 empty, 1 manual); 6 unchecked area(s).
+21 finding(s) across 14 categories (13 checked, 0 empty, 1 manual); 6 unchecked area(s).
 
 | category | status | checks | corpus | files | findings | confirmed | gate |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -2442,13 +2442,13 @@ Blocking (clean-corpus FP=0, proven by tests): a11y/img-alt-missing, a11y/form-c
 | `session` | checked | 8 | 2 | 153 | 1 | 0 | blocking |
 | `input` | checked | 14 | 4 | 572 | 8 | 8 | blocking |
 | `ssrf` | checked | 3 | 2 | 59 | 4 | 0 | blocking |
-| `crypto` | checked | 7 | 2 | 221 | 4 | 0 | blocking |
+| `crypto` | checked | 7 | 2 | 222 | 5 | 0 | blocking |
 | `api-abuse` | checked | 13 | 2 | 329 | 0 | 0 | advisory |
 | `business-logic` | checked | 3 | 2 | 181 | 0 | 0 | advisory |
 | `files` | checked | 3 | 2 | 31 | 2 | 0 | advisory |
 | `cloud-infra` | checked | 11 | 10 | 157 | 1 | 0 | blocking |
 | `data-protection` | checked | 1 | 2 | 352 | 0 | 0 | advisory |
-| `observability` | checked | 3 | 2 | 1069 | 0 | 0 | blocking |
+| `observability` | checked | 3 | 2 | 1070 | 0 | 0 | blocking |
 | `config` | checked | 19 | 2 | 197 | 0 | 0 | blocking |
 | `threat-model` | manual | 0 | 0 | 0 | 0 | 0 | advisory |
 
@@ -2476,7 +2476,7 @@ Blocking (clean-corpus FP=0, proven by tests): `security/auth-weak-password-hash
 
 ## API
 
-    api: 3/6 style(s) checked, 2468 file(s), 126 finding(s)
+    api: 3/6 style(s) checked, 2470 file(s), 126 finding(s)
       coverage:
         graphql [empty] 0 file(s), 0 finding(s)
         grpc [checked] 3 file(s), 5 finding(s)
@@ -2787,7 +2787,7 @@ Blocking (clean-corpus FP=0, proven by tests): `security/auth-weak-password-hash
 
 ## Database
 
-    db: 4/7 engine(s) checked, 2468 file(s), 24 finding(s), 16 table(s), 21 migration(s)
+    db: 4/7 engine(s) checked, 2470 file(s), 24 finding(s), 16 table(s), 21 migration(s)
       coverage:
         activerecord [empty] 0 file(s), 0 finding(s)
         backup-restore [manual] 0 file(s), 0 finding(s) (attestation required)
@@ -3087,9 +3087,9 @@ Blocking (clean-corpus FP=0, proven by tests): `security/auth-weak-password-hash
 
 ## Hypothesis findings
 
-2163 finding(s) need evidence before they can gate a merge. Top rules:
+2165 finding(s) need evidence before they can gate a merge. Top rules:
 
-- `graph/dead-exports`: 723
+- `graph/dead-exports`: 725
 - `asset/markdown-stale-reference`: 315
 - `asset/css-magic-spacing`: 303
 - `graph/self-reexport`: 202
@@ -3116,8 +3116,8 @@ Unchecked zones: **3**
 
 | detector | before | after | fixed | new | unseen | budget |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| `graph` | 917 | 917 | 2 | 0 | 7 | 917 / 1224 OK |
-| `workflow` | 949 | 949 | 21 | 643 | 7 | 949 / 1285 OK |
+| `graph` | 917 | 917 | 2 | 2 | 7 | 917 / 1224 OK |
+| `workflow` | 949 | 949 | 21 | 645 | 7 | 949 / 1285 OK |
 | `boundary` | 4 | 4 | 0 | 0 | 3 | 4 / 4 OK |
 
 ### graph
@@ -3211,7 +3211,7 @@ Corpus: 52 case(s) — 27 confirmed, 0 false; result: OK
 - Confirmed findings: 85
 - Confirmed findings with a verdict: 0
 - Confirmed findings without a verdict: 85
-- Classification: confirmed **0**, hypothesis **1989**, unchecked **85**
+- Classification: confirmed **0**, hypothesis **1991**, unchecked **85**
 - not run: no independent verifier attestation was supplied (pass --attestations <file>); 85 confirmed finding(s) have no independent verdict
 
 Confirmed findings with no verdict (85):
@@ -3281,13 +3281,13 @@ Confirmed findings with no verdict (85):
 
 | measure | value |
 | --- | ---: |
-| source files in scope | 3234 |
-| graph files | 3221 |
-| files with structured AST | 3217 |
+| source files in scope | 3241 |
+| graph files | 3228 |
+| files with structured AST | 3224 |
 | detector families | 3 |
 | baseline entries compared | 1870 |
 | clean-corpus cases | 52 |
-| findings | 2393 |
+| findings | 2395 |
 | agent cells | 0 |
 | agent spend (USD) | 0.0000 |
 | cache hits | 0 |

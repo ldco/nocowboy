@@ -118,6 +118,7 @@ import {
   type VerificationReport,
 } from "./verify/verifier"
 import {
+  compareCodepoints,
   defaultGitText,
   markdownCell,
   renderMarkdownDocument,
@@ -127,7 +128,7 @@ import {
   type MarkdownSection,
 } from "./markdown"
 
-export { defaultGitText, markdownCell, renderMarkdownDocument, renderMarkdownTable, resolveReportDate } from "./markdown"
+export { compareCodepoints, defaultGitText, markdownCell, renderMarkdownDocument, renderMarkdownTable, resolveReportDate } from "./markdown"
 
 const PACKAGE_VERSION_PATH = "packages/opencode/package.json"
 const RELEASES_DIR = "docs/releases"
@@ -583,7 +584,7 @@ function ruleRows(findings: readonly AuditFinding[]): Array<{ ruleId: string; co
     if (finding.confidence === "confirmed") row.confirmed += 1
     rows.set(finding.ruleId, row)
   }
-  return [...rows.values()].sort((left, right) => right.count - left.count || left.ruleId.localeCompare(right.ruleId))
+  return [...rows.values()].sort((left, right) => right.count - left.count || compareCodepoints(left.ruleId, right.ruleId))
 }
 
 /**
@@ -607,7 +608,7 @@ function domainRows(findings: readonly AuditFinding[]): Array<{ domain: string; 
     rows.set(domain, row)
   }
   return [...rows.values()].sort(
-    (left, right) => right.count - left.count || left.domain.localeCompare(right.domain),
+    (left, right) => right.count - left.count || compareCodepoints(left.domain, right.domain),
   )
 }
 
@@ -1358,7 +1359,7 @@ function renderAuditReport(data: AuditReportData): string {
     }
   }
   const precisionTableRows = [...precisionRows.values()]
-    .sort((left, right) => left.ruleId.localeCompare(right.ruleId))
+    .sort((left, right) => compareCodepoints(left.ruleId, right.ruleId))
     .map((rule) => {
       const fpRate = rule.hits === 0 ? 0 : rule.false / rule.hits
       return [
@@ -1619,7 +1620,7 @@ export async function buildAuditReport(
     .filter((finding) => !workflowIds.has(finding.id))
     .sort(
       (left, right) =>
-        left.ruleId.localeCompare(right.ruleId) || left.path.localeCompare(right.path) || left.line - right.line,
+        compareCodepoints(left.ruleId, right.ruleId) || compareCodepoints(left.path, right.path) || left.line - right.line,
     )
   const reportConfirmed = workflow.sections.confirmed.concat(
     extraFindings.filter((finding) => finding.confidence === "confirmed"),
@@ -1672,7 +1673,7 @@ export async function buildAuditReport(
         checked: semantic.coverage.checked.length,
         unchecked: semantic.coverage.unchecked.length,
         findings: semantic.findings.length,
-        byDomain: [...semanticByDomain.values()].sort((left, right) => right.findings - left.findings || left.domain.localeCompare(right.domain)),
+        byDomain: [...semanticByDomain.values()].sort((left, right) => right.findings - left.findings || compareCodepoints(left.domain, right.domain)),
         ...(semantic.policy ? { policy: semantic.policy } : {}),
       }
     : undefined

@@ -87,7 +87,7 @@ export function isAuditArtifactPath(root: string, path: string): boolean {
  * the same findings and the same rendered bytes.
  */
 const AUDIT_ARTIFACT_TARGET = new RegExp(
-  String.raw`^(?:docs/audit/\d{4}-\d{2}-\d{2}-(?:project|completion)-audit(?:\.sarif)?\.(?:md|json)|docs/releases/[^/]+-audit\.md)$`,
+  String.raw`^(?:docs/audit/\d{4}-\d{2}-\d{2}-(?:project|completion)-audit(?:\.sarif\.json|\.md|\.json)|docs/releases/[^/]+-audit\.md)$`,
 )
 
 /** Whether `path` (repo-relative) is one of the report artifacts this engine writes. */

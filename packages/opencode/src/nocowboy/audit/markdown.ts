@@ -37,6 +37,20 @@ export function resolveReportDate(root: string, explicit?: string, git: GitText 
   throw new Error("cannot determine a deterministic date: pass --date or set SOURCE_DATE_EPOCH")
 }
 
+/**
+ * Locale-independent string order: UTF-16 code units, ascending.
+ *
+ * `String.prototype.localeCompare` depends on the host's default locale (and
+ * on the ICU build), so a report that sorts with it can render different bytes
+ * on a different machine. Every sort whose result reaches the artifact uses
+ * this comparator instead, which is what makes "no locale" in the report
+ * headers a fact rather than a hope.
+ */
+export function compareCodepoints(left: string, right: string): number {
+  if (left === right) return 0
+  return left < right ? -1 : 1
+}
+
 /** Escape a value for a markdown table cell. */
 export function markdownCell(value: string): string {
   return value.replace(/\|/g, "\\|").replace(/\n/g, " ")
