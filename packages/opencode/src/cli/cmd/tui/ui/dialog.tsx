@@ -7,6 +7,9 @@ import { useToast } from "./toast"
 import { Flag } from "@nocowboy/core/flag/flag"
 import * as Selection from "@tui/util/selection"
 import { useBindings } from "../keymap"
+import * as Log from "@nocowboy/core/util/log"
+
+const dialogLog = Log.create({ service: "dialog" })
 
 export function Dialog(
   props: ParentProps<{
@@ -87,7 +90,14 @@ function init() {
         return false
       }
       const found = find(renderer.root)
-      if (!found) return
+      if (!found) {
+        // The previous focus target is gone: no widget owns the keyboard until
+        // the user clicks or a new focusable mounts. `prompt blurred by a
+        // dialog` with no matching refocus is exactly the "TUI ignores me" state.
+        dialogLog.warn("dialog refocus lost: previous focus target is gone")
+        return
+      }
+      dialogLog.info("dialog refocus: keyboard returned to the previous target")
       focus.focus()
     }, 1)
   }
@@ -128,6 +138,7 @@ function init() {
 
   return {
     clear() {
+      if (store.stack.length > 0) dialogLog.info("dialog cleared", { closed: store.stack.length })
       for (const item of store.stack) {
         if (item.onClose) item.onClose()
       }
@@ -138,6 +149,10 @@ function init() {
       refocus()
     },
     replace(input: any, onClose?: () => void) {
+      // A dialog owns the mouse and the keyboard while it is open. Record the
+      // moment it takes over, so a report of "nothing happens" can be matched
+      // against an open modal instead of guessed at.
+      dialogLog.info("dialog opened", { had: store.stack.length, size: store.size })
       if (store.stack.length === 0) {
         focus = renderer.currentFocusedRenderable
         focus?.blur()

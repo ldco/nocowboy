@@ -139,6 +139,8 @@ const memoryLog = Log.create({ service: "memory-budget" })
 export const MIN_DEFAULT_RSS_MB = 512
 /** Upper bound for the derived default: one process should not claim a laptop. */
 export const MAX_DEFAULT_RSS_MB = 2048
+/** Headroom kept below a cgroup `memory.high` ceiling, so throttling starts before the limit. */
+export const CGROUP_HEADROOM_MB = 512
 /** Indexing is allowed a larger, independently configured ceiling than the process default. */
 export const MIN_INDEXING_RSS_MB = 1024
 export const MAX_INDEXING_RSS_MB = 8192
@@ -215,12 +217,87 @@ export function resolveIndexingMemory(config?: IndexingMemoryConfig): { limitMb:
   return { limitMb, minHeadroomMb }
 }
 
-/** Resolve the effective ceiling: explicit config > env override > default. */
-export function memoryLimitMb(config?: BudgetConfig): number {
-  if (config?.max_rss_mb !== undefined && config.max_rss_mb > 0) return config.max_rss_mb
-  const env = Number(process.env.NOCOWBOY_MAX_RSS_MB)
+export interface ContainerLimitOptions {
+  /** Test seam: file reader. Defaults to the synchronous filesystem read. */
+  readFile?: (path: string) => string
+  /** Test seam: cgroup v2 membership file. Defaults to `/proc/self/cgroup`. */
+  procSelfCgroup?: string
+  /** Test seam: cgroup v2 mount root. Defaults to `/sys/fs/cgroup`. */
+  cgroupRoot?: string
+}
+
+/**
+ * The `memory.high` ceiling of the cgroup that contains this process, in MiB.
+ *
+ * The harness puts every instance in its own scope with `memory.high = pool /
+ * live instances` (ADR-014). That is the real container boundary on Linux, so
+ * it is a better ceiling than a constant fraction of physical RAM: a TUI with a
+ * large session database legitimately holds ~2 GiB while its scope is allowed
+ * 13 GiB, and a `RAM / 16` default made every LLM step wait for memory it will
+ * never free (measured: rssMb=2071 limitMb=1981, 10 minutes, then a restart).
+ *
+ * Returns `undefined` when there is no usable limit — wrong platform, cgroup v1,
+ * `memory.high` unset (`max`), or any read error. Callers fall back to the
+ * derived default; this function never throws.
+ */
+export function cgroupMemoryHighMb(options: ContainerLimitOptions = {}): number | undefined {
+  if (process.platform !== "linux" && options.procSelfCgroup === undefined) return undefined
+  const read = options.readFile ?? ((path: string) => readFileSync(path, "utf-8"))
+  const procPath = options.procSelfCgroup ?? "/proc/self/cgroup"
+  const root = options.cgroupRoot ?? "/sys/fs/cgroup"
+  try {
+    const membership = read(procPath)
+      .split("\n")
+      .find((line) => line.startsWith("0::"))
+    if (!membership) return undefined
+    const relative = membership.slice(3).trim()
+    const raw = read(`${root}${relative}/memory.high`).trim()
+    if (!raw || raw === "max") return undefined
+    const bytes = Number(raw)
+    if (!Number.isFinite(bytes) || bytes <= 0) return undefined
+    return Math.floor(bytes / (1024 * 1024))
+  } catch {
+    return undefined
+  }
+}
+
+/** Turn a raw `memory.high` value into an admission ceiling, keeping headroom. */
+export function containerMaxRssMb(highMb: number | undefined): number | undefined {
+  if (highMb === undefined || !Number.isFinite(highMb) || highMb <= 0) return undefined
+  return Math.max(MIN_DEFAULT_RSS_MB, Math.round(highMb) - CGROUP_HEADROOM_MB)
+}
+
+export interface MemoryLimitInput {
+  /** Explicit session budget; the highest-priority ceiling. */
+  config?: BudgetConfig
+  /** Env override, already looked up by the caller (defaults to `NOCOWBOY_MAX_RSS_MB`). */
+  env?: string | undefined
+  /** Container ceiling in MiB, `null` for "no container" (tests), omitted to probe cgroup. */
+  containerMb?: number | null
+  /** Physical RAM in MiB for the fallback default. */
+  totalMb?: number
+}
+
+/**
+ * The single place that decides the process memory ceiling.
+ *
+ * Priority: explicit `budget.max_rss_mb` > `NOCOWBOY_MAX_RSS_MB` > the
+ * container's `memory.high` > `RAM / 16`. An operator asking for a ceiling
+ * always wins over discovery; discovery wins over a guess.
+ */
+export function resolveMemoryLimitMb(input: MemoryLimitInput = {}): number {
+  if (input.config?.max_rss_mb !== undefined && input.config.max_rss_mb > 0) return input.config.max_rss_mb
+  const env = Number(input.env ?? process.env.NOCOWBOY_MAX_RSS_MB)
   if (Number.isFinite(env) && env > 0) return env
-  return defaultMaxRssMb()
+  const container =
+    input.containerMb === undefined ? containerMaxRssMb(cgroupMemoryHighMb()) : (input.containerMb ?? undefined)
+  if (container !== undefined) return container
+  return defaultMaxRssMb(input.totalMb)
+}
+
+/** Resolve the effective ceiling for a process budget. */
+export function memoryLimitMb(config?: BudgetConfig, containerMb?: number | null): number {
+  return resolveMemoryLimitMb({ config, containerMb })
 }
 
 export type MemoryStatus = "ok" | "warn" | "exceeded"
@@ -235,8 +312,8 @@ export interface MemoryEvaluation {
   percent: number
 }
 
-export function evaluateMemory(rssMb: number, config?: BudgetConfig): MemoryEvaluation {
-  const limitMb = memoryLimitMb(config)
+export function evaluateMemory(rssMb: number, config?: BudgetConfig, containerMb?: number | null): MemoryEvaluation {
+  const limitMb = memoryLimitMb(config, containerMb)
   const percent = limitMb > 0 ? (Math.max(0, rssMb) / limitMb) * 100 : 0
   const warnAt = config?.warn_at_percent ?? DEFAULT_MEMORY_WARN_PERCENT
   const status: MemoryStatus = percent >= 100 ? "exceeded" : percent >= warnAt ? "warn" : "ok"

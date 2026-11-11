@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { Schema } from "effect"
 import {
+  cgroupMemoryHighMb,
+  containerMaxRssMb,
   createMemoryBudget,
+  CGROUP_HEADROOM_MB,
   defaultIndexingMaxRssMb,
   defaultMaxRssMb,
   describeMemory,
@@ -11,6 +14,7 @@ import {
   MIN_DEFAULT_RSS_MB,
   MIN_INDEXING_RSS_MB,
   resolveIndexingMemory,
+  resolveMemoryLimitMb,
   systemMemory,
 } from "../../src/nocowboy/budget"
 import { Config } from "../../src/config/config"
@@ -80,6 +84,78 @@ describe("memory budget ceiling", () => {
       limitMb: 3072,
       minHeadroomMb: 512,
     })
+  })
+})
+
+describe("container memory ceiling", () => {
+  const proc = "0::/user.slice/user-1000.slice/user@1000.service/harness.slice/run-p1.scope\n"
+  const fakeFs = (files: Record<string, string>) => (path: string) => {
+    const found = files[path]
+    if (found === undefined) throw new Error(`ENOENT: ${path}`)
+    return found
+  }
+  const probe = (high: string | undefined) =>
+    cgroupMemoryHighMb({
+      readFile: fakeFs({
+        "/proc/self/cgroup.test": proc,
+        "/cgroup.test/user.slice/user-1000.slice/user@1000.service/harness.slice/run-p1.scope/memory.high":
+          high ?? "",
+      }),
+      procSelfCgroup: "/proc/self/cgroup.test",
+      cgroupRoot: "/cgroup.test",
+    })
+
+  test("reads memory.high from the process's cgroup v2 scope", () => {
+    // 13297205248 bytes is the live harness share measured on 2026-11-11.
+    expect(probe("13297205248")).toBe(12681)
+  })
+
+  test("treats an unset ceiling, a missing file and cgroup v1 as no container limit", () => {
+    expect(probe("max")).toBeUndefined()
+    expect(probe(undefined)).toBeUndefined()
+    expect(
+      cgroupMemoryHighMb({
+        readFile: fakeFs({ "/proc/self/cgroup.v1": "12:memory:/user.slice\n" }),
+        procSelfCgroup: "/proc/self/cgroup.v1",
+        cgroupRoot: "/cgroup.test",
+      }),
+    ).toBeUndefined()
+    expect(
+      cgroupMemoryHighMb({
+        readFile: fakeFs({ "/proc/self/cgroup.missing": proc }),
+        procSelfCgroup: "/proc/self/cgroup.missing",
+        cgroupRoot: "/nope",
+      }),
+    ).toBeUndefined()
+  })
+
+  test("keeps headroom below the container ceiling, never below the minimum", () => {
+    expect(containerMaxRssMb(12680)).toBe(12680 - CGROUP_HEADROOM_MB)
+    expect(containerMaxRssMb(MIN_DEFAULT_RSS_MB)).toBe(MIN_DEFAULT_RSS_MB)
+    expect(containerMaxRssMb(undefined)).toBeUndefined()
+    expect(containerMaxRssMb(Number.NaN)).toBeUndefined()
+    expect(containerMaxRssMb(0)).toBeUndefined()
+  })
+
+  test("resolves the ceiling: config > env > container > RAM/16", () => {
+    expect(resolveMemoryLimitMb({ config: { max_rss_mb: 1000 }, env: "777", containerMb: 12680 })).toBe(1000)
+    expect(resolveMemoryLimitMb({ env: "777", containerMb: 12680 })).toBe(777)
+    expect(resolveMemoryLimitMb({ env: undefined, containerMb: 12680 })).toBe(12680)
+    delete process.env[envKey]
+    expect(resolveMemoryLimitMb({ containerMb: null, totalMb: 31703 })).toBe(defaultMaxRssMb(31703))
+  })
+
+  test("a 2 GiB process is admitted inside a 13 GiB scope (the 2026-11-11 paralysis)", () => {
+    const limitMb = containerMaxRssMb(probe("13297205248"))
+    const evaluation = evaluateMemory(2071, undefined, limitMb)
+    expect(evaluation.status).toBe("ok")
+    expect(evaluation.limitMb).toBeGreaterThan(12000)
+  })
+
+  test("without a container the conservative RAM/16 ceiling still applies", () => {
+    const evaluation = evaluateMemory(2071, undefined, null)
+    expect(evaluation.limitMb).toBe(defaultMaxRssMb())
+    expect(evaluation.status).toBe("exceeded")
   })
 })
 

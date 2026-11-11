@@ -34,6 +34,7 @@ export type { PromptInfo, PromptRef }
 import { computePromptTraits } from "@/nocowboy/cli/cmd/tui/component/prompt/traits"
 import { activeAgent } from "@/nocowboy/cli/cmd/tui/component/prompt/active-agent"
 import { assign, sendFailureMessage } from "@/nocowboy/cli/cmd/tui/component/prompt/part"
+import * as Log from "@nocowboy/core/util/log"
 import { usePromptStash } from "@/nocowboy/cli/cmd/tui/component/prompt/stash"
 import { runStatusKey } from "@/nocowboy/cli/cmd/tui/component/prompt/run-status"
 import { DialogStash } from "@/nocowboy/cli/cmd/tui/component/dialog-stash"
@@ -75,6 +76,8 @@ import { useCommandPalette } from "@tui/context/command-palette"
 import { useBindings, useCommandShortcut, useLeaderActive, useOpencodeKeymap } from "@tui/keymap"
 import { useTuiConfig } from "@tui/context/tui-config"
 import { isTurnAbortTimeout, turnAbortSignal } from "@/nocowboy/cli/cmd/tui/abort-turn" // nocowboy_change - bounded ESC abort
+
+const promptLog = Log.create({ service: "prompt" })
 
 export type PromptProps = {
   sessionID?: string
@@ -860,13 +863,22 @@ export function Prompt(props: PromptProps) {
   createEffect(() => {
     if (!input || input.isDestroyed) return
     if (props.visible === false || dialog.stack.length > 0) {
-      if (input.focused) input.blur()
+      if (input.focused) {
+        // A dialog in the stack takes the keyboard: every later keystroke and
+        // paste goes to it, not to the prompt. Record it, so a silent "the TUI
+        // ignores me" report has a trace instead of 42 minutes of nothing.
+        if (dialog.stack.length > 0) promptLog.info("prompt blurred by a dialog", { dialogs: dialog.stack.length })
+        input.blur()
+      }
       return
     }
 
     // Slot/plugin updates can remount the background prompt while a dialog is open.
     // Keep focus with the dialog and let the prompt reclaim it after the dialog closes.
-    if (!input.focused) input.focus()
+    if (!input.focused) {
+      promptLog.info("prompt regained focus")
+      input.focus()
+    }
   })
 
   createEffect(() => {
@@ -1189,6 +1201,13 @@ export function Prompt(props: PromptProps) {
   }
 
   async function submitInner() {
+    promptLog.info("prompt submit attempted", {
+      sessionID: props.sessionID,
+      input: store.prompt.input.length,
+      parts: store.prompt.parts.length,
+      dialogs: dialog.stack.length,
+      focused: input?.focused ?? false,
+    })
     setWarpNotice(undefined)
 
     // IME: double-defer may fire before onContentChange flushes the last
@@ -1198,12 +1217,21 @@ export function Prompt(props: PromptProps) {
       setStore("prompt", "input", input.plainText)
       syncExtmarksWithPromptParts()
     }
-    if (props.disabled) return false
-    if (workspaceCreating()) return false
-    if (auto()?.visible) return false
+    const deferred = {
+      disabled: props.disabled,
+      workspaceCreating: workspaceCreating(),
+      autopilot: auto()?.visible,
+    }
+    if (deferred.disabled || deferred.workspaceCreating || deferred.autopilot) {
+      promptLog.info("prompt submit deferred", deferred)
+      return false
+    }
     if (!store.prompt.input) return false
     const agent = local.agent.current()
-    if (!agent) return false
+    if (!agent) {
+      promptLog.warn("prompt submit dropped: no agent selected", { input: store.prompt.input.length })
+      return false
+    }
     const trimmed = store.prompt.input.trim()
     if (trimmed === "exit" || trimmed === "quit" || trimmed === ":q") {
       void exit()
@@ -1211,6 +1239,7 @@ export function Prompt(props: PromptProps) {
     }
     const selectedModel = local.model.current()
     if (!selectedModel) {
+      promptLog.warn("prompt submit dropped: no model selected", { input: store.prompt.input.length })
       void promptModelWarning()
       return false
     }
@@ -1861,6 +1890,7 @@ onCursorChange={() => {
               }}
               onPaste={async (event: PasteEvent) => {
                 if (props.disabled) {
+                  promptLog.info("prompt paste dropped: prompt disabled", { bytes: event.bytes.length })
                   event.preventDefault()
                   return
                 }
@@ -1870,6 +1900,13 @@ onCursorChange={() => {
                 // Replace CRLF first, then any remaining CR
                 const normalizedText = decodePasteBytes(event.bytes).replace(/\r\n/g, "\n").replace(/\r/g, "\n")
                 const pastedContent = normalizedText.trim()
+                // Size and shape only: the clipboard may hold secrets, and the
+                // log is copied into bug reports.
+                promptLog.info("prompt paste received", {
+                  bytes: event.bytes.length,
+                  lines: (normalizedText.match(/\n/g)?.length ?? 0) + 1,
+                  empty: pastedContent.length === 0,
+                })
 
                 // Windows Terminal <1.25 can surface image-only clipboard as an
                 // empty bracketed paste. Windows Terminal 1.25+ does not.

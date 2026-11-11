@@ -1,6 +1,9 @@
 import { createStore, reconcile, unwrap } from "solid-js/store"
 import { createSimpleContext } from "./helper"
 import type { PromptInfo } from "./prompt"
+import * as Log from "@nocowboy/core/util/log"
+
+const routeLog = Log.create({ service: "route" })
 
 export type HomeRoute = {
   type: "home"
@@ -44,6 +47,11 @@ export const { use: useRoute, provider: RouteProvider } = createSimpleContext({
         return store
       },
       navigate(route: Route) {
+        routeLog.info("navigate", {
+          to: route.type,
+          from: store.type,
+          sessionID: route.type === "session" ? route.sessionID : undefined,
+        })
         previous = structuredClone(unwrap(store))
         setStore(reconcile(route))
       },

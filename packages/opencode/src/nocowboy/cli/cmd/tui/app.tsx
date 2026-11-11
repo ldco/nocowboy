@@ -476,23 +476,37 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
     onCleanup(off)
   })
 
-  onMount(async () => {
-    await new Promise((r) => setTimeout(r, 500))
+  // The consent check must wait for the KV read, not for a fixed delay.
+  //
+  // `kv.json` is read asynchronously. Checking `consent_152fz` on a timer reads
+  // it before the file is loaded, so a user who already agreed can be asked
+  // again; while that dialog is in the stack the prompt is blurred and takes no
+  // keys or paste (2026-11-11: the TUI rendered, `ctrl+c` cancels reached the
+  // server, yet no `session.prompt` was ever submitted). The readiness signal is
+  // the only ordering that is true by construction.
+  let consentChecked = false
+  createEffect(() => {
+    if (consentChecked || !kv.ready) return
+    consentChecked = true
     if (kv.get("consent_152fz", false)) return
-    const ok = await DialogConfirm.show(
-      dialog,
-      "Согласие на обработку данных (152-ФЗ)",
-      [
-        "NoCowboy хранит локально: историю сессий, память (NUTAUSIK), файлы конфигурации.",
-        "Эти данные НЕ передаются третьим лицам.",
-        "",
-        "Продолжая, вы даёте согласие на обработку данных в соответствии с 152-ФЗ.",
-        "Вы можете в любой момент удалить все данные через /forget.",
-        "Подробнее: PRIVACY.md",
-      ].join("\n"),
-      "i_agree",
-    )
-    if (ok === true) kv.set("consent_152fz", true)
+    void (async () => {
+      // Let the first frame settle before a modal appears over it.
+      await new Promise((r) => setTimeout(r, 500))
+      const ok = await DialogConfirm.show(
+        dialog,
+        "Согласие на обработку данных (152-ФЗ)",
+        [
+          "NoCowboy хранит локально: историю сессий, память (NUTAUSIK), файлы конфигурации.",
+          "Эти данные НЕ передаются третьим лицам.",
+          "",
+          "Продолжая, вы даёте согласие на обработку данных в соответствии с 152-ФЗ.",
+          "Вы можете в любой момент удалить все данные через /forget.",
+          "Подробнее: PRIVACY.md",
+        ].join("\n"),
+        "i_agree",
+      )
+      if (ok === true) kv.set("consent_152fz", true)
+    })()
   })
 
   // Wire up console copy-to-clipboard via opentui's onCopySelection callback
