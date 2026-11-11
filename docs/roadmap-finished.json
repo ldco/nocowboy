@@ -12444,6 +12444,78 @@
         },
         "completed_at": "2026-11-11T15:34:27.985Z"
       }
+    },
+    {
+      "id": "docs-final-rewrite",
+      "title": "Docs final rewrite",
+      "status": "done",
+      "version": "v1.27.0",
+      "depends_on": [
+        "audit-agent-sandbox",
+        "audit-batch-review",
+        "audit-codex-level",
+        "audit-domain-design-styles",
+        "audit-domain-performance",
+        "audit-domain-ui-ux",
+        "audit-market-report",
+        "audit-model-policy",
+        "audit-orchestrator",
+        "audit-quality-gate",
+        "audit-stack-jvm-php-ruby-dotnet",
+        "audit-stack-mobile",
+        "audit-stack-rust-gui",
+        "audit-stack-tauri-elixir-phoenix",
+        "audit-terminology",
+        "audit-triage",
+        "config-single-source-of-truth",
+        "docs-harness-benchmark",
+        "nutausik-memory-contract"
+      ],
+      "notes": "> **Финальная задача релиза v1.27.0.** Выполняется строго последней: после всех implementation-тикетов\n> и `docs-harness-benchmark`, когда код уже смержен. Документация описывает то, что реально сделано,\n> а не то, что планировалось.\n\n## Контекст\n\nВ репозитории **537 markdown-файлов**: 307 feature-доков, reference, guides, ADR, archive, `README.md`, `AGENTS.md`,\npackage READMEs. Часть сгенерирована (`ROADMAP.md`, `CHANGELOG.md`, feature-доки), часть ручная. Уже есть\nустаревшие ссылки, старые версии и противоречия; `docs/reference/competitive-analysis.md` — снимок 2026-06-24,\nчастично опровергнут кодом; `docs/что-такое-ноковбой.md` — исторический текст. Нет одного актуального\n`WHY_NOCOWBOY` и нет README, отражающего 1.27.0.\n\n## Что делает\n\n- **Инвентаризация и freshness-аудит после merge:** каждый `.md` классифицируется (canonical / reference / guide /\n  feature / adr / historical / archive / generated), проверяется по коду; устаревшее переписывается или архивируется.\n- **Один канонический `docs/README.md`** и обновлённые `PRINCIPLES.md`, `TAB_ARCHITECTURE.md`, reference/guides;\n  дубли и противоречия убираются. Сгенерированные доки не правятся руками.\n- **GitHub README:** лого из `logo/logo.svg` и `logo/favicon.svg`, badges, one-line pitch, install/quickstart,\n  screenshots/GIF TUI, фичи 1.27.0, архитектура, docs links, license/fork lineage; русская версия `README.ru.md`.\n- **WHY_NOCOWBOY** (`docs/WHY_NOCOWBOY.md` + `docs/ru/WHY_NOCOWBOY.ru.md`): зачем нужен NoCowboy и чем отличается\n  **по коду**; честные слабые места; таблица сравнения с популярными харнессами (Codex, Claude Code, Cursor,\n  Windsurf, Cline, Roo Code, Aider, OpenHands, Traycer, Kilo Code, Continue, Goose, Zed, Copilot CLI, Gemini CLI);\n  у каждого утверждения — code anchor; у конкурентов — источник и дата; результаты — из `docs-harness-benchmark`.\n- **Документирование 1.27.0:** все реально сделанные домены/паки/гейты/метрики/ограничения и unchecked-зоны\n  попадают в release notes и docs; никаких обещаний без доказательств.\n- **Гейт:** ссылки, code anchors, версии, «as of» даты, `docs:check`; `verified` / `public claim` / `unknown`.\n\n## Точки кода\n\n- `docs/**`, `README.md`, `README.ru.md`, `AGENTS.md`, `packages/*/README.md`\n- `docs/WHY_NOCOWBOY.md`, `docs/ru/WHY_NOCOWBOY.ru.md`\n- `docs/reference/competitive-analysis.md`, `docs/что-такое-ноковбой.md` (supersede/merge)\n- `scripts/generate-docs.ts`, `scripts/generate-feature-docs.ts`, `docs:check`\n- лого: `logo/logo.svg`, `logo/favicon.svg`\n\n## AC\n\n- Задача выполнена последней: код 1.27.0 и бенчмарк уже в транке; документы соответствуют реальному коду.\n- Все 537 доков классифицированы; устаревшее переписано/архивировано; дублей и противоречий нет.\n- README с лого, install/quickstart, скриншотами и русской версией; установка проверена.\n- WHY с code anchors, источниками, датой, честными слабыми местами и таблицей популярных харнессов; ссылка на бенчмарк.\n- Сгенерированные доки не правятся руками; `docs:check` зелёный.\n- Release notes 1.27.0 перечисляют реально сделанное, ограничения и unchecked-зоны; непроверенных обещаний нет.\n\n**Priority:** P1\n\n**Приказ:** последняя задача v1.27.0 (после всех implementation + benchmark).\n\n**Version при импорте:** v1.27.0\n\nSource: docs/backlog/working/1.27.0/docs-final-rewrite.md",
+      "source": "docs/backlog/finished/1.27.0/docs-final-rewrite.md",
+      "verify": [
+        {
+          "type": "file",
+          "path": "README.ru.md"
+        },
+        {
+          "type": "file",
+          "path": "docs/ru/WHY_NOCOWBOY.ru.md"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/docs-final-rewrite.md"
+        },
+        {
+          "type": "cmd",
+          "command": "bun run docs:check"
+        }
+      ],
+      "started_at": "2026-11-11T18:00:00.000Z",
+      "review": {
+        "started_at": "2026-11-11T15:51:42.253Z",
+        "merged_at": "2026-11-11T15:56:41.446Z",
+        "merged_sha": "7cd77851f581c11fbe5f7110610f6034836a28c9",
+        "attempts": 1,
+        "audit": {
+          "ok": true,
+          "at": "2026-11-11T15:57:34.939Z",
+          "head": "cdc130c24831dd7e749a177f5e627bdb2a7bde50",
+          "command": "completion verify (1 feature(s))",
+          "mode": "completion",
+          "scope": {
+            "features": [
+              "docs-final-rewrite"
+            ],
+            "mergedSinceLast": [
+              "docs-final-rewrite"
+            ],
+            "dependents": [],
+            "reason": "completion audit: 1 merged feature(s) awaiting promotion (docs-final-rewrite) + 0 one-hop dependent(s) (none)"
+          }
+        },
+        "completed_at": "2026-11-11T15:57:34.939Z"
+      }
     }
   ],
   "status_model": 2

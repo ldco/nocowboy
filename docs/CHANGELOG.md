@@ -1585,6 +1585,11 @@
   `verify:cmd cd packages/opencode && bun run test test/nocowboy/roadmap/`
   `verify:cmd cd packages/opencode && bun run test test/nocowboy/audit/`
   `verify:typecheck`
+- **DONE** Docs final rewrite
+  `verify:file README.ru.md`
+  `verify:file docs/ru/WHY_NOCOWBOY.ru.md`
+  `verify:file docs/features/docs-final-rewrite.md`
+  `verify:cmd bun run docs:check`
 
 ## v1.27.1
 
