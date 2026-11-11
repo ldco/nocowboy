@@ -1590,6 +1590,11 @@
   `verify:file docs/ru/WHY_NOCOWBOY.ru.md`
   `verify:file docs/features/docs-final-rewrite.md`
   `verify:cmd bun run docs:check`
+- **DONE** Audit release acceptance
+  `verify:file packages/opencode/src/nocowboy/audit/acceptance/index.ts`
+  `verify:file docs/features/audit-release-acceptance.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/acceptance/release-acceptance.test.ts`
+  `verify:typecheck`
 
 ## v1.27.1
 

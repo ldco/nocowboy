@@ -296,60 +296,6 @@
       "tag": "v1.27.1"
     }
   ],
-  "features": [
-    {
-      "id": "audit-release-acceptance",
-      "title": "Audit release acceptance",
-      "status": "merged",
-      "version": "v1.27.0",
-      "depends_on": [
-        "audit-agent-sandbox",
-        "audit-batch-review",
-        "audit-codex-level",
-        "audit-domain-design-styles",
-        "audit-domain-performance",
-        "audit-domain-ui-ux",
-        "audit-market-report",
-        "audit-model-policy",
-        "audit-orchestrator",
-        "audit-quality-gate",
-        "audit-stack-jvm-php-ruby-dotnet",
-        "audit-stack-mobile",
-        "audit-stack-rust-gui",
-        "audit-stack-tauri-elixir-phoenix",
-        "audit-terminology",
-        "audit-triage",
-        "config-single-source-of-truth",
-        "docs-final-rewrite",
-        "docs-harness-benchmark",
-        "nutausik-memory-contract"
-      ],
-      "notes": "> Релиз v1.27.0. Приёмка полной функции, а не заявление о ней.\n\n## Контекст\n\n1.27.0 обязан закрыть исходную задачу: кнопка полного аудита любого проекта в харнессе, реальные находки\nпо всем фронтам, отчёт в `docs/audit/`. Без отдельной приёмки релиз расползётся на «почти готово».\n\n**Зависимость:** 1.27.0 не самодостаточен. Audit-substrate из 1.26.0 — `audit-context-engine`, `audit-semantic-live-agent`, `audit-semantic-live-verifier`, `audit-semantic-corpus` — должен быть в trunk до приёмки. Без него 1.27.0 даёт домены/паки/оркестратор поверх детерминированного скана, но **не** Codex/Claude-level аудит.\n\n## Что делает\n\n- Фиксирует release-level чеклист: все домены (ui/ux, design, security, legal/152-ФЗ, api, db, devops/infra, deps, perf, code-quality, docs/config) реализованы и имеют corpus/метрики.\n- Фиксирует модель ProjectProfile + StackPack: **профили** PuppetMaster (web + Capacitor + Node/SQLite/Postgres/Traefik/Docker/Ansible) и NoCowboy (Bun/TS + Solid/OpenTUI + Effect + MCP + SQLite/libSQL + tree-sitter/Qdrant + OTel); **каталог паков** (Web, Python, Go, Rust + Rust GUI (egui/iced/slint/Dioxus/Leptos/gpui/relm4), Desktop/Tauri, Mobile/Capacitor+Flutter+React Native, JVM, PHP (Laravel, Symfony, Laravel Octane, RoadRunner, FrankenPHP, Swoole), Ruby, .NET, Elixir/Phoenix); **расширение разработчиком**. Один проект использует много паков; один пак — многими. Неподдержанный пак — явно unchecked, не clean.\n- `project-audit` (кнопка/`/audit`) работает в любой момент и на release; `completion-audit` (строго 0 LLM) — автозапуск после roadmap finish. Отчёты раздельные: `-project-audit.md` и `-completion-audit.md` в `docs/audit/`.\n- Evidence-инвариант: confirmed без evidence/repro не существует; unchecked не выдаётся за clean.\n- Прогон на двух эталонных проектах (TS-приложение и Python/Go-сервис) + self-audit NoCowboy.\n- Формулировка «лучший» допускается только с приложенными метриками FPSR/DER/ADR и сравнением; иначе — «полный по покрытию, измеренный по качеству».\n\n## Точки кода\n\n- `docs/audit/` (артефакты)\n- тестовый harness эталонных проектов\n- release notes / `docs/features/`\n\n## AC\n\n- Чеклист всех доменов зелёный; ни один домен не «silent unchecked», включая legal/152-ФЗ, code-quality, RISE и infra (nginx/traefik/k8s/terraform).\n- PM4-профиль проходит нативные гейты; RISE-домен применяется ко всем проектам; мёртвых MCP нет.\n- NoCowboy self-audit: профиль харнесса (CLI/TUI, MCP, library/SDK, web UI) прогоняется на самом репозитории и входит в отчёт/приёмку.\n- Mobile-матрица пройдена: Capacitor/Flutter/React Native детектируются, имеют bad/good и corpus; нативная сборка без артефакта — unchecked.\n- Документация: **последняя задача** `docs-final-rewrite` выполнена после всех implementation-тикетов и `docs-harness-benchmark`; GitHub README с лого (`logo/logo.svg`); `WHY_NOCOWBOY` с code anchors и источниками; бенчмарк с raw-данными; `docs:check` зелёный; старых противоречий нет.\n- StackPack-матрица пройдена; каждый поддержанный фреймворк имеет detection + bad/good + corpus.\n- `project-audit` кнопка и `completion-audit` автозапуск (0 LLM) работают; отчёты раздельные в `docs/audit/`.\n- Два эталонных проекта + self-audit прогнаны; отчёты приложены.\n- Метрики качества приложены; «лучший» либо доказан, либо не заявляется.\n- Release notes честно перечисляют ограничения и unchecked-зоны.\n- README/WHY/бенчмарк не содержат непроверенных обещаний; каждая таблица имеет дату и источник.\n- `docs-final-rewrite` — строго последний тикет релиза: он документирует фактически смерженный код 1.27.0, а не план.\n- 1.26.0 audit substrate (context engine, live semantic agent, live verifier, semantic corpus) в trunk до приёмки 1.27.0; иначе релиз не принимается.\n- `DOC-01`/`H-DOC-01` (canonical docs) в trunk: иначе RequirementsContext недостоверен.\n- `audit-model-policy.md` и `audit-agent-sandbox.md` реализованы: модели/egress/бюджет и read-only/sandbox/prompt-injection.\n- `config-single-source-of-truth.md` реализован: audit-модели берутся из единого authority, hardcoded per-agent fallback'ов нет.\n- Заявление «Codex/Claude level» подтверждено corpus/benchmark-метриками; иначе формулировка — «полный по покрытию, измеренный по качеству».\n\n**Priority:** P1\n\n**Version при импорте:** v1.27.0\n\nSource: docs/backlog/working/1.27.0/audit-release-acceptance.md",
-      "source": "docs/backlog/working/1.27.0/audit-release-acceptance.md",
-      "verify": [
-        {
-          "type": "file",
-          "path": "packages/opencode/src/nocowboy/audit/acceptance/index.ts"
-        },
-        {
-          "type": "file",
-          "path": "docs/features/audit-release-acceptance.md"
-        },
-        {
-          "type": "cmd",
-          "command": "cd packages/opencode && bun test test/nocowboy/audit/acceptance/release-acceptance.test.ts"
-        },
-        {
-          "type": "typecheck"
-        }
-      ],
-      "review": {
-        "started_at": "2026-11-11T16:23:09.292Z",
-        "merged_at": "2026-11-11T16:37:54.973Z",
-        "merged_sha": "f6f12dda04700d7e3e3434c1c46a04320662d444",
-        "attempts": 1
-      }
-    }
-  ],
+  "features": [],
   "status_model": 2
 }
