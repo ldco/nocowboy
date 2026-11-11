@@ -1574,6 +1574,12 @@
   `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/quality-gate/`
   `verify:cmd cd packages/opencode && bun run audit:quality-gate --no-gate`
   `verify:typecheck`
+- **DONE** Audit market report
+  `verify:file packages/opencode/src/nocowboy/audit/market-report.ts`
+  `verify:file docs/features/audit-market-report.md`
+  `verify:cmd cd packages/opencode && bun run test test/nocowboy/audit/market-report.test.ts`
+  `verify:cmd cd packages/opencode && bun run test test/nocowboy/audit/graph/`
+  `verify:typecheck`
 
 ## v1.27.1
 

@@ -9,44 +9,6 @@
 
 ## v1.27.0
 
-- 🔵 Audit market report
-  > > Релиз v1.27.0. Финальный отчёт, который не стыдно опубликовать.
-  >
-  > ## Контекст
-  >
-  > Текущий отчёт — инженерный список. Для «лучшего на рынке» нужен отчёт, который читает человек:
-  > executive summary, риск, домены, evidence, стоимость, unchecked-зоны, тренд.
-  >
-  > ## Что делает
-  >
-  > - `docs/audit/<date>-project-audit.md`: executive summary, risk score, per-domain (ui/ux, design, security, legal/152-ФЗ, api, db, devops/infra, deps, perf, code-quality, **RISE по профилям** (web, CLI/TUI, MCP, library), per-StackPack (язык/фреймворк, включая PM4/Tauri/Phoenix/NoCowboy/Capacitor/Flutter/React Native/Rust GUI), **MCP hygiene**, confirmed/hypothesis/unchecked, evidence, repro, cost/latency, trend.
-  > - JSON/SARIF-сайдкар; publishable artifact.
-  > - Честные «unchecked» секции; никаких «clean», если домен не запускался.
-  > - Сравнение с прошлым прогоном.
-  >
-  > ## Точки кода
-  >
-  > - `packages/opencode/src/nocowboy/audit/report.ts`, `release-report.ts`
-  > - docs-шаблон
-  >
-  > ## AC
-  >
-  > - Отчёт содержит executive summary и risk score.
-  > - Все домены и unchecked-зоны видимы; числа сходятся с прогоном.
-  > - JSON/SARIF генерируется; отчёт воспроизводим.
-  > - Тест на секции и на честный unchecked.
-  >
-  > **Priority:** P1
-  >
-  > **Version при импорте:** v1.27.0
-  >
-  > Source: docs/backlog/working/1.27.0/audit-market-report.md
-  > BLOCKED at 2026-11-11T14:28:59.362Z: check infra: bun scripts/graph-audit.ts exits 1 with '❌ graph audit found 2 new finding(s)': graph/dead-exports on packages/opencode/src/nocowboy/budget.ts:220 (ContainerLimitOptions) and budget.ts:270 (MemoryLimitInput), neither in scripts/audit-baseline.json. bun run test test/nocowboy/audit/ => 89 passed, 1 failed: test/nocowboy/audit/graph/graph.test.ts:259 'full scan ... adds no finding above baseline'. Contradicts docs/features/audit-market-report.md 'Verification' (claims graph-audit exit 0, new findings 0). Root cause: trunk commit fb18213af0 added these exports without baseline entries; the item's baseline bump (877->917) missed them.
-  `verify:file packages/opencode/src/nocowboy/audit/market-report.ts`
-  `verify:file docs/features/audit-market-report.md`
-  `verify:cmd cd packages/opencode && bun run test test/nocowboy/audit/market-report.test.ts`
-  `verify:cmd cd packages/opencode && bun run test test/nocowboy/audit/graph/`
-  `verify:typecheck`
 - ⬜ Audit release acceptance
   > > Релиз v1.27.0. Приёмка полной функции, а не заявление о ней.
   >
