@@ -26,7 +26,12 @@ export function Dialog(
 
   return (
     <box
-      onMouseDown={() => {
+      onMouseDown={(e: { preventDefault?: () => void; stopPropagation(): void }) => {
+        // A modal owns the mouse while it is open: a click on the backdrop
+        // closes it, and must not continue into the sidebar controls rendered
+        // underneath (the balance row opened a second dialog on top).
+        e.preventDefault?.()
+        e.stopPropagation()
         props.onClose?.()
       }}
       width={dimensions().width}

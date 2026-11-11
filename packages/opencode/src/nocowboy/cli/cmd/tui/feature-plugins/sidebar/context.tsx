@@ -199,8 +199,11 @@ function View(props: { api: TuiPluginApi; session_id: string }) {
   // The Info tab is the only place this component is mounted, so Enter opens the
   // dashboard while the balance line is the active sidebar content. The prompt
   // editor owns Enter whenever it is focused, so typing is never intercepted.
+  // A dialog also owns Enter: without the `open` gate this binding fired while
+  // the escalation list was up (it has no editor, so the editor check passed)
+  // and replaced that dialog with the balance dashboard.
   useBindings(() => ({
-    enabled: () => props.api.renderer.currentFocusedEditor === null,
+    enabled: () => props.api.renderer.currentFocusedEditor === null && !props.api.ui.dialog.open,
     bindings: [{ key: "return", desc: t("balance.title"), group: "Sidebar", cmd: openBalances }],
   }))
 

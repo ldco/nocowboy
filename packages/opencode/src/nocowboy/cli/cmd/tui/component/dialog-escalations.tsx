@@ -10,8 +10,8 @@
  */
 import { createSignal, For, Show } from "solid-js"
 import { TextAttributes } from "@opentui/core"
-import { useKeyboard } from "@opentui/solid"
 import { useDialog } from "@tui/ui/dialog"
+import { useBindings } from "@tui/keymap"
 import { useTheme } from "@tui/context/theme"
 import { useProject } from "@tui/context/project"
 import { callTool } from "@/nocowboy/nutausik-client"
@@ -55,7 +55,10 @@ export function DialogEscalations(props: {
   const askEvidence = () => {
     const item = current()
     if (!item) return
-    dialog.replace(
+    // `replace` takes a render function: a JSX element built here is already
+    // bound to this component's owner, and inserting it into the dialog stack
+    // renders nothing. That is why Enter looked dead even on the keymap path.
+    dialog.replace(() => (
       <DialogPrompt
         title={`Resolve ${item.severity} — proof required`}
         description={() => (
@@ -67,8 +70,8 @@ export function DialogEscalations(props: {
         placeholder="e.g. systemctl is-active → inactive; oom_score_adj=0"
         onConfirm={(value) => void resolve(item, value)}
         onCancel={() => dialog.clear()}
-      />,
-    )
+      />
+    ))
   }
 
   const resolve = async (item: EscalationView, raw: string) => {
@@ -88,29 +91,50 @@ export function DialogEscalations(props: {
     dialog.clear()
   }
 
-  useKeyboard((event) => {
-    if (busy()) return
-    const list = props.escalations
-    if (event.name === "up") {
-      event.preventDefault?.()
-      setSelected((index) => (list.length === 0 ? 0 : (index - 1 + list.length) % list.length))
-      return
-    }
-    if (event.name === "down") {
-      event.preventDefault?.()
-      setSelected((index) => (list.length === 0 ? 0 : (index + 1) % list.length))
-      return
-    }
-    if (event.name === "return") {
-      event.preventDefault?.()
-      askEvidence()
-      return
-    }
-    if (event.name === "a") {
-      event.preventDefault?.()
-      void ack()
-    }
-  })
+  const move = (delta: number) => {
+    setSelected((index) => {
+      const length = props.escalations.length
+      if (length === 0) return 0
+      return (index + delta + length) % length
+    })
+  }
+
+  // Keys go through the shared keymap, like every other dialog. `useKeyboard`
+  // from @opentui/solid only fires for a focused renderable, and this list has
+  // no editor — Enter silently fell through to whichever global binding held
+  // it (the sidebar's balance dashboard), which is the bug this layer fixes.
+  // That layer is gated on `dialog.open` in sidebar/context.tsx as well: the
+  // fix belongs to both sides, so neither a new dialog nor a new global binding
+  // reintroduces the collision.
+  useBindings(() => ({
+    enabled: !busy(),
+    bindings: [
+      {
+        key: "up",
+        desc: "Previous escalation",
+        group: "Escalations",
+        cmd: () => move(-1),
+      },
+      {
+        key: "down",
+        desc: "Next escalation",
+        group: "Escalations",
+        cmd: () => move(1),
+      },
+      {
+        key: "return",
+        desc: "Resolve with evidence",
+        group: "Escalations",
+        cmd: () => askEvidence(),
+      },
+      {
+        key: "a",
+        desc: "Acknowledge",
+        group: "Escalations",
+        cmd: () => void ack(),
+      },
+    ],
+  }))
 
   return (
     <box flexDirection="column" gap={1} paddingLeft={2} paddingRight={2}>
@@ -129,7 +153,11 @@ export function DialogEscalations(props: {
               <text
                 fg={index() === selected() ? theme.text : theme.textMuted}
                 attributes={index() === selected() ? TextAttributes.BOLD : 0}
-                onMouseDown={() => setSelected(index())}
+                onMouseDown={(event: { preventDefault?: () => void; stopPropagation: () => void }) => {
+                  event.preventDefault?.()
+                  event.stopPropagation()
+                  setSelected(index())
+                }}
                 wrapMode="word"
               >
                 {index() === selected() ? "› " : "  "}
