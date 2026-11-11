@@ -1,0 +1,158 @@
+{
+  "version": 2,
+  "feature": "audit-quality-gate",
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "deepseek/deepseek-v4-pro"
+    },
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "6ec3d3fe0d7da78aecd9366eab13dab46d1f80d9",
+    "ac": [
+      {
+        "id": "domain-corpus-and-targets",
+        "status": "pass",
+        "evidence": "bun run audit:quality-gate --no-gate → 'coverage: 14/14 domain(s)' with per-domain metrics from a real run (e.g. security 15 cases precision 90.0% / FPSR 10.0%, legal 9 cases precision 83.3% / FPSR 16.7%). cases.json holds 73 cases (36 clean / 37 defect)."
+      },
+      {
+        "id": "stackpack-measured",
+        "status": "pass",
+        "evidence": "Same run → 'coverage: 47/47 pack(s)', each pack (nextjs, sveltekit, nuxt, express, fastify, nest, hono, koa, fastapi, go-net-http, gin, tauri, phoenix, spring-boot, laravel, laravel-octane, symfony, roadrunner, frankenphp, swoole, rails, dotnet, capacitor, flutter, react-native, egui/iced/slint/dioxus/leptos/rust-gui, ...) reports clean+defect case counts and precision/recall/FPSR derived from scanStack over its own corpus, not constants."
+      },
+      {
+        "id": "regression-blocks-and-trend",
+        "status": "pass",
+        "evidence": "scripts/audit-quality-baseline.json exists (version 1, append-only, id qg_483083d89e355068). Run shows 'trend: previous qg_483083d89e355068, current qg_483083d89e355068' and 'trend scopes without a previous run: 0 (unchecked, not improved)'. trend.test.ts (189 lines) and gate.test.ts (179 lines) cover regression→fail, coverage regression→fail, idempotent write, and unchecked→incomplete (exit 2), all green in the 28-test suite."
+      },
+      {
+        "id": "self-audit-in-release-report",
+        "status": "pass",
+        "evidence": "release-report.ts line 736 renders '## Audit quality gate (self-audit)', lines 795/815 render '### Unchecked scopes (no corpus, never a pass)' and '### Release blocking'; buildSelfAuditGate is invoked at line 1343 for the real self-audit. report.test.ts (154 lines) asserts the section; passes."
+      },
+      {
+        "id": "evidence-invariant",
+        "status": "pass",
+        "evidence": "Run → 'evidence invariant: 37 confirmed finding(s), 0 violation(s)'. evidence.ts exports assertEvidenceInvariant/evidenceViolations; gate.test.ts asserts a confirmed finding without evidence/repro becomes a blocking violation → fail. All green."
+      },
+      {
+        "id": "feature-doc-exists-and-matches",
+        "status": "pass",
+        "evidence": "docs/features/audit-quality-gate.md exists (232 lines) with an AC→evidence table that maps each AC to concrete test files and run outputs; the three-state gate model (0 pass / 1 fail / 2 incomplete), DEFAULT_QUALITY_TARGETS, corpus model (14 domains / 47 packs / profiles), and entry points match the code (package.json 'audit:quality-gate' script, publish.sh line 22 call) and the observed run output."
+      }
+    ],
+    "checks": [
+      {
+        "id": "infra",
+        "status": "pass",
+        "evidence": "package.json adds script 'audit:quality-gate' → 'bun run --cwd packages/opencode --conditions=browser src/index.ts audit quality-gate'; packaging/publish.sh line 22 calls 'bun run --cwd ../.. audit:quality-gate' before the expensive build steps. The verify cmd 'cd packages/opencode && bun run audit:quality-gate --no-gate' exits 0 in this worktree."
+      },
+      {
+        "id": "deps",
+        "status": "pass",
+        "evidence": "No new dependency introduced — package.json change is a script only; node_modules is symlinked to the trunk and typecheck (tsgo --noEmit) exits 0."
+      },
+      {
+        "id": "security",
+        "status": "n/a",
+        "evidence": "No new trust boundary, auth, or injection surface. The evidence invariant (confirmed finding requires evidence+repro) is an internal audit-quality check, not a security boundary change."
+      },
+      {
+        "id": "data",
+        "status": "n/a",
+        "evidence": "scripts/audit-quality-baseline.json is a new release artifact (append-only JSON), not a database schema migration; no DB tables/columns touched."
+      },
+      {
+        "id": "ui",
+        "status": "n/a",
+        "evidence": "No UI or frontend changes in the diff; the item is backend audit/release logic, CLI, docs, and packaging."
+      },
+      {
+        "id": "architect_signoff",
+        "status": "n/a",
+        "evidence": "No new dependency, no schema, and no public API change: the barrel quality-gate/index.ts re-exports preserve the directory address that the roadmap verify directive and external callers depend on (old quality-gate.ts moved to core.ts; the barrel supersedes it). No alternative or rollback needed."
+      }
+    ],
+    "at": "2026-11-11T00:08:34.329Z"
+  },
+  "verify": {
+    "tree": "6ec3d3fe0d7da78aecd9366eab13dab46d1f80d9",
+    "commands": [
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/quality-gate/index.ts'",
+        "exit": 0,
+        "duration_ms": 51
+      },
+      {
+        "cmd": "test -f 'docs/features/audit-quality-gate.md'",
+        "exit": 0,
+        "duration_ms": 83
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/quality-gate/",
+        "exit": 0,
+        "duration_ms": 3592
+      },
+      {
+        "cmd": "cd packages/opencode && bun run audit:quality-gate --no-gate",
+        "exit": 0,
+        "duration_ms": 2289
+      },
+      {
+        "cmd": "bun run typecheck",
+        "exit": 0,
+        "duration_ms": 443
+      }
+    ],
+    "at": "2026-11-11T00:10:17.635Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/audit-quality-gate",
+    "merged_sha": "584c0e8fd388b093e851fe77e813599da6ab437b",
+    "head": "584c0e8fd388b093e851fe77e813599da6ab437b",
+    "tree": "6ec3d3fe0d7da78aecd9366eab13dab46d1f80d9",
+    "at": "2026-11-11T00:10:17.888Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "584c0e8fd388 vs 584c0e8fd388"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-11T00:05:12.932Z"
+  }
+}
