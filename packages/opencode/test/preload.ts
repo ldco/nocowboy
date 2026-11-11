@@ -21,10 +21,27 @@ import path from "path"
 import fs from "fs/promises"
 import { afterAll, setDefaultTimeout } from "bun:test"
 import { remove as cleanup } from "./nocowboy/cleanup" // kilocode_change
+import { removeSync } from "../script/test-tmp-sweep" // kilocode_change
 
 // Set XDG env vars FIRST, before any src/ imports
 const dir = path.join(os.tmpdir(), "opencode-test-data-" + process.pid)
 await fs.mkdir(dir, { recursive: true })
+
+// The runner kills a file at its per-file deadline with SIGTERM and SIGKILL 400 ms
+// later. That path never reaches the async afterAll cleanup below, so the tree
+// would leak in the temp dir forever (1602 dirs / 469 MB in 22 h before this).
+// A synchronous removal on the way out is the only form that wins that race.
+for (const [signal, code] of [
+  ["SIGTERM", 15],
+  ["SIGINT", 2],
+  ["SIGHUP", 1],
+] as const) {
+  process.on(signal, () => {
+    removeSync(dir)
+    process.exit(128 + code)
+  })
+}
+process.on("exit", () => removeSync(dir))
 
 // Use the full PID for port randomization to eliminate collisions.
 // PIDs on Linux are typically > 1000 and < 65535, giving a range of ~64000

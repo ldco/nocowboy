@@ -8,6 +8,7 @@ import os from "os"
 import { signalProcessTree } from "../src/nocowboy/process-tree"
 import path from "path"
 import fs from "fs/promises"
+import { holdLock, sweep } from "./test-tmp-sweep"
 
 const root = path.resolve(import.meta.dir, "..")
 const argv = process.argv.slice(2)
@@ -130,6 +131,19 @@ if (ci) await fs.mkdir(xmldir, { recursive: true })
 const counter = { done: 0 }
 const pad = String(files.length).length
 
+// Reclaim what previous runs leaked. A file killed at its deadline never runs its
+// finalizers, so its temp tree outlives the process; without this sweep those
+// trees accumulate forever (1602 dirs / 469 MB in 22 h on one host).
+// Age-based removal is skipped while another runner holds the lock, because its
+// oldest directories are still in use.
+const lock = await holdLock()
+const swept = await sweep({ staleMs: Math.max(deadline * 2, 600_000) })
+console.log(
+  `sweep: removed ${bold(String(swept.removed))} stale dirs, kept ${bold(String(swept.kept))} live` +
+    (swept.skipped ? dim(` (age-based skipped: runner #${swept.lock} is live)`) : "") +
+    "\n",
+)
+
 // ---------------------------------------------------------------------------
 // Run a single test file
 // ---------------------------------------------------------------------------
@@ -150,7 +164,10 @@ for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
     }, 400)
   })
 }
-process.on("exit", () => stopActive("SIGKILL"))
+process.on("exit", () => {
+  lock.releaseSync()
+  stopActive("SIGKILL")
+})
 
 async function run(file: string): Promise<Result> {
   const target = path.join("test", file)
@@ -296,6 +313,12 @@ const workers = Array.from({ length: Math.min(concurrency, queue.length) }, asyn
 })
 
 await Promise.all(workers)
+
+// A file killed with SIGKILL never runs its finalizers, so one tree can still
+// appear after the start-of-run sweep. Sweep once more: the run must end with a
+// clean temp dir instead of carrying debris into the next run.
+const leftover = await sweep({ staleMs: Math.max(deadline * 2, 600_000) })
+if (leftover.removed > 0) console.log(dim(`final sweep: removed ${leftover.removed} leftover dirs`))
 
 const elapsed = (performance.now() - start) / 1000
 
