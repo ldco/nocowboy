@@ -311,7 +311,29 @@
       "review": {
         "attempts": 2,
         "started_at": "2026-11-11T14:39:12.120Z"
-      }
+      },
+      "verify": [
+        {
+          "type": "file",
+          "path": "packages/opencode/src/nocowboy/audit/market-report.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/features/audit-market-report.md"
+        },
+        {
+          "type": "cmd",
+          "command": "cd packages/opencode && bun run test test/nocowboy/audit/market-report.test.ts"
+        },
+        {
+          "type": "cmd",
+          "command": "cd packages/opencode && bun run test test/nocowboy/audit/graph/"
+        },
+        {
+          "type": "typecheck"
+        }
+      ],
+      "started_at": "2026-11-11T00:35:00.000Z"
     },
     {
       "id": "audit-release-acceptance",
