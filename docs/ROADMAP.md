@@ -63,7 +63,7 @@
   `verify:file docs/features/audit-release-acceptance.md`
   `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/acceptance/release-acceptance.test.ts`
   `verify:typecheck`
-- ⬜ Audit terminology
+- 🔵 Audit terminology
   > > Релиз v1.27.0. Устаканить словарь: `review`, `merge-gate`, `completion-audit`, `project-audit`, `scan`, `verify`. Сейчас одно слово «audit» означает и 0-LLM скан, и релизный гейт, и кнопку, а `in_review` исторически означал «смержено, ждёт audit #2».
   >
   > ## Контекст

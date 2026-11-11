@@ -347,7 +347,7 @@
     {
       "id": "audit-terminology",
       "title": "Audit terminology",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.27.0",
       "depends_on": [
         "audit-orchestrator",
@@ -373,7 +373,11 @@
           "type": "typecheck"
         }
       ],
-      "started_at": "2026-11-11T17:00:00.000Z"
+      "started_at": "2026-11-11T17:00:00.000Z",
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-11T15:23:40.081Z"
+      }
     },
     {
       "id": "docs-final-rewrite",
