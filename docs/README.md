@@ -1,5 +1,13 @@
 # NoCowboy Documentation
 
+## Зачем и что
+
+- [WHY_NOCOWBOY.md](WHY_NOCOWBOY.md) — зачем нужен NoCowboy и чем он отличается по коду: код-якоря, честные слабые места, датированная таблица сравнения.
+- [ru/WHY_NOCOWBOY.ru.md](ru/WHY_NOCOWBOY.ru.md) — то же по-русски.
+- [../README.ru.md](../README.ru.md) — русский README: установка, TUI, конфигурация, команды.
+- [releases/1.27.0.md](releases/1.27.0.md) — release notes 1.27.0: что вышло, ограничения и unchecked-зоны.
+- [features/docs-final-rewrite.md](features/docs-final-rewrite.md) — инвентаризация документации и её верификация.
+
 ## Принципы
 
 - [PRINCIPLES.md](PRINCIPLES.md) — канон харнесс-принципов: каждый принцип либо ENFORCED (гейт + код-якорь), либо честно помечен ADVISORY с названной дырой.
@@ -41,7 +49,8 @@ BACKLOG  →  ROADMAP  →  CHANGELOG
 
 - [engine-manifest.md](reference/engine-manifest.md) — provenance движка (fork point, upstream, backports).
 - [kilocode-fork-playbook.md](reference/kilocode-fork-playbook.md) — справочник по форку и upstream-sync.
-- [competitive-analysis.md](reference/competitive-analysis.md) — сравнение TUI-харнессов.
+- [competitive-analysis.md](reference/competitive-analysis.md) — **исторический** снимок 2026-06-24 (superseded): исправления и указатель на WHY, а не текущие утверждения.
+- [audit-terminology.md](reference/audit-terminology.md) — канонический словарь аудита, ревью и статусов роадмапа.
 - [mcp-first-party.md](reference/mcp-first-party.md) — приоритет запуска MCP-серверов.
 - [tui-layout-architecture.md](reference/tui-layout-architecture.md) · [design-layout.md](reference/design-layout.md) · [design-session.md](reference/design-session.md) — устройство TUI.
 - [ownership-manifest.md](reference/ownership-manifest.md) — классы владения файлами.
@@ -51,6 +60,7 @@ BACKLOG  →  ROADMAP  →  CHANGELOG
 
 ## Прочее
 
+- [что-такое-ноковбой.md](что-такое-ноковбой.md) — **исторический** текст о генеалогии форка (2026-07-14), с поправками и указателем на WHY.
 - [known-issues.md](known-issues.md) — известные проблемы текущего состояния.
 - [legal/152FZ-COMPLIANCE.md](legal/152FZ-COMPLIANCE.md) — 152-ФЗ.
 - [attestations/](attestations/) — reviewer-аттестации по релизам.

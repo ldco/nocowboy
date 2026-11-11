@@ -1,5 +1,17 @@
 # NoCowboy
 
+**English** · [Русский](README.ru.md)
+
+<p align="center">
+  <img src="logo/logo.svg" alt="NoCowboy" width="420">
+</p>
+
+<p align="center">
+  <img alt="runtime: Bun 1.3.14 or newer" src="https://img.shields.io/badge/runtime-Bun%20%3E%3D1.3.14-000?style=flat-square">
+  <img alt="TUI: SolidJS + OpenTUI" src="https://img.shields.io/badge/TUI-SolidJS%20%2B%20OpenTUI-4f46e5?style=flat-square">
+  <img alt="license: proprietary" src="https://img.shields.io/badge/license-proprietary-lightgrey?style=flat-square">
+</p>
+
 Terminal-native AI developer harness. Bun runtime, SolidJS TUI, TypeScript core, shipped as a single compiled binary.
 
 NoCowboy is a coding agent that lives in your terminal. It reads and edits files, runs tests, drives your shell, and coordinates subagents — all under your explicit control. No browser, no Electron, no hidden state. The name is the thesis: **no cowboy coding**. Deterministic execution, transparent command boundaries, and a harness that sits directly on top of your shell instead of behind a sandboxed abstraction.
@@ -47,6 +59,16 @@ Long sessions do not silently balloon. The harness compacts, prunes and budgets 
 
 ---
 
+## What's new in 1.27.0
+
+- **Audit program** — 13 routing domains (security, api-db, devops, ui-ux, design, a11y, perf, deps, code-quality, legal, docs-config, rise, mcp) plus 47 implemented StackPacks, one orchestrator with a shared budget, and a quality gate that fails below measured precision and recall targets. See [release notes](docs/releases/1.27.0.md).
+- **One vocabulary** — `scan`, `verify`, `merge-gate`, `completion-audit`, `project-audit`, `item-review`, `batch-review`; `merged` means *awaiting completion audit*. See [audit terminology](docs/reference/audit-terminology.md).
+- **Config is the single source of truth for models** — one resolver, one write path, and every surface names the layer a value came from ([feature page](docs/features/config-single-source-of-truth.md)).
+- **Observable memory degradation** — NUTAUSIK reports when it is unavailable instead of certifying silence ([feature page](docs/features/nutausik-memory-contract.md)).
+- **A benchmark instead of a ranking** — the harness matrix publishes `not measured — reason` wherever no model-backed run exists ([benchmark](docs/analysis/harness-benchmark-2026-11-09.md)).
+
+---
+
 ## Architecture Overview
 
 ```
@@ -89,7 +111,7 @@ Long sessions do not silently balloon. The harness compacts, prunes and budgets 
 | Layer | Code | Responsibility |
 |---|---|---|
 | CLI | `packages/opencode/src/index.ts`, `cli/registry.ts`, `cli/cmd/*` | Parse argv, boot minimally, dispatch one command (TUI, `run`, `serve`, …). |
-| TUI | `packages/opencode/src/cli/cmd/tui/*` | Reactive rendering (SolidJS + OpenTUI), prompt, dialogs, sidebar, keymap. |
+| TUI | `packages/opencode/src/cli/cmd/tui/*` (components, renderer, keymap) and `packages/opencode/src/nocowboy/cli/cmd/tui/*` (app shell, routes) | Reactive rendering (SolidJS + OpenTUI), prompt, dialogs, sidebar, keymap. |
 | Session | `packages/opencode/src/session/*` | Message model, agent loop, streaming, compaction, retry, permissions hand-off. |
 | Agent | `packages/opencode/src/agent/*` | Built-in agents, prompts, permission baselines, subagent spawning. |
 | Tools | `packages/opencode/src/tool/*` | The tools exposed to the model and their execution. |
@@ -104,8 +126,26 @@ Long sessions do not silently balloon. The harness compacts, prunes and budgets 
 **Requirements**
 
 - [Bun](https://bun.sh) **≥ 1.3.14** (pinned as `packageManager` in `package.json`).
-- **Linux** (x64 / arm64, glibc or musl) or **macOS** (x64 / arm64). Windows is supported via the compiled binary and `NOCOWBOY_GIT_BASH_PATH`.
+- **Linux x64** or **macOS arm64** for the shipped release binaries. The build matrix in `packages/opencode/script/build.ts` also defines Linux arm64 and musl, macOS x64 and Windows targets, but the default release build filters them out (`nocowboy_change` block); on those platforms run `bun run dev` from source. Windows source runs read git-bash from `NOCOWBOY_GIT_BASH_PATH` (`packages/opencode/src/shell/shell.ts`).
 - `git` on `PATH`.
+
+**Install from the release archive**
+
+The published archive is self-contained: the compiled binary, its runtime
+sidecars, `config/`, and `install.sh`. The installer validates `sidecars.manifest`,
+stages the files, swaps sidecars before the binary, adds `~/.nocowboy/bin` to
+`PATH`, and installs the default config into `~/.config/nocowboy/`
+(`install.sh`). The `VERSION` line in the repository's `install.sh` is stamped
+with `packages/opencode/package.json`'s version when the archive is built
+(`packages/opencode/script/build.ts:456`), so the file on disk is a template,
+not a release claim.
+
+```bash
+tar -xzf nocowboy-linux-x64.tar.gz
+cd nocowboy-linux-x64
+./install.sh
+nocowboy --version
+```
 
 **Run from source**
 
@@ -137,7 +177,7 @@ bun run release
 ```bash
 cd packages/opencode
 bun link               # exposes the `nocowboy` bin globally
-nocowboy --version     # 1.18.1
+nocowboy --version     # prints the build's version
 ```
 
 On Linux, `bun run release` also installs the freshly built binary to `~/.nocowboy/bin`; other platforms build into `dist/` only.
@@ -191,7 +231,7 @@ Project config is **untrusted**: `{env:…}` substitution is rejected and `{file
 | `NOCOWBOY_EXPERIMENTAL` | Opt into experimental features. |
 | `NOCOWBOY_DB` | Override the SQLite database path. |
 
-Provider credentials are read from environment variables (or `nocowboy auth login`). Common keys: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`, `MOONSHOT_API_KEY`, `GEMINI_API_KEY` / `GOOGLE_API_KEY`, `MISTRAL_API_KEY`, `GROQ_API_KEY`, `XAI_API_KEY`. The full list per provider lives in the bundled `models.dev` snapshot (`packages/opencode/src/provider/models-snapshot.json`).
+Provider credentials are read from environment variables (or `nocowboy auth login`). Common keys: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`, `MOONSHOT_API_KEY`, `GEMINI_API_KEY` / `GOOGLE_API_KEY`, `MISTRAL_API_KEY`, `GROQ_API_KEY`, `XAI_API_KEY`. The full list per provider lives in the bundled `models.dev` snapshot: it is prepared at build time (`packages/opencode/script/nocowboy/models-snapshot.ts:64`) and shipped as `models-snapshot.json` next to the binary (`packages/opencode/script/build.ts:352`); the parser is `packages/opencode/src/nocowboy/provider/models-snapshot.ts:1` and live refresh goes through `packages/opencode/src/nocowboy/provider/models-refresh.ts:5`.
 
 ### Config keys (supported subset)
 
@@ -292,6 +332,9 @@ Permission and branching flags: `--auto` (auto-approve all), `--dangerously-skip
 | `nocowboy session list \| delete` | Manage sessions. |
 | `nocowboy config check` | Validate configuration. |
 | `nocowboy roadmap init \| generate \| verify \| import \| archive` | Manage the roadmap: import `docs/backlog/`, archive finished features, regenerate docs, verify. |
+| `nocowboy scan [full\|diff]` | Deterministic scan (0 LLM): rules, graph, packs, assets, coverage. Not an audit. |
+| `nocowboy project-audit` | Project-audit: agent pass + scan over the whole tree. Promotes nothing. |
+| `nocowboy completion-audit` | Completion-audit (0 LLM): verify the merged trunk and promote or return every merged item. |
 | `nocowboy stats` | Token usage and cost statistics. |
 | `nocowboy repomap` | Generate an Aider-style repository map. |
 | `nocowboy export [sessionID]` / `nocowboy import <file>` | Move session data as JSON. |
@@ -367,7 +410,10 @@ Add MCP servers in the `mcp` config key (or `nocowboy mcp add`). Each server is 
 - [`docs/backlog/`](docs/backlog) — human-owned backlog: one file per idea, with `working/` and `finished/` archives managed by the harness.
 - [`docs/features/`](docs/features) — one page per shipped feature.
 - [`docs/reference/`](docs/reference) — fork playbook, engine manifest, glossary, architecture notes.
-- [`docs/releases/1.18.1.md`](docs/releases/1.18.1.md) — latest release notes.
+- [`docs/WHY_NOCOWBOY.md`](docs/WHY_NOCOWBOY.md) · [`docs/ru/WHY_NOCOWBOY.ru.md`](docs/ru/WHY_NOCOWBOY.ru.md) — why NoCowboy, with code anchors, honest weak spots and a dated comparison table.
+- [`docs/releases/1.27.0.md`](docs/releases/1.27.0.md) — release notes for 1.27.0 (what shipped, what did not).
+- [`docs/features/docs-final-rewrite.md`](docs/features/docs-final-rewrite.md) — the documentation freshness inventory and verification.
+- [`docs/analysis/harness-benchmark-2026-11-09.md`](docs/analysis/harness-benchmark-2026-11-09.md) — the reproducible harness benchmark (no invented scores).
 - [`docs/guides/mobile-1.7.0.md`](docs/guides/mobile-1.7.0.md) — как пользоваться мобильным клиентом (по-русски).
 - [`docs/guides/autopilot.md`](docs/guides/autopilot.md) — autonomous runs (`/goal`, `/roadmap`).
 
