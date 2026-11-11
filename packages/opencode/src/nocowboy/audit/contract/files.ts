@@ -17,6 +17,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
+import { isAuditArtifact } from "../artifacts"
 
 const CONTRACT_IGNORED_DIRS: ReadonlySet<string> = new Set([
   ".git",
@@ -161,7 +162,9 @@ export function loadContractTree(
       paths.push(path)
       if (!isContractTextFile(path, extraExtensions, extraBasenames) || stat.size > MAX_TEXT_BYTES) continue
       try {
-        files.push({ path, source: readFileSync(full, "utf-8") })
+        const source = readFileSync(full, "utf-8")
+        if (isAuditArtifact(path, source)) continue
+        files.push({ path, source })
       } catch {
         // An unreadable file is still a path; adapters see it as present but
         // unparseable, which is the honest state for existence checks.

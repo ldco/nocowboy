@@ -18,6 +18,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
 import { IGNORED_DIRS } from "../capability"
+import { isAuditArtifactPath } from "../artifacts"
 import { normalizePath } from "../contract/domain/source"
 import { STACK_CATALOG, type StackCatalogEntry } from "./catalog"
 import {
@@ -233,7 +234,9 @@ export function listStackPaths(root: string): string[] {
       if (stat.isDirectory()) {
         if (!IGNORED_DIRS.has(name)) walk(full)
       } else if (stat.isFile()) {
-        out.push(toPosix(relative(root, full)))
+        const path = toPosix(relative(root, full))
+        if (isAuditArtifactPath(root, path)) continue
+        out.push(path)
       }
     }
   }

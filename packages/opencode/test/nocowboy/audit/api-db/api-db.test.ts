@@ -379,6 +379,7 @@ describe("report sections carry coverage, evidence and attestation", () => {
   test("the api section names styles, evidence and the blocking proof", () => {
     const result = runApiAudit(fixture("api", "rest", "bad"))
     const text = renderApiSection(result).join("\n")
+    expect(text).toContain("## API")
     expect(text).toContain("api:")
     expect(text).toContain("coverage:")
     expect(text).toContain("evidence:")
@@ -389,6 +390,7 @@ describe("report sections carry coverage, evidence and attestation", () => {
   test("the db section names manual controls as attestation, never as a pass", () => {
     const result = runDatabaseAudit(fixture("db", "sql", "bad"))
     const text = renderDatabaseSection(result).join("\n")
+    expect(text).toContain("## Database")
     expect(text).toContain("db:")
     expect(text).toContain("attestation required")
     for (const control of ["retention", "backup-restore", "migration-plan"]) expect(text).toContain(control)

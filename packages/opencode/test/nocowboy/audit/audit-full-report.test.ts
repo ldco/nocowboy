@@ -162,7 +162,10 @@ describe("full audit report", () => {
     ]) {
       expect(result.markdown).toContain(section)
     }
-    expect(result.markdown).toContain("Unchecked domains: **0**")
+    expect(result.markdown).toContain("unchecked zones: **0**")
+    expect(result.markdown).toContain(
+      `Unchecked domains: **${result.market?.counts.domainsUnchecked}** of ${result.market?.domains.length}`,
+    )
     // The domain table groups by the first rule-id segment: `graph/...` -> graph.
     expect(result.markdown).toContain("| `graph` | 1 | 1 |")
     expect(result.markdown).toContain("**Report:** `full`")

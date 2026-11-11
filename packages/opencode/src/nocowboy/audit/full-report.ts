@@ -28,6 +28,7 @@ import {
   type ReleaseReportDeps,
 } from "./release-report"
 import { runAuditWorkflow, type AuditWorkflowResult } from "./workflow"
+import { skippedGateRunner } from "./stacks/profiles/nocowboy"
 import { parseLegalAttestationText } from "./legal/scanner"
 import { parseUiAttestationText } from "./ui/scanner"
 import type { SemanticAgent } from "./semantic/runner"
@@ -79,6 +80,8 @@ export interface FullAuditReportOptions {
   /** Cancels the write. A cancelled run leaves any previous report untouched. */
   signal?: AbortSignal
   /** Progress lines for the TUI tool part / CLI sink. */
+  nativeGates?: boolean
+  command?: string
   onProgress?: (line: string) => void
 }
 
@@ -239,6 +242,8 @@ export interface WriteFullAuditReportOptions {
   /** Test/embedding seam for the PM4 profile. */
   runPuppetMaster?: ReleaseReportDeps["runPuppetMaster"]
   signal?: AbortSignal
+  nativeGates?: boolean
+  command?: string
   onProgress?: (line: string) => void
   gitText?: ReleaseReportDeps["gitText"]
 }
@@ -295,12 +300,14 @@ export async function writeFullAuditReport(
         // leave a half-written artifact.
         write: false,
         command:
-          variant === "completion"
+          options.command ??
+          (variant === "completion"
             ? "bun run scripts/verify-roadmap.ts --all"
-            : `nocowboy audit full --report --date ${date}`,
+            : `nocowboy audit full --report --date ${date}`),
         ...(options.puppetmaster ? { puppetmaster: true } : {}),
         ...(options.attestations ? { attestations: options.attestations } : {}),
         ...(options.baselineRef ? { baselineRef: options.baselineRef } : {}),
+        ...(options.nativeGates === false ? { nativeGates: false } : {}),
       },
       {
         runWorkflow: async () => options.workflow,
@@ -403,7 +410,7 @@ export async function runFullAuditReport(
         legal: true,
         design: true,
         ui: true,
-        nocowboy: true,
+        nocowboy: options.nativeGates === false ? { gateRunner: skippedGateRunner } : true,
         ...(agent
           ? {
               semantic: {
@@ -441,6 +448,8 @@ export async function runFullAuditReport(
     ...(options.output !== undefined ? { output: options.output } : {}),
     ...(options.attestations ? { attestations: options.attestations } : {}),
     ...(options.baselineRef ? { baselineRef: options.baselineRef } : {}),
+    ...(options.nativeGates === false ? { nativeGates: false } : {}),
+    ...(options.command ? { command: options.command } : {}),
     ...(options.sidecars !== undefined ? { sidecars: options.sidecars } : {}),
     ...(options.write !== undefined ? { write: options.write } : {}),
     ...(options.puppetmaster ? { puppetmaster: true } : {}),

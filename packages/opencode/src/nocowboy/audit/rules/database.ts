@@ -92,7 +92,7 @@ export function runDatabaseAudit(root: string, options: DatabaseAuditOptions = {
 
 /** `db` report section: engines, evidence, unchecked ORMs, attestations. */
 export function renderDatabaseSection(result: DatabaseAuditResult): string[] {
-  return renderDomainSection({
+  const body = renderDomainSection({
     heading: "db",
     summary: `${result.engines.filter((entry) => entry.status === "checked").length}/${result.engines.length} engine(s) checked, ${result.coverage.files} file(s), ${result.findings.length} finding(s), ${result.schema.tables} table(s), ${result.schema.migrations} migration(s)`,
     coverage: result.coverage.entries,
@@ -101,4 +101,7 @@ export function renderDatabaseSection(result: DatabaseAuditResult): string[] {
     manual: result.manual,
     blocking: result.blocking,
   })
+  // Same contract as the API section: a heading the coverage map can cite,
+  // and the plain-text layout kept verbatim in an indented code block.
+  return ["## Database", "", ...body.map((line) => `    ${line}`)]
 }

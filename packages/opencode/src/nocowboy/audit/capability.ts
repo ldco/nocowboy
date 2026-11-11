@@ -18,6 +18,7 @@
 
 import { readdirSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
+import { isAuditArtifactPath } from "./artifacts"
 import { extensions } from "@nocowboy/indexing"
 
 export type CallConfidence = "exact" | "heuristic" | "none"
@@ -377,7 +378,9 @@ export function listAuditSourceFiles(root: string): string[] {
       if (stat.isDirectory()) {
         if (!IGNORED_DIRS.has(name)) walk(full)
       } else if (stat.isFile() && isAuditScopePath(name)) {
-        out.push(toPosix(relative(root, full)))
+        const path = toPosix(relative(root, full))
+        if (isAuditArtifactPath(root, path)) continue
+        out.push(path)
       }
     }
   }

@@ -134,7 +134,7 @@ interface ApiAuditOptions {
   sources?: readonly SourceFile[]
 }
 
-interface ApiAuditResult extends DomainResult {
+export interface ApiAuditResult extends DomainResult {
   styles: CoverageEntry[]
   /** Detected surfaces with no adapter (SOAP, MQTT, JSON-RPC, AMQP). */
   unsupported: UnsupportedSignal[]
@@ -328,5 +328,8 @@ export function renderApiSection(result: ApiAuditResult): string[] {
     manual: [],
     blocking: result.blocking,
   }
-  return renderDomainSection(input)
+  // A real heading plus an indented code block: the coverage map points a
+  // reader at this section by name, and the plain-text layout is preserved
+  // literally instead of being collapsed into one markdown paragraph.
+  return ["## API", "", ...renderDomainSection(input).map((line) => `    ${line}`)]
 }

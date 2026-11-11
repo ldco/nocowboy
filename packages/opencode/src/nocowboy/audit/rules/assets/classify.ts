@@ -11,6 +11,7 @@ import {
   MAX_ASSET_BYTES,
 } from "./catalog"
 import { assetExclusionReason, assetExtension, assetTypeForPath, isAssetCandidatePath, listAssetFiles, normalizeAssetPath } from "./paths"
+import { isAuditArtifactPath } from "../../artifacts"
 import type { AssetAuditOptions } from "./types"
 
 type UncheckedReason = "no-detector" | "too-large" | "unreadable" | "generated" | "fixture" | "backlog"
@@ -85,6 +86,7 @@ export function classifyAssetFiles(options: AssetAuditOptions): ClassifiedAssets
 
   for (const path of allFiles) {
     if (!isAssetCandidatePath(path)) continue
+    if (isAuditArtifactPath(options.root, path)) continue
     files += 1
     candidates.push(path)
     // Generated bundles, test fixtures and the human backlog staging area are

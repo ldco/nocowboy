@@ -61,10 +61,26 @@ import { renderPolicySection } from "./policy/report"
 import type { AuditPolicySummary } from "./policy/report-types"
 import { renderCodeQualitySection, type CodeQualityReport } from "./rules/code-quality-report"
 import { renderSecuritySection, type SecurityReport } from "./rules/security"
-import { renderLegalSection } from "./legal/report"
+import { runApiAudit, renderApiSection, type ApiAuditResult } from "./contract/api"
+import { runDatabaseAudit, renderDatabaseSection, type DatabaseAuditResult } from "./rules/database"
+import { runArtifactProfiles } from "./rules/architecture/scan"
+import { runDependencyAudit } from "./deps/scan"
+import { runMcpAudit, type RunMcpAuditResult } from "../mcp/audit"
+import {
+  buildDomainLedger,
+  buildMarketSummary,
+  profileRows,
+  readPreviousRun,
+  renderMarketSections,
+  type MarketDomainId,
+  type MarketDomainInput,
+  type MarketMcpReport,
+  type MarketSummary,
+} from "./market-report"
+import { renderLegalSection, LEGAL_SECTION_HEADING } from "./legal/report"
 import { renderDesignSection } from "./design/report"
 import type { DesignResult } from "./design/types"
-import { renderUiSection } from "./ui/report"
+import { renderUiSection, UI_SECTION_HEADING } from "./ui/report"
 import type { UiResult } from "./ui/scanner"
 import { parseLegalAttestationText, type LegalResult } from "./legal/scanner"
 import { parseUiAttestationText } from "./ui/scanner"
@@ -82,6 +98,7 @@ import {
 } from "./quality-gate"
 import {
   renderNoCowboySection,
+  skippedGateRunner,
   renderNoCowboySummary,
   type NoCowboyProfileResult,
 } from "./stacks/profiles/nocowboy"
@@ -90,7 +107,7 @@ import { runAuditWorkflow, type AuditWorkflowResult } from "./workflow"
 import { renderRustGuiSection, renderStackSection } from "./stacks/report"
 import type { RustGuiTargetRow } from "./stacks/packs/rust-gui"
 import type { StackPackCoverage } from "./stacks/types"
-import type { AuditFinding } from "./finding"
+import { dedupeFindings, type AuditFinding } from "./finding"
 import {
   classifyVerification,
   createAttestationRunner,
@@ -186,6 +203,7 @@ interface AuditReportOptions {
   sandbox?: AuditProof
   /** Opt-in: run the PM4 profile (static + native gates) and render its section. */
   puppetmaster?: boolean
+  nativeGates?: boolean
 }
 
 /** Compatibility name for the release-only option set. */
@@ -387,6 +405,11 @@ interface AuditReportData {
   sandbox?: AuditProof
   /** Release quality gate measured on this tree (the audit's self-audit). */
   qualityGate?: ReleaseQualityGate
+  market?: MarketSummary
+  api?: ApiAuditResult
+  database?: DatabaseAuditResult
+  mcp?: MarketMcpReport
+  baselineIds?: string[]
 }
 
 interface AuditReportResult extends AuditReportData {
@@ -601,8 +624,14 @@ function reportTitle(data: AuditReportData): string {
 
 function layerLabel(data: AuditReportData): string {
   if (data.layer === "completion-audit") return "completion-audit — scan + aggregated review verdicts (0 LLM)"
-  if (data.layer === "release") return "release audit — scan + agent audit + verification"
-  return "project-audit — agent audit + scan"
+  if (data.layer === "release") {
+    return data.agent
+      ? "release audit — scan + agent audit + verification"
+      : "release audit — scan only, no agent pass; the agent section says so"
+  }
+  // The header must not claim an agent pass the artifact does not contain: a
+  // scan-only run is exactly that, and the agent section repeats it.
+  return data.agent ? "project-audit — agent audit + scan" : "project-audit — scan only (no agent pass)"
 }
 
 function renderAgentSection(data: AuditReportData): string[] {
@@ -844,6 +873,224 @@ function workflowArtifacts(workflow: AuditWorkflowResult): ArtifactMeasurement[]
   return artifacts
 }
 
+type SectionAttempt<T> = { ok: true; value: T } | { ok: false; error: string }
+
+async function attemptSection<T>(run: () => Promise<T> | T): Promise<SectionAttempt<T>> {
+  try {
+    return { ok: true, value: await run() }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+function toPosix(value: string): string {
+  return value.split("\\").join("/")
+}
+
+function trimTrailingSlashes(value: string): string {
+  let out = value
+  while (out.length > 1 && out.endsWith("/")) out = out.slice(0, -1)
+  return out
+}
+
+function repoRelative(root: string, target: string): string {
+  const base = trimTrailingSlashes(toPosix(root))
+  const value = toPosix(target)
+  if (value === base) return "."
+  if (value.startsWith(`${base}/`)) return value.slice(base.length + 1)
+  return value
+}
+
+function buildMarketMcpReport(
+  root: string,
+  attempt: SectionAttempt<RunMcpAuditResult> | undefined,
+  profiles: SectionAttempt<ReturnType<typeof runArtifactProfiles>> | undefined,
+): MarketMcpReport {
+  const profile = profiles?.ok ? profiles.value.profiles.find((entry) => entry.id === "mcp") : undefined
+  const tools = profile ? (profileRows([profile])[0] ?? null) : null
+  if (!attempt) {
+    return { configs: [], skipped: [], servers: [], findings: [], tools, failure: "the MCP declaration audit did not run" }
+  }
+  if (!attempt.ok) return { configs: [], skipped: [], servers: [], findings: [], tools, failure: attempt.error }
+  return {
+    configs: attempt.value.files.map((file) => repoRelative(root, file)).sort(),
+    skipped: [],
+    servers: attempt.value.report.servers.map((server) => ({
+      name: server.name,
+      source: repoRelative(root, server.source),
+      enabled: server.enabled,
+      transport: server.transport,
+      status: server.status,
+      reason: server.reason,
+    })),
+    findings: attempt.value.report.findings.map((finding) => ({
+      source: repoRelative(root, finding.source),
+      server: finding.server,
+      kind: finding.kind,
+      severity: finding.severity,
+      reason: finding.reason,
+    })),
+    tools,
+  }
+}
+
+interface MarketDomainSources {
+  ui?: UiResult
+  design?: DesignResult
+  security?: SecurityReport
+  legal?: LegalResult
+  api?: ApiAuditResult
+  database?: DatabaseAuditResult
+  devops?: DevopsAuditResult
+  deps?: DepsAuditReport
+  performance?: PerfAuditResult
+  codeQuality?: CodeQualityReport
+  failures: Partial<Record<MarketDomainId, string>>
+}
+
+function confirmedCount(findings: readonly AuditFinding[]): number {
+  return findings.filter((finding) => finding.confidence === "confirmed").length
+}
+
+function holeCount(entries: ReadonlyArray<{ status: string }>, extra = 0): number {
+  return entries.filter((entry) => entry.status === "unchecked" || entry.status === "manual").length + extra
+}
+
+function domainInput(
+  id: MarketDomainId,
+  section: string | undefined,
+  row: { files: number | null; findings: number; confirmed: number; holes: number },
+  failures: Partial<Record<MarketDomainId, string>>,
+): MarketDomainInput {
+  if (!section) {
+    return {
+      id,
+      files: null,
+      findings: 0,
+      confirmed: 0,
+      reason: failures[id] ?? "the domain section did not run in this audit variant",
+    }
+  }
+  return { id, section, files: row.files, findings: row.findings, confirmed: row.confirmed, holes: row.holes }
+}
+
+function marketDomains(sources: MarketDomainSources): MarketDomainInput[] {
+  const { ui, design, security, legal, api, database, devops, deps, performance, codeQuality, failures } = sources
+  return [
+    domainInput(
+      "ui-ux",
+      ui ? UI_SECTION_HEADING.slice(3) : undefined,
+      {
+        files: ui ? ui.stats.files : null,
+        findings: ui ? ui.findings.length : 0,
+        confirmed: ui ? confirmedCount(ui.findings) : 0,
+        holes: ui ? ui.unchecked.length : 0,
+      },
+      failures,
+    ),
+    domainInput(
+      "design",
+      design ? "Design & Styles" : undefined,
+      {
+        files: design ? design.coverage.files : null,
+        findings: design ? design.findings.length : 0,
+        confirmed: design ? confirmedCount(design.findings) : 0,
+        holes: design ? design.coverage.unchecked.length + design.coverage.uncoveredVisuals.length : 0,
+      },
+      failures,
+    ),
+    domainInput(
+      "security",
+      security ? "Security" : undefined,
+      {
+        files: null,
+        findings: security ? security.findings : 0,
+        confirmed: security ? security.confirmed : 0,
+        holes: security ? security.unchecked.length : 0,
+      },
+      failures,
+    ),
+    domainInput(
+      "legal",
+      legal ? LEGAL_SECTION_HEADING.slice(3) : undefined,
+      {
+        files: legal ? legal.stats.files : null,
+        findings: legal ? legal.findings.length : 0,
+        confirmed: legal ? confirmedCount(legal.findings) : 0,
+        holes: legal ? legal.stats.uncheckedControls : 0,
+      },
+      failures,
+    ),
+    domainInput(
+      "api",
+      api ? "API" : undefined,
+      {
+        files: api ? api.coverage.files : null,
+        findings: api ? api.findings.length : 0,
+        confirmed: api ? confirmedCount(api.findings) : 0,
+        holes: api ? holeCount(api.coverage.entries, api.unsupported.length) : 0,
+      },
+      failures,
+    ),
+    domainInput(
+      "db",
+      database ? "Database" : undefined,
+      {
+        files: database ? database.coverage.files : null,
+        findings: database ? database.findings.length : 0,
+        confirmed: database ? confirmedCount(database.findings) : 0,
+        holes: database ? holeCount(database.coverage.entries, database.manual.length + database.unsupported.length) : 0,
+      },
+      failures,
+    ),
+    domainInput(
+      "devops",
+      devops ? "DevOps" : undefined,
+      {
+        files: devops ? devops.coverage.files : null,
+        findings: devops ? devops.findings.length : 0,
+        confirmed: devops ? confirmedCount(devops.findings) : 0,
+        holes: devops ? holeCount(devops.coverage.entries, devops.unsupported.length) : 0,
+      },
+      failures,
+    ),
+    domainInput(
+      "deps",
+      deps ? "Dependency audit (supply chain)" : undefined,
+      {
+        files: null,
+        findings: deps ? deps.findings.length : 0,
+        confirmed: deps ? confirmedCount(deps.findings) : 0,
+        holes: deps ? deps.unchecked.length : 0,
+      },
+      failures,
+    ),
+    domainInput(
+      "perf",
+      performance ? "Performance" : undefined,
+      {
+        files: performance ? performance.coverage.files : null,
+        findings: performance ? performance.findings.length : 0,
+        confirmed: performance ? confirmedCount(performance.findings) : 0,
+        holes: performance ? holeCount(performance.coverage.entries, performance.unbudgeted.length + performance.failures.length) : 0,
+      },
+      failures,
+    ),
+    domainInput(
+      "code-quality",
+      codeQuality ? "Code quality" : undefined,
+      {
+        files: null,
+        findings: codeQuality ? codeQuality.findings : 0,
+        confirmed: codeQuality ? codeQuality.confirmed : 0,
+        holes: codeQuality ? codeQuality.unchecked.length : 0,
+      },
+      failures,
+    ),
+  ]
+}
+
+
 /** Pure renderer: the same data always produces the same markdown. */
 function renderAuditReport(data: AuditReportData): string {
   const lines: string[] = []
@@ -858,13 +1105,33 @@ function renderAuditReport(data: AuditReportData): string {
   lines.push(`- **Reference baseline:** ${data.baselineRef ? `\`${data.baselineRef}\`` : "working tree"}`)
   lines.push(`- **Reproduce:** \`${data.command}\``)
   lines.push("")
+  if (data.market) {
+    const baseline = new Set(data.baselineIds ?? [])
+    const trend: Record<string, "new" | "known"> = {}
+    for (const finding of data.confirmed.concat(data.hypothesis)) {
+      trend[finding.id] = baseline.has(finding.id) ? "known" : "new"
+    }
+    lines.push(
+      ...renderMarketSections({
+        summary: data.market,
+        confirmed: data.confirmed,
+        hypothesis: data.hypothesis,
+        trend,
+        ...(data.agent?.model ? { model: data.agent.model } : {}),
+      }),
+    )
+  }
   lines.push("## Run summary")
   lines.push("")
   const confirmedShare = data.findings === 0 ? 0 : (data.confirmed.length / data.findings) * 100
   lines.push(
     `- Findings: **${data.findings}** (confirmed ${data.confirmed.length}, hypothesis ${data.hypothesis.length}, confirmed share ${confirmedShare.toFixed(1)}%)`,
   )
-  lines.push(`- Unchecked domains: **${data.unchecked.length}**`)
+  lines.push(
+    data.market
+      ? `- Unchecked domains: **${data.market.counts.domainsUnchecked}** of ${data.market.domains.length}; unchecked zones: **${data.unchecked.length}**`
+      : `- Unchecked zones: **${data.unchecked.length}**`,
+  )
   if (data.graph) {
     lines.push(
       `- Graph: ${data.graph.files} source file(s), ${data.graph.structuredFiles} with structured AST, ${data.graph.findings} finding(s)`,
@@ -943,6 +1210,14 @@ function renderAuditReport(data: AuditReportData): string {
   lines.push(...renderDesignSection(data.design))
   lines.push(...renderUiSection(data.ui))
   lines.push(...renderSecuritySection(data.security))
+  if (data.api) {
+    lines.push("")
+    lines.push(...renderApiSection(data.api))
+  }
+  if (data.database) {
+    lines.push("")
+    lines.push(...renderDatabaseSection(data.database))
+  }
   if (data.puppetMaster) {
     lines.push(...renderPuppetMasterSection(data.puppetMaster))
   }
@@ -1000,7 +1275,7 @@ function renderAuditReport(data: AuditReportData): string {
   lines.push("")
   lines.push("## Unchecked zones")
   lines.push("")
-  lines.push(`Unchecked domains: **${data.unchecked.length}**`)
+  lines.push(`Unchecked zones: **${data.unchecked.length}**`)
   if (data.unchecked.length === 0) {
     lines.push("None — every detected language had a rule or a semantic pass.")
   } else {
@@ -1297,7 +1572,7 @@ export async function buildAuditReport(
         legal: true,
         design: true,
         ui: true,
-        nocowboy: true,
+        nocowboy: options.nativeGates === false ? { gateRunner: skippedGateRunner } : true,
         ...(legalAttestations ? { legalAttestations } : {}),
         ...(uiAttestations ? { uiAttestations } : {}),
         ...(options.puppetmaster ? { puppetmaster: true } : {}),
@@ -1323,6 +1598,42 @@ export async function buildAuditReport(
     now,
     ...(deps.gitText ? { git: deps.gitText } : {}),
   })
+  const marketLayer = variant === "full"
+  const profileAttempt = marketLayer ? await attemptSection(() => runArtifactProfiles(root)) : undefined
+  const apiAttempt = marketLayer ? await attemptSection(() => runApiAudit(root)) : undefined
+  const databaseAttempt = marketLayer ? await attemptSection(() => runDatabaseAudit(root)) : undefined
+  const depsAttempt =
+    marketLayer && !options.deps
+      ? await attemptSection(() => runDependencyAudit({ root, baselinePath: null }))
+      : undefined
+  const mcpAttempt = marketLayer ? await attemptSection(() => runMcpAudit({ root, includeProject: true })) : undefined
+  const depsReport = options.deps ?? (depsAttempt?.ok ? depsAttempt.value : undefined)
+  const api = apiAttempt?.ok ? apiAttempt.value : undefined
+  const database = databaseAttempt?.ok ? databaseAttempt.value : undefined
+  const mcp = marketLayer ? buildMarketMcpReport(root, mcpAttempt, profileAttempt) : undefined
+  const adapterFindings =
+    marketLayer && profileAttempt
+      ? dedupeFindings([
+          ...(profileAttempt.ok ? profileAttempt.value.findings : []),
+          ...(api ? api.findings : []),
+          ...(database ? database.findings : []),
+          ...(depsReport ? depsReport.findings : []),
+        ])
+      : []
+  const workflowIds = new Set(workflow.findings.map((finding) => finding.id))
+  const extraFindings = adapterFindings
+    .filter((finding) => !workflowIds.has(finding.id))
+    .sort(
+      (left, right) =>
+        left.ruleId.localeCompare(right.ruleId) || left.path.localeCompare(right.path) || left.line - right.line,
+    )
+  const reportConfirmed = workflow.sections.confirmed.concat(
+    extraFindings.filter((finding) => finding.confidence === "confirmed"),
+  )
+  const reportHypothesis = workflow.sections.hypothesis.concat(
+    extraFindings.filter((finding) => finding.confidence === "hypothesis"),
+  )
+
   const runPuppetMaster = deps.runPuppetMaster ?? ((input: { root: string; runGates: boolean }) => runPuppetMasterAudit(input))
   const puppetMaster =
     options.puppetMaster ??
@@ -1401,6 +1712,61 @@ export async function buildAuditReport(
         })),
       }
     : undefined
+  const devops = options.devops ?? runDevopsAudit(root)
+  const performance = options.performance ?? runPerfAudit(root)
+  const baselineIds = loadBaseline(join(root, AUDIT_BASELINES.workflow))
+    .findings.map((entry) => entry.id)
+    .sort()
+  const previousRun = marketLayer ? readPreviousRun(root, date) : undefined
+  const marketCost = {
+    filesInScope: workflow.targets.length,
+    agentCells: semantic?.coverage.checked.length ?? 0,
+    agentCostUsd: semantic?.costUsd ?? 0,
+    cacheHits: semantic?.cacheHits ?? 0,
+  }
+  const market =
+    marketLayer && mcp
+      ? buildMarketSummary({
+          version,
+          date,
+          layer: "project-audit",
+          agentRan: semantic !== undefined,
+          scanFindings: workflow.findings.length,
+          confirmed: reportConfirmed,
+          hypothesis: reportHypothesis,
+          domainFindings: extraFindings.length,
+          filesInScope: workflow.targets.length,
+          domains: buildDomainLedger(
+            marketDomains({
+              ...(workflow.ui ? { ui: workflow.ui } : {}),
+              ...(workflow.design ? { design: workflow.design } : {}),
+              ...(workflow.security ? { security: workflow.security } : {}),
+              ...(workflow.legal ? { legal: workflow.legal } : {}),
+              ...(api ? { api } : {}),
+              ...(database ? { database } : {}),
+              devops,
+              ...(depsReport ? { deps: depsReport } : {}),
+              performance,
+              ...(workflow.codeQuality ? { codeQuality: workflow.codeQuality } : {}),
+              failures: {
+                ...(apiAttempt && !apiAttempt.ok ? { api: apiAttempt.error } : {}),
+                ...(databaseAttempt && !databaseAttempt.ok ? { db: databaseAttempt.error } : {}),
+                ...(depsAttempt && !depsAttempt.ok ? { deps: depsAttempt.error } : {}),
+              },
+            }),
+          ),
+          profiles: profileAttempt?.ok ? profileAttempt.value.profiles : [],
+          ...(profileAttempt && !profileAttempt.ok ? { profileFailure: profileAttempt.error } : {}),
+          stacks: workflow.stacks.coverage,
+          mcp,
+          uncheckedZones: workflow.sections.unchecked.length,
+          uncheckedRequirements: requirements?.unchecked ?? 0,
+          unverifiedConfirmed: adversarial.unattested,
+          knownFindingIds: new Set(baselineIds),
+          ...(previousRun ? { previous: previousRun } : {}),
+          cost: marketCost,
+        })
+      : undefined
   const data: AuditReportData = {
     variant,
     layer: variant === "completion" ? "completion-audit" : variant === "release" ? "release" : "project-audit",
@@ -1409,9 +1775,9 @@ export async function buildAuditReport(
     commit,
     mode: "full",
     ...(options.baselineRef ? { baselineRef: options.baselineRef } : {}),
-    findings: workflow.findings.length,
-    confirmed: workflow.sections.confirmed,
-    hypothesis: workflow.sections.hypothesis,
+    findings: reportConfirmed.length + reportHypothesis.length,
+    confirmed: reportConfirmed,
+    hypothesis: reportHypothesis,
     unchecked: workflow.sections.unchecked,
     ...(workflow.graph
       ? {
@@ -1432,6 +1798,11 @@ export async function buildAuditReport(
     ...(workflow.nocowboy ? { nocowboy: workflow.nocowboy } : {}),
     ...(workflow.stacks.coverage.length > 0 ? { stacks: workflow.stacks.coverage } : {}),
     ...(workflow.rustGui ? { rustGui: workflow.rustGui } : {}),
+    ...(api ? { api } : {}),
+    ...(database ? { database } : {}),
+    ...(mcp ? { mcp } : {}),
+    ...(market ? { market } : {}),
+    ...(marketLayer ? { baselineIds } : {}),
     precision,
     adversarial,
     ...(agent ? { agent } : {}),
@@ -1446,7 +1817,7 @@ export async function buildAuditReport(
       detectorFamilies: detectors.length,
       baselineEntries: detectors.reduce((sum, detector) => sum + detector.after, 0),
       precisionCases: precision.cases,
-      findings: workflow.findings.length,
+      findings: reportConfirmed.length + reportHypothesis.length,
       agentCells: semantic?.coverage.checked.length ?? 0,
       agentCostUsd: semantic?.costUsd ?? 0,
       ...(semantic?.usage?.tokens !== undefined ? { agentTokens: semantic.usage.tokens } : {}),
@@ -1455,9 +1826,9 @@ export async function buildAuditReport(
     ...(options.sandbox ? { sandbox: options.sandbox } : {}),
     ...(qualityGate ? { qualityGate } : {}),
     command: options.command?.trim() || reproductionCommand(variant, version, date, options, attestations !== undefined),
-    ...(options.deps ? { deps: options.deps } : {}),
-    devops: options.devops ?? runDevopsAudit(root),
-    performance: options.performance ?? runPerfAudit(root),
+    ...(depsReport ? { deps: depsReport } : {}),
+    devops,
+    performance,
     ...(puppetMaster ? { puppetMaster } : {}),
   }
   const markdown = renderAuditReport(data)

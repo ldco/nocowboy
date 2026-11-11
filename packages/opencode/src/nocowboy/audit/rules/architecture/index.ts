@@ -2,7 +2,13 @@
 
 export * from "./types"
 export * from "./catalog"
-export { analyzeRiseFiles, runRiseAudit } from "./scan"
+export {
+  analyzeArtifactProfiles,
+  analyzeRiseFiles,
+  runArtifactProfiles,
+  runRiseAudit,
+  type ArtifactProfileAudit,
+} from "./scan"
 export { renderRiseSection, renderRiseSummary } from "./report"
 export {
   bcAliasFindings,

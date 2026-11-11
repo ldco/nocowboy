@@ -73,7 +73,13 @@ import { createFileHistoryStore } from "@/nocowboy/audit/metrics/history"
 import { buildMetricsReport } from "@/nocowboy/audit/metrics/report"
 import { buildReleaseReport, readReleaseVersion } from "@/nocowboy/audit/release-report"
 import type { MetricsReport } from "@/nocowboy/audit/metrics/types"
-import { formatFullAuditReportResult, writeFullAuditReport, type FullAuditReportResult } from "@/nocowboy/audit/full-report"
+import {
+  formatFullAuditReportResult,
+  runFullAuditReport,
+  writeFullAuditReport,
+  type FullAuditReportResult,
+} from "@/nocowboy/audit/full-report"
+import { resolveReportDate } from "@/nocowboy/audit/markdown"
 import { createLivePolicyAgent, loadAuditPolicy } from "@/nocowboy/audit/policy/live"
 import { policyCacheIdentity } from "@/nocowboy/audit/policy/models"
 import { secretValuesFromEnv } from "@/nocowboy/audit/policy/egress"
@@ -346,6 +352,90 @@ export async function runReleaseReport(
   } else {
     io.out(`audit release-report: wrote ${result.path} (${result.findings} finding(s), ${result.confirmed.length} confirmed)`)
   }
+  return 0
+}
+
+export interface ProjectReportArgs {
+  root?: string
+  date?: string
+  output?: string
+  /** Run the agent pass. Off by default: the scan-only run is deterministic. */
+  audit?: boolean
+  baselineRef?: string
+  attestations?: string
+  legalAttestations?: string
+  uiAttestations?: string
+  puppetmaster?: boolean
+  nativeGates?: boolean
+}
+
+/**
+ * `nocowboy audit project-report` — the publishable project-audit artifact:
+ * `docs/audit/<date>-project-audit.md` plus its JSON and SARIF sidecars.
+ *
+ * Scan-first by default. The agent pass is opt-in (`--audit`) because the
+ * published artifact must be reproducible: the same tree, date and baseline
+ * reference produce the same bytes. A scan-only run is labelled as such in the
+ * report and never claims agent coverage.
+ */
+export async function runProjectReport(args: ProjectReportArgs = {}, io: AuditIO = consoleIO): Promise<number> {
+  const root = resolveRoot(args.root)
+  const resolve = (value: string): string => (value.startsWith("/") ? value : join(root, value))
+  const read = (label: string, value: string | undefined): { text?: string; code?: number } => {
+    if (!value) return {}
+    try {
+      return { text: readFileSync(resolve(value), "utf-8") }
+    } catch (error) {
+      io.err(`audit project-report: cannot read ${label}: ${error instanceof Error ? error.message : String(error)}`)
+      return { code: 1 }
+    }
+  }
+  const attestations = read("attestations", args.attestations)
+  if (attestations.code !== undefined) return attestations.code
+  const legal = read("legal attestations", args.legalAttestations)
+  if (legal.code !== undefined) return legal.code
+  const ui = read("UI attestations", args.uiAttestations)
+  if (ui.code !== undefined) return ui.code
+
+  let date: string
+  try {
+    date = resolveReportDate(root, args.date)
+  } catch (error) {
+    io.err(`audit project-report: ${error instanceof Error ? error.message : String(error)}`)
+    return 1
+  }
+  const command = [
+    "nocowboy audit project-report",
+    `--date ${date}`,
+    ...(args.audit === true ? ["--audit"] : []),
+    ...(args.nativeGates === false ? ["--no-native-gates"] : []),
+    ...(args.output ? [`--output ${args.output}`] : []),
+  ].join(" ")
+
+  const result = await runFullAuditReport({
+    root,
+    audit: args.audit === true,
+    date,
+    command,
+    ...(args.output ? { output: resolve(args.output) } : {}),
+    ...(args.baselineRef ? { baselineRef: args.baselineRef } : {}),
+    ...(attestations.text ? { attestations: attestations.text } : {}),
+    ...(legal.text ? { legalAttestations: legal.text } : {}),
+    ...(ui.text ? { uiAttestations: ui.text } : {}),
+    ...(args.puppetmaster ? { puppetmaster: true } : {}),
+    ...(args.nativeGates === false ? { nativeGates: false } : {}),
+  })
+  if (result.cancelled) {
+    io.err("audit project-report: cancelled — no artifact was written")
+    return 2
+  }
+  if (!result.ok) {
+    io.err(`audit project-report: ${result.error ?? "the report could not be generated"}`)
+    return 1
+  }
+  io.out(formatFullAuditReportResult(result))
+  if (result.exitCode === 2) return 2
+  if (result.exitCode === 1) return 1
   return 0
 }
 
@@ -1579,6 +1669,58 @@ export const AuditCommand = cmd({
             ...(args.output ? { output: args.output } : {}),
             json: args.json,
           })
+          if (code !== 0) process.exitCode = code
+        },
+      })
+      .command({
+        command: "project-report",
+        describe:
+          "write the publishable project audit: docs/audit/<date>-project-audit.md + JSON/SARIF sidecars (deterministic)",
+        builder: (y: Argv) =>
+          y
+            .option("root", { type: "string", describe: "project root; defaults to the current directory" })
+            .option("date", {
+              type: "string",
+              describe: "deterministic generation date (YYYY-MM-DD); defaults to the last commit date",
+            })
+            .option("output", {
+              type: "string",
+              describe: "artifact path; defaults to docs/audit/<date>-project-audit.md",
+            })
+            .option("audit", {
+              type: "boolean",
+              default: false,
+              describe: "run the agent audit too (opt-in; the default scan-only run is deterministic)",
+            })
+            .option("baseline-ref", {
+              type: "string",
+              describe: "git revision whose baselines are the before side of the shrink report",
+            })
+            .option("attestations", {
+              type: "string",
+              describe: "independent verifier verdicts JSON file (adversarial section)",
+            })
+            .option("legal-attestations", {
+              type: "string",
+              describe: "152-FZ legal attestations JSON file (witness/date/reference per control)",
+            })
+            .option("ui-attestations", {
+              type: "string",
+              describe: "UI/UX manual-control attestations JSON file (witness/date/reference per control)",
+            })
+            .option("puppetmaster", {
+              type: "boolean",
+              default: false,
+              describe: "run the PuppetMaster 4 profile (static + native gates) in the report (opt-in)",
+            })
+            .option("native-gates", {
+              type: "boolean",
+              default: true,
+              describe:
+                "run the repository's own native gates inside the NoCowboy profile; --no-native-gates records them unchecked",
+            }),
+        handler: async (args: ProjectReportArgs) => {
+          const code = await runProjectReport(args)
           if (code !== 0) process.exitCode = code
         },
       })

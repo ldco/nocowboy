@@ -817,6 +817,17 @@ interface GateExecution {
 
 export type GateRunner = (gate: { command: readonly string[]; cwd: string }) => GateExecution
 
+export const SKIPPED_GATE_REASON =
+  "native gates were skipped for this run; regenerate with native gates enabled and run the gate directly"
+
+export const skippedGateRunner: GateRunner = () => ({
+  available: false,
+  exitCode: null,
+  stdout: "",
+  stderr: "",
+  reason: SKIPPED_GATE_REASON,
+})
+
 /** The repository's own gates; every command already exists in package.json. */
 export const NOCOWBOY_NATIVE_GATES: readonly NativeGateSpec[] = [
   { id: "typecheck", title: "Workspace typecheck", command: ["bun", "turbo", "typecheck"], cwd: "" },

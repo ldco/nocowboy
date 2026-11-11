@@ -168,6 +168,54 @@ function profileRun(result: ProfileScanResult): RiseProfileCoverage["status"] {
   return result.ranChecks.length > 0 ? "checked" : "unchecked"
 }
 
+/** What one artifact-profile pass produced, per profile. */
+export interface ArtifactProfileAudit {
+  findings: AuditFinding[]
+  profiles: RiseProfileCoverage[]
+}
+
+/**
+ * Artifact-profile pass only: detect every profile and run the implemented
+ * ones. Split out of `analyzeRiseFiles` so a report can apply RISE per profile
+ * (web, CLI/TUI, MCP, library, ...) without paying for the universal detectors,
+ * the graph, duplication or the dependency pass a second time.
+ *
+ * A detected scaffold is `unchecked` with its reason; an undetected profile is
+ * `empty`. Neither is ever a pass.
+ */
+export function analyzeArtifactProfiles(files: readonly SourceFile[]): ArtifactProfileAudit {
+  const normalized = files.map((file) => ({ path: normalizePath(file.path), source: file.source }))
+  const findings: AuditFinding[] = []
+  const detections: Array<{ id: string; detected: boolean; files: number; findings: number; ranChecks: readonly string[] }> = []
+  for (const profile of RISE_PROFILES) {
+    const detection = profile.detect(normalized)
+    if (!detection.detected || !profile.implemented) {
+      detections.push({ id: profile.id, detected: detection.detected, files: 0, findings: 0, ranChecks: [] })
+      continue
+    }
+    const result = profile.scan(normalized)
+    findings.push(...result.findings)
+    detections.push({
+      id: profile.id,
+      detected: true,
+      files: result.files,
+      findings: result.findings.length,
+      ranChecks: result.ranChecks,
+    })
+  }
+  return { findings, profiles: profileCoverage(RISE_PROFILES, detections) }
+}
+
+/**
+ * Repository-level artifact-profile pass. Reads the same tree `runRiseAudit`
+ * reads (including the extra extensions profiles and manifests need) and runs
+ * only the profile adapters.
+ */
+export function runArtifactProfiles(root: string): ArtifactProfileAudit {
+  const tree = loadContractTree(root, { extraExtensions: RISE_EXTRA_EXTENSIONS })
+  return analyzeArtifactProfiles(tree.files)
+}
+
 function profileCoverage(
   profiles: ReadonlyArray<{ id: string; title: string; implemented: boolean; scaffoldReason?: string; checks: readonly { ruleId: string }[] }>,
   detections: ReadonlyArray<{ id: string; detected: boolean; files: number; findings: number; ranChecks: readonly string[] }>,
@@ -226,24 +274,8 @@ export async function analyzeRiseFiles(
   findings.push(...nonIdempotentRetryFindings(sources))
   findings.push(...undeclaredDependencyFindings(normalized))
 
-  const profileFindings: AuditFinding[] = []
-  const detections: Array<{ id: string; detected: boolean; files: number; findings: number; ranChecks: readonly string[] }> = []
-  for (const profile of RISE_PROFILES) {
-    const detection = profile.detect(normalized)
-    if (!detection.detected || !profile.implemented) {
-      detections.push({ id: profile.id, detected: detection.detected, files: 0, findings: 0, ranChecks: [] })
-      continue
-    }
-    const result = profile.scan(normalized)
-    profileFindings.push(...result.findings)
-    detections.push({
-      id: profile.id,
-      detected: true,
-      files: result.files,
-      findings: result.findings.length,
-      ranChecks: result.ranChecks,
-    })
-  }
+  const profileScan = analyzeArtifactProfiles(normalized)
+  const profileFindings = profileScan.findings
 
   const stackRegistry = createStackPackRegistry(options.root ? { root: options.root } : {})
   const stacks = await runStackAudit({
@@ -262,8 +294,7 @@ export async function analyzeRiseFiles(
   const projectRan = new Set(options.projectRan ?? [])
   const ran = ranChecksFor(normalized, projectRan)
   const pillars = pillarCoverage(unique, ran, sources.length)
-  const profiles = profileCoverage(RISE_PROFILES, detections)
-  return { findings: unique, pillars, profiles, stacks: stacks.coverage, files: sources.length }
+  return { findings: unique, pillars, profiles: profileScan.profiles, stacks: stacks.coverage, files: sources.length }
 }
 
 interface RiseAuditOptions {
