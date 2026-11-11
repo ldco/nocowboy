@@ -294,7 +294,8 @@
       "description": "Harness: terminal OOM protection — PSI-вотчер и root guard вместо убийства процессов, memory admission на чекпоинтах аллокации (ADR-013/014)"
     },
     {
-      "tag": "v1.27.0"
+      "tag": "v1.27.0",
+      "description": "Audit: sandbox и trust boundary, triage, batch review, codex-level, домены и стеки, model policy, orchestrator, quality gate, market report, терминология и release acceptance; docs final rewrite, harness benchmark, контракт NUTAUSIK, config single source of truth"
     },
     {
       "tag": "v1.27.1"

@@ -1537,7 +1537,7 @@ _No roadmap items in this release._
 
 ---
 
-## v1.27.0
+## v1.27.0 — Audit: sandbox и trust boundary, triage, batch review, codex-level, домены и стеки, model policy, orchestrator, quality gate, market report, терминология и release acceptance; docs final rewrite, harness benchmark, контракт NUTAUSIK, config single source of truth
 
 - **DONE** Audit agent sandbox & trust boundary
   `verify:cmd cd packages/opencode && bun run test test/nocowboy/audit/sandbox.test.ts`
