@@ -103,7 +103,9 @@ reference when one is passed):
   Provenance comes from git history: the artifact is committed alongside the
   tree it describes;
 - every walker sorts its input; path lists and rule lists are sorted before they
-  reach the document;
+  reach the document, and every sort whose order reaches the artifact compares
+  code points (`compareCodepoints`), not `localeCompare`, which depends on the
+  host's default locale;
 - report artifacts are **never audit input**: `isAuditArtifact` recognises the
   markdown, JSON and SARIF this engine writes (by content, not by path, because
   `--output` accepts any path) and every repository walker skips them — a second
@@ -189,11 +191,17 @@ merged by earlier items that never recorded their baseline entries.
 Baseline: **877 -> 917 entries** (union update, nothing pruned). Evidence:
 `bun scripts/graph-audit.ts` (verify mode) exits 0 with `new findings: 0`.
 
+After the rebase, two more `graph/dead-exports` findings appeared from the
+trunk's own `budget.ts`: `ContainerLimitOptions` and `MemoryLimitInput` were
+exported by `fb18213af0` but imported nowhere. They are parameter types of
+exported functions, so the keyword was dropped in the trunk (`88dc254312`)
+instead of baselining dead API; the baseline needs no entry for them.
+
 ## Verification
 
 | Command | Result |
 |---------|--------|
 | `cd packages/opencode && bun run typecheck` | `tsgo --noEmit`, clean |
-| `cd packages/opencode && bun run test test/nocowboy/audit/` | 90 files, 90 passed |
+| `cd packages/opencode && bun run test test/nocowboy/audit/` | 91 files, 91 passed |
 | `bun scripts/graph-audit.ts` | exit 0, `new findings: 0` |
 | `bun packages/opencode/src/index.ts audit project-report --date 2026-11-11 --no-native-gates` | exit 0; the md/json/sarif bytes are identical whether the artifact is present-but-untracked (the generating state) or committed, and identical across a second run |
