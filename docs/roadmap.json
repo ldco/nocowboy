@@ -347,7 +347,7 @@
     {
       "id": "docs-final-rewrite",
       "title": "Docs final rewrite",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.27.0",
       "depends_on": [
         "audit-agent-sandbox",
@@ -392,8 +392,10 @@
       ],
       "started_at": "2026-11-11T18:00:00.000Z",
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-11T15:51:42.253Z"
+        "started_at": "2026-11-11T15:51:42.253Z",
+        "merged_at": "2026-11-11T15:56:41.446Z",
+        "merged_sha": "7cd77851f581c11fbe5f7110610f6034836a28c9",
+        "attempts": 1
       }
     }
   ],

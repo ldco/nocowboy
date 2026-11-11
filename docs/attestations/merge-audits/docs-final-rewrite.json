@@ -1,0 +1,158 @@
+{
+  "version": 2,
+  "feature": "docs-final-rewrite",
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "deepseek/deepseek-v4-pro"
+    },
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "840dc48ee559fa46fa9dbb7e601e83ac59db6d19",
+    "ac": [
+      {
+        "id": "ac-1-docs-describe-merged-code",
+        "status": "pass",
+        "evidence": "docs/releases/1.27.0.md:3-12 states it is a pre-release snapshot of merged work and discloses the package stays 1.26.8 until the release bump. roadmap-finished.json holds 19 v1.27.0 items all status=done; docs/roadmap.json has only 2 active (audit-release-acceptance=planned, docs-final-rewrite=in_review), and section 5 of the release notes explicitly excludes audit-release-acceptance. Every capability claim carries a resolving path:line anchor."
+      },
+      {
+        "id": "ac-2-code-anchors-resolve",
+        "status": "pass",
+        "evidence": "Spot-checked 18 anchors from WHY/RU and 5 from README.md; 0 broken. Verified: build.ts:133 allTargets, registry.ts:15 LazyCommand, renderer.ts:12 TuiRendererFactory, app.tsx:244 mountTui, permission/evaluate.ts:9, agent/agent.ts:145 Permission.fromConfig, provider/models.ts:8, models-snapshot.ts:64 prepareModelsSnapshot, mcp/lifecycle.ts:241 startOne, task-worktree.ts:12, roadmap/audit.ts:1187 run, orchestrator.ts:896 runAuditOrchestrator, quality-gate/core.ts:135 evaluateQualityGate, audit/registry.ts:1, nutausik mcp/index.ts:36 startMcpServer, config.ts:215 Info, session/system.ts:49 isRU, bench/cli.ts:12. README: build.ts:352 (copyFile models-snapshot.json), build.ts:456 (stamp installer version), models-snapshot.ts:1 (parseModelsSnapshot), root package.json packageManager=bun@1.3.14."
+      },
+      {
+        "id": "ac-3-readme-bilingual-assets",
+        "status": "pass",
+        "evidence": "README.md and README.ru.md exist (437/436 lines), cross-linked at line 3 of each, both embed logo/logo.svg (exists, 14204 bytes). Install section matches install.sh (sidecars.manifest validation at install.sh:44, PATH at :92-105, config copy) and the VERSION=1.18.1 template is honestly described as stamped by build.ts:456, not a release claim. packageManager bun@1.3.14 in root package.json matches the badge. Only image refs are logo/logo.svg; no reference to a non-existent screenshot/GIF. TUI screenshot is marked `unknown` (docs-final-rewrite.md:104-108, releases:140-143) rather than linking a fabricated/missing file — the honest resolution."
+      },
+      {
+        "id": "ac-4-why-honest-comparison",
+        "status": "pass",
+        "evidence": "docs/WHY_NOCOWBOY.md and docs/ru/WHY_NOCOWBOY.ru.md carry 8 honest weak spots, a 16-row comparison table with per-competitor source (GitHub README URL) and 'as of 2026-11-11' date (Cursor/Windsurf explicitly say no public repo, not guessed), and link the benchmark (analysis/harness-benchmark-2026-11-09.md, exists). Benchmark itself prints `not measured — reason` for every non-model run (line 14, 84-92)."
+      },
+      {
+        "id": "ac-5-supersede-no-hand-edit",
+        "status": "pass",
+        "evidence": "docs/reference/competitive-analysis.md has a SUPERSEDED banner plus a corrections table with anchors; docs/что-такое-ноковбой.md has the 'Исторический текст (2026-07-14)' banner plus a 2026-11-11 correction block for the 11-MCP-servers claim and the MIT-license row. No contradiction left. git show --stat HEAD lists 9 files and none are generated (ROADMAP.md/CHANGELOG.md absent); docs:check confirms generated docs in sync. docs/features/docs-final-rewrite.md is in the diff but is the explicitly hand-written feature page, not a generated page."
+      },
+      {
+        "id": "ac-6-release-notes-shipped-only",
+        "status": "pass",
+        "evidence": "docs/releases/1.27.0.md sections 1-4 list only shipped work, each with a verifiable anchor; section 5 lists 9 explicit limits/unchecked zones. Verified against code: AUDIT_DOMAINS=13 (exact list), STACK_CATALOG=47 implemented + 16 unimplemented = 63, orchestrator.ts:896 runAuditOrchestrator, market-report.ts/triage.ts/sandbox//policy//audit-mcp-hygiene.ts all exist. No unverifiable promise found."
+      },
+      {
+        "id": "ac-7-docs-check-green",
+        "status": "pass",
+        "evidence": "bun run docs:check exits 0: 'PASS version 1.26.8 (package, finished, roadmap, changelog)', 'Loaded 351 features across 64 versions (2 active)', 'Generated docs are in sync with docs/roadmap.json', 'known-issues.md version matches packages/opencode/package.json (1.26.8)'."
+      }
+    ],
+    "checks": [
+      {
+        "id": "security",
+        "status": "n/a",
+        "evidence": "Docs-only change: README.md, README.ru.md, docs/*. No code, no trust boundary touched."
+      },
+      {
+        "id": "data",
+        "status": "n/a",
+        "evidence": "No schema, DB, or data-path change; docs-only."
+      },
+      {
+        "id": "ui",
+        "status": "n/a",
+        "evidence": "No UI code; only the README logo/badge markup."
+      },
+      {
+        "id": "infra",
+        "status": "n/a",
+        "evidence": "No build/infra change; install.sh untouched (VERSION template left as is, correctly documented)."
+      },
+      {
+        "id": "deps",
+        "status": "n/a",
+        "evidence": "No new dependency; packageManager/version untouched."
+      },
+      {
+        "id": "architect_signoff",
+        "status": "n/a",
+        "evidence": "No new dependency, schema, or public API introduced; docs rewrite only, no rollback surface."
+      }
+    ],
+    "at": "2026-11-11T15:56:38.413Z"
+  },
+  "verify": {
+    "tree": "840dc48ee559fa46fa9dbb7e601e83ac59db6d19",
+    "commands": [
+      {
+        "cmd": "test -f 'README.ru.md'",
+        "exit": 0,
+        "duration_ms": 7
+      },
+      {
+        "cmd": "test -f 'docs/ru/WHY_NOCOWBOY.ru.md'",
+        "exit": 0,
+        "duration_ms": 6
+      },
+      {
+        "cmd": "test -f 'docs/features/docs-final-rewrite.md'",
+        "exit": 0,
+        "duration_ms": 10
+      },
+      {
+        "cmd": "bun run docs:check",
+        "exit": 0,
+        "duration_ms": 64
+      }
+    ],
+    "at": "2026-11-11T15:56:41.369Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/docs-final-rewrite",
+    "merged_sha": "7cd77851f581c11fbe5f7110610f6034836a28c9",
+    "head": "7cd77851f581c11fbe5f7110610f6034836a28c9",
+    "tree": "840dc48ee559fa46fa9dbb7e601e83ac59db6d19",
+    "at": "2026-11-11T15:56:41.446Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "7cd77851f581 vs 7cd77851f581"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-11T15:36:20.605Z"
+  }
+}
