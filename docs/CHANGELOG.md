@@ -1580,6 +1580,11 @@
   `verify:cmd cd packages/opencode && bun run test test/nocowboy/audit/market-report.test.ts`
   `verify:cmd cd packages/opencode && bun run test test/nocowboy/audit/graph/`
   `verify:typecheck`
+- **DONE** Audit terminology
+  `verify:file docs/reference/audit-terminology.md`
+  `verify:cmd cd packages/opencode && bun run test test/nocowboy/roadmap/`
+  `verify:cmd cd packages/opencode && bun run test test/nocowboy/audit/`
+  `verify:typecheck`
 
 ## v1.27.1
 

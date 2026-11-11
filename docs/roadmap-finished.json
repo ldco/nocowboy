@@ -12389,6 +12389,61 @@
         }
       ],
       "started_at": "2026-11-11T00:35:00.000Z"
+    },
+    {
+      "id": "audit-terminology",
+      "title": "Audit terminology",
+      "status": "done",
+      "version": "v1.27.0",
+      "depends_on": [
+        "audit-orchestrator",
+        "audit-batch-review",
+        "audit-quality-gate"
+      ],
+      "notes": "> Релиз v1.27.0. Устаканить словарь: `review`, `merge-gate`, `completion-audit`, `project-audit`, `scan`, `verify`. Сейчас одно слово «audit» означает и 0-LLM скан, и релизный гейт, и кнопку, а `in_review` исторически означал «смержено, ждёт audit #2».\n\n## Контекст\n\nВ коде и UI смешаны четыре разных вещи:\n\n- `audit #1` — детерминированный per-merge гейт (0 LLM);\n- `audit #2` — детерминированный whole-roadmap гейт (0 LLM), промоутит `merged → done`;\n- «Full audit» / `/audit` — кнопка, сейчас тоже детерминированный скан (0 LLM);\n- `review` — LLM-ревью агентом, но в разных местах это и item-review, и `/local-review` diff, и `worktree review` (отметка статуса), и ревью после фикса.\n\nПлюс историческая ловушка: `status.ts:44` — «Legacy \"review\" meant merged work awaiting audit #2». Сейчас `in_review` = reviewer ещё проверяет (до merge), `merged` = код в trunk, ждёт audit #2.\n\n**Короткая формула:**\n- `item-review` — LLM **до** merge, item против AC;\n- `merge-gate` — **0 LLM после** merge, changed files + one-hop;\n- `batch-review` — **LLM** после merge батча (или на integration branch до trunk), combined diff + interaction zone + shared contracts;\n- `completion-audit` — **0 LLM**, **весь roadmap**, агрегирует `batch-review` verdicts, промоутит `merged → done`;\n- `project-audit` — **agent/scan**, **весь проект**, ad-hoc по кнопке, ничего не промоутит;\n- `diff-review` — LLM, только diff, advisory.\n\n## Канонический словарь\n\n| Термин | LLM | Когда | Scope | Следствие | Артефакт |\n|---|---:|---|---|---|---|\n| **item-review** | да | до merge, в worktree item'а | item против AC/spec | APPROVED / REJECTED; без правок кода | вердикт reviewer в чате/review trail |\n| **merge-gate** (бывш. audit #1) | **0** | при merge | changed files + one-hop; post-merge level-A verify + merge integrity | merge/merged разрешён или отклонён | запись в review trail; без отдельного отчёта |\n| **batch-review** | **да** | после merge батча (или на integration branch до trunk) | combined diff батча + one-hop interaction zone + shared contracts (types/API/DB/i18n/permissions) | блокирует следующий батч/merge; re-open затронутых item'ов | вердикт reviewer + findings |\n| **completion-audit** (бывш. audit #2) | **0** | когда roadmap-прогон исчерпан | все merged/done фичи + full scan + `batch-review` verdicts | `merged → done` или возврат в `in_progress`; single-flight | `docs/audit/<date>-completion-audit.md` (+ sidecars) |\n| **project-audit** (кнопка) | да (Codex-level), сейчас 0 | в любой момент, ad-hoc | весь проект на текущем HEAD | ничего не промоутит; findings → triage | `docs/audit/<date>-project-audit.md` (+ JSON/SARIF) |\n| **diff-review** (`/local-review`) | да | в любой момент | diff ветки / uncommitted | advisory; не гейт; фикс — отдельный шаг | ревью в чате; без файла |\n| **scan** | **0** | перед агентом/по запросу | правила, graph, packs, assets | findings/coverage | отчёт скана |\n| **verify** / **test** | **0** | перед merge и в completion-audit | тесты, typecheck, lint, verify-директивы | pass/fail | вывод команд |\n\n**Инварианты:**\n1. Слово `audit` не применяется к 0-LLM прогону. 0-LLM — это `scan`/`verify`/`merge-gate`/`completion-audit` (гейт), но не «аудит».\n2. `review` — только LLM-ревью. `worktree review` — это не ревью, а смена статуса `in_review`; в UI называть «item review started».\n3. `completion-audit` не запускается на каждую фичу: только когда `merged > 0`, `inReview = 0`, `inProgress = 0`, `ready = 0` (или preflight/boundary).\n4. `project-audit` не меняет roadmap; `completion-audit` — единственный, кто промоутит в `done`.\n5. `completion-audit` **не делает новый LLM-проход**: семантику батча даёт `batch-review`; полный LLM-аудит — `project-audit`.\n5. `merge-gate` не является LLM-ревью. После merge **item'а** LLM-ревью нет; `batch-review` — LLM после **батча**, не после каждого item.\n\n## Статусы roadmap\n\n| Статус | Значение | Кто переводит |\n|---|---|---|\n| `in_progress` | item в работе | worker/conductor |\n| `in_review` | **item-review** идёт (reviewer, до merge) | `worktree review` |\n| `merged` | код в trunk, **ждёт completion-audit** | harness finish |\n| `done` | completion-audit прошёл | только completion-audit |\n\nНе называть `merged` «reviewed»: ревью было до merge, а `merged` ждёт именно completion-audit.\n\n## Переименования\n\n| Где | Сейчас | Канон |\n|---|---|---|\n| CLI | `audit full` (0-LLM) | `scan full` |\n| CLI | `audit` (agent, после Codex-level) | `project-audit` |\n| CLI | `roadmap-audit` | `completion-audit` |\n| TUI | `audit.full` / «Full audit» | `project.audit` / «Project audit» |\n| TUI | `session.roadmap` | без изменений («Finish roadmap») |\n| Код/комментарии | `audit #1` | `merge-gate` |\n| Код/комментарии | `audit #2` | `completion-audit` |\n| Документы | `audit full` как «аудит» | `scan` или `project-audit` — по смыслу |\n| Отчёт | «Full audit report» | «Project audit report»; completion — «Completion audit report» |\n| Путь отчёта | `docs/audit/<date>-audit.md` для обоих | `docs/audit/<date>-project-audit.md` и `docs/audit/<date>-completion-audit.md` (не перезаписывать друг друга) |\n| `status.ts` legacy-текст | «review meant merged» | убрать/переписать: `merged` = awaiting completion-audit |\n\n`/local-review` и `/local-review-uncommitted` остаются, но в документации — `diff-review`.\n\n## Что делает\n\n1. Создать canonical `docs/reference/audit-terminology.md` (после docs-lifecycle) и сослаться из `AGENTS.md`.\n2. Переименовать CLI/TUI/отчёты по таблице; добавить алиасы только на один релиз, затем удалить (zero legacy: алиасы не остаются).\n3. Переписать комментарии/доки: `audit #1` → `merge-gate`, `audit #2` → `completion-audit`; убрать legacy-смысл `review`.\n4. Обновить `docs/backlog/1.27.0/audit-orchestrator.md`, `audit-codex-level.md`, `audit-release-acceptance.md` под словарь.\n5. Тесты: UI/CLI содержат канонические названия; `rg` по `audit #1|audit #2` в user-facing тексте = 0; `audit` не маркирует 0-LLM прогон.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/roadmap/audit.ts` — completion-audit\n- `packages/opencode/src/nocowboy/roadmap/task-worktree.ts` — merge-gate (audit diff + level A + merge integrity)\n- `packages/opencode/src/nocowboy/tool/worktree.ts` — `auditIfDrained`, statuses\n- `packages/opencode/src/cli/cmd/audit.ts` — scan/audit split\n- `packages/opencode/src/nocowboy/autopilot/command.ts` — `/audit`, `/roadmap-audit`\n- `packages/opencode/src/nocowboy/cli/cmd/tui/app.tsx` — `audit.full`, `session.roadmap`\n- `packages/opencode/src/nocowboy/roadmap/status.ts` — legacy `review` comment\n- `docs/backlog/1.27.0/audit-codex-level.md`, `audit-orchestrator.md` — словарь\n\n## AC\n\n- [ ] `docs/reference/audit-terminology.md` существует; словарь из §«Канонический словарь» зафиксирован; ссылка из `AGENTS.md`.\n- [ ] CLI/TUI используют `scan` / `project-audit` / `completion-audit` / `merge-gate` / `item-review`; алиасы удалены после одного релиза.\n- [ ] `audit` не используется для 0-LLM прогона; `scan`/`verify` — явно.\n- [ ] `batch-review` определён и отделён от `item-review` / `merge-gate` / `completion-audit`; в UI/CLI нет смешения.\n- [ ] `merged` описан как «ожидает completion-audit»; legacy-смысл `review` удалён.\n- [ ] Отчёты: «Project audit report» vs «Completion audit report»; пути различаются (`-project-audit` / `-completion-audit`) и не перезаписывают друг друга; `merge-gate` не пишет отдельный отчёт.\n- [ ] `rg -n \"audit #1|audit #2\"` в user-facing тексте/UI = 0; в коде — канонические имена.\n- [ ] `audit-orchestrator.md`, `audit-codex-level.md`, `audit-release-acceptance.md` используют один словарь.\n- [ ] Тесты на UI-лейблы/команды; `bun run typecheck` — зелёный.\n\n**Priority:** P1\n\n**Version при импорте:** v1.27.0\n\nSource: docs/backlog/working/1.27.0/audit-terminology.md",
+      "source": "docs/backlog/finished/1.27.0/audit-terminology.md",
+      "verify": [
+        {
+          "type": "file",
+          "path": "docs/reference/audit-terminology.md"
+        },
+        {
+          "type": "cmd",
+          "command": "cd packages/opencode && bun run test test/nocowboy/roadmap/"
+        },
+        {
+          "type": "cmd",
+          "command": "cd packages/opencode && bun run test test/nocowboy/audit/"
+        },
+        {
+          "type": "typecheck"
+        }
+      ],
+      "started_at": "2026-11-11T17:00:00.000Z",
+      "review": {
+        "started_at": "2026-11-11T15:23:40.081Z",
+        "merged_at": "2026-11-11T15:32:11.177Z",
+        "merged_sha": "b378de65ca2f86bc920856e406a0bb6a2c153b81",
+        "attempts": 1,
+        "audit": {
+          "ok": true,
+          "at": "2026-11-11T15:34:27.985Z",
+          "head": "ea9327888f7f0a69914d3790cbea00e0afa5f94b",
+          "command": "completion verify (1 feature(s))",
+          "mode": "completion",
+          "scope": {
+            "features": [
+              "audit-terminology"
+            ],
+            "mergedSinceLast": [
+              "audit-terminology"
+            ],
+            "dependents": [],
+            "reason": "completion audit: 1 merged feature(s) awaiting promotion (audit-terminology) + 0 one-hop dependent(s) (none)"
+          }
+        },
+        "completed_at": "2026-11-11T15:34:27.985Z"
+      }
     }
   ],
   "status_model": 2
