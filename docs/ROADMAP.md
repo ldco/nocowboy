@@ -116,5 +116,9 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/docs-final-rewrite.md
+  `verify:file README.ru.md`
+  `verify:file docs/ru/WHY_NOCOWBOY.ru.md`
+  `verify:file docs/features/docs-final-rewrite.md`
+  `verify:cmd bun run docs:check`
 
 ---
