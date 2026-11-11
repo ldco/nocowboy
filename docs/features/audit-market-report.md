@@ -47,7 +47,7 @@ accessibility`, `API`, `Database`, `Baseline and shrink`, `Precision`,
 | Path | Responsibility |
 |------|----------------|
 | `packages/opencode/src/nocowboy/audit/market-report.ts` | coverage ledger, risk score, previous-run comparison, market sections |
-| `packages/opencode/src/nocowboy/audit/artifacts.ts` | "a report is never audit input" detection used by every walker |
+| `packages/opencode/src/nocowboy/audit/artifacts.ts` | "a report is never audit input" detection used by every walker, and the path predicate that makes a self-written artifact a satisfied reference |
 | `packages/opencode/src/nocowboy/audit/release-report.ts` | assembles the run (domain adapters, profiles, MCP, deps, API, DB) and renders the document |
 | `packages/opencode/src/nocowboy/audit/full-report.ts` | `runFullAuditReport`, `writeFullAuditReport` — variant, date, sidecars |
 | `packages/opencode/src/cli/cmd/audit.ts` | `audit project-report` subcommand |
@@ -91,12 +91,17 @@ points: that is the only way the score stays honest about what was not run.
 
 ## Determinism
 
-The artifact is a pure function of the tree, the `--date` and the baseline
-reference:
+The artifact is a pure function of the tree and the `--date` (plus the baseline
+reference when one is passed):
 
 - no clock (the date comes from `--date` or, by default, the last commit date),
   no locale-dependent formatting, no wall-clock latency in the document (the
   section says where timings live instead);
+- **no HEAD is recorded**: the report carries `Version`, `Generated`, `Layer`,
+  `Mode`, `Report`, `Reference baseline` and `Reproduce`, but no commit id, so
+  the bytes cannot change merely because the artifact itself was committed.
+  Provenance comes from git history: the artifact is committed alongside the
+  tree it describes;
 - every walker sorts its input; path lists and rule lists are sorted before they
   reach the document;
 - report artifacts are **never audit input**: `isAuditArtifact` recognises the
@@ -104,12 +109,17 @@ reference:
   `--output` accepts any path) and every repository walker skips them — a second
   run cannot count the first run's artifact as a source file, an API config or
   a documentation asset;
+- a path this engine itself writes is **never a stale reference**: a doc may
+  cite `docs/audit/<date>-project-audit.md`, and the reference is satisfied by
+  the artifact the run produces even before that artifact is git-tracked, so the
+  finding count cannot move with the artifact's trackedness;
 - the previous run is read strictly earlier than `--date`, so the same-day
   artifact is not its own baseline.
 
 Same tree + same `--date` + same baseline gives the same bytes in the markdown,
-the JSON and the SARIF sidecar. A test asserts this for all three files, and the
-release procedure checks the hash of a second run.
+the JSON and the SARIF sidecar, whether the artifact is present but untracked
+(the generating state) or committed. A test asserts the byte identity for all
+three files; the release procedure re-generates and compares the three hashes.
 
 ## CLI surface
 
@@ -184,7 +194,6 @@ Baseline: **877 -> 917 entries** (union update, nothing pruned). Evidence:
 | Command | Result |
 |---------|--------|
 | `cd packages/opencode && bun run typecheck` | `tsgo --noEmit`, clean |
-| `cd packages/opencode && bun test test/nocowboy/audit/market-report.test.ts` | 47 pass, 0 fail |
-| `cd packages/opencode && bun test test/nocowboy/audit/` | 90 files, graph ratchet test passes |
+| `cd packages/opencode && bun run test test/nocowboy/audit/` | 90 files, 90 passed |
 | `bun scripts/graph-audit.ts` | exit 0, `new findings: 0` |
-| artifact regeneration, second run | JSON sha256 identical across both runs |
+| `bun packages/opencode/src/index.ts audit project-report --date 2026-11-11 --no-native-gates` | exit 0; the md/json/sarif bytes are identical whether the artifact is present-but-untracked (the generating state) or committed, and identical across a second run |

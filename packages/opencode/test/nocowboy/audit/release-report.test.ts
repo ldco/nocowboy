@@ -285,7 +285,7 @@ describe("release report", () => {
     expect(result.markdown).not.toContain("imports itself")
   })
 
-  test("is idempotent for the same version, date and commit even when the run duration changes", async () => {
+  test("is idempotent for the same version and date even when the run duration changes", async () => {
     const root = fixture()
     let run = 0
     const base = deps()

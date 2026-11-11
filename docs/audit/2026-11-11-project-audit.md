@@ -2,7 +2,6 @@
 
 - **Version:** `1.26.8`
 - **Generated:** 2026-11-11
-- **Commit:** `c8c2e35be540`
 - **Layer:** project-audit — scan only (no agent pass)
 - **Mode:** `full`
 - **Report:** `full`
@@ -11,29 +10,29 @@
 
 ## Executive summary
 
-**Verdict: CRITICAL risk (98/100).** 230 confirmed and 2164 hypothesis finding(s) (confirmed: critical 58, error 22, warning 150, info 0; hypothesis: critical 4, error 35, warning 1613, info 512) over 3234 file(s) in scope.
+**Verdict: CRITICAL risk (98/100).** 230 confirmed and 2163 hypothesis finding(s) (confirmed: critical 58, error 22, warning 150, info 0; hypothesis: critical 4, error 35, warning 1612, info 512) over 3234 file(s) in scope.
 
 - Domains: **10/10** checked, **0** unchecked (each named in the coverage map).
 - Artifact profiles (RISE): **3** checked, **5** empty, **1** unchecked — a detected scaffold is never a pass.
 - StackPacks: **15** detected — 15 checked, 0 empty, 0 unchecked.
 - Holes: **3** named unchecked zone(s) and **0** unchecked requirement(s). They are reported, not counted as clean.
 - Evidence: **85** confirmed finding(s) have no independent verdict.
-- Findings: **2394** total = 2075 from the workflow scan + 319 from the deps, API, DB and profile adapters.
-- Top rules: `graph/dead-exports` (723), `asset/markdown-stale-reference` (316), `asset/css-magic-spacing` (303).
+- Findings: **2393** total = 2074 from the workflow scan + 319 from the deps, API, DB and profile adapters.
+- Top rules: `graph/dead-exports` (723), `asset/markdown-stale-reference` (315), `asset/css-magic-spacing` (303).
 - Agent pass: **not run** (scan-only artifact; the agent section says so). Cost: 0 cell(s), $0.0000, 0 cache hit(s).
-- Trend vs `2026-11-09`: findings 2006 → 2394 (+388 worse), risk not recorded in the previous artifact. Note: the previous run recorded no per-domain status (older artifact), so only the totals are compared.
+- Trend vs `2026-11-09`: findings 2006 → 2393 (+387 worse), risk not recorded in the previous artifact. Note: the previous run recorded no per-domain status (older artifact), so only the totals are compared.
 
 This report is generated from one run of the audit engine. A domain marked `unchecked` did not run: the absence of findings there is a gap in coverage, not evidence of quality.
 
 ## Risk score
 
-- Score: **98/100** — band **critical** (2945 raw point(s)).
+- Score: **98/100** — band **critical** (2944 raw point(s)).
 - Bands: low < 20, moderate < 40, elevated < 60, high < 80, critical ≥ 80.
 
 | driver | count | points |
 | --- | ---: | ---: |
 | confirmed findings | 230 | 1162 |
-| hypothesis findings | 2164 | 1695 |
+| hypothesis findings | 2163 | 1694 |
 | unchecked domains | 0 | 0 |
 | named unchecked zones | 3 | 3 |
 | confirmed findings without an independent verdict | 85 | 85 |
@@ -57,7 +56,7 @@ Domain counts are per-domain scope and may overlap: one finding can belong to se
 | `devops` DevOps and infrastructure | checked | 2 | 8 | 0 | 0 | `## DevOps` |
 | `deps` Dependencies | checked | — | 145 | 145 | 139 | `## Dependency audit (supply chain)` |
 | `perf` Performance | checked | 82 | 0 | 0 | 22 | `## Performance` |
-| `code-quality` Code quality | checked | — | 5551 | 5551 | 0 | `## Code quality` |
+| `code-quality` Code quality | checked | — | 5560 | 5560 | 0 | `## Code quality` |
 
 ### Artifact profiles (RISE applied per profile)
 
@@ -101,9 +100,9 @@ Every detected StackPack ran its rules. Rule evidence is in `## Stack packs`.
 
 | metric | previous | current | delta |
 | --- | ---: | ---: | ---: |
-| total findings | 2006 | 2394 | +388 worse |
+| total findings | 2006 | 2393 | +387 worse |
 | confirmed findings | 85 | 230 | +145 worse |
-| hypothesis findings | 1921 | 2164 | +243 worse |
+| hypothesis findings | 1921 | 2163 | +242 worse |
 | unchecked zones | 7 | 3 | -4 better |
 | unchecked domains | n/a | 0 | n/a |
 | risk score (higher is worse) | n/a | 98 (critical) | n/a |
@@ -375,7 +374,7 @@ Tool-level checks (RISE MCP profile): **checked** — 1/2 check(s) ran over 2216
   - trend: known
 - … 190 more finding(s) are listed in the JSON sidecar
 
-### Hypothesis (2164)
+### Hypothesis (2163)
 
 - `packages/app/src/api/client.ts:17` **warning** hypothesis `any/graph/dead-exports` — export `DIRECTORY_HEADER` has no consumer outside the entrypoint allowlist
   - evidence: exported as `DIRECTORY_HEADER`
@@ -617,11 +616,11 @@ Tool-level checks (RISE MCP profile): **checked** — 1/2 check(s) ran over 2216
   - repro: `bun scripts/graph-audit.ts`
   - cost: deterministic rule scan — 0 model calls
   - trend: known
-- … 2124 more finding(s) are listed in the JSON sidecar
+- … 2123 more finding(s) are listed in the JSON sidecar
 
 ## Run summary
 
-- Findings: **2394** (confirmed 230, hypothesis 2164, confirmed share 9.6%)
+- Findings: **2393** (confirmed 230, hypothesis 2163, confirmed share 9.6%)
 - Unchecked domains: **0** of 10; unchecked zones: **3**
 - Graph: 3221 source file(s), 3217 with structured AST, 1110 finding(s)
 - Self re-exports: **201** statement(s) in 201 file(s) — namespace convention, non-blocking coverage
@@ -1063,7 +1062,7 @@ SBOM: 1720 component(s), CycloneDX 1.5.
 | css | 518 |
 | dependency | 145 |
 | json | 11 |
-| markdown | 338 |
+| markdown | 337 |
 | sql | 31 |
 | typescript | 71 |
 | yaml | 1 |
@@ -1073,7 +1072,7 @@ SBOM: 1720 component(s), CycloneDX 1.5.
 | rule | findings | confirmed |
 | --- | ---: | ---: |
 | `graph/dead-exports` | 723 | 0 |
-| `asset/markdown-stale-reference` | 316 | 0 |
+| `asset/markdown-stale-reference` | 315 | 0 |
 | `asset/css-magic-spacing` | 303 | 0 |
 | `graph/self-reexport` | 202 | 0 |
 | `graph/unreachable-symbols` | 168 | 0 |
@@ -1120,7 +1119,7 @@ SBOM: 1720 component(s), CycloneDX 1.5.
 | domain | findings | confirmed |
 | --- | ---: | ---: |
 | `graph` | 1110 | 17 |
-| `asset` | 878 | 0 |
+| `asset` | 877 | 0 |
 | `deps` | 145 | 145 |
 | `api` | 126 | 0 |
 | `language` | 68 | 68 |
@@ -1130,13 +1129,13 @@ SBOM: 1720 component(s), CycloneDX 1.5.
 
 ## Code quality
 
-5551 finding(s) across 7 categories; 0 unchecked language(s).
+5560 finding(s) across 7 categories; 0 unchecked language(s).
 
 | category | checks | corpus | findings | confirmed | gate |
 | --- | ---: | ---: | ---: | ---: | --- |
-| `structure` | 6 | 2 | 1748 | 1748 | advisory |
+| `structure` | 6 | 2 | 1749 | 1749 | advisory |
 | `reliability` | 7 | 3 | 578 | 578 | blocking |
-| `types` | 2 | 2 | 2576 | 2576 | advisory |
+| `types` | 2 | 2 | 2584 | 2584 | advisory |
 | `tests` | 3 | 2 | 128 | 128 | blocking |
 | `documentation` | 3 | 2 | 48 | 48 | advisory |
 | `cleanliness` | 3 | 2 | 473 | 473 | advisory |
@@ -3088,10 +3087,10 @@ Blocking (clean-corpus FP=0, proven by tests): `security/auth-weak-password-hash
 
 ## Hypothesis findings
 
-2164 finding(s) need evidence before they can gate a merge. Top rules:
+2163 finding(s) need evidence before they can gate a merge. Top rules:
 
 - `graph/dead-exports`: 723
-- `asset/markdown-stale-reference`: 316
+- `asset/markdown-stale-reference`: 315
 - `asset/css-magic-spacing`: 303
 - `graph/self-reexport`: 202
 - `graph/unreachable-symbols`: 168
@@ -3118,7 +3117,7 @@ Unchecked zones: **3**
 | detector | before | after | fixed | new | unseen | budget |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | `graph` | 917 | 917 | 2 | 0 | 7 | 917 / 1224 OK |
-| `workflow` | 949 | 949 | 21 | 644 | 7 | 949 / 1285 OK |
+| `workflow` | 949 | 949 | 21 | 643 | 7 | 949 / 1285 OK |
 | `boundary` | 4 | 4 | 0 | 0 | 3 | 4 / 4 OK |
 
 ### graph
@@ -3212,7 +3211,7 @@ Corpus: 52 case(s) — 27 confirmed, 0 false; result: OK
 - Confirmed findings: 85
 - Confirmed findings with a verdict: 0
 - Confirmed findings without a verdict: 85
-- Classification: confirmed **0**, hypothesis **1990**, unchecked **85**
+- Classification: confirmed **0**, hypothesis **1989**, unchecked **85**
 - not run: no independent verifier attestation was supplied (pass --attestations <file>); 85 confirmed finding(s) have no independent verdict
 
 Confirmed findings with no verdict (85):
@@ -3288,7 +3287,7 @@ Confirmed findings with no verdict (85):
 | detector families | 3 |
 | baseline entries compared | 1870 |
 | clean-corpus cases | 52 |
-| findings | 2394 |
+| findings | 2393 |
 | agent cells | 0 |
 | agent spend (USD) | 0.0000 |
 | cache hits | 0 |
@@ -3301,5 +3300,5 @@ Measured wall-clock latency is deliberately not rendered: it differs between ide
 nocowboy audit project-report --date 2026-11-11 --no-native-gates
 ```
 
-The report is deterministic for the same version, commit and `--date`: it reads no clock and no local seen-state.
-`Commit:` names the audited tree's HEAD at generation time; the artifact itself is committed in the following commit.
+The report is deterministic for the same version and `--date` over the same tree: it reads no clock, no locale and no local seen-state, and it records no HEAD, so the bytes do not change merely because the artifact itself was committed.
+Provenance comes from git history: the artifact is committed alongside the tree it describes.

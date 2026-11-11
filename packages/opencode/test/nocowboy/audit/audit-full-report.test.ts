@@ -258,4 +258,58 @@ describe("full audit report", () => {
     expect(result.sidecars!.json).toBe(join(root, "custom", "manual.json"))
     expect(result.sidecars!.sarif).toBe(join(root, "custom", "manual.sarif.json"))
   })
+
+  test("its own artifact is a fixed point: a second report over the same tree is byte-identical", async () => {
+    const root = fixture()
+    write(root, "docs/features/report.md", "See `docs/audit/2026-11-07-project-audit.md`.\n")
+    // First run: the real scan over a tree WITHOUT the artifact; it writes it.
+    const first = await buildAuditReport({ root, variant: "full", version: "9.9.9", date: "2026-11-07" })
+    const firstMarkdown = readFileSync(first.path, "utf-8")
+    const firstJson = readFileSync(first.sidecars!.json, "utf-8")
+    const firstSarif = readFileSync(first.sidecars!.sarif, "utf-8")
+    expect(firstMarkdown).toContain("# NoCowboy")
+    // Second run: the same tree now WITH the artifact the first run wrote. The
+    // doc cites it; that reference must not change the finding set or the bytes.
+    const second = await buildAuditReport({ root, variant: "full", version: "9.9.9", date: "2026-11-07" })
+    expect(second.markdown).toBe(firstMarkdown)
+    expect(readFileSync(second.sidecars!.json, "utf-8")).toBe(firstJson)
+    expect(readFileSync(second.sidecars!.sarif, "utf-8")).toBe(firstSarif)
+  })
+})
+
+describe("full audit report — no HEAD in the artifact", () => {
+  test("never asks git for HEAD and never renders a commit id", async () => {
+    const root = fixture()
+    const calls: string[] = []
+    const at = (head: string): ReleaseReportDeps => ({
+      ...deps(),
+      gitText: (args) => {
+        calls.push(args[0] ?? "")
+        return args[0] === "rev-parse" ? head : undefined
+      },
+    })
+    const first = await buildAuditReport(
+      { root, variant: "full", version: "9.9.9", date: "2026-11-07", output: join(root, "out", "a.md") },
+      at("abc123def456"),
+    )
+    const firstMarkdown = first.markdown
+    const firstSarif = readFileSync(first.sidecars!.sarif, "utf-8")
+    // A different HEAD between two runs must not reach the artifact: the commit
+    // is not an input, so committing the artifact cannot change its own bytes.
+    const second = await buildAuditReport(
+      { root, variant: "full", version: "9.9.9", date: "2026-11-07", output: join(root, "out", "b.md") },
+      at("0123456789ab"),
+    )
+    expect(calls).not.toContain("rev-parse")
+    expect(second.markdown).toContain("- **Generated:** 2026-11-07")
+    expect(second.markdown).not.toContain("Commit:")
+    expect(second.markdown).not.toContain("abc123def456")
+    expect(second.markdown).not.toContain("0123456789ab")
+    const sarif = JSON.parse(readFileSync(second.sidecars!.sarif, "utf-8")) as {
+      runs: Array<{ properties: { audit: Record<string, unknown> } }>
+    }
+    expect(Object.keys(sarif.runs[0]!.properties.audit).sort()).toEqual(["date", "layer", "variant", "version"])
+    expect(second.markdown).toBe(firstMarkdown)
+    expect(readFileSync(second.sidecars!.sarif, "utf-8")).toBe(firstSarif)
+  })
 })

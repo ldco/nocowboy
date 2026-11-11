@@ -106,6 +106,36 @@ describe("markdown package-relative references", () => {
     const result = runAssetAudit({ root, types: ["markdown"] })
     expect(result.findings).toEqual([])
   })
+
+  test("a report-artifact reference is a fixed point: absent, untracked and tracked agree", () => {
+    const doc =
+      "The artifact is `docs/audit/2026-11-11-project-audit.md` and `docs/audit/2026-11-11-project-audit.sarif.json`.\n"
+
+    // Tree WITHOUT the artifact: a doc that cites the run's own output.
+    const without = project({ "docs/readme.md": doc })
+    Bun.spawnSync(["git", "-C", without, "init", "-q"])
+    Bun.spawnSync(["git", "-C", without, "add", "."])
+    const findingsWithout = runAssetAudit({ root: without, types: ["markdown"] }).findings
+
+    // Same tree WITH the artifact, present but untracked: the generating state.
+    const withArtifact = project({
+      "docs/readme.md": doc,
+      "docs/audit/2026-11-11-project-audit.md": "# NoCowboy Project Audit\n\nThis audit report is generated.\n",
+    })
+    Bun.spawnSync(["git", "-C", withArtifact, "init", "-q"])
+    Bun.spawnSync(["git", "-C", withArtifact, "add", "docs/readme.md"])
+    const findingsUntracked = runAssetAudit({ root: withArtifact, types: ["markdown"] }).findings
+
+    // Tracked.
+    Bun.spawnSync(["git", "-C", withArtifact, "add", "docs/audit/2026-11-11-project-audit.md"])
+    const findingsTracked = runAssetAudit({ root: withArtifact, types: ["markdown"] }).findings
+
+    // The run's own output is a fixed point: the artifact is never stale and
+    // never scanned as a source, so all three states give the same finding set.
+    expect(findingsWithout.filter((f) => f.ruleId === "asset/markdown-stale-reference")).toEqual([])
+    expect(findingsUntracked).toEqual(findingsWithout)
+    expect(findingsTracked).toEqual(findingsWithout)
+  })
 })
 
 describe("CSS token definitions", () => {

@@ -62402,37 +62402,6 @@
           "ruleIndex": 30,
           "level": "warning",
           "message": {
-            "text": "backticked repository path does not exist: docs/audit/2026-11-11-project-audit.md"
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "docs/features/audit-market-report.md"
-                },
-                "region": {
-                  "startLine": 145
-                }
-              }
-            }
-          ],
-          "properties": {
-            "language": "markdown",
-            "severity": "warning",
-            "confidence": "hypothesis",
-            "detector": "deterministic",
-            "ruleVersion": "1.0.0",
-            "evidence": [
-              "docs/audit/2026-11-11-project-audit.md"
-            ],
-            "repro": "nocowboy audit full (asset detector)"
-          }
-        },
-        {
-          "ruleId": "markdown/asset/markdown-stale-reference",
-          "ruleIndex": 30,
-          "level": "warning",
-          "message": {
             "text": "backticked repository path does not exist: packages/opencode/src/nocowboy/mcp/audit.ts"
           },
           "locations": [
@@ -78343,8 +78312,7 @@
           "variant": "full",
           "layer": "project-audit",
           "version": "1.26.8",
-          "date": "2026-11-11",
-          "commit": "c8c2e35be540"
+          "date": "2026-11-11"
         }
       }
     }

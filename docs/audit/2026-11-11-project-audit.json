@@ -3,9 +3,8 @@
   "layer": "project-audit",
   "version": "1.26.8",
   "date": "2026-11-11",
-  "commit": "c8c2e35be540",
   "mode": "full",
-  "findings": 2394,
+  "findings": 2393,
   "confirmed": [
     {
       "id": "af_ac00f84b24b9bc8f43d11e57f15970ae",
@@ -33418,22 +33417,6 @@
       "message": "backticked repository path does not exist: src/nocowboy/audit/incremental"
     },
     {
-      "id": "af_1dd0bee2d108f8fa83f78d3dc03f89dd",
-      "language": "markdown",
-      "ruleId": "asset/markdown-stale-reference",
-      "ruleVersion": "1.0.0",
-      "severity": "warning",
-      "confidence": "hypothesis",
-      "detector": "deterministic",
-      "path": "docs/features/audit-market-report.md",
-      "line": 145,
-      "evidence": [
-        "docs/audit/2026-11-11-project-audit.md"
-      ],
-      "repro": "nocowboy audit full (asset detector)",
-      "message": "backticked repository path does not exist: docs/audit/2026-11-11-project-audit.md"
-    },
-    {
       "id": "af_8e62382652609fb31cc023ea990ffb5f",
       "language": "markdown",
       "ruleId": "asset/markdown-stale-reference",
@@ -42124,7 +42107,7 @@
       "before": 949,
       "after": 949,
       "fixed": 21,
-      "new": 644,
+      "new": 643,
       "unseen": 7,
       "shrink": {
         "kind": "workflow",
@@ -42539,8 +42522,8 @@
           "cq-ts-structure-clean",
           "cq-ts-structure-defect"
         ],
-        "findings": 1748,
-        "confirmed": 1748,
+        "findings": 1749,
+        "confirmed": 1749,
         "blocking": false
       },
       {
@@ -42575,8 +42558,8 @@
           "cq-ts-types-clean",
           "cq-ts-types-defect"
         ],
-        "findings": 2576,
-        "confirmed": 2576,
+        "findings": 2584,
+        "confirmed": 2584,
         "blocking": false
       },
       {
@@ -42647,8 +42630,8 @@
         "blocking": true
       }
     ],
-    "findings": 5551,
-    "confirmed": 5551,
+    "findings": 5560,
+    "confirmed": 5560,
     "unchecked": []
   },
   "security": {
@@ -69921,7 +69904,7 @@
     "risk": {
       "score": 98,
       "band": "critical",
-      "points": 2945,
+      "points": 2944,
       "components": [
         {
           "id": "confirmed",
@@ -69932,8 +69915,8 @@
         {
           "id": "hypothesis",
           "label": "hypothesis findings",
-          "count": 2164,
-          "points": 1695
+          "count": 2163,
+          "points": 1694
         },
         {
           "id": "domains",
@@ -70062,8 +70045,8 @@
         "status": "checked",
         "section": "Code quality",
         "files": null,
-        "findings": 5551,
-        "confirmed": 5551,
+        "findings": 5560,
+        "confirmed": 5560,
         "holes": 0,
         "reason": null
       }
@@ -70346,11 +70329,11 @@
       }
     },
     "counts": {
-      "scanFindings": 2075,
+      "scanFindings": 2074,
       "confirmed": 230,
-      "hypothesis": 2164,
+      "hypothesis": 2163,
       "domainFindings": 319,
-      "totalFindings": 2394,
+      "totalFindings": 2393,
       "filesInScope": 3234,
       "domainsChecked": 10,
       "domainsUnchecked": 0,
@@ -70365,7 +70348,7 @@
       "unverifiedConfirmed": 85
     },
     "findingTrend": {
-      "new": 1473,
+      "new": 1472,
       "known": 921
     },
     "cost": {
@@ -70391,8 +70374,8 @@
         {
           "metric": "total findings",
           "previous": "2006",
-          "current": "2394",
-          "delta": "+388 worse"
+          "current": "2393",
+          "delta": "+387 worse"
         },
         {
           "metric": "confirmed findings",
@@ -70403,8 +70386,8 @@
         {
           "metric": "hypothesis findings",
           "previous": "1921",
-          "current": "2164",
-          "delta": "+243 worse"
+          "current": "2163",
+          "delta": "+242 worse"
         },
         {
           "metric": "unchecked zones",
@@ -72518,7 +72501,6 @@
         "af_1d4f4b8f7d4c0bb6b18b3c0f714c86da",
         "af_1d603aebd57359232f44f6c5e2f8f773",
         "af_1d916227c12663009557614179190574",
-        "af_1dd0bee2d108f8fa83f78d3dc03f89dd",
         "af_1dd6e3cf3eab562fdb10d87958176d56",
         "af_1dfa8eb2416d4f5694ecff6d4fafaca1",
         "af_1e069d483f847bf3096e23f2a2e1659d",
@@ -74357,7 +74339,7 @@
     "detectorFamilies": 3,
     "baselineEntries": 1870,
     "precisionCases": 52,
-    "findings": 2394,
+    "findings": 2393,
     "agentCells": 0,
     "agentCostUsd": 0,
     "cacheHits": 0

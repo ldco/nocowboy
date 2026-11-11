@@ -3,6 +3,7 @@
 import { existsSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import type { AuditFinding } from "../../../finding"
+import { isAuditArtifactTarget } from "../../../artifacts"
 import { IGNORED_DIRS } from "../../../capability"
 import { workspacePackageRoots } from "../paths"
 import { hasTrackedPath, repoRelative } from "../tracked"
@@ -28,11 +29,21 @@ function existsAt(context: ScanContext, target: string): boolean {
   return existsIn(context, absolute)
 }
 
-/** File-system existence for tests; tracked existence in a real repository. */
+/**
+ * File-system existence for tests; tracked existence in a real repository.
+ *
+ * A report artifact this engine writes is always satisfied: the run itself
+ * produces `docs/audit/<date>-project-audit.{md,json,sarif.json}`, so its
+ * presence, git-trackedness or absence must not decide the finding set. The
+ * check is by path (before any filesystem or git probe), so a tree with and a
+ * tree without the generated artifact yield identical findings and bytes.
+ */
 function existsIn(context: ScanContext, absolute: string): boolean {
-  if (!context.tracked) return existsSync(absolute)
   const rel = repoRelative(context.root, absolute)
-  return rel !== undefined && hasTrackedPath(context.tracked, rel)
+  if (rel !== undefined && isAuditArtifactTarget(rel)) return true
+  if (!context.tracked) return existsSync(absolute)
+  if (rel === undefined) return false
+  return hasTrackedPath(context.tracked, rel)
 }
 
 function linkTargets(context: ScanContext): Array<{ target: string; offset: number; raw: string }> {

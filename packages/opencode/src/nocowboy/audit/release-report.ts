@@ -312,7 +312,6 @@ interface AuditReportData {
   layer: "release" | "project-audit" | "completion-audit"
   version: string
   date: string
-  commit: string
   mode: "full"
   baselineRef?: string
   findings: number
@@ -1098,7 +1097,6 @@ function renderAuditReport(data: AuditReportData): string {
   lines.push("")
   lines.push(`- **Version:** \`${data.version}\``)
   lines.push(`- **Generated:** ${data.date}`)
-  lines.push(`- **Commit:** \`${data.commit}\``)
   lines.push(`- **Layer:** ${layerLabel(data)}`)
   lines.push(`- **Mode:** \`${data.mode}\``)
   lines.push(`- **Report:** \`${data.variant}\``)
@@ -1444,10 +1442,10 @@ function renderAuditReport(data: AuditReportData): string {
   lines.push("```")
   lines.push("")
   lines.push(
-    "The report is deterministic for the same version, commit and `--date`: it reads no clock and no local seen-state.",
+    "The report is deterministic for the same version and `--date` over the same tree: it reads no clock, no locale and no local seen-state, and it records no HEAD, so the bytes do not change merely because the artifact itself was committed.",
   )
   lines.push(
-    "`Commit:` names the audited tree's HEAD at generation time; the artifact itself is committed in the following commit.",
+    "Provenance comes from git history: the artifact is committed alongside the tree it describes.",
   )
   lines.push("")
   return lines.join("\n")
@@ -1492,7 +1490,7 @@ function writeSidecars(data: AuditReportData, markdownPath: string): AuditReport
   const run = sarif.runs[0]
   if (run) {
     run.properties = {
-      audit: { variant: data.variant, layer: data.layer, version: data.version, date: data.date, commit: data.commit },
+      audit: { variant: data.variant, layer: data.layer, version: data.version, date: data.date },
     }
   }
   writeFileSync(paths.sarif, JSON.stringify(sarif, null, 2) + "\n", "utf-8")
@@ -1552,10 +1550,6 @@ export async function buildAuditReport(
       ? readFileSync(defaultAttestationPath, "utf-8")
       : undefined)
   const date = resolveReportDate(root, options.date, deps.gitText)
-  // Call the default explicitly: a function passed as a default value is a
-  // reference the graph sees only as a value, not as an execution path.
-  const git = deps.gitText ?? ((args: readonly string[], cwd: string) => defaultGitText(args, cwd))
-  const commit = git(["rev-parse", "--short=12", "HEAD"], root) ?? "unknown"
 
   const legalAttestations = options.legalAttestations
     ? parseLegalAttestationText(options.legalAttestations)
@@ -1772,7 +1766,6 @@ export async function buildAuditReport(
     layer: variant === "completion" ? "completion-audit" : variant === "release" ? "release" : "project-audit",
     version,
     date,
-    commit,
     mode: "full",
     ...(options.baselineRef ? { baselineRef: options.baselineRef } : {}),
     findings: reportConfirmed.length + reportHypothesis.length,

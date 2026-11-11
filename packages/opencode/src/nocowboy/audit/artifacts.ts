@@ -72,3 +72,25 @@ export function isAuditArtifactPath(root: string, path: string): boolean {
     return false
   }
 }
+
+/**
+ * The conventional paths a published report is written to:
+ * `docs/audit/<date>-project-audit.{md,json,sarif.json}`,
+ * `docs/audit/<date>-completion-audit.{md,json,sarif.json}` and
+ * `docs/releases/<version>-audit.md`.
+ *
+ * A path predicate, not a content probe, so it answers the same way whether
+ * the artifact is present, untracked or not yet written. The markdown
+ * reference rule uses it to keep the audit's own output a fixed point: a doc
+ * that cites a report artifact is never "stale", because the run itself
+ * writes that file — so a tree with the artifact and a tree without it produce
+ * the same findings and the same rendered bytes.
+ */
+const AUDIT_ARTIFACT_TARGET = new RegExp(
+  String.raw`^(?:docs/audit/\d{4}-\d{2}-\d{2}-(?:project|completion)-audit(?:\.sarif)?\.(?:md|json)|docs/releases/[^/]+-audit\.md)$`,
+)
+
+/** Whether `path` (repo-relative) is one of the report artifacts this engine writes. */
+export function isAuditArtifactTarget(path: string): boolean {
+  return AUDIT_ARTIFACT_TARGET.test(path)
+}
