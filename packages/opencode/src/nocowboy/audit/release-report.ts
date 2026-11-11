@@ -617,9 +617,21 @@ function findingLine(finding: AuditFinding): string {
 }
 
 function reportTitle(data: AuditReportData): string {
-  if (data.variant === "release") return `# NoCowboy ${data.version} — self-application audit`
-  if (data.variant === "completion") return `# NoCowboy ${data.version} — completion audit report`
-  return `# NoCowboy ${data.version} — project audit report`
+  return reportTitleFor(data.variant, data.version)
+}
+
+/**
+ * The one title each artifact kind renders.
+ *
+ * Exported for the release acceptance: it must prove the project and completion
+ * reports are distinguishable documents by calling the renderer's own function,
+ * not by restating the string in a second place. The acceptance check fails when
+ * the two titles become equal.
+ */
+export function reportTitleFor(variant: AuditReportVariant, version: string): string {
+  if (variant === "release") return `# NoCowboy ${version} — self-application audit`
+  if (variant === "completion") return `# NoCowboy ${version} — completion audit report`
+  return `# NoCowboy ${version} — project audit report`
 }
 
 function layerLabel(data: AuditReportData): string {

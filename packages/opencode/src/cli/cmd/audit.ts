@@ -7,6 +7,7 @@ import { parseFindings } from "@/nocowboy/audit/finding"
 import { runBaselineCommand, type BaselineCommandArgs } from "@/nocowboy/audit/baseline-command"
 import { parseLegalAttestationText } from "@/nocowboy/audit/legal/scanner"
 import { parseUiAttestationText } from "@/nocowboy/audit/ui/scanner"
+import { acceptanceExitCode, renderAcceptanceReport, runReleaseAcceptance, toAcceptanceJson } from "@/nocowboy/audit/acceptance"
 import type { AuditBaselineKind } from "@/nocowboy/audit/baseline"
 import {
   coreRegistry,
@@ -143,6 +144,30 @@ export function runRules(
   }
   io.out(formatRuleCatalog(rules))
   return 0
+}
+
+export interface AcceptanceArgs {
+  root?: string
+  version?: string
+  json?: boolean
+}
+
+/**
+ * `nocowboy audit acceptance` — the release checklist for the audit program.
+ *
+ * It is a subcommand, not a new top-level verb: acceptance is an audit-family
+ * report (like `scan` and `quality-gate`), while the two verbs the release
+ * already owns measure other things — `project-audit` audits the code and
+ * `completion-audit` promotes roadmap items. Release acceptance checks the
+ * release's own claims, so it lives beside them under `audit`.
+ */
+export async function runAcceptance(args: AcceptanceArgs = {}, io: AuditIO = consoleIO): Promise<number> {
+  const report = await runReleaseAcceptance({
+    root: resolveRoot(args.root),
+    ...(args.version ? { version: args.version } : {}),
+  })
+  io.out(args.json ? JSON.stringify(toAcceptanceJson(report), null, 2) : renderAcceptanceReport(report))
+  return acceptanceExitCode(report)
 }
 
 export interface PrecisionArgs {
@@ -1914,6 +1939,23 @@ export const AuditCommand = cmd({
             metrics: args.metrics,
             language: args.language,
           })
+          if (code !== 0) process.exitCode = code
+        },
+      })
+      .command({
+        command: "acceptance",
+        describe:
+          "release acceptance: machine-checked checklist for the audit program (0 accepted, 1 rejected, 2 unchecked evidence)",
+        builder: (y: Argv) =>
+          y
+            .option("root", { type: "string", describe: "project root; defaults to the current directory" })
+            .option("version", {
+              type: "string",
+              describe: "release version to certify; defaults to the newest docs/releases note",
+            })
+            .option("json", { type: "boolean", default: false, describe: "output the checklist as JSON" }),
+        handler: async (args: { root?: string; version?: string; json: boolean }) => {
+          const code = await runAcceptance(args)
           if (code !== 0) process.exitCode = code
         },
       })
