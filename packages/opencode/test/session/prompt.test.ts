@@ -712,6 +712,56 @@ it.live("prompt runs a #route cascade in the same session, without subagent sess
   30_000,
 )
 
+
+// nocowboy_change: a routed agent that ends on prose must not trap the session.
+// Worker/reviewer are required to hand back; when one forgets, the chain hands
+// the turn to auto (ADR-015 5) and says so, instead of ending silently.
+it.live("a routed agent that ends without a handoff stops the chain visibly", () =>
+  provideTmpdirServer(
+    Effect.fnUntraced(function* ({ llm }) {
+      const prompt = yield* SessionPrompt.Service
+      const sessions = yield* Session.Service
+      const bus = yield* Bus.Service
+      const toasts: string[] = []
+      yield* Effect.acquireRelease(
+        bus.subscribeCallback(TuiEvent.ToastShow, (event) => {
+          toasts.push(event.properties.message)
+        }),
+        (off) => Effect.sync(off),
+      )
+      const decisions = spyOn(Log.create({ service: "handoff" }), "info")
+      const chat = yield* sessions.create({
+        title: "Missing handoff",
+        permission: [{ permission: "*", pattern: "*", action: "allow" }],
+      })
+      yield* llm.push(
+        reply().text("#route: worker implement it\nImplement the step.").stop(),
+        reply().text("done — no directive, just a report").stop(),
+      )
+
+      const result = yield* prompt.prompt({
+        sessionID: chat.id,
+        agent: "auto",
+        parts: [{ type: "text", text: "do the step" }],
+      })
+
+      // No extra hop: the session stays where the chain left it, but the stop
+      // is visible instead of silent.
+      expect(yield* llm.calls).toBe(2)
+      expect(result.info.role).toBe("assistant")
+      if (result.info.role === "assistant") expect(result.info.agent).toBe("worker")
+      yield* waitFor(
+        "no-directive toast",
+        Effect.sync(() => toasts.find((message) => message.includes("finished without a #route"))),
+      )
+      const lines = decisions.mock.calls.map(([message, fields]) => `${String(message)} ${JSON.stringify(fields)}`)
+      expect(lines.some((line) => line.includes("handoff chain ended") && line.includes("no-directive"))).toBe(true)
+    }),
+    { git: true, config: providerCfg },
+  ),
+  40_000,
+)
+
 // nocowboy_change: the production echo. A routed agent that repeats its
 // assignment instead of doing it must not be re-parsed as a handoff source: in
 // production the echoed `#route: worker` line was classified as a self-route,

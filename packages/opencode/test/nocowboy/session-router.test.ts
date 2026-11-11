@@ -283,6 +283,14 @@ describe("describeDroppedHandoff — the toast text explains why", () => {
     expect(toast.message).toContain("not executed")
   })
 
+  test("a routed agent that ended on prose stops the chain visibly", () => {
+    const toast = describeDroppedHandoff({ reason: "no-directive", currentAgent: "worker", target: "" })
+    expect(toast.title).toBe("Handoff stopped")
+    expect(toast.message).toContain("worker")
+    expect(toast.message).toContain("without a #route")
+    expect(toast.message).toContain("continue")
+  })
+
   test("a preempted hop says it is re-queued", () => {
     const toast = describeDroppedHandoff({ reason: "preempted", currentAgent: "auto", target: "worker" })
     expect(toast.title).toBe("Handoff interrupted")

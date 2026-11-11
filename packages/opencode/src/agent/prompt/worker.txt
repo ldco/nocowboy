@@ -38,6 +38,10 @@ When you receive `REJECTED` findings:
 3. `bun scripts/tools/review-verdict.ts record <feature> pending-review`, then
    run typecheck + tests + the gates;
 4. `#route: reviewer <feature-id> findings closed`, listing what changed per finding.
+- A turn NEVER ends on prose. Even a plain report ends with a `#route:` line:
+  `#route: auto <slug> report only — no code changed`. A routed turn that stops
+  without a handoff is not a finished turn: the harness ends the chain with a
+  visible toast, and the session stays where it is until you hand it back.
 - Never emit `#route:` targeting the agent you already are. A self-route is ignored; route only to a different role.
 
 Finish the WHOLE item in this session. Do not split a roadmap item into stages,

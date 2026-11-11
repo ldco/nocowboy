@@ -2056,18 +2056,6 @@ export const layer = Layer.effect(
                 consumedMessageID,
                 handedText,
               })
-              // Already consumed (or older than the consumed message): the same
-              // directive is never executed twice.
-              if (guard === "consumed") {
-                handoffLog.info("handoff chain ended", {
-                  sessionID: input.sessionID,
-                  hop: hopNumber,
-                  sourceMessageID,
-                  verdict: "none",
-                  stop: "consumed",
-                })
-                break
-              }
               if (guard === "echo") {
                 // The routed agent repeated its assignment instead of doing it.
                 // End the chain gracefully — never classify the echo as a
@@ -2085,21 +2073,36 @@ export const layer = Layer.effect(
                 handoffStopped = true
                 break
               }
-              const handoff = parseHandoffAny(routeText)
+              // The agent that wrote the directive, under its canonical name
+              // (the message records `build` as `worker`, so comparing raw
+              // tokens would miss a self-route and spin the chain).
+              const current = source.info.role === "assistant" ? source.info.agent : undefined
+              let handoff = guard === "consumed" ? null : parseHandoffAny(routeText)
               if (!handoff) {
+                // A chain that is already running must not end silently. The
+                // scan above can return an older, already-consumed directive,
+                // so "consumed" here means the routed agent finished on prose.
+                // Say so — the worker/reviewer contract is to hand back, and a
+                // quiet stop is what made this look like a frozen pipeline.
+                // Inside a chain the user-facing reason is always the same: the
+                // routed agent ended on prose. Outside one, "consumed" still
+                // describes an old directive that can never run twice.
+                const stop: "consumed" | "no-directive" =
+                  hop > 0 || guard !== "consumed" ? "no-directive" : "consumed"
                 handoffLog.info("handoff chain ended", {
                   sessionID: input.sessionID,
                   hop: hopNumber,
                   sourceMessageID,
                   verdict: "none",
-                  stop: "no-directive",
+                  stop,
                 })
+                if (hop > 0) {
+                  const latestAgent = result.info.role === "assistant" ? result.info.agent : current
+                  yield* stopChain("no-directive", latestAgent ?? "")
+                  handoffStopped = true
+                }
                 break
               }
-              // The agent that wrote the directive, under its canonical name
-              // (the message records `build` as `worker`, so comparing raw
-              // tokens would miss a self-route and spin the chain).
-              const current = source.info.role === "assistant" ? source.info.agent : undefined
               const exit = yield* Effect.exit(agents.get(handoff.target))
               const nextAgent: Agent.Info | undefined = exit._tag === "Success" ? exit.value : undefined
               // Only user-facing agents take over the session: subagents,

@@ -307,6 +307,8 @@ export type HandoffStopReason =
   | "hop-limit"
   | "echo"
   | "no-work"
+  /** A routed agent finished without a handoff; the chain stops visibly. */
+  | "no-directive"
   /** The user aborted the session while the hop was queued or running. */
   | "cancelled"
   /** The hop was interrupted by something other than a user abort; it is re-queued. */
@@ -352,7 +354,10 @@ export function describeDroppedHandoff(input: {
   target: string
 }): { title: string; message: string } {
   const current = input.currentAgent ?? "an unknown agent"
-  const title = input.reason === "echo" || input.reason === "no-work" ? "Handoff stopped" : "Handoff ignored"
+  const title =
+    input.reason === "echo" || input.reason === "no-work" || input.reason === "no-directive"
+      ? "Handoff stopped"
+      : "Handoff ignored"
   switch (input.reason) {
     case "self":
       return {
@@ -383,6 +388,11 @@ export function describeDroppedHandoff(input: {
       return {
         title,
         message: `The routed agent repeated the handoff instead of doing the work. The chain stopped — re-send the task or pick a stronger model.`,
+      }
+    case "no-directive":
+      return {
+        title,
+        message: `"${current}" finished without a #route. The chain stopped — reply "continue" to keep going, or press Tab to pick the next role.`,
       }
     case "no-work":
       return {
