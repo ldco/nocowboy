@@ -126,11 +126,19 @@ export namespace Autopilot {
      * executing.
      */
     handoffActive?: boolean
+    /**
+     * An open escalation routed to the human with `blocking: true` (P0). The
+     * loop must not spin another step while nobody has decided: the escalation
+     * is a recorded blocker, and continuing costs tokens on work that may be
+     * invalidated by the answer (ADR-015 §3).
+     */
+    blockingEscalation?: boolean
   }): boolean {
     const max = input.max ?? AUTO_CONTINUE_MAX
     if (!input.auto) return false
     if (!input.stopped) return false
     if (input.blocked) return false
+    if (input.blockingEscalation) return false
     if (input.followupPending) return false
     if (input.handoffActive) return false
     return input.continues < max
@@ -745,6 +753,47 @@ export namespace Autopilot {
     return { action: "continue", count }
   }
 
+  /** The shape of an open escalation the run instruction needs (ADR-015). */
+  export interface OpenEscalation {
+    id: string
+    severity: "P0" | "P1" | "P2"
+    reason: string
+    target?: string
+    blocking?: boolean
+  }
+
+  const ESCALATION_RANK: Record<OpenEscalation["severity"], number> = { P0: 0, P1: 1, P2: 2 }
+
+  /**
+   * ADR-015: an open escalation is work, not a badge. It is delivered as the
+   * first block of every run instruction, most severe first. The agent must
+   * reproduce the cause and close it with evidence, or leave it open with the
+   * exact missing decision — never close it by eyeball, never file a duplicate.
+   *
+   * A blocking P0 is the stop-gate owner: `shouldContinue` returns false before
+   * this text is reached, so the loop waits instead of spending tokens on work
+   * the answer may invalidate.
+   */
+  export function escalationInstruction(escalations: readonly OpenEscalation[]): string {
+    if (escalations.length === 0) return ""
+    const ordered = [...escalations].sort((a, b) => ESCALATION_RANK[a.severity] - ESCALATION_RANK[b.severity])
+    const lines = [
+      "<open-escalations>",
+      `OPEN ESCALATIONS: ${ordered.length}. This is recorded blocker work, not a note: resolve it before starting new work.`,
+    ]
+    for (const item of ordered) {
+      lines.push(
+        `- ${item.severity} ${item.id}${item.blocking ? " (blocking)" : ""}${item.target ? ` -> ${item.target}` : ""}: ${item.reason}`,
+      )
+    }
+    lines.push(
+      "For each: REPRODUCE the cause first. Still broken -> fix it, then close with `nutausik_escalation_resolve` carrying the evidence (command output, commit SHA, re-check result). Already gone -> close with that same evidence. Never close without proof, and never file a duplicate of one you are working on.",
+      "A blocking P0 stops the autonomous loop until a human acknowledges or resolves it. Do not start a new item while it is open.",
+      "</open-escalations>",
+    )
+    return lines.join("\n")
+  }
+
   /** The strong nudge injected once a stage looks stalled. */
   export function escalationText(): string {
     return [
@@ -797,8 +846,15 @@ export namespace Autopilot {
       claims: Array<{ item: string; runnerId: string; worktree?: string }>
       liveRunners: number
     }
+    /**
+     * Open escalations (ADR-015). Delivered first: a recorded blocker outranks
+     * roadmap discovery, and the agent must resolve it with evidence instead of
+     * silently starting the next item.
+     */
+    escalations?: readonly OpenEscalation[]
   }): string {
-    const lines = ["<roadmap-preflight>", input.health]
+    const escalationBlock = escalationInstruction(input.escalations ?? [])
+    const lines = ["<roadmap-preflight>", ...(escalationBlock ? [escalationBlock, ""] : []), input.health]
     const inFlight = new Set([...input.inProgress, ...input.worktrees.map((item) => item.id)])
     lines.push("", "Where the previous process stopped:")
     if (input.inProgress.length > 0) lines.push(`- in_progress in docs/roadmap.json: ${input.inProgress.join(", ")}`)
@@ -917,14 +973,18 @@ export namespace Autopilot {
     blocked?: string
     /** Harness-resolved health + resume state (see `preflightInstruction`). */
     preflight?: string
+    /** Open escalations (ADR-015) — first priority inside the continuation. */
+    escalations?: readonly OpenEscalation[]
   }): string {
     const width = batchWidth(input.parallel)
+    const escalationBlock = escalationInstruction(input.escalations ?? [])
     return [
       `<roadmap-continue turn="${input.turn}/${formatMaxTurns(input.maxTurns)}">`,
       ...(input.transferredFrom
         ? [`This session continues the roadmap run that was active in session ${input.transferredFrom}; the goal and its turn counter moved here.`]
         : ["This session continues the roadmap run that is already in flight."]),
       `Goal (unchanged — do not re-arm or restart it): "${input.condition}"`,
+      ...(escalationBlock ? [escalationBlock] : []),
       input.inProgress.length > 0
         ? `In progress — resume exactly these first: ${input.inProgress.join(", ")}.`
         : input.batch.length > 0

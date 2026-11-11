@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { SQLiteBackend } from '../backend/database.js'
 import * as crud from '../backend/crud.js'
 import {
@@ -27,6 +27,11 @@ export interface Escalation {
   createdAt: string
   ack: boolean
   ackedAt: string | null
+  /** Proof that the cause is gone (ADR-015). Null while still unresolved. */
+  resolution: string | null
+  resolvedAt: string | null
+  /** True when `escalationCreate` returned an already-open identical blocker. */
+  alreadyOpen?: boolean
 }
 
 /** The routing decision for a severity — the single source of truth for P0/P1/P2. */
@@ -83,7 +88,20 @@ function toEscalation(row: EscalationRow): Escalation {
     createdAt: row.created_at,
     ack: row.ack === 1,
     ackedAt: row.acked_at,
+    resolution: row.resolution,
+    resolvedAt: row.resolved_at,
   }
+}
+
+/**
+ * Identity of a blocker, independent of who filed it and when: the same
+ * severity, work item and reason means the same unresolved cause, so a repeat
+ * call must not create a second row (ADR-015 §4).
+ */
+export function escalationDedupKey(input: { severity: string; taskID: string | null; reason: string }): string {
+  return createHash('sha1')
+    .update(`${input.severity}\u0000${input.taskID ?? ''}\u0000${input.reason}`)
+    .digest('hex')
 }
 
 /** Create and persist an escalation, routing it by severity. */
@@ -100,6 +118,12 @@ export function escalationCreate(be: SQLiteBackend, input: EscalationCreateInput
   const id = randomUUID()
   const createdAt = utcnowIso()
   const taskID = input.taskID?.trim() || null
+  const dedupKey = escalationDedupKey({ severity: route.severity, taskID, reason })
+
+  // The same unresolved blocker filed twice is one work item, not two: return
+  // the open record instead of growing the queue (ADR-015 §4).
+  const existing = crud.escalationGetByDedupKey(be, dedupKey)
+  if (existing) return { ...toEscalation(existing), alreadyOpen: true }
 
   crud.escalationAdd(be, {
     id,
@@ -111,6 +135,7 @@ export function escalationCreate(be: SQLiteBackend, input: EscalationCreateInput
     channel: route.channel,
     blocking: route.blocking ? 1 : 0,
     created_at: createdAt,
+    dedup_key: dedupKey,
   })
 
   return {
@@ -124,6 +149,8 @@ export function escalationCreate(be: SQLiteBackend, input: EscalationCreateInput
     createdAt,
     ack: false,
     ackedAt: null,
+    resolution: null,
+    resolvedAt: null,
   }
 }
 
@@ -172,4 +199,29 @@ export function escalationAck(be: SQLiteBackend, id: string): EscalationAckResul
   const updated = crud.escalationAck(be, id, utcnowIso())
   if (!updated) throw new ServiceError(`Escalation '${id}' not found`)
   return { escalation: toEscalation(updated), alreadyAcked: false }
+}
+
+export interface EscalationResolveResult {
+  escalation: Escalation
+  /** True when the escalation was already resolved by an earlier call. */
+  alreadyResolved: boolean
+}
+
+/**
+ * Close an escalation with evidence that its cause is gone. A bare "looks fine"
+ * is not a resolution: the reason is required, and the first recorded evidence
+ * wins on a repeated call (ADR-015 §2).
+ */
+export function escalationResolve(be: SQLiteBackend, id: string, resolution: string): EscalationResolveResult {
+  const existing = escalationGet(be, id)
+  if (!existing) throw new ServiceError(`Escalation '${id}' not found`)
+  if (existing.resolvedAt) return { escalation: existing, alreadyResolved: true }
+
+  const evidence = resolution.trim()
+  validateContent(evidence, 'Escalation resolution')
+  validateLength(evidence, 'Escalation resolution', 4000)
+
+  const updated = crud.escalationResolve(be, id, evidence, utcnowIso())
+  if (!updated) throw new ServiceError(`Escalation '${id}' not found`)
+  return { escalation: toEscalation(updated), alreadyResolved: false }
 }

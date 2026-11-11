@@ -185,5 +185,9 @@ add('nutausik_escalation_list', 'List escalations (open by default, most severe 
 add('nutausik_escalation_ack', 'Acknowledge (clear) an escalation; repeated calls are idempotent', {
   id: { type: 'string', description: 'Escalation id' },
 }, ['id'])
+add('nutausik_escalation_resolve', 'Close an escalation with evidence that its cause is gone (required proof)', {
+  id: { type: 'string', description: 'Escalation id' },
+  resolution: { type: 'string', description: 'Proof the cause is gone (command output, commit SHA, re-check result)' },
+}, ['id', 'resolution'])
 
 export const TOOLS: Tool[] = T

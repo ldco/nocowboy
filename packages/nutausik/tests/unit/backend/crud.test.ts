@@ -4,6 +4,7 @@ import { initFreshSchema } from '../../../src/backend/init.js'
 import * as crud from '../../../src/backend/crud.js'
 import type { SQLiteBackend } from '../../../src/backend/database.js'
 import { utcnowIso } from '../../../src/utils/helpers.js'
+import * as serviceEscalation from '../../../src/service/escalation.js'
 
 function createBackend(): SQLiteBackend {
   const db = new Database(':memory:')
@@ -376,5 +377,65 @@ describe('FTS5 Search', () => {
     const results = fts.ftsSearch(be, 'terminal guard')
     expect(results.some(r => r.title === 'terminal OOM guard')).toBe(true)
     expect(results.some(r => r.title === 'terminal without the other word')).toBe(false)
+  })
+})
+
+// ADR-015: an escalation is a work item. Its life ends either by a human ack
+// (the P0 prompt path) or by a proven resolution; an identical open blocker is
+// one record, not a growing queue.
+describe('Escalation lifecycle', () => {
+  let be: SQLiteBackend
+
+  beforeEach(() => { be = createBackend() })
+  afterEach(() => be.close())
+
+  const create = (reason = 'root guard marks every process') =>
+    serviceEscalation.escalationCreate(be, {
+      severity: 'P0',
+      agent: 'worker',
+      taskID: 'terminal-oom-protection',
+      reason,
+    })
+
+  it('dedups an identical open blocker', () => {
+    const first = create()
+    const second = create()
+    expect(second.id).toBe(first.id)
+    expect(second.alreadyOpen).toBe(true)
+    expect(serviceEscalation.escalationOpen(be)).toHaveLength(1)
+  })
+
+  it('requires evidence to resolve', () => {
+    const escalation = create()
+    expect(() => serviceEscalation.escalationResolve(be, escalation.id, '   ')).toThrow()
+  })
+
+  it('resolves with evidence and releases the dedup key', () => {
+    const escalation = create()
+    const resolved = serviceEscalation.escalationResolve(be, escalation.id, 'systemctl is-active -> inactive; oom_score_adj=0 on 9 processes')
+    expect(resolved.alreadyResolved).toBe(false)
+    expect(resolved.escalation.resolution).toContain('inactive')
+    expect(resolved.escalation.resolvedAt).not.toBeNull()
+    expect(serviceEscalation.escalationOpen(be)).toHaveLength(0)
+    // A later identical blocker is a NEW record: the closed one no longer dedups.
+    const again = create()
+    expect(again.id).not.toBe(escalation.id)
+    expect(again.alreadyOpen).toBeUndefined()
+  })
+
+  it('keeps the first resolution on a repeated resolve', () => {
+    const escalation = create()
+    serviceEscalation.escalationResolve(be, escalation.id, 'first proof')
+    const second = serviceEscalation.escalationResolve(be, escalation.id, 'second proof')
+    expect(second.alreadyResolved).toBe(true)
+    expect(second.escalation.resolution).toBe('first proof')
+  })
+
+  it('a human ack also releases the dedup key', () => {
+    const escalation = create()
+    serviceEscalation.escalationAck(be, escalation.id)
+    expect(serviceEscalation.escalationOpen(be)).toHaveLength(0)
+    const again = create()
+    expect(again.id).not.toBe(escalation.id)
   })
 })

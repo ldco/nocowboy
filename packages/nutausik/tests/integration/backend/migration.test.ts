@@ -149,6 +149,33 @@ describe('initSchema (with migrations)', () => {
     db.close()
   })
 
+  it('migration v40 adds the escalation lifecycle columns', () => {
+    const db = createDb()
+    initFreshSchema(db)
+    db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run('39')
+    // Rebuild the pre-v40 shape: the columns do not exist before the migration.
+    db.exec('DROP TABLE escalations;')
+    db.exec(`CREATE TABLE escalations (
+      id TEXT PRIMARY KEY,
+      severity TEXT NOT NULL,
+      source_agent TEXT NOT NULL,
+      source_task_id TEXT,
+      reason TEXT NOT NULL,
+      target TEXT NOT NULL,
+      channel TEXT NOT NULL,
+      blocking INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      ack INTEGER NOT NULL DEFAULT 0,
+      acked_at TEXT
+    );`)
+    runMigrations(db, 39, 40)
+    const columns = (db.prepare('PRAGMA table_info(escalations)').all() as Array<{ name: string }>).map((c) => c.name)
+    expect(columns).toContain('resolution')
+    expect(columns).toContain('resolved_at')
+    expect(columns).toContain('dedup_key')
+    db.close()
+  })
+
   it('migration v37 creates snippets table', () => {
     const db = createDb()
     initFreshSchema(db)

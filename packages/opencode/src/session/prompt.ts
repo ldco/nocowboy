@@ -19,6 +19,7 @@ import { subagentStallTimeoutMs, toolHeartbeatIntervalMs } from "@/nocowboy/sess
 import { KiloCostPropagation } from "@/nocowboy/session/cost-propagation"
 import { GoalService, isRestoredFromPreviousRun, restoredGoalNotice, roadmapParallel, type Goal } from "@/nocowboy/session/goal"
 import { Autopilot, AUTO_CONTINUE_MAX } from "@/nocowboy/session/autopilot" // nocowboy_change - unattended autopilot continuation
+import { hasBlockingEscalation, readOpenEscalations } from "@/nocowboy/session/open-escalations" // nocowboy_change - ADR-015 escalation dispatch
 import {
   REPEATED_FINAL_LIMIT,
   collectProgress,
@@ -3295,6 +3296,10 @@ export const layer = Layer.effect(
               }
             }
 
+            // ADR-015 stop-gate: read the open escalations once per boundary and
+            // let a blocking P0 halt the continuation (best-effort read).
+            const escalationCtx = yield* InstanceState.context
+            const boundaryEscalations = yield* Effect.promise(() => readOpenEscalations(escalationCtx.directory))
             if (
               // A stop hook already injected this turn's continuation; do not
               // also inject the goal one, or the loop would start two turns.
@@ -3307,6 +3312,9 @@ export const layer = Layer.effect(
                 auto: goal.auto,
                 stopped: !!finished,
                 blocked: result === "stop",
+                // ADR-015 stop-gate: an open blocking P0 waits for a human
+                // decision instead of letting the loop burn another step.
+                blockingEscalation: hasBlockingEscalation(boundaryEscalations),
                 continues: autoContinues,
                 // The goal's turn budget is the real autopilot budget; the
                 // default AUTO_CONTINUE_MAX only applies when a goal gives none.
@@ -3804,8 +3812,10 @@ export const layer = Layer.effect(
             })
           }
           const prepared = yield* prepareRoadmap(autopilotGoal)
+          const openEscalations = yield* Effect.promise(() => readOpenEscalations(directory))
           commandArguments = `${commandArguments}\n\n${Autopilot.preflightInstruction({
             health: formatRoadmapHealth(health),
+            escalations: openEscalations,
             inProgress: prepared.roadmap.inProgress,
             inReview: prepared.roadmap.inReview,
             merged: prepared.roadmap.merged,
@@ -4000,8 +4010,10 @@ export const layer = Layer.effect(
           if (goal?.roadmap) {
             GoalService.ensureAuditBase(input.sessionID, roadmapForCommand.done)
             const prepared = yield* prepareRoadmap(goal)
+            const openEscalations = yield* Effect.promise(() => readOpenEscalations(directory))
             const preflight = Autopilot.preflightInstruction({
               health: healthText,
+              escalations: openEscalations,
               inProgress: prepared.roadmap.inProgress,
               inReview: prepared.roadmap.inReview,
               merged: prepared.roadmap.merged,
@@ -4011,6 +4023,7 @@ export const layer = Layer.effect(
             })
             const text = Autopilot.resumeHandoff({
               condition: goal.condition,
+              escalations: openEscalations,
               turn: goal.react,
               maxTurns: goal.maxTurns,
               inProgress: prepared.roadmap.inProgress,
@@ -4041,8 +4054,10 @@ export const layer = Layer.effect(
         if (goal?.roadmap) {
           GoalService.ensureAuditBase(input.sessionID, roadmapForCommand.done)
           const prepared = yield* prepareRoadmap(goal)
+          const openEscalations = yield* Effect.promise(() => readOpenEscalations(directory))
           const preflight = Autopilot.preflightInstruction({
             health: healthText,
+            escalations: openEscalations,
             inProgress: prepared.roadmap.inProgress,
             inReview: prepared.roadmap.inReview,
             merged: prepared.roadmap.merged,

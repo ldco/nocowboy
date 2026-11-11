@@ -363,6 +363,11 @@ export interface EscalationRow {
   created_at: string
   ack: number
   acked_at: string | null
+  /** Proof that the cause is gone; set by `escalation_resolve`, never by ack. */
+  resolution: string | null
+  resolved_at: string | null
+  /** sha1 of severity+task+reason; makes a repeated identical blocker idempotent. */
+  dedup_key: string | null
 }
 
 // ── Gate config types ─────────────────────────────────────────────────

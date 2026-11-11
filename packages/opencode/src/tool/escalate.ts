@@ -35,6 +35,10 @@ type EscalationRecord = {
   createdAt: string
   ack: boolean
   ackedAt: string | null
+  resolution?: string | null
+  resolvedAt?: string | null
+  /** True when NUTAUSIK returned an already-open identical blocker (ADR-015 §4). */
+  alreadyOpen?: boolean
 }
 
 const DESCRIPTION = [
@@ -123,12 +127,20 @@ export const EscalateTool = Tool.define(
             )
           }
 
-          const lines = [
-            `Escalation ${escalation.id} recorded (${escalation.severity}).`,
-            `source: ${escalation.source.agent}${escalation.source.taskID ? ` / ${escalation.source.taskID}` : ""}`,
-            `target: ${escalation.target}`,
-            `reason: ${escalation.reason}`,
-          ]
+          const lines = escalation.alreadyOpen
+            ? [
+                `Escalation ${escalation.id} is ALREADY OPEN (${escalation.severity}); it was not duplicated.`,
+                `source: ${escalation.source.agent}${escalation.source.taskID ? ` / ${escalation.source.taskID}` : ""}`,
+                `target: ${escalation.target}`,
+                `reason: ${escalation.reason}`,
+                "Continue from that record: resolve it with evidence once the cause is gone.",
+              ]
+            : [
+                `Escalation ${escalation.id} recorded (${escalation.severity}).`,
+                `source: ${escalation.source.agent}${escalation.source.taskID ? ` / ${escalation.source.taskID}` : ""}`,
+                `target: ${escalation.target}`,
+                `reason: ${escalation.reason}`,
+              ]
           let acked = false
           let humanPresent = true
 
@@ -139,7 +151,8 @@ export const EscalateTool = Tool.define(
               lines.push(
                 "",
                 `P0 remains OPEN: no human is available here (${noHuman}).`,
-                "Do NOT wait. Continue if you can, otherwise stop and report this escalation id.",
+                "Do NOT wait. It is injected into the next run preflight as a blocking item, so it is not lost.",
+                "Continue if you can, otherwise stop and report this escalation id.",
               )
             } else {
               const answers = yield* question
@@ -202,6 +215,7 @@ export const EscalateTool = Tool.define(
               target: escalation.target,
               acked,
               human_present: humanPresent,
+              already_open: escalation.alreadyOpen === true,
             },
             output: lines.join("\n"),
           }

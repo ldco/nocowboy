@@ -356,12 +356,13 @@ export function escalationAdd(
     channel: string
     blocking: number
     created_at: string
+    dedup_key?: string | null
   },
 ): void {
   be.db.prepare(
     `INSERT INTO escalations
-       (id, severity, source_agent, source_task_id, reason, target, channel, blocking, created_at, ack, acked_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL)`,
+       (id, severity, source_agent, source_task_id, reason, target, channel, blocking, created_at, ack, acked_at, dedup_key)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?)`,
   ).run(
     row.id,
     row.severity,
@@ -372,7 +373,15 @@ export function escalationAdd(
     row.channel,
     row.blocking,
     row.created_at,
+    row.dedup_key ?? null,
   )
+}
+
+/** The still-open escalation carrying this dedup key, if one exists. */
+export function escalationGetByDedupKey(be: SQLiteBackend, dedupKey: string): EscalationRow | undefined {
+  return be.db
+    .prepare('SELECT * FROM escalations WHERE dedup_key = ? AND ack = 0 AND resolved_at IS NULL')
+    .get(dedupKey) as EscalationRow | undefined
 }
 
 export function escalationGet(be: SQLiteBackend, id: string): EscalationRow | undefined {
@@ -385,7 +394,9 @@ export function escalationList(
 ): EscalationRow[] {
   const conditions: string[] = []
   const vals: unknown[] = []
-  if (!options?.includeAcked) conditions.push('ack = 0')
+  // An escalation is open until either a human acknowledges it (P0 prompt) or a
+  // proven `resolution` closes it (ADR-015). Both flags end its life.
+  if (!options?.includeAcked) conditions.push('ack = 0 AND resolved_at IS NULL')
   if (options?.severity) {
     conditions.push('severity = ?')
     vals.push(options.severity)
@@ -398,6 +409,28 @@ export function escalationList(
 
 /** Mark an escalation acknowledged. Returns the updated row, or undefined when missing. */
 export function escalationAck(be: SQLiteBackend, id: string, ackedAt: string): EscalationRow | undefined {
-  be.db.prepare('UPDATE escalations SET ack = 1, acked_at = ? WHERE id = ? AND ack = 0').run(ackedAt, id)
+  // A closed escalation must not block a future identical one: release the
+  // dedup key so the same reasoning can be filed again later.
+  be.db
+    .prepare('UPDATE escalations SET ack = 1, acked_at = ?, dedup_key = NULL WHERE id = ? AND ack = 0')
+    .run(ackedAt, id)
+  return escalationGet(be, id)
+}
+
+/**
+ * Close an escalation with proof that its cause is gone. A repeated call keeps
+ * the first resolution: evidence is not overwritten by a later eyeball.
+ */
+export function escalationResolve(
+  be: SQLiteBackend,
+  id: string,
+  resolution: string,
+  resolvedAt: string,
+): EscalationRow | undefined {
+  be.db
+    .prepare(
+      'UPDATE escalations SET resolution = ?, resolved_at = ?, dedup_key = NULL WHERE id = ? AND resolved_at IS NULL',
+    )
+    .run(resolution, resolvedAt, id)
   return escalationGet(be, id)
 }

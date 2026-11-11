@@ -37,6 +37,10 @@ describe("Autopilot.shouldContinue", () => {
 
   it("does not override a blocked/errored turn", () => {
     expect(Autopilot.shouldContinue({ ...base, blocked: true })).toBe(false)
+    // ADR-015 §3: an open blocking P0 stops the loop before it spends another
+    // step on work the human's decision may invalidate.
+    expect(Autopilot.shouldContinue({ ...base, blockingEscalation: true })).toBe(false)
+    expect(Autopilot.shouldContinue({ ...base, blockingEscalation: false })).toBe(true)
   })
 
   it("does not pile up when a newer prompt is already queued", () => {
@@ -1284,5 +1288,78 @@ describe("Autopilot.continuationText — no re-execution", () => {
     const text = Autopilot.continuationText({ condition: "all tests pass", turn: 1, maxTurns: 10 })
     expect(text).toContain('<autopilot-continue turn="1/10">')
     expect(text).toContain("all tests pass")
+  })
+})
+
+// ADR-015: an open escalation is delivered as work, most severe first, with a
+// reproduce-then-resolve-with-evidence instruction. A blocking P0 is named as
+// the stop-gate owner.
+describe("Autopilot.escalationInstruction", () => {
+  const open = [
+    { id: "e-p2", severity: "P2" as const, reason: "parked note" },
+    { id: "e-p0", severity: "P0" as const, reason: "root guard pins every process", blocking: true },
+    { id: "e-p1", severity: "P1" as const, reason: "audit finding", target: "reviewer" },
+  ]
+
+  it("renders nothing when nothing is open", () => {
+    expect(Autopilot.escalationInstruction([])).toBe("")
+  })
+
+  it("orders P0, P1, P2 and names the evidence requirement", () => {
+    const text = Autopilot.escalationInstruction(open)
+    expect(text.indexOf("e-p0")).toBeLessThan(text.indexOf("e-p1"))
+    expect(text.indexOf("e-p1")).toBeLessThan(text.indexOf("e-p2"))
+    expect(text).toContain("REPRODUCE")
+    expect(text).toContain("nutausik_escalation_resolve")
+    expect(text).toContain("blocking")
+    expect(text).toContain("-> reviewer")
+  })
+
+  it("does not invent work when the list is empty", () => {
+    expect(Autopilot.escalationInstruction([])).not.toContain("OPEN ESCALATIONS")
+  })
+})
+
+describe("Autopilot preflight/resume carry escalations", () => {
+  const health = "roadmap: 3 items, 0 in progress"
+  const escalations = [
+    { id: "e-p0", severity: "P0" as const, reason: "root guard pins every process", blocking: true },
+  ]
+
+  it("preflight puts the escalation block before the roadmap state", () => {
+    const text = Autopilot.preflightInstruction({
+      health,
+      inProgress: [],
+      inReview: [],
+      merged: [],
+      worktrees: [],
+      escalations,
+    })
+    expect(text).toContain("<open-escalations>")
+    expect(text.indexOf("<open-escalations>")).toBeLessThan(text.indexOf(health))
+  })
+
+  it("resume handoff names the escalation before naming the batch", () => {
+    const text = Autopilot.resumeHandoff({
+      condition: "finish the roadmap",
+      turn: 1,
+      maxTurns: 10,
+      inProgress: [],
+      batch: ["next-item"],
+      escalations,
+    })
+    expect(text).toContain("<open-escalations>")
+    expect(text.indexOf("e-p0")).toBeLessThan(text.indexOf("next-item"))
+  })
+
+  it("both stay clean when no escalation is open", () => {
+    const preflight = Autopilot.preflightInstruction({
+      health,
+      inProgress: [],
+      inReview: [],
+      merged: [],
+      worktrees: [],
+    })
+    expect(preflight).not.toContain("<open-escalations>")
   })
 })

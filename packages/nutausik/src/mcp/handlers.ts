@@ -257,6 +257,11 @@ async function dispatch(name: string, args: Record<string, unknown>, be: SQLiteB
       ...(opt(args.severity) ? { severity: str(args.severity) } : {}),
     }), null, 2)
     case 'nutausik_escalation_ack': return JSON.stringify(serviceEscalation.escalationAck(be, str(args.id)), null, 2)
+    case 'nutausik_escalation_resolve': return JSON.stringify(
+      serviceEscalation.escalationResolve(be, str(args.id), str(args.resolution)),
+      null,
+      2,
+    )
 
     default:
       return `Unknown tool: ${name}`

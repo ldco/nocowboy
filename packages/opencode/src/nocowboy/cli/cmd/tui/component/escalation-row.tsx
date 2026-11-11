@@ -7,20 +7,37 @@
  * `escalate` tool use — so the badge can never disagree with the record.
  */
 import { createSignal, onCleanup, onMount, Show } from "solid-js"
+import type { RGBA } from "@opentui/core"
 import { useTheme } from "@tui/context/theme"
 import { useProject } from "@tui/context/project"
+import { useDialog } from "@tui/ui/dialog"
 import { callTool } from "@/nocowboy/nutausik-client"
 import { icons } from "@/nocowboy/icons"
 import * as Log from "@nocowboy/core/util/log"
 import { escalationBadge, parseOpenEscalations, type EscalationView } from "./escalation-badge"
+import { DialogEscalations } from "./dialog-escalations"
 
 const log = Log.create({ service: "tui.escalation-row" })
 
 const POLL_MS = 15_000
 
+/**
+ * The badge line itself, free of contexts so it can be rendered headlessly.
+ * `onOpen` is the action behind the row (ADR-015 §5): the badge is an entry
+ * point into the escalation list, not a label.
+ */
+export function EscalationBadgeLine(props: { text: string; color: string | RGBA; onOpen?: () => void }) {
+  return (
+    <text fg={props.color} wrapMode="none" onMouseDown={props.onOpen}>
+      {icons.warning} {props.text} — open
+    </text>
+  )
+}
+
 export function EscalationRow() {
   const { theme } = useTheme()
   const project = useProject()
+  const dialog = useDialog()
   const [open, setOpen] = createSignal<EscalationView[]>([])
 
   const load = async () => {
@@ -51,13 +68,19 @@ export function EscalationRow() {
     return current.severity === "P0" ? theme.error : current.severity === "P1" ? theme.warning : theme.textMuted
   }
 
+  // ADR-015 §5: the badge is an entry point, not a label. Clicking it opens the
+  // list where an escalation can be acknowledged or resolved with evidence. The
+  // warning glyph is deliberate: the roadmap finish control uses the flag, and
+  // two different mechanisms must not share one icon.
+  const openList = () => {
+    const current = open()
+    if (current.length === 0) return
+    dialog.replace(<DialogEscalations escalations={current} onChanged={() => void load()} />)
+  }
+
   return (
     <Show when={badge()}>
-      {(value) => (
-        <text fg={color()} wrapMode="none">
-          {icons.flag} {value().text}
-        </text>
-      )}
+      {(value) => <EscalationBadgeLine text={value().text} color={color()} onOpen={openList} />}
     </Show>
   )
 }

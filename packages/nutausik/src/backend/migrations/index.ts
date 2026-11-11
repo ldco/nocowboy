@@ -173,6 +173,14 @@ const MIGRATIONS: Record<number, (db: SqlDatabase) => void> = {
       CREATE INDEX IF NOT EXISTS idx_escalations_open ON escalations(ack, severity, created_at);
     `)
   },
+  40: (db) => {
+    // ADR-015: an escalation closes with evidence (`resolution` + `resolved_at`)
+    // and a repeated identical blocker is deduplicated by `dedup_key`.
+    if (!hasColumn(db, 'escalations', 'resolution')) db.exec('ALTER TABLE escalations ADD COLUMN resolution TEXT;')
+    if (!hasColumn(db, 'escalations', 'resolved_at')) db.exec('ALTER TABLE escalations ADD COLUMN resolved_at TEXT;')
+    if (!hasColumn(db, 'escalations', 'dedup_key')) db.exec('ALTER TABLE escalations ADD COLUMN dedup_key TEXT;')
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_escalations_dedup ON escalations(dedup_key) WHERE dedup_key IS NOT NULL;')
+  },
 }
 
 export function runMigrations(db: SqlDatabase, fromVersion: number, toVersion: number): void {
