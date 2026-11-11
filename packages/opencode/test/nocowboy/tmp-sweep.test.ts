@@ -10,7 +10,7 @@ import { afterAll, describe, expect, test } from "bun:test"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
-import { DATA_PREFIX, RUN_LOCK, RUN_PREFIX, alive, holdLock, removeSync, sweep } from "../../script/test-tmp-sweep"
+import { DATA_PREFIX, RUN_LOCK, RUN_PREFIX, acquireLock, alive, removeSync, sweep } from "../../script/test-tmp-sweep"
 
 // A pid that cannot belong to a live process on any supported platform: it is
 // above the Linux pid_max ceiling and outside the Win32 pid space.
@@ -97,14 +97,39 @@ describe("tmp sweep", () => {
     expect(existsSync(dead)).toBe(false)
   })
 
-  test("holdLock writes its own pid and releaseSync removes only its own lock", async () => {
+  test("acquireLock claims an empty lock and releases only its own", async () => {
     const tmp = caseDir()
-    const lock = await holdLock(tmp)
+    const lock = await acquireLock(tmp)
 
+    expect(lock.ok).toBe(true)
     expect(readFileSync(join(tmp, RUN_LOCK), "utf8")).toBe(String(process.pid))
     lock.releaseSync()
     expect(existsSync(join(tmp, RUN_LOCK))).toBe(false)
     // Releasing twice is a no-op, not a throw.
+    lock.releaseSync()
+  })
+
+  test("acquireLock refuses a live foreign owner", async () => {
+    const tmp = caseDir()
+    writeFileSync(join(tmp, RUN_LOCK), String(process.ppid))
+
+    const lock = await acquireLock(tmp)
+
+    expect(lock.ok).toBe(false)
+    expect(lock.pid).toBe(process.ppid)
+    // The foreign lock is not ours to remove.
+    lock.releaseSync()
+    expect(readFileSync(join(tmp, RUN_LOCK), "utf8")).toBe(String(process.ppid))
+  })
+
+  test("acquireLock replaces a stale lock", async () => {
+    const tmp = caseDir()
+    writeFileSync(join(tmp, RUN_LOCK), String(DEAD_PID))
+
+    const lock = await acquireLock(tmp)
+
+    expect(lock.ok).toBe(true)
+    expect(readFileSync(join(tmp, RUN_LOCK), "utf8")).toBe(String(process.pid))
     lock.releaseSync()
   })
 

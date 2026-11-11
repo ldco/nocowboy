@@ -8,7 +8,7 @@ import os from "os"
 import { signalProcessTree } from "../src/nocowboy/process-tree"
 import path from "path"
 import fs from "fs/promises"
-import { holdLock, sweep } from "./test-tmp-sweep"
+import { acquireLock, sweep } from "./test-tmp-sweep"
 
 const root = path.resolve(import.meta.dir, "..")
 const argv = process.argv.slice(2)
@@ -32,6 +32,7 @@ if (argv.includes("--help") || argv.includes("-h")) {
       "  --file-timeout <ms>  Per-file process timeout (default: 120000)",
       "  --retries <N>        Extra attempts for failing files (default: 1)",
       "  --bail               Stop on first failure",
+      "  --allow-concurrent   Run even while another test run holds the lock",
       "  --verbose            Show full output for every file",
       "  -h, --help           Show this help",
       "",
@@ -136,7 +137,17 @@ const pad = String(files.length).length
 // trees accumulate forever (1602 dirs / 469 MB in 22 h on one host).
 // Age-based removal is skipped while another runner holds the lock, because its
 // oldest directories are still in use.
-const lock = await holdLock()
+// A second full run on the same machine only doubles contention: 4 cores run 4
+// files at a time, so two runners make both slower and neither completes sooner.
+// Refuse loudly instead of queuing silently. `--allow-concurrent` opts out.
+const lock = await acquireLock()
+const allowConcurrent = argv.includes("--allow-concurrent")
+if (!lock.ok && !allowConcurrent) {
+  console.error(`another test run is already in progress (pid ${lock.pid})`)
+  console.error("pass --allow-concurrent to run anyway")
+  process.exit(75)
+}
+
 const swept = await sweep({ staleMs: Math.max(deadline * 2, 600_000) })
 console.log(
   `sweep: removed ${bold(String(swept.removed))} stale dirs, kept ${bold(String(swept.kept))} live` +

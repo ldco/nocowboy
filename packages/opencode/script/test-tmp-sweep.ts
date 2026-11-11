@@ -104,21 +104,56 @@ export async function sweep(input: { tmpdir?: string; staleMs: number }): Promis
   return { removed, kept, skipped, lock }
 }
 
-/** Write the run lock and return a releaser that only removes its own lock. */
-export async function holdLock(tmpdir = os.tmpdir()): Promise<{ releaseSync: () => void }> {
+export type LockResult = {
+  ok: boolean
+  /** Owner of the live lock that refused us. */
+  pid?: number
+  /** Idempotent; only removes the lock when this process owns it. */
+  releaseSync: () => void
+}
+
+/**
+ * Claim the run lock atomically (`wx` fails when the file exists), so two runs
+ * started in the same millisecond cannot both win. A lock whose owner is gone is
+ * stale: its file is replaced and the new run proceeds.
+ */
+export async function acquireLock(tmpdir = os.tmpdir()): Promise<LockResult> {
   const file = path.join(tmpdir, RUN_LOCK)
   const mine = String(process.pid)
-  await fs.writeFile(file, mine).catch(() => undefined)
 
-  return {
-    releaseSync: () => {
-      try {
-        if (readFileSync(file, "utf8").trim() === mine) rmSync(file, { force: true })
-      } catch {
-        // The lock is gone or unreadable: nothing to release.
-      }
-    },
+  const releaseSync = () => {
+    try {
+      if (readFileSync(file, "utf8").trim() === mine) rmSync(file, { force: true })
+    } catch {
+      // The lock is gone or unreadable: nothing to release.
+    }
   }
+
+  const claim = async (): Promise<boolean> => {
+    try {
+      const handle = await fs.open(file, "wx")
+      await handle.writeFile(mine)
+      await handle.close()
+      return true
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error
+      return false
+    }
+  }
+
+  if (await claim()) return { ok: true, releaseSync }
+
+  const holder = await readLock(tmpdir)
+  if (holder !== undefined && holder !== process.pid && alive(holder)) {
+    return { ok: false, pid: holder, releaseSync }
+  }
+
+  // Stale (or our own leftover) lock: replace it and claim again.
+  await fs.rm(file, { force: true }).catch(() => undefined)
+  if (await claim()) return { ok: true, releaseSync }
+
+  const again = await readLock(tmpdir)
+  return { ok: false, pid: again, releaseSync }
 }
 
 async function readLock(tmpdir: string): Promise<number | undefined> {
