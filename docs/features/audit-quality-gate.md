@@ -30,9 +30,12 @@
 | FPSR | ≤ 0.5 | lower is better |
 
 Проект может поднять планку файлом `.nocowboy/audit-quality.json`
-(`{"precision":0.9,"recall":0.95,"fpsr":0.05}`); парсер строгий — значение вне
-`[0,1]`, неизвестное поле или не-число отклоняются, гейт падает. Тихо ослабить
-гейт нельзя.
+(`{"precision":0.9,"recall":0.95,"fpsr":0.05}`). `parseQualityTargets` строгий:
+значение вне `[0,1]`, не-число и **любой ключ вне** `{precision, recall, fpsr}`
+отклоняются, гейт падает. Опечатка вроде `{"precison":0.9}` — ошибка
+`audit quality targets has an unknown field: precison`, а не тихий откат к
+дефолтному полу. Та же строгость, что у `parseTargets` в `baseline.ts`. Тихо
+ослабить гейт нельзя.
 
 Итог гейта — три состояния, не два:
 
@@ -107,6 +110,28 @@ append-only). Формат намеренно без таймстемпов: о�
 Запись содержит по строке на каждую измеренную область (`cases`, `cleanCases`,
 `defectCases`, `precision`, `recall`, `fpsr`).
 
+### Какая запись становится планкой
+
+Планка — **последний принятый прогон**, а не последний запущенный. Гейт
+дописывает запись только при `status === "pass"`:
+
+- `pass` — запись добавлена, и она же становится точкой сравнения следующего
+  прогона (идемпотентно: тот же `id` не растит файл);
+- `fail` или `incomplete` — артефакт **не меняется**. Иначе регрессировавший
+  прогон сам стал бы новой планкой: следующий идентичный запуск сравнился бы
+  сам с собой и вернул 0 — гейт держался бы ровно один запуск. Теперь регрессия
+  продолжает блокировать, пока метрики не исправлены, и только исправленный
+  прогон сдвигает планку.
+
+Отдельный артефакт `semantic-corpus.json` (`.nocowboy/audit/semantic-corpus.json`)
+— это история прогонов корпуса, а не ratchet: он пишется при каждом прогоне с
+включённым гейтом (`--no-gate` не пишет ничего). Его семантика не изменилась.
+
+Это чистое решение в пользу варианта «записывать только принятый прогон» вместо
+варианта «писать статус в запись и фильтровать по нему»: формат записи и её `id`
+остаются прежними, миграция не нужна, а инвариант «планка = последний принятый
+прогон» выражен самим содержимым файла.
+
 Правила сравнения (`compareQualityBaseline`):
 
 - precision или recall упали, FPSR вырос → `regression` → релиз блокируется;
@@ -116,8 +141,9 @@ append-only). Формат намеренно без таймстемпов: о�
 - нечитаемый/битый файл тренда → гейт падает (`trend: stored trend is unreadable`),
   а не притворяется, что регрессий не было.
 
-Запись делает только гейт (`audit quality-gate`), отчёт только читает тренд:
-сгенерировать release-report дважды нельзя «сдвинуть» baseline.
+Запись делает только гейт (`audit quality-gate`) и только для принятого прогона;
+отчёт только читает тренд: сгенерировать release-report дважды нельзя «сдвинуть»
+baseline.
 
 ## Инвариант evidence
 
@@ -194,8 +220,9 @@ bun run audit:full-report
 
 ## Тесты
 
-- `test/nocowboy/audit/quality-gate.test.ts` — цели, per-domain/per-pack метрики,
-  CLI-гейт и строгий парсер порогов.
+- `test/nocowboy/audit/quality-gate/quality-gate.test.ts` — цели, per-domain/per-pack
+  метрики, CLI-гейт и строгий парсер порогов (включая неизвестный ключ →
+  `unknown field: precison`).
 - `test/nocowboy/audit/quality-gate/coverage.test.ts` — каждый домен и пак
   измерены; профили RISE/PM4/NoCowboy/mobile/Rust GUI; пак без корпуса →
   `unchecked`, не clean.
@@ -204,7 +231,8 @@ bun run audit:full-report
   нечитаемый тренд → fail.
 - `test/nocowboy/audit/quality-gate/trend.test.ts` — запись/чтение файла,
   идемпотентность, регрессия/улучшение, coverage regression, строгий парсер,
-  CLI пишет baseline и блокируется засеянным худшим baseline.
+  CLI пишет baseline и блокируется засеянным худшим baseline, а повторный тот же
+  регрессировавший прогон снова даёт exit 1 (артефакт не перезаписан).
 - `test/nocowboy/audit/quality-gate/report.test.ts` — секция self-audit в
   release-report и отображение `unchecked` как incomplete.
 - `test/nocowboy/audit/languages/shell.test.ts` — shell-пак: детекция, правила и
@@ -217,7 +245,7 @@ bun run audit:full-report
 |---|---|
 | Каждый домен имеет корпус и целевые метрики | `coverage.test.ts` — 14/14 `covered`; `cases.json` 73 кейса (36 clean / 37 defect) |
 | Каждый реализованный StackPack измерен | `coverage.test.ts` — 47/47, `totals.caughtDefects === totals.adversarialTotal` |
-| Регресс блокирует релиз, тренд сохраняется | `gate.test.ts` (regression → fail), `trend.test.ts` (файл, идемпотентность, coverage regression, seeded worse baseline → exit 1) |
+| Регресс блокирует релиз, тренд сохраняется | `gate.test.ts` (regression → fail), `trend.test.ts` (файл, идемпотентность, coverage regression, seeded worse baseline → exit 1, повторный регрессировавший прогон → снова exit 1, артефакт не перезаписан) |
 | Self-audit включён в release-отчёт | `report.test.ts` — секция `## Audit quality gate (self-audit)`, профили и native gates |
 | Инвариант evidence | `gate.test.ts` — confirmed без evidence/repro → violation → fail |
 | Отсутствие корпуса — не pass | `coverage.test.ts` + `gate.test.ts` — `unchecked` → `incomplete`, exit 2 |

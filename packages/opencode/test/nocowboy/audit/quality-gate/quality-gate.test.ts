@@ -83,5 +83,8 @@ describe("release quality gate", () => {
     expect(() => parseQualityTargets({ fpsr: -0.1 })).toThrow("between 0 and 1")
     expect(() => parseQualityTargets({ recall: "high" })).toThrow("must be a number")
     expect(() => parseQualityTargets([])).toThrow("must be an object")
+    // A typo must not silently fall back to the default floor.
+    expect(() => parseQualityTargets({ precison: 0.9 })).toThrow("unknown field: precison")
+    expect(() => parseQualityTargets({ precision: 0.9, fpssr: 0.1 })).toThrow("unknown field: fpssr")
   })
 })

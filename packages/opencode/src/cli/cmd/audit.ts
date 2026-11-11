@@ -195,7 +195,8 @@ export interface QualityGateArgs {
  *   2  incomplete  a required scope has no corpus; nothing was verified for it
  *
  * The release preflight and the packaging script call this same function, so CI
- * and a local run cannot disagree. `--no-gate` reports without recording.
+ * and a local run cannot disagree. `--no-gate` reports without recording, and a
+ * run the gate rejected is never written as the new comparison bar.
  */
 export async function runQualityGate(args: QualityGateArgs = {}, io: AuditIO = consoleIO): Promise<number> {
   const root = resolveRoot(args.root)
@@ -235,11 +236,18 @@ export async function runQualityGate(args: QualityGateArgs = {}, io: AuditIO = c
   })
   let result = evaluated
   if (args.gate !== false) {
+    // Only an accepted run becomes the comparison bar. Appending a regressed
+    // run would move the bar down to the defect it just reported, so the next
+    // identical run would compare against itself and pass — the gate would
+    // hold for exactly one run. A rejected run leaves the artifact untouched,
+    // and the regression keeps failing until the metrics are fixed.
+    const accepted = evaluated.status === "pass"
     try {
-      recordQualityBaseline(store, createQualityRecord(evaluated))
-      // The semantic-corpus artifact stays current for callers that read it.
+      if (accepted) recordQualityBaseline(store, createQualityRecord(evaluated))
+      // The semantic-corpus artifact is a run history, not a ratchet: it stays
+      // current for callers that read it, whether or not the gate accepted it.
       new SemanticCorpusTrend(createFileSemanticTrendStore(semanticTrendPath(root))).record(report)
-      result = { ...evaluated, trend: { ...evaluated.trend, recorded: true } }
+      if (accepted) result = { ...evaluated, trend: { ...evaluated.trend, recorded: true } }
     } catch (error) {
       io.err(`audit quality-gate: cannot record the trend: ${error instanceof Error ? error.message : String(error)}`)
       return 1

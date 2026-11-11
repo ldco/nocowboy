@@ -54,6 +54,9 @@ export const DEFAULT_QUALITY_TARGETS: QualityTargets = {
   fpsr: 0.5,
 }
 
+/** The only keys an override file may carry; anything else is a typo. */
+const TARGET_FIELDS: ReadonlySet<string> = new Set(["precision", "recall", "fpsr"])
+
 interface QualityScopeResult {
   target: string
   kind: "overall" | "domain" | "stack"
@@ -144,12 +147,23 @@ export function evaluateQualityGate(
   return { ok: problems.length === 0, targets, overall, domains, stacks, problems }
 }
 
-/** Parse threshold overrides from `.nocowboy/audit-quality.json` (strict). */
+/**
+ * Parse threshold overrides from `.nocowboy/audit-quality.json` (strict).
+ *
+ * A key outside `precision`/`recall`/`fpsr` is rejected, not ignored: a typo
+ * (`{"precison":0.9}`) would otherwise silently fall back to the default floor
+ * and quietly loosen the release gate. This mirrors the strictness of
+ * `parseTargets` in `baseline.ts`, which reads the same field names from the
+ * stored trend.
+ */
 export function parseQualityTargets(value: unknown): QualityTargets {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("audit quality targets must be an object")
   }
   const record = value as Record<string, unknown>
+  for (const key of Object.keys(record)) {
+    if (!TARGET_FIELDS.has(key)) throw new Error(`audit quality targets has an unknown field: ${key}`)
+  }
   const read = (key: keyof QualityTargets, fallback: number, max: number): number => {
     const raw = record[key]
     if (raw === undefined) return fallback

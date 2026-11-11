@@ -173,6 +173,33 @@ describe("quality trend record", () => {
     expect(out.join("\n")).toContain("regression:")
   })
 
+  test("a regressed run never moves the bar: the same run keeps failing", async () => {
+    // FINDING 1 regression: the artifact must keep the last ACCEPTED bar. A
+    // rejected run that was appended anyway would be the next run's comparison
+    // point, so the identical regressed run would "pass" on the second attempt.
+    const root = project()
+    const path = qualityBaselinePath(root)
+    mkdirSync(dirname(path), { recursive: true })
+    const seeded = serializeQualityBaseline([baseline({ precision: 1, recall: 1, fpsr: 0 })])
+    writeFileSync(path, seeded)
+
+    const first: string[] = []
+    expect(
+      await runQualityGate({ root }, { out: (text) => first.push(text), err: (text) => first.push(text) }),
+    ).toBe(1)
+    expect(first.join("\n")).toContain("regression:")
+    // The rejected run is not recorded and must not rewrite the artifact.
+    expect(readFileSync(path, "utf-8")).toBe(seeded)
+
+    const second: string[] = []
+    expect(
+      await runQualityGate({ root }, { out: (text) => second.push(text), err: (text) => second.push(text) }),
+    ).toBe(1)
+    expect(second.join("\n")).toContain("regression:")
+    expect(readFileSync(path, "utf-8")).toBe(seeded)
+    expect(createFileQualityBaselineStore(path).load()).toHaveLength(1)
+  })
+
   test("the gate records a gap as incomplete, never as a pass", async () => {
     const root = project()
     const run = await runSemanticCorpus()
