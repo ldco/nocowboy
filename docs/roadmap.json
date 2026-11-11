@@ -300,7 +300,7 @@
     {
       "id": "audit-market-report",
       "title": "Audit market report",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.27.0",
       "depends_on": [
         "audit-orchestrator",
@@ -309,8 +309,10 @@
       "notes": "> Релиз v1.27.0. Финальный отчёт, который не стыдно опубликовать.\n\n## Контекст\n\nТекущий отчёт — инженерный список. Для «лучшего на рынке» нужен отчёт, который читает человек:\nexecutive summary, риск, домены, evidence, стоимость, unchecked-зоны, тренд.\n\n## Что делает\n\n- `docs/audit/<date>-project-audit.md`: executive summary, risk score, per-domain (ui/ux, design, security, legal/152-ФЗ, api, db, devops/infra, deps, perf, code-quality, **RISE по профилям** (web, CLI/TUI, MCP, library), per-StackPack (язык/фреймворк, включая PM4/Tauri/Phoenix/NoCowboy/Capacitor/Flutter/React Native/Rust GUI), **MCP hygiene**, confirmed/hypothesis/unchecked, evidence, repro, cost/latency, trend.\n- JSON/SARIF-сайдкар; publishable artifact.\n- Честные «unchecked» секции; никаких «clean», если домен не запускался.\n- Сравнение с прошлым прогоном.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/report.ts`, `release-report.ts`\n- docs-шаблон\n\n## AC\n\n- Отчёт содержит executive summary и risk score.\n- Все домены и unchecked-зоны видимы; числа сходятся с прогоном.\n- JSON/SARIF генерируется; отчёт воспроизводим.\n- Тест на секции и на честный unchecked.\n\n**Priority:** P1\n\n**Version при импорте:** v1.27.0\n\nSource: docs/backlog/working/1.27.0/audit-market-report.md\nBLOCKED at 2026-11-11T14:28:59.362Z: check infra: bun scripts/graph-audit.ts exits 1 with '❌ graph audit found 2 new finding(s)': graph/dead-exports on packages/opencode/src/nocowboy/budget.ts:220 (ContainerLimitOptions) and budget.ts:270 (MemoryLimitInput), neither in scripts/audit-baseline.json. bun run test test/nocowboy/audit/ => 89 passed, 1 failed: test/nocowboy/audit/graph/graph.test.ts:259 'full scan ... adds no finding above baseline'. Contradicts docs/features/audit-market-report.md 'Verification' (claims graph-audit exit 0, new findings 0). Root cause: trunk commit fb18213af0 added these exports without baseline entries; the item's baseline bump (877->917) missed them.",
       "source": "docs/backlog/working/1.27.0/audit-market-report.md",
       "review": {
-        "attempts": 2,
-        "started_at": "2026-11-11T14:39:12.120Z"
+        "started_at": "2026-11-11T14:39:12.120Z",
+        "merged_at": "2026-11-11T14:50:19.677Z",
+        "merged_sha": "6deda6b4da6042d06a5435a10b56f14a9f1a6950",
+        "attempts": 2
       },
       "verify": [
         {
