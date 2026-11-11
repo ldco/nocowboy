@@ -11,6 +11,7 @@ import type { RGBA } from "@opentui/core"
 import { useTheme } from "@tui/context/theme"
 import { useProject } from "@tui/context/project"
 import { useDialog } from "@tui/ui/dialog"
+import { useBindings } from "@tui/keymap"
 import { callTool } from "@/nocowboy/nutausik-client"
 import { icons } from "@/nocowboy/icons"
 import * as Log from "@nocowboy/core/util/log"
@@ -29,7 +30,7 @@ const POLL_MS = 15_000
 export function EscalationBadgeLine(props: { text: string; color: string | RGBA; onOpen?: () => void }) {
   return (
     <text fg={props.color} wrapMode="none" onMouseDown={props.onOpen}>
-      {icons.warning} {props.text} — open
+      {icons.warning} {props.text} — alt+e
     </text>
   )
 }
@@ -75,8 +76,24 @@ export function EscalationRow() {
   const openList = () => {
     const current = open()
     if (current.length === 0) return
-    dialog.replace(<DialogEscalations escalations={current} onChanged={() => void load()} />)
+    // `replace` renders the element under the dialog's own owner, which is what
+    // keeps DialogEscalations' contexts (dialog, theme, project) alive.
+    dialog.replace(() => <DialogEscalations escalations={current} onChanged={() => void load()} />)
   }
+
+  // The keyboard path is the one that always works: a mouse click on a sidebar
+  // row is not guaranteed by the renderer, and the badge must not depend on it.
+  useBindings(() => ({
+    enabled: open().length > 0,
+    bindings: [
+      {
+        key: "alt+e",
+        desc: "Open escalations",
+        group: "Sidebar",
+        cmd: openList,
+      },
+    ],
+  }))
 
   return (
     <Show when={badge()}>
