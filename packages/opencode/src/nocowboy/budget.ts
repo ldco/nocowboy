@@ -217,7 +217,7 @@ export function resolveIndexingMemory(config?: IndexingMemoryConfig): { limitMb:
   return { limitMb, minHeadroomMb }
 }
 
-export interface ContainerLimitOptions {
+interface ContainerLimitOptions {
   /** Test seam: file reader. Defaults to the synchronous filesystem read. */
   readFile?: (path: string) => string
   /** Test seam: cgroup v2 membership file. Defaults to `/proc/self/cgroup`. */
@@ -267,7 +267,7 @@ export function containerMaxRssMb(highMb: number | undefined): number | undefine
   return Math.max(MIN_DEFAULT_RSS_MB, Math.round(highMb) - CGROUP_HEADROOM_MB)
 }
 
-export interface MemoryLimitInput {
+interface MemoryLimitInput {
   /** Explicit session budget; the highest-priority ceiling. */
   config?: BudgetConfig
   /** Env override, already looked up by the caller (defaults to `NOCOWBOY_MAX_RSS_MB`). */

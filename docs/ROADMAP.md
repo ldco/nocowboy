@@ -9,7 +9,7 @@
 
 ## v1.27.0
 
-- 🔵 Audit market report
+- 🚫 Audit market report
   > > Релиз v1.27.0. Финальный отчёт, который не стыдно опубликовать.
   >
   > ## Контекст
@@ -41,6 +41,7 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/audit-market-report.md
+  > BLOCKED at 2026-11-11T14:28:59.362Z: check infra: bun scripts/graph-audit.ts exits 1 with '❌ graph audit found 2 new finding(s)': graph/dead-exports on packages/opencode/src/nocowboy/budget.ts:220 (ContainerLimitOptions) and budget.ts:270 (MemoryLimitInput), neither in scripts/audit-baseline.json. bun run test test/nocowboy/audit/ => 89 passed, 1 failed: test/nocowboy/audit/graph/graph.test.ts:259 'full scan ... adds no finding above baseline'. Contradicts docs/features/audit-market-report.md 'Verification' (claims graph-audit exit 0, new findings 0). Root cause: trunk commit fb18213af0 added these exports without baseline entries; the item's baseline bump (877->917) missed them.
 - ⬜ Audit release acceptance
   > > Релиз v1.27.0. Приёмка полной функции, а не заявление о ней.
   >
