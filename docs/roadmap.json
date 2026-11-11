@@ -300,7 +300,7 @@
     {
       "id": "audit-release-acceptance",
       "title": "Audit release acceptance",
-      "status": "in_review",
+      "status": "merged",
       "version": "v1.27.0",
       "depends_on": [
         "audit-agent-sandbox",
@@ -344,8 +344,10 @@
         }
       ],
       "review": {
-        "attempts": 1,
-        "started_at": "2026-11-11T16:23:09.292Z"
+        "started_at": "2026-11-11T16:23:09.292Z",
+        "merged_at": "2026-11-11T16:37:54.973Z",
+        "merged_sha": "f6f12dda04700d7e3e3434c1c46a04320662d444",
+        "attempts": 1
       }
     }
   ],

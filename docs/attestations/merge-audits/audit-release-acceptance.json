@@ -1,0 +1,208 @@
+{
+  "version": 2,
+  "feature": "audit-release-acceptance",
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "deepseek/deepseek-v4-pro"
+    },
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "d41060cb582bb46f83448f4e69948022668963dc",
+    "ac": [
+      {
+        "id": "AC1",
+        "status": "pass",
+        "evidence": "domains/corpus 14/14, domains/market 10 domains, domains/infra nginx/traefik/k8s/terraform clean+defect"
+      },
+      {
+        "id": "AC2",
+        "status": "n/a",
+        "evidence": "PM4 profile exists (profiles/project); native gates honest-unchecked (13 declared/0 run); RISE-on-every-project now recorded unchecked with reason, not claimed"
+      },
+      {
+        "id": "AC3",
+        "status": "n/a",
+        "evidence": "MCP hygiene now unchecked with reason (release-path action, no checker probe)"
+      },
+      {
+        "id": "AC4",
+        "status": "pass",
+        "evidence": "profiles/harness (cli-tui/mcp/library/web-ui covered) + profiles/project (nocowboy detected, 6 artifacts)"
+      },
+      {
+        "id": "AC5",
+        "status": "pass",
+        "evidence": "mobile/matrix (capacitor/flutter/react-native detected, profile:mobile 21 cases)"
+      },
+      {
+        "id": "AC6",
+        "status": "pass",
+        "evidence": "docs/facts (README/README.ru, logo, WHY anchors, benchmark+raw json, docs:check)"
+      },
+      {
+        "id": "AC7",
+        "status": "pass",
+        "evidence": "stacks/matrix (47 implemented), stacks/languages, stacks/unsupported (6 declared unimplemented)"
+      },
+      {
+        "id": "AC8",
+        "status": "pass",
+        "evidence": "reports/pair (distinct path+title # NoCowboy 1.27.0), merge-gate/no-artifact; reports/artifacts unchecked (no committed completion artifact)"
+      },
+      {
+        "id": "AC9",
+        "status": "n/a",
+        "evidence": "two reference projects + self-audit: unchecked with reason (release-time); self-audit artifact present"
+      },
+      {
+        "id": "AC10",
+        "status": "pass",
+        "evidence": "quality/attached (precision .925/recall 1.0/FPSR .075/DER 0/ADR 1, live+attached match), claims/superiority"
+      },
+      {
+        "id": "AC11",
+        "status": "pass",
+        "evidence": "release/notes (exists, names version, names unchecked zones)"
+      },
+      {
+        "id": "AC12",
+        "status": "pass",
+        "evidence": "docs/facts, claims/codex-level, claims/superiority"
+      },
+      {
+        "id": "AC13",
+        "status": "n/a",
+        "evidence": "docs-final-rewrite strictly last: manual (process property), honest"
+      },
+      {
+        "id": "AC14",
+        "status": "pass",
+        "evidence": "substrate/modules (context engine, live agent, live verifier, semantic corpus present)"
+      },
+      {
+        "id": "AC15",
+        "status": "n/a",
+        "evidence": "DOC-01/H-DOC-01 now unchecked with reason (no checker probe; recorded, not claimed)"
+      },
+      {
+        "id": "AC16",
+        "status": "n/a",
+        "evidence": "model policy + agent sandbox + single config authority now manual with reason (ship in tree, checker imports neither, acceptance reviewer verifies)"
+      },
+      {
+        "id": "AC17",
+        "status": "pass",
+        "evidence": "claims/codex-level (no comparative label; label removed, check not relaxed)"
+      }
+    ],
+    "checks": [
+      {
+        "id": "security",
+        "status": "n/a",
+        "evidence": "read-only checker + CLI subcommand; no new trust boundary"
+      },
+      {
+        "id": "data",
+        "status": "n/a",
+        "evidence": "reads docs/audit sidecars; no schema change"
+      },
+      {
+        "id": "ui",
+        "status": "n/a",
+        "evidence": "no UI change"
+      },
+      {
+        "id": "infra",
+        "status": "n/a",
+        "evidence": "native-gate check is read-only over the release gate"
+      },
+      {
+        "id": "deps",
+        "status": "n/a",
+        "evidence": "no new dependency"
+      },
+      {
+        "id": "architect_signoff",
+        "status": "pass",
+        "evidence": "Public API addition is additive and backward-compatible (exported `reportTitleFor` is a pure function; `runAcceptance`/`acceptanceExitCode`/`renderAcceptanceReport`/`toAcceptanceJson` and the `audit acceptance` subcommand are new). Alternatives considered: a dedicated `reportTitlesFor()` returning both titles to avoid leaking a generic variant/version API, or keeping titles private and importing a single `reportTitles` constant — rejected as more surface than the acceptance check needs. Rollback: `reportTitleFor` is pure and called only by the acceptance checker; deleting it and re-inlining into `reportTitle` restores the prior surface with no external caller breakage."
+      }
+    ],
+    "at": "2026-11-11T16:37:30.323Z"
+  },
+  "verify": {
+    "tree": "d41060cb582bb46f83448f4e69948022668963dc",
+    "commands": [
+      {
+        "cmd": "test -f 'packages/opencode/src/nocowboy/audit/acceptance/index.ts'",
+        "exit": 0,
+        "duration_ms": 6
+      },
+      {
+        "cmd": "test -f 'docs/features/audit-release-acceptance.md'",
+        "exit": 0,
+        "duration_ms": 6
+      },
+      {
+        "cmd": "cd packages/opencode && bun test test/nocowboy/audit/acceptance/release-acceptance.test.ts",
+        "exit": 0,
+        "duration_ms": 1114
+      },
+      {
+        "cmd": "bun run typecheck",
+        "exit": 0,
+        "duration_ms": 275
+      }
+    ],
+    "at": "2026-11-11T16:37:54.888Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/audit-release-acceptance",
+    "merged_sha": "f6f12dda04700d7e3e3434c1c46a04320662d444",
+    "head": "f6f12dda04700d7e3e3434c1c46a04320662d444",
+    "tree": "d41060cb582bb46f83448f4e69948022668963dc",
+    "at": "2026-11-11T16:37:54.973Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "f6f12dda0470 vs f6f12dda0470"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-11T16:32:06.250Z"
+  }
+}
