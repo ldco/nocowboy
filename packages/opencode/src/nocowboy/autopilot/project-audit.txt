@@ -1,8 +1,8 @@
 Run the project audit: the agent pass over the routed code cells plus the
 deterministic scan.
 
-The harness intercepts `/audit` and writes `docs/audit/<date>-project-audit.md`
+The harness intercepts `/project-audit` and writes `docs/audit/<date>-project-audit.md`
 itself. If you are reading this template, the interception was unreachable:
 report that the project audit path is unavailable and do NOT try to emulate it by hand,
 edit `docs/roadmap.json`, or import the backlog. A deterministic scan
-alone is not this command — that is `nocowboy audit scan`.
+alone is not this command — that is `nocowboy scan`.

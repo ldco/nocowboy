@@ -1911,7 +1911,7 @@ async function runScoped(args: {
 
 /**
  * One canonical rendering for an audit result. The `completion_audit` tool and the
- * deterministic `/roadmap-audit` command must not describe the same run
+ * deterministic `/completion-audit` command must not describe the same run
  * differently, so both call this.
  */
 export function formatResult(
