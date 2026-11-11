@@ -1,0 +1,163 @@
+{
+  "version": 2,
+  "feature": "audit-terminology",
+  "review": {
+    "verdict": "APPROVED",
+    "reviewer": {
+      "agent": "reviewer",
+      "model": "deepseek/deepseek-v4-pro"
+    },
+    "author": {
+      "agent": "worker",
+      "model": "deepseek/deepseek-flash"
+    },
+    "reviewed_tree": "fb9f84903a34361ebd77c194793903101038c45e",
+    "ac": [
+      {
+        "id": "1",
+        "status": "pass",
+        "evidence": "docs/reference/audit-terminology.md exists (116 lines): full dictionary, roadmap-status table, 7 invariants, command/UI surface table, alias policy. AGENTS.md adds 'Словарь аудита — docs/reference/audit-terminology.md' linking it."
+      },
+      {
+        "id": "2",
+        "status": "pass",
+        "evidence": "registry.ts registers `scan [mode]`, `project-audit`, `completion-audit`; command/index.ts registers `completion-audit`/`project-audit` first and `/roadmap-audit`/`/audit` as aliases each carrying its own `name` (so command.get(\"audit\") resolves — audit-command.test.ts:20 pins it); tool id `completion_audit`; status.ts + i18n use item-review/merged. Old names only as documented one-release deprecated aliases."
+      },
+      {
+        "id": "3",
+        "status": "pass",
+        "evidence": "scan describe = 'deterministic scan (0 LLM): ... — not an audit'; terminology.test.ts asserts scan says '0 LLM' and 'not an audit'. `audit scan`/`audit project-audit` subcommands print deprecation notices. completion-audit/merge-gate are named 0-LLM gates, not bare 'audit' runs."
+      },
+      {
+        "id": "4",
+        "status": "pass",
+        "evidence": "dictionary row: batch-review LLM=yes, after-batch, combined diff + one-hop + shared contracts, blocks next batch; invariants 5-6 separate it from item-review/merge-gate/completion-audit."
+      },
+      {
+        "id": "5",
+        "status": "pass",
+        "evidence": "status.ts MERGED_STATUS doc = 'awaiting completion-audit'; LEGACY_STATUS_ALIASES review->merged comment = 'older files wrote \"review\" for merged work awaiting completion-audit... never written, only read as merged'; i18n label 'Awaiting completion audit'."
+      },
+      {
+        "id": "6",
+        "status": "pass",
+        "evidence": "release-report.ts:619-622 reportTitle → 'completion audit report' vs 'project audit report'; full-report.ts paths `<date>-project-audit.md` vs `<date>-completion-audit.md`; orchestrator.ts:81 routes by domain; merge-gate.ts has no report writer (append-only to review trail)."
+      },
+      {
+        "id": "7",
+        "status": "pass",
+        "evidence": "rg -n 'audit #1|audit #2' packages/opencode/src packages/opencode/test packaging scripts .nocowboy = 0 matches (exit 1). rg 'roadmap_audit' = 0; rg 'Full audit|Run the full audit' returns only the two test assertions pinning their absence. Historical tables survive only in docs/ as permitted."
+      },
+      {
+        "id": "8",
+        "status": "pass",
+        "evidence": "typecheck exit 0; roadmap/ 8 files 8 passed; audit/ 92 files 92 passed; terminology/audit-command/roadmap-audit-tool/worktree-tool/task-worktree/auto-merge-on-pass all pass; graph-audit.ts 'no new findings'. terminology.test.ts pins CLI/slash/tool/status/verdict/i18n names; audit-button + roadmap-sidebar pin TUI labels."
+      }
+    ],
+    "checks": [
+      {
+        "id": "security",
+        "status": "n/a",
+        "evidence": "No security-sensitive logic changed; sandbox/policy.ts is comment-only."
+      },
+      {
+        "id": "data",
+        "status": "n/a",
+        "evidence": "No schema/storage change; scripts/audit-baseline-notes.json is a single reason-string vocabulary edit."
+      },
+      {
+        "id": "ui",
+        "status": "pass",
+        "evidence": "terminology.test.ts asserts i18n en/ru; audit-button.test.tsx asserts 'Run the project audit' + no 'Full audit'; roadmap-sidebar.test.tsx asserts 'Item review'/'Awaiting completion audit'."
+      },
+      {
+        "id": "infra",
+        "status": "n/a",
+        "evidence": "No infra change; config.ts edits are description strings only."
+      },
+      {
+        "id": "deps",
+        "status": "n/a",
+        "evidence": "No dependency change."
+      },
+      {
+        "id": "architect_signoff",
+        "status": "pass",
+        "evidence": "Tool rename roadmap_audit->completion_audit is an internal agent contract. Alternatives/rollback documented: CLI/slash keep one-release deprecated aliases; tool deliberately NOT aliased (two tools = recreated ambiguity), see docs/reference 'Alias policy' + docs/features 'Alias decision'. Rollback = revert b378de65ca; registry/deadline/allowlist/lease/prompts/tests coherent (typecheck + 92-file suite + roadmap-audit-tool test)."
+      }
+    ],
+    "at": "2026-11-11T15:30:38.605Z"
+  },
+  "verify": {
+    "tree": "fb9f84903a34361ebd77c194793903101038c45e",
+    "commands": [
+      {
+        "cmd": "test -f 'docs/reference/audit-terminology.md'",
+        "exit": 0,
+        "duration_ms": 6
+      },
+      {
+        "cmd": "cd packages/opencode && bun run test test/nocowboy/roadmap/",
+        "exit": 0,
+        "duration_ms": 4025
+      },
+      {
+        "cmd": "cd packages/opencode && bun run test test/nocowboy/audit/",
+        "exit": 0,
+        "duration_ms": 64408
+      },
+      {
+        "cmd": "bun run typecheck",
+        "exit": 0,
+        "duration_ms": 237
+      }
+    ],
+    "at": "2026-11-11T15:32:11.014Z",
+    "source": "finish"
+  },
+  "merge": {
+    "branch": "task/audit-terminology",
+    "merged_sha": "b378de65ca2f86bc920856e406a0bb6a2c153b81",
+    "head": "b378de65ca2f86bc920856e406a0bb6a2c153b81",
+    "tree": "fb9f84903a34361ebd77c194793903101038c45e",
+    "at": "2026-11-11T15:32:11.173Z",
+    "checks": [
+      {
+        "name": "head-is-branch-tip",
+        "ok": true,
+        "detail": "b378de65ca2f vs b378de65ca2f"
+      },
+      {
+        "name": "branch-in-trunk-history",
+        "ok": true
+      },
+      {
+        "name": "tree-matches-branch",
+        "ok": true
+      },
+      {
+        "name": "trunk-clean-after-merge",
+        "ok": true
+      }
+    ]
+  },
+  "sandbox": {
+    "mode": "git",
+    "network": {
+      "mode": "allowlist",
+      "allow": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "bun.sh",
+        "github.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com"
+      ]
+    },
+    "env_scrubbed": [],
+    "applied_by": "start",
+    "at": "2026-11-11T14:51:21.227Z"
+  }
+}
