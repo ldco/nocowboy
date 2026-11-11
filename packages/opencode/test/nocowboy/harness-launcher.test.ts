@@ -25,7 +25,11 @@ import {
   shouldRespawn,
   supervisorEntry,
   userArgv,
+  main,
+  reapScope,
+  supervisor,
 } from "@/nocowboy/harness/launcher"
+import { WATCH_MARKER } from "@/nocowboy/harness/memory-watch"
 
 function tempFile(contents?: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nc-harness-"))
@@ -397,5 +401,200 @@ describe("anonBytes", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nc-cgroup-"))
     fs.writeFileSync(path.join(dir, "memory.stat"), "file 999\nanon 424242\n", "utf8")
     expect(anonBytes(dir)).toBe(424242)
+  })
+})
+
+describe("supervisor exit path", () => {
+  const pool = 1_000_000
+  const dir = "/sys/fs/cgroup/harness.slice"
+  const self = `${dir}/run-a.scope`
+
+  type RebalanceInput = { dir: string; poolBytes: number; exclude?: string }
+
+  function harness(overrides: {
+    codes?: number[]
+    spawn?: typeof Bun.spawn
+  } = {}) {
+    const codes = [...(overrides.codes ?? [0])]
+    const plans: RebalanceInput[] = []
+    const reaped: string[] = []
+    const lines: string[] = []
+    const spawns: string[][] = []
+    const kills = { watcher: 0, child: 0 }
+    const defaultSpawn = ((argv: string[]) => {
+      spawns.push([...argv])
+      if (argv.includes(WATCH_MARKER)) {
+        return {
+          pid: 0,
+          exited: new Promise(() => {}),
+          exitCode: null,
+          kill: () => kills.watcher++,
+        }
+      }
+      const code = codes.shift() ?? 0
+      return {
+        pid: 0,
+        exited: Promise.resolve(code),
+        exitCode: code,
+        kill: () => kills.child++,
+      }
+    }) as unknown as typeof Bun.spawn
+    return {
+      plans,
+      reaped,
+      lines,
+      spawns,
+      kills,
+      deps: {
+        dir,
+        self,
+        pool,
+        spawn: overrides.spawn ?? defaultSpawn,
+        sleep: async () => {},
+        ensureSlice: () => {},
+        rebalanceShares: ((input: RebalanceInput) => {
+          plans.push({ ...input })
+          return memoryPlan({ poolBytes: input.poolBytes, instances: input.exclude ? 0 : 1 })
+        }) as unknown as typeof import("@/nocowboy/harness/share").rebalanceMemory,
+        reap: async (options: { scope: string }) => {
+          reaped.push(options.scope)
+          return []
+        },
+        markVictim: () => false,
+        log: (line: string) => lines.push(line),
+      },
+    }
+  }
+
+  it("hands the share back when the command cannot start", async () => {
+    // Regression 2026-11-12: `harness-run --version` threw ENOENT out of the
+    // supervisor, the exit path never ran, and the live instance stayed on
+    // pool/2. The share must come back on every exit, including this one.
+    const t = harness({
+      spawn: (() => {
+        throw new Error('Executable not found in $PATH: "--version"')
+      }) as unknown as typeof Bun.spawn,
+    })
+    const code = await supervisor(["nocowboy"], {}, t.deps)
+    expect(code).toBe(127)
+    expect(t.plans.map((plan) => plan.exclude)).toEqual([undefined, self])
+    expect(t.reaped).toEqual([self])
+    expect(t.lines.some((line) => line.includes('failed to start nocowboy'))).toBe(true)
+  })
+
+  it("hands the share back exactly once on a clean exit", async () => {
+    const t = harness({ codes: [0] })
+    expect(await supervisor(["nocowboy"], {}, t.deps)).toBe(0)
+    // Start-up divides between the live instances (including this one); the
+    // exit divides among the survivors (excluding this one). No third write.
+    expect(t.plans.map((plan) => plan.exclude)).toEqual([undefined, self])
+    expect(t.reaped).toEqual([self])
+    expect(t.kills.watcher).toBe(1)
+  })
+
+  it("restarts a failed run and keeps its own share while it stays alive", async () => {
+    const t = harness({ codes: [1, 0] })
+    expect(await supervisor(["nocowboy"], {}, t.deps)).toBe(0)
+    // Two children + two watchers; the restart does not re-divide the pool
+    // behind the survivors' backs, because this scope is still an instance.
+    expect(t.spawns.filter((argv) => !argv.includes(WATCH_MARKER))).toHaveLength(2)
+    expect(t.plans.map((plan) => plan.exclude)).toEqual([undefined, self])
+    // Leftovers of the crashed run are reaped before the restart.
+    expect(t.reaped).toEqual([self, self])
+  })
+
+  it("keeps the product alive when the pressure watcher cannot start", async () => {
+    const t = harness({
+      codes: [0],
+      spawn: ((argv: string[]) => {
+        if (argv.includes(WATCH_MARKER)) throw new Error("watcher unavailable")
+        return { pid: 0, exited: Promise.resolve(0), exitCode: 0, kill: () => {} }
+      }) as unknown as typeof Bun.spawn,
+    })
+    expect(await supervisor(["/bin/echo", "hello"], {}, t.deps)).toBe(0)
+    expect(t.lines.some((line) => line.includes("could not start the pressure watcher"))).toBe(true)
+  })
+})
+
+describe("reapScope", () => {
+  it("signals every leftover except itself, then gives up without a hang", async () => {
+    const kills: Array<{ pid: number; signal: NodeJS.Signals }> = []
+    const remaining = await reapScope({
+      scope: "/slice/run-a.scope",
+      self: 3,
+      read: () => "1\n2\n3\n",
+      kill: (pid, signal) => kills.push({ pid, signal }),
+      alive: () => false,
+      sleep: async () => {},
+    })
+    expect(kills).toEqual([
+      { pid: 1, signal: "SIGTERM" },
+      { pid: 2, signal: "SIGTERM" },
+    ])
+    expect(remaining).toEqual([])
+  })
+
+  it("escalates to SIGKILL for a process that ignores SIGTERM", async () => {
+    const kills: Array<{ pid: number; signal: NodeJS.Signals }> = []
+    const remaining = await reapScope({
+      scope: "/slice/run-a.scope",
+      self: 1,
+      read: () => "1\n2\n",
+      kill: (pid, signal) => kills.push({ pid, signal }),
+      alive: () => true,
+      sleep: async () => {},
+      timeoutMs: 0,
+    })
+    expect(kills).toContainEqual({ pid: 2, signal: "SIGTERM" })
+    expect(kills).toContainEqual({ pid: 2, signal: "SIGKILL" })
+    // The exiting process is never signalled, even when it is listed.
+    expect(kills.some((entry) => entry.pid === 1)).toBe(false)
+    expect(remaining).toEqual([2])
+  })
+
+  it("treats a gone or unreadable scope as nothing to do", async () => {
+    const kills: number[] = []
+    const kill = (pid: number) => kills.push(pid)
+    expect(
+      await reapScope({
+        scope: "/slice/missing.scope",
+        read: () => {
+          throw new Error("ENOENT")
+        },
+        kill,
+        alive: () => true,
+        sleep: async () => {},
+      }),
+    ).toEqual([])
+    expect(kills).toEqual([])
+    expect(
+      await reapScope({
+        scope: "/slice/empty.scope",
+        read: () => "\n",
+        kill,
+        alive: () => true,
+        sleep: async () => {},
+      }),
+    ).toEqual([])
+    expect(kills).toEqual([])
+  })
+})
+
+describe("main entry", () => {
+  it("answers --version and -v without entering a scope", async () => {
+    const printed: string[] = []
+    const original = console.log
+    console.log = ((value: string) => {
+      printed.push(String(value))
+    }) as typeof console.log
+    try {
+      expect(await main(["--version"], {})).toBe(0)
+      expect(await main(["-v"], {})).toBe(0)
+    } finally {
+      console.log = original
+    }
+    expect(printed).toHaveLength(2)
+    expect(printed[0]).toBe(printed[1])
+    expect(printed[0].length).toBeGreaterThan(0)
   })
 })

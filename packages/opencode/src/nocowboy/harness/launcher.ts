@@ -41,6 +41,7 @@ import { parseAnon } from "../memory-stat"
 import { WATCH_MARKER, watchMain } from "./memory-watch" // nocowboy_change - PSI event watcher
 import { trace } from "./trace" // nocowboy_change - HARNESS_TRACE diagnostics
 import { registerOwnTerminal } from "./terminal" // nocowboy_change - terminal-oom-protection
+import { BuildIdentity } from "../build-identity"
 import { ensureSlicePool, liveScopes, memoryPlan, poolLine, rebalanceMemory } from "./share"
 
 /**
@@ -314,6 +315,7 @@ export function scopeArgv(input: {
 function printUsage(code: number) {
   const text = [
     "usage: harness <command...>",
+    "       harness --version   print this build's identity and exit",
     "",
     "Runs <command> in its own memory-capped scope (harness.slice):",
     `  - MemoryHigh = pool / live instances (throttle); no MemoryMax anywhere`,
@@ -377,7 +379,125 @@ export function markOomVictim(
   }
 }
 
-async function supervisor(command: readonly string[], env: NodeJS.ProcessEnv): Promise<number> {
+/**
+ * How long the exit path waits for the leftovers of a scope to die.
+ *
+ * Bounded on purpose: an exiting instance must not hang on a stuck MCP proxy.
+ * SIGTERM for the graceful case, SIGKILL after the timeout for the rest.
+ */
+const REAP_TIMEOUT_MS = 1_500
+const REAP_POLL_MS = 50
+
+interface ReapOptions {
+  /** The scope being left. Its `cgroup.procs` names the leftover processes. */
+  scope: string
+  /** The exiting process itself; never signalled. */
+  self?: number
+  read?: (file: string) => string
+  kill?: (pid: number, signal: NodeJS.Signals) => void
+  alive?: (pid: number) => boolean
+  sleep?: (ms: number) => Promise<void>
+  timeoutMs?: number
+  pollMs?: number
+}
+
+/**
+ * Kill the processes the product left behind in its own scope.
+ *
+ * `systemd-run --scope --collect` only removes a scope once it is empty. A
+ * product that starts an MCP proxy in the scope and exits without it leaves the
+ * proxy reparented to `systemd --user` and the scope alive forever — measured
+ * 2026-11-12: a `run-….scope` from the previous day held `proxy-standalone.mjs`
+ * and `nocowboy __nutausik` for 11 hours and read as a second instance in
+ * `systemd-cgls`. It was correctly excluded from the pool (`hasSupervisor` is
+ * false), but the scope and its memory were never reclaimed.
+ *
+ * Only this scope is touched: the caller passes its own path, never the slice.
+ * Returns the pids that needed SIGKILL (already gone or unkillable on failure,
+ * where the error is swallowed — the exit path must not throw).
+ */
+export async function reapScope(options: ReapOptions): Promise<number[]> {
+  const read = options.read ?? ((file: string) => fs.readFileSync(file, "utf8"))
+  const kill = options.kill ?? ((pid: number, signal: NodeJS.Signals) => process.kill(pid, signal))
+  const alive =
+    options.alive ??
+    ((pid: number) => {
+      try {
+        process.kill(pid, 0)
+        return true
+      } catch {
+        return false
+      }
+    })
+  const sleep = options.sleep ?? ((ms: number) => Bun.sleep(ms))
+  const self = options.self ?? process.pid
+  const timeoutMs = options.timeoutMs ?? REAP_TIMEOUT_MS
+  const pollMs = options.pollMs ?? REAP_POLL_MS
+
+  let pids: number[]
+  try {
+    pids = read(path.join(options.scope, "cgroup.procs"))
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0)
+      .map((line) => Number(line))
+      .filter((pid) => Number.isInteger(pid) && pid > 0 && pid !== self)
+  } catch {
+    // The scope is already gone (or cgroup v2 is not mounted): nothing to reap.
+    return []
+  }
+  if (pids.length === 0) return []
+
+  for (const pid of pids) {
+    try {
+      kill(pid, "SIGTERM")
+    } catch {
+      // It exited between the read and the signal; that is the outcome we want.
+    }
+  }
+  const deadline = Date.now() + timeoutMs
+  let remaining = pids.filter((pid) => alive(pid))
+  while (remaining.length > 0 && Date.now() < deadline) {
+    await sleep(pollMs)
+    remaining = remaining.filter((pid) => alive(pid))
+  }
+  for (const pid of remaining) {
+    try {
+      kill(pid, "SIGKILL")
+    } catch {
+      // Already gone between the last probe and the hard kill.
+    }
+  }
+  trace("reap", { scope: options.scope, signalled: pids, killed: remaining })
+  return remaining
+}
+
+/**
+ * Inspectable seams for the supervisor.
+ *
+ * `supervisor` is the exit path that gives the share back; it used to be
+ * unreachable from a test, which is how a failed spawn could skip the
+ * rebalance. Every I/O edge is injectable so the policy — "whatever ends the
+ * loop, the share goes back" — is asserted off-machine.
+ */
+interface SupervisorDeps {
+  dir?: string | undefined
+  self?: string | undefined
+  pool?: number
+  spawn?: typeof Bun.spawn
+  sleep?: (ms: number) => Promise<void>
+  ensureSlice?: (dir: string) => void
+  rebalanceShares?: typeof rebalanceMemory
+  reap?: (options: ReapOptions) => Promise<number[]>
+  markVictim?: (pid: number) => boolean
+  log?: (line: string) => void
+}
+
+export async function supervisor(
+  command: readonly string[],
+  env: NodeJS.ProcessEnv,
+  deps: SupervisorDeps = {},
+): Promise<number> {
   // Tell the root guard which terminal launched us. It may be any emulator —
   // WezTerm, Yakuake, GNOME Terminal, Kitty — and several can be open at once.
   const terminal = registerOwnTerminal(env)
@@ -385,34 +505,65 @@ async function supervisor(command: readonly string[], env: NodeJS.ProcessEnv): P
   const respawn = shouldRespawn(command[0])
   let argv = [...command]
 
-  const dir = sliceDir()
-  const pool = sliceMemoryBytes(env)
-  const self = selfScopeDir()
+  const dir = deps.dir === undefined ? sliceDir() : deps.dir
+  const pool = deps.pool ?? sliceMemoryBytes(env)
+  const self = deps.self === undefined ? selfScopeDir() : deps.self
+  const spawn = deps.spawn ?? Bun.spawn
+  const sleep = deps.sleep ?? ((ms: number) => Bun.sleep(ms))
+  const ensureSlice = deps.ensureSlice ?? ensureSlicePool
+  const rebalanceShares = deps.rebalanceShares ?? rebalanceMemory
+  const reap = deps.reap ?? reapScope
+  const markVictim = deps.markVictim ?? markOomVictim
+  const log = deps.log ?? ((line: string) => console.error(line))
+
   let shareBytes = pool
   const rebalance = (exclude?: string) => {
     if (!dir) return
-    const plan = rebalanceMemory({ dir, poolBytes: pool, exclude })
+    const plan = rebalanceShares({ dir, poolBytes: pool, exclude })
     shareBytes = plan.highBytes
-    console.error(poolLine(plan))
+    log(poolLine(plan))
     trace("rebalance", { ...plan, exclude, self })
   }
   trace("start", { poolBytes: pool, dir, self, argv })
   // The pool ceiling belongs to the slice, not to a single scope.
-  if (dir) ensureSlicePool(dir)
+  if (dir) ensureSlice(dir)
   // A new instance shrinks its neighbours; an exiting one gives the share back
   // before it disappears from the slice.
   rebalance()
 
-  for (;;) {
-    const startedAt = Date.now()
-    const child = Bun.spawn(argv, { stdin: "inherit", stdout: "inherit", stderr: "inherit" })
-    // The product is the victim; this process must outlive it to restart it.
-    if (child.pid) trace("spawn", { pid: child.pid, argv, shareBytes, oomVictim: markOomVictim(child.pid) })
-    // Event-driven pressure watcher: the same binary re-entered in watch mode.
-    // It blocks in poll() on the scope's PSI trigger; no timer, no extra binary.
-    const watcher =
-      self && dir
-        ? Bun.spawn(
+  let child: Bun.Subprocess<"inherit", "inherit", "inherit"> | undefined
+  let watcher: Bun.Subprocess<"ignore", "ignore", "inherit"> | undefined
+  // Leftovers are reaped once per run of the product, and once again on the
+  // exit path if a run never got that far (an unstartable command, a throw).
+  let reapPending = Boolean(self)
+  const reapOwnScope = async () => {
+    if (!self) return
+    await reap({ scope: self, self: process.pid })
+    reapPending = false
+  }
+  try {
+    for (;;) {
+      const startedAt = Date.now()
+      reapPending = Boolean(self)
+      try {
+        child = spawn([...argv], { stdin: "inherit", stdout: "inherit", stderr: "inherit" })
+      } catch (error) {
+        // An unstartable command used to throw out of the supervisor and skip
+        // the exit path: the neighbours kept the smaller share the failed
+        // instance had forced on them (measured 2026-11-12). Return a status
+        // instead; `finally` hands the share back.
+        log(
+          `harness: failed to start ${argv[0] ?? "command"}: ${error instanceof Error ? error.message : String(error)}`,
+        )
+        return 127
+      }
+      // The product is the victim; this process must outlive it to restart it.
+      if (child.pid) trace("spawn", { pid: child.pid, argv, shareBytes, oomVictim: markVictim(child.pid) })
+      // Event-driven pressure watcher: the same binary re-entered in watch mode.
+      // It blocks in poll() on the scope's PSI trigger; no timer, no extra binary.
+      if (self && dir) {
+        try {
+          watcher = spawn(
             [
               ...selfArgv(Bun.main, process.execPath, isCompiledMain(Bun.main)),
               WATCH_MARKER,
@@ -426,29 +577,49 @@ async function supervisor(command: readonly string[], env: NodeJS.ProcessEnv): P
             ],
             { stdin: "ignore", stdout: "ignore", stderr: "inherit" },
           )
-        : undefined
-    const code = (await child.exited) ?? 1
-    watcher?.kill()
-    trace("child:exit", { code, elapsedMs: Date.now() - startedAt, respawn })
-    // `--collect` removes the scope asynchronously; counting it one more time
-    // would keep the surviving instances on a smaller share than the pool can
-    // now afford. Give the collector a moment before re-dividing.
-    // Hand the share back: this scope is leaving, so divide the pool among the
-    // instances that stay. `exclude=self` is what makes a lone survivor get the
-    // whole pool instead of a stale half.
-    if (dir) ensureSlicePool(dir)
-    rebalance(self)
-    // A memory kill is gone, so a restart here is never our own decision: the
-    // child either exited on its own or was signalled from outside. A clean
-    // exit (0) means the user closed it — never restart over that. Only a
-    // failed run of the product is respawned, with its own session.
-    if (!respawn || code === 0) return code
+        } catch (error) {
+          // Losing the watcher degrades pressure handling; losing the product
+          // would be worse. Keep running under `memory.high` and say so.
+          log(
+            `harness: warning: could not start the pressure watcher: ${error instanceof Error ? error.message : String(error)}`,
+          )
+        }
+      }
+      const code = (await child.exited) ?? 1
+      watcher?.kill()
+      watcher = undefined
+      child = undefined
+      trace("child:exit", { code, elapsedMs: Date.now() - startedAt, respawn })
+      // The product is gone, but a proxy it started may not be. Reap the
+      // leftovers now: on a respawn they would double up, on an exit they would
+      // keep the scope alive. This also clears `reapPending`, so the exit path
+      // below does not repeat the work.
+      await reapOwnScope()
+      // A memory kill is gone, so a restart here is never our own decision: the
+      // child either exited on its own or was signalled from outside. A clean
+      // exit (0) means the user closed it — never restart over that. Only a
+      // failed run of the product is respawned, with its own session.
+      // `--collect` removes the scope asynchronously; counting it one more time
+      // would keep the surviving instances on a smaller share than the pool can
+      // now afford. That is why the exit path excludes `self` below.
+      if (!respawn || code === 0) return code
 
-    const next = ["nocowboy", ...resumeArgs(lastSessionFile(env))]
-    console.error(`harness: restarting after exit code ${code}: ${next.join(" ")}`)
-    trace("respawn", { code, next })
-    await Bun.sleep(RESPAWN_DELAY_MS)
-    argv = next
+      const next = ["nocowboy", ...resumeArgs(lastSessionFile(env))]
+      log(`harness: restarting after exit code ${code}: ${next.join(" ")}`)
+      trace("respawn", { code, next })
+      await sleep(RESPAWN_DELAY_MS)
+      argv = next
+    }
+  } finally {
+    // Whatever ended the loop — a clean exit, an unstartable command, a thrown
+    // error — this scope stops being an instance. Kill what outlived the
+    // product (otherwise `--collect` never removes the scope and it reads as a
+    // second instance forever), then give the share back to the survivors.
+    if (child && child.exitCode === null) child.kill()
+    watcher?.kill()
+    if (reapPending) await reapOwnScope()
+    if (dir) ensureSlice(dir)
+    rebalance(self)
   }
 }
 
@@ -494,6 +665,13 @@ export async function main(
   if (args[0] === WATCH_MARKER) return watchMain(args.slice(1))
   if (args.length === 0) return printUsage(2)
   if (args[0] === "-h" || args[0] === "--help") return printUsage(0)
+  // Answer before entering a scope: `harness-run --version` used to treat the
+  // flag as the command, fail with ENOENT and leave the neighbours' shares
+  // divided by an instance that never ran (measured 2026-11-12).
+  if (args[0] === "-v" || args[0] === "--version") {
+    console.log(BuildIdentity.label())
+    return 0
+  }
   // Explicit re-entry only, and only where the kernel confirms the scope: a
   // stale inherited env var must not turn a user's `harness` call into a
   // supervisor, and a typed `__harness_supervisor__` must not skip the cap.
