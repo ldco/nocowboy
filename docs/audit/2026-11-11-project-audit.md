@@ -10,29 +10,29 @@
 
 ## Executive summary
 
-**Verdict: CRITICAL risk (98/100).** 230 confirmed and 2165 hypothesis finding(s) (confirmed: critical 58, error 22, warning 150, info 0; hypothesis: critical 4, error 35, warning 1614, info 512) over 3241 file(s) in scope.
+**Verdict: CRITICAL risk (98/100).** 230 confirmed and 2163 hypothesis finding(s) (confirmed: critical 58, error 22, warning 150, info 0; hypothesis: critical 4, error 35, warning 1612, info 512) over 3241 file(s) in scope.
 
 - Domains: **10/10** checked, **0** unchecked (each named in the coverage map).
 - Artifact profiles (RISE): **3** checked, **5** empty, **1** unchecked — a detected scaffold is never a pass.
 - StackPacks: **15** detected — 15 checked, 0 empty, 0 unchecked.
 - Holes: **3** named unchecked zone(s) and **0** unchecked requirement(s). They are reported, not counted as clean.
 - Evidence: **85** confirmed finding(s) have no independent verdict.
-- Findings: **2395** total = 2076 from the workflow scan + 319 from the deps, API, DB and profile adapters.
-- Top rules: `graph/dead-exports` (725), `asset/markdown-stale-reference` (315), `asset/css-magic-spacing` (303).
+- Findings: **2393** total = 2074 from the workflow scan + 319 from the deps, API, DB and profile adapters.
+- Top rules: `graph/dead-exports` (723), `asset/markdown-stale-reference` (315), `asset/css-magic-spacing` (303).
 - Agent pass: **not run** (scan-only artifact; the agent section says so). Cost: 0 cell(s), $0.0000, 0 cache hit(s).
-- Trend vs `2026-11-09`: findings 2006 → 2395 (+389 worse), risk not recorded in the previous artifact. Note: the previous run recorded no per-domain status (older artifact), so only the totals are compared.
+- Trend vs `2026-11-09`: findings 2006 → 2393 (+387 worse), risk not recorded in the previous artifact. Note: the previous run recorded no per-domain status (older artifact), so only the totals are compared.
 
 This report is generated from one run of the audit engine. A domain marked `unchecked` did not run: the absence of findings there is a gap in coverage, not evidence of quality.
 
 ## Risk score
 
-- Score: **98/100** — band **critical** (2946 raw point(s)).
+- Score: **98/100** — band **critical** (2944 raw point(s)).
 - Bands: low < 20, moderate < 40, elevated < 60, high < 80, critical ≥ 80.
 
 | driver | count | points |
 | --- | ---: | ---: |
 | confirmed findings | 230 | 1162 |
-| hypothesis findings | 2165 | 1696 |
+| hypothesis findings | 2163 | 1694 |
 | unchecked domains | 0 | 0 |
 | named unchecked zones | 3 | 3 |
 | confirmed findings without an independent verdict | 85 | 85 |
@@ -100,9 +100,9 @@ Every detected StackPack ran its rules. Rule evidence is in `## Stack packs`.
 
 | metric | previous | current | delta |
 | --- | ---: | ---: | ---: |
-| total findings | 2006 | 2395 | +389 worse |
+| total findings | 2006 | 2393 | +387 worse |
 | confirmed findings | 85 | 230 | +145 worse |
-| hypothesis findings | 1921 | 2165 | +244 worse |
+| hypothesis findings | 1921 | 2163 | +242 worse |
 | unchecked zones | 7 | 3 | -4 better |
 | unchecked domains | n/a | 0 | n/a |
 | risk score (higher is worse) | n/a | 98 (critical) | n/a |
@@ -374,7 +374,7 @@ Tool-level checks (RISE MCP profile): **checked** — 1/2 check(s) ran over 2218
   - trend: known
 - … 190 more finding(s) are listed in the JSON sidecar
 
-### Hypothesis (2165)
+### Hypothesis (2163)
 
 - `packages/app/src/api/client.ts:17` **warning** hypothesis `any/graph/dead-exports` — export `DIRECTORY_HEADER` has no consumer outside the entrypoint allowlist
   - evidence: exported as `DIRECTORY_HEADER`
@@ -616,13 +616,13 @@ Tool-level checks (RISE MCP profile): **checked** — 1/2 check(s) ran over 2218
   - repro: `bun scripts/graph-audit.ts`
   - cost: deterministic rule scan — 0 model calls
   - trend: known
-- … 2125 more finding(s) are listed in the JSON sidecar
+- … 2123 more finding(s) are listed in the JSON sidecar
 
 ## Run summary
 
-- Findings: **2395** (confirmed 230, hypothesis 2165, confirmed share 9.6%)
+- Findings: **2393** (confirmed 230, hypothesis 2163, confirmed share 9.6%)
 - Unchecked domains: **0** of 10; unchecked zones: **3**
-- Graph: 3228 source file(s), 3224 with structured AST, 1112 finding(s)
+- Graph: 3228 source file(s), 3224 with structured AST, 1110 finding(s)
 - Self re-exports: **201** statement(s) in 201 file(s) — namespace convention, non-blocking coverage
 - nocowboy profile: 6 artifact(s) checked, 0 unchecked, gates 0 passed, 0 failed, 22 unchecked, 19 finding(s)
 
@@ -1058,7 +1058,7 @@ SBOM: 1720 component(s), CycloneDX 1.5.
 
 | language | findings |
 | --- | ---: |
-| any | 1281 |
+| any | 1279 |
 | css | 518 |
 | dependency | 145 |
 | json | 11 |
@@ -1071,7 +1071,7 @@ SBOM: 1720 component(s), CycloneDX 1.5.
 
 | rule | findings | confirmed |
 | --- | ---: | ---: |
-| `graph/dead-exports` | 725 | 0 |
+| `graph/dead-exports` | 723 | 0 |
 | `asset/markdown-stale-reference` | 315 | 0 |
 | `asset/css-magic-spacing` | 303 | 0 |
 | `graph/self-reexport` | 202 | 0 |
@@ -1118,7 +1118,7 @@ SBOM: 1720 component(s), CycloneDX 1.5.
 
 | domain | findings | confirmed |
 | --- | ---: | ---: |
-| `graph` | 1112 | 17 |
+| `graph` | 1110 | 17 |
 | `asset` | 877 | 0 |
 | `deps` | 145 | 145 |
 | `api` | 126 | 0 |
@@ -3087,9 +3087,9 @@ Blocking (clean-corpus FP=0, proven by tests): `security/auth-weak-password-hash
 
 ## Hypothesis findings
 
-2165 finding(s) need evidence before they can gate a merge. Top rules:
+2163 finding(s) need evidence before they can gate a merge. Top rules:
 
-- `graph/dead-exports`: 725
+- `graph/dead-exports`: 723
 - `asset/markdown-stale-reference`: 315
 - `asset/css-magic-spacing`: 303
 - `graph/self-reexport`: 202
@@ -3116,8 +3116,8 @@ Unchecked zones: **3**
 
 | detector | before | after | fixed | new | unseen | budget |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| `graph` | 917 | 917 | 2 | 2 | 7 | 917 / 1224 OK |
-| `workflow` | 949 | 949 | 21 | 645 | 7 | 949 / 1285 OK |
+| `graph` | 917 | 917 | 2 | 0 | 7 | 917 / 1224 OK |
+| `workflow` | 949 | 949 | 21 | 643 | 7 | 949 / 1285 OK |
 | `boundary` | 4 | 4 | 0 | 0 | 3 | 4 / 4 OK |
 
 ### graph
@@ -3211,7 +3211,7 @@ Corpus: 52 case(s) — 27 confirmed, 0 false; result: OK
 - Confirmed findings: 85
 - Confirmed findings with a verdict: 0
 - Confirmed findings without a verdict: 85
-- Classification: confirmed **0**, hypothesis **1991**, unchecked **85**
+- Classification: confirmed **0**, hypothesis **1989**, unchecked **85**
 - not run: no independent verifier attestation was supplied (pass --attestations <file>); 85 confirmed finding(s) have no independent verdict
 
 Confirmed findings with no verdict (85):
@@ -3287,7 +3287,7 @@ Confirmed findings with no verdict (85):
 | detector families | 3 |
 | baseline entries compared | 1870 |
 | clean-corpus cases | 52 |
-| findings | 2395 |
+| findings | 2393 |
 | agent cells | 0 |
 | agent spend (USD) | 0.0000 |
 | cache hits | 0 |

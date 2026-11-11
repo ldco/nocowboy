@@ -4,7 +4,7 @@
   "version": "1.26.8",
   "date": "2026-11-11",
   "mode": "full",
-  "findings": 2395,
+  "findings": 2393,
   "confirmed": [
     {
       "id": "af_ac00f84b24b9bc8f43d11e57f15970ae",
@@ -9093,40 +9093,6 @@
       ],
       "repro": "bun scripts/graph-audit.ts",
       "message": "export `IndexingMemoryConfig` has no consumer outside the entrypoint allowlist"
-    },
-    {
-      "id": "af_aa1e049d8b875fde1a57273913456730",
-      "language": "any",
-      "ruleId": "graph/dead-exports",
-      "ruleVersion": "1.0.0",
-      "severity": "warning",
-      "confidence": "hypothesis",
-      "detector": "deterministic",
-      "path": "packages/opencode/src/nocowboy/budget.ts",
-      "line": 220,
-      "evidence": [
-        "exported as `ContainerLimitOptions`",
-        "no incoming import or call edge outside the entrypoint allowlist"
-      ],
-      "repro": "bun scripts/graph-audit.ts",
-      "message": "export `ContainerLimitOptions` has no consumer outside the entrypoint allowlist"
-    },
-    {
-      "id": "af_324c782f230f55c5e74387ac1d75d2ae",
-      "language": "any",
-      "ruleId": "graph/dead-exports",
-      "ruleVersion": "1.0.0",
-      "severity": "warning",
-      "confidence": "hypothesis",
-      "detector": "deterministic",
-      "path": "packages/opencode/src/nocowboy/budget.ts",
-      "line": 270,
-      "evidence": [
-        "exported as `MemoryLimitInput`",
-        "no incoming import or call edge outside the entrypoint allowlist"
-      ],
-      "repro": "bun scripts/graph-audit.ts",
-      "message": "export `MemoryLimitInput` has no consumer outside the entrypoint allowlist"
     },
     {
       "id": "af_1aa1c83019250cdcde714891d4c963f2",
@@ -41788,7 +41754,7 @@
     }
   ],
   "graph": {
-    "findings": 1112,
+    "findings": 1110,
     "files": 3228,
     "structuredFiles": 3224,
     "selfReexports": {
@@ -42004,7 +41970,7 @@
       "before": 917,
       "after": 917,
       "fixed": 2,
-      "new": 2,
+      "new": 0,
       "unseen": 7,
       "shrink": {
         "kind": "graph",
@@ -42141,7 +42107,7 @@
       "before": 949,
       "after": 949,
       "fixed": 21,
-      "new": 645,
+      "new": 643,
       "unseen": 7,
       "shrink": {
         "kind": "workflow",
@@ -69956,7 +69922,7 @@
     "risk": {
       "score": 98,
       "band": "critical",
-      "points": 2946,
+      "points": 2944,
       "components": [
         {
           "id": "confirmed",
@@ -69967,8 +69933,8 @@
         {
           "id": "hypothesis",
           "label": "hypothesis findings",
-          "count": 2165,
-          "points": 1696
+          "count": 2163,
+          "points": 1694
         },
         {
           "id": "domains",
@@ -70381,11 +70347,11 @@
       }
     },
     "counts": {
-      "scanFindings": 2076,
+      "scanFindings": 2074,
       "confirmed": 230,
-      "hypothesis": 2165,
+      "hypothesis": 2163,
       "domainFindings": 319,
-      "totalFindings": 2395,
+      "totalFindings": 2393,
       "filesInScope": 3241,
       "domainsChecked": 10,
       "domainsUnchecked": 0,
@@ -70400,7 +70366,7 @@
       "unverifiedConfirmed": 85
     },
     "findingTrend": {
-      "new": 1474,
+      "new": 1472,
       "known": 921
     },
     "cost": {
@@ -70426,8 +70392,8 @@
         {
           "metric": "total findings",
           "previous": "2006",
-          "current": "2395",
-          "delta": "+389 worse"
+          "current": "2393",
+          "delta": "+387 worse"
         },
         {
           "metric": "confirmed findings",
@@ -70438,8 +70404,8 @@
         {
           "metric": "hypothesis findings",
           "previous": "1921",
-          "current": "2165",
-          "delta": "+244 worse"
+          "current": "2163",
+          "delta": "+242 worse"
         },
         {
           "metric": "unchecked zones",
@@ -72712,7 +72678,6 @@
         "af_3239e3a25b5d60b3317270b376bfa938",
         "af_32406e6b29e1b1998fb178de2de830e0",
         "af_3242efc8ec4511dcab85962c4dcf0b0a",
-        "af_324c782f230f55c5e74387ac1d75d2ae",
         "af_3253b26a36667f7583ed7530fc85c1f3",
         "af_32547c2a45c6048c86201deede2b1b55",
         "af_3274b8b62a01ac65d1f0f874c22b956a",
@@ -73658,7 +73623,6 @@
         "af_a9c7084ff938690685be3dda062c0311",
         "af_a9ec744c2576f00a3129608ced039c60",
         "af_aa066931c280db7cdae2488d0d184e81",
-        "af_aa1e049d8b875fde1a57273913456730",
         "af_aa9a87178259cac6c67397e7df4cbef5",
         "af_ab1ca00669b2135700a0862c5cbfa63d",
         "af_ab4cc5491556868c0dddd797944caa70",
@@ -74393,7 +74357,7 @@
     "detectorFamilies": 3,
     "baselineEntries": 1870,
     "precisionCases": 52,
-    "findings": 2395,
+    "findings": 2393,
     "agentCells": 0,
     "agentCostUsd": 0,
     "cacheHits": 0
