@@ -13,7 +13,6 @@ import { useProject } from "@tui/context/project"
 import { useDialog } from "@tui/ui/dialog"
 import { useBindings } from "@tui/keymap"
 import { callTool } from "@/nocowboy/nutausik-client"
-import { icons } from "@/nocowboy/icons"
 import * as Log from "@nocowboy/core/util/log"
 import { escalationBadge, parseOpenEscalations, type EscalationView } from "./escalation-badge"
 import { DialogEscalations } from "./dialog-escalations"
@@ -30,7 +29,7 @@ const POLL_MS = 15_000
 export function EscalationBadgeLine(props: { text: string; color: string | RGBA; onOpen?: () => void }) {
   return (
     <text fg={props.color} wrapMode="none" onMouseDown={props.onOpen}>
-      {icons.warning} {props.text} — alt+e
+      escalations: {props.text} — alt+e
     </text>
   )
 }

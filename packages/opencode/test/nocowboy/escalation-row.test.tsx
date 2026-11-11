@@ -1,7 +1,7 @@
 /** @jsxImportSource @opentui/solid */
 import { afterEach, expect, test } from "bun:test"
-import { EscalationBadgeLine } from "@/nocowboy/cli/cmd/tui/component/escalation-row"
 import { icons } from "@/nocowboy/icons"
+import { EscalationBadgeLine } from "@/nocowboy/cli/cmd/tui/component/escalation-row"
 import { mountHeadless, waitForText, type HeadlessHarness } from "../cli/tui/headless-harness"
 
 let current: HeadlessHarness | undefined
@@ -31,7 +31,10 @@ test("the escalation badge renders an action marker, not a bare counter", async 
   await waitForText(harness.renderer, "2 open")
   const frame = harness.renderer.captureCharFrame()
   expect(frame).toContain("2 open")
-  expect(frame).toContain(icons.warning)
-  expect(frame).toContain("open")
+  // No shared glyph: the Problems tab owns `icons.warning`, and two different
+  // mechanisms must not look identical in the sidebar.
+  expect(frame).toContain("escalations:")
+  expect(frame).toContain("alt+e")
+  expect(frame).not.toContain(icons.warning)
   expect(opened).toBe(0)
 })
