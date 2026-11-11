@@ -347,7 +347,7 @@
     {
       "id": "docs-final-rewrite",
       "title": "Docs final rewrite",
-      "status": "in_progress",
+      "status": "in_review",
       "version": "v1.27.0",
       "depends_on": [
         "audit-agent-sandbox",
@@ -390,7 +390,11 @@
           "command": "bun run docs:check"
         }
       ],
-      "started_at": "2026-11-11T18:00:00.000Z"
+      "started_at": "2026-11-11T18:00:00.000Z",
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-11T15:51:42.253Z"
+      }
     }
   ],
   "status_model": 2

@@ -63,7 +63,7 @@
   `verify:file docs/features/audit-release-acceptance.md`
   `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/acceptance/release-acceptance.test.ts`
   `verify:typecheck`
-- ⬜ Docs final rewrite
+- 🔵 Docs final rewrite
   > > **Финальная задача релиза v1.27.0.** Выполняется строго последней: после всех implementation-тикетов
   > > и `docs-harness-benchmark`, когда код уже смержен. Документация описывает то, что реально сделано,
   > > а не то, что планировалось.
