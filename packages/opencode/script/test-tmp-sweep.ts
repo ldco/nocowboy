@@ -63,7 +63,7 @@ export type SweepResult = {
   lock?: number
 }
 
-export async function sweep(input: { tmpdir?: string; staleMs: number }): Promise<SweepResult> {
+export async function sweep(input: { tmpdir?: string; staleMs: number; force?: boolean }): Promise<SweepResult> {
   const tmpdir = input.tmpdir ?? os.tmpdir()
   const lock = await readLock(tmpdir)
   const skipped = lock !== undefined && lock !== process.pid && alive(lock)
@@ -71,6 +71,17 @@ export async function sweep(input: { tmpdir?: string; staleMs: number }): Promis
   let kept = 0
 
   const names = await fs.readdir(tmpdir).catch(() => [] as string[])
+
+  // A live `opencode-test-data-<pid>` is the ground truth that some test process
+  // is running: preload creates one per process, even for a raw `bun test` that
+  // bypasses this runner. In force mode (end of a run, we hold the lock) random
+  // dirs are removed regardless of age, but only when no such process exists.
+  const liveOwner = names.some((name) => {
+    if (!name.startsWith(DATA_PREFIX)) return false
+    const pid = Number(name.slice(DATA_PREFIX.length))
+    return Number.isInteger(pid) && pid > 0 && alive(pid)
+  })
+  const removeFresh = Boolean(input.force) && !liveOwner
 
   for (const name of names) {
     if (!name.startsWith(RUN_PREFIX)) continue
@@ -94,7 +105,7 @@ export async function sweep(input: { tmpdir?: string; staleMs: number }): Promis
 
     const stat = await fs.lstat(full).catch(() => undefined)
     if (!stat?.isDirectory()) continue
-    if (Date.now() - stat.mtimeMs < input.staleMs) {
+    if (!removeFresh && Date.now() - stat.mtimeMs < input.staleMs) {
       kept++
       continue
     }

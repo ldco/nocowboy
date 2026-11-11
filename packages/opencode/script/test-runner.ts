@@ -328,7 +328,7 @@ await Promise.all(workers)
 // A file killed with SIGKILL never runs its finalizers, so one tree can still
 // appear after the start-of-run sweep. Sweep once more: the run must end with a
 // clean temp dir instead of carrying debris into the next run.
-const leftover = await sweep({ staleMs: Math.max(deadline * 2, 600_000) })
+const leftover = await sweep({ staleMs: Math.max(deadline * 2, 600_000), force: true })
 if (leftover.removed > 0) console.log(dim(`final sweep: removed ${leftover.removed} leftover dirs`))
 
 const elapsed = (performance.now() - start) / 1000

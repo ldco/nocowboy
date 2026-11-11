@@ -133,6 +133,31 @@ describe("tmp sweep", () => {
     lock.releaseSync()
   })
 
+  test("force removes a fresh random dir when no test process is alive", async () => {
+    const tmp = caseDir()
+    const dir = join(tmp, RUN_PREFIX + "fresh")
+    mkdirSync(dir)
+
+    const result = await sweep({ tmpdir: tmp, staleMs: 60_000, force: true })
+
+    expect(result.removed).toBe(1)
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  test("force keeps random dirs while a live data dir names a running test process", async () => {
+    const tmp = caseDir()
+    const fresh = join(tmp, RUN_PREFIX + "fresh")
+    const owner = join(tmp, DATA_PREFIX + process.pid)
+    mkdirSync(fresh)
+    mkdirSync(owner)
+
+    const result = await sweep({ tmpdir: tmp, staleMs: 60_000, force: true })
+
+    expect(result.removed).toBe(0)
+    expect(existsSync(fresh)).toBe(true)
+    expect(existsSync(owner)).toBe(true)
+  })
+
   test("removeSync is idempotent", () => {
     const tmp = caseDir()
     const dir = join(tmp, RUN_PREFIX + "data")
