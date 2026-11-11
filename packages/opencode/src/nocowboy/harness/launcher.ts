@@ -49,7 +49,7 @@ import { ensureSlicePool, liveScopes, memoryPlan, poolLine, rebalanceMemory } fr
  * The old constant was 18 GiB — a number that only makes sense on a 32 GiB
  * laptop. On an 8 GiB machine an 18 GiB slice is larger than RAM and every
  * calculation built on it is fiction. The pool is now derived from the machine:
- * half of physical memory, leaving the other half to the OS, the terminal and
+ * 40 percent of physical memory, leaving the other 60 percent to the OS, the terminal and
  * the compositor, with a 2 GiB floor for tiny boxes and an explicit env
  * override for anything unusual.
  */
@@ -66,7 +66,7 @@ export function defaultPoolBytes(total = os.totalmem()): number {
 }
 export const SCOPE_SLICE = "harness.slice"
 
-/** Pool size: explicit override, else half of this machine's RAM. */
+/** Pool size: explicit override, else 40 percent of physical RAM. */
 export function sliceMemoryBytes(env: NodeJS.ProcessEnv = process.env, total = os.totalmem()): number {
   const raw = env[SLICE_MEMORY_ENV]
   const parsed = raw === undefined ? Number.NaN : Number(raw)

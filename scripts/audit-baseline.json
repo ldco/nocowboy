@@ -42,6 +42,11 @@
       "path": "packages/opencode/src/server/routes/instance/httpapi/groups/file.ts"
     },
     {
+      "id": "af_01dfe541248cc9a2116268118a613cf4",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/harness/terminal.ts"
+    },
+    {
       "id": "af_0255e2d9032fddf6f4aa02f864571aea",
       "ruleId": "graph/unreachable-symbols",
       "path": "packages/opencode/src/plugin/github-copilot/copilot.ts"
@@ -65,6 +70,11 @@
       "id": "af_038ab511c89ac02dfaae10ab0a4420a6",
       "ruleId": "graph/dead-exports",
       "path": "packages/opencode/src/nocowboy/ownership/manifest.ts"
+    },
+    {
+      "id": "af_03a3d9a741d1691c8d6ac72d08286898",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/harness/launcher.ts"
     },
     {
       "id": "af_03dc393c250e0585d0a9143727eaf5a1",
@@ -135,6 +145,11 @@
       "id": "af_06c6e06dd069d2c24d1b1d38c0311171",
       "ruleId": "graph/dead-exports",
       "path": "packages/opencode/src/nocowboy/git/commit-clean.ts"
+    },
+    {
+      "id": "af_0767b481a44fbde074ba037e5c1380d2",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/memory-guard.ts"
     },
     {
       "id": "af_0782736730ffec5a32616019e189258d",
@@ -305,6 +320,11 @@
       "id": "af_0f9959da7ba06058aa211a34bea4b09d",
       "ruleId": "graph/dead-exports",
       "path": "packages/app/src/pwa/worker.ts"
+    },
+    {
+      "id": "af_0fca86e2b23a3e8a3065f802a7c565bd",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/review/gate.ts"
     },
     {
       "id": "af_0fe99fbfadf0c5c509a0a328c86f5918",
@@ -552,6 +572,11 @@
       "path": "packages/app/src/api/client.ts"
     },
     {
+      "id": "af_1c21befa34588815dd27a53fa28c1565",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/harness/memory-watch.ts"
+    },
+    {
       "id": "af_1c589c7f514ba840fed8b3644ab9f2b9",
       "ruleId": "graph/dead-exports",
       "path": "packages/opencode/src/nocowboy/roadmap/worktree-runner.ts"
@@ -635,6 +660,11 @@
       "id": "af_211bf9e7fab99e31dd9df30cf246d3c5",
       "ruleId": "graph/dead-exports",
       "path": "packages/opencode/src/server/routes/instance/httpapi/groups/sync.ts"
+    },
+    {
+      "id": "af_212cc5ae5b8ff91795f9a227ee37c6a8",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/memory-guard.ts"
     },
     {
       "id": "af_2248ed546b037ebcf8c7e56015aeb4d0",
@@ -795,6 +825,11 @@
       "id": "af_2b8a85abdd017baaca5a82a50bf28e4a",
       "ruleId": "graph/unreachable-symbols",
       "path": "packages/core/src/github-copilot/responses/openai-responses-language-model.ts"
+    },
+    {
+      "id": "af_2bb274882e68f1dc9749bfb8df731fe7",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/harness/memory-watch.ts"
     },
     {
       "id": "af_2be7caee203080dc5fc13dfeef49de67",
@@ -1062,6 +1097,11 @@
       "path": "packages/opencode/src/nocowboy/roadmap/worktree-runner.ts"
     },
     {
+      "id": "af_3681d69682cd3856f462b4cbf7ea7624",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/memory-stat.ts"
+    },
+    {
       "id": "af_36851c933e2c0eec1e20ce53fe5d0cb8",
       "ruleId": "graph/dead-exports",
       "path": "packages/opencode/src/nocowboy/roadmap/worker-session.ts"
@@ -1115,6 +1155,11 @@
       "id": "af_38a2aefb4754ad67dd732dc10874c1a1",
       "ruleId": "graph/dead-exports",
       "path": "packages/opencode/src/nocowboy/roadmap/merge-queue.ts"
+    },
+    {
+      "id": "af_38dd1e8948c7d0a538c58260b930e8fc",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/session/memory-admission.ts"
     },
     {
       "id": "af_3974535edda5fe7f874c99f4eeb1e574",
@@ -1175,6 +1220,11 @@
       "id": "af_3bc4e0112bbd939a2774f70007776544",
       "ruleId": "graph/unreachable-symbols",
       "path": "packages/core/src/github-copilot/responses/openai-responses-language-model.ts"
+    },
+    {
+      "id": "af_3bd3320158da5f54be5df47374863e20",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/harness/memory-watch.ts"
     },
     {
       "id": "af_3bd3bb3a029a45ada299eec68a5f3de4",
@@ -1287,6 +1337,11 @@
       "path": "packages/opencode/src/nocowboy/session-export/worker/uploader.ts"
     },
     {
+      "id": "af_42da5a7cd5d183146a73b7e68366bcd6",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/harness/launcher.ts"
+    },
+    {
       "id": "af_4352e169ee0dd2f1112876e005bb103f",
       "ruleId": "graph/dead-exports",
       "path": "packages/app/src/state/prompt-composer.ts"
@@ -1335,6 +1390,11 @@
       "id": "af_44beaeb026c4fd68b26db9beefe2850c",
       "ruleId": "graph/dead-exports",
       "path": "packages/llm/src/route/client.ts"
+    },
+    {
+      "id": "af_44ea59309f39aabcc728ba00f32fa4c5",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/memory-guard.ts"
     },
     {
       "id": "af_45009b0f3d4e23d7fcf77cf79bcc3c16",
@@ -1547,6 +1607,11 @@
       "path": "packages/opencode/src/session/projectors-next.ts"
     },
     {
+      "id": "af_4fcbb9c8e27c5c697b795bad10b83fda",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/harness/launcher.ts"
+    },
+    {
       "id": "af_4fe723c74f6788463bf2deedfa3ba1f7",
       "ruleId": "graph/dead-exports",
       "path": "packages/opencode/src/nocowboy/session/deep-context-selection.ts"
@@ -1745,6 +1810,11 @@
       "id": "af_5aec800b3053db82cba7abb810904b91",
       "ruleId": "graph/dead-exports",
       "path": "packages/opencode/src/nocowboy/provider-balance-dashboard.ts"
+    },
+    {
+      "id": "af_5b001b4818c9dbfb385d5ed0f767501f",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/harness/memory-watch.ts"
     },
     {
       "id": "af_5b13c7a44286cfab1f4849c946830928",
@@ -2342,6 +2412,11 @@
       "path": "packages/opencode/src/nocowboy/components/worktree-progress.tsx"
     },
     {
+      "id": "af_7b4fa8b8a93e427740dddb04c01080e9",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/review/store.ts"
+    },
+    {
       "id": "af_7b6d0eb9b9f9880c7e36f7a020057f43",
       "ruleId": "graph/dead-exports",
       "path": "packages/nocowboy-gateway/src/provider-debug.ts"
@@ -2395,6 +2470,11 @@
       "id": "af_7df8ff4298276ccdb49639522ee464b1",
       "ruleId": "graph/dead-exports",
       "path": "packages/ui/src/i18n/pl.ts"
+    },
+    {
+      "id": "af_7f0b6fec9b23f5feaaf68b1a105acf1a",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/harness/memory-watch.ts"
     },
     {
       "id": "af_7fa52ccd4da38b7718a8eef76da75b98",
@@ -2802,9 +2882,24 @@
       "path": "packages/ui/src/storybook/fixtures.ts"
     },
     {
+      "id": "af_9645eb6cf385adb28d130204e9c15465",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/harness/memory-watch.ts"
+    },
+    {
       "id": "af_9650b614aeedce75a4816e282e19e47e",
       "ruleId": "graph/unreachable-symbols",
       "path": "packages/opencode/src/nocowboy/indexing-worker.ts"
+    },
+    {
+      "id": "af_96ef514a5e4cadc0ead607ad6f966a8b",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/harness/memory-watch.ts"
+    },
+    {
+      "id": "af_9710028810a343f7186d3536cbd68fd0",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/memory-guard.ts"
     },
     {
       "id": "af_974eb28c486a4ab9e524aa69f01bc2f9",
@@ -2980,6 +3075,11 @@
       "id": "af_a3f0442b0e0657e9eedc62fed7b74c11",
       "ruleId": "graph/dead-exports",
       "path": "packages/opencode/src/nocowboy/session/checkpoint-validator.ts"
+    },
+    {
+      "id": "af_a42e114ce95d97bd339b852523eba7e7",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/session/memory-admission.ts"
     },
     {
       "id": "af_a4d13109dd264e87f7db72cdd48e9ef9",
@@ -3207,6 +3307,11 @@
       "path": "packages/opencode/src/nocowboy/session-metrics.ts"
     },
     {
+      "id": "af_ae63452bba0eb5fb66f576106f585b85",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/harness/memory-watch.ts"
+    },
+    {
       "id": "af_ae9a62a0e2891dab13d52d69c53c3b7d",
       "ruleId": "graph/dead-exports",
       "path": "packages/opencode/src/nocowboy/audit/rules/renar.ts"
@@ -3225,6 +3330,11 @@
       "id": "af_b0f67902bf971d8589a9735bbea0e8c7",
       "ruleId": "graph/dead-exports",
       "path": "packages/opencode/src/nocowboy/session/stage-machine.ts"
+    },
+    {
+      "id": "af_b13e5e0bd0292ffaa67ce3c6c0b06414",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/harness/trace.ts"
     },
     {
       "id": "af_b202bc2221b02c63be1d38db4413e4a7",
@@ -3280,6 +3390,11 @@
       "id": "af_b57f5306d5aa7979844e02b7c275a2f6",
       "ruleId": "graph/dead-exports",
       "path": "packages/nocowboy-gateway/src/mistral-fim-endpoint.ts"
+    },
+    {
+      "id": "af_b5d948d30c82dd6b9e9be3184381821e",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/harness/memory-watch.ts"
     },
     {
       "id": "af_b683dc3e115ac692564979f9a4d3d143",
@@ -3595,6 +3710,11 @@
       "id": "af_c776dec5317eafadfbc191c6706d0307",
       "ruleId": "graph/dead-exports",
       "path": "packages/opencode/src/nocowboy/external-tools/presets.ts"
+    },
+    {
+      "id": "af_c7ab31db76e55c5b3e567a7229f6357e",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/memory-stat.ts"
     },
     {
       "id": "af_c7d059078ceacbc216601d171822160d",
@@ -3987,6 +4107,11 @@
       "path": "packages/opencode/src/server/routes/instance/httpapi/groups/mcp.ts"
     },
     {
+      "id": "af_dac4639d6bd09952d5863b863c0871cf",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/session/memory-admission.ts"
+    },
+    {
       "id": "af_daf29f41e734505a56b7b196730c8dd2",
       "ruleId": "graph/dead-exports",
       "path": "packages/opencode/src/nocowboy/session/tool-deadline.ts"
@@ -4167,9 +4292,19 @@
       "path": "packages/opencode/src/nocowboy/ts-client.ts"
     },
     {
+      "id": "af_e4c2b9dd14b79dc267742042ca1c4296",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/harness/memory-watch.ts"
+    },
+    {
       "id": "af_e4ed120f8cf017dac50901ccb2b13635",
       "ruleId": "graph/dead-exports",
       "path": "packages/app/src/state/control-plane.ts"
+    },
+    {
+      "id": "af_e50bd396b13241a28167e4fb609f59c3",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/harness/terminal.ts"
     },
     {
       "id": "af_e52cfbf981ba85b7ed4ee5bb95ca7012",

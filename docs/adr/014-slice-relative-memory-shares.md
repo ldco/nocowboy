@@ -62,9 +62,11 @@ Rules:
 
    Guarded by a hard gate: `bun scripts/tools/harness-status.ts --assert` exits
    non-zero when a live scope lacks a watcher, or its `memory.high` differs from
-   `pool / liveCount`, or its anon reaches `memory.max`.
+   `pool / liveCount`. ADR-016 fixes the gate to derive the expected share from
+   the pool, not from slice `memory.max`, which this ADR removed.
 3. **The pool is configurable:** `HARNESS_SLICE_MEMORY_MAX` (bytes), default
-   `18 GiB`. A machine with a different slice size sets it once.
+   40 percent of physical RAM (floor 2 GiB). A machine with a different slice
+   size sets it once.
 4. **Fail soft.** An unwritable cgroup file is a warning, never a crash: the
    instance degrades to "no throttle", which is strictly better than refusing to
    start.
@@ -76,10 +78,11 @@ Rules:
    system timer sets `oom_score_adj=-1000` on the terminal, the compositor and
    every harness process, and caps the terminal at 8% of RAM. Without the guard
    the product child is the fallback victim and the session restarts.
-7. **The pool is derived from the machine.** `defaultPoolBytes()` = half of
-   physical RAM (floor 2 GiB), overridable with `HARNESS_SLICE_MEMORY_MAX`. An
-   18 GiB slice on an 8 GiB laptop was fiction; the formula removes it.
-5. **No `MemoryHigh` livelock guarantee by accident.** `memory.high` reclaim can
+7. **The pool is derived from the machine.** `defaultPoolBytes()` = 40
+   percent of physical RAM (floor 2 GiB), overridable with
+   `HARNESS_SLICE_MEMORY_MAX`. An 18 GiB slice on an 8 GiB laptop was fiction;
+   the formula removes it.
+8. **No `MemoryHigh` livelock guarantee by accident.** `memory.high` reclaim can
    slow a process to crawl under sustained allocation. That is the intended
    behaviour ("slow down, do not die"), and the swap share bounds how much it
    costs. It is not a kill.

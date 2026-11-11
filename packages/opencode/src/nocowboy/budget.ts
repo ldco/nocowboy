@@ -158,8 +158,12 @@ export const DEFAULT_MEMORY_CHECK_MS = 15_000
 export const DEFAULT_RELIEF_COOLDOWN_MS = 30_000
 
 /**
- * Default ceiling: one sixteenth of physical RAM, clamped to
+ * Legacy derived ceiling: one sixteenth of physical RAM, clamped to
  * [512 MiB, 2048 MiB]. 8 GiB -> 512, 16 GiB -> 1024, 32 GiB -> 2048.
+ *
+ * Not the default ceiling any more (ADR-016): without a container the resolver
+ * is unbounded. Kept exported for callers that want the old conservative
+ * number explicitly.
  *
  * Rationale: a shared server hosting several sessions is the only process that
  * should approach this number; attached TUIs are small. The divisor keeps the
@@ -280,7 +284,7 @@ interface MemoryLimitInput {
   env?: string | undefined
   /** Container ceiling in MiB, `null` for "no container" (tests), omitted to probe cgroup. */
   containerMb?: number | null
-  /** Physical RAM in MiB for the fallback default. */
+  /** Unused since ADR-016 (no invented fallback), kept for source compatibility. */
   totalMb?: number
 }
 
@@ -288,8 +292,9 @@ interface MemoryLimitInput {
  * The single place that decides the process memory ceiling.
  *
  * Priority: explicit `budget.max_rss_mb` > `NOCOWBOY_MAX_RSS_MB` > the
- * container's `memory.high` > `RAM / 16`. An operator asking for a ceiling
- * always wins over discovery; discovery wins over a guess.
+ * container `memory.high` > unbounded (ADR-016). An operator asking for a
+ * ceiling always wins over discovery, discovery wins over an invented guess,
+ * and when there is nothing to discover no ceiling is invented at all.
  */
 export function resolveMemoryLimitMb(input: MemoryLimitInput = {}): number {
   if (input.config?.max_rss_mb !== undefined && input.config.max_rss_mb > 0) return input.config.max_rss_mb
@@ -298,7 +303,13 @@ export function resolveMemoryLimitMb(input: MemoryLimitInput = {}): number {
   const container =
     input.containerMb === undefined ? containerMaxRssMb(cgroupMemoryHighMb()) : (input.containerMb ?? undefined)
   if (container !== undefined) return container
-  return defaultMaxRssMb(input.totalMb)
+  // No container ceiling and no operator override: do not invent one (ADR-016).
+  // A fixed share of physical RAM (RAM / 16, at most 2048 MiB) sits below a
+  // normal session holding 2-3 GiB, and every admission check became a false
+  // refusal. Without a boundary the honest answer is unbounded: the system
+  // free check is what refuses to grow, and an operator who wants a hard cap
+  // sets budget.max_rss_mb or NOCOWBOY_MAX_RSS_MB.
+  return Number.POSITIVE_INFINITY
 }
 
 /** Resolve the effective ceiling for a process budget. */
@@ -327,6 +338,7 @@ export function evaluateMemory(rssMb: number, config?: BudgetConfig, containerMb
 }
 
 export function describeMemory(evaluation: MemoryEvaluation): string {
+  if (!Number.isFinite(evaluation.limitMb)) return `${evaluation.rssMb} MiB used (no ceiling)`
   const unit = "MiB"
   return `${evaluation.rssMb} of ${evaluation.limitMb} ${unit} used (${Math.round(evaluation.percent)}%)`
 }
@@ -346,6 +358,8 @@ export interface MemoryBudgetOptions {
   gc?: () => void
   /** How often the monitor samples. Default 15s. */
   intervalMs?: number
+  /** Test seam: container ceiling in MiB, `null` for no container (ADR-016). */
+  containerMb?: number | null
   warn?: (message: string) => void
   info?: (message: string) => void
 }
@@ -404,6 +418,7 @@ export function createMemoryBudget(options: MemoryBudgetOptions = {}): MemoryBud
   const warn = options.warn ?? ((message: string) => memoryLog.warn(message))
   const info = options.info ?? ((message: string) => memoryLog.info(message))
   const intervalMs = options.intervalMs ?? DEFAULT_MEMORY_CHECK_MS
+  const containerMb = options.containerMb
   const reliefCooldownMs = DEFAULT_RELIEF_COOLDOWN_MS
 
   let config: BudgetConfig | undefined
@@ -412,7 +427,7 @@ export function createMemoryBudget(options: MemoryBudgetOptions = {}): MemoryBud
   let lastStatus: MemoryStatus | undefined
   let timer: ReturnType<typeof setInterval> | undefined
   const reliefs = new Map<string, MemoryRelief["run"]>()
-  let evaluation = evaluateMemory(rssMb(), config)
+  let evaluation = evaluateMemory(rssMb(), config, containerMb)
 
   const relieve = async (source: string) => {
     lastReliefAt = now()
@@ -427,7 +442,7 @@ export function createMemoryBudget(options: MemoryBudgetOptions = {}): MemoryBud
   }
 
   const check = async (): Promise<MemoryEvaluation> => {
-    const before = evaluateMemory(rssMb(), config)
+    const before = evaluateMemory(rssMb(), config, containerMb)
     evaluation = before
 
     if (before.status === "ok") {
@@ -447,7 +462,7 @@ export function createMemoryBudget(options: MemoryBudgetOptions = {}): MemoryBud
       gc()
     }
 
-    const after = evaluateMemory(rssMb(), config)
+    const after = evaluateMemory(rssMb(), config, containerMb)
     evaluation = after
 
     if (after.status === "exceeded") {
@@ -468,7 +483,8 @@ export function createMemoryBudget(options: MemoryBudgetOptions = {}): MemoryBud
   }
 
   const guardHeavy = (source: string, options?: MemoryGuardOptions): MemoryGuardResult => {
-    const limitMb = options?.limitMb !== undefined && options.limitMb > 0 ? options.limitMb : memoryLimitMb(config)
+    const limitMb =
+      options?.limitMb !== undefined && options.limitMb > 0 ? options.limitMb : memoryLimitMb(config, containerMb)
     const minHeadroomMb = Math.max(0, options?.minHeadroomMb ?? 0)
     const rss = rssMb()
     const percent = limitMb > 0 ? (Math.max(0, rss) / limitMb) * 100 : 0
@@ -480,8 +496,12 @@ export function createMemoryBudget(options: MemoryBudgetOptions = {}): MemoryBud
     }
     evaluation = live
     const headroomMb = limitMb - rss
+    // An unbounded ceiling has infinite headroom; print a word, not a number.
+    const headroomText = Number.isFinite(headroomMb) ? `${headroomMb} MiB headroom` : "unbounded headroom"
     const system = systemMemory()
-    const systemReserveMb = 256
+    // Raised from 256 MiB (ADR-016): a host without a container relies on this
+    // check alone, and the reserve is what keeps it off zero.
+    const systemReserveMb = 512
     const systemOk = system.freeMb >= minHeadroomMb + systemReserveMb
     const insufficient = live.status === "exceeded" || headroomMb < minHeadroomMb || !systemOk
     if (!insufficient) {
@@ -500,7 +520,7 @@ export function createMemoryBudget(options: MemoryBudgetOptions = {}): MemoryBud
       system,
       reason:
         `Memory budget exceeded: refusing to start ${source}. ` +
-        `(${describeMemory(live)}; ${headroomMb} MiB headroom, needs ${minHeadroomMb} MiB; ${systemText}). ` +
+        `(${describeMemory(live)}; ${headroomText}, needs ${minHeadroomMb} MiB; ${systemText}). ` +
         (options?.hint ?? "Next: close a session or raise budget.max_rss_mb."),
     }
   }
@@ -508,7 +528,7 @@ export function createMemoryBudget(options: MemoryBudgetOptions = {}): MemoryBud
   return {
     configure(next) {
       config = next
-      evaluation = evaluateMemory(rssMb(), config)
+      evaluation = evaluateMemory(rssMb(), config, containerMb)
       blocked = evaluation.status === "exceeded"
       // Status is re-announced by the next check; configure is not an event.
       lastStatus = undefined
@@ -517,7 +537,7 @@ export function createMemoryBudget(options: MemoryBudgetOptions = {}): MemoryBud
     async relieveNow() {
       await relieve("manual")
       gc()
-      evaluation = evaluateMemory(rssMb(), config)
+      evaluation = evaluateMemory(rssMb(), config, containerMb)
       return evaluation
     },
     guardHeavy,

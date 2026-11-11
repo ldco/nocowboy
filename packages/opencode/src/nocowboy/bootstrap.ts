@@ -118,5 +118,10 @@ export namespace NocowboyBootstrap {
     }),
   )
 
-  export const defaultLayer = layer.pipe(Layer.provide(Sessions.defaultLayer))
+  // Lazy on purpose: Sessions pulls NoCowboySession, whose import chain can
+  // reach this module through project/bootstrap. Reading Sessions.defaultLayer
+  // at module evaluation time then sees a half-initialised namespace
+  // (TypeError: undefined is not an object). Layer.suspend defers the read to
+  // layer-build time, after every module has finished (2026-11-11).
+  export const defaultLayer = Layer.suspend(() => layer.pipe(Layer.provide(Sessions.defaultLayer)))
 }

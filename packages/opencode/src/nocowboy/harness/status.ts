@@ -5,6 +5,8 @@
  * fail on a lost share or a missing watcher, exactly the two regressions that
  * were found by hand on 2026-11-11.
  */
+const MIB = 1024 * 1024
+
 export interface ScopeStatus {
   scope: string
   pids: number
@@ -46,10 +48,23 @@ export interface SliceSnapshot {
   guard?: GuardStatus
 }
 
-/** What every live scope must throttle at: the pool split by live instances. */
-export function expectedShareMb(sliceMaxMb: number | undefined, liveCount: number): number | undefined {
-  if (sliceMaxMb === undefined || liveCount <= 0) return undefined
-  return Math.floor(sliceMaxMb / liveCount)
+/**
+ * What every live scope must throttle at: the pool split by live instances.
+ *
+ * The pool, not the slice `memory.max`: ADR-014 removed the hard cap, so
+ * `memory.max` is `max` and a share derived from it is undefined (the gate was
+ * vacuous). ADR-016 passes the pool explicitly.
+ *
+ * `poolBytes` is in BYTES and the arithmetic mirrors the launcher exactly:
+ * `share.ts` writes `memory.high = Math.floor(poolBytes / N)`, and the reader
+ * turns it back into MiB with `Math.round(bytes / MiB)`. Dividing a MiB-rounded
+ * pool here instead drifted by 1 MiB for many (pool, N) pairs (measured ~35
+ * percent of N=2..6 cases, e.g. pool 2048 MiB / N 3: launcher 683 MiB, gate
+ * 682 MiB), a persistent false FAIL rather than a rebalance race.
+ */
+export function expectedShareMb(poolBytes: number | undefined, liveCount: number): number | undefined {
+  if (poolBytes === undefined || liveCount <= 0) return undefined
+  return Math.round(Math.floor(poolBytes / liveCount) / MIB)
 }
 
 /**
@@ -57,9 +72,9 @@ export function expectedShareMb(sliceMaxMb: number | undefined, liveCount: numbe
  * PSI watcher is a failure, not a note: that is precisely how a survivor stayed
  * throttled at pool/2 after a `kill -9` neighbour.
  */
-export function violations(data: SliceSnapshot): string[] {
+export function violations(data: SliceSnapshot, poolBytes: number | undefined): string[] {
   const live = data.scopes.filter((scope) => scope.supervisor)
-  const expected = expectedShareMb(data.sliceMaxMb, live.length)
+  const expected = expectedShareMb(poolBytes, live.length)
   const found: string[] = []
   for (const scope of live) {
     if (!scope.watcher) found.push(`${scope.scope}: supervisor without a PSI watcher`)

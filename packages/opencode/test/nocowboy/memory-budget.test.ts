@@ -137,12 +137,18 @@ describe("container memory ceiling", () => {
     expect(containerMaxRssMb(0)).toBeUndefined()
   })
 
-  test("resolves the ceiling: config > env > container > RAM/16", () => {
+  test("resolves the ceiling: config > env > container > unbounded", () => {
     expect(resolveMemoryLimitMb({ config: { max_rss_mb: 1000 }, env: "777", containerMb: 12680 })).toBe(1000)
     expect(resolveMemoryLimitMb({ env: "777", containerMb: 12680 })).toBe(777)
     expect(resolveMemoryLimitMb({ env: undefined, containerMb: 12680 })).toBe(12680)
     delete process.env[envKey]
-    expect(resolveMemoryLimitMb({ containerMb: null, totalMb: 31703 })).toBe(defaultMaxRssMb(31703))
+    expect(resolveMemoryLimitMb({ containerMb: null })).toBe(Number.POSITIVE_INFINITY)
+  })
+
+  test("an explicit override still caps a host without a container", () => {
+    delete process.env[envKey]
+    expect(resolveMemoryLimitMb({ containerMb: null, config: { max_rss_mb: 1000 } })).toBe(1000)
+    expect(resolveMemoryLimitMb({ containerMb: null, env: "777" })).toBe(777)
   })
 
   test("a 2 GiB process is admitted inside a 13 GiB scope (the 2026-11-11 paralysis)", () => {
@@ -152,10 +158,12 @@ describe("container memory ceiling", () => {
     expect(evaluation.limitMb).toBeGreaterThan(12000)
   })
 
-  test("without a container the conservative RAM/16 ceiling still applies", () => {
-    const evaluation = evaluateMemory(2071, undefined, null)
-    expect(evaluation.limitMb).toBe(defaultMaxRssMb())
-    expect(evaluation.status).toBe("exceeded")
+  test("without a container no ceiling is invented: a 3 GiB session is admitted", () => {
+    const evaluation = evaluateMemory(3072, undefined, null)
+    expect(evaluation.limitMb).toBe(Number.POSITIVE_INFINITY)
+    expect(evaluation.status).toBe("ok")
+    expect(evaluation.percent).toBe(0)
+    expect(describeMemory(evaluation)).toContain("no ceiling")
   })
 })
 
@@ -249,6 +257,21 @@ describe("memory budget surrender policy", () => {
     expect(rejected.ok).toBe(false)
     expect(rejected.reason).toContain("headroom")
     expect(rejected.reason).toContain("Existing index data is preserved")
+  })
+
+  test("without a container a 3 GiB session is not refused as a heavy subsystem", () => {
+    const controller = createMemoryBudget({
+      rssMb: () => 3072,
+      containerMb: null,
+      now: () => clock.now,
+      gc: () => {},
+      warn: () => {},
+      info: () => {},
+    })
+    const guard = controller.guardHeavy("a subagent")
+    expect(guard.ok).toBe(true)
+    expect(guard.evaluation.limitMb).toBe(Number.POSITIVE_INFINITY)
+    expect(guard.headroomMb).toBe(Number.POSITIVE_INFINITY)
   })
 
   test("does not re-run relief on every check within the cooldown", async () => {

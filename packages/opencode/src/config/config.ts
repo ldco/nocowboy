@@ -443,7 +443,7 @@ export const Info = Schema.Struct({
     }),
   ).annotate({
     description:
-      "Per-session cost budget, plus the process memory ceiling. Before a turn runs, compare the session's cumulative cost/tokens against these caps and warn, downgrade to a cheaper model, or abort. max_rss_mb is the process-wide RSS ceiling in MiB; on exceed NoCowboy drops idle caches and refuses to start new heavy subsystems (indexing, MCP proxies) instead of letting the laptop OOM. Defaults to 1/16 of physical RAM, clamped to 512-2048 MiB. admission_wait_ms bounds how long a new LLM step waits for the budget to recover (0 = wait until it does; the instance is never killed by the budget).",
+      "Per-session cost budget, plus the process memory ceiling. Before a turn runs, compare the session's cumulative cost/tokens against these caps and warn, downgrade to a cheaper model, or abort. max_rss_mb is the process-wide RSS ceiling in MiB; on exceed NoCowboy drops idle caches and refuses to start new heavy subsystems (indexing, MCP proxies) instead of letting the laptop OOM. On a host without a harness scope there is no default cap (ADR-016): the ceiling follows cgroup memory.high sharing when present, and admission refuses to grow only on real system pressure; set max_rss_mb for an explicit cap. admission_wait_ms bounds how long a new LLM step waits for the budget to recover (0 = wait until it does; the instance is never killed by the budget).",
   }),
   balance: Schema.optional(
     Schema.Struct({

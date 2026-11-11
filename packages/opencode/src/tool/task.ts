@@ -22,7 +22,7 @@ import * as SpecContract from "../nocowboy/spec/contract" // nocowboy_change - d
 import { NoCowboySession } from "../nocowboy/session"
 import * as WorkspaceLease from "../nocowboy/workspace/lease"
 import { Activity } from "../nocowboy/session/activity" // nocowboy_change
-import { guardHeavySubsystem } from "../nocowboy/budget" // nocowboy_change - subagent memory admission
+import { MemoryAdmission } from "../nocowboy/session/memory-admission" // nocowboy_change - ADR-013/016 subagent admission
 import {
   attemptBudgetText,
   maxRuntimeFailureText,
@@ -324,23 +324,30 @@ export const TaskTool = Tool.define(
         )
         yield* sessions.setPermission({ sessionID: session.id, permission: session.permission })
       }
-      // Memory admission: a fresh subagent is a new session holding its own
-      // context in this process. Several at once pushed the instance past the
-      // launcher's 7.6 GiB SIGTERM threshold, and that killed every in-flight
-      // worker mid-tool — reported to the user as "Interrupted by a restart"
-      // (2026-11-11). Refuse the new worker with an actionable result instead
-      // of letting the watchdog take the whole instance down. Resuming an
-      // existing session allocates no new context and stays allowed.
+      // Memory admission (ADR-013, ADR-016): a fresh subagent is a new session
+      // holding its own context in this process. Several at once pushed the
+      // instance past the launcher SIGTERM threshold, and that killed every
+      // in-flight worker mid-tool — reported to the user as "Interrupted by a
+      // restart" (2026-11-11). The checkpoint defers with backoff and relief,
+      // then admits when memory frees; only an exhausted bounded wait refuses
+      // the spawn with an actionable result. Resuming an existing session
+      // allocates no new context and stays allowed without admission.
       if (!session) {
-        const admission = guardHeavySubsystem("a subagent (worker/reviewer/...)", {
+        const admissionCfg = (yield* config.getGlobal()).budget
+        // Internal seam: tests bound the wait so a refusal path does not sleep
+        // the full default. Production reads the process-wide budget instead.
+        const waitOverride = typeof ctx.extra?.admissionWaitMs === "number" ? ctx.extra.admissionWaitMs : undefined
+        const admitted = yield* MemoryAdmission.await({
+          source: "a subagent (worker/reviewer/...)",
           hint: "Next: let the running workers finish, close a session, or raise budget.max_rss_mb.",
+          limitMs: waitOverride ?? admissionCfg?.admission_wait_ms ?? MemoryAdmission.DEFAULT_ADMISSION_WAIT_MS,
         })
-        if (!admission.ok) {
+        if (!admitted.ok) {
           return {
             title: params.description,
-            metadata: { parentSessionId: ctx.sessionID, memory: admission } as Record<string, any>,
+            metadata: { parentSessionId: ctx.sessionID, memory: admitted.refusal } as Record<string, any>,
             output:
-              admission.reason ??
+              admitted.refusal?.reason ??
               "Memory budget exceeded: refusing to start a subagent. Wait for the running workers to finish.",
           }
         }

@@ -12,7 +12,7 @@ const names = [...source.matchAll(/^add\('([^']+)'/gm)].map((match) => match[1])
  */
 describe("nutausik MCP surface", () => {
   test("advertises exactly the kept tools and none of the stubs", () => {
-    expect(names).toHaveLength(59)
+    expect(names).toHaveLength(60)
     expect(names).toContain("nutausik_task_start")
     expect(names).toContain("nutausik_task_link")
     expect(names).toContain("nutausik_memory_add")

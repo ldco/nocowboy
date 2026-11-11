@@ -2977,8 +2977,7 @@ export const layer = Layer.effect(
                 .publish(TuiEvent.ToastShow, {
                   title: "Waiting for memory",
                   message:
-                    `${Math.round(refusal.evaluation.percent)}% of the budget is in use ` +
-                    `(${describeMemory(refusal.evaluation)}). Waiting ${Math.round(waitedMs / 1000)}s — ` +
+                    `${describeMemory(refusal.evaluation)}. Waiting ${Math.round(waitedMs / 1000)}s — ` +
                     `the turn will continue when memory frees up.`,
                   variant: "info",
                   duration: 8000,

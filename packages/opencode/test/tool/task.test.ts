@@ -19,7 +19,7 @@ import { Provider } from "../../src/provider/provider" // kilocode_change
 import { NoCowboySession } from "../../src/nocowboy/session" // kilocode_change
 import { TaskTool, type TaskPromptOps } from "../../src/tool/task"
 import { writeTaskRecord } from "@/nocowboy/roadmap/worker-session"
-import { configureMemoryBudget } from "@/nocowboy/budget"
+import { configureMemoryBudget, registerMemoryRelief } from "@/nocowboy/budget"
 import { Truncate } from "@/tool/truncate"
 import { ToolRegistry } from "@/tool/registry"
 import { RuntimeFlags } from "@/effect/runtime-flags"
@@ -273,11 +273,11 @@ describe("tool.task", () => {
     }),
   )
 
-  it.instance("refuses a new subagent when the memory budget is exceeded", () =>
+  it.instance("refuses a new subagent only after the bounded admission wait is exhausted", () =>
     Effect.gen(function* () {
-      // A crashed instance took every in-flight worker with it; the launcher
-      // SIGTERMs the scope at ~7.6 GiB anon. Admission turns that into one
-      // refused spawn with a reason instead of a process-wide kill.
+      // A crashed instance took every in-flight worker with it. Admission now
+      // defers with backoff and relief (ADR-013) and refuses the spawn with a
+      // reason only when the bounded wait runs out, never on the first sample.
       configureMemoryBudget({ max_rss_mb: 1 })
       const sessions = yield* Session.Service
       const { chat, assistant } = yield* seed()
@@ -291,7 +291,7 @@ describe("tool.task", () => {
           messageID: assistant.id,
           agent: "build",
           abort: new AbortController().signal,
-          extra: { promptOps: stubOps() },
+          extra: { promptOps: stubOps(), admissionWaitMs: 1 },
           messages: [],
           metadata: () => Effect.void,
           ask: () => Effect.void,
@@ -302,6 +302,41 @@ describe("tool.task", () => {
       expect((yield* sessions.children(chat.id)).length).toBe(0)
     }).pipe(Effect.ensuring(Effect.sync(() => configureMemoryBudget(undefined)))),
   )
+
+  it.instance("waits for memory and admits the subagent once relief frees it", () => {
+    let release: (() => void) | undefined
+    return Effect.gen(function* () {
+      configureMemoryBudget({ max_rss_mb: 1 })
+      release = registerMemoryRelief("test-relief", () => configureMemoryBudget({ max_rss_mb: 1_000_000 }))
+      const sessions = yield* Session.Service
+      const { chat, assistant } = yield* seed()
+      const tool = yield* TaskTool
+      const def = yield* tool.init()
+
+      yield* def.execute(
+        { description: "waits for memory", prompt: "work", subagent_type: "general" },
+        {
+          sessionID: chat.id,
+          messageID: assistant.id,
+          agent: "build",
+          abort: new AbortController().signal,
+          extra: { promptOps: stubOps(), admissionWaitMs: 5000 },
+          messages: [],
+          metadata: () => Effect.void,
+          ask: () => Effect.void,
+        },
+      )
+
+      expect((yield* sessions.children(chat.id)).length).toBe(1)
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          release?.()
+          configureMemoryBudget(undefined)
+        }),
+      ),
+    )
+  })
 
   it.instance("rejects a subagent directory outside the project", () =>
     Effect.gen(function* () {

@@ -32,24 +32,26 @@ open. It attacks the three causes of the freeze named in the backlog item:
 
 ### Default formula
 
-```
-default = clamp(round(physical_RAM_MiB / 16), 512, 2048)
-```
+There is no default RSS cap outside a harness scope (ADR-016). The ceiling
+resolves in this order:
 
-| Physical RAM | Default ceiling |
+| Source | Value |
 |---|---|
-| 4 GiB | 512 MiB (floor) |
-| 8 GiB | 512 MiB |
-| 16 GiB | 1024 MiB |
-| 32 GiB | 2048 MiB (cap) |
-| 64 GiB | 2048 MiB (cap) |
+| `budget.max_rss_mb` | explicit operator cap |
+| `NOCOWBOY_MAX_RSS_MB` | explicit operator cap |
+| cgroup `memory.high` | the harness share minus 512 MiB of headroom |
+| none of the above | unbounded, refusal only on real system pressure |
 
-The divisor and the cap are deliberate. The shared server is the only process
-that should approach the ceiling; attached TUIs are small. A conservative
-default is what prevents the 8 GiB laptop from starving while the user opens a
-third project. The measurement test uses `MemoryBudget.defaultMaxRssMb()`, so
-on the development machine below the effective default was 1981 MiB (31.0 GiB
-of physical RAM, 31703 MiB) — still under the 2048 MiB cap.
+A fixed fraction of physical RAM (`RAM / 16`, at most 2048 MiB) is deliberately
+gone: a normal session holds 2 to 3 GiB, so that number turned every admission
+check into a false refusal (the 2026-11-11 outage). Without a container the
+honest answer is that there is no boundary; admission refuses to start new heavy
+work only when system free memory drops below the 512 MiB reserve. An operator
+who wants a hard cap on an unsliced host sets `max_rss_mb`.
+
+The harness share itself is 40 percent of physical RAM split across live
+instances (ADR-014, `POOL_FRACTION = 0.4`): on a 31 GiB development machine the
+pool is about 12.4 GiB, and a single instance may hold all of it.
 
 ### Surrender policy (deterministic, never silent OOM)
 

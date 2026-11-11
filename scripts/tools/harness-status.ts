@@ -24,6 +24,7 @@ import {
   type SliceSnapshot,
   type TerminalStatus,
 } from "../../packages/opencode/src/nocowboy/harness/status"
+import { sliceMemoryBytes } from "../../packages/opencode/src/nocowboy/harness/launcher"
 
 const MIB = 1024 * 1024
 const SCOPE_SLICE = "harness.slice"
@@ -209,7 +210,7 @@ function render(data: ReturnType<typeof snapshot>): string {
   const lines: string[] = []
   lines.push(
     `slice: ${data.slice}`,
-    `slice memory: current=${data.sliceCurrentMb ?? "-"} MiB  max=${data.sliceMaxMb ?? "-"} MiB  anonSum=${data.anonSumMb} MiB`,
+    `slice memory: current=${data.sliceCurrentMb ?? "-"} MiB  max=${data.sliceMaxMb ?? "-"} MiB  anonSum=${data.anonSumMb} MiB  pool=${Math.round(sliceMemoryBytes() / MIB)} MiB`,
     data.guard
       ? `oom guard: installed=${data.guard.installed ? "yes" : "NO"} enabled=${
           data.guard.enabled ? "yes" : "NO"
@@ -279,12 +280,13 @@ if (import.meta.main) {
   if (process.argv.includes("--json")) console.log(JSON.stringify(data, null, 2))
   else console.log(render(data))
   if (process.argv.includes("--assert")) {
-    let found = violations(data)
+    const poolBytes = sliceMemoryBytes()
+    let found = violations(data, poolBytes)
     // A rebalance is not atomic (scope by scope), so give it one beat before
     // declaring a violation: a transient mismatch must not block a commit.
     if (found.length > 0) {
       await Bun.sleep(400)
-      found = violations(snapshot())
+      found = violations(snapshot(), poolBytes)
     }
     if (found.length > 0) {
       console.error(`\nFAIL: ${found.length} harness invariant(s) violated`)
