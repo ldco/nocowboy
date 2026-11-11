@@ -200,7 +200,21 @@ function generateChangelog(data: RoadmapData): string {
 
   for (const ver of data.versions) {
     const features = doneFeatures.filter(f => f.version === ver.tag);
-    if (features.length === 0) continue;
+    if (features.length === 0) {
+      // A release with a description is a real release even when it carries no
+      // roadmap items (hotfix / infrastructure). Without a section here the
+      // version gate cannot see the release and fails every such build.
+      const described = typeof ver.description === "string" && ver.description.trim().length > 0;
+      if (described) {
+        lines.push(versionHeading(ver, true));
+        lines.push("");
+        lines.push("_No roadmap items in this release._");
+        lines.push("");
+        lines.push("---");
+        lines.push("");
+      }
+      continue;
+    }
 
     lines.push(versionHeading(ver, true));
     lines.push("");

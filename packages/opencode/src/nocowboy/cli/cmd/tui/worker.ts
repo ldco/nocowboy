@@ -17,7 +17,6 @@ import { Effect } from "effect"
 import { disposeAllInstancesAndEmitGlobalDisposed } from "@/server/global-lifecycle"
 import { Sessions } from "@/nocowboy-sessions/sessions" // nocowboy_change - T0.7 shutdown drain
 import { MemoryBudget } from "@/nocowboy/budget"
-import { MemoryGuard } from "@/nocowboy/memory-guard"
 import { SessionCompaction } from "@/session/compaction"
 import { SessionID } from "@/session/schema"
 import { InstanceStore } from "@/project/instance-store"
@@ -56,7 +55,6 @@ Heap.start()
 
 // The TUI worker is one NoCowboy instance: it owns the embedded server and every
 // session in this process. Start the RSS monitor before any session can grow.
-MemoryBudget.start()
 
 // Single flight: the guard fires at most once per cooldown, but a compaction can
 // outlive that window and must not be started twice for the same session.
@@ -100,20 +98,17 @@ async function compactViewedUnderPressure() {
   }
 }
 
-// The RSS monitor enforces the configured admission ceiling. The guard watches
-// the *cgroup* anon figure the harness launcher watches (file cache excluded),
-// with its own relief path: collect garbage, run every registered relief hook
-// (idle caches, indexing buffers) and compact the viewed sessions. It rides the
-// heap timer, so it adds no timer.
-MemoryGuard.start({
-  onPressure: () => {
-    void MemoryBudget.relieve()
-    void compactViewedUnderPressure()
-  },
-})
-void MemoryBudget.loadConfig().then((config) => {
-  if (config) MemoryBudget.start(config)
-})
+// ADR-013: no background memory watcher. Pressure is detected at the checkpoint
+// that is about to allocate (MemoryAdmission in the prompt loop, guardHeavy in
+// the task tool), and that same checkpoint runs relief. Compacting the viewed
+// sessions is a relief hook here, not a timer: it rides whichever checkpoint
+// fires, so an idle instance creates no interval at all.
+MemoryBudget.registerRelief("viewed-session-compaction", compactViewedUnderPressure)
+// The supervisor warns with SIGUSR2 before it would ever kill (ADR-013).
+MemoryBudget.installPressureSignalHandler()
+// Configure the admission ceiling without arming the periodic monitor: the
+// ceiling must be known, the 15-second sampler is what we are removing.
+void MemoryBudget.loadConfig().then((config) => MemoryBudget.configure(config))
 
 process.on("unhandledRejection", (e) => {
   Log.Default.error("rejection", {

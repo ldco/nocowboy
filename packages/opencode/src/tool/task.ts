@@ -22,10 +22,12 @@ import * as SpecContract from "../nocowboy/spec/contract" // nocowboy_change - d
 import { NoCowboySession } from "../nocowboy/session"
 import * as WorkspaceLease from "../nocowboy/workspace/lease"
 import { Activity } from "../nocowboy/session/activity" // nocowboy_change
+import { guardHeavySubsystem } from "../nocowboy/budget" // nocowboy_change - subagent memory admission
 import {
   attemptBudgetText,
   maxRuntimeFailureText,
   stalledFailureText,
+  stalledNoticeText,
   subagentMaxRuntimeMs,
   subagentStallTimeoutMs,
 } from "../nocowboy/session/watchdog" // nocowboy_change
@@ -43,7 +45,7 @@ import {
   writeTaskRecord,
 } from "@/nocowboy/roadmap/worker-session" // nocowboy_change - one worker per roadmap item
 import { TuiEvent } from "@/cli/cmd/tui/event"
-import { Cause, Duration, Effect, Exit, Option, Schema, Scope } from "effect"
+import { Cause, Duration, Effect, Exit, Fiber, Option, Schema, Scope } from "effect"
 import path from "path"
 import { realpathSync } from "node:fs"
 import { AppFileSystem } from "@nocowboy/core/filesystem"
@@ -322,6 +324,27 @@ export const TaskTool = Tool.define(
         )
         yield* sessions.setPermission({ sessionID: session.id, permission: session.permission })
       }
+      // Memory admission: a fresh subagent is a new session holding its own
+      // context in this process. Several at once pushed the instance past the
+      // launcher's 7.6 GiB SIGTERM threshold, and that killed every in-flight
+      // worker mid-tool — reported to the user as "Interrupted by a restart"
+      // (2026-11-11). Refuse the new worker with an actionable result instead
+      // of letting the watchdog take the whole instance down. Resuming an
+      // existing session allocates no new context and stays allowed.
+      if (!session) {
+        const admission = guardHeavySubsystem("a subagent (worker/reviewer/...)", {
+          hint: "Next: let the running workers finish, close a session, or raise budget.max_rss_mb.",
+        })
+        if (!admission.ok) {
+          return {
+            title: params.description,
+            metadata: { parentSessionId: ctx.sessionID, memory: admission } as Record<string, any>,
+            output:
+              admission.reason ??
+              "Memory budget exceeded: refusing to start a subagent. Wait for the running workers to finish.",
+          }
+        }
+      }
       const platform = NoCowboySession.resolvePlatform(ctx.sessionID)
       const nextSession =
         session ??
@@ -505,29 +528,67 @@ export const TaskTool = Tool.define(
       const guardedRun = Effect.fn("TaskTool.guardedRun")(function* () {
         yield* activity.touch(nextSession.id)
         const startedAt = Date.now()
-        const watchers: Array<Effect.Effect<WatchdogOutcome, unknown>> = [
-          runTask().pipe(
-            Effect.map((text): WatchdogOutcome => ({ kind: "done", text })),
-            // Watchers must not fail: raceAllFirst returns the first SUCCESS.
-            // Convert a failed run into an outcome we re-raise after the race.
-            Effect.catchCause((cause): Effect.Effect<WatchdogOutcome> => Effect.succeed({ kind: "failed", cause })),
-          ),
-        ]
-        if (stallMs > 0)
-          watchers.push(
-            activity.waitUntilIdle(nextSession.id, stallMs).pipe(Effect.map((): WatchdogOutcome => ({ kind: "stalled" }))),
-          )
-        if (maxMs > 0)
-          watchers.push(
-            Effect.sleep(Duration.millis(maxMs)).pipe(Effect.map((): WatchdogOutcome => ({ kind: "max" }))),
-          )
+        // ADR-013: the child runs in its own fiber so a watchdog can observe it
+        // WITHOUT interrupting it. The first stall is a warning — the child
+        // keeps its context and continues — and only twice the threshold
+        // cancels it. Killing at the first sign threw away work the user paid
+        // for, once per attempt.
+        const runFiber = yield* runTask().pipe(
+          Effect.map((text): WatchdogOutcome => ({ kind: "done", text })),
+          // Watchers must not fail: raceAllFirst returns the first SUCCESS.
+          // Convert a failed run into an outcome we re-raise after the race.
+          Effect.catchCause((cause): Effect.Effect<WatchdogOutcome> => Effect.succeed({ kind: "failed", cause })),
+          Effect.forkIn(scope, { startImmediately: true }),
+        )
+
+        // One absolute deadline from the start: it must not be re-armed on each
+        // escalation, or a slow child would reset its own wall-clock cap.
+        const maxWatcher = () =>
+          maxMs > 0
+            ? Effect.sleep(Duration.millis(Math.max(0, maxMs - (Date.now() - startedAt)))).pipe(
+                Effect.map((): WatchdogOutcome => ({ kind: "max" })),
+              )
+            : undefined
+
+        const raceOnce = (windowMs?: number) => {
+          const max = maxWatcher()
+          return Effect.raceAllFirst([
+            Fiber.join(runFiber),
+            ...(windowMs !== undefined && windowMs > 0
+              ? [
+                  activity
+                    .waitUntilIdle(nextSession.id, windowMs)
+                    .pipe(Effect.map((): WatchdogOutcome => ({ kind: "stalled" }))),
+                ]
+              : []),
+            ...(max ? [max] : []),
+          ])
+        }
+
+        let outcome: WatchdogOutcome = yield* raceOnce(stallMs > 0 ? stallMs : undefined)
+        if (outcome.kind === "stalled") {
+          const idle = yield* activity.idleFor(nextSession.id)
+          const idleMs = idle ? Duration.toMillis(idle) : stallMs
+          logWatchdog.warn("subagent stall notice", { sessionID: nextSession.id, idleMs, stallMs })
+          yield* bus
+            .publish(TuiEvent.ToastShow, {
+              title: "Subagent is slow",
+              message: stalledNoticeText({ description: params.description, idleMs, thresholdMs: stallMs }),
+              variant: "warning",
+              duration: 8000,
+            })
+            .pipe(Effect.ignore)
+          // Second chance: the same child, its context intact, gets until twice
+          // the threshold before it is cancelled.
+          outcome = yield* raceOnce(stallMs * 2)
+        }
 
         // raceAllFirst: the first watcher to SUCCEED wins and the losers are
         // interrupted. A failed run is wrapped as `kind: "failed"` above, so an
         // immediate runTask error surfaces right away instead of waiting for the
-        // stall window.
-        const outcome: WatchdogOutcome = yield* Effect.raceAllFirst(watchers)
-        if (outcome.kind === "done") {
+        // stall window. The run fiber is joined, never cancelled, by a watcher.
+        const settled: WatchdogOutcome = outcome
+        if (settled.kind === "done") {
           if (params.subagent_type === "worker" || params.subagent_type === "reviewer") {
             const msgs = yield* sessions.messages({ sessionID: nextSession.id })
             recordPhase({
@@ -537,23 +598,23 @@ export const TaskTool = Tool.define(
               wallMs: Date.now() - startedAt,
             })
           }
-          return outcome.text
+          return settled.text
         }
-        if (outcome.kind === "failed") return yield* Effect.failCause(outcome.cause)
+        if (settled.kind === "failed") return yield* Effect.failCause(settled.cause)
 
         const idle = yield* activity.idleFor(nextSession.id)
         const idleMs = idle ? Duration.toMillis(idle) : stallMs
         yield* ops.cancel(nextSession.id).pipe(Effect.ignore)
         logWatchdog.warn("subagent watchdog tripped", {
           sessionID: nextSession.id,
-          reason: outcome.kind,
+          reason: settled.kind,
           idleMs,
           stallMs,
           maxMs,
         })
         return yield* Effect.fail(
           new Error(
-            outcome.kind === "max"
+            settled.kind === "max"
               ? maxRuntimeFailureText({
                   description: params.description,
                   subagent: params.subagent_type,

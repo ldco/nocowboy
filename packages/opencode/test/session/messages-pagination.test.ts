@@ -608,6 +608,61 @@ describe("Session.messages", () => {
     ),
   )
 
+  it.instance("settles an assistant message that streamed parts but never completed", () =>
+    withSession(({ session, sessionID }) =>
+      Effect.gen(function* () {
+        const user = yield* addUser(sessionID, "say hi")
+        const assistant = yield* addAssistant(sessionID, user)
+        yield* session.updatePart({
+          id: PartID.ascending(),
+          sessionID,
+          messageID: assistant,
+          type: "text",
+          text: "half a senten",
+        } as any)
+
+        // No tool part is running: the process died mid-stream. Without this
+        // settlement `time.completed` stays unset and the TUI footer treats the
+        // message as still running (measured 2026-11-11: chat stopped, dots
+        // kept animating).
+        const settled = yield* session.settleInterrupted({ sessionID })
+        expect(settled).toBe(1)
+        const result = yield* session.messages({ sessionID })
+        const loaded = result.find((item) => item.info.id === assistant)!
+        expect(loaded.info.role).toBe("assistant")
+        if (loaded.info.role === "assistant") {
+          expect(loaded.info.time.completed).toBeNumber()
+          expect(loaded.info.error?.name).toBe("MessageAbortedError")
+        }
+      }),
+    ),
+  )
+
+  it.instance("stamps completion on a finished message without inventing an error", () =>
+    withSession(({ session, sessionID }) =>
+      Effect.gen(function* () {
+        const user = yield* addUser(sessionID, "say hi")
+        const assistant = yield* addAssistant(sessionID, user, { finish: "end_turn" })
+        yield* session.updatePart({
+          id: PartID.ascending(),
+          sessionID,
+          messageID: assistant,
+          type: "text",
+          text: "hi",
+        } as any)
+
+        const settled = yield* session.settleInterrupted({ sessionID })
+        expect(settled).toBe(1)
+        const result = yield* session.messages({ sessionID })
+        const loaded = result.find((item) => item.info.id === assistant)!
+        if (loaded.info.role === "assistant") {
+          expect(loaded.info.time.completed).toBeNumber()
+          expect(loaded.info.error).toBeUndefined()
+        }
+      }),
+    ),
+  )
+
   it.instance("does not touch a part while the session has a live run", () =>
     withSession(({ session, sessionID }) =>
       Effect.gen(function* () {

@@ -3,12 +3,18 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import {
-  SCOPE_MEMORY_MAX,
+  MIN_POOL_BYTES,
+  defaultPoolBytes,
+  memoryPlan,
+  poolLine,
+  sliceMemoryBytes,
+  sliceDir,
+  liveScopes,
+  hasSupervisor,
+  ensureSlicePool,
   SCOPE_SLICE,
-  SOFT_LIMIT_ENV,
   SUPERVISOR_ARG,
   anonBytes,
-  defaultSoftLimitBytes,
   insideHarnessScope,
   isCompiledMain,
   lastSessionFile,
@@ -17,7 +23,6 @@ import {
   scopeDir,
   selfArgv,
   shouldRespawn,
-  softLimitBytes,
   supervisorEntry,
   userArgv,
 } from "@/nocowboy/harness/launcher"
@@ -76,22 +81,9 @@ describe("scopeDir", () => {
   })
 })
 
-describe("softLimitBytes", () => {
-  it("defaults to 85% of the 9G per-scope cap", () => {
-    expect(defaultSoftLimitBytes()).toBe(Math.floor((85 * 9 * 1024 * 1024 * 1024) / 100))
-    expect(softLimitBytes({})).toBe(defaultSoftLimitBytes())
-  })
-
-  it("accepts an explicit override and ignores a broken one", () => {
-    expect(softLimitBytes({ [SOFT_LIMIT_ENV]: "12345" })).toBe(12345)
-    expect(softLimitBytes({ [SOFT_LIMIT_ENV]: "not-a-number" })).toBe(defaultSoftLimitBytes())
-    expect(softLimitBytes({ [SOFT_LIMIT_ENV]: "0" })).toBe(defaultSoftLimitBytes())
-  })
-})
-
 describe("lastSessionFile", () => {
   it("honours the explicit override", () => {
-    expect(lastSessionFile({ [SOFT_LIMIT_ENV]: "1", NOCOWBOY_LAST_SESSION_FILE: "/tmp/x" })).toBe("/tmp/x")
+    expect(lastSessionFile({ NOCOWBOY_LAST_SESSION_FILE: "/tmp/x" })).toBe("/tmp/x")
   })
 
   it("uses XDG state by default", () => {
@@ -156,14 +148,14 @@ describe("argv shapes", () => {
       main: "/repo/scripts/tools/harness-run.ts",
       exec: "/bin/bun",
       compiled: false,
-      env: { [SOFT_LIMIT_ENV]: "777" },
+      env: {},
     })
     expect(argv[0]).toBe("systemd-run")
     expect(argv).toContain(`--slice=${SCOPE_SLICE}`)
-    expect(argv).toContain(`MemoryMax=${SCOPE_MEMORY_MAX}`)
-    // The per-scope soft limit is the only inherited variable; the supervisor
-    // marker is an argv token and must never travel as an env var.
-    expect(argv.filter((arg) => arg.startsWith("--setenv="))).toEqual([`--setenv=${SOFT_LIMIT_ENV}=777`])
+    expect(argv.filter((arg) => arg.startsWith("MemoryMax"))).toEqual([])
+    // ADR-013: the supervisor observes nothing, so it inherits no limit env;
+    // the marker stays an argv token.
+    expect(argv.filter((arg) => arg.startsWith("--setenv="))).toEqual([])
     // Everything after `--` is the command systemd must run: the launcher
     // re-entry followed by the user's argv, unchanged.
     const tail = argv.slice(argv.indexOf("--"))
@@ -184,7 +176,7 @@ describe("argv shapes", () => {
       main: "/$bunfs/root/harness-run",
       exec: "/home/ldco/.local/lib/no-cowboy/harness-run",
       compiled: true,
-      env: { [SOFT_LIMIT_ENV]: "777" },
+      env: {},
     })
     const tail = argv.slice(argv.indexOf("--"))
     expect(tail).toEqual(["--", "/home/ldco/.local/lib/no-cowboy/harness-run", SUPERVISOR_ARG, "/bin/echo", "HELLO"])
@@ -223,6 +215,175 @@ describe("supervisor re-entry", () => {
     expect(insideHarnessScope(undefined)).toBe(false)
     // Malformed lines must not create membership.
     expect(insideHarnessScope("garbage\n0::\n")).toBe(false)
+  })
+})
+
+describe("memoryPlan", () => {
+  const pool = 18 * 1024 * 1024 * 1024
+
+  it("gives a single instance the whole pool as its throttle", () => {
+    const plan = memoryPlan({ poolBytes: pool, instances: 1 })
+    expect(plan.highBytes).toBe(pool)
+    expect(plan.swapBytes).toBe(pool)
+    // No hard cap at all: an instance is never killed by the budget.
+    expect("maxBytes" in plan).toBe(false)
+  })
+
+  it("divides by the live count — 3 instances are not 3 × 9G", () => {
+    // The old constant was pool/2. With three instances that summed to 27G in
+    // an 18G pool: the third instance could never be capped correctly.
+    expect(memoryPlan({ poolBytes: pool, instances: 2 }).highBytes).toBe(9 * 1024 * 1024 * 1024)
+    expect(memoryPlan({ poolBytes: pool, instances: 3 }).highBytes).toBe(Math.floor(pool / 3))
+    expect(memoryPlan({ poolBytes: pool, instances: 4 }).highBytes).toBe(Math.floor(pool / 4))
+    // No memory.max is produced by the plan; the scope cap is cleared instead.
+    expect("maxBytes" in memoryPlan({ poolBytes: pool, instances: 4 })).toBe(false)
+  })
+
+  it("never divides by zero", () => {
+    const plan = memoryPlan({ poolBytes: pool, instances: 0 })
+    expect(plan.instances).toBe(1)
+    expect(plan.highBytes).toBe(pool)
+  })
+
+  it("reports the live count separately from the divisor", () => {
+    // The last instance to exit leaves nothing behind: the divisor stays 1 so
+    // the arithmetic is defined, but the reported live count must be 0.
+    const leaving = memoryPlan({ poolBytes: pool, instances: 0 })
+    expect(leaving.liveInstances).toBe(0)
+    expect(memoryPlan({ poolBytes: pool, instances: 2 }).liveInstances).toBe(2)
+  })
+})
+
+describe("poolLine", () => {
+  const pool = 18 * 1024 * 1024 * 1024
+
+  it("says nothing is alive instead of claiming a lone survivor", () => {
+    const line = poolLine(memoryPlan({ poolBytes: pool, instances: 0 }))
+    expect(line).toBe(`harness: memory pool ${pool} bytes; no live instances`)
+    // The regression: the last exit printed "across 1 instance(s); share …",
+    // which reads as "another instance is still running".
+    expect(line).not.toContain("across 1 instance(s)")
+    expect(line).not.toContain("share")
+  })
+
+  it("names the real count and the per-instance share while instances live", () => {
+    const line = poolLine(memoryPlan({ poolBytes: pool, instances: 3 }))
+    expect(line).toBe(`harness: memory pool ${pool} bytes across 3 instance(s); share ${Math.floor(pool / 3)}`)
+  })
+})
+
+describe("defaultPoolBytes", () => {
+  const GiB = 1024 * 1024 * 1024
+
+  it("is a fraction of this machine, not a number baked for one laptop", () => {
+    // 40% leaves the other 60% to the OS, the GUI session (app.slice is capped
+    // separately) and the kernel.
+    expect(defaultPoolBytes(32 * GiB)).toBe(Math.floor(32 * GiB * 0.4))
+    expect(defaultPoolBytes(8 * GiB)).toBe(Math.floor(8 * GiB * 0.4))
+    expect(defaultPoolBytes(64 * GiB)).toBe(Math.floor(64 * GiB * 0.4))
+  })
+
+  it("keeps a floor for a tiny machine", () => {
+    expect(defaultPoolBytes(1 * GiB)).toBe(MIN_POOL_BYTES)
+    expect(defaultPoolBytes(0)).toBe(MIN_POOL_BYTES)
+    expect(defaultPoolBytes(Number.NaN)).toBe(MIN_POOL_BYTES)
+  })
+
+  it("never claims more than 40% of RAM once the floor is not binding", () => {
+    for (const total of [6, 12, 24, 48]) {
+      expect(defaultPoolBytes(total * GiB)).toBeLessThanOrEqual(Math.floor(total * GiB * 0.4))
+    }
+    // The 2 GiB floor is deliberate: a 3 GiB box is not a supported build host,
+    // and a pool smaller than the floor cannot run one instance.
+    expect(defaultPoolBytes(3 * GiB)).toBe(MIN_POOL_BYTES)
+  })
+})
+
+describe("sliceMemoryBytes", () => {
+  it("defaults to half of the machine's RAM", () => {
+    expect(sliceMemoryBytes({}, 32 * 1024 * 1024 * 1024)).toBe(Math.floor(32 * 1024 ** 3 * 0.4))
+    expect(sliceMemoryBytes({}, 8 * 1024 * 1024 * 1024)).toBe(Math.floor(8 * 1024 * 1024 * 1024 * 0.4))
+  })
+
+  it("accepts an override and ignores a broken one", () => {
+    expect(sliceMemoryBytes({ HARNESS_SLICE_MEMORY_MAX: "4294967296" }, 32 * 1024 ** 3)).toBe(4_294_967_296)
+    expect(sliceMemoryBytes({ HARNESS_SLICE_MEMORY_MAX: "nope" }, 8 * 1024 ** 3)).toBe(
+      Math.floor(8 * 1024 ** 3 * 0.4),
+    )
+    expect(sliceMemoryBytes({ HARNESS_SLICE_MEMORY_MAX: "0" }, 8 * 1024 ** 3)).toBe(
+      Math.floor(8 * 1024 ** 3 * 0.4),
+    )
+  })
+})
+
+describe("scopeArgv divides the pool, not a constant", () => {
+  it("throttles at pool/(siblings+1) and caps at the pool", () => {
+    const run = (existingScopes: number) =>
+      scopeArgv({
+        command: ["nocowboy"],
+        main: "/repo/scripts/tools/harness-run.ts",
+        exec: "/bin/bun",
+        compiled: false,
+        env: {},
+        existingScopes,
+        totalMemory: 32 * 1024 ** 3,
+      })
+    // This test machine's pool is half of its RAM; the argv must be computed
+    // from that pool, never from a constant.
+    const pool = sliceMemoryBytes({}, 32 * 1024 ** 3)
+    expect(run(0)).toContain(`MemoryHigh=${pool}`)
+    expect(run(1)).toContain(`MemoryHigh=${Math.floor(pool / 2)}`)
+    expect(run(2)).toContain(`MemoryHigh=${Math.floor(pool / 3)}`)
+    // No hard cap: a MemoryMax on the scope is an OOM killer for that cgroup.
+    expect(run(2).filter((arg) => arg.startsWith("MemoryMax"))).toEqual([])
+  })
+})
+
+describe("ensureSlicePool", () => {
+  it("removes a hard cap instead of installing one", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nc-slice-pool-"))
+    fs.writeFileSync(path.join(dir, "memory.max"), String(64 * 1024 ** 3))
+    ensureSlicePool(dir)
+    // A `memory.max` anywhere in the harness is an OOM kill switch. The pool is
+    // enforced by memory.high shares; the hard cap is cleared, not sized.
+    expect(fs.readFileSync(path.join(dir, "memory.max"), "utf8")).toBe("max")
+  })
+
+  it("warns instead of throwing on an unwritable path", () => {
+    expect(() => ensureSlicePool(path.join(os.tmpdir(), "nc-missing-slice"))).not.toThrow()
+  })
+})
+
+describe("liveScopes", () => {
+  it("ignores a scope with no supervisor — leftover children are not instances", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nc-slice-"))
+    const orphan = path.join(dir, "run-p1.scope")
+    const dead = path.join(dir, "run-p2.scope")
+    fs.mkdirSync(orphan)
+    fs.mkdirSync(dead)
+    // The test process is a real pid, but it does not carry the supervisor
+    // marker: a scope with only leftover children must not shrink anyone.
+    fs.writeFileSync(path.join(orphan, "cgroup.procs"), `${process.pid}\n`)
+    fs.writeFileSync(path.join(dead, "cgroup.procs"), "")
+    expect(hasSupervisor(orphan)).toBe(false)
+    expect(liveScopes(dir)).toEqual([])
+  })
+
+  it("counts only when a supervisor is present in the scope", () => {
+    expect(hasSupervisor(path.join(os.tmpdir(), "nc-slice-missing", "run.scope"))).toBe(false)
+  })
+})
+
+describe("the supervisor observes nothing (ADR-013)", () => {
+  it("has no periodic memory watcher left", () => {
+    const source = fs.readFileSync(path.join(import.meta.dir, "../../src/nocowboy/harness/launcher.ts"), "utf8")
+    // The whole kill loop was a setInterval reading memory.stat. Its absence is
+    // the regression test: reintroducing memory observation must be deliberate.
+    expect(source.includes("setInterval")).toBe(false)
+    // No scope sampling in the supervisor either: the only reader left is the
+    // diagnostic `anonBytes` helper, which nothing in this file calls.
+    expect(source.includes("selfScopeAnon(")).toBe(false)
+    expect(source.includes("memorySignal(")).toBe(false)
   })
 })
 

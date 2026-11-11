@@ -14,7 +14,7 @@ import { errorMessage } from "./util/error"
 import { isRecord } from "./util/record"
 import { ensureProcessMetadata } from "@nocowboy/core/util/opencode-process"
 import { EOL } from "os"
-import { existsSync } from "fs"
+import { existsSync, readFileSync } from "fs"
 import { dirname, join } from "path"
 import * as Commands from "./cli/registry"
 
@@ -46,6 +46,40 @@ process.on("uncaughtException", (e) => {
     e: errorMessage(e),
   })
 })
+
+/** True when the kernel says this process runs inside the harness scope. */
+function insideHarnessScope(): boolean {
+  try {
+    return readFileSync("/proc/self/cgroup", "utf8").includes("/harness.slice/")
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Inside the harness, SIGTERM is a request for a graceful restart, not a quit.
+ *
+ * The PSI watcher sends it at 99% of the share, and an exhausted memory
+ * admission escalates to it too. Flush the session, then exit non-zero: the
+ * supervisor restarts the product with the same session. A clean exit (0) means
+ * the user closed it and is never restarted, so the code matters.
+ */
+let restarting = false
+function installRestartHandler() {
+  process.on("SIGTERM", () => {
+    if (restarting) return
+    restarting = true
+    void (async () => {
+      try {
+        const { NocowboyCli } = await import("./nocowboy/cli/setup")
+        await NocowboyCli.shutdown()
+      } catch (error) {
+        Log.Default.error("sigterm shutdown failed", { e: errorMessage(error) })
+      }
+      process.exit(75)
+    })()
+  })
+}
 
 const args = hideBin(process.argv)
 
@@ -131,10 +165,9 @@ let cli = yargs(args)
     const { Heap } = await import("./cli/heap")
     Heap.start()
 
-    // Same cgroup-anon guard as the TUI worker: a long-lived server process is
-    // killed by the harness scope exactly like a TUI is.
-    const { MemoryGuard } = await import("./nocowboy/memory-guard")
-    MemoryGuard.start()
+    // ADR-013: no periodic memory watcher. The long-lived server samples its own
+    // scope at the checkpoint that is about to allocate, exactly like the TUI
+    // worker, and the kernel's memory.max is the last line of defence.
 
     process.env.AGENT = "1"
     process.env.OPENCODE = "1"
@@ -150,6 +183,9 @@ let cli = yargs(args)
     const { NocowboyCli } = await import("./nocowboy/cli/setup")
     await NocowboyCli.bootstrap()
     bootstrapped = true
+    // Only under the harness: a plain `nocowboy` keeps the default SIGTERM
+    // behaviour, and commands with their own handlers are not affected.
+    if (insideHarnessScope()) installRestartHandler()
 
     const { Database } = await import("./storage/db")
     const { Filesystem } = await import("./util/filesystem")

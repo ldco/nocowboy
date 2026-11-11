@@ -19,6 +19,7 @@ import { Provider } from "../../src/provider/provider" // kilocode_change
 import { NoCowboySession } from "../../src/nocowboy/session" // kilocode_change
 import { TaskTool, type TaskPromptOps } from "../../src/tool/task"
 import { writeTaskRecord } from "@/nocowboy/roadmap/worker-session"
+import { configureMemoryBudget } from "@/nocowboy/budget"
 import { Truncate } from "@/tool/truncate"
 import { ToolRegistry } from "@/tool/registry"
 import { RuntimeFlags } from "@/effect/runtime-flags"
@@ -270,6 +271,36 @@ describe("tool.task", () => {
       const child = (yield* sessions.children(chat.id))[0]
       expect(child?.directory).toBe(directory)
     }),
+  )
+
+  it.instance("refuses a new subagent when the memory budget is exceeded", () =>
+    Effect.gen(function* () {
+      // A crashed instance took every in-flight worker with it; the launcher
+      // SIGTERMs the scope at ~7.6 GiB anon. Admission turns that into one
+      // refused spawn with a reason instead of a process-wide kill.
+      configureMemoryBudget({ max_rss_mb: 1 })
+      const sessions = yield* Session.Service
+      const { chat, assistant } = yield* seed()
+      const tool = yield* TaskTool
+      const def = yield* tool.init()
+
+      const result = yield* def.execute(
+        { description: "too many", prompt: "work", subagent_type: "general" },
+        {
+          sessionID: chat.id,
+          messageID: assistant.id,
+          agent: "build",
+          abort: new AbortController().signal,
+          extra: { promptOps: stubOps() },
+          messages: [],
+          metadata: () => Effect.void,
+          ask: () => Effect.void,
+        },
+      )
+
+      expect(result.output).toContain("Memory budget exceeded")
+      expect((yield* sessions.children(chat.id)).length).toBe(0)
+    }).pipe(Effect.ensuring(Effect.sync(() => configureMemoryBudget(undefined)))),
   )
 
   it.instance("rejects a subagent directory outside the project", () =>

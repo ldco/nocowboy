@@ -11,13 +11,10 @@
 //
 import { InstanceState } from "@/effect/instance-state"
 import { SessionID } from "@/session/schema"
-import { Clock, Context, Duration, Effect, Layer } from "effect"
+import { Clock, Context, Deferred, Duration, Effect, Layer } from "effect"
 
 /** Ignore touches that land within this window of the previous one. */
 const TOUCH_THROTTLE_MS = 1_000
-/** Poll granularity for `waitUntilIdle`. */
-const POLL_INTERVAL_MS = 1_000
-
 export interface Interface {
   readonly touch: (sessionID: SessionID) => Effect.Effect<void>
   readonly lastActivityAt: (sessionID: SessionID) => Effect.Effect<number | undefined>
@@ -34,6 +31,13 @@ export const layer = Layer.effect(
     const state = yield* InstanceState.make(
       Effect.fn("Activity.state")(() => Effect.succeed(new Map<SessionID, number>())),
     )
+    // Waiters that a touch must wake. The idle watcher used to poll once per
+    // second; a waiter is instead resolved by the touch that changes the fact it
+    // is waiting on (ADR-013: no polling). One entry per waiting session, not
+    // per second.
+    const waiters = yield* InstanceState.make(
+      Effect.fn("Activity.waiters")(() => Effect.succeed(new Map<SessionID, Set<Deferred.Deferred<void>>>())),
+    )
 
     const touch = Effect.fn("Activity.touch")(function* (sessionID: SessionID) {
       const data = yield* InstanceState.get(state)
@@ -41,6 +45,10 @@ export const layer = Layer.effect(
       const last = data.get(sessionID)
       if (last !== undefined && now - last < TOUCH_THROTTLE_MS) return
       data.set(sessionID, now)
+      // Wake the idle watcher so it recalculates against the new timestamp.
+      // This is the event that replaces its one-second poll.
+      const pending = (yield* InstanceState.get(waiters)).get(sessionID)
+      if (pending) for (const deferred of [...pending]) yield* Deferred.succeed(deferred, undefined).pipe(Effect.ignore)
     })
 
     const lastActivityAt = Effect.fn("Activity.lastActivityAt")(function* (sessionID: SessionID) {
@@ -54,22 +62,37 @@ export const layer = Layer.effect(
       return Duration.millis(Math.max(0, now - last))
     })
 
+    /**
+     * Wait until the session has been idle for `thresholdMs`.
+     *
+     * Event-driven: one deadline sleep, raced against a `Deferred` that `touch`
+     * resolves. There is no per-second tick — a session that is busy wakes the
+     * waiter (to recompute), and a session that is quiet wakes it exactly once,
+     * at the deadline. `POLL_INTERVAL_MS` is no longer a wait granularity.
+     */
     const waitUntilIdle = Effect.fn("Activity.waitUntilIdle")(function* (sessionID: SessionID, thresholdMs: number) {
       if (thresholdMs <= 0) return
       const data = yield* InstanceState.get(state)
+      const pending = yield* InstanceState.get(waiters)
       while (true) {
         const now = yield* Clock.currentTimeMillis
         const last = data.get(sessionID)
         // No touch yet: arm the clock from now so the watchdog waits a full
         // window instead of firing immediately on an unobserved session.
-        if (last === undefined) {
-          data.set(sessionID, now)
-          yield* Effect.sleep(Duration.millis(Math.min(POLL_INTERVAL_MS, thresholdMs)))
-          continue
-        }
-        const idle = now - last
+        if (last === undefined) data.set(sessionID, now)
+        const idle = now - (data.get(sessionID) ?? now)
         if (idle >= thresholdMs) return
-        yield* Effect.sleep(Duration.millis(Math.min(POLL_INTERVAL_MS, thresholdMs - idle)))
+
+        const deferred = yield* Deferred.make<void>()
+        const set = pending.get(sessionID) ?? new Set<Deferred.Deferred<void>>()
+        set.add(deferred)
+        pending.set(sessionID, set)
+        yield* Effect.raceAllFirst([
+          Effect.sleep(Duration.millis(thresholdMs - idle)),
+          Deferred.await(deferred),
+        ])
+        set.delete(deferred)
+        if (set.size === 0) pending.delete(sessionID)
       }
     })
 

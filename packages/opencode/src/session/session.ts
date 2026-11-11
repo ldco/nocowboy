@@ -883,19 +883,30 @@ export const layer: Layer.Layer<
           touched = true
           settled++
         }
-        // Only a message whose tool part was actually settled is interrupted.
+        // A message whose tool part was settled is interrupted. So is a
+        // message that streamed parts but never completed: its stream died
+        // with the process, and leaving `time.completed` unset made the TUI
+        // render a spinner forever — the footer treats "last assistant has no
+        // completion" as still running even when the session is idle
+        // (measured 2026-11-11: chat stopped, dots kept animating).
         // A dangling assistant row with no parts is a different recovery case:
         // marking it `error` here hid it from recoverDanglingAssistant, which
         // then left the row in history forever (the 2026-11-05 recovery bug).
-        if (touched) {
+        const unfinished =
+          !touched && item.parts.length > 0 && item.info.summary !== true && item.info.time.completed === undefined
+        if (touched || unfinished) {
           item.info.time = { ...item.info.time, completed: item.info.time.completed ?? Date.now() }
-          if (!item.info.error) {
+          // A message that reached a terminal finish but never recorded
+          // `completed` is finished: stamp the time, do not invent an error.
+          // Only a stream that died with the process (no finish) is an abort.
+          if (!item.info.error && !item.info.finish) {
             item.info.error = new MessageV2.AbortedError(
               { message: "Interrupted by a restart" },
               {},
             ).toObject() as NonNullable<typeof item.info.error>
           }
           yield* updateMessage(item.info)
+          if (unfinished) settled++
         }
       }
       return settled

@@ -124,6 +124,8 @@ import { Reference } from "@/reference/reference"
 import * as DateTime from "effect/DateTime"
 import { eq } from "@/storage/db"
 import { MemoryGuard } from "@/nocowboy/memory-guard"
+import { MemoryAdmission } from "@/nocowboy/session/memory-admission" // nocowboy_change - ADR-013 no-kill admission
+import { describeMemory } from "@/nocowboy/budget" // nocowboy_change - admission notice text
 import * as Database from "@/storage/db"
 import { SessionTable } from "./session.sql"
 
@@ -2378,11 +2380,22 @@ export const layer = Layer.effect(
       const window = () => (MemoryGuard.underPressure() ? Math.min(settings.idleMs, PRESSURE_IDLE_MS) : settings.idleMs)
       yield* Effect.gen(function* () {
         while (true) {
-          yield* activity.waitUntilIdle(sessionID, window())
-          const result = yield* compaction.idle({ sessionID })
-          yield* elog.info("idle compaction tick", { sessionID, result })
+          // The wait and the decision must agree on the window. Passing the
+          // narrowed window makes `not-idle` a race (a touch landed between the
+          // wait and the read), never the normal path: with only the wait
+          // narrowed, the watcher woke at 30 s, the decision still required
+          // 300 s, and the loop re-asked without sleeping — a busy loop that
+          // logged thousands of ticks per hour (measured 2026-11-11).
+          const idleMs = window()
+          yield* activity.waitUntilIdle(sessionID, idleMs)
+          const result = yield* compaction.idle({ sessionID, idleMs })
+          yield* elog.info("idle compaction tick", { sessionID, result, idleMs })
           if (result.compacted) return
-          if (result.reason === "not-idle") continue
+          if (result.reason === "not-idle") {
+            // A touched session is not the same as "ask again right now".
+            yield* Effect.sleep("1 second")
+            continue
+          }
           return
         }
       }).pipe(
@@ -2944,6 +2957,51 @@ export const layer = Layer.effect(
             input.routedTask && step === 1
               ? [...modelMsgs, { role: "user", content: renderRoutedTask(input.routedTask) }]
               : modelMsgs
+          // ADR-013 no-kill policy: a step does not start while the process is
+          // over its memory budget. Wait with backoff and relief instead of
+          // letting the launcher SIGTERM the instance mid-tool; the turn keeps
+          // its queue slot and resumes when memory recovers. With the default
+          // `admission_wait_ms: 0` this waits indefinitely — a slow turn is
+          // strictly cheaper than a killed instance.
+          // The ceiling is a process setting, so its wait comes from the global
+          // config too — not from the project that happens to be active.
+          const admissionCfg = (yield* config.getGlobal()).budget
+          const admitted = yield* MemoryAdmission.await({
+            source: "an LLM step",
+            hint: "Next: let the running work drain, close a session, or raise budget.max_rss_mb.",
+            // Bounded by default: an unbounded wait on memory that never
+            // recovers is the "agent just stopped" symptom (review finding 2).
+            limitMs: admissionCfg?.admission_wait_ms ?? MemoryAdmission.DEFAULT_ADMISSION_WAIT_MS,
+            notify: ({ refusal, waitedMs }) =>
+              bus
+                .publish(TuiEvent.ToastShow, {
+                  title: "Waiting for memory",
+                  message:
+                    `${Math.round(refusal.evaluation.percent)}% of the budget is in use ` +
+                    `(${describeMemory(refusal.evaluation)}). Waiting ${Math.round(waitedMs / 1000)}s — ` +
+                    `the turn will continue when memory frees up.`,
+                  variant: "info",
+                  duration: 8000,
+                })
+                .pipe(Effect.ignore),
+          })
+          if (!admitted.ok) {
+            slog.warn("llm step refused: memory admission wait exhausted", {
+              waitedMs: admitted.waitedMs,
+              checks: admitted.checks,
+              rssMb: admitted.refusal?.evaluation.rssMb,
+              limitMb: admitted.refusal?.evaluation.limitMb,
+            })
+            yield* status.set(sessionID, { type: "idle" })
+            // Escalate instead of freezing: the supervisor restarts the product
+            // on a non-zero exit, and the CLI's SIGTERM handler flushes the
+            // session first. A few seconds of restart beats a turn that waits
+            // for memory that is not coming back.
+            MemoryAdmission.requestRestart(
+              `llm step waited ${admitted.waitedMs}ms for memory`);
+            return "break" as const
+          }
+
           const result = yield* handle.process({
             user: lastUser,
             agent,

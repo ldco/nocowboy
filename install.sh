@@ -89,6 +89,42 @@ mv "${staging}/nocowboy" "${INSTALL_DIR}/nocowboy"
 
 echo -e "${MUTED}Installed nocowboy to ${INSTALL_DIR}/nocowboy${NC}"
 
+# --- Harness launcher (memory-capped supervisor) ---
+# `nocowboy` on its own runs in the terminal's cgroup with no share, no PSI
+# watcher and no session-preserving restart. The launcher is what gives it a
+# MemoryHigh share of the machine's pool, a graceful stop and a respawn with
+# the same session. It is shipped in the archive and installed next to the app.
+HARNESS_LIB="${HOME}/.local/lib/no-cowboy"
+HARNESS_BIN="${HOME}/.local/bin"
+if [[ -f "${SCRIPT_DIR}/harness-run" ]]; then
+  mkdir -p "${HARNESS_LIB}" "${HARNESS_BIN}"
+  cp "${SCRIPT_DIR}/harness-run" "${HARNESS_LIB}/harness-run"
+  chmod 755 "${HARNESS_LIB}/harness-run"
+  rm -f "${HARNESS_BIN}/harness"
+  ln -s "${HARNESS_LIB}/harness-run" "${HARNESS_BIN}/harness"
+  echo -e "${MUTED}Installed harness to ${HARNESS_BIN}/harness${NC}"
+  case ":${PATH}:" in
+    *:"${HARNESS_BIN}":*) ;;
+    *)
+      shell_config=""
+      case "${SHELL}" in
+        */zsh) shell_config="${HOME}/.zshrc" ;;
+        */bash) shell_config="${HOME}/.bashrc" ;;
+      esac
+      if [[ -n "${shell_config}" ]]; then
+        echo "export PATH=\"${HARNESS_BIN}:\$PATH\"" >> "${shell_config}"
+        echo -e "${MUTED}Added ${HARNESS_BIN} to PATH in ${shell_config}${NC}"
+      fi
+      export PATH="${HARNESS_BIN}:${PATH}"
+      ;;
+  esac
+  echo -e "${MUTED}Start it with: harness nocowboy${NC}"
+else
+  echo -e "${RED}Warning: harness-run is missing from the archive.${NC}"
+  echo -e "${RED}  Memory caps, the PSI watchdog and restart-with-session are unavailable;${NC}"
+  echo -e "${RED}  nocowboy will run unbounded. Re-download a full release archive.${NC}"
+fi
+
 # --- PATH ---
 case ":${PATH}:" in
   *:"${INSTALL_DIR}":*) ;;

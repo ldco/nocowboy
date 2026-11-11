@@ -227,6 +227,18 @@ export interface Interface {
     now?: number
     /** Explicit parent window (tests); production resolves it from the parent session. */
     parentWindow?: number
+    /**
+     * Longest this caller is willing to wait for idle, in milliseconds.
+     *
+     * The idle watcher shortens the window under memory pressure, and it waits
+     * exactly that long before asking. The decision must use the same number:
+     * with the configured window here, the watcher woke at 30 s, the decision
+     * said `not-idle` (still short of 300 s), and the loop asked again
+     * immediately — a busy loop logging thousands of ticks per hour
+     * (measured 2026-11-11). Clamped to the configured window; a caller can
+     * only narrow it.
+     */
+    idleMs?: number
   }) => Effect.Effect<IdleCompaction.Result>
   readonly idleInFlight: (sessionID: SessionID) => Effect.Effect<boolean>
   readonly awaitIdle: (sessionID: SessionID) => Effect.Effect<void>
@@ -770,6 +782,7 @@ export const layer = Layer.effect(
       sessionID: SessionID
       now?: number
       parentWindow?: number
+      idleMs?: number
     }) {
       const skipped = (reason: IdleCompaction.SkipReason): IdleCompaction.Result => ({ compacted: false, reason })
       const cfg = yield* config.get()
@@ -778,6 +791,8 @@ export const layer = Layer.effect(
       if (idleRuns.has(input.sessionID)) return skipped("in-flight")
 
       const now = input.now ?? Date.now()
+      const idleMs =
+        input.idleMs !== undefined && input.idleMs > 0 ? Math.min(input.idleMs, settings.idleMs) : settings.idleMs
       const lastActivityAt = yield* activity.lastActivityAt(input.sessionID)
       const messages = yield* session
         .messages({ sessionID: input.sessionID })
@@ -806,7 +821,7 @@ export const layer = Layer.effect(
         alreadyCompacted: IdleCompaction.alreadyCompacted(messages),
         lastActivityAt,
         now,
-        idleMs: settings.idleMs,
+        idleMs,
         tokens: IdleCompaction.latestTokens(messages),
       })
       if (!decision.compact) return skipped(decision.reason)

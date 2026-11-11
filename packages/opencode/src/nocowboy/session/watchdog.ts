@@ -7,9 +7,12 @@
 import type { Config } from "@/config/config"
 import type { RuntimeFlags } from "@/effect/runtime-flags"
 
-export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 300_000
-export const DEFAULT_STREAM_FIRST_EVENT_TIMEOUT_MS = 600_000
-export const DEFAULT_SUBAGENT_STALL_TIMEOUT_MS = 600_000
+// ADR-013: these are transport-liveness budgets, not patience budget.
+// 10 minutes of silence is not a slow process, it is a dead connection or a
+// frozen child — and every minute of it is billed.
+export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 120_000
+export const DEFAULT_STREAM_FIRST_EVENT_TIMEOUT_MS = 90_000
+export const DEFAULT_SUBAGENT_STALL_TIMEOUT_MS = 180_000
 export const DEFAULT_SUBAGENT_MAX_RUNTIME_MS = 0
 
 type Sources = { flags: RuntimeFlags.Info; config: Config.Info }
@@ -113,6 +116,21 @@ export function attemptBudgetText(input: {
     "Report the blocker with the evidence from the last run, or take over in the main thread.",
     "A deliberate override is possible only by resuming this exact task_id.",
   ].join("\n")
+}
+
+/**
+ * First stall alarm: the subagent is slow, not necessarily dead.
+ *
+ * ADR-013 escalates instead of killing: at the stall threshold the parent is
+ * told, the child keeps its context and continues; only at twice the threshold
+ * is it cancelled. Killing at the first sign loses work the user already paid for.
+ */
+export function stalledNoticeText(input: { description: string; idleMs: number; thresholdMs: number }) {
+  return [
+    `Subagent "${input.description}" has produced no progress for ${Math.round(input.idleMs)}ms (threshold ${input.thresholdMs}ms).`,
+    `It keeps running and keeps its context; it will be cancelled only after ${Math.round(input.thresholdMs * 2)}ms of silence.`,
+    "If it is legitimately slow (a long build or test), raise experimental.subagent_stall_timeout_ms.",
+  ].join(" ")
 }
 
 /** Report shown by task_status while a subagent is still running but idle past the stall threshold. */

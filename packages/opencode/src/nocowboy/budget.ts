@@ -34,6 +34,12 @@ export interface BudgetConfig {
   on_exceed?: "abort" | "downgrade"
   /** `provider/model` to switch to when `on_exceed` is "downgrade". */
   downgrade_model?: string
+  /**
+   * Upper bound on how long a unit of work waits for memory admission, in
+   * milliseconds. `0` (default) waits until the budget recovers: the no-kill
+   * policy prefers a slow turn over a killed instance (ADR-013).
+   */
+  admission_wait_ms?: number
 }
 
 export type BudgetStatus = "ok" | "warn" | "exceeded"
@@ -582,6 +588,26 @@ export function relieveMemoryNow(): Promise<MemoryEvaluation> {
   return memoryBudget().relieveNow()
 }
 
+/**
+ * Handle the supervisor's warning signal (ADR-013, intermediate step).
+ *
+ * The harness supervisor used to SIGTERM at 85% of the scope. It now warns at
+ * 97% with SIGUSR2 and kills only at 99%. This handler makes the warning
+ * useful: release caches and keep running instead of waiting to be killed.
+ * Returns an unsubscribe function (tests install and remove it).
+ */
+export function installPressureSignalHandler(): () => void {
+  if (typeof process === "undefined" || typeof process.on !== "function") return () => undefined
+  const handler = () => {
+    memoryLog.warn("SIGUSR2 memory pressure: releasing caches and staying alive")
+    void relieveMemoryNow()
+  }
+  process.on("SIGUSR2", handler)
+  return () => {
+    if (typeof process.off === "function") process.off("SIGUSR2", handler)
+  }
+}
+
 export function memoryBudgetState() {
   return memoryBudget().state()
 }
@@ -608,6 +634,7 @@ export { sampleRssMb }
 
 export const MemoryBudget = {
   start: startMemoryBudget,
+  installPressureSignalHandler,
   stop: stopMemoryBudget,
   configure: configureMemoryBudget,
   registerRelief: registerMemoryRelief,

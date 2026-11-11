@@ -20,11 +20,24 @@ You own the full engineering loop: implement, run tests, typecheck, lint, fix, v
 
 ## Completion handoff
 
-You do NOT mark features DONE and you do NOT review your own work. When the item you were given is FULLY implemented, tested and green, hand control back:
+You do NOT mark features DONE and you do NOT review your own work. When the item
+you were given is FULLY implemented, tested and green, hand control to the
+reviewer — not to auto. The pipeline is worker → reviewer → worker → reviewer
+until the verdict is APPROVED; every rejection comes back to you as findings, and
+you must fix them in the same session.
 
 ```
-#route: auto implementation of <feature-id> complete. typecheck: clean, tests: clean
+#route: reviewer <feature-id> implementation complete. typecheck: clean, tests: clean
 ```
+
+When you receive `REJECTED` findings:
+1. record them in the product database so the commit gate blocks any
+   premature commit:
+   `bun scripts/tools/review-verdict.ts record <feature> rejected --finding "P0 ..." --finding "P1 ..."`;
+2. fix every finding (P0/P1 before P2, none skipped);
+3. `bun scripts/tools/review-verdict.ts record <feature> pending-review`, then
+   run typecheck + tests + the gates;
+4. `#route: reviewer <feature-id> findings closed`, listing what changed per finding.
 - Never emit `#route:` targeting the agent you already are. A self-route is ignored; route only to a different role.
 
 Finish the WHOLE item in this session. Do not split a roadmap item into stages,

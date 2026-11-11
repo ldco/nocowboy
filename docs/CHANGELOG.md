@@ -60,6 +60,18 @@
 - **DONE** Incremental PR review — code-reviewer checks only git diff
   `verify:file docs/features/incremental-pr-review.md`
 
+## v0.7.0 — LSP/UI Polish (2026-06-27)
+
+_No roadmap items in this release._
+
+---
+
+## v0.7.3 — Dogfooding Release (2026-07-02)
+
+_No roadmap items in this release._
+
+---
+
 ## v0.7.4 — P3 Agent Refactor (2026-07-03)
 
 - **DONE** Agent reduction: 15 → 5
@@ -501,11 +513,47 @@
 - **DONE** Нет критических багов — known issues документированы
   `verify:file docs/features/alpha-no-critical-bugs.md`
 
+## v1.0.0-rc — Release Candidate — user testing, performance, docs complete (2026-10)
+
+_No roadmap items in this release._
+
+---
+
 ## v1.0.0 — Production Release — all tests green, npm published, roadmap verified (2026-11)
 
 - **DONE** Typecheck clean — 0 errors
   `verify:typecheck`
   `verify:file docs/features/release-typecheck-clean.md`
+
+## v1.0.1-alpha — Health fixes — NUTAUSIK MCP proxy starts before the client connects; Wayland text paste via wl-paste (2026-09-18)
+
+_No roadmap items in this release._
+
+---
+
+## v1.0.2-alpha — Routing and agent models — #route switches to the routed agent; per-agent model picker in the palette and sidebar; the prompt-footer pick persists to the agent config (2026-09-23)
+
+_No roadmap items in this release._
+
+---
+
+## v1.0.3-alpha — Autopilot — unattended roadmap runner: harness auto-continue (no human continue), /autopilot conductor with a reviewer gate (feature + tests + roadmap currency), deterministic roadmap stage gate, goal turn budget, stall guard, and headless run --autopilot / --agent goal with zero-input resume (2026-09-24)
+
+_No roadmap items in this release._
+
+---
+
+## v1.0.4-alpha — Autopilot in the UI — launch button in the sidebar and command palette, a live [AUTOPILOT] toggle next to YOLO (driven by the server's session.goal event and seeded on connect), and monochrome Attach/Paste icons in the prompt toolbar (2026-09-24)
+
+_No roadmap items in this release._
+
+---
+
+## v1.0.5-alpha — Autopilot mode — [AUTOPILOT] works from a brand-new chat (creates the session), no scope dialog (one-click toggle), and the run is an unbounded roadmap goal that ends deterministically from docs/roadmap.json (done/blocked/abandoned are terminal) instead of a fixed 20-turn budget or a transcript-only judge verdict (2026-09-25)
+
+_No roadmap items in this release._
+
+---
 
 ## v1.0.6-alpha — Autopilot is a mode, the roadmap is a target — /roadmap owns the finish-the-roadmap goal and is idempotent (an active run is never reset), /autopilot is a non-destructive mode toggle (no-arg arms the active goal, off/pause keeps it), one visible roadmap launcher ([FINISH ROADMAP ▶] on home + palette; the sidebar duplicate that overlapped the session title was removed), restored the run --interactive guard, and user/DX docs (2026-09-25)
 
@@ -755,6 +803,18 @@
   `verify:file packages/opencode/src/nocowboy/puppetmaster.ts`
   `verify:file docs/features/puppetmaster-mcp-pm4-alignment.md`
   `verify:file docs/releases/1.4.2.md`
+
+## v1.4.3 — PM3 validator names purged — PM4 validator, canonical rulebook and knowledge cache aligned (2026-10-22)
+
+_No roadmap items in this release._
+
+---
+
+## v1.4.4 — PuppetMaster MCP stops injecting a drifting rule cache — the PM4 system prompt carries only project name, mode and module switches; AGENTS.md is the sole rule authority (2026-10-22)
+
+_No roadmap items in this release._
+
+---
 
 ## v1.5.0 — Roadmap isolation — every item runs on its own task branch/worktree, passes a merge-integrity audit and a whole-roadmap functional audit, and is fast-forward merged before it can be marked done (2026-10-25)
 
@@ -1470,6 +1530,12 @@
   `verify:test packages/opencode/test/session/prompt.test.ts`
   `verify:file packages/opencode/src/session/prompt.ts`
   `verify:file docs/features/session-routed-turn-once.md`
+
+## v1.26.10 — Harness: terminal OOM protection — PSI-вотчер и root guard вместо убийства процессов, memory admission на чекпоинтах аллокации (ADR-013/014)
+
+_No roadmap items in this release._
+
+---
 
 ## v1.27.0
 

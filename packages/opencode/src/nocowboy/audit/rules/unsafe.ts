@@ -146,6 +146,17 @@ export function isEntrypoint(path: string): boolean {
   return /(^|\/)(index|main|cli)\.(ts|tsx|mts|cts|js|mjs|cjs)$/.test(normalized)
 }
 
+/**
+ * The process owner: the binary entry (`src/index.ts`, `bin/*`) whose lifetime
+ * IS the process lifetime. A `cli/cmd/*` file is a command that runs inside
+ * that process, so its listeners still have a later moment to be removed.
+ */
+export function isProcessEntrypoint(path: string): boolean {
+  const normalized = path.replace(/\\/g, "/")
+  if (/(^|\/)(bin|entrypoints)\//.test(normalized)) return true
+  return /(^|\/)src\/(index|main|cli)\.(ts|tsx|mts|cts|js|mjs|cjs)$/.test(normalized)
+}
+
 export function isAllowedProcessSeam(path: string): boolean {
   const normalized = path.replace(/\\/g, "/")
   return ALLOWED_PROCESS_SEAMS.some((seam) => normalized === seam || normalized.endsWith(`/${seam}`))
@@ -406,7 +417,11 @@ function handleOf(call: ts.CallExpression, file: ts.SourceFile): Handle {
       ts.isAwaitExpression(parent) ||
       ts.isAsExpression(parent) ||
       ts.isNonNullExpression(parent) ||
-      ts.isSatisfiesExpression(parent))
+      ts.isSatisfiesExpression(parent) ||
+      // `const watcher = enabled ? Bun.spawn(...) : undefined` stores the
+      // handle as `watcher`; without this branch the detector reports the
+      // result as unstored and ignores the `watcher?.kill()` that follows.
+      (ts.isConditionalExpression(parent) && (parent.whenTrue === node || parent.whenFalse === node)))
   ) {
     node = parent
     parent = parent.parent
@@ -435,6 +450,19 @@ function hasProcessCleanup(scope: ts.Node, file: ts.SourceFile, handle: string):
       ts.isPropertyAccessExpression(node) &&
       PROCESS_CLEANUP.has(node.name.text) &&
       node.expression.getText(file) === handle
+    ) {
+      found = true
+      return
+    }
+    // `await child.exited` is ownership: under ADR-013 the supervisor must not
+    // kill the product, it waits for it to finish. Reading `.exited` without
+    // awaiting it is not a cleanup — that is a floating promise, not a wait.
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      node.name.text === "exited" &&
+      node.expression.getText(file) === handle &&
+      node.parent !== undefined &&
+      ts.isAwaitExpression(node.parent)
     ) {
       found = true
       return
@@ -569,6 +597,9 @@ function matchListenerWithoutRemoval(scan: Scan): void {
     const removals = REGISTER_LISTENER.get(expression.name.text)
     if (!removals) return
     const emitter = expression.expression.getText(scan.file)
+    // The entrypoint's own process listeners live exactly as long as the
+    // process: there is no later moment at which they could be removed.
+    if (emitter === "process" && isProcessEntrypoint(scan.path)) return
     const scope = scopeOf(node)
     if (hasListenerRemoval(scope, scan.file, emitter, removals)) return
     emit(scan, "listener-without-removal", node, `\`${emitter}.${expression.name.text}\` is never removed`)

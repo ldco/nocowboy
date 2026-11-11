@@ -30,7 +30,8 @@
     "audit:release-verify": "bun --conditions=browser scripts/audit-release-verify.ts",
     "audit:release-report": "bun --conditions=browser scripts/audit-release-report.ts",
     "audit:full-report": "bun --conditions=browser scripts/audit-full-report.ts",
-    "audit:mcp-hygiene": "bun run scripts/audit-mcp-hygiene.ts"
+    "audit:mcp-hygiene": "bun run scripts/audit-mcp-hygiene.ts",
+    "harness:assert": "bun scripts/tools/harness-status.ts --assert"
   },
   "workspaces": {
     "packages": [

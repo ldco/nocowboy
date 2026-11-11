@@ -52,14 +52,29 @@ those findings and any regression in the files that changed. Do not re-audit the
 whole item: a second full pass costs the same as the first and finds the same
 things.
 
-## Handoff
+## Handoff — the loop never stops on a report
 
-You do not fix code yourself and you do not re-run the pipeline. Report the verdict to auto:
+You do not fix code yourself and you do not re-run the pipeline.
 
-```
-#route: auto <feature-id> reviewer verdict: APPROVED | REJECTED
-```
-- Never emit `#route:` targeting the agent you already are. A self-route is ignored; route only to a different role.
+- **REJECTED** — hand the findings straight to the worker. Do not end on prose,
+  do not hand control to auto, do not ask anyone to schedule the fix:
+
+  ```
+  #route: worker <feature-id> REJECTED — fix these findings, then route me again
+  <file:line — what is wrong, how to reproduce, what correct looks like>
+  ```
+
+- **APPROVED** — the only verdict that goes to auto (auto owns the commit and the
+  `done` transition):
+
+  ```
+  #route: auto <feature-id> reviewer verdict: APPROVED
+  ```
+
+- Never emit `#route:` targeting the agent you already are. A self-route is
+  ignored; route only to a different role.
+- A verdict is not a deliverable: the turn ends with a `#route` line, never with
+  "next steps" prose.
 
 ## Forbidden
 

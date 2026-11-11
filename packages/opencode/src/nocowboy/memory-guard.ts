@@ -21,7 +21,7 @@
  */
 import * as Log from "@nocowboy/core/util/log"
 import { Heap } from "@/cli/heap"
-import { DEFAULT_CGROUP_STAT, parseAnon, readCgroupAnon } from "./memory-stat"
+import { DEFAULT_CGROUP_STAT, parseAnon, readCgroupAnon, readScopeAnon } from "./memory-stat"
 
 const log = Log.create({ service: "memory-guard" })
 
@@ -46,8 +46,17 @@ export type Decision = {
   reason: "below-limit" | "cooldown" | "pressure"
 }
 
-export function sampleMemory(file = DEFAULT_CGROUP_STAT): MemorySample {
-  const anon = readCgroupAnon(file)
+/**
+ * Sample this process's memory.
+ *
+ * With an explicit `file` the reading is exactly that file (test seam). In
+ * production the reading is the process's **own** harness scope: a shared
+ * ancestor cgroup (the root cgroup, the terminal's app.slice) describes every
+ * process around us, so its `anon` is not our pressure. Outside an isolated
+ * scope — and on platforms without cgroup v2 — RSS is the only honest number.
+ */
+export function sampleMemory(file?: string): MemorySample {
+  const anon = file === undefined ? readScopeAnon() : readCgroupAnon(file)
   if (anon !== undefined) return { anonBytes: anon, source: "cgroup" }
   return { anonBytes: process.memoryUsage().rss, source: "rss" }
 }
@@ -122,15 +131,62 @@ export function reset() {
   pressureListeners.clear()
 }
 
+/** Number of registered pressure listeners. Used by the no-polling regression test. */
+export function listenerCount(): number {
+  return pressureListeners.size
+}
+
 function collect() {
   if (typeof Bun === "undefined" || typeof Bun.gc !== "function") return
   Bun.gc(true)
 }
 
 /**
- * Starts the guard on the shared heap timer. Returns the unsubscribe function.
- * `subscribe`, `sample` and `now` are injectable so the policy can be tested
- * without a real cgroup and without waiting a minute.
+ * One pressure observation, at the checkpoint that is about to allocate.
+ *
+ * ADR-013: there is no background watcher. A unit of work that is about to
+ * start (an LLM step, a subagent, indexing) samples here and waits if the
+ * process is over budget. `start()` remains for callers that explicitly opt
+ * into periodic observation; the TUI worker and the server no longer do.
+ */
+export function checkNow(input: {
+  sample?: () => MemorySample
+  now?: () => number
+  softLimitBytes?: number
+  onPressure?: (sample: MemorySample) => void
+  collectGarbage?: () => void
+} = {}): Decision {
+  const reading = (input.sample ?? sampleMemory)()
+  const at = (input.now ?? Date.now)()
+  const decision = evaluate({
+    sample: reading,
+    now: at,
+    softLimitBytes: input.softLimitBytes,
+    lastPressureAt,
+  })
+  if (decision.reason === "pressure") {
+    lastPressureAt = at
+    pressureActive = true
+    log.warn("memory pressure", { anonBytes: reading.anonBytes, source: reading.source })
+    ;(input.collectGarbage ?? collect)()
+    input.onPressure?.(reading)
+    broadcastPressure(reading)
+    return decision
+  }
+  if (pressureActive && reading.anonBytes < (input.softLimitBytes ?? DEFAULT_SOFT_LIMIT_BYTES) * RELIEF_RATIO) {
+    pressureActive = false
+    log.info("memory pressure relieved", { anonBytes: reading.anonBytes, source: reading.source })
+  }
+  return decision
+}
+
+/**
+ * Starts periodic observation on the shared heap timer. Returns the
+ * unsubscribe function. `subscribe`, `sample` and `now` are injectable so the
+ * policy can be tested without a real cgroup and without waiting a minute.
+ *
+ * Not started by the TUI worker or the server since ADR-013 — they sample at
+ * checkpoints instead. Kept for explicit opt-in callers and tests.
  */
 export function start(
   options: {
@@ -179,6 +235,8 @@ export function start(
 export const MemoryGuard = {
   start,
   reset,
+  checkNow,
+  listenerCount,
   underPressure,
   subscribePressure,
   sampleMemory,

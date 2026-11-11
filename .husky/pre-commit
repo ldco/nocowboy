@@ -28,6 +28,20 @@ elif [ -f "$ROOT/packages/opencode/package.json" ] && command -v bun &>/dev/null
   cd "$ROOT/packages/opencode" && bun run typecheck || exit 1
 fi
 
+# ── Review loop (hard gate) ──
+# worker → reviewer until APPROVED. A REJECTED verdict recorded in
+# .nocowboy/review/status.json blocks the commit until the findings are closed.
+if command -v bun &>/dev/null && [ -f "$ROOT/scripts/tools/review-gate.ts" ]; then
+  cd "$ROOT" && bun scripts/tools/review-gate.ts --check || exit 1
+fi
+
+# ── Harness invariants (ADR-014 hard gate) ──
+# A live scope that lost its share or its PSI watcher is a failure, not a note.
+# No systemd / no scopes is a pass, so CI and non-Linux hosts are unaffected.
+if command -v bun &>/dev/null && [ -f "$ROOT/scripts/tools/harness-status.ts" ]; then
+  cd "$ROOT" && bun scripts/tools/harness-status.ts --assert || exit 1
+fi
+
 # ── Quality ratchet (fast, blocking) ──
 # Empty catch blocks must explain themselves; as-any may not grow.
 if [ -f "$ROOT/scripts/quality-ratchet.ts" ] && command -v bun &>/dev/null; then

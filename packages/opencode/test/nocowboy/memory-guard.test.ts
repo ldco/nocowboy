@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from "bun:test"
 import {
   DEFAULT_SOFT_LIMIT_BYTES,
+  checkNow,
   evaluate,
+  listenerCount,
   parseAnon,
   reset,
   start,
@@ -194,5 +196,58 @@ describe("subscribePressure", () => {
     expect(seen).toEqual([7 * GiB, 7 * GiB])
     off()
     run.stop()
+  })
+})
+
+describe("checkNow (no background watcher)", () => {
+  it("samples at the checkpoint and registers no listener", () => {
+    reset()
+    const decision = checkNow({
+      sample: () => ({ anonBytes: 7 * GiB, source: "cgroup" }),
+      now: () => 0,
+      softLimitBytes: 6 * GiB,
+      collectGarbage: () => {},
+    })
+    expect(decision.reason).toBe("pressure")
+    expect(underPressure()).toBe(true)
+    // The whole point of ADR-013: observing does not subscribe anything.
+    expect(listenerCount()).toBe(0)
+  })
+
+  it("stays quiet below the limit and clears the pressure flag above relief", () => {
+    reset()
+    const at = { now: 0 }
+    const sample = (gib: number) => () => ({ anonBytes: gib * GiB, source: "cgroup" as const })
+    checkNow({
+      sample: sample(7),
+      now: () => at.now,
+      softLimitBytes: 6 * GiB,
+      collectGarbage: () => {},
+    })
+    expect(underPressure()).toBe(true)
+    at.now = 90_000
+    checkNow({
+      sample: sample(5),
+      now: () => at.now,
+      softLimitBytes: 6 * GiB,
+      collectGarbage: () => {},
+    })
+    expect(underPressure()).toBe(false)
+  })
+
+  it("honours the cooldown between pressure actions", () => {
+    reset()
+    let collected = 0
+    const input = {
+      sample: () => ({ anonBytes: 7 * GiB, source: "cgroup" as const }),
+      now: () => 0,
+      softLimitBytes: 6 * GiB,
+      collectGarbage: () => {
+        collected++
+      },
+    }
+    expect(checkNow(input).reason).toBe("pressure")
+    expect(checkNow(input).reason).toBe("cooldown")
+    expect(collected).toBe(1)
   })
 })

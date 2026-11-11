@@ -462,7 +462,23 @@ if (Script.release) {
     ) // nocowboy_change
     await $`cp -r ${path.resolve(dir, "../../packaging/config")} ${stagingDir}/config` // nocowboy_change
     await copyReleaseSidecars(path.resolve(binDir), path.resolve(stagingDir)) // nocowboy_change
-    await writeSidecarManifest(path.resolve(stagingDir)) // nocowboy_change
+    await writeSidecarManifest(path.resolve(stagingDir))
+    // nocowboy_change start - ship the harness launcher in the archive.
+    // Without it a fresh install runs unbounded: no MemoryHigh share, no PSI
+    // watcher, no session-preserving restart (ADR-013/014). The launcher is
+    // built for the archive's target so an install needs no `bun` on PATH.
+    // `key` is `<pkg>-<os>-<arch>`; the harness must target the same platform.
+    const harnessTarget = `bun-${key.includes("darwin") ? "darwin" : "linux"}-${
+      key.includes("arm64") ? "arm64" : "x64"
+    }${key.includes("musl") ? "-musl" : ""}`
+    // Built outside staging: staging is deleted after archiving, but the local
+    // install below still needs the artifact.
+    const harnessBuilt = path.resolve(`dist/${key}/harness-run`)
+    console.log(`  building harness launcher for ${harnessTarget}`)
+    await $`bun build ${path.resolve(dir, "../../scripts/tools/harness-run.ts")} --compile --target=${harnessTarget} --outfile=${harnessBuilt}`
+    await fs.promises.chmod(harnessBuilt, 0o755)
+    await fs.promises.copyFile(harnessBuilt, path.resolve(stagingDir, "harness-run"))
+    // nocowboy_change end
     if (key.includes("linux")) {
       const out = path.resolve("dist", `${archive}.tar.gz`) // nocowboy_change
       await $`tar -czf ${out} *`.cwd(stagingDir) // nocowboy_change
@@ -510,6 +526,23 @@ if (Script.release) {
         console.error(`  ❌ Could not update ${homeBin}`)
         console.error(`     ${err instanceof Error ? err.message : String(err)}`)
         console.error(`     Install manually: cp ${src} ${homeBin}`)
+      }
+      // Keep the launcher in step with the app: a stale harness-run is a
+      // different memory policy, which is exactly how an old 85% kill switch
+      // survived a fixed application build (2026-11-11).
+      const harnessLib = path.join(process.env["HOME"]!, ".local", "lib", "no-cowboy")
+      const harnessBin = path.join(harnessLib, "harness-run")
+      const harnessLinkDir = path.join(process.env["HOME"]!, ".local", "bin")
+      try {
+        await fs.promises.mkdir(harnessLib, { recursive: true })
+        await fs.promises.mkdir(harnessLinkDir, { recursive: true })
+        await fs.promises.copyFile(harnessBuilt, harnessBin)
+        await fs.promises.chmod(harnessBin, 0o755)
+        await fs.promises.rm(path.join(harnessLinkDir, "harness"), { force: true })
+        await fs.promises.symlink(path.join("..", "lib", "no-cowboy", "harness-run"), path.join(harnessLinkDir, "harness"))
+        console.log(`  ✅ Updated ${harnessBin}`)
+      } catch (err) {
+        console.error(`  ❌ Could not update ${harnessBin}: ${err instanceof Error ? err.message : String(err)}`)
       }
     }
   }

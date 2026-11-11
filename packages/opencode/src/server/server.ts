@@ -113,10 +113,11 @@ const listenEffect: (opts: ListenOptions) => Effect.Effect<EffectListener, unkno
 
     // The shared server hosts every attached project; one process-wide ceiling
     // is the whole point. Loading the global config is best-effort and must not
-    // delay or fail startup.
+    // delay or fail startup. ADR-013: configure the ceiling, do not arm the
+    // periodic sampler — admission happens at the checkpoint that allocates.
     yield* Effect.promise(async () => {
       const configured = opts.memory ?? (await MemoryBudget.loadConfig())
-      MemoryBudget.start(configured)
+      MemoryBudget.configure(configured)
     })
 
     return {

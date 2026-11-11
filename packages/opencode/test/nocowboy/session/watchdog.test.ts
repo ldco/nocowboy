@@ -11,11 +11,19 @@ const flags = {} as Parameters<typeof streamIdleTimeoutMs>[0]["flags"]
 const config = { experimental: {} } as Parameters<typeof streamIdleTimeoutMs>[0]["config"]
 
 describe("watchdog timeout resolution", () => {
-  test("falls back to defaults", () => {
-    expect(streamIdleTimeoutMs({ flags, config })).toBe(300_000)
-    expect(streamFirstEventTimeoutMs({ flags, config })).toBe(600_000)
-    expect(subagentStallTimeoutMs({ flags, config })).toBe(600_000)
+  test("falls back to ADR-013 liveness budgets, not ten-minute patience", () => {
+    expect(streamIdleTimeoutMs({ flags, config })).toBe(120_000)
+    expect(streamFirstEventTimeoutMs({ flags, config })).toBe(90_000)
+    expect(subagentStallTimeoutMs({ flags, config })).toBe(180_000)
     expect(subagentMaxRuntimeMs({ flags, config })).toBe(0)
+  })
+
+  test("the first-event budget is not longer than the idle budget", () => {
+    // A first token that never arrives is the same failure as a stream that
+    // dies, and it must not get a longer grace period than a live one.
+    expect(streamFirstEventTimeoutMs({ flags, config })).toBeLessThanOrEqual(
+      streamIdleTimeoutMs({ flags, config }),
+    )
   })
 
   test("env flags override config, 0 disables", () => {
@@ -41,7 +49,7 @@ describe("toolHeartbeatIntervalMs", () => {
     // max(1000, floor(stall/3))
     expect(toolHeartbeatIntervalMs(1_500)).toBe(1_000)
     // min(60000, floor(stall/3))
-    expect(toolHeartbeatIntervalMs(600_000)).toBe(60_000)
+    expect(toolHeartbeatIntervalMs(180_000)).toBe(60_000)
     expect(toolHeartbeatIntervalMs(30_000)).toBe(10_000)
   })
 })

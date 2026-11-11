@@ -1,15 +1,21 @@
 /**
  * Memory-capped launcher for the harness process.
  *
- * Containment plus graceful degradation, in two layers:
+ * Containment plus graceful degradation:
  *
  *   L1 (per-scope isolation) — the command runs inside its own user scope with
- *      MemoryMax/MemorySwapMax, so one instance cannot consume the whole
- *      harness.slice budget and starve a second tab.
- *   L2 (graceful supervisor) — a watchdog inside the scope measures `anon`
- *      (memory.stat, never `memory.current`: reclaimable file cache must not
- *      trigger a restart) and sends SIGTERM at 85% of the per-scope cap. The
- *      command then restarts with its own session instead of a kernel SIGKILL.
+ *      a `memory.high` share of the pool. There is deliberately no `memory.max`
+ *      anywhere: a hard cap is an OOM killer for its cgroup, and a killed
+ *      instance is the failure this design exists to prevent. Over-budget work
+ *      is throttled and reclaims into swap; it does not stop.
+ *   L2 (event-driven supervision) — a PSI watcher inside the scope blocks in
+ *      `poll()` (no timer) and sends SIGUSR2 at 95% of the share, SIGTERM at
+ *      99%. The supervisor restarts the product with its own session on a
+ *      non-zero exit.
+ *   L3 (root guard) — `terminal-oom-protection` exempts the terminal, the
+ *      compositor and every NoCowboy process from kernel OOM with
+ *      `oom_score_adj=-1000`. Without it, the product child is the fallback
+ *      victim and the session restarts.
  *
  * The resume contract: the TUI records the session it owns in
  * `~/.local/state/nocowboy/last-session` and flushes it from its SIGTERM
@@ -32,21 +38,89 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { parseAnon } from "../memory-stat"
-
-/** Keep in sync with oom-guard.sh: slice is 18G/4G, split evenly per instance. */
-export const SCOPE_MEMORY_MAX = "9G"
-export const SCOPE_MEMORY_SWAP_MAX = "2G"
-export const SCOPE_SLICE = "harness.slice"
+import { WATCH_MARKER, watchMain } from "./memory-watch" // nocowboy_change - PSI event watcher
+import { trace } from "./trace" // nocowboy_change - HARNESS_TRACE diagnostics
+import { registerOwnTerminal } from "./terminal" // nocowboy_change - terminal-oom-protection
+import { ensureSlicePool, liveScopes, memoryPlan, poolLine, rebalanceMemory } from "./share"
 
 /**
- * SIGTERM threshold: 85% of the 9G per-scope cap (~7.6 GiB of anon), leaving
- * ~1.4 GiB of headroom before the kernel's hard cap.
+ * Pool floor, and the fraction of physical RAM the harness may claim.
+ *
+ * The old constant was 18 GiB — a number that only makes sense on a 32 GiB
+ * laptop. On an 8 GiB machine an 18 GiB slice is larger than RAM and every
+ * calculation built on it is fiction. The pool is now derived from the machine:
+ * half of physical memory, leaving the other half to the OS, the terminal and
+ * the compositor, with a 2 GiB floor for tiny boxes and an explicit env
+ * override for anything unusual.
  */
-export function defaultSoftLimitBytes(): number {
-  return Math.floor((85 * 9 * 1024 * 1024 * 1024) / 100)
+export const MIN_POOL_BYTES = 2 * 1024 * 1024 * 1024
+export const POOL_FRACTION = 0.4
+export const SLICE_MEMORY_ENV = "HARNESS_SLICE_MEMORY_MAX"
+
+/** `POOL_FRACTION` of RAM, clamped to the floor. `total` is injectable for tests. */
+export function defaultPoolBytes(total = os.totalmem()): number {
+  if (!Number.isFinite(total) || total <= 0) return MIN_POOL_BYTES
+  // The pool is a share of the machine, not all of it: the terminal, the GUI
+  // session and the kernel keep the rest.
+  return Math.max(MIN_POOL_BYTES, Math.floor(total * POOL_FRACTION))
+}
+export const SCOPE_SLICE = "harness.slice"
+
+/** Pool size: explicit override, else half of this machine's RAM. */
+export function sliceMemoryBytes(env: NodeJS.ProcessEnv = process.env, total = os.totalmem()): number {
+  const raw = env[SLICE_MEMORY_ENV]
+  const parsed = raw === undefined ? Number.NaN : Number(raw)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : defaultPoolBytes(total)
 }
 
-export const POLL_MS = 2_000
+/** Root of the harness slice on this machine, when cgroup v2 is mounted. */
+export function sliceDir(cgroup = readSelfCgroup()): string | undefined {
+  if (!cgroup) return undefined
+  const scope = scopeDir(cgroup)
+  if (!scope) return undefined
+  const index = scope.lastIndexOf(`/${SCOPE_SLICE}/`)
+  if (index < 0) return undefined
+  return scope.slice(0, index + SCOPE_SLICE.length + 1)
+}
+
+/** The scope this process lives in, when cgroup v2 reports one. */
+export function selfScopeDir(cgroup = readSelfCgroup()): string | undefined {
+  if (!cgroup) return undefined
+  return scopeDir(cgroup)
+}
+
+function readSelfCgroup(): string | undefined {
+  try {
+    return fs.readFileSync("/proc/self/cgroup", "utf8")
+  } catch {
+    return undefined
+  }
+}
+
+export {
+  ensureSlicePool,
+  hasSupervisor,
+  liveScopes,
+  memoryPlan,
+  poolLine,
+  rebalanceMemory,
+  SUPERVISOR_MARKER,
+  type MemoryPlan,
+} from "./share"
+
+/**
+ * The supervisor does not observe memory (ADR-013).
+ *
+ * It used to poll the scope's `memory.stat` and SIGTERM the child at 85% of the
+ * cap, which killed healthy instances mid-tool and rebuilt their context at the
+ * user's expense. The policy is now: the process keeps itself inside the budget
+ * at the checkpoint that is about to allocate (memory admission), the PSI
+ * watcher (L2) asks for a graceful stop, and the root guard (L3) keeps the
+ * terminal and NoCowboy out of the kernel's OOM selection. Observing nothing
+ * here also removes one polling loop from a process that already has enough
+ * timers.
+ */
+
 export const RESPAWN_DELAY_MS = 2_000
 /**
  * Explicit re-entry marker for the supervisor.
@@ -58,14 +132,8 @@ export const RESPAWN_DELAY_MS = 2_000
  * marker belongs to exactly one invocation.
  */
 export const SUPERVISOR_ARG = "__harness_supervisor__"
-export const SOFT_LIMIT_ENV = "HARNESS_SOFT_LIMIT_BYTES"
 export const LAST_SESSION_ENV = "NOCOWBOY_LAST_SESSION_FILE"
 
-export function softLimitBytes(env: NodeJS.ProcessEnv = process.env): number {
-  const raw = env[SOFT_LIMIT_ENV]
-  const parsed = raw === undefined ? Number.NaN : Number(raw)
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : defaultSoftLimitBytes()
-}
 
 /** Where the TUI records the session this instance owns. */
 export function lastSessionFile(env: NodeJS.ProcessEnv = process.env): string {
@@ -113,14 +181,6 @@ export function anonBytes(scope: string | undefined): number | undefined {
   if (!scope) return undefined
   try {
     return parseAnon(fs.readFileSync(path.join(scope, "memory.stat"), "utf8"))
-  } catch {
-    return undefined
-  }
-}
-
-export function selfScopeAnon(): number | undefined {
-  try {
-    return anonBytes(scopeDir(fs.readFileSync("/proc/self/cgroup", "utf8")))
   } catch {
     return undefined
   }
@@ -216,8 +276,16 @@ export function scopeArgv(input: {
   exec: string
   compiled: boolean
   env?: NodeJS.ProcessEnv
+  /** Sibling scopes already alive; the pool is divided by this + 1. */
+  existingScopes?: number
+  /** Physical RAM in bytes; injectable so the plan is testable off-machine. */
+  totalMemory?: number
 }): string[] {
   const env = input.env ?? process.env
+  const pool = sliceMemoryBytes(env, input.totalMemory)
+  // How many instances will share the pool once this one starts.
+  const existing = input.existingScopes ?? 0
+  const plan = memoryPlan({ poolBytes: pool, instances: existing + 1 })
   return [
     "systemd-run",
     "--user",
@@ -226,13 +294,16 @@ export function scopeArgv(input: {
     `--slice=${SCOPE_SLICE}`,
     "-p",
     "MemoryAccounting=yes",
+    // Throttle only. There is deliberately no MemoryMax on the scope: a hard
+    // cap is an OOM killer for this cgroup, and an instance that gets killed is
+    // exactly what this whole change set exists to prevent. `memory.high`
+    // reclaims and slows the process; swap keeps it alive.
     "-p",
-    `MemoryMax=${SCOPE_MEMORY_MAX}`,
+    `MemoryHigh=${plan.highBytes}`,
     "-p",
-    `MemorySwapMax=${SCOPE_MEMORY_SWAP_MAX}`,
+    `MemorySwapMax=${plan.swapBytes}`,
     // The supervisor marker travels as argv, not as an inherited env var: a
     // shell started by the contained command must not look like the supervisor.
-    `--setenv=${SOFT_LIMIT_ENV}=${softLimitBytes(env)}`,
     "--",
     ...selfArgv(input.main, input.exec, input.compiled),
     SUPERVISOR_ARG,
@@ -245,59 +316,155 @@ function printUsage(code: number) {
     "usage: harness <command...>",
     "",
     "Runs <command> in its own memory-capped scope (harness.slice):",
-    `  - per-scope MemoryMax=${SCOPE_MEMORY_MAX}, MemorySwapMax=${SCOPE_MEMORY_SWAP_MAX}`,
-    "  - oom_score_adj=900",
-    "  - a watchdog sends SIGTERM at ~85% of the cap, then restarts with",
-    "    --session <this instance id> (or --continue when it is unknown)",
+    `  - MemoryHigh = pool / live instances (throttle); no MemoryMax anywhere`,
+    "  - the product is the OOM victim (+1000); the supervisor survives and restarts it",
+    "  - MemoryHigh throttles; a PSI watcher sends SIGUSR2 at 95% of the share",
+    "    and a graceful SIGTERM at 99% (save, then restart with --session)",
+    "  - a failed run is restarted with --session <this instance id> (or --continue)",
   ].join("\n")
   console.error(text)
   return code
 }
 
-function raiseOomScoreAdj() {
+/**
+ * Mark the child as the OOM victim, not the supervisor (ADR-014 follow-up).
+ *
+ * The kernel OOM killer picks the highest badness. If the supervisor is chosen,
+ * nobody is left to restart the product and the session is gone. So the
+ * supervisor stays at the default score and the *child* is pushed to +1000:
+ * the kernel kills the product, the supervisor survives and restarts it with
+ * `--session`. Raising another process's score is permitted for the same uid;
+ * lowering it needs CAP_SYS_RESOURCE, which is why the terminal's score cannot
+ * be reduced and it is protected by a memory cap instead.
+ */
+/**
+ * This process's own OOM score, read from the kernel.
+ *
+ * The unit file on disk is not proof: the timer can be installed but disabled.
+ * The kernel's value is the only fact that says whether the guard is actually
+ * protecting us right now.
+ */
+export function ownOomScore(
+  read: (file: string) => string = (file) => fs.readFileSync(file, "utf8"),
+): number | undefined {
   try {
-    fs.writeFileSync("/proc/self/oom_score_adj", "900")
+    const value = Number(read("/proc/self/oom_score_adj"))
+    return Number.isFinite(value) ? value : undefined
   } catch {
-    console.error("harness: warning: could not set oom_score_adj=900")
+    return undefined
+  }
+}
+
+export function markOomVictim(
+  pid: number,
+  write: (file: string, value: string) => void = fs.writeFileSync,
+  ownScore: () => number | undefined = ownOomScore,
+): boolean {
+  // A negative score means the root guard is protecting this process right
+  // now; marking the child as a victim would undo it for the first seconds of
+  // every run (and on every respawn). A zero score means no guard is active,
+  // so the fallback victim policy must apply.
+  const own = ownScore()
+  if (own !== undefined && own < 0) return false
+  try {
+    write(`/proc/${pid}/oom_score_adj`, "1000")
+    return true
+  } catch (error) {
+    console.error(
+      `harness: warning: could not mark pid ${pid} as OOM victim: ${error instanceof Error ? error.message : error}`,
+    )
+    return false
   }
 }
 
 async function supervisor(command: readonly string[], env: NodeJS.ProcessEnv): Promise<number> {
-  raiseOomScoreAdj()
-  const soft = softLimitBytes(env)
+  // Tell the root guard which terminal launched us. It may be any emulator —
+  // WezTerm, Yakuake, GNOME Terminal, Kitty — and several can be open at once.
+  const terminal = registerOwnTerminal(env)
+  if (terminal) trace("terminal:registered", { pid: terminal.pid, name: terminal.name, cgroup: terminal.cgroup })
   const respawn = shouldRespawn(command[0])
   let argv = [...command]
 
+  const dir = sliceDir()
+  const pool = sliceMemoryBytes(env)
+  const self = selfScopeDir()
+  let shareBytes = pool
+  const rebalance = (exclude?: string) => {
+    if (!dir) return
+    const plan = rebalanceMemory({ dir, poolBytes: pool, exclude })
+    shareBytes = plan.highBytes
+    console.error(poolLine(plan))
+    trace("rebalance", { ...plan, exclude, self })
+  }
+  trace("start", { poolBytes: pool, dir, self, argv })
+  // The pool ceiling belongs to the slice, not to a single scope.
+  if (dir) ensureSlicePool(dir)
+  // A new instance shrinks its neighbours; an exiting one gives the share back
+  // before it disappears from the slice.
+  rebalance()
+
   for (;;) {
-    let fired = false
+    const startedAt = Date.now()
     const child = Bun.spawn(argv, { stdin: "inherit", stdout: "inherit", stderr: "inherit" })
-    const timer = setInterval(() => {
-      if (fired) return
-      const anon = selfScopeAnon()
-      if (anon === undefined || anon < soft) return
-      fired = true
-      console.error(`harness: memory watchdog: anon ${anon} >= ${soft} bytes; SIGTERM pid ${child.pid}`)
-      child.kill("SIGTERM")
-    }, POLL_MS)
-
-    let code: number
-    try {
-      code = (await child.exited) ?? 1
-    } finally {
-      clearInterval(timer)
-    }
-
-    if (!fired || !respawn) return code
+    // The product is the victim; this process must outlive it to restart it.
+    if (child.pid) trace("spawn", { pid: child.pid, argv, shareBytes, oomVictim: markOomVictim(child.pid) })
+    // Event-driven pressure watcher: the same binary re-entered in watch mode.
+    // It blocks in poll() on the scope's PSI trigger; no timer, no extra binary.
+    const watcher =
+      self && dir
+        ? Bun.spawn(
+            [
+              ...selfArgv(Bun.main, process.execPath, isCompiledMain(Bun.main)),
+              WATCH_MARKER,
+              String(child.pid),
+              String(shareBytes),
+              `${self}/memory.pressure`,
+              `${self}/memory.stat`,
+              dir ?? "",
+              String(pool),
+              self,
+            ],
+            { stdin: "ignore", stdout: "ignore", stderr: "inherit" },
+          )
+        : undefined
+    const code = (await child.exited) ?? 1
+    watcher?.kill()
+    trace("child:exit", { code, elapsedMs: Date.now() - startedAt, respawn })
+    // `--collect` removes the scope asynchronously; counting it one more time
+    // would keep the surviving instances on a smaller share than the pool can
+    // now afford. Give the collector a moment before re-dividing.
+    // Hand the share back: this scope is leaving, so divide the pool among the
+    // instances that stay. `exclude=self` is what makes a lone survivor get the
+    // whole pool instead of a stale half.
+    if (dir) ensureSlicePool(dir)
+    rebalance(self)
+    // A memory kill is gone, so a restart here is never our own decision: the
+    // child either exited on its own or was signalled from outside. A clean
+    // exit (0) means the user closed it — never restart over that. Only a
+    // failed run of the product is respawned, with its own session.
+    if (!respawn || code === 0) return code
 
     const next = ["nocowboy", ...resumeArgs(lastSessionFile(env))]
-    console.error(`harness: restarting after graceful shutdown: ${next.join(" ")}`)
+    console.error(`harness: restarting after exit code ${code}: ${next.join(" ")}`)
+    trace("respawn", { code, next })
     await Bun.sleep(RESPAWN_DELAY_MS)
     argv = next
   }
 }
 
 async function inScope(command: readonly string[], env: NodeJS.ProcessEnv, compiled: boolean): Promise<number> {
-  const argv = scopeArgv({ command, main: Bun.main, exec: process.execPath, compiled, env })
+  // Divide the pool by the instances that will be alive, including this one.
+  // The scope does not exist yet, so `liveScopes` counts the siblings.
+  const existingDir = sliceDir()
+  const existingScopes = existingDir ? liveScopes(existingDir).length : 0
+  const argv = scopeArgv({
+    command,
+    main: Bun.main,
+    exec: process.execPath,
+    compiled,
+    env,
+    existingScopes,
+  })
   let child: Bun.Subprocess<"inherit", "inherit", "inherit">
   try {
     child = Bun.spawn(argv, { stdin: "inherit", stdout: "inherit", stderr: "inherit" })
@@ -321,6 +488,10 @@ export async function main(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<number> {
   const args = [...(argv[0] === "--" ? argv.slice(1) : argv)]
+  // The pressure watcher is the same binary in another mode. It is spawned by
+  // the supervisor inside the scope, so it inherits containment and needs no
+  // separate artifact.
+  if (args[0] === WATCH_MARKER) return watchMain(args.slice(1))
   if (args.length === 0) return printUsage(2)
   if (args[0] === "-h" || args[0] === "--help") return printUsage(0)
   // Explicit re-entry only, and only where the kernel confirms the scope: a

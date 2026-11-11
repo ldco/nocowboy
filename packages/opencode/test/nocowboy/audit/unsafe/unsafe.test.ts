@@ -6,6 +6,7 @@ import {
   UNSAFE_RULES,
   isAllowedProcessSeam,
   isEntrypoint,
+  isProcessEntrypoint,
   scanUnsafeSource,
   type UnsafeRuleId,
 } from "../../../../src/nocowboy/audit/rules/unsafe"
@@ -113,6 +114,83 @@ describe("raw child_process scope", () => {
     expect(findings("raw-child-process", named)).toHaveLength(0)
     const mixed = 'import { spawn, type ChildProcess } from "node:child_process"\nexport const p = spawn\nexport type P = ChildProcess\n'
     expect(findings("raw-child-process", mixed)).toHaveLength(1)
+  })
+})
+
+describe("spawn ownership without a kill (ADR-013)", () => {
+  test("awaiting the exit is ownership: the supervisor must not kill the product", () => {
+    const source = `
+import { spawn } from "node:child_process"
+export async function supervise() {
+  const child = spawn("nocowboy", [])
+  return (await child.exited) ?? 1
+}
+`
+    expect(findings("spawn-without-cleanup", source)).toHaveLength(0)
+  })
+
+  test("reading exited without awaiting is a floating promise, not a cleanup", () => {
+    const source = `
+import { spawn } from "node:child_process"
+export function supervise() {
+  const child = spawn("nocowboy", [])
+  void child.exited
+}
+`
+    const hits = findings("spawn-without-cleanup", source)
+    expect(hits).toHaveLength(1)
+    expect(hits[0]!.message).toContain("`child` has no kill/unref/disconnect")
+  })
+
+  test("a conditionally assigned watcher is a stored handle and its kill counts", () => {
+    const source = `
+import { spawn } from "node:child_process"
+export async function supervise(enabled: boolean) {
+  const child = spawn("nocowboy", [])
+  const watcher = enabled ? spawn("nocowboy", ["--watch"]) : undefined
+  const code = (await child.exited) ?? 1
+  watcher?.kill()
+  return code
+}
+`
+    expect(findings("spawn-without-cleanup", source)).toHaveLength(0)
+  })
+
+  test("a conditionally assigned watcher without a kill is still flagged", () => {
+    const source = `
+import { spawn } from "node:child_process"
+export async function supervise(enabled: boolean) {
+  const child = spawn("nocowboy", [])
+  const watcher = enabled ? spawn("nocowboy", ["--watch"]) : undefined
+  void watcher
+  return (await child.exited) ?? 1
+}
+`
+    const hits = findings("spawn-without-cleanup", source)
+    expect(hits).toHaveLength(1)
+    expect(hits[0]!.message).toContain("`watcher` has no kill/unref/disconnect")
+  })
+})
+
+describe("process listener scope", () => {
+  test("the process entrypoint keeps its SIGTERM handler for the process lifetime", () => {
+    const source = `process.on("SIGTERM", () => process.exit(75))\n`
+    expect(findings("listener-without-removal", source, "packages/opencode/src/index.ts")).toHaveLength(0)
+  })
+
+  test("a library module still has to remove its process listener", () => {
+    const source = `process.on("SIGTERM", () => process.exit(75))\n`
+    const hits = findings("listener-without-removal", source, "packages/opencode/src/nocowboy/runtime/signal.ts")
+    expect(hits).toHaveLength(1)
+    expect(hits[0]!.message).toContain("`process.on` is never removed")
+  })
+
+  test("isProcessEntrypoint covers the binary entry, not a command inside it", () => {
+    expect(isProcessEntrypoint("packages/opencode/src/index.ts")).toBe(true)
+    expect(isProcessEntrypoint("packages/opencode/bin/nocowboy.ts")).toBe(true)
+    expect(isProcessEntrypoint("packages/opencode/src/cli/cmd/serve.ts")).toBe(false)
+    expect(isProcessEntrypoint("packages/opencode/src/cli/cmd/tui/context/exit.tsx")).toBe(false)
+    expect(isProcessEntrypoint("packages/opencode/src/nocowboy/runtime/signal.ts")).toBe(false)
   })
 })
 

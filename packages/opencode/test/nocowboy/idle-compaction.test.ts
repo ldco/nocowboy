@@ -462,6 +462,78 @@ describe("session.compaction.idle", () => {
   )
 
   it.instance(
+    "honours a narrowed window so the idle watcher cannot busy-loop",
+    () =>
+      Effect.gen(function* () {
+        const sessions = yield* SessionNs.Service
+        const activity = yield* Activity.Service
+        const compaction = yield* SessionCompaction.Service
+        const dir = process.cwd()
+
+        const session = yield* sessions.create({})
+        const first = yield* createUserMessage(session.id, "old question")
+        yield* createAssistantMessage(session.id, first.id, dir, { tokens: tokens(10_000), text: "old answer" })
+        const third = yield* createUserMessage(session.id, "recent question two")
+        yield* createAssistantMessage(session.id, third.id, dir, {
+          tokens: tokens(210_000),
+          text: "recent answer two",
+        })
+
+        yield* activity.touch(session.id)
+        const at = (yield* activity.lastActivityAt(session.id))!
+
+        // The watcher under memory pressure waits 30 s, not the configured
+        // 300 s. With only the wait narrowed, this call said `not-idle` and the
+        // loop re-asked immediately: the 2026-11-11 busy loop.
+        const narrowed = yield* compaction.idle({ sessionID: session.id, now: at + 31_000, idleMs: 30_000 })
+        expect(narrowed.compacted).toBe(true)
+      }).pipe(
+        Effect.provide(
+          runtime({
+            model: createModel(200_000),
+            config: cfg(),
+            llm: (() => {
+              const stub = llm()
+              stub.push(reply("summary of the long conversation"))
+              return stub.layer
+            })(),
+          }),
+        ),
+      ),
+    { git: true },
+  )
+
+  it.instance(
+    "reports not-idle before the narrowed window is reached",
+    () =>
+      Effect.gen(function* () {
+        const sessions = yield* SessionNs.Service
+        const activity = yield* Activity.Service
+        const compaction = yield* SessionCompaction.Service
+        const dir = process.cwd()
+
+        const session = yield* sessions.create({})
+        const first = yield* createUserMessage(session.id, "old question")
+        yield* createAssistantMessage(session.id, first.id, dir, { tokens: tokens(210_000), text: "old answer" })
+
+        yield* activity.touch(session.id)
+        const at = (yield* activity.lastActivityAt(session.id))!
+
+        const early = yield* compaction.idle({ sessionID: session.id, now: at + 5_000, idleMs: 30_000 })
+        expect(early).toEqual({ compacted: false, reason: "not-idle" })
+      }).pipe(
+        Effect.provide(
+          runtime({
+            model: createModel(200_000),
+            config: cfg(),
+            llm: (() => llm().layer)(),
+          }),
+        ),
+      ),
+    { git: true },
+  )
+
+  it.instance(
     "does not compact (and cannot loop) on a model with an unknown context limit",
     () =>
       Effect.gen(function* () {

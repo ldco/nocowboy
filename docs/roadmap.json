@@ -290,6 +290,10 @@
       "description": "Harness: routed-ход доставляет задание один раз — бесконечный повтор worker'а устранён"
     },
     {
+      "tag": "v1.26.10",
+      "description": "Harness: terminal OOM protection — PSI-вотчер и root guard вместо убийства процессов, memory admission на чекпоинтах аллокации (ADR-013/014)"
+    },
+    {
       "tag": "v1.27.0"
     },
     {
