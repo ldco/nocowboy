@@ -286,6 +286,56 @@ describe('MCP — search', () => {
 
 })
 
+describe('MCP — escalations', () => {
+  beforeEach(async () => {
+    tmpDir = mkdtempSync(join(tmpdir(), 'mcp-esc-'))
+    await initProject()
+  })
+  afterEach(() => { rmSync(tmpDir, { recursive: true, force: true }) })
+
+  it('records, dedups and resolves an escalation with evidence', async () => {
+    const first = await viaHandler('nutausik_escalate', {
+      severity: 'P0',
+      reason: 'root guard pins every process',
+      agent: 'worker',
+      task_id: 'terminal-oom-protection',
+    })
+    const parsed = JSON.parse(first) as { id: string; alreadyOpen?: boolean }
+    expect(parsed.id).toBeTruthy()
+
+    // ADR-015 §4: the same open blocker is one record, not two.
+    const again = await viaHandler('nutausik_escalate', {
+      severity: 'P0',
+      reason: 'root guard pins every process',
+      agent: 'worker',
+      task_id: 'terminal-oom-protection',
+    })
+    const duplicate = JSON.parse(again) as { id: string; alreadyOpen?: boolean }
+    expect(duplicate.id).toBe(parsed.id)
+    expect(duplicate.alreadyOpen).toBe(true)
+
+    // ADR-015 §2: closing requires evidence.
+    const evidence = 'systemctl is-active -> inactive; oom_score_adj=0 on 9 processes'
+    const resolved = JSON.parse(
+      await viaHandler('nutausik_escalation_resolve', { id: parsed.id, resolution: evidence }),
+    ) as { escalation: { resolution: string | null; resolvedAt: string | null } }
+    expect(resolved.escalation.resolution).toBe(evidence)
+    expect(resolved.escalation.resolvedAt).not.toBeNull()
+
+    const open = JSON.parse(await viaHandler('nutausik_escalation_list', {})) as unknown[]
+    expect(open).toHaveLength(0)
+  })
+
+  it('rejects an empty resolution', async () => {
+    const created = JSON.parse(
+      await viaHandler('nutausik_escalate', { severity: 'P1', reason: 'audit finding', agent: 'reviewer' }),
+    ) as { id: string }
+    await expect(
+      viaHandler('nutausik_escalation_resolve', { id: created.id, resolution: '   ' }),
+    ).rejects.toThrow()
+  })
+})
+
 describe('MCP — error handling', () => {
   beforeEach(async () => {
     tmpDir = mkdtempSync(join(tmpdir(), 'mcp-err-'))
