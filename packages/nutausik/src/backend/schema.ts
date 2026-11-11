@@ -233,8 +233,19 @@ CREATE TABLE IF NOT EXISTS usage_events (
  * a v38 database `CREATE TABLE IF NOT EXISTS` is a no-op and the index would
  * reference a column that does not exist yet. It runs after the version block.
  */
+/**
+ * Statements that reference a column added by a migration.
+ *
+ * They run AFTER `runMigrations`, never in the base DDL: `ALL_DDL_SQL` is
+ * executed before migrations, so a CREATE INDEX over a new column fails with
+ * "no such column" on an existing database (the same class of bug as the old
+ * `no such column: feature_id`). Only the freshly-created database has the
+ * column at DDL time; the migrated one gets it just before this runs.
+ */
 export const POST_MIGRATION_SQL = `
 CREATE INDEX IF NOT EXISTS idx_tasks_feature_id ON tasks(feature_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_escalations_dedup
+    ON escalations(dedup_key) WHERE dedup_key IS NOT NULL;
 `
 
 export const FTS_SQL = `
@@ -553,9 +564,6 @@ CREATE TABLE IF NOT EXISTS escalations (
 
 CREATE INDEX IF NOT EXISTS idx_escalations_open
     ON escalations(ack, severity, created_at);
-
-CREATE UNIQUE INDEX IF NOT EXISTS idx_escalations_dedup
-    ON escalations(dedup_key) WHERE dedup_key IS NOT NULL;
 `
 
 export const ALL_SCHEMA_SQL = [

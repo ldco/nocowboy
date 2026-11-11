@@ -149,6 +149,35 @@ describe('initSchema (with migrations)', () => {
     db.close()
   })
 
+  // Regression: the dedup index lives in POST_MIGRATION_SQL, not in the base
+  // DDL. A pre-v40 database has no `dedup_key` when ALL_DDL_SQL runs, so an
+  // index there fails with "no such column: dedup_key" and takes EVERY tool
+  // call down with it (the same class as the old `no such column: feature_id`).
+  it('initSchema migrates a pre-v40 database that lacks dedup_key without failing', () => {
+    const db = createDb()
+    initFreshSchema(db)
+    db.exec('DROP TABLE escalations;')
+    db.exec(`CREATE TABLE escalations (
+      id TEXT PRIMARY KEY,
+      severity TEXT NOT NULL,
+      source_agent TEXT NOT NULL,
+      source_task_id TEXT,
+      reason TEXT NOT NULL,
+      target TEXT NOT NULL,
+      channel TEXT NOT NULL,
+      blocking INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      ack INTEGER NOT NULL DEFAULT 0,
+      acked_at TEXT
+    );`)
+    db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run('39')
+    // The full open-time pipeline, not a direct runMigrations call.
+    expect(() => initFreshSchema(db)).not.toThrow()
+    const columns = (db.prepare('PRAGMA table_info(escalations)').all() as Array<{ name: string }>).map((c) => c.name)
+    expect(columns).toContain('dedup_key')
+    db.close()
+  })
+
   it('migration v40 adds the escalation lifecycle columns', () => {
     const db = createDb()
     initFreshSchema(db)
