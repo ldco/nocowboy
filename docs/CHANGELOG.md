@@ -1568,6 +1568,12 @@
   `verify:file docs/features/audit-stack-tauri-elixir-phoenix.md`
   `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/stacks/tauri-elixir-phoenix.test.ts`
   `verify:typecheck`
+- **DONE** Audit quality gate
+  `verify:file packages/opencode/src/nocowboy/audit/quality-gate/index.ts`
+  `verify:file docs/features/audit-quality-gate.md`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/quality-gate/`
+  `verify:cmd cd packages/opencode && bun run audit:quality-gate --no-gate`
+  `verify:typecheck`
 
 ## v1.27.1
 
