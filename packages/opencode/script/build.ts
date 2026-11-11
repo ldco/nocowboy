@@ -536,13 +536,26 @@ if (Script.release) {
       try {
         await fs.promises.mkdir(harnessLib, { recursive: true })
         await fs.promises.mkdir(harnessLinkDir, { recursive: true })
-        await fs.promises.copyFile(harnessBuilt, harnessBin)
-        await fs.promises.chmod(harnessBin, 0o755)
+        // The supervisor keeps this ELF mapped while a TUI runs, so copying
+        // over it fails with ETXTBSY. Stage next to the target and rename() over
+        // it: rename only swaps the directory entry, the live process keeps the
+        // old inode, and the next launch picks up the new launcher. Same reason
+        // and same shape as the binary install above.
+        const stagedHarness = `${harnessBin}.new-${process.pid}`
+        try {
+          await fs.promises.copyFile(harnessBuilt, stagedHarness)
+          await fs.promises.chmod(stagedHarness, 0o755)
+          await fs.promises.rename(stagedHarness, harnessBin)
+        } catch (err) {
+          await fs.promises.rm(stagedHarness, { force: true })
+          throw err
+        }
         await fs.promises.rm(path.join(harnessLinkDir, "harness"), { force: true })
         await fs.promises.symlink(path.join("..", "lib", "no-cowboy", "harness-run"), path.join(harnessLinkDir, "harness"))
         console.log(`  ✅ Updated ${harnessBin}`)
       } catch (err) {
         console.error(`  ❌ Could not update ${harnessBin}: ${err instanceof Error ? err.message : String(err)}`)
+        console.error(`     Install manually: cp ${harnessBuilt} ${harnessBin}`)
       }
     }
   }
