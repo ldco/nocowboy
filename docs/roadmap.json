@@ -312,7 +312,7 @@
     {
       "id": "audit-quality-gate",
       "title": "Audit quality gate",
-      "status": "merged",
+      "status": "in_review",
       "version": "v1.27.0",
       "depends_on": [
         "audit-orchestrator",
@@ -327,10 +327,8 @@
       "notes": "> Релиз v1.27.0. «Лучший аудит» — это измеренное качество, а не маркетинг.\n\n## Контекст\n\nМетрики DER/ADR/FPSR и precision есть, но нет релизного гейта качества самого аудита. Без него домены\nможно объявить готовыми, не доказав, что они не шумят.\n\n## Что делает\n\n- Per-domain corpus (clean + defect) и целевые FPSR/DER/ADR: security (ASVS/CWE), legal (152-ФЗ), devops (инструменты), ui/ux, design, api/db, deps, perf, code-quality.\n- Per-StackPack corpus: каждый поддержанный фреймворк (Next.js, SvelteKit, Nuxt, Express/Fastify/Nest/Hono/Koa, FastAPI, Go, Rust, Tauri, Phoenix, Spring, Laravel, Laravel Octane, Symfony, RoadRunner, FrankenPHP, Swoole, Rails, .NET) имеет clean/defect кейсы и метрики.\n- RISE/PM4/NoCowboy: corpus по столпам, PM4-профилю и профилю харнесса (CLI/TUI, MCP, library/SDK, web UI); нативные гейты обоих проектов входят в метрики.\n- Mobile: corpus по Capacitor/Flutter/React Native; нативная сборка/подпись/разрешения входят в метрики, если артефакт доступен.\n- Rust GUI: corpus по egui/iced/slint/Dioxus/Leptos/Tauri; a11y/high-DPI/IME/лицензии/упаковка входят в метрики.\n- Регрессионный suite: новый промпт/модель/правило не ухудшает метрики.\n- Инвариант «нет находки без evidence»; self-audit на NoCowboy как release-артефакт.\n- Release gate: аудит не проходит, если качество ниже целевого.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/metrics/*`\n- `release-report.ts`, CI, `packaging/publish.sh`\n- тесты метрик/гейта\n\n## AC\n\n- Каждый домен имеет corpus и целевые метрики.\n- Регресс метрик блокирует релиз; тренд сохраняется.\n- Self-audit включён в release-отчёт.\n- Тесты на гейт и на инвариант evidence.\n\n**Priority:** P1\n\n**Version при импорте:** v1.27.0\n\nSource: docs/backlog/working/1.27.0/audit-quality-gate.md",
       "source": "docs/backlog/working/1.27.0/audit-quality-gate.md",
       "review": {
-        "started_at": "2026-11-10T01:09:04.192Z",
-        "merged_at": "2026-11-11T00:10:17.894Z",
-        "merged_sha": "584c0e8fd388b093e851fe77e813599da6ab437b",
-        "attempts": 1
+        "attempts": 2,
+        "started_at": "2026-11-11T00:28:11.686Z"
       },
       "verify": [
         {
@@ -357,7 +355,7 @@
     {
       "id": "audit-release-acceptance",
       "title": "Audit release acceptance",
-      "status": "in_progress",
+      "status": "planned",
       "version": "v1.27.0",
       "depends_on": [
         "audit-agent-sandbox",
