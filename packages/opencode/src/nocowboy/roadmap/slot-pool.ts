@@ -12,7 +12,7 @@
 //     order, whose `depends_on` are all satisfied;
 //   - the pool is durable, so a restart adopts the work in flight instead of
 //     claiming a second copy of it;
-//   - when nothing is ready the pool drains, and only then does audit #2 run —
+//   - when nothing is ready the pool drains, and only then does completion-audit run —
 //     a merge never becomes `done` without it.
 //
 // The module is split the same way as `item-pipeline.ts`: `planSlots` is a pure
@@ -36,7 +36,7 @@ const SLOT_POOL_VERSION = 1
 /** Releases kept for diagnostics; the live state is only `claims`. */
 export const SLOT_RELEASE_HISTORY = 200
 
-/** Why a slot ended. `merged` still has to pass audit #2 to become `done`. */
+/** Why a slot ended. `merged` still has to pass completion-audit to become `done`. */
 type SlotOutcome =
   | "merged"
   | "done"
@@ -116,7 +116,7 @@ interface SlotPlan {
   free: number
 }
 
-/** Statuses that end an item's slot. `merged` is not done: audit #2 decides that. */
+/** Statuses that end an item's slot. `merged` is not done: completion-audit decides that. */
 const OUTCOMES: ReadonlyMap<string, SlotOutcome> = new Map([
   ["merged", "merged"],
   ["done", "done"],

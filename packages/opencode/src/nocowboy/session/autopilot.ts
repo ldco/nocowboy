@@ -158,7 +158,7 @@ export namespace Autopilot {
     remaining: string[]
     /** Features with the reviewer: their own review has not passed yet. */
     inReview: string[]
-    /** Features merged into the trunk and waiting for audit #2. */
+    /** Features merged into the trunk and waiting for completion-audit. */
     merged: string[]
     /**
      * Features with a non-terminal status (not done/in_review/blocked/
@@ -544,7 +544,7 @@ export namespace Autopilot {
    *
    * The pool is durable per project: a restart reads the same claims and never
    * claims an item that is already in flight. `fill: false` records releases
-   * but grants no new slot, which is how audit #2 keeps new work out while it
+   * but grants no new slot, which is how completion-audit keeps new work out while it
    * is pending.
    */
   export function poolBatch(input: {
@@ -555,7 +555,7 @@ export namespace Autopilot {
     inProgress?: string[]
     /** Items with an existing task worktree (durable in-flight evidence). */
     existingWorktrees?: string[]
-    /** Audit #2 is pending: release finished claims, claim nothing new. */
+    /** Completion audit is pending: release finished claims, claim nothing new. */
     fill?: boolean
     now?: string
   }): SlotPoolBatch {
@@ -570,7 +570,7 @@ export namespace Autopilot {
         ? input.summary.order
         : [...new Set([...inFlight, ...input.summary.inReview, ...input.summary.merged, ...input.summary.actionable])]
     // Statuses must cover the durable claims, not only this step's candidates:
-    // an item promoted to `done` by audit #2 has to release its slot too, and
+    // an item promoted to `done` by completion-audit has to release its slot too, and
     // `done` rows are in none of the summary's active buckets.
     const statuses: Record<string, string | undefined> = {}
     const ids = new Set([
@@ -658,7 +658,7 @@ export namespace Autopilot {
 
   /**
    * Whether a roadmap autopilot run may end. It is not enough that every item
-   * is terminal: the whole-roadmap audit (audit #2) must have covered the last
+   * is terminal: the whole-roadmap audit (completion-audit) must have covered the last
    * merge. `auditDue` is true while a merge is unaudited or the done-count has
    * moved past the last passing audit, so a run that finishes its final item
    * still has to pass the audit before the goal is cleared. This is the gate
@@ -871,7 +871,7 @@ export namespace Autopilot {
       }
     }
     if (input.inReview.length > 0) lines.push(`- with the reviewer (in_review): ${input.inReview.join(", ")}`)
-    if (input.merged.length > 0) lines.push(`- merged, awaiting audit #2: ${input.merged.join(", ")}`)
+    if (input.merged.length > 0) lines.push(`- merged, awaiting completion-audit: ${input.merged.join(", ")}`)
     if (input.queue) {
       if (input.queue.claims.length > 0) {
         lines.push(
@@ -896,14 +896,14 @@ export namespace Autopilot {
         "",
         `RESUME FIRST: continue ${[...inFlight].join(", ")} from the state above. Do not start a planned item while this work is open.`,
         "Inspect each open worktree (`git status --short`, `git log --oneline -5`) and continue from its uncommitted files and commits; never reset or discard them.",
-        "A merge/audit comes after the in-flight work: finish these items (reviewer → worktree review → worktree finish), then run roadmap_audit. Do NOT run audit #2 or merge another item first.",
+        "A merge/audit comes after the in-flight work: finish these items (reviewer → worktree review → worktree finish), then run completion_audit. Do NOT run completion-audit or merge another item first.",
       )
     } else {
       lines.push("", "Nothing is in progress and no task worktree is open. Start the next ready batch.")
     }
     if (input.merged.length > 0) {
       lines.push(
-        `Merged items await audit #2 (${input.merged.join(", ")}); the audit runs only after the in-flight items above are finished.`,
+        `Merged items await completion-audit (${input.merged.join(", ")}); the audit runs only after the in-flight items above are finished.`,
       )
     }
     // One deterministic next step, computed from the same facts. Resuming a run
@@ -915,7 +915,7 @@ export namespace Autopilot {
         : inFlight.size > 0
           ? `NEXT STEP: resume ${[...inFlight].join(", ")} first — merge those, then the completion audit promotes them to done.`
           : input.merged.length > 0
-            ? "NEXT STEP: run the completion audit (roadmap_audit action=run) — it promotes the merged items to done without sweeping the archive."
+            ? "NEXT STEP: run the completion audit (completion_audit action=run) — it promotes the merged items to done without sweeping the archive."
             : "NEXT STEP: start the next ready batch.",
     )
     lines.push("</roadmap-preflight>")
@@ -995,16 +995,16 @@ export namespace Autopilot {
         ? [
             `Slot pool (width ${width}): one worker and one worktree per item, every worker call in ONE assistant message, merges one at a time.`,
             "A slot frees the moment its item is merged (or blocked/abandoned): the harness immediately claims the next ready item in roadmap order and names it in the next continuation. Never wait for the rest of the pool, and never start an item the continuation did not claim.",
-            "Audit #2 still alone promotes merged work to done; it runs when the pool drains (nothing ready) or at a boundary and does not hold items that are still in flight.",
+            "Completion audit still alone promotes merged work to done; it runs when the pool drains (nothing ready) or at a boundary and does not hold items that are still in flight.",
           ]
         : []),
       ...(input.preflight ? [input.preflight] : []),
       ...(input.isolation ? [input.isolation] : []),
       ...(input.remediation ? [input.remediation] : []),
-      "Gate (per item, independent of the batch): worker → in_review → that item's reviewer with evidence → review_verdict → APPROVED enqueues and merges (merged) → audit #2 → completed. REJECTED resumes the SAME worker; two review cycles, then blocked with the exact finding. Do not mark an item done yourself; the audit promotes it. Do not start the next batch before the audit passes.",
+      "Gate (per item, independent of the batch): worker → in_review → that item's reviewer with evidence → review_verdict → APPROVED enqueues and merges (merged) → completion-audit → completed. REJECTED resumes the SAME worker; two review cycles, then blocked with the exact finding. Do not mark an item done yourself; the audit promotes it. Do not start the next batch before the audit passes.",
       ...(input.auditDue
         ? [
-            "Merged work awaits audit #2. It runs automatically at the turn boundary; start no new work until it passes. Call roadmap_audit(action=\"run\") only if the automatic run could not produce a verdict, and report what it returned.",
+            "Merged work awaits completion-audit. It runs automatically at the turn boundary; start no new work until it passes. Call completion_audit(action=\"run\") only if the automatic run could not produce a verdict, and report what it returned.",
           ]
         : []),
       "</roadmap-continue>",
@@ -1029,9 +1029,9 @@ export namespace Autopilot {
         ].join("\n")
       }
       return [
-        "The run has drained: merged work is waiting for audit #2.",
+        "The run has drained: merged work is waiting for completion-audit.",
         "It runs automatically at this turn boundary and inside a draining worktree finish, so do NOT schedule it as a separate step and do NOT start a new worktree.",
-        "Only if the audit could not run (or its last verdict is FAILED at an unchanged HEAD) call roadmap_audit(action=\"run\") yourself, then report its real verdict — never the word \"pending\".",
+        "Only if the audit could not run (or its last verdict is FAILED at an unchanged HEAD) call completion_audit(action=\"run\") yourself, then report its real verdict — never the word \"pending\".",
       ].join("\n")
     }
     const width = batchWidth(parallel)
@@ -1041,13 +1041,13 @@ export namespace Autopilot {
           `Stages in progress in docs/roadmap.json: ${inProgress.join(", ")}.`,
           `This run keeps up to ${width} independent items in flight (one slot each), one worker and one worktree per item.`,
           "Dispatch a worker now for any listed item that has none yet; for a worker that already finished, start that item's reviewer immediately instead of launching a second worker. Issue the pool's worker calls in ONE assistant message so they run concurrently.",
-          "The harness advances each item independently: a finished worker goes to in_review, its reviewer runs next, and an APPROVED verdict enqueues and merges that item — a fast item never waits for the slowest worker. A merged item frees its slot, and the harness claims the next ready item at once. Per-item review is not an integration review; cross-item protection is depends_on + the merge queue + audit #2. Audit #2 alone promotes merged work to done and runs when the pool drains.",
+          "The harness advances each item independently: a finished worker goes to in_review, its reviewer runs next, and an APPROVED verdict enqueues and merges that item — a fast item never waits for the slowest worker. A merged item frees its slot, and the harness claims the next ready item at once. Per-item review is not an integration review; cross-item protection is depends_on + the merge queue + completion-audit. Completion audit alone promotes merged work to done and runs when the pool drains.",
         ].join("\n")
       }
       return [
         `A stage is still in progress in docs/roadmap.json: ${inProgress.join(", ")}.`,
         "Finish it — implement, test, call worktree review (in_review), get it reviewer-confirmed, then run worktree finish, which moves it to merged.",
-        "Do NOT mark it done yourself. Do NOT start another roadmap item until audit #2 promotes it.",
+        "Do NOT mark it done yourself. Do NOT start another roadmap item until completion-audit promotes it.",
       ].join("\n")
     }
     if (width > 1) {
@@ -1059,7 +1059,7 @@ export namespace Autopilot {
     }
     return [
       "No roadmap item is in progress. Start the next planned item as a full stage:",
-      "implement (worker) → worktree review (in_review) → reviewer gate → worktree finish (merged) → audit #2 → done.",
+      "implement (worker) → worktree review (in_review) → reviewer gate → worktree finish (merged) → completion-audit → done.",
     ].join("\n")
   }
 
@@ -1081,7 +1081,7 @@ export namespace Autopilot {
     remediations: Array<{ id: string; agents: string[]; reason: string; why?: string; attempts: number; failed?: FailedDirective[] }>,
   ): string {
     if (remediations.length === 0) return ""
-    const lines = ["REMEDIATION REQUIRED — audit #2 failed; fix these before starting any new item:"]
+    const lines = ["REMEDIATION REQUIRED — completion-audit failed; fix these before starting any new item:"]
     for (const item of remediations) {
       lines.push(`- ${item.id} (attempt ${item.attempts}/3): ${item.reason}${item.why ? ` — ${item.why}` : ""}`)
       const steps = remediationSteps({
@@ -1144,7 +1144,7 @@ export namespace Autopilot {
     if (!input.enabled) {
       return [
         "ISOLATION OFF (--no-isolate): implement in the current workspace.",
-        "Keep the roadmap gate unchanged: implement → worktree review → reviewer → worktree finish (merged) → audit #2 → done.",
+        "Keep the roadmap gate unchanged: implement → worktree review → reviewer → worktree finish (merged) → completion-audit → done.",
         "Parallel batches need one worktree per item, so without isolation this run is sequential.",
       ].join("\n")
     }
@@ -1185,13 +1185,13 @@ export namespace Autopilot {
       'If an auto-finish reports a rebase conflict, resolve it inside the worktree and call approve again (then finish manually if needed). If the item is blocked/abandoned, call worktree(action="abort", id="<item>").',
       input.auditDue
         ? [
-            "AUDIT #2 IS PENDING: do not start new items or worktrees. These items are already in flight; the harness audits the whole roadmap over all their merges.",
+            "COMPLETION AUDIT IS PENDING: do not start new items or worktrees. These items are already in flight; the harness audits the whole roadmap over all their merges.",
             "Review the existing worker results now (one reviewer call per item in ONE message). Re-run a worker only for an item that has no completed worker yet — never launch a second worker for work that already ran. Then approve the items one at a time in roadmap order; the harness finishes and merges them.",
           ].join("\n")
         : width > 1
           ? [
               `SLOT POOL (width ${width}): launch one worker per item listed above in ONE assistant message. Task calls in the same message run concurrently — launching one worker, waiting for its report, and only then launching the next makes the run sequential and wastes the width.`,
-              `Review each item as soon as its worker finishes — never wait for the whole pool. When several are ready, issue their reviewer calls in one message; each item's verdict and merge are independent. A merged item frees its slot and the harness claims the next ready item in roadmap order: start only the items the continuation names. Per-item review is not an integration review: depends_on, the merge queue and audit #2 are the cross-item protection.`,
+              `Review each item as soon as its worker finishes — never wait for the whole pool. When several are ready, issue their reviewer calls in one message; each item's verdict and merge are independent. A merged item frees its slot and the harness claims the next ready item in roadmap order: start only the items the continuation names. Per-item review is not an integration review: depends_on, the merge queue and completion-audit are the cross-item protection.`,
             ].join("\n")
           : "Sequential run: approve this item so the harness finishes and merges it before starting the next one.",
     )
@@ -1199,7 +1199,7 @@ export namespace Autopilot {
   }
 
   /**
-   * Audit #2 of the two-stage post-merge audit. Audit #1 (merge integrity) is
+   * Completion audit: the second of the two-stage post-merge audit. Merge gate (merge integrity) is
    * inside worktree finish and always runs; this one is the expensive
    * whole-roadmap functional check in the merged trunk. The harness blocks
    * starting new work until it passes (in-flight items may still finish), so the
@@ -1218,7 +1218,7 @@ export namespace Autopilot {
       return [
         `POST-MERGE AUDIT PENDING: a merged stage is awaiting the audit, but these items are still in_progress: ${input.inProgress.join(", ")}.`,
         "Approve any in-flight work once its reviewer passes; worktree review records in_review, and the harness finish moves only approved merged work to merged — never done, and never an unmerged item.",
-        "Then run roadmap_audit(action=\"run\"). Its verify directives are skipped while an item is in_progress, so an audit now would be a false pass.",
+        "Then run completion_audit(action=\"run\"). Its verify directives are skipped while an item is in_progress, so an audit now would be a false pass.",
       ].join("\n")
     }
     if (input.manual) {
@@ -1230,34 +1230,34 @@ export namespace Autopilot {
         ].join("\n")
       }
       return [
-        "POST-MERGE AUDIT REQUIRED (audit #2 of 2):",
+        "POST-MERGE AUDIT REQUIRED (completion-audit):",
         "The last audit FAILED at this exact HEAD and done-count; the harness will not re-run it unchanged.",
-        "Fix the trunk, then run roadmap_audit(action=\"run\") manually. Do not start new worktrees; in-flight items may finish and merge.",
+        "Fix the trunk, then run completion_audit(action=\"run\") manually. Do not start new worktrees; in-flight items may finish and merge.",
       ].join("\n")
     }
     return [
-      "POST-MERGE AUDIT REQUIRED (audit #2 of 2):",
+      "POST-MERGE AUDIT REQUIRED (completion-audit):",
       ...(input.merged ? [`${input.merged} merge(s) have landed since the last passing roadmap audit.`] : []),
-      'Run roadmap_audit(action="run") in the trunk now. It must PASS before you start a new worktree; in-flight items may finish and merge.',
+      'Run completion_audit(action="run") in the trunk now. It must PASS before you start a new worktree; in-flight items may finish and merge.',
       "If it fails, fix the trunk and run it again. Never mark a failed audit as passed, and never promote an item to done yourself.",
       ...(input.last && !input.last.ok ? ["The last recorded audit FAILED."] : []),
     ].join("\n")
   }
 
-  /** The harness ran audit #2 itself and it passed. */
+  /** The harness ran completion-audit itself and it passed. */
   export function auditPassedText(input: { done: number; total: number; durationMs: number }): string {
     return [
-      `AUDIT #2 PASSED — ${input.done}/${input.total} done features verified in the trunk (${(input.durationMs / 1000).toFixed(1)}s).`,
+      `COMPLETION AUDIT PASSED — ${input.done}/${input.total} done features verified in the trunk (${(input.durationMs / 1000).toFixed(1)}s).`,
       "The post-merge gate is clear; you may start the next roadmap item.",
     ].join("\n")
   }
 
-  /** The harness ran audit #2 itself and it failed. */
+  /** The harness ran completion-audit itself and it failed. */
   export function auditFailedText(input: { done: number; total: number; output?: string; timedOut?: boolean }): string {
     const tail = (input.output ?? "").trimEnd().split("\n").slice(-40).join("\n")
     return [
-      `AUDIT #2 FAILED — the whole-roadmap verifier failed in the trunk (${input.done}/${input.total} done)${input.timedOut ? " (timeout)" : ""}.`,
-      "Do NOT start new work. Fix the trunk, then run roadmap_audit(action=\"run\") again.",
+      `COMPLETION AUDIT FAILED — the whole-roadmap verifier failed in the trunk (${input.done}/${input.total} done)${input.timedOut ? " (timeout)" : ""}.`,
+      "Do NOT start new work. Fix the trunk, then run completion_audit(action=\"run\") again.",
       ...(tail ? ["", "--- last audit output ---", tail] : []),
     ].join("\n")
   }
@@ -1298,7 +1298,7 @@ export namespace Autopilot {
   }): string {
     const skipped = input.notPromoted ?? []
     return [
-      `AUDIT #2 PASSED — completion audit of the merged work in flight (${input.directives} directive(s), ${(input.durationMs / 1000).toFixed(1)}s).`,
+      `COMPLETION AUDIT PASSED — completion audit of the merged work in flight (${input.directives} directive(s), ${(input.durationMs / 1000).toFixed(1)}s).`,
       `scope: ${input.scope.reason}`,
       ...(input.promoted.length > 0
         ? [`promoted to done: ${input.promoted.join(", ")} (roadmap: ${input.done}/${input.total} done).`]
@@ -1325,7 +1325,7 @@ export namespace Autopilot {
   }): string {
     const tail = (input.output ?? "").trimEnd().split("\n").slice(-40).join("\n")
     return [
-      `AUDIT #2 FAILED — the completion audit found a regression in the merged work in flight${input.timedOut ? " (timeout)" : ""}.`,
+      `COMPLETION AUDIT FAILED — the completion audit found a regression in the merged work in flight${input.timedOut ? " (timeout)" : ""}.`,
       `scope: ${input.scope.reason}`,
       ...(input.returned.length > 0 ? [`returned to in_progress: ${input.returned.join(", ")}`] : []),
       ...(input.reopened.length > 0 ? [`re-opened done feature(s) for a fix: ${input.reopened.join(", ")}`] : []),

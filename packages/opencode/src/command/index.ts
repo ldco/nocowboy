@@ -9,7 +9,7 @@ import { MCP } from "../mcp"
 import { renderPromptTemplate } from "../mcp/prompt-template"
 import { Skill } from "../skill"
 import { localReviewCommand, localReviewUncommittedCommand } from "@/nocowboy/review/command"
-import { auditCommand, autopilotCommand, commitCleanCommand, roadmapAuditCommand, roadmapCommand } from "@/nocowboy/autopilot/command" // nocowboy_change
+import { autopilotCommand, commitCleanCommand, completionAuditCommand, projectAuditCommand, roadmapCommand } from "@/nocowboy/autopilot/command" // nocowboy_change
 import { scheduleCommand } from "@/nocowboy/scheduler/command" // nocowboy_change
 import PROMPT_REVIEW from "./template/review.txt"
 
@@ -124,7 +124,13 @@ export const layer = Layer.effect(
       commands.autopilot = autopilotCommand()
       commands.roadmap = roadmapCommand()
       commands["commit-clean"] = commitCleanCommand()
-      commands["roadmap-audit"] = roadmapAuditCommand()
+      // Canonical name first; `roadmap-audit` is a one-release alias (audit-terminology).
+      commands["completion-audit"] = completionAuditCommand()
+      commands["roadmap-audit"] = {
+        ...completionAuditCommand(),
+        name: "roadmap-audit",
+        description: "Deprecated alias of /completion-audit — removed after v1.27.0",
+      }
       // nocowboy_change — break a stuck workspace lease. The handler stops the
       // run first, then releases the lock (see /unlock in the command handler).
       commands.unlock = {
@@ -137,7 +143,15 @@ export const layer = Layer.effect(
         },
         hints: ["$ARGUMENTS"],
       }
-      commands.audit = auditCommand() // project audit (agents + scan) -> docs/audit/<date>-project-audit.md
+      // project audit (agent pass + scan) -> docs/audit/<date>-project-audit.md.
+      // Canonical name first; `audit` is a one-release alias (audit-terminology).
+      commands["project-audit"] = projectAuditCommand()
+      commands.audit = {
+        ...projectAuditCommand(),
+        name: "audit",
+        description:
+          "Deprecated alias of /project-audit — runs the project audit and writes docs/audit/<date>-project-audit.md; removed after v1.27.0",
+      }
       // nocowboy_change — unattended scheduled goals/commands (deterministic handler).
       commands.schedule = scheduleCommand()
 

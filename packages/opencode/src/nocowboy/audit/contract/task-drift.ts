@@ -184,7 +184,7 @@ export function detectTaskDrift(features: TrackedRoadmapFeature[], tasks: TaskLi
       evidence: [
         `task status: ${task.status}`,
         feature ? `roadmap status: ${feature.status}` : "roadmap has no such feature",
-        "only a merge plus audit #2 may mark the roadmap item done",
+        "only a merge plus completion-audit may mark the roadmap item done",
       ],
     })
   }

@@ -172,7 +172,7 @@ describe("workspace lease", () => {
     })
 
     // The mutation matrix: every write is refused, reads and read-only commands pass.
-    for (const tool of ["write", "edit", "apply_patch", "search_replace", "roadmap_audit"]) {
+    for (const tool of ["write", "edit", "apply_patch", "search_replace", "completion_audit"]) {
       const refused = await caught(() => gate(root, tool, { filePath: path.join(root, "src", "a.ts") }))
       expect(refused.code).toBe("workspace_locked")
     }

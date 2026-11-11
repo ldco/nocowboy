@@ -953,8 +953,8 @@ export function assertToolAllowed(input: ToolGateInput): void {
     requireLease(input, `worktree ${String(input.args.action ?? "")}`, [])
     return
   }
-  if (tool === "roadmap_audit") {
-    requireLease(input, "roadmap_audit", [])
+  if (tool === "completion_audit") {
+    requireLease(input, "completion_audit", [])
     return
   }
   if (WRITE_TOOLS.has(tool)) {

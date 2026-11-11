@@ -13,7 +13,7 @@
 //   - the adversarial result is recorded only when it comes from a model that
 //     differs from both the first reviewer and the author, so "second look" can
 //     never be the same opinion twice;
-//   - escaped defects are recorded when audit #2 (or a later run) finds a defect
+//   - escaped defects are recorded when completion-audit (or a later run) finds a defect
 //     in an item this run already accepted;
 //   - the run report prints reviewer precision and the escaped share, and a
 //     precision below the threshold opens a backlog ticket instead of staying
@@ -90,7 +90,7 @@ interface AdversarialReviewEvent extends BaseEvent {
   findings: string[]
 }
 
-/** A defect audit #2 or a later run found in an item this run accepted. */
+/** A defect completion-audit or a later run found in an item this run accepted. */
 interface EscapedDefectEvent extends BaseEvent {
   kind: "escaped"
   item: string
@@ -534,7 +534,7 @@ interface RecordEscapedInput {
 }
 
 /**
- * Record a defect that escaped the review: audit #2, the batch review of a
+ * Record a defect that escaped the review: completion-audit, the batch review of a
  * later release, or a later run found it in an item this run accepted. The
  * item must have been accepted in THIS run; misfiling a defect into a run that
  * never saw the change would corrupt the precision denominator.

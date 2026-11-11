@@ -54,7 +54,7 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 /**
  * The phrase the generated page carries in its ownership note. It is also the
  * grep pattern for the `type: file` companion directive: a page that exists but
- * carries no note fails audit #2. Ownership is decided structurally by
+ * carries no note fails completion-audit. Ownership is decided structurally by
  * `isHandWrittenFeaturePage`, never by finding this phrase in the body.
  */
 export const FEATURE_DOC_MARKER = "Generated from docs/roadmap.json"
@@ -178,7 +178,7 @@ function isSafeID(id: string): boolean {
   return !id.includes("/") && !id.includes("\\")
 }
 
-/** The `verify` entry that makes audit #2 fail when the report is missing. */
+/** The `verify` entry that makes completion-audit fail when the report is missing. */
 export function reportVerifyDirective(id: string): { type: "file"; path: string } {
   return { type: "file", path: reportRelativePath(id) }
 }
@@ -192,7 +192,7 @@ export function reportContentVerifyDirective(id: string): { type: "grep"; path: 
   return { type: "grep", path: reportRelativePath(id), pattern: FEATURE_DOC_MARKER }
 }
 
-/** Both directives audit #2 needs: existence and non-emptiness. */
+/** Both directives completion-audit needs: existence and non-emptiness. */
 export function reportVerifyDirectives(id: string): Array<{ type: string; path: string; pattern?: string }> {
   return [reportVerifyDirective(id), reportContentVerifyDirective(id)]
 }

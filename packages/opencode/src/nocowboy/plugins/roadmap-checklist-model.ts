@@ -14,7 +14,7 @@
 //   - in_review   — the ticket is with the reviewer. NOT complete and NOT
 //                   merged: it must not count toward the progress bar;
 //   - merged      — the code is in the trunk, the whole-roadmap audit has not
-//                   passed. NOT complete until audit #2 promotes it to `done`;
+//                   passed. NOT complete until completion-audit promotes it to `done`;
 //   - in_progress — an agent is on it right now. Three independent signals:
 //                   the roadmap row is `in_progress`, the goal points at it as
 //                   the current stage, or a task worktree for it exists on
@@ -110,7 +110,7 @@ export interface RoadmapChecklistItem {
 export interface RoadmapChecklist {
   /** Tickets with the reviewer: their own review has not passed yet. */
   review: RoadmapChecklistItem[]
-  /** Tickets merged into the trunk and waiting for audit #2. */
+  /** Tickets merged into the trunk and waiting for completion-audit. */
   merged: RoadmapChecklistItem[]
   /** Items an agent is working on right now, in roadmap order. */
   running: RoadmapChecklistItem[]
@@ -281,7 +281,7 @@ export function buildChecklist(
       return
     }
 
-    // Merged is the audit gate: the code is in the trunk, but audit #2 has not
+    // Merged is the audit gate: the code is in the trunk, but completion-audit has not
     // accepted it. It owns a counted state and never inflates progress.
     if (status === "merged") {
       mergedItems.push(item(feature, "merged"))

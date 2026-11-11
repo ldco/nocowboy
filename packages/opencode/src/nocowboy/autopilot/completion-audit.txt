@@ -1,6 +1,6 @@
-Run audit #2 for the whole roadmap in the merged trunk.
+Run completion-audit for the whole roadmap in the merged trunk.
 
-Call `roadmap_audit(action="run")` now. It executes the project's full roadmap
+Call `completion_audit(action="run")` now. It executes the project's full roadmap
 verifier, including the verify directives of every merged item. Do not skip
 it, do not mark items done yourself, and do not start a new worktree while the
 audit is pending.

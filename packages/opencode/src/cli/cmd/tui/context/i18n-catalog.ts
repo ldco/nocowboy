@@ -69,7 +69,7 @@ export namespace I18n {
     | "activity.stopTurn"
     | "activity.systemIdle"
     | "activity.systemWorking"
-    | "activity.systemAuditing"
+    | "activity.systemCompletionAudit"
     | "activity.systemBackground"
     | "activity.systemUnresponsive"
     | "activity.stopping"
@@ -112,10 +112,10 @@ export namespace I18n {
     | "roadmap.unknown"
     | "roadmap.unknownHint"
     | "roadmap.mismatch"
-    | "roadmap.auditAutoRun"
-    | "roadmap.auditAutoNextRun"
-    | "roadmap.auditLastFailed"
-    | "roadmap.auditBlockedByRunning"
+    | "roadmap.completionAuditAutoRun"
+    | "roadmap.completionAuditAutoNextRun"
+    | "roadmap.completionAuditFailed"
+    | "roadmap.completionAuditBlockedByRunning"
     | "roadmap.ticketStatus"
     | "roadmap.ticketAgent"
     | "roadmap.ticketCreated"
@@ -718,7 +718,7 @@ export namespace I18n {
     "activity.stopTurn": "прервать ход",
     "activity.systemIdle": "СИСТЕМА: свободна",
     "activity.systemWorking": "СИСТЕМА: работает · инструментов: {tools}",
-    "activity.systemAuditing": "СИСТЕМА: аудит роадмапа · инструментов: {tools}",
+    "activity.systemCompletionAudit": "СИСТЕМА: completion-audit · инструментов: {tools}",
     "activity.systemBackground": "СИСТЕМА: свободна · фоновых процессов: {count}",
     "activity.systemUnresponsive": "СИСТЕМА: не отвечает — нет активности {seconds}с",
     "activity.stopping": "Останавливаю…",
@@ -732,8 +732,8 @@ export namespace I18n {
     "agents.subagent": "Субагент",
     "roadmap.title": "Роадмап",
     "roadmap.inProgress": "В работе",
-    "roadmap.inReview": "На проверке",
-    "roadmap.merged": "Смержено",
+    "roadmap.inReview": "Item-review",
+    "roadmap.merged": "Ждёт completion-audit",
     "roadmap.queued": "В очереди",
     "roadmap.noActive": "Активных задач нет",
     "roadmap.archivedSection": "В архиве — заброшено/удалено",
@@ -744,19 +744,19 @@ export namespace I18n {
     "roadmap.showHidden": "Показать скрытые ({count})",
     "roadmap.markDoneTitle": "Отметить готовым",
     "roadmap.markDoneMessage":
-      "Отметить «{id}» готовым? Статус станет merged только при записанном артефакте merge-аудита (код уже в транке, ждёт аудит #2); без него запись отклоняется.",
+      "Отметить «{id}» готовым? Статус станет merged только при записанном артефакте merge-аудита (код уже в транке, ждёт completion-audit); без него запись отклоняется.",
     "roadmap.markedDone": "«{id}» отмечен готовым",
     "roadmap.markFailed": "Не удалось отметить «{id}» готовым",
-    "roadmap.sentMerged": "«{id}» смержен; завершится после аудита #2",
+    "roadmap.sentMerged": "«{id}» смержен; завершит completion-audit",
     "roadmap.empty": "В роадмапе нет задач",
     "roadmap.unavailable": "Роадмап недоступен",
     "roadmap.unknown": "Неизвестные",
     "roadmap.unknownHint": "Записи без id, с повторяющимся id или с неизвестным статусом не входят в план и игнорируются прогоном.",
     "roadmap.mismatch": "Счёт роадмапа не сходится: учтено {accounted} из {total}",
-    "roadmap.auditAutoRun": "Аудит #2 запустится сам в конце прогона.",
-    "roadmap.auditAutoNextRun": "Аудит #2 запустится в начале следующего прогона.",
-    "roadmap.auditLastFailed": "Аудит #2: FAIL · {reason}",
-    "roadmap.auditBlockedByRunning": "Аудит после завершения работ в процессе",
+    "roadmap.completionAuditAutoRun": "completion-audit запустится сам в конце прогона.",
+    "roadmap.completionAuditAutoNextRun": "completion-audit запустится в начале следующего прогона.",
+    "roadmap.completionAuditFailed": "completion-audit: FAIL · {reason}",
+    "roadmap.completionAuditBlockedByRunning": "completion-audit ждёт завершения работ в процессе",
     "roadmap.ticketStatus": "Статус",
     "roadmap.ticketAgent": "Агент",
     "roadmap.ticketCreated": "Создан",
@@ -1077,7 +1077,7 @@ export namespace I18n {
     "backlog.optionFolder": "Папка {name} — {files} файл(ов)",
     "autopilot.armed": "Автопилот взведён",
     "autopilot.autoApproveFailed": "Не удалось {action} режим авто-подтверждения",
-    "audit.runStarted": "Полный аудит запущен",
+    "audit.runStarted": "Аудит проекта запущен",
     "app.openSessionAutopilot": "Сначала откройте сессию, чтобы включить автопилот",
     "app.heapSnapshot": "Снимок памяти записан в {files}",
     "app.updating": "Обновление до v{version}…",
@@ -1368,7 +1368,7 @@ export namespace I18n {
     "activity.stopTurn": "stop turn",
     "activity.systemIdle": "SYSTEM: idle",
     "activity.systemWorking": "SYSTEM: working · {tools} tool(s) running",
-    "activity.systemAuditing": "SYSTEM: auditing the roadmap · {tools} tool(s) running",
+    "activity.systemCompletionAudit": "SYSTEM: completion audit running · {tools} tool(s) active",
     "activity.systemBackground": "SYSTEM: idle · {count} background process(es)",
     "activity.systemUnresponsive": "SYSTEM: unresponsive — no activity for {seconds}s",
     "activity.stopping": "Stopping…",
@@ -1382,8 +1382,8 @@ export namespace I18n {
     "agents.subagent": "Subagent",
     "roadmap.title": "Roadmap",
     "roadmap.inProgress": "In progress",
-    "roadmap.inReview": "In review",
-    "roadmap.merged": "Merged",
+    "roadmap.inReview": "Item review",
+    "roadmap.merged": "Awaiting completion audit",
     "roadmap.queued": "Queued",
     "roadmap.noActive": "No active items",
     "roadmap.archivedSection": "Archived — abandoned/removed",
@@ -1397,16 +1397,16 @@ export namespace I18n {
       "Mark \"{id}\" done? Its status becomes merged only when a recorded merge-audit artifact proves the code is in the trunk; without one the write is rejected.",
     "roadmap.markedDone": "\"{id}\" marked done",
     "roadmap.markFailed": "Could not mark \"{id}\" done",
-    "roadmap.sentMerged": "\"{id}\" is merged; audit #2 will complete it",
+    "roadmap.sentMerged": "\"{id}\" is merged; the completion audit will complete it",
     "roadmap.empty": "No roadmap items",
     "roadmap.unavailable": "Roadmap unavailable",
     "roadmap.unknown": "Unknown",
     "roadmap.unknownHint": "Entries without an id, with a duplicate id, or with an unknown status are not part of the plan and are ignored by the run.",
     "roadmap.mismatch": "Roadmap accounting mismatch: {accounted} of {total} accounted",
-    "roadmap.auditAutoRun": "Audit #2 runs automatically at the end of the run.",
-    "roadmap.auditAutoNextRun": "Audit #2 runs at the start of the next run.",
-    "roadmap.auditLastFailed": "Audit #2: FAIL · {reason}",
-    "roadmap.auditBlockedByRunning": "Audit after in-progress work finishes",
+    "roadmap.completionAuditAutoRun": "Completion audit runs automatically at the end of the run.",
+    "roadmap.completionAuditAutoNextRun": "Completion audit runs at the start of the next run.",
+    "roadmap.completionAuditFailed": "completion-audit: FAIL · {reason}",
+    "roadmap.completionAuditBlockedByRunning": "Completion audit waits for in-progress work",
     "roadmap.ticketStatus": "Status",
     "roadmap.ticketAgent": "Agent",
     "roadmap.ticketCreated": "Created",
@@ -2198,7 +2198,6 @@ export const phrases: Record<string, string> = {
   "Send the message": "Отправить сообщение",
   // Palette titles, categories and footer hints that were still English.
   "Autopilot — arm/pause the current goal": "Автопилот — включить/пауза текущей цели",
-  "Run the full audit": "Запустить полный аудит",
   "Run the project audit": "Запустить аудит проекта",
   "Background processes": "Фоновые процессы",
   "Back": "Назад",

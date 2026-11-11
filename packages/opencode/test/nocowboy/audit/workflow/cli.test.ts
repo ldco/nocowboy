@@ -290,7 +290,7 @@ describe("/audit slash command", () => {
     expect(text).toContain("description:")
     expect(text).toContain("when:")
     for (const mode of ["full", "diff", "rules", "report", "promote"]) expect(text).toContain(mode)
-    expect(text).toContain("nocowboy audit full")
+    expect(text).toContain("nocowboy audit project-audit")
     expect(text).toContain("nocowboy audit report")
   })
 })

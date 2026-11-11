@@ -706,18 +706,18 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
               }),
           }),
       },
-      // The project audit button: the same agent + scan path as `/audit`, with
+      // The project audit button: the same agent + scan path as `/project-audit`,
       // live progress and Esc cancellation in the chat row. It never imports
       // the backlog and never edits docs/roadmap.json.
       {
-        name: "audit.full",
+        name: "project.audit",
         title: "Run the project audit",
         category: "System",
         run: () =>
           void launchAutopilot({
             sdk,
             toast,
-            command: "audit",
+            command: "project-audit",
             successMessage: t("audit.runStarted"),
             sessionID: route.data.type === "session" ? route.data.sessionID : undefined,
             createSession: () =>

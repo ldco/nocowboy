@@ -7,7 +7,7 @@
 // runner queue, the worktree directories — so resuming is a READ of those
 // records, and the audit that follows is bounded by the work in flight.
 //
-// This module is that single read. `roadmap_audit`, `worktree finish` and the
+// This module is that single read. `completion_audit`, `worktree finish` and the
 // resume preflight all print the same line, so the conductor never has to
 // rediscover the state by scanning anything.
 
@@ -20,7 +20,7 @@ interface ResumeState {
   inProgress: string[]
   /** Rows waiting for the reviewer. */
   inReview: string[]
-  /** Rows merged into the trunk and not yet promoted by audit #2. */
+  /** Rows merged into the trunk and not yet promoted by completion-audit. */
   merged: string[]
   /** Merges enqueued by the runner but not landed yet. */
   pendingMerges: string[]
@@ -63,7 +63,7 @@ function nextStepOf(state: Pick<ResumeState, "claims" | "inProgress" | "inReview
     return `land the queued merge(s): ${state.pendingMerges.join(", ")}`
   }
   if (state.merged.length > 0) {
-    return "run the completion audit (roadmap_audit action=run) — it promotes the merged items to done without sweeping the archive"
+    return "run the completion audit (completion_audit action=run) — it promotes the merged items to done without sweeping the archive"
   }
   return "start the next ready batch"
 }

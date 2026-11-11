@@ -1,5 +1,6 @@
 /**
- * Full audit report (`docs/audit/<date>-audit.md`).
+ * Project and completion audit report (`docs/audit/<date>-project-audit.md`,
+ * `docs/audit/<date>-completion-audit.md`).
  *
  * This is the artifact behind the TUI action and the `/audit` command: a
  * deterministic full-scope audit written where a human can read it without a
@@ -58,7 +59,7 @@ export interface FullAuditReportOptions {
   date?: string
   /** Label for the audited version; defaults to the tree manifest, then "dev". */
   version?: string
-  /** Artifact path; defaults to `docs/audit/<date>-audit.md` under the root. */
+  /** Artifact path; defaults to `docs/audit/<date>-project-audit.md` under the root. */
   output?: string
   /** Write the artifact; defaults to true. `false` returns the markdown only. */
   write?: boolean
@@ -249,8 +250,8 @@ export interface WriteFullAuditReportOptions {
 }
 
 /**
- * Render and write `docs/audit/<date>-audit.md` from an already-computed full
- * audit result, using the release-report renderer. `audit full --report` uses
+ * Render and write `docs/audit/<date>-project-audit.md` from an already-computed
+ * audit result, using the release-report renderer. `audit project-audit --report` uses
  * this so it does not scan twice, and the TUI/command paths use the same
  * function, so the artifact has one renderer.
  */
@@ -303,7 +304,7 @@ export async function writeFullAuditReport(
           options.command ??
           (variant === "completion"
             ? "bun run scripts/verify-roadmap.ts --all"
-            : `nocowboy audit full --report --date ${date}`),
+            : `nocowboy audit project-audit --report --date ${date}`),
         ...(options.puppetmaster ? { puppetmaster: true } : {}),
         ...(options.attestations ? { attestations: options.attestations } : {}),
         ...(options.baselineRef ? { baselineRef: options.baselineRef } : {}),
@@ -348,7 +349,7 @@ export async function writeFullAuditReport(
 }
 
 /**
- * Run the full audit and write its artifact.
+ * Run the project audit and write its artifact.
  *
  * A project audit (`audit: true`, the default) runs the agent pass plus the
  * scan and writes `docs/audit/<date>-project-audit.md`. A completion audit

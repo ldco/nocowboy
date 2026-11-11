@@ -35,7 +35,7 @@ pnpm run test:budgets
 
 Gate execution is opt-in: `pnpm run` is spawned only through
 `runAuditWorkflow({ puppetmaster: true })`, `runPuppetMasterAudit({ runGates:
-true })` or `nocowboy audit full --report --puppetmaster`. The automatic RISE
+true })` or `nocowboy audit project-audit --report --puppetmaster`. The automatic RISE
 scan and the merge gate never run a PM4 gate, and the report has no PM4 section
 unless the flag is on.
 

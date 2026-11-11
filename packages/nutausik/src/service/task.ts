@@ -275,7 +275,7 @@ export async function taskDone(be: SQLiteBackend, slug: string, acVerified = fal
   if (!task.plan) warnings.push('Task has no plan defined.')
 
   // Status projection is one-way: the task records execution, and only a merge
-  // plus audit #2 promote the roadmap. This warning keeps "task done" from
+  // plus completion-audit promote the roadmap. This warning keeps "task done" from
   // reading like "feature done".
   let roadmapStatus: string | undefined
   if (task.kind === 'product' && task.feature_id) {
@@ -284,7 +284,7 @@ export async function taskDone(be: SQLiteBackend, slug: string, acVerified = fal
     roadmapStatus = feature?.status ?? 'missing'
     if (roadmapStatus !== 'merged' && roadmapStatus !== 'done') {
       warnings.push(
-        `roadmap item '${task.feature_id}' is '${roadmapStatus}': task_done is execution-only and does not promote it; only merge + audit #2 do.`,
+        `roadmap item '${task.feature_id}' is '${roadmapStatus}': task_done is execution-only and does not promote it; only merge + completion-audit do.`,
       )
     }
   }

@@ -40,6 +40,21 @@ const always: LazyCommand[] = [
   ]),
   lazy("attach <url>", "attach to a running nocowboy server", async () => (await import("@/nocowboy/cli/cmd/tui/attach")).AttachCommand),
   lazy("audit", "audit the codebase: rule catalog and findings report", async () => (await import("./cmd/audit")).AuditCommand),
+  lazy(
+    "scan [mode]",
+    "deterministic scan (0 LLM): rules, graph, packs, assets and coverage — not an audit",
+    async () => (await import("./cmd/scan")).ScanCommand,
+  ),
+  lazy(
+    "project-audit",
+    "project audit: agent pass + scan over the whole tree (use the scan command for 0 LLM); `full` is a one-release alias",
+    async () => (await import("./cmd/project-audit")).ProjectAuditCommand,
+  ),
+  lazy(
+    "completion-audit",
+    "completion audit (0 LLM): verify the merged trunk and promote or return every merged item",
+    async () => (await import("./cmd/completion-audit")).CompletionAuditCommand,
+  ),
   lazy("backlog", "manage the human backlog (docs/backlog/)", async () => (await import("./cmd/backlog")).BacklogCommand),
   lazy("config", "configuration tools", async () => (await import("./cmd/config")).ConfigCommand),
   lazy("console", "open the local NoCowboy Console", async () => (await import("@/nocowboy/cli/cmd/console")).NocowboyConsoleCommand),

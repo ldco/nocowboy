@@ -181,7 +181,7 @@ function resolveSandboxForFinish(input: {
         return { ok: false, error: `"${id}" runs with sandbox mode "off", but its human waiver is no longer valid: ${waiver.error}` }
       }
       warnings.push(
-        `"${id}" merges under a human sandbox waiver (owner: ${stored.record.profile.waiver?.owner}, expires: ${stored.record.profile.waiver?.expires}); audit #2 will report it.`,
+        `"${id}" merges under a human sandbox waiver (owner: ${stored.record.profile.waiver?.owner}, expires: ${stored.record.profile.waiver?.expires}); completion-audit will report it.`,
       )
     }
     if (risk === "high" && stored.record.profile.mode !== "docker") {
@@ -495,11 +495,25 @@ export function isRoadmapDocPath(file: string): boolean {
   return ROADMAP_DOC_PATHS.some((allowed) => normalized === allowed || normalized.startsWith(allowed + "/"))
 }
 
+/**
+ * Harness-owned runtime state under `.nocowboy/audit/`: the batch-review ledger,
+ * the seen-state and the touch map. A gate writes it during the merge itself, so
+ * it is never human work and must not block `finish` in a project that does not
+ * gitignore `.nocowboy/`.
+ */
+export function isHarnessStatePath(file: string): boolean {
+  const normalized = file.split("\\").join("/")
+  return normalized === ".nocowboy/audit" || normalized.startsWith(".nocowboy/audit/")
+}
+
 /** Split a dirty trunk into the paths finish may commit and the ones it must refuse. */
 export function classifyTrunkChanges(entries: StatusEntry[]): { allowed: StatusEntry[]; blocked: StatusEntry[] } {
+  const relevant = entries.filter(
+    (entry) => !isHarnessStatePath(entry.path) || (entry.from !== undefined && !isHarnessStatePath(entry.from)),
+  )
   return {
-    allowed: entries.filter((entry) => isRoadmapDocPath(entry.path) && (!entry.from || isRoadmapDocPath(entry.from))),
-    blocked: entries.filter((entry) => !isRoadmapDocPath(entry.path) || (entry.from !== undefined && !isRoadmapDocPath(entry.from))),
+    allowed: relevant.filter((entry) => isRoadmapDocPath(entry.path) && (!entry.from || isRoadmapDocPath(entry.from))),
+    blocked: relevant.filter((entry) => !isRoadmapDocPath(entry.path) || (entry.from !== undefined && !isRoadmapDocPath(entry.from))),
   }
 }
 
@@ -1183,7 +1197,7 @@ async function runMergeGateAudit(
   // The trunk baseline is authoritative: a branch must not be able to accept
   // its own defect. The one exception is the merge that introduces the baseline
   // — the trunk does not have one yet, so the branch's file is the only
-  // reference; audit #2 re-checks the merged trunk against it afterwards.
+  // reference; completion-audit re-checks the merged trunk against it afterwards.
   const analysisBaseline = existsSync(trunkBaseline) ? trunkBaseline : treeBaseline
 
   if (script) {
@@ -2072,7 +2086,7 @@ async function finishInternal(input: FinishInput): Promise<FinishResult> {
   // stage's drift check.
   if (!alreadyMerged) WorkspaceLease.noteTrunk(root)
 
-  // Audit #1 — did the merge actually land the branch? This is cheap and
+  // Merge gate — did the merge actually land the branch? This is cheap and
   // deterministic, so it runs on every finish. A failure rolls the trunk back
   // to the pre-merge HEAD and keeps the worktree/branch for a retry.
   emitStep(ctx, "audit", "→ Аудит слияния")
@@ -2081,7 +2095,7 @@ async function finishInternal(input: FinishInput): Promise<FinishResult> {
   const ancestor = (await git(ctx, root, ["merge-base", "--is-ancestor", tip, "HEAD"], "merge-base", { quiet: true })).ok
   const treeEqual = (await git(ctx, root, ["diff", "--quiet", tip, "HEAD"], "tree diff", { quiet: true })).ok
   const dirty = await git(ctx, root, ["status", "--porcelain", "--untracked-files=all"], "Состояние trunk", { quiet: true })
-  const trunkDirty = dirty.ok ? parseStatus(dirty.stdout).map((entry) => entry.path) : []
+  const trunkDirty = dirty.ok ? parseStatus(dirty.stdout).map((entry) => entry.path).filter((file) => !isHarnessStatePath(file)) : []
   const audit = evaluateMergeAudit({
     head: headAfter,
     branchTip: tip,
@@ -2247,7 +2261,7 @@ async function finishInternal(input: FinishInput): Promise<FinishResult> {
   // Keep the proof graph attached to moved files. A stage may rename or move
   // components (DS-17 moved 107); the worktree cannot edit the trunk-owned
   // roadmap, so without this the old features' verify paths point at deleted
-  // paths and audit #2 re-opens honest done work. Apply the stage's rename map
+  // paths and completion-audit re-opens honest done work. Apply the stage's rename map
   // before the level-A check and the metadata commit.
   if (!alreadyMerged && stageRenames.size > 0) {
     const drift = rewriteRoadmapVerify(root, stageRenames)
@@ -2257,7 +2271,7 @@ async function finishInternal(input: FinishInput): Promise<FinishResult> {
     }
   }
 
-  // The merge landed, so implementation is finished — but audit #2 has not
+  // The merge landed, so implementation is finished — but completion-audit has not
   // accepted it. `finish` therefore writes `merged`, never `done`: the item
   // must stay countable and auditable, and the audit is the only thing that may
   // promote it to Completed. Downgrading a `done` written by the worker is
@@ -2447,7 +2461,7 @@ export interface FinishQueueResult {
   single: boolean
   /** The trunk commit a single-branch queue landed (the merge proof's HEAD). */
   sha?: string
-  /** Audit #1 of a single-branch queue, exactly as `finish` reported it. */
+  /** Merge gate of a single-branch queue, exactly as `finish` reported it. */
   audit?: MergeAudit
   /**
    * The deterministic touch map of the batch: which items ran/merged in which
@@ -3539,7 +3553,7 @@ async function reconcileUnlocked(
           continue
         }
         // A row merged before artifacts existed (or by an interrupted finish)
-        // still needs the proof audit #2 will look for. Backfill it from the
+        // still needs the proof completion-audit will look for. Backfill it from the
         // recorded commit that is now proven to be in the trunk.
         const existing = verifyMergeArtifact(root, id, { mode: "history", mergedSha: recordedSha })
         if (!existing.ok) {

@@ -263,7 +263,7 @@ describe("Codex-level audit end to end", () => {
     expect(secondRun.findings.map((finding) => finding.id)).toEqual(firstRun.findings.map((finding) => finding.id))
   }, 120_000)
 
-  test("audit full runs the agent by default; audit scan and --no-audit are 0 LLM", async () => {
+  test("audit project-audit runs the agent by default; audit scan and --no-audit are 0 LLM", async () => {
     const root = fixture()
     const fake = transport()
     const output: string[] = []

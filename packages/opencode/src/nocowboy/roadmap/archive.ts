@@ -39,7 +39,7 @@ export interface RoadmapVersion {
 
 /**
  * The durable audit trail of one review cycle. `merged` is a real state, not
- * a cosmetic badge: the item is verified by audit #2 in this state and only a
+ * a cosmetic badge: the item is verified by completion-audit in this state and only a
  * passing audit may flip it to `done`.
  */
 export interface ReviewAudit {
@@ -100,7 +100,7 @@ export interface RoadmapFeature {
 export interface RoadmapFile {
   versions?: RoadmapVersion[]
   features?: RoadmapFeature[]
-  /** 2 = two-status lifecycle: in_review (reviewer) vs merged (audit #2). */
+  /** 2 = two-status lifecycle: in_review (reviewer) vs merged (completion-audit). */
   status_model?: number
   [key: string]: unknown
 }
@@ -364,7 +364,7 @@ export function reviewPassed(feature: RoadmapFeature | undefined): boolean {
 
 function noteLine(audit: ReviewAudit): string {
   const first = audit.error?.trim().split("\n").filter(Boolean).at(-1)
-  return `Audit #2 FAILED at ${audit.at}${first ? `: ${first.slice(0, 300)}` : ""}`
+  return `Completion audit FAILED at ${audit.at}${first ? `: ${first.slice(0, 300)}` : ""}`
 }
 
 function appendFailNote(feature: RoadmapFeature, audit: ReviewAudit): void {
@@ -423,7 +423,7 @@ function markFeatureInReviewUnlocked(root: string, id: string, at: string): Mark
 }
 
 /**
- * Move an item into merged: the code is in the trunk, audit #2 has not
+ * Move an item into merged: the code is in the trunk, completion-audit has not
  * accepted it. in_review means the ticket is still with the reviewer and its
  * branch is not merged, so the roadmap can never claim review for code that is
  * absent from the trunk. Idempotent.
@@ -680,7 +680,7 @@ export function readFeatureStatus(root: string, id: string): string | undefined 
 /**
  * One-time migration from the single-status lifecycle to the two-status one.
  *
- * Before status_model 2, in_review meant merged work awaiting audit #2. The new
+ * Before status_model 2, in_review meant merged work awaiting completion-audit. The new
  * model uses merged for that state and in_review for the reviewer stage, so a
  * legacy roadmap is converted once. A roadmap that already carries the marker
  * is untouched.
@@ -807,7 +807,7 @@ function normalizeUnreviewedDoneUnlocked(root: string, at: string): NormalizeRev
 }
 
 /**
- * Apply the result of audit #2 to every item currently merged.
+ * Apply the result of completion-audit to every item currently merged.
  *
  * PASS  — the item's verify directives ran in the merged trunk, so it becomes
  *         `done`, gets the audit record, and is archived.
@@ -995,7 +995,7 @@ function reopenFeaturesUnlocked(
   const activeIds = new Set((active.features ?? []).map((feature) => feature.id))
   const revived: RoadmapFeature[] = []
   const keptFinished: RoadmapFeature[] = []
-  const note = `Audit #2 FAILED — re-opened for a fix: ${reason.trim().slice(0, 300)}`
+  const note = `Completion audit FAILED — re-opened for a fix: ${reason.trim().slice(0, 300)}`
   const revive = (feature: RoadmapFeature) => {
     const plan = plans?.get(feature.id)
     if (plan) {
@@ -1004,7 +1004,7 @@ function reopenFeaturesUnlocked(
       setRemediation(feature, record)
       if (remediationExhausted(record)) {
         feature.status = "blocked"
-        const blocked = `AUDIT #2 failed ${record.attempts} times — blocked for a human: ${plan.reason}`
+        const blocked = `COMPLETION AUDIT failed ${record.attempts} times — blocked for a human: ${plan.reason}`
         feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${blocked}` : blocked
       } else {
         feature.status = "in_progress"
@@ -1105,7 +1105,7 @@ function attachRemediationUnlocked(
     setRemediation(feature, record)
     if (remediationExhausted(record)) {
       feature.status = "blocked"
-      const blocked = `AUDIT #2 failed ${record.attempts} times — blocked for a human: ${plan.reason}`
+      const blocked = `COMPLETION AUDIT failed ${record.attempts} times — blocked for a human: ${plan.reason}`
       feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${blocked}` : blocked
     } else {
       feature.status = "in_progress"

@@ -399,7 +399,7 @@ function verifyRoadmap(opts: { all?: boolean; changed?: string } = {}): number {
       opts.all ? "--all" : "",
       opts.changed ? `--changed=${opts.changed}` : "",
     ].filter(Boolean).join(" ")
-    // The full audit runs every implemented feature's tests (minutes), so give
+    // The completion audit runs every implemented feature's tests (minutes), so give
     // it headroom: the default 2-minute runCmd timeout aborts a GREEN roadmap
     // and the aborted execSync then yields a silent false exit 1.
     const result = runCmd(`bun run "${repoVerifier}"${flags ? " " + flags : ""}`, PROJECT_ROOT, 900_000)

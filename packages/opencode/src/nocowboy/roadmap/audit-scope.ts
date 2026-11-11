@@ -1,5 +1,5 @@
 /**
- * Audit #2 scope: full completion sweep vs scoped dependency-boundary check.
+ * Completion audit scope: full completion sweep vs scoped dependency-boundary check.
  *
  * Full completion audits are expensive: they execute every done + merged
  * feature's proof. That cost is paid once, when a run actually finishes.

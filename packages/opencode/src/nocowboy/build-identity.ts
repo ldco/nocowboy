@@ -11,7 +11,7 @@
 // A build id is the version plus the git commit and the wall-clock build time.
 // Bundled binaries get it embedded by script/build.ts. Source runs derive the
 // same shape from the checkout. The id is exposed by `/global/health`, by
-// `--version`, and by the state-machine tools (worktree, roadmap_audit).
+// `--version`, and by the state-machine tools (worktree, completion_audit).
 //
 import { InstallationBuildKind, InstallationVersion } from "@nocowboy/core/installation/version"
 import { statSync } from "node:fs"

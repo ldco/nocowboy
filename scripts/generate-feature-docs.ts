@@ -13,7 +13,7 @@
  *     but the "File existence: not tracked" placeholder is gone.
  *
  * In both cases the report is registered as `verify: file
- * docs/features/<id>.md`, so audit #2 fails when the file is missing or empty.
+ * docs/features/<id>.md`, so completion-audit fails when the file is missing or empty.
  * A hand-written ticket (long, not generated) is never overwritten.
  *
  * Usage:
@@ -226,7 +226,7 @@ function main(): number {
         "",
         "Builds docs/features/<id>.md from the merge proof when one exists,",
         "otherwise regenerates the roadmap-derived page. Registers the report",
-        "as a `type: file` verify directive for audit #2.",
+        "as a `type: file` verify directive for completion-audit.",
       ].join("\n"),
     )
     return 0

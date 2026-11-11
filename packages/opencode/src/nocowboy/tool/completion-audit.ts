@@ -20,10 +20,10 @@ import { formatResumeState, resumeState } from "@/nocowboy/roadmap/resume-state"
 
 export { resolveAuditCommand }
 
-const DESCRIPTION = `Audit the whole roadmap in the trunk after a merge (audit #2).
+const DESCRIPTION = `Completion audit: verify the whole roadmap in the trunk after a merge.
 
 Every isolated stage gets a cheap merge-integrity audit inside worktree finish
-(audit #1). This tool is the second, expensive audit: it runs the project's full
+(merge-gate). This tool is the second, expensive audit: it runs the project's full
 roadmap verifier in the merged trunk, so a new item cannot silently break a
 feature that was already done.
 
@@ -58,7 +58,7 @@ Default command (override with command=...), used by scope="full" only:
 - otherwise the in-tree NoCowboy roadmap verifier;
 - otherwise you must pass an explicit command.`
 
-export const Parameters = Schema.Struct({
+const Parameters = Schema.Struct({
   action: Schema.Literals(["run", "status"]).annotate({
     description: "run: execute the full roadmap verifier in the trunk. status: show the last audit and whether one is due.",
   }),
@@ -90,8 +90,8 @@ function trunkOf(directory: string, worktree: string): string {
   return directory
 }
 
-export const RoadmapAuditTool = Tool.define(
-  "roadmap_audit",
+export const CompletionAuditTool = Tool.define(
+  "completion_audit",
   Effect.gen(function* () {
     return {
       description: DESCRIPTION,
@@ -114,7 +114,7 @@ export const RoadmapAuditTool = Tool.define(
           const current = summarize(root)
           if (!current.ok) {
             return {
-              title: "Roadmap audit unavailable",
+              title: "Completion audit unavailable",
               output: current.error,
               metadata: { ok: false },
             }
@@ -126,7 +126,7 @@ export const RoadmapAuditTool = Tool.define(
             const last = goal?.audit
             const metrics = readAuditMetrics(root)
             return {
-              title: due ? "Roadmap audit is due" : "Roadmap audit status",
+              title: due ? "Completion audit is due" : "Completion audit status",
               output: [
                 // First line: where the previous process stopped. A status
                 // check is also a resume read, and it must not require a scan.
@@ -160,7 +160,7 @@ export const RoadmapAuditTool = Tool.define(
               [...summary.inProgress, ...summary.inReview],
             )
             return {
-              title: "Roadmap audit refused",
+              title: "Completion audit refused",
               output: [
                 `Still in flight — in_progress: ${summary.inProgress.join(", ") || "none"}; in_review: ${summary.inReview.join(", ") || "none"}.`,
                 "Finish and merge it first — otherwise its verify directives are skipped and this audit would be a false pass.",
@@ -174,7 +174,7 @@ export const RoadmapAuditTool = Tool.define(
           // A whole-roadmap audit can run for many minutes. Stream its output
           // into the tool part on a slow tick, so the chat row shows the actual
           // verifier working instead of a silent spinner that reads as a hang.
-          let live = `▶ аудит #2\n`
+          let live = `▶ completion audit\n`
           const startedAt = Date.now()
           const MAX_LIVE = 16_000
           const flush = Effect.gen(function* () {
@@ -206,7 +206,7 @@ export const RoadmapAuditTool = Tool.define(
             }),
           ).pipe(Effect.ensuring(Fiber.interrupt(flushFiber)))
           if (result.error) {
-            return { title: "Roadmap audit unavailable", output: result.error, metadata: { ok: false } }
+            return { title: "Completion audit unavailable", output: result.error, metadata: { ok: false } }
           }
 
           if (goal?.roadmap) {
@@ -229,7 +229,7 @@ export const RoadmapAuditTool = Tool.define(
           })
 
           return {
-            title: result.ok ? "Roadmap audit passed" : "Roadmap audit failed",
+            title: result.ok ? "Completion audit passed" : "Completion audit failed",
             output: [
               // The audit is a resume: print the stop state before the verdict,
               // so a resumed run never has to rediscover it from the verdict.

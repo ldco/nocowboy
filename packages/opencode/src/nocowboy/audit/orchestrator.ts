@@ -222,7 +222,7 @@ export function createBudgetGovernor(input: {
 
 /** `audit.orchestrator` from the project config. */
 export interface OrchestratorSettings {
-  /** Domains a bare `audit full --all` runs; defaults to every domain. */
+  /** Domains a bare `audit project-audit --all` runs; defaults to every domain. */
   domains?: OrchestratorDomainId[]
   /** Domains that may run at once. */
   concurrency?: number

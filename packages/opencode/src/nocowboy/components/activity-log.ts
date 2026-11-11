@@ -117,7 +117,7 @@ export type SystemStatus = {
 
 export type SystemStatusLine =
   | { key: "activity.systemUnresponsive"; params: { seconds: number } }
-  | { key: "activity.systemAuditing"; params: { tools: number } }
+  | { key: "activity.systemCompletionAudit"; params: { tools: number } }
   | { key: "activity.systemWorking"; params: { tools: number } }
   | { key: "activity.systemBackground"; params: { count: number } }
   | { key: "activity.systemIdle"; params: Record<string, never> }
@@ -130,7 +130,7 @@ export function systemStatusLine(state: SystemStatus): SystemStatusLine {
   // tokens, and the old order called that "unresponsive" while the tool was
   // happily working — a red lie in the sidebar. Silence is only suspicious when
   // the busy turn has NO tool in flight (the model/provider stopped streaming).
-  if (state.auditing) return { key: "activity.systemAuditing", params: { tools: state.runningTools } }
+  if (state.auditing) return { key: "activity.systemCompletionAudit", params: { tools: state.runningTools } }
   if (state.runningTools > 0) return { key: "activity.systemWorking", params: { tools: state.runningTools } }
   if (state.busy && state.silentMs >= SYSTEM_SILENT_MS) {
     return { key: "activity.systemUnresponsive", params: { seconds: Math.floor(state.silentMs / 1000) } }

@@ -291,18 +291,18 @@ export function RoadmapChecklistView(props: {
     return reason
   })
 
-  // There is no manual audit control. Audit #2 is the batch gate: the harness
+  // There is no manual audit control. Completion audit is the batch gate: the harness
   // runs it by itself once the run has nothing startable left, and a new run
   // audits stale merged work in its pre-flight.
   function auditHint(): string {
     const current = goal()
-    if (current?.roadmap !== true) return t("roadmap.auditAutoNextRun")
-    return t("roadmap.auditAutoRun")
+    if (current?.roadmap !== true) return t("roadmap.completionAuditAutoNextRun")
+    return t("roadmap.completionAuditAutoRun")
   }
 
   // Opening this tab must only read and render the roadmap. There is
   // deliberately no manual audit trigger: mounting the view used to launch a
-  // full verifier on its own. The harness runs audit #2 automatically at the end
+  // full verifier on its own. The harness runs completion-audit automatically at the end
   // of the run (and in the pre-flight of a new run).
 
   // Keyboard is the secondary layer: it only owns the list while the pointer
@@ -513,7 +513,7 @@ export function RoadmapChecklistView(props: {
               never a silent state change. */}
           <Show when={review().length === 0 && merged().length === 0 && auditFailure()}>
             <text fg={theme.error} wrapMode="word" paddingTop={1}>
-              {t("roadmap.auditLastFailed", { reason: auditFailure()! })}
+              {t("roadmap.completionAuditFailed", { reason: auditFailure()! })}
             </text>
           </Show>
 
@@ -582,7 +582,7 @@ export function RoadmapChecklistView(props: {
                 </Show>
               </Show>
 
-              {/* Merged: the code is in the trunk, audit #2 has not accepted it.
+              {/* Merged: the code is in the trunk, completion-audit has not accepted it.
                   No manual control: the harness runs the audit by itself at the
                   end of the run (and in the pre-flight of a new run). */}
               <Show when={merged().length > 0}>
@@ -597,12 +597,12 @@ export function RoadmapChecklistView(props: {
                   <Show
                     when={running().length === 0}
                     fallback={
-                      <text fg={theme.textMuted} wrapMode="word">{t("roadmap.auditBlockedByRunning")}</text>
+                      <text fg={theme.textMuted} wrapMode="word">{t("roadmap.completionAuditBlockedByRunning")}</text>
                     }
                   >
                     <Show when={auditFailure()}>
                       <text fg={theme.error} wrapMode="word">
-                        {t("roadmap.auditLastFailed", { reason: auditFailure()! })}
+                        {t("roadmap.completionAuditFailed", { reason: auditFailure()! })}
                       </text>
                     </Show>
                     <text fg={theme.textMuted} wrapMode="word">{auditHint()}</text>

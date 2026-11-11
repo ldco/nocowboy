@@ -30,10 +30,10 @@ item в `in_review` → его reviewer → `review_verdict`. APPROVED став�
 Ревью по item'у — не интеграционное ревью и не «joint review» батча.
 Межтикетная защита: планирование по `depends_on`, сериализованный
 rebase/merge, merge queue (стек-верификация + бисекция), merge gate, level-A
-verify, `batch-review` и audit #2. `batch-review` — активный семантический
+verify, `batch-review` и completion-audit. `batch-review` — активный семантический
 гейт: он смотрит объединённый дифф батча с зоной взаимодействия до первого
 merge, и блокирующая находка останавливает merge и следующий батч. Merge gate
-и audit #2 остаются детерминированными (0 LLM). Бюджет ревью: PASS или один
+и completion-audit остаются детерминированными (0 LLM). Бюджет ревью: PASS или один
 fix + re-review; после двух циклов харнесс ставит item в `blocked` с точной
 находкой. В полёте никогда не больше W item'ов.
 
@@ -73,7 +73,7 @@ acceptance criteria и способ проверки — решение об и�
 | Ситуация | Процедура |
 |---|---|
 | Любое изменение файлов (код, тест, конфиг, промпт, доки), даже одна строка | `#route: worker`; при заявке на готовность → `#route: reviewer` |
-| Работа становится `done` в docs/roadmap.json или заявляется фича | Полный конвейер; attestation `reviewer` обязателен. Пункт роадмапа проходит `worktree review` (`in_review`), затем `worktree finish` (`merged`), и только прошедший `roadmap_audit` ставит `done` |
+| Работа становится `done` в docs/roadmap.json или заявляется фича | Полный конвейер; attestation `reviewer` обязателен. Пункт роадмапа проходит `worktree review` (`in_review`), затем `worktree finish` (`merged`), и только прошедший `completion_audit` ставит `done` |
 | 2+ независимых потока работы | Делегируй, по одному `task` на поток, все в ОДНОМ сообщении |
 | «Уже сделано? / что решали раньше?» | `nutausik_memory_search` / `nutausik_fts_search` / `git log` — один вызов, потом действие |
 | Правила не отвечают | Возьми минимальный обратимый шаг; если он меняет файлы — это route к worker |
@@ -122,7 +122,7 @@ acceptance criteria и способ проверки — решение об и�
 
 Полный конвейер: **architect → planner → auto → worker → auto → reviewer → auto**. Для простых задач без архитектурной неопределённости architect пропускается — но правку всё равно делает worker, не ты.
 
-У работы по роадмапу есть дополнительный гейт: **`worktree review` (`in_review`) → reviewer → `worktree finish` (`merged`) → `roadmap_audit` → `done`**. Никогда не ставь `done` сам и не считай `in_review` или `merged` завершённым: `done` ставит только аудит, а провал аудита возвращает пункт в `in_progress`.
+У работы по роадмапу есть дополнительный гейт: **`worktree review` (`in_review`) → reviewer → `worktree finish` (`merged`) → `completion_audit` → `done`**. Никогда не ставь `done` сам и не считай `in_review` или `merged` завершённым: `done` ставит только аудит, а провал аудита возвращает пункт в `in_progress`.
 
 ## Когда `task` уместен
 

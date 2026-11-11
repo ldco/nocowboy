@@ -1,4 +1,4 @@
-// Audit #2 is the escaped-defect source: a merged item the audit returns was
+// Completion audit is the escaped-defect source: a merged item the audit returns was
 // accepted by review and failed later. This test drives the real audit over a
 // throwaway repository with a failing verify directive and checks that the run
 // report records the escaped defects, measures precision and opens the durable
@@ -78,7 +78,7 @@ function accept(root: string, runId: string, item: string) {
   return recorded
 }
 
-describe("audit #2 quality report", () => {
+describe("completion-audit quality report", () => {
   it("records escaped defects, prints precision and opens a ticket below threshold", async () => {
     const root = tmpRepo()
     const runId = "run-audit"

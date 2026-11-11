@@ -220,7 +220,7 @@ describe("proof chain", () => {
         checks: [{ name: "tree-matches-branch", ok: true }],
       }) + "\n",
     )
-    // Readable so audit #2 can keep accepting historical merges...
+    // Readable so completion-audit can keep accepting historical merges...
     expect(readMergeArtifact(root, "item-1").ok).toBe(true)
     const history = verifyMergeArtifact(root, "item-1", { mode: "history", mergedSha: head })
     expect(history.ok).toBe(true)

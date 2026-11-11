@@ -189,7 +189,7 @@ describe("scoped audit run", () => {
       expect(feature.status).toBe("merged")
       expect(feature.review.audit).toMatchObject({ ok: true, mode: "scoped" })
       expect(feature.review.audit.scope.features).toEqual(["a"])
-      expect(formatResult(result, { root })).toContain("Scoped roadmap audit")
+      expect(formatResult(result, { root })).toContain("Scoped completion audit")
       expect(formatResult(result, { root })).toContain("early signal")
     }),
   )
@@ -231,7 +231,7 @@ describe("scoped audit run", () => {
       expect(features.find((item: any) => item.id === "bad").status).toBe("in_progress")
       expect(features.find((item: any) => item.id === "dep").status).toBe("in_progress")
       const text = formatResult(result, { root })
-      expect(text).toContain("Scoped roadmap audit")
+      expect(text).toContain("Scoped completion audit")
       // A scoped verdict is never rendered as a full roadmap-wide PASS.
       expect(text).not.toContain("Roadmap-wide audit")
     }),
@@ -351,7 +351,7 @@ describe("dependency boundary routing", () => {
       expect(result.ran).toBe(true)
       expect(result.pending).toBe(false)
       expect(GoalService.get(session)?.audit?.mode).toBe("completion")
-      expect(result.text).toContain("AUDIT #2 PASSED")
+      expect(result.text).toContain("COMPLETION AUDIT PASSED")
       // The completion audit is bounded by the merged work in flight: the
       // whole-project `--all` verifier never runs on resume/finish.
       expect(existsSync(path.join(root, "verifier-ran"))).toBe(false)

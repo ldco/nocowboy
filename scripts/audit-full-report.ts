@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
 /**
- * Full audit report entry point: the audit run on NoCowboy at any moment.
+ * Project audit report entry point: the audit run on NoCowboy at any moment.
  *
  * Writes `docs/audit/<date>-project-audit.md` plus the JSON and SARIF sidecars. This is
- * the script form of `nocowboy audit full --report`; both funnel into the same
+ * the script form of `nocowboy audit project-audit --report`; both funnel into the same
  * builder and renderer as the release report, so the artifacts cannot drift.
  *
  * Determinism: `--date` (or the last commit date / SOURCE_DATE_EPOCH) fixes the
@@ -65,7 +65,7 @@ async function main(): Promise<number> {
     try {
       attestations = readFileSync(attestationsPath.startsWith("/") ? attestationsPath : join(root, attestationsPath), "utf-8")
     } catch (error) {
-      console.error(`audit full report: cannot read attestations: ${error instanceof Error ? error.message : String(error)}`)
+      console.error(`project audit report: cannot read attestations: ${error instanceof Error ? error.message : String(error)}`)
       return 1
     }
   }
@@ -80,12 +80,12 @@ async function main(): Promise<number> {
     ...(args.includes("--no-audit") ? { audit: false } : {}),
   })
   if (!result.ok) {
-    console.error(`audit full report: ${result.cancelled ? "cancelled" : (result.error ?? "unknown error")}`)
+    console.error(`project audit report: ${result.cancelled ? "cancelled" : (result.error ?? "unknown error")}`)
     return 1
   }
   const sidecars = result.sidecars ? `; sidecars ${result.sidecars.json}, ${result.sidecars.sarif}` : ""
   console.log(
-    `audit full report: wrote ${result.path} (${result.findings} finding(s), ${result.confirmed} confirmed${sidecars})`,
+    `project audit report: wrote ${result.path} (${result.findings} finding(s), ${result.confirmed} confirmed${sidecars})`,
   )
   return 0
 }

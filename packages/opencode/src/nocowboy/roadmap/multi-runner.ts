@@ -16,7 +16,7 @@
 //   - claim/release wrappers (`claimNextItem` / `claimItem` / `releaseItem`);
 //   - crash recovery and the orphan-worktree policy (`recover`);
 //   - the one global merge queue, drained under the trunk lock, followed by
-//     audit #2 so it covers merges from every runner (`drainMerges`).
+//     completion-audit so it covers merges from every runner (`drainMerges`).
 
 import path from "node:path"
 import { status as workspaceStatus } from "@/nocowboy/workspace/lease"
@@ -388,7 +388,7 @@ export interface DrainInput {
   now?: () => number
   /** Test seam: the stack merge. Defaults to the real merge queue. */
   finishStack?: (ids: string[]) => Promise<StackOutcome>
-  /** Test seam: audit #2. Defaults to the real roadmap audit. */
+  /** Test seam: completion-audit. Defaults to the real roadmap audit. */
   audit?: (root: string) => Promise<{ ok: boolean; error?: string }>
 }
 
@@ -412,7 +412,7 @@ const EMPTY: DrainResult = { drained: false, ok: true, merged: [], failed: [], f
  * Every runner enqueues into the same FIFO; the queue order is the merge order
  * across processes. The lock is what makes "only one trunk writer" true: a
  * second drain waits, then sees the already-drained queue and does nothing.
- * Audit #2 runs after the merges, on the merged trunk, so it covers every
+ * Completion audit runs after the merges, on the merged trunk, so it covers every
  * branch any runner merged in this drain.
  */
 export async function drainMerges(input: DrainInput): Promise<DrainResult> {

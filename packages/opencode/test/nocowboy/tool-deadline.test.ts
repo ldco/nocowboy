@@ -21,7 +21,7 @@ afterEach(() => {
 describe("resolveTimeout", () => {
   test("uses per-tool defaults, never an infinite deadline for an effectful tool", () => {
     expect(resolveTimeout("worktree")).toBe(30 * 60_000)
-    expect(resolveTimeout("roadmap_audit")).toBe(65 * 60_000)
+    expect(resolveTimeout("completion_audit")).toBe(65 * 60_000)
     expect(resolveTimeout("bash")).toBe(20 * 60_000)
     expect(resolveTimeout("some_new_tool")).toBe(DEFAULT_TIMEOUT_MS)
     // Interactive waits are bounded by the human, not by the harness.

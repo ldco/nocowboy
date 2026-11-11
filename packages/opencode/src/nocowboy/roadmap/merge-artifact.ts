@@ -14,7 +14,7 @@
 //             and a domain checklist derived from the changed paths.
 //   verify  — written by `finish` after the rebase: the exact commands that ran
 //             on the rebased tree and their exit codes.
-//   merge   — written by `finish` after the fast-forward merge and audit #1.
+//   merge   — written by `finish` after the fast-forward merge and merge-gate.
 //
 // The chain is only valid when `review.reviewed_tree === verify.tree ===
 // merge.tree`: every step must describe the same content. A stale review, a
@@ -691,7 +691,7 @@ export function changedPathsSince(
 /**
  * `transition`: the artifact must describe the CURRENT HEAD and tree (the
  * writer). `history`: the merged commit and audited head must be ancestors of
- * HEAD (audit #2 and reconcile, where later commits are expected). Both modes
+ * HEAD (completion-audit and reconcile, where later commits are expected). Both modes
  * require the complete three-section proof.
  */
 export function verifyMergeArtifact(

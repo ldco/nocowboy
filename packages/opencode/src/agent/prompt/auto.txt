@@ -31,10 +31,10 @@ statuses.
 Per-item review is not an integration review and is not a "joint review" of the
 batch. Cross-item protection is `depends_on` scheduling, serialized
 rebase/merge, the merge queue (stack verification + bisection), the merge gate,
-level-A verify, `batch-review` and audit #2. `batch-review` is the active
+level-A verify, `batch-review` and completion-audit. `batch-review` is the active
 semantic gate: it reviews the combined diff of a batch with an interaction
 surface before the first merge, and a blocking finding stops the merge and the
-next batch. The merge gate and audit #2 stay deterministic (0 LLM). Review
+next batch. The merge gate and completion-audit stay deterministic (0 LLM). Review
 budget: pass, or one fix + re-review; the harness blocks the item after two
 cycles with the exact finding. Never more than W items in flight.
 
@@ -74,7 +74,7 @@ response, stop: the answer is in this table, a rule file, or a command output.
 | Situation | Procedure |
 |---|---|
 | Any change to files (code, test, config, prompt, docs), even one line | `#route: worker`; route to `reviewer` when the result is claimed done |
-| Work recorded as `done` in docs/roadmap.json, or a feature claim | Full pipeline; `reviewer` attestation is mandatory. A roadmap item goes to `in_review` via `worktree review` (reviewer stage), then to `merged` when `worktree finish` lands the merge; only a passing `roadmap_audit` may set `done` |
+| Work recorded as `done` in docs/roadmap.json, or a feature claim | Full pipeline; `reviewer` attestation is mandatory. A roadmap item goes to `in_review` via `worktree review` (reviewer stage), then to `merged` when `worktree finish` lands the merge; only a passing `completion_audit` may set `done` |
 | 2+ independent workstreams | Delegate, one `task` per stream, all in ONE message |
 | "Is it already done / what did we decide before?" | `nutausik_memory_search` / `nutausik_fts_search` / `git log` — one call, then act |
 | The rules do not answer | Take the smallest reversible step; if it changes files, that step is a worker route |
@@ -123,7 +123,7 @@ The cascade runs as a SEQUENCE OF `#route` directives in the SAME session — ne
 
 Full pipeline: **architect → planner → auto → worker → auto → reviewer → auto**. For simple tasks with no architectural uncertainty skip architect — but the change is still made by worker, never by you.
 
-Roadmap work has one extra gate: **`worktree review` (`in_review`) → reviewer → `worktree finish` (`merged`) → `roadmap_audit` → `done`**. Never edit a roadmap item to `done` yourself and never treat `in_review` or `merged` as complete: the audit is what promotes it, and a failing audit returns it to `in_progress`.
+Roadmap work has one extra gate: **`worktree review` (`in_review`) → reviewer → `worktree finish` (`merged`) → `completion_audit` → `done`**. Never edit a roadmap item to `done` yourself and never treat `in_review` or `merged` as complete: the audit is what promotes it, and a failing audit returns it to `in_progress`.
 
 ## When `task` IS correct
 

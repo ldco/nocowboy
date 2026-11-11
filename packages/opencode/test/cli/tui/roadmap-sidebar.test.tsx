@@ -164,9 +164,9 @@ test("mounting the roadmap tab never starts an audit", async () => {
     { width: WIDTH, height: HEIGHT, input: { fetch } },
   )
 
-  const frame = await waitForText(current.renderer, "In review · 1")
+  const frame = await waitForText(current.renderer, "Item review · 1")
   // The tab has no audit control at all: opening it is read-only and the
-  // harness owns audit #2.
+  // harness owns completion-audit.
   expect(frame).not.toContain("[Audit]")
 
   // Give the old auto-effect (and any timer it armed) time to fire. Nothing
@@ -195,8 +195,8 @@ test("an active roadmap run explains that the audit starts by itself", async () 
     { width: WIDTH, height: HEIGHT, input: { events: events.source } },
   )
 
-  await waitForText(current.renderer, "Merged · 1")
-  // The run arm says when audit #2 runs: automatically at the end of the run,
+  await waitForText(current.renderer, "Awaiting completion audit · 1")
+  // The run arm says when completion-audit runs: automatically at the end of the run,
   // not after a click. There is no manual control.
   events.emit({
     project: "proj_test",
@@ -215,7 +215,7 @@ test("an active roadmap run explains that the audit starts by itself", async () 
     },
   } as never)
 
-  const frame = await waitForText(current.renderer, "Audit #2 runs automatically at the end of the run.")
+  const frame = await waitForText(current.renderer, "Completion audit runs automatically at the end of the run.")
   expect(frame).not.toContain("will not start by itself")
 })
 
@@ -241,7 +241,7 @@ test("a failed audit keeps its reason visible after the item returns to in_progr
   // must live in the top banner instead of disappearing with it.
   const frame = await waitForText(current.renderer, "boom")
   expect(frame).toContain("R01-failed")
-  expect(frame).not.toContain("In review ·")
+  expect(frame).not.toContain("Item review ·")
 })
 
 test("shows every parallel worker as in progress, not only one", async () => {

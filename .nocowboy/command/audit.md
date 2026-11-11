@@ -4,15 +4,15 @@ when: "When auditing the repository or a change before merge, or when a confirme
 mode: all
 ---
 
-# /audit [full|diff|rules|report|promote] [arguments]
+# /audit [project-audit|diff|rules|report|promote] [arguments]
 
 The audit has one finding model, one tracked baseline and one ratchet. Find the
 mode that matches the question, run the real command, then report what it proved.
 
 ## Modes
 
-- **`full`** (default) — audit the whole repository:
-  `nocowboy audit full`
+- **`project-audit`** (default) — audit the whole repository:
+  `nocowboy audit project-audit`
   Add `--language <lang|ext>` to limit the run (`python`, `py`, `ts`).
   Pass `--baseline <file>` to use a non-default baseline, or
   `--update-baseline` to accept the current tree as the new
@@ -38,7 +38,7 @@ mode that matches the question, run the real command, then report what it proved
 
 ## Semantic pass
 
-`nocowboy audit full --semantic --semantic-output verdicts.json` runs the
+`nocowboy audit project-audit --semantic --semantic-output verdicts.json` runs the
 language-aware semantic pass over the knowledge-graph slice. The verdict file is
 produced by the semantic agent; the CLI validates every claim and reports
 unchecked zones instead of calling them clean.
@@ -46,7 +46,7 @@ unchecked zones instead of calling them clean.
 ## Procedure
 
 1. Run the narrowest mode that answers the question (`diff` before merge,
-   `full` for the release audit).
+   `project-audit` for the release audit).
 2. Read the output:
    - `ratchet: …` — new findings block (exit 1), legacy findings are accepted
      and fixed ids are removable baseline entries.
@@ -65,12 +65,12 @@ unchecked zones instead of calling them clean.
 ## Flags
 
 - `--root <dir>` — project root (defaults to the current directory).
-- `--json` — machine-readable output for `full`, `diff`, `rules`, `report`,
+- `--json` — machine-readable output for `project-audit`, `diff`, `rules`, `report`,
   `promote`, `verify`.
-- `--baseline <file>` — tracked workflow baseline for `full`/`diff`.
+- `--baseline <file>` — tracked workflow baseline for `project-audit`/`diff`.
 - `--update-baseline` — accept the current findings into the workflow baseline
-  (unfiltered `full` only).
-- `--language <lang|ext>` — language/extension filter for `full`, `diff`,
+  (unfiltered `project-audit` only).
+- `--language <lang|ext>` — language/extension filter for `project-audit`, `diff`,
   `report`.
 - `--changed <a,b>` — explicit diff anchors.
 - `--release <tag>` — release folder/tag for promoted tickets (not the CLI

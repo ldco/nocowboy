@@ -229,7 +229,7 @@ describe("profile decision", () => {
     expect(valid.ok).toBe(true)
     if (!valid.ok) return
     expect(valid.profile.mode).toBe("off")
-    expect(valid.warnings.join(" ")).toContain("audit #2")
+    expect(valid.warnings.join(" ")).toContain("completion-audit")
     expect(validateWaiver({ owner: "", reason: "x", expires: "2099-01-01" }).ok).toBe(false)
   })
 
@@ -412,7 +412,7 @@ describe("/sandbox is a worktree start mode", () => {
     const command = readFileSync(path.join(root, ".nocowboy", "command", "sandbox.md"), "utf-8")
     expect(command).toContain('worktree(action="start"')
     expect(command).toContain("not a separate branch workflow")
-    expect(command).toContain("audit #2")
+    expect(command).toContain("completion-audit")
     const shipped = readFileSync(path.join(root, "packaging", "config", "command", "sandbox.md"), "utf-8")
     expect(shipped).toBe(command)
   })

@@ -530,7 +530,7 @@ describe("Autopilot.poolBatch — 20 items, W=8, fake clock", () => {
     expect(pooled.free).toBe(2)
   })
 
-  it("does not claim while audit #2 is pending, and still releases finished work", () => {
+  it("does not claim while completion-audit is pending, and still releases finished work", () => {
     const root = tmpRoot()
     const gate = clock()
     writeSlotPool(root, claimedState(["item-01"], 2, gate()))
@@ -551,8 +551,8 @@ describe("Autopilot.poolBatch — 20 items, W=8, fake clock", () => {
   })
 })
 
-describe("audit #2 gate — merged is not done", () => {
-  it("does not promote a merge: the pool releases it as merged, audit #2 owns done", () => {
+describe("completion-audit gate — merged is not done", () => {
+  it("does not promote a merge: the pool releases it as merged, completion-audit owns done", () => {
     const root = tmpRoot()
     const gate = clock()
     writeSlotPool(root, claimedState(["item-01"], 2, gate()))
@@ -573,7 +573,7 @@ describe("audit #2 gate — merged is not done", () => {
     expect(Autopilot.runShouldEnd(goal(), summary, false)).toBe(false)
   })
 
-  it("defers audit #2 while work is ready and runs it when the pool drains", () => {
+  it("defers completion-audit while work is ready and runs it when the pool drains", () => {
     const target = goal()
     expect(
       auditPending(target, {

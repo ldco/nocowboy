@@ -56,7 +56,7 @@ export const CONTRACT_ALLOWLIST: readonly ContractAllowlistEntry[] = [
   },
   {
     ruleId: "contract/tool-permission",
-    target: "roadmap_audit",
+    target: "completion_audit",
     justification: "Verifies the roadmap files the operator already owns; it reads and promotes only roadmap metadata.",
   },
   {

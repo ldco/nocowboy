@@ -20,7 +20,7 @@ import type { DomainRuleDescriptor } from "../contract/domain/types"
 import type { FindingDetector } from "../finding"
 
 export const UI_RULE_VERSION = "1.0.0"
-export const UI_REPRO = "nocowboy audit full --report"
+export const UI_REPRO = "nocowboy audit project-audit --report"
 
 export const UI_RULE_IDS = {
   // Accessibility: text alternatives, labels, ARIA, structure, contrast, focus.

@@ -58,7 +58,7 @@ Protocol:
    worktree, commit the work, commit roadmap metadata in the trunk, rebase onto
    the trunk's current HEAD, fast-forward merge and move the item to merged,
    then remove the worktree and branch. It refuses an item that is not
-   in_review or approved. The item becomes done only when audit #2 passes —
+   in_review or approved. The item becomes done only when completion-audit passes —
    never mark it done yourself.
 5. abort  — discard the worktree and branch (blocked/abandoned item).
 6. queue  — merge a batch of approved branches as one rebase stack. Green means
@@ -83,7 +83,7 @@ config. The applied profile is recorded in the merge proof.`
 
 export const Parameters = Schema.Struct({
   action: Schema.Literals(["start", "status", "review", "approve", "finish", "abort", "queue"]).annotate({
-    description: "start: create/attach the worktree. status: list task worktrees. review: mark the item in_review before the reviewer runs. approve: record the reviewer PASS; the harness finishes. finish: manual recovery/merge. abort: discard. queue: merge several approved branches as one verified rebase stack.",
+    description: "start: create/attach the worktree. status: list task worktrees. review: open the item-review stage — mark the item in_review before the reviewer runs. approve: record the reviewer PASS; the harness finishes. finish: manual recovery/merge. abort: discard. queue: merge several approved branches as one verified rebase stack.",
   }),
   id: Schema.optional(
     Schema.String.annotate({ description: "Roadmap item id (start/status/review/approve/finish/abort). Used as the branch and directory name." }),
@@ -160,8 +160,8 @@ function auditBlock(directory: string, worktree: string, sessionID: string): str
   // Merged work is pending audit: it is the exact reason the audit is due.
   if (!auditPending(goal, summary)) return undefined
   return [
-    "A previous merge has not passed the roadmap-wide audit (audit #2).",
-    'Run roadmap_audit(action="run") in the trunk first. Do not start new worktrees until it passes; items already in flight may finish and merge.',
+    "A previous merge has not passed the roadmap-wide audit (completion-audit).",
+    'Run completion_audit(action="run") in the trunk first. Do not start new worktrees until it passes; items already in flight may finish and merge.',
     goal.audit && !goal.audit.ok ? "The last recorded audit failed." : "",
   ]
     .filter(Boolean)
@@ -386,7 +386,7 @@ export const WorktreeTool = Tool.define(
                       "",
                       "merged-but-unrecorded (branch is in trunk, roadmap does not say merged/done):",
                       ...result.unrecorded.map((id) => `  ${id}`),
-                      'Run worktree(action="status") again after the session-start reconciliation, or repair with roadmap_audit.',
+                      'Run worktree(action="status") again after the session-start reconciliation, or repair with completion_audit.',
                     ]
                   : []),
                 ...(result.reverted.length
@@ -478,7 +478,7 @@ export const WorktreeTool = Tool.define(
                   ...(drained.conflicts.length > 0 ? ["", `conflicted files: ${drained.conflicts.join(", ")}`] : []),
                   ...(drained.error ? ["", drained.error] : []),
                   ...(drained.audit
-                    ? ["", `audit #2 (all runners' merges): ${drained.audit.ok ? "passed" : "failed"}`, ...(drained.audit.error ? [drained.audit.error] : [])]
+                    ? ["", `completion-audit (all runners' merges): ${drained.audit.ok ? "passed" : "failed"}`, ...(drained.audit.error ? [drained.audit.error] : [])]
                     : []),
                   ...(drained.drained ? [] : ["", "The queue is durable: run queue again after the trunk writer frees up."]),
                   `build: ${BuildIdentity.id()}`,
@@ -531,7 +531,7 @@ export const WorktreeTool = Tool.define(
                   : []),
                 ...(result.batchReview ? ["", renderBatchReviewVerdict(result.batchReview)] : []),
                 ...(result.worktreeKept ? ["", "Worktree и ветка сохранены (не удалены)."] : []),
-                ...(roadmapAudit ? ["", "AUDIT #2 ran now, because nothing is left to start:", "", roadmapAudit] : []),
+                ...(roadmapAudit ? ["", "COMPLETION AUDIT ran now, because nothing is left to start:", "", roadmapAudit] : []),
                 ...(result.failed.length > 0
                   ? ["", "Fix a FAIL branch and run the queue again; the green branches are already in the trunk."]
                   : []),
@@ -674,15 +674,15 @@ export const WorktreeTool = Tool.define(
             )
             if (!result.ok) {
               return {
-                title: "Worktree review failed",
+                title: "Item review stage failed",
                 output: failureOutput(result.error ?? "unknown error", { logPath: result.logPath ?? logPath }, 0),
                 metadata: { ok: false, logPath: result.logPath ?? logPath, progress: live },
               }
             }
             return {
-              title: "Worktree in review",
+              title: "Item review started",
               output: [
-                `"${id}" is now in_review (reviewer stage; not merged).`,
+                `"${id}" is now in_review (item-review stage; not merged, not complete).`,
                 `Spawn the reviewer with directory="<worktree>" and review it against its acceptance criteria.`,
                 `The reviewer records its verdict with the review_verdict tool; without it approve and finish refuse.`,
                 `An APPROVED verdict enqueues and merges the item inside that same tool call — no model turn between verdict and merge. approve is a fallback, not the normal path.`,
@@ -759,7 +759,7 @@ export const WorktreeTool = Tool.define(
           // Same cleanup on the success path: `finish` removes the directory.
           yield* lsp.stopWithin(result.info.directory)
           GoalService.markMerged(_ctx.sessionID)
-          // Audit #2 is part of the merge cycle, not a separate conductor step.
+          // Completion audit is part of the merge cycle, not a separate conductor step.
           // When this merge drains the run (nothing in flight, nothing ready),
           // run the whole-roadmap audit here so this tool reports the real
           // verdict. Leaving it to the turn boundary made the conductor stop
@@ -767,7 +767,7 @@ export const WorktreeTool = Tool.define(
           const roadmapAudit = yield* Effect.promise(() => auditIfDrained(ctx.directory, _ctx.sessionID))
           return {
             title: roadmapAudit
-              ? `Worktree merged — ${roadmapAudit.startsWith("Roadmap-wide audit (audit #2) — PASS") ? "audit PASS" : "audit needs attention"}`
+              ? `Worktree merged — ${roadmapAudit.startsWith("Completion audit (whole roadmap) — PASS") ? "audit PASS" : "audit needs attention"}`
               : "Worktree merged",
             output: [
               // First line: the merge changed the stop state, so say where the
@@ -783,8 +783,8 @@ export const WorktreeTool = Tool.define(
               "",
               `The worktree and branch were removed. "${id}" is now merged — NOT completed.`,
               ...(roadmapAudit
-                ? ["", "AUDIT #2 ran now, because nothing is left to start:", "", roadmapAudit]
-                : ['Audit #2 runs automatically as soon as the run has nothing left to start.']),
+                ? ["", "COMPLETION AUDIT ran now, because nothing is left to start:", "", roadmapAudit]
+                : ['Completion audit runs automatically as soon as the run has nothing left to start.']),
               'Do NOT mark it done: a passing audit promotes it; a failing one returns it to in_progress.',
             ].join("\n"),
             metadata: {

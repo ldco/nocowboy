@@ -15,7 +15,7 @@ import type { CssFile } from "./parse"
 import { DESIGN_RULE_IDS } from "./types"
 
 const DESIGN_RULE_VERSION = "1.0.0"
-const DESIGN_REPRO = "nocowboy audit full --report (design detector)"
+const DESIGN_REPRO = "nocowboy audit project-audit --report (design detector)"
 
 const SEVERITY: Readonly<Record<string, FindingSeverity>> = {
   [DESIGN_RULE_IDS.tokenHardcodedRadius]: "info",

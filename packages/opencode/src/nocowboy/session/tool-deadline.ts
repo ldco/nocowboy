@@ -48,7 +48,7 @@ export const DEFAULT_TIMEOUT_MS = 20 * 60 * 1000
 /** Per-tool defaults: generous, but never infinite. */
 const TOOL_DEFAULTS: Record<string, number> = {
   worktree: 30 * 60 * 1000,
-  roadmap_audit: 65 * 60 * 1000,
+  completion_audit: 65 * 60 * 1000,
   task: 60 * 60 * 1000,
   task_status: 2 * 60 * 1000,
   bash: 20 * 60 * 1000,

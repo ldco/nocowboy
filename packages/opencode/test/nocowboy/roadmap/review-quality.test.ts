@@ -340,7 +340,7 @@ describe("adversarial re-review gate", () => {
 })
 
 describe("escaped defects", () => {
-  it("records a defect audit #2 found in an accepted item, once", () => {
+  it("records a defect completion-audit found in an accepted item, once", () => {
     const root = tmpRoot([{ id: "a", version: "v1.26.5" }])
     accept(root, "run-a", "a", ["security"])
     const first = recordEscapedDefect({ root, run: "run-a", item: "a", source: "audit", finding: "FAIL a", at: T0 })

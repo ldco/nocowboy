@@ -38,7 +38,7 @@ import { resumeState } from "@/nocowboy/roadmap/resume-state"
 import * as AutoMerge from "@/nocowboy/roadmap/auto-merge" // nocowboy_change - APPROVED verdict auto-merges
 import * as ItemPipeline from "@/nocowboy/roadmap/item-pipeline" // nocowboy_change - per-item review/merge pipeline
 import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
-import * as FullAudit from "@/nocowboy/audit/full-report" // nocowboy_change - full audit report button
+import * as FullAudit from "@/nocowboy/audit/full-report" // nocowboy_change - project audit report
 import { archiveTerminalFeatures } from "@/nocowboy/roadmap/archive" // nocowboy_change - finish roadmap creates the finished archive
 import { formatRoadmapHealth, readRoadmapHealth } from "@/nocowboy/roadmap/health" // nocowboy_change - preflight gate
 import { NoCowboySessionProcessor } from "@/nocowboy/session/processor"
@@ -3102,7 +3102,7 @@ export const layer = Layer.effect(
                 break goalBlock
               }
             }
-            // Audit #2 runs BEFORE the completion decision, not after. The last
+            // Completion audit runs BEFORE the completion decision, not after. The last
             // merged item must be checked against the whole roadmap too; ending
             // the run on `roadmapComplete` alone would declare success while the
             // final merge stays unaudited. ensureAuditBase first so a restored or
@@ -3399,7 +3399,7 @@ export const layer = Layer.effect(
               let worktreeError: string | undefined
               let dirty: string[] = []
               let insideWorktree = false
-              // While audit #2 is pending, no NEW work may start, but items
+              // While completion-audit is pending, no NEW work may start, but items
               // already in flight must still finish and merge. Re-attach their
               // worktrees so the continuation carries the directories even when
               // the pending audit suppresses starting a new batch.
@@ -4070,9 +4070,9 @@ export const layer = Layer.effect(
           commandArguments = `${commandArguments}\n\n${preflight}`
         }
       }
-      if (input.command === "audit") {
-        // Project-audit entry point shared by the TUI action and `/audit`: the
-        // agent pass over the routed cells plus the deterministic scan. The
+      if (input.command === "project-audit" || input.command === "audit") {
+        // Project-audit entry point shared by the TUI action and `/project-audit`
+        // (alias `/audit`): the agent pass over the routed cells plus the deterministic scan. The
         // audit writes docs/audit/<date>-project-audit.md itself; this branch
         // never touches the roadmap or the backlog. Model it as a tool part so
         // the chat row shows live progress and Esc cancels it.
@@ -4092,7 +4092,7 @@ export const layer = Layer.effect(
           sessionID: input.sessionID,
         }
         yield* sessions.updateMessage(msg)
-        let live = "▶ Аудит проекта: подготовка…\n"
+        let live = (input.command === "audit" ? "▶ deprecated alias: use /project-audit (removed after v1.27.0)\n" : "") + "▶ Аудит проекта: подготовка…\n"
         let part: MessageV2.ToolPart = yield* sessions.updatePart({
           id: PartID.ascending(),
           messageID: msg.id,
@@ -4223,9 +4223,9 @@ export const layer = Layer.effect(
         }
         return { info: msg, parts: [part] } satisfies MessageV2.WithParts
       }
-      if (input.command === "roadmap-audit") {
-        // Deterministic audit #2 entry point. The TUI no longer starts an audit;
-        // this command remains the manual path for a re-run at the same HEAD
+      if (input.command === "completion-audit" || input.command === "roadmap-audit") {
+        // Deterministic completion-audit entry point (`/completion-audit`; `/roadmap-audit` alias).
+        // The command remains the manual path for a re-run at the same HEAD
         // (for example after a failed audit was fixed without a new commit).
         // It is modelled as a tool part so the chat and the Activity log show
         // the same live output as any other long operation.
@@ -4245,18 +4245,18 @@ export const layer = Layer.effect(
           sessionID: input.sessionID,
         }
         yield* sessions.updateMessage(msg)
-        let live = "▶ Аудит #2: подготовка…\n"
+        let live = (input.command === "roadmap-audit" ? "▶ deprecated alias: use /completion-audit (removed after v1.27.0)\n" : "") + "▶ Completion audit: подготовка…\n"
         let part: MessageV2.ToolPart = yield* sessions.updatePart({
           id: PartID.ascending(),
           messageID: msg.id,
           sessionID: input.sessionID,
           type: "tool",
           callID: ulid(),
-          tool: "roadmap_audit",
+          tool: "completion_audit",
           state: {
             status: "running",
             input: { action: "run" },
-            title: "Аудит роадмапа",
+            title: "Completion audit",
             metadata: { progress: live, elapsedMs: 0, phase: "audit" },
             time: { start: startedAt },
           },
@@ -4321,7 +4321,7 @@ export const layer = Layer.effect(
                   state: {
                     status: "error",
                     input: part.state.input,
-                    error: "Аудит отменён пользователем.",
+                    error: "Completion audit отменён пользователем.",
                     metadata: { ...part.state.metadata, progress: live, ok: false, elapsedMs: Date.now() - startedAt },
                     time: { start: part.state.time.start, end: Date.now() },
                   },
@@ -4345,7 +4345,7 @@ export const layer = Layer.effect(
           }
         }
         const output = result.error
-          ? `Аудит #2 недоступен: ${result.error}`
+          ? `Completion audit недоступен: ${result.error}`
           : RoadmapAudit.formatResult(result, { root: roadmapRoot })
         const finalText = `${live.replace(/\n+$/, "")}\n\n${output}`
         msg.time.completed = Date.now()
@@ -4359,7 +4359,7 @@ export const layer = Layer.effect(
                   status: "completed",
                   input: current.input,
                   output,
-                  title: "Аудит роадмапа",
+                  title: "Completion audit",
                   metadata: {
                     progress: finalText,
                     ok: true,

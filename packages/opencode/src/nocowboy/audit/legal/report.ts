@@ -110,7 +110,7 @@ export function renderLegalSection(report: LegalResult | undefined): string[] {
   lines.push(...codeLines(report), "")
   lines.push(LEGAL_MANUAL_HEADING, "")
   lines.push(
-    "Attestation input: `nocowboy audit release-report --legal-attestations <file>` or `nocowboy audit full --report --legal-attestations <file>` (JSON array or `{ \"attestations\": [...] }`). Without the flag every control stays `unchecked`.",
+    "Attestation input: `nocowboy audit release-report --legal-attestations <file>` or `nocowboy audit project-audit --report --legal-attestations <file>` (JSON array or `{ \"attestations\": [...] }`). Without the flag every control stays `unchecked`.",
     "",
   )
   lines.push(...manualLines(report))

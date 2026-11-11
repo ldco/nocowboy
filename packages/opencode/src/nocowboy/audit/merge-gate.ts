@@ -338,7 +338,7 @@ export function renderMergeGateReport(result: MergeGateResult): string {
     lines.push(
       "",
       "next: fix the findings above and re-run the gate. A deliberate acceptance is an explicit",
-      "baseline update with a reason, owner and expiry (`nocowboy audit full --update-baseline --reason ...`),",
+      "baseline update with a reason, owner and expiry (`nocowboy audit project-audit --update-baseline --reason ...`),",
       "reviewed like any other change — never a local edit of the baseline file.",
     )
   } else if (result.outcome === "incomplete") {

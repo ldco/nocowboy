@@ -5,7 +5,7 @@
  * question the ratchet cannot: is the baseline actually getting smaller, where
  * is the mass, how old is the debt, and what is the next concrete reduction?
  *
- * It is printed by `audit full` on every full run (the fixed ids are already
+ * It is printed by `audit project-audit` on every full run (the fixed ids are already
  * known from the ratchet comparison) and is also used by the baseline command
  * to summarize an update. The report never changes a file.
  */
@@ -263,7 +263,7 @@ function fixedLine(entry: ShrinkFixedEntry): string {
   return `    ${entry.id} ${entry.ruleId} ${entry.path} (${age})`
 }
 
-/** Human-readable shrink report; `audit full` prints this after the ratchet. */
+/** Human-readable shrink report; `audit project-audit` prints this after the ratchet. */
 export function renderShrinkReport(report: ShrinkReport, limits: { fixed?: number; expired?: number } = {}): string {
   const fixedLimit = limits.fixed ?? 20
   const expiredLimit = limits.expired ?? 10

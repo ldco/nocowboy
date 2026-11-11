@@ -128,7 +128,7 @@ describe("nocowboy audit report", () => {
   })
 })
 
-describe("nocowboy audit full --report", () => {
+describe("nocowboy audit project-audit --report", () => {
   test("writes docs/audit/<date>-project-audit.md and names it in the output", async () => {
     const root = mkdtempSync(join(tmpdir(), "nocowboy-audit-report-"))
     roots.push(root)
@@ -140,7 +140,7 @@ describe("nocowboy audit full --report", () => {
     const report = readFileSync(path, "utf-8")
     expect(report).toContain("project audit report")
     expect(report).toContain("## Run summary")
-    expect(report).toContain("nocowboy audit full --report --date 2026-01-02")
+    expect(report).toContain("nocowboy audit project-audit --report --date 2026-01-02")
   })
 })
 
@@ -193,7 +193,7 @@ describe("nocowboy audit precision", () => {
   })
 })
 
-describe("nocowboy audit full --report artifact", () => {
+describe("nocowboy audit project-audit --report artifact", () => {
   test("one command writes the full report and its sidecars", async () => {
     const root = mkdtempSync(join(tmpdir(), "nocowboy-audit-full-report-"))
     roots.push(root)
@@ -226,7 +226,7 @@ describe("nocowboy audit full --report artifact", () => {
   })
 })
 
-describe("nocowboy audit full --report guards", () => {
+describe("nocowboy audit project-audit --report guards", () => {
   test("refuses a language-filtered report instead of misreading the baselines", async () => {
     const output: string[] = []
     const code = await runFull(

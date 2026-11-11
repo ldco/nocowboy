@@ -43,7 +43,7 @@ import { MCP_PROFILE } from "./mcp"
 import { WEB_PROFILE } from "./web"
 
 const RULE_VERSION = "1.0.0"
-const REPRO = "nocowboy audit full"
+const REPRO = "nocowboy audit project-audit"
 const GATE_TIMEOUT_MS = 20 * 60 * 1000
 const GATE_BUDGET_MS = 45 * 60 * 1000
 const MAX_EVIDENCE_LINES = 5

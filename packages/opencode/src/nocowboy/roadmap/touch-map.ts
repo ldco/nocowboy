@@ -3,7 +3,7 @@
 // `depends_on` proves *declared* independence, not file independence. Two
 // items with no declared dependency can still edit the same file, the same
 // subsystem, or a file and its one-hop importer. A per-item reviewer cannot see
-// that, and audit #2 (the whole-roadmap verifier) only sees it after both
+// that, and completion-audit (the whole-roadmap verifier) only sees it after both
 // merges. This module is the cheap deterministic precheck in between:
 //
 //   - at batch selection it compares each ready item's *declared* zone (the

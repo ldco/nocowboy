@@ -10,7 +10,7 @@
  *                   docs/roadmap-finished.json — the full check
  *
  * Runs in pre-commit with `--changed` AFTER scripts/generate-docs.ts, and in
- * audit #2 / release with `--all`. See docs/features/roadmap-active-split.md.
+ * completion-audit / release with `--all`. See docs/features/roadmap-active-split.md.
  */
 
 import { readFileSync, existsSync, statSync, readdirSync } from "node:fs";
@@ -89,7 +89,7 @@ function runSpawn(bin: string, args: string[], cwd?: string): { ok: boolean; out
 /**
  * Async twin of `runSpawn`, so independent checks can overlap.
  *
- * Most of a full audit is process startup, not test time: 272 test directives
+ * Most of a completion audit is process startup, not test time: 272 test directives
  * were 272 sequential `bun test` launches, so the run was one process at a
  * time for ten minutes. The pool below keeps the same work, the same timeouts
  * and the same output contract — it just stops serialising it.
@@ -252,7 +252,7 @@ function directiveKey(v: VerifyDef): string | undefined {
  *
  * `file`/`grep`/attestation checks are milliseconds and run inline. The pool
  * exists for the three directive types that spawn a process: in this repo a
- * full audit is 272 `bun test` launches, and one-at-a-time is why `--all` took
+ * completion audit is 272 `bun test` launches, and one-at-a-time is why `--all` took
  * ten minutes. Four concurrent tests is the project's own default isolation
  * width (`packages/opencode/script/test-runner.ts`), so it does not introduce a
  * cross-file race the suite was not already designed for.
@@ -312,7 +312,7 @@ async function main(): Promise<number> {
   );
   if (unreviewed.length > 0) {
     console.error("❌ Active features marked done without a passing audit:");
-    for (const feature of unreviewed) console.error(`   ${feature.id}: use status "merged" until roadmap_audit passes`);
+    for (const feature of unreviewed) console.error(`   ${feature.id}: use status "merged" until completion_audit passes`);
     return 1;
   }
 
@@ -340,7 +340,7 @@ async function main(): Promise<number> {
   if (noTests) {
     // Pre-commit is a gate, not a test suite: `test` directives are the
     // level-B cost and two of them (tui-comprehensive, roadmap-sidebar) stall
-    // a commit for minutes. `--all` still runs them for release / audit #2.
+    // a commit for minutes. `--all` still runs them for release / completion-audit.
     const skipped = runs.reduce((n, r) => n + r.directives.filter((d) => d.type === "test").length, 0)
     runs = runs
       .map((r) => ({ ...r, directives: r.directives.filter((d) => d.type !== "test") }))
@@ -374,7 +374,7 @@ async function main(): Promise<number> {
     selection.mode === "changed"
       ? `targeted audit (level A) — ${runs.length} features intersect the changed files`
       : selection.mode === "all"
-        ? `full audit (level B) — ${runs.length} completed features across the active plan and the finished archive`
+        ? `completion audit (level B) — ${runs.length} completed features across the active plan and the finished archive`
         : `active plan — ${runs.length} completed features (implemented history is not re-run; use --all for everything)`;
   console.log(`\n📋 ${scopeLabel}\n`);
 

@@ -711,7 +711,7 @@ function ActivityTab(props: { sessionID: string }) {
   const working = createMemo(() => sessionStatus() !== "idle")
   const runningTools = createMemo(() => entries().filter((entry) => entry.status === "running"))
   const activeProcesses = createMemo(() => processes().filter((item) => !processTerminal(item.status)))
-  const auditing = createMemo(() => runningTools().some((entry) => entry.tool === "roadmap_audit"))
+  const auditing = createMemo(() => runningTools().some((entry) => entry.tool === "completion_audit"))
   // A fingerprint of everything that proves work is moving: message count, tool
   // states and streamed text length. It deliberately excludes the 1s clock so a
   // ticking `now()` can never fake a heartbeat.

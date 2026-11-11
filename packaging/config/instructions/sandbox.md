@@ -11,7 +11,7 @@ execution isolation comes from the worker sandbox profile applied by
 | `auto` | Git isolation; Docker for `risk: high`. |
 | `git` | Files only — no execution isolation. |
 | `docker` | Container with the worktree as its only mount, no network. |
-| `off` | Human waiver only (`owner`, `reason`, `expires`); audit #2 reports it. |
+| `off` | Human waiver only (`owner`, `reason`, `expires`); completion-audit reports it. |
 
 ## What the profile guarantees
 

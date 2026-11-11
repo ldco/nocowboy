@@ -424,12 +424,12 @@ export const Info = Schema.Struct({
         }),
       ).annotate({
         description:
-          "Audit orchestrator: the domains a bare `audit full --all` runs, how many may run at once, the shared wall-clock/token/USD budget, and whether a completed domain resumes from the checkpoint.",
+          "Audit orchestrator: the domains a bare `audit project-audit --all` runs, how many may run at once, the shared wall-clock/token/USD budget, and whether a completed domain resumes from the checkpoint.",
       }),
     }),
   ).annotate({
     description:
-      "Adversarial finding verification, the live semantic pass and the audit model policy. verify: the independent verifier agent/model, an optional read-only permission ruleset (validated; writes are always refused), whether it may run a repro, the repro hard timeout (default 120000ms), and the live verifier call timeout/retries. semantic: the model/agent that reviews graph slices, per-subsystem timeout and retries, the cumulative USD and token budgets, and the slice symbol/edge caps. domains: per-domain detector/specialist models. report: the synthesis model. egress: provider allow/deny/domestic list and the 152-ФЗ regime. budget: per-run/domain/batch/item spend limits and the exhausted-budget behaviour. orchestrator: the domains a bare `audit full --all` runs, how many may run at once, the shared wall-clock/token/USD budget, and whether a completed domain resumes from the checkpoint.",
+      "Adversarial finding verification, the live semantic pass and the audit model policy. verify: the independent verifier agent/model, an optional read-only permission ruleset (validated; writes are always refused), whether it may run a repro, the repro hard timeout (default 120000ms), and the live verifier call timeout/retries. semantic: the model/agent that reviews graph slices, per-subsystem timeout and retries, the cumulative USD and token budgets, and the slice symbol/edge caps. domains: per-domain detector/specialist models. report: the synthesis model. egress: provider allow/deny/domestic list and the 152-ФЗ regime. budget: per-run/domain/batch/item spend limits and the exhausted-budget behaviour. orchestrator: the domains a bare `audit project-audit --all` runs, how many may run at once, the shared wall-clock/token/USD budget, and whether a completed domain resumes from the checkpoint.",
   }),
   budget: Schema.optional(
     Schema.Struct({
@@ -645,7 +645,7 @@ export const Info = Schema.Struct({
           expires: Schema.String.annotate({ description: "ISO date after which the waiver no longer applies." }),
         }),
       ).annotate({
-        description: 'Human waiver required for mode "off": owner, reason and an ISO expiry. Audit #2 reports every waived item.',
+        description: 'Human waiver required for mode "off": owner, reason and an ISO expiry. Completion audit reports every waived item.',
       }),
     }),
   ).annotate({
@@ -808,7 +808,7 @@ export const Info = Schema.Struct({
       // no upper bound otherwise (incident 2026-11-04: 67 minutes `running`).
       tool_timeout_ms: Schema.optional(PositiveInt).annotate({
         description:
-          "Hard wall-clock deadline for one tool call in milliseconds. Default 20 minutes; worktree 30, roadmap_audit 65, task 60. Interactive tools (question, suggest) are exempt. 0 is not accepted: a call is never unbounded.",
+          "Hard wall-clock deadline for one tool call in milliseconds. Default 20 minutes; worktree 30, completion_audit 65, task 60. Interactive tools (question, suggest) are exempt. 0 is not accepted: a call is never unbounded.",
       }),
       tool_timeout_by_tool: Schema.optional(Schema.Record(Schema.String, PositiveInt)).annotate({
         description:

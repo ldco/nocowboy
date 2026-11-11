@@ -221,7 +221,7 @@ describe("auto-merge on an APPROVED verdict", () => {
     expect(readPending(root)).toEqual([])
   })
 
-  it("runs audit #1 inside the merge and stops at merged, not done (audit #2 is the final gate)", async () => {
+  it("runs merge-gate inside the merge and stops at merged, not done (completion-audit is the final gate)", async () => {
     const root = tmpRepo()
     const a = await startItem(root, "a")
     writeFileSync(path.join(a, "a.txt"), "a\n")
@@ -236,7 +236,7 @@ describe("auto-merge on an APPROVED verdict", () => {
     expect(checks.every((check) => check.ok)).toBe(true)
     expect(checks.map((check) => check.name)).toContain("branch-in-trunk-history")
 
-    // Audit #2 is the only thing that may promote the item: the auto-merge
+    // Completion audit is the only thing that may promote the item: the auto-merge
     // stops at `merged`.
     expect(readFeatureStatus(root, "a")).toBe("merged")
 
@@ -433,7 +433,7 @@ describe("batched drain through the verified stack", () => {
     expect(digest.text).toContain("FAIL b")
   })
 
-  it("runs audit #2 after the queue drains, over EVERY merge it landed", async () => {
+  it("runs completion-audit after the queue drains, over EVERY merge it landed", async () => {
     const root = tmpRepo()
     const a = await startItem(root, "a")
     const b = await startItem(root, "b")
@@ -455,7 +455,7 @@ describe("batched drain through the verified stack", () => {
           pending: readPending(audited),
           merged: roadmap.features.filter((feature: { status: string }) => feature.status === "merged").map((feature: { id: string }) => feature.id),
         })
-        return { ran: true, pending: false, text: "AUDIT #2 PASS: a, b" }
+        return { ran: true, pending: false, text: "COMPLETION AUDIT PASS: a, b" }
       },
     })
 
@@ -463,15 +463,15 @@ describe("batched drain through the verified stack", () => {
     expect(audits).toHaveLength(1)
     expect(audits[0]?.pending).toEqual([])
     expect(audits[0]?.merged).toEqual(["a", "b"])
-    expect(result.audit).toContain("AUDIT #2 PASS")
+    expect(result.audit).toContain("COMPLETION AUDIT PASS")
 
     // The audit verdict is a durable event the conductor reads once.
     const events = takeMergeEvents(root)
     expect(events.some((event) => event.kind === "audit")).toBe(true)
-    expect(digestEvents(root, events).text).toContain("AUDIT #2 PASS")
+    expect(digestEvents(root, events).text).toContain("COMPLETION AUDIT PASS")
   })
 
-  it("does not run audit #2 for a bare drain without a session", async () => {
+  it("does not run completion-audit for a bare drain without a session", async () => {
     const root = tmpRepo()
     const a = await startItem(root, "a")
     writeFileSync(path.join(a, "a.txt"), "a\n")

@@ -287,7 +287,7 @@ export interface ReleaseReportArgs {
 /**
  * `nocowboy audit release-report` — the self-application artifact.
  *
- * Runs the full audit on this repository and writes
+ * Runs the project audit on this repository and writes
  * `docs/releases/<version>-audit.md`: findings, confidence sections, baseline
  * shrink/budget, clean-corpus precision and the adversarial verdicts when an
  * attestation file is supplied. The release path invokes exactly this command.
@@ -539,8 +539,9 @@ export interface FullArgs {
   expires?: string
   json?: boolean
   /**
-   * Run the agent audit. Defaults to true: `audit full` is a code audit, not a
-   * scan. `--no-audit` is the debug escape hatch and prints a scan-only run.
+   * Run the agent audit. Defaults to true: `audit project-audit` is a code
+   * audit, not a scan. `--no-audit` is the debug escape hatch and prints a
+   * scan-only run.
    */
   audit?: boolean
   /** Retained alias for `--audit`; the semantic pass is the actual audit. */
@@ -548,13 +549,14 @@ export interface FullArgs {
   /** Offline override: verdict file produced out of process. */
   semanticOutput?: string
   /**
-   * Write the durable full-audit report (`docs/audit/<date>-audit.md`) plus its
-   * JSON/SARIF sidecars from this run instead of only printing the workflow text.
+   * Write the durable project-audit report (`docs/audit/<date>-project-audit.md`)
+   * plus its JSON/SARIF sidecars from this run instead of only printing the
+   * workflow text.
    */
   report?: boolean
   /** Deterministic report date (`YYYY-MM-DD`); defaults to the last commit date. */
   date?: string
-  /** Report artifact path; defaults to `docs/audit/<date>-audit.md`. */
+  /** Report artifact path; defaults to `docs/audit/<date>-project-audit.md`. */
   out?: string
   /** Independent verifier verdicts for the report's adversarial section. */
   attestations?: string
@@ -583,7 +585,7 @@ export interface FullArgs {
 }
 
 /**
- * Repository root for a bare `nocowboy audit full` invocation. The CLI is often
+ * Repository root for a bare `nocowboy audit project-audit` invocation. The CLI is often
  * run from `packages/opencode` (package scripts), so walk up to the first
  * directory that owns `docs/roadmap.json`; fall back to the working directory.
  */
@@ -630,7 +632,7 @@ interface ResolvedAuditAgent {
 }
 
 /**
- * Build the audit agent shared by `audit full` and `audit diff`.
+ * Build the audit agent shared by `audit project-audit` and `audit diff`.
  *
  * The agent audit is the default for both commands. An offline verdict file
  * stays available for tests and out-of-process runs; otherwise the configured
@@ -709,7 +711,7 @@ interface SemanticPass {
 
 /**
  * Build the semantic pass `--semantic` asks for: either the offline verdict file
- * or the live configured model. Shared by `audit full` and the orchestrator, so
+ * or the live configured model. Shared by `audit project-audit` and the orchestrator, so
  * both entry points resolve the model the same way.
  */
 async function createSemanticPass(
@@ -750,7 +752,7 @@ async function createSemanticPass(
   }
 }
 
-/** `nocowboy audit full` — full-scope run, ratcheted against the tracked baseline. */
+/** `nocowboy audit project-audit` — full-scope run (`full` is a one-release alias), ratcheted against the tracked baseline. */
 export async function runFull(args: FullArgs = {}, io: AuditIO = consoleIO, deps: FullDeps = {}): Promise<number> {
   // `--all` / `--project` / `--completion` select the audit orchestrator: one
   // run, one budget, one artifact per domain. Every other flag keeps its
@@ -844,7 +846,7 @@ export async function runFull(args: FullArgs = {}, io: AuditIO = consoleIO, deps
     })
     if (!report.ok) {
       const reason = report.cancelled ? "cancelled" : (report.error ?? "unknown error")
-      io.err(`audit: the full-audit report was not written: ${reason}`)
+      io.err(`audit: the project-audit report was not written: ${reason}`)
     }
   }
   const text = args.json
@@ -929,7 +931,7 @@ function orchestratorDomains(args: FullArgs): OrchestratorDomainId[] {
 }
 
 /**
- * `nocowboy audit full --all` (and `--project` / `--completion`).
+ * `nocowboy audit project-audit --all` (and `--project` / `--completion`).
  *
  * One run collects the selected domains under a shared budget. The completion
  * domain is the only one that can promote `merged` to `done`, and it is strictly
@@ -956,7 +958,7 @@ export async function runOrchestratedAudit(
     ["--puppetmaster", args.puppetmaster === true],
   ] as const) {
     if (!set) continue
-    io.err(`audit: ${flag} is not supported with --all/--project/--completion; run \`audit full\` without them`)
+    io.err(`audit: ${flag} is not supported with --all/--project/--completion; run \`audit project-audit\` without them`)
     return 1
   }
   if (args.semantic && !domains.includes("project")) {
@@ -1105,7 +1107,7 @@ export async function runBaseline(
   io: AuditIO = consoleIO,
 ): Promise<number> {
   const command: BaselineCommandArgs = {
-    // Same project-root discovery as `audit full`: a bare invocation from
+    // Same project-root discovery as `audit project-audit`: a bare invocation from
     // `packages/opencode` (the package script) must scan the whole project.
     root: resolveRoot(args.root),
     ...(args.outputRoot ? { outputRoot: args.outputRoot } : {}),
@@ -1498,6 +1500,165 @@ export async function runDeps(args: DepsArgs = {}, io: AuditIO = consoleIO): Pro
   return 0
 }
 
+/** Canonical description shared by the top-level and `audit` subgroup project-audit commands. */
+export const PROJECT_AUDIT_DESCRIBE =
+  "project audit: agent pass + scan over the whole tree (use the scan command for 0 LLM); `full` is a one-release alias"
+
+/** Arguments of the project audit command (shared by both CLI surfaces). */
+export type ProjectAuditArgs = {
+  root?: string
+  language?: string
+  baseline?: string
+  seen?: string
+  updateBaseline: boolean
+  reason?: string
+  owner?: string
+  expires?: string
+  json: boolean
+  audit: boolean
+  semantic: boolean
+  semanticOutput?: string
+  report: boolean
+  out?: string
+  date?: string
+  attestations?: string
+  legalAttestations?: string
+  uiAttestations?: string
+  puppetmaster?: boolean
+  all?: boolean
+  project?: boolean
+  completion?: boolean
+  concurrency?: number
+  maxDurationMs?: number
+  maxTokens?: number
+  maxCostUsd?: number
+  resume?: boolean
+}
+
+/** Options of the project audit command, shared by `project-audit` and `audit project-audit`. */
+export function projectAuditBuilder(y: Argv) {
+  return y
+    .option("root", { type: "string", describe: "project root; defaults to the current directory" })
+    .option("language", { type: "string", describe: "limit the run to one language or extension" })
+    .option("baseline", { type: "string", describe: "baseline file; defaults to scripts/audit-baseline.json" })
+    .option("seen", { type: "string", describe: "seen-state file; defaults to .nocowboy/audit/seen.json" })
+    .option("update-baseline", {
+      type: "boolean",
+      default: false,
+      describe: "accept the current findings into the workflow baseline (requires --reason)",
+    })
+    .option("reason", {
+      type: "string",
+      describe: "why the baseline growth is accepted; mandatory with --update-baseline",
+    })
+    .option("owner", {
+      type: "string",
+      describe: "accountable owner for the accepted ids; defaults to the notes store owner",
+    })
+    .option("expires", {
+      type: "string",
+      describe: "ISO expiry (YYYY-MM-DD) for the accepted ids; defaults to the notes store expiry",
+    })
+    .option("json", { type: "boolean", default: false, describe: "output the run as JSON" })
+    .option("report", {
+      type: "boolean",
+      default: false,
+      describe: "write docs/audit/<date>-project-audit.md from this run",
+    })
+    .option("out", {
+      type: "string",
+      describe: "report artifact path; defaults to docs/audit/<date>-project-audit.md",
+    })
+    .option("date", { type: "string", describe: "deterministic report date (YYYY-MM-DD); defaults to the last commit date" })
+    .option("audit", {
+      type: "boolean",
+      default: true,
+      describe: "run the agent audit (default; --no-audit is a scan-only debug run)",
+    })
+    .option("semantic", {
+      type: "boolean",
+      default: false,
+      describe: "alias for --audit, retained for one release",
+    })
+    .option("semantic-output", {
+      type: "string",
+      describe: "offline override: read semantic verdicts from this file instead of running the model",
+    })
+    .option("attestations", {
+      type: "string",
+      describe: "independent verifier verdicts JSON file (adversarial section)",
+    })
+    .option("legal-attestations", {
+      type: "string",
+      describe: "152-FZ legal attestations JSON file (witness/date/reference per control)",
+    })
+    .option("ui-attestations", {
+      type: "string",
+      describe: "UI/UX manual-control attestations JSON file (witness/date/reference per control)",
+    })
+    .option("puppetmaster", {
+      type: "boolean",
+      default: false,
+      describe: "run the PuppetMaster 4 profile (static + native gates) in the report (opt-in)",
+    })
+    .option("all", {
+      type: "boolean",
+      default: false,
+      describe: "run every audit domain (project + completion) in one budgeted run",
+    })
+    .option("project", {
+      type: "boolean",
+      default: false,
+      describe: "orchestrator: run only the project audit (rules + StackPacks + optional semantic/verifier)",
+    })
+    .option("completion", {
+      type: "boolean",
+      default: false,
+      describe: "orchestrator: run only the completion audit (0 LLM; promotes merged work)",
+    })
+    .option("concurrency", { type: "number", describe: "orchestrator: domains that may run at once" })
+    .option("max-duration-ms", { type: "number", describe: "orchestrator: wall-clock budget in milliseconds" })
+    .option("max-tokens", { type: "number", describe: "orchestrator: token budget" })
+    .option("max-cost-usd", { type: "number", describe: "orchestrator: USD budget" })
+    .option("resume", {
+      type: "boolean",
+      describe: "orchestrator: resume completed domains from the checkpoint (default true)",
+    })
+}
+
+/** One project audit run, shared by `project-audit` and `audit project-audit`. */
+export async function runProjectAudit(args: ProjectAuditArgs): Promise<number> {
+  return runFull({
+    root: args.root,
+    language: args.language,
+    baseline: args.baseline,
+    seen: args.seen,
+    updateBaseline: args.updateBaseline,
+    reason: args.reason,
+    owner: args.owner,
+    expires: args.expires,
+    json: args.json,
+    audit: args.audit,
+    semantic: args.semantic,
+    semanticOutput: args.semanticOutput,
+    report: args.report,
+    out: args.out,
+    date: args.date,
+    attestations: args.attestations,
+    legalAttestations: args.legalAttestations,
+    uiAttestations: args.uiAttestations,
+    puppetmaster: args.puppetmaster,
+    all: args.all,
+    project: args.project,
+    completion: args.completion,
+    concurrency: args.concurrency,
+    maxDurationMs: args.maxDurationMs,
+    maxTokens: args.maxTokens,
+    maxCostUsd: args.maxCostUsd,
+    resume: args.resume,
+  })
+}
+
 export const AuditCommand = cmd({
   command: "audit",
   describe: "audit the codebase: rule catalog and findings report",
@@ -1606,7 +1767,7 @@ export const AuditCommand = cmd({
       })
       .command({
         command: "release-report",
-        describe: "run the full audit and write docs/releases/<version>-audit.md",
+        describe: "run the self-application audit and write docs/releases/<version>-audit.md",
         builder: (y: Argv) =>
           y
             .option("version", {
@@ -1779,6 +1940,9 @@ export const AuditCommand = cmd({
           gate: boolean
           json: boolean
         }) => {
+          console.error(
+            "deprecated: `audit scan` is a one-release alias of `scan`; removed after v1.27.0",
+          )
           const code = await runScan({
             ...(args.root ? { root: args.root } : {}),
             mode: args.diff ? "diff" : "full",
@@ -1793,155 +1957,15 @@ export const AuditCommand = cmd({
         },
       })
       .command({
-        command: "full",
-        describe: "project audit: agent audit + scan over the whole tree (use `audit scan` for 0 LLM)",
-        builder: (y: Argv) =>
-          y
-            .option("root", { type: "string", describe: "project root; defaults to the current directory" })
-            .option("language", { type: "string", describe: "limit the run to one language or extension" })
-            .option("baseline", { type: "string", describe: "baseline file; defaults to scripts/audit-baseline.json" })
-            .option("seen", { type: "string", describe: "seen-state file; defaults to .nocowboy/audit/seen.json" })
-            .option("update-baseline", {
-              type: "boolean",
-              default: false,
-              describe: "accept the current findings into the workflow baseline (requires --reason)",
-            })
-            .option("reason", {
-              type: "string",
-              describe: "why the baseline growth is accepted; mandatory with --update-baseline",
-            })
-            .option("owner", {
-              type: "string",
-              describe: "accountable owner for the accepted ids; defaults to the notes store owner",
-            })
-            .option("expires", {
-              type: "string",
-              describe: "ISO expiry (YYYY-MM-DD) for the accepted ids; defaults to the notes store expiry",
-            })
-            .option("json", { type: "boolean", default: false, describe: "output the run as JSON" })
-            .option("report", {
-              type: "boolean",
-              default: false,
-              describe: "write docs/audit/<date>-project-audit.md from this run",
-            })
-            .option("out", { type: "string", describe: "report artifact path; defaults to docs/audit/<date>-project-audit.md" })
-            .option("date", { type: "string", describe: "deterministic report date (YYYY-MM-DD); defaults to the last commit date" })
-            .option("audit", {
-              type: "boolean",
-              default: true,
-              describe: "run the agent audit (default; --no-audit is a scan-only debug run)",
-            })
-            .option("semantic", {
-              type: "boolean",
-              default: false,
-              describe: "alias for --audit, retained for one release",
-            })
-            .option("semantic-output", {
-              type: "string",
-              describe: "offline override: read semantic verdicts from this file instead of running the model",
-            })
-            .option("out", {
-              type: "string",
-              describe: "report artifact path; defaults to docs/audit/<date>-project-audit.md",
-            })
-            .option("attestations", {
-              type: "string",
-              describe: "independent verifier verdicts JSON file (adversarial section)",
-            })
-            .option("legal-attestations", {
-              type: "string",
-              describe: "152-FZ legal attestations JSON file (witness/date/reference per control)",
-            })
-            .option("ui-attestations", {
-              type: "string",
-              describe: "UI/UX manual-control attestations JSON file (witness/date/reference per control)",
-            })
-            .option("puppetmaster", {
-              type: "boolean",
-              default: false,
-              describe: "run the PuppetMaster 4 profile (static + native gates) in the report (opt-in)",
-            })
-            .option("all", {
-              type: "boolean",
-              default: false,
-              describe: "run every audit domain (project + completion) in one budgeted run",
-            })
-            .option("project", {
-              type: "boolean",
-              default: false,
-              describe: "orchestrator: run only the project audit (rules + StackPacks + optional semantic/verifier)",
-            })
-            .option("completion", {
-              type: "boolean",
-              default: false,
-              describe: "orchestrator: run only the completion audit (0 LLM; promotes merged work)",
-            })
-            .option("concurrency", { type: "number", describe: "orchestrator: domains that may run at once" })
-            .option("max-duration-ms", { type: "number", describe: "orchestrator: wall-clock budget in milliseconds" })
-            .option("max-tokens", { type: "number", describe: "orchestrator: token budget" })
-            .option("max-cost-usd", { type: "number", describe: "orchestrator: USD budget" })
-            .option("resume", {
-              type: "boolean",
-              describe: "orchestrator: resume completed domains from the checkpoint (default true)",
-            }),
-        handler: async (args: {
-          root?: string
-          language?: string
-          baseline?: string
-          seen?: string
-          updateBaseline: boolean
-          reason?: string
-          owner?: string
-          expires?: string
-          json: boolean
-          audit: boolean
-          semantic: boolean
-          semanticOutput?: string
-          report: boolean
-          out?: string
-          date?: string
-          attestations?: string
-          legalAttestations?: string
-          uiAttestations?: string
-          puppetmaster?: boolean
-          all?: boolean
-          project?: boolean
-          completion?: boolean
-          concurrency?: number
-          maxDurationMs?: number
-          maxTokens?: number
-          maxCostUsd?: number
-          resume?: boolean
-        }) => {
-          const code = await runFull({
-            root: args.root,
-            language: args.language,
-            baseline: args.baseline,
-            seen: args.seen,
-            updateBaseline: args.updateBaseline,
-            reason: args.reason,
-            owner: args.owner,
-            expires: args.expires,
-            json: args.json,
-            audit: args.audit,
-            semantic: args.semantic,
-            semanticOutput: args.semanticOutput,
-            report: args.report,
-            out: args.out,
-            date: args.date,
-            attestations: args.attestations,
-            legalAttestations: args.legalAttestations,
-            uiAttestations: args.uiAttestations,
-            puppetmaster: args.puppetmaster,
-            all: args.all,
-            project: args.project,
-            completion: args.completion,
-            concurrency: args.concurrency,
-            maxDurationMs: args.maxDurationMs,
-            maxTokens: args.maxTokens,
-            maxCostUsd: args.maxCostUsd,
-            resume: args.resume,
-          })
+        command: "project-audit",
+        aliases: ["full"],
+        describe: PROJECT_AUDIT_DESCRIBE,
+        builder: projectAuditBuilder,
+        handler: async (args: ProjectAuditArgs) => {
+          console.error(
+            "deprecated: `audit project-audit` (and `audit full`) is a one-release alias of `project-audit`; removed after v1.27.0",
+          )
+          const code = await runProjectAudit(args)
           if (code !== 0) process.exitCode = code
         },
       })

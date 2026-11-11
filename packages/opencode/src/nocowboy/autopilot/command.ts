@@ -1,8 +1,8 @@
 import type { Command } from "@/command"
 import AUTOPILOT from "./autopilot.txt"
 import COMMIT_CLEAN from "./commit-clean.txt"
-import ROADMAP_AUDIT from "./roadmap-audit.txt"
-import AUDIT from "./audit.txt"
+import COMPLETION_AUDIT from "./completion-audit.txt"
+import PROJECT_AUDIT from "./project-audit.txt"
 
 /**
  * /autopilot [scope] — the unattended *mode*.
@@ -46,41 +46,43 @@ export function roadmapCommand(): Command.Info {
 }
 
 /**
- * /roadmap-audit — run audit #2 in the trunk and settle every merged item.
+ * /completion-audit — run the completion audit in the trunk and settle every merged item.
  *
  * The harness intercepts it deterministically, exactly like `/commit-clean`;
- * the template is only the fallback if that interception is unreachable. Without
- * this command gives the operator a keyboard path for a merged item that the
- * out of review — the audit could only be triggered from an agent turn.
+ * the template is only the fallback if that interception is unreachable. It
+ * gives the operator a keyboard path to settle merged items, which otherwise
+ * could only be settled from an agent turn. `roadmap-audit` remains a
+ * one-release alias (see docs/reference/audit-terminology.md).
  */
-export function roadmapAuditCommand(): Command.Info {
+export function completionAuditCommand(): Command.Info {
   return {
-    name: "roadmap-audit",
-    description: "Run audit #2 — verify the merged trunk and promote or return every merged item",
-    when: "When the roadmap shows items in review and you want the whole-roadmap audit to accept or reject them.",
+    name: "completion-audit",
+    description: "Run the completion audit — verify the merged trunk and promote or return every merged item",
+    when: "When the roadmap shows merged items and you want the completion audit to accept or reject them.",
     agent: "auto",
-    template: ROADMAP_AUDIT,
+    template: COMPLETION_AUDIT,
     hints: [],
   }
 }
 
 /**
- * /audit — run the project audit (agent audit + scan) and write
+ * /project-audit — run the project audit (agent pass + scan) and write
  * docs/audit/<date>-project-audit.md.
  *
- * The harness intercepts it deterministically, like `/roadmap-audit`: the
+ * The harness intercepts it deterministically, like `/completion-audit`: the
  * command is the user-facing entry point for the same full-scope project audit
  * the TUI action starts, and the template is only the fallback if that
  * interception is unreachable. It never imports the backlog and never touches
- * docs/roadmap.json.
+ * docs/roadmap.json. `audit` remains a one-release alias (see
+ * docs/reference/audit-terminology.md).
  */
-export function auditCommand(): Command.Info {
+export function projectAuditCommand(): Command.Info {
   return {
-    name: "audit",
+    name: "project-audit",
     description: "Run the project audit (agents + scan) and write docs/audit/<date>-project-audit.md",
     when: "When you want a Codex-level code audit at the current HEAD: agents read the code against requirements, the deterministic scan runs alongside them, and both land in a durable report.",
     agent: "auto",
-    template: AUDIT,
+    template: PROJECT_AUDIT,
     hints: [],
   }
 }

@@ -357,7 +357,7 @@ export const ReviewVerdictTool = Tool.define(
               : applied.outcome === "merged"
                 ? [
                     `Merged into the trunk${applied.sha ? ` at ${applied.sha.slice(0, 12)}` : ""} with no model turn between the verdict and the merge.`,
-                    "Audit #1 ran inside the merge; audit #2 remains the final gate before the item becomes done.",
+                    "Merge gate ran inside the merge; completion-audit remains the final gate before the item becomes done.",
                   ]
                 : applied.outcome === "queued"
                   ? [
@@ -402,7 +402,7 @@ export const ReviewVerdictTool = Tool.define(
             `required domain checks: ${required.length === 0 ? "(none)" : required.map((item) => item.id).join(", ")}`,
             ...samplingLines,
             ...mergeLines.filter(Boolean),
-            ...(applied.audit ? ["", "AUDIT #2 (after the queue drained, over every merge it landed):", applied.audit] : []),
+            ...(applied.audit ? ["", "COMPLETION AUDIT (after the queue drained, over every merge it landed):", applied.audit] : []),
           ]
           return {
             title: `Review ${params.verdict} — ${feature}`,

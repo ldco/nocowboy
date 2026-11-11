@@ -15386,7 +15386,7 @@
     {
       "at": "2026-11-09T16:52:21.340Z",
       "kind": "graph",
-      "reason": "1.25.0 audit #2: the scan no longer reports these 19 graph/dead-exports records — 8 gained a production consumer, 10 are covered by a module namespace access, 1 by a named test import; no live finding and no public API removed",
+      "reason": "1.25.0 completion-audit: the scan no longer reports these 19 graph/dead-exports records — 8 gained a production consumer, 10 are covered by a module namespace access, 1 by a named test import; no live finding and no public API removed",
       "owner": "nocowboy-core",
       "expires": "2026-12-31",
       "removed": [

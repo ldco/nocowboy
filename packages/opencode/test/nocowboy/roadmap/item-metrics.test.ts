@@ -355,7 +355,7 @@ describe("audit outcome", () => {
     const [item] = store.loadRun("run-a")
     expect(item!.status).toBe("in_progress")
     expect(item!.phases.audit.state).toBe("failed")
-    expect(item!.blockedReason).toBe("audit #2 failed")
+    expect(item!.blockedReason).toBe("completion-audit failed")
   })
 })
 

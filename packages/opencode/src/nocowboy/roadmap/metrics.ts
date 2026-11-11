@@ -775,7 +775,7 @@ export function createFileMetricsSink(input: { root: string; run: string; now?: 
 // ── Audit integration ──────────────────────────────────────────────────────
 
 /**
- * Record the outcome of audit #2 for every item that was merged into the trunk.
+ * Record the outcome of completion-audit for every item that was merged into the trunk.
  * A PASS promotes the item to done; a FAIL returns it to in_progress with an
  * explicit reason. Persisted output is never stored (it may contain paths).
  */
@@ -806,7 +806,7 @@ export function recordAuditOutcome(input: {
       phase: "audit",
       state: input.ok ? "done" : "failed",
       status: input.ok ? "done" : "in_progress",
-      blockedReason: input.ok ? null : "audit #2 failed",
+      blockedReason: input.ok ? null : "completion-audit failed",
       at,
     })
     if (input.ok) sink.complete({ item, status: "done", at })

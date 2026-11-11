@@ -234,6 +234,12 @@ describe("parsers", () => {
     expect(classified.allowed.map((entry) => entry.path)).toEqual(["docs/roadmap.json", "docs/features/item.md"])
     expect(classified.blocked.map((entry) => entry.path)).toEqual(["src/app.ts", "docs/features/moved.md"])
     expect(classifyTrunkChanges(parseStatus("R  src/a.ts -> src/b.ts")).blocked).toHaveLength(1)
+    // Harness state the gates write themselves (the batch-review ledger) is
+    // neither committed nor allowed to block a merge.
+    expect(classifyTrunkChanges(parseStatus("?? .nocowboy/audit/batch-review.json")).blocked).toEqual([])
+    expect(classifyTrunkChanges(parseStatus("?? .nocowboy/audit/batch-review.json")).allowed).toEqual([])
+    // A real change that only moves into that directory still blocks.
+    expect(classifyTrunkChanges(parseStatus("R  .nocowboy/audit/x.json -> src/a.ts")).blocked).toHaveLength(1)
   })
 
   it("recognises the one backlog folder and its archives", () => {
@@ -410,7 +416,7 @@ describe("task worktree lifecycle", () => {
     expect(result.audit.ok).toBe(true)
     expect(result.audit.checks.map((check) => check.name)).toContain("head-is-branch-tip")
     expect(read(root, "feature.ts")).toBe("export const value = 1\n")
-    // A finished implementation lands in review, never done: only audit #2 may
+    // A finished implementation lands in review, never done: only completion-audit may
     // promote it, so the item stays in the active roadmap with its trail.
     const active = JSON.parse(read(root, "docs/roadmap.json"))
     expect(active.features).toHaveLength(1)
@@ -498,9 +504,9 @@ describe("task worktree lifecycle", () => {
     expect(read(root, "docs/backlog/TASK-human-idea.md")).toBe("# human idea\n")
   })
 
-  it("rolls the trunk back when audit #1 fails and preserves uncommitted trunk edits", async () => {
+  it("rolls the trunk back when merge-gate fails and preserves uncommitted trunk edits", async () => {
     const root = tmpRepo()
-    // A post-merge hook dirties the trunk after the ff merge, so audit #1 fails.
+    // A post-merge hook dirties the trunk after the ff merge, so merge-gate fails.
     // Override any global core.hooksPath so this repo's hook is the one git runs.
     git(root, "config", "core.hooksPath", ".git/hooks")
     mkdirSync(path.join(root, ".git", "hooks"), { recursive: true })
@@ -975,7 +981,7 @@ describe("merge proof gates", () => {
     expect(reviewed.ok).toBe(true)
     recordReview(root, "item-1")
 
-    // Fail AFTER verify (audit #1 sees a dirty trunk) to force a retry.
+    // Fail AFTER verify (merge-gate sees a dirty trunk) to force a retry.
     git(root, "config", "core.hooksPath", ".git/hooks")
     mkdirSync(path.join(root, ".git", "hooks"), { recursive: true })
     const hook = path.join(root, ".git", "hooks", "post-merge")

@@ -78,7 +78,7 @@ export function readRoadmapChecklist(
 
 /**
  * The sidebar's advance action. Without a passing audit the write is downgraded
- * to `merged` (the code is in the trunk, awaiting audit #2; the result says so
+ * to `merged` (the code is in the trunk, awaiting completion-audit; the result says so
  * via `deferred`); only an item already
  * covered by a passing audit becomes terminal and is archived. The next read
  * (the component polls) shows it under "На проверке" or "✓ done N".

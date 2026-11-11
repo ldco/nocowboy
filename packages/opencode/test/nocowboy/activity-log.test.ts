@@ -72,7 +72,7 @@ describe("collectActivity", () => {
       params: {},
     })
     expect(systemStatusLine({ busy: true, auditing: true, runningTools: 2, background: 0, silentMs: 1_000 })).toEqual({
-      key: "activity.systemAuditing",
+      key: "activity.systemCompletionAudit",
       params: { tools: 2 },
     })
     expect(systemStatusLine({ busy: true, auditing: false, runningTools: 1, background: 0, silentMs: 1_000 })).toEqual({
@@ -90,7 +90,7 @@ describe("collectActivity", () => {
     ).toEqual({ key: "activity.systemWorking", params: { tools: 1 } })
     expect(
       systemStatusLine({ busy: true, auditing: true, runningTools: 1, background: 0, silentMs: 120_000 }),
-    ).toEqual({ key: "activity.systemAuditing", params: { tools: 1 } })
+    ).toEqual({ key: "activity.systemCompletionAudit", params: { tools: 1 } })
     // Only a busy turn with no tool in flight is genuinely silent.
     expect(
       systemStatusLine({ busy: true, auditing: false, runningTools: 0, background: 0, silentMs: SYSTEM_SILENT_MS }),

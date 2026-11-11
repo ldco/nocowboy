@@ -1,10 +1,10 @@
-// Audit #2 — the whole-roadmap functional audit.
+// Completion audit — the whole-roadmap functional audit.
 //
-// Audit #1 (merge integrity) is cheap and lives inside worktree finish. This
+// Merge gate (merge integrity) is cheap and lives inside worktree finish. This
 // one is expensive and must see the merged trunk after the stage was marked
 // done: it runs the project's full roadmap verifier, which executes the verify
 // directives of every done feature. The harness calls it automatically when an
-// audit is due and no stage is in progress; the roadmap_audit tool exposes the
+// audit is due and no stage is in progress; the completion_audit tool exposes the
 // same runner for manual re-runs and status.
 
 import { createHash } from "node:crypto"
@@ -107,7 +107,7 @@ export interface AuditRun {
   warnings: string[]
   /** Another audit for this project root holds the single-flight lock. */
   busy?: boolean
-  /** The full code audit (`audit full`) run as part of audit #2, when adopted. */
+  /** The full code audit (`audit project-audit`) run as part of completion-audit, when adopted. */
   codeAudit?: { command: string; ok: boolean; exitCode: number }
   /** Automatic `docs/audit/<date>-completion-audit.md` artifact written after the run. */
   fullReport?: { ok: boolean; path?: string; error?: string }
@@ -169,8 +169,8 @@ export function resolveAuditCommand(
 /**
  * The full code audit, when this checkout ships the portable CI entry point.
  *
- * Audit #2 has two halves and needs both: the roadmap verifier proves the
- * planned features still work, and `audit full` proves the *codebase* has not
+ * Completion audit has two halves and needs both: the roadmap verifier proves the
+ * planned features still work, and `audit project-audit` proves the *codebase* has not
  * grown a new confirmed finding. Without the second half a merge could regress
  * the audit while every feature's own verify directive still passes.
  */
@@ -217,7 +217,7 @@ export function head(root: string): string {
 }
 
 /**
- * Single-flight lock for audit #2.
+ * Single-flight lock for completion-audit.
  *
  * Two audits of the same checkout at once share mutable state (`build/`, the
  * database, Playwright) and turn each other's intermediate state into false
@@ -1109,14 +1109,14 @@ export function checkMergeProofs(root: string, features: any[]): MergeProofCheck
       continue
     }
     // The commit is in HEAD, but the writer's contract is an artifact: a row
-    // without one was not produced by a real finish. Audit #2 must not promote
+    // without one was not produced by a real finish. Completion audit must not promote
     // it, even if a hand edit managed to write a plausible merged_sha.
     const proof = verifyMergeArtifact(root, id, { mode: "history", mergedSha: sha })
     if (!proof.ok) {
       missingArtifact.push(id)
       continue
     }
-    // A human waiver disables execution isolation. It is legal, but audit #2
+    // A human waiver disables execution isolation. It is legal, but completion-audit
     // must report it: an invisible waiver is why the sandbox silently rotted.
     if (proof.artifact.version !== 1 && proof.artifact.sandbox?.mode === "off") {
       const waiver = proof.artifact.sandbox.waiver
@@ -1208,7 +1208,7 @@ export async function run(input: AuditInput): Promise<AuditRun> {
     }
   }
   try {
-    // The trunk writer lock serializes audit #2 with finish/merge across runner
+    // The trunk writer lock serializes completion-audit with finish/merge across runner
     // processes: an item merged mid-audit would otherwise never be covered by
     // this verdict. Reentrant when the merge-queue drain already holds it.
     // An audit may have to wait for a foreign finish/verify section: the long
@@ -1281,7 +1281,7 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
       inProgress: summary.inProgress,
     }
   }
-  // The code audit runs first: it is the cheap half of audit #2 and a failing
+  // The code audit runs first: it is the cheap half of completion-audit and a failing
   // codebase must not be promoted no matter what the roadmap verifier says.
   let codeAudit: { command: string; ok: boolean; exitCode: number; output: string; timedOut?: boolean } | undefined
   const fullCommand = input.codeAudit === false ? undefined : resolveFullAuditCommand(input.root)
@@ -1396,7 +1396,7 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
       output: [
         result.output,
         "",
-        "--- audit full (code) ---",
+        "--- audit project-audit (code) ---",
         `command: ${codeAudit.command}`,
         `exit: ${codeAudit.exitCode} (0 clean, 1 new confirmed finding, 2 incomplete)`,
         tail(codeAudit.output, 40),
@@ -1556,7 +1556,7 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
     warnings.push(...attached.warnings)
   }
 
-  // Reviewer quality: audit #2 is the escaped-defect source. A merged item the
+  // Reviewer quality: completion-audit is the escaped-defect source. A merged item the
   // audit returns was accepted by review and failed later — that is exactly the
   // defect a stamped APPROVED lets through. Record it against the run, then
   // measure precision; below threshold the guard opens a durable ticket
@@ -1910,7 +1910,7 @@ async function runScoped(args: {
 }
 
 /**
- * One canonical rendering for an audit result. The `roadmap_audit` tool and the
+ * One canonical rendering for an audit result. The `completion_audit` tool and the
  * deterministic `/roadmap-audit` command must not describe the same run
  * differently, so both call this.
  */
@@ -1922,10 +1922,10 @@ export function formatResult(
   const completion = result.mode === "completion"
   const lines = [
     completion
-      ? `Completion audit (audit #2, scoped promotion) — ${result.ok ? "PASS" : "FAIL"}${result.timedOut ? " (timeout)" : ""}`
+      ? `Completion audit (scoped promotion) — ${result.ok ? "PASS" : "FAIL"}${result.timedOut ? " (timeout)" : ""}`
       : scoped
-        ? `Scoped roadmap audit (audit #2, dependency boundary) — ${result.ok ? "PASS (early signal only)" : "FAIL"}${result.timedOut ? " (timeout)" : ""}`
-        : `Roadmap-wide audit (audit #2) — ${result.ok ? "PASS" : "FAIL"}${result.timedOut ? " (timeout)" : ""}`,
+        ? `Scoped completion audit (dependency boundary) — ${result.ok ? "PASS (early signal only)" : "FAIL"}${result.timedOut ? " (timeout)" : ""}`
+        : `Completion audit (whole roadmap) — ${result.ok ? "PASS" : "FAIL"}${result.timedOut ? " (timeout)" : ""}`,
     ...(result.command ? [`command: ${result.command}`] : []),
     ...(result.scope
       ? [
@@ -2008,7 +2008,7 @@ export function formatResult(
 
 /**
  * Open task worktrees that are not merged/done. Their items are unfinished
- * work: audit #2 must wait until they are resumed and finished.
+ * work: completion-audit must wait until they are resumed and finished.
  */
 async function worktreesBlockingAudit(root: string): Promise<string[]> {
   const listed = await TaskWorktree.status({ root })
@@ -2036,7 +2036,7 @@ async function worktreesBlockingAudit(root: string): Promise<string[]> {
 }
 
 /**
- * The harness-facing gate: run audit #2 only when it is due, no stage is in
+ * The harness-facing gate: run completion-audit only when it is due, no stage is in
  * progress, and the last failed attempt was at a different HEAD/done state.
  * The loop calls this; keeping the decision here makes it testable end-to-end.
  */
@@ -2046,7 +2046,7 @@ export async function runIfDue(input: {
   goal: Goal | undefined
 }): Promise<{ pending: boolean; ran: boolean; text: string }> {
   if (!input.goal?.roadmap) return { pending: false, ran: false, text: "" }
-  // The audit is due only when merged work waits for audit #2 AND the run has
+  // The audit is due only when merged work waits for completion-audit AND the run has
   // nothing it can start (see `auditPending`). Re-read the roadmap here so the
   // gate sees the freshest trunk, not a stale caller snapshot.
   let current = readRoadmapFile(input.root)
@@ -2115,7 +2115,7 @@ export async function runIfDue(input: {
     return {
       pending: true,
       ran: false,
-      text: `AUDIT #2 is already running for this project (${result.error}); wait for it to finish.`,
+      text: `COMPLETION AUDIT is already running for this project (${result.error}); wait for it to finish.`,
     }
   }
   if (result.error) {
@@ -2126,9 +2126,9 @@ export async function runIfDue(input: {
       pending: true,
       ran: false,
       text: [
-        `AUDIT #2 could not run: ${result.error}`,
+        `COMPLETION AUDIT could not run: ${result.error}`,
         "Pick the project's full verification command and run the audit yourself:",
-        'roadmap_audit(action="run", command="<e.g. bun run test, npm test, make check>").',
+        'completion_audit(action="run", command="<e.g. bun run test, npm test, make check>").',
         "Do not mark the stage done and do not start new work until it passes.",
       ].join("\n"),
     }

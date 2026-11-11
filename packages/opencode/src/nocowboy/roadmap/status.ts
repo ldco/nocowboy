@@ -20,16 +20,18 @@ export const KNOWN_STATUSES: ReadonlySet<string> = new Set([
 ])
 
 /**
- * The ticket is with the reviewer: its own review has not passed yet, so it is
- * not merged and no other worker may start it. Not complete.
+ * `item-review` is running: the reviewer (LLM) is checking the item against its
+ * acceptance criteria before merge. Not merged, not complete, and no other
+ * worker may start it.
  */
 export const REVIEW_STATUS = "in_review"
 
 /**
- * The ticket passed its own review and its code is merged into the trunk, but
- * the whole-roadmap audit #2 has not accepted the batch yet. A merged item is
- * NOT complete: its verify directives run in audit #2, but it does not count
- * toward progress and audit #2 is the only thing that may promote it to done.
+ * The code is in the trunk and the item is **awaiting completion-audit**.
+ * `item-review` already passed before the merge; what is missing now is the
+ * 0-LLM whole-roadmap gate. A merged item is NOT complete and NOT "reviewed":
+ * its verify directives run in the completion audit, it does not count toward
+ * progress, and only a passing completion audit may promote it to `done`.
  */
 export const MERGED_STATUS = "merged"
 
@@ -41,7 +43,9 @@ export const MERGED_STATUS = "merged"
  */
 export const LEGACY_STATUS_ALIASES: Record<string, string> = {
   backlog: "planned",
-  // Legacy "review" meant merged work awaiting audit #2.
+  // Legacy data alias: older roadmap files wrote "review" for work that is
+  // merged and awaiting completion-audit. `review` is not a status and is
+  // never written; it is only read as `merged`.
   review: MERGED_STATUS,
 }
 

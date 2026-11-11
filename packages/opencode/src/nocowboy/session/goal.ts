@@ -187,7 +187,7 @@ export function auditPending(
   const preflight = goal.preflight === true
   return (
     summary.merged.length > 0 &&
-    // A ticket still with the reviewer is not in the trunk yet: audit #2 must
+    // A ticket still with the reviewer is not in the trunk yet: completion-audit must
     // wait until every review has either merged or been sent back.
     summary.inReview.length === 0 &&
     summary.inProgress.length === 0 &&
@@ -196,7 +196,7 @@ export function auditPending(
 }
 
 /**
- * Whether the harness should run audit #2 by itself right now. It skips while a
+ * Whether the harness should run completion-audit by itself right now. It skips while a
  * stage is in_progress (that item's verify would be omitted), and it does not
  * repeat a failed attempt at the same HEAD/done state — a fix must either
  * commit (new HEAD) or the conductor must re-run the tool manually.

@@ -5,7 +5,7 @@ import { BackgroundProcessTool } from "./background-process"
 import { GoalSetTool, GoalClearTool } from "./goal"
 import { TeamSpawnTool } from "./team"
 import { WorktreeTool } from "./worktree"
-import { RoadmapAuditTool } from "./roadmap-audit"
+import { CompletionAuditTool } from "./completion-audit"
 import { DevToolsTool } from "./devtools"
 import * as Tool from "../../tool/tool"
 import { Flag } from "@nocowboy/core/flag/flag"
@@ -45,9 +45,9 @@ export namespace NocowboyToolRegistry {
       const goalClear = yield* GoalClearTool
       const teamSpawn = yield* TeamSpawnTool
       const worktree = yield* WorktreeTool
-      const roadmapAudit = yield* RoadmapAuditTool
+      const completionAudit = yield* CompletionAuditTool
       const devtools = yield* DevToolsTool
-      return { codebase, recall, manager, process, goalSet, goalClear, teamSpawn, worktree, roadmapAudit, devtools }
+      return { codebase, recall, manager, process, goalSet, goalClear, teamSpawn, worktree, completionAudit, devtools }
     })
   }
 
@@ -63,7 +63,7 @@ export namespace NocowboyToolRegistry {
       goalClear: Tool.Info
       teamSpawn: Tool.Info
       worktree?: Tool.Info
-      roadmapAudit?: Tool.Info
+      completionAudit?: Tool.Info
       devtools?: Tool.Info
     },
     deps: Deps,
@@ -81,9 +81,9 @@ export namespace NocowboyToolRegistry {
       })
       const devtools = tools.devtools ? yield* Tool.init(tools.devtools) : undefined
       const worktree = tools.worktree ? yield* Tool.init(tools.worktree) : undefined
-      const roadmapAudit = tools.roadmapAudit ? yield* Tool.init(tools.roadmapAudit) : undefined
+      const completionAudit = tools.completionAudit ? yield* Tool.init(tools.completionAudit) : undefined
       const semantic = yield* semanticTool(deps, loaders)
-      return { ...base, worktree, roadmapAudit, semantic, devtools }
+      return { ...base, worktree, completionAudit, semantic, devtools }
     })
   }
 
@@ -136,7 +136,7 @@ export namespace NocowboyToolRegistry {
       goalClear: Tool.Def
       teamSpawn: Tool.Def
       worktree?: Tool.Def
-      roadmapAudit?: Tool.Def
+      completionAudit?: Tool.Def
       devtools?: Tool.Def
     },
     cfg: { experimental?: { codebase_search?: boolean } },
@@ -149,7 +149,7 @@ export namespace NocowboyToolRegistry {
       tools.goalClear,
       tools.teamSpawn,
       ...(tools.worktree ? [tools.worktree] : []),
-      ...(tools.roadmapAudit ? [tools.roadmapAudit] : []),
+      ...(tools.completionAudit ? [tools.completionAudit] : []),
       ...(tools.devtools ? [tools.devtools] : []),
       ...(Flag.NOCOWBOY_CLIENT === "cli" || Flag.NOCOWBOY_CLIENT === "vscode" ? [tools.process] : []),
       // The extension is the only client that can consume the Agent Manager start event.

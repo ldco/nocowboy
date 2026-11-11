@@ -16,7 +16,7 @@
  *   bun scripts/audit-ci.ts --base=origin/main   # a PR: <base>...HEAD
  *   bun scripts/audit-ci.ts --staged             # the index (pre-commit)
  *   bun scripts/audit-ci.ts --changed=a.ts,b.py  # an explicit file list
- *   bun scripts/audit-ci.ts --full               # full audit (release / audit #2)
+ *   bun scripts/audit-ci.ts --full               # full-sweep lane (release completion-audit)
  *   bun scripts/audit-ci.ts --release-budget --enforce --release-version 1.25.0
  *
  * Options:

@@ -115,7 +115,7 @@ describe("autopilotCommand", () => {
   it("enforces the reviewer gate: feature + tests + an up-to-date roadmap before the next item", () => {
     const template = autopilotCommand().template as string
     // The gate is explicit: an item is finished only when its reviewer passes
-    // and its merge lands; `done` waits for audit #2.
+    // and its merge lands; `done` waits for completion-audit.
     expect(template).toContain("A stage is NOT finished")
     expect(template).toContain("An item is finished when its reviewer passes and its merge lands")
     // The reviewer must confirm the roadmap is current, not just the code.
@@ -285,7 +285,7 @@ describe("Autopilot.isolationInstruction", () => {
     expect(text).not.toContain("Sequential run")
   })
 
-  it("keeps the in-flight worktree paths when audit #2 is pending", () => {
+  it("keeps the in-flight worktree paths when completion-audit is pending", () => {
     const text = Autopilot.isolationInstruction({
       enabled: true,
       parallel: 4,
@@ -296,7 +296,7 @@ describe("Autopilot.isolationInstruction", () => {
     // The directories must survive the pending audit: an in-flight worker still
     // has to be reviewed and merged before the harness can audit.
     expect(text).toContain('directory="/repo/.nocowboy/worktrees/item-1"')
-    expect(text).toContain("AUDIT #2 IS PENDING")
+    expect(text).toContain("COMPLETION AUDIT IS PENDING")
     expect(text).toContain("do not start new items or worktrees")
     // A pending audit must never carry the dispatch imperative: the in-flight
     // workers already ran, and a second worker would edit the same worktree.
@@ -412,7 +412,7 @@ describe("Autopilot.auditInstruction", () => {
   it("blocks the next stage with a mandatory whole-roadmap audit", () => {
     const text = Autopilot.auditInstruction({ pending: true, merged: 2 })
     expect(text).toContain("POST-MERGE AUDIT REQUIRED")
-    expect(text).toContain('roadmap_audit(action="run")')
+    expect(text).toContain('completion_audit(action="run")')
     expect(text).toContain("2 merge(s)")
     expect(text).toContain("before you start a new worktree")
   })
@@ -427,15 +427,15 @@ describe("Autopilot.auditInstruction", () => {
   it("does not pretend to re-run a failed audit at an unchanged HEAD", () => {
     const text = Autopilot.auditInstruction({ pending: true, manual: true })
     expect(text).toContain("harness will not re-run it unchanged")
-    expect(text).toContain("roadmap_audit")
+    expect(text).toContain("completion_audit")
   })
 
   it("reports a harness-run audit pass and failure", () => {
     expect(Autopilot.auditPassedText({ done: 201, total: 201, durationMs: 12_000 })).toContain(
-      "AUDIT #2 PASSED — 201/201",
+      "COMPLETION AUDIT PASSED — 201/201",
     )
     const failed = Autopilot.auditFailedText({ done: 201, total: 201, output: "boom\n" })
-    expect(failed).toContain("AUDIT #2 FAILED")
+    expect(failed).toContain("COMPLETION AUDIT FAILED")
     expect(failed).toContain("boom")
   })
 
@@ -445,7 +445,7 @@ describe("Autopilot.auditInstruction", () => {
 
   it("replaces the next-item instruction while the audit is due", () => {
     const text = Autopilot.stageInstruction([], 1, true)
-    expect(text).toContain("merged work is waiting for audit #2")
+    expect(text).toContain("merged work is waiting for completion-audit")
     // The audit is part of the cycle: the instruction must say it runs
     // automatically, not hand it to the conductor as a "pending" step.
     expect(text).toContain("runs automatically")
@@ -463,7 +463,7 @@ describe("Autopilot.auditInstruction", () => {
       audit: Autopilot.auditInstruction({ pending: true, merged: 1 }),
     })
     expect(part.text).toContain("POST-MERGE AUDIT REQUIRED")
-    expect(part.text).toContain("roadmap_audit")
+    expect(part.text).toContain("completion_audit")
   })
 })
 
@@ -1081,9 +1081,9 @@ describe("Autopilot.preflightInstruction", () => {
     expect(text).toContain("in_progress in docs/roadmap.json: a")
     expect(text).toContain("a: 2 uncommitted file(s), 2 commit(s) on task/a")
     expect(text).toContain("with the reviewer (in_review): b")
-    expect(text).toContain("merged, awaiting audit #2: c")
+    expect(text).toContain("merged, awaiting completion-audit: c")
     expect(text).toContain("RESUME FIRST: continue a")
-    expect(text).toContain("Do NOT run audit #2 or merge another item first")
+    expect(text).toContain("Do NOT run completion-audit or merge another item first")
     expect(text).toContain("</roadmap-preflight>")
   })
 
@@ -1138,7 +1138,7 @@ describe("Autopilot.preflightInstruction", () => {
     expect(text).toContain("- open task worktrees:")
     expect(text).toContain("repair-c: 1 uncommitted file(s), 2 commit(s) on task/repair-c")
     expect(text).toContain("- with the reviewer (in_review): review-b")
-    expect(text).toContain("- merged, awaiting audit #2: merged-a")
+    expect(text).toContain("- merged, awaiting completion-audit: merged-a")
     expect(text).toContain("- merge queued, not landed yet: queued-d")
     expect(text).toContain("- live runner processes: 1")
     expect(text).toContain("RESUME FIRST: continue repair-c")

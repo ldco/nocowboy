@@ -514,7 +514,7 @@ describe("roadmap checklist source", () => {
     expect(feature.status).toBe("in_progress")
     expect(feature.review.failed_at).toBe("2026-11-04T00:00:00.000Z")
     expect(feature.review.audit.ok).toBe(false)
-    expect(feature.notes).toContain("Audit #2 FAILED")
+    expect(feature.notes).toContain("Completion audit FAILED")
     expect(feature.notes).toContain("boom")
   })
 

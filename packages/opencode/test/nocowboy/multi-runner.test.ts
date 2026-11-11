@@ -296,7 +296,7 @@ describe("one trunk writer", () => {
   })
 })
 
-describe("global merge queue and audit #2", () => {
+describe("global merge queue and completion-audit", () => {
   it("keeps one FIFO order across runner processes and audits after merging", async () => {
     const root = repo(["merged-a", "merged-b"])
     const first = launch(worker, { mode: "enqueue-merge", root, ids: ["merge-a"] })

@@ -14,7 +14,7 @@
  * Package-boundary rule for `{ type: "test" }`: verify directives are executed
  * with the repository root as cwd, but the root `bunfig.toml` points bun's test
  * scanner at a non-existent `do-not-run-tests-from-root` directory, so a raw
- * `bun test <path>` exits 1 without running a single test (audit #2 reopened
+ * `bun test <path>` exits 1 without running a single test (completion-audit reopened
  * six features for exactly that). A test path under a workspace package is
  * therefore compiled to run from the package root:
  *   packages/opencode/test/x.test.ts
@@ -161,7 +161,7 @@ export function compileVerify(
           source: `${type}:${file}`,
           // From the package root the test path resolves and the package's own
           // bunfig applies; from the repo root the root bunfig guard makes bun
-          // exit 1 without scanning (audit #2, 2026-11-09).
+          // exit 1 without scanning (completion-audit, 2026-11-09).
           cmd: target
             ? `cd ${shellQuote(target.root)} && bun test ${shellQuote(target.relative)}`
             : `bun test ${shellQuote(file)}`,

@@ -32,7 +32,7 @@ own worktree and judges only that item's acceptance criteria, tests,
 `docs/features/<id>.md` and diff scope. It does not see the other branches and
 does not judge the batch. Cross-item protection is exactly: `depends_on`
 scheduling, serialized rebase/merge, the merge queue (stack verification +
-bisection), the merge gate, level-A verify, `batch-review` and audit #2.
+bisection), the merge gate, level-A verify, `batch-review` and completion-audit.
 `batch-review` is the LLM pass over the COMBINED diff of a batch with an
 interaction surface. It runs inside the verified stack before the first merge:
 a confirmed blocking finding refuses the merge and the next batch, and the
@@ -44,7 +44,7 @@ the per-item reviewer or the deterministic verifier.
 If the target names the whole roadmap (it mentions `docs/roadmap.json` — the
 target `/roadmap` records), work is the **whole roadmap**: every planned and
 in-progress item implemented, reviewed, merged into `merged`, and
-promoted to `done` only by a passing audit #2. This run has no turn budget — it
+promoted to `done` only by a passing completion-audit. This run has no turn budget — it
 continues across stages until the roadmap has no actionable items left, so never
 stop early and never wait for a human.
 
@@ -90,7 +90,7 @@ worker from scratch. Resume, finish, merge; only then take the next item.
 
 If the harness reports `Roadmap health: BLOCKED`, the run is paused and the
 listed errors must be fixed first. Do not work around them and do not start any
-item; the human owns that repair. Audit #2 never runs while unfinished work is
+item; the human owns that repair. Completion audit never runs while unfinished work is
 open: the harness blocks it.
 
 ## Act, do not narrate
@@ -114,14 +114,14 @@ conductor has completed **(b)**:
   worktree**, and returns evidence.
 - **(b) the roadmap is up to date for it and the whole roadmap still works** —
   after the worktree is merged into the trunk: `worktree finish` has moved the
-  item to `merged`, `roadmap_audit(action="run")` (which runs
+  item to `merged`, `completion_audit(action="run")` (which runs
   `bun run scripts/verify-roadmap.ts --all` and therefore every done **and merged**
   feature, active plan and finished archive) PASSES **in the trunk**, and only that passing audit sets `done`.
   There are no stale or false `done` entries left by this stage, and no item is
   ever edited to `done` by hand.
 
 **An item is finished when its reviewer passes and its merge lands.** It is
-`merged`, never `done`: only audit #2 may promote it. While other items are
+`merged`, never `done`: only completion-audit may promote it. While other items are
 ready the run keeps them in flight and defers the audit — the pool is not a
 wave. If the reviewer fails (a), go back to that item's worker with its
 concerns and repeat. If the merge or (b) fails, keep the item in progress and
@@ -178,9 +178,9 @@ For every item in the continuation's `ISOLATED TASK WORKTREES` block:
    merges every branch in order, a red one is prefix-bisected so the green
    prefix merges and the culprit is reported as `FAIL <id>` with the verifier's
    output, and a conflict stops the queue with the worktree and branch kept.
-   Each merge runs the merge gate and audit #1, fast-forward merges, moves the
+   Each merge runs the merge gate, fast-forward merges, moves the
    item to `merged` and removes its worktree and branch. It never writes `done`:
-   only a passing audit #2 promotes the item.
+   only a passing completion-audit promotes the item.
    The verdict's report line is the merge report; do NOT call approve/finish
    after it. `worktree(action="approve")` is only a fallback for a verdict
    recorded before auto-merge; the harness routes it through the same queue.
@@ -203,12 +203,12 @@ work in the current workspace for that stage and record why in the task log.
 
 ## Two audits after every merge — both mandatory
 
-1. **Audit #1 — merge integrity.** `worktree finish` runs it automatically and
+1. **Merge gate — merge integrity.** `worktree finish` runs it automatically and
    synchronously: HEAD must equal the branch tip, the tip must be in the trunk's
    history, the merged tree must match the branch, and the trunk must be clean.
    A failure rolls the trunk back to the pre-merge commit and keeps the
    worktree/branch. The stage is not done.
-2. **Audit #2 — the whole roadmap really works.** It is part of the merge
+2. **Completion audit — the whole roadmap really works.** It is part of the merge
    cycle, not a separate step you schedule. When the merge queue drains (every
    approved item merged or isolated, nothing in progress and nothing ready to
    start), the drain runs the whole-roadmap audit synchronously and appends its
@@ -220,12 +220,12 @@ work in the current workspace for that stage and record why in the task log.
    Report exactly the verdict the tool returned — never "audit pending": if the
    tool did not run it, the turn boundary backstop will, and calling it
    "pending" while the roadmap is drained is a false status.
-   Call `roadmap_audit(action="run")` yourself only when the tool says the
+   Call `completion_audit(action="run")` yourself only when the tool says the
    audit could not run, or when a failed audit must be re-run after a fix that
    did not change HEAD.
 
-Do not run audit #2 while an item is still `in_progress` — its own verify
-directives would be skipped, so merge every in-flight item first. Audit #2 is
+Do not run completion-audit while an item is still `in_progress` — its own verify
+directives would be skipped, so merge every in-flight item first. Completion audit is
 due only when the pool drains (nothing is ready to start); until then a merge
 frees its slot and the next ready item is claimed, so the audit never stalls
 the run. A pending audit blocks **starting** a new claim but never **merging** one already in flight:
@@ -282,7 +282,7 @@ and merged serially.
      the worktree);
    - `docs/features/<id>.md` exists and matches the item;
    - the diff is limited to the item — no unrelated refactors or shortcuts.
-   A re-review is not a second full audit: resume the SAME reviewer with
+   A re-review is not a second project audit: resume the SAME reviewer with
    `task_id`, quote the findings it raised, and give it the diff since that
    review. It verifies those findings plus any regression in the changed files.
    The reviewer does not judge the roadmap status or the other branches: the
@@ -309,7 +309,7 @@ and merged serially.
      the item to `blocked` with the exact finding, and it is not resumed a
      third time. Report that finding; do not spend another full cycle.
    - pass -> the reviewer's APPROVED verdict merges the item automatically
-     (step 7). Audit #1 runs inside that merge and must pass; if it fails the
+     (step 7). Merge gate runs inside that merge and must pass; if it fails the
      trunk is rolled back, the queue stops and the worktree is kept — fix and
      review again.
 7. **Merges are serial, in roadmap order, as one verified stack.** The global
@@ -329,24 +329,24 @@ and merged serially.
    `bun run scripts/generate-docs.ts`, confirm `docs/features/<id>.md` arrived
    with the merge (never create it in the trunk afterwards — that leaves the
    trunk dirty), and finish the NUTAUSIK task. Never merge two items
-   concurrently: each merge rebases on the previous one. The harness then runs audit #2 (the whole
+   concurrently: each merge rebases on the previous one. The harness then runs completion-audit (the whole
    roadmap) as a final gate; PASS promotes every reviewed item to `done` (a
    merged item also needs a recorded `pass`/`skipped` `batch-review` verdict —
    completion audit adds no LLM pass of its own), FAIL returns them to
    `in_progress` with the failure recorded. If a continuation
-   reports `AUDIT #2 FAILED`, the items are already back in `in_progress`:
+   reports `COMPLETION AUDIT FAILED`, the items are already back in `in_progress`:
    reopen the NUTAUSIK task, fix the trunk, and re-finish/re-audit — never mark a
    failed audit done and never edit an item to `done` by hand.
 8. **Do not widen the pool.** W is a hard cap: finish the claimed items, each
    reviewed and merged as it finishes. A freed slot is refilled by the next
    continuation, not by you — never start an item the continuation did not
-   claim. When nothing is ready the pool has drained, and audit #2 runs then;
+   claim. When nothing is ready the pool has drained, and completion-audit runs then;
    it alone promotes merged items to `done`. Stop the turn after the claims you
    were given and let the harness resume you.
 
 ## Audit failure — execute the repair plan
 
-When audit #2 fails, the harness re-opens the feature with a `remediation` plan
+When completion-audit fails, the harness re-opens the feature with a `remediation` plan
 and every continuation repeats it. A failure is work, not a status: execute the
 plan's sequence in order, in the SAME worktree, before any new item.
 
@@ -371,7 +371,7 @@ its own; this rule exists so you never try to work around it first.
 The harness's `finish` (triggered by `worktree(action="approve")`) is the ONLY
 transition to `merged`. A raw `git merge` or a hand-edited status is a protocol
 violation: the item stays `in_progress`, its worktree is never cleaned up, and
-audit #2 cannot prove it.
+completion-audit cannot prove it.
 The harness reconciles a merged-but-unrecorded branch at the next step
 boundary — let it, and never race it with your own status write.
 
@@ -392,7 +392,7 @@ completion signal is `docs/roadmap.json` having no actionable items, nothing els
 ## Honesty
 
 A status is `done` only with evidence: a diff, test output, or a commit SHA, and
-only a passing audit #2 may write it. `merged` is the honest state for merged
+only a passing completion-audit may write it. `merged` is the honest state for merged
 work the audit has not accepted. The roadmap must reflect reality at all times —
 unmarked anything you cannot prove, and never leave a `done` that the reviewer or
 the audit could not confirm. Never call a failure "pre-existing" — every bug in

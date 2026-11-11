@@ -17,7 +17,7 @@ worktree(action="start", id="<item-id>", sandbox="<mode>")
 | `auto` | Default. Files-only git isolation; Docker for `risk: high` items. |
 | `git` | Worktree isolation only — files isolated, execution is not. |
 | `docker` | Worker commands run in a container whose only mount is the worktree. No network, no host filesystem. |
-| `off` | Disabled, allowed only with a human waiver (`sandbox.waiver = { owner, reason, expires }`). Audit #2 reports it. |
+| `off` | Disabled, allowed only with a human waiver (`sandbox.waiver = { owner, reason, expires }`). Completion audit reports it. |
 
 The profile is decided once, at start, and recorded in the merge proof:
 `mode`, `network` and `env_scrubbed`.
@@ -53,7 +53,7 @@ Do not create `nocowboy-sandbox/*` branches. The worktree is the isolation:
 1. `/sandbox <item-id> [mode]` → `worktree(action="start", …)`.
 2. Inspect changes → `worktree(action="status")`.
 3. Reviewer passes → `worktree(action="review")` then `worktree(action="approve")`.
-4. The harness finishes and merges; audit #2 promotes to done.
+4. The harness finishes and merges; completion-audit promotes to done.
 5. Discard → `worktree(action="abort", id="<item-id>")`.
 
 ## Config

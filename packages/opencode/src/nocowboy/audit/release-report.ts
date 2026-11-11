@@ -641,7 +641,7 @@ function renderAgentSection(data: AuditReportData): string[] {
       lines.push(
         "Not run. This artifact is a 0-LLM `completion-audit`: it verifies the roadmap and aggregates the",
         "`item-review` verdicts already recorded for the run, then runs the deterministic scan. It is not a",
-        "code audit and claims no agent coverage. A full code audit is a `project-audit` (`nocowboy audit full`",
+        "code audit and claims no agent coverage. A full code audit is a `project-audit` (`nocowboy audit project-audit`",
         "or the Project audit button).",
         "",
       )
@@ -1528,7 +1528,7 @@ function reproductionCommand(
 }
 
 /**
- * Run the full audit and build (and by default write) a report. Both variants
+ * Run the project audit and build (and by default write) a report. Both variants
  * share this builder and `renderAuditReport`; only the header, the default path
  * and the sidecar default differ.
  *

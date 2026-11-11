@@ -21,7 +21,7 @@
 //
 // Per-item review is NOT an integration review. Cross-item protection is
 // depends_on scheduling, serialized rebase/merge, the merge queue (stack
-// verification + bisection), the merge gate, level-A verify and audit #2.
+// verification + bisection), the merge gate, level-A verify and completion-audit.
 // Semantic review of the combined diff is a separate ticket (1.27.0).
 //
 // The review budget is deterministic: one initial review plus one fix +

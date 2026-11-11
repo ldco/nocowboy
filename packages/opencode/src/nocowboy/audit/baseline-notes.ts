@@ -321,7 +321,7 @@ export function loadBaselineNotes(path: string): BaselineNotes {
   return parseBaselineNotes(readFileSync(path, "utf-8"))
 }
 
-/** Read the notes store when present; used by report-only paths (`audit full`). */
+/** Read the notes store when present; used by report-only paths (`audit project-audit`). */
 export function loadBaselineNotesIfExists(path: string): BaselineNotes | undefined {
   if (!existsSync(path)) return undefined
   return parseBaselineNotes(readFileSync(path, "utf-8"))

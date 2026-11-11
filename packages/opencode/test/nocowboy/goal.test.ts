@@ -145,7 +145,7 @@ describe("GoalService", () => {
     expect(GoalService.get("test-session-1")?.auditBase).toBe(5)
   })
 
-  it("decides when the harness may run audit #2 itself", () => {
+  it("decides when the harness may run completion-audit itself", () => {
     const base = { pending: true, inProgress: [] as string[], head: "abc", done: 5 }
     expect(auditAttemptNeeded(base)).toBe(true)
     expect(auditAttemptNeeded({ ...base, pending: false })).toBe(false)

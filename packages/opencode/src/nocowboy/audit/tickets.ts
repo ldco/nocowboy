@@ -138,7 +138,7 @@ function ticketMarkdown(finding: AuditFinding, title: string, owner?: string): s
     "",
     "## Next step",
     "",
-    "Fix the defect, then re-run `nocowboy audit full`; the finding must disappear",
+    "Fix the defect, then re-run `nocowboy audit project-audit`; the finding must disappear",
     "from the ratchet comparison before this ticket is closed.",
     "",
     "Import into the roadmap is a human decision. This file is the inbox entry,",

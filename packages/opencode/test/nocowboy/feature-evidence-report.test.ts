@@ -329,7 +329,7 @@ describe("feature evidence report", () => {
     expect(result.markdown).toContain("Domain `security`: reviewed, no secret added")
   })
 
-  it("registers the report as a file verify directive that audit #2 can run", () => {
+  it("registers the report as a file verify directive that completion-audit can run", () => {
     expect(reportVerifyDirective("feat-1")).toEqual({ type: "file", path: "docs/features/feat-1.md" })
     expect(reportContentVerifyDirective("feat-1")).toEqual({
       type: "grep",
@@ -376,7 +376,7 @@ describe("feature evidence report", () => {
   })
 })
 
-describe("audit #2 report wiring", () => {
+describe("completion-audit report wiring", () => {
   it("fails the roadmap audit when the report is missing and passes once it exists", () => {
     const root = tmpRoot("nocowboy-audit-report-")
     const repoRoot = path.join(import.meta.dir, "../../../..")

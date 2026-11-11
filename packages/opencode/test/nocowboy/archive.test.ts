@@ -275,7 +275,7 @@ describe("review lifecycle", () => {
     expect(feature.status).toBe("in_progress")
     expect(feature.review.failed_at).toBe("2026-11-04T01:00:00.000Z")
     expect(feature.review.audit).toMatchObject({ ok: false, head: "dead", error: "boom" })
-    expect(feature.notes).toContain("Audit #2 FAILED")
+    expect(feature.notes).toContain("Completion audit FAILED")
   })
 })
 

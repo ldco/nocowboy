@@ -28,7 +28,7 @@ import { APP_SECURITY_RULES } from "./rules-app"
 import { PLATFORM_SECURITY_RULES } from "./rules-platform"
 import { REUSED_SECURITY_RULES, SHARED_BLOCKING_SECURITY_CHECKS, reusedCheckCategory } from "./reuse"
 
-const REPRO = "nocowboy audit full --report"
+const REPRO = "nocowboy audit project-audit --report"
 
 /** Own checks (registered in `CORE_RULES`). Reused checks are already registered. */
 export const OWN_SECURITY_RULES: readonly SecurityRuleDefinition[] = [

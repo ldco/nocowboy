@@ -122,7 +122,7 @@ export function roadmapGate(input: {
   inProgress: string[]
   /** Tickets with the reviewer. Not complete until they merge. */
   inReview?: string[]
-  /** Merged work awaiting audit #2. Not complete until the audit passes. */
+  /** Merged work awaiting completion-audit. Not complete until the audit passes. */
   merged?: string[]
   /**
    * Blocked items: pending, critical, and NOT startable until their blocker is
@@ -145,7 +145,7 @@ export function roadmapGate(input: {
   if (blocked > 0) {
     return { stage: "plan", item: input.blocked![0], complete: false, continue: true, unblock: input.blocked! }
   }
-  // Merged work waits for audit #2 only when nothing else is startable; while a
+  // Merged work waits for completion-audit only when nothing else is startable; while a
   // planned item is ready the run keeps working and the audit stays deferred.
   if (input.actionable.length > 0) return { stage: "plan", item: input.actionable[0], complete: false, continue: true }
   if (merged > 0) return { stage: "verify", item: input.merged![0], complete: false, continue: true }

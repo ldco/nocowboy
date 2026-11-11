@@ -1,7 +1,7 @@
 //
 // nocowboy_change — an audit failure must produce a repair plan, not a note.
 //
-// The 2026-11-06 loop: audit #2 failed, re-opened 22 healthy features as
+// The 2026-11-06 loop: completion-audit failed, re-opened 22 healthy features as
 // `planned`, and the conductor had no instruction about who fixes what. The
 // harness has four minds for a reason. This module turns the verifier's own
 // failure report into a deterministic routing decision.
@@ -150,7 +150,7 @@ export function planRemediation(input: {
         .join("; ")
 
   return {
-    reason: (input.reason ?? "audit #2 failed").trim().slice(0, 500),
+    reason: (input.reason ?? "completion-audit failed").trim().slice(0, 500),
     why,
     failed: failed.slice(0, 12),
     agents,

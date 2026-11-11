@@ -62,7 +62,7 @@ async function full(root: string, extra: Record<string, unknown> = {}) {
   return runAuditWorkflow({ root, mode: "full", language: "python", ...extra })
 }
 
-describe("audit full", () => {
+describe("audit project-audit", () => {
   test("finds the language-pack defect and reports honest coverage", async () => {
     const root = fixture("repo-defect")
     const result = await full(root)

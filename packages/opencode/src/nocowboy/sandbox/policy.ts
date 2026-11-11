@@ -15,7 +15,7 @@
 //   - fail-closed    — a high-risk item never runs unsandboxed; an ordinary
 //                      item degrades with a warning, never silently;
 //   - waiver         — `off` is legal only as a human waiver with owner,
-//                      reason and expiry, and audit #2 reports it.
+//                      reason and expiry, and completion-audit reports it.
 //
 // Everything here is deterministic and I/O-free so tests can inject an env and
 // a docker-availability answer instead of touching the host. Environment names
@@ -263,7 +263,7 @@ export function decideProfile(input: DecideInput): SandboxDecision {
       ok: true,
       profile,
       warnings: [
-        `sandbox disabled by human waiver (owner: ${config?.waiver?.owner}, expires: ${config?.waiver?.expires}); audit #2 will report it.`,
+        `sandbox disabled by human waiver (owner: ${config?.waiver?.owner}, expires: ${config?.waiver?.expires}); completion-audit will report it.`,
       ],
     }
   }

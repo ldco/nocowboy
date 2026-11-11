@@ -4,7 +4,7 @@
 // Incident 2026-11-06: the DS-17 migration moved 107 components, but
 // `docs/roadmap.json` is trunk-owned, so the stage worktree could not update the
 // `verify` paths that older features use to prove themselves. After the merge,
-// audit #2 found 20 previously-done features "broken", re-opened them from the
+// completion-audit found 20 previously-done features "broken", re-opened them from the
 // finished archive, and the run spent hours repairing paths that were never the
 // features' fault. A code move must move its proofs in the same merge.
 //
@@ -112,7 +112,7 @@ export function rewriteRoadmapFile(file: string, renames: Map<string, string>): 
 }
 
 /**
- * Rewrite both roadmaps: the active plan and the finished archive. Audit #2
+ * Rewrite both roadmaps: the active plan and the finished archive. Completion audit
  * verifies archived done features too, so a move must update their proofs as
  * well as the live plan's.
  */

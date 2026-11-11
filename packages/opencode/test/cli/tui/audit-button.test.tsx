@@ -31,11 +31,11 @@ async function waitForGone(harness: HeadlessHarness, needle: string, timeoutMs =
 }
 
 /**
- * The "full audit" button is a command-palette action registered on the real
+ * The "project audit" button is a command-palette action registered on the real
  * app shell. Mounting the real shell (not a component stub) is what proves the
  * action is reachable, not just defined.
  */
-test("the command palette exposes the full audit action", async () => {
+test("the command palette exposes the project audit action", async () => {
   const harness = await mountHeadless()
   current = harness
 
@@ -59,5 +59,6 @@ test("the command palette exposes the full audit action", async () => {
 
   harness.renderer.mockInput.pressKey("p", { ctrl: true })
   const palette = await waitForText(harness.renderer, "Commands")
-  expect(palette).toContain("Run the full audit")
+  expect(palette).toContain("Run the project audit")
+  expect(palette).not.toContain("Full audit")
 })

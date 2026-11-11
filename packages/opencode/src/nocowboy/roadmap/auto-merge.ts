@@ -28,7 +28,7 @@
 // EVERY pending item, orders the batch by roadmap order and merges it with ONE
 // `finishQueue` call. That call builds the rebase stack, verifies it once with
 // the items' own verify directives (a prefix-bisected red stack isolates the
-// culprit as `FAIL <id>`), and only then merges the green prefix. Audit #2 runs
+// culprit as `FAIL <id>`), and only then merges the green prefix. Completion audit runs
 // after the drain, over every merge it landed.
 //
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
@@ -69,7 +69,7 @@ export type MergeEvent =
   | { kind: "rejected"; id: string; findings: string[]; error: string; at: string }
   /** The stack verifier isolated this item; `report` is its `FAIL <id>` block. */
   | { kind: "verify-failed"; id: string; output: string; report: string; at: string }
-  /** Audit #2 ran after the queue drained, over every merge it landed. */
+  /** Completion audit ran after the queue drained, over every merge it landed. */
   | { kind: "audit"; text: string; at: string }
   | {
       kind: "stopped"
@@ -95,7 +95,7 @@ export interface AutoMergeResult {
   conflicts?: string[]
   /** Set when the drain stopped on this item. */
   reason?: MergeStopReason
-  /** The audit #2 verdict when the drain that merged this item was drained. */
+  /** The completion-audit verdict when the drain that merged this item was drained. */
   audit?: string
 }
 
@@ -106,7 +106,7 @@ export interface DrainFailure {
   report: string
 }
 
-/** The audit #2 runner; injectable so a drain can be tested without a full audit. */
+/** The completion-audit runner; injectable so a drain can be tested without a full audit. */
 export type DrainAuditRunner = (input: {
   root: string
   sessionID: string
@@ -121,7 +121,7 @@ export interface DrainResult {
   stopped?: Extract<MergeEvent, { kind: "stopped" }>
   /** Stale/rejected items dropped from the queue without touching the trunk. */
   rejected: Extract<MergeEvent, { kind: "stale" | "rejected" }>[]
-  /** The audit #2 verdict, when the drain ended with an audit that was due. */
+  /** The completion-audit verdict, when the drain ended with an audit that was due. */
   audit?: string
   /** True when another drain owns the lock past the wait budget. */
   busy?: boolean
@@ -389,7 +389,7 @@ function resultOf(root: string, id: string, result: DrainResult): AutoMergeResul
   }
 }
 
-/** Audit #2 after the drain: it covers every merge landed since the last audit. */
+/** Completion audit after the drain: it covers every merge landed since the last audit. */
 const defaultDrainAudit: DrainAuditRunner = async (input) =>
   runIfDue({ root: input.root, sessionID: input.sessionID, goal: GoalService.get(input.sessionID) })
 
@@ -401,7 +401,7 @@ function auditAfterDrain(
   return runner({ root, sessionID }).catch((error: any) => ({
     pending: false,
     ran: false,
-    text: `AUDIT #2 could not run after the merge queue drained: ${error?.message ?? String(error)}`,
+    text: `COMPLETION AUDIT could not run after the merge queue drained: ${error?.message ?? String(error)}`,
   }))
 }
 
@@ -425,7 +425,7 @@ function auditAfterDrain(
 export async function drainPending(input: {
   root: string
   waitMs?: number
-  /** The session whose audit #2 runs after the drain; absent = no audit. */
+  /** The session whose completion-audit runs after the drain; absent = no audit. */
   sessionID?: string
   /** Test seam for the audit; production uses `runIfDue`. */
   audit?: DrainAuditRunner
@@ -569,7 +569,7 @@ export async function drainPending(input: {
   events.push(...rejected)
   if (stopped) events.push(stopped)
 
-  // Audit #2 covers every merge this drain landed. It runs only when the
+  // Completion audit covers every merge this drain landed. It runs only when the
   // caller has a session (the harness path); a bare drain records nothing.
   let audit: string | undefined
   if (input.sessionID) {
@@ -606,7 +606,7 @@ export async function enqueueApproved(input: {
   root: string
   id: string
   waitMs?: number
-  /** The session whose audit #2 runs after the drain. */
+  /** The session whose completion-audit runs after the drain. */
   sessionID?: string
   /** Test seam for the audit; production uses `runIfDue`. */
   audit?: DrainAuditRunner
@@ -680,7 +680,7 @@ export async function applyVerdict(input: {
   verdict: "APPROVED" | "REJECTED"
   findings?: string[]
   waitMs?: number
-  /** The session whose audit #2 runs after the drain. */
+  /** The session whose completion-audit runs after the drain. */
   sessionID?: string
   /** Test seam for the audit; production uses `runIfDue`. */
   audit?: DrainAuditRunner

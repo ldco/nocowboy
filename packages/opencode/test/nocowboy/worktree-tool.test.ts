@@ -161,7 +161,7 @@ describe("worktree tool", () => {
     }),
   )
 
-  it.live("runs audit #2 inside finish when the merge drains the roadmap", () =>
+  it.live("runs completion-audit inside finish when the merge drains the roadmap", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
       const previous = process.env.NOCOWBOY_GOALS_DIR
@@ -214,10 +214,10 @@ describe("worktree tool", () => {
       const finished = yield* tool.execute({ action: "finish", id: "item-1" }, toolCtx(session)).pipe(
         Effect.provideService(InstanceRef, ctx(root)),
       )
-      // The merge drained the run: finish must have run audit #2 itself and
+      // The merge drained the run: finish must have run completion-audit itself and
       // reported its verdict, not left an "audit pending" the conductor chases.
-      expect(finished.output).toContain("AUDIT #2 ran now")
-      expect(finished.output).toContain("AUDIT #2 PASSED")
+      expect(finished.output).toContain("COMPLETION AUDIT ran now")
+      expect(finished.output).toContain("COMPLETION AUDIT PASSED")
       expect(GoalService.get(session)?.audit?.ok).toBe(true)
       const roadmap = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
       expect(roadmap.features).toEqual([])

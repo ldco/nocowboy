@@ -95,7 +95,7 @@ export async function launchAutopilot(input: {
   toast: Toast
   sessionID?: string
   createSession: () => Promise<string | undefined>
-  command?: "autopilot" | "roadmap" | "workspace.import-backlog" | "commit-clean" | "audit"
+  command?: "autopilot" | "roadmap" | "workspace.import-backlog" | "commit-clean" | "project-audit" | "audit"
   arguments?: string
   /** Toast text on success; defaults from the command name. */
   successMessage?: string
@@ -125,8 +125,8 @@ export async function launchAutopilot(input: {
             ? "Backlog import"
             : command === "commit-clean"
               ? "Commit"
-              : command === "audit"
-                ? "Full audit"
+              : command === "project-audit" || command === "audit"
+                ? "Project audit"
                 : "Autopilot"
       input.toast.show({
         message: `${label} failed: ${result.error.data?.message ?? "unknown error"}`,
@@ -164,7 +164,7 @@ export async function launchAutopilot(input: {
         : input.successMessage ??
           (command === "roadmap"
             ? t("autopilot.runStarted")
-            : command === "audit"
+            : command === "project-audit" || command === "audit"
               ? t("audit.runStarted")
             : command === "workspace.import-backlog"
               ? t("autopilot.backlogImported")

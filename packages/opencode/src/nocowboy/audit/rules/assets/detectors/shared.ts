@@ -10,7 +10,7 @@ import { createFinding, type AuditFinding, type FindingSeverity } from "../../..
 import type { TrackedTree } from "../tracked"
 
 export const ASSET_RULE_VERSION = "1.0.0"
-export const ASSET_REPRO = "nocowboy audit full (asset detector)"
+export const ASSET_REPRO = "nocowboy audit project-audit (asset detector)"
 
 const INFO_ASSET_RULES: ReadonlySet<string> = new Set([
   "asset/css-magic-spacing",

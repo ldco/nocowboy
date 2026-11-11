@@ -11,7 +11,7 @@ Worker roadmap/autopilot выполняется в task-worktree. Файлы и�
 | `auto` | Git-изоляция; Docker для `risk: high`. |
 | `git` | Только файлы — исполнение не изолировано. |
 | `docker` | Контейнер, единственный mount — worktree, сети нет. |
-| `off` | Только human waiver (`owner`, `reason`, `expires`); audit #2 сообщает о нём. |
+| `off` | Только human waiver (`owner`, `reason`, `expires`); completion-audit сообщает о нём. |
 
 ## Что гарантирует профиль
 
