@@ -267,7 +267,7 @@ function toPosixPath(value: string): string {
   return value.split(BACKSLASH).join(SLASH)
 }
 
-function reportPairFor(root: string): ReportPair {
+function reportPairFor(root: string, version: string): ReportPair {
   const rootPath = toPosixPath(root)
   const relative = (path: string) => {
     const posixPath = toPosixPath(path)
@@ -278,8 +278,8 @@ function reportPairFor(root: string): ReportPair {
   return {
     project: relative(fullReportPath(root, PAIR_PROBE_DATE)),
     completion: relative(completionReportPath(root, PAIR_PROBE_DATE)),
-    projectTitle: reportTitleFor("full", "release"),
-    completionTitle: reportTitleFor("completion", "release"),
+    projectTitle: reportTitleFor("full", version),
+    completionTitle: reportTitleFor("completion", version),
   }
 }
 
@@ -1169,7 +1169,7 @@ export async function createAcceptanceWorld(options: AcceptanceOptions): Promise
       checks: PUPPETMASTER_PROFILE.checks.length,
     },
     detect: options.detect ?? ((input) => detectStacks(input)),
-    reportPair: options.reportPair ?? reportPairFor(options.root),
+    reportPair: options.reportPair ?? reportPairFor(options.root, version),
     artifacts: options.artifacts ?? publishedArtifacts(files),
     substrate: AUDIT_SUBSTRATE,
     files,

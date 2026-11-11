@@ -15,7 +15,7 @@ Run it with:
 ```bash
 nocowboy audit acceptance                 # human checklist
 nocowboy audit acceptance --json          # machine-readable
-nocowboy audit acceptance --version 1.27.0
+nocowboy audit acceptance --release 1.27.0
 ```
 
 Exit codes: `0` accepted (every check `pass`), `1` rejected (at least one
@@ -91,11 +91,15 @@ describes the code, it does not claim parity.
 
 ## Acceptance criteria
 
+The verdicts below are the ones this run produced. A row is `pass` only where a
+check above decided it from the tree; the release-path facts this checker cannot
+probe are `unchecked`/`manual` with the reason, never `pass`.
+
 | AC | Verdict | Evidence |
 |---|---|---|
 | All domains implemented, none silently unchecked | pass | `domains/corpus`, `domains/market`, `domains/infra` |
-| PM4 profile + RISE applied | pass | `profiles/project`; native gates `unchecked` with the reason |
-| No dead MCP servers | pass | `bun run audit:mcp-hygiene` runs in the release path; the corpus check for MCP hygiene is in the quality gate |
+| PM4 profile + RISE applied | **unchecked** | `profiles/project` proves the profile exists; the native gates it declares were not executed here (`native/gates` unchecked), and RISE-on-every-project is a release-path action, not a tree property |
+| No dead MCP servers | **unchecked** | hygiene is checked by `bun run audit:mcp-hygiene` on the release path; this checker has no MCP-hygiene probe, so it does not claim a pass |
 | NoCowboy self-audit profile in the report | pass | `profiles/harness` + the committed project artifact |
 | Mobile matrix | pass | `mobile/matrix` |
 | Docs (README logo, WHY anchors, benchmark, `docs:check`) | pass | `docs/facts`, `release/notes` |
@@ -107,8 +111,8 @@ describes the code, it does not claim parity.
 | README/WHY/benchmark have no unverified promises, every table dated | pass | `docs/facts`, `claims/codex-level` |
 | `docs-final-rewrite` strictly last | **manual** | a process property, not a tree property; the roadmap order is the evidence |
 | 1.26.0 audit substrate in trunk | pass | `substrate/modules` |
-| `DOC-01`/`H-DOC-01` canonical docs in trunk | pass | `docs/facts` |
-| Model policy + agent sandbox implemented, single config authority | pass | `audit/policy`, `audit/sandbox`; the checker imports the single authority |
+| `DOC-01`/`H-DOC-01` canonical docs in trunk | **unchecked** | the checker proves the docs it names exist and their anchors resolve (`docs/facts`); it has no probe for the `DOC-01`/`H-DOC-01` roadmap items themselves, so their acceptance is recorded here, not claimed |
+| Model policy + agent sandbox implemented, single config authority | **manual** | `audit/policy` and `audit/sandbox` ship in the tree and their own tests pass, but this checker imports neither and cannot decide "no hardcoded per-agent fallback"; the acceptance reviewer verifies it |
 | "Codex/Claude level" proven or not claimed | pass | `claims/codex-level` (the claim was removed) |
 
 ## Tests

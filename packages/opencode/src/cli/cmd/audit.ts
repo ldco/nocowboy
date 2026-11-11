@@ -148,7 +148,8 @@ export function runRules(
 
 export interface AcceptanceArgs {
   root?: string
-  version?: string
+  /** `--release`, not `--version`: yargs owns `--version` and would print help instead of running. */
+  release?: string
   json?: boolean
 }
 
@@ -164,7 +165,7 @@ export interface AcceptanceArgs {
 export async function runAcceptance(args: AcceptanceArgs = {}, io: AuditIO = consoleIO): Promise<number> {
   const report = await runReleaseAcceptance({
     root: resolveRoot(args.root),
-    ...(args.version ? { version: args.version } : {}),
+    ...(args.release ? { version: args.release } : {}),
   })
   io.out(args.json ? JSON.stringify(toAcceptanceJson(report), null, 2) : renderAcceptanceReport(report))
   return acceptanceExitCode(report)
@@ -1949,12 +1950,12 @@ export const AuditCommand = cmd({
         builder: (y: Argv) =>
           y
             .option("root", { type: "string", describe: "project root; defaults to the current directory" })
-            .option("version", {
+            .option("release", {
               type: "string",
               describe: "release version to certify; defaults to the newest docs/releases note",
             })
             .option("json", { type: "boolean", default: false, describe: "output the checklist as JSON" }),
-        handler: async (args: { root?: string; version?: string; json: boolean }) => {
+        handler: async (args: { root?: string; release?: string; json: boolean }) => {
           const code = await runAcceptance(args)
           if (code !== 0) process.exitCode = code
         },
