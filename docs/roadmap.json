@@ -300,14 +300,18 @@
     {
       "id": "audit-market-report",
       "title": "Audit market report",
-      "status": "planned",
+      "status": "in_review",
       "version": "v1.27.0",
       "depends_on": [
         "audit-orchestrator",
         "audit-quality-gate"
       ],
       "notes": "> Релиз v1.27.0. Финальный отчёт, который не стыдно опубликовать.\n\n## Контекст\n\nТекущий отчёт — инженерный список. Для «лучшего на рынке» нужен отчёт, который читает человек:\nexecutive summary, риск, домены, evidence, стоимость, unchecked-зоны, тренд.\n\n## Что делает\n\n- `docs/audit/<date>-project-audit.md`: executive summary, risk score, per-domain (ui/ux, design, security, legal/152-ФЗ, api, db, devops/infra, deps, perf, code-quality, **RISE по профилям** (web, CLI/TUI, MCP, library), per-StackPack (язык/фреймворк, включая PM4/Tauri/Phoenix/NoCowboy/Capacitor/Flutter/React Native/Rust GUI), **MCP hygiene**, confirmed/hypothesis/unchecked, evidence, repro, cost/latency, trend.\n- JSON/SARIF-сайдкар; publishable artifact.\n- Честные «unchecked» секции; никаких «clean», если домен не запускался.\n- Сравнение с прошлым прогоном.\n\n## Точки кода\n\n- `packages/opencode/src/nocowboy/audit/report.ts`, `release-report.ts`\n- docs-шаблон\n\n## AC\n\n- Отчёт содержит executive summary и risk score.\n- Все домены и unchecked-зоны видимы; числа сходятся с прогоном.\n- JSON/SARIF генерируется; отчёт воспроизводим.\n- Тест на секции и на честный unchecked.\n\n**Priority:** P1\n\n**Version при импорте:** v1.27.0\n\nSource: docs/backlog/working/1.27.0/audit-market-report.md",
-      "source": "docs/backlog/working/1.27.0/audit-market-report.md"
+      "source": "docs/backlog/working/1.27.0/audit-market-report.md",
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-11T14:18:23.083Z"
+      }
     },
     {
       "id": "audit-release-acceptance",
