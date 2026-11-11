@@ -171,6 +171,10 @@
   > **Version при импорте:** v1.27.0
   >
   > Source: docs/backlog/working/1.27.0/audit-terminology.md
+  `verify:file docs/reference/audit-terminology.md`
+  `verify:cmd cd packages/opencode && bun run test test/nocowboy/roadmap/`
+  `verify:cmd cd packages/opencode && bun run test test/nocowboy/audit/`
+  `verify:typecheck`
 - ⬜ Docs final rewrite
   > > **Финальная задача релиза v1.27.0.** Выполняется строго последней: после всех implementation-тикетов
   > > и `docs-harness-benchmark`, когда код уже смержен. Документация описывает то, что реально сделано,
