@@ -269,6 +269,21 @@ describe('MCP — search', () => {
     expect(r).toBe('No results')
   })
 
+  // Regression: a dashed query used to fail inside FTS5 with
+  // "no such column: guard", so memory/feature names with a hyphen were
+  // unsearchable through the MCP tools.
+  it('nutausik_memory_search handles a dashed query', async () => {
+    await viaHandler('nutausik_memory_add', { type: 'gotcha', title: 'terminal-guard pins oom', content: 'terminal-guard is the root guard' })
+    const r = await viaHandler('nutausik_memory_search', { query: 'terminal-guard' })
+    expect(r).toContain('terminal-guard pins oom')
+  })
+
+  it('nutausik_fts_search handles a dashed query', async () => {
+    await viaHandler('nutausik_task_add', { slug: 'dash-task', title: 'review-gate hard stop', goal: 'Committed blocked', acceptance_criteria: 'Gate works' })
+    const r = await viaHandler('nutausik_fts_search', { query: 'review-gate' })
+    expect(r).toContain('review-gate hard stop')
+  })
+
 })
 
 describe('MCP — error handling', () => {

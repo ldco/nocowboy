@@ -351,4 +351,30 @@ describe('FTS5 Search', () => {
     expect(fts.ftsSearch(be, '')).toEqual([])
     expect(fts.ftsSearch(be, '   ')).toEqual([])
   })
+
+  // FTS5 parses MATCH itself: a bare `-` splits the term and SQLite answers
+  // "no such column: guard" for `terminal-guard`. Dashed names are common here
+  // (terminal-guard, review-gate, audit-quality-gate), so a dashed query must
+  // search, not throw.
+  it('searches a dashed term instead of failing on FTS5 syntax', () => {
+    crud.memoryAdd(be, 'gotcha', 'terminal-guard pins oom', 'terminal-guard is the root guard')
+    const results = fts.ftsSearch(be, 'terminal-guard')
+    expect(results.some(r => r.table === 'memory' && r.title === 'terminal-guard pins oom')).toBe(true)
+  })
+
+  it('does not throw on quotes or punctuation-only queries', () => {
+    crud.memoryAdd(be, 'pattern', 'Use vitest for testing', 'Vitest is the recommended test runner')
+    const quoted = fts.ftsSearch(be, 'vitest"')
+    expect(quoted.some(r => r.title === 'Use vitest for testing')).toBe(true)
+    expect(fts.ftsSearch(be, '!!!')).toEqual([])
+    expect(fts.ftsSearch(be, '---')).toEqual([])
+  })
+
+  it('keeps the implicit AND between quoted tokens', () => {
+    crud.memoryAdd(be, 'gotcha', 'terminal OOM guard', 'The guard protects the terminal')
+    crud.memoryAdd(be, 'gotcha', 'terminal without the other word', 'Nothing else here')
+    const results = fts.ftsSearch(be, 'terminal guard')
+    expect(results.some(r => r.title === 'terminal OOM guard')).toBe(true)
+    expect(results.some(r => r.title === 'terminal without the other word')).toBe(false)
+  })
 })
