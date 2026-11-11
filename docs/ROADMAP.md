@@ -9,7 +9,7 @@
 
 ## v1.27.0
 
-- ⬜ Audit release acceptance
+- 🔵 Audit release acceptance
   > > Релиз v1.27.0. Приёмка полной функции, а не заявление о ней.
   >
   > ## Контекст

@@ -300,7 +300,7 @@
     {
       "id": "audit-release-acceptance",
       "title": "Audit release acceptance",
-      "status": "planned",
+      "status": "in_review",
       "version": "v1.27.0",
       "depends_on": [
         "audit-agent-sandbox",
@@ -342,7 +342,11 @@
         {
           "type": "typecheck"
         }
-      ]
+      ],
+      "review": {
+        "attempts": 1,
+        "started_at": "2026-11-11T16:23:09.292Z"
+      }
     }
   ],
   "status_model": 2
