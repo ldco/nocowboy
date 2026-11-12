@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import {
   classifyHandoffTarget,
   describeDroppedHandoff,
+  hubHandoff,
   guardHandoff,
   hasRouteDirective,
   isRouteEcho,
@@ -326,6 +327,29 @@ describe("describeDroppedHandoff — the toast text explains why", () => {
     expect(toast.message).toContain("worker")
     expect(toast.message).toContain("without a #route")
     expect(toast.message).toContain("continue")
+  })
+
+  test("hubHandoff returns a finished role's turn to the hub", () => {
+    const handoff = hubHandoff({ currentAgent: "worker" })
+    expect(handoff?.target).toBe("auto")
+    expect(handoff?.reason).toContain("worker")
+    expect(handoff?.context).toContain("Only the hub routes")
+  })
+
+  test("hubHandoff carries a direct role-to-role directive as a proposal, not a hop", () => {
+    const handoff = hubHandoff({
+      currentAgent: "worker",
+      proposed: { target: "reviewer", reason: "implementation complete", context: "typecheck: clean", artifacts: [] },
+    })
+    expect(handoff?.target).toBe("auto")
+    expect(handoff?.context).toContain('proposed "reviewer"')
+    expect(handoff?.context).toContain("implementation complete")
+    expect(handoff?.context).toContain("typecheck: clean")
+  })
+
+  test("hubHandoff has no fallback for the hub itself or an unknown role", () => {
+    expect(hubHandoff({ currentAgent: "auto" })).toBeNull()
+    expect(hubHandoff({})).toBeNull()
   })
 
   test("a preempted hop says it is re-queued", () => {

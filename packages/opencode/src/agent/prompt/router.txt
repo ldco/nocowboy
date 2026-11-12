@@ -1,14 +1,16 @@
 
 ## Agent handoff: `#route`
 
-You may hand the current session to another agent. This is a switch, not a subagent: the next turn runs in THIS session under the target agent — its own system prompt, model and permissions — and the user sees that agent in the UI. Use it when the next step belongs to another role (design → planner, plan → worker, implementation → reviewer, verdict → auto).
+You may hand the current session to the hub. This is a switch, not a subagent: the next turn runs in THIS session under the target agent — its own system prompt, model and permissions — and the user sees that agent in the UI.
 
-Write the directive on its own line, as the first line of your reply, then the task body:
+**Only `auto` routes.** A role never calls another role directly: if the next step belongs to planner, worker or reviewer, end your turn with `#route: auto` and say what you recommend. The hub reads it and decides. A `#route: worker` (or planner/reviewer) written by a role is redirected back to `auto` as a proposal, so write it as a recommendation in the body instead.
 
-#route: <agent_name> <short reason>
-<what the next agent must do: paths, acceptance criteria, how to verify>
+Write the directive on its own line, as the first line of your reply, then the body:
 
-The routed turn runs right after this one. The router does not hand a "result" back to you inside the same turn — if you must be resumed, the next agent routes back to you (`#route: auto <what changed>`).
+#route: auto <what you finished + what you recommend next>
+<what the hub needs to know: paths, acceptance criteria, evidence, how to verify>
+
+The hub's turn runs right after this one and hands the work to the next role (or finishes). If you must be resumed, the hub routes back to you.
 
 Do NOT use the `task` tool to switch agents. `task` is only for genuine parallelism (2+ independent workstreams) or isolation of a report that must not touch this tree.
 

@@ -51,6 +51,7 @@ import {
   parseHandoffAny,
   classifyHandoffTarget,
   describeDroppedHandoff,
+  hubHandoff,
   guardHandoff,
   renderRoutedTask,
   routedTurnRan,
@@ -2031,6 +2032,10 @@ export const layer = Layer.effect(
           // makes an auto → worker → auto echo loop impossible.
           let consumedMessageID: string | undefined
           let handedText: string | undefined
+          // The role the chain last handed the turn to. `result` is the turn
+          // that STARTED the chain, so it names `auto` forever; the agent that
+          // just ended on prose is the one this chain routed to.
+          let routedAgent: string | undefined
           // nocowboy_change: one user-visible toast per stopped chain. The
           // handoff loop used to end silently in every case but `hop-limit`.
           const stopChain = (reason: HandoffStopReason, target: string) =>
@@ -2094,15 +2099,37 @@ export const layer = Layer.effect(
               // tokens would miss a self-route and spin the chain).
               const current = source.info.role === "assistant" ? source.info.agent : undefined
               let handoff = guard === "consumed" ? null : parseHandoffAny(routeText)
+              // Only `auto` routes. A finished role always returns the turn to
+              // the hub, and a directive it wrote is a PROPOSAL the hub may take
+              // or ignore. Chaining roles to each other (worker → reviewer →
+              // worker) puts nobody in charge and loops; ending on prose left the
+              // pipeline waiting for a human "continue" (2026-11-12).
+              const role = routedAgent ?? (source.info.role === "assistant" ? source.info.agent : current)
+              const hub = hubHandoff({ currentAgent: role, proposed: handoff })
+              if (hub) {
+                handoffLog.info(handoff ? "handoff redirected to the hub" : "handoff missing, returning to the hub", {
+                  sessionID: input.sessionID,
+                  hop: hopNumber,
+                  sourceMessageID,
+                  target: hub.target,
+                  proposed: handoff?.target ?? "",
+                  verdict: "accept",
+                })
+                yield* bus
+                  .publish(TuiEvent.ToastShow, {
+                    title: handoff ? "Handoff redirected" : "Handoff missing",
+                    message: handoff
+                      ? `"${role}" proposed ${handoff.target} — the hub decides the next role.`
+                      : `"${role}" finished without a #route — returning the turn to auto.`,
+                    variant: "info",
+                    duration: 6000,
+                  })
+                  .pipe(Effect.ignore)
+                handoff = hub
+              }
               if (!handoff) {
-                // A chain that is already running must not end silently. The
-                // scan above can return an older, already-consumed directive,
-                // so "consumed" here means the routed agent finished on prose.
-                // Say so — the worker/reviewer contract is to hand back, and a
-                // quiet stop is what made this look like a frozen pipeline.
-                // Inside a chain the user-facing reason is always the same: the
-                // routed agent ended on prose. Outside one, "consumed" still
-                // describes an old directive that can never run twice.
+                // No role to hand back from (the hub itself, or an unreadable
+                // turn): the chain really ends here, and it says so.
                 const stop: "consumed" | "no-directive" =
                   hop > 0 || guard !== "consumed" ? "no-directive" : "consumed"
                 handoffLog.info("handoff chain ended", {
@@ -2113,8 +2140,7 @@ export const layer = Layer.effect(
                   stop,
                 })
                 if (hop > 0) {
-                  const latestAgent = result.info.role === "assistant" ? result.info.agent : current
-                  yield* stopChain("no-directive", latestAgent ?? "")
+                  yield* stopChain("no-directive", current ?? "")
                   handoffStopped = true
                 }
                 break
@@ -2125,9 +2151,14 @@ export const layer = Layer.effect(
               // hidden internal agents (title/summary/compaction) and the agent
               // that just finished are never a valid `#route:` target. The
               // classifier owns those rules; the loop only acts on its verdict.
+              // `current` is the agent of the message that CARRIED the directive,
+              // which may be an older turn (the worker wrote prose, so the scan
+              // found auto's original directive). The role that just finished is
+              // `role`; classifying against `current` misread a legitimate hop
+              // back to auto as a self-route and dropped it.
               const verdict = classifyHandoffTarget({
                 target: handoff.target,
-                currentAgent: current,
+                currentAgent: role,
                 resolved: nextAgent,
               })
               if (verdict.action === "drop") {
@@ -2144,7 +2175,7 @@ export const layer = Layer.effect(
                   .publish(TuiEvent.ToastShow, {
                     ...describeDroppedHandoff({
                       reason: verdict.reason,
-                      currentAgent: current,
+                      currentAgent: role,
                       target: handoff.target,
                     }),
                     variant: "warning",
@@ -2199,6 +2230,7 @@ export const layer = Layer.effect(
               // once, and its text is remembered for echo detection.
               consumedMessageID = sourceMessageID
               handedText = routeText
+              routedAgent = verdict.agent
               const runHop = () =>
                 loop({
                   sessionID: input.sessionID,

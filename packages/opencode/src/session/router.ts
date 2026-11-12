@@ -404,7 +404,45 @@ export function settleHop(input: {
 }
 
 /**
- * The user-facing explanation of a stopped handoff. Besides the dropped
+ * The hand-back to the dispatcher that ends every role's turn.
+ *
+ * Only `auto` routes: it reads the result and names the next role, or finishes
+ * the turn. A role that hands directly to another role (worker → reviewer,
+ * reviewer → worker) turns the chain into agents driving each other with nobody
+ * in charge, and a role that ends on prose leaves it waiting for a human
+ * "continue" (2026-11-12: a worker finished its report and the pipeline looked
+ * frozen).
+ *
+ * So every finished role goes back to the hub; a directive the role wrote is
+ * carried as its PROPOSAL, never executed. The hub itself has no fallback — an
+ * `auto` turn ends the chain normally, otherwise the hub would bounce forever.
+ */
+export function hubHandoff(input: { currentAgent?: string; proposed?: Handoff | null }): Handoff | null {
+  const agent = input.currentAgent
+  if (!agent || agent === "auto") return null
+  const proposed = input.proposed ?? null
+  const lines = [
+    proposed
+      ? `The ${agent} turn ended and proposed "${proposed.target}".`
+      : `The ${agent} turn ended without a #route directive.`,
+    `Only the hub routes, so the next role is yours to choose: read what the ${agent} did`,
+    `(its message and tool results are above), then hand the next role its task, or finish the turn.`,
+    `Do not repeat work that is already done.`,
+  ]
+  if (proposed) {
+    lines.push(`Proposal from ${agent}${proposed.reason ? ` — ${proposed.reason}` : ""}:`)
+    if (proposed.context) lines.push(proposed.context)
+    if (proposed.artifacts.length > 0) lines.push(`Artifacts:\n${proposed.artifacts.map((a) => `- ${a}`).join("\n")}`)
+  }
+  return {
+    target: "auto",
+    reason: `${agent} finished; the hub decides the next role`,
+    context: lines.join("\n"),
+    artifacts: [],
+  }
+}
+
+/** The user-facing explanation of a stopped handoff. Besides the dropped
  * targets, this covers the other silent exits: a chain longer than the hop
  * budget (`hop-limit`), a routed agent that echoed its assignment (`echo`) and
  * one that produced no message at all (`no-work`).

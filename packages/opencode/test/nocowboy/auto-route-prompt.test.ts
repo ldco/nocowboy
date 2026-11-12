@@ -68,7 +68,10 @@ describe("auto prompt: the cascade is a chain of #route directives", () => {
 describe("router prompt: #route is a same-session switch, not a subagent", () => {
   for (const [lang, text] of routers) {
     test(`${lang}: documents the directive and the in-place agent switch`, () => {
-      expect(text).toMatch(/#route:\s*<agent_name>|#route:\s*<имя_агента>/)
+      // Only `auto` routes: the shared router prompt no longer teaches a role to
+      // call another role directly (that is the loop), it hands the turn back.
+      expect(text).toMatch(/#route:\s*auto/)
+      expect(text).toMatch(/Only `auto` routes|Маршрутизирует только `auto`/)
       expect(text).toMatch(/session|сессии/i)
       expect(text).toMatch(/`task`/)
     })
