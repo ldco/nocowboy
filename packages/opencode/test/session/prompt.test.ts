@@ -861,10 +861,12 @@ it.live("a routed agent that ends without a handoff returns the turn to auto", (
       if (result.info.role === "assistant") expect(result.info.agent).toBe("auto")
       yield* waitFor(
         "hand-back toast",
-        Effect.sync(() => toasts.find((message) => message.includes("returning the turn to auto"))),
+        Effect.sync(() => toasts.find((message) => message.includes("finished its turn — the hub chooses the next step"))),
       )
       const lines = decisions.mock.calls.map(([message, fields]) => `${String(message)} ${JSON.stringify(fields)}`)
-      expect(lines.some((line) => line.includes("handoff missing, returning to the hub"))).toBe(true)
+      // A role without a directive is a normal hand-back, not a missing
+      // handoff: the log name follows the toast wording (2026-11-12).
+      expect(lines.some((line) => line.includes("handoff returned to the hub"))).toBe(true)
     }),
     { git: true, config: providerCfg },
   ),

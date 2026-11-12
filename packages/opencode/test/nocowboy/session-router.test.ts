@@ -179,7 +179,7 @@ describe("handoffToast — the hand-back to the hub is not an error", () => {
   test("a written but unparsable directive is the real defect and keeps the line", () => {
     const toast = handoffToast({ role: "reviewer", proposed: null, wroteRoute: true, candidate: "#route:" })
     expect(toast.title).toBe("Handoff unreadable")
-    expect(toast.variant).toBe("warning")
+    expect(toast.variant).toBe("error")
     expect(toast.message).toContain("#route:")
   })
 
@@ -508,6 +508,7 @@ describe("describeDroppedHandoff — every exit says what actually happened", ()
     expect(describeDroppedHandoff({ reason: "completed", currentAgent: "auto", target: "" })).toEqual({
       title: "Run complete",
       message: "The hub finished the chain — no further role was routed.",
+      variant: "success",
     })
   })
 
@@ -516,6 +517,17 @@ describe("describeDroppedHandoff — every exit says what actually happened", ()
     expect(notice.title).toBe("Handoff stopped")
     expect(notice.message).toContain("worker")
     expect(notice.message).toContain("reply \"continue\"")
+  })
+})
+
+describe("describeDroppedHandoff — the colour matches the outcome", () => {
+  test("a completed run is green, a broken handoff is red, an interruption is yellow", () => {
+    expect(describeDroppedHandoff({ reason: "completed", currentAgent: "auto", target: "" }).variant).toBe("success")
+    expect(describeDroppedHandoff({ reason: "no-directive", currentAgent: "worker", target: "" }).variant).toBe("error")
+    expect(describeDroppedHandoff({ reason: "echo", currentAgent: "worker", target: "reviewer" }).variant).toBe("error")
+    expect(describeDroppedHandoff({ reason: "self", currentAgent: "auto", target: "auto" }).variant).toBe("error")
+    expect(describeDroppedHandoff({ reason: "cancelled", currentAgent: "auto", target: "worker" }).variant).toBe("warning")
+    expect(describeDroppedHandoff({ reason: "preempted", currentAgent: "auto", target: "worker" }).variant).toBe("warning")
   })
 })
 
@@ -551,7 +563,7 @@ describe("isTerminalRoute — #route: none closes the chain on purpose", () => {
   })
 })
 
-describe("hubChainAction — one bounded nudge, then a loud stop", () => {
+describe("hubChainAction — one bounded nudge, then the hub's final prose", () => {
   test("the hub closing a chain that never hopped needs no nudge", () => {
     expect(hubChainAction({ hubEnded: true, hop: 0, nudged: false })).toBe("skip")
   })
@@ -560,8 +572,10 @@ describe("hubChainAction — one bounded nudge, then a loud stop", () => {
     expect(hubChainAction({ hubEnded: true, hop: 2, nudged: false })).toBe("nudge")
   })
 
-  test("a second silent hub turn stops the chain", () => {
-    expect(hubChainAction({ hubEnded: true, hop: 3, nudged: true })).toBe("stop")
+  test("a hub that ends on prose after the nudge completed the run", () => {
+    // The hub is the only router; after one reminder its prose is its final
+    // answer. A completed run must not be reported as a broken handoff.
+    expect(hubChainAction({ hubEnded: true, hop: 3, nudged: true })).toBe("skip")
   })
 
   test("a role that is not the hub always stops", () => {

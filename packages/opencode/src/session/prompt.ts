@@ -2050,19 +2050,16 @@ export const layer = Layer.effect(
           let hubNudged = false
           // nocowboy_change: one user-visible toast per stopped chain. The
           // handoff loop used to end silently in every case but `hop-limit`.
-          const stopChain = (
-            reason: HandoffStopReason,
-            target: string,
-            variant: "warning" | "info" = "warning",
-          ) =>
+          const stopChain = (reason: HandoffStopReason, target: string) =>
             bus
               .publish(TuiEvent.ToastShow, {
+                // The descriptor owns the colour: green for a completed run,
+                // red for a broken handoff, yellow for an interruption.
                 ...describeDroppedHandoff({
                   reason,
                   currentAgent: result.info.role === "assistant" ? result.info.agent : undefined,
                   target,
                 }),
-                variant,
                 duration: 8000,
               })
               .pipe(Effect.ignore)
@@ -2130,7 +2127,9 @@ export const layer = Layer.effect(
                   verdict: "none",
                   stop: "completed",
                 })
-                if (hop > 0) yield* stopChain("completed", "", "info")
+                // A chain that actually hopped ends green; a plain auto answer
+                // (hop 0) is not a chain and must not spam "Run complete".
+                if (hop > 0) yield* stopChain("completed", "")
                 break
               }
               // Only `auto` routes. A finished role always returns the turn to
@@ -2151,7 +2150,11 @@ export const layer = Layer.effect(
               const role = routedAgent ?? (source.info.role === "assistant" ? source.info.agent : current)
               const hub = failed ? null : hubHandoff({ currentAgent: role, proposed: handoff })
               if (hub) {
-                const wroteRoute = hasRouteAttempt(routeText)
+                // A directive that was already consumed is not a new
+                // attempt: the role that just finished wrote prose. Counting
+                // it turned every normal hand-back into "Handoff unreadable"
+                // (red) because the scan finds auto's old directive again.
+                const wroteRoute = guard === "consumed" ? false : hasRouteAttempt(routeText)
                 const toast = handoffToast({
                   role: role ?? "",
                   proposed: handoff,
@@ -2191,6 +2194,11 @@ export const layer = Layer.effect(
                     verdict: "none",
                     stop: "completed",
                   })
+                  // The hub ended a chain that hopped: that IS the finish
+                  // line, so show it as one (green "Run complete"), never as a
+                  // stopped handoff. A hop-0 answer is ordinary chat, not a
+                  // finished chain, and stays silent.
+                  if (hop > 0) yield* stopChain("completed", "")
                   break
                 }
                 if (action === "nudge") {
@@ -2266,7 +2274,6 @@ export const layer = Layer.effect(
                       currentAgent: role,
                       target: handoff.target,
                     }),
-                    variant: "warning",
                     duration: 8000,
                   })
                   .pipe(Effect.ignore)
@@ -2450,7 +2457,6 @@ export const layer = Layer.effect(
                       currentAgent: current,
                       target: handoff.target,
                     }),
-                    variant: "warning",
                     duration: 8000,
                   })
                   .pipe(Effect.ignore)

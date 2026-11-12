@@ -193,7 +193,11 @@ export function hubChainAction(input: { hubEnded: boolean; hop: number; nudged: 
   | "skip" {
   if (!input.hubEnded) return "stop"
   if (input.hop === 0) return "skip"
-  return input.nudged ? "stop" : "nudge"
+  // The hub is the only router, so its prose is either a deliberate finish or
+  // a forgotten directive — they look identical. One nudge covers the second
+  // case; if the hub still ends on prose, that is its final answer, not a
+  // broken handoff. Stop painting a completed run as an error.
+  return input.nudged ? "skip" : "nudge"
 }
 
 const HANDOFF_BLOCK = /```handoff\s*\n([\s\S]*?)```/
@@ -528,7 +532,7 @@ export function hubHandoff(input: { currentAgent?: string; proposed?: Handoff | 
 export type HandoffToast = {
   title: string
   message: string
-  variant: "info" | "warning"
+  variant: "info" | "success" | "warning" | "error"
 }
 
 /**
@@ -583,7 +587,7 @@ export function handoffToast(input: {
   return {
     title: "Handoff unreadable",
     message: `"${role}" wrote a #route line that could not be parsed — returning the turn to auto.${line}`,
-    variant: "warning",
+    variant: "error",
   }
 }
 
@@ -600,67 +604,88 @@ export function describeDroppedHandoff(input: {
   reason: HandoffStopReason
   currentAgent?: string
   target: string
-}): { title: string; message: string } {
+}): { title: string; message: string; variant: "success" | "warning" | "error" } {
   const current = input.currentAgent ?? "an unknown agent"
   const title =
     input.reason === "echo" || input.reason === "no-work" || input.reason === "no-directive"
       ? "Handoff stopped"
       : "Handoff ignored"
+  // A broken handoff is an error (red); an interrupted one is a warning
+  // (yellow); a finished run is a success (green). The toast border colour is
+  // the first signal the user gets, so it must never say "something went
+  // wrong" about a run that ended correctly.
+  const variant: "success" | "warning" | "error" =
+    input.reason === "completed"
+      ? "success"
+      : input.reason === "cancelled" || input.reason === "preempted"
+        ? "warning"
+        : "error"
   switch (input.reason) {
     case "self":
       return {
         title,
         message: `Already running as "${current}". A #route to yourself is ignored — route to a different role: planner, worker, reviewer, or auto.`,
+        variant,
       }
     case "unknown":
       return {
         title,
         message: `Unknown handoff target "${input.target}". Valid roles: planner, worker, reviewer, auto.`,
+        variant,
       }
     case "subagent":
       return {
         title,
         message: `"${input.target}" is a subagent and cannot take over the session. Route to a user-facing agent.`,
+        variant,
       }
     case "hidden":
       return {
         title,
         message: `"${input.target}" is a hidden internal agent and cannot take over the session.`,
+        variant,
       }
     case "hop-limit":
       return {
         title,
         message: `Handoff chain reached the limit (8 hops) and stopped.`,
+        variant,
       }
     case "echo":
       return {
         title,
         message: `The routed agent repeated the handoff instead of doing the work. The chain stopped — re-send the task or pick a stronger model.`,
+        variant,
       }
     case "no-directive":
       return {
         title,
         message: `"${current}" finished without a #route. The chain stopped — reply "continue" to keep going, or press Tab to pick the next role.`,
+        variant,
       }
     case "completed":
       return {
         title: "Run complete",
         message: `The hub finished the chain — no further role was routed.`,
+        variant,
       }
     case "no-work":
       return {
         title,
         message: `The handoff to "${input.target}" produced no new assistant message. The chain stopped.`,
+        variant,
       }
     case "cancelled":
       return {
         title: "Handoff cancelled",
         message: `The handoff to "${input.target}" was cancelled before it did the work. The routed task was not executed.`,
+        variant,
       }
     case "preempted":
       return {
         title: "Handoff interrupted",
         message: `The handoff to "${input.target}" was interrupted before it did any work. Re-queuing it.`,
+        variant,
       }
   }
 }
