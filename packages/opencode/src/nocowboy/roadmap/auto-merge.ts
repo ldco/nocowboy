@@ -39,6 +39,7 @@ import { runIfDue } from "./audit"
 import { normalizeID } from "./id"
 import { MERGED_STATUS } from "./status"
 import { GoalService } from "@/nocowboy/session/goal"
+import { releaseClaim } from "./slot-pool"
 import { clearApproval } from "./worker-session"
 import { currentReview, finishQueue, worktreePath } from "./task-worktree"
 import type { RoadmapMetadataConfig } from "./metadata"
@@ -517,7 +518,12 @@ export async function drainPending(input: {
   const land = (ids: readonly string[]) => {
     if (ids.length === 0) return
     merged.push(...ids)
-    for (const id of ids) clearApproval(root, id)
+    for (const id of ids) {
+      clearApproval(root, id)
+      // The slot is free the instant the item is in the trunk, not at the next
+      // turn boundary: a merge mid-turn must not keep a worker slot occupied.
+      releaseClaim({ root, id })
+    }
     removePendingMany(root, ids)
   }
 
@@ -680,7 +686,11 @@ export async function enqueueApproved(input: {
   const id = normalizeID(input.id)
   if (!id) return { ok: false, outcome: "rejected", merged: [], error: `invalid feature id: ${JSON.stringify(input.id)}` }
   const status = readFeatureStatus(input.root, id)
-  if (status && TERMINAL.has(status)) return { ok: true, outcome: "merged", merged: [id] }
+  if (status && TERMINAL.has(status)) {
+    // Already in the trunk: free a claim an older build may have left behind.
+    releaseClaim({ root: input.root, id })
+    return { ok: true, outcome: "merged", merged: [id] }
+  }
 
   const gate = currentReview(input.root, id)
   if (!gate.ok) {

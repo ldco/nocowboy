@@ -385,6 +385,55 @@ export function clearSlotPool(root: string): void {
 }
 
 /**
+ * Release ONE item's claim the moment it transitions to `merged`, without
+ * waiting for the next turn-boundary pool step.
+ *
+ * The pool used to free a merged slot only inside `planSlots`, and the step runs
+ * once per turn boundary. A merge that happened mid-turn therefore kept its
+ * claim until the next global step: a full pool (7 live workers + 1 dead claim)
+ * could not fill the slot the merge had just freed.
+ *
+ * Idempotent by construction: no claim for `id` (never claimed, already
+ * released, or a different id) is a no-op that touches nothing, so a repeated
+ * call never duplicates release history. The release is recorded as `merged` —
+ * completion-audit still owns the promotion to `done`.
+ *
+ * Returns true only when a claim was actually removed.
+ */
+export function releaseClaim(input: {
+  root: string
+  id: string
+  /** Release reason; the default merge reason when omitted or blank. */
+  reason?: string
+  /** Injected clock (ISO-8601). */
+  now?: string
+}): boolean {
+  const id = input.id.trim()
+  if (!id) return false
+  const previous = readSlotPool(input.root)
+  // No pool file and no claim are the same answer: nothing to release. A pool
+  // is never created just to record that an id was not in it.
+  if (!previous || !previous.claims.some((claim) => claim.id === id)) return false
+  const now = input.now ?? new Date().toISOString()
+  const given = input.reason?.trim()
+  writeSlotPool(input.root, {
+    ...previous,
+    claims: previous.claims.filter((claim) => claim.id !== id),
+    releases: [
+      ...previous.releases,
+      {
+        id,
+        at: now,
+        outcome: "merged" as const,
+        reason: given ? given : releaseReason("merged", id, {}),
+      },
+    ].slice(-SLOT_RELEASE_HISTORY),
+    updatedAt: now,
+  })
+  return true
+}
+
+/**
  * Read the durable pool, apply one transition and persist it. The step is the
  * only writer, so two turns of one conductor cannot interleave claims.
  */

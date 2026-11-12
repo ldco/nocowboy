@@ -16,6 +16,7 @@ import {
   emptySlotPool,
   planSlots,
   readSlotPool,
+  releaseClaim,
   slotPoolPath,
   stepSlots,
   writeSlotPool,
@@ -580,6 +581,84 @@ describe("Autopilot.poolBatch — 20 items, W=8, fake clock", () => {
     expect(pooled.released.map((release) => release.id)).toEqual(["item-01"])
     expect(pooled.active).toEqual([])
     expect(pooled.claimed).toEqual([])
+  })
+})
+
+describe("releaseClaim — a merge frees its slot immediately", () => {
+  it("removes the claim, records one merged release and reports the change", () => {
+    const root = tmpRoot()
+    const gate = clock()
+    writeSlotPool(root, claimedState(["item-01", "item-02"], 2, gate()))
+    expect(releaseClaim({ root, id: "item-01", now: gate() })).toBe(true)
+    const state = readSlotPool(root)
+    expect(state?.claims.map((claim) => claim.id)).toEqual(["item-02"])
+    expect(state?.releases).toEqual([
+      expect.objectContaining({ id: "item-01", outcome: "merged" }),
+    ])
+    expect(state?.releases[0]?.reason).toContain("merged into the trunk")
+  })
+
+  it("keeps the recorded reason when the caller supplies one", () => {
+    const root = tmpRoot()
+    const gate = clock()
+    writeSlotPool(root, claimedState(["item-01"], 1, gate()))
+    expect(
+      releaseClaim({
+        root,
+        id: "item-01",
+        reason: "queue drain merged it into the trunk",
+        now: gate(),
+      }),
+    ).toBe(true)
+    expect(readSlotPool(root)?.releases[0]?.reason).toBe(
+      "queue drain merged it into the trunk",
+    )
+  })
+
+  it("is a no-op on a second call: the claim is gone and history is unchanged", () => {
+    const root = tmpRoot()
+    const gate = clock()
+    writeSlotPool(root, claimedState(["item-01"], 1, gate()))
+    expect(releaseClaim({ root, id: "item-01", now: gate() })).toBe(true)
+    const after = readSlotPool(root)
+    expect(releaseClaim({ root, id: "item-01", now: gate() })).toBe(false)
+    expect(readSlotPool(root)).toEqual(after)
+    expect(after?.releases.length).toBe(1)
+  })
+
+  it("is a no-op for an unknown id and never creates a pool to say so", () => {
+    const root = tmpRoot()
+    const gate = clock()
+    writeSlotPool(root, claimedState(["item-01"], 1, gate()))
+    const before = readSlotPool(root)
+    expect(releaseClaim({ root, id: "item-99", now: gate() })).toBe(false)
+    expect(readSlotPool(root)).toEqual(before)
+
+    const bare = tmpRoot()
+    expect(releaseClaim({ root: bare, id: "item-01" })).toBe(false)
+    expect(existsSync(slotPoolPath(bare))).toBe(false)
+  })
+
+  it("lets the next pool step fill the freed slot as free, not as a release", () => {
+    const root = tmpRoot()
+    const gate = clock()
+    writeSlotPool(root, claimedState(["item-01", "item-02"], 2, gate()))
+    expect(releaseClaim({ root, id: "item-01", now: gate() })).toBe(true)
+
+    // The merge already wrote `merged` to the roadmap; the claim is what used
+    // to lag behind. The step must see the free slot and claim the next item.
+    const summary = summaryOf([
+      { id: "item-01", status: "merged" },
+      { id: "item-02", status: "in_progress" },
+      { id: "item-03", status: "planned" },
+    ])
+    const pooled = Autopilot.poolBatch({ root, summary, width: 2, now: gate() })
+    expect(pooled.released).toEqual([])
+    expect(pooled.claimed).toEqual(["item-03"])
+    expect(pooled.active).toEqual(["item-02", "item-03"])
+    expect(pooled.free).toBe(0)
+    // One release in history, not two: the step did not re-record the merge.
+    expect(readSlotPool(root)?.releases.length).toBe(1)
   })
 })
 

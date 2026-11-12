@@ -17,6 +17,7 @@ import { configureGovernor } from "@/nocowboy/governor/runtime"
 import { renderGovernorStatus } from "@/nocowboy/governor/status"
 import { Config } from "@/config/config"
 import { createProjectBatchReviewGate } from "@/nocowboy/audit/batch-review/wiring"
+import { releaseClaim } from "@/nocowboy/roadmap/slot-pool"
 import { renderBatchReviewVerdict } from "@/nocowboy/audit/batch-review"
 import { semanticSettingsFromConfig } from "@/nocowboy/audit/semantic/live"
 import { roadmapMetadataFromConfig } from "@/nocowboy/roadmap/metadata"
@@ -462,6 +463,9 @@ export const WorktreeTool = Tool.define(
                 }),
               )
               for (const queuedId of drained.merged) yield* lsp.stopWithin(worktreePath(ctx.directory, queuedId))
+              // Free each merged item's slot now: the next pool step may be a
+              // whole turn away, and this drain already landed in the trunk.
+              for (const queuedId of drained.merged) releaseClaim({ root: ctx.directory, id: queuedId })
               if (drained.merged.length > 0) GoalService.markMerged(_ctx.sessionID)
               const title = drained.ok
                 ? `Merge queue merged ${drained.merged.length}`
@@ -510,6 +514,7 @@ export const WorktreeTool = Tool.define(
               }),
             )
             for (const id of result.merged) yield* lsp.stopWithin(worktreePath(ctx.directory, id))
+            for (const mergedID of result.merged) releaseClaim({ root: ctx.directory, id: mergedID })
             if (result.merged.length > 0) GoalService.markMerged(_ctx.sessionID)
             const roadmapAudit =
               result.merged.length > 0
@@ -764,6 +769,7 @@ export const WorktreeTool = Tool.define(
           recordAttempt(key, true)
           // Same cleanup on the success path: `finish` removes the directory.
           yield* lsp.stopWithin(result.info.directory)
+          releaseClaim({ root: ctx.directory, id })
           GoalService.markMerged(_ctx.sessionID)
           // Completion audit is part of the merge cycle, not a separate conductor step.
           // When this merge drains the run (nothing in flight, nothing ready),
