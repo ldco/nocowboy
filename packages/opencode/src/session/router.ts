@@ -27,6 +27,12 @@ function agentName(token: string): string {
 /** Markdown markers a model wraps a control line in: `#route: x`, **#route: x**. */
 const WRAP_MARKERS = ["`", "*", "_"] as const
 
+/** Longest-first so `**` wins over a lone `*`. */
+const OPEN_MARKERS = ["```", "**", "__", "`", "*", "_"] as const
+
+/** Punctuation a model puts between an inline directive and its explanation. */
+const TAIL_SEPARATORS = /^[\s:—–\-,.;]+/
+
 /**
  * Unwrap one line from a symmetric markdown emphasis or inline-code marker.
  *
@@ -42,9 +48,27 @@ export function unwrapControlLine(line: string): string {
     const marker = WRAP_MARKERS.find(
       (candidate) => text.length >= candidate.length * 2 && text.startsWith(candidate) && text.endsWith(candidate),
     )
-    if (!marker) return text
+    if (!marker) break
     text = text.slice(marker.length, -marker.length).trim()
   }
+
+  // Inline control line with trailing prose: "`#route: worker` — do it".
+  // The symmetric loop above only matches a line that ENDS with the marker, so
+  // a styled directive followed by an explanation stayed invisible and the
+  // chain silently stopped (2026-11-12, third occurrence in one session). The
+  // wrapped `#route:` prefix is still the control line; the explanation after
+  // the closing marker becomes its description.
+  for (const marker of OPEN_MARKERS) {
+    if (!text.startsWith(marker)) continue
+    const inner = text.slice(marker.length)
+    if (!inner.startsWith("#route:")) continue
+    const close = inner.indexOf(marker)
+    if (close === -1) return text
+    const header = inner.slice(0, close).trim()
+    const tail = inner.slice(close + marker.length).trim().replace(TAIL_SEPARATORS, "")
+    return tail ? `${header} ${tail}` : header
+  }
+  return text
 }
 
 /**

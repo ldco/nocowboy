@@ -124,6 +124,37 @@ describe("legacy #route: styled as markdown is still a directive", () => {
   })
 })
 
+describe("legacy #route: inline-code directive followed by prose", () => {
+  // Producers write `` `#route: worker` — reason `` far more often than a fully
+  // wrapped line. The symmetric unwrapper never matched it and the chain stopped
+  // (2026-11-12, third occurrence in one session).
+  test("parses the directive and keeps the explanation as description", () => {
+    expect(parseRoute("`#route: worker` — создать 4 файла тикетов")).toEqual({
+      agent: "worker",
+      description: "создать 4 файла тикетов",
+      prompt: "создать 4 файла тикетов",
+    })
+    expect(parseRoute("**#route: auto** — reason")).toEqual({
+      agent: "auto",
+      description: "reason",
+      prompt: "reason",
+    })
+    expect(parseRoute("`#route: reviewer` — check the diff\nLook for regressions.")).toEqual({
+      agent: "reviewer",
+      description: "check the diff",
+      prompt: "Look for regressions.",
+    })
+  })
+
+  test("an inline directive is a control line, a fenced example is not", () => {
+    expect(stripRouteDirective("`#route: auto` — reason\nbody")).toBe("body")
+    const fenced = "```\n`#route: worker` — example\n```"
+    expect(parseRoute(fenced)).toBeNull()
+    expect(stripRouteDirective(fenced)).toBe(fenced)
+    expect(parseRoute("см. `#route: worker` в промпте")).toBeNull()
+  })
+})
+
 describe("stripRouteDirective — the directive is a control line, not content", () => {
   test("removes every directive line and keeps the body", () => {
     const text = "#route: worker: implement it\nBody line.\n#route: reviewer check it"
