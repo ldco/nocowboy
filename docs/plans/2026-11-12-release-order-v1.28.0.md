@@ -13,20 +13,23 @@
   тег ошибочен (импорт взял версию из текста тикета). Ни один из 5 в master не реализован.
 - `docs/backlog/1.28.0/` — ровно один тикет: research-spike (LangGraph lifecycle).
   Так и должно быть: 1.28.0 — один исследовательский пункт, не пакет работ.
-- `docs/backlog/1.29.0/` — 11 тикетов в человеческом inbox, не импортированы. Сюда же
-  относится работа, которую надо делать: 5 harness-пунктов уже импортированы
-  (из папки 1.27.0) и живут в плане под `v1.29.0`.
+- `docs/backlog/1.29.0/` — **16 тикетов в человеческом inbox**, не импортированы:
+  11 прежних плюс 5 harness-пунктов (lock reaper, timerfd leak, audit cascade,
+  boot latency, verify runner). В плане их нет — импорт был отменён и файлы
+  возвращены в папку. В план они попадут только когда человек импортирует папку.
+- `docs/backlog/working/` — пусто. Это инвариант: здесь только импортированные
+  тикеты, и их `source` в `docs/roadmap.json` указывает сюда. Инбокс и план
+  обязаны соответствовать друг другу один-к-одному.
 - `docs/backlog/2.0.0/` — 4 тикета, не импортированы.
 
 ## Решение
 
 1. **v1.28.0 — один тикет** (research-spike LangGraph lifecycle). Работа в нём
    одна, и релиз не раздувается: номер не «пропущен», он занят своим тикетом.
-2. **v1.29.0 — рабочий релиз:** 5 harness-пунктов (lock reaper, timerfd leak, audit
-   cascade, boot latency, verify runner) плюс всё, что человек импортирует из 11
-   тикетов `docs/backlog/1.29.0/`. 5 уже импортированы ранее (из папки 1.27.0) и
-   перетегированы `v1.27.0` → `v1.29.0`; их backlog-файлы переезжают
-   `working/1.27.0` → `working/1.29.0` (гейт provenance требует папку релиза фичи).
+2. **v1.29.0 — рабочий релиз:** 16 тикетов из `docs/backlog/1.29.0/` (5 harness
+   integrity + 11 прежних). Импортирует их человек кнопкой; агент не импортирует
+   ничего. Номер версии берётся из имени папки, поэтому после импорта все 16 станут
+   `planned` под `v1.29.0`.
 3. **Каждому из 5 добавляется `verify[]`.** Без исполняемой директивы completion-audit
    не может промоутить merged-пункт (гейт `audit.ts`, регресс `703b6186`).
 4. **`v1.27.1` получает описание релиза** — он выпущен и заархивирован без прозы.
@@ -68,6 +71,41 @@ Tier 2 — лежат в `docs/backlog/1.29.0/`, импортирует чело
 11. `ast-grep-managed-binary` — после 4: зависит от контракта директив.
 12. `harness-fork-lineage-cleanup` — сначала ADR (жив ли upstream-sync), потом зачистка.
 13. `repomap-pagerank-symbol-ranking` — последним; режется первым при нехватке времени.
+
+## verify[] для импорта
+
+Импорт (`backlog-import.ts`) переносит только текст тикета и не создаёт `verify[]`.
+Без директивы completion-audit не может промоутить merged-пункт, поэтому после
+импорта папки 1.29.0 эти блоки нужно добавить в `docs/roadmap.json` (или в задачу
+планировщика) — они проверенные и уже проходили гейты:
+
+```json
+"harness-lock-reaper": [
+  { "type": "file", "path": "packages/opencode/src/nocowboy/workspace/file-lock.ts" },
+  { "type": "cmd", "command": "cd packages/opencode && bun test test/nocowboy/file-lock.test.ts" },
+  { "type": "typecheck" }
+],
+"harness-timerfd-leak": [
+  { "type": "file", "path": "packages/opencode/test/nocowboy/timerfd-leak.test.ts" },
+  { "type": "cmd", "command": "cd packages/opencode && bun test test/nocowboy/timerfd-leak.test.ts" },
+  { "type": "typecheck" }
+],
+"harness-audit-cascade": [
+  { "type": "file", "path": "packages/opencode/src/nocowboy/roadmap/sequencing.ts" },
+  { "type": "cmd", "command": "cd packages/opencode && bun test test/nocowboy/roadmap/roadmap-sequencing.test.ts" },
+  { "type": "cmd", "command": "cd packages/opencode && bun test test/nocowboy/archive.test.ts" },
+  { "type": "typecheck" }
+],
+"harness-boot-latency": [
+  { "type": "file", "path": "packages/opencode/script/boot-bench.ts" },
+  { "type": "typecheck" }
+],
+"harness-verify-runner-generic": [
+  { "type": "file", "path": "packages/opencode/src/nocowboy/roadmap/verify-runner.ts" },
+  { "type": "cmd", "command": "cd packages/opencode && bun test test/nocowboy/verify-runner.test.ts" },
+  { "type": "typecheck" }
+]
+```
 
 ## Не делаем
 
