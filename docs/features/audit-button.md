@@ -5,13 +5,16 @@
 
 ## What it does
 
-- The TUI command palette has a **Run the full audit** action (`audit.full`).
+- The TUI command palette has a **Run the project audit** action (`project.audit`, category System).
   It starts a session command exactly like the roadmap launcher, so the chat
   row shows the live progress and `Esc` cancels the run.
-- `/audit` is a registered command. `SessionPrompt.command` intercepts it
-  deterministically (like `/roadmap-audit` and `/commit-clean`) and runs the
-  same code as the button.
-- The run writes `docs/audit/<date>-audit.md`: summary, findings by language and
+- `/project-audit` is the registered command. `SessionPrompt.command` intercepts
+  it deterministically (like `/completion-audit` and `/commit-clean`) and runs the
+  same code as the palette action. `/audit` is a one-release deprecated alias of it
+  (removed after v1.27.0); in a project that ships `.nocowboy/command/audit.md`,
+  that project command registers under the same name and takes precedence over
+  the alias.
+- The run writes `docs/audit/<date>-project-audit.md`: summary, findings by language and
   rule, confirmed/hypothesis findings, unchecked zones and the reproduce command.
 - The report date is deterministic: an explicit `--date`, otherwise the last
   commit date, otherwise `SOURCE_DATE_EPOCH`. The wall clock is never read.
@@ -30,15 +33,15 @@
 | File | Change |
 | --- | --- |
 | `packages/opencode/src/nocowboy/audit/full-report.ts` | New thin module (`runFullAuditReport`, `writeFullAuditReport`): resolves the deterministic date, renders through the release-report renderer, and owns the atomic `docs/audit` write + cancellation checks. |
-| `packages/opencode/src/nocowboy/autopilot/command.ts` + `audit.txt` | `auditCommand()` registration and the fallback template. |
-| `packages/opencode/src/command/index.ts` | Registers `/audit`. |
-| `packages/opencode/src/session/prompt.ts` | Deterministic `/audit` handler as a tool part (progress + cancellation). |
+| `packages/opencode/src/nocowboy/autopilot/command.ts` + `project-audit.txt`, `completion-audit.txt` | `projectAuditCommand()` and `completionAuditCommand()` registration and their fallback templates. |
+| `packages/opencode/src/command/index.ts` | Registers `/project-audit` (canonical), `/audit` (deprecated alias) and `/completion-audit`. |
+| `packages/opencode/src/session/prompt.ts` | Deterministic `/project-audit` handler (also accepts the `/audit` alias) as a tool part: progress + cancellation. |
 | `packages/opencode/src/nocowboy/roadmap/audit.ts` | Completion audit writes the report automatically (`AuditRun.fullReport`). |
 | `packages/opencode/src/nocowboy/audit/release-report.ts` | `buildReleaseReport` accepts a reproduce-command override so the same renderer serves `docs/audit`; the release path is unchanged. |
 | `packages/opencode/src/cli/cmd/audit.ts` | `audit full --report [--out <path>] [--date <date>]` reuses the same writer. |
 | `packages/opencode/src/nocowboy/cli/cmd/tui/app.tsx`, `component/autopilot-row.tsx`, i18n catalog | Palette action and toast copy. |
 | `packages/opencode/test/nocowboy/audit/full-report.test.ts` | Sections, determinism, path, cancellation, no-backlog assertions. |
-| `packages/opencode/test/nocowboy/audit-command.test.ts` | `/audit` registration and fallback template. |
+| `packages/opencode/test/nocowboy/audit-command.test.ts` | `/audit` (project-audit alias) registration and fallback template. |
 | `packages/opencode/test/nocowboy/audit/cli.test.ts` | `audit full --report` writes the artifact. |
 | `packages/opencode/test/nocowboy/roadmap-audit-tool.test.ts` | Automatic report after a completion audit; pre-flight stays cheap; real runner writes the file. |
 | `packages/opencode/test/cli/tui/audit-button.test.tsx` | Real app shell: the command palette exposes the action. |
@@ -63,7 +66,7 @@ All commands exit 0 (see the commit message / worktree report for the raw output
 ## Notes for the sibling `audit-full-report` item
 
 The audit button reuses the release-report renderer through
-`buildReleaseReport`, so `docs/audit/<date>-audit.md` and
+`buildReleaseReport`, so `docs/audit/<date>-project-audit.md` and
 `docs/releases/<version>-audit.md` cannot drift. The sibling `audit-full-report`
 item extends the renderer/data in `release-report.ts`; `writeFullAuditReport`
 already owns the `docs/audit` path, deterministic date, atomic write and
