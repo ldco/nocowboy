@@ -19,6 +19,7 @@ import { Config } from "@/config/config"
 import { createProjectBatchReviewGate } from "@/nocowboy/audit/batch-review/wiring"
 import { renderBatchReviewVerdict } from "@/nocowboy/audit/batch-review"
 import { semanticSettingsFromConfig } from "@/nocowboy/audit/semantic/live"
+import { roadmapMetadataFromConfig } from "@/nocowboy/roadmap/metadata"
 import { Global } from "@nocowboy/core/global"
 import type { WorktreeProgress, WorktreeRunOptions } from "@/nocowboy/roadmap/worktree-runner"
 import type { SandboxConfig, SandboxModeInput } from "@/nocowboy/sandbox/policy"
@@ -427,6 +428,7 @@ export const WorktreeTool = Tool.define(
             // The same project gate for both runner modes: the batch review is
             // a property of the merge, not of who asked for it.
             const projectConfig = yield* config.get()
+            const roadmap = roadmapMetadataFromConfig(projectConfig)
             const batchReview = yield* Effect.promise(() =>
               createProjectBatchReviewGate({
                 root: ctx.directory,
@@ -455,6 +457,7 @@ export const WorktreeTool = Tool.define(
                       message: params.message,
                       verify: params.verify ? [...params.verify] : undefined,
                       batchReview,
+                      ...(roadmap ? { roadmap } : {}),
                     }),
                 }),
               )
@@ -502,6 +505,7 @@ export const WorktreeTool = Tool.define(
                 message: params.message,
                 verify: params.verify ? [...params.verify] : undefined,
                 batchReview,
+                ...(roadmap ? { roadmap } : {}),
                 ...options,
               }),
             )
@@ -718,12 +722,14 @@ export const WorktreeTool = Tool.define(
 
           const key = `${_ctx.sessionID}:${id}:finish`
           const finishSettings = yield* config.get()
+          const finishRoadmap = roadmapMetadataFromConfig(finishSettings)
           const { result, logPath, live } = yield* runStreaming(ctx.directory, id, _ctx, (options) =>
             finish({
               root: ctx.directory,
               id,
               message: params.message,
               ...(finishSettings.sandbox ? { sandbox: finishSettings.sandbox } : {}),
+              ...(finishRoadmap ? { roadmap: finishRoadmap } : {}),
               ...options,
             }),
           )

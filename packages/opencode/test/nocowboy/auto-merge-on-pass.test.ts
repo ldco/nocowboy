@@ -21,6 +21,7 @@ import {
   type ReviewSection,
 } from "@/nocowboy/roadmap/merge-artifact"
 import { readFeatureStatus } from "@/nocowboy/roadmap/archive"
+import * as WorkspaceLease from "@/nocowboy/workspace/lease"
 import { start, worktreePath } from "@/nocowboy/roadmap/task-worktree"
 
 const roots: string[] = []
@@ -565,5 +566,50 @@ describe("evidence-chain gate before auto-merge", () => {
     expect(merged.outcome).toBe("merged")
     expect(existsSync(path.join(root, "package.json"))).toBe(true)
     expect(readFeatureStatus(root, "a")).toBe("merged")
+  })
+})
+
+describe("trunk drift stop (ADR-018)", () => {
+  it("names the trunk as the cause and flags an identical retry as a repeat", async () => {
+    const root = tmpRepo()
+    const directory = await startItem(root, "a")
+    writeFileSync(path.join(directory, "a.txt"), "a\n")
+    recordReview(root, "a")
+
+    const lease = await WorkspaceLease.acquire({ root, sessionID: "drift-test" })
+    try {
+      // A foreign writer commits into the trunk after the lease baseline.
+      writeFileSync(path.join(root, "foreign.txt"), "foreign\n")
+      git(root, "add", "foreign.txt")
+      git(root, "commit", "-qm", "foreign writer")
+
+      expect(enqueuePending(root, "a").ok).toBe(true)
+      const first = await drainPending({ root, waitMs: 1_000 })
+
+      expect(first.stopped?.reason).toBe("drift")
+      expect(first.stopped?.repeat ?? false).toBe(false)
+      expect(first.merged).toEqual([])
+      // The blocker is the trunk: the worktree, the branch and the verdict stay.
+      expect(existsSync(directory)).toBe(true)
+      expect(readFeatureStatus(root, "a")).toBe("in_review")
+
+      const firstDigest = digestEvents(root, takeMergeEvents(root))
+      expect(firstDigest.text).toContain("TRUNK, not in the worktree")
+      expect(firstDigest.text).toContain("foreign.txt")
+      expect(firstDigest.text).not.toContain("Resolve the blocker above inside the worktree")
+
+      // The conductor retries the same approval. The blocker is unchanged, so
+      // the conductor must escalate instead of looping.
+      expect(enqueuePending(root, "a").ok).toBe(true)
+      const second = await drainPending({ root, waitMs: 1_000 })
+      expect(second.stopped?.reason).toBe("drift")
+      expect(second.stopped?.repeat).toBe(true)
+
+      const secondDigest = digestEvents(root, takeMergeEvents(root))
+      expect(secondDigest.text).toContain("SAME blocker")
+      expect(secondDigest.text).toContain("escalate to the human")
+    } finally {
+      await lease.release()
+    }
   })
 })

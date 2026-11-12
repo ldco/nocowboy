@@ -561,6 +561,22 @@ export const Info = Schema.Struct({
     description:
       "Worktree merge/cleanup timeouts. A hung git process is killed at the timeout; the stall warning appears while it is still running so the UI can offer a force kill.",
   }),
+
+  roadmap: Schema.optional(
+    Schema.Struct({
+      metadata_paths: Schema.optional(Schema.mutable(Schema.Array(Schema.String))).annotate({
+        description:
+          "Extra repository paths a roadmap stage may change in the trunk besides the built-in roadmap metadata (docs/roadmap.json, docs/ROADMAP.md, docs/features, docs/attestations, ...). Name the project's own generated docs, e.g. docs/README.md and public/llms.txt. A path that is not listed here still counts as foreign trunk drift.",
+      }),
+      metadata_generate: Schema.optional(Schema.String).annotate({
+        description:
+          "Project command that regenerates the derived docs from docs/roadmap.json, run before the stage metadata commit (e.g. \"bun run docs:generate\"). A failure is a warning, never a lost metadata commit.",
+      }),
+    }),
+  ).annotate({
+    description:
+      "Roadmap stage to trunk metadata contract: which generated files the harness may commit and which command regenerates them. Narrow on purpose — the drift gate keeps refusing unlisted paths.",
+  }),
   multi_runner: Schema.optional(
     Schema.Struct({
       enabled: Schema.optional(Schema.Boolean).annotate({

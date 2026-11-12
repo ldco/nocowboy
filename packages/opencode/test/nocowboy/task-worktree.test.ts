@@ -33,6 +33,7 @@ import {
 } from "@/nocowboy/roadmap/task-worktree"
 import { clearWorkerSession, hasApproval } from "@/nocowboy/roadmap/worker-session"
 import { markFeatureDone, markFeatureMerged } from "@/nocowboy/roadmap/archive"
+import { isCommittableTrunkPath } from "@/nocowboy/roadmap/metadata"
 import {
   MERGE_ARTIFACT_VERSION,
   mergeArtifactPath,
@@ -142,7 +143,13 @@ function recordReview(
 async function finishReviewed(
   root: string,
   id = "item-1",
-  options: { message?: string; signal?: AbortSignal; verifyTimeoutMs?: number; review?: Partial<ReviewSection> } = {},
+  options: {
+    message?: string
+    signal?: AbortSignal
+    verifyTimeoutMs?: number
+    review?: Partial<ReviewSection>
+    roadmap?: { paths: string[]; generate?: string }
+  } = {},
 ) {
   const reviewed = await review({ root, id })
   if (!reviewed.ok) return { ok: false as const, error: reviewed.error ?? "review failed" }
@@ -240,6 +247,15 @@ describe("parsers", () => {
     expect(classifyTrunkChanges(parseStatus("?? .nocowboy/audit/batch-review.json")).allowed).toEqual([])
     // A real change that only moves into that directory still blocks.
     expect(classifyTrunkChanges(parseStatus("R  .nocowboy/audit/x.json -> src/a.ts")).blocked).toHaveLength(1)
+    // A project-declared generated doc is committable metadata (ADR-018); an
+    // undeclared one is not.
+    const contract = (file: string) => isCommittableTrunkPath(file, { paths: ["docs/README.md", "public"] })
+    const declared = classifyTrunkChanges(
+      parseStatus(" M docs/README.md\n?? public/llms.txt\n M .gitignore"),
+      contract,
+    )
+    expect(declared.allowed.map((entry) => entry.path)).toEqual(["docs/README.md", "public/llms.txt"])
+    expect(declared.blocked.map((entry) => entry.path)).toEqual([".gitignore"])
   })
 
   it("recognises the one backlog folder and its archives", () => {
@@ -464,6 +480,37 @@ describe("task worktree lifecycle", () => {
     // The human's file is untouched and uncommitted.
     expect(read(root, "docs/backlog/my-idea.md")).toContain("My idea")
     expect(git(root, "log", "--oneline", "--max-count=1")).not.toContain("stage metadata")
+  })
+
+  it("commits a project-declared generated doc only when the contract names it (ADR-018)", async () => {
+    const root = tmpRepo()
+    const started = await startReviewed(root)
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "feature.ts"), "export const value = 1\n")
+    const reviewed = await review({ root, id: "item-1" })
+    expect(reviewed.ok).toBe(true)
+    recordReview(root)
+    mkdirSync(path.join(root, "public"), { recursive: true })
+    writeFileSync(path.join(root, "public", "llms.txt"), "index\n")
+
+    // Not declared: the file is foreign drift and the stage must not swallow it.
+    const refused = await finish({ root, id: "item-1" })
+    expect(refused.ok).toBe(false)
+    if (!refused.ok) expect(refused.error).toContain("public/llms.txt")
+    expect(git(root, "log", "--oneline", "--max-count=1")).not.toContain("stage metadata")
+    expect(read(root, "public/llms.txt")).toBe("index\n")
+
+    // Declared by the project: it rides the stage metadata commit.
+    recordReview(root)
+    const accepted = await finish({ root, id: "item-1", roadmap: { paths: ["public/llms.txt"] } })
+    if (!accepted.ok) throw new Error(`declared finish failed: ${accepted.error}`)
+    expect(accepted.ok).toBe(true)
+    expect(existsSync(path.join(root, "public", "llms.txt"))).toBe(true)
+    const history = git(root, "log", "--oneline", "--max-count=8")
+    expect(history).toContain("stage metadata")
+    // Tracked = it rode the stage metadata commit, not a stray untracked file.
+    expect(git(root, "ls-files", "public/llms.txt")).toBe("public/llms.txt")
   })
 
   it("does not mistake a trunk backlog addition for a stage deletion", async () => {

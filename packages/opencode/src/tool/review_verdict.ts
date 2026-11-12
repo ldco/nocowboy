@@ -22,6 +22,7 @@ import {
 import { applyVerdict } from "@/nocowboy/roadmap/auto-merge"
 import { createProjectBatchReviewGate } from "@/nocowboy/audit/batch-review/wiring"
 import { semanticSettingsFromConfig } from "@/nocowboy/audit/semantic/live"
+import { roadmapMetadataFromConfig } from "@/nocowboy/roadmap/metadata"
 import {
   loadReviewQuality,
   openReviewQualityTicket,
@@ -329,6 +330,7 @@ export const ReviewVerdictTool = Tool.define(
           // A batch of two or more approved items gets the LLM integration
           // review inside the merge queue. A single item (or a batch with no
           // interaction surface) records a skip and spends nothing.
+          const verdictRoadmap = roadmapMetadataFromConfig(cfg)
           const batchReview =
             params.verdict === "APPROVED"
               ? yield* Effect.promise(() =>
@@ -346,6 +348,7 @@ export const ReviewVerdictTool = Tool.define(
               findings: failedEvidence,
               sessionID: ctx.sessionID,
               ...(batchReview ? { batchReview } : {}),
+              ...(verdictRoadmap ? { roadmap: verdictRoadmap } : {}),
             }),
           )
 
@@ -370,12 +373,21 @@ export const ReviewVerdictTool = Tool.define(
                         "Fix it in the worktree, then review and approve it again; the green branches before it are already in the trunk.",
                       ]
                     : applied.outcome === "stopped"
-                    ? [
-                        `Auto-merge stopped (${applied.reason ?? "blocked"}); the worktree and branch were kept.`,
-                        ...(applied.conflicts?.length ? [`conflicted files: ${applied.conflicts.join(", ")}`] : []),
-                        applied.error ?? "",
-                        "Resolve it in the worktree, then re-review; force-merge does not exist.",
-                      ]
+                    ? applied.reason === "drift"
+                      ? [
+                          "Auto-merge stopped (drift): the TRUNK changed outside the roadmap metadata; nothing was merged and the worktree is untouched.",
+                          applied.error ?? "",
+                          "Fix the trunk, not the worktree. The review verdict is still valid — re-review only if the reviewed code itself changed.",
+                          applied.repeat
+                            ? "This is the SAME blocker as the previous attempt: do not retry the merge — escalate to the human."
+                            : "Restore the stage anchor or move those commits to their own branch, then the queued merge can proceed.",
+                        ]
+                      : [
+                          `Auto-merge stopped (${applied.reason ?? "blocked"}); the worktree and branch were kept.`,
+                          ...(applied.conflicts?.length ? [`conflicted files: ${applied.conflicts.join(", ")}`] : []),
+                          applied.error ?? "",
+                          "Resolve it in the worktree, then re-review; force-merge does not exist.",
+                        ]
                     : [
                         `Auto-merge refused the verdict (${applied.outcome}); nothing was merged.`,
                         applied.error ?? "",

@@ -48,6 +48,17 @@ import {
 import { clearWorkerSession, clearApproval, recordApproval } from "./worker-session"
 import { ensureLinkedTask, type LinkedTaskSummary, type TaskLinkSender } from "./task-link"
 import { regenerateRoadmapDocs } from "./docs-regen"
+import {
+  BUILTIN_COMMIT_PATHS,
+  HARNESS_RUNTIME_DIRS,
+  isAllowedTrunkPath,
+  isCommittableTrunkPath,
+  isHarnessStatePath,
+  type RoadmapMetadataConfig,
+} from "./metadata"
+
+/** Files a roadmap stage may auto-commit (the human backlog is excluded). */
+export { BUILTIN_COMMIT_PATHS as ROADMAP_DOC_PATHS } from "./metadata"
 import path from "node:path"
 import {
   archiveTerminalFeatures,
@@ -259,15 +270,7 @@ export const BASE_CONFIG_KEY = "nocowboyBase"
 export const BASE_SHA_CONFIG_KEY = "nocowboyBaseSha"
 
 /** Files a roadmap stage may leave dirty in the trunk and that `finish` commits. */
-export const ROADMAP_DOC_PATHS = [
-  "docs/roadmap.json",
-  "docs/roadmap-finished.json",
-  "docs/ROADMAP.md",
-  "docs/CHANGELOG.md",
-  "docs/BACKLOG.md",
-  "docs/features",
-  "docs/attestations",
-]
+const ROADMAP_DOC_PATHS: readonly string[] = BUILTIN_COMMIT_PATHS
 
 /**
  * The human-owned backlog: one folder, with the inbox at its root and the
@@ -495,25 +498,23 @@ export function isRoadmapDocPath(file: string): boolean {
   return ROADMAP_DOC_PATHS.some((allowed) => normalized === allowed || normalized.startsWith(allowed + "/"))
 }
 
-/**
- * Harness-owned runtime state under `.nocowboy/audit/`: the batch-review ledger,
- * the seen-state and the touch map. A gate writes it during the merge itself, so
- * it is never human work and must not block `finish` in a project that does not
- * gitignore `.nocowboy/`.
- */
-export function isHarnessStatePath(file: string): boolean {
-  const normalized = file.split("\\").join("/")
-  return normalized === ".nocowboy/audit" || normalized.startsWith(".nocowboy/audit/")
-}
+export { isHarnessStatePath }
 
-/** Split a dirty trunk into the paths finish may commit and the ones it must refuse. */
-export function classifyTrunkChanges(entries: StatusEntry[]): { allowed: StatusEntry[]; blocked: StatusEntry[] } {
+/**
+ * Split a dirty trunk into the paths finish may commit and the ones it must refuse.
+ * `committable` is the project's metadata contract (ADR-018): built-in roadmap
+ * paths plus the `roadmap.metadata_paths` the project declared.
+ */
+export function classifyTrunkChanges(
+  entries: StatusEntry[],
+  committable: (file: string) => boolean = isRoadmapDocPath,
+): { allowed: StatusEntry[]; blocked: StatusEntry[] } {
   const relevant = entries.filter(
     (entry) => !isHarnessStatePath(entry.path) || (entry.from !== undefined && !isHarnessStatePath(entry.from)),
   )
   return {
-    allowed: relevant.filter((entry) => isRoadmapDocPath(entry.path) && (!entry.from || isRoadmapDocPath(entry.from))),
-    blocked: relevant.filter((entry) => !isRoadmapDocPath(entry.path) || (entry.from !== undefined && !isRoadmapDocPath(entry.from))),
+    allowed: relevant.filter((entry) => committable(entry.path) && (!entry.from || committable(entry.from))),
+    blocked: relevant.filter((entry) => !committable(entry.path) || (entry.from !== undefined && !committable(entry.from))),
   }
 }
 
@@ -747,18 +748,30 @@ async function baseShaFor(ctx: Ctx, root: string, branch: string): Promise<strin
   return verified.ok && verified.stdout.trim() ? verified.stdout.trim() : undefined
 }
 
-/** Keep the worktree directory out of `git status` without editing a tracked file. */
+/**
+ * Keep every harness runtime directory out of `git status` without editing a
+ * tracked file. The exclude lives in `<git-common-dir>/info/exclude`, so it is
+ * local to the clone and never becomes trunk drift itself (ADR-018). The list is
+ * narrow on purpose: `.nocowboy/` also holds real project files.
+ */
 async function ensureExcluded(ctx: Ctx, root: string): Promise<void> {
-  const probe = await git(ctx, root, ["check-ignore", "-q", `${WORKTREE_DIR}/`], "check-ignore", { quiet: true })
-  if (probe.ok) return
+  const entries: string[] = []
+  for (const dir of HARNESS_RUNTIME_DIRS) {
+    const probe = await git(ctx, root, ["check-ignore", "-q", `${dir}/`], "check-ignore", { quiet: true })
+    if (!probe.ok) entries.push(dir)
+  }
+  if (entries.length === 0) return
   const exclude = await git(ctx, root, ["rev-parse", "--git-path", "info/exclude"], "rev-parse", { quiet: true })
   if (!exclude.ok) return
   const file = path.resolve(root, exclude.stdout.trim())
   mkdirSync(path.dirname(file), { recursive: true })
   const current = existsSync(file) ? readFileSync(file, "utf-8") : ""
-  const entry = `/${WORKTREE_DIR}/`
-  if (current.split("\n").some((line) => line.trim() === entry || line.trim() === `${WORKTREE_DIR}/`)) return
-  writeFileSync(file, `${current}${current.endsWith("\n") || current === "" ? "" : "\n"}${entry}\n`)
+  const lines = current.split("\n").map((line) => line.trim())
+  const additions = entries
+    .map((dir) => `/${dir}/`)
+    .filter((entry) => !lines.includes(entry) && !lines.includes(entry.slice(1)))
+  if (additions.length === 0) return
+  writeFileSync(file, `${current}${current.endsWith("\n") || current === "" ? "" : "\n"}${additions.join("\n")}\n`)
 }
 
 export interface StartInput {
@@ -1063,16 +1076,18 @@ async function linkTask(
 async function commitTrunkDocs(
   ctx: Ctx,
   message = "docs(roadmap): record stage metadata",
+  metadata?: RoadmapMetadataConfig,
 ): Promise<{ ok: true; committed: boolean; warnings: string[] } | { ok: false; error: string; cancelled?: boolean; timedOut?: boolean }> {
   const root = ctx.root
   // Refresh the generated views from the roadmap JSON before checking the tree,
-  // so they ride the same metadata commit as the status change.
-  const regen = regenerateRoadmapDocs(root)
+  // so they ride the same metadata commit as the status change. A project that
+  // declares its own generator runs that one too (ADR-018).
+  const regen = regenerateRoadmapDocs(root, metadata?.generate)
   const status = await git(ctx, root, ["status", "--porcelain", "--untracked-files=all"], "Проверка trunk", { quiet: true })
   if (!status.ok) {
     return { ok: false, error: failure(status, "failed to read trunk status"), cancelled: status.cancelled, timedOut: status.timedOut }
   }
-  const changes = classifyTrunkChanges(parseStatus(status.stdout))
+  const changes = classifyTrunkChanges(parseStatus(status.stdout), (file) => isCommittableTrunkPath(file, metadata))
   if (changes.blocked.length > 0) {
     return {
       ok: false,
@@ -1080,6 +1095,7 @@ async function commitTrunkDocs(
         "the main workspace has changes outside roadmap metadata:",
         ...changes.blocked.map((entry) => `  ${entry.code} ${entry.path}`),
         "Commit or stash them, then run finish again. The task branch is untouched.",
+        "A file this stage legitimately generates belongs in nocowboy.json → roadmap.metadata_paths; the harness commits it with the stage metadata then.",
       ].join("\n"),
     }
   }
@@ -1393,7 +1409,7 @@ async function reviewInternal(input: { root: string; id: string } & WorktreeRunO
 
   const marked = markFeatureInReview(root, id)
   if (!marked.ok) return { ok: false, changed: false, warnings: marked.warnings, error: marked.error, logPath: ctx.log.path }
-  const docs = await commitTrunkDocs(ctx, marked.changed ? `docs(roadmap): move ${id} to review` : undefined)
+  const docs = await commitTrunkDocs(ctx, marked.changed ? `docs(roadmap): move ${id} to review` : undefined, input.roadmap)
   if (!docs.ok) return { ok: false, changed: marked.changed, warnings: [], error: docs.error, logPath: ctx.log.path }
   warnings.push(...marked.warnings, ...docs.warnings)
 
@@ -1743,6 +1759,7 @@ async function finishInternal(input: FinishInput): Promise<FinishResult> {
   const docs = await commitTrunkDocs(
     ctx,
     preReview?.changed ? `docs(roadmap): move ${id} to review` : undefined,
+    input.roadmap,
   )
   if (!docs.ok) {
     restorePreReview()
@@ -1926,7 +1943,10 @@ async function finishInternal(input: FinishInput): Promise<FinishResult> {
       { quiet: true },
     )
     const drifted = drift.ok ? drift.stdout.split("\n").map((line) => line.trim()).filter(Boolean) : []
-    const code = drifted.filter((file) => !isRoadmapDocPath(file))
+    // The same metadata contract as the drift gate (ADR-018): metadata that
+    // rode the stage commit is not "code changed since review". A project's
+    // declared generated doc would otherwise make every finish stale.
+    const code = drifted.filter((file) => !isAllowedTrunkPath(file, input.roadmap))
     if (!drift.ok || code.length > 0) {
       warnings.push(...(await rollbackDocs()))
       return {
@@ -2037,15 +2057,33 @@ async function finishInternal(input: FinishInput): Promise<FinishResult> {
   // outside the roadmap metadata since the last observed point means a foreign
   // writer. Stop BEFORE the merge and name every file, instead of discovering
   // it hours later. `noteTrunk` bounds "since" to the run's own movements.
-  const drift = WorkspaceLease.assertTrunkStable(root)
+  const drift = WorkspaceLease.assertTrunkStable(root, (file) => isAllowedTrunkPath(file, input.roadmap))
   if (!drift.ok) {
+    // Split what a human can actually act on: a commit is a history change, an
+    // uncommitted path is a working-tree change. The old message named neither,
+    // so a conductor read it as "fix the worktree" and started resetting the
+    // trunk — the exact opposite of the safe recovery.
+    const status = await git(ctx, root, ["status", "--porcelain", "--untracked-files=all"], "Состояние trunk", { quiet: true })
+    const dirty = status.ok ? new Set(parseStatus(status.stdout).map((entry) => entry.path)) : new Set<string>()
+    const uncommitted = drift.files.filter((file) => dirty.has(file))
+    const committed = drift.files.filter((file) => !dirty.has(file))
+    const range = drift.since && drift.head ? `${drift.since}..${drift.head}` : undefined
+    const log = range ? await git(ctx, root, ["log", "--oneline", range], "Коммиты trunk", { quiet: true }) : undefined
+    const commits = log?.ok ? log.stdout.split("\n").map((line) => line.trim()).filter(Boolean) : []
     return {
       ok: false,
       error: [
-        "trunk drift outside the roadmap paths; the merge was not attempted:",
+        "trunk drift outside the roadmap metadata; the merge was not attempted:",
         ...drift.files.map((file) => `  ${file}`),
+        ...(committed.length > 0 ? ["", `committed outside the stage (${committed.length}):`, ...committed.map((file) => `  ${file}`)] : []),
+        ...(uncommitted.length > 0 ? ["", `uncommitted in the trunk (${uncommitted.length}):`, ...uncommitted.map((file) => `  ${file}`)] : []),
+        ...(commits.length > 0 ? ["", "foreign commits:", ...commits.map((line) => `  ${line}`)] : []),
+        "",
         `trunk HEAD moved from ${drift.since.slice(0, 12) || "(unknown)"} to ${drift.head.slice(0, 12) || "(unknown)"}.`,
-        "The worktree and branch were kept; commit, stash or revert the foreign change, then finish again.",
+        "The cause is the TRUNK, not this worktree: the worktree, the branch and the review verdict are untouched.",
+        "Bring the trunk back to the stage anchor, or move those commits to their own branch, then finish again.",
+        "Do NOT reset --hard and do NOT revert blindly: those commits may be real work.",
+        "A file this stage legitimately generates belongs in nocowboy.json → roadmap.metadata_paths so it joins the stage metadata commit.",
       ].join("\n"),
       logPath,
       worktreeKept: true,
@@ -3613,7 +3651,7 @@ async function reconcileUnlocked(
   }
 
   if (repaired.length > 0 || reverted.length > 0 || proven.length > 0) {
-    const docs = await commitTrunkDocs(ctx)
+    const docs = await commitTrunkDocs(ctx, undefined, input.roadmap)
     if (!docs.ok) {
       warnings.push(`could not commit reconciled roadmap status: ${docs.error}`)
     } else {
@@ -3684,7 +3722,12 @@ export async function trunkChanges(
   const ctx = makeContext(root, options, "status", NOOP_LOG)
   const statusResult = await git(ctx, root, ["status", "--porcelain", "--untracked-files=all"], "Состояние trunk", { quiet: true })
   if (!statusResult.ok) return { ok: false, error: failure(statusResult, "failed to read trunk status") }
-  return { ok: true, blocked: classifyTrunkChanges(parseStatus(statusResult.stdout)).blocked.map((entry) => entry.path) }
+  return {
+    ok: true,
+    blocked: classifyTrunkChanges(parseStatus(statusResult.stdout), (file) => isCommittableTrunkPath(file, options.roadmap)).blocked.map(
+      (entry) => entry.path,
+    ),
+  }
 }
 
 /**

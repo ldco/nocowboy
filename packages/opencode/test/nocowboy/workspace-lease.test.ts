@@ -14,6 +14,7 @@ import { hostname, tmpdir } from "node:os"
 import path from "node:path"
 import { Flock } from "@nocowboy/core/util/flock"
 import * as WorkspaceLease from "@/nocowboy/workspace/lease"
+import { isAllowedTrunkPath } from "@/nocowboy/roadmap/metadata"
 
 const pkgRoot = path.resolve(import.meta.dir, "../..")
 const worker = path.join(import.meta.dir, "../fixture/workspace-lease-worker.ts")
@@ -691,6 +692,33 @@ describe("workspace lease", () => {
 
     WorkspaceLease.noteTrunk(root)
     expect(WorkspaceLease.assertTrunkStable(root).ok).toBe(true)
+    await lease.release()
+  })
+
+  it("admits harness runtime state and declared generated docs, never foreign code (ADR-018)", async () => {
+    const root = repo()
+    const lease = await WorkspaceLease.acquire({ root, sessionID: "owner" })
+    const allowed = (file: string) => isAllowedTrunkPath(file, { paths: ["docs/README.md", "public"] })
+
+    // The harness writes its runtime state during the merge itself: it is not
+    // human work and must not block the merge in a project without an ignore.
+    fs.mkdirSync(path.join(root, ".nocowboy", "audit"), { recursive: true })
+    fs.writeFileSync(path.join(root, ".nocowboy", "audit", "batch-review.json"), "{}\n")
+    fs.writeFileSync(path.join(root, ".nocowboy", "audit", "batch-review-cache.json"), "{}\n")
+    expect(WorkspaceLease.assertTrunkStable(root, allowed).ok).toBe(true)
+    // The default predicate still refuses it: the caller opts in explicitly.
+    expect(WorkspaceLease.assertTrunkStable(root).ok).toBe(false)
+
+    // A project-declared generated doc joins the contract.
+    fs.writeFileSync(path.join(root, "docs", "README.md"), "# docs\n")
+    expect(WorkspaceLease.assertTrunkStable(root, allowed).ok).toBe(true)
+
+    // Foreign code is drift even under the project contract.
+    fs.writeFileSync(path.join(root, "src", "a.ts"), "export const a = 2\n")
+    const drift = WorkspaceLease.assertTrunkStable(root, allowed)
+    expect(drift.ok).toBe(false)
+    if (drift.ok) throw new Error("expected drift")
+    expect(drift.files).toEqual(["src/a.ts"])
     await lease.release()
   })
 

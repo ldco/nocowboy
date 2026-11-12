@@ -36,6 +36,7 @@ import { clearApproval, hasApproval } from "@/nocowboy/roadmap/worker-session" /
 import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
 import { resumeState } from "@/nocowboy/roadmap/resume-state"
 import * as AutoMerge from "@/nocowboy/roadmap/auto-merge" // nocowboy_change - APPROVED verdict auto-merges
+import { roadmapMetadataFromConfig } from "@/nocowboy/roadmap/metadata" // nocowboy_change - ADR-018 trunk metadata contract
 import * as ItemPipeline from "@/nocowboy/roadmap/item-pipeline" // nocowboy_change - per-item review/merge pipeline
 import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
 import * as FullAudit from "@/nocowboy/audit/full-report" // nocowboy_change - project audit report
@@ -2836,7 +2837,15 @@ export const layer = Layer.effect(
               // conductor must act on. It also recovers a queue left pending by
               // a crash, with a short wait so a merge in flight is not stalled.
               if (AutoMerge.readPending(root).length > 0) {
-                yield* Effect.promise(() => AutoMerge.drainPending({ root, waitMs: 1_000, sessionID }))
+                const mergeRoadmap = roadmapMetadataFromConfig(yield* config.get())
+                yield* Effect.promise(() =>
+                  AutoMerge.drainPending({
+                    root,
+                    waitMs: 1_000,
+                    sessionID,
+                    ...(mergeRoadmap ? { roadmap: mergeRoadmap } : {}),
+                  }),
+                )
               }
               const mergeEvents = AutoMerge.takeMergeEvents(root)
               const digest = AutoMerge.digestEvents(root, mergeEvents)
@@ -3539,7 +3548,10 @@ export const layer = Layer.effect(
                     if (prepared.ok) worktrees.push(prepared.info)
                     else worktreeError ??= prepared.error
                   }
-                  const changes = yield* Effect.promise(() => TaskWorktree.trunkChanges(roadmapRootForRun))
+                  const trunkRoadmap = roadmapMetadataFromConfig(yield* config.get())
+                  const changes = yield* Effect.promise(() =>
+                    TaskWorktree.trunkChanges(roadmapRootForRun, trunkRoadmap ? { roadmap: trunkRoadmap } : {}),
+                  )
                   if (changes.ok) dirty = changes.blocked
                 }
               }
@@ -3804,7 +3816,10 @@ export const layer = Layer.effect(
               if (prepared.ok) worktrees.push(prepared.info)
               else worktreeError ??= prepared.error
             }
-            const changes = yield* Effect.promise(() => TaskWorktree.trunkChanges(roadmapRoot))
+            const trunkRoadmap = roadmapMetadataFromConfig(yield* config.get())
+            const changes = yield* Effect.promise(() =>
+              TaskWorktree.trunkChanges(roadmapRoot, trunkRoadmap ? { roadmap: trunkRoadmap } : {}),
+            )
             if (changes.ok) dirty = changes.blocked
           }
           const width = Math.max(1, batch.length)

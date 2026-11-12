@@ -94,6 +94,25 @@ The internal modules `roadmap/audit.ts` and `audit/full-report.ts` keep their
 names: they are the whole-roadmap gate engine and the report writer for both
 variants, not user-facing terms.
 
+## Trunk metadata and drift
+
+A roadmap stage merges into the human's trunk, so the harness must tell its own
+metadata writes from a foreign writer.
+
+| Term | Meaning |
+|---|---|
+| **trunk drift** | a trunk change since the run's last observed point that is not metadata |
+| **roadmap metadata** | `docs/roadmap.json`, `docs/roadmap-finished.json`, `docs/ROADMAP.md`, `docs/CHANGELOG.md`, `docs/BACKLOG.md`, `docs/features`, `docs/attestations`, `docs/backlog` |
+| **harness runtime state** | harness-owned folders inside the tree (`.nocowboy/worktrees`, `.nocowboy/audit`), excluded through `<git-common-dir>/info/exclude`, never a tracked `.gitignore` |
+| **declared metadata** | extra paths from `nocowboy.json` → `roadmap.metadata_paths`, plus `roadmap.metadata_generate` for the regenerating command |
+| **repeat stop** | the same `(item, reason, error)` stop reported again: a retry cannot help, so it is escalated instead of looped |
+
+`trunk drift` is a TRUNK blocker, not a worktree blocker: `finish` reports it
+with reason `drift`, separates committed from uncommitted paths, and the
+conductor must not edit or reset the worktree, must not re-review code that did
+not change, and must not retry the same merge until the trunk is fixed
+(ADR-018).
+
 ## Verification
 
 ```

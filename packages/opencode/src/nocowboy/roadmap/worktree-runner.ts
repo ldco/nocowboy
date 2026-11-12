@@ -70,6 +70,12 @@ export interface WorktreeTimeouts {
 export interface WorktreeRunOptions {
   signal?: AbortSignal
   /**
+   * The project's trunk metadata contract (ADR-018): extra paths a stage may
+   * change and the command that regenerates them. Absent = built-in roadmap
+   * paths plus harness runtime state only.
+   */
+  roadmap?: import("./metadata").RoadmapMetadataConfig
+  /**
    * Durable per-item phase metrics for the active roadmap run. Optional and
    * failure-isolated: telemetry must never fail a worktree operation.
    */

@@ -8,6 +8,13 @@
 // the generator. Run the project's own generator before the metadata commit,
 // best-effort: a broken generator must not lose the audit result.
 //
+// A project may also declare ONE extra generator in `nocowboy.json`
+// (`roadmap.metadata_generate`) for docs the harness does not know about
+// (PM4's `docs:generate` writes docs/README.md and public/llms.txt). It runs
+// first, and its output rides the same metadata commit — but only if the
+// produced paths are declared in `roadmap.metadata_paths`, otherwise the drift
+// gate still refuses them (ADR-018).
+//
 import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
 
@@ -29,21 +36,47 @@ function declaredGenerator(root: string): string | undefined {
   return undefined
 }
 
-/** Run the project's doc generator when it ships one (script or conventional file). */
-export function regenerateRoadmapDocs(root: string): DocsRegenResult {
-  const declared = declaredGenerator(root)
-  const script = path.join(root, "scripts", "generate-docs.ts")
-  if (!declared && !existsSync(script)) return { ok: true, ran: false }
-  const command = declared ? ["bun", "run", declared] : ["bun", "run", script]
-  const run = Bun.spawnSync(command, {
+/** Split a configured command on whitespace (quoted arguments are not interpreted). */
+function argvOf(command: string): string[] {
+  return command
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+}
+
+function runGenerator(root: string, argv: string[]): string | undefined {
+  const run = Bun.spawnSync(argv, {
     cwd: root,
     stdout: "pipe",
     stderr: "pipe",
     timeout: 120_000,
   })
-  if (run.exitCode === 0) return { ok: true, ran: true }
+  if (run.exitCode === 0) return undefined
   const stderr = new TextDecoder().decode(run.stderr).trim()
   const stdout = new TextDecoder().decode(run.stdout).trim()
-  const detail = stderr || stdout || `exit ${run.exitCode}`
-  return { ok: false, ran: true, error: detail.slice(0, 500) }
+  return (stderr || stdout || `exit ${run.exitCode}`).slice(0, 500)
+}
+
+/**
+ * Run the declared generator and the project's own roadmap generator, in that
+ * order, best-effort. `extra` is the raw `roadmap.metadata_generate` command.
+ */
+export function regenerateRoadmapDocs(root: string, extra?: string): DocsRegenResult {
+  const commands: string[][] = []
+  const extraArgv = extra ? argvOf(extra) : []
+  if (extraArgv.length > 0) commands.push(extraArgv)
+
+  const declared = declaredGenerator(root)
+  const script = path.join(root, "scripts", "generate-docs.ts")
+  const builtin = declared ? ["bun", "run", declared] : existsSync(script) ? ["bun", "run", script] : undefined
+  if (builtin && builtin.join(" ") !== extraArgv.join(" ")) commands.push(builtin)
+  if (commands.length === 0) return { ok: true, ran: false }
+
+  const failures: string[] = []
+  for (const argv of commands) {
+    const failure = runGenerator(root, argv)
+    if (failure) failures.push(`${argv.join(" ")}: ${failure}`)
+  }
+  if (failures.length === 0) return { ok: true, ran: true }
+  return { ok: false, ran: true, error: failures.join("; ").slice(0, 500) }
 }

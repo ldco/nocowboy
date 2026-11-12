@@ -41,12 +41,15 @@ import { MERGED_STATUS } from "./status"
 import { GoalService } from "@/nocowboy/session/goal"
 import { clearApproval } from "./worker-session"
 import { currentReview, finishQueue, worktreePath } from "./task-worktree"
+import type { RoadmapMetadataConfig } from "./metadata"
 import type { BatchReviewGate } from "@/nocowboy/audit/batch-review/production"
 
 /** The directory the harness owns for worktree state; git-excluded. */
 const STATE_DIR = path.join(".nocowboy", "worktrees", ".sessions")
 const QUEUE_FILE = "merge-queue.json"
 const EVENTS_FILE = "merge-events.json"
+/** Durable fingerprint of the previous stop: the same blocker twice is a loop. */
+const STREAK_FILE = "merge-stop-streak.json"
 const STATE_LOCK = "merge-queue-state.lock"
 const DRAIN_LOCK = "merge-queue-drain.lock"
 
@@ -61,7 +64,7 @@ const STATE_POLL_MS = 20
 
 const TERMINAL = new Set([MERGED_STATUS, "done"])
 
-export type MergeStopReason = "conflict" | "audit" | "verify" | "blocked"
+export type MergeStopReason = "conflict" | "audit" | "verify" | "drift" | "blocked"
 
 export type MergeEvent =
   | { kind: "merged"; ids: string[]; at: string }
@@ -77,6 +80,11 @@ export type MergeEvent =
       reason: MergeStopReason
       error: string
       conflicts: string[]
+      /**
+       * The same blocker was already reported for this item by the previous
+       * attempt. Retrying the merge cannot help — the conductor escalates.
+       */
+      repeat?: boolean
       at: string
     }
 
@@ -95,6 +103,8 @@ export interface AutoMergeResult {
   conflicts?: string[]
   /** Set when the drain stopped on this item. */
   reason?: MergeStopReason
+  /** The same blocker as the previous attempt: escalate instead of retrying. */
+  repeat?: boolean
   /** The completion-audit verdict when the drain that merged this item was drained. */
   audit?: string
 }
@@ -149,6 +159,47 @@ function queuePath(root: string): string {
 
 function eventsPath(root: string): string {
   return path.join(stateDir(root), EVENTS_FILE)
+}
+
+function streakPath(root: string): string {
+  return path.join(stateDir(root), STREAK_FILE)
+}
+
+interface StopStreak {
+  id: string
+  reason: MergeStopReason
+  key: string
+  count: number
+  at: string
+}
+
+/**
+ * Small durable fingerprint of a stop. The raw error can carry verifier output,
+ * so only its hash is persisted; the streak must survive the event file being
+ * consumed by the conductor's turn boundary.
+ */
+function stopKey(stopped: Extract<MergeEvent, { kind: "stopped" }>): string {
+  return `${stopped.id}|${stopped.reason}|${Bun.hash(stopped.error).toString(16)}`
+}
+
+/** Record a stop; true when it repeats the previous stop of the same shape. */
+function noteStop(root: string, stopped: Extract<MergeEvent, { kind: "stopped" }>): boolean {
+  const locked = withStateLock(root, () => {
+    const key = stopKey(stopped)
+    const previous = readJSON<StopStreak>(streakPath(root))
+    const count = previous && previous.key === key ? previous.count + 1 : 1
+    writeJSON(streakPath(root), { id: stopped.id, reason: stopped.reason, key, count, at: stopped.at } satisfies StopStreak)
+    return count >= 2
+  })
+  return locked.ok ? locked.value : false
+}
+
+/** A merge (or a different next state) ends the streak. */
+function clearStopStreak(root: string): void {
+  withStateLock(root, () => {
+    rmSync(streakPath(root), { force: true })
+    return true
+  })
 }
 
 function readJSON<T>(file: string): T | undefined {
@@ -352,6 +403,7 @@ function trunkHead(root: string): string | undefined {
 
 /** Classify a failed merge so the conductor gets the right instruction. */
 export function mergeStopReason(error: string, conflicts: string[]): MergeStopReason {
+  if (/trunk drift/i.test(error)) return "drift"
   if (conflicts.length > 0 || /\bconflict/i.test(error)) return "conflict"
   if (/audit/i.test(error)) return "audit"
   if (/verif|command .* (exited|failed)|test/i.test(error)) return "verify"
@@ -382,7 +434,12 @@ function resultOf(root: string, id: string, result: DrainResult): AutoMergeResul
     ...(rejected ? { error: rejected.error } : {}),
     ...(failure ? { error: failure.report } : {}),
     ...(result.stopped?.id === id
-      ? { error: result.stopped.error, conflicts: result.stopped.conflicts, reason: result.stopped.reason }
+      ? {
+          error: result.stopped.error,
+          conflicts: result.stopped.conflicts,
+          reason: result.stopped.reason,
+          ...(result.stopped.repeat ? { repeat: true } : {}),
+        }
       : {}),
     ...(result.busy && !rejected ? { error: "another merge owns the queue; the item stays queued" } : {}),
     ...(outcome === "merged" && result.audit ? { audit: result.audit } : {}),
@@ -435,6 +492,8 @@ export async function drainPending(input: {
    * deterministic verifier as the only contract.
    */
   batchReview?: BatchReviewGate
+  /** The project's trunk metadata contract (ADR-018). */
+  roadmap?: RoadmapMetadataConfig
 }): Promise<DrainResult> {
   const root = input.root
   const lock = path.join(stateDir(root), DRAIN_LOCK)
@@ -504,8 +563,10 @@ export async function drainPending(input: {
         ids: ready,
         reanchor: true,
         ...(input.batchReview ? { batchReview: input.batchReview } : {}),
+        ...(input.roadmap ? { roadmap: input.roadmap } : {}),
       })
       land(result.merged)
+      if (result.merged.length > 0) clearStopStreak(root)
 
       // A blocking cross-item finding is remediation work, not a report. The
       // affected items leave the queue and lose their APPROVED verdict, so the
@@ -557,6 +618,7 @@ export async function drainPending(input: {
         conflicts,
         at: at(),
       }
+      if (noteStop(root, stopped)) stopped = { ...stopped, repeat: true }
       break
     }
   } finally {
@@ -612,6 +674,8 @@ export async function enqueueApproved(input: {
   audit?: DrainAuditRunner
   /** `batch-review` seam; production passes the project gate. */
   batchReview?: BatchReviewGate
+  /** The project's trunk metadata contract (ADR-018). */
+  roadmap?: RoadmapMetadataConfig
 }): Promise<AutoMergeResult> {
   const id = normalizeID(input.id)
   if (!id) return { ok: false, outcome: "rejected", merged: [], error: `invalid feature id: ${JSON.stringify(input.id)}` }
@@ -638,6 +702,7 @@ export async function enqueueApproved(input: {
     ...(input.sessionID ? { sessionID: input.sessionID } : {}),
     ...(input.audit ? { audit: input.audit } : {}),
     ...(input.batchReview ? { batchReview: input.batchReview } : {}),
+    ...(input.roadmap ? { roadmap: input.roadmap } : {}),
   })
   return resultOf(input.root, id, drained)
 }
@@ -686,6 +751,8 @@ export async function applyVerdict(input: {
   audit?: DrainAuditRunner
   /** `batch-review` seam; production passes the project gate. */
   batchReview?: BatchReviewGate
+  /** The project's trunk metadata contract (ADR-018). */
+  roadmap?: RoadmapMetadataConfig
 }): Promise<AutoMergeResult> {
   if (input.verdict === "REJECTED") {
     return recordRejection({ root: input.root, id: input.id, findings: input.findings ?? [] })
@@ -697,6 +764,7 @@ export async function applyVerdict(input: {
     ...(input.sessionID ? { sessionID: input.sessionID } : {}),
     ...(input.audit ? { audit: input.audit } : {}),
     ...(input.batchReview ? { batchReview: input.batchReview } : {}),
+    ...(input.roadmap ? { roadmap: input.roadmap } : {}),
   })
 }
 
@@ -755,6 +823,17 @@ export function digestEvents(root: string, events: MergeEvent[]): ConductorDiges
       )
       continue
     }
+    if (event.reason === "drift") {
+      lines.push(
+        `Auto-merge stopped on "${event.id}": the trunk drifted outside the roadmap metadata; nothing was merged and the worktree is untouched.`,
+        event.error,
+        "This blocker lives in the TRUNK, not in the worktree: do not edit or reset the worktree, and re-run the reviewer only if the reviewed code itself changed (the verdict is otherwise still valid).",
+        event.repeat
+          ? "This is the SAME blocker as the previous attempt. A retry cannot fix it: stop the loop and escalate to the human with the files above."
+          : "Fix the trunk (restore the stage anchor, or move those commits to their own branch), then the queued merge can proceed.",
+      )
+      continue
+    }
     lines.push(
       `Auto-merge stopped on "${event.id}" (${event.reason}); the worktree was kept.`,
       event.error,
@@ -763,6 +842,7 @@ export function digestEvents(root: string, events: MergeEvent[]): ConductorDiges
         : event.reason === "verify"
           ? "Fix the failing verification before this item can merge."
           : "Resolve the blocker above inside the worktree, then review and approve the item again.",
+      ...(event.repeat ? ["This is the SAME blocker as the previous attempt: a retry cannot fix it — escalate to the human."] : []),
     )
   }
   return { merged, text: lines.join("\n").trim() }
