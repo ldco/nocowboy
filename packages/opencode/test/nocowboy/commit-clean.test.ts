@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "bun:test"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { commitWorkingTree, deterministicMessage, isLowQuality, isSensitivePath } from "@/nocowboy/git/commit-clean"
+import { commitWorkingTree, deterministicMessage, isLowQuality, isSensitivePath, stagedMessage } from "@/nocowboy/git/commit-clean"
 
 const dirs: string[] = []
 afterEach(async () => {
@@ -44,8 +44,14 @@ describe("deterministicMessage", () => {
   it("picks a conventional type from the changed paths", () => {
     expect(deterministicMessage(["docs/a.md"])).toStartWith("docs: ")
     expect(deterministicMessage(["test/a.test.ts"])).toStartWith("test: ")
-    expect(deterministicMessage(["src/a.ts"])).toStartWith("chore: ")
-    expect(deterministicMessage(["docs/a.md", "src/a.ts"])).toStartWith("chore: ")
+    expect(deterministicMessage(["src/a.ts"])).toStartWith("chore(files): ")
+    expect(deterministicMessage(["docs/a.md", "src/a.ts"])).toStartWith("chore(files): ")
+  })
+
+  it("never emits the rejected refresh shape", () => {
+    const message = deterministicMessage(["docs/a.md", "src/a.ts", "test/a.test.ts"])
+    expect(message.split("\n")[0]).not.toMatch(/^(chore|docs|test)(\([^)]*\))?: (refresh|update|change)\b/i)
+    expect(isLowQuality(message, 3)).toBe(false)
   })
 
   it("never reduces the subject to a file count", () => {
@@ -74,6 +80,14 @@ describe("isLowQuality", () => {
     expect(isLowQuality("chore: update 1 file", 1)).toBe(true)
   })
 
+  it("rejects the area-list subject that described nothing", () => {
+    // The exact message that reached history on 2026-11-12: areas only.
+    expect(isLowQuality("chore: refresh opencode, tests, docs and more", 21)).toBe(true)
+    expect(isLowQuality("chore: refresh docs", 4)).toBe(true)
+    expect(isLowQuality("docs: refresh documentation\n\nbody", 4)).toBe(true)
+    expect(isLowQuality("docs(adr): name the continuity invariant\n\n- P13 is now enforced", 4)).toBe(false)
+  })
+
   it("rejects a multi-file message without a body", () => {
     expect(isLowQuality("feat(tui): add hover tips", 10)).toBe(true)
     expect(isLowQuality("feat(tui): add hover tips\n\n- unify hover\n- remove the footer", 10)).toBe(false)
@@ -81,6 +95,41 @@ describe("isLowQuality", () => {
 
   it("accepts a one-line message for a small change", () => {
     expect(isLowQuality("fix(cli): correct exit code", 1)).toBe(false)
+  })
+})
+
+describe("stagedMessage", () => {
+  it("names what the diff adds, not the paths", async () => {
+    const dir = await repo()
+    await mkdir(path.join(dir, "docs"), { recursive: true })
+    await mkdir(path.join(dir, "src"), { recursive: true })
+    await writeFile(path.join(dir, "docs", "adr-017.md"), "# ADR-017\n")
+    await writeFile(path.join(dir, "src", "checkpoint.ts"), "export const BASE = 1\n")
+    await writeFile(path.join(dir, "src", "schema.sql"), "CREATE TABLE base_table (id text);\n")
+    Bun.spawnSync(["git", "add", "-A"], { cwd: dir })
+    Bun.spawnSync(["git", "commit", "-q", "-m", "init"], { cwd: dir })
+
+    await writeFile(path.join(dir, "src", "checkpoint.ts"), "export const CRASH_RESTART_LIMIT = 1\nexport async function abandonOrphans() {}\n")
+    await writeFile(path.join(dir, "src", "schema.sql"), "CREATE TABLE run_checkpoint (id text PRIMARY KEY);\nCREATE INDEX run_checkpoint_state_idx ON run_checkpoint(state);\n")
+    await writeFile(path.join(dir, "docs", "adr-017.md"), "# ADR-017\n\n## Continuity invariant\n")
+    Bun.spawnSync(["git", "add", "-A"], { cwd: dir })
+
+    const message = await stagedMessage(dir, ["src/checkpoint.ts", "src/schema.sql", "docs/adr-017.md"])
+    const subject = message.split("\n")[0]!
+    expect(subject).not.toMatch(/^(chore|docs|test)(\([^)]*\))?: (refresh|update|change)\b/i)
+    expect(subject).toMatch(/^(feat|fix|docs|test)\(/)
+    // The content, not the paths: the table and the continuity heading.
+    expect(message).toContain("run_checkpoint table")
+    expect(message).toContain("Continuity invariant")
+    expect(message).toContain("Areas:")
+    expect(message).toContain("Changed paths (3)")
+    expect(message).toMatch(/\+\d+\/-\d+/)
+  })
+
+  it("falls back to the composition only when the diff is unreadable", async () => {
+    const dir = await repo()
+    const message = await stagedMessage(dir, ["a.ts"])
+    expect(message.split("\n")[0]).toStartWith("chore(files): ")
   })
 })
 
@@ -191,7 +240,7 @@ describe("commitWorkingTree safety", () => {
 })
 
 describe("commitWorkingTree fallback message", () => {
-  it("uses a path-derived summary when the model fails, and says so", async () => {
+  it("uses a diff-derived summary when the model fails, and says so", async () => {
     const dir = await repo()
     await writeFile(path.join(dir, "README.md"), "doc\n")
     await writeFile(path.join(dir, "b.ts"), "code\n")
@@ -205,8 +254,8 @@ describe("commitWorkingTree fallback message", () => {
     expect(result.ok).toBe(true)
     expect(result.fallback).toBe(true)
     expect(result.subject).not.toMatch(/update \d+ files?/i)
-    expect(result.message).toContain("path-derived summary")
-    expect(result.message).toContain("docs")
+    expect(result.message).toContain("diff-derived summary")
+    expect(result.subject).not.toMatch(/^(chore|docs|test)(\([^)]*\))?: (refresh|update|change)\b/i)
     expect(status(dir)).toBe("")
   })
 

@@ -176,6 +176,8 @@ function areaLabel(file: string): string {
     const pkg = file.split("/")[1] ?? "packages"
     if (lower.includes("/cli/cmd/tui/") || lower.includes("/components/")) return `${pkg} tui`
     if (lower.includes("/roadmap/") || lower.includes("/autopilot/")) return `${pkg} roadmap`
+    if (lower.includes("/nocowboy/harness/")) return `${pkg} harness`
+    if (lower.includes("/session/")) return `${pkg} session`
     return pkg
   }
   if (
@@ -188,7 +190,9 @@ function areaLabel(file: string): string {
   ) {
     return "tooling"
   }
-  return file.split("/")[0] || "root"
+  // A root-level file has no directory scope: naming it after the file would put
+  // "b.ts" in the subject as a scope.
+  return file.includes("/") ? (file.split("/")[0] ?? "root") : "repo"
 }
 
 function areaCounts(files: string[]): Array<{ label: string; count: number }> {
@@ -205,17 +209,18 @@ function areaCounts(files: string[]): Array<{ label: string; count: number }> {
 export function deterministicMessage(files: string[]): string {
   const areas = areaCounts(files)
   const only = areas.length === 1 ? areas[0]!.label : undefined
+  // Last resort, used only when the diff itself is unreadable: describe the
+  // composition honestly. "refresh <areas>" was rejected as low quality, and a
+  // fallback must not emit the shape the model is refused for.
   const subject =
     only === "docs"
-      ? "docs: refresh documentation"
+      ? `docs: ${files.length} documentation file${files.length === 1 ? "" : "s"} staged`
       : only === "tests"
-        ? "test: refresh test coverage"
-        : areas.length === 1
-          ? `chore: refresh ${only}`
-          : `chore: refresh ${areas
-              .slice(0, 3)
-              .map((area) => area.label)
-              .join(", ")}${areas.length > 3 ? " and more" : ""}`
+        ? `test: ${files.length} test file${files.length === 1 ? "" : "s"} staged`
+        : `chore(files): ${areas
+            .slice(0, 3)
+            .map((area) => `${area.label} ${area.count}`)
+            .join(", ")}${areas.length > 3 ? ", and more" : ""}`
 
   const shown = files.slice(0, 20)
   const rest = files.length > shown.length ? [`  ... and ${files.length - shown.length} more`] : []
@@ -233,16 +238,213 @@ export function deterministicMessage(files: string[]): string {
   ].join("\n")
 }
 
+/** Names too generic to describe anything: they appear in every diff. */
+const GENERIC_NAMES = new Set([
+  "start",
+  "finish",
+  "run",
+  "main",
+  "get",
+  "set",
+  "init",
+  "close",
+  "open",
+  "read",
+  "write",
+  "update",
+  "apply",
+  "create",
+  "remove",
+])
+
+interface ChangeSignal {
+  /** What kind of thing was added: a table is stronger evidence than a helper. */
+  kind: "table" | "index" | "doc" | "const" | "function" | "type" | "test" | "script"
+  name: string
+}
+
+interface FileChange {
+  file: string
+  area: string
+  added: number
+  removed: number
+  signals: ChangeSignal[]
+}
+
+/** `git diff --numstat` lines: additions, deletions, path. */
+function parseNumstat(out: string): Map<string, { added: number; removed: number }> {
+  const stats = new Map<string, { added: number; removed: number }>()
+  for (const line of out.split("\n")) {
+    const match = /^(\d+|-)\t(\d+|-)\t(.+)$/.exec(line)
+    if (!match) continue
+    const file = match[3]
+    if (!file) continue
+    const added = match[1] === "-" ? 0 : Number(match[1])
+    const removed = match[2] === "-" ? 0 : Number(match[2])
+    stats.set(file, { added, removed })
+  }
+  return stats
+}
+
+/**
+ * A signal is something the diff adds that a reader can recognise: a table, an
+ * ADR heading, a threshold constant, an exported declaration, a test name. The
+ * fallback message is built from these, not from the paths — a path list says
+ * where the change is, these say what it does.
+ */
+function signalOf(line: string, file: string, kindOfFile: string): ChangeSignal | undefined {
+  // Each match is narrowed through a local name: a regex group is `string |
+  // undefined`, and asserting it away is the pattern the ratchet counts.
+  const tableName = /^\+CREATE TABLE [`"]?([A-Za-z0-9_]+)/.exec(line)?.[1]
+  if (tableName) return { kind: "table", name: tableName }
+  const indexName = /^\+CREATE INDEX [`"]?([A-Za-z0-9_]+)/.exec(line)?.[1]
+  if (indexName) return { kind: "index", name: indexName }
+  if (kindOfFile === "docs") {
+    const heading = /^\+#{2,4}\s+(.+?)\s*$/.exec(line)?.[1]
+    if (heading) return { kind: "doc", name: heading }
+  }
+  if (kindOfFile === "tooling" && /package\.json$/.test(file)) {
+    const scriptName = /^\+\s*"([a-z:_-]+)":\s*"/.exec(line)?.[1]
+    if (scriptName) return { kind: "script", name: scriptName }
+  }
+  const fnName = /^\+\s*export\s+(?:async\s+)?function\s+([A-Za-z0-9_$]+)/.exec(line)?.[1]
+  if (fnName && !GENERIC_NAMES.has(fnName)) return { kind: "function", name: fnName }
+  const typeName = /^\+\s*export\s+(?:interface|type|class)\s+([A-Za-z0-9_$]+)/.exec(line)?.[1]
+  if (typeName && !GENERIC_NAMES.has(typeName)) return { kind: "type", name: typeName }
+  const constantName = /^\+\s*export\s+const\s+([A-Z][A-Z0-9_]{3,})\s*=/.exec(line)?.[1]
+  if (constantName) return { kind: "const", name: constantName }
+  const testName = /^\+\s*(?:test|it)\(\s*["'`]([^"'`]{6,70})/.exec(line)?.[1]
+  if (testName) return { kind: "test", name: testName }
+  return undefined
+}
+
+/** Group the diff by area, keeping the signals that describe the change. */
+function parsePatch(out: string, stats: Map<string, { added: number; removed: number }>): FileChange[] {
+  const byFile = new Map<string, FileChange>()
+  let current: FileChange | undefined
+  for (const line of out.split("\n")) {
+    if (line.startsWith("+++ b/")) {
+      const file = line.slice("+++ b/".length)
+      const area = areaLabel(file)
+      current = {
+        file,
+        area,
+        added: stats.get(file)?.added ?? 0,
+        removed: stats.get(file)?.removed ?? 0,
+        signals: [],
+      }
+      byFile.set(file, current)
+      continue
+    }
+    if (!current) continue
+    const signal = signalOf(line, current.file, current.area)
+    if (!signal) continue
+    if (current.signals.some((existing) => existing.kind === signal.kind && existing.name === signal.name)) continue
+    if (current.signals.length < 4) current.signals.push(signal)
+  }
+  return [...byFile.values()]
+}
+
+const SIGNAL_WEIGHT: Record<ChangeSignal["kind"], number> = {
+  table: 0,
+  doc: 1,
+  const: 2,
+  script: 3,
+  type: 4,
+  function: 5,
+  index: 6,
+  test: 7,
+}
+
+function describeSignal(signal: ChangeSignal): string {
+  if (signal.kind === "table") return `${signal.name} table`
+  if (signal.kind === "doc") return clip(signal.name, 72)
+  if (signal.kind === "test") return clip(signal.name, 60)
+  return signal.name
+}
+
+/**
+ * The fallback that reads the change, not the file list.
+ *
+ * `deterministicMessage` can only name areas, and a commit of 20 files across
+ * docs, source and tests became "chore: refresh opencode, tests, docs and more"
+ * (2026-11-12) — a message that describes nothing. This reads the staged diff
+ * and names what was added: the table, the ADR heading, the threshold constant.
+ * It is still a fallback (the model writes the real narrative), but it is a
+ * true description of the content, and `isLowQuality` now rejects the old shape.
+ */
+/** Cut on a word boundary: a subject ending mid-word reads as a bug. */
+export function clip(text: string, max: number): string {
+  if (text.length <= max) return text
+  const head = text.slice(0, max - 1)
+  const space = head.lastIndexOf(" ")
+  const body = space > max * 0.6 ? head.slice(0, space) : head
+  return `${body.trimEnd()}\u2026`
+}
+
+export async function stagedMessage(root: string, files: string[]): Promise<string> {
+  const numstat = await run(["diff", "--cached", "--numstat"], root)
+  const patch = await run(["diff", "--cached", "-U0", "--no-color", "--no-ext-diff"], root)
+  if (numstat.code !== 0 || patch.code !== 0) return deterministicMessage(files)
+
+  const changes = parsePatch(patch.out, parseNumstat(numstat.out))
+  if (changes.length === 0) return deterministicMessage(files)
+
+  const areas = new Map<string, { files: number; added: number; removed: number; signals: ChangeSignal[] }>()
+  for (const change of changes) {
+    const area = areas.get(change.area) ?? { files: 0, added: 0, removed: 0, signals: [] }
+    area.files++
+    area.added += change.added
+    area.removed += change.removed
+    for (const signal of change.signals) {
+      if (area.signals.some((existing) => existing.kind === signal.kind && existing.name === signal.name)) continue
+      if (area.signals.length < 6) area.signals.push(signal)
+    }
+    areas.set(change.area, area)
+  }
+
+  const ordered = [...areas.entries()].sort((a, b) => b[1].files - a[1].files || a[0].localeCompare(b[0]))
+  const ranked = ordered
+    .flatMap(([label, area]) => area.signals.map((signal) => ({ label, signal })))
+    .sort((a, b) => SIGNAL_WEIGHT[a.signal.kind] - SIGNAL_WEIGHT[b.signal.kind])
+  const novel = ranked.some(({ signal }) => ["table", "function", "type", "const"].includes(signal.kind))
+  const scope = (ordered.find(([label]) => label !== "docs" && label !== "tests") ?? ordered[0])?.[0] ?? "repo"
+  const type = ordered.length === 1 && scope === "docs" ? "docs" : ordered.length === 1 && scope === "tests" ? "test" : novel ? "feat" : "fix"
+  const names: string[] = []
+  for (const { signal } of ranked) {
+    const text = describeSignal(signal)
+    if (names.some((existing) => existing.includes(text))) continue
+    names.push(text)
+    if (names.join(", ").length > 80) break
+  }
+  const phrase = clip(names.slice(0, 3).join(", ") || `${changes.length} files across ${ordered.length} areas`, 80)
+  const subject = clip(`${type}(${scope}): ${phrase}`, 100)
+
+  const totalAdded = changes.reduce((sum, change) => sum + change.added, 0)
+  const totalRemoved = changes.reduce((sum, change) => sum + change.removed, 0)
+  const body: string[] = ["", "Areas:"]
+  for (const [label, area] of ordered) {
+    body.push(`- ${label}: ${area.files} file${area.files === 1 ? "" : "s"} (+${area.added}/-${area.removed})`)
+    for (const signal of area.signals.slice(0, 3)) body.push(`  - ${describeSignal(signal)}`)
+  }
+  body.push("", `Changed paths (${changes.length}):`, ...changes.slice(0, 12).map((change) => `  ${change.file}`))
+  if (changes.length > 12) body.push(`  ... and ${changes.length - 12} more`)
+  body.push("", `${changes.length} files changed, +${totalAdded}/-${totalRemoved}`)
+  return [subject, ...body].join("\n")
+}
+
 /**
  * A model can return something syntactically conventional but useless. Reject
- * it so the caller falls back to `deterministicMessage` instead of putting
+ * it so the caller falls back to `stagedMessage` instead of putting
  * "chore: update 65 files" into history.
  */
 export function isLowQuality(message: string, fileCount: number): boolean {
   const trimmed = message.trim()
   if (!trimmed) return true
   const subject = trimmed.split("\n")[0]!.trim()
-  if (/^(chore|docs|test)(\([^)]*\))?: (update|refresh|change) \d+ files?\.?$/i.test(subject)) return true
+  // "chore: refresh opencode, tests, docs and more" described nothing: it names
+  // areas. The count form and the area-list form are both rejected.
+  if (/^(chore|docs|test)(\([^)]*\))?: (update|refresh|change)\b/i.test(subject)) return true
   // A multi-file change without a body is a file list, not an analysis.
   return fileCount > 3 && !trimmed.includes("\n\n")
 }
@@ -388,9 +590,9 @@ export async function commitWorkingTree(root: string, deps: CommitDeps = {}): Pr
     }
     if (!message) {
       fallback = true
-      message = deterministicMessage(files)
-      log.warn("using a path-derived commit message", { error: generationError, files: files.length })
-      emit("generate", "→ Модель не дала пригодного сообщения — использую сводку по путям.", { step: "generate" })
+      message = await stagedMessage(root, files)
+      log.warn("using a diff-derived commit message", { error: generationError, files: files.length })
+      emit("generate", "→ Модель не дала пригодного сообщения — описываю изменение по diff.", { step: "generate" })
     }
 
     if (deps.signal?.aborted) return cancelledResult()
@@ -416,7 +618,7 @@ export async function commitWorkingTree(root: string, deps: CommitDeps = {}): Pr
     const subject = message.split("\n")[0] ?? message
     const short = sha.code === 0 ? sha.out.trim() : ""
     const note = fallback
-      ? " The model did not return a usable message; the subject and body are a path-derived summary."
+      ? " The model did not return a usable message; the subject and body are a diff-derived summary."
       : ""
     const seconds = Math.max(1, Math.round(elapsed() / 1000))
     emit("done", `✓ Закоммичено${short ? ` ${short}` : ""} — ${subject} · ${files.length} файл${files.length === 1 ? "" : "ов"} · ${seconds}с`, {
