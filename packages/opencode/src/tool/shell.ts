@@ -1,4 +1,4 @@
-import { Effect, Stream } from "effect"
+import { Effect, Fiber, Stream } from "effect"
 import os from "os"
 import { createWriteStream } from "node:fs"
 import * as Tool from "./tool"
@@ -493,9 +493,9 @@ export const ShellTool = Tool.define(
       },
       ctx: Tool.Context,
     ) {
+      const startedAt = Date.now()
       const limits = yield* trunc.limits()
       const keep = limits.maxBytes * 2
-      let full = ""
       let last = ""
       const list: Chunk[] = []
       let used = 0
@@ -542,7 +542,7 @@ export const ShellTool = Tool.define(
           yield* Effect.addFinalizer(closeSink)
           const handle = yield* spawner.spawn(cmd(input.shell, input.command, input.cwd, input.env))
 
-          yield* Effect.forkScoped(
+          const reader = yield* Effect.forkScoped(
             Stream.runForEach(Stream.decodeText(handle.all), (chunk) => {
               const size = Buffer.byteLength(chunk, "utf-8")
               list.push({ text: chunk, size })
@@ -556,38 +556,57 @@ export const ShellTool = Tool.define(
 
               last = preview(last + chunk)
 
-              if (file) {
-                sink?.write(chunk)
-              } else {
-                full += chunk
-                if (Buffer.byteLength(full, "utf-8") > limits.maxBytes) {
-                  return trunc.write(full).pipe(
-                    Effect.andThen((next) =>
-                      Effect.sync(() => {
-                        file = next
-                        cut = true
-                        sink = createWriteStream(next, { flags: "a" })
-                        full = ""
-                      }),
-                    ),
-                    Effect.andThen(
-                      ctx.metadata({
-                        metadata: {
-                          output: last,
-                          description: input.description,
-                        },
-                      }),
-                    ),
-                  )
-                }
+              // Persist from the first byte, not only after the output exceeds
+              // the in-memory limit: a command stopped mid-flight must leave its
+              // output in a file the caller can read, or the only honest answer
+              // is "no output" and the caller re-runs a two-hour job blindly
+              // (2026-11-12).
+              if (!file) {
+                return trunc.write("").pipe(
+                  Effect.andThen((next) =>
+                    Effect.sync(() => {
+                      file = next
+                      sink = createWriteStream(next, { flags: "a" })
+                    }),
+                  ),
+                  Effect.andThen(Effect.sync(() => sink?.write(chunk))),
+                  Effect.andThen(
+                    ctx.metadata({
+                      metadata: {
+                        output: last,
+                        description: input.description,
+                      },
+                    }),
+                  ),
+                )
               }
 
+              sink?.write(chunk)
               return ctx.metadata({
                 metadata: {
                   output: last,
                   description: input.description,
                 },
               })
+            }),
+          )
+
+          // Progress without output is still progress. A command that buffers
+          // its stdout (a piped test runner) looked dead for hours because the
+          // only metadata updates came from chunks that never arrived.
+          yield* Effect.forkScoped(
+            Effect.gen(function* () {
+              for (;;) {
+                yield* Effect.sleep("1 seconds")
+                if (!last) {
+                  yield* ctx.metadata({
+                    metadata: {
+                      output: `(running for ${Math.round((Date.now() - startedAt) / 1000)}s, no output yet)`,
+                      description: input.description,
+                    },
+                  })
+                }
+              }
             }),
           )
 
@@ -606,28 +625,45 @@ export const ShellTool = Tool.define(
             timeout.pipe(Effect.map(() => ({ kind: "timeout" as const, code: null }))),
           ])
 
-          if (exit.kind === "abort") {
-            aborted = true
+          if (exit.kind === "abort" || exit.kind === "timeout") {
+            if (exit.kind === "abort") aborted = true
+            else expired = true
             yield* killProcessTree(handle).pipe(Effect.orDie)
           }
-          if (exit.kind === "timeout") {
-            expired = true
-            yield* killProcessTree(handle).pipe(Effect.orDie)
-          }
+          // Always let the reader reach EOF before the scope unwinds. The exit
+          // code can win the race while the last chunk (typically stderr) is
+          // still in the pipe; closing the scope then dropped it, so a command
+          // that wrote to both streams reported only one. Bounded, because a
+          // leaked descendant holding a descriptor must not hold the tool open.
+          yield* Fiber.join(reader).pipe(Effect.timeout("2 seconds"), Effect.catch(() => Effect.void))
 
           return exit.kind === "exit" ? exit.code : null
         }),
       ).pipe(Effect.orDie)
 
+      const raw = list.map((item) => item.text).join("")
+      const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1)
+      const captured = Buffer.byteLength(raw, "utf-8")
+
+      // Where the caller can read what already happened. Without this an
+      // aborted long command returned "(no output)" and the only visible fact
+      // was "User aborted", which reads like "the command did nothing" — so the
+      // same command was retried for two hours (2026-11-12).
+      const recovery = file
+        ? ` Full output saved to: ${file} — read it before running anything again.`
+        : " No output was captured before the stop; repeating the command unchanged will wait the same way."
+
       const meta: string[] = []
       if (expired) {
         meta.push(
-          CommandTimeout.message(input.timeout, "shell tool terminated command") ??
-            `shell tool terminated command after exceeding timeout ${input.timeout} ms. If this command is expected to take longer and is not waiting for interactive input, retry with a larger timeout value in milliseconds.`,
+          (CommandTimeout.message(input.timeout, "shell tool terminated command") ??
+            `shell tool terminated command after exceeding timeout ${input.timeout} ms. If this command is expected to take longer and is not waiting for interactive input, retry with a larger timeout value in milliseconds.`) +
+            ` Ran ${elapsed}s, captured ${captured} bytes.` +
+            recovery,
         )
       }
-      if (aborted) meta.push("User aborted the command")
-      const raw = list.map((item) => item.text).join("")
+      if (aborted) meta.push(`User aborted the command after ${elapsed}s (${captured} bytes captured).` + recovery)
+
       const end = tail(raw, limits.maxLines, limits.maxBytes)
       if (end.cut) cut = true
       if (!file && end.cut) {
@@ -635,7 +671,7 @@ export const ShellTool = Tool.define(
       }
 
       let output = end.text
-      if (!output) output = "(no output)"
+      if (!output && (aborted || expired)) output = `(no output before the command was stopped after ${elapsed}s)`
 
       if (cut && file) {
         output = `...output truncated...\n\nFull output saved to: ${file}\n\n` + output

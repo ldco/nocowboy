@@ -1065,6 +1065,125 @@ describe("tool.shell abort", () => {
     15_000,
   )
 
+  // 2026-11-12: a long command was aborted with an empty result and the only
+  // visible fact was "User aborted", which reads like "the command did
+  // nothing" — so it was re-run for two hours. An abort must report how long
+  // the command ran, how much was captured, and where the output lives.
+  it.live(
+    "reports elapsed time and captured bytes when aborted without output",
+    () =>
+      runIn(
+        projectRoot,
+        Effect.gen(function* () {
+          const controller = new AbortController()
+          setTimeout(() => controller.abort(), 300)
+          const res = yield* run(
+            {
+              command: `sleep 30`,
+              description: "Silent long command",
+            },
+            { ...ctx, abort: controller.signal },
+          )
+          expect(res.output).toContain("User aborted the command after")
+          expect(res.output).toContain("0 bytes captured")
+          expect(res.output).toContain("No output was captured before the stop")
+          expect(res.output).toContain("(no output before the command was stopped after")
+          // The instruction that stops the blind retry.
+          expect(res.output).toContain("repeating the command unchanged will wait the same way")
+        }),
+      ),
+    15_000,
+  )
+
+  it.live(
+    "saves partial output to a file the caller can read after an abort",
+    () =>
+      runIn(
+        projectRoot,
+        Effect.gen(function* () {
+          const controller = new AbortController()
+          const collected: string[] = []
+          const res = yield* run(
+            {
+              command: `echo partial-marker && sleep 30`,
+              description: "Abort with partial output",
+            },
+            {
+              ...ctx,
+              abort: controller.signal,
+              metadata: (input) =>
+                Effect.sync(() => {
+                  const output = (input.metadata as { output?: string })?.output
+                  if (output && output.includes("partial-marker") && !controller.signal.aborted) {
+                    collected.push(output)
+                    controller.abort()
+                  }
+                }),
+            },
+          )
+          expect(res.output).toContain("partial-marker")
+          expect(res.output).toContain("Full output saved to:")
+          expect(res.output).toContain("read it before running anything again")
+          const file = /Full output saved to: (\S+)/.exec(res.output)?.[1]
+          expect(file).toBeTruthy()
+          if (file) expect(existsSync(file)).toBe(true)
+          if (file) expect(Bun.file(file).text()).resolves.toContain("partial-marker")
+        }),
+      ),
+    15_000,
+  )
+
+  it.live(
+    "reports progress while a command produces no output",
+    () =>
+      runIn(
+        projectRoot,
+        Effect.gen(function* () {
+          const controller = new AbortController()
+          const seen: string[] = []
+          setTimeout(() => controller.abort(), 2_500)
+          yield* run(
+            {
+              command: `sleep 30`,
+              description: "Silent command with progress",
+            },
+            {
+              ...ctx,
+              abort: controller.signal,
+              metadata: (input) =>
+                Effect.sync(() => {
+                  const output = (input.metadata as { output?: string })?.output
+                  if (output && output.includes("running for")) seen.push(output)
+                }),
+            },
+          )
+          // Without a chunk the tool used to stay silent forever; a caller must
+          // see that the process is alive.
+          expect(seen.length).toBeGreaterThan(0)
+          expect(seen.some((line) => line.includes("no output yet"))).toBe(true)
+        }),
+      ),
+    20_000,
+  )
+
+  it.live(
+    "reads the rest of the pipe before returning, so stderr is not dropped",
+    () =>
+      runIn(
+        projectRoot,
+        Effect.gen(function* () {
+          const result = yield* run({
+            command: `echo first && echo second >&2 && echo third`,
+            description: "Both streams on exit",
+          })
+          expect(result.output).toContain("first")
+          expect(result.output).toContain("second")
+          expect(result.output).toContain("third")
+        }),
+      ),
+    15_000,
+  )
+
   it.live(
     "terminates command on timeout",
     () =>
