@@ -41,6 +41,18 @@ const buildSha = await $`git rev-parse --short HEAD`
 const buildTime = new Date().toISOString()
 const buildId = resolveBuildId({ version: Script.version, sha: buildSha, timestamp: buildTime })
 
+// The identity defines travel with every artifact that reports `--version`.
+// The harness launcher used to be compiled without them, so it fell back to
+// `source:<env NOCOWBOY_VERSION>:<sha>` — a release launcher that called itself a
+// source build and inherited whatever version the parent process exported.
+const identityDefines = {
+  NOCOWBOY_VERSION: `'${Script.version}'`,
+  NOCOWBOY_CHANNEL: `'${Script.channel}'`,
+  NOCOWBOY_BUILD_ID: `'${buildId}'`, // nocowboy_change - client/server skew detection
+  NOCOWBOY_BUILD_TIME: `'${buildTime}'`, // nocowboy_change
+  NOCOWBOY_BUILD_KIND: Script.release ? `'release'` : `'source'`, // nocowboy_change
+}
+
 // Load migrations from migration directories
 const migrationDirs = (
   await fs.promises.readdir(path.join(dir, "migration"), {
@@ -312,12 +324,7 @@ for (const item of targets) {
     ],
     // nocowboy_change end
     define: {
-      NOCOWBOY_VERSION: `'${Script.version}'`,
-      NOCOWBOY_CHANNEL: `'${Script.channel}'`,
-      NOCOWBOY_BUILD_ID: `'${buildId}'`, // nocowboy_change - client/server skew detection
-      NOCOWBOY_BUILD_TIME: `'${buildTime}'`, // nocowboy_change
-
-      NOCOWBOY_BUILD_KIND: Script.release ? `'release'` : `'source'`, // nocowboy_change
+      ...identityDefines,
       NOCOWBOY_LIBC: item.abi === "musl" ? `'musl'` : `'glibc'`, // nocowboy_change
       NOCOWBOY_WORKER_PATH: `'${bunfsRoot}src/nocowboy/cli/cmd/tui/worker.js'`, // nocowboy_change
       NOCOWBOY_SESSION_EXPORT_WORKER_PATH: `'${bunfsRoot}src/nocowboy/session-export/worker.js'`, // nocowboy_change
@@ -475,7 +482,26 @@ if (Script.release) {
     // install below still needs the artifact.
     const harnessBuilt = path.resolve(`dist/${key}/harness-run`)
     console.log(`  building harness launcher for ${harnessTarget}`)
-    await $`bun build ${path.resolve(dir, "../../scripts/tools/harness-run.ts")} --compile --target=${harnessTarget} --outfile=${harnessBuilt}`
+    const harnessBuild = await Bun.build({
+      entrypoints: [path.resolve(dir, "../../scripts/tools/harness-run.ts")],
+      // Same identity as the app: `harness-run --version` must report the build
+      // it was compiled from, not a version inherited from its parent's env.
+      define: identityDefines,
+      compile: {
+        autoloadBunfig: false,
+        autoloadDotenv: false,
+        autoloadTsconfig: true,
+        autoloadPackageJson: true,
+        target: harnessTarget as any,
+        outfile: harnessBuilt,
+        execArgv: [`--user-agent=nocowboy/${Script.version}`, "--use-system-ca", "--"],
+        windows: {},
+      },
+    })
+    if (!harnessBuild.success) {
+      for (const log of harnessBuild.logs) console.error(log)
+      throw new Error(`harness launcher build failed for ${harnessTarget}`)
+    }
     await fs.promises.chmod(harnessBuilt, 0o755)
     await fs.promises.copyFile(harnessBuilt, path.resolve(stagingDir, "harness-run"))
     // nocowboy_change end
