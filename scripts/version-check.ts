@@ -91,12 +91,21 @@ const NON_PLAN_STATUSES = new Set(["done", "abandoned", "removed", "cancelled"])
  * release was archived, and no gate noticed.
  *
  * The rule is one line: for every feature in the active plan whose status is
- * not terminal, `version` must be strictly newer than the newest finished
- * backlog folder. When no release has shipped yet there is nothing to violate.
+ * not terminal, `version` must be strictly newer than the release authority —
+ * the last roadmap tag with a description, i.e. the release that has actually
+ * been claimed as shipped. When no release has been claimed yet there is
+ * nothing to violate.
+ *
+ * The authority, not the newest `docs/backlog/finished/` folder, is the
+ * boundary on purpose. A finishing item archives itself into
+ * `finished/<version>/` long before that release ships, so during a release
+ * the newest folder names work that is still in flight. Comparing against it
+ * would flag every remaining `planned` item of the release being assembled —
+ * the exact false positive this boundary avoids.
  */
 function checkActivePlanVersions(root: string): string[] {
-  const finished = readFinishedVersion(root, null)
-  if (finished.version === null) return []
+  const authority = readRoadmapVersion(root).version
+  if (authority === null) return []
 
   let pair
   try {
@@ -119,7 +128,7 @@ function checkActivePlanVersions(root: string): string[] {
       )
       continue
     }
-    if (compareVersionTags(version, finished.version) <= 0) {
+    if (compareVersionTags(version, authority) <= 0) {
       errors.push(
         `active feature ${id} is ${status} in released v${normalizeVersion(version)}; retag it to the next release`,
       )

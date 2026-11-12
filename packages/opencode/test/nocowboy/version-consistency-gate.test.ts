@@ -232,6 +232,37 @@ describe("checkVersionConsistency", () => {
     expect(spawned.exitCode).toBe(1)
   })
 
+  it("does not flag pending work of the release being assembled", () => {
+    // Mid-release: the first finished item of 1.23.0 already archived itself
+    // into finished/1.23.0/, while 1.23.0 has not shipped — the described
+    // authority is still 1.22.0. The newest finished folder must not become the
+    // "released" boundary, or every remaining planned item of the release is
+    // flagged and the pre-commit gate blocks the rest of the run.
+    const root = fixture({
+      version: "1.22.0",
+      finished: ["1.22.0", "1.23.0"],
+      roadmap: "1.22.0",
+      changelogSections: ["1.22.0", "1.23.0"],
+      features: [{ id: "mid", status: "planned", version: "v1.23.0" }],
+    })
+    const result = checkVersionConsistency(root)
+    expect(result.errors).toEqual([])
+    expect(result.ok).toBe(true)
+    expect(run(root).exitCode).toBe(0)
+  })
+
+  it("has nothing to enforce before the first release is claimed", () => {
+    const root = fixture({
+      version: "1.22.0",
+      finished: ["1.22.0"],
+      roadmap: null,
+      changelog: "1.22.0",
+      features: [{ id: "first", status: "planned", version: "v1.22.0" }],
+    })
+    const errors = checkVersionConsistency(root).errors.join("\n")
+    expect(errors).not.toContain("released v1.22.0")
+  })
+
   it("accepts pending work in a version newer than every release", () => {
     const root = fixture({
       version: "1.27.1",
