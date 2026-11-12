@@ -14,7 +14,9 @@ describe("finalizePrompts", () => {
     }
     finalizePrompts(agents, "en")
     expect(agents.auto.prompt).toContain("## Agent handoff: `#route`")
-    expect(agents.auto.prompt).toContain("#route: <agent_name>")
+    // Only `auto` routes: a role ends its turn by handing control back, so the
+    // re-attached protocol teaches `#route: auto`, not a role-to-role hop.
+    expect(agents.auto.prompt).toContain("#route: auto")
     expect(agents.auto.prompt).toContain("# custom auto")
   })
 
@@ -22,7 +24,7 @@ describe("finalizePrompts", () => {
     const agents: Record<string, { prompt?: string }> = { worker: { prompt: "custom" } }
     finalizePrompts(agents, "ru")
     expect(agents.worker.prompt).toContain("## Передача агента: `#route`")
-    expect(agents.worker.prompt).toContain("#route: <имя_агента>")
+    expect(agents.worker.prompt).toContain("#route: auto")
   })
 
   test("does not duplicate a protocol the native prompt already carries", () => {
