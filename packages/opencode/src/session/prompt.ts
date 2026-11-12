@@ -52,9 +52,12 @@ import {
   parseHandoffAny,
   classifyHandoffTarget,
   describeDroppedHandoff,
+  hasRouteAttempt,
   hasRouteDirective,
+  hubChainAction,
   hubEndedChain,
   hubHandoff,
+  isTerminalRoute,
   guardHandoff,
   renderRoutedTask,
   routedTurnRan,
@@ -2040,6 +2043,9 @@ export const layer = Layer.effect(
           // that STARTED the chain, so it names `auto` forever; the agent that
           // just ended on prose is the one this chain routed to.
           let routedAgent: string | undefined
+          // One bounded nudge per prompt turn: a forgotten directive gets exactly
+          // one explicit retry, a second one is a real failure.
+          let hubNudged = false
           // nocowboy_change: one user-visible toast per stopped chain. The
           // handoff loop used to end silently in every case but `hop-limit`.
           const stopChain = (
@@ -2072,6 +2078,10 @@ export const layer = Layer.effect(
           const chain = Effect.fnUntraced(function* () {
             for (let hop = 0; hop < MAX_ROUTE_HOPS; hop++) {
               const hopNumber = hop + 1
+              // A synthetic nudge goes back to the hub itself. It must not pass
+              // through the self-route classifier: the hub is the router, so
+              // "auto -> auto" is exactly the intent here.
+              let nudgeHop = false
               // A directive may sit in an earlier assistant step than the last
               // one (the final step is often the text after a tool result), so
               // read the whole turn — not just the message the loop returned.
@@ -2107,6 +2117,20 @@ export const layer = Layer.effect(
               // tokens would miss a self-route and spin the chain).
               const current = source.info.role === "assistant" ? source.info.agent : undefined
               let handoff = guard === "consumed" ? null : parseHandoffAny(routeText)
+              // `#route: none` is the hub closing the chain on purpose. Without
+              // it the only way to finish is prose, which is indistinguishable
+              // from a forgotten directive.
+              if (handoff && isTerminalRoute(handoff.target)) {
+                handoffLog.info("handoff chain completed", {
+                  sessionID: input.sessionID,
+                  hop: hopNumber,
+                  sourceMessageID,
+                  verdict: "none",
+                  stop: "completed",
+                })
+                if (hop > 0) yield* stopChain("completed", "", "info")
+                break
+              }
               // Only `auto` routes. A finished role always returns the turn to
               // the hub, and a directive it wrote is a PROPOSAL the hub may take
               // or ignore. Chaining roles to each other (worker → reviewer →
@@ -2137,11 +2161,12 @@ export const layer = Layer.effect(
               }
               if (!handoff) {
                 // The hub is the only router, so its turn ending with prose is
-                // how a completed chain finishes — not a failure. Only a route
-                // the hub actually WROTE but that failed to parse is a real
-                // problem and keeps the loud stop.
-                const hubEnded = hubEndedChain({ role, wroteRoute: hasRouteDirective(routeText) })
-                if (hubEnded) {
+                // how a completed chain finishes — but it is also what a
+                // forgotten directive looks like. `hasRouteAttempt` keeps a
+                // written-but-unparsable route (`#route:` with no target) loud.
+                const hubEnded = hubEndedChain({ role, wroteRoute: hasRouteAttempt(routeText) })
+                const action = hubChainAction({ hubEnded, hop, nudged: hubNudged })
+                if (action === "skip") {
                   handoffLog.info("handoff chain completed", {
                     sessionID: input.sessionID,
                     hop: hopNumber,
@@ -2149,9 +2174,29 @@ export const layer = Layer.effect(
                     verdict: "none",
                     stop: "completed",
                   })
-                  if (hop > 0) yield* stopChain("completed", "", "info")
                   break
                 }
+                if (action === "nudge") {
+                  hubNudged = true
+                  nudgeHop = true
+                  handoffLog.info("handoff chain nudged", {
+                    sessionID: input.sessionID,
+                    hop: hopNumber,
+                    sourceMessageID,
+                    verdict: "none",
+                    stop: "nudged",
+                  })
+                  handoff = {
+                    target: "auto",
+                    reason: "the hub ended the chain without a #route",
+                    context:
+                      "You ended the chain without a #route directive. Route the next role with `#route: <role>`, " +
+                      "or close the chain deliberately with `#route: none`. Nothing moves until you do.",
+                    artifacts: [],
+                  }
+                }
+              }
+              if (!handoff) {
                 // No role to hand back from (a role that is not the hub, or an
                 // unreadable turn): the chain really ends here, and it says so.
                 const stop: "consumed" | "no-directive" =
@@ -2180,11 +2225,13 @@ export const layer = Layer.effect(
               // found auto's original directive). The role that just finished is
               // `role`; classifying against `current` misread a legitimate hop
               // back to auto as a self-route and dropped it.
-              const verdict = classifyHandoffTarget({
-                target: handoff.target,
-                currentAgent: role,
-                resolved: nextAgent,
-              })
+              const verdict = nudgeHop
+                ? { action: "hop" as const, agent: handoff.target }
+                : classifyHandoffTarget({
+                    target: handoff.target,
+                    currentAgent: role,
+                    resolved: nextAgent,
+                  })
               if (verdict.action === "drop") {
                 handoffLog.info("handoff dropped", {
                   sessionID: input.sessionID,

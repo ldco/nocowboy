@@ -81,21 +81,35 @@ export function fencedLineIndices(lines: readonly string[]): Set<number> {
  * inside a fenced code block is an example, not a handoff.
  * Returns null if no route directive is found.
  */
-export function parseRoute(text: string): RouteDirective | null {
+/**
+ * Locate the first `#route:` control line, using the line rules every caller
+ * must share: markdown emphasis/inline-code is unwrapped, a directive inside a
+ * fenced block is an example, not a handoff.
+ *
+ * The raw header is returned even when its target is invalid: "the assistant
+ * tried to route" and "the assistant routed somewhere valid" are different
+ * facts, and the chain has to tell them apart.
+ */
+function routeHeaderLine(text: string): { index: number; header: string; lines: string[] } | null {
   const lines = text.split("\n")
   const fenced = fencedLineIndices(lines)
-  let routeIdx = -1
-  let header = ""
   for (let i = 0; i < lines.length; i++) {
     if (fenced.has(i)) continue
-    const line = unwrapControlLine(lines[i] ?? "")
-    if (line.startsWith("#route:")) {
-      routeIdx = i
-      header = line
-      break
-    }
+    const header = unwrapControlLine(lines[i] ?? "")
+    if (header.startsWith("#route:")) return { index: i, header, lines }
   }
-  if (routeIdx === -1) return null
+  return null
+}
+
+/** Whether the assistant WROTE a `#route:` line, valid target or not. */
+export function hasRouteAttempt(text: string): boolean {
+  return routeHeaderLine(text) !== null
+}
+
+export function parseRoute(text: string): RouteDirective | null {
+  const found = routeHeaderLine(text)
+  if (!found) return null
+  const { index: routeIdx, header, lines } = found
 
   const rest = header.slice("#route:".length).trim()
   const spaceIdx = rest.indexOf(" ")
@@ -126,6 +140,36 @@ export function parseRoute(text: string): RouteDirective | null {
  */
 export function hasRouteDirective(text: string): boolean {
   return parseRoute(text) !== null
+}
+
+/**
+ * `#route: none` — the hub closing the chain deliberately.
+ *
+ * Without it the hub could only finish by writing prose, which is
+ * indistinguishable from forgetting to route. The explicit close is what makes
+ * the nudge in {@link hubChainAction} safe: the hub has a way to say "done".
+ */
+export function isTerminalRoute(target: string | undefined): boolean {
+  return (target ?? "").trim().toLowerCase() === "none"
+}
+
+/**
+ * What the chain does when no next role was handed over.
+ *
+ * The hub is the only router, so its prose ending is legitimate — but it is
+ * also exactly what a forgotten directive looks like. One misstep used to stop
+ * the whole pipeline (four sessions on 2026-11-12); the fix is one bounded
+ * nudge: re-enter the hub once with an explicit instruction, and stop loudly if
+ * it ends without a directive again. `skip` is the hub closing a chain that
+ * never hopped (nothing to nudge, nothing to report).
+ */
+export function hubChainAction(input: { hubEnded: boolean; hop: number; nudged: boolean }):
+  | "nudge"
+  | "stop"
+  | "skip" {
+  if (!input.hubEnded) return "stop"
+  if (input.hop === 0) return "skip"
+  return input.nudged ? "stop" : "nudge"
 }
 
 const HANDOFF_BLOCK = /```handoff\s*\n([\s\S]*?)```/

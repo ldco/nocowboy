@@ -3,8 +3,11 @@ import {
   classifyHandoffTarget,
   describeDroppedHandoff,
   hubHandoff,
+  hubChainAction,
   hubEndedChain,
+  isTerminalRoute,
   guardHandoff,
+  hasRouteAttempt,
   hasRouteDirective,
   isRouteEcho,
   normalizeHandoff,
@@ -437,5 +440,56 @@ describe("describeDroppedHandoff — every exit says what actually happened", ()
     expect(notice.title).toBe("Handoff stopped")
     expect(notice.message).toContain("worker")
     expect(notice.message).toContain("reply \"continue\"")
+  })
+})
+
+describe("hasRouteAttempt — a written route is not the same as a valid one", () => {
+  test("a bare #route: counts as an attempt even though it cannot parse", () => {
+    // Without this, a hub that wrote `#route:` with no target was reported as
+    // "Run complete" — a broken directive presented as success.
+    expect(hasRouteAttempt("#route:")).toBe(true)
+    expect(hasRouteDirective("#route:")).toBe(false)
+  })
+
+  test("a valid route is an attempt too", () => {
+    expect(hasRouteAttempt("#route: worker do it")).toBe(true)
+  })
+
+  test("prose and fenced examples are not attempts", () => {
+    expect(hasRouteAttempt("just a report, no directive")).toBe(false)
+    expect(hasRouteAttempt("```\n#route: worker example\n```")).toBe(false)
+  })
+})
+
+describe("isTerminalRoute — #route: none closes the chain on purpose", () => {
+  test("none in any casing is terminal", () => {
+    expect(isTerminalRoute("none")).toBe(true)
+    expect(isTerminalRoute("NONE")).toBe(true)
+    expect(isTerminalRoute("  None ")).toBe(true)
+  })
+
+  test("a real role or no target is not terminal", () => {
+    expect(isTerminalRoute("worker")).toBe(false)
+    expect(isTerminalRoute("")).toBe(false)
+    expect(isTerminalRoute(undefined)).toBe(false)
+  })
+})
+
+describe("hubChainAction — one bounded nudge, then a loud stop", () => {
+  test("the hub closing a chain that never hopped needs no nudge", () => {
+    expect(hubChainAction({ hubEnded: true, hop: 0, nudged: false })).toBe("skip")
+  })
+
+  test("a forgetful hub is nudged exactly once", () => {
+    expect(hubChainAction({ hubEnded: true, hop: 2, nudged: false })).toBe("nudge")
+  })
+
+  test("a second silent hub turn stops the chain", () => {
+    expect(hubChainAction({ hubEnded: true, hop: 3, nudged: true })).toBe("stop")
+  })
+
+  test("a role that is not the hub always stops", () => {
+    expect(hubChainAction({ hubEnded: false, hop: 2, nudged: false })).toBe("stop")
+    expect(hubChainAction({ hubEnded: false, hop: 2, nudged: true })).toBe("stop")
   })
 })
