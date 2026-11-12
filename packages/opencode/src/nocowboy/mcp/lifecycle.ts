@@ -77,6 +77,76 @@ export async function readBuild(name: string): Promise<string | undefined> {
 }
 
 /**
+ * The script a launch command executes, when it executes one.
+ *
+ * The sidecar records the *harness* build, which says nothing about the MCP
+ * server's own artifact: rebuilding `packages/nutausik/dist` changes the code
+ * a live daemon runs while every recorded field stays equal. That is the
+ * 2026-11-12 incident — a stale compiled DDL answered every NUTAUSIK tool with
+ * `no such column: dedup_key` for eleven hours after the fix commit, because
+ * no guard looked at the file the daemon actually executes.
+ */
+const SCRIPT_RUNTIMES = new Set(["node", "bun", "deno", "tsx", "ts-node"])
+
+/** Split a launch command into tokens, honouring double quotes around paths. */
+export function launchTokens(command: string): string[] {
+  const tokens: string[] = []
+  let token = ""
+  let quoted = false
+  for (const char of command) {
+    if (char === '"') {
+      quoted = !quoted
+      continue
+    }
+    if (!quoted && /\s/.test(char)) {
+      if (token) {
+        tokens.push(token)
+        token = ""
+      }
+      continue
+    }
+    token += char
+  }
+  if (token) tokens.push(token)
+  return tokens
+}
+
+/** The server script a launch command runs (`node <script>`, `<script>`, ...). */
+export function serverScript(command: string): string | undefined {
+  const tokens = launchTokens(command).filter((token) => token && !token.startsWith("-"))
+  const [first, second] = tokens
+  if (!first) return undefined
+  const isScript = (token: string) => /\.(?:[cm]?[jt]s)$/.test(token)
+  if (SCRIPT_RUNTIMES.has(path.basename(first))) return second && isScript(second) ? second : undefined
+  return isScript(first) ? first : undefined
+}
+
+/**
+ * True when the artifact a daemon executes changed after the daemon started.
+ *
+ * `startedAtMs` is the sidecar's mtime — the moment the proxy was spawned, which
+ * is when the child read its script. A newer script means the running daemon is
+ * serving code that no longer exists on disk.
+ */
+export function artifactNewerThanStart(
+  script: string | undefined,
+  startedAtMs: number | undefined,
+  mtimeMs: (file: string) => number | undefined = defaultMtimeMs,
+): boolean {
+  if (!script || startedAtMs === undefined) return false
+  const mtime = mtimeMs(script)
+  return mtime !== undefined && mtime > startedAtMs
+}
+
+function defaultMtimeMs(file: string): number | undefined {
+  try {
+    return fs.statSync(file).mtimeMs
+  } catch {
+    return undefined
+  }
+}
+
+/**
  * What `startOne` should do with a running proxy started by `recorded`.
  *
  * The direction matters: replacing whenever the ids differ lets an older harness
@@ -238,6 +308,22 @@ export namespace McpLifecycle {
   // used to race (both saw "not running") and spawn duplicate proxies on one port.
   const starting = new Map<string, Promise<McpProcessInfo>>()
 
+  /**
+   * Is the running daemon executing a script that changed under it?
+   *
+   * Callers that short-circuit on "the port answers" must ask this first: a
+   * listening proxy proves a process, not the code it serves.
+   */
+  export async function artifactChanged(name: string, command: string): Promise<boolean> {
+    const existing = await status(name)
+    if (!existing.running) return false
+    const startedAt = await fsp
+      .stat(buildFile(name))
+      .then((stat) => stat.mtimeMs)
+      .catch(() => undefined)
+    return artifactNewerThanStart(serverScript(command), startedAt)
+  }
+
   export async function startOne(name: string, command: string, port: number): Promise<McpProcessInfo> {
     const existing = await status(name)
     // A live pid is not a current daemon. When the recorded build is provably
@@ -248,7 +334,8 @@ export namespace McpLifecycle {
     // builds would fight over one port).
     const recorded = existing.running ? await readBuild(name) : undefined
     const current = BuildIdentity.id()
-    if (shouldRestart({ running: existing.running, recorded, current }) === "reuse") {
+    const artifactStale = existing.running ? await artifactChanged(name, command) : false
+    if (shouldRestart({ running: existing.running, recorded, current }) === "reuse" && !artifactStale) {
       const decision = replacement(recorded, current)
       if (decision === "keep-unordered") {
         log.warn("keeping a running MCP daemon whose build cannot be ordered", {
@@ -270,6 +357,7 @@ export namespace McpLifecycle {
         name,
         runningBuild: recorded ?? "",
         currentBuild: current,
+        reason: artifactStale ? "server-artifact-changed" : "build-contract",
       })
     }
     const stale = existing.running

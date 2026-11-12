@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { PROMPTS, promptHandler } from '../../../src/mcp/prompts.js'
 import { SQLiteBackend } from '../../../src/backend/database.js'
+import { openProjectBackend } from '../../../src/backend/open.js'
 import * as crud from '../../../src/backend/crud.js'
 
 let tmpDir: string
@@ -158,6 +159,79 @@ describe('MCP prompts — errors', () => {
     } finally {
       process.chdir(tmpDir)
       rmSync(bare, { recursive: true, force: true })
+    }
+  })
+})
+
+// The shared daemon answered prompts from its own working directory while the
+// tools answered from the caller's project: one server, two databases, and the
+// prompt path migrated the harness checkout instead of the project. Prompt and
+// tool resolution are one contract now — project_dir, then NUTAUSIK_PROJECT_DIR,
+// then cwd.
+describe('MCP prompts — project resolution', () => {
+  function withOtherProject(): { dir: string; cleanup: () => void } {
+    const dir = mkdtempSync(join(tmpdir(), 'mcp-prompts-other-'))
+    mkdirSync(join(dir, '.nutausik'), { recursive: true })
+    const be = new SQLiteBackend(join(dir, '.nutausik', 'nutausik.db'))
+    try {
+      crud.memoryAdd(be, 'gotcha', 'OTHER-PROJECT-ONLY', 'lives in the named project, not the cwd one', 'scope')
+    } finally {
+      be.close()
+    }
+    return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) }
+  }
+
+  it('declares project_dir on every prompt so a client can name the project', () => {
+    expect(PROMPTS.length).toBeGreaterThan(0)
+    for (const prompt of PROMPTS) {
+      expect(prompt.arguments?.map((argument) => argument.name)).toContain('project_dir')
+    }
+  })
+
+  it('reads the project given as an argument, not the working directory', async () => {
+    const other = withOtherProject()
+    try {
+      const result = await promptHandler('memory', { project_dir: other.dir })
+      const text = (result.messages[0]!.content as { text: string }).text
+      expect(text).toContain('OTHER-PROJECT-ONLY')
+      // The cwd project's seeded memory must not leak through.
+      expect(text).not.toContain('Use WAL')
+    } finally {
+      other.cleanup()
+    }
+  })
+
+  it('falls back to NUTAUSIK_PROJECT_DIR when no argument is given', async () => {
+    const other = withOtherProject()
+    const previous = process.env.NUTAUSIK_PROJECT_DIR
+    process.env.NUTAUSIK_PROJECT_DIR = other.dir
+    try {
+      const result = await promptHandler('memory', {})
+      const text = (result.messages[0]!.content as { text: string }).text
+      expect(text).toContain('OTHER-PROJECT-ONLY')
+    } finally {
+      if (previous === undefined) delete process.env.NUTAUSIK_PROJECT_DIR
+      else process.env.NUTAUSIK_PROJECT_DIR = previous
+      other.cleanup()
+    }
+  })
+
+  it('resolves the same database the tool path would resolve', async () => {
+    const other = withOtherProject()
+    try {
+      // The tool path opens `openProjectBackend(projectDir)`; the prompt must see
+      // exactly the memory written through that same call.
+      const be = openProjectBackend(other.dir)
+      try {
+        crud.memoryAdd(be, 'convention', 'SHARED-RESOLVER', 'written through the tool path', 'scope')
+      } finally {
+        be.close()
+      }
+      const result = await promptHandler('memory', { project_dir: other.dir, last: '10' })
+      const text = (result.messages[0]!.content as { text: string }).text
+      expect(text).toContain('SHARED-RESOLVER')
+    } finally {
+      other.cleanup()
     }
   })
 })

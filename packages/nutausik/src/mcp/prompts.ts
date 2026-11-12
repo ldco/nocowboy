@@ -1,9 +1,22 @@
 import type { Prompt, GetPromptResult, PromptMessage } from '@modelcontextprotocol/sdk/types.js'
-import { isNutausikProject, findProjectRoot } from '../config.js'
-import { initFreshSchema } from '../backend/init.js'
-import { openSqlite } from '../backend/sqlite.js'
+import { openProjectBackend } from '../backend/open.js'
 import type { SQLiteBackend } from '../backend/database.js'
 import * as crud from '../backend/crud.js'
+
+/**
+ * The project the prompt reads.
+ *
+ * A prompt has no per-request project field of its own, so the client passes
+ * one as an argument and the server accepts it exactly like a tool's
+ * `projectDir` (argument, then `NUTAUSIK_PROJECT_DIR`, then cwd). Without this
+ * the shared daemon answered prompts from its own working directory — a
+ * different database than the tools had just written to.
+ */
+const PROJECT_DIR_ARGUMENT = {
+  name: 'project_dir',
+  description: 'Project root to read; defaults to NUTAUSIK_PROJECT_DIR, then the server working directory',
+  required: false,
+} as const
 
 export const PROMPTS: Prompt[] = [
   {
@@ -15,6 +28,7 @@ export const PROMPTS: Prompt[] = [
         description: 'Brief summary of what was accomplished this session',
         required: false,
       },
+      PROJECT_DIR_ARGUMENT,
     ],
   },
   {
@@ -26,6 +40,7 @@ export const PROMPTS: Prompt[] = [
         description: 'Number of recent memories to surface (default: 5)',
         required: false,
       },
+      PROJECT_DIR_ARGUMENT,
     ],
   },
   {
@@ -37,20 +52,10 @@ export const PROMPTS: Prompt[] = [
         description: 'Output format: text (default) or json',
         required: false,
       },
+      PROJECT_DIR_ARGUMENT,
     ],
   },
 ]
-
-function openBackend(): SQLiteBackend {
-  const dir = process.cwd()
-  if (!isNutausikProject(dir)) throw new Error('Not a nutausik project')
-  const dbPath = findProjectRoot(dir) + '/.nutausik/nutausik.db'
-  const db = openSqlite(dbPath)
-  db.pragma('journal_mode = WAL')
-  db.pragma('foreign_keys = ON')
-  initFreshSchema(db)
-  return { db, dbPath, close: () => db.close(), inTransaction: <T>(fn: () => T) => db.transaction(fn)() } as SQLiteBackend
-}
 
 function textContent(text: string): PromptMessage['content'] {
   return { type: 'text' as const, text }
@@ -66,7 +71,7 @@ function userMsg(text: string): PromptMessage {
  */
 function handleDream(args: Record<string, string | undefined>): GetPromptResult {
   const summary = args.session_summary ?? ''
-  const be = openBackend()
+  const be = openProjectBackend(args.project_dir)
   try {
     const memories = crud.memoryList(be, {})
     const recentMemories = memories.slice(-5).reverse()
@@ -119,7 +124,7 @@ function handleDream(args: Record<string, string | undefined>): GetPromptResult 
  */
 function handleMemory(args: Record<string, string | undefined>): GetPromptResult {
   const last = Number(args.last) || 5
-  const be = openBackend()
+  const be = openProjectBackend(args.project_dir)
   try {
     const memories = crud.memoryList(be, {})
     const recentMemories = memories.slice(-last).reverse()
@@ -163,7 +168,7 @@ function handleMemory(args: Record<string, string | undefined>): GetPromptResult
  * Reuses the logic from service/context-inject.ts but returns as a prompt.
  */
 async function handleContextInject(args: Record<string, string | undefined>): Promise<GetPromptResult> {
-  const be = openBackend()
+  const be = openProjectBackend(args.project_dir)
   try {
     const { contextInject } = await import('../service/context-inject.js') as { contextInject: (be: SQLiteBackend) => string }
     const block = contextInject(be)

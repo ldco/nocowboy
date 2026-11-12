@@ -228,25 +228,38 @@ CREATE TABLE IF NOT EXISTS usage_events (
 `
 
 /**
- * Indexes that depend on a migrated column. `ALL_DDL_SQL` runs before the
- * migrations in `initSchema`, so an index on `feature_id` cannot live there: on
- * a v38 database `CREATE TABLE IF NOT EXISTS` is a no-op and the index would
- * reference a column that does not exist yet. It runs after the version block.
- */
-/**
- * Statements that reference a column added by a migration.
+ * An index over a column that only a migration adds.
  *
- * They run AFTER `runMigrations`, never in the base DDL: `ALL_DDL_SQL` is
- * executed before migrations, so a CREATE INDEX over a new column fails with
- * "no such column" on an existing database (the same class of bug as the old
- * `no such column: feature_id`). Only the freshly-created database has the
- * column at DDL time; the migrated one gets it just before this runs.
+ * `ALL_DDL_SQL` runs BEFORE the migrations in `initSchema`, and its
+ * `CREATE TABLE IF NOT EXISTS` is a no-op on an existing database, so such an
+ * index cannot live there: on a v39 database it fails with
+ * `no such column: dedup_key` and takes every tool call down (the same class as
+ * the old `no such column: feature_id`). `initSchema` creates these AFTER the
+ * migration block, and skips one whose column is still absent — a missing index
+ * degrades a query, a failed open kills the server.
  */
-export const POST_MIGRATION_SQL = `
-CREATE INDEX IF NOT EXISTS idx_tasks_feature_id ON tasks(feature_id);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_escalations_dedup
-    ON escalations(dedup_key) WHERE dedup_key IS NOT NULL;
-`
+export interface PostMigrationIndex {
+  /** Table whose migrated column the index needs. */
+  table: string
+  /** Column added by a migration; the index is skipped while it is absent. */
+  column: string
+  /** The `CREATE INDEX` statement. */
+  sql: string
+}
+
+export const POST_MIGRATION_INDEXES: readonly PostMigrationIndex[] = [
+  {
+    table: 'tasks',
+    column: 'feature_id',
+    sql: 'CREATE INDEX IF NOT EXISTS idx_tasks_feature_id ON tasks(feature_id);',
+  },
+  {
+    table: 'escalations',
+    column: 'dedup_key',
+    sql: `CREATE UNIQUE INDEX IF NOT EXISTS idx_escalations_dedup
+    ON escalations(dedup_key) WHERE dedup_key IS NOT NULL;`,
+  },
+]
 
 export const FTS_SQL = `
 CREATE VIRTUAL TABLE IF NOT EXISTS fts_tasks USING fts5(

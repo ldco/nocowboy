@@ -46,19 +46,26 @@ export function isNutausikProject(projectDir: string): boolean {
   return existsSync(join(projectDir, NUNUTAUSIK_DIR))
 }
 
-let _configCache: NutausikConfig | null = null
+/**
+ * Config cache keyed by project. One global entry was wrong for the shared MCP
+ * daemon: it serves many projects from a single process, so the first project's
+ * config was returned for every other one.
+ */
+const _configCache = new Map<string, NutausikConfig>()
 
 export function loadConfig(projectDir?: string): NutausikConfig {
-  if (_configCache) return _configCache
   const dir = projectDir ?? process.cwd()
+  const cached = _configCache.get(dir)
+  if (cached) return cached
   const path = configPath(dir)
   if (!existsSync(path)) {
     return { project: '' }
   }
   try {
     const raw = readFileSync(path, 'utf-8')
-    _configCache = JSON.parse(raw) as NutausikConfig
-    return _configCache
+    const config = JSON.parse(raw) as NutausikConfig
+    _configCache.set(dir, config)
+    return config
   } catch (err) {
     throw new ConfigError(
       `Failed to parse config at ${path}: ${(err as Error).message}`
@@ -67,7 +74,7 @@ export function loadConfig(projectDir?: string): NutausikConfig {
 }
 
 export function clearConfigCache(): void {
-  _configCache = null
+  _configCache.clear()
 }
 
 export function saveConfig(config: NutausikConfig, projectDir?: string): void {
@@ -76,7 +83,7 @@ export function saveConfig(config: NutausikConfig, projectDir?: string): void {
   mkdirSync(tDir, { recursive: true })
   const path = configPath(dir)
   writeFileSync(path, JSON.stringify(config, null, 2) + '\n', 'utf-8')
-  _configCache = config
+  _configCache.set(dir, config)
 }
 
 export function defaultSessionMaxMinutes(

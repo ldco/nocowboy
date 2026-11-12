@@ -12,13 +12,18 @@ function hasColumn(db: SqlDatabase, table: string, column: string): boolean {
 
 const MIGRATIONS: Record<number, (db: SqlDatabase) => void> = {
   34: (db) => {
-    db.exec(`
-      ALTER TABLE tasks ADD COLUMN started_model_id TEXT;
-      ALTER TABLE tasks ADD COLUMN started_model_version TEXT;
-      ALTER TABLE tasks ADD COLUMN done_model_id TEXT;
-      ALTER TABLE tasks ADD COLUMN done_model_version TEXT;
-      ALTER TABLE tasks ADD COLUMN model_mismatch INTEGER NOT NULL DEFAULT 0;
-    `)
+    // Guarded like every later ALTER: a database that has no `schema_version`
+    // row but already carries these columns (pre-meta bookkeeping, a restored
+    // file) is migrated from zero by `initSchema`, and an unguarded
+    // `ADD COLUMN` would abort that repair with "duplicate column name".
+    if (!hasColumn(db, 'tasks', 'started_model_id')) db.exec('ALTER TABLE tasks ADD COLUMN started_model_id TEXT;')
+    if (!hasColumn(db, 'tasks', 'started_model_version'))
+      db.exec('ALTER TABLE tasks ADD COLUMN started_model_version TEXT;')
+    if (!hasColumn(db, 'tasks', 'done_model_id')) db.exec('ALTER TABLE tasks ADD COLUMN done_model_id TEXT;')
+    if (!hasColumn(db, 'tasks', 'done_model_version')) db.exec('ALTER TABLE tasks ADD COLUMN done_model_version TEXT;')
+    if (!hasColumn(db, 'tasks', 'model_mismatch')) {
+      db.exec('ALTER TABLE tasks ADD COLUMN model_mismatch INTEGER NOT NULL DEFAULT 0;')
+    }
   },
   35: (db) => {
     db.exec(`

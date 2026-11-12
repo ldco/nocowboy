@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import Database from 'better-sqlite3'
 import { initFreshSchema, initSchema } from '../../../src/backend/init.js'
-import { SCHEMA_VERSION } from '../../../src/backend/schema.js'
+import { ALL_DDL_SQL, POST_MIGRATION_INDEXES, SCHEMA_VERSION } from '../../../src/backend/schema.js'
 import { runMigrations } from '../../../src/backend/migrations/index.js'
 
 function createDb(): Database.Database {
@@ -19,6 +19,29 @@ function getSchemaVersion(db: Database.Database): number {
 function listTables(db: Database.Database): string[] {
   const rows = db.prepare("SELECT name FROM sqlite_master WHERE type IN ('table','view') ORDER BY name").all() as { name: string }[]
   return rows.map(r => r.name)
+}
+
+function listIndexes(db: Database.Database): string[] {
+  const rows = db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' ORDER BY name").all() as { name: string }[]
+  return rows.map(r => r.name)
+}
+
+/** The pre-v40 escalations table: the lifecycle columns do not exist yet. */
+function createLegacyEscalations(db: Database.Database): void {
+  db.exec('DROP TABLE IF EXISTS escalations;')
+  db.exec(`CREATE TABLE escalations (
+    id TEXT PRIMARY KEY,
+    severity TEXT NOT NULL,
+    source_agent TEXT NOT NULL,
+    source_task_id TEXT,
+    reason TEXT NOT NULL,
+    target TEXT NOT NULL,
+    channel TEXT NOT NULL,
+    blocking INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    ack INTEGER NOT NULL DEFAULT 0,
+    acked_at TEXT
+  );`)
 }
 
 function listColumns(db: Database.Database, table: string): string[] {
@@ -175,6 +198,74 @@ describe('initSchema (with migrations)', () => {
     expect(() => initFreshSchema(db)).not.toThrow()
     const columns = (db.prepare('PRAGMA table_info(escalations)').all() as Array<{ name: string }>).map((c) => c.name)
     expect(columns).toContain('dedup_key')
+    db.close()
+  })
+
+  // The stale-build incident of 2026-11-12: an MCP server whose compiled DDL
+  // still carried `idx_escalations_dedup` inside ALL_DDL_SQL answered every
+  // endpoint with `no such column: dedup_key` on any pre-v40 database. The
+  // index must never come back into the base DDL — this assertion is the guard.
+  it('keeps migrated-column indexes out of the base DDL', () => {
+    // `CREATE TABLE escalations` legitimately names its own new columns; what
+    // must never appear in the base DDL is an INDEX over a migrated one, because
+    // that statement runs before the migrations on an existing database.
+    expect(POST_MIGRATION_INDEXES.length).toBeGreaterThan(0)
+    const ddlIndexes = ALL_DDL_SQL.match(/CREATE\s+(?:UNIQUE\s+)?INDEX[^;]*;/gi) ?? []
+    // Control: the extractor must actually find the base-DDL indexes, otherwise
+    // the loop below would pass on an empty list.
+    expect(ddlIndexes.length).toBeGreaterThan(0)
+    for (const index of POST_MIGRATION_INDEXES) {
+      for (const statement of ddlIndexes) {
+        expect(statement.toLowerCase()).not.toContain(index.column.toLowerCase())
+      }
+    }
+  })
+
+  // A version ahead of the real columns happens: an interrupted migration, a
+  // copied file, a hand-restored backup. The open must degrade (index skipped)
+  // instead of taking every tool call down with it.
+  it('opens a database stamped current that still lacks dedup_key, skipping only the index', () => {
+    const db = createDb()
+    initFreshSchema(db)
+    db.exec('DROP INDEX IF EXISTS idx_escalations_dedup;')
+    createLegacyEscalations(db)
+    expect(getSchemaVersion(db)).toBe(SCHEMA_VERSION)
+
+    expect(() => initFreshSchema(db)).not.toThrow()
+    expect(listIndexes(db)).not.toContain('idx_escalations_dedup')
+
+    // The repair still lands: once the column exists, the next open builds it.
+    db.exec('ALTER TABLE escalations ADD COLUMN dedup_key TEXT;')
+    initFreshSchema(db)
+    expect(listIndexes(db)).toContain('idx_escalations_dedup')
+    db.close()
+  })
+
+  // A database older than the version bookkeeping has tables and no
+  // `schema_version` row. Stamping it would skip every migration and then fail
+  // the post-migration indexes forever — a permanent self-inflicted brick.
+  it('migrates a database with tables but no schema_version row instead of stamping it', () => {
+    const db = createDb()
+    initFreshSchema(db)
+    db.exec("DELETE FROM meta WHERE key = 'schema_version';")
+    db.exec('DROP INDEX IF EXISTS idx_escalations_dedup;')
+    createLegacyEscalations(db)
+    expect(getSchemaVersion(db)).toBe(0)
+
+    expect(() => initFreshSchema(db)).not.toThrow()
+    expect(getSchemaVersion(db)).toBe(SCHEMA_VERSION)
+    expect(listColumns(db, 'escalations')).toContain('resolution')
+    expect(listColumns(db, 'escalations')).toContain('dedup_key')
+    expect(listIndexes(db)).toContain('idx_escalations_dedup')
+    db.close()
+  })
+
+  // The repair path runs the chain from zero, so every step must be idempotent.
+  it('runs the whole migration chain twice without failing', () => {
+    const db = createDb()
+    initFreshSchema(db)
+    expect(() => runMigrations(db, 0, SCHEMA_VERSION)).not.toThrow()
+    expect(() => runMigrations(db, 0, SCHEMA_VERSION)).not.toThrow()
     db.close()
   })
 

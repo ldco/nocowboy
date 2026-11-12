@@ -11,6 +11,7 @@ import { Skill } from "../skill"
 import { localReviewCommand, localReviewUncommittedCommand } from "@/nocowboy/review/command"
 import { autopilotCommand, commitCleanCommand, completionAuditCommand, projectAuditCommand, roadmapCommand } from "@/nocowboy/autopilot/command" // nocowboy_change
 import { scheduleCommand } from "@/nocowboy/scheduler/command" // nocowboy_change
+import { mcpPromptArguments, mcpPromptHints } from "./mcp-prompt"
 import PROMPT_REVIEW from "./template/review.txt"
 
 type State = {
@@ -172,6 +173,11 @@ export const layer = Layer.effect(
       }
 
       for (const [name, prompt] of Object.entries(yield* mcp.prompts())) {
+        // An MCP prompt has no per-request project field the way a tool has
+        // `projectDir`; the instance fills the declared project argument so the
+        // prompt reads the same NUTAUSIK database as the tools (see
+        // `mcpPromptArguments`).
+        const declared = prompt.arguments ?? []
         commands[name] = {
           name,
           source: "mcp",
@@ -179,13 +185,7 @@ export const layer = Layer.effect(
           get template() {
             return bridge.promise(
               mcp
-                .getPrompt(
-                  prompt.client,
-                  prompt.name,
-                  prompt.arguments
-                    ? Object.fromEntries(prompt.arguments.map((argument, i) => [argument.name, `$${i + 1}`]))
-                    : {},
-                )
+                .getPrompt(prompt.client, prompt.name, mcpPromptArguments(declared, ctx.worktree))
                 .pipe(
                   Effect.map((template) =>
                     renderPromptTemplate(template, { client: prompt.client, name: prompt.name }),
@@ -193,7 +193,7 @@ export const layer = Layer.effect(
                 ),
             )
           },
-          hints: prompt.arguments?.map((_, i) => `$${i + 1}`) ?? [],
+          hints: mcpPromptHints(declared),
         }
       }
 

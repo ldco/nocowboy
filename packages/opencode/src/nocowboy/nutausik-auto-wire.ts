@@ -35,13 +35,20 @@ let lastFailureAt = 0
  * Awaits readiness (bounded) so callers can rely on the port answering.
  */
 export async function ensureNutausikRunning(timeoutMs = READY_TIMEOUT_MS): Promise<void> {
-  if (await hasNutausik()) return // already running
+  // A listening port is not a current daemon. Short-circuiting on "it answers"
+  // kept a proxy alive for eleven hours after its server artifact was rebuilt,
+  // so every NUTAUSIK tool answered with the old code (2026-11-12). Ask the
+  // lifecycle gate whether the running daemon executes a file that changed.
+  const cmd = await Launcher.command("nutausik")
+  if (await hasNutausik()) {
+    if (!cmd || !(await McpLifecycle.artifactChanged("nutausik", cmd))) return // already running
+    log.warn("nutausik daemon serves an artifact newer than itself; replacing", { command: cmd })
+  }
 
   // One failed start must not make every later instance pay the full wait.
   if (Date.now() - lastFailureAt < FAILED_RETRY_COOLDOWN_MS) return
 
   try {
-    const cmd = await Launcher.command("nutausik")
     if (!cmd) {
       lastFailureAt = Date.now()
       log.warn("nutausik auto-start: no launch command found")

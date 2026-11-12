@@ -1,8 +1,6 @@
-import { existsSync, mkdirSync } from 'fs'
 import { dirname } from 'path'
-import { isNutausikProject, findProjectRoot, nutausikDir, loadConfig } from '../config.js'
-import { initSchema } from '../backend/init.js'
-import { openSqlite } from '../backend/sqlite.js'
+import { loadConfig } from '../config.js'
+import { openProjectBackend } from '../backend/open.js'
 import { ftsSearch } from '../backend/fts.js'
 import type { SQLiteBackend } from '../backend/database.js'
 import * as crud from '../backend/crud.js'
@@ -23,24 +21,6 @@ import * as serviceEscalation from '../service/escalation.js'
 /** `<root>/.nutausik/nutausik.db` -> `<root>`. */
 function projectRootOf(be: SQLiteBackend): string {
   return dirname(dirname(be.dbPath))
-}
-
-function openBackend(projectDir?: string): SQLiteBackend {
-  const dir = projectDir ?? process.cwd()
-  if (!isNutausikProject(dir)) {
-    // Auto-init if project dir provided
-    if (projectDir) {
-      const nd = nutausikDir(projectDir)
-      if (!existsSync(nd)) mkdirSync(nd, { recursive: true })
-    }
-    if (!isNutausikProject(dir)) throw new Error('Not a nutausik project')
-  }
-  const dbPath = findProjectRoot(dir) + '/.nutausik/nutausik.db'
-  const db = openSqlite(dbPath)
-  db.pragma('journal_mode = WAL')
-  db.pragma('foreign_keys = ON')
-  initSchema(db)
-  return { db, dbPath, close: () => db.close(), inTransaction: <T>(fn: () => T) => db.transaction(fn)() } as SQLiteBackend
 }
 
 function str(v: unknown): string { return String(v ?? '') }
@@ -82,7 +62,7 @@ function taskFields(args: Record<string, unknown>): Record<string, unknown> {
 
 export async function toolHandler(name: string, args: Record<string, unknown>): Promise<string> {
   const projectDir = (args.projectDir as string) || process.env.NUTAUSIK_PROJECT_DIR
-  const be = openBackend(projectDir)
+  const be = openProjectBackend(projectDir)
   try {
     const result = await dispatch(name, args, be)
     return result
@@ -95,7 +75,7 @@ async function dispatch(name: string, args: Record<string, unknown>, be: SQLiteB
   switch (name) {
     // ── Status & diagnostics ──
     case 'nutausik_status': {
-      const cfg = loadConfig(findProjectRoot())
+      const cfg = loadConfig(projectRootOf(be))
       const s = {
         project: cfg.project || 'default',
         version: String(cfg.version ?? '?'),
