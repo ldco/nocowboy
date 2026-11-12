@@ -106,6 +106,28 @@ describe("silent reasoning contract", () => {
   })
 })
 
+// The 2026-11-12 incident: a full suite run through a pipe showed nothing until
+// it exited (Bun buffers non-TTY stdout), was read as a hang, and was repeated
+// for two hours. The rule is only real if it is on disk where every session
+// loads it.
+describe("long-run-output rule", () => {
+  const rule = readFileSync(
+    path.join(import.meta.dir, "../../../../.nocowboy/rules/long-run-output.md"),
+    "utf-8",
+  )
+
+  it("routes long runs to a background process with a log file", () => {
+    expect(rule).toContain("background_process")
+    expect(rule).toContain("--log <file>")
+    expect(rule).toContain("EXIT=")
+  })
+
+  it("forbids repeating an identical command after an empty output", () => {
+    expect(rule).toContain("Повторять идентичную команду")
+    expect(rule).toContain("не диагностика")
+  })
+})
+
 describe("silent-reasoning rule", () => {
   const rule = readFileSync(
     path.join(import.meta.dir, "../../../../.nocowboy/rules/silent-reasoning.md"),

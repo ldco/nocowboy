@@ -9,6 +9,7 @@ import { signalProcessTree } from "../src/nocowboy/process-tree"
 import path from "path"
 import fs from "fs/promises"
 import { acquireLock, sweep } from "./test-tmp-sweep"
+import { createOutput } from "./test-output"
 
 const root = path.resolve(import.meta.dir, "..")
 const argv = process.argv.slice(2)
@@ -31,6 +32,7 @@ if (argv.includes("--help") || argv.includes("-h")) {
       "  --timeout <ms>       Per-test timeout passed to bun test (default: 60000)",
       "  --file-timeout <ms>  Per-file process timeout (default: 120000)",
       "  --retries <N>        Extra attempts for failing files (default: 1)",
+      "  --log <file>         Mirror every progress line to a file (survives a buffered pipe)",
       "  --bail               Stop on first failure",
       "  --allow-concurrent   Run even while another test run holds the lock",
       "  --verbose            Show full output for every file",
@@ -53,6 +55,11 @@ function opt(name: string, fallback: number) {
   return i >= 0 && i + 1 < argv.length ? Number(argv[i + 1]) || fallback : fallback
 }
 
+function optString(name: string): string | undefined {
+  const i = argv.indexOf(`--${name}`)
+  return i >= 0 && i + 1 < argv.length ? argv[i + 1] : undefined
+}
+
 const ci = argv.includes("--ci")
 const bail = argv.includes("--bail")
 const verbose = argv.includes("--verbose")
@@ -67,12 +74,30 @@ const timeout = opt("timeout", 60_000)
 const deadline = opt("file-timeout", 120_000)
 const retries = opt("retries", 1)
 
-const valued = new Set(["--concurrency", "--timeout", "--file-timeout", "--retries"])
+const valued = new Set(["--concurrency", "--timeout", "--file-timeout", "--retries", "--log"])
 const patterns = argv.filter((arg, i) => {
   if (arg.startsWith("-")) return false
   if (i > 0 && valued.has(argv[i - 1])) return false
   return true
 })
+
+// ---------------------------------------------------------------------------
+// Output
+// ---------------------------------------------------------------------------
+
+// Every line goes out immediately and, with `--log`, into a file. A buffered
+// pipe used to make a two-minute-per-file run look like a hang: the reader saw
+// nothing until the process exited and had no way to tell progress from a stall.
+const logFile = optString("log")
+if (logFile) {
+  await fs.mkdir(path.dirname(path.resolve(logFile)), { recursive: true }).catch(() => {})
+  await fs.writeFile(logFile, "").catch(() => {})
+}
+const out = createOutput({
+  terminal: (text) => Bun.write(Bun.stdout, text),
+  append: logFile ? (text) => fs.appendFile(logFile, text) : undefined,
+})
+const emit = (text: string) => out.line(text)
 
 // ---------------------------------------------------------------------------
 // Colors
@@ -103,7 +128,7 @@ const matched =
 const files = patterns.length > 0 ? matched : matched.filter((f) => !skipped.has(f)) // kilocode_change
 
 if (files.length === 0) {
-  console.log("No test files found")
+  emit("No test files found")
   process.exit(0)
 }
 
@@ -143,13 +168,14 @@ const pad = String(files.length).length
 const lock = await acquireLock()
 const allowConcurrent = argv.includes("--allow-concurrent")
 if (!lock.ok && !allowConcurrent) {
-  console.error(`another test run is already in progress (pid ${lock.pid})`)
-  console.error("pass --allow-concurrent to run anyway")
+  emit(`another test run is already in progress (pid ${lock.pid})`)
+  emit("pass --allow-concurrent to run anyway")
+  await out.flush()
   process.exit(75)
 }
 
 const swept = await sweep({ staleMs: Math.max(deadline * 2, 600_000) })
-console.log(
+emit(
   `sweep: removed ${bold(String(swept.removed))} stale dirs, kept ${bold(String(swept.kept))} live` +
     (swept.skipped ? dim(` (age-based skipped: runner #${swept.lock} is live)`) : "") +
     "\n",
@@ -252,34 +278,34 @@ function report(result: Result) {
   const tries = result.attempts > 1 ? dim(` [attempt ${result.attempts}/${retries + 1}]`) : ""
 
   if (result.timedout) {
-    console.log(
+    emit(
       `[${idx}/${files.length}] ${red("TIME")} ${result.file} ${dim(`(${secs}s - exceeded ${deadline / 1000}s)`)}${tries}`,
     )
     return
   }
 
   if (!result.passed) {
-    console.log(`[${idx}/${files.length}] ${red("FAIL")} ${result.file} ${dim(`(${secs}s)`)}${tries}`)
-    if (verbose && result.stderr.trim()) console.log(result.stderr)
-    if (verbose && result.stdout.trim()) console.log(result.stdout)
+    emit(`[${idx}/${files.length}] ${red("FAIL")} ${result.file} ${dim(`(${secs}s)`)}${tries}`)
+    if (verbose && result.stderr.trim()) emit(result.stderr)
+    if (verbose && result.stdout.trim()) emit(result.stdout)
     return
   }
 
   if (result.attempts > 1) {
-    console.log(`[${idx}/${files.length}] ${yellow("FLAKY")} ${result.file} ${dim(`(${secs}s)`)}${tries}`)
-    if (verbose && result.stdout.trim()) console.log(dim(result.stdout))
+    emit(`[${idx}/${files.length}] ${yellow("FLAKY")} ${result.file} ${dim(`(${secs}s)`)}${tries}`)
+    if (verbose && result.stdout.trim()) emit(dim(result.stdout))
     return
   }
 
-  console.log(`[${idx}/${files.length}] ${green("PASS")} ${result.file} ${dim(`(${secs}s)`)}`)
-  if (verbose && result.stdout.trim()) console.log(dim(result.stdout))
+  emit(`[${idx}/${files.length}] ${green("PASS")} ${result.file} ${dim(`(${secs}s)`)}`)
+  if (verbose && result.stdout.trim()) emit(dim(result.stdout))
 }
 
 // ---------------------------------------------------------------------------
 // Parallel execution
 // ---------------------------------------------------------------------------
 
-console.log(`\nRunning ${bold(String(files.length))} test files with concurrency ${bold(String(concurrency))}\n`)
+emit(`\nRunning ${bold(String(files.length))} test files with concurrency ${bold(String(concurrency))}\n`)
 
 const start = performance.now()
 const results: Result[] = []
@@ -304,7 +330,7 @@ async function runWithRetries(file: string): Promise<Result> {
 // PTY boots are serial and first; everything else keeps the parallel pool.
 const serial = files.filter((file) => /(^|\/)cli\/tui\/tui-headless\.test\.ts$/.test(file))
 const queue = files.filter((file) => !serial.includes(file))
-if (serial.length > 0) console.log(dim(`Serial pre-phase: ${serial.join(", ")}`))
+if (serial.length > 0) emit(dim(`Serial pre-phase: ${serial.join(", ")}`))
 for (const file of serial) {
   if (stopped.value) break
   const result = await runWithRetries(file)
@@ -329,7 +355,7 @@ await Promise.all(workers)
 // appear after the start-of-run sweep. Sweep once more: the run must end with a
 // clean temp dir instead of carrying debris into the next run.
 const leftover = await sweep({ staleMs: Math.max(deadline * 2, 600_000), force: true })
-if (leftover.removed > 0) console.log(dim(`final sweep: removed ${leftover.removed} leftover dirs`))
+if (leftover.removed > 0) emit(dim(`final sweep: removed ${leftover.removed} leftover dirs`))
 
 const elapsed = (performance.now() - start) / 1000
 
@@ -340,19 +366,19 @@ const elapsed = (performance.now() - start) / 1000
 const failures = results.filter((r) => !r.passed).sort((a, b) => a.file.localeCompare(b.file))
 
 if (failures.length > 0 && !verbose) {
-  console.log(`\n${bold(red("--- FAILURES ---"))}\n`)
+  emit(`\n${bold(red("--- FAILURES ---"))}\n`)
   for (const f of failures) {
     const tag = f.timedout ? " (TIMED OUT)" : ""
-    console.log(`${bold(red(f.file))}${tag}:`)
+    emit(`${bold(red(f.file))}${tag}:`)
     const output = (f.stderr || f.stdout).trim()
     if (output)
-      console.log(
+      emit(
         output
           .split("\n")
           .map((l) => "  " + l)
           .join("\n"),
       )
-    console.log()
+    emit("")
   }
 }
 
@@ -363,7 +389,7 @@ if (failures.length > 0 && !verbose) {
 const passed = results.filter((r) => r.passed).length
 const flaky = results.filter((r) => r.passed && r.attempts > 1)
 
-console.log(
+emit(
   `\n${bold(String(results.length))} files | ` +
     `${green(passed + " passed")} | ` +
     `${failures.length > 0 ? red(failures.length + " failed") : failures.length + " failed"} | ` +
@@ -374,11 +400,11 @@ console.log(
 if (flaky.length > 0) {
   const sorted = flaky.slice().sort((a, b) => a.file.localeCompare(b.file))
 
-  console.log(`${bold(yellow("--- FLAKY (passed on retry) ---"))}\n`)
+  emit(`${bold(yellow("--- FLAKY (passed on retry) ---"))}\n`)
   for (const r of sorted) {
-    console.log(`  ${yellow(r.file)} ${dim(`(passed on attempt ${r.attempts}/${retries + 1})`)}`)
+    emit(`  ${yellow(r.file)} ${dim(`(passed on attempt ${r.attempts}/${retries + 1})`)}`)
   }
-  console.log()
+  emit("")
 
   // Surface flakies to the GitHub Actions UI so reviewers don't have to scan
   // the raw log. Annotations show up on the PR; the step summary is visible at
@@ -386,7 +412,7 @@ if (flaky.length > 0) {
   if (process.env.GITHUB_ACTIONS === "true") {
     for (const r of sorted) {
       const repo = `packages/opencode/test/${r.file}`
-      console.log(`::warning file=${repo},title=Flaky test file::passed on attempt ${r.attempts} of ${retries + 1}`)
+      emit(`::warning file=${repo},title=Flaky test file::passed on attempt ${r.attempts} of ${retries + 1}`)
     }
 
     const summary = process.env.GITHUB_STEP_SUMMARY
@@ -413,10 +439,13 @@ if (flaky.length > 0) {
 if (ci) {
   await merge()
   await fs.rm(xmldir, { recursive: true, force: true }).catch((err) => {
-    console.error("cleanup failed:", err)
+    emit(`cleanup failed: ${String(err)}`)
   })
 }
 
+// The log file is the record that survives a buffered pipe; do not exit before
+// every queued line reached it.
+await out.flush()
 process.exit(failures.length > 0 ? 1 : 0)
 
 // ---------------------------------------------------------------------------
