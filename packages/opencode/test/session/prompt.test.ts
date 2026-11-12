@@ -719,6 +719,49 @@ it.live("prompt runs a hub cascade in the same session, without subagent session
 )
 
 
+// The user switches agents with Tab. The switched agent sees the previous
+// role's message as the last thing it could continue, so without a marker it
+// answers in that voice and signs itself with the wrong name (2026-11-12).
+it.live("a turn that switches agents names the role that runs now", () =>
+  provideTmpdirServer(
+    Effect.fnUntraced(function* ({ llm }) {
+      const prompt = yield* SessionPrompt.Service
+      const sessions = yield* Session.Service
+      const chat = yield* sessions.create({
+        title: "Agent switch",
+        permission: [{ permission: "*", pattern: "*", action: "allow" }],
+      })
+      yield* llm.push(reply().text("hello from auto").stop())
+      yield* llm.push(reply().text("#route: auto done\nnothing to add").stop())
+      yield* llm.push(reply().text("hub acks").stop())
+
+      yield* prompt.prompt({
+        sessionID: chat.id,
+        agent: "auto",
+        parts: [{ type: "text", text: "first" }],
+      })
+      yield* prompt.prompt({
+        sessionID: chat.id,
+        agent: "worker",
+        parts: [{ type: "text", text: "second" }],
+      })
+
+      const inputs = yield* llm.inputs
+      expect(inputs).toHaveLength(3)
+      // The auto turn has no previous author to disambiguate.
+      expect(capturedRequest(inputs[0]).system).not.toContain("<identity_switch>")
+      // The worker turn does: it is a different role than the message above.
+      const worker = capturedRequest(inputs[1])
+      expect(worker.system).toContain("<identity_switch>")
+      expect(worker.system).toContain("runs as the `worker` agent")
+      expect(worker.system).toContain("written by `auto`")
+      expect(worker.system).toContain("#agent: worker")
+    }),
+    { git: true, config: providerCfg },
+  ),
+  30_000,
+)
+
 // nocowboy_change: a role that hands directly to another role must not chain
 // itself. worker → reviewer is the loop this replaces: nobody is in charge, and
 // reviewer → worker → reviewer never reaches auto to commit or report. The hub

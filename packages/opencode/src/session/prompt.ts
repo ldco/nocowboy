@@ -78,6 +78,7 @@ import { SessionCompaction } from "./compaction"
 import { Bus } from "../bus"
 import { ProviderTransform } from "@/provider/transform"
 import { SystemPrompt } from "./system"
+import { agentSwitchNotice } from "./identity"
 import { Instruction } from "./instruction"
 import { Plugin } from "../plugin"
 import CODE_SWITCH from "../session/prompt/code-switch.txt"
@@ -2984,10 +2985,21 @@ export const layer = Layer.effect(
             const nextSize = Buffer.byteLength(JSON.stringify(modelMsgs))
             if (nextSize > REQUEST_PRUNE_BYTES) log.warn("payload still large after pruning", { size: nextSize })
           }
+          // A session can change agents between turns (Tab switch, `#route`).
+          // The model sees text only: the previous role's message is still the
+          // last thing it could continue, so it answers in that voice and signs
+          // itself with the wrong name. Name the role running now.
+          const userIndex = msgs.findIndex((m) => m.info.id === lastUser.id)
+          const previousAssistant =
+            step === 1 && userIndex > 0 ? msgs.slice(0, userIndex).findLast((m) => m.info.role === "assistant") : undefined
+          const identity = agentSwitchNotice({
+            agent: agent.name,
+            previous: previousAssistant?.info.role === "assistant" ? previousAssistant.info.agent : undefined,
+          })
           // Static system blocks (instructions, skills) stay in the cacheable
           // prefix; the environment block changes between turns and is passed
           // separately so prompt caching does not cover it.
-          const system = [...instructions, ...(skills ? [skills] : [])]
+          const system = [...instructions, ...(skills ? [skills] : []), ...(identity ? [identity] : [])]
           const format = lastUser.format ?? { type: "text" as const }
           if (format.type === "json_schema") system.push(STRUCTURED_OUTPUT_SYSTEM_PROMPT)
           // nocowboy_change: the routed turn's assignment is a synthetic USER
