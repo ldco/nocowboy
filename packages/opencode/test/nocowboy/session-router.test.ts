@@ -7,6 +7,8 @@ import {
   hubEndedChain,
   isTerminalRoute,
   guardHandoff,
+  handoffToast,
+  routeCandidateLine,
   hasRouteAttempt,
   hasRouteDirective,
   isRouteEcho,
@@ -152,6 +154,49 @@ describe("legacy #route: inline-code directive followed by prose", () => {
     expect(parseRoute(fenced)).toBeNull()
     expect(stripRouteDirective(fenced)).toBe(fenced)
     expect(parseRoute("см. `#route: worker` в промпте")).toBeNull()
+  })
+})
+
+describe("handoffToast — the hand-back to the hub is not an error", () => {
+  // A user saw "Handoff missing" on every role hand-back and read it as a
+  // broken chain, while the turn was in fact returning to auto by design
+  // (2026-11-12). The normal case is a return, not a failure.
+  test("a proposed role is a redirect", () => {
+    expect(handoffToast({ role: "worker", proposed: handoff, wroteRoute: true })).toEqual({
+      title: "Handoff redirected",
+      message: '"worker" proposed worker — the hub decides the next role.',
+      variant: "info",
+    })
+  })
+
+  test("a role without a directive returns to the hub, not a missing handoff", () => {
+    const toast = handoffToast({ role: "worker", proposed: null, wroteRoute: false })
+    expect(toast.title).toBe("Returned to hub")
+    expect(toast.variant).toBe("info")
+    expect(toast.message).not.toContain("missing")
+  })
+
+  test("a written but unparsable directive is the real defect and keeps the line", () => {
+    const toast = handoffToast({ role: "reviewer", proposed: null, wroteRoute: true, candidate: "#route:" })
+    expect(toast.title).toBe("Handoff unreadable")
+    expect(toast.variant).toBe("warning")
+    expect(toast.message).toContain("#route:")
+  })
+
+  test("routeCandidateLine reports the first directive line outside a fence", () => {
+    expect(routeCandidateLine("body\n`#route: worker` — do it")).toBe("`#route: worker` — do it")
+    expect(routeCandidateLine("```\n#route: worker example\n```")).toBeUndefined()
+    expect(routeCandidateLine("no directive")).toBeUndefined()
+  })
+
+  test("an inline directive with a tail is a redirect, never missing", () => {
+    const text = "`#route: worker` — do the work"
+    const toast = handoffToast({
+      role: "auto",
+      proposed: parseHandoffAny(text),
+      wroteRoute: hasRouteAttempt(text),
+    })
+    expect(toast.title).toBe("Handoff redirected")
   })
 })
 

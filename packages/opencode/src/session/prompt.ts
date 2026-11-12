@@ -56,6 +56,8 @@ import {
   hasRouteDirective,
   hubChainAction,
   hubEndedChain,
+  handoffToast,
+  routeCandidateLine,
   hubHandoff,
   isTerminalRoute,
   guardHandoff,
@@ -2149,7 +2151,14 @@ export const layer = Layer.effect(
               const role = routedAgent ?? (source.info.role === "assistant" ? source.info.agent : current)
               const hub = failed ? null : hubHandoff({ currentAgent: role, proposed: handoff })
               if (hub) {
-                handoffLog.info(handoff ? "handoff redirected to the hub" : "handoff missing, returning to the hub", {
+                const wroteRoute = hasRouteAttempt(routeText)
+                const toast = handoffToast({
+                  role: role ?? "",
+                  proposed: handoff,
+                  wroteRoute,
+                  candidate: routeCandidateLine(routeText),
+                })
+                handoffLog.info(handoff ? "handoff redirected to the hub" : wroteRoute ? "handoff unreadable, returning to the hub" : "handoff returned to the hub", {
                   sessionID: input.sessionID,
                   hop: hopNumber,
                   sourceMessageID,
@@ -2159,11 +2168,9 @@ export const layer = Layer.effect(
                 })
                 yield* bus
                   .publish(TuiEvent.ToastShow, {
-                    title: handoff ? "Handoff redirected" : "Handoff missing",
-                    message: handoff
-                      ? `"${role}" proposed ${handoff.target} — the hub decides the next role.`
-                      : `"${role}" finished without a #route — returning the turn to auto.`,
-                    variant: "info",
+                    title: toast.title,
+                    message: toast.message,
+                    variant: toast.variant,
                     duration: 6000,
                   })
                   .pipe(Effect.ignore)

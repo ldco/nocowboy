@@ -524,6 +524,69 @@ export function hubHandoff(input: { currentAgent?: string; proposed?: Handoff | 
  * actually wrote but that failed to parse: that is a real defect and must keep
  * the loud "Handoff stopped" stop.
  */
+/** A toast the TUI shows when a finished role hands its turn back to the hub. */
+export type HandoffToast = {
+  title: string
+  message: string
+  variant: "info" | "warning"
+}
+
+/**
+ * The raw line a model meant as a directive, when parsing failed.
+ *
+ * Only the first non-fenced line that mentions a directive is reported: the
+ * point is to show the user the exact shape that was not understood, not to
+ * dump the whole message.
+ */
+export function routeCandidateLine(text: string): string | undefined {
+  const lines = text.split("\n")
+  const fenced = fencedLineIndices(lines)
+  for (let i = 0; i < lines.length; i += 1) {
+    if (fenced.has(i)) continue
+    const line = (lines[i] ?? "").trim()
+    if (line.includes("#route:")) return line.length > 160 ? `${line.slice(0, 157)}...` : line
+  }
+  return undefined
+}
+
+/**
+ * The toast shown when a role hands its turn back to the hub.
+ *
+ * "Returned to hub" is the normal case: a role never routes on its own, so a
+ * turn that ends without a directive is the contract working, not a failure.
+ * Calling it "Handoff missing" read as a broken chain (user report,
+ * 2026-11-12). A directive that WAS written but could not be parsed is the only
+ * real defect, and it is the only case painted as a warning.
+ */
+export function handoffToast(input: {
+  role: string
+  proposed?: Handoff | null
+  wroteRoute: boolean
+  candidate?: string | undefined
+}): HandoffToast {
+  const role = input.role || "the role"
+  if (input.proposed) {
+    return {
+      title: "Handoff redirected",
+      message: `"${role}" proposed ${input.proposed.target} — the hub decides the next role.`,
+      variant: "info",
+    }
+  }
+  if (!input.wroteRoute) {
+    return {
+      title: "Returned to hub",
+      message: `"${role}" finished its turn — the hub chooses the next step.`,
+      variant: "info",
+    }
+  }
+  const line = input.candidate ? ` Line: ${input.candidate}` : ""
+  return {
+    title: "Handoff unreadable",
+    message: `"${role}" wrote a #route line that could not be parsed — returning the turn to auto.${line}`,
+    variant: "warning",
+  }
+}
+
 export function hubEndedChain(input: { role?: string; wroteRoute: boolean }): boolean {
   return input.role === "auto" && !input.wroteRoute
 }
