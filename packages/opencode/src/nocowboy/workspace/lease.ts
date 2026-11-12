@@ -1156,7 +1156,10 @@ export async function forceUnlock(
     }
   }
   if (pidAlive(owner.pid)) {
-    const isHarness = seams.isHarnessProduct ?? isHarnessProduct
+    const isHarness = (pid: number): boolean => {
+      if (seams.isHarnessProduct) return seams.isHarnessProduct(pid)
+      return isHarnessProduct(pid)
+    }
     if (isHarness(owner.pid)) {
       return {
         ok: false,

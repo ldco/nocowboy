@@ -133,8 +133,8 @@ export {
  */
 export const SUPERVISOR_ARG = "__harness_supervisor__"
 /** One crash retry: enough for a transient fault, not a restart loop (ADR-017). */
-export const CRASH_RESTART_LIMIT = 1
-export const CRASH_RESTART_DELAY_MS = 2_000
+const CRASH_RESTART_LIMIT = 1
+const CRASH_RESTART_DELAY_MS = 2_000
 export const LAST_SESSION_ENV = "NOCOWBOY_LAST_SESSION_FILE"
 
 /** Where the TUI records the session this instance owns. */

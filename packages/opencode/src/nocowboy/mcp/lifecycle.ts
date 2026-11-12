@@ -131,19 +131,21 @@ export function serverScript(command: string): string | undefined {
 export function artifactNewerThanStart(
   script: string | undefined,
   startedAtMs: number | undefined,
-  mtimeMs: (file: string) => number | undefined = defaultMtimeMs,
+  /** Injected by tests; the default reads the real file. */
+  mtimeMs?: (file: string) => number | undefined,
 ): boolean {
   if (!script || startedAtMs === undefined) return false
-  const mtime = mtimeMs(script)
-  return mtime !== undefined && mtime > startedAtMs
-}
-
-function defaultMtimeMs(file: string): number | undefined {
-  try {
-    return fs.statSync(file).mtimeMs
-  } catch {
-    return undefined
+  let mtime: number | undefined
+  if (mtimeMs) {
+    mtime = mtimeMs(script)
+  } else {
+    try {
+      mtime = fs.statSync(script).mtimeMs
+    } catch {
+      mtime = undefined
+    }
   }
+  return mtime !== undefined && mtime > startedAtMs
 }
 
 /**

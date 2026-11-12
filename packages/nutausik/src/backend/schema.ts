@@ -238,7 +238,7 @@ CREATE TABLE IF NOT EXISTS usage_events (
  * migration block, and skips one whose column is still absent — a missing index
  * degrades a query, a failed open kills the server.
  */
-export interface PostMigrationIndex {
+interface PostMigrationIndex {
   /** Table whose migrated column the index needs. */
   table: string
   /** Column added by a migration; the index is skipped while it is absent. */
