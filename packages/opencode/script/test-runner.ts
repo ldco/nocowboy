@@ -364,6 +364,9 @@ const elapsed = (performance.now() - start) / 1000
 // ---------------------------------------------------------------------------
 
 const failures = results.filter((r) => !r.passed).sort((a, b) => a.file.localeCompare(b.file))
+// Set here as well as at the end: a crash in the reporting block below must not
+// turn a red run green.
+process.exitCode = failures.length > 0 ? 1 : 0
 
 if (failures.length > 0 && !verbose) {
   emit(`\n${bold(red("--- FAILURES ---"))}\n`)
@@ -444,9 +447,12 @@ if (ci) {
 }
 
 // The log file is the record that survives a buffered pipe; do not exit before
-// every queued line reached it.
+// every queued line reached it. The exit code is set as soon as the verdict is
+// known (not only at the final `process.exit`): a run that ends by itself must
+// still report failure, or a red suite exits 0 and every gate reading it lies.
+process.exitCode = failures.length > 0 ? 1 : 0
 await out.flush()
-process.exit(failures.length > 0 ? 1 : 0)
+process.exit(process.exitCode)
 
 // ---------------------------------------------------------------------------
 // Helpers
