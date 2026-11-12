@@ -878,10 +878,18 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
   const [navigating, setNavigating] = createSignal(false)
 
   // "Is there anything left to do?" for the roadmap tab. The roadmap view owns
-  // this data only after the tab is opened, so the shell keeps its own cheap
-  // live read: no actionable work means the tab icon is muted, not hidden.
+  // this data only after the tab is opened, so the shell keeps its own live
+  // read: no actionable work means the tab icon is muted, not hidden.
+  //
+  // The poll is gated on the tab being visible: a hidden tab was re-reading the
+  // roadmap every 10 s for nothing, and the parse is what grew the process's
+  // anonymous memory (docs/analysis/roadmap-repoll-memory-2026-11.md). The
+  // watcher still refreshes on a real file change while the tab is hidden, and
+  // becoming visible refreshes immediately, so the badge cannot go stale from a
+  // real edit — only a filesystem that drops watch events loses the fallback.
   const roadmapLive = createRoadmapRevision({
     root: () => project.instance.directory() ?? "",
+    visible: () => tab() === "roadmap",
     pollMs: 10_000,
   })
   const roadmapPending = createMemo(() => {

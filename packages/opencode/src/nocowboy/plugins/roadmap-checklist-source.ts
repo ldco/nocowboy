@@ -14,6 +14,7 @@ import path from "node:path"
 import {
   markFeatureDone,
   readRoadmapMerged,
+  roadmapReadStamp,
   type MarkDoneResult,
 } from "@/nocowboy/roadmap/archive"
 import { WORKTREE_DIR } from "@/nocowboy/roadmap/task-worktree"
@@ -65,15 +66,71 @@ export function readRunningWorktrees(root: string): string[] {
  * `running` defaults to the task worktrees in this project so every parallel
  * worker is shown as "in progress", not only the single goal stage.
  */
+/** Bound on cached views: two surfaces per project, a handful of projects. */
+const CHECKLIST_CACHE_LIMIT = 16
+
+/**
+ * Built views, keyed by the exact inputs that produced them.
+ *
+ * The parse cache in `archive.ts` stops an unchanged roadmap from being
+ * re-parsed, but `buildChecklist` still folds every feature into fresh rows on
+ * every tick — the remaining ~0.3 MB of garbage per tick measured on 2026-11-12.
+ * The view is a pure function of the roadmap files plus the goal overlay, the
+ * hidden set and the running set, so it is cached under exactly those inputs.
+ *
+ * Keyed by the whole input tuple, not by root: two surfaces read the same root
+ * with different inputs (the shell has no goal overlay, the tab has one), and a
+ * single entry per root would miss on every alternation. The returned object is
+ * read-only; a mutation must not be written back.
+ */
+const checklistCache = new Map<string, RoadmapChecklistRead>()
+
+/** Drop cached views. Tests that rewrite a file with an identical stamp use it. */
+export function resetRoadmapChecklistCache(): void {
+  checklistCache.clear()
+}
+
+function checklistKey(
+  root: string,
+  overlay: RoadmapGoalOverlay | undefined,
+  hidden: readonly string[],
+  running: readonly string[],
+): string {
+  // Explicit field order: a caller-built object must not miss the cache because
+  // its keys were assigned in a different order.
+  const goal = overlay
+    ? [overlay.roadmap ?? null, overlay.stage ?? null, (overlay.items ?? []).map((item) => [item.id, item.status])]
+    : null
+  return JSON.stringify([roadmapReadStamp(root), goal, hidden, running])
+}
+
 export function readRoadmapChecklist(
   root: string,
   overlay?: RoadmapGoalOverlay,
   hidden: Iterable<string> = [],
   running: Iterable<string> = readRunningWorktrees(root),
 ): RoadmapChecklistRead {
+  const hiddenList = [...hidden].sort()
+  const runningList = [...running].sort()
+  const key = checklistKey(root, overlay, hiddenList, runningList)
+  const cached = checklistCache.get(key)
+  if (cached) return cached
+
   const merged = readRoadmapMerged(root)
-  if (merged.error || !merged.data) return { error: merged.error ?? "roadmap unavailable" }
-  return { checklist: buildChecklist(merged.data.features ?? [], overlay, hidden, running) }
+  if (merged.error || !merged.data) {
+    // An unreadable roadmap is an error, not a view: do not cache it, so fixing
+    // the file is visible on the next tick.
+    return { error: merged.error ?? "roadmap unavailable" }
+  }
+  const value: RoadmapChecklistRead = {
+    checklist: buildChecklist(merged.data.features ?? [], overlay, hiddenList, runningList),
+  }
+  if (checklistCache.size >= CHECKLIST_CACHE_LIMIT) {
+    const oldest = checklistCache.keys().next().value
+    if (oldest !== undefined) checklistCache.delete(oldest)
+  }
+  checklistCache.set(key, value)
+  return value
 }
 
 /**

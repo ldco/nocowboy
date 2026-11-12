@@ -28,6 +28,35 @@ afterEach(() => {
 })
 
 describe("roadmap live revision", () => {
+  test("a hidden surface skips the fallback poll and catches up when shown", async () => {
+    const root = tmpRoot()
+
+    let visible = false
+    let ticks = 0
+    const dispose = createRoot((stop) => {
+      const live = createRoadmapRevision({ root: () => root, visible: () => visible, pollMs: 40 })
+      createEffect(() => {
+        void live.revision()
+        ticks += 1
+      })
+      return stop
+    })
+
+    try {
+      // Mount refresh happens regardless; the poll is what the gate covers.
+      const mounted = ticks
+      await Bun.sleep(250)
+      expect(ticks).toBe(mounted)
+
+      // Becoming visible refreshes immediately: the shell's badge cannot be
+      // stale when its tab is opened.
+      visible = true
+      expect(await waitFor(() => ticks > mounted, 1_000)).toBe(true)
+    } finally {
+      dispose()
+    }
+  })
+
   test("a new task worktree refreshes before the fallback poll", async () => {
     const root = tmpRoot()
     mkdirSync(path.join(root, ".nocowboy", "worktrees"), { recursive: true })

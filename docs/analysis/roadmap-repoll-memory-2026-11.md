@@ -139,3 +139,45 @@ same arena and was running during the measurement. The roadmap re-poll accounts
 for at least 1.2 MB/s of the observed 6.7 MB/s by direct reproduction; the rest
 needs a heap profile of a live turn after the read cache lands. The fix above is
 the precondition for that measurement to mean anything.
+
+## Fix applied (2026-11-12) and re-measurement
+
+Three changes, all in the read path — no change to the watcher, the kill
+threshold or the working tree:
+
+1. `roadmap/archive.ts` — `readRoadmapPair` parses through `readCached`, keyed by
+   `(mtimeMs, size)` of the active file and the finished archive
+   (`roadmapReadStamp` exposes the same identity). An unchanged read costs one
+   `stat`. A file replaced between the stat and the read is not cached.
+   `resetRoadmapReadCache()` exists for tests.
+2. `plugins/roadmap-checklist-source.ts` — `readRoadmapChecklist` caches the
+   built view under the full input tuple (file stamp, goal overlay, hidden set,
+   running set) with a bound of 16 entries. Keyed by the tuple, not by root,
+   because the shell badge and the roadmap tab alternate with different inputs;
+   a single entry per root would miss on every alternation.
+3. `cli/cmd/tui/routes/session/sidebar.tsx` — the shell's 10 s poll is gated on
+   the roadmap tab being visible. The watcher still refreshes on a real file
+   change while hidden, and becoming visible refreshes immediately.
+
+Not done, and why: one shared `createRoadmapRevision` per project. With the view
+cache the second surface costs one `stat` plus a cache hit, so the shared-context
+refactor buys nothing measurable and would touch every sidebar consumer.
+
+Measured with `readRoadmapChecklist` against the PM4 repository (675 KB active +
+858 KB finished, 290 merged features), 120–150 iterations, **no explicit GC**:
+
+| stage | start | end | shape |
+|---|---|---|---|
+| before any cache | 104 MB | 198 MB | linear, +0.78 MB/iteration |
+| parse cache only | 102 MB | 137 MB | linear, +0.29 MB/iteration |
+| parse + view cache | 100 MB | 114 MB | flat from i≈30 (114–115 MB at i=150) |
+| both surfaces alternating | 101 MB | 115 MB | flat (114–115 MB at i=120) |
+
+The remaining step is one-time: the first read parses and builds, every later
+tick returns the same objects. At the UI cadence (2 s for the tab, 10 s for the
+shell, plus watcher refreshes) an idle session now allocates nothing per tick,
+so the anonymous arena no longer walks toward 99 % of `memory.high` while no
+work is happening.
+
+Numbers are per process and independent of the live `pts/2` instance, which was
+not touched and continues to run the pre-fix binary.

@@ -16,7 +16,7 @@
 // it is archived, that file moves from `docs/backlog/working/` to
 // `docs/backlog/finished/` — the last step of the backlog lifecycle.
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, statSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { MERGED_STATUS, REVIEW_STATUS, TERMINAL_STATUSES, normalizeStatus } from "./status"
 import { withTrunkLockSync } from "./trunk-lock"
@@ -110,6 +110,63 @@ function read(file: string): RoadmapFile {
 }
 
 /**
+ * A cached parse and the file identity it describes: `mtimeMs:size` from one
+ * `stat`, cheap enough to take on every call.
+ */
+interface CachedRoadmapRead {
+  stamp: string
+  value: RoadmapFile
+}
+
+/**
+ * Parses reused by the read-only surface, keyed by absolute path.
+ *
+ * The TUI re-reads the roadmap on a timer; `docs/roadmap.json` alone is
+ * ~0.7 MB and a parse of it plus the archive produced ~0.8 MB of garbage per
+ * tick on a file that had not changed for hours. The collector does not return
+ * that arena promptly, so anonymous memory climbed to the memory watcher's kill
+ * threshold and the process restarted mid-run (measured 2026-11-12, see
+ * `docs/analysis/roadmap-repoll-memory-2026-11.md`).
+ *
+ * Only `readRoadmapPair` uses this cache, and its callers treat the result as
+ * read-only. Every mutation path calls `read()` directly and therefore always
+ * parses a private copy — a writer must never mutate a cached tree.
+ */
+const readCache = new Map<string, CachedRoadmapRead>()
+
+/** Drop cached parses. Tests that rewrite a file with an identical stamp use it. */
+export function resetRoadmapReadCache(): void {
+  readCache.clear()
+}
+
+function fileStamp(file: string): string | undefined {
+  try {
+    const stats = statSync(file)
+    return `${stats.mtimeMs}:${stats.size}`
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Parse a roadmap file, reusing the previous parse while its identity is
+ * unchanged. A file replaced between the stat and the read is not cached: the
+ * entry would otherwise be stored under its predecessor's stamp and served for
+ * content it does not hold.
+ */
+function readCached(file: string): RoadmapFile {
+  const before = fileStamp(file)
+  if (before !== undefined) {
+    const hit = readCache.get(file)
+    if (hit && hit.stamp === before) return hit.value
+  }
+  const value = JSON.parse(readFileSync(file, "utf-8")) as RoadmapFile
+  const after = fileStamp(file)
+  if (after !== undefined && after === before) readCache.set(file, { stamp: after, value })
+  return value
+}
+
+/**
  * Every roadmap mutation is one read-modify-write. The lock is what keeps it a
  * single transaction across processes: two runners that both read before either
  * writes would otherwise drop one status on the floor. Reentrant, so an audit
@@ -182,13 +239,24 @@ export function readRoadmapPair(root: string): { active?: RoadmapFile; finished?
   const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
   if (!existsSync(activePath)) return { error: `${ACTIVE_ROADMAP_PATH} not found` }
   try {
-    const active = read(activePath)
+    const active = readCached(activePath)
     const finishedPath = path.join(root, FINISHED_ROADMAP_PATH)
-    const finished = existsSync(finishedPath) ? read(finishedPath) : undefined
+    const finished = existsSync(finishedPath) ? readCached(finishedPath) : undefined
     return { active, ...(finished ? { finished } : {}) }
   } catch (error: any) {
     return { error: error?.message ?? String(error) }
   }
+}
+
+/**
+ * Identity of the roadmap pair as it is on disk right now: the active file and
+ * the finished archive, each `mtimeMs:size`. A caller that builds an expensive
+ * view caches it under this stamp, so an unchanged file reuses the view.
+ */
+export function roadmapReadStamp(root: string): string {
+  const active = fileStamp(path.join(root, ACTIVE_ROADMAP_PATH)) ?? "missing"
+  const finished = fileStamp(path.join(root, FINISHED_ROADMAP_PATH)) ?? "missing"
+  return `active=${active};finished=${finished}`
 }
 
 /** Active + finished features and versions, for verification and changelogs. */
