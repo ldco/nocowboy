@@ -17,8 +17,24 @@ export interface LoadInput {
   project?: Project.Info
 }
 
+/**
+ * An instance returned together with the answer to one question: did THIS call
+ * create it?
+ *
+ * Only the creator may `release` it. A caller that reuses a cached instance —
+ * the usual case inside the TUI, where live sessions already own the directory —
+ * must never dispose it: the disposers cancel every session in that directory,
+ * so releasing someone else's instance aborts work that is still running.
+ */
+export interface OwnedInstance {
+  readonly ctx: InstanceContext
+  readonly owned: boolean
+}
+
 export interface Interface {
   readonly load: (input: LoadInput) => Effect.Effect<InstanceContext>
+  readonly loadOwned: (input: LoadInput) => Effect.Effect<OwnedInstance>
+  readonly release: (input: OwnedInstance) => Effect.Effect<void>
   readonly reload: (input: LoadInput) => Effect.Effect<InstanceContext>
   readonly dispose: (ctx: InstanceContext) => Effect.Effect<void>
   readonly disposeAll: () => Effect.Effect<void>
@@ -29,6 +45,12 @@ export class Service extends Context.Service<Service, Interface>()("@nocowboy/In
 
 interface Entry {
   readonly deferred: Deferred.Deferred<InstanceContext>
+  /**
+   * Plain `load` calls that used this instance. They never release, so a
+   * borrowed instance must outlive the creator's `release`: a long-lived owner
+   * (a session, the TUI) makes the directory live again.
+   */
+  borrows: number
 }
 
 export const layer: Layer.Layer<Service, never, Project.Service | InstanceBootstrap.Service> = Layer.effect(
@@ -107,30 +129,76 @@ export const layer: Layer.Layer<Service, never, Project.Service | InstanceBootst
       return true
     })
 
-    const load = (input: LoadInput): Effect.Effect<InstanceContext> => {
+    /**
+     * Load (or reuse) an instance and report whether this call created it.
+     *
+     * `owner` marks the caller as a releasable owner: only then is the entry
+     * created with zero borrows. A plain `load` counts as a borrow, so an
+     * instance someone else is using is never released underneath them.
+     */
+    const acquire = (input: LoadInput, owner: boolean): Effect.Effect<OwnedInstance> => {
       const directory = AppFileSystem.resolve(input.directory)
       return Effect.uninterruptibleMask((restore) =>
         Effect.gen(function* () {
           const existing = cache.get(directory)
-          if (existing) return yield* restore(Deferred.await(existing.deferred))
+          if (existing) {
+            if (!owner) existing.borrows++
+            const ctx = yield* restore(Deferred.await(existing.deferred))
+            return { ctx, owned: false }
+          }
 
-          const entry: Entry = { deferred: Deferred.makeUnsafe<InstanceContext>() }
+          const entry: Entry = { deferred: Deferred.makeUnsafe<InstanceContext>(), borrows: owner ? 0 : 1 }
           cache.set(directory, entry)
           yield* Effect.gen(function* () {
             yield* Effect.logInfo("creating instance").pipe(Effect.annotateLogs("directory", directory))
             yield* completeLoad(directory, input, entry)
           }).pipe(Effect.forkIn(scope, { startImmediately: true }))
-          return yield* restore(Deferred.await(entry.deferred))
+          const ctx = yield* restore(Deferred.await(entry.deferred))
+          // A failed boot removes the entry before completing it; nothing is
+          // owned then and there is nothing to release.
+          return { ctx, owned: owner && cache.get(directory) === entry }
         }),
-      ).pipe(Effect.withSpan("InstanceStore.load"))
+      ).pipe(Effect.withSpan(owner ? "InstanceStore.loadOwned" : "InstanceStore.load"))
     }
+
+    const load = (input: LoadInput): Effect.Effect<InstanceContext> =>
+      acquire(input, false).pipe(Effect.map((owned) => owned.ctx))
+
+    const loadOwned = (input: LoadInput): Effect.Effect<OwnedInstance> => acquire(input, true)
+
+    /**
+     * Release an instance this caller created.
+     *
+     * A no-op unless the caller owns it. The entry is removed BEFORE the
+     * disposers run, so a concurrent `load` starts a fresh instance instead of
+     * being cancelled by this release. Borrows are checked in the same tick as
+     * the removal: if anyone loaded the instance while the owner held it, the
+     * owner yields and the instance stays alive.
+     */
+    const release = (input: OwnedInstance): Effect.Effect<void> =>
+      Effect.gen(function* () {
+        if (!input.owned) return
+        const { ctx } = input
+        const entry = cache.get(ctx.directory)
+        if (!entry) return
+        const exit = yield* Deferred.await(entry.deferred).pipe(Effect.exit)
+        if (Exit.isFailure(exit)) {
+          yield* removeEntry(ctx.directory, entry).pipe(Effect.asVoid)
+          return
+        }
+        if (exit.value !== ctx) return
+        if (entry.borrows > 0) return
+        if (cache.get(ctx.directory) !== entry) return
+        cache.delete(ctx.directory)
+        yield* disposeContext(ctx)
+      }).pipe(Effect.withSpan("InstanceStore.release"))
 
     const reload = (input: LoadInput): Effect.Effect<InstanceContext> => {
       const directory = AppFileSystem.resolve(input.directory)
       return Effect.uninterruptibleMask((restore) =>
         Effect.gen(function* () {
           const previous = cache.get(directory)
-          const entry: Entry = { deferred: Deferred.makeUnsafe<InstanceContext>() }
+          const entry: Entry = { deferred: Deferred.makeUnsafe<InstanceContext>(), borrows: 0 }
           cache.set(directory, entry)
           yield* Effect.gen(function* () {
             yield* Effect.logInfo("reloading instance").pipe(Effect.annotateLogs("directory", directory))
@@ -192,6 +260,8 @@ export const layer: Layer.Layer<Service, never, Project.Service | InstanceBootst
 
     return Service.of({
       load,
+      loadOwned,
+      release,
       reload,
       dispose,
       disposeAll,

@@ -25,9 +25,16 @@ import { verifierSettingsFromConfig, type AuditVerifySettings } from "../verify/
  * `audit.orchestrator`) must load it through this one seam, not a copy.
  */
 export async function withAuditConfig<R>(directory: string, fn: (config: Config.Info) => R): Promise<R> {
-  const { store, ctx } = await AppRuntime.runPromise(
-    InstanceStore.Service.use((store) => store.load({ directory }).pipe(Effect.map((context) => ({ store, ctx: context })))),
+  // Ownership matters: inside the TUI this directory is usually already loaded
+  // and live sessions own it. Disposing it here cancelled every session in the
+  // project (observed 2026-11-12: `review_verdict` → "Aborted process"). Only a
+  // caller that created the instance may release it.
+  const { store, owned } = await AppRuntime.runPromise(
+    InstanceStore.Service.use((store) =>
+      store.loadOwned({ directory }).pipe(Effect.map((instance) => ({ store, owned: instance }))),
+    ),
   )
+  const ctx = owned.ctx
   try {
     return await Instance.restore(ctx, () =>
       AppRuntime.runPromise(
@@ -38,7 +45,7 @@ export async function withAuditConfig<R>(directory: string, fn: (config: Config.
       ),
     )
   } finally {
-    await AppRuntime.runPromise(store.dispose(ctx))
+    await AppRuntime.runPromise(store.release(owned))
   }
 }
 

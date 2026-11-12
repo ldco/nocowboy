@@ -124,6 +124,60 @@ export async function init(options: Options) {
   // kilocode_change end
 }
 
+/**
+ * A sink that can finish its pending writes and report back.
+ *
+ * `rotating-file-stream` buffers, so a line written immediately before
+ * `process.exit()` can be lost — that is how the TUI's own "shutting down tui
+ * thread" reason disappeared from the log on 2026-11-12, leaving a dead session
+ * with no recorded cause.
+ */
+export type Drainable = { end(callback: () => void): unknown }
+
+/**
+ * Wait for `target` to flush, bounded by `timeoutMs`.
+ *
+ * Never rejects: a sink that errors or never calls back is treated as done once
+ * the timeout elapses, because shutdown must not hang on the logger.
+ */
+export async function drainStream(target: Drainable | undefined, timeoutMs: number): Promise<void> {
+  if (!target) return
+  await Promise.race([
+    new Promise<void>((resolve) => {
+      let settled = false
+      const done = () => {
+        if (settled) return
+        settled = true
+        resolve()
+      }
+      try {
+        target.end(done)
+      } catch {
+        done()
+      }
+    }),
+    new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, timeoutMs)
+      timer.unref?.()
+    }),
+  ])
+}
+
+/**
+ * Stop the file sink and wait for what it already accepted to hit the disk.
+ *
+ * Call this exactly once, immediately before an explicit exit. Later log lines
+ * go to stderr, so a shutdown that changes its mind does not write into a
+ * closed stream.
+ */
+export async function drain(timeoutMs = 1000): Promise<void> {
+  const active = stream
+  if (!active) return
+  stream = undefined
+  write = stderr
+  await drainStream(active, timeoutMs)
+}
+
 async function cleanup(dir: string) {
   const files = (
     await Glob.scan("????-??-??T??????.log", {

@@ -270,6 +270,72 @@ describe("InstanceStore", () => {
     }),
   )
 
+  // A caller that reuses a cached instance must never dispose it: the disposers
+  // cancel every session in the directory. Regression for the 2026-11-12
+  // roadmap run where the audit config seam aborted six live review sessions.
+  it.live("loadOwned reports a reused instance as not owned", () =>
+    Effect.gen(function* () {
+      const dir = yield* tmpdirScoped({ git: true })
+      const store = yield* InstanceStore.Service
+      const disposed: Array<string> = []
+      yield* registerDisposerScoped(async (directory) => {
+        disposed.push(directory)
+      })
+
+      const first = yield* store.load({ directory: dir })
+      const owned = yield* store.loadOwned({ directory: dir })
+
+      expect(owned.owned).toBe(false)
+      expect(owned.ctx).toBe(first)
+
+      yield* store.release(owned)
+
+      expect(disposed).toEqual([])
+      expect(yield* store.load({ directory: dir })).toBe(first)
+    }),
+  )
+
+  it.live("release disposes an instance this caller created", () =>
+    Effect.gen(function* () {
+      const dir = yield* tmpdirScoped({ git: true })
+      const store = yield* InstanceStore.Service
+      const disposed: Array<string> = []
+      yield* registerDisposerScoped(async (directory) => {
+        disposed.push(directory)
+      })
+
+      const owned = yield* store.loadOwned({ directory: dir })
+      expect(owned.owned).toBe(true)
+      expect(disposed).toEqual([])
+
+      yield* store.release(owned)
+
+      expect(disposed).toEqual([dir])
+      const again = yield* store.load({ directory: dir })
+      expect(again).not.toBe(owned.ctx)
+    }),
+  )
+
+  it.live("release keeps the instance when a plain load borrowed it", () =>
+    Effect.gen(function* () {
+      const dir = yield* tmpdirScoped({ git: true })
+      const store = yield* InstanceStore.Service
+      const disposed: Array<string> = []
+      yield* registerDisposerScoped(async (directory) => {
+        disposed.push(directory)
+      })
+
+      const owned = yield* store.loadOwned({ directory: dir })
+      const borrowed = yield* store.load({ directory: dir })
+      expect(borrowed).toBe(owned.ctx)
+
+      yield* store.release(owned)
+
+      expect(disposed).toEqual([])
+      expect(yield* store.load({ directory: dir })).toBe(owned.ctx)
+    }),
+  )
+
   // kilocode_change - InstanceStore.boot provides InstanceRef to bootstrap.run so
   // KilocodeBootstrap (and anything it forkDetaches, e.g. KiloIndexing.init) can read
   // the current directory. This regression test pins the Kilo contract.

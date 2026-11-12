@@ -32,9 +32,14 @@ async function withServices<R>(
     catalog: Catalog
   }) => R,
 ): Promise<R> {
-  const { store, ctx } = await AppRuntime.runPromise(
-    InstanceStore.Service.use((store) => store.load({ directory }).pipe(Effect.map((context) => ({ store, ctx: context })))),
+  // Same ownership rule as `withAuditConfig`: reusing a live instance must not
+  // dispose it, because the disposers cancel every session in the directory.
+  const { store, owned } = await AppRuntime.runPromise(
+    InstanceStore.Service.use((store) =>
+      store.loadOwned({ directory }).pipe(Effect.map((instance) => ({ store, owned: instance }))),
+    ),
   )
+  const ctx = owned.ctx
   try {
     return await Instance.restore(ctx, () =>
       AppRuntime.runPromise(
@@ -50,7 +55,7 @@ async function withServices<R>(
       ),
     )
   } finally {
-    await AppRuntime.runPromise(store.dispose(ctx))
+    await AppRuntime.runPromise(store.release(owned))
   }
 }
 

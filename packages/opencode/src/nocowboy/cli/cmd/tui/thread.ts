@@ -340,7 +340,11 @@ export const TuiThreadCommand = cmd({
               error: err,
             })
           })
-          .finally(() => {
+          .finally(async () => {
+            // The reason line above is written by an async stream; exiting
+            // without draining loses it and leaves no way to tell WHY the TUI
+            // went away. Bounded: a wedged stream never blocks the exit.
+            await Log.drain().catch(() => undefined)
             unguard?.()
             process.exit(input.code)
           })
