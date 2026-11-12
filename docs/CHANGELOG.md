@@ -1662,7 +1662,7 @@ _No roadmap items in this release._
   `verify:cmd cd packages/opencode && bun test test/nocowboy/audit/acceptance/release-acceptance.test.ts`
   `verify:typecheck`
 
-## v1.27.1
+## v1.27.1 — Confinement командных инструментов и build-id демона MCP — демон не переживает апгрейд бинаря, lease закрывает background_process
 
 - **DONE** Confinement командных инструментов и build-id демона MCP
   `verify:file docs/adr/011-command-tool-confinement.md`

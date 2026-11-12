@@ -7,7 +7,7 @@
 
 <!-- AUTO-GENERATED from docs/roadmap.json. Do not edit manually. -->
 
-## v1.27.0 — Audit: sandbox и trust boundary, triage, batch review, codex-level, домены и стеки, model policy, orchestrator, quality gate, market report, терминология и release acceptance; docs final rewrite, harness benchmark, контракт NUTAUSIK, config single source of truth
+## v1.29.0
 
 - ⬜ Harness audit cascade
   > > Релиз v1.27.0 (P1). Аудит, демоутируя пункт, не оставляет план нелегальным: зависимые уходят вниз вместе с ним, а нелегальный план не получает PASS.
@@ -75,6 +75,10 @@
   > `harness-stale-lock-recovery` (аудит больше не висит), ADR `docs/adr/2026-11-09-audit-demotion-cascade.md`.
   >
   > Source: docs/backlog/working/1.27.0/harness-audit-cascade.md
+  `verify:file packages/opencode/src/nocowboy/roadmap/sequencing.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/roadmap/roadmap-sequencing.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/archive.test.ts`
+  `verify:typecheck`
 - ⬜ Harness boot latency
   > > Релиз v1.27.0 (P1). Старт TUI/сервера вырос примерно вдвое; фазы измерены, виновный шаг не атрибутирован — чинить после замера, а не догадкой.
   >
@@ -136,6 +140,8 @@
   > Осталось (не входило в этот замер): двукратное чтение `docs/roadmap.json` каждые 2 с двумя поверхностями и `script/boot-bench.ts` как гейт старта.
   >
   > Source: docs/backlog/working/1.27.0/harness-boot-latency.md
+  `verify:file packages/opencode/script/boot-bench.ts`
+  `verify:typecheck`
 - ⬜ Harness lock reaper
   > > Релиз v1.27.0 (P0). Лок и его брейкер, пережившие процесс или падение машины, снимаются до первого ожидания; всё, что процесс держит, освобождается на выходе.
   >
@@ -211,6 +217,9 @@
   > `harness-stale-lock-recovery` (1.26.6), ADR `docs/adr/2026-11-09-lock-format-single-source.md`.
   >
   > Source: docs/backlog/working/1.27.0/harness-lock-reaper.md
+  `verify:file packages/opencode/src/nocowboy/workspace/file-lock.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/file-lock.test.ts`
+  `verify:typecheck`
 - ⬜ Harness timerfd leak
   > > Релиз v1.27.0 (P0). Простаивающий TUI накапливает мёртвые таймеры и дескрипторы, съедает ядро и гигабайты RSS — это и дало memory pressure, зависший kwin и мёртвый локскрин.
   >
@@ -282,6 +291,9 @@
   > `multi-instance-low-rss` (бюджет RSS), ADR `docs/adr/2026-11-09-timerfd-leak-and-crash-recovery.md`.
   >
   > Source: docs/backlog/working/1.27.0/harness-timerfd-leak.md
+  `verify:file packages/opencode/test/nocowboy/timerfd-leak.test.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/timerfd-leak.test.ts`
+  `verify:typecheck`
 - ⬜ Harness verify runner generic
   > > Релиз v1.27.0 (P1). Раннер директив — механизм харнесса, а не проект: один движок исполняет `verify[]` по контракту, проект владеет только содержимым директив.
   >
@@ -348,5 +360,8 @@
   > `harness-audit-cascade` (гейт последовательности исполняется этим же движком), ADR `docs/adr/2026-11-09-audit-demotion-cascade.md`.
   >
   > Source: docs/backlog/working/1.27.0/harness-verify-runner-generic.md
+  `verify:file packages/opencode/src/nocowboy/roadmap/verify-runner.ts`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/verify-runner.test.ts`
+  `verify:typecheck`
 
 ---
