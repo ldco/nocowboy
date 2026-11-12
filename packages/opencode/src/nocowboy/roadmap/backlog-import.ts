@@ -304,7 +304,7 @@ interface InboxFile {
   version?: string
 }
 
-function isIdeaFile(name: string): boolean {
+export function isIdeaFile(name: string): boolean {
   return /\.md$/i.test(name) && !/^readme\.md$/i.test(name)
 }
 

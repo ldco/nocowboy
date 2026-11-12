@@ -157,8 +157,48 @@ describe("backlog provenance", () => {
     expect(result.ok).toBe(false)
     expect(result.inbox).toBe(1)
     expect(result.issues.map((issue) => issue.message).join("\n")).toContain(
-      "exists both in the inbox and in working/",
+      "a ticket is either queued or imported, never both",
     )
+  })
+
+  it("treats every non-archive folder as the inbox, not just version-shaped ones", () => {
+    // The importer reads every folder except working/finished, so a gate that
+    // skips `ideas/` would miss tickets the button would happily import.
+    const root = fixture({ files: ["docs/backlog/ideas/idea.md", "docs/backlog/1.24.0/release.md"] })
+    const result = checkBacklogProvenance(root)
+
+    expect(result.ok).toBe(true)
+    expect(result.inbox).toBe(2)
+  })
+
+  it("counts tickets sitting in the backlog root", () => {
+    const root = fixture({ files: ["docs/backlog/root-idea.md"] })
+    const result = checkBacklogProvenance(root)
+
+    expect(result.ok).toBe(true)
+    expect(result.inbox).toBe(1)
+  })
+
+  it("does not count the folder legend as a ticket", () => {
+    // README.md is the folder's legend; the importer skips it, so the gate must
+    // not count it (or flag it as a duplicate of anything).
+    const root = fixture({ files: ["docs/backlog/README.md", "docs/backlog/1.24.0/real.md"] })
+    const result = checkBacklogProvenance(root)
+
+    expect(result.ok).toBe(true)
+    expect(result.inbox).toBe(1)
+  })
+
+  it("catches a duplicate by basename across the whole archive", () => {
+    const source = "docs/backlog/working/1.24.0/dup.md"
+    const root = fixture({
+      features: [{ id: "dup", status: "planned", version: "v1.24.0", source }],
+      files: [source, "docs/backlog/dup.md"],
+    })
+    const result = checkBacklogProvenance(root)
+
+    expect(result.ok).toBe(false)
+    expect(result.issues.map((issue) => issue.message).join("\n")).toContain("duplicates")
   })
 
   it("reports both sides of a consistent tree", () => {
