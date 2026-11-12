@@ -497,8 +497,9 @@ describe("backlog file lifecycle on re-open", () => {
     expect(existsSync(path.join(root, "docs/backlog/finished/1.24.0/a.md"))).toBe(false)
     expect(existsSync(path.join(root, "docs/backlog/finished/1.24.0"))).toBe(false)
 
-    // The gate that blocked every trunk commit now accepts the item.
-    expect(checkBacklogProvenance(root)).toEqual({ ok: true, checked: 1, issues: [] })
+    // The gate that blocked every trunk commit now accepts the item: the ticket
+    // is imported (working/), so both sides of the check agree.
+    expect(checkBacklogProvenance(root)).toEqual({ ok: true, checked: 1, working: 1, inbox: 0, issues: [] })
   })
 
   it("warns instead of crashing when the archived ticket is already missing", () => {

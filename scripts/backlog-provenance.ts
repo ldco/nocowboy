@@ -13,6 +13,19 @@
  * `source` that exists on disk and lives in the folder its status belongs to.
  * A direct addition has no source, so the commit fails.
  *
+ * The check is bidirectional, because one direction alone cannot see a desync:
+ *   - feature -> file: source exists, sits in the folder its status requires,
+ *     and the release folder matches the feature version (below);
+ *   - file -> feature: every ticket under `working/` belongs to exactly one
+ *     roadmap feature. A file moved into `working/` without an import used to
+ *     pass silently, and the TUI then looked out of sync with the plan;
+ *   - one ticket, one place: the same ticket may not be queued in the inbox and
+ *     imported under `working/` at the same time — that is a copy instead of a
+ *     move, or a second import of an already imported ticket.
+ *
+ * Counts (`working`, `inbox`) are reported on success so "are the two sides in
+ * sync?" is one line to read instead of a manual directory comparison.
+ *
  * Usage:
  *   bun scripts/backlog-provenance.ts --check [--root <dir>]
  *
@@ -24,8 +37,8 @@
  * importer, so the gate can never disagree with the lifecycle it enforces.
  */
 
-import { existsSync } from "node:fs"
-import { join, resolve } from "node:path"
+import { existsSync, readdirSync } from "node:fs"
+import { join, relative, resolve, sep } from "node:path"
 import { loadRoadmapPair, FINISHED_ROADMAP_FILE, ROADMAP_FILE } from "./lib/roadmap-types"
 import { compareVersions, releaseDirName } from "../packages/opencode/src/nocowboy/roadmap/backlog-import"
 
@@ -51,7 +64,37 @@ export interface ProvenanceResult {
   ok: boolean
   /** Features at or after {@link PROVENANCE_VERSION} that were inspected. */
   checked: number
+  /** Markdown tickets currently inside `docs/backlog/working/`. */
+  working: number
+  /** Markdown tickets waiting in the human inbox (`docs/backlog/<release>/`). */
+  inbox: number
   issues: ProvenanceIssue[]
+}
+
+/** Release folder names under `docs/backlog/` that hold unimported tickets. */
+const INBOX_SKIP = new Set(["working", "finished"])
+const RELEASE_NAME = /^v?\d+\.\d+\.\d+$/
+
+/** Every `*.md` under `dir`, recursively, in stable order. */
+function markdownFiles(dir: string): string[] {
+  const files: string[] = []
+  let entries
+  try {
+    entries = readdirSync(dir, { withFileTypes: true })
+  } catch {
+    return files
+  }
+  for (const entry of entries) {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) files.push(...markdownFiles(full))
+    else if (entry.isFile() && entry.name.endsWith(".md")) files.push(full)
+  }
+  return files.sort()
+}
+
+/** Repo-relative, forward-slash form — the form `source` is written in. */
+function relativePath(root: string, file: string): string {
+  return relative(root, file).split(sep).join("/")
 }
 
 function normalized(value: string | undefined): string {
@@ -136,13 +179,57 @@ export function checkBacklogProvenance(root: string): ProvenanceResult {
     }
   }
 
-  return { ok: issues.length === 0, checked, issues }
+  // file -> feature: a ticket in `working/` without an owning feature means the
+  // file was moved past the import button. The TUI shows the plan, not the
+  // folder, so that state reads as "the plan is missing work that is in
+  // progress" — exactly the desync this half of the gate removes.
+  const working = markdownFiles(join(root, BACKLOG_WORKING_DIR)).map((file) => relativePath(root, file))
+  for (const file of working) {
+    if (sources.has(file)) continue
+    issues.push({
+      feature: "(backlog)",
+      message:
+        `backlog file ${file} sits in working/ but no roadmap feature points at it; ` +
+        `import it with the backlog button or move it back to docs/backlog/<release>/`,
+    })
+  }
+
+  // One ticket, one place: a copy kept in the inbox after the import makes the
+  // same work look queued and in flight at once.
+  const inbox: string[] = []
+  let releases: import("node:fs").Dirent[] = []
+  try {
+    releases = readdirSync(join(root, "docs", "backlog"), { withFileTypes: true })
+  } catch {
+    releases = []
+  }
+  for (const entry of releases.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!entry.isDirectory() || INBOX_SKIP.has(entry.name) || !RELEASE_NAME.test(entry.name)) continue
+    for (const file of markdownFiles(join(root, "docs", "backlog", entry.name))) {
+      const rel = relativePath(root, file)
+      inbox.push(rel)
+      const name = rel.slice(rel.lastIndexOf("/") + 1)
+      const imported = `${BACKLOG_WORKING_DIR}/${entry.name}/${name}`
+      if (!sources.has(imported)) continue
+      issues.push({
+        feature: sources.get(imported) ?? "(backlog)",
+        message:
+          `ticket ${entry.name}/${name} exists both in the inbox and in working/; ` +
+          `a ticket is either queued or imported, never both`,
+      })
+    }
+  }
+
+  return { ok: issues.length === 0, checked, working: working.length, inbox: inbox.length, issues }
 }
 
 /** Human-readable report for the CLI and the pre-commit hook. */
 export function renderBacklogProvenance(root: string, result: ProvenanceResult): string {
   if (result.ok) {
-    return `backlog provenance: OK — ${result.checked} feature(s) at/after ${PROVENANCE_VERSION} trace to docs/backlog/.`
+    return (
+      `backlog provenance: OK — ${result.checked} feature(s) at/after ${PROVENANCE_VERSION} trace to docs/backlog/; ` +
+      `${result.working} file(s) in working/, ${result.inbox} ticket(s) in the inbox.`
+    )
   }
   const lines = [`backlog provenance FAILED in ${join(root, "docs")}: ${result.issues.length} issue(s)`]
   for (const issue of result.issues) lines.push(`  ✗ ${issue.message}`)

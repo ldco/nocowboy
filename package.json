@@ -14,7 +14,7 @@
     "perf:gate": "bun run scripts/perf-check.ts --check --build",
     "typecheck": "bun turbo typecheck",
     "docs:gen": "bun run scripts/generate-docs.ts",
-    "docs:check": "bun run version:check && bun run scripts/generate-docs.ts --check",
+    "docs:check": "bun run version:check && bun run scripts/backlog-provenance.ts --check && bun run scripts/generate-docs.ts --check",
     "test": "echo 'do not run tests from root' && exit 1",
     "dev-setup": "bun run --cwd packages/opencode --conditions=browser src/index.ts dev-setup",
     "prepare": "husky",

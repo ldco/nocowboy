@@ -90,7 +90,7 @@ describe("backlog provenance", () => {
       features: [{ id: "imported", status: "in_progress", version: "v1.24.0", source }],
       files: [source],
     })
-    expect(checkBacklogProvenance(root)).toEqual({ ok: true, checked: 1, issues: [] })
+    expect(checkBacklogProvenance(root)).toEqual({ ok: true, checked: 1, working: 1, inbox: 0, issues: [] })
   })
 
   it("accepts a done feature under finished/<release>/", () => {
@@ -99,7 +99,7 @@ describe("backlog provenance", () => {
       finished: [{ id: "done", status: "done", version: "v1.24.0", source }],
       files: [source],
     })
-    expect(checkBacklogProvenance(root)).toEqual({ ok: true, checked: 1, issues: [] })
+    expect(checkBacklogProvenance(root)).toEqual({ ok: true, checked: 1, working: 0, inbox: 0, issues: [] })
   })
 
   it("rejects a source that no longer exists on disk", () => {
@@ -132,11 +132,52 @@ describe("backlog provenance", () => {
     expect(result.issues[0]!.message).toContain("already used by first")
   })
 
+  it("rejects a ticket that sits in working/ with no roadmap feature", () => {
+    // Moving a file past the import button is the desync the TUI cannot show:
+    // the ticket exists, the plan does not know about it.
+    const root = fixture({
+      files: ["docs/backlog/working/1.24.0/ghost.md"],
+    })
+    const result = checkBacklogProvenance(root)
+
+    expect(result.ok).toBe(false)
+    expect(result.working).toBe(1)
+    expect(result.issues[0]!.message).toContain("no roadmap feature points at it")
+    expect(result.issues[0]!.message).toContain("docs/backlog/working/1.24.0/ghost.md")
+  })
+
+  it("rejects one ticket existing in the inbox and in working/ at the same time", () => {
+    const source = "docs/backlog/working/1.24.0/dup.md"
+    const root = fixture({
+      features: [{ id: "dup", status: "planned", version: "v1.24.0", source }],
+      files: [source, "docs/backlog/1.24.0/dup.md"],
+    })
+    const result = checkBacklogProvenance(root)
+
+    expect(result.ok).toBe(false)
+    expect(result.inbox).toBe(1)
+    expect(result.issues.map((issue) => issue.message).join("\n")).toContain(
+      "exists both in the inbox and in working/",
+    )
+  })
+
+  it("reports both sides of a consistent tree", () => {
+    const source = "docs/backlog/working/1.24.0/imported.md"
+    const root = fixture({
+      features: [{ id: "imported", status: "planned", version: "v1.24.0", source }],
+      files: [source, "docs/backlog/1.24.0/next.md"],
+    })
+    const result = checkBacklogProvenance(root)
+
+    expect(result).toEqual({ ok: true, checked: 1, working: 1, inbox: 1, issues: [] })
+    expect(renderBacklogProvenance(root, result)).toContain("1 file(s) in working/, 1 ticket(s) in the inbox")
+  })
+
   it("exempts legacy features older than the provenance release", () => {
     const root = fixture({
       finished: [{ id: "legacy", status: "done", version: "v1.23.0" }],
     })
-    expect(checkBacklogProvenance(root)).toEqual({ ok: true, checked: 0, issues: [] })
+    expect(checkBacklogProvenance(root)).toEqual({ ok: true, checked: 0, working: 0, inbox: 0, issues: [] })
   })
 
   it("still validates a legacy feature's declared source", () => {
