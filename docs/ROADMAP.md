@@ -7,7 +7,7 @@
 
 <!-- AUTO-GENERATED from docs/roadmap.json. Do not edit manually. -->
 
-## v1.28.0
+## v1.29.0
 
 - ⬜ Harness audit cascade
   > > Релиз v1.27.0 (P1). Аудит, демоутируя пункт, не оставляет план нелегальным: зависимые уходят вниз вместе с ним, а нелегальный план не получает PASS.
