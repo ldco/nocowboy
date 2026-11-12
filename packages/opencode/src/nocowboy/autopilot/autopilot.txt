@@ -86,7 +86,11 @@ next unstarted roadmap entry:
 Never start a new roadmap item while an `in_progress` item, an existing task
 branch/worktree, or uncommitted item work exists. If a worker already ran for the
 item, continue it with `task_id` (or review its output) — do not launch a second
-worker from scratch. Resume, finish, merge; only then take the next item.
+worker from scratch. Pass the item directory as well
+(`directory: ".nocowboy/worktrees/<item>"`): a leased run refuses a writing
+subagent without one, and the harness restores it from the item record only
+when the resume names no directory at all. Resume, finish, merge; only then take
+the next item.
 
 If the harness reports `Roadmap health: BLOCKED`, the run is paused and the
 listed errors must be fixed first. Do not work around them and do not start any
@@ -354,7 +358,8 @@ plan's sequence in order, in the SAME worktree, before any new item.
 - large/epic item          -> planner (spec) -> worker -> reviewer
 - code/test/build failure  -> worker -> reviewer
 
-Resume the same worker/reviewer sessions by `task_id`; the worker must fix the
+Resume the same worker/reviewer sessions by `task_id` in their item worktree
+(`directory: ".nocowboy/worktrees/<item>"`); the worker must fix the
 failing directive and prove it. `blocked` is only for a human blocker (missing
 access, unclear product decision) — never for a failure you were routed to fix.
 

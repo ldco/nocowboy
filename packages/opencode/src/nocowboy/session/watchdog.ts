@@ -74,7 +74,7 @@ export function stalledFailureText(input: {
     `task_id: ${input.sessionID}`,
     `reason: no progress (no stream events, no tool completion) for ${Math.round(input.idleMs)}ms (threshold ${input.thresholdMs}ms).`,
     "recovery:",
-    "- Resume the SAME subagent: call task with this task_id (the harness also auto-resumes it for the same worktree/directory).",
+    "- Resume the SAME subagent: call task with this task_id and the item directory (directory=\".nocowboy/worktrees/<item>\"). A leased run refuses a writing agent without a directory; the harness restores it from the item record when it is omitted.",
     "- Do NOT start a fresh worker for the same item: that discards its context and re-runs the heavy gates.",
     "- Take over the work directly in this thread if the subagent cannot make progress.",
     "- If the subagent is legitimately slow (long build/test), raise experimental.subagent_stall_timeout_ms (0 disables the watchdog).",

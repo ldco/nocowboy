@@ -5,6 +5,7 @@ import path from "node:path"
 import {
   MAX_TASK_ATTEMPTS,
   clearApproval,
+  directoryForSession,
   clearTaskRecord,
   clearWorkerSession,
   hasApproval,
@@ -39,6 +40,30 @@ describe("worker-session", () => {
       expect(readWorkerSession(root, "item-1", "worker")).toBeUndefined()
       // Clearing an unknown item is a no-op, not a failure.
       clearWorkerSession(root, "missing")
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it("resolves the item worktree recorded for a session", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "nc-worker-directory-"))
+    try {
+      expect(directoryForSession(root, "ses_none")).toBeUndefined()
+      recordWorkerSession(root, "item-a", "worker", "ses_a")
+      recordWorkerSession(root, "item-b", "reviewer", "ses_b")
+      // An item id may contain dots; only the last suffix is the agent.
+      recordWorkerSession(root, "item.v2", "worker", "ses_v2")
+      expect(directoryForSession(root, "ses_a")).toBe(path.join(root, ".nocowboy", "worktrees", "item-a"))
+      expect(directoryForSession(root, "ses_b")).toBe(path.join(root, ".nocowboy", "worktrees", "item-b"))
+      expect(directoryForSession(root, "ses_v2")).toBe(path.join(root, ".nocowboy", "worktrees", "item.v2"))
+      // A trunk or arbitrary-directory record names no worktree to resume in.
+      recordWorkerSession(root, "__trunk__", "worker", "ses_t")
+      recordWorkerSession(root, "__dir__/src", "worker", "ses_d")
+      expect(directoryForSession(root, "ses_t")).toBeUndefined()
+      expect(directoryForSession(root, "ses_d")).toBeUndefined()
+      // A lookup key is not a path: a traversal segment never resolves.
+      recordWorkerSession(root, "..", "worker", "ses_up")
+      expect(directoryForSession(root, "ses_up")).toBeUndefined()
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
     }

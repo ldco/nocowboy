@@ -191,6 +191,11 @@ describe("workspace lease", () => {
     expect(await caught(() => gate(root, "task", { subagent_type: "worker" }))).toMatchObject({
       code: "workspace_locked",
     })
+    // The refusal names the argument that fixes it instead of leaving the
+    // conductor to guess (2026-11-12, DOC-03/SEC-01 resume).
+    expect((await caught(() => gate(root, "task", { subagent_type: "worker" }))).message).toContain(
+      path.join(".nocowboy", "worktrees", "<item>"),
+    )
     // background_process `start` is a mutating command; the other actions only
     // inspect or signal this session's own processes.
     expect(
@@ -524,6 +529,50 @@ describe("workspace lease", () => {
     // allowlist is still refused.
     expect(WorkspaceLease.commandEscapes("dd if=/dev/zero of=.tmp-zeros", scope)).toEqual([])
     expect(WorkspaceLease.commandEscapes("dd if=/dev/zero of=/tmp/zeros", scope)).toEqual(["/tmp/zeros"])
+    // A regex argument is a pattern, not a path: reading `/` as an absolute
+    // path refused a legitimate `rg` search inside the item worktree
+    // (2026-11-12, DOC-03 worker).
+    expect(WorkspaceLease.commandEscapes("rg -n '/\\*\\*(\\d+)' AGENTS.md && printf ok", scope)).toEqual([])
+    // A glob can still address the filesystem outside the worktree.
+    expect(WorkspaceLease.commandEscapes("cat /*", scope)).toEqual(["/*"])
+  })
+
+  it("resumes a subagent recorded in an item worktree without a directory", async () => {
+    const root = repo()
+    const lease = await WorkspaceLease.acquire({ root, sessionID: "owner" })
+    try {
+      const item = "item-a"
+      const worktree = path.join(root, ".nocowboy", "worktrees", item)
+      fs.mkdirSync(worktree, { recursive: true })
+      // Same process: the live registration already names the worktree.
+      WorkspaceLease.registerSubagent("ses-live", worktree)
+      gate(root, "task", { subagent_type: "worker", task_id: "ses-live" }, "owner")
+
+      // A restarted process has an empty registration map; the durable item
+      // record still places the resume in its worktree.
+      const sessions = path.join(root, ".nocowboy", "worktrees", ".sessions")
+      fs.mkdirSync(sessions, { recursive: true })
+      fs.writeFileSync(path.join(sessions, `${item}.worker.id`), "ses-recorded\n")
+      gate(root, "task", { subagent_type: "worker", task_id: "ses-recorded" }, "owner")
+
+      // An unknown resume is refused and names the directory to pass.
+      const unknown = await caught(() =>
+        gate(root, "task", { subagent_type: "worker", task_id: "ses-unknown" }, "owner"),
+      )
+      expect(unknown).toMatchObject({ code: "workspace_locked" })
+      expect(unknown.message).toContain(path.join(".nocowboy", "worktrees", "<item>"))
+
+      // A worktree that was finished and removed cannot host the resume.
+      const gone = path.join(root, ".nocowboy", "worktrees", "item-gone")
+      WorkspaceLease.registerSubagent("ses-gone", gone)
+      const removed = await caught(() =>
+        gate(root, "task", { subagent_type: "worker", task_id: "ses-gone" }, "owner"),
+      )
+      expect(removed).toMatchObject({ code: "workspace_locked" })
+      expect(removed.message).toContain("no longer exists")
+    } finally {
+      await lease.release()
+    }
   })
 
   it("stops the run before releasing the lease on force unlock", async () => {

@@ -83,6 +83,51 @@ export function recordWorkerSession(projectRoot: string, item: string, agent: st
 }
 
 /**
+ * The item worktree recorded for a subagent session, if any.
+ *
+ * `recordWorkerSession` maps (item, agent) -> session; this is the reverse. A
+ * resume names only a `task_id` (the watchdog cancels a stalled worker and the
+ * conductor retries it), and a leased run must not let the resumed writer land
+ * in the trunk. The record file is `<item>.<agent>.id`, so the item is the
+ * basename without those two suffixes.
+ *
+ * Only real item worktrees resolve. `__trunk__` and `__dir__/...` records have
+ * no worktree to place a resume in, and guessing one would be worse than
+ * reporting that the directory must be passed explicitly.
+ */
+export function directoryForSession(projectRoot: string, sessionID: string): string | undefined {
+  const wanted = sessionID.trim()
+  if (!wanted) return undefined
+  const dir = stateDir(projectRoot)
+  let entries: string[]
+  try {
+    entries = fs.readdirSync(dir)
+  } catch {
+    return undefined
+  }
+  for (const entry of entries) {
+    if (!entry.endsWith(".id")) continue
+    let recorded: string
+    try {
+      recorded = fs.readFileSync(path.join(dir, entry), "utf8").trim()
+    } catch {
+      continue
+    }
+    if (recorded !== wanted) continue
+    const key = entry.slice(0, -".id".length)
+    const dot = key.lastIndexOf(".")
+    if (dot <= 0) return undefined
+    const item = key.slice(0, dot)
+    // Only a plain item name can name a worktree; a traversal segment or a
+    // non-item key would resolve somewhere else on disk.
+    if (!/^[A-Za-z0-9_-][A-Za-z0-9._-]*$/.test(item)) return undefined
+    if (item === "__trunk__" || item.startsWith("__dir__")) return undefined
+    return path.join(projectRoot, WORKTREE_ROOT, item)
+  }
+  return undefined
+}
+
+/**
  * The resume key for ANY task directory.
  *
  * A roadmap worktree gets its item id (existing behaviour). Every other task

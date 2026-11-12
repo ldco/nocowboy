@@ -26,6 +26,7 @@ import os from "node:os"
 import path from "node:path"
 import { Flock } from "@nocowboy/core/util/flock"
 import * as Log from "@nocowboy/core/util/log"
+import { directoryForSession } from "../roadmap/worker-session"
 
 const log = Log.create({ service: "workspace.lease" })
 
@@ -383,6 +384,11 @@ export function clearSubagent(sessionID: string): void {
   current?.children.delete(sessionID)
 }
 
+/** The item worktree this process already placed a subagent in, if any. */
+export function subagentDirectory(sessionID: string): string | undefined {
+  return current?.children.get(sessionID)
+}
+
 function inside(parent: string, child: string): boolean {
   const rel = path.relative(path.resolve(parent), path.resolve(child))
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel))
@@ -644,11 +650,23 @@ export interface CommandScope {
   confinement: string
 }
 
+/**
+ * A word carrying regex syntax is an argument to a pattern matcher, not a path.
+ *
+ * `rg -n '/\*\*(\d+)' AGENTS.md` names a regular expression; reading its
+ * leading `/` as an absolute path refused a legitimate code search inside the
+ * item worktree (2026-11-12, DOC-03 worker). A backslash or a parenthesis in a
+ * real path argument would have to be escaped, so neither occurs in a path the
+ * gate must judge here. Globs (`/*`) stay paths: they can address the filesystem.
+ */
+const PATTERN_SYNTAX = /[\\()]/
+
 /** Absolute path arguments of a segment; word 0 is the executable, not a target. */
 function absoluteTargets(words: string[]): string[] {
   const out: string[] = []
   for (const word of words.slice(1)) {
     for (const value of word.split("=")) {
+      if (PATTERN_SYNTAX.test(value)) continue
       if (path.isAbsolute(value) || value.startsWith("~/")) out.push(value)
     }
   }
@@ -940,12 +958,41 @@ export function assertToolAllowed(input: ToolGateInput): void {
       return
     }
     if (READ_ONLY_AGENTS.has(agentName)) return
-    // A writing subagent without a directory would land in the trunk the run
-    // owns. Refuse the spawn instead of silently writing where the conductor
-    // did not put it.
+    // Resuming a session this run already placed in an item worktree is not a
+    // spawn in the trunk: the work continues where it was recorded. Refusing it
+    // broke the documented "resume the SAME worker with task_id" protocol — the
+    // conductor retried a watchdog-cancelled worker and got no way to name the
+    // directory it never had to repeat before (2026-11-12, DOC-03/SEC-01).
+    // The directory comes from the live registration, or from the durable item
+    // record after a process restart.
+    const taskID = typeof input.args.task_id === "string" ? input.args.task_id.trim() : ""
+    if (taskID) {
+      const resumed = subagentDirectory(taskID) ?? directoryForSession(input.root, taskID)
+      if (resumed && isWorktreeDirectory(input.root, resumed)) {
+        if (!fs.existsSync(resumed)) {
+          throw new WorkspaceLocked(
+            current?.owner ?? live.owner,
+            `resume ${taskID} points at a task worktree that no longer exists: ${resumed} (start the item again)`,
+          )
+        }
+        requireLease(input, "subagent resume", [resumed])
+        return
+      }
+      if (resumed) {
+        throw new WorkspaceLocked(
+          current?.owner ?? live.owner,
+          `resume ${taskID} is not a task worktree: ${resumed} (pass directory explicitly)`,
+        )
+      }
+    }
+    // A writing subagent starting in the trunk would write where the conductor
+    // did not put it. Refuse the call and name the argument that fixes it.
+    const expected = path.join(WORKTREE_REL, "<item>")
     throw new WorkspaceLocked(
       current?.owner ?? live.owner,
-      `worker "${agentName}" spawned without a directory (a leased run must place it in an item worktree)`,
+      taskID
+        ? `worker "${agentName}" resumed without a directory and ${taskID} is not on record (pass directory: "${expected}")`
+        : `worker "${agentName}" spawned without a directory (a leased run must place it in an item worktree; pass directory: "${expected}")`,
     )
   }
   if (tool === "worktree") {

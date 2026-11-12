@@ -36,6 +36,7 @@ import { secondPhasePrompt, reviewNeedsEscalation } from "@/nocowboy/review/casc
 import { resumeDiagnostic } from "@/nocowboy/tool/resume" // nocowboy_change - resume diagnostics
 import {
   MAX_TASK_ATTEMPTS,
+  directoryForSession,
   readTaskRecord,
   readWorkerSession,
   recordWorkerSession,
@@ -821,6 +822,18 @@ export const TaskTool = Tool.define(
       )
     })
 
+    // A resume names only a session. The worktree it already worked in is
+    // recoverable from this process's lease registration first, then from the
+    // durable item record — without it the resumed worker would run in the
+    // trunk instance and write where the conductor did not put it, which is
+    // exactly what a leased run refuses. A resume outside a run keeps the old
+    // meaning: no directory means the parent's own workspace.
+    const resumeDirectory = (sessionID: string, projectRoot: string): string | undefined => {
+      const registered = WorkspaceLease.subagentDirectory(sessionID)
+      if (registered) return registered
+      return directoryForSession(projectRoot, sessionID)
+    }
+
     // Run a subagent in another instance directory (an isolated task worktree).
     // The instance store supplies the InstanceRef that every InstanceState
     // consumer resolves its directory/session from, so the child's tools edit
@@ -829,10 +842,15 @@ export const TaskTool = Tool.define(
       params: Schema.Schema.Type<typeof Parameters>,
       ctx: Tool.Context,
     ) {
-      const raw = params.directory?.trim()
+      const parent = yield* InstanceState.context
+      // The item records live under the repository root, which is also what the
+      // workspace lease uses as its key — not necessarily the instance
+      // directory when the project was opened in a subdirectory.
+      const projectRoot = parent.worktree !== "/" ? parent.worktree : parent.directory
+      const raw =
+        params.directory?.trim() || (params.task_id ? resumeDirectory(params.task_id, projectRoot) : undefined)
       if (!raw) return yield* runIn(params, ctx)
 
-      const parent = yield* InstanceState.context
       const directory = path.resolve(parent.directory, raw)
       // Symlinks are a trust boundary: a path that lexically lives inside the
       // project but resolves outside must be rejected.
