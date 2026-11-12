@@ -234,6 +234,41 @@ export function clearTaskRecord(projectRoot: string, item: string, agent: string
   }
 }
 
+/** A task whose recorded retry budget is spent; the harness must stop starting new work. */
+export interface ExhaustedTask {
+  item: string
+  agent: string
+  attempts: number
+  max: number
+}
+
+/**
+ * Items whose recorded subagent run is `interrupted` and has used its whole
+ * retry budget.
+ *
+ * A stuck review is not "waiting": the item cannot reach a verdict or a merge
+ * until that agent is resumed by hand, so a roadmap run must treat it as a
+ * first-class blocker and start no new item beside it. The harness computes
+ * this itself (durable records, not model prose) so the blocker survives a
+ * restart and cannot be silently rediscovered as "nothing is in progress".
+ */
+export function exhaustedTasks(
+  projectRoot: string,
+  items: readonly string[],
+  agents: readonly string[] = ["reviewer", "worker"],
+): ExhaustedTask[] {
+  const found: ExhaustedTask[] = []
+  for (const item of items) {
+    for (const agent of agents) {
+      const record = readTaskRecord(projectRoot, item, agent)
+      if (!record || record.state !== "interrupted") continue
+      if (record.attempts < MAX_TASK_ATTEMPTS) continue
+      found.push({ item, agent, attempts: record.attempts, max: MAX_TASK_ATTEMPTS })
+    }
+  }
+  return found
+}
+
 function approvalFile(projectRoot: string, item: string): string {
   return path.join(stateDir(projectRoot), `${safeItem(item)}.approved`)
 }

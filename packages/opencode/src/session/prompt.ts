@@ -32,7 +32,7 @@ import {
 import { createFileMetricsSink } from "@/nocowboy/roadmap/metrics"
 import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - stale-process hard stop
 import { BackgroundProcess } from "@/nocowboy/background-process" // nocowboy_change - abort reaps background work
-import { clearApproval, hasApproval } from "@/nocowboy/roadmap/worker-session" // nocowboy_change - approved stage auto-finish
+import { clearApproval, exhaustedTasks, hasApproval } from "@/nocowboy/roadmap/worker-session" // nocowboy_change - approved stage auto-finish, stuck-review gate
 import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
 import { resumeState } from "@/nocowboy/roadmap/resume-state"
 import * as AutoMerge from "@/nocowboy/roadmap/auto-merge" // nocowboy_change - APPROVED verdict auto-merges
@@ -3599,12 +3599,17 @@ export const layer = Layer.effect(
               // and the next ready item in roadmap order is claimed at once.
               // `Autopilot.batch` stays the admission source: it decides which
               // items are ready (depends_on done) and in what order.
+              // A review whose agent spent its retry budget cannot progress on
+              // its own. The harness names it first and claims no new item
+              // beside it: a stuck review is a blocker, not a free slot.
+              const stuckReviews = exhaustedTasks(roadmapRootForRun, [...inProgress, ...summary.inReview])
               const batch = Autopilot.poolBatch({
                 root: roadmapRootForRun,
                 summary,
                 width: parallel,
                 inProgress,
                 existingWorktrees: resumableIDs,
+                stuckReviews,
                 fill: !auditDue,
               }).active
               const width = Math.max(1, batch.length)
@@ -3674,6 +3679,8 @@ export const layer = Layer.effect(
                 audit,
                 remediation,
                 blocked: Autopilot.blockedInstruction(summary),
+                inReview: summary.inReview,
+                stuckReviews,
                 auditDue,
                 roadmap: goal.roadmap === true,
                 full: fullBriefing,
@@ -3869,12 +3876,16 @@ export const layer = Layer.effect(
           // The same durable pool the turn boundary uses: arming or resuming a
           // run adopts the work already in flight and fills only real free
           // slots, in roadmap order.
+          // Durable exhaustion, not model prose: an in_review item whose
+          // reviewer/worker spent its retry budget stops new claims here.
+          const stuckReviews = exhaustedTasks(roadmapRoot, [...current.inProgress, ...current.inReview])
           const batch = Autopilot.poolBatch({
             root: roadmapRoot,
             summary: current,
             width: parallel,
             inProgress: current.inProgress,
             existingWorktrees: items.map((item) => item.id),
+            stuckReviews,
           }).active
           // Durable runner state, read once per resume: a claim held by a live
           // runner or a merge still sitting in the queue is work in flight that
@@ -3926,6 +3937,7 @@ export const layer = Layer.effect(
             batch,
             width,
             isolation,
+            stuckReviews,
             remediation: Autopilot.remediationInstruction(current.remediations ?? []),
             insideWorktree,
             ...(queue ? { queue } : {}),
@@ -4039,6 +4051,7 @@ export const layer = Layer.effect(
             inReview: prepared.roadmap.inReview,
             merged: prepared.roadmap.merged,
             worktrees: prepared.items,
+            stuckReviews: prepared.stuckReviews,
             ...(prepared.insideWorktree ? { insideWorktree: true } : {}),
             ...(prepared.queue ? { queue: prepared.queue } : {}),
           })}`
@@ -4237,6 +4250,7 @@ export const layer = Layer.effect(
               inReview: prepared.roadmap.inReview,
               merged: prepared.roadmap.merged,
               worktrees: prepared.items,
+              stuckReviews: prepared.stuckReviews,
               ...(prepared.insideWorktree ? { insideWorktree: true } : {}),
               ...(prepared.queue ? { queue: prepared.queue } : {}),
             })
@@ -4281,6 +4295,7 @@ export const layer = Layer.effect(
             inReview: prepared.roadmap.inReview,
             merged: prepared.roadmap.merged,
             worktrees: prepared.items,
+            stuckReviews: prepared.stuckReviews,
             ...(prepared.insideWorktree ? { insideWorktree: true } : {}),
             ...(prepared.queue ? { queue: prepared.queue } : {}),
           })

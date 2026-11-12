@@ -530,6 +530,38 @@ describe("Autopilot.poolBatch — 20 items, W=8, fake clock", () => {
     expect(pooled.free).toBe(2)
   })
 
+  it("adopts an in_review item and does not hand its slot to a new planned item", () => {
+    const root = tmpRoot()
+    const gate = clock()
+    const summary = summaryOf([
+      { id: "review-01", status: "in_review" },
+      { id: "next-01", status: "planned" },
+    ])
+    const pooled = Autopilot.poolBatch({ root, summary, width: 1, now: gate() })
+    expect(pooled.active).toEqual(["review-01"])
+    expect(pooled.claimed).toEqual([])
+  })
+
+  it("claims nothing new while a review has spent its subagent retry budget", () => {
+    const root = tmpRoot()
+    const gate = clock()
+    const summary = summaryOf([
+      { id: "review-01", status: "in_review" },
+      { id: "next-01", status: "planned" },
+      { id: "next-02", status: "planned" },
+    ])
+    const pooled = Autopilot.poolBatch({
+      root,
+      summary,
+      width: 2,
+      stuckReviews: [{ item: "review-01", agent: "reviewer", attempts: 3, max: 3 }],
+      now: gate(),
+    })
+    expect(pooled.active).toEqual(["review-01"])
+    expect(pooled.claimed).toEqual([])
+    expect(pooled.free).toBe(1)
+  })
+
   it("does not claim while completion-audit is pending, and still releases finished work", () => {
     const root = tmpRoot()
     const gate = clock()

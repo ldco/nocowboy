@@ -528,6 +528,8 @@ describe("Autopilot.scopeInstruction / resumeInstruction", () => {
     expect(text).toContain("in_progress")
     expect(text).toContain("git status --short")
     expect(text).toContain("nutausik_task_progress")
+    // A review in flight is unfinished work, not a free slot.
+    expect(text).toContain("in_review")
     expect(text).toContain("Never start a new roadmap item")
   })
 
@@ -549,6 +551,40 @@ describe("Autopilot.scopeInstruction / resumeInstruction", () => {
     })
     expect(custom.part.text).not.toContain("SCOPE: only features")
     expect(custom.part.text).not.toContain("RESUME FIRST")
+  })
+})
+
+describe("Autopilot.continuationText stuck-review gate", () => {
+  it("blocks the continuation on a spent review budget instead of starting a batch", () => {
+    const text = Autopilot.continuationText({
+      condition: "x",
+      turn: 3,
+      maxTurns: 20,
+      stuckReviews: [{ item: "review-x", agent: "reviewer", attempts: 3, max: 3 }],
+    })
+    expect(text).toContain("BLOCKED — subagent retry budget exhausted")
+    expect(text).toContain("review-x: reviewer interrupted 3/3 times")
+    expect(text).toContain("NEXT STEP: unblock review-x first")
+    expect(text).not.toContain("Start the next batch")
+    expect(text).not.toContain("Start the next planned item")
+  })
+
+  it("names an open review without forbidding the batch", () => {
+    const text = Autopilot.continuationText({
+      condition: "x",
+      turn: 3,
+      maxTurns: 20,
+      inReview: ["review-x"],
+    })
+    expect(text).toContain("REVIEW GATE: review-x is with the reviewer")
+    expect(text).toContain("Start the next planned item")
+  })
+
+  it("keeps the plain next-stage instruction when nothing is stuck", () => {
+    const text = Autopilot.continuationText({ condition: "x", turn: 3, maxTurns: 20 })
+    expect(text).toContain("No roadmap item is in progress. Start the next planned item")
+    expect(text).not.toContain("BLOCKED — subagent retry budget exhausted")
+    expect(text).not.toContain("REVIEW GATE")
   })
 })
 
@@ -1082,7 +1118,8 @@ describe("Autopilot.preflightInstruction", () => {
     expect(text).toContain("a: 2 uncommitted file(s), 2 commit(s) on task/a")
     expect(text).toContain("with the reviewer (in_review): b")
     expect(text).toContain("merged, awaiting completion-audit: c")
-    expect(text).toContain("RESUME FIRST: continue a")
+    expect(text).toContain("RESUME FIRST: continue a, b")
+    expect(text).toContain("REVIEW GATE: b is with the reviewer")
     expect(text).toContain("Do NOT run completion-audit or merge another item first")
     expect(text).toContain("</roadmap-preflight>")
   })
@@ -1141,8 +1178,8 @@ describe("Autopilot.preflightInstruction", () => {
     expect(text).toContain("- merged, awaiting completion-audit: merged-a")
     expect(text).toContain("- merge queued, not landed yet: queued-d")
     expect(text).toContain("- live runner processes: 1")
-    expect(text).toContain("RESUME FIRST: continue repair-c")
-    expect(text).toContain("NEXT STEP: resume repair-c first")
+    expect(text).toContain("RESUME FIRST: continue repair-c, review-b")
+    expect(text).toContain("NEXT STEP: resume repair-c, review-b first")
     // The state block is self-contained: it opens and closes the preflight.
     expect(text.indexOf("Where the previous process stopped:")).toBeLessThan(text.indexOf("NEXT STEP:"))
   })
@@ -1156,6 +1193,37 @@ describe("Autopilot.preflightInstruction", () => {
       worktrees: [],
     })
     expect(text).toContain("NEXT STEP: resume a first")
+  })
+
+  it("treats an in_review item as in-flight and forbids starting a new batch", () => {
+    const text = Autopilot.preflightInstruction({
+      health: "Roadmap health: ok — 2 feature(s)",
+      inProgress: [],
+      inReview: ["review-x"],
+      merged: [],
+      worktrees: [],
+    })
+    expect(text).toContain("RESUME FIRST: continue review-x")
+    expect(text).toContain("REVIEW GATE: review-x is with the reviewer")
+    expect(text).toContain("NEXT STEP: resume review-x first")
+    expect(text).not.toContain("Start the next ready batch")
+    expect(text).not.toContain("Nothing is in progress")
+  })
+
+  it("names a spent review budget as the first blocker and starts nothing new", () => {
+    const text = Autopilot.preflightInstruction({
+      health: "Roadmap health: ok — 2 feature(s)",
+      inProgress: [],
+      inReview: ["review-x"],
+      merged: ["merged-y"],
+      worktrees: [],
+      stuckReviews: [{ item: "review-x", agent: "reviewer", attempts: 3, max: 3 }],
+    })
+    expect(text).toContain("BLOCKED — subagent retry budget exhausted")
+    expect(text).toContain("- review-x: reviewer interrupted 3/3 times")
+    expect(text).toContain("NEXT STEP: unblock review-x first")
+    expect(text).not.toContain("Start the next ready batch")
+    expect(text).not.toContain("NEXT STEP: run the completion audit")
   })
 
   it("says the plan is clean when no worktree and no stage exist", () => {

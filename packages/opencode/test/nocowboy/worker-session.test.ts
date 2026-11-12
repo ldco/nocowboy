@@ -8,6 +8,7 @@ import {
   directoryForSession,
   clearTaskRecord,
   clearWorkerSession,
+  exhaustedTasks,
   hasApproval,
   readTaskRecord,
   readWorkerSession,
@@ -106,6 +107,27 @@ describe("worker-session", () => {
       expect(readTaskRecord(root, "__trunk__", "worker")).toBeUndefined()
       expect(readWorkerSession(root, "__trunk__", "worker")).toBeUndefined()
       clearTaskRecord(root, "__trunk__", "worker")
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it("reports a spent retry budget as an exhausted task", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "nc-exhausted-tasks-"))
+    try {
+      expect(exhaustedTasks(root, ["item-1"])).toEqual([])
+      writeTaskRecord(root, "item-1", "reviewer", { state: "interrupted", attempts: 2 })
+      expect(exhaustedTasks(root, ["item-1"])).toEqual([])
+      writeTaskRecord(root, "item-1", "reviewer", {
+        state: "interrupted",
+        attempts: MAX_TASK_ATTEMPTS,
+      })
+      expect(exhaustedTasks(root, ["item-1"])).toEqual([
+        { item: "item-1", agent: "reviewer", attempts: MAX_TASK_ATTEMPTS, max: MAX_TASK_ATTEMPTS },
+      ])
+      // A completed run is progress, not a stuck review.
+      writeTaskRecord(root, "item-2", "worker", { state: "completed", attempts: 0 })
+      expect(exhaustedTasks(root, ["item-2"])).toEqual([])
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
     }

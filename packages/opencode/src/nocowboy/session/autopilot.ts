@@ -21,6 +21,7 @@ import { isKnownStatus, normalizeStatus } from "@/nocowboy/roadmap/status"
 import { buildTouchMap, previousChangedPaths, readDeclaredZone, type TouchMap } from "@/nocowboy/roadmap/touch-map"
 import type { TaskWorktreeInfo } from "@/nocowboy/roadmap/task-worktree"
 import { stepSlots, type SlotRelease } from "@/nocowboy/roadmap/slot-pool" // nocowboy_change - durable slot pool
+import type { ExhaustedTask } from "@/nocowboy/roadmap/worker-session" // nocowboy_change - stuck reviews gate new work
 
 /**
  * Default cap on automatic continuations within one turn, used when a goal does
@@ -545,7 +546,9 @@ export namespace Autopilot {
    * The pool is durable per project: a restart reads the same claims and never
    * claims an item that is already in flight. `fill: false` records releases
    * but grants no new slot, which is how completion-audit keeps new work out while it
-   * is pending.
+   * is pending. A stuck review (spent subagent retry budget) has the same
+   * effect: the harness releases finished claims and starts nothing until the
+   * blocker is resolved.
    */
   export function poolBatch(input: {
     root: string
@@ -557,11 +560,18 @@ export namespace Autopilot {
     existingWorktrees?: string[]
     /** Completion audit is pending: release finished claims, claim nothing new. */
     fill?: boolean
+    /** Items whose subagent retry budget is spent: claim nothing new. */
+    stuckReviews?: readonly ExhaustedTask[]
     now?: string
   }): SlotPoolBatch {
     const width = batchWidth(input.width)
     const inProgress = input.inProgress ?? input.summary.inProgress
-    const inFlight = [...new Set([...inProgress, ...(input.existingWorktrees ?? [])])]
+    // in_review is in flight: its claim must survive a lost pool file and it
+    // must never be replaced by a fresh planned item while the review is open.
+    const inFlight = [
+      ...new Set([...inProgress, ...input.summary.inReview, ...(input.existingWorktrees ?? [])]),
+    ]
+    const stuck = input.stuckReviews ?? []
     const admission = batch(input.summary, width)
     // The order fallback keeps a hand-built summary (tests, a caller without
     // the new field) deterministic without inventing a different sequence.
@@ -600,7 +610,7 @@ export namespace Autopilot {
       ...(input.summary.order ? { known: input.summary.order } : {}),
       ...(input.summary.dependencies ? { deps: input.summary.dependencies } : {}),
       ...(input.summary.satisfied ? { satisfied: input.summary.satisfied } : {}),
-      ...(input.fill === false ? { fill: false } : {}),
+      ...(input.fill === false || stuck.length > 0 ? { fill: false } : {}),
       now: input.now ?? new Date().toISOString(),
     })
     return { active: plan.active, claimed: plan.claimed, released: plan.released, free: plan.free }
@@ -852,10 +862,26 @@ export namespace Autopilot {
      * silently starting the next item.
      */
     escalations?: readonly OpenEscalation[]
+    /**
+     * Items whose subagent retry budget is spent (harness-computed from the
+     * durable records). Such an item cannot reach a verdict or a merge until
+     * that agent is resumed by hand, so no new roadmap item may start beside
+     * it — a stuck review is a blocker, not a free slot.
+     */
+    stuckReviews?: readonly ExhaustedTask[]
   }): string {
     const escalationBlock = escalationInstruction(input.escalations ?? [])
     const lines = ["<roadmap-preflight>", ...(escalationBlock ? [escalationBlock, ""] : []), input.health]
-    const inFlight = new Set([...input.inProgress, ...input.worktrees.map((item) => item.id)])
+    const stuckReviews = input.stuckReviews ?? []
+    // An in_review item is unfinished work: its reviewer has not produced a
+    // verdict yet, so the run must finish that review (or unblock it) before it
+    // starts anything else. Leaving it out is how a ticket with a dead reviewer
+    // was invisible and the run took the next planned item instead.
+    const inFlight = new Set([
+      ...input.inProgress,
+      ...input.inReview,
+      ...input.worktrees.map((item) => item.id),
+    ])
     lines.push("", "Where the previous process stopped:")
     if (input.inProgress.length > 0) lines.push(`- in_progress in docs/roadmap.json: ${input.inProgress.join(", ")}`)
     if (input.worktrees.length === 0) {
@@ -886,6 +912,14 @@ export namespace Autopilot {
       if (input.queue.liveRunners > 0) lines.push(`- live runner processes: ${input.queue.liveRunners}`)
     }
 
+    if (stuckReviews.length > 0) {
+      lines.push("", "BLOCKED — subagent retry budget exhausted (fix this before any new item):")
+      for (const stuck of stuckReviews) {
+        lines.push(
+          `- ${stuck.item}: ${stuck.agent} interrupted ${stuck.attempts}/${stuck.max} times — resume that ${stuck.agent} with the recorded finding, or mark the item blocked with it`,
+        )
+      }
+    }
     if (input.insideWorktree) {
       lines.push(
         "",
@@ -898,6 +932,11 @@ export namespace Autopilot {
         "Inspect each open worktree (`git status --short`, `git log --oneline -5`) and continue from its uncommitted files and commits; never reset or discard them.",
         "A merge/audit comes after the in-flight work: finish these items (reviewer → worktree review → worktree finish), then run completion_audit. Do NOT run completion-audit or merge another item first.",
       )
+      if (input.inReview.length > 0) {
+        lines.push(
+          `REVIEW GATE: ${input.inReview.join(", ")} ${input.inReview.length === 1 ? "is" : "are"} with the reviewer — resume that reviewer, record the verdict and merge the item before starting new work.`,
+        )
+      }
     } else {
       lines.push("", "Nothing is in progress and no task worktree is open. Start the next ready batch.")
     }
@@ -912,9 +951,11 @@ export namespace Autopilot {
       "",
       input.insideWorktree
         ? "NEXT STEP: finish this item in its worktree (reviewer → worktree review → worktree finish); do not touch the trunk roadmap."
-        : inFlight.size > 0
-          ? `NEXT STEP: resume ${[...inFlight].join(", ")} first — merge those, then the completion audit promotes them to done.`
-          : input.merged.length > 0
+        : stuckReviews.length > 0
+          ? `NEXT STEP: unblock ${[...new Set(stuckReviews.map((stuck) => stuck.item))].join(", ")} first — resume the recorded agent with the finding or mark the item blocked; no new item may start while it is stuck.`
+          : inFlight.size > 0
+            ? `NEXT STEP: resume ${[...inFlight].join(", ")} first — finish their review and merge them, then the completion audit promotes merged work to done.`
+            : input.merged.length > 0
             ? "NEXT STEP: run the completion audit (completion_audit action=run) — it promotes the merged items to done without sweeping the archive."
             : "NEXT STEP: start the next ready batch.",
     )
@@ -934,9 +975,10 @@ export namespace Autopilot {
       "RESUME FIRST — an interrupted run continues; it never restarts from the top of the list:",
       '1. worktree(action="status"): an existing branch/worktree for an item is work already in flight, not free work.',
       "2. docs/roadmap.json: any `in_progress` item is where the previous process stopped. Resume THAT item before anything else.",
+      "2b. Any `in_review` item is with its reviewer: unfinished work, not a free slot. Resume that reviewer, record the verdict and merge it before taking the next item.",
       "3. In that worktree run `git status --short` and `git log --oneline -5`: uncommitted edits and task-branch commits are progress to continue, not work to discard.",
       "4. The item's NUTAUSIK task (nutausik_task_progress) names the next unfinished step — resume there.",
-      "Never start a new roadmap item while an in_progress item, an existing task branch/worktree, or uncommitted item work exists.",
+      "Never start a new roadmap item while an in_progress or in_review item, an existing task branch/worktree, or uncommitted item work exists.",
       "If a worker already ran for the item, continue it with task_id (or review its output); do not launch a second worker from scratch.",
       "Once the interrupted item is merged (or genuinely blocked and aborted), THEN take the next item.",
     ].join("\n")
@@ -1016,7 +1058,35 @@ export namespace Autopilot {
     parallel = 1,
     auditDue = false,
     blocked = false,
+    inReview: readonly string[] = [],
+    stuckReviews: readonly ExhaustedTask[] = [],
   ): string {
+    // A spent review budget is the first blocker: the item cannot progress on
+    // its own, so the continuation must not tell the conductor to start a
+    // batch. This is the turn-boundary half of the same gate `poolBatch`
+    // enforces with `fill: false`.
+    if (stuckReviews.length > 0) {
+      const items = [...new Set(stuckReviews.map((stuck) => stuck.item))]
+      return [
+        "BLOCKED — subagent retry budget exhausted (fix this before any new item):",
+        ...stuckReviews.map(
+          (stuck) =>
+            `- ${stuck.item}: ${stuck.agent} interrupted ${stuck.attempts}/${stuck.max} times — resume that ${stuck.agent} with the recorded finding, or mark the item blocked with it`,
+        ),
+        `NEXT STEP: unblock ${items.join(", ")} first — no new item may start while it is stuck.`,
+      ].join("\n")
+    }
+    const stage = stageCore(inProgress, parallel, auditDue, blocked)
+    // A review in flight is named without forbidding the batch: the other
+    // slots are independent, but this item's reviewer must not be forgotten.
+    if (inReview.length === 0) return stage
+    return [
+      `REVIEW GATE: ${inReview.join(", ")} ${inReview.length === 1 ? "is" : "are"} with the reviewer — resume that reviewer, record the verdict and merge the item before starting new work.`,
+      stage,
+    ].join("\n")
+  }
+
+  function stageCore(inProgress: string[], parallel: number, auditDue: boolean, blocked: boolean): string {
     if (blocked && inProgress.length === 0) {
       return "Blocked work is open. Do NOT start a new item: resolve the blocker described below first (a dependency, or an architect/planner decision), then reopen the item."
     }
@@ -1374,6 +1444,10 @@ export namespace Autopilot {
     auditDue?: boolean
     /** Pre-rendered blocked-work routing (see blockedInstruction). */
     blocked?: string
+    /** Items with the reviewer: unfinished work the continuation must name. */
+    inReview?: readonly string[]
+    /** Items whose subagent retry budget is spent: the run must not start new work. */
+    stuckReviews?: readonly ExhaustedTask[]
     /** A roadmap run: carries the scope wall and the resume-before-new-work check. */
     roadmap?: boolean
     /**
@@ -1404,7 +1478,14 @@ export namespace Autopilot {
             ]
           : [scopeInstruction(), resumeInstruction()]
         : []),
-      stageInstruction(input.inProgress ?? [], input.parallel ?? 1, input.auditDue === true, !!input.blocked),
+      stageInstruction(
+        input.inProgress ?? [],
+        input.parallel ?? 1,
+        input.auditDue === true,
+        !!input.blocked,
+        input.inReview ?? [],
+        input.stuckReviews ?? [],
+      ),
       ...(input.blocked ? [input.blocked] : []),
       ...(input.isolation ? [input.isolation] : []),
       ...(input.audit ? [input.audit] : []),
@@ -1477,6 +1558,10 @@ export namespace Autopilot {
     remediation?: string
     /** Pre-rendered blocked-work routing (see blockedInstruction). */
     blocked?: string
+    /** Items with the reviewer: unfinished work the continuation must name. */
+    inReview?: readonly string[]
+    /** Items whose subagent retry budget is spent: the run must not start new work. */
+    stuckReviews?: readonly ExhaustedTask[]
     /** Whether the harness is blocking the next stage on the audit. */
     auditDue?: boolean
     /** A roadmap run: scope wall + resume-before-new-work (see scopeInstruction). */
@@ -1501,6 +1586,8 @@ export namespace Autopilot {
         audit: input.audit,
         remediation: input.remediation,
         blocked: input.blocked,
+        inReview: input.inReview,
+        stuckReviews: input.stuckReviews,
         auditDue: input.auditDue,
         roadmap: input.roadmap,
         full: input.full,
