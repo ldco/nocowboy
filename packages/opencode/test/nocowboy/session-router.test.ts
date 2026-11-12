@@ -82,6 +82,43 @@ describe("legacy #route: as a compatibility adapter", () => {
   })
 })
 
+describe("legacy #route: styled as markdown is still a directive", () => {
+  // A reviewer ended its verdict with `` `#route: auto ...` `` and the literal
+  // backtick defeated the parser: the session stayed on the reviewer and never
+  // returned to auto (2026-11-12). The same happens with bold emphasis.
+  test("parses inline-code, bold and verdict-prefixed directives", () => {
+    for (const text of ["`#route: worker do it`", "**#route: worker do it**", "_#route: worker do it_"]) {
+      expect(hasRouteDirective(text)).toBe(true)
+      expect(parseRoute(text)).toEqual({ agent: "worker", description: "do it", prompt: "do it" })
+    }
+    const verdict = "✅ APPROVED\n\n`#route: auto reason`"
+    expect(parseRoute(verdict)).toEqual({ agent: "auto", description: "reason", prompt: "reason" })
+  })
+
+  test("keeps the body after a wrapped directive", () => {
+    const text = "`#route: reviewer check the diff`\nLook for regressions."
+    expect(parseRoute(text)).toEqual({
+      agent: "reviewer",
+      description: "check the diff",
+      prompt: "Look for regressions.",
+    })
+  })
+
+  test("a directive shown in a fenced block is an example, not a handoff", () => {
+    const text = "prose\n\n```bash\n#route: worker example\n```\ntail"
+    expect(hasRouteDirective(text)).toBe(false)
+    expect(parseRoute(text)).toBeNull()
+    // A fenced example is context and survives the strip; the real line does not.
+    expect(stripRouteDirective(text)).toBe(text)
+    expect(stripRouteDirective("`#route: auto reason`\nbody")).toBe("body")
+  })
+
+  test("tracks fence length and tilde fences", () => {
+    expect(parseRoute("````\n#route: worker x\n````")).toBeNull()
+    expect(parseRoute("~~~\n#route: worker x\n~~~")).toBeNull()
+  })
+})
+
 describe("stripRouteDirective — the directive is a control line, not content", () => {
   test("removes every directive line and keeps the body", () => {
     const text = "#route: worker: implement it\nBody line.\n#route: reviewer check it"

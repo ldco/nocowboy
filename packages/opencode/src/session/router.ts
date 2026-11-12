@@ -24,6 +24,52 @@ function agentName(token: string): string {
   return token.trim().replace(/:+$/, "").trim()
 }
 
+/** Markdown markers a model wraps a control line in: `#route: x`, **#route: x**. */
+const WRAP_MARKERS = ["`", "*", "_"] as const
+
+/**
+ * Unwrap one line from a symmetric markdown emphasis or inline-code marker.
+ *
+ * Models style control lines: a reviewer wrote `` `#route: auto ...` `` and the
+ * literal backtick defeated the parser, so the session stayed on the reviewer
+ * instead of returning to auto (2026-11-12). Only a symmetric wrapper is
+ * removed and only whole-marker pairs match, so ordinary prose is untouched.
+ * Fenced blocks are handled separately: a directive shown there is an example.
+ */
+export function unwrapControlLine(line: string): string {
+  let text = line.trim()
+  for (;;) {
+    const marker = WRAP_MARKERS.find(
+      (candidate) => text.length >= candidate.length * 2 && text.startsWith(candidate) && text.endsWith(candidate),
+    )
+    if (!marker) return text
+    text = text.slice(marker.length, -marker.length).trim()
+  }
+}
+
+/**
+ * Indices of lines inside a fenced code block. A `#route:` line shown inside a
+ * fence is documentation, not a handoff — removing or executing it would make
+ * an example act as a real directive.
+ */
+export function fencedLineIndices(lines: readonly string[]): Set<number> {
+  const fenced = new Set<number>()
+  let marker: string | undefined
+  for (let i = 0; i < lines.length; i++) {
+    const fence = /^\s{0,3}(`{3,}|~{3,})/.exec(lines[i] ?? "")?.[1]
+    if (marker === undefined) {
+      if (fence) {
+        marker = fence
+        fenced.add(i)
+      }
+      continue
+    }
+    fenced.add(i)
+    if (fence && fence[0] === marker[0] && fence.length >= marker.length) marker = undefined
+  }
+  return fenced
+}
+
 /**
  * Parse a #route: directive from assistant text.
  *
@@ -31,16 +77,26 @@ function agentName(token: string): string {
  *   #route: <agent> <short description>
  *   <detailed prompt body>
  *
+ * The line may be wrapped in markdown emphasis or inline code, and a directive
+ * inside a fenced code block is an example, not a handoff.
  * Returns null if no route directive is found.
  */
 export function parseRoute(text: string): RouteDirective | null {
   const lines = text.split("\n")
-  const routeIdx = lines.findIndex(
-    (line) => line.trimStart().startsWith("#route:"),
-  )
+  const fenced = fencedLineIndices(lines)
+  let routeIdx = -1
+  let header = ""
+  for (let i = 0; i < lines.length; i++) {
+    if (fenced.has(i)) continue
+    const line = unwrapControlLine(lines[i] ?? "")
+    if (line.startsWith("#route:")) {
+      routeIdx = i
+      header = line
+      break
+    }
+  }
   if (routeIdx === -1) return null
 
-  const header = lines[routeIdx].trimStart()
   const rest = header.slice("#route:".length).trim()
   const spaceIdx = rest.indexOf(" ")
   if (spaceIdx === -1) {
@@ -64,11 +120,12 @@ export function parseRoute(text: string): RouteDirective | null {
 }
 
 /**
- * Check if a route directive is present. This is a lightweight check
- * before doing the full parse — the LLM may include #route: anywhere.
+ * Whether the text carries a directive at all. It uses the same line rules as
+ * `parseRoute` (markdown wrapper, fenced blocks) so the cheap check can never
+ * disagree with the handoff that actually runs.
  */
 export function hasRouteDirective(text: string): boolean {
-  return /^#route:\s+\S+/m.test(text)
+  return parseRoute(text) !== null
 }
 
 const HANDOFF_BLOCK = /```handoff\s*\n([\s\S]*?)```/
@@ -85,10 +142,14 @@ const HANDOFF_INLINE = /#handoff:\s*(\{[\s\S]*?\})\s*$/m
  * handoff (the production echo bug). Stripping it here is the root fix.
  */
 export function stripRouteDirective(text: string): string {
-  return text
+  const withoutHandoff = text
     .replace(HANDOFF_BLOCK_GLOBAL, "")
     .replace(/^[ \t]*#handoff:\s*\{[\s\S]*?\}[ \t]*$/gm, "")
-    .replace(/^[ \t]*#route:[^\n]*$/gm, "")
+  const lines = withoutHandoff.split("\n")
+  const fenced = fencedLineIndices(lines)
+  return lines
+    .filter((line, i) => fenced.has(i) || !unwrapControlLine(line).startsWith("#route:"))
+    .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim()
 }
