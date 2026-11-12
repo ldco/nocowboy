@@ -40,16 +40,31 @@ export function EscalationRow() {
   const dialog = useDialog()
   const [open, setOpen] = createSignal<EscalationView[]>([])
 
+  // The poll repeats every 15 s, so a persistent failure would otherwise write
+  // the same warning forever. One line per distinct failure is a record; a line
+  // every poll is noise (measured 2026-11-12: a JSON SyntaxError every 15 s).
+  let lastFailure = ""
+
+  const noteFailure = (message: string) => {
+    if (message === lastFailure) return
+    lastFailure = message
+    log.warn("escalation listing unavailable", { error: message })
+  }
+
   const load = async () => {
     const directory = project.instance.directory()
     if (!directory) return
     const result = await callTool("nutausik_escalation_list", { include_acked: false }, { projectDir: directory })
-    if (!result.ok) return
+    if (!result.ok) {
+      noteFailure(`${result.error.code}: ${result.error.message}`)
+      return
+    }
     try {
       setOpen(parseOpenEscalations(result.text))
+      lastFailure = ""
     } catch (error) {
       // A malformed listing must not blank the sidebar; keep the last known badge.
-      log.warn("escalation listing was not valid JSON", { error: String(error) })
+      noteFailure(`invalid listing: ${String(error)}`)
     }
   }
 

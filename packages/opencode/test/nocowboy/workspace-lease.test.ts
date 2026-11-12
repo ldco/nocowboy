@@ -452,7 +452,10 @@ describe("workspace lease", () => {
 
     // A redirect through a descriptor prefix (`2>`) is a write whose target is
     // judged like any other; attached to the word, it is the same redirect.
-    for (const command of ["echo hi 2>/tmp/outside", "echo hi>/tmp/outside", "echo hi 2>/tmp/outside.log"]) {
+    // The target is the trunk here, not /tmp: whether /tmp counts as an escape
+    // depends on where the checkout lives, and this case must not.
+    const trunkOut = path.join(root, "src", "outside.log")
+    for (const command of [`echo hi 2>${trunkOut}`, `echo hi>${trunkOut}`, `echo hi 2>${trunkOut}.1`]) {
       expect(WorkspaceLease.isReadOnlyCommand(command)).toBe(false)
       expect(await caught(() => gate(root, "bash", { command }, "child-1", worktree))).toMatchObject({
         code: "workspace_locked",
@@ -478,10 +481,13 @@ describe("workspace lease", () => {
     gate(root, "bash", { command: "git config --local user.name x" }, "child-1", worktree)
 
     // Device nodes are not workspace files: `dd` reading /dev/zero inside the
-    // worktree passes, writing a file outside does not.
+    // worktree passes, writing a file outside does not. The outside target is
+    // the trunk, so the case does not depend on where the checkout lives.
     gate(root, "bash", { command: "dd if=/dev/zero of=.tmp-zeros bs=1k count=1" }, "child-1", worktree)
     expect(
-      await caught(() => gate(root, "bash", { command: "dd if=/dev/zero of=/tmp/zeros" }, "child-1", worktree)),
+      await caught(() =>
+        gate(root, "bash", { command: `dd if=/dev/zero of=${path.join(root, "src", "zeros")}` }, "child-1", worktree),
+      ),
     ).toMatchObject({ code: "workspace_locked" })
 
     // The same mutating forms are allowed inside the worktree: the rule is the
@@ -508,19 +514,22 @@ describe("workspace lease", () => {
       path.join(path.sep, "repo", "src"),
     ])
     // `--output=/abs` and `git -C <abs>` name targets too.
-    expect(WorkspaceLease.commandEscapes(`bun run build --outdir=${path.join(path.sep, "tmp", "x")}`, scope)).toEqual([
-      path.join(path.sep, "tmp", "x"),
+    expect(WorkspaceLease.commandEscapes(`bun run build --outdir=${path.join(path.sep, "repo", "out")}`, scope)).toEqual([
+      path.join(path.sep, "repo", "out"),
     ])
     expect(WorkspaceLease.commandEscapes(`git -C ${path.join(path.sep, "repo")} add -A`, scope)).toEqual([
       path.join(path.sep, "repo"),
     ])
-    // A redirect outside the worktree is a write, attached to the word or with
-    // a descriptor prefix.
-    expect(WorkspaceLease.commandEscapes(`rm -rf x > ${path.join(path.sep, "tmp", "log")}`, scope)).toEqual([
-      path.join(path.sep, "tmp", "log"),
-    ])
-    expect(WorkspaceLease.commandEscapes("echo hi>/tmp/outside", scope)).toEqual(["/tmp/outside"])
-    expect(WorkspaceLease.commandEscapes("echo hi 2>/tmp/outside", scope)).toEqual(["/tmp/outside"])
+    // A scratch file under the system temp area is not the trunk and not
+    // another item's worktree, so a confined command may write it (2026-11-12:
+    // reviewers were refused `/tmp/gov02-ui.log` and could not capture output).
+    expect(WorkspaceLease.commandEscapes(`bun run build --outdir=${path.join(path.sep, "tmp", "x")}`, scope)).toEqual(
+      [],
+    )
+    expect(WorkspaceLease.commandEscapes(`rm -rf x > ${path.join(path.sep, "tmp", "log")}`, scope)).toEqual([])
+    expect(WorkspaceLease.commandEscapes("echo hi>/tmp/outside", scope)).toEqual([])
+    expect(WorkspaceLease.commandEscapes("echo hi 2>/tmp/outside", scope)).toEqual([])
+    expect(WorkspaceLease.commandEscapes("echo hi 2>/tmp/outside.log; rm -rf /repo/src", scope)).toEqual(["/repo/src"])
     expect(WorkspaceLease.commandEscapes("echo hi 2>&1", scope)).toEqual([])
     // A global/system git config is outside every worktree.
     expect(WorkspaceLease.commandEscapes("git config --global user.name x", scope)).toEqual(["git config --global"])
@@ -528,11 +537,23 @@ describe("workspace lease", () => {
     // Device nodes are read-only inputs, not escapes; a device outside the
     // allowlist is still refused.
     expect(WorkspaceLease.commandEscapes("dd if=/dev/zero of=.tmp-zeros", scope)).toEqual([])
-    expect(WorkspaceLease.commandEscapes("dd if=/dev/zero of=/tmp/zeros", scope)).toEqual(["/tmp/zeros"])
+    expect(WorkspaceLease.commandEscapes("dd if=/dev/zero of=/tmp/zeros", scope)).toEqual([])
+    // The temp exception is not a hole for a repository that itself lives in
+    // the temp area (CI and these tests create checkouts in os.tmpdir()): there
+    // the neighbours are real worktrees, so every outside path is an escape.
+    // The confinement is spelled inside `/tmp` explicitly: `tmpdir()` follows
+    // TMPDIR and would make this case depend on the environment.
+    const inTemp = path.join(path.sep, "tmp", "confined-repo", ".nocowboy", "worktrees", "item")
+    expect(
+      WorkspaceLease.commandEscapes("echo hi > /tmp/outside", { root: inTemp, confinement: inTemp }),
+    ).toEqual(["/tmp/outside"])
     // A regex argument is a pattern, not a path: reading `/` as an absolute
     // path refused a legitimate `rg` search inside the item worktree
     // (2026-11-12, DOC-03 worker).
     expect(WorkspaceLease.commandEscapes("rg -n '/\\*\\*(\\d+)' AGENTS.md && printf ok", scope)).toEqual([])
+    // Anchors are pattern syntax too: a reviewer grepping `/^export` was read
+    // as addressing a root-level path and refused (2026-11-12, PM4).
+    expect(WorkspaceLease.commandEscapes("grep -rn '/^export ' src", scope)).toEqual([])
     // A glob can still address the filesystem outside the worktree.
     expect(WorkspaceLease.commandEscapes("cat /*", scope)).toEqual(["/*"])
   })
@@ -606,6 +627,42 @@ describe("workspace lease", () => {
     const lease = await WorkspaceLease.acquire({ root, sessionID: "next-owner" })
     expect(lease.owner.sessionID).toBe("next-owner")
     await lease.release()
+  }, 30_000)
+
+  it("refuses to SIGTERM a live harness owner instead of restarting its product", async () => {
+    const root = repo()
+    const holder = launch({ mode: "hold", root, sessionID: "harness-owner", runId: "run-live" })
+    const ready = await holder.ready
+    expect(ready.ok).toBe(true)
+
+    // The owner here is a harness product: SIGTERM would be read by its CLI as a
+    // graceful restart, killing the running turn and every subagent with it.
+    // The unlock must refuse and leave the owner alive.
+    const signalled: number[] = []
+    const result = await WorkspaceLease.forceUnlock(root, undefined, {
+      kill: (pid) => signalled.push(pid),
+      isHarnessProduct: () => true,
+    })
+    expect(result.ok).toBe(false)
+    if (result.ok) throw new Error("expected the unlock to refuse a live harness owner")
+    expect(result.error).toContain("live harness instance")
+    expect(signalled).toEqual([])
+    expect(holder.proc.exitCode === null && holder.proc.signalCode === null).toBe(true)
+    expect(WorkspaceLease.peek(root).held).toBe(true)
+
+    // A non-harness owner still takes the signal: the unlock contract is intact.
+    const forced = await WorkspaceLease.forceUnlock(root, undefined, {
+      kill: (pid) => {
+        signalled.push(pid)
+        process.kill(pid, "SIGTERM")
+      },
+      isHarnessProduct: () => false,
+    })
+    expect(forced.ok).toBe(true)
+    const ownerPid = holder.proc.pid
+    if (ownerPid === undefined) throw new Error("holder did not start")
+    expect(signalled).toEqual([ownerPid])
+    await WorkspaceLease.release(root).catch(() => undefined)
   }, 30_000)
 
   it("stops a merge when the trunk drifted outside the roadmap paths", async () => {

@@ -77,6 +77,27 @@ function readAnon(statPath: string): number | undefined {
   return undefined
 }
 
+/**
+ * This instance's current throttle share, read from the scope on every event.
+ *
+ * `argv[1]` is the share at spawn time. A neighbour that starts (or exits)
+ * rebalances the whole slice, so that value can describe a cap the scope no
+ * longer has — measured 2026-11-12: watcher threshold 13.3 GiB against a live
+ * `memory.high` of 6.65 GiB, with `memory.events high` already at 5823. A stale
+ * threshold either never fires (the product is throttled instead) or fires at a
+ * cap that no longer exists, so the event reads the kernel's value first.
+ */
+export function readShare(selfScope: string | undefined, fallback: number): number {
+  if (!selfScope) return fallback
+  try {
+    const raw = fs.readFileSync(path.join(selfScope, "memory.high"), "utf8").trim()
+    const value = Number(raw)
+    return Number.isFinite(value) && value > 0 ? value : fallback
+  } catch {
+    return fallback
+  }
+}
+
 export interface ScopeProcs {
   scope: string
   pids: number[]
@@ -358,10 +379,11 @@ export async function watchMain(argv: readonly string[]): Promise<number> {
 
     const anon = readAnon(statPath)
     if (anon === undefined) continue
-    const action = decidePressure(anon, shareBytes)
-    trace("watcher:event", { pid, anon, shareBytes, action })
+    const share = readShare(selfScope, shareBytes)
+    const action = decidePressure(anon, share)
+    trace("watcher:event", { pid, anon, share, spawnShare: shareBytes, action })
     if (action === "save") {
-      console.error(`harness: memory watcher: anon ${anon} >= 99% of ${shareBytes}; SIGTERM ${pid} (save and restart)`)
+      console.error(`harness: memory watcher: anon ${anon} >= 99% of ${share}; SIGTERM ${pid} (save and restart)`)
       try {
         process.kill(pid, "SIGTERM")
       } catch {
@@ -370,9 +392,9 @@ export async function watchMain(argv: readonly string[]): Promise<number> {
       return stop("save-signalled")
     }
     if (action === "warn" && Date.now() - lastWarn >= WARN_INTERVAL_MS) {
-      trace("watcher:warn", { pid, anon, shareBytes })
+      trace("watcher:warn", { pid, anon, share, spawnShare: shareBytes })
       lastWarn = Date.now()
-      console.error(`harness: memory watcher: anon ${anon} >= 95% of ${shareBytes}; SIGUSR2 ${pid} (release caches)`)
+      console.error(`harness: memory watcher: anon ${anon} >= 95% of ${share}; SIGUSR2 ${pid} (release caches)`)
       try {
         process.kill(pid, "SIGUSR2")
       } catch {

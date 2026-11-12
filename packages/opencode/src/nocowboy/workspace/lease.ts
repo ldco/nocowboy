@@ -497,6 +497,34 @@ const DEVICE_SINKS = new Set([
   "/dev/tty",
 ])
 
+/**
+ * Temporary areas a confined command may write to.
+ *
+ * The gate exists to keep a subagent out of the trunk and out of another item's
+ * worktree — a repository. A scratch file under the system temp directory is
+ * neither, and refusing it broke every reviewer that captured test output
+ * (`/tmp/gov02-ui.log`, `/tmp/nocowboy/gov02`, 2026-11-12). The exception is
+ * narrow on purpose: it does not apply when the confinement itself lives inside
+ * that temp area, because neighbours there are real checkouts (CI and tests
+ * create repositories in `os.tmpdir()`); in that case every outside path is
+ * judged as before.
+ *
+ * Paths are compared as written, without resolving symlinks — the same residual
+ * risk the rest of this gate carries. On macOS `/tmp -> /private/tmp`, so a
+ * command that names `/tmp/x` is judged against `/tmp`, which is the temp area
+ * it asked for; a command that names the resolved `/private/tmp/x` is judged
+ * against that string instead.
+ */
+function tempRoots(): string[] {
+  const roots = new Set<string>([path.resolve(os.tmpdir()), path.resolve("/tmp"), path.resolve("/var/tmp")])
+  return [...roots]
+}
+
+function insideTempArea(value: string, confinement: string): boolean {
+  const target = path.resolve(value)
+  return tempRoots().some((root) => inside(root, target) && !inside(root, confinement))
+}
+
 /** `find` actions that execute a command or write a file. */
 const FIND_WRITE_ACTIONS = new Set([
   "-exec",
@@ -658,8 +686,11 @@ export interface CommandScope {
  * item worktree (2026-11-12, DOC-03 worker). A backslash or a parenthesis in a
  * real path argument would have to be escaped, so neither occurs in a path the
  * gate must judge here. Globs (`/*`) stay paths: they can address the filesystem.
+ * The anchors `^` and `$` are regex syntax too: `/^export` is a pattern a
+ * reviewer greps for, and reading it as a root-level path refused the command
+ * (2026-11-12, PM4 reviewer).
  */
-const PATTERN_SYNTAX = /[\\()]/
+const PATTERN_SYNTAX = /[\\()^$]/
 
 /** Absolute path arguments of a segment; word 0 is the executable, not a target. */
 function absoluteTargets(words: string[]): string[] {
@@ -729,7 +760,9 @@ export function commandEscapes(command: string, scope: CommandScope): string[] {
       const expanded = target.startsWith("~/") ? path.join(os.homedir(), target.slice(2)) : target
       if (!path.isAbsolute(expanded)) continue
       if (DEVICE_SINKS.has(expanded)) continue
-      if (!inside(confinement, path.resolve(cwd, expanded))) record(target)
+      const resolved = path.resolve(cwd, expanded)
+      if (insideTempArea(resolved, confinement)) continue
+      if (!inside(confinement, resolved)) record(target)
     }
   }
   return escapes
@@ -1043,14 +1076,62 @@ async function waitForExit(pid: number, timeoutMs: number): Promise<boolean> {
   return !pidAlive(pid)
 }
 
+/** Executables that are the harness product, not an arbitrary run owner. */
+const HARNESS_EXECUTABLES = new Set(["nocowboy", "no-cowboy", "harness"])
+
+/**
+ * Whether `pid` is a live harness product (the TUI/server the supervisor
+ * restarts). For that process SIGTERM is not "stop this run": the CLI treats it
+ * as a graceful restart, so signalling it tears down the whole turn — every
+ * running tool and subagent — and relabels their parts "Interrupted by a
+ * restart" (2026-11-12, PM4 roadmap run killed by an unlock).
+ */
+/** A development checkout runs the product as `<runtime> ./src/index.ts`. */
+const HARNESS_ENTRY = /(?:^|\/)(?:nocowboy|opencode)\/src\/index\.ts$/
+
+function isHarnessProduct(pid: number): boolean {
+  try {
+    const exe = fs.readlinkSync(`/proc/${pid}/exe`)
+    if (HARNESS_EXECUTABLES.has(path.basename(exe))) return true
+  } catch {
+    // Not Linux, or the process is gone: fall through to the command line.
+  }
+  let argv: string[]
+  try {
+    argv = fs.readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0")
+  } catch {
+    return false
+  }
+  if (HARNESS_EXECUTABLES.has(path.basename(argv[0] ?? ""))) return true
+  // `bun run ./src/index.ts` from packages/opencode: the entry is relative, so
+  // the working directory names the package. Refusing to signal a live dev
+  // instance is the safe direction; an explicit kill still works.
+  const entry = HARNESS_ENTRY.test((argv[1] ?? "").replace(/\\/g, "/"))
+  if (!entry) return false
+  try {
+    return path.basename(fs.readlinkSync(`/proc/${pid}/cwd`)) === "opencode"
+  } catch {
+    return true
+  }
+}
+
+export interface UnlockSeams {
+  /** Test seam: the signal sender. */
+  kill?: (pid: number, signal: NodeJS.Signals) => void
+  /** Test seam: harness-product detection. */
+  isHarnessProduct?: (pid: number) => boolean
+}
+
 /**
  * Stop the run first, then release the lock. Two writers stay impossible: the
  * lock is only removed after its owner is gone (or after this process stopped
- * its own run). A live foreign owner is signalled, never silently evicted.
+ * its own run). A live foreign owner is signalled, never silently evicted —
+ * unless that owner is a harness product, which would restart instead of stop.
  */
 export async function forceUnlock(
   root: string,
   stopLocal?: (owner: WorkspaceOwner) => void | Promise<void>,
+  seams: UnlockSeams = {},
 ): Promise<ForceUnlockResult> {
   const live = await status(root)
   if (!live.held) {
@@ -1075,10 +1156,21 @@ export async function forceUnlock(
     }
   }
   if (pidAlive(owner.pid)) {
+    const isHarness = seams.isHarnessProduct ?? isHarnessProduct
+    if (isHarness(owner.pid)) {
+      return {
+        ok: false,
+        owner,
+        error:
+          `the run owner (pid ${owner.pid}) is a live harness instance; SIGTERM would restart it and interrupt its work. ` +
+          `Stop the run from its own session, or terminate the process explicitly if it is truly abandoned.`,
+      }
+    }
     // Stopping the run IS the unlock precondition: the signal terminates the
     // owner, its flock heartbeat stops, and only then is the lock reclaimed.
+    const kill = seams.kill ?? process.kill
     try {
-      process.kill(owner.pid, "SIGTERM")
+      kill(owner.pid, "SIGTERM")
     } catch (error) {
       return { ok: false, owner, error: `failed to signal the run owner (pid ${owner.pid}): ${String(error)}` }
     }

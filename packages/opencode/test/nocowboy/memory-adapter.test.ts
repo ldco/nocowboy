@@ -57,6 +57,27 @@ describe("MemoryAdapter.callTool", () => {
     expect(called).toBe(false)
   })
 
+  test("turns an MCP tool error into a structured failure, not a payload", async () => {
+    installFetch(
+      async () =>
+        new Response(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            result: { isError: true, content: [{ text: "Error: EACCES: permission denied" }] },
+          }),
+          { status: 200 },
+        ),
+    )
+    const result = await MemoryAdapter.callTool("nutausik_escalation_list", {}, ctx())
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.error.code).toBe("tool-error")
+      expect(result.error.message).toContain("EACCES")
+      expect(result.status).toBe("degraded")
+    }
+  })
+
   test("turns a transport failure into a structured unavailable error", async () => {
     installFetch(async () => {
       throw new Error("ECONNREFUSED")

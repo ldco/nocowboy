@@ -6,6 +6,10 @@
  * which is pool/N — not a constant.
  */
 import { describe, expect, test } from "bun:test"
+import fs from "node:fs"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import path from "node:path"
 import {
   POLLIN,
   POLLPRI,
@@ -13,6 +17,7 @@ import {
   WARN_RATIO,
   decidePressure,
   pollEventsFor,
+  readShare,
 } from "@/nocowboy/harness/memory-watch"
 
 const GiB = 1024 * 1024 * 1024
@@ -49,6 +54,32 @@ describe("decidePressure", () => {
     expect(decidePressure(share, 0)).toBe("none")
     expect(decidePressure(share, Number.NaN)).toBe("none")
     expect(decidePressure(-1, share)).toBe("none")
+  })
+})
+
+describe("readShare", () => {
+  test("reads the scope's live memory.high, not the share at spawn", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "watch-share-"))
+    try {
+      fs.writeFileSync(path.join(dir, "memory.high"), `${6 * GiB}\n`)
+      // The spawn-time value described the cap before a neighbour rebalanced
+      // the slice; the kernel's value is the one that throttles us now.
+      expect(readShare(dir, 13 * GiB)).toBe(6 * GiB)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test("falls back to the spawn share when the scope has no numeric cap", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "watch-share-"))
+    try {
+      fs.writeFileSync(path.join(dir, "memory.high"), "max\n")
+      expect(readShare(dir, 6 * GiB)).toBe(6 * GiB)
+      expect(readShare(undefined, 6 * GiB)).toBe(6 * GiB)
+      expect(readShare(path.join(dir, "missing"), 6 * GiB)).toBe(6 * GiB)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 

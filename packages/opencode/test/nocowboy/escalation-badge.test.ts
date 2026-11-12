@@ -30,6 +30,13 @@ describe("TUI escalation badge", () => {
     expect(escalationBadge([item("P1"), item("P0"), item("P2")])?.severity).toBe("P0")
   })
 
+  test("an MCP error text is not a listing", () => {
+    // NUTAUSIK reports a tool failure as `Error: ...` with result.isError, and
+    // the adapter turns that into a structured failure. If such text ever
+    // reaches the parser, it must fail loudly rather than read as "no data".
+    expect(() => parseOpenEscalations("Error: EACCES: permission denied")).toThrow()
+  })
+
   test("parses the NUTAUSIK listing and drops malformed rows", () => {
     const raw = JSON.stringify([
       { id: "e1", severity: "P0", reason: "missing creds", target: "human" },

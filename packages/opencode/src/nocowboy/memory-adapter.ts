@@ -34,7 +34,14 @@ export function gatesRunnable(status: MemoryStatus): boolean {
   return status !== "unavailable"
 }
 
-export type MemoryErrorCode = "transport" | "timeout" | "http" | "rpc" | "invalid-response" | "bad-request"
+export type MemoryErrorCode =
+  | "transport"
+  | "timeout"
+  | "http"
+  | "rpc"
+  | "tool-error"
+  | "invalid-response"
+  | "bad-request"
 
 export interface MemoryError {
   code: MemoryErrorCode
@@ -168,11 +175,21 @@ export namespace MemoryAdapter {
         return fail({ code: "invalid-response", message: "response was not valid JSON" }, "degraded")
       }
 
-      const d = data as { error?: { message?: string }; result?: { content?: Array<{ text?: string }> } }
+      const d = data as {
+        error?: { message?: string }
+        result?: { isError?: boolean; content?: Array<{ text?: string }> }
+      }
       if (d?.error) {
         return fail({ code: "rpc", message: d.error.message ?? "JSON-RPC error" }, "degraded")
       }
       const text = d?.result?.content?.[0]?.text
+      // MCP reports a tool's own failure as `result.isError` with the message in
+      // text, not as a JSON-RPC error. Passing that text through as a success
+      // made every caller parse `Error: ...` as its payload — the sidebar badge
+      // logged a JSON SyntaxError every 15 s (2026-11-12).
+      if (d?.result?.isError === true) {
+        return fail({ code: "tool-error", message: text ?? "tool reported an error" }, "degraded")
+      }
       if (typeof text !== "string") {
         return fail({ code: "invalid-response", message: "missing result.content[0].text" }, "degraded")
       }
