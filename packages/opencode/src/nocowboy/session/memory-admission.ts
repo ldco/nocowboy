@@ -28,10 +28,9 @@ const log = Log.create({ service: "memory-admission" })
  *
  * An unbounded wait looks safe and is not: if memory never recovers — and a
  * leak is exactly the reason the process is under pressure — the LLM step waits
- * forever and the agent looks stopped. That is the symptom this whole change
- * set out to remove. After this window the caller escalates to a graceful
- * restart, which keeps the session and costs a few seconds instead of a frozen
- * turn.
+ * forever and the agent looks stopped. After this window the caller refuses the
+ * step and defers the work; the process is never terminated for a resource
+ * reason (ADR-017), so the session and its history survive.
  */
 export const DEFAULT_ADMISSION_WAIT_MS = 10 * 60_000
 /** First retry delay; doubles per attempt, capped at 30 s. */
@@ -133,30 +132,11 @@ export function awaitAdmission(input: AdmissionInput): Effect.Effect<AdmissionRe
   })
 }
 
-/**
- * Escalate a stalled admission into a graceful restart (review finding 2/3).
- *
- * The supervisor restarts the product on a non-zero exit, and the SIGTERM
- * handler installed by the CLI flushes the session first. `kill` is injectable
- * so a test never signals the test runner.
- */
-export function requestRestart(
-  reason: string,
-  kill: (signal: NodeJS.Signals) => void = (signal) => process.kill(process.pid, signal),
-): void {
-  log.warn("memory admission exhausted: requesting a graceful restart", { reason })
-  try {
-    kill("SIGTERM")
-  } catch (error) {
-    log.warn("could not request a restart", { error: error instanceof Error ? error.message : String(error) })
-  }
-}
 
 /** Namespace handle for call sites that prefer `MemoryAdmission.await()`. */
 export const MemoryAdmission = {
   await: awaitAdmission,
   backoffMs,
   waitExhausted,
-  requestRestart,
   DEFAULT_ADMISSION_WAIT_MS,
 }

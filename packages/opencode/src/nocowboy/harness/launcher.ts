@@ -122,7 +122,6 @@ export {
  * timers.
  */
 
-export const RESPAWN_DELAY_MS = 2_000
 /**
  * Explicit re-entry marker for the supervisor.
  *
@@ -133,8 +132,10 @@ export const RESPAWN_DELAY_MS = 2_000
  * marker belongs to exactly one invocation.
  */
 export const SUPERVISOR_ARG = "__harness_supervisor__"
+/** One crash retry: enough for a transient fault, not a restart loop (ADR-017). */
+export const CRASH_RESTART_LIMIT = 1
+export const CRASH_RESTART_DELAY_MS = 2_000
 export const LAST_SESSION_ENV = "NOCOWBOY_LAST_SESSION_FILE"
-
 
 /** Where the TUI records the session this instance owns. */
 export function lastSessionFile(env: NodeJS.ProcessEnv = process.env): string {
@@ -145,9 +146,8 @@ export function lastSessionFile(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 /**
- * Restart arguments for this instance: its own session when the TUI recorded
- * one, otherwise the historical `--continue`. A partial write (empty first
- * line) must not be handed to the CLI as a session id.
+ * Session arguments for a crash restart. A partial write (empty first line)
+ * must not be handed to the CLI as a session id.
  */
 export function resumeArgs(file: string): string[] {
   let raw: string
@@ -159,12 +159,6 @@ export function resumeArgs(file: string): string[] {
   const first = (raw.split("\n")[0] ?? "").replace(/[\r\n\s]/g, "")
   return first.length > 0 ? ["--session", first] : ["--continue"]
 }
-
-/** Only the product restarts itself; any other command exits with its status. */
-export function shouldRespawn(command: string | undefined): boolean {
-  return command !== undefined && path.basename(command) === "nocowboy"
-}
-
 /** Parses `/proc/self/cgroup` into the cgroup v2 mount path. */
 export function scopeDir(cgroup: string): string | undefined {
   for (const line of cgroup.split("\n")) {
@@ -319,10 +313,10 @@ function printUsage(code: number) {
     "",
     "Runs <command> in its own memory-capped scope (harness.slice):",
     `  - MemoryHigh = pool / live instances (throttle); no MemoryMax anywhere`,
-    "  - the product is the OOM victim (+1000); the supervisor survives and restarts it",
+    "  - the product is the OOM victim (+1000); the supervisor survives to hand the share back",
     "  - MemoryHigh throttles; a PSI watcher sends SIGUSR2 at 95% of the share",
-    "    and a graceful SIGTERM at 99% (save, then restart with --session)",
-    "  - a failed run is restarted with --session <this instance id> (or --continue)",
+    "    and never terminates the product (ADR-017)",
+    "  - a crash (code below 128) is retried once with the session; a signal never is",
   ].join("\n")
   console.error(text)
   return code
@@ -364,7 +358,7 @@ export function markOomVictim(
 ): boolean {
   // A negative score means the root guard is protecting this process right
   // now; marking the child as a victim would undo it for the first seconds of
-  // every run (and on every respawn). A zero score means no guard is active,
+  // every run. A zero score means no guard is active,
   // so the fallback victim policy must apply.
   const own = ownScore()
   if (own !== undefined && own < 0) return false
@@ -485,8 +479,8 @@ interface SupervisorDeps {
   self?: string | undefined
   pool?: number
   spawn?: typeof Bun.spawn
-  sleep?: (ms: number) => Promise<void>
   ensureSlice?: (dir: string) => void
+  sleep?: (ms: number) => Promise<void>
   rebalanceShares?: typeof rebalanceMemory
   reap?: (options: ReapOptions) => Promise<number[]>
   markVictim?: (pid: number) => boolean
@@ -502,15 +496,14 @@ export async function supervisor(
   // WezTerm, Yakuake, GNOME Terminal, Kitty — and several can be open at once.
   const terminal = registerOwnTerminal(env)
   if (terminal) trace("terminal:registered", { pid: terminal.pid, name: terminal.name, cgroup: terminal.cgroup })
-  const respawn = shouldRespawn(command[0])
   let argv = [...command]
 
   const dir = deps.dir === undefined ? sliceDir() : deps.dir
   const pool = deps.pool ?? sliceMemoryBytes(env)
   const self = deps.self === undefined ? selfScopeDir() : deps.self
   const spawn = deps.spawn ?? Bun.spawn
-  const sleep = deps.sleep ?? ((ms: number) => Bun.sleep(ms))
   const ensureSlice = deps.ensureSlice ?? ensureSlicePool
+  const sleep = deps.sleep ?? ((ms: number) => Bun.sleep(ms))
   const rebalanceShares = deps.rebalanceShares ?? rebalanceMemory
   const reap = deps.reap ?? reapScope
   const markVictim = deps.markVictim ?? markOomVictim
@@ -531,6 +524,7 @@ export async function supervisor(
   // before it disappears from the slice.
   rebalance()
 
+  let crashes = 0
   let child: Bun.Subprocess<"inherit", "inherit", "inherit"> | undefined
   let watcher: Bun.Subprocess<"ignore", "ignore", "inherit"> | undefined
   // Leftovers are reaped once per run of the product, and once again on the
@@ -589,25 +583,31 @@ export async function supervisor(
       watcher?.kill()
       watcher = undefined
       child = undefined
-      trace("child:exit", { code, elapsedMs: Date.now() - startedAt, respawn })
+      trace("child:exit", { code, elapsedMs: Date.now() - startedAt })
       // The product is gone, but a proxy it started may not be. Reap the
-      // leftovers now: on a respawn they would double up, on an exit they would
+      // leftovers now: on any later start they would double up, on an exit they would
       // keep the scope alive. This also clears `reapPending`, so the exit path
       // below does not repeat the work.
       await reapOwnScope()
-      // A memory kill is gone, so a restart here is never our own decision: the
-      // child either exited on its own or was signalled from outside. A clean
-      // exit (0) means the user closed it — never restart over that. Only a
-      // failed run of the product is respawned, with its own session.
-      // `--collect` removes the scope asynchronously; counting it one more time
-      // would keep the surviving instances on a smaller share than the pool can
-      // now afford. That is why the exit path excludes `self` below.
-      if (!respawn || code === 0) return code
-
+      // ADR-017: only a crash may be retried, and only once. A clean exit is
+      // the human closing the product; a signal (code >= 128) is a human or the
+      // kernel, and restarting over either is the proof loss this invariant
+      // forbids. Resource pressure never reaches here: the watcher does not
+      // terminate the product any more.
+      if (code === 0) return code
+      if (code >= 128) {
+        log(`harness: product stopped by a signal (code ${code}); not restarting (ADR-017)`)
+        return code
+      }
+      if (crashes >= CRASH_RESTART_LIMIT) {
+        log(`harness: product crashed again (code ${code}); giving up after ${crashes} retry (ADR-017)`)
+        return code
+      }
+      crashes++
       const next = ["nocowboy", ...resumeArgs(lastSessionFile(env))]
-      log(`harness: restarting after exit code ${code}: ${next.join(" ")}`)
-      trace("respawn", { code, next })
-      await sleep(RESPAWN_DELAY_MS)
+      log(`harness: product crashed (code ${code}); restarting once with the session preserved: ${next.join(" ")}`)
+      trace("respawn:crash", { code, next, attempt: crashes })
+      await sleep(CRASH_RESTART_DELAY_MS)
       argv = next
     }
   } finally {

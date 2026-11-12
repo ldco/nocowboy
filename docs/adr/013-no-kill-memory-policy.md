@@ -1,6 +1,6 @@
 # ADR-013: No-kill memory policy — backpressure instead of SIGTERM, checkpoints instead of polling
 
-**Status:** Accepted
+**Status:** Accepted, partially superseded by ADR-017 (the 99 percent SIGTERM clause of A5 is removed; the 95 percent SIGUSR2 clause stands)
 **Date:** 2026-11-11
 **Author:** NoCowboy Architect
 **Related:** ADR-008 (independent harness), `docs/features/multi-instance-low-rss.md`,

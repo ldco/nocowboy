@@ -35,6 +35,13 @@ if command -v bun &>/dev/null && [ -f "$ROOT/scripts/tools/review-gate.ts" ]; th
   cd "$ROOT" && bun scripts/tools/review-gate.ts --check || exit 1
 fi
 
+# ── Continuity invariant (ADR-017 hard gate) ──
+# The harness must never terminate or restart its product: a resource path that
+# brings back the SIGTERM save/restart or the supervisor respawn fails the commit.
+if command -v bun &>/dev/null && [ -f "$ROOT/scripts/tools/continuity-gate.ts" ]; then
+  cd "$ROOT" && bun scripts/tools/continuity-gate.ts --check || exit 1
+fi
+
 # ── Harness invariants (ADR-014 hard gate) ──
 # A live scope that lost its share or its PSI watcher is a failure, not a note.
 # No systemd / no scopes is a pass, so CI and non-Linux hosts are unaffected.

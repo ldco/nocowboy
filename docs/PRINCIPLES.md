@@ -153,6 +153,21 @@ Preflight дешёвый (активный план / только затрон�
 
 **Предотвращает:** орфанные верификаторы после закрытия GUI (инцидент 2026-11-05).
 
+### P13. Харнесс не убивает и не перезапускает свой продукт — ENFORCED
+
+Продукт — источник доказательств. Любое его завершение или перезапуск по ресурсной причине уничтожает уже сделанную работу: незавершённые tool call и сабагенты помечаются `Interrupted by a restart`, контекст пересобирается за счёт пользователя. Давление памяти обрабатывается деградацией (SIGUSR2 на 95% доли, отказ на checkpoint, троттлинг `memory.high`), а не завершением процесса. Убийство допустимо только по инициативе человека, ядром (OOM) или на выходе после завершения продукта.
+
+**Якоря:**
+- `packages/opencode/src/nocowboy/harness/memory-watch.ts` → `decidePressure` возвращает только `warn`/`none`; `SAVE_RATIO` и SIGTERM-ветка удалены.
+- `packages/opencode/src/nocowboy/harness/launcher.ts` → `supervisor` делает не более одного ретрая и только на крахе: ненулевой код ниже 128, с сохранённой сессией (`CRASH_RESTART_LIMIT`); сигнал (128 и выше — SIGTERM/SIGINT/SIGKILL) не ретраится никогда.
+- `packages/opencode/src/session/checkpoint.ts` → `start` пишет durable-строку в `run_checkpoint` до вызова инструмента, `finish` закрывает её на любом выходе; `settleInterrupted` прикрепляет `metadata.resumable` из осиротевшей строки и закрывает её.
+- `packages/opencode/src/nocowboy/session/memory-admission.ts` → `awaitAdmission` при исчерпании окна возвращает `ok:false`; `requestRestart` удалён; шаг отказывается, сессия живёт.
+- `docs/adr/017-continuity-invariant.md` — инвариант и карта путей с решениями.
+
+**Гейт:** `bun run continuity:gate` (вызывается из `.husky/pre-commit`).
+
+**Предотвращает:** цикл «растёт память → SIGTERM на 99% → рестарт → Interrupted by a restart» (измерен 2026-11-12: 4.75 → 5.81 GB за восемь минут, 5823 события `memory.events high`).
+
 ---
 
 ## Поверхность человека

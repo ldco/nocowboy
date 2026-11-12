@@ -38,6 +38,7 @@ import { Effect, Layer, Option, Context, Schema, Types } from "effect"
 import { NonNegativeInt, optionalOmitUndefined } from "@nocowboy/core/schema"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import { LiveRuns } from "./live-runs" // nocowboy_change - recover parts orphaned by a restart
+import * as Checkpoint from "./checkpoint" // nocowboy_change - ADR-017 resume points
 import { ToolCancellation } from "@/nocowboy/session/tool-cancellation" // nocowboy_change - a live tool is not an orphan
 
 const log = Log.create({ service: "session" })
@@ -865,6 +866,10 @@ export const layer: Layer.Layer<
       // completion and turned an aborted bash call into `error`, losing the
       // truncated output (the 2026-11-05 cancel regression).
       if (ToolCancellation.count(sessionID) > 0) return 0
+      // Calls whose process died between start and finish: the checkpoint row is
+      // the resume point, so recovery can name the tool and its arguments instead
+      // of only saying the call was interrupted (ADR-017).
+      const resumable = new Map(Checkpoint.orphans(sessionID).map((row) => [row.id, row]))
       let settled = 0
       for (const item of items) {
         if (item.info.role !== "assistant") continue
@@ -873,12 +878,27 @@ export const layer: Layer.Layer<
           if (part.type !== "tool") continue
           if (part.state.status !== "running" && part.state.status !== "pending") continue
           const start = part.state.status === "running" ? part.state.time.start : item.info.time.created
+          const checkpoint = resumable.get(part.id)
           part.state = {
             status: "error",
             input: part.state.input,
             error: "Interrupted by a restart",
+            ...(checkpoint
+              ? {
+                  metadata: {
+                    ...(part.state.status === "running" ? (part.state.metadata ?? {}) : {}),
+                    resumable: {
+                      tool: checkpoint.tool,
+                      ...(checkpoint.argsDigest ? { argsDigest: checkpoint.argsDigest } : {}),
+                      ...(checkpoint.worktree ? { worktree: checkpoint.worktree } : {}),
+                      ...(checkpoint.args !== undefined ? { args: checkpoint.args } : {}),
+                    },
+                  },
+                }
+              : {}),
             time: { start, end: Date.now() },
           }
+          if (checkpoint) Checkpoint.finish(part.id, "abandoned")
           yield* updatePart(part)
           touched = true
           settled++

@@ -14,7 +14,6 @@ import {
   MAX_BACKOFF_MS,
   awaitAdmission,
   backoffMs,
-  requestRestart,
   waitExhausted,
 } from "@/nocowboy/session/memory-admission"
 import type { MemoryGuardResult } from "@/nocowboy/budget"
@@ -173,23 +172,5 @@ describe("bounded by default (review finding 2)", () => {
     const result = await Effect.runPromise(awaitAdmission({ ...run.input, limitMs: 0 }))
     expect(result.ok).toBe(true)
     expect(result.checks).toBe(3)
-  })
-})
-
-describe("requestRestart", () => {
-  test("asks the process to restart with SIGTERM", () => {
-    const signals: string[] = []
-    requestRestart("test reason", (signal) => {
-      signals.push(signal)
-    })
-    expect(signals).toEqual(["SIGTERM"])
-  })
-
-  test("a failing kill is logged, not thrown", () => {
-    expect(() =>
-      requestRestart("test reason", () => {
-        throw new Error("no such process")
-      }),
-    ).not.toThrow()
   })
 })

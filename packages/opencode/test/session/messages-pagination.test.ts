@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { Effect, Option } from "effect"
 import { Session as SessionNs } from "@/session/session"
 import { LiveRuns } from "@/session/live-runs"
+import * as Checkpoint from "@/session/checkpoint"
 import { MessageV2 } from "../../src/session/message-v2"
 import { MessageID, PartID, type SessionID } from "../../src/session/schema"
 import { ModelID, ProviderID } from "../../src/provider/schema"
@@ -659,6 +660,48 @@ describe("Session.messages", () => {
           expect(loaded.info.time.completed).toBeNumber()
           expect(loaded.info.error).toBeUndefined()
         }
+      }),
+    ),
+  )
+
+  it.instance("an orphaned call carries its resume point, not just an error", () =>
+    withSession(({ session, sessionID }) =>
+      Effect.gen(function* () {
+        const user = yield* addUser(sessionID, "run it")
+        const assistant = yield* addAssistant(sessionID, user)
+        const callID = "call_resume" as unknown as PartID
+        const part = yield* session.updatePart({
+          id: callID,
+          sessionID,
+          messageID: assistant,
+          type: "tool",
+          callID,
+          tool: "bash",
+          state: { status: "running", input: { command: "make test" }, time: { start: 1000 } },
+        } as any)
+        // The checkpoint is what a kill -9 between start and finish leaves behind.
+        Checkpoint.start({
+          id: callID,
+          sessionID,
+          messageID: assistant,
+          partID: part.id,
+          tool: "bash",
+          args: { command: "make test" },
+        })
+
+        expect(yield* session.settleInterrupted({ sessionID })).toBe(1)
+        const stored = yield* session.getPart({ sessionID, messageID: assistant, partID: part.id })
+        expect(stored?.type).toBe("tool")
+        if (stored?.type === "tool" && stored.state.status === "error") {
+          expect(stored.state.error).toBe("Interrupted by a restart")
+          const resumable = (stored.state.metadata as any)?.resumable
+          expect(resumable?.tool).toBe("bash")
+          expect(resumable?.args).toEqual({ command: "make test" })
+        } else {
+          throw new Error("the orphaned tool part was not settled")
+        }
+        // Consumed: a second settle must not resurrect the same resume point.
+        expect(Checkpoint.orphans(sessionID)).toHaveLength(0)
       }),
     ),
   )

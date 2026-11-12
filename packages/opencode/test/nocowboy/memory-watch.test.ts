@@ -13,7 +13,6 @@ import path from "node:path"
 import {
   POLLIN,
   POLLPRI,
-  SAVE_RATIO,
   WARN_RATIO,
   decidePressure,
   pollEventsFor,
@@ -36,16 +35,17 @@ describe("decidePressure", () => {
     expect(decidePressure(share * 0.98, share)).toBe("warn")
   })
 
-  test("saves only at the last moment", () => {
-    expect(SAVE_RATIO).toBe(0.99)
-    expect(decidePressure(share * 0.99, share)).toBe("save")
-    expect(decidePressure(share, share)).toBe("save")
-    expect(decidePressure(share * 1.2, share)).toBe("save")
+  test("never asks for a save: there is no kill action", () => {
+    // ADR-017: the watcher never terminates the product. Past 95 percent it
+    // keeps warning and the kernel memory.high throttles the scope instead.
+    expect(decidePressure(share * 0.99, share)).toBe("warn")
+    expect(decidePressure(share, share)).toBe("warn")
+    expect(decidePressure(share * 1.2, share)).toBe("warn")
   })
 
   test("scales with the share, not a fixed number", () => {
     // 8 GiB is over the share of a 3-instance pool, but harmless with a 1-instance pool.
-    expect(decidePressure(8 * GiB, 6 * GiB)).toBe("save")
+    expect(decidePressure(8 * GiB, 6 * GiB)).toBe("warn")
     expect(decidePressure(8 * GiB, 16 * GiB)).toBe("none")
   })
 

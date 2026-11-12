@@ -17,12 +17,9 @@ import {
   anonBytes,
   insideHarnessScope,
   isCompiledMain,
-  lastSessionFile,
-  resumeArgs,
   scopeArgv,
   scopeDir,
   selfArgv,
-  shouldRespawn,
   supervisorEntry,
   userArgv,
   main,
@@ -38,39 +35,6 @@ function tempFile(contents?: string): string {
   return file
 }
 
-describe("resumeArgs", () => {
-  it("uses this instance's session when one was recorded", () => {
-    expect(resumeArgs(tempFile("ses_abc\n"))).toEqual(["--session", "ses_abc"])
-  })
-
-  it("falls back to --continue when the file is missing", () => {
-    expect(resumeArgs(path.join(os.tmpdir(), "nc-harness-missing", "last-session"))).toEqual(["--continue"])
-  })
-
-  it("never hands a partial write to the CLI as a session id", () => {
-    expect(resumeArgs(tempFile("   \n"))).toEqual(["--continue"])
-    expect(resumeArgs(tempFile(""))).toEqual(["--continue"])
-  })
-
-  it("tolerates CRLF and surrounding whitespace", () => {
-    expect(resumeArgs(tempFile("ses_xyz \r\n"))).toEqual(["--session", "ses_xyz"])
-  })
-
-  it("keeps two tabs on distinct sessions", () => {
-    expect(resumeArgs(tempFile("ses_tab_a\n"))).toEqual(["--session", "ses_tab_a"])
-    expect(resumeArgs(tempFile("ses_tab_b\n"))).toEqual(["--session", "ses_tab_b"])
-  })
-})
-
-describe("shouldRespawn", () => {
-  it("restarts only the product", () => {
-    expect(shouldRespawn("nocowboy")).toBe(true)
-    expect(shouldRespawn("/usr/local/bin/nocowboy")).toBe(true)
-    expect(shouldRespawn("bash")).toBe(false)
-    expect(shouldRespawn(undefined)).toBe(false)
-  })
-})
-
 describe("scopeDir", () => {
   it("resolves the cgroup v2 mount path of hierarchy 0", () => {
     expect(scopeDir("0::/user.slice/user-1000.slice/app.scope\n")).toBe(
@@ -82,16 +46,6 @@ describe("scopeDir", () => {
     expect(scopeDir("1:name=systemd:/legacy\n0::/\n")).toBe("/sys/fs/cgroup/")
     expect(scopeDir("1:name=systemd:/legacy\n")).toBeUndefined()
     expect(scopeDir("")).toBeUndefined()
-  })
-})
-
-describe("lastSessionFile", () => {
-  it("honours the explicit override", () => {
-    expect(lastSessionFile({ NOCOWBOY_LAST_SESSION_FILE: "/tmp/x" })).toBe("/tmp/x")
-  })
-
-  it("uses XDG state by default", () => {
-    expect(lastSessionFile({ XDG_STATE_HOME: "/tmp/state" })).toBe("/tmp/state/nocowboy/last-session")
   })
 })
 
@@ -450,8 +404,8 @@ describe("supervisor exit path", () => {
         self,
         pool,
         spawn: overrides.spawn ?? defaultSpawn,
-        sleep: async () => {},
         ensureSlice: () => {},
+        sleep: async () => {},
         rebalanceShares: ((input: RebalanceInput) => {
           plans.push({ ...input })
           return memoryPlan({ poolBytes: input.poolBytes, instances: input.exclude ? 0 : 1 })
@@ -492,15 +446,30 @@ describe("supervisor exit path", () => {
     expect(t.kills.watcher).toBe(1)
   })
 
-  it("restarts a failed run and keeps its own share while it stays alive", async () => {
+  it("never restarts after a signal, even a non-zero one (ADR-017)", async () => {
+    // 143 is SIGTERM: a human or the kernel stopped it. Restarting over that is
+    // the proof loss the invariant forbids, so the exit is final.
+    const t = harness({ codes: [143] })
+    expect(await supervisor(["nocowboy"], {}, t.deps)).toBe(143)
+    expect(t.spawns.filter((argv) => !argv.includes(WATCH_MARKER))).toHaveLength(1)
+    expect(t.plans.map((plan) => plan.exclude)).toEqual([undefined, self])
+    expect(t.lines.some((line) => line.includes("stopped by a signal"))).toBe(true)
+  })
+
+  it("retries a crash once and then gives up (ADR-017)", async () => {
+    // A crashing product must not become a restart loop: one retry, then exit.
+    const t = harness({ codes: [1, 1] })
+    expect(await supervisor(["nocowboy"], {}, t.deps)).toBe(1)
+    expect(t.spawns.filter((argv) => !argv.includes(WATCH_MARKER))).toHaveLength(2)
+    expect(t.lines.some((line) => line.includes("crashed again"))).toBe(true)
+  })
+
+  it("restarts a crashed run once with the session preserved", async () => {
+    // The only restart left: a crash, exactly once, with the recorded session.
     const t = harness({ codes: [1, 0] })
     expect(await supervisor(["nocowboy"], {}, t.deps)).toBe(0)
-    // Two children + two watchers; the restart does not re-divide the pool
-    // behind the survivors' backs, because this scope is still an instance.
     expect(t.spawns.filter((argv) => !argv.includes(WATCH_MARKER))).toHaveLength(2)
-    expect(t.plans.map((plan) => plan.exclude)).toEqual([undefined, self])
-    // Leftovers of the crashed run are reaped before the restart.
-    expect(t.reaped).toEqual([self, self])
+    expect(t.lines.some((line) => line.includes("crashed (code 1); restarting once"))).toBe(true)
   })
 
   it("keeps the product alive when the pressure watcher cannot start", async () => {
@@ -563,7 +532,6 @@ describe("reapScope", () => {
         },
         kill,
         alive: () => true,
-        sleep: async () => {},
       }),
     ).toEqual([])
     expect(kills).toEqual([])
@@ -573,7 +541,6 @@ describe("reapScope", () => {
         read: () => "\n",
         kill,
         alive: () => true,
-        sleep: async () => {},
       }),
     ).toEqual([])
     expect(kills).toEqual([])

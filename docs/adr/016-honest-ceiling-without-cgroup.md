@@ -1,6 +1,6 @@
 # ADR-016: Honest memory ceiling without a cgroup — no invented RSS cap, system pressure only
 
-**Status:** Accepted
+**Status:** Accepted, partially superseded by ADR-017 (the requestRestart escalation in decision 5 is removed; checkpoint deferral stands)
 **Date:** 2026-11-11
 **Author:** NoCowboy Architect
 **Related:** ADR-013, ADR-014, `packages/opencode/src/nocowboy/budget.ts`,

@@ -5,18 +5,17 @@
  * 85% of its cap. That killed healthy work. Removing it entirely left the
  * kernel's SIGKILL as the only stop, and SIGKILL cannot flush anything.
  *
- * This module restores a *saving* stop without a timer: a child process (this
+ * This module restores a relief signal without a timer: a child process (this
  * same binary, re-entered with `__memory_watch__`) waits on the scope's PSI
  * trigger with `poll()`. `poll()` is the kernel's own event notification; the
  * loop below blocks until the kernel reports a stall, so nothing reads a clock.
  * `poll` comes from libc through Bun's built-in FFI — no extra binary, no
  * native addon, no compiler at install time.
  *
- * On a stall the anon figure decides:
- * - 95% of this instance's share → SIGUSR2: the app releases caches and keeps
- *   running (ADR-013 handler);
- * - 99% of the share → SIGTERM: graceful exit so the session is flushed, then
- *   the supervisor restarts it with `--session`.
+ * On a stall the anon figure decides exactly one thing: at 95% of this
+ * instance share it sends SIGUSR2, the app releases caches and keeps running.
+ * The watcher never terminates the product (ADR-017): above 95% the kernel
+ * `memory.high` throttle is the only pressure, and the turn stays alive.
  *
  * The 30 s poll timeout is not a polling period: it exists only to notice that
  * the watched process died, so the watcher does not outlive its child.
@@ -30,8 +29,6 @@ import { rebalanceMemory, SUPERVISOR_MARKER } from "./share"
 export const WATCH_MARKER = "__memory_watch__"
 /** Release caches and stay alive. */
 export const WARN_RATIO = 0.95
-/** Save and leave before the kernel SIGKILLs us. */
-export const SAVE_RATIO = 0.99
 /** Do not repeat the warning signal more often than this. */
 export const WARN_INTERVAL_MS = 60_000
 /** Lifecycle check only: wake up to notice a dead child, not to read memory. */
@@ -52,12 +49,11 @@ export const POLL_DEAD = POLLIN | POLLERR | POLLHUP | POLLNVAL
 export const SYS_PIDFD_OPEN = 434
 export { SUPERVISOR_MARKER } from "./share"
 
-export type PressureAction = "none" | "warn" | "save"
+export type PressureAction = "none" | "warn"
 
 /** Classify a pressure reading against this instance's throttle share. */
 export function decidePressure(anonBytes: number, shareBytes: number): PressureAction {
   if (!Number.isFinite(anonBytes) || !Number.isFinite(shareBytes) || shareBytes <= 0) return "none"
-  if (anonBytes >= shareBytes * SAVE_RATIO) return "save"
   if (anonBytes >= shareBytes * WARN_RATIO) return "warn"
   return "none"
 }
@@ -382,15 +378,6 @@ export async function watchMain(argv: readonly string[]): Promise<number> {
     const share = readShare(selfScope, shareBytes)
     const action = decidePressure(anon, share)
     trace("watcher:event", { pid, anon, share, spawnShare: shareBytes, action })
-    if (action === "save") {
-      console.error(`harness: memory watcher: anon ${anon} >= 99% of ${share}; SIGTERM ${pid} (save and restart)`)
-      try {
-        process.kill(pid, "SIGTERM")
-      } catch {
-        // The child is gone; nothing to save.
-      }
-      return stop("save-signalled")
-    }
     if (action === "warn" && Date.now() - lastWarn >= WARN_INTERVAL_MS) {
       trace("watcher:warn", { pid, anon, share, spawnShare: shareBytes })
       lastWarn = Date.now()

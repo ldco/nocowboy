@@ -128,6 +128,42 @@ export const SessionMessageTable = sqliteTable(
   ],
 )
 
+/**
+ * Durable checkpoint of one tool call, written before the call runs.
+ *
+ * A tool runs inside this process. When the process dies mid-call (SIGKILL,
+ * kernel OOM, a human kill), the persisted part alone cannot say what the call
+ * was doing: `settleInterrupted` can only label it interrupted. This row keeps
+ * the tool, its arguments, the session/message and the worktree, so recovery can
+ * offer a resume point instead of a dead end (ADR-017). It is written before the
+ * call and completed after it; an orphan `started` row is exactly the evidence
+ * of a process that died mid-call.
+ */
+export const RunCheckpointTable = sqliteTable(
+  "run_checkpoint",
+  {
+    id: text().primaryKey(),
+    session_id: text()
+      .$type<SessionID>()
+      .notNull()
+      .references(() => SessionTable.id, { onDelete: "cascade" }),
+    message_id: text().$type<MessageID>().notNull(),
+    part_id: text().$type<PartID>(),
+    tool: text().notNull(),
+    args_digest: text(),
+    args: text({ mode: "json" }),
+    directory: text(),
+    worktree: text(),
+    run_id: text(),
+    state: text().$type<"started" | "completed" | "abandoned">().notNull(),
+    ...Timestamps,
+  },
+  (table) => [
+    index("run_checkpoint_session_idx").on(table.session_id),
+    index("run_checkpoint_state_idx").on(table.state),
+  ],
+)
+
 export const PermissionTable = sqliteTable("permission", {
   project_id: text()
     .primaryKey()

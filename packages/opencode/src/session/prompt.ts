@@ -62,6 +62,7 @@ import { TuiEvent } from "@/cli/cmd/tui/event" // nocowboy_change - a dropped ha
 import { zod } from "@nocowboy/core/effect-zod"
 import { withStatics } from "@nocowboy/core/schema"
 import { SessionID, MessageID, PartID } from "./schema"
+import * as Checkpoint from "./checkpoint"
 import type { NotFoundError } from "@/storage/storage"
 import { MessageV2 } from "./message-v2"
 import * as Log from "@nocowboy/core/util/log"
@@ -718,6 +719,17 @@ export const layer = Layer.effect(
           )
           const signal = signals.length === 1 ? signals[0]! : AbortSignal.any(signals)
           const ctx = context(args, options, signal)
+          // ADR-017: the checkpoint lands before the tool runs. A process death
+          // between here and the exit handler leaves a `started` row, which is
+          // the resume point recovery reads instead of a generic interruption.
+          Checkpoint.start({
+            id: options.toolCallId,
+            sessionID: ctx.sessionID,
+            messageID: input.processor.message.id,
+            partID: options.toolCallId as PartID,
+            tool,
+            args,
+          })
           const startedAt = Date.now()
           // The deadline aborts the tool, and a well-behaved tool may fail its
           // own effect at the same instant. Remember the deadline so that race
@@ -753,6 +765,10 @@ export const layer = Layer.effect(
             }),
             Effect.onExit((exit) =>
               Effect.sync(() => {
+                // Every exit but a process death reaches here: the call is no
+                // longer an orphan. `started` rows that remain are evidence of a
+                // kill between start and this handler.
+                Checkpoint.finish(options.toolCallId)
                 const failure = Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined
                 const timedOut = expired !== undefined || isToolDeadlineError(failure)
                 toolLog.info(
@@ -2995,12 +3011,10 @@ export const layer = Layer.effect(
               limitMb: admitted.refusal?.evaluation.limitMb,
             })
             yield* status.set(sessionID, { type: "idle" })
-            // Escalate instead of freezing: the supervisor restarts the product
-            // on a non-zero exit, and the CLI's SIGTERM handler flushes the
-            // session first. A few seconds of restart beats a turn that waits
-            // for memory that is not coming back.
-            MemoryAdmission.requestRestart(
-              `llm step waited ${admitted.waitedMs}ms for memory`);
+            // ADR-017: never terminate the product for a resource reason. The step is
+            // refused, the turn ends at this boundary, and the session stays alive with
+            // its history; the next prompt re-tries admission. The toast above already
+            // told the user why nothing started.
             return "break" as const
           }
 
