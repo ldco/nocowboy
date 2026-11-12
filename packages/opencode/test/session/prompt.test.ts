@@ -57,7 +57,7 @@ import { Format } from "../../src/format"
 import { Reference } from "../../src/reference/reference"
 import { provideTmpdirInstance, provideTmpdirServer } from "../fixture/fixture"
 import { pollWithTimeout, testEffect } from "../lib/effect"
-import { reply, TestLLMServer } from "../lib/llm-server"
+import { httpError, reply, TestLLMServer } from "../lib/llm-server"
 import { SyncEvent } from "@/sync"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import { BackgroundJob } from "@/background/job"
@@ -869,6 +869,39 @@ it.live("a routed agent that ends without a handoff returns the turn to auto", (
     { git: true, config: providerCfg },
   ),
   40_000,
+)
+
+// nocowboy_change: a provider failure is not a role that forgot its directive.
+// Re-driving the hub after the role's request died spends a second failing
+// request, and the failure must stay on the role's message instead of being
+// replaced by the hub's turn (2026-11-12: the SDK test saw a hub hop after a
+// 401, and the persisted provider error vanished from the prompt result).
+it.live("a failed role turn does not hand the turn to the hub", () =>
+  provideTmpdirServer(
+    Effect.fnUntraced(function* ({ llm }) {
+      const prompt = yield* SessionPrompt.Service
+      const sessions = yield* Session.Service
+      const chat = yield* sessions.create({
+        title: "Failed role turn",
+        permission: [{ permission: "*", pattern: "*", action: "allow" }],
+      })
+      const gateway = { error: { code: "PAID_MODEL_AUTH_REQUIRED", message: "Authentication required" } }
+      yield* llm.push(httpError(401, gateway))
+
+      const result = yield* prompt.prompt({
+        sessionID: chat.id,
+        agent: "build",
+        parts: [{ type: "text", text: "trigger provider error" }],
+      })
+
+      // Exactly one request: the hub never runs against a dead provider.
+      expect(yield* llm.calls).toBe(1)
+      expect(result.info.role).toBe("assistant")
+      if (result.info.role === "assistant") expect(result.info.error?.name).toBe("APIError")
+    }),
+    { git: true, config: providerCfg },
+  ),
+  20_000,
 )
 
 // nocowboy_change: the production echo. A routed agent that repeats its

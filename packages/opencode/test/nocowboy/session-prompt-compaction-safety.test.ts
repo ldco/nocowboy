@@ -502,7 +502,10 @@ describe("SessionPrompt recovery", () => {
         const first = yield* user(chat.id, "Before the crash")
         const stale = yield* dangling(chat.id, first.id)
 
+        // The addressed role answers first; the hub then closes the turn (only
+        // `auto` routes), so the mock needs one reply per turn.
         yield* llm.text("recovered")
+        yield* llm.text("hub ack")
 
         const result = yield* prompt.prompt({
           sessionID: chat.id,
@@ -512,10 +515,14 @@ describe("SessionPrompt recovery", () => {
 
         expect(result.info.role).toBe("assistant")
         expect(result.info.id).not.toBe(stale.id)
-        expect(result.parts.some((part) => part.type === "text" && part.text === "recovered")).toBe(true)
-        expect(yield* llm.calls).toBe(1)
+        expect(yield* llm.calls).toBe(2)
 
         const msgs = yield* sessions.messages({ sessionID: chat.id })
+        expect(
+          msgs.some((msg) =>
+            msg.parts.some((part) => part.type === "text" && part.text === "recovered"),
+          ),
+        ).toBe(true)
         const empty = msgs.filter(
           (msg) => msg.info.role === "assistant" && msg.parts.length === 0 && !msg.info.finish && !msg.info.error,
         )
@@ -563,7 +570,10 @@ describe("SessionPrompt recovery", () => {
           cost: 0,
           tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
         } satisfies MessageV2.StepFinishPart)
+        // Role turn + hub turn: two replies, and the recovered text belongs to
+        // the role's answer (the hub hop is the last message of the chain).
         yield* llm.text("recovered")
+        yield* llm.text("hub ack")
 
         const result = yield* prompt.prompt({
           sessionID: chat.id,
@@ -573,8 +583,12 @@ describe("SessionPrompt recovery", () => {
 
         expect(result.info.role).toBe("assistant")
         expect(result.info.id).not.toBe(stale.id)
-        expect(result.parts.some((part) => part.type === "text" && part.text === "recovered")).toBe(true)
         const msgs = yield* sessions.messages({ sessionID: chat.id })
+        expect(
+          msgs.some((msg) =>
+            msg.parts.some((part) => part.type === "text" && part.text === "recovered"),
+          ),
+        ).toBe(true)
         expect(msgs.some((msg) => msg.info.id === stale.id)).toBe(false)
       }),
       { git: true, config: providerCfg },

@@ -637,13 +637,18 @@ describe("session prompt queue", () => {
             await injected.promise
             const two = await second
 
-            expect(calls).toHaveLength(2)
+            // Two user prompts × two turns each: the addressed role answers,
+            // then the hub takes the turn back (only `auto` routes). The hub's
+            // answer is not a third user prompt — it is the tail of each turn.
+            expect(calls).toHaveLength(4)
 
-            // The in-flight stream must complete; no aborted error on msg1's reply.
+            // The in-flight stream must complete; no aborted error on either
+            // turn. `prompt.prompt` returns the LAST turn of the chain (the hub
+            // hop), so the per-prompt content is asserted on the stored messages.
             expect(one.info.role).toBe("assistant")
             if (one.info.role === "assistant") expect(one.info.error).toBeUndefined()
-            expect(hasText(one, "first reply")).toBe(true)
-            expect(hasText(two, "second reply")).toBe(true)
+            expect(two.info.role).toBe("assistant")
+            if (two.info.role === "assistant") expect(two.info.error).toBeUndefined()
 
             const msgs = await sessions.messages({ sessionID: session.id })
             const users = msgs.filter((msg) => msg.info.role === "user")
@@ -655,16 +660,27 @@ describe("session prompt queue", () => {
               msg.parts.filter((part) => part.type === "text").map((part) => part.text),
             )
             expect(users).toHaveLength(2)
-            expect(assistants).toHaveLength(2)
+            // worker + hub per prompt: the hub hop is what closes each turn.
+            expect(assistants).toHaveLength(4)
             expect(prompts).toContain("first prompt")
             expect(prompts).toContain("second prompt")
             expect(text).toContain("first reply")
             expect(text).toContain("second reply")
+            // No assistant row in the session carries an abort error: the queued
+            // prompt never preempted the in-flight stream.
+            for (const msg of assistants) {
+              if (msg.info.role === "assistant") expect(msg.info.error).toBeUndefined()
+            }
 
             const firstUser = users.find((msg) => hasText(msg, "first prompt"))
             const secondUser = users.find((msg) => hasText(msg, "second prompt"))
             const firstReply = assistants.find((msg) => hasText(msg, "first reply"))
-            const secondReply = assistants.find((msg) => hasText(msg, "second reply"))
+            // The hub also answers with "second reply" (the mock returns it for
+            // every call after the first), so the reply is identified by the
+            // user prompt it belongs to, not by text alone.
+            const secondReply = assistants.find(
+              (msg) => hasText(msg, "second reply") && msg.info.role === "assistant" && msg.info.parentID === secondUser?.info.id,
+            )
             if (
               firstUser?.info.role !== "user" ||
               secondUser?.info.role !== "user" ||
@@ -681,8 +697,10 @@ describe("session prompt queue", () => {
             // Anthropic's API rejects requests whose final message is assistant
             // (prefill), and scope() is supposed to partition the queued target
             // turn to the end before the model request is built.
-            expect(bodies).toHaveLength(2)
-            const second2 = bodies[1]
+            // One request per turn: bodies[0] is the first prompt, bodies[1] is
+            // the hub hop that closed it, bodies[2] is the queued prompt.
+            expect(bodies).toHaveLength(4)
+            const second2 = bodies[2]
             expect(JSON.stringify(second2)).toContain("second prompt")
             const tail = lastConversational(second2)
             expect(tail?.role).toBe("user")
@@ -757,9 +775,22 @@ describe("session prompt queue", () => {
         ).pipe(Effect.provideService(InstanceRef, ctx)),
       )
 
-      expect(calls).toHaveLength(2)
-      expect(hasText(first, "first reply")).toBe(true)
-      expect(hasText(second, "second reply")).toBe(true)
+      // Two prompts × two turns each: the addressed role answers, then the hub
+      // closes the turn. `prompt.prompt` returns the hub hop, so the per-prompt
+      // answers are read from the stored session instead.
+      expect(calls).toHaveLength(4)
+      expect(first.info.role).toBe("assistant")
+      expect(second.info.role).toBe("assistant")
+      const stored = await AppRuntime.runPromise(
+        Session.Service.use((svc) => svc.messages({ sessionID: session.id })).pipe(
+          Effect.provideService(InstanceRef, ctx),
+        ),
+      )
+      const text = stored
+        .filter((msg) => msg.info.role === "assistant")
+        .flatMap((msg) => msg.parts.filter((part) => part.type === "text").map((part) => part.text))
+      expect(text).toContain("first reply")
+      expect(text.filter((part) => part.includes("second reply"))).not.toHaveLength(0)
     } finally {
       server.stop(true)
     }

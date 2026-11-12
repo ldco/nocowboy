@@ -2136,8 +2136,18 @@ export const layer = Layer.effect(
               // or ignore. Chaining roles to each other (worker → reviewer →
               // worker) puts nobody in charge and loops; ending on prose left the
               // pipeline waiting for a human "continue" (2026-11-12).
+              //
+              // A FAILED turn is not a role that forgot its directive: the
+              // provider died, and re-driving the hub spends a second failing
+              // request. The error stays on the role's message and the chain
+              // reports the stop it already reported for a dead turn.
+              const failed = [source, result].some(
+                (msg) =>
+                  msg.info.role === "assistant" &&
+                  (msg.info.error !== undefined || (msg.info as { finish?: string }).finish === "error"),
+              )
               const role = routedAgent ?? (source.info.role === "assistant" ? source.info.agent : current)
-              const hub = hubHandoff({ currentAgent: role, proposed: handoff })
+              const hub = failed ? null : hubHandoff({ currentAgent: role, proposed: handoff })
               if (hub) {
                 handoffLog.info(handoff ? "handoff redirected to the hub" : "handoff missing, returning to the hub", {
                   sessionID: input.sessionID,
