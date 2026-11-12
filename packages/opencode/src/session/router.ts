@@ -370,6 +370,12 @@ export type HandoffStopReason =
   | "no-work"
   /** A routed agent finished without a handoff; the chain stops visibly. */
   | "no-directive"
+  /**
+   * The hub ended the chain on purpose. This is the normal end of a run, not a
+   * failure: `auto` is the only router, so a hub turn with no next role is how
+   * every completed chain finishes.
+   */
+  | "completed"
   /** The user aborted the session while the hop was queued or running. */
   | "cancelled"
   /** The hop was interrupted by something other than a user abort; it is re-queued. */
@@ -442,6 +448,18 @@ export function hubHandoff(input: { currentAgent?: string; proposed?: Handoff | 
   }
 }
 
+/**
+ * Whether a finished turn is the hub deliberately ending the chain.
+ *
+ * `auto` is the only router, so its turn ending on prose is how a completed
+ * chain finishes — not a broken handoff. The exception is a route the hub
+ * actually wrote but that failed to parse: that is a real defect and must keep
+ * the loud "Handoff stopped" stop.
+ */
+export function hubEndedChain(input: { role?: string; wroteRoute: boolean }): boolean {
+  return input.role === "auto" && !input.wroteRoute
+}
+
 /** The user-facing explanation of a stopped handoff. Besides the dropped
  * targets, this covers the other silent exits: a chain longer than the hop
  * budget (`hop-limit`), a routed agent that echoed its assignment (`echo`) and
@@ -492,6 +510,11 @@ export function describeDroppedHandoff(input: {
       return {
         title,
         message: `"${current}" finished without a #route. The chain stopped — reply "continue" to keep going, or press Tab to pick the next role.`,
+      }
+    case "completed":
+      return {
+        title: "Run complete",
+        message: `The hub finished the chain — no further role was routed.`,
       }
     case "no-work":
       return {

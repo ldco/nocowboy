@@ -3,6 +3,7 @@ import {
   classifyHandoffTarget,
   describeDroppedHandoff,
   hubHandoff,
+  hubEndedChain,
   guardHandoff,
   hasRouteDirective,
   isRouteEcho,
@@ -404,5 +405,37 @@ describe("renderRoutedTask — not a directive", () => {
     expect(rendered).toContain("Start with a tool call")
     expect(rendered).toContain("Do not emit a `#route:` line")
     expect(rendered).toContain("do the work")
+  })
+})
+
+describe("hubEndedChain — a finished hub turn is a clean end, not a stop", () => {
+  test("the hub ending on prose completes the chain", () => {
+    expect(hubEndedChain({ role: "auto", wroteRoute: false })).toBe(true)
+  })
+
+  test("a role that is not the hub keeps the loud stop", () => {
+    expect(hubEndedChain({ role: "worker", wroteRoute: false })).toBe(false)
+    expect(hubEndedChain({ role: "reviewer", wroteRoute: false })).toBe(false)
+  })
+
+  test("a route the hub wrote but that failed to parse is still a stop", () => {
+    // Otherwise a malformed directive would be reported as a successful run.
+    expect(hubEndedChain({ role: "auto", wroteRoute: true })).toBe(false)
+  })
+})
+
+describe("describeDroppedHandoff — every exit says what actually happened", () => {
+  test("a deliberate hub completion is reported as a completed run", () => {
+    expect(describeDroppedHandoff({ reason: "completed", currentAgent: "auto", target: "" })).toEqual({
+      title: "Run complete",
+      message: "The hub finished the chain — no further role was routed.",
+    })
+  })
+
+  test("a role that ended without a directive still reports the stop", () => {
+    const notice = describeDroppedHandoff({ reason: "no-directive", currentAgent: "worker", target: "" })
+    expect(notice.title).toBe("Handoff stopped")
+    expect(notice.message).toContain("worker")
+    expect(notice.message).toContain("reply \"continue\"")
   })
 })

@@ -52,6 +52,8 @@ import {
   parseHandoffAny,
   classifyHandoffTarget,
   describeDroppedHandoff,
+  hasRouteDirective,
+  hubEndedChain,
   hubHandoff,
   guardHandoff,
   renderRoutedTask,
@@ -2040,7 +2042,11 @@ export const layer = Layer.effect(
           let routedAgent: string | undefined
           // nocowboy_change: one user-visible toast per stopped chain. The
           // handoff loop used to end silently in every case but `hop-limit`.
-          const stopChain = (reason: HandoffStopReason, target: string) =>
+          const stopChain = (
+            reason: HandoffStopReason,
+            target: string,
+            variant: "warning" | "info" = "warning",
+          ) =>
             bus
               .publish(TuiEvent.ToastShow, {
                 ...describeDroppedHandoff({
@@ -2048,7 +2054,7 @@ export const layer = Layer.effect(
                   currentAgent: result.info.role === "assistant" ? result.info.agent : undefined,
                   target,
                 }),
-                variant: "warning",
+                variant,
                 duration: 8000,
               })
               .pipe(Effect.ignore)
@@ -2130,8 +2136,24 @@ export const layer = Layer.effect(
                 handoff = hub
               }
               if (!handoff) {
-                // No role to hand back from (the hub itself, or an unreadable
-                // turn): the chain really ends here, and it says so.
+                // The hub is the only router, so its turn ending with prose is
+                // how a completed chain finishes — not a failure. Only a route
+                // the hub actually WROTE but that failed to parse is a real
+                // problem and keeps the loud stop.
+                const hubEnded = hubEndedChain({ role, wroteRoute: hasRouteDirective(routeText) })
+                if (hubEnded) {
+                  handoffLog.info("handoff chain completed", {
+                    sessionID: input.sessionID,
+                    hop: hopNumber,
+                    sourceMessageID,
+                    verdict: "none",
+                    stop: "completed",
+                  })
+                  if (hop > 0) yield* stopChain("completed", "", "info")
+                  break
+                }
+                // No role to hand back from (a role that is not the hub, or an
+                // unreadable turn): the chain really ends here, and it says so.
                 const stop: "consumed" | "no-directive" =
                   hop > 0 || guard !== "consumed" ? "no-directive" : "consumed"
                 handoffLog.info("handoff chain ended", {
