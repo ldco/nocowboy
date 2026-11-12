@@ -11,7 +11,7 @@ import { useDialog } from "@tui/ui/dialog"
 import { useToast } from "@tui/ui/toast"
 import { DialogConfirm } from "@tui/ui/dialog-confirm"
 import * as Locale from "@/util/locale"
-import { addHidden, type RoadmapChecklistItem } from "./roadmap-checklist-model"
+import { addHidden, queueReleaseNote, type RoadmapChecklistItem } from "./roadmap-checklist-model"
 import { markRoadmapItemDone, readRoadmapChecklist } from "./roadmap-checklist-source"
 import { createRoadmapRevision } from "./roadmap-live"
 import { icons, spinnerFrame } from "@/nocowboy/icons"
@@ -237,6 +237,10 @@ export function RoadmapChecklistView(props: {
   const merged = createMemo(() => checklist()?.merged ?? [])
   const running = createMemo(() => checklist()?.running ?? [])
   const queued = createMemo(() => checklist()?.queued ?? [])
+  // The releases the queue belongs to: a queued row without its release tag is
+  // indistinguishable from leftover work of a closed release — the confusion
+  // that made five retagged v1.29.0 items read as unresolved v1.27.0 tasks.
+  const queuedNote = createMemo(() => queueReleaseNote(queued()))
   const items = createMemo(() => checklist()?.active ?? [])
   const blocked = createMemo(() => checklist()?.blocked ?? [])
   const archived = createMemo(() => checklist()?.archived ?? [])
@@ -628,6 +632,7 @@ export function RoadmapChecklistView(props: {
                 <SectionHeader
                   title={t("roadmap.queued")}
                   count={queued().length}
+                  note={queuedNote()}
                   collapsed={!queuedOpen()}
                   onToggle={() => setQueuedOpen((value) => !value)}
                   paddingTop={1}

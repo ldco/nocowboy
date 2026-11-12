@@ -5,6 +5,7 @@ import path from "node:path"
 import {
   addHidden,
   buildChecklist,
+  queueReleaseNote,
   type RoadmapGoalOverlay,
 } from "@/nocowboy/plugins/roadmap-checklist-model"
 import {
@@ -111,6 +112,28 @@ describe("buildChecklist", () => {
     expect(view.balanced).toBe(true)
     // The invariant this whole view exists for.
     expect(view.doneTotal + view.running.length + view.queued.length + view.blocked.length).toBe(view.total)
+  })
+
+  it("keeps the release tag on queued rows so a retagged item is not read as leftover work", () => {
+    const view = buildChecklist([
+      { id: "A", status: "planned", version: "v1.29.0" },
+      { id: "B", status: "planned", version: "v1.29.0" },
+      { id: "C", status: "planned", version: "v1.30.0" },
+    ])
+
+    expect(view.queued.map((item) => item.id)).toEqual(["A", "B", "C"])
+    expect(view.queued.map((item) => item.version)).toEqual(["v1.29.0", "v1.29.0", "v1.30.0"])
+  })
+
+  it("names one, two or many releases for the queue header", () => {
+    expect(queueReleaseNote([])).toBeUndefined()
+    expect(queueReleaseNote([{ version: "v1.29.0" }, { version: "v1.29.0" }])).toBe("v1.29.0")
+    expect(queueReleaseNote([{ version: "v1.29.0" }, { version: "v1.30.0" }])).toBe("v1.29.0, v1.30.0")
+    expect(
+      queueReleaseNote([{ version: "v1.29.0" }, { version: "v1.30.0" }, { version: "v1.31.0" }, { version: "v2.0.0" }]),
+    ).toBe("v1.29.0, v1.30.0 +2")
+    // Rows without a tag never invent a release, and never print an empty note.
+    expect(queueReleaseNote([{ version: undefined }, { version: "  " }])).toBeUndefined()
   })
 
   it("counts in-review work without pretending it is completed", () => {

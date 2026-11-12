@@ -74,6 +74,60 @@ export function newestVersionTag(tags: string[], atMost?: string | null): string
   return normalizeVersion(sorted[sorted.length - 1]!.tag)
 }
 
+/**
+ * Statuses that are not plan work. A released feature carrying one of them is
+ * archived history, not a defect.
+ */
+const NON_PLAN_STATUSES = new Set(["done", "abandoned", "removed", "cancelled"])
+
+/**
+ * Pending work cannot belong to a released version.
+ *
+ * A feature that is still `planned`/`in_progress`/`in_review`/`merged` under a
+ * version that is already shipped is a plan error, and a silent one: the TUI
+ * roadmap tab renders it as ordinary queued work of the next release, so the
+ * only difference from real upcoming work is a tag nobody displays. It happened
+ * on 2026-11-12: five imported items stayed `planned` under v1.27.0 after that
+ * release was archived, and no gate noticed.
+ *
+ * The rule is one line: for every feature in the active plan whose status is
+ * not terminal, `version` must be strictly newer than the newest finished
+ * backlog folder. When no release has shipped yet there is nothing to violate.
+ */
+function checkActivePlanVersions(root: string): string[] {
+  const finished = readFinishedVersion(root, null)
+  if (finished.version === null) return []
+
+  let pair
+  try {
+    pair = loadRoadmapPair(root)
+  } catch {
+    // A roadmap that cannot be read is reported by the roadmap source itself.
+    return []
+  }
+
+  const errors: string[] = []
+  for (const feature of pair.active.features ?? []) {
+    const status = String(feature.status ?? "")
+    if (NON_PLAN_STATUSES.has(status)) continue
+
+    const id = typeof feature.id === "string" && feature.id.length > 0 ? feature.id : "(no id)"
+    const version = String(feature.version ?? "").trim()
+    if (!VERSION_NAME_RE.test(version)) {
+      errors.push(
+        `active feature ${id} has no release version; every pending feature must name the release it belongs to`,
+      )
+      continue
+    }
+    if (compareVersionTags(version, finished.version) <= 0) {
+      errors.push(
+        `active feature ${id} is ${status} in released v${normalizeVersion(version)}; retag it to the next release`,
+      )
+    }
+  }
+  return errors
+}
+
 /** Strip the optional `v` prefix; every source is compared in bare form. */
 export function normalizeVersion(value: string): string {
   return value.trim().replace(/^v/, "")
@@ -230,6 +284,8 @@ export function checkVersionConsistency(root: string): VersionConsistencyResult 
       }
     }
   }
+
+  errors.push(...checkActivePlanVersions(root))
 
   return {
     ok: errors.length === 0 && mismatches.length === 0,

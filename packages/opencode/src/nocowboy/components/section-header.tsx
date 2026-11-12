@@ -27,6 +27,12 @@ export function SectionHeader(props: {
   title: string
   /** Omitted for headers that are not a counted section. */
   count?: number
+  /**
+   * Extra label rendered after the count (` · <note>`). A counted section that
+   * spans several releases says which ones; a count without its release is
+   * indistinguishable from leftover work of a closed release.
+   */
+  note?: string
   /** Fold state; only meaningful together with `onToggle`. */
   collapsed?: boolean
   /** Makes the header collapsible. Omit for a static header. */
@@ -46,7 +52,8 @@ export function SectionHeader(props: {
   const label = () => {
     const marker = props.onToggle ? `${props.collapsed ? icons.foldClosed : icons.foldOpen} ` : ""
     const count = props.count === undefined ? "" : ` · ${props.count}`
-    return `${marker}${props.title}${count}`
+    const note = props.note === undefined || props.note.length === 0 ? "" : ` · ${props.note}`
+    return `${marker}${props.title}${count}${note}`
   }
 
   return (

@@ -19,6 +19,8 @@ interface FixtureOptions {
   changelog?: string
   /** explicit ordered CHANGELOG sections (oldest→newest), overrides `changelog` */
   changelogSections?: string[]
+  /** active-plan features written into roadmap.json */
+  features?: Array<Record<string, unknown>>
 }
 
 function fixture(options: FixtureOptions): string {
@@ -47,7 +49,11 @@ function fixture(options: FixtureOptions): string {
   const versions = options.roadmap === null
     ? [{ tag: "v9.9.9" }]
     : [{ tag: `v${options.roadmap}`, description: "fixture release" }]
-  writeFileSync(join(root, "docs", "roadmap.json"), JSON.stringify({ versions, features: [] }), "utf-8")
+  writeFileSync(
+    join(root, "docs", "roadmap.json"),
+    JSON.stringify({ versions, features: options.features ?? [] }),
+    "utf-8",
+  )
 
   // Deliberately put an older section first: the generated changelog is
   // oldest→newest, so the gate must select the newest section by semver.
@@ -205,6 +211,56 @@ describe("checkVersionConsistency", () => {
     const result = checkVersionConsistency(root)
     expect(result.ok).toBe(false)
     expect(result.errors.join("\n")).toContain("CHANGELOG.md")
+  })
+
+  it("fails when pending work belongs to a released version", () => {
+    // 2026-11-12: five imported items stayed `planned` under v1.27.0 after that
+    // release was archived, and every gate stayed green. The TUI then showed
+    // them as ordinary queued work of the next release.
+    const root = fixture({
+      version: "1.27.1",
+      finished: ["1.27.0", "1.27.1"],
+      roadmap: "1.27.1",
+      changelog: "1.27.1",
+      features: [{ id: "stale", status: "planned", version: "v1.27.0" }],
+    })
+    const result = checkVersionConsistency(root)
+    expect(result.ok).toBe(false)
+    expect(result.errors.join("\n")).toContain("active feature stale is planned in released v1.27.0")
+
+    const spawned = run(root)
+    expect(spawned.exitCode).toBe(1)
+  })
+
+  it("accepts pending work in a version newer than every release", () => {
+    const root = fixture({
+      version: "1.27.1",
+      finished: ["1.27.0", "1.27.1"],
+      roadmap: "1.27.1",
+      changelog: "1.27.1",
+      features: [{ id: "next", status: "planned", version: "v1.29.0" }],
+    })
+    const result = checkVersionConsistency(root)
+    expect(result.errors).toEqual([])
+    expect(result.ok).toBe(true)
+  })
+
+  it("skips terminal statuses and demands a version on pending work", () => {
+    const root = fixture({
+      version: "1.27.1",
+      finished: ["1.27.1"],
+      roadmap: "1.27.1",
+      changelog: "1.27.1",
+      features: [
+        { id: "old-done", status: "done", version: "v1.20.0" },
+        { id: "dropped", status: "abandoned", version: "v1.20.0" },
+        { id: "untagged", status: "planned" },
+      ],
+    })
+    const errors = checkVersionConsistency(root).errors.join("\n")
+    expect(errors).not.toContain("old-done")
+    expect(errors).not.toContain("dropped")
+    expect(errors).toContain("active feature untagged has no release version")
   })
 
   it("fails when a required source is missing", () => {

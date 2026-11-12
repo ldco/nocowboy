@@ -75,6 +75,8 @@ export interface RoadmapChecklistFeature {
   id: string
   title?: string
   status?: string
+  /** Release the feature belongs to (`v1.29.0`). Displayed, never used for status. */
+  version?: string
   review?: RoadmapReviewTrail
 }
 
@@ -92,6 +94,9 @@ export interface RoadmapGoalOverlay {
 export interface RoadmapChecklistItem {
   id: string
   title?: string
+  /** Release tag, when the source row carries one: the only thing that tells a
+   * retagged item apart from leftover work of a closed release. */
+  version?: string
   /** Exactly one work state; never a raw roadmap status. */
   status: RoadmapPhase
   /** A source entry that could not join the plan (bad or duplicate id). */
@@ -161,10 +166,32 @@ export interface RoadmapChecklist {
   stage?: string
 }
 
+/**
+ * Releases a list of rows belongs to, for the section header.
+ *
+ * A queued section without its release tag is indistinguishable from leftover
+ * work of a closed release. One or two releases are named in full; more are
+ * abbreviated (`v1.29.0, v1.30.0 +1`) so the fixed 42-cell sidebar cannot lose
+ * the count to a growing tag list. Rows without a version are ignored; an empty
+ * list yields `undefined` so the header omits the note instead of printing "".
+ */
+export function queueReleaseNote(items: ReadonlyArray<{ version?: string }>): string | undefined {
+  const versions: string[] = []
+  for (const entry of items) {
+    const version = entry.version?.trim()
+    if (!version || versions.includes(version)) continue
+    versions.push(version)
+  }
+  if (versions.length === 0) return undefined
+  if (versions.length <= 2) return versions.join(", ")
+  return `${versions[0]}, ${versions[1]} +${versions.length - 2}`
+}
+
 function item(feature: RoadmapChecklistFeature, status: RoadmapPhase): RoadmapChecklistItem {
   return {
     id: feature.id,
     ...(feature.title ? { title: feature.title } : {}),
+    ...(feature.version ? { version: feature.version } : {}),
     ...(feature.review ? { review: feature.review } : {}),
     status,
   }
