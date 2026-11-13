@@ -876,6 +876,24 @@ function restoreMergedUnlocked(
 }
 
 /**
+ * True when the row is `merged` with a FAILED audit verdict — the definition of
+ * rework (`RoadmapSummary.rework`). Starting such an item must requeue it so the
+ * normal review lifecycle can run. A merged row that merely lacks proof (a false
+ * merge) is NOT rework: `reconcile` owns it and returns it to the queue itself.
+ */
+export function auditFailedFor(root: string, id: string): boolean {
+  const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
+  if (!existsSync(activePath)) return false
+  try {
+    const active = read(activePath)
+    const feature = (active.features ?? []).find((item) => item?.id === id)
+    return reviewOf(feature)?.audit?.ok === false
+  } catch {
+    return false
+  }
+}
+
+/**
  * Put an `in_progress`/`in_review`/`merged` row back in the queue as `planned`.
  *
  * Used by the in-flight repair: a status row with no worktree is not work in

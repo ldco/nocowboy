@@ -62,6 +62,7 @@ export { BUILTIN_COMMIT_PATHS as ROADMAP_DOC_PATHS } from "./metadata"
 import path from "node:path"
 import {
   archiveTerminalFeatures,
+  auditFailedFor,
   markFeatureInProgress,
   markFeatureInReview,
   markFeatureMerged,
@@ -936,7 +937,7 @@ async function startInternal(input: StartInput & WorktreeRunOptions): Promise<St
   // It must leave `merged` before the lifecycle can run (review refuses to
   // downgrade a merged row), so it re-enters the queue as `planned`. A merged
   // row that passed the audit is not in any batch, so it is never touched here.
-  if (readFeatureStatus(root, id) === MERGED_STATUS) {
+  if (readFeatureStatus(root, id) === MERGED_STATUS && auditFailedFor(root, id)) {
     const requeued = requeueFeature(root, id, "rework: a failed completion-audit reopened the item")
     if (!requeued.ok) return { ok: false, error: requeued.error ?? `could not requeue "${id}"`, logPath: ctx.log.path }
   }

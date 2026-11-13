@@ -10,6 +10,7 @@ import {
   clearWorkerSession,
   exhaustedTasks,
   hasApproval,
+  nextTaskRecord,
   readTaskRecord,
   readWorkerSession,
   recordApproval,
@@ -20,6 +21,42 @@ import {
   worktreeItemId,
   writeTaskRecord,
 } from "@/nocowboy/roadmap/worker-session"
+
+describe("nextTaskRecord — attempt accounting", () => {
+  it("a successful attempt resets the budget", () => {
+    expect(nextTaskRecord(true, false, { state: "interrupted", attempts: 2 })).toEqual({
+      state: "completed",
+      attempts: 0,
+    })
+  })
+
+  it("a real failure increments the attempt budget", () => {
+    expect(nextTaskRecord(false, false, { state: "interrupted", attempts: 1 })).toEqual({
+      state: "interrupted",
+      attempts: 2,
+    })
+    expect(nextTaskRecord(false, false, { state: "completed", attempts: 0 })).toEqual({
+      state: "interrupted",
+      attempts: 1,
+    })
+    expect(nextTaskRecord(false, false, undefined)).toEqual({ state: "interrupted", attempts: 1 })
+  })
+
+  it("a parent abort (TUI restart, /stop) does not burn the budget", () => {
+    // Three restarts must not turn a healthy item into "exhausted": the human
+    // ended the attempt, the worker did not fail. PM4 2026-11-13 froze the pool
+    // this way (four items interrupted/3 while their workers were running).
+    expect(nextTaskRecord(false, true, { state: "interrupted", attempts: 3 })).toEqual({
+      state: "interrupted",
+      attempts: 3,
+    })
+    expect(nextTaskRecord(false, true, { state: "interrupted", attempts: 1 })).toEqual({
+      state: "interrupted",
+      attempts: 1,
+    })
+    expect(nextTaskRecord(false, true, undefined)).toEqual({ state: "interrupted", attempts: 0 })
+  })
+})
 
 describe("worker-session", () => {
   it("derives the item only from a managed worktree", () => {
@@ -115,6 +152,10 @@ describe("worker-session", () => {
   it("reports a spent retry budget as an exhausted task", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "nc-exhausted-tasks-"))
     try {
+      expect(exhaustedTasks(root, ["item-1"])).toEqual([])
+      // A live attempt is `running`, never "stuck" — the foreground path now
+      // writes this marker at start, so a resumed worker does not freeze claims.
+      writeTaskRecord(root, "item-1", "worker", { state: "running", attempts: MAX_TASK_ATTEMPTS })
       expect(exhaustedTasks(root, ["item-1"])).toEqual([])
       writeTaskRecord(root, "item-1", "reviewer", { state: "interrupted", attempts: 2 })
       expect(exhaustedTasks(root, ["item-1"])).toEqual([])

@@ -939,8 +939,9 @@ describe("resume before audit", () => {
       expect(result.pending).toBe(false)
       expect(result.ran).toBe(false)
       const roadmap = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
-      // A false merge is real work again: it re-enters the queue as planned.
-      expect(roadmap.features[0].status).toBe("planned")
+      // `reconcile` owns a false merge (no proof at all): it returns the item to
+      // in_progress, and the open worktree keeps the audit from running.
+      expect(roadmap.features[0].status).toBe("in_progress")
     }),
   )
 })

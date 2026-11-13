@@ -37,6 +37,7 @@ import { resumeDiagnostic } from "@/nocowboy/tool/resume" // nocowboy_change - r
 import {
   MAX_TASK_ATTEMPTS,
   directoryForSession,
+  nextTaskRecord,
   readTaskRecord,
   readWorkerSession,
   recordWorkerSession,
@@ -740,12 +741,8 @@ export const TaskTool = Tool.define(
               (costBefore, exit) =>
                 Effect.gen(function* () {
                   if (workerItem && isolation) {
-                    const nextRecord = Exit.isSuccess(exit)
-                      ? { state: "completed" as const, attempts: 0 }
-                      : {
-                          state: "interrupted" as const,
-                          attempts: (record?.state === "interrupted" ? record.attempts : 0) + 1,
-                        }
+                    // A parent abort (TUI restart, /stop) is not a failed attempt.
+                    const nextRecord = nextTaskRecord(Exit.isSuccess(exit), ctx.abort.aborted, record)
                     yield* Effect.sync(() =>
                       writeTaskRecord(isolation.parent.directory, workerItem, params.subagent_type, nextRecord),
                     )
@@ -776,6 +773,18 @@ export const TaskTool = Tool.define(
       return yield* Effect.acquireUseRelease(
         Effect.gen(function* () {
           ctx.abort.addEventListener("abort", onAbort)
+          // A live attempt must not read as `interrupted` in the durable record:
+          // `exhaustedTasks` would call it stuck and the pool would claim no new
+          // work beside it. The background path already marks `running`; this is
+          // the same marker for the foreground path that the conductor resumes.
+          if (workerItem && isolation) {
+            yield* Effect.sync(() =>
+              writeTaskRecord(isolation.parent.directory, workerItem, params.subagent_type, {
+                state: "running",
+                attempts: record?.attempts ?? 0,
+              }),
+            )
+          }
           return yield* KiloCostPropagation.childCost(sessions, nextSession.id)
         }),
         () =>
@@ -792,12 +801,8 @@ export const TaskTool = Tool.define(
             // Durable outcome. An aborted attempt must be resumable, not lost:
             // the next task call for this directory decides with this record.
             if (workerItem && isolation) {
-              const nextRecord = Exit.isSuccess(exit)
-                ? { state: "completed" as const, attempts: 0 }
-                : {
-                    state: "interrupted" as const,
-                    attempts: (record?.state === "interrupted" ? record.attempts : 0) + 1,
-                  }
+              // A parent abort (TUI restart, /stop) is not a failed attempt.
+              const nextRecord = nextTaskRecord(Exit.isSuccess(exit), ctx.abort.aborted, record)
               yield* Effect.sync(() =>
                 writeTaskRecord(isolation.parent.directory, workerItem, params.subagent_type, nextRecord),
               )

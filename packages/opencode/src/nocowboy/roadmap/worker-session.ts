@@ -252,6 +252,27 @@ export interface ExhaustedTask {
  * this itself (durable records, not model prose) so the blocker survives a
  * restart and cannot be silently rediscovered as "nothing is in progress".
  */
+/**
+ * The record after one attempt ends.
+ *
+ * A parent abort (a TUI restart, `/stop`) is not a failed attempt: the human
+ * ended it. Counting it burned the retry budget in three restarts and left four
+ * healthy items `interrupted/3` — "exhausted" — which made the pool claim no new
+ * work beside them (PM4 2026-11-13). A real failure (the subagent's own error or
+ * timeout) still increments, so the 2026-11-06 re-dispatch loop stays capped.
+ *
+ * Pure on purpose: both tool finalizers call it, and the budget math is the part
+ * that must never drift between the foreground and background paths.
+ */
+export function nextTaskRecord(exitOk: boolean, parentAborted: boolean, record?: TaskRecord): TaskRecord {
+  if (exitOk) return { state: "completed", attempts: 0 }
+  if (parentAborted) return { state: "interrupted", attempts: record?.attempts ?? 0 }
+  return {
+    state: "interrupted",
+    attempts: (record?.state === "interrupted" ? record.attempts : 0) + 1,
+  }
+}
+
 export function exhaustedTasks(
   projectRoot: string,
   items: readonly string[],
