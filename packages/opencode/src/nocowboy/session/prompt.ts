@@ -234,13 +234,16 @@ export namespace NoCowboySessionPrompt {
     // read-only trio. Session toggles mirror the LAST role the user selected; on
     // a routed turn (#route, no new user message) they are stale, so the
     // previous role ceiling (auto edit deny) must not leak into the target
-    // role (worker allows every tool). Explicit session denies still apply
-    // first; agent.permission is merged last so the role own rules — including
-    // the read-only ceilings and the user config — win, and a user-level deny
-    // is already part of agent.permission (the user ruleset), so nothing is lost.
+    // role (worker allows every tool). Order matters: explicit session denies
+    // apply first (they can only narrow), the role permission is the body, and
+    // explicit session ALLOWS apply last so a user/YOLO grant (`*: allow`) is
+    // never dropped by a role's built-in `ask`. A read-only ceiling is still
+    // enforced separately through `hardPermissions`/`hardRuleset`, so an allow
+    // here cannot lift architect/planner/reviewer past their own deny.
     return Permission.merge(
       rules.filter((rule) => rule.action === "deny"),
       input.agent.permission,
+      rules.filter((rule) => rule.action === "allow"),
     )
   }
 
