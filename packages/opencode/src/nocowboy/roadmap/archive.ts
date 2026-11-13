@@ -913,6 +913,12 @@ function settleReviewsUnlocked(
      * status `merged` — only a full completion audit promotes.
      */
     promote?: boolean
+    /**
+     * Whether a passing settle archives terminal rows. A wave settles one
+     * feature at a time and archives at its own checkpoints, so it passes
+     * `false` here and pays for one archive per checkpoint instead of per row.
+     */
+    archive?: boolean
   },
 ): SettleReviewsResult {
   const empty: SettleReviewsResult = { ok: false, promoted: [], returned: [], skipped: [], warnings: [] }
@@ -988,7 +994,7 @@ function settleReviewsUnlocked(
   }
 
   // Only a promoting (full) PASS archives: a scoped PASS moved nothing.
-  const archived = audit.ok && promote ? archiveTerminalFeatures(root) : undefined
+  const archived = audit.ok && promote && options?.archive !== false ? archiveTerminalFeatures(root) : undefined
   if (archived && !archived.ok) warnings.push(`roadmap archive failed: ${archived.error ?? "unknown error"}`)
   if (archived) warnings.push(...archived.warnings)
   return {

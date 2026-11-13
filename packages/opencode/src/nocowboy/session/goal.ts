@@ -77,10 +77,24 @@ export type Goal = {
     command?: string
     /**
      * The attempt never reached a verdict (cancelled, timed out, killed by a
-     * signal). Not a code failure: it must not suppress the automatic retry at
-     * the same HEAD, or the run stays "audit pending" with nothing to fix.
+     * signal). Not a code failure: it is retried at the same HEAD, but only
+     * while it keeps making progress — see `interruptedStreak`.
      */
     interrupted?: boolean
+    /** Why the attempt never reached a verdict (cancel signal, timeout, kill). */
+    interruptedReason?: string
+    /**
+     * Consecutive interrupted attempts at the same (head, done, mode). Three of
+     * them made no progress: the harness stops auto-retrying and escalates
+     * instead of spinning for hours.
+     */
+    interruptedStreak?: number
+    /**
+     * The verdict covered only part of its scope (wave budget or feature limit).
+     * Real progress is on disk and the next run resumes from the remainder, so
+     * the audit is due again at the same state instead of being considered done.
+     */
+    partial?: boolean
     /**
      * Which audit produced this verdict. Absent on goals written before audit
      * scoping existed, which were all full completion audits. A `scoped`
@@ -222,11 +236,50 @@ export function auditAttemptNeeded(input: {
   // instead of handing the audit to the conductor as a permanent "pending"
   // step. `done` is included because a promotion changes the state the verdict
   // covers even when the HEAD is unchanged.
-  if (input.last && !input.last.interrupted && input.last.head === input.head && input.last.done === input.done) {
+  if (input.last) {
     const lastMode: AuditMode = input.last.mode ?? "full"
-    if (input.mode === undefined || lastMode === input.mode) return false
+    const sameState =
+      input.last.head === input.head &&
+      input.last.done === input.done &&
+      (input.mode === undefined || lastMode === input.mode)
+    if (input.last.interrupted) {
+      // A bounded retry, not an infinite one: three interrupted attempts at the
+      // same (head, done, mode) made no progress. Re-running unchanged is a
+      // spin (2 h 03 min / 17 runs on PM4), so stop and let the harness
+      // escalate. A new HEAD or done count re-arms the audit.
+      if (sameState && (input.last.interruptedStreak ?? 1) >= 3) return false
+    } else if (sameState && input.last.partial !== true) {
+      // A partial wave stopped on its budget with work still on disk: the next
+      // turn resumes from the remaining merged rows.
+      return false
+    }
   }
   return true
+}
+
+/**
+ * The consecutive-interruption counter stored with the next verdict.
+ *
+ * Only an interruption counts: a real verdict resets it. The counter grows only
+ * while the audit is stuck at the same state, which is exactly the spin this
+ * guard exists to stop.
+ */
+export function nextInterruptedStreak(input: {
+  last?: Goal["audit"]
+  head: string
+  done: number
+  mode: AuditMode
+  interrupted: boolean
+}): number {
+  if (!input.interrupted) return 0
+  const last = input.last
+  const sameState =
+    last?.interrupted === true &&
+    last.head === input.head &&
+    last.done === input.done &&
+    (last.mode ?? "full") === input.mode
+  if (!sameState) return 1
+  return (last?.interruptedStreak ?? 1) + 1
 }
 
 /**
@@ -309,6 +362,14 @@ function read(sessionID: string): Goal | undefined {
               ok: parsed.audit.ok,
               at: typeof parsed.audit.at === "number" ? parsed.audit.at : Date.now(),
               ...(typeof parsed.audit.command === "string" ? { command: parsed.audit.command } : {}),
+              ...(parsed.audit.interrupted === true ? { interrupted: true } : {}),
+              ...(typeof parsed.audit.interruptedReason === "string"
+                ? { interruptedReason: parsed.audit.interruptedReason }
+                : {}),
+              ...(typeof parsed.audit.interruptedStreak === "number" && parsed.audit.interruptedStreak >= 0
+                ? { interruptedStreak: parsed.audit.interruptedStreak }
+                : {}),
+              ...(parsed.audit.partial === true ? { partial: true } : {}),
               ...(parsed.audit.mode === "full" || parsed.audit.mode === "scoped" || parsed.audit.mode === "completion"
                 ? { mode: parsed.audit.mode }
                 : {}),
@@ -427,6 +488,10 @@ export namespace GoalService {
       ok: boolean
       command?: string
       interrupted?: boolean
+      interruptedReason?: string
+      interruptedStreak?: number
+      /** The wave stopped before draining its scope; merge debt is not settled. */
+      partial?: boolean
       mode?: AuditMode
       scope?: AuditScope
     },
@@ -434,7 +499,9 @@ export namespace GoalService {
     const goal = read(sessionID)
     if (!goal?.roadmap) return
     goal.audit = { ...audit, at: Date.now() }
-    if (audit.ok && (audit.mode ?? "full") !== "scoped") goal.mergedSinceAudit = 0
+    // A partial wave made real, durable progress but did not drain the merge
+    // debt: keep it so the next run still audits the remainder.
+    if (audit.ok && (audit.mode ?? "full") !== "scoped" && !audit.partial) goal.mergedSinceAudit = 0
     goal.preflight = false
     write(sessionID, goal)
   }

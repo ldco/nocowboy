@@ -1332,6 +1332,18 @@ export namespace Autopilot {
       ].join("\n")
     }
     if (input.manual) {
+      if (input.last?.interrupted && (input.last.interruptedStreak ?? 1) >= 3) {
+        // Three interrupted attempts at the same (head, done, mode) made no
+        // progress. Telling the model to run the same audit again is what spun
+        // PM4 for 2 h 03 min; name the cause and the cure instead.
+        return [
+          "COMPLETION AUDIT IS STUCK — escalation P1:",
+          `The audit was interrupted ${input.last.interruptedStreak ?? 1} times at the same HEAD and done-count without reaching a verdict.`,
+          `reason: ${input.last.interruptedReason ?? "the verifier never reached a verdict"}`,
+          "Re-running it unchanged will fail the same way, so the harness stopped the automatic retry.",
+          "Fix the cause first: raise NOCOWBOY_ROADMAP_AUDIT_TIMEOUT_MS, or split the heavy verify directive into smaller commands. Do not promote anything yourself; the harness audits again once the trunk state or the limits change.",
+        ].join("\n")
+      }
       if (input.last?.ok) {
         return [
           "AUDIT ALREADY RAN AT THIS HEAD:",

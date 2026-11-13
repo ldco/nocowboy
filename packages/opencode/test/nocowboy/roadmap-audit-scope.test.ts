@@ -439,9 +439,29 @@ describe("one verdict per HEAD per mode", () => {
     expect(auditAttemptNeeded({ pending: true, inProgress: [], head: "abc", done: 1, last, mode: "full" })).toBe(true)
   })
 
-  test("an interrupted attempt is retried at the same state", () => {
-    const last = { head: "abc", done: 1, ok: false, at: 0, mode: "scoped" as const, interrupted: true }
-    expect(auditAttemptNeeded({ pending: true, inProgress: [], head: "abc", done: 1, last, mode: "scoped" })).toBe(true)
+  test("an interrupted attempt retries only while it makes progress", () => {
+    const base = { pending: true, inProgress: [] as string[], head: "abc", done: 1 }
+    const interrupted = (extra: Record<string, unknown> = {}) => ({
+      head: "abc",
+      done: 1,
+      ok: false,
+      at: 0,
+      mode: "scoped" as const,
+      interrupted: true,
+      ...extra,
+    })
+    // No streak recorded yet: still worth one more try.
+    expect(auditAttemptNeeded({ ...base, last: interrupted(), mode: "scoped" })).toBe(true)
+    expect(auditAttemptNeeded({ ...base, last: interrupted({ interruptedStreak: 2 }), mode: "scoped" })).toBe(true)
+    // Three no-progress interruptions at one (head, done, mode) stop the spin.
+    expect(auditAttemptNeeded({ ...base, last: interrupted({ interruptedStreak: 3 }), mode: "scoped" })).toBe(false)
+    // A fix commit (new head) or a promotion (new done) re-arms it.
+    expect(
+      auditAttemptNeeded({ ...base, last: interrupted({ interruptedStreak: 3, head: "def" }), mode: "scoped" }),
+    ).toBe(true)
+    expect(
+      auditAttemptNeeded({ ...base, last: interrupted({ interruptedStreak: 3, done: 2 }), mode: "scoped" }),
+    ).toBe(true)
   })
 
   test("a changed HEAD re-arms the same mode", () => {

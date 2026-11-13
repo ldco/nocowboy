@@ -3,7 +3,7 @@ import { Duration, Effect, Fiber, Schema } from "effect"
 import path from "node:path"
 import { existsSync } from "node:fs"
 import { InstanceState } from "@/effect/instance-state"
-import { GoalService, auditPending } from "@/nocowboy/session/goal"
+import { GoalService, auditPending, nextInterruptedStreak } from "@/nocowboy/session/goal"
 import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - build identity / stale-state guard
 import {
   describeSkippedDirectives,
@@ -210,20 +210,32 @@ export const CompletionAuditTool = Tool.define(
           }
 
           if (goal?.roadmap) {
+            const ranMode = result.mode ?? (params.scope ?? "completion")
             GoalService.setAudit(ctx.sessionID, {
               done: result.done,
               head: result.head,
               ok: result.ok,
               ...(result.command ? { command: result.command } : {}),
               ...(result.interrupted ? { interrupted: true } : {}),
-              mode: result.mode ?? (params.scope ?? "completion"),
+              ...(result.interruptedReason ? { interruptedReason: result.interruptedReason } : {}),
+              interruptedStreak: nextInterruptedStreak({
+                last: goal.audit,
+                head: result.head,
+                done: result.done,
+                mode: ranMode,
+                interrupted: result.interrupted === true,
+              }),
+              ...(result.partial ? { partial: true } : {}),
+              mode: ranMode,
               ...(result.scope ? { scope: result.scope } : {}),
             })
           }
           recordAuditOutcome({
             root,
             run: Autopilot.metricsRunId(goal),
-            items: summary.merged,
+            // Only the items this audit moved: an interrupted wave must not
+            // record a failure for rows it never verified.
+            items: [...result.promoted, ...result.returned],
             ok: result.ok,
             ...(result.durationMs !== undefined ? { durationMs: result.durationMs } : {}),
           })

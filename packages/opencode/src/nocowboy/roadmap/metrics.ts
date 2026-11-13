@@ -775,9 +775,12 @@ export function createFileMetricsSink(input: { root: string; run: string; now?: 
 // ── Audit integration ──────────────────────────────────────────────────────
 
 /**
- * Record the outcome of completion-audit for every item that was merged into the trunk.
- * A PASS promotes the item to done; a FAIL returns it to in_progress with an
- * explicit reason. Persisted output is never stored (it may contain paths).
+ * Record the outcome of completion-audit for the items the audit actually MOVED
+ * (`promoted` + `returned`), never for the whole merged batch. An interrupted
+ * wave verifies only part of its scope; recording `summary.merged` would mark
+ * rows it never reached as failed. A PASS promotes the item to done; a FAIL
+ * returns it to in_progress with an explicit reason. Persisted output is never
+ * stored (it may contain paths).
  */
 export function recordAuditOutcome(input: {
   root: string
