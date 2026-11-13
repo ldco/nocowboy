@@ -576,6 +576,54 @@ export function hubEndedChain(input: { role?: string; wroteRoute: boolean }): bo
   return input.role === "auto" && !input.wroteRoute
 }
 
+/**
+ * The next chain action when a hop ended on prose without a directive.
+ *
+ * A chain that already hopped must never end silently: losing the work is more
+ * expensive than one extra hub turn. So a hopped turn that SPOKE (produced
+ * text) without writing a directive gets the one nudge even when the finished
+ * role cannot be attributed to the hub — which is exactly what happened on
+ * 2026-11-13: reviewer→auto, the auto closing prose carried no `#route`, the
+ * directive scan resolved an older role's message, `hubEndedChain` said "not
+ * the hub", and `hop=4 stop=no-directive` ended the chain with nothing routed.
+ *
+ * Existing behaviour is preserved everywhere else: an unparsable directive is
+ * still a loud stop, a silent (textless) turn is a dead provider rather than a
+ * forgotten route, and the nudge stays bounded to one per prompt turn.
+ */
+export function hubActionAfterHop(input: {
+  hop: number
+  nudged: boolean
+  wroteRoute: boolean
+  spoke: boolean
+  hubEnded: boolean
+}): "nudge" | "stop" | "skip" {
+  if (input.hop > 0 && !input.nudged && !input.wroteRoute && input.spoke) return "nudge"
+  return hubChainAction(input)
+}
+
+/**
+ * The role that just finished a hop.
+ *
+ * The last hop's target is the authority. `handoffSourceOf` scans the turn for
+ * the message that CARRIES a directive, so after a hop into `auto` (whose
+ * closing prose has none) it can resolve to an older role's message. Reading
+ * that message's agent as "the role that finished" made the hub look like a
+ * role that owed a `#route`, `hubEndedChain` returned false, and the chain
+ * stopped silently right after reviewer→auto instead of nudging the hub
+ * (2026-11-13: hop=4 `stop=no-directive`, no `handoff chain nudged` line).
+ */
+export function finishedRole(input: {
+  /** The agent the previous hop handed the turn to. */
+  routedAgent?: string
+  /** The agent recorded on the message the directive scan resolved to. */
+  messageAgent?: string
+  /** The prompt's current agent, when the message has no agent. */
+  current?: string
+}): string | undefined {
+  return input.routedAgent ?? input.messageAgent ?? input.current
+}
+
 /** The user-facing explanation of a stopped handoff. Besides the dropped
  * targets, this covers the other silent exits: a chain longer than the hop
  * budget (`hop-limit`), a routed agent that echoed its assignment (`echo`) and

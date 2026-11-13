@@ -57,6 +57,8 @@ import {
   hasRouteDirective,
   hubChainAction,
   hubEndedChain,
+  hubActionAfterHop,
+  finishedRole,
   routeCandidateLine,
   isTerminalRoute,
   pipelineDefault,
@@ -2151,7 +2153,17 @@ export const layer = Layer.effect(
                   msg.info.role === "assistant" &&
                   (msg.info.error !== undefined || (msg.info as { finish?: string }).finish === "error"),
               )
-              const role = routedAgent ?? (source.info.role === "assistant" ? source.info.agent : current)
+              // nocowboy_change: the last hop's target is the authority on who
+              // just finished. The anchor scan resolves to an older role's message
+              // when that is the one carrying a directive, and reading its agent
+              // made the hub look like a role that owed a `#route` — the chain
+              // stopped silently right after reviewer→auto instead of nudging the
+              // hub (2026-11-13, hop=4 stop=no-directive).
+              const role = finishedRole({
+                routedAgent,
+                messageAgent: source.info.role === "assistant" ? source.info.agent : undefined,
+                current,
+              })
               // A directive already consumed as a handoff source is an OLDER
               // message, not this turn's attempt: the anchor scan finds it again
               // on every step. Counting it made a role's own prose look like a
@@ -2226,20 +2238,34 @@ export const layer = Layer.effect(
                   break
                 }
               }
+              // The hub is the only router, so its turn ending with prose is
+              // how a completed chain finishes — but it is also what a
+              // forgotten directive looks like. `hasRouteAttempt` keeps a
+              // written-but-unparsable route (`#route:` with no target) loud.
+              // The decision carries its inputs in the log: a silent stop used
+              // to leave no way to tell "the hub finished" from "the hub was
+              // not recognised" (2026-11-13).
+              const wroteRouteLine = hasRouteAttempt(routeText)
+              const spoke = assistantText(source).trim().length > 0
+              const hubEnded = hubEndedChain({ role, wroteRoute: wroteRouteLine })
+              const hubAction = hubActionAfterHop({
+                hop,
+                nudged: hubNudged,
+                wroteRoute: wroteRouteLine,
+                spoke,
+                hubEnded,
+              })
               if (!handoff) {
-                // The hub is the only router, so its turn ending with prose is
-                // how a completed chain finishes — but it is also what a
-                // forgotten directive looks like. `hasRouteAttempt` keeps a
-                // written-but-unparsable route (`#route:` with no target) loud.
-                const hubEnded = hubEndedChain({ role, wroteRoute: hasRouteAttempt(routeText) })
-                const action = hubChainAction({ hubEnded, hop, nudged: hubNudged })
-                if (action === "skip") {
+                if (hubAction === "skip") {
                   handoffLog.info("handoff chain completed", {
                     sessionID: input.sessionID,
                     hop: hopNumber,
                     sourceMessageID,
                     verdict: "none",
                     stop: "completed",
+                    role,
+                    hubEnded,
+                    action: hubAction,
                   })
                   // The hub ended a chain that hopped: that IS the finish
                   // line, so show it as one (green "Run complete"), never as a
@@ -2248,7 +2274,7 @@ export const layer = Layer.effect(
                   if (hop > 0) yield* stopChain("completed", "")
                   break
                 }
-                if (action === "nudge") {
+                if (hubAction === "nudge") {
                   hubNudged = true
                   nudgeHop = true
                   handoffLog.info("handoff chain nudged", {
@@ -2257,6 +2283,9 @@ export const layer = Layer.effect(
                     sourceMessageID,
                     verdict: "none",
                     stop: "nudged",
+                    role,
+                    hubEnded,
+                    action: hubAction,
                   })
                   handoff = {
                     target: "auto",
@@ -2279,6 +2308,9 @@ export const layer = Layer.effect(
                   sourceMessageID,
                   verdict: "none",
                   stop,
+                  role,
+                  hubEnded,
+                  action: hubAction,
                 })
                 if (hop > 0) {
                   yield* stopChain("no-directive", current ?? "")

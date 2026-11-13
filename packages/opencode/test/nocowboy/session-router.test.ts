@@ -3,6 +3,8 @@ import {
   classifyHandoffTarget,
   classifyPipelineTransition,
   describeDroppedHandoff,
+  finishedRole,
+  hubActionAfterHop,
   hubChainAction,
   hubEndedChain,
   isTerminalRoute,
@@ -498,6 +500,58 @@ describe("hubEndedChain — a finished hub turn is a clean end, not a stop", () 
   test("a route the hub wrote but that failed to parse is still a stop", () => {
     // Otherwise a malformed directive would be reported as a successful run.
     expect(hubEndedChain({ role: "auto", wroteRoute: true })).toBe(false)
+  })
+})
+
+describe("finishedRole — the last hop's target outranks the message the scan found", () => {
+  test("a hop into auto is the hub even when the directive scan resolved an older role", () => {
+    // 2026-11-13: reviewer→auto, the closing auto prose carried no directive,
+    // so `handoffSourceOf` returned the reviewer's message. Reading that message's
+    // agent made `hubEndedChain` return false and the chain stopped as
+    // `no-directive` instead of nudging the hub.
+    const role = finishedRole({ routedAgent: "auto", messageAgent: "reviewer" })
+    expect(role).toBe("auto")
+    expect(hubEndedChain({ role, wroteRoute: false })).toBe(true)
+  })
+
+  test("without a recorded hop the message agent is the fallback", () => {
+    expect(finishedRole({ messageAgent: "worker" })).toBe("worker")
+    expect(finishedRole({ current: "auto" })).toBe("auto")
+  })
+
+  test("a chain whose last hop went to worker does not become the hub", () => {
+    const role = finishedRole({ routedAgent: "worker", messageAgent: "reviewer" })
+    expect(role).toBe("worker")
+    expect(hubEndedChain({ role, wroteRoute: false })).toBe(false)
+  })
+})
+
+describe("hubActionAfterHop — a hopped chain never ends silently on prose", () => {
+  test("reviewer→auto ending on prose without a directive gets the nudge", () => {
+    // The production failure (2026-11-13): hop=3 went to auto, auto closed on
+    // prose, the directive scan resolved the reviewer's older message, so
+    // `hubEndedChain` saw "not the hub" and the chain ended `no-directive`.
+    expect(hubActionAfterHop({ hop: 3, nudged: false, wroteRoute: false, spoke: true, hubEnded: false })).toBe("nudge")
+  })
+
+  test("an unparsable route stays a loud stop instead of a nudge", () => {
+    expect(hubActionAfterHop({ hop: 2, nudged: false, wroteRoute: true, spoke: true, hubEnded: false })).toBe("stop")
+  })
+
+  test("one nudge per prompt turn, then the hub's answer stands", () => {
+    expect(hubActionAfterHop({ hop: 3, nudged: true, wroteRoute: false, spoke: true, hubEnded: true })).toBe("skip")
+  })
+
+  test("a textless turn is a dead provider, not a forgotten route", () => {
+    expect(hubActionAfterHop({ hop: 2, nudged: false, wroteRoute: false, spoke: false, hubEnded: false })).toBe("stop")
+  })
+
+  test("a chain that never hopped keeps ordinary chat behaviour", () => {
+    expect(hubActionAfterHop({ hop: 0, nudged: false, wroteRoute: false, spoke: true, hubEnded: true })).toBe("skip")
+  })
+
+  test("the hub's own prose after a nudge is a completed run, not a stop", () => {
+    expect(hubActionAfterHop({ hop: 4, nudged: true, wroteRoute: false, spoke: true, hubEnded: true })).toBe("skip")
   })
 })
 
