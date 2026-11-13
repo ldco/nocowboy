@@ -9,9 +9,9 @@
  *      instance is the failure this design exists to prevent. Over-budget work
  *      is throttled and reclaims into swap; it does not stop.
  *   L2 (event-driven supervision) — a PSI watcher inside the scope blocks in
- *      `poll()` (no timer) and sends SIGUSR2 at 95% of the share, SIGTERM at
- *      99%. The supervisor restarts the product with its own session on a
- *      non-zero exit.
+ *      `poll()` (no timer) and sends SIGUSR1 at 95% of the share (relief). It
+ *      never signals a stop. The supervisor restarts the product once on a
+ *      crash, never on a signal.
  *   L3 (root guard) — `terminal-oom-protection` exempts the terminal, the
  *      compositor and every NoCowboy process from kernel OOM with
  *      `oom_score_adj=-1000`. Without it, the product child is the fallback
@@ -41,6 +41,7 @@ import { parseAnon } from "../memory-stat"
 import { WATCH_MARKER, watchMain } from "./memory-watch" // nocowboy_change - PSI event watcher
 import { trace } from "./trace" // nocowboy_change - HARNESS_TRACE diagnostics
 import { registerOwnTerminal } from "./terminal" // nocowboy_change - terminal-oom-protection
+import { Global } from "@nocowboy/core/global"
 import { BuildIdentity } from "../build-identity"
 import { ensureSlicePool, liveScopes, memoryPlan, poolLine, rebalanceMemory } from "./share"
 
@@ -314,7 +315,7 @@ function printUsage(code: number) {
     "Runs <command> in its own memory-capped scope (harness.slice):",
     `  - MemoryHigh = pool / live instances (throttle); no MemoryMax anywhere`,
     "  - the product is the OOM victim (+1000); the supervisor survives to hand the share back",
-    "  - MemoryHigh throttles; a PSI watcher sends SIGUSR2 at 95% of the share",
+    "  - MemoryHigh throttles; a PSI watcher sends SIGUSR1 (relief) at 95% of the share",
     "    and never terminates the product (ADR-017)",
     "  - a crash (code below 128) is retried once with the session; a signal never is",
   ].join("\n")
@@ -526,7 +527,19 @@ export async function supervisor(
 
   let crashes = 0
   let child: Bun.Subprocess<"inherit", "inherit", "inherit"> | undefined
-  let watcher: Bun.Subprocess<"ignore", "ignore", "inherit"> | undefined
+  let watcher: Bun.Subprocess<"ignore", "ignore", "ignore"> | undefined
+  // The watcher's stderr is diagnostic, not a notification. `inherit` wrote its
+  // warnings straight into the running TUI's prompt area (2026-11-13).
+  let watcherLogFd: number | undefined
+  const closeWatcherLog = () => {
+    if (watcherLogFd === undefined) return
+    try {
+      fs.closeSync(watcherLogFd)
+    } catch {
+      // Already closed.
+    }
+    watcherLogFd = undefined
+  }
   // Leftovers are reaped once per run of the product, and once again on the
   // exit path if a run never got that far (an unstartable command, a throw).
   let reapPending = Boolean(self)
@@ -557,6 +570,13 @@ export async function supervisor(
       // It blocks in poll() on the scope's PSI trigger; no timer, no extra binary.
       if (self && dir) {
         try {
+          const watchLog = path.join(Global.Path.state, "memory-watch.log")
+          try {
+            fs.mkdirSync(path.dirname(watchLog), { recursive: true })
+            watcherLogFd = fs.openSync(watchLog, "a")
+          } catch {
+            watcherLogFd = undefined
+          }
           watcher = spawn(
             [
               ...selfArgv(Bun.main, process.execPath, isCompiledMain(Bun.main)),
@@ -569,9 +589,10 @@ export async function supervisor(
               String(pool),
               self,
             ],
-            { stdin: "ignore", stdout: "ignore", stderr: "inherit" },
+            { stdin: "ignore", stdout: "ignore", stderr: watcherLogFd ?? "ignore" },
           )
         } catch (error) {
+          closeWatcherLog()
           // Losing the watcher degrades pressure handling; losing the product
           // would be worse. Keep running under `memory.high` and say so.
           log(
@@ -582,6 +603,7 @@ export async function supervisor(
       const code = (await child.exited) ?? 1
       watcher?.kill()
       watcher = undefined
+      closeWatcherLog()
       child = undefined
       trace("child:exit", { code, elapsedMs: Date.now() - startedAt })
       // The product is gone, but a proxy it started may not be. Reap the
@@ -617,6 +639,7 @@ export async function supervisor(
     // second instance forever), then give the share back to the survivors.
     if (child && child.exitCode === null) child.kill()
     watcher?.kill()
+    closeWatcherLog()
     if (reapPending) await reapOwnScope()
     if (dir) ensureSlice(dir)
     rebalance(self)

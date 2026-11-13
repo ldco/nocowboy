@@ -6,7 +6,7 @@
  * three files that used to end the product for a resource reason and rejects the
  * machinery coming back:
  *
- *   - memory-watch must not carry a save/SIGTERM action (only SIGUSR2 relief);
+ *   - memory-watch must not carry a save/SIGTERM action (only SIGUSR1 relief);
  *   - launcher must not carry the respawn path (shouldRespawn/resumeArgs/delay);
  *   - memory-admission must not carry requestRestart or signal a pid.
  *
@@ -42,6 +42,33 @@ const RULES: Rule[] = [
     forbid: /SAVE_RATIO/,
   },
   {
+    file: "packages/opencode/src/nocowboy/harness/memory-watch.ts",
+    reason:
+      "relief needs its own signal: SIGUSR2 is the TUI reload/theme signal, and reusing it rebuilt the app under memory pressure (2026-11-13 crash)",
+    forbid: /process\.kill\([^)]*SIGUSR2/,
+  },
+  {
+    file: "packages/opencode/src/nocowboy/harness/memory-watch.ts",
+    reason: "the watcher must send the relief signal",
+    when: /process\.kill\(/,
+    require: /SIGUSR1/,
+    requireReason: "the pressure watcher must send SIGUSR1 (relief), never a signal the TUI treats as reload",
+  },
+  {
+    file: "packages/opencode/src/nocowboy/cli/cmd/tui/thread.ts",
+    reason: "relief must reach the app without a reload: SIGUSR2 reloads the worker, SIGUSR1 only releases caches",
+    when: /process\.on\("SIGUSR2", reload\)/,
+    require: /process\.on\("SIGUSR1", relieve\)/,
+    requireReason: "the TUI must route SIGUSR1 to relief, separately from the SIGUSR2 reload",
+  },
+  {
+    file: "packages/opencode/src/index.ts",
+    reason: "the relief signal must never terminate the product: the entrypoint keeps a handler",
+    when: /Heap\.start\(\)/,
+    require: /process\.on\("SIGUSR1"/,
+    requireReason: "the entrypoint must install a SIGUSR1 handler so the default terminate action cannot apply",
+  },
+  {
     file: "packages/opencode/src/nocowboy/harness/launcher.ts",
     reason: "the old respawn machinery is gone; a restart is a single crash retry only",
     forbid: /shouldRespawn|RESPAWN_DELAY_MS/,
@@ -70,7 +97,7 @@ const RULES: Rule[] = [
 
 /** Samples the rules must reject: a gate that cannot catch these is decoration. */
 const SELF_TEST: Record<string, string> = {
-  "packages/opencode/src/nocowboy/harness/memory-watch.ts": ["process.kill(pid, \"SIGTERM\")", "export const SAVE_RATIO = 0.99"].join("\n"),
+  "packages/opencode/src/nocowboy/harness/memory-watch.ts": ["process.kill(pid, \"SIGTERM\")", "process.kill(pid, \"SIGUSR2\")", "export const SAVE_RATIO = 0.99"].join("\n"),
   "packages/opencode/src/nocowboy/harness/launcher.ts": ["const respawn = shouldRespawn(command[0])", "if (!respawn || code === 0) return code", "await sleep(RESPAWN_DELAY_MS)", "const next = resumeArgs(file)"].join("\n"),
   "packages/opencode/src/nocowboy/session/memory-admission.ts": ["requestRestart(\"exhausted\")", "process.kill(process.pid, \"SIGTERM\")"].join("\n"),
 }

@@ -13,7 +13,9 @@
  * native addon, no compiler at install time.
  *
  * On a stall the anon figure decides exactly one thing: at 95% of this
- * instance share it sends SIGUSR2, the app releases caches and keeps running.
+ * instance share it sends SIGUSR1, the app releases caches and keeps running.
+ * SIGUSR1 on purpose: SIGUSR2 is the TUI's reload/theme signal, and reusing it
+ * made memory relief rebuild the app under pressure (the 2026-11-13 crash).
  * The watcher never terminates the product (ADR-017): above 95% the kernel
  * `memory.high` throttle is the only pressure, and the turn stays alive.
  *
@@ -381,9 +383,9 @@ export async function watchMain(argv: readonly string[]): Promise<number> {
     if (action === "warn" && Date.now() - lastWarn >= WARN_INTERVAL_MS) {
       trace("watcher:warn", { pid, anon, share, spawnShare: shareBytes })
       lastWarn = Date.now()
-      console.error(`harness: memory watcher: anon ${anon} >= 95% of ${share}; SIGUSR2 ${pid} (release caches)`)
+      console.error(`harness: memory watcher: anon ${anon} >= 95% of ${share}; SIGUSR1 ${pid} (release caches)`)
       try {
-        process.kill(pid, "SIGUSR2")
+        process.kill(pid, "SIGUSR1")
       } catch {
         return stop("warn-signal-failed")
       }

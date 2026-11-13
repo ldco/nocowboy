@@ -165,6 +165,14 @@ let cli = yargs(args)
     const { Heap } = await import("./cli/heap")
     Heap.start()
 
+    // The harness watcher relieves memory pressure with SIGUSR1. Every product
+    // process keeps a handler so the default action (terminate) can never apply,
+    // even for a command with no relief hook. The TUI adds the real cache
+    // release on the same signal; SIGUSR2 stays the dev reload/theme signal and
+    // must never be used for relief (reloading under pressure killed the TUI,
+    // 2026-11-13).
+    process.on("SIGUSR1", () => {})
+
     // ADR-013: no periodic memory watcher. The long-lived server samples its own
     // scope at the checkpoint that is about to allocate, exactly like the TUI
     // worker, and the kernel's memory.max is the last line of defence.

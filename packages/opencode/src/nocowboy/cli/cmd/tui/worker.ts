@@ -104,7 +104,7 @@ async function compactViewedUnderPressure() {
 // sessions is a relief hook here, not a timer: it rides whichever checkpoint
 // fires, so an idle instance creates no interval at all.
 MemoryBudget.registerRelief("viewed-session-compaction", compactViewedUnderPressure)
-// The supervisor warns with SIGUSR2 before it would ever kill (ADR-013).
+// The supervisor warns with SIGUSR1 (relief; SIGUSR2 is the TUI reload).
 MemoryBudget.installPressureSignalHandler()
 // Configure the admission ceiling without arming the periodic monitor: the
 // ceiling must be known, the 15-second sampler is what we are removing.
@@ -186,6 +186,12 @@ export const rpc = {
         yield* disposeAllInstancesAndEmitGlobalDisposed({ swallowErrors: true })
       }),
     )
+  },
+  async relieve() {
+    // Memory-pressure relief (SIGUSR1 from the harness watcher). Deliberately
+    // NOT `reload`: disposing every instance under pressure is what killed the
+    // TUI when the watcher reused the reload signal (2026-11-13).
+    await MemoryBudget.relieve()
   },
   async shutdown() {
     Log.Default.info("worker shutting down")

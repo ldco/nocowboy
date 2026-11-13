@@ -1,7 +1,7 @@
 /**
  * The supervisor's warning signal must be survivable (ADR-013).
  *
- * It used to send SIGTERM at 85% of the scope cap. Now it warns with SIGUSR2
+ * It used to send SIGTERM at 85% of the scope cap. Now it warns with SIGUSR1
  * and the process must keep running: this test installs the handler, emits the
  * signal, and asserts the process is still alive and the handler left no
  * listener behind.
@@ -17,20 +17,20 @@ afterEach(() => {
 })
 
 describe("installPressureSignalHandler", () => {
-  test("installs and removes exactly one SIGUSR2 listener", () => {
-    const before = process.listenerCount("SIGUSR2")
+  test("installs and removes exactly one SIGUSR1 listener", () => {
+    const before = process.listenerCount("SIGUSR1")
     off = installPressureSignalHandler()
-    expect(process.listenerCount("SIGUSR2")).toBe(before + 1)
+    expect(process.listenerCount("SIGUSR1")).toBe(before + 1)
     off()
-    expect(process.listenerCount("SIGUSR2")).toBe(before)
+    expect(process.listenerCount("SIGUSR1")).toBe(before)
     off = undefined
   })
 
   test("a warning does not terminate the process", () => {
     off = installPressureSignalHandler()
-    // Emitting is the in-process equivalent of the supervisor's kill(SIGUSR2);
+    // Emitting is the in-process equivalent of the supervisor's kill(SIGUSR1);
     // a default handler would abort and fail the whole test run.
-    process.emit("SIGUSR2")
+    process.emit("SIGUSR1")
     expect(process.pid).toBeGreaterThan(0)
   })
 
@@ -40,6 +40,6 @@ describe("installPressureSignalHandler", () => {
     a()
     a()
     b()
-    expect(process.listenerCount("SIGUSR2")).toBe(0)
+    expect(process.listenerCount("SIGUSR1")).toBe(0)
   })
 })

@@ -612,19 +612,19 @@ export function relieveMemoryNow(): Promise<MemoryEvaluation> {
  * Handle the supervisor's warning signal (ADR-013, intermediate step).
  *
  * The harness supervisor used to SIGTERM at 85% of the scope. It now warns at
- * 97% with SIGUSR2 and kills only at 99%. This handler makes the warning
+ * 97% with SIGUSR1 and kills only at 99%. This handler makes the warning
  * useful: release caches and keep running instead of waiting to be killed.
  * Returns an unsubscribe function (tests install and remove it).
  */
 export function installPressureSignalHandler(): () => void {
   if (typeof process === "undefined" || typeof process.on !== "function") return () => undefined
   const handler = () => {
-    memoryLog.warn("SIGUSR2 memory pressure: releasing caches and staying alive")
+    memoryLog.warn("SIGUSR1 memory pressure: releasing caches and staying alive")
     void relieveMemoryNow()
   }
-  process.on("SIGUSR2", handler)
+  process.on("SIGUSR1", handler)
   return () => {
-    if (typeof process.off === "function") process.off("SIGUSR2", handler)
+    if (typeof process.off === "function") process.off("SIGUSR1", handler)
   }
 }
 

@@ -295,9 +295,20 @@ export const TuiThreadCommand = cmd({
           })
         })
       }
+      // Memory relief is its own signal: SIGUSR2 reloads the worker, and doing
+      // that under memory pressure was the 2026-11-13 crash. SIGUSR1 only
+      // releases caches.
+      const relieve = () => {
+        client.call("relieve", undefined).catch((err) => {
+          Log.Default.warn("worker memory relief failed", {
+            error: errorMessage(err),
+          })
+        })
+      }
       process.on("uncaughtException", error)
       process.on("unhandledRejection", error)
       process.on("SIGUSR2", reload)
+      process.on("SIGUSR1", relieve)
 
       let stopped = false
       const stop = async () => {
@@ -306,6 +317,7 @@ export const TuiThreadCommand = cmd({
         process.off("uncaughtException", error)
         process.off("unhandledRejection", error)
         process.off("SIGUSR2", reload)
+        process.off("SIGUSR1", relieve)
         await withTimeout(client.call("shutdown", undefined), 5000).catch((error) => {
           Log.Default.warn("worker shutdown failed", {
             error: errorMessage(error),
