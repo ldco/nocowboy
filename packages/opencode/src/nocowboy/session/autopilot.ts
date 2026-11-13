@@ -16,6 +16,7 @@ import { readRoadmapMerged } from "@/nocowboy/roadmap/archive"
 import { MessageID, PartID, type SessionID } from "@/session/schema"
 import type { MessageV2 } from "@/session/message-v2"
 import { ROADMAP_PARALLEL_MAX, formatMaxTurns, type Goal } from "./goal"
+import type { AuditLast } from "@/nocowboy/roadmap/audit-attempts"
 import { roadmapGate } from "./stage-machine" // nocowboy_change - deterministic stage gate
 import { isKnownStatus, normalizeStatus } from "@/nocowboy/roadmap/status"
 import { buildTouchMap, previousChangedPaths, readDeclaredZone, type TouchMap } from "@/nocowboy/roadmap/touch-map"
@@ -1318,7 +1319,7 @@ export namespace Autopilot {
   export function auditInstruction(input: {
     pending: boolean
     merged?: number
-    last?: Goal["audit"]
+    last?: AuditLast
     inProgress?: string[]
     /** The harness already failed this audit at the same HEAD/done state. */
     manual?: boolean

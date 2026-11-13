@@ -6,14 +6,26 @@ import { InstanceState } from "@/effect/instance-state"
 import { GoalService, auditPending, nextInterruptedStreak } from "@/nocowboy/session/goal"
 import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - build identity / stale-state guard
 import {
+  auditAttemptFrom,
   describeSkippedDirectives,
+  escalateStuckAudit,
   formatResult,
+  head,
   readAuditMetrics,
   readRoadmapFile,
   resolveAuditCommand,
   run,
   summarize,
 } from "@/nocowboy/roadmap/audit"
+import {
+  effectiveLast,
+  escalationNeeded,
+  latestAttempt,
+  readAuditAttempts,
+  recordAuditAttempt,
+  type AuditAttempt,
+  type AuditState,
+} from "@/nocowboy/roadmap/audit-attempts"
 import { Autopilot } from "@/nocowboy/session/autopilot"
 import { recordAuditOutcome } from "@/nocowboy/roadmap/metrics"
 import { formatResumeState, resumeState } from "@/nocowboy/roadmap/resume-state"
@@ -137,6 +149,9 @@ export const CompletionAuditTool = Tool.define(
                 last
                   ? `last audit: ${last.mode === "scoped" ? "SCOPED " : ""}${last.ok ? "PASS" : "FAIL"} at ${new Date(last.at).toISOString()} — ${last.done} done, head ${last.head.slice(0, 12)}${last.command ? ` — ${last.command}` : ""}${last.scope ? ` — scope ${last.scope.features.length} feature(s)` : ""}`
                   : "last audit: none recorded in this run",
+                // The durable record is what a resumed run inherits; naming it
+                // here is how a human sees the spin instead of rereading logs.
+                ...formatAttemptLine(readAuditAttempts(root)),
                 ...(metrics
                   ? [`audit runs recorded: ${metrics.runs} (full ${metrics.fullRuns}, scoped ${metrics.scopedRuns}, completion ${metrics.completionRuns})`]
                   : []),
@@ -168,6 +183,39 @@ export const CompletionAuditTool = Tool.define(
                 ...(skipped.length > 0 ? ["", "Directives this audit would NOT run:", ...skipped] : []),
               ].join("\n"),
               metadata: { ok: false, due: true },
+            }
+          }
+
+          // Three interruptions at one state made no progress: re-running the
+          // same audit unchanged is the spin itself. `force` is the deliberate
+          // override, the same flag the in-progress refusal uses.
+          const guardMode = params.scope ?? "completion"
+          const guardHead = head(root)
+          const guardState: AuditState = { head: guardHead, done: summary.done, mode: guardMode }
+          const guardLast = effectiveLast({
+            root,
+            goalLast: goal?.audit,
+            head: guardHead,
+            done: summary.done,
+            mode: guardMode,
+          })
+          if (
+            goal?.roadmap &&
+            !params.force &&
+            guardLast?.interrupted === true &&
+            (guardLast.interruptedStreak ?? 1) >= 3
+          ) {
+            if (escalationNeeded({ recorded: latestAttempt(readAuditAttempts(root), guardState), last: guardLast })) {
+              escalateStuckAudit(root, ctx.sessionID, guardState, guardLast)
+            }
+            return {
+              title: "Completion audit stuck",
+              output: [
+                Autopilot.auditInstruction({ pending: true, merged: goal.mergedSinceAudit, last: guardLast, manual: true }),
+                "",
+                "Refusing to re-run the identical audit. Use force=true only after changing the cause or the limits.",
+              ].join("\n"),
+              metadata: { ok: false, stuck: true, attempt: guardLast },
             }
           }
 
@@ -211,6 +259,20 @@ export const CompletionAuditTool = Tool.define(
 
           if (goal?.roadmap) {
             const ranMode = result.mode ?? (params.scope ?? "completion")
+            const lastForState = effectiveLast({
+              root,
+              goalLast: goal.audit,
+              head: result.head,
+              done: result.done,
+              mode: ranMode,
+            })
+            const interruptedStreak = nextInterruptedStreak({
+              last: lastForState,
+              head: result.head,
+              done: result.done,
+              mode: ranMode,
+              interrupted: result.interrupted === true,
+            })
             GoalService.setAudit(ctx.sessionID, {
               done: result.done,
               head: result.head,
@@ -218,17 +280,12 @@ export const CompletionAuditTool = Tool.define(
               ...(result.command ? { command: result.command } : {}),
               ...(result.interrupted ? { interrupted: true } : {}),
               ...(result.interruptedReason ? { interruptedReason: result.interruptedReason } : {}),
-              interruptedStreak: nextInterruptedStreak({
-                last: goal.audit,
-                head: result.head,
-                done: result.done,
-                mode: ranMode,
-                interrupted: result.interrupted === true,
-              }),
+              interruptedStreak,
               ...(result.partial ? { partial: true } : {}),
               mode: ranMode,
               ...(result.scope ? { scope: result.scope } : {}),
             })
+            recordAuditAttempt(root, auditAttemptFrom(result, ranMode, interruptedStreak))
           }
           recordAuditOutcome({
             root,
@@ -277,3 +334,24 @@ export const CompletionAuditTool = Tool.define(
     }
   }),
 )
+
+/**
+ * The durable attempt line: what a resumed run inherits. It is shown in status
+ * so a stuck audit is visible as "tried three times, promoted nothing", not as
+ * an unexplained fifteen-minute wait.
+ */
+function formatAttemptLine(attempts: readonly AuditAttempt[]): string[] {
+  const attempt = attempts.at(-1)
+  if (!attempt) return []
+  const verdict = attempt.interrupted
+    ? `interrupted #${attempt.interruptedStreak ?? 1}`
+    : attempt.ok
+      ? "PASS"
+      : "FAIL"
+  const promoted =
+    attempt.scopeSize !== undefined ? `${attempt.promoted ?? 0}/${attempt.scopeSize} promoted` : undefined
+  return [
+    `last attempt (project): ${verdict} at head ${attempt.head.slice(0, 12)}, done ${attempt.done}${attempt.mode ? `, mode ${attempt.mode}` : ""}${promoted ? `, ${promoted}` : ""}${attempt.interruptedReason ? ` — ${attempt.interruptedReason}` : ""}`,
+    ...(attempt.escalated ? ["P1 escalation already recorded for this state."] : []),
+  ]
+}

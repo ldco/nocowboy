@@ -8,6 +8,7 @@
 // same runner for manual re-runs and status.
 
 import { createHash } from "node:crypto"
+import * as Log from "@nocowboy/core/util/log"
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { Global } from "@nocowboy/core/global"
@@ -56,10 +57,25 @@ import {
   nextInterruptedStreak,
   type Goal,
 } from "@/nocowboy/session/goal"
+import {
+  effectiveLast,
+  escalationNeeded,
+  latestAttempt,
+  markAttemptEscalated,
+  readAuditAttempts,
+  recordAuditAttempt,
+  type AuditAttempt,
+  type AuditLast,
+  type AuditState,
+} from "@/nocowboy/roadmap/audit-attempts"
+import { BuildIdentity } from "@/nocowboy/build-identity"
+import { callTool } from "@/nocowboy/nutausik-client"
 import { emptyTokens } from "@/nocowboy/phase-cost"
 import { recordPhase } from "@/nocowboy/phase-cost-store"
 import * as FullAudit from "@/nocowboy/audit/full-report" // nocowboy_change - full audit report after the run
 import { batchReviewPromotionGate } from "@/nocowboy/audit/batch-review/production"
+
+const log = Log.create({ service: "roadmap.audit" })
 
 /**
  * Cost counters for one audit. Scope size / directives / duration / the
@@ -2457,6 +2473,51 @@ async function worktreesBlockingAudit(root: string): Promise<string[]> {
 }
 
 /**
+ * The durable form of one audit attempt. Written after every attempt that
+ * actually started — including an interruption — so the next session can decide
+ * "this state has been tried three times" without asking the old session.
+ */
+export function auditAttemptFrom(result: AuditRun, mode: AuditMode, interruptedStreak: number): AuditAttempt {
+  return {
+    head: result.head,
+    done: result.done,
+    ok: result.ok,
+    at: Date.now(),
+    mode,
+    interruptedStreak,
+    promoted: result.promoted.length,
+    returned: result.returned.length,
+    ...(result.command ? { command: result.command } : {}),
+    ...(result.interrupted ? { interrupted: true } : {}),
+    ...(result.interruptedReason ? { interruptedReason: result.interruptedReason } : {}),
+    ...(result.partial ? { partial: true } : {}),
+    ...(result.wave ? { remaining: result.wave.remaining } : {}),
+    ...(result.scope ? { scopeSize: result.scope.features.length } : {}),
+    ...(result.durationMs >= 0 ? { durationMs: result.durationMs } : {}),
+    buildId: BuildIdentity.id(),
+  }
+}
+
+/**
+ * File the P1 once per stuck state. The flag is written before the call: a dead
+ * memory daemon must not turn "escalate once" into "escalate every turn" — the
+ * tool output still names the cause and the cure.
+ */
+export function escalateStuckAudit(root: string, sessionID: string, state: AuditState, last: AuditLast): void {
+  markAttemptEscalated(root, state, last)
+  const reason = [
+    `Completion audit is stuck at head ${state.head.slice(0, 12)}, done ${state.done}, mode ${state.mode ?? "full"}: ${last.interruptedStreak ?? 3} consecutive interruptions without a verdict.`,
+    `reason: ${last.interruptedReason ?? "the verifier never reached a verdict"}`,
+    "The harness stopped the automatic retry — re-running it unchanged spins. Cure: raise NOCOWBOY_ROADMAP_AUDIT_TIMEOUT_MS or split the heavy verify directive into smaller commands. A new HEAD or a promotion re-arms the audit.",
+  ].join("\n")
+  callTool("nutausik_escalate", { severity: "P1", agent: "harness", reason }, { projectDir: root, sessionID })
+    .then((result) => {
+      if (!result.ok) log.warn("failed to record stuck-audit escalation", { code: result.error.code })
+    })
+    .catch((error) => log.warn("stuck-audit escalation rejected", { error: String(error) }))
+}
+
+/**
  * The harness-facing gate: run completion-audit only when it is due, no stage is in
  * progress, and the last failed attempt was at a different HEAD/done state.
  * The loop calls this; keeping the decision here makes it testable end-to-end.
@@ -2502,23 +2563,40 @@ export async function runIfDue(input: {
   // makes the computed value drift from the stored one and every turn replays
   // the audit at an unchanged state. A new HEAD (any merge or fix commit)
   // re-arms it; merged items do not count as done here.
+  //
+  // The verdict comes from the goal OR the project-level attempt record: a
+  // resumed roadmap writes a fresh goal, and without the durable record its
+  // no-progress streak is lost and the same sweep restarts from zero.
+  const state: AuditState = { head: headNow, done: summary.done, mode }
+  const last = effectiveLast({
+    root: input.root,
+    goalLast: input.goal.audit,
+    head: headNow,
+    done: summary.done,
+    mode,
+  })
   if (
     !auditAttemptNeeded({
       pending: true,
       inProgress: [],
       head: headNow,
       done: summary.done,
-      last: input.goal.audit,
+      last,
       mode,
     })
   ) {
+    // Three interruptions at one state made no progress: file the P1 once and
+    // tell the human the cure instead of spawning an identical attempt.
+    if (last && escalationNeeded({ recorded: latestAttempt(readAuditAttempts(input.root), state), last })) {
+      escalateStuckAudit(input.root, input.sessionID, state, last)
+    }
     return {
       pending: true,
       ran: false,
       text: Autopilot.auditInstruction({
         pending: true,
         merged: input.goal.mergedSinceAudit,
-        last: input.goal.audit,
+        last,
         manual: true,
       }),
     }
@@ -2556,6 +2634,22 @@ export async function runIfDue(input: {
   }
 
   const ranMode = result.mode ?? mode
+  // Count the streak against the durable record too: the first attempt after a
+  // resume must continue the sequence instead of restarting at 1.
+  const lastForState = effectiveLast({
+    root: input.root,
+    goalLast: input.goal.audit,
+    head: result.head,
+    done: result.done,
+    mode: ranMode,
+  })
+  const interruptedStreak = nextInterruptedStreak({
+    last: lastForState,
+    head: result.head,
+    done: result.done,
+    mode: ranMode,
+    interrupted: result.interrupted === true,
+  })
   GoalService.setAudit(input.sessionID, {
     done: result.done,
     head: result.head,
@@ -2563,17 +2657,12 @@ export async function runIfDue(input: {
     ...(result.command ? { command: result.command } : {}),
     ...(result.interrupted ? { interrupted: true } : {}),
     ...(result.interruptedReason ? { interruptedReason: result.interruptedReason } : {}),
-    interruptedStreak: nextInterruptedStreak({
-      last: input.goal.audit,
-      head: result.head,
-      done: result.done,
-      mode: ranMode,
-      interrupted: result.interrupted === true,
-    }),
+    interruptedStreak,
     ...(result.partial ? { partial: true } : {}),
     mode: ranMode,
     ...(result.scope ? { scope: result.scope } : {}),
   })
+  recordAuditAttempt(input.root, auditAttemptFrom(result, ranMode, interruptedStreak))
   // Metrics are per item: record only what this audit actually moved. Writing
   // the whole merged batch is how an interrupted audit looked like it had
   // failed every row it never reached.

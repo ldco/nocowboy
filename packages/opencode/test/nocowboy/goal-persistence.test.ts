@@ -233,3 +233,47 @@ describe("turn budget survives a restart", () => {
     expect(GoalService.exhausted("ses_budget2")).toBe(true)
   })
 })
+
+describe("audit state survives a roadmap re-arm", () => {
+  test("a new session inherits the last verdict and the merge debt of the same project", () => {
+    GoalService.set("ses_old", "roadmap", UNBOUNDED_MAX_TURNS, true, true, undefined, undefined, undefined, "/proj/x")
+    GoalService.setAudit("ses_old", {
+      done: 3,
+      head: "abc123",
+      ok: false,
+      mode: "completion",
+      interrupted: true,
+      interruptedReason: "timeout",
+      interruptedStreak: 3,
+    })
+    GoalService.markMerged("ses_old")
+
+    // A resume writes a fresh goal. Without the inherited verdict the guard
+    // would see "never audited" and start the same sweep from zero.
+    GoalService.set("ses_new", "roadmap", UNBOUNDED_MAX_TURNS, true, true, undefined, undefined, undefined, "/proj/x")
+    const goal = GoalService.get("ses_new")!
+    expect(goal.audit?.head).toBe("abc123")
+    expect(goal.audit?.interruptedStreak).toBe(3)
+    expect(goal.audit?.interruptedReason).toBe("timeout")
+    expect(goal.mergedSinceAudit).toBe(1)
+    expect(goal.preflight).toBe(true)
+  })
+
+  test("a run in a different project inherits nothing", () => {
+    GoalService.set("ses_old", "roadmap", UNBOUNDED_MAX_TURNS, true, true, undefined, undefined, undefined, "/proj/x")
+    GoalService.setAudit("ses_old", { done: 3, head: "abc123", ok: true, mode: "completion" })
+
+    GoalService.set("ses_other", "roadmap", UNBOUNDED_MAX_TURNS, true, true, undefined, undefined, undefined, "/proj/y")
+    const goal = GoalService.get("ses_other")!
+    expect(goal.audit).toBeUndefined()
+    expect(goal.mergedSinceAudit).toBeUndefined()
+  })
+
+  test("a non-roadmap goal never inherits audit state", () => {
+    GoalService.set("ses_old", "roadmap", UNBOUNDED_MAX_TURNS, true, true, undefined, undefined, undefined, "/proj/x")
+    GoalService.setAudit("ses_old", { done: 3, head: "abc123", ok: true, mode: "completion" })
+
+    GoalService.set("ses_plain", "all tests pass", 5, false, false, undefined, undefined, undefined, "/proj/x")
+    expect(GoalService.get("ses_plain")?.audit).toBeUndefined()
+  })
+})

@@ -14,12 +14,15 @@ import { CompletionAuditTool, resolveAuditCommand } from "../../src/nocowboy/too
 import {
   auditLockPath,
   formatResult,
+  head,
   readProcStartTime,
   reapStaleVerifiers,
   resolveFullAuditCommand,
   run,
   runIfDue,
 } from "../../src/nocowboy/roadmap/audit"
+import { readAuditAttempts, recordAuditAttempt } from "../../src/nocowboy/roadmap/audit-attempts"
+import { MemoryAdapter } from "../../src/nocowboy/memory-adapter"
 import { tmpdirScoped } from "../fixture/fixture"
 import { testEffect } from "../lib/effect"
 import * as TaskWorktree from "../../src/nocowboy/roadmap/task-worktree"
@@ -37,16 +40,25 @@ const it = testEffect(
 
 const originalGoals = process.env.NOCOWBOY_GOALS_DIR
 const originalLockDir = process.env.NOCOWBOY_AUDIT_LOCK_DIR
+const originalAttempts = process.env.NOCOWBOY_AUDIT_ATTEMPTS_DIR
+const originalMemoryEndpoint = MemoryAdapter.url()
 afterEach(() => {
+  MemoryAdapter.setEndpoint(originalMemoryEndpoint)
   if (originalGoals === undefined) delete process.env.NOCOWBOY_GOALS_DIR
   else process.env.NOCOWBOY_GOALS_DIR = originalGoals
   if (originalLockDir === undefined) delete process.env.NOCOWBOY_AUDIT_LOCK_DIR
   else process.env.NOCOWBOY_AUDIT_LOCK_DIR = originalLockDir
+  if (originalAttempts === undefined) delete process.env.NOCOWBOY_AUDIT_ATTEMPTS_DIR
+  else process.env.NOCOWBOY_AUDIT_ATTEMPTS_DIR = originalAttempts
 })
 
 function setup(root: string, features: Array<Record<string, unknown> & { id: string; status: string }>): string {
   const goals = path.join(root, ".goals")
   process.env.NOCOWBOY_GOALS_DIR = goals
+  process.env.NOCOWBOY_AUDIT_ATTEMPTS_DIR = path.join(root, ".attempts")
+  // A stuck audit files a P1 through the memory endpoint. Never let a test
+  // touch the developer's live NUTAUSIK: point it at a closed port.
+  MemoryAdapter.setEndpoint("http://127.0.0.1:1/mcp")
   mkdirSync(path.join(root, "docs"), { recursive: true })
   // A merged item is by definition after its review gate: give the fixture a
   // proof unless the test is explicitly about a missing one.
@@ -785,6 +797,81 @@ describe("completion_audit tool", () => {
       )
       expect(forced.metadata.ok).toBe(true)
       expect(forced.output).toContain("FORCED")
+    }),
+  )
+
+  it.live("refuses to re-run an audit stuck three times at one state", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "merged", verify: ["true"] }])
+      recordAuditAttempt(root, {
+        head: head(root),
+        done: 0,
+        ok: false,
+        at: Date.now(),
+        mode: "completion",
+        interrupted: true,
+        interruptedReason: "timeout",
+        interruptedStreak: 3,
+        scopeSize: 1,
+        promoted: 0,
+      })
+      const session = "audit-stuck"
+      GoalService.clear(session)
+      GoalService.set(session, "roadmap", 0, true, true)
+
+      const info = yield* CompletionAuditTool
+      const tool = yield* Tool.init(info)
+      const refused = yield* tool.execute({ action: "run" }, context(session)).pipe(
+        Effect.provideService(InstanceRef, instance(root)),
+      )
+      expect(refused.metadata.ok).toBe(false)
+      expect(refused.output).toContain("COMPLETION AUDIT IS STUCK")
+      expect(refused.output).toContain("timeout")
+      // The refusal must not invent an attempt or move the roadmap row.
+      expect(readAuditAttempts(root)).toHaveLength(1)
+      expect(GoalService.get(session)?.audit).toBeUndefined()
+      const row = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8")).features[0]
+      expect(row.status).toBe("merged")
+
+      // force is the deliberate override: it runs and records a real attempt.
+      const forced = yield* tool.execute({ action: "run", force: true }, context(session)).pipe(
+        Effect.provideService(InstanceRef, instance(root)),
+      )
+      expect(forced.metadata.ok).toBe(true)
+      expect(readAuditAttempts(root)).toHaveLength(2)
+      expect(GoalService.get(session)?.audit?.ok).toBe(true)
+    }),
+  )
+
+  it.live("status names the durable attempt a resumed run inherits", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "merged", verify: ["true"] }])
+      recordAuditAttempt(root, {
+        head: head(root),
+        done: 0,
+        ok: false,
+        at: Date.now(),
+        mode: "completion",
+        interrupted: true,
+        interruptedReason: "exit 130",
+        interruptedStreak: 3,
+        scopeSize: 43,
+        promoted: 0,
+      })
+      const session = "audit-status-attempt"
+      GoalService.clear(session)
+      GoalService.set(session, "roadmap", 0, true, true)
+
+      const info = yield* CompletionAuditTool
+      const tool = yield* Tool.init(info)
+      const result = yield* tool.execute({ action: "status" }, context(session)).pipe(
+        Effect.provideService(InstanceRef, instance(root)),
+      )
+      expect(result.output).toContain("last attempt (project): interrupted #3")
+      expect(result.output).toContain("0/43 promoted")
+      expect(result.output).toContain("exit 130")
     }),
   )
 })

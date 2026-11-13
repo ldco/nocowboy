@@ -6,7 +6,7 @@ import { Effect, Layer } from "effect"
 import { CrossSpawnSpawner } from "@nocowboy/core/cross-spawn-spawner"
 import { Agent } from "../../src/agent/agent"
 import * as Truncate from "../../src/tool/truncate"
-import { GoalService, auditAttemptNeeded } from "../../src/nocowboy/session/goal"
+import { GoalService, auditAttemptNeeded, nextInterruptedStreak } from "../../src/nocowboy/session/goal"
 import { Autopilot } from "../../src/nocowboy/session/autopilot"
 import {
   computeAuditScope,
@@ -17,10 +17,19 @@ import {
   auditTimeoutMs,
   describeSkippedDirectives,
   formatResult,
+  head,
   readAuditMetrics,
   run,
   runIfDue,
 } from "../../src/nocowboy/roadmap/audit"
+import {
+  effectiveLast,
+  escalationNeeded,
+  latestAttempt,
+  readAuditAttempts,
+  recordAuditAttempt,
+} from "../../src/nocowboy/roadmap/audit-attempts"
+import { MemoryAdapter } from "../../src/nocowboy/memory-adapter"
 import { tmpdirScoped } from "../fixture/fixture"
 import { testEffect } from "../lib/effect"
 
@@ -38,9 +47,12 @@ const saved = {
   goals: process.env.NOCOWBOY_GOALS_DIR,
   locks: process.env.NOCOWBOY_AUDIT_LOCK_DIR,
   metrics: process.env.NOCOWBOY_AUDIT_METRICS_DIR,
+  attempts: process.env.NOCOWBOY_AUDIT_ATTEMPTS_DIR,
   timeout: process.env.NOCOWBOY_ROADMAP_AUDIT_TIMEOUT_MS,
 }
+const originalMemoryEndpoint = MemoryAdapter.url()
 afterEach(() => {
+  MemoryAdapter.setEndpoint(originalMemoryEndpoint)
   const restore = (key: string, value: string | undefined) => {
     if (value === undefined) delete process.env[key]
     else process.env[key] = value
@@ -48,6 +60,7 @@ afterEach(() => {
   restore("NOCOWBOY_GOALS_DIR", saved.goals)
   restore("NOCOWBOY_AUDIT_LOCK_DIR", saved.locks)
   restore("NOCOWBOY_AUDIT_METRICS_DIR", saved.metrics)
+  restore("NOCOWBOY_AUDIT_ATTEMPTS_DIR", saved.attempts)
   restore("NOCOWBOY_ROADMAP_AUDIT_TIMEOUT_MS", saved.timeout)
 })
 
@@ -55,6 +68,10 @@ function setup(root: string, features: Array<Record<string, unknown> & { id: str
   process.env.NOCOWBOY_GOALS_DIR = path.join(root, ".goals")
   process.env.NOCOWBOY_AUDIT_LOCK_DIR = path.join(root, ".locks")
   process.env.NOCOWBOY_AUDIT_METRICS_DIR = path.join(root, ".metrics")
+  process.env.NOCOWBOY_AUDIT_ATTEMPTS_DIR = path.join(root, ".attempts")
+  // A stuck audit files a P1 through the memory endpoint. Never let a test
+  // touch the developer's live NUTAUSIK: point it at a closed port.
+  MemoryAdapter.setEndpoint("http://127.0.0.1:1/mcp")
   mkdirSync(path.join(root, "docs"), { recursive: true })
   writeFileSync(path.join(root, "docs", "roadmap.json"), JSON.stringify({ versions: [], features }))
   mkdirSync(path.join(root, "scripts"), { recursive: true })
@@ -485,5 +502,139 @@ describe("explicit skipped directives", () => {
       "- b: bun run check",
       "- c: no verify directives",
     ])
+  })
+})
+
+describe("project-level attempt memory", () => {
+  it.live("a fresh session inherits three no-progress interruptions and refuses to start the sweep", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [merged("a")])
+      const current = head(root)
+      recordAuditAttempt(root, {
+        head: current,
+        done: 0,
+        ok: false,
+        at: Date.now(),
+        mode: "completion",
+        interrupted: true,
+        interruptedReason: "exit 130",
+        interruptedStreak: 3,
+        scopeSize: 1,
+        promoted: 0,
+      })
+
+      // A resumed run writes a fresh goal: it carries no audit record of its
+      // own, and only the durable project record can stop the repetition.
+      const session = "resume-stuck"
+      GoalService.clear(session)
+      GoalService.set(session, "roadmap", 0, true, true)
+
+      const first = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
+      )
+      expect(first.pending).toBe(true)
+      expect(first.ran).toBe(false)
+      expect(first.text).toContain("COMPLETION AUDIT IS STUCK")
+      expect(first.text).toContain("exit 130")
+
+      // The P1 is filed once for the state, not once per turn.
+      const attempts = readAuditAttempts(root)
+      expect(attempts).toHaveLength(1)
+      expect(attempts[0]?.escalated).toBe(true)
+      expect(escalationNeeded({ recorded: attempts[0], last: attempts[0]! })).toBe(false)
+
+      const second = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
+      )
+      expect(second.ran).toBe(false)
+      expect(readAuditAttempts(root)).toHaveLength(1)
+      expect(roadmap(root).features.find((item: any) => item.id === "a").status).toBe("merged")
+    }),
+  )
+
+  it.live("a new HEAD re-arms the stuck state and promotes the merged work", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [merged("a")])
+      recordAuditAttempt(root, {
+        head: head(root),
+        done: 0,
+        ok: false,
+        at: Date.now(),
+        mode: "completion",
+        interrupted: true,
+        interruptedStreak: 3,
+        scopeSize: 1,
+      })
+      const session = "resume-rearm"
+      GoalService.clear(session)
+      GoalService.set(session, "roadmap", 0, true, true)
+
+      execFileSync("git", ["commit", "--allow-empty", "-m", "fix the trunk"], { cwd: root })
+
+      const result = yield* Effect.promise(() =>
+        runIfDue({ root, sessionID: session, goal: GoalService.get(session) }),
+      )
+      expect(result.ran).toBe(true)
+      expect(result.pending).toBe(false)
+      const attempts = readAuditAttempts(root)
+      expect(attempts).toHaveLength(2)
+      expect(attempts[1]?.ok).toBe(true)
+      expect(attempts[1]?.promoted).toBe(1)
+      expect(GoalService.get(session)?.audit?.ok).toBe(true)
+    }),
+  )
+
+  it.live("the durable record outranks a stale in-session verdict for the same state", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [])
+      const current = head(root)
+      recordAuditAttempt(root, {
+        head: current,
+        done: 1,
+        ok: false,
+        at: 20,
+        mode: "completion",
+        interrupted: true,
+        interruptedStreak: 3,
+      })
+      const goalLast = {
+        head: current,
+        done: 1,
+        ok: false,
+        at: 10,
+        mode: "completion" as const,
+        interrupted: true,
+        interruptedStreak: 1,
+      }
+      expect(effectiveLast({ root, goalLast, head: current, done: 1, mode: "completion" })?.interruptedStreak).toBe(3)
+
+      // A scoped PASS at the same trunk state must not hide a failing
+      // completion sweep: the guard compares within one mode.
+      recordAuditAttempt(root, { head: current, done: 1, ok: true, at: 30, mode: "scoped" })
+      expect(effectiveLast({ root, goalLast, head: current, done: 1, mode: "completion" })?.interruptedStreak).toBe(3)
+      expect(latestAttempt(readAuditAttempts(root), { head: current, done: 1, mode: "scoped" })?.ok).toBe(true)
+    }),
+  )
+})
+
+describe("progress resets the no-progress guard", () => {
+  test("a promotion changes done and the streak starts over", () => {
+    const last = {
+      head: "abc",
+      done: 1,
+      ok: false,
+      at: 1,
+      mode: "completion" as const,
+      interrupted: true,
+      interruptedStreak: 3,
+    }
+    // A wave that promoted one feature leaves a different done count: it made
+    // progress, so the next interruption is attempt one of a new sequence.
+    expect(nextInterruptedStreak({ last, head: "abc", done: 2, mode: "completion", interrupted: true })).toBe(1)
+    expect(nextInterruptedStreak({ last, head: "abc", done: 1, mode: "completion", interrupted: true })).toBe(4)
+    expect(nextInterruptedStreak({ last, head: "abc", done: 1, mode: "completion", interrupted: false })).toBe(0)
   })
 })

@@ -3,8 +3,8 @@
 **Status:** done
 **Roadmap id:** completion-audit-waves
 **Touches:** `packages/opencode/src/nocowboy/roadmap/audit.ts`,
-`roadmap/archive.ts`, `session/goal.ts`, `session/autopilot.ts`,
-`tool/completion-audit.ts`
+`roadmap/audit-attempts.ts`, `roadmap/archive.ts`, `session/goal.ts`,
+`session/autopilot.ts`, `tool/completion-audit.ts`
 
 ## Problem
 
@@ -56,6 +56,37 @@ batch at once. Two failures followed from that shape:
 - **Metrics** are recorded only for the items an audit actually moved
   (`promoted` + `returned`), never for the whole merged batch.
 
+## Cross-session attempt memory
+
+The bounded retry above lived only in `Goal.audit`, and a goal file is **per
+session**. Resuming a roadmap writes a fresh goal (`GoalService.set`) with
+`preflight: true` and no `audit`, so the harness saw "never audited" and started
+the same 43-feature sweep from zero — the 17-run spin survived every restart.
+
+- **Durable record.** Every attempt that started is appended to
+  `Global.Path.data/roadmap-audit-attempts/<sha1(root)>.json` (override:
+  `NOCOWBOY_AUDIT_ATTEMPTS_DIR`): `head`, `done`, `mode`, `ok`, `interrupted`,
+  `interruptedReason`, `interruptedStreak`, `partial`, `promoted`, `returned`,
+  `remaining`, `scopeSize`, `durationMs`, `buildId`, `escalated`. The ring keeps
+  the last 10 attempts and is replaced atomically (write temp + rename).
+- **The gate reads it.** `effectiveLast` returns the newer of the goal verdict
+  and the durable attempt **for the same `(head, done, mode)`**; a scoped PASS
+  never hides a failing completion sweep. The streak is also counted against it,
+  so the first attempt after a resume continues the sequence instead of
+  restarting at 1.
+- **The re-arm inherits.** `GoalService.set` for a roadmap goal copies `audit`
+  and `mergedSinceAudit` from the most recent run of the same project
+  (`Goal.project`), so a new session sees the merge debt and the last verdict.
+- **Stuck is refused, not retried.** After 3 interruptions at one state
+  `runIfDue` does not start the audit, `completion_audit(action="run")` refuses
+  unless `force: true`, and a P1 escalation is filed once per state
+  (`escalated` flag; the memory endpoint is best-effort and never blocks).
+- **Progress re-arms.** A promotion changes `done`, so the next interruption is
+  attempt one of a new sequence: an interrupted wave resumes from the remainder.
+- **Status names it.** `completion_audit(action="status")` prints
+  `last attempt (project): interrupted #3 at head <sha>, done <n>, mode
+  completion, 0/43 promoted — <reason>`.
+
 ## How to verify
 
 ```bash
@@ -63,7 +94,7 @@ cd packages/opencode
 bun test test/nocowboy/roadmap-audit-wave.test.ts \
          test/nocowboy/roadmap-audit-scope.test.ts \
          test/nocowboy/roadmap-audit-tool.test.ts \
-         test/nocowboy/goal.test.ts
+         test/nocowboy/goal.test.ts test/nocowboy/goal-persistence.test.ts
 bun run typecheck
 ```
 
@@ -73,3 +104,10 @@ from the remainder (T3), identical directives run once (T4), the goal keeps the
 interrupted reason/streak (T6), a stuck audit escalates (T7), and dependencies
 are verified first (T8). An interruption is modelled with `exit 130`, the same
 `128 + signal` branch a killed verifier takes.
+
+`roadmap-audit-scope.test.ts` covers the cross-session half: a fresh goal plus a
+persisted 3-interruption record refuses the sweep and files the P1 once, a new
+HEAD re-arms it and promotes, and a scoped PASS does not shadow a failing
+completion attempt. `goal-persistence.test.ts` covers the inherited
+`audit`/`mergedSinceAudit` and its project scoping. `roadmap-audit-tool.test.ts`
+covers the manual refusal (`force` overrides) and the status line.

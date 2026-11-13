@@ -8,6 +8,7 @@ import { ClientId } from "@/server/client-id"
 import { createRunId } from "@/nocowboy/roadmap/metrics"
 import { capture as captureInstance } from "@/nocowboy/instance"
 import type { AuditMode, AuditScope } from "@/nocowboy/roadmap/audit-scope"
+import type { AuditLast } from "@/nocowboy/roadmap/audit-attempts"
 
 const log = Log.create({ service: "session.goal" })
 
@@ -221,7 +222,7 @@ export function auditAttemptNeeded(input: {
   head: string
   /** Plain done count, matching what `setAudit` stores. Pairs with `head`. */
   done: number
-  last?: Goal["audit"]
+  last?: AuditLast
   /**
    * The audit mode about to run. One verdict per HEAD per mode: a scoped PASS
    * is not a completion verdict, so the completion audit may still run at the
@@ -265,7 +266,7 @@ export function auditAttemptNeeded(input: {
  * guard exists to stop.
  */
 export function nextInterruptedStreak(input: {
-  last?: Goal["audit"]
+  last?: AuditLast
   head: string
   done: number
   mode: AuditMode
@@ -405,6 +406,49 @@ function remove(sessionID: string): void {
   }
 }
 
+/**
+ * Audit state of the most recent roadmap run of the same project.
+ *
+ * A resume writes a fresh goal, and a goal without `audit`/`mergedSinceAudit`
+ * is indistinguishable from "never audited": the harness re-runs the whole
+ * completion sweep. Carrying the last verdict forward keeps the merge debt and
+ * the no-progress guard meaningful across a session boundary. Returns nothing
+ * when the project has no earlier run — a first run must audit normally.
+ */
+function inheritedAudit(
+  sessionID: string,
+  project: string | undefined,
+): Pick<Goal, "audit" | "mergedSinceAudit"> {
+  if (!project) return {}
+  let files: string[]
+  try {
+    files = fs.readdirSync(goalsDir())
+  } catch {
+    return {}
+  }
+  const self = sessionID.replace(/[^A-Za-z0-9._-]/g, "_")
+  let best: Goal | undefined
+  let bestScore = -1
+  for (const file of files) {
+    if (!file.endsWith(".json")) continue
+    const id = file.slice(0, -".json".length)
+    if (id === self) continue
+    const candidate = read(id)
+    if (!candidate?.roadmap || candidate.project !== project) continue
+    const score = candidate.audit?.at ?? candidate.createdAt
+    if (score <= bestScore) continue
+    best = candidate
+    bestScore = score
+  }
+  if (!best) return {}
+  return {
+    ...(best.audit ? { audit: best.audit } : {}),
+    ...(best.mergedSinceAudit && best.mergedSinceAudit > 0
+      ? { mergedSinceAudit: best.mergedSinceAudit }
+      : {}),
+  }
+}
+
 export namespace GoalService {
   export function set(
     sessionID: string,
@@ -424,6 +468,7 @@ export namespace GoalService {
     // or a command handler cannot forget it.
     const client = owner ?? ClientId.capture()
     const project = projectDir ?? captureInstance()?.directory
+    const inherited = roadmap ? inheritedAudit(sessionID, project) : {}
     write(sessionID, {
       condition,
       react: 0,
@@ -432,6 +477,7 @@ export namespace GoalService {
       auto,
       roadmap,
       ...(roadmap ? { preflight: true, runId: createRunId() } : {}),
+      ...inherited,
       ...(project ? { project } : {}),
       ...(client ? { client } : {}),
       ...(isolate !== undefined ? { isolate } : {}),
