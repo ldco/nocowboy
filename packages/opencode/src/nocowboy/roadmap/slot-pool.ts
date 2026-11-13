@@ -60,33 +60,6 @@ export interface SlotRelease {
   reason: string
 }
 
-/**
- * Resume barrier: the work a previous process left open when this run was
- * armed. While it holds ids the pool releases and adopts as usual but claims
- * nothing new — the harness contract "never start a new roadmap item while an
- * existing task branch/worktree exists" has to be enforced somewhere the model
- * cannot talk it out of (the 2026-11-13 PM4 run filled 5 inherited worktrees up
- * to width 8 because nothing gated the fill).
- *
- * The barrier is armed once per run and never extended by claims this run makes:
- * its ids shrink only when an inherited item leaves flight (merge, block, abort,
- * removal). An empty barrier is marked drained, and the pool fills normally.
- */
-interface SlotBarrier {
-  /** The run this barrier was armed for (the goal's arm time, as a string). */
-  runId: string
-  /** Inherited in-flight ids that must drain before any new claim. */
-  ids: string[]
-  /** ISO-8601, set once the last inherited id leaves flight. */
-  drainedAt?: string
-  /**
-   * The persisted barrier could not be parsed. It blocks every new claim and is
-   * never drained by a step: only a delivery re-arms it. Fail-closed, because a
-   * corrupt record must not silently turn a gated run into an ungated one.
-   */
-  unknown?: true
-}
-
 export interface SlotPoolState {
   version: number
   /** The concurrency cap the run was armed with. */
@@ -95,12 +68,6 @@ export interface SlotPoolState {
   claims: SlotClaim[]
   /** Recent releases, oldest first. Bounded by SLOT_RELEASE_HISTORY. */
   releases: SlotRelease[]
-  /**
-   * Resume barrier of the armed run. Absent in a pool written before the
-   * barrier existed and in a run armed with no inherited work; both mean "no
-   * barrier", not "fill blocked forever".
-   */
-  barrier?: SlotBarrier
   updatedAt: string
 }
 
@@ -238,9 +205,9 @@ export function emptySlotPool(width: number, at: string): SlotPoolState {
  *   2. release every claim with no work evidence when the complete worktree set
  *      is known (a claim that never became work holds no slot);
  *   3. adopt durable in-flight work so a restart never claims it twice;
- *   4. shrink the resume barrier and drain it when its last id leaves flight;
- *   5. fill the remaining free slots from the admission source, in roadmap
- *      order, never exceeding the width — and never while the barrier is open.
+ *   4. fill the remaining free slots from the admission source, in roadmap
+ *      order, never exceeding the width — always, because inherited work
+ *      already holds its slots and the pool must stay full (ADR-020).
  */
 export function planSlots(input: SlotPlanInput): SlotPlan {
   const width = clampWidth(input.width ?? input.state.width)
@@ -312,25 +279,12 @@ export function planSlots(input: SlotPlanInput): SlotPlan {
     claims.set(id, { id, claimedAt: input.now })
   }
 
-  // Resume barrier: work inherited from the interrupted process must be
-  // finished before this run may claim anything new. An id that left flight
-  // (merged/blocked/aborted/removed) leaves the barrier; when the last one is
-  // gone the barrier is drained and the pool fills normally again.
-  let barrier = input.state.barrier
-  // An unreadable barrier is open until a delivery re-arms it: its id set is
-  // unknown, so draining or pruning it would gate nothing.
-  if (barrier && barrier.unknown !== true && barrier.drainedAt === undefined) {
-    const ids = barrier.ids.filter((id) => claims.has(id))
-    barrier =
-      ids.length === 0
-        ? { ...barrier, ids, drainedAt: input.now }
-        : { ...barrier, ids }
-  }
-  const barrierOpen =
-    barrier !== undefined && (barrier.unknown === true || barrier.drainedAt === undefined)
-
+  // Always refill: inherited work was adopted above and already occupies its
+  // slots, so the fill below tops the pool up to width instead of idling the
+  // remaining slots until that work drains (ADR-020). Adoption is what prevents
+  // a duplicate claim, not a separate gate.
   const claimed: string[] = []
-  if (input.fill !== false && !barrierOpen) {
+  if (input.fill !== false) {
     const satisfied = input.satisfied ? new Set(input.satisfied) : undefined
     for (const id of input.admission) {
       if (claims.size >= width) break
@@ -361,7 +315,6 @@ export function planSlots(input: SlotPlanInput): SlotPlan {
         (id) => claims.get(id) ?? { id, claimedAt: input.now },
       ),
       releases: history,
-      ...(barrier ? { barrier } : {}),
       updatedAt: input.now,
     },
     claimed,
@@ -386,41 +339,6 @@ export function slotPoolPath(root: string): string {
 
 function isOutcome(value: unknown): value is SlotOutcome {
   return typeof value === "string" && OUTCOMES.has(value)
-}
-
-/**
- * The barrier is optional: a pool written before it existed has none, which
- * means "no run is gated". A barrier that is present but malformed becomes the
- * fail-closed marker (`unknown: true`): claims are kept, no new claim is made,
- * and only a delivery re-arms it — a corrupt record never silently removes the
- * gate.
- */
-function parseBarrier(raw: unknown): SlotBarrier | undefined {
-  if (raw === undefined) return undefined
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined
-  const record = raw as Record<string, unknown>
-  // The fail-closed marker this module writes when a barrier is unreadable. It
-  // must round-trip, or every step would discard the pool again.
-  if (record.unknown === true) {
-    return {
-      runId: typeof record.runId === "string" ? record.runId : "",
-      ids: [],
-      unknown: true,
-    }
-  }
-  if (typeof record.runId !== "string" || record.runId.length === 0) return undefined
-  if (!Array.isArray(record.ids)) return undefined
-  const ids: string[] = []
-  for (const value of record.ids) {
-    if (typeof value !== "string") return undefined
-    if (!ids.includes(value)) ids.push(value)
-  }
-  if (record.drainedAt !== undefined && typeof record.drainedAt !== "string") return undefined
-  return {
-    runId: record.runId,
-    ids,
-    ...(typeof record.drainedAt === "string" ? { drainedAt: record.drainedAt } : {}),
-  }
 }
 
 function parseState(raw: unknown): SlotPoolState | undefined {
@@ -461,19 +379,11 @@ function parseState(raw: unknown): SlotPoolState | undefined {
     if (!id || !at || !reason || !isOutcome(release.outcome)) return undefined
     releases.push({ id, at, outcome: release.outcome, reason })
   }
-  const parsedBarrier = parseBarrier(record.barrier)
-  // A barrier that is present but unreadable is not "no record": dropping the
-  // state here would let the next step fill with no gate (the exactly wrong
-  // failure). Keep the claims and gate the run until a delivery re-arms it.
-  const barrier =
-    parsedBarrier ??
-    (record.barrier !== undefined ? { runId: "", ids: [], unknown: true as const } : undefined)
   return {
     version: SLOT_POOL_VERSION,
     width: record.width,
     claims,
     releases: releases.slice(-SLOT_RELEASE_HISTORY),
-    ...(barrier ? { barrier } : {}),
     updatedAt: record.updatedAt,
   }
 }
@@ -565,44 +475,6 @@ export function releaseClaim(input: {
     updatedAt: now,
   })
   return true
-}
-
-/**
- * Arm the resume barrier for a run: the inherited in-flight ids that must
- * finish before this run claims anything new.
- *
- * Idempotent per `runId`: re-delivering the same run (a transfer, a resume)
- * keeps the barrier it was armed with, and the run's own claims never enter it.
- * A run armed with no inherited work is drained at once, so a run that starts on
- * a clean roadmap fills to width immediately.
- */
-export function armSlotBarrier(input: {
-  root: string
-  /** The run identity — the goal's arm time, so a new run re-arms. */
-  runId: string
-  /** Inherited ids: open task worktrees plus roadmap in_progress/in_review rows. */
-  ids: readonly string[]
-  /** Used only when the project has no pool file yet. */
-  width?: number
-  now: string
-}): SlotBarrier {
-  const previous = readSlotPool(input.root)
-  // A readable barrier of this run is kept; an unreadable one never is — its
-  // runId is not trustworthy, and keeping it would block the run forever.
-  if (previous?.barrier && previous.barrier.unknown !== true && previous.barrier.runId === input.runId)
-    return previous.barrier
-  const state = previous ?? emptySlotPool(input.width ?? 1, input.now)
-  const ids: string[] = []
-  for (const raw of input.ids) {
-    const id = raw.trim()
-    if (id && !ids.includes(id)) ids.push(id)
-  }
-  const barrier: SlotBarrier =
-    ids.length === 0
-      ? { runId: input.runId, ids, drainedAt: input.now }
-      : { runId: input.runId, ids }
-  writeSlotPool(input.root, { ...state, barrier, updatedAt: input.now })
-  return barrier
 }
 
 /**

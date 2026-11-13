@@ -1,6 +1,6 @@
 # ADR-019: A resume barrier — inherited work drains before the pool fills
 
-**Status:** Accepted
+**Status:** Superseded by ADR-020
 **Date:** 2026-11-13
 **Author:** NoCowboy Engineer (worker)
 **Related:** `docs/features/harness-slot-pool.md`, ADR-006, commit `df31555424`

@@ -104,24 +104,32 @@ bun scripts/graph-audit.ts        # ✅ graph audit passed: no new findings
 - This is scheduling only. Merges remain serialized in the merge queue, and
   audit #2 remains the only transition from `merged` to `done`.
 
-## Resume barrier (ADR-019, 2026-11-13)
+## Resume adopts and refills (ADR-020, supersedes ADR-019)
 
-The pool used to fill every free slot on arming, including work the previous
-process had left open. A resumed run therefore read as "Nothing is in progress"
-(its items' rows stay `planned` until merge) while five worktrees were live, and
-it started new items up to the width beside them.
+A resume must not idle the pool. The previous barrier (ADR-019) blocked the fill
+while any inherited item was in flight, so a run resumed with 3 open items left
+5 slots empty until they drained. That contradicts the pool's purpose: a merge
+frees a slot for the next ready item, always.
 
-- The run is armed with a **resume barrier**: open task worktrees plus
-  `in_progress`/`in_review` rows. The pool releases and adopts as usual but
-  claims nothing new until the barrier drains; then it fills to width again.
-  The barrier is armed once per run and never extended by the run's own claims.
-- The continuation now takes the pool's active claims as "work in flight" and
-  states newly claimed ids apart from resumed work, so it can no longer report
-  an empty pipeline over a full pool.
+- **Adoption, not a gate.** Open task worktrees plus `in_progress`/`in_review`
+  rows are adopted as claims; the fill loop skips an already-claimed id, so a
+  resume can never claim the same item twice. The remaining free slots are
+  filled from the ready items **immediately**, up to the width.
+- **A merge still frees its slot immediately** (`releaseClaim`), and the next
+  step refills it.
+- **A corrupt pool file degrades to adoption + refill.** The worktrees on disk
+  are the durable truth; a torn file never parks the pool in a permanent
+  no-claim state. The `barrier` field is gone (still version 1); an older binary
+  reading the file sees "no barrier" and fills, which is the correct behavior.
+- The continuation takes the pool's active claims as "work in flight" and states
+  newly claimed ids apart from resumed work, so it cannot report "Nothing is in
+  progress" over a full pool.
 - `worktree abort` releases its claim (outcome `abandoned`), and with a known
   worktree set a claim that never became work is released instead of holding a
   slot forever.
 
-Tests: `slot-pool.test.ts` "resume barrier — inherited work drains before any new
-claim" and "evidence-less claims"; `autopilot.test.ts` "names work in flight when
+Tests: `slot-pool.test.ts` "resume adopts and refills" (five inherited worktrees,
+width 8 → the other three claimed now; an in-flight id never claimed twice; a
+merge refills on the next step) and "a corrupt pool file degrades to adoption and
+refill"; "evidence-less claims"; `autopilot.test.ts` "names work in flight when
 the roadmap rows still read `planned`"; `worktree-tool.test.ts` abort case.
