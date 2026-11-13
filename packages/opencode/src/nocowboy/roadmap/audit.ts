@@ -1397,7 +1397,7 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
     // each promotion before the next one: an interruption must leave durable
     // progress instead of discarding the whole batch (the PM4 2 h 03 min spin).
     if (mode === "completion") return runCompletionWave(shared)
-    return runScoped({ ...shared, promote: false })
+    return runScoped(shared)
   }
   // The full path always needs a verifier; the branch above is unreachable
   // here, but this keeps the type honest.
@@ -2162,11 +2162,9 @@ async function runScoped(args: {
   timeoutMs: number
   warnings: string[]
   summary: Autopilot.RoadmapSummary
-  /** `completion` promotes the passing merged rows; `scoped` never does. */
-  promote: boolean
 }): Promise<AuditRun> {
-  const { input, scope, promote } = args
-  const mode: AuditMode = promote ? "completion" : "scoped"
+  const { input, scope } = args
+  const mode: AuditMode = "scoped"
   const warnings = [...args.warnings]
   const started = Date.now()
   const byId = new Map<string, any>()
@@ -2196,29 +2194,6 @@ async function runScoped(args: {
     )
   }
   const reason = verified.failures.map((failure) => failure.text).join("\n")
-  // Promotion is a claim that the code is in this trunk. A merged row whose
-  // recorded commit is not an ancestor of HEAD (or that has no merge-audit
-  // artifact) must go back to work instead of being promoted, exactly as in the
-  // full sweep — the proof gate is not a property of the sweep's size.
-  const proof = promote
-    ? checkMergeProofs(input.root, selected.filter((feature) => statusOf(feature) === "merged"))
-    : { unproven: [] as string[], missingArtifact: [] as string[], waivers: [] as string[] }
-  if (promote && proof.unproven.length > 0) {
-    warnings.push(
-      `merged item(s) have no commit in the audited trunk: ${proof.unproven.join(", ")}; they cannot be promoted to done`,
-    )
-  }
-  if (promote && proof.missingArtifact.length > 0) {
-    warnings.push(
-      `merged item(s) have no merge-audit artifact for their recorded commit: ${proof.missingArtifact.join(", ")}; they cannot be promoted to done`,
-    )
-  }
-  if (promote && proof.waivers.length > 0) {
-    warnings.push(
-      `sandbox waiver(s) in effect: ${proof.waivers.join(", ")}; these items merged with execution isolation disabled by a human waiver`,
-    )
-  }
-  const rejected = [...proof.unproven, ...proof.missingArtifact]
   const verdict: ReviewAudit = {
     ok,
     at: new Date().toISOString(),
@@ -2260,31 +2235,16 @@ async function runScoped(args: {
       }),
     )
   }
-  for (const id of rejected) {
-    if (plans.has(id)) continue
-    plans.set(
-      id,
-      planRemediation({
-        feature: byId.get(id),
-        failed: [{ type: "cmd", target: "git merge-base --is-ancestor <merged_sha> HEAD" }],
-        reason: proof.unproven.includes(id)
-          ? "merged_sha is not in the audited HEAD"
-          : "no merge-audit artifact proves the recorded merge",
-        dependents: byIdDependents.get(id) ?? 0,
-      }),
-    )
-  }
 
-  // Only the failing merged rows are returned; a sibling that passed is
-  // promoted (completion) or keeps its early-signal verdict (scoped).
+  // Only the failing merged rows are returned; a sibling that passed keeps its
+  // early-signal verdict — a scoped audit never promotes.
   const returnOnly = interrupted ? [] : [...failedIds].filter((id) => mergedInScope.includes(id))
   const settled =
     mergedInScope.length > 0
       ? settleReviews(input.root, verdict, {
           only: mergedInScope,
-          promote,
+          promote: false,
           returnOnly,
-          ...(rejected.length > 0 ? { reject: rejected } : {}),
         })
       : { ok: true, promoted: [] as string[], returned: [] as string[], skipped: [] as string[], warnings: [] as string[] }
   if (!settled.ok) warnings.push(`could not settle scoped reviews: ${settled.error ?? "unknown error"}`)
@@ -2313,9 +2273,7 @@ async function runScoped(args: {
 
   if (mergedInScope.length > 0 || settled.returned.length > 0 || reopen.reopened.length > 0 || settled.promoted.length > 0) {
     const message = ok
-      ? promote
-        ? `docs(roadmap): completion audit passed — promote ${settled.promoted.length} merged feature(s) to done`
-        : `docs(roadmap): scoped audit passed — record early signal for ${mergedInScope.length} merged feature(s)`
+      ? `docs(roadmap): scoped audit passed — record early signal for ${mergedInScope.length} merged feature(s)`
       : `docs(roadmap): ${mode} audit failed — return ${settled.returned.length} to in_progress` +
         (reopen.reopened.length > 0 ? `, re-open ${reopen.reopened.length} done feature(s)` : "")
     const committed = commitReviewMetadata(input.root, message)
@@ -2323,22 +2281,14 @@ async function runScoped(args: {
     else if (committed.warning) warnings.push(committed.warning)
   }
 
-  if (!promote && settled.promoted.length > 0) {
+  if (settled.promoted.length > 0) {
     // Invariant: a boundary audit must never promote. Reaching this is a
     // harness bug, so report FAIL instead of a false promotion.
     warnings.push("scoped audit promotion invariant violated: a scoped PASS must not promote merged work")
   }
-  if (promote) {
-    if (ok && mergedInScope.length > 0 && settled.promoted.length === 0 && settled.skipped.length === 0) {
-      warnings.push(
-        `the completion audit passed but promoted nothing: ${mergedInScope.join(", ")} stay merged (their merge proof or verify directive is missing)`,
-      )
-    }
-  } else {
-    warnings.push(
-      "scoped audit is an early boundary signal; merged work is promoted by the completion audit at the end of the run",
-    )
-  }
+  warnings.push(
+    "scoped audit is an early boundary signal; merged work is promoted by the completion audit at the end of the run",
+  )
 
   const after = readRoadmapFile(input.root)
   const finalSummary = after.error ? args.summary : Autopilot.roadmapSummaryFrom(after.json)
@@ -2350,7 +2300,7 @@ async function runScoped(args: {
     durationMs,
   })
   return {
-    ok: ok && settled.ok && reopen.ok && (promote || settled.promoted.length === 0),
+    ok: ok && settled.ok && reopen.ok && settled.promoted.length === 0,
     command: verdict.command,
     head: auditHead,
     mode,
