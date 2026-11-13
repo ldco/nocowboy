@@ -269,6 +269,85 @@ describe("audit state survives a roadmap re-arm", () => {
     expect(goal.mergedSinceAudit).toBeUndefined()
   })
 
+  test("a newer goal without a verdict does not hide the last audited one", () => {
+    GoalService.set("ses_audited", "roadmap", UNBOUNDED_MAX_TURNS, true, true, undefined, undefined, undefined, "/proj/x")
+    GoalService.setAudit("ses_audited", {
+      done: 3,
+      head: "abc123",
+      ok: false,
+      mode: "completion",
+      interrupted: true,
+      interruptedReason: "timeout",
+      interruptedStreak: 3,
+    })
+    GoalService.markMerged("ses_audited")
+
+    // A resume armed but never audited is the NEWEST goal of the project. It
+    // must not shadow the verdict of the run before it: that is how the ten
+    // interrupted PM4 attempts became invisible to the next session.
+    writeFileSync(
+      join(dir, "ses_armed.json"),
+      JSON.stringify({
+        condition: "roadmap",
+        react: 0,
+        maxTurns: UNBOUNDED_MAX_TURNS,
+        createdAt: Date.now() + 1000,
+        auto: true,
+        roadmap: true,
+        preflight: true,
+        project: "/proj/x",
+      }),
+      "utf-8",
+    )
+
+    GoalService.set("ses_next", "roadmap", UNBOUNDED_MAX_TURNS, true, true, undefined, undefined, undefined, "/proj/x")
+    const goal = GoalService.get("ses_next")!
+    expect(goal.audit?.head).toBe("abc123")
+    expect(goal.audit?.interruptedStreak).toBe(3)
+    expect(goal.mergedSinceAudit).toBe(1)
+  })
+
+  test("the freshest verdict wins among audited goals", () => {
+    const audited = (at: number, head: string) =>
+      JSON.stringify({
+        condition: "roadmap",
+        react: 0,
+        maxTurns: UNBOUNDED_MAX_TURNS,
+        createdAt: at,
+        auto: true,
+        roadmap: true,
+        project: "/proj/x",
+        audit: { done: 1, head, ok: false, at, mode: "completion", interrupted: true, interruptedStreak: 1 },
+      })
+    writeFileSync(join(dir, "ses_old.json"), audited(1000, "oldhead"), "utf-8")
+    writeFileSync(join(dir, "ses_fresher.json"), audited(2000, "newhead"), "utf-8")
+
+    GoalService.set("ses_pick", "roadmap", UNBOUNDED_MAX_TURNS, true, true, undefined, undefined, undefined, "/proj/x")
+    expect(GoalService.get("ses_pick")?.audit?.head).toBe("newhead")
+  })
+
+  test("with no audited run in the project a fresh run starts clean", () => {
+    writeFileSync(
+      join(dir, "ses_armed_only.json"),
+      JSON.stringify({
+        condition: "roadmap",
+        react: 0,
+        maxTurns: UNBOUNDED_MAX_TURNS,
+        createdAt: 5000,
+        auto: true,
+        roadmap: true,
+        preflight: true,
+        project: "/proj/x",
+      }),
+      "utf-8",
+    )
+
+    GoalService.set("ses_clean", "roadmap", UNBOUNDED_MAX_TURNS, true, true, undefined, undefined, undefined, "/proj/x")
+    const goal = GoalService.get("ses_clean")!
+    expect(goal.audit).toBeUndefined()
+    expect(goal.mergedSinceAudit).toBeUndefined()
+  })
+
   test("a non-roadmap goal never inherits audit state", () => {
     GoalService.set("ses_old", "roadmap", UNBOUNDED_MAX_TURNS, true, true, undefined, undefined, undefined, "/proj/x")
     GoalService.setAudit("ses_old", { done: 3, head: "abc123", ok: true, mode: "completion" })

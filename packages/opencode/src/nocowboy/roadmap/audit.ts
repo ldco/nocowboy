@@ -2017,6 +2017,10 @@ async function runCompletionWave(args: {
   const skipped: AuditSkippedDirective[] = []
   let directivesRun = 0
   let processed = 0
+  // Measured cost of the features already verified in this wave. A fixed batch
+  // size had to be guessed by hand (and was guessed wrong); the average is the
+  // only honest estimate of whether the NEXT feature still fits.
+  let measuredMs = 0
   let interrupted = false
   let interruptedReason: string | undefined
   let stoppedForBudget = false
@@ -2041,7 +2045,16 @@ async function runCompletionWave(args: {
     if (waveLimit !== undefined && processed >= waveLimit) break
     // Re-checked before each feature, so a wave is cut only BETWEEN features:
     // never after a directive started, never across a half-written settle.
-    if (deadline - Date.now() < Math.floor(args.timeoutMs * 0.2)) {
+    //
+    // Starting a feature that cannot finish is the worst outcome: it burns its
+    // whole cost and yields no verdict. The 20 % margin alone only says "there
+    // is still time", not "there is enough time for the next feature", so the
+    // measured average is subtracted as well. This is the automatic form of the
+    // manual `NOCOWBOY_ROADMAP_AUDIT_WAVE_FEATURES=4` workaround.
+    const margin = Math.floor(args.timeoutMs * 0.2)
+    const remainingMs = deadline - Date.now()
+    const projectedMs = processed > 0 ? Math.ceil(measuredMs / processed) : 0
+    if (remainingMs < margin || (projectedMs > 0 && remainingMs - margin < projectedMs)) {
       stoppedForBudget = true
       break
     }
@@ -2050,6 +2063,7 @@ async function runCompletionWave(args: {
     const at = new Date().toISOString()
     const isMerged = statusOf(feature) === "merged"
 
+    const featureStarted = Date.now()
     const verified = await verifyFeature({
       root: input.root,
       feature,
@@ -2059,6 +2073,7 @@ async function runCompletionWave(args: {
       ...(batchReviewBlocked ? { batchReviewBlocked } : {}),
       cache,
     })
+    measuredMs += Date.now() - featureStarted
     directivesRun += verified.directives
     failures.push(...verified.failures)
     skipped.push(...verified.skipped)

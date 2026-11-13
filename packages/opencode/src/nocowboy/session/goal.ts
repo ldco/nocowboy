@@ -427,19 +427,24 @@ function inheritedAudit(
     return {}
   }
   const self = sessionID.replace(/[^A-Za-z0-9._-]/g, "_")
-  let best: Goal | undefined
-  let bestScore = -1
+  // Two candidates, one rule: a verdict outranks recency. The newest goal of a
+  // project is often the one a resume just armed — it has no audit yet, and
+  // preferring it discarded the interrupted verdict of the run before it (the
+  // PM4 ten invisible attempts). Among goals that did audit, the freshest
+  // verdict wins; recency is only the fallback when nobody audited.
+  let audited: Goal | undefined
+  let newest: Goal | undefined
   for (const file of files) {
     if (!file.endsWith(".json")) continue
     const id = file.slice(0, -".json".length)
     if (id === self) continue
     const candidate = read(id)
     if (!candidate?.roadmap || candidate.project !== project) continue
-    const score = candidate.audit?.at ?? candidate.createdAt
-    if (score <= bestScore) continue
-    best = candidate
-    bestScore = score
+    if (!newest || candidate.createdAt > newest.createdAt) newest = candidate
+    if (!candidate.audit) continue
+    if (!audited || candidate.audit.at > (audited.audit?.at ?? 0)) audited = candidate
   }
+  const best = audited ?? newest
   if (!best) return {}
   return {
     ...(best.audit ? { audit: best.audit } : {}),

@@ -227,4 +227,36 @@ describe("completion audit waves", () => {
       expect(order).toEqual(["a", "b"])
     }),
   )
+
+  it.live("T9 a wave stops before a feature that cannot finish in the remaining budget", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      // 2 s budget, 20 % margin: after the first 1.2 s feature the wave has
+      // ~0.8 s left, which cannot hold another 1.2 s feature. Starting it would
+      // burn it and yield no verdict — the exact waste a hand-set batch size
+      // was working around.
+      process.env.NOCOWBOY_ROADMAP_AUDIT_TIMEOUT_MS = "2000"
+      setup(root, [
+        merged("a", ["sh -c 'sleep 1.2; echo a >> runs.log'"]),
+        merged("b", ["sh -c 'sleep 1.2; echo b >> runs.log'"]),
+      ])
+
+      const first = yield* Effect.promise(() => run({ root, mode: "completion", fullReport: false }))
+      expect(first.ok).toBe(true)
+      expect(first.promoted).toEqual(["a"])
+      expect(first.partial).toBe(true)
+      expect(first.wave?.processed).toBe(1)
+      expect(first.wave?.remaining).toBe(1)
+      expect(feature(root, "a").status).toBe("done")
+      const b = feature(root, "b")
+      expect(b.status).toBe("merged")
+      expect(b.review?.audit).toBeUndefined()
+
+      const second = yield* Effect.promise(() => run({ root, mode: "completion", fullReport: false }))
+      expect(second.promoted).toEqual(["b"])
+      expect(second.partial).not.toBe(true)
+      const runs = readFileSync(path.join(root, "runs.log"), "utf-8").trim().split("\n")
+      expect(runs).toEqual(["a", "b"])
+    }),
+  )
 })

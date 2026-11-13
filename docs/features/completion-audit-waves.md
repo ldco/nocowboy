@@ -38,8 +38,12 @@ batch at once. Two failures followed from that shape:
   8) processed features the wave archives terminal rows and commits the
   roadmap metadata. The final flush runs at the end of the wave.
 - **Stop limits.** The wave stops when the remaining time budget is below 20 %
-  of `timeoutMs`, or after `NOCOWBOY_ROADMAP_AUDIT_WAVE_FEATURES` features
-  (0/undefined = unlimited). A stopped wave reports `partial: true`, stays
+  of `timeoutMs`, when the measured average cost of the features already
+  verified no longer fits into the remaining budget after that margin, or after
+  `NOCOWBOY_ROADMAP_AUDIT_WAVE_FEATURES` features (0/undefined = unlimited). The
+  measured projection is the automatic form of a hand-set wave size: starting a
+  feature that cannot finish burns its whole cost and yields no verdict, so the
+  wave cuts between features instead. A stopped wave reports `partial: true`, stays
   `ok: true` when nothing failed, and the next run resumes from the remaining
   merged rows. `Goal.audit.partial` keeps the audit due at the same state.
 - **Dedup.** Identical compiled commands run once per `run()` (`Map<cmd,
@@ -76,7 +80,9 @@ the same 43-feature sweep from zero — the 17-run spin survived every restart.
   restarting at 1.
 - **The re-arm inherits.** `GoalService.set` for a roadmap goal copies `audit`
   and `mergedSinceAudit` from the most recent run of the same project
-  (`Goal.project`), so a new session sees the merge debt and the last verdict.
+  (`Goal.project`) **that has a verdict** — freshest `audit.at` wins; recency is
+  only the fallback when the project never audited. A resume-armed goal without
+  an audit must not shadow the interrupted verdict of the run before it.
 - **Stuck is refused, not retried.** After 3 interruptions at one state
   `runIfDue` does not start the audit, `completion_audit(action="run")` refuses
   unless `force: true`, and a P1 escalation is filed once per state
@@ -109,5 +115,8 @@ are verified first (T8). An interruption is modelled with `exit 130`, the same
 persisted 3-interruption record refuses the sweep and files the P1 once, a new
 HEAD re-arms it and promotes, and a scoped PASS does not shadow a failing
 completion attempt. `goal-persistence.test.ts` covers the inherited
-`audit`/`mergedSinceAudit` and its project scoping. `roadmap-audit-tool.test.ts`
-covers the manual refusal (`force` overrides) and the status line.
+`audit`/`mergedSinceAudit`, the verdict-over-recency rule and its project
+scoping. `roadmap-audit-tool.test.ts` covers the manual refusal (`force`
+overrides) and the status line. `roadmap-audit-wave.test.ts` T9 covers the
+measured budget: a wave promotes the first feature, leaves the second merged for
+the next run, and never writes a verdict to a feature it did not verify.
