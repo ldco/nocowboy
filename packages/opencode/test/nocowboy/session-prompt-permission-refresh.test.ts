@@ -292,3 +292,45 @@ it.live("active tool calls use permissions changed after model streaming starts"
     },
   ),
 )
+
+it.live("a routed worker keeps its edit tools when the session started as auto", () =>
+  provideTmpdirServer(
+    Effect.fnUntraced(function* ({ dir, llm }) {
+      const prompt = yield* SessionPrompt.Service
+      const sessions = yield* Session.Service
+      const file = path.join(dir, "note.txt")
+      yield* Effect.promise(() => Bun.write(file, "old"))
+      yield* llm.push(reply().tool("edit", { filePath: file, oldString: "old", newString: "new" }))
+
+      const chat = yield* sessions.create({ title: "Routed" })
+      yield* prompt.prompt({
+        sessionID: chat.id,
+        agent: "auto",
+        noReply: true,
+        parts: [{ type: "text", text: "implement the note" }],
+      })
+      // A session started as the dispatcher pins edit deny in its permission.
+      // A routed hop creates no user message, so the worker target must fall
+      // back to its own permission instead of the stale session toggle.
+      yield* sessions.setPermission({
+        sessionID: chat.id,
+        permission: [{ permission: "edit", pattern: "*", action: "deny" }],
+      })
+
+      const fiber = yield* prompt.loop({ sessionID: chat.id, agentOverride: "worker" }).pipe(Effect.forkScoped)
+
+      yield* waitFor(
+        "routed worker writes through edit",
+        Effect.gen(function* () {
+          const text = yield* Effect.promise(() => Bun.file(file).text())
+          if (text === "new") return text
+        }),
+      )
+
+      const exit = yield* Fiber.await(fiber)
+      expect(Exit.isSuccess(exit)).toBe(true)
+      expect(yield* Effect.promise(() => Bun.file(file).text())).toBe("new")
+    }),
+    { git: true, config: (url) => providerCfg(url) },
+  ),
+)

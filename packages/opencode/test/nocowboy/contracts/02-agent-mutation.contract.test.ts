@@ -75,4 +75,62 @@ describe("planner/reviewer mutation policy", () => {
       },
     })
   }, 20_000)
+
+  test("a routed worker keeps its edit tools over a stale auto session permission", async () => {
+    await using tmp = await tmpdir({ git: true })
+    await provideTestInstance({
+      directory: tmp.path,
+      fn: async () => {
+        const worker = await load(tmp.path, (svc) => svc.get("worker"))
+        // A session started as the dispatcher pins edit deny. A routed hop
+        // creates no user message, so that toggle is stale for the target role.
+        const stale = { permission: [{ permission: "edit", pattern: "*", action: "deny" as const }] }
+        const effective = Permission.merge(
+          worker!.permission,
+          NoCowboySessionPrompt.guardPermissions({ agent: worker!, session: stale }),
+        )
+        // edit/write/apply_patch all map to the single edit permission.
+        expect(Permission.disabled(["edit", "write", "apply_patch"], effective)).toEqual(new Set())
+        expect(Permission.evaluate("edit", "src/index.ts", effective).action).toBe("allow")
+      },
+    })
+  }, 20_000)
+
+  test("a routed architect regains docs writes without leaking edit to source", async () => {
+    await using tmp = await tmpdir({ git: true })
+    await provideTestInstance({
+      directory: tmp.path,
+      fn: async () => {
+        const architect = await load(tmp.path, (svc) => svc.get("architect"))
+        const stale = { permission: [{ permission: "edit", pattern: "*", action: "deny" as const }] }
+        const effective = Permission.merge(
+          architect!.permission,
+          NoCowboySessionPrompt.guardPermissions({ agent: architect!, session: stale }),
+        )
+        expect(Permission.disabled(["edit", "write", "apply_patch"], effective)).toEqual(new Set())
+        expect(Permission.evaluate("edit", "src/index.ts", effective).action).toBe("deny")
+        expect(Permission.evaluate("edit", "docs/adr/design.md", effective).action).toBe("allow")
+      },
+    })
+  }, 20_000)
+
+  test("a routed auto and reviewer keep their own edit ceiling", async () => {
+    await using tmp = await tmpdir({ git: true })
+    await provideTestInstance({
+      directory: tmp.path,
+      fn: async () => {
+        for (const name of ["auto", "reviewer"]) {
+          const agent = await load(tmp.path, (svc) => svc.get(name))
+          const effective = Permission.merge(
+            agent!.permission,
+            NoCowboySessionPrompt.guardPermissions({ agent: agent!, session: { permission: [] } }),
+          )
+          expect(Permission.disabled(["edit", "write", "apply_patch"], effective)).toEqual(
+            new Set(["edit", "write", "apply_patch"]),
+          )
+        }
+      },
+    })
+  }, 20_000)
+
 })

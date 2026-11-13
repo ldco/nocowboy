@@ -230,11 +230,17 @@ export namespace NoCowboySessionPrompt {
     session: Pick<Session.Info, "permission">
   }) {
     const rules = input.session.permission ?? []
-    if (!modes.includes(mode(input.agent.name))) return rules
+    // agent.permission is the role authority for EVERY agent — not only the
+    // read-only trio. Session toggles mirror the LAST role the user selected; on
+    // a routed turn (#route, no new user message) they are stale, so the
+    // previous role ceiling (auto edit deny) must not leak into the target
+    // role (worker allows every tool). Explicit session denies still apply
+    // first; agent.permission is merged last so the role own rules — including
+    // the read-only ceilings and the user config — win, and a user-level deny
+    // is already part of agent.permission (the user ruleset), so nothing is lost.
     return Permission.merge(
-      rules,
-      input.agent.permission,
       rules.filter((rule) => rule.action === "deny"),
+      input.agent.permission,
     )
   }
 
