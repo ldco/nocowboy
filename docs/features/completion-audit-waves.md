@@ -91,7 +91,8 @@ the same 43-feature sweep from zero — the 17-run spin survived every restart.
   attempt one of a new sequence: an interrupted wave resumes from the remainder.
 - **Status names it.** `completion_audit(action="status")` prints
   `last attempt (project): interrupted #3 at head <sha>, done <n>, mode
-  completion, 0/43 promoted — <reason>`.
+  completion, 0/43 promoted — <reason>`, and the inherited verdict itself reads
+  `last audit: INTERRUPTED #3 (<reason>)` instead of a generic `FAIL`.
 
 ## How to verify
 

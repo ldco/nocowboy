@@ -147,7 +147,7 @@ export const CompletionAuditTool = Tool.define(
                 `pending: ${due ? "yes" : "no"}${goal?.mergedSinceAudit ? ` (${goal.mergedSinceAudit} merge(s) since the last audit)` : ""}`,
                 `build: ${BuildIdentity.id()}`,
                 last
-                  ? `last audit: ${last.mode === "scoped" ? "SCOPED " : ""}${last.ok ? "PASS" : "FAIL"} at ${new Date(last.at).toISOString()} — ${last.done} done, head ${last.head.slice(0, 12)}${last.command ? ` — ${last.command}` : ""}${last.scope ? ` — scope ${last.scope.features.length} feature(s)` : ""}`
+                  ? `last audit: ${last.mode === "scoped" ? "SCOPED " : ""}${last.interrupted ? `INTERRUPTED${last.interruptedStreak ? ` #${last.interruptedStreak}` : ""}${last.interruptedReason ? ` (${last.interruptedReason})` : ""}` : last.ok ? "PASS" : "FAIL"} at ${new Date(last.at).toISOString()} — ${last.done} done, head ${last.head.slice(0, 12)}${last.command ? ` — ${last.command}` : ""}${last.scope ? ` — scope ${last.scope.features.length} feature(s)` : ""}`
                   : "last audit: none recorded in this run",
                 // The durable record is what a resumed run inherits; naming it
                 // here is how a human sees the spin instead of rereading logs.

@@ -863,6 +863,16 @@ describe("completion_audit tool", () => {
       const session = "audit-status-attempt"
       GoalService.clear(session)
       GoalService.set(session, "roadmap", 0, true, true)
+      // What a resume inherits from the previous run: an interrupted verdict.
+      GoalService.setAudit(session, {
+        done: 0,
+        head: head(root),
+        ok: false,
+        mode: "completion",
+        interrupted: true,
+        interruptedReason: "exit 130",
+        interruptedStreak: 3,
+      })
 
       const info = yield* CompletionAuditTool
       const tool = yield* Tool.init(info)
@@ -871,6 +881,8 @@ describe("completion_audit tool", () => {
       )
       expect(result.output).toContain("last attempt (project): interrupted #3")
       expect(result.output).toContain("0/43 promoted")
+      // The inherited verdict is named as an interruption, not a generic FAIL.
+      expect(result.output).toContain("INTERRUPTED #3 (exit 130)")
       expect(result.output).toContain("exit 130")
     }),
   )
